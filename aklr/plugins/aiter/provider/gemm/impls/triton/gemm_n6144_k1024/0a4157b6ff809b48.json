@@ -1,0 +1,115 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n6144_k1024",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 6144,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 1024,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 1
+      }
+    },
+    {
+      "axes": {
+        "m": 2
+      }
+    },
+    {
+      "axes": {
+        "m": 4
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T with N = 6144, K = 1024 (b row-major as (n, k)) on gfx950, in Gluon:\nMiniMax-M3's attention o_proj on one of eight shards.\n\nSmall-row BF16 projections for MI355, with FP32 accumulation.\n\nrun calls bf16_gemm_gluon, which writes into the caller's out, for the rows M of a (M = 1, 2, 4).\n\"\"\"\n\nimport torch\nimport triton.experimental.gluon as gluon\nimport triton.experimental.gluon.language as gl\nfrom triton.experimental.gluon.language.amd import AMDMFMALayout\nfrom triton.experimental.gluon.language.amd.cdna3 import buffer_load, buffer_store, mfma\n\n\n@gluon.jit\ndef _single_row_projection(\n    X, W, Y,\n    N: gl.constexpr, K: gl.constexpr, STRIDE_W: gl.constexpr,\n):\n    \"\"\"One wave computes eight columns, using four interleaved K partitions.\"\"\"\n    block_k: gl.constexpr = 128\n    load_layout: gl.constexpr = gl.BlockedLayout([1, 8], [16, 4], [1, 1], [0, 1])\n    matrix_layout: gl.constexpr = AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32],\n        transposed=False, warps_per_cta=[1, 1],\n    )\n    pid = gl.program_id(0).to(gl.uint32)\n    tile = (pid % 8) * (N // 64) + pid // 8\n    gl.assume(tile < N // 8)\n    columns = gl.arange(0, 32, layout=gl.SliceLayout(1, load_layout))\n    kk = gl.arange(0, block_k, layout=gl.SliceLayout(0, load_layout))\n    k_strip = (kk[None, :] // 8) * 32 + kk[None, :] % 8\n    w_offsets = columns[:, None] // 4 * STRIDE_W + columns[:, None] % 4 * 8 + k_strip\n    weight_base = W + tile * 8 * STRIDE_W\n    weight_first = gl.load(weight_base + w_offsets)\n\n    # Cooperatively load the complete input once. Rearrange its four\n    # interleaved partitions in LDS for native, vectorized MFMA reads.\n    x_layout: gl.constexpr = gl.BlockedLayout([1, 8], [1, 64], [1, 1], [1, 0])\n    x_rows = gl.arange(0, 1, layout=gl.SliceLayout(1, x_layout))\n    x_kk = gl.arange(0, K, layout=gl.SliceLayout(0, x_layout))\n    x = gl.load(X + x_rows[:, None] * K + x_kk[None, :])\n    x = x.reshape((1, K // 32, 4, 8)).permute((0, 2, 1, 3)).reshape((4, K // 4))\n    x_shared = gl.allocate_shared_memory(\n        gl.bfloat16, (4, K // 4), gl.SwizzledSharedLayout(8, 1, 4, [1, 0]), x,\n    )\n\n    # Define all sixteen MFMA rows: four replicas of four K partitions.\n    # Replication is lane-owned and needs no additional shared storage.\n    replica_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 1, 8], [4, 4, 4], [1, 1, 1], [1, 0, 2],\n    )\n    acc = gl.zeros((16, 32), gl.float32, matrix_layout)\n    for step in gl.static_range(K // (block_k * 4)):\n        if step == 0:\n            weight = weight_first\n        else:\n            weight = gl.load(weight_base + w_offsets + step * block_k * 4)\n        x_slice = x_shared.slice(step * block_k, block_k, 1).load(\n            gl.SliceLayout(0, replica_layout),\n        )\n        x_full, unused = gl.broadcast(\n            x_slice[None, :, :], gl.zeros((4, 4, block_k), gl.int32, replica_layout),\n        )\n        a = gl.convert_layout(x_full.reshape((16, block_k)), gl.DotOperandLayout(0, matrix_layout, 8))\n        b = gl.convert_layout(weight.T, gl.DotOperandLayout(1, matrix_layout, 8))\n        acc = mfma(a, b, acc)\n\n    # Keep matching input/weight partitions, then sum the four partials.\n    partial = acc.reshape((4, 4, 8, 4)).permute((0, 2, 3, 1))\n    even, odd = gl.split(partial.reshape((4, 8, 4, 2, 2)))\n    v0, v2 = gl.split(even)\n    v1, v3 = gl.split(odd)\n    partition = gl.arange(\n        0, 4, layout=gl.SliceLayout(0, gl.SliceLayout(1, v0.type.layout)),\n    )[None, None, :]\n    selected = gl.where(\n        partition % 2 == 0,\n        gl.where(partition < 2, v0, v2),\n        gl.where(partition < 2, v1, v3),\n    )\n    values = gl.sum(selected, 2)\n\n    # Replicas 0 and 1 own the low/high column groups. This avoids moving\n    # the second register-owned column group to another lane for its store.\n    low, high = gl.split(values.reshape((4, 2, 4)).permute((0, 2, 1)))\n    replica = gl.arange(0, 4, layout=gl.SliceLayout(1, low.type.layout))[:, None]\n    column = gl.arange(0, 4, layout=gl.SliceLayout(0, low.type.layout))[None, :]\n    value = gl.where(replica % 2 == 0, low, high)\n    offsets = column + (replica % 2) * 4\n    buffer_store(value.to(gl.bfloat16), Y + tile * 8, offsets, replica < 2)\n\n\n@gluon.jit\ndef _staged_pair_projection(\n    X, W, Y,\n    M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n    STRIDE_X: gl.constexpr, STRIDE_W: gl.constexpr,\n    BLOCK_K: gl.constexpr,\n):\n    # Two-row projection: stage X once, then read native MFMA operands.\n    load_layout: gl.constexpr = gl.BlockedLayout([1, 8], [16, 4], [1, 1], [0, 1])\n    matrix_layout: gl.constexpr = AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32],\n        transposed=False, warps_per_cta=[1, 1],\n    )\n    pid = gl.program_id(0).to(gl.uint32)\n    tile = (pid % 8) * (N // 64) + pid // 8\n    # The launch grid bounds this index; expose that fact for 32-bit addressing.\n    gl.assume(tile < N // 8)\n    columns = gl.arange(0, 32, layout=gl.SliceLayout(1, load_layout))\n    kk = gl.arange(0, BLOCK_K, layout=gl.SliceLayout(0, load_layout))\n    k_strip = (kk[None, :] // 8) * 32 + kk[None, :] % 8\n    w_offsets = columns[:, None] // 4 * STRIDE_W + columns[:, None] % 4 * 8 + k_strip\n    weight_base = W + tile * 8 * STRIDE_W\n    # Stage both input rows once. The shared layout supports native\n    # MFMA reads of each half without another input exchange.\n    weight_first = gl.load(weight_base + w_offsets)\n    x_load_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 8], [1, 64], [1, 1], [1, 0],\n    )\n    x_rows = gl.arange(0, M, layout=gl.SliceLayout(1, x_load_layout))\n    x_kk = gl.arange(0, K, layout=gl.SliceLayout(0, x_load_layout))\n    x = gl.load(X + x_rows[:, None] * STRIDE_X + x_kk[None, :])\n    x = x.reshape((M, K // 32, 4, 8)).permute((0, 2, 1, 3))\n    x = x.reshape((M * 4, K // 4))\n    x_shared = gl.allocate_shared_memory(\n        gl.bfloat16, (M * 4, K // 4),\n        gl.SwizzledSharedLayout(8, 1, 4, [1, 0]), x,\n    )\n    # Explicitly populate all sixteen MFMA rows, including the replicas.\n    replica_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 1, 8], [2, 8, 4], [1, 1, 1], [1, 0, 2],\n    )\n    acc = gl.zeros((16, 32), gl.float32, matrix_layout)\n    for step in gl.static_range(K // (BLOCK_K * 4)):\n        if step == 0:\n            weight = weight_first\n        else:\n            weight = gl.load(weight_base + w_offsets + step * BLOCK_K * 4)\n        x_slice = x_shared.slice(step * BLOCK_K, BLOCK_K, 1).load(\n            gl.SliceLayout(0, replica_layout),\n        )\n        x_rows_full, unused = gl.broadcast(\n            x_slice[None, :, :], gl.zeros((2, 8, BLOCK_K), gl.int32, replica_layout),\n        )\n        a = gl.convert_layout(\n            x_rows_full.reshape((16, BLOCK_K)),\n            gl.DotOperandLayout(0, matrix_layout, 8),\n        )\n        b = gl.convert_layout(weight.T, gl.DotOperandLayout(1, matrix_layout, 8))\n        acc = mfma(a, b, acc)\n\n    # Select the register-owned row partition before the four-lane sum.\n    partial = acc.reshape((4, 4, 8, 4)).permute((0, 2, 3, 1))\n    even, odd = gl.split(partial.reshape((4, 8, 4, 2, 2)))\n    v0, v2 = gl.split(even)\n    v1, v3 = gl.split(odd)\n    partition = gl.arange(\n        0, 4, layout=gl.SliceLayout(0, gl.SliceLayout(1, v0.type.layout)),\n    )[None, None, :]\n    selected = gl.where(\n        partition % 2 == 0,\n        gl.where(partition < 2, v0, v2),\n        gl.where(partition < 2, v1, v3),\n    )\n    values = gl.sum(selected, 2)\n\n    # The sum is replicated across four lanes. Use two replicas to own\n    # the low/high column groups, avoiding a lane exchange and second store.\n    low, high = gl.split(values.reshape((4, 2, 4)).permute((0, 2, 1)))\n    store_layout: gl.constexpr = gl.DistributedLinearLayout(\n        [],\n        [[0, 0, 1], [0, 0, 2], [0, 1, 0], [0, 2, 0], [1, 0, 0], [2, 0, 0]],\n        [], [], [4, 4, 4],\n    )\n    low = gl.convert_layout(low, gl.SliceLayout(2, store_layout))\n    high = gl.convert_layout(high, gl.SliceLayout(2, store_layout))\n    owner = gl.arange(\n        0, 4, layout=gl.SliceLayout(0, gl.SliceLayout(1, store_layout)),\n    )[None, None, :]\n    output = gl.where(owner % 2 == 0, low[:, :, None], high[:, :, None])\n    out_rows = gl.arange(\n        0, 4, layout=gl.SliceLayout(1, gl.SliceLayout(2, store_layout)),\n    )[:, None, None]\n    out_columns = gl.arange(\n        0, 4, layout=gl.SliceLayout(0, gl.SliceLayout(2, store_layout)),\n    )[None, :, None]\n    offsets = out_rows * N + tile * 8 + out_columns + (owner % 2) * 4\n    buffer_store(output.to(gl.bfloat16), Y, offsets, (owner < 2) & (out_rows < M))\n\n\n# Native-load family used for M=4. Keep the coherent two-row variant\n# available for future tuning comparisons; current M=2 dispatch uses LDS staging.\n@gluon.jit\ndef _partitioned_projection(\n    X, W, Y,\n    M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n    STRIDE_X: gl.constexpr, STRIDE_W: gl.constexpr,\n    BLOCK_K: gl.constexpr,\n):\n    # Interleave four K partitions in eight-element strips. Weights load\n    # directly into native MFMA operands; retain the diagonal products.\n    load_layout: gl.constexpr = gl.BlockedLayout([1, 8], [16, 4], [1, 1], [0, 1])\n    matrix_layout: gl.constexpr = AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32],\n        transposed=False, warps_per_cta=[1, 1],\n    )\n    pid = gl.program_id(0).to(gl.uint32)\n    tile = (pid % 8) * (N // 64) + pid // 8\n    # The launch grid bounds this index; expose that fact for 32-bit addressing.\n    gl.assume(tile < N // 8)\n    rows = gl.arange(0, M * 4, layout=gl.SliceLayout(1, load_layout))\n    columns = gl.arange(0, 32, layout=gl.SliceLayout(1, load_layout))\n    kk = gl.arange(0, BLOCK_K, layout=gl.SliceLayout(0, load_layout))\n    k_strip = (kk[None, :] // 8) * 32 + kk[None, :] % 8\n    x_offsets = rows[:, None] // 4 * STRIDE_X + rows[:, None] % 4 * 8 + k_strip\n    w_offsets = columns[:, None] // 4 * STRIDE_W + columns[:, None] % 4 * 8 + k_strip\n    weight_base = W + tile * 8 * STRIDE_W\n    if M == 2:\n        # All 64 lanes load adjacent eight-element vectors. The reshape\n        # interleaves the four K partitions without changing the data.\n        x_load_layout: gl.constexpr = gl.BlockedLayout(\n            [1, 8], [1, 64], [1, 1], [1, 0],\n        )\n        x_rows = gl.arange(0, M, layout=gl.SliceLayout(1, x_load_layout))\n        x_kk = gl.arange(0, BLOCK_K * 4, layout=gl.SliceLayout(0, x_load_layout))\n        x_offsets = x_rows[:, None] * STRIDE_X + x_kk[None, :]\n    acc = gl.zeros((M * 4, 32), gl.float32, matrix_layout)\n    for step in range(K // (BLOCK_K * 4)):\n        x = gl.load(X + x_offsets + step * BLOCK_K * 4)\n        if M == 4:\n            weight = buffer_load(weight_base, w_offsets + step * BLOCK_K * 4)\n        else:\n            weight = gl.load(weight_base + w_offsets + step * BLOCK_K * 4)\n        if M == 2:\n            x = x.reshape((M, BLOCK_K // 8, 4, 8)).permute((0, 2, 1, 3))\n            x = x.reshape((M * 4, BLOCK_K))\n        a = gl.convert_layout(x, gl.DotOperandLayout(0, matrix_layout, 8))\n        b = gl.convert_layout(weight.T, gl.DotOperandLayout(1, matrix_layout, 8))\n        acc = mfma(a, b, acc)\n\n    # Select the register-owned row partition before the four-lane sum.\n    partial = acc.reshape((M, 4, 8, 4)).permute((0, 2, 3, 1))\n    even, odd = gl.split(partial.reshape((M, 8, 4, 2, 2)))\n    v0, v2 = gl.split(even)\n    v1, v3 = gl.split(odd)\n    partition = gl.arange(\n        0, 4, layout=gl.SliceLayout(0, gl.SliceLayout(1, v0.type.layout)),\n    )[None, None, :]\n    if M == 2:\n        selected = gl.where(\n            partition % 2 == 0,\n            gl.where(partition < 2, v0, v2),\n            gl.where(partition < 2, v1, v3),\n        )\n    else:\n        selected = gl.where(\n            partition < 2,\n            gl.where(partition % 2 == 0, v0, v1),\n            gl.where(partition % 2 == 0, v2, v3),\n        )\n    values = gl.sum(selected, 2)\n\n    if M == 2:\n        # The sum is replicated across four lanes. Use two replicas to own\n        # the low/high column groups, avoiding a lane exchange and second store.\n        low, high = gl.split(values.reshape((M, 2, 4)).permute((0, 2, 1)))\n        store_layout: gl.constexpr = gl.DistributedLinearLayout(\n            [],\n            [[0, 0, 1], [0, 0, 2], [0, 1, 0], [0, 2, 0], [1, 0, 0], [0, 0, 0]],\n            [], [], [M, 4, 4],\n        )\n        low = gl.convert_layout(low, gl.SliceLayout(2, store_layout))\n        high = gl.convert_layout(high, gl.SliceLayout(2, store_layout))\n        owner = gl.arange(\n            0, 4, layout=gl.SliceLayout(0, gl.SliceLayout(1, store_layout)),\n        )[None, None, :]\n        output = gl.where(owner % 2 == 0, low[:, :, None], high[:, :, None])\n        out_rows = gl.arange(\n            0, M, layout=gl.SliceLayout(1, gl.SliceLayout(2, store_layout)),\n        )[:, None, None]\n        out_columns = gl.arange(\n            0, 4, layout=gl.SliceLayout(0, gl.SliceLayout(2, store_layout)),\n        )[None, :, None]\n        offsets = out_rows * N + tile * 8 + out_columns + (owner % 2) * 4\n        buffer_store(output.to(gl.bfloat16), Y, offsets, owner < 2)\n    else:\n        # This single-owner layout gives the four-row case a shorter live\n        # register range while still emitting just one store per thread.\n        out_layout: gl.constexpr = gl.DistributedLinearLayout(\n            [], [[0, 4], [0, 0], [0, 1], [0, 2], [1, 0], [2, 0]],\n            [], [], [M, 8],\n        )\n        values = gl.convert_layout(values, out_layout)\n        out_rows = gl.arange(0, M, layout=gl.SliceLayout(1, out_layout))\n        out_columns = gl.arange(0, 8, layout=gl.SliceLayout(0, out_layout))\n        # Keep the CTA's output base scalar, with only lane-local offsets.\n        output_base = Y + tile * 8\n        buffer_store(\n            values.to(gl.bfloat16), output_base,\n            out_rows[:, None] * N + out_columns[None, :],\n        )\n\n\ndef bf16_gemm_gluon(\n    x: torch.Tensor,\n    weight: torch.Tensor, out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    \"\"\"Return x @ weight.T in BF16 for the supported small-row projections.\"\"\"\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m in (1, 2, 4) and n == 6144 and k == weight_k == 1024\n    assert x.stride(1) == weight.stride(1) == 1\n    assert x.dtype == weight.dtype == torch.bfloat16 and x.device == weight.device\n    if m == 1:\n        _single_row_projection[(n // 8,)](\n            x, weight, out, n, k, weight.stride(0), num_warps=1,\n        )\n    elif m == 2:\n        _staged_pair_projection[(n // 8,)](\n            x, weight, out, m, n, k, x.stride(0), weight.stride(0),\n            128, num_warps=1,\n        )\n    else:\n        _partitioned_projection[(n // 8,)](\n            x, weight, out, m, n, k, x.stride(0), weight.stride(0),\n            64, num_warps=1,\n        )\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    bf16_gemm_gluon(a, b, out)\n"
+      }
+    ]
+  }
+}
