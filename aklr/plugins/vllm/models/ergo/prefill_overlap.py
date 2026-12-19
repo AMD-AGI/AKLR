@@ -19,21 +19,29 @@ route's own communicator, the comm's rule being one per stream; the outputs are 
 its rows, so the layer allocates what vLLM's does. The streams are made once a device and kept: while rocprofiler-sdk
 intercepts the queues, a destroyed CU-masked stream's hardware queue is never released (ROCm/rocm-systems#17284).
 
-A stream's CU mask holds only where rocprofiler-sdk intercepts the queues inline: torch registers as its tool in every
-process, and the legacy intercept the image's ``ROCPROFILER_QUEUE_INTERPOSITION=0`` selects drops the mask. The route
-serves a process started with ``ROCPROFILER_QUEUE_INTERPOSITION=1`` (or ``ROCPROFILER_REGISTER_ENABLED=0``): it reads
-them and sets neither. A step vLLM runs another way is vLLM's: one captured in a graph, one DBO splits into
-micro-batches, the mono kernel's, a layer whose boundaries vLLM left on RCCL, an MoE whose experts amd_kernels does not
-serve, a block the boundary's entry declines. ``AKLR_DISABLE=ergo_prefill_overlap@1.0`` turns the route off (it has no
-contract: the id names it for that alone)."""
+PyTorch registers as rocprofiler-sdk's tool in every process, and the legacy queue intercept the image's
+``ROCPROFILER_QUEUE_INTERPOSITION=0`` selects hands HIP a queue made without the stream's CU mask (rocprofiler-sdk's
+known limit). Its queue still forwards a mask set on it to the hardware queue, and HIP writes the stream's queue into
+every kernel's ``hidden_queue_ptr``: under that intercept the route reads it back with a one-thread probe on each new
+stream, sets the mask again (``hsa_amd_queue_cu_set_mask``) and counts the CUs a grid of the probe then runs on
+(``hsa_amd_queue_cu_get_mask`` reads back every CU whatever the mask). Where any stream of any TP rank runs on more CUs
+than its mask, the route serves no step of the process and warns once. Under the inline intercept
+(``ROCPROFILER_QUEUE_INTERPOSITION=1``) or with no tool (``ROCPROFILER_REGISTER_ENABLED=0``) the masks hold as made. The
+probes run once a device, when the streams are made, eagerly. A step vLLM runs another way is vLLM's: one captured in a
+graph, one DBO splits into micro-batches, the mono kernel's, a layer whose boundaries vLLM left on RCCL, an MoE whose
+experts amd_kernels does not serve, a block the boundary's entry declines. ``AKLR_DISABLE=ergo_prefill_overlap@1.0``
+turns the route off (it has no contract: the id names it for that alone)."""
 
 from __future__ import annotations
 
 import ctypes
+import functools
+import glob
 import logging
 import os
 
 import torch
+import torch.distributed as dist
 
 from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason
@@ -55,8 +63,27 @@ _MODEL = "vllm.models.ergo.amd.model"
 _MOE = "vllm.models.ergo.amd.moe"
 # the ROCm nightly 44d15cc4 with Ergo's AMD path (vllm/vllm-openai-rocm:amazon-fmr-ergo-36a9c105)
 _ERGO_NIGHTLY = "0.35.0rc1.dev928"
-# per device: (the boundaries' stream, their communicator, the compute's stream, the compute's aux stream)
-_STREAMS: dict[torch.device, tuple] = {}
+# per device: (the boundaries' stream, their communicator, the compute's stream, the compute's aux stream), or None where
+# the streams' CU masks do not hold
+_STREAMS: dict[torch.device, tuple | None] = {}
+# the probes: a stream's hsa_queue_t* as HIP passes it (code object v5's hidden_queue_ptr, implicit argument 200), and
+# where each workgroup of a grid runs (XCC_ID, then HW_ID's SE / SH / CU bits), after a spin that spreads the grid over
+# every CU the queue may use
+_PROBES = rb"""
+extern "C" __global__ void aklr_queue_ptr(unsigned long long* out) {
+  *out = *(const unsigned long long*)((const char*)__builtin_amdgcn_implicitarg_ptr() + 200);
+}
+extern "C" __global__ void aklr_where(unsigned int* out, int spin) {
+  unsigned int hw, xcc;
+  asm volatile("s_getreg_b32 %0, hwreg(HW_REG_HW_ID)" : "=s"(hw));
+  asm volatile("s_getreg_b32 %0, hwreg(HW_REG_XCC_ID)" : "=s"(xcc));
+  for (int i = 0; i < spin; ++i) __builtin_amdgcn_s_sleep(2);
+  if (threadIdx.x == 0) out[blockIdx.x] = ((xcc & 0xF) << 16) | ((hw >> 8) & 0xFF);
+}
+"""
+# the placement probe's grid: one-wave workgroups, each spinning about 20 us (cumask_reapply.py, 12-19: 16 / 96 / 256
+# distinct CUs on 16- / 96-CU and unmasked streams)
+_WHERE_GROUPS, _WHERE_SPIN = 2048, 400
 # the compute's aux stream while the route runs a block's MoE, which asks aux_stream() for its shared expert's
 _AUX: list[torch.cuda.Stream] = []
 
@@ -75,14 +102,24 @@ def boundary_cus(total: int, n: int = BOUNDARY_CUS) -> set[int]:
     return {x * per + (x + j // four) % 8 + 8 * (j % four) for x in range(8) for j in range(n // 8)}
 
 
-def _masked_stream(device: torch.device, cus: set[int], total: int) -> torch.cuda.ExternalStream:
-    """A stream on the given CUs (hipExtStreamCreateWithCUMask), never destroyed."""
-    hip = ctypes.CDLL(next(line.split()[-1] for line in open("/proc/self/maps") if "libamdhip64.so" in line))
-    hip.hipExtStreamCreateWithCUMask.argtypes = [ctypes.POINTER(ctypes.c_void_p), ctypes.c_uint32,
-                                                 ctypes.POINTER(ctypes.c_uint32)]  # fmt: skip
+def _mapped(name: str) -> str:
+    """The path of a library this process has loaded."""
+    return next(line.split()[-1] for line in open("/proc/self/maps") if name in line)
+
+
+def _words(cus: set[int], total: int) -> ctypes.Array:
     words = (ctypes.c_uint32 * ((total + 31) // 32))()
     for cu in cus:
         words[cu // 32] |= 1 << (cu % 32)
+    return words
+
+
+def _masked_stream(device: torch.device, cus: set[int], total: int) -> torch.cuda.ExternalStream:
+    """A stream on the given CUs (hipExtStreamCreateWithCUMask), never destroyed."""
+    hip = ctypes.CDLL(_mapped("libamdhip64.so"))
+    hip.hipExtStreamCreateWithCUMask.argtypes = [ctypes.POINTER(ctypes.c_void_p), ctypes.c_uint32,
+                                                 ctypes.POINTER(ctypes.c_uint32)]  # fmt: skip
+    words = _words(cus, total)
     handle = ctypes.c_void_p()
     with torch.cuda.device(device):
         status = hip.hipExtStreamCreateWithCUMask(ctypes.byref(handle), len(words), words)
@@ -91,9 +128,71 @@ def _masked_stream(device: torch.device, cus: set[int], total: int) -> torch.cud
     return torch.cuda.ExternalStream(handle.value, device=device)
 
 
-def _streams(device: torch.device, hidden: int) -> tuple:
+def _masks_hold_as_made() -> bool:
+    """Whether a stream keeps the CU mask it is made with: rocprofiler-sdk's inline intercept, or no tool at all."""
+    inline = os.environ.get("ROCPROFILER_QUEUE_INTERPOSITION", "").lower() in ("1", "true")
+    return inline or os.environ.get("ROCPROFILER_REGISTER_ENABLED") == "0"
+
+
+@functools.cache
+def _probes(arch: str) -> tuple:
+    """(HIP, the probes' functions by name), the probes compiled for arch with hiprtc once a process."""
+    hip = ctypes.CDLL(_mapped("libamdhip64.so"))
+    found = sorted(glob.glob(os.path.join(os.path.dirname(_mapped("libamdhip64.so")), "libhiprtc.so*")))
+    rtc = ctypes.CDLL((found or sorted(glob.glob("/opt/rocm/lib/libhiprtc.so*")))[0])
+    prog = ctypes.c_void_p()
+    if rtc.hiprtcCreateProgram(ctypes.byref(prog), _PROBES, b"aklr_probes.hip", 0, None, None) != 0:
+        raise RuntimeError("aklr: hiprtcCreateProgram failed")
+    opts = (ctypes.c_char_p * 2)(f"--offload-arch={arch}".encode(), b"-O3")
+    if rtc.hiprtcCompileProgram(prog, len(opts), opts) != 0:
+        raise RuntimeError("aklr: hiprtc could not compile the CU-mask probes")
+    size = ctypes.c_size_t()
+    rtc.hiprtcGetCodeSize(prog, ctypes.byref(size))
+    code = ctypes.create_string_buffer(size.value)
+    rtc.hiprtcGetCode(prog, code)
+    module = ctypes.c_void_p()
+    if hip.hipModuleLoadData(ctypes.byref(module), code) != 0:
+        raise RuntimeError("aklr: hipModuleLoadData failed on the CU-mask probes")
+    fns = {}
+    for name in ("aklr_queue_ptr", "aklr_where"):
+        fns[name] = ctypes.c_void_p()
+        if hip.hipModuleGetFunction(ctypes.byref(fns[name]), module, name.encode()) != 0:
+            raise RuntimeError(f"aklr: hipModuleGetFunction {name} failed")
+    hip.hipModuleLaunchKernel.argtypes = [ctypes.c_void_p] + [ctypes.c_uint] * 7 + [ctypes.c_void_p] * 3
+    return hip, fns
+
+
+def _launch(device: torch.device, stream: torch.cuda.Stream, name: str, groups: int, threads: int, *args) -> None:
+    """One probe on the stream, args its arguments as ctypes values, then the device synchronized."""
+    hip, fns = _probes(torch.cuda.get_device_properties(device).gcnArchName.split(":")[0])
+    params = (ctypes.c_void_p * len(args))(*[ctypes.addressof(a) for a in args])
+    with torch.cuda.device(device):
+        status = hip.hipModuleLaunchKernel(fns[name], groups, 1, 1, threads, 1, 1, 0, stream.cuda_stream,
+                                           ctypes.cast(params, ctypes.c_void_p), None)  # fmt: skip
+        if status != 0:
+            raise RuntimeError(f"aklr: launching the probe {name} returned {status}")
+        torch.cuda.synchronize(device)
+
+
+def _mask_again(device: torch.device, stream: torch.cuda.Stream, cus: set[int], total: int) -> int:
+    """The stream's CU mask set again on the queue HIP holds for it; the CUs a grid of the placement probe then runs on."""
+    queue = torch.zeros(1, dtype=torch.int64, device=device)
+    _launch(device, stream, "aklr_queue_ptr", 1, 1, ctypes.c_void_p(queue.data_ptr()))
+    hsa = ctypes.CDLL(_mapped("libhsa-runtime64.so"))
+    hsa.hsa_amd_queue_cu_set_mask.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint32)]
+    words = _words(cus, total)
+    status = hsa.hsa_amd_queue_cu_set_mask(int(queue.item()) & (2**64 - 1), 32 * len(words), words)
+    if status != 0:
+        raise RuntimeError(f"aklr: hsa_amd_queue_cu_set_mask returned {status:#x}")
+    where = torch.zeros(_WHERE_GROUPS, dtype=torch.int32, device=device)
+    _launch(device, stream, "aklr_where", _WHERE_GROUPS, 64, ctypes.c_void_p(where.data_ptr()),
+            ctypes.c_int(_WHERE_SPIN))  # fmt: skip
+    return len(set(where.tolist()))
+
+
+def _streams(device: torch.device, hidden: int) -> tuple | None:
     """The boundaries' stream and communicator, the compute's stream and aux stream, made on the first step that takes
-    the route (the communicator collectively: every TP rank runs the same step)."""
+    the route (collectively: every TP rank runs the same step); None where their CU masks do not hold on every rank."""
     if device not in _STREAMS:
         from amd_kernels.norm import prepare_ergo_boundary_comm
         from vllm.distributed import get_tp_group
@@ -103,18 +202,30 @@ def _streams(device: torch.device, hidden: int) -> tuple:
         total = torch.cuda.get_device_properties(device).multi_processor_count
         mine = boundary_cus(total)
         rest = set(range(total)) - mine
-        _STREAMS[device] = (_masked_stream(device, mine, total), None if isinstance(comm, str) else comm,
-                            _masked_stream(device, rest, total), _masked_stream(device, rest, total))  # fmt: skip
-        # a warning, so that the line shows at any vLLM log level: the CU split this process serves with
-        _LOGGER.warning("aklr Ergo prefill overlap on %s: the boundaries on %d of %d CUs, wo and the MoE on the other %d",
-                        device, len(mine), total, len(rest))  # fmt: skip
+        made = [(_masked_stream(device, cus, total), cus) for cus in (mine, rest, rest)]
+        failed = None
+        if not _masks_hold_as_made():
+            try:
+                for stream, cus in made:
+                    used = _mask_again(device, stream, cus, total)
+                    if used > len(cus):
+                        failed = f"a stream of {len(cus)} CUs ran on {used}"
+                        break
+            except RuntimeError as err:
+                failed = str(err)
+        failures = [None] * dist.get_world_size(tp.cpu_group)
+        dist.all_gather_object(failures, failed, group=tp.cpu_group)
+        failed = next((f for f in failures if f is not None), None)
+        if failed is not None:
+            _LOGGER.warning("aklr Ergo prefill overlap off on %s: the CU masks do not hold (%s)", device, failed)
+            _STREAMS[device] = None
+        else:
+            (boundary, _), (compute, _), (aux, _) = made
+            _STREAMS[device] = (boundary, None if isinstance(comm, str) else comm, compute, aux)
+            # a warning, so that the line shows at any vLLM log level: the CU split this process serves with
+            _LOGGER.warning("aklr Ergo prefill overlap on %s: the boundaries on %d of %d CUs, wo and the MoE on the "
+                            "other %d", device, len(mine), total, len(rest))  # fmt: skip
     return _STREAMS[device]
-
-
-def _masks_hold() -> bool:
-    """Whether this process's streams keep their CU masks: rocprofiler-sdk's inline intercept, or no tool at all."""
-    inline = os.environ.get("ROCPROFILER_QUEUE_INTERPOSITION", "").lower() in ("1", "true")
-    return inline or os.environ.get("ROCPROFILER_REGISTER_ENABLED") == "0"
 
 
 def _declines(layer, x: torch.Tensor) -> bool:
@@ -125,7 +236,6 @@ def _declines(layer, x: torch.Tensor) -> bool:
     return (
         x.shape[0] < MIN_ROWS
         or ROUTE_ID in env.disabled_contracts()
-        or not _masks_hold()
         or torch.cuda.is_current_stream_capturing()
         or dbo_enabled()
         or layer.mono is not None
@@ -143,9 +253,10 @@ def _layer(self, positions, residual, attention_input, next_norm, next_input=Non
 
     if _declines(self, attention_input):
         return FallbackReason.OUT_OF_CONTRACT
-    boundary, comm, compute, aux = _streams(attention_input.device, attention_input.shape[1])
-    if comm is None:
+    streams = _streams(attention_input.device, attention_input.shape[1])
+    if streams is None or streams[1] is None:
         return FallbackReason.OUT_OF_CONTRACT
+    boundary, comm, compute, aux = streams
     attention, ffn = self.attention, self.feed_forward
     attn_args = (self.post_attention_norm.weight, self.post_attention_residual.branch_coefficient,
                  self.post_attention_residual.residual_coefficient, self.ffn_norm.weight,

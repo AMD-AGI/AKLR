@@ -173,14 +173,14 @@ def test_a_prefill_step_gives_vllms_layer_with_its_boundaries_on_their_own_cus(e
     assert AUX() is FallbackReason.OUT_OF_CONTRACT
 
 
-@pytest.mark.parametrize("case", ["below MIN_ROWS", "graph capture", "legacy queue intercept"])
+@pytest.mark.parametrize("case", ["below MIN_ROWS", "graph capture", "CU masks that do not hold"])
 def test_a_step_the_route_cannot_split_is_vllms(ergo, monkeypatch, case):
     lyr, next_norm = layer(ergo)
     rows = 7 if case == "below MIN_ROWS" else 40
     if case == "graph capture":
         monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
-    if case == "legacy queue intercept":
-        monkeypatch.setenv("ROCPROFILER_QUEUE_INTERPOSITION", "0")
+    if case == "CU masks that do not hold":
+        monkeypatch.setitem(prefill_overlap._STREAMS, torch.device("cpu"), None)
     got = LAYER(lyr, torch.arange(rows), torch.randn(rows, H), torch.randn(rows, H).bfloat16(), next_norm)
     assert got is FallbackReason.OUT_OF_CONTRACT
     assert ergo == []
@@ -191,3 +191,73 @@ def test_the_boundaries_cus_spread_over_the_xcds_under_either_numbering():
     assert len(cus) == 96
     assert {sum(cu // 32 == x for cu in cus) for x in range(8)} == {12}
     assert {sum(cu % 8 == r for cu in cus) for r in range(8)} == {12}
+
+
+@pytest.fixture
+def made(monkeypatch):
+    """The first step's stream making as on a TP rank of 256 CUs, every CU-mask call a stand-in: what _mask_again was
+    asked (CUs of the mask) and the CUs each stream then ran on (its mask's, unless OVER names it), the other ranks'
+    verdicts (OTHERS), the warnings."""
+    state = SimpleNamespace(asked=[], over=set(), others=[None], raises=None, warnings=[], comm=object())
+
+    def mask_again(device, stream, cus, total):
+        state.asked.append(len(cus))
+        if state.raises:
+            raise RuntimeError(state.raises)
+        return total if len(cus) in state.over else len(cus)
+
+    def all_gather_object(out, obj, group=None):
+        out[:] = [obj, *state.others]
+
+    monkeypatch.setattr(prefill_overlap, "_masked_stream", lambda device, cus, total: f"stream of {len(cus)}")
+    monkeypatch.setattr(prefill_overlap, "_mask_again", mask_again)
+    monkeypatch.setattr(prefill_overlap.dist, "get_world_size", lambda group=None: 1 + len(state.others))
+    monkeypatch.setattr(prefill_overlap.dist, "all_gather_object", all_gather_object)
+    monkeypatch.setattr(torch.cuda, "get_device_properties", lambda device: SimpleNamespace(multi_processor_count=256))
+    monkeypatch.setattr(prefill_overlap._LOGGER, "warning", lambda msg, *args: state.warnings.append(msg % args))
+    tp = SimpleNamespace(rank_in_group=0, cpu_group="cpu group")
+    modules = {"amd_kernels.norm": SimpleNamespace(prepare_ergo_boundary_comm=lambda *a, **k: state.comm),
+               "vllm.distributed": SimpleNamespace(get_tp_group=lambda: tp)}  # fmt: skip
+    for name, attrs in modules.items():
+        module = types.ModuleType(name)
+        module.__dict__.update(vars(attrs))
+        monkeypatch.setitem(sys.modules, name, module)
+    monkeypatch.setattr(prefill_overlap, "_STREAMS", {})
+    return state
+
+
+@pytest.mark.parametrize("env", [{"ROCPROFILER_QUEUE_INTERPOSITION": "1"}, {"ROCPROFILER_REGISTER_ENABLED": "0"}])
+def test_streams_that_keep_their_masks_as_made_are_used_as_made(made, monkeypatch, env):
+    monkeypatch.delenv("ROCPROFILER_QUEUE_INTERPOSITION", raising=False)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    got = prefill_overlap._streams(torch.device("cpu"), H)
+    assert got == ("stream of 96", made.comm, "stream of 160", "stream of 160")
+    assert made.asked == []
+    # made once a device
+    assert prefill_overlap._streams(torch.device("cpu"), H) is got
+
+
+def test_under_the_legacy_intercept_each_stream_gets_its_mask_again(made, monkeypatch):
+    monkeypatch.setenv("ROCPROFILER_QUEUE_INTERPOSITION", "0")
+    got = prefill_overlap._streams(torch.device("cpu"), H)
+    assert got == ("stream of 96", made.comm, "stream of 160", "stream of 160")
+    assert made.asked == [96, 160, 160]
+    assert prefill_overlap._streams(torch.device("cpu"), H) is got and made.asked == [96, 160, 160]
+
+
+@pytest.mark.parametrize("case", ["a stream over its mask", "another rank's", "a failed call"])
+def test_masks_that_do_not_hold_on_any_rank_turn_the_route_off_once(made, monkeypatch, case):
+    monkeypatch.setenv("ROCPROFILER_QUEUE_INTERPOSITION", "0")
+    if case == "a stream over its mask":
+        made.over = {160}
+    if case == "another rank's":
+        made.others = [None, "a stream of 96 CUs ran on 256"]
+    if case == "a failed call":
+        made.raises = "aklr: hsa_amd_queue_cu_set_mask returned 0x1001"
+    assert prefill_overlap._streams(torch.device("cpu"), H) is None
+    assert prefill_overlap._streams(torch.device("cpu"), H) is None
+    assert len(made.warnings) == 1 and "the CU masks do not hold" in made.warnings[0]
+    # no half split: either every stream keeps its mask or the route serves no step
+    assert made.asked == {"a stream over its mask": [96, 160], "another rank's": [96, 160, 160],
+                          "a failed call": [96]}[case]  # fmt: skip
