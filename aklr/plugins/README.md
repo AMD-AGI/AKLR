@@ -252,6 +252,19 @@ or draft attention is amd_kernels' own.
 - `AKLR_DISABLE=ergo_draft_attn_g@1.0` turns it off (the id names the route for that alone). Tests:
   `tests/plugins/vllm/test_ergo_draft_attn_g.py`.
 
+## Ergo's FP32 Markov bias as a Triton GEMV on vLLM, a route with no op behind it
+
+`vllm/models/ergo/markov_bias.py` (0.35.0rc1.dev928). Each of the six steps of Ergo's FP32 DSpark Markov chain
+(`akr_markov_fp32.Fp32ShardedMarkov._steps`) takes its bias as `torch.mm(embed, w2_shard.t(), out_dtype=float32)`:
+a few requests' rows times this rank's [32768, 256] bf16 shard, serially on the draft step's critical path. The route
+hands `_steps` a bias from one Triton GEMV launch (fp32 accumulation, the same products in another order): 4.7 to
+5.0 against 6.5 to 6.7 us at 1 to 16 requests on one MI355X, 6.7 against 8.3 at 48. More requests than `MAX_ROWS`,
+another head and the chain's warm-up are vLLM's own; the chain's other kernels and its cross-step protocol are
+untouched.
+
+- `AKLR_DISABLE=ergo_markov_bias_gemv@1.0` turns it off (the id names the route for that alone). Tests:
+  `tests/plugins/vllm/test_ergo_markov_bias.py`.
+
 ## Muse Spark's sharded pooler, unpooler and draft fc on vLLM, routes with no op behind them
 
 `vllm/models/muse_spark/_tp_shard.py`, reached from the pooler's route: on vLLM 0.34.0 the one on its PyTorch
