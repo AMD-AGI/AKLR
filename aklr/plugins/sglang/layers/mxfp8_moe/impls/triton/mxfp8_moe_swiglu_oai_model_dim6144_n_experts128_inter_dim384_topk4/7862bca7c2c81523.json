@@ -170,7 +170,10 @@
         "swiglu_alpha": 1.7020000219345093,
         "swiglu_beta": 1.0,
         "swiglu_limit": 7.0
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.366,
+      "microseconds": 618.0
     },
     {
       "axes": {
@@ -180,7 +183,10 @@
         "swiglu_alpha": 1.7020000219345093,
         "swiglu_beta": 1.0,
         "swiglu_limit": 7.0
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.429,
+      "microseconds": 1070.0
     }
   ],
   "layout_variants": {
