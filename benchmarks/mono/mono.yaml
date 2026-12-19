@@ -123,6 +123,8 @@ models:
         runner_label: aklr-safe
         frameworks:
           vllm:
+            # The framework side sets VLLM_ROCM_USE_AITER_FP4BMM=1, which vLLM 0.35.0's Kimi-K3 specialized decode needs
+            # to run its MLA layers (M1); without it those layers run vLLM's attention ops.
             aiter: stack
             recipe_source:
               kind: inferencex
