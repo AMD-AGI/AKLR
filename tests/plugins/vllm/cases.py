@@ -738,6 +738,14 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"out_heads": 16},
         layout_variant_name="row_major",
     ),
+    # an fp32 RMSNorm shrunk: three rows of 256
+    PointSpec(
+        contract_id="rms_norm_f32@1.0",
+        axes={"n_rows": 3, "hidden": 256},
+        dtypes={"x": "float32", "weight": "float32", "out": "float32"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     # Kimi-K3.1's DSA sparse MLA under DCP8 shrunk: 40 rows of 32 gathered heads, 256 top-k positions each, three
     # requests of four blocks, the pool's parts views of vLLM's records (three blocks 8192 rows apart)
     PointSpec(

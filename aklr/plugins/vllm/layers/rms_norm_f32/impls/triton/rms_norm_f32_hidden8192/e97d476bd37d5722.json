@@ -1,0 +1,132 @@
+{
+  "schema_version": 5,
+  "name": "rms_norm_f32_hidden8192",
+  "contract_id": "rms_norm_f32@1.0",
+  "description": "out = x * rsqrt(mean(x^2, over a row) + eps) * weight, in fp32.",
+  "op_type": "rms_norm_f32",
+  "axes": {
+    "n_rows": {
+      "type": "var",
+      "description": "Rows."
+    },
+    "hidden": {
+      "type": "const",
+      "value": 8192,
+      "description": "Values of a row."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "x": {
+      "shape": [
+        "n_rows",
+        "hidden"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The rows."
+    },
+    "weight": {
+      "shape": [
+        "hidden"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -1,
+        "log2_hi": "0.58"
+      },
+      "description": "The norm's weight."
+    },
+    "eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "The epsilon."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_rows",
+        "hidden"
+      ],
+      "dtype": "float32",
+      "description": "The normed rows."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_rows": 7
+      },
+      "scalars": {
+        "eps": 9.999999960041972e-13
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 14
+      },
+      "scalars": {
+        "eps": 9.999999960041972e-13
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 56
+      },
+      "scalars": {
+        "eps": 9.999999960041972e-13
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 112
+      },
+      "scalars": {
+        "eps": 9.999999960041972e-13
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 336
+      },
+      "scalars": {
+        "eps": 9.999999960041972e-13
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "kyle-256",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"fp32 RMSNorm of [M, N] rows with an fp32 weight, one program a row: the row's sum of squares in one tl.sum, then\nout = x * rsqrt(sum / N + eps) * weight, all in fp32; the row is loaded once (N up to the block, a power of two).\"\"\"\n\nimport triton\nimport triton.language as tl\n\n\n@triton.jit\ndef _rms_norm_f32(x_ptr, w_ptr, out_ptr, eps, N: tl.constexpr, BLOCK: tl.constexpr):\n    row = tl.program_id(0).to(tl.int64)\n    cols = tl.arange(0, BLOCK)\n    mask = cols < N\n    x = tl.load(x_ptr + row * N + cols, mask=mask, other=0.0)\n    rstd = tl.rsqrt(tl.sum(x * x, axis=0) / N + eps)\n    w = tl.load(w_ptr + cols, mask=mask, other=0.0)\n    tl.store(out_ptr + row * N + cols, x * rstd * w, mask=mask)\n\n\ndef run(*, x, weight, eps, out):\n    m, n = x.shape\n    if m == 0:\n        return\n    _rms_norm_f32[(m,)](x, weight, out, eps, N=n, BLOCK=triton.next_power_of_2(n), num_warps=8)\n"
+      }
+    ]
+  }
+}
