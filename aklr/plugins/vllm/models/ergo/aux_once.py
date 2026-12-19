@@ -79,7 +79,7 @@ def _staged(runner):
 
 
 @vllm_route(
-    f"{_WORKER}.compile_or_warm_up_model",
+    f"{_WORKER}._compile_or_warm_up_model",
     f"{_RUNNER}.capture_model",
     versions=(_ERGO_NIGHTLY,),
     group=ROUTE_ID,

@@ -28,7 +28,7 @@ WIDTH = len(LAYERS) * H
 
 def test_the_routes_are_declared_on_the_ergo_nightly_as_one_group():
     assert {k: r.caller.rsplit(".", 2)[-2:] for k, r in DECLARED.items()} == {
-        "capture_model": ["Worker", "compile_or_warm_up_model"],
+        "capture_model": ["Worker", "_compile_or_warm_up_model"],
         "_store_hidden_states": ["DFlashSpeculator", "_prepare_graph_replay"],
     }
     assert {r.versions for r in DECLARED.values()} == {("0.35.0rc1.dev928",)}
