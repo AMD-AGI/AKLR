@@ -16,6 +16,21 @@ from github.run_on_safe import build_run_url
 from safe import client, config, ssh
 
 POD_DIR = "/root/book-verify"
+IMAGE_ENVIRON = "/proc/1/environ"
+IMAGE_SWITCHES = (
+    "ROCM_HOME",
+    "ROCM_PATH",
+    "SGLANG_USE_AITER",
+    "SGLANG_INT4_WEIGHT",
+    "SGLANG_MOE_PADDING",
+    "SGLANG_ROCM_DISABLE_LINEARQUANT",
+    "SGLANG_ROCM_FUSED_DECODE_MLA",
+    "SGLANG_USE_ROCM700A",
+    "HIP_FORCE_DEV_KERNARG",
+    "HSA_NO_SCRATCH_RECLAIM",
+    "TORCHINDUCTOR_MAX_AUTOTUNE",
+    "TORCHINDUCTOR_MAX_AUTOTUNE_POINTWISE",
+)
 
 
 def collect(data, output):
@@ -45,9 +60,13 @@ def run_book(pod, claims, folder, env):
     script = Path(__file__).with_name("book.sh").read_text()
     command = (
         "groups=$(stat -c %g /dev/kfd /dev/dri/renderD* | sort -u | grep -vx 0 | paste -sd,); "
+        "mapfile -d '' image_env < <(grep -zE "
+        + shlex.quote(f"^({'|'.join(IMAGE_SWITCHES)})=")
+        + f" {shlex.quote(IMAGE_ENVIRON)}); "
         'cd /tmp && exec setpriv --reuid=65534 --regid=65534 --groups="65534${groups:+,$groups}" '
         '--bounding-set=-all --no-new-privs env -i PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" '
-        "timeout -k 1m 150m bash -c " + shlex.join([script, "book", env["GITHUB_REPOSITORY"], head, aiter])
+        '"${image_env[@]}" timeout -k 1m 150m bash -c '
+        + shlex.join([script, "book", env["GITHUB_REPOSITORY"], head, aiter])
     )
     enter = f"cd {shlex.quote(POD_DIR)} || exit 90\n"
     launch = ssh.start_worker(f"({command}) < claims.tgz > report.tgz", "cat > claims.tgz")
