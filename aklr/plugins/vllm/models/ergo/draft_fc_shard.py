@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""Ergo's DSpark draft fc under TP8 as each rank's eighth of its output columns and an all-gather, a route with no op
-behind it.
+"""Ergo's DSpark draft fc under TP8 as each rank's eighth of its output columns, or of a prefill's rows, and an
+all-gather, a route with no op behind it.
 
 The draft's fc (``DFlashQwen3Model.fc``, 40960 -> 8192, once a draft step on the target's concatenated hidden
 states) is a ``ReplicatedLinear``: every rank reads the whole 640 MiB weight and computes the same rows, 101 us of
@@ -13,16 +13,23 @@ weight read, each column's dot products over the whole K in one GEMM as before, 
 AKLR shards Muse Spark's fc the same way (``muse_spark_tp_shard@1.0``) on its own callers and release.
 
 It shards the context rows of the draft step's CUDA graph (``_prepare_graph_forward``) at the row counts
-SHARDED_ROWS lists; vLLM's whole fc takes any other call. A rank that sharded while another did not would wait in
-the all-gather, so the decision reads what every rank has alike (the rows, the fc, the TP size) and a verdict they
-agree on: a row count's first call, eager (the draft's graphs are warmed before they are captured), computes the
-shard and the whole fc, and the ranks exchange whether theirs agreed. This is the one guard against rows that differ
-by rank, whose gather would put other rows' columns beside a rank's own; a first call inside a capture keeps the
-whole fc. ``AKLR_DISABLE=ergo_draft_fc_shard@1.0`` turns the route off (it has no contract: the id names it for that
-alone)."""
+SHARDED_ROWS lists. A step's prefill reaches the fc eagerly (``_store_hidden_states``, the rows outside the graph:
+every new token of the step, up to vLLM's batched-token budget), where the GEMM is bound by its arithmetic, not its
+weight: from ROW_SPLIT_FROM rows each rank multiplies its eighth of the rows by the whole weight with vLLM's GEMM,
+the last rank's eighth padded with zero rows, and the TP group's all-gather of the rows hands every rank the whole
+output, each row computed by the whole fc as before (on 8 x MI355X, eager, the slowest rank's: 0.48 against 0.21 ms
+at 1024 rows, 16.3 against 3.1 ms at 32640, the GEMM 1.7 and the all-gather 1.3 of it). vLLM's whole fc takes any
+other call, and any capture of that many rows. A rank that split while another did not would wait in the
+all-gather, so the decision reads what every rank has alike (the rows, the fc, the TP size) and a verdict they agree
+on: a sharded row count's first call, and the row split's first call on its first ROW_SPLIT_FROM rows, eager (the
+draft's graphs are warmed before they are captured), compute the split and the whole fc, and the ranks exchange
+whether theirs agreed. This is the one guard against rows that differ by rank, whose gather would put other ranks'
+values beside a rank's own; a first call inside a capture keeps the whole fc.
+``AKLR_DISABLE=ergo_draft_fc_shard@1.0`` turns the route off (it has no contract: the id names it for that alone)."""
 
 from __future__ import annotations
 
+import functools
 import logging
 from types import SimpleNamespace
 
@@ -34,7 +41,7 @@ from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm.hook import vllm_route
 
-__all__ = ["ROUTE_ID", "SHARDED_ROWS"]
+__all__ = ["ROUTE_ID", "ROW_SPLIT_FROM", "SHARDED_ROWS"]
 
 _LOGGER = logging.getLogger(__name__)
 # what AKLR_DISABLE names the route by
@@ -49,17 +56,22 @@ _SHAPE = (8192, 40960)
 # the draft step's context rows (7 a request) at which the shard and its all-gather beat the whole fc: the daily
 # recipe's concurrencies 1, 2, 8, 16 and 48
 SHARDED_ROWS = frozenset({7, 14, 56, 112, 336})
+# the fewest rows split by rows, a step's prefill: the fewest the 8-GPU bench timed, 2.22x vLLM's whole fc there
+ROW_SPLIT_FROM = 1024
 # the attribute of the fc's weight that holds its verdicts (rows -> whether the ranks agreed), so that a model loaded
 # again is checked again and nothing outlives it
 _VERDICTS = "_aklr_fc_shard_verdicts"
+# the verdicts' key of the row split, whatever the rows
+_BY_ROWS = "by rows"
 
 
 @vllm_route(
     f"{_SPECULATOR}._prepare_graph_forward", f"{_DFLASH}.combine_hidden_states", versions=(_ERGO_NIGHTLY,)
 )
 def _combine_hidden_states(self, hidden_states):
-    """The draft step's context rows through the fc: this rank's 1024 columns and the TP group's all-gather where
-    the ranks agreed at the row count's first call that it is the whole fc; vLLM's whole fc otherwise."""
+    """The draft's context rows through the fc: at a sharded row count this rank's 1024 columns, from ROW_SPLIT_FROM
+    rows (eager) this rank's eighth of the rows, and the TP group's all-gather, where the ranks agreed at the first
+    call that it is the whole fc; vLLM's whole fc otherwise."""
     if ROUTE_ID in env.disabled_contracts():
         return FallbackReason.DISABLED
     model = getattr(self, "model", None)
@@ -77,40 +89,60 @@ def _combine_hidden_states(self, hidden_states):
     ):
         return FallbackReason.OUT_OF_CONTRACT
     rows = hidden_states.shape[0]
-    if rows not in SHARDED_ROWS:
+    by_rows = rows not in SHARDED_ROWS and rows >= ROW_SPLIT_FROM
+    if rows not in SHARDED_ROWS and not by_rows:
         return FallbackReason.NO_WORKLOAD
     from vllm.distributed import get_tp_group
 
     tp = get_tp_group()
     if tp.world_size != _TP_SIZE:
         return FallbackReason.OUT_OF_CONTRACT
-    width = _SHAPE[0] // _TP_SIZE
-    shard = SimpleNamespace(weight=fc.weight.narrow(0, tp.rank_in_group * width, width))
+    if by_rows:
+        if torch.cuda.is_current_stream_capturing():
+            # a step's prefill is eager: a graph of this many rows keeps vLLM's fc
+            return FallbackReason.OUT_OF_CONTRACT
+        key, split = _BY_ROWS, functools.partial(_row_split, tp, fc)
+    else:
+        width = _SHAPE[0] // _TP_SIZE
+        shard = SimpleNamespace(weight=fc.weight.narrow(0, tp.rank_in_group * width, width))
 
-    def sharded(x):
-        return _all_gather(tp, fc.quant_method.apply(shard, x, None))
+        def split(x):
+            return _all_gather(tp, fc.quant_method.apply(shard, x, None))
 
+        key = rows
     verdicts = getattr(fc.weight, _VERDICTS, None)
     if verdicts is None:
         verdicts = {}
         setattr(fc.weight, _VERDICTS, verdicts)
-    if rows not in verdicts:
+    if key not in verdicts:
         if torch.cuda.is_current_stream_capturing():
             # the first call is checked against the whole fc, which a capture must not record
             return FallbackReason.NOT_WARMED
+        x = hidden_states[:ROW_SPLIT_FROM] if by_rows else hidden_states
         # a warm-up's buffers may hold nothing yet, and zeros agree with anything
-        x = hidden_states if hidden_states.any() else _probe(hidden_states)
-        ok = _agrees(sharded(x), F.linear(x, fc.weight))
+        x = x if x.any() else _probe(x)
+        ok = _agrees(split(x), F.linear(x, fc.weight))
         flags = [None] * dist.get_world_size(tp.cpu_group)
         dist.all_gather_object(flags, ok, group=tp.cpu_group)
-        verdicts[rows] = all(flags)
-        if not verdicts[rows]:
+        verdicts[key] = all(flags)
+        if not verdicts[key]:
             _LOGGER.warning(
-                "aklr Ergo: the sharded draft fc of %d rows differs from the whole one on some TP rank", rows
+                "aklr Ergo: the split draft fc (%s) differs from the whole one on some TP rank",
+                "rows" if by_rows else f"{rows} rows sharded by columns",
             )
-    if not verdicts[rows]:
+    if not verdicts[key]:
         return FallbackReason.INACCURATE
-    return sharded(hidden_states)
+    return split(hidden_states)
+
+
+def _row_split(tp, fc, x: torch.Tensor) -> torch.Tensor:
+    """This rank's eighth of x's rows (the last rank's padded with zero rows) through vLLM's whole fc, and the TP
+    group's all-gather of the ranks' rows, cut back to x's."""
+    part = -(-x.shape[0] // _TP_SIZE)
+    own = fc.quant_method.apply(fc, x[tp.rank_in_group * part : (tp.rank_in_group + 1) * part], None)
+    if own.shape[0] < part:
+        own = F.pad(own, (0, 0, 0, part - own.shape[0]))
+    return tp.all_gather(own, 0)[: x.shape[0]]
 
 
 def _all_gather(tp, shard: torch.Tensor) -> torch.Tensor:

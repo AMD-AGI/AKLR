@@ -205,10 +205,12 @@ a draft step on the target's concatenated hidden states) has every rank read the
 rows. On the draft step's context rows (`combine_hidden_states` as `DFlashSpeculator._prepare_graph_forward` calls
 it), at the row counts of `SHARDED_ROWS`, the route has rank r multiply rows `1024 r` to `1024 r + 1023` of the weight
 (a view) with vLLM's own unquantized GEMM, and the TP group's all-gather along the columns hands every rank the whole
-output: the same dot products, bf16 values moved and not summed, an eighth of the weight read. A row count's first
-call, eager, compares the shard with the whole fc on every rank, and it is sharded only where all ranks agreed. It
-changes which GEMM and which of vLLM's collectives run, not what they compute, so it has no contract and no
-`aklr validate`.
+output: the same dot products, bf16 values moved and not summed, an eighth of the weight read. A step's prefill
+(`_store_hidden_states`, eager, every new token of the step) is bound by the GEMM's arithmetic instead: from
+`ROW_SPLIT_FROM` rows rank r multiplies its eighth of the rows by the whole weight with vLLM's GEMM, and the TP group's
+all-gather along the rows hands every rank the whole output. A row count's first call, and the row split's first,
+eager, compare the split with the whole fc on every rank, and it is split only where all ranks agreed. It changes
+which GEMM and which of vLLM's collectives run, not what they compute, so it has no contract and no `aklr validate`.
 
 - `AKLR_DISABLE=ergo_draft_fc_shard@1.0` turns it off (the id names the route for that alone). Tests:
   `tests/plugins/vllm/test_ergo_draft_fc_shard.py`.
