@@ -6,7 +6,9 @@ serving it is that function: its inputs are the function's parameters. Which fun
 own operator.py says, with sgl_kernel above the class; the Operator itself knows nothing of sglang.
 
 A directory here is a file of sglang's: the functions of sglang/kernels/ops/attention/dsa/triton_sparse_mla.py
-are served from attention/dsa/triton_sparse_mla/, an operator each.
+are served from attention/dsa/triton_sparse_mla/, an operator each. Lint holds the directories to that
+(scripts/lint/check_plugin_layout.py), by the targets as they are written; that a target is written as
+sglang defines the function, register checks.
 """
 
 import functools
@@ -51,30 +53,11 @@ def sgl_kernel(*, target: str, version: str) -> Callable[[T], T]:
 
 def declared() -> list[SglKernel]:
     """The kernels declared in the operator.py of each directory here, at whatever depth. One declared
-    elsewhere is not among them. Raises ValueError for an operator whose directory is the file of none of
-    its targets.
+    elsewhere is not among them.
     """
-    found = declare.gather(
+    return declare.gather(
         __name__, "operator", "sglang", _declared, lambda kernel: kernel.operator.__module__, nested=True
     )
-    for kernel in found:
-        operator = kernel.operator
-        # a target outside sglang.kernels.ops has no directory here: register refuses it
-        targets = [other.target for other in found if other.operator is operator]
-        homes = {_home(target) for target in targets if target.startswith(NAMESPACE)}
-        if homes and operator.__module__ not in homes:
-            raise ValueError(
-                f"{operator.name} is defined in {operator.__module__}: an operator serving {kernel.target}"
-                f" is defined in {_home(kernel.target)}"
-            )
-    return found
-
-
-def _home(target: str) -> str:
-    """The module an operator serving target is defined in: the operator.py of the directory named as the
-    file target is in.
-    """
-    return f"{__name__}.{target.removeprefix(NAMESPACE).rpartition('.')[0]}.operator"
 
 
 def register() -> None:
@@ -83,8 +66,8 @@ def register() -> None:
     one installed, or whose operator's requires the installed libraries miss, is left out. Nothing with
     AKLR_PLUGIN=0 or AKLR_PLUGIN_SGLANG=0. sglang applies the hooks once its plugins are loaded.
 
-    Raises, and no function is wrapped, for: an operator.py that does not import, an operator in another
-    directory than its target's, a target two operators name, an operator that fails _check.
+    Raises, and no function is wrapped, for: an operator.py that does not import, a target two operators
+    name, an operator that fails _check.
     """
     if not (env_flag("AKLR_PLUGIN") and env_flag("AKLR_PLUGIN_SGLANG")):
         return
@@ -110,13 +93,18 @@ def register() -> None:
 def _check(target: str, operator: type[Operator]) -> None:
     """Raises ValueError unless target is a public function under sglang.kernels.ops that the operator is:
     its parameters the operator's inputs, by name and in order, and one sglang may leave out left out at
-    the same value by both. So what sglang passes is handed to the operator as it is.
+    the same value by both. So what sglang passes is handed to the operator as it is. The target is the
+    function's own module and name, not those of a module that imports it: so a function has one target,
+    and its operator's directory is its file's.
     """
     if not target.startswith(NAMESPACE) or target.rpartition(".")[2].startswith("_"):
         raise ValueError(f"{operator.name}: {target} is not a public function under {NAMESPACE}")
     function = pkgutil.resolve_name(target)
     if not inspect.isfunction(function):
         raise ValueError(f"{target} is not a function")
+    defined_as = f"{function.__module__}.{function.__qualname__}"
+    if defined_as != target:
+        raise ValueError(f"{operator.name}: {target} is defined as {defined_as}: name it so")
     parameters = inspect.signature(function).parameters
     inputs = operator.definition.inputs
     if list(inputs) != list(parameters):

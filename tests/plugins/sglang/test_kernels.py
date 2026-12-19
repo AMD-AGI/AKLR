@@ -26,10 +26,16 @@ def sglang_sum(monkeypatch):
     import sglang.kernels.ops
 
     module = types.ModuleType("sglang.kernels.ops.made_up")
-    module.sum = lambda a, b, negate=False: a - b
+    define(module, "sum", lambda a, b, negate=False: a - b)
     monkeypatch.setitem(sys.modules, module.__name__, module)
     monkeypatch.setattr(sglang.kernels.ops, "made_up", module, raising=False)
     return module
+
+
+def define(module, name, function):
+    """Puts function in module as one defined there under name."""
+    function.__module__, function.__name__, function.__qualname__ = module.__name__, name, name
+    setattr(module, name, function)
 
 
 def register(monkeypatch, *hooks):
@@ -72,7 +78,7 @@ def test_switched_off_or_for_another_version_sglang_runs_its_own(operator, sglan
     ],
 )
 def test_a_function_that_may_not_be_served_is_refused(operator, sglang_sum, monkeypatch, target, function):
-    setattr(sglang_sum, target.rpartition(".")[2], function)
+    define(sglang_sum, target.rpartition(".")[2], function)
     with pytest.raises(ValueError):
         register(monkeypatch, SglKernel(target=target, operator=operator, version=">=0"))
 
@@ -83,15 +89,11 @@ def test_a_function_two_hooks_name_is_refused(operator, sglang_sum, monkeypatch)
         register(monkeypatch, hook, hook)
 
 
-def test_an_operator_is_in_the_directory_named_as_a_targets_file_is(operator, monkeypatch):
-    here = SglKernel(target=TARGET, operator=operator, version=">=1")
-    moved = SglKernel(target="sglang.kernels.ops.older.made_up.sum", operator=operator, version="<1")
-    monkeypatch.setattr(kernels.declare, "gather", lambda *args, **kwargs: [here, moved])
-    monkeypatch.setattr(operator, "__module__", "aklr.plugins.sglang.kernels.made_up.operator")
-    assert kernels.declared() == [here, moved]  # the directory of one of its targets
-    monkeypatch.setattr(operator, "__module__", "aklr.plugins.sglang.kernels.sum.operator")
-    with pytest.raises(ValueError, match=r"is defined in aklr\.plugins\.sglang\.kernels\.made_up\.operator"):
-        kernels.declared()
+def test_a_function_named_otherwise_than_sglang_defines_it_is_refused(operator, sglang_sum, monkeypatch):
+    sglang_sum.total = sglang_sum.sum  # a second name of the function, as a module importing it has
+    hook = SglKernel(target="sglang.kernels.ops.made_up.total", operator=operator, version=">=0")
+    with pytest.raises(ValueError, match=r"is defined as sglang\.kernels\.ops\.made_up\.sum"):
+        register(monkeypatch, hook)
 
 
 def test_the_decorator_declares_the_operator_and_leaves_it_as_it_is(operator, monkeypatch):

@@ -39,7 +39,7 @@ ruff format .        # 自动排版
 
 ruff 和 mypy 的规则在 `pyproject.toml` 里配置。个别规则在那里关掉了，每条都写了原因。
 
-有两个检查是 AKLR 自己写的，脚本在 `scripts/lint/`，由 `.pre-commit-config.yaml` 调用。pre-commit 调用的脚本都放在这个目录下。
+有三个检查是 AKLR 自己写的，脚本在 `scripts/lint/`，由 `.pre-commit-config.yaml` 调用。pre-commit 调用的脚本都放在这个目录下。
 
 ## 2 工具检查的规则
 
@@ -57,6 +57,7 @@ ruff 和 mypy 的规则在 `pyproject.toml` 里配置。个别规则在那里关
 | 常见的 bug 写法和可以简化的写法 | ruff `B`、`SIM`、`RET`、`C4`、`PIE`、`UP`、`RUF` |
 | `# noqa` 和 `# type: ignore` 写明规则号和原因 | ruff `PGH003`、`PGH004`，`scripts/lint/check_suppression_reasons.py` |
 | 每个文件以 SPDX 许可证和版权两行开头 | `scripts/lint/check_license_header.py` |
+| `aklr/plugins/` 下的目录按规则来建，见 [../aklr/plugins/README.md](../aklr/plugins/README.md) 第 2 节 | `scripts/lint/check_plugin_layout.py` |
 
 ### 2.1 例外
 

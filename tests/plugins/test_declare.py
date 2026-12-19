@@ -95,14 +95,15 @@ def test_the_declarations_of_a_packages_directories_are_gathered_each_from_its_f
 
 def test_nested_the_directories_at_any_depth_are_gathered(package, tmp_path):
     name = package({"first": DECLARES, "group": None})
-    (tmp_path / name / "group" / "deep").mkdir()
-    (tmp_path / name / "group" / "deep" / "__init__.py").write_text("")
-    (tmp_path / name / "group" / "deep" / "thing.py").write_text(DECLARES)
+    for directory in ("first/inner", "group/deep"):  # under one that declares, and under one that does not
+        (tmp_path / name / directory).mkdir()
+        (tmp_path / name / directory / "__init__.py").write_text("")
+        (tmp_path / name / directory / "thing.py").write_text(DECLARES)
     assert gathered(name) == [f"{name}.first.thing"]
     found = declare.gather(
         name, "thing", "torch", sys.modules[name].declared, lambda module: module, nested=True
     )
-    assert found == [f"{name}.first.thing", f"{name}.group.deep.thing"]
+    assert found == [f"{name}.first.thing", f"{name}.first.inner.thing", f"{name}.group.deep.thing"]
 
 
 def test_a_file_that_declares_nothing_for_the_engine_installed_is_logged(package, logged):

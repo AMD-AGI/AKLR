@@ -18,7 +18,7 @@ sglang.triton_sparse_mla_fwd@1 serves sglang.kernels.ops.attention.dsa.triton_sp
 
 一个算子接管一个函数。下面以 `triton_sparse_mla_fwd` 为例，它在 SGLang 的 `sglang/kernels/ops/attention/dsa/triton_sparse_mla.py` 里。
 
-**第 1 步：建目录。** 目录对应 SGLang 的源文件：把 `sglang/kernels/ops/` 之后的路径原样搬到 `kernels/` 下，去掉 `.py`。这个文件里的函数被接管时，它们的算子都放在这个目录里，写在同一个 `operator.py` 中。
+**第 1 步：建目录。** 目录对应 SGLang 的源文件：把 `sglang/kernels/ops/` 之后的路径原样搬到 `kernels/` 下，去掉 `.py`。这个文件里的函数被接管时，它们的算子都放在这个目录里，写在同一个 `operator.py` 中。目录不能自己起名，完整的规则见第 3 节第 4 条。
 
 ```
 kernels/attention/dsa/triton_sparse_mla/
@@ -32,7 +32,7 @@ kernels/attention/dsa/triton_sparse_mla/
 └── results/gfx950/MI355X/<编号>.results.json  结果文件
 ```
 
-从 `kernels/` 到这个目录的每一层，以及它里面放 Python 文件的每个子目录，都要有一个 `__init__.py`，可以是空文件。没有它，框架找不到这个目录，也不会报错。
+从 `kernels/` 到这个目录的每一层都要有一个 `__init__.py`，可以是空文件。没有它，框架找不到这个目录。
 
 新增算子只需要这个目录，以及它上面各层目录里还没有的 `__init__.py`，不需要修改别的文件。
 
@@ -87,14 +87,21 @@ kernel 评测合格，并且它的结果文件在 `results/<架构>/<型号>/` �
 
 ## 3 规则
 
-1. `target` 必须是 `sglang.kernels.ops` 下的函数，函数名不以下划线开头。
+1. `target` 必须是 `sglang.kernels.ops` 下的函数，函数名不以下划线开头。它写成 SGLang 定义这个函数的模块的路径，不写成导入了这个函数的另一个模块的路径。
 2. 算子的输入必须与函数的参数一致，包括名字、顺序和默认值。
 3. 在同一个版本的 SGLang 下，一个函数只能由一个算子接管。
-4. 算子所在的目录对应它接管的函数所在的源文件：`sglang.kernels.ops.attention.dsa.triton_sparse_mla` 里的函数，算子在 `kernels/attention/dsa/triton_sparse_mla/operator.py` 里。
+4. `kernels/` 下的目录对应 SGLang 的源文件：
+   - 算子所在的目录对应它接管的函数所在的源文件：`sglang.kernels.ops.attention.dsa.triton_sparse_mla` 里的函数，算子在 `kernels/attention/dsa/triton_sparse_mla/operator.py` 里。有 `operator.py` 的目录称为算子目录。
+   - 函数定义在一个包的 `__init__.py` 里时，算子目录是这个包对应的目录。例如 `sglang/kernels/ops/gemm/__init__.py` 里的函数，算子在 `kernels/gemm/operator.py` 里。这个包里其他文件的算子目录在它下面，例如 `kernels/gemm/mxfp8_aiter_gfx95/`。
+   - 通向算子目录的中间目录里只有一个 `__init__.py`，例如 `kernels/attention/`。`kernels/` 下没有别的目录：不能有不对应 SGLang 源文件的目录，也不能有里面没有算子的目录。
+   - 算子目录里面能有什么，每个模块都一样，见 [../../../core/README.md](../../../core/README.md) 第 1 节。
+   - `target` 直接写成字符串，不写成变量或拼接出来的字符串。
 5. `@sgl_kernel` 的 `version` 和算子的 `requires` 都与本机安装的 SGLang 相符时，这个算子才会接管。否则运行 SGLang 原来的函数。
 6. `@sgl_kernel` 只做声明，不修改算子。
 
-plugin 加载时检查第 1、2、3、4 条。任何一条不满足，plugin 就报错，`kernels/` 下的函数一个都不接管。
+第 4 条是这个模块自己的目录规则，由 lint 检查，见 [../../README.md](../../README.md) 第 2 节。lint 不需要安装 SGLang。
+
+plugin 加载时检查第 1、2、3 条。任何一条不满足，plugin 就报错，`kernels/` 下的函数一个都不接管。
 
 SGLang 不会因为 plugin 报错而停止启动。它把错误写进启动日志（`Failed to execute general plugin: aklr`），然后继续启动。这时 `kernels/` 以及在它之后登记的 `layers/`、`models/`、`monokernels/` 都不生效，在它之前登记的 aiter plugin 仍然生效。
 
