@@ -3,9 +3,9 @@
 
 """Kimi-K3's layers on one rank of its TP group: the MoE from hidden_states to the two partial
 sums its fused front path all-reduces, Kimi-K3.1's fp32 MoE front GEMM as sglang's _k3_bf16_gemm
-runs it and its decode MoE from its input to its experts', and the MLA layers' value absorption and
-prefill attention, each with the output gate, the query of their target verify under DCP, and that
-verify's head exchange.
+runs it, its decode MoE from its input to its experts', its routed experts on the MXFP8 input sglang's
+row-sharded front gathers, and the MLA layers' value absorption and prefill attention, each with the
+output gate, the query of their target verify under DCP, and that verify's head exchange.
 
 A model is a scenario: Kimi-K3 at TP8 is model_dim 7168, latent_dim 3584, n_routed 896, topk
 16, inter_dim 384 and shared_inter_dim 768, and 12 MLA heads (96 over the DCP group)."""
@@ -55,6 +55,7 @@ from aklr.plugins.sglang.models.kimi_k3.baseline import (
     KimiK3MoeFrontSharedBaseline,
     KimiK3MoeFusedFrontBaseline,
     KimiK3MoeFusedFrontSortedBaseline,
+    KimiK3RoutedMoeMxfp8Baseline,
 )
 from aklr.plugins.sglang.models.kimi_k3.reference import (
     KimiK3DcpVerifyExchangeReference,
@@ -66,6 +67,7 @@ from aklr.plugins.sglang.models.kimi_k3.reference import (
     KimiK3MoeFrontSharedReference,
     KimiK3MoeFusedFrontReference,
     KimiK3MoeFusedFrontSortedReference,
+    KimiK3RoutedMoeMxfp8Reference,
 )
 
 __all__ = [
@@ -79,6 +81,7 @@ __all__ = [
     "KIMI_K3_MOE_FRONT_SHARED",
     "KIMI_K3_MOE_FUSED_FRONT",
     "KIMI_K3_MOE_FUSED_FRONT_SORTED",
+    "KIMI_K3_ROUTED_MOE_MXFP8",
 ]
 
 _BF16 = DTypeSpec(any_of=(DType.BFLOAT16,))
@@ -279,6 +282,114 @@ KIMI_K3_MOE_FRONT_GEMM = OpContract(
     layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
     reference=KimiK3MoeFrontGemmReference(),
     baseline=KimiK3MoeFrontGemmBaseline(),
+)
+
+
+def _situ_beta(description: str) -> ScalarSpec:
+    # Kimi-K3's are 4 and 25. The kernel scales each tanh by its beta and their product: up to 2**8 neither
+    # exp(-2 g / beta) rounds to 1 for a gate of unit size nor the product leaves float32. Narrower than the
+    # front contracts' (1e-3, 1e6): their kernels take tanh's series below |x| = 2**-5, this one's (1 - e) / (1 + e)
+    # cancels as beta grows
+    return ScalarSpec(description=description, dtype=DType.FLOAT32, interval=(2.0**-4, 2.0**8))
+
+
+# Kimi-K3.1's prefill on sglang 1.0.0: from 2048 tokens its MoE runs sglang's own gfx950 A8W4
+# experts, and the row-sharded front (SGLANG_ENABLE_ROCM_K3_ROW_SHARDED_ROUTED_FRONT=1) hands them the
+# gathered input already through quant_mxfp8; fused_moe's bf16 input does not describe that call
+KIMI_K3_ROUTED_MOE_MXFP8 = OpContract(
+    contract_id="kimi_k3_routed_moe_mxfp8@1.0",
+    description=(
+        "sglang's k3_a8w4_moe on an input already through its quant_mxfp8, as Kimi-K3's row-sharded front hands it "
+        "the gathered rows (a_mx): each token through its topk routed experts, down(situv2(gate(x), up(x))) of their "
+        "MXFP4 weights on x = a * a_scale (one e8m0 scale per 1 x 32 of a row, rows in token order), the gated "
+        "product rounded to bf16 and then to MXFP8 before the down projection, weighed by its routing weight in "
+        "stage 2 and summed. situv2(g, u) = beta tanh(g / beta) sigmoid(g) * linear_beta tanh(u / linear_beta)"
+    ),
+    op_type="kimi_k3",
+    axes={
+        "n_tokens": axis("Tokens in this call.", 1, 65536, is_var=True),
+        "latent_dim": axis("The routed experts' hidden size.", 256, 16384, multiple_of=256),
+        "n_routed": axis("Routed experts.", 1, 1024),
+        "topk": axis("Routed experts per token.", 1, 32),
+        "inter_dim": axis("Routed expert intermediate size on this rank.", 128, 16384, multiple_of=128),
+        "gate_up_rows": derived_axis("w1 rows: gate and up concatenated.", "2 * inter_dim"),
+        "latent_blocks": derived_axis("a_scale and w1 scale columns.", "latent_dim // 32"),
+        "inter_blocks": derived_axis("w2 scale columns.", "inter_dim // 32"),
+    },
+    constraints=("topk <= n_routed",),
+    inputs={
+        "a": TensorSpec(
+            description="The routed input's MXFP8 elements, one row a token.",
+            shape=("n_tokens", "latent_dim"),
+            dtype=DTypeSpec(any_of=(DType.FLOAT8_E4M3FN,)),
+            distribution=FiniteDistribution(),
+        ),
+        "a_scale": TensorSpec(
+            description="a's e8m0 scale per 1 x 32 block, rows in token order (quant_mxfp8's, not sorted).",
+            shape=("n_tokens", "latent_blocks"),
+            dtype=_E8M0,
+            # about what an activation of unit magnitude takes: its block maximum over e4m3's 448
+            distribution=LogUniformDistribution(log2_lo="-10", log2_hi="-5"),
+        ),
+        "topk_ids": TensorSpec(
+            description="Chosen experts per token, distinct within a row.",
+            shape=("n_tokens", "topk"),
+            dtype=DTypeSpec(any_of=(DType.INT32,)),
+            distribution=IntRangeDistribution(lo="0", hi="n_routed - 1", distinct=True),
+        ),
+        "topk_weights": TensorSpec(
+            description="Routing weight of each chosen expert: the router's, positive (sigmoid scores, normalized).",
+            shape=("n_tokens", "topk"),
+            dtype=DTypeSpec(any_of=(DType.FLOAT32,)),
+            # stage 2 writes each route's row as MXFP6 and the reduction weighs them: routes of weights of one sign
+            # keep e2m3's relative error in their sum, where weights of both signs could cancel a row to its rounding
+            distribution=LogUniformDistribution(log2_lo="-12", log2_hi="2"),
+        ),
+        "w1": TensorSpec(
+            description="Gate-up projection per routed expert: gate rows, then up rows.",
+            shape=("n_routed", "gate_up_rows", "latent_dim"),
+            dtype=_MXFP4,
+            distribution=FiniteDistribution(),
+            lifetime="weight",
+        ),
+        "w1_scale": TensorSpec(
+            description="Per 1 x 32 block of w1.",
+            shape=("n_routed", "gate_up_rows", "latent_blocks"),
+            dtype=_E8M0,
+            distribution=_e8m0_scales("latent_dim"),
+            lifetime="weight",
+        ),
+        "w2": TensorSpec(
+            description="Down projection per routed expert.",
+            shape=("n_routed", "latent_dim", "inter_dim"),
+            dtype=_MXFP4,
+            distribution=FiniteDistribution(),
+            lifetime="weight",
+        ),
+        "w2_scale": TensorSpec(
+            description="Per 1 x 32 block of w2.",
+            shape=("n_routed", "latent_dim", "inter_blocks"),
+            dtype=_E8M0,
+            distribution=_e8m0_scales("inter_dim"),
+            lifetime="weight",
+        ),
+        "beta": _situ_beta("SiTUv2 gate saturation."),
+        "linear_beta": _situ_beta("SiTUv2 up saturation."),
+    },
+    outputs={
+        "out": TensorSpec(
+            description="The routed experts' weighed sum, in the latent space.",
+            shape=("n_tokens", "latent_dim"),
+            dtype=_BF16.model_copy(update={"param_name": "out_dtype"}),
+            # the bound of every MoE contract on an MXFP8 input (aiter's fused_moe, mega_moe)
+            error_bounds=MOE_MXFP8_SNR,
+        )
+    },
+    layout_variants=_LAYOUTS,
+    # stage 2 sums the routes in any order
+    compare=CompareSpec(determinism=DeterminismLevel.BOUNDED),
+    reference=KimiK3RoutedMoeMxfp8Reference(),
+    baseline=KimiK3RoutedMoeMxfp8Baseline(),
 )
 
 _POSITIVE_FLOAT32 = (2.0**-149, DTYPE_TRAITS["float32"].largest_finite_value)
@@ -877,6 +988,7 @@ KIMI_K3_DCP_VERIFY_EXCHANGE = OpContract(
 CONTRACTS = (
     KIMI_K3_LATENT_MOE,
     KIMI_K3_MOE_FRONT_GEMM,
+    KIMI_K3_ROUTED_MOE_MXFP8,
     KIMI_K3_MLA_VC_OUTPUT_GATE,
     KIMI_K3_MLA_PREFILL_GATE,
     KIMI_K3_MLA_VERIFY_Q,

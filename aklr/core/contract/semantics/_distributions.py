@@ -965,6 +965,66 @@ class Mxfp8NopeRowsDistribution(Distribution):
         return bool(((codes & 0x7F) != 0x7F).all() & ((exponents >= 8) & (exponents <= 246)).all())
 
 
+# sglang's and vLLM's fp8_ds_mla KV row, in bytes: NoPE codes, an fp32 scale per 128 of them, the bf16 RoPE part
+_DS_MLA_NOPE, _DS_MLA_SCALES, _DS_MLA_ROW = 512, 16, 656
+# the smallest and the largest scale: sglang's ue8m0 writer's 2**ceil(log2(max(amax / 448, 1e-4))),
+# for |latent| <= 57344
+_DS_MLA_MIN_EXPONENT, _DS_MLA_MAX_EXPONENT = 127 - 13, 127 + 7
+
+
+class Fp8DsMlaRowsDistribution(Distribution):
+    """fp8_ds_mla KV rows: 512 E4M3FN NoPE codes, an fp32 scale per 128 of them, then 64 bf16
+    RoPE values. The scales are powers of two from 2**-13 to 2**7, as sglang's ue8m0 cache writer
+    (Kimi-K3.1's) rounds them. Codes and RoPE values of ``_DISTINCT_PAGES`` rows repeat over a
+    pool; each row's scales are drawn on their own."""
+
+    kind: Literal["fp8_ds_mla_rows"] = "fp8_ds_mla_rows"
+
+    def accepts_dtype(self, dtype):
+        return dtype == DType.UINT8
+
+    def sample(self, shape, dtype, generator):
+        import torch
+
+        if shape[-1] != _DS_MLA_ROW:
+            raise ValueError(f"an fp8_ds_mla row occupies {_DS_MLA_ROW} bytes")
+        rows = math.prod(shape[:-1])
+        distinct = min(rows, _DISTINCT_PAGES)
+        values = torch.randn((distinct, _DS_MLA_NOPE + 64), generator=generator)
+        # codes across the e4m3 range, as a tile scaled to its amax holds them
+        codes = (values[:, :_DS_MLA_NOPE] * 128).clamp(-448, 448).to(torch.float8_e4m3fn)
+        rope = values[:, _DS_MLA_NOPE:].to(torch.bfloat16)
+        raw = torch.empty((rows, _DS_MLA_ROW), dtype=torch.uint8)
+        for start in range(0, rows, distinct):
+            count = min(distinct, rows - start)
+            raw[start : start + count, :_DS_MLA_NOPE] = codes[:count].view(torch.uint8)
+            raw[start : start + count, _DS_MLA_NOPE + _DS_MLA_SCALES :] = rope[:count].view(torch.uint8)
+        # 2**-10 .. 2**-7: keys of about unit size
+        exponents = torch.randint(
+            117, 121, (rows, _DS_MLA_SCALES // 4), generator=generator, dtype=torch.int32
+        )
+        raw[:, _DS_MLA_NOPE : _DS_MLA_NOPE + _DS_MLA_SCALES] = (exponents << 23).view(torch.uint8)
+        return raw.reshape(shape)
+
+    def contains(self, tensor, dtype):
+        """Scales powers of two from 2**-13 to 2**7, codes other than NaN, RoPE values finite."""
+        import torch
+
+        if tensor.shape[-1] != _DS_MLA_ROW:
+            return False
+        raw = tensor.reshape(-1, _DS_MLA_ROW)
+        codes = raw[:, :_DS_MLA_NOPE]
+        bits = raw[:, _DS_MLA_NOPE : _DS_MLA_NOPE + _DS_MLA_SCALES].contiguous().view(torch.int32)
+        exponents = bits >> 23
+        is_power = (
+            ((bits & 0x7FFFFF) == 0)
+            & (exponents >= _DS_MLA_MIN_EXPONENT)
+            & (exponents <= _DS_MLA_MAX_EXPONENT)
+        )
+        rope = raw[:, _DS_MLA_NOPE + _DS_MLA_SCALES :].contiguous().view(torch.bfloat16)
+        return bool(is_power.all() & ((codes & 0x7F) != 0x7F).all() & rope.isfinite().all())
+
+
 DistributionUnion = Annotated[
     FiniteDistribution
     | LogUniformDistribution
@@ -985,7 +1045,8 @@ DistributionUnion = Annotated[
     | LeadingFiniteDistribution
     | DrawnIntRangeDistribution
     | PackedRequestRowsDistribution
-    | VerifyBatchDistribution,
+    | VerifyBatchDistribution
+    | Fp8DsMlaRowsDistribution,
     Field(discriminator="kind"),
 ]
 _DISTRIBUTION_ADAPTER = TypeAdapter(DistributionUnion)

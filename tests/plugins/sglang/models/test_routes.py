@@ -44,6 +44,7 @@ GDN = {
 K31_MOE_FRONT = ROUTES["sglang.srt.models.kimi_k3_amd.moe.KimiK3MoEHipMixin._forward_shared_casting_routed"]
 K31_FRONT_GEMM = ROUTES["sglang.srt.models.kimi_k3._k3_bf16_gemm"]
 ROUTE_RADIX4 = ROUTES["sglang.kernels.ops.moe.moe_route_radix4.route_radix4"]
+K31_ROUTED_MOE = ROUTES["sglang.kernels.ops.moe.k3_a8w4_gfx950.k3_a8w4_moe"]
 
 
 @pytest.fixture
@@ -392,6 +393,57 @@ def test_a_kimi_k31_moe_front_sglang_runs_another_way_stays_on_sglang(k31_moe, c
     moe, _, call = k31_moe_call(8, **changes)
     assert K31_MOE_FRONT(moe, *call) is FallbackReason.OUT_OF_CONTRACT
     assert k31_moe.asked == []
+
+
+def k31_routed_moe_call(**changes):
+    """k3_a8w4_moe's call on four tokens: the bf16 hidden states it sizes by, the routing, the experts' weights
+    and scales as the uint8 it reads, and the input the front gathered in MXFP8 (a_mx)."""
+    u8 = torch.uint8
+    return {
+        "hidden_states": torch.zeros(4, 256, dtype=torch.bfloat16),
+        "topk_ids": torch.zeros(4, 16, dtype=torch.int32),
+        "topk_weights": torch.zeros(4, 16),
+        "w13": torch.zeros(6, 256, 128, dtype=u8),
+        "w13_scale": torch.zeros(6 * 256, 8, dtype=u8),
+        "w2": torch.zeros(6, 256, 64, dtype=u8),
+        "w2_scale": torch.zeros(6 * 256, 4, dtype=u8),
+        "beta": 4,
+        "linear_beta": 25,
+        "a_mx": (torch.zeros(4, 256, dtype=u8), torch.zeros(4, 8, dtype=u8)),
+        **changes,
+    }
+
+
+def test_kimi_k31_routed_experts_on_an_mxfp8_input_are_one_op(monkeypatch):
+    """The op takes a_mx as e4m3 rows and e8m0 scales and the weights as shuffled MXFP4 with e8m0 scales, into
+    sglang's output."""
+    asked = []
+    result = torch.ones(4, 256, dtype=torch.bfloat16)
+    monkeypatch.setattr(kimi_k3, "kimi_k3_routed_moe_mxfp8", lambda **call: asked.append(call) or result)
+    given = torch.zeros(4, 256, dtype=torch.bfloat16)
+    call = k31_routed_moe_call(out=given)
+    returned = K31_ROUTED_MOE(**call)
+    (op,) = asked
+    assert op["a"].dtype == torch.float8_e4m3fn and op["a"].data_ptr() == call["a_mx"][0].data_ptr()
+    assert (
+        op["a_scale"].dtype == torch.float8_e8m0fnu and op["a_scale"].data_ptr() == call["a_mx"][1].data_ptr()
+    )
+    for name, source in (("w1", "w13"), ("w2", "w2")):
+        assert op[name].dtype == torch.float4_e2m1fn_x2 and op[name].is_shuffled
+        assert op[name].data_ptr() == call[source].data_ptr()
+        assert op[f"{name}_scale"].dtype == torch.float8_e8m0fnu
+        assert op[f"{name}_scale"].data_ptr() == call[f"{source}_scale"].data_ptr()
+    assert op["topk_ids"] is call["topk_ids"] and op["topk_weights"] is call["topk_weights"]
+    assert (op["beta"], op["linear_beta"], op["out_dtype"]) == (4.0, 25.0, torch.bfloat16)
+    assert op["out"] is given and returned is result
+
+
+def test_kimi_k31_routed_experts_the_op_does_not_take_stay_on_sglang(monkeypatch):
+    """A bf16 input, which the experts would quantize themselves, is sglang's, no op asked."""
+    asked = []
+    monkeypatch.setattr(kimi_k3, "kimi_k3_routed_moe_mxfp8", lambda **call: asked.append(call))
+    assert K31_ROUTED_MOE(**k31_routed_moe_call(a_mx=None)) is FallbackReason.OUT_OF_CONTRACT
+    assert asked == []
 
 
 class MlaAttention:
