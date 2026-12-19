@@ -21,10 +21,17 @@ onto itself (``torch.cat`` refuses an output its inputs overlap). The draft read
 same step, before the next step's forward writes them again (one stream). The buffer is zeroed once at the capture, so
 rows no forward wrote yet (padding rows of the draft's graph) hold zeros, as the speculator's own buffer did.
 
-The routes take a runner whose model stages its aux hidden states this way with no dual-batch overlap (whose
-micro-batches' rows start past 0), whose speculator stages the FULL graph's rows, and whose model's buffer is at least as
-wide in rows as both destinations. Any other runner keeps vLLM's buffers and copies. ``AKLR_DISABLE=ergo_aux_once@1.0``
-turns them off (the id names them for that alone)."""
+Dual-batch overlap (the nightly recipe's ``--enable-dbo``) leaves this as it is. A step it splits runs each micro-batch
+on the rows of the step from its token offset, and Ergo's model writes that micro-batch's aux at the same rows of the
+buffer (``dbo_current_ubatch_token_offset``); vLLM's ``merge_ubatch_outputs`` returns adjacent row ranges of one buffer
+as the view spanning them, so the step's aux are the buffer's rows from 0 as without the split. A step it does not split
+(every decode step under the recipe's decode threshold of 65536 tokens) runs no micro-batch at all.
+
+The routes take a runner whose model stages its aux hidden states this way, whose speculator stages the FULL graph's
+rows, and whose model's buffer is at least as wide in rows as both destinations. Any other runner keeps vLLM's buffers
+and copies. A step whose aux are not the staged rows in place (a model that wrote them elsewhere, micro-batches vLLM
+concatenated) has vLLM's concatenation. ``AKLR_DISABLE=ergo_aux_once@1.0`` turns them off (the id names them for that
+alone)."""
 
 from __future__ import annotations
 
@@ -56,7 +63,6 @@ def _staged(runner):
     if (
         staging is None
         or not getattr(target, "use_aux_staging", False)
-        or getattr(target, "num_ubatches", 1) != 1
         or not getattr(runner, "use_aux_hidden_state_outputs", False)
         or manager is None
         or not getattr(manager, "is_last_pp_rank", True)

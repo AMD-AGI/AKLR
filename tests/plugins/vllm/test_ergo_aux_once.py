@@ -65,8 +65,9 @@ def captured(monkeypatch):
     env.reset_cache("AKLR_DISABLE")
 
 
-def test_the_capture_takes_the_models_buffer(captured):
-    run = runner()
+@pytest.mark.parametrize("ubatches", [1, 2], ids=["one batch", "dual-batch overlap"])
+def test_the_capture_takes_the_models_buffer(captured, ubatches):
+    run = runner(ubatches=ubatches)
     staging, spec_before = run.model.model.aux_staging, run.speculator._aux_staging
     assert CAPTURE(run, profile_only=True) == 7 and captured == [{"profile_only": True}]
     assert torch.count_nonzero(staging) == 0  # rows no forward wrote yet hold zeros, as the speculator's did
@@ -91,11 +92,10 @@ def test_the_capture_takes_the_models_buffer(captured):
     "run",
     [
         runner(staging=False),
-        runner(ubatches=2),
         runner(width=4 * H),
         runner(widest=ROWS + 1),
     ],
-    ids=["no buffer", "dual-batch overlap", "another width", "a wider graph"],
+    ids=["no buffer", "another width", "a wider graph"],
 )
 def test_any_other_runner_keeps_vllms_buffers(captured, run):
     spec_before = run.speculator._aux_staging
@@ -156,6 +156,35 @@ def vllms_store(self, num_tokens, last_hidden_states, aux_hidden_states, num_gra
     self.hidden_states[start:num_tokens].copy_(hidden_states)
 
 
+def adjacent_rows(parts):
+    first = parts[0]
+    if first.dim() == 0:
+        return None
+    end = first.data_ptr()
+    for part in parts:
+        if (
+            part.data_ptr() != end
+            or part.stride() != first.stride()
+            or part.shape[1:] != first.shape[1:]
+            or part.dtype != first.dtype
+            or part.untyped_storage().data_ptr() != first.untyped_storage().data_ptr()
+        ):
+            return None
+        end += part.shape[0] * part.stride(0) * part.element_size()
+    rows = sum(part.shape[0] for part in parts)
+    return first.as_strided((rows, *first.shape[1:]), first.stride(), first.storage_offset())
+
+
+def merge_ubatch_outputs(outputs):
+    """vLLM's (ubatch_utils at the nightly) for the aux lists: each aux's micro-batch rows, adjacent rows of one buffer
+    as their view, else concatenated."""
+    merged = []
+    for parts in zip(*outputs):
+        view = adjacent_rows(list(parts))
+        merged.append(torch.cat(parts, dim=0) if view is None else view)
+    return merged
+
+
 @pytest.fixture
 def dflash(monkeypatch):
     name = "vllm.v1.worker.gpu.spec_decode.dflash.speculator"
@@ -199,4 +228,40 @@ def test_aux_of_their_own_are_vllms(dflash):
     assert STORE(speculator(staging), 10, None, aux, 14) is FallbackReason.OUT_OF_CONTRACT
     assert STORE(speculator(staging), 10, None, [staging[:10, i * H : (i + 1) * H] for i in range(5)], 0) is (
         FallbackReason.OUT_OF_CONTRACT
+    )
+
+
+@pytest.mark.parametrize("num_tokens, split, graph_tokens", [(40, 20, 21), (30, 13, 14), (14, 7, 14)])
+def test_a_step_dual_batch_overlap_splits_is_left_as_written(dflash, num_tokens, split, graph_tokens):
+    """Each micro-batch's aux written at its token offset of the model's buffer (Ergo's _staging), merged by vLLM into
+    views of the buffer's rows from 0: the staged rows are left as written, as vLLM's concatenation would leave them."""
+    staging = torch.randn(ROWS, len(LAYERS) * H).bfloat16()
+    micro = [
+        [staging[rows][:, i * H : (i + 1) * H] for i in range(len(LAYERS))]
+        for rows in (slice(0, split), slice(split, num_tokens))
+    ]
+    aux = merge_ubatch_outputs(micro)
+    for i, a in enumerate(aux):
+        assert a.data_ptr() == staging.data_ptr() + i * H * staging.element_size() and a.shape == (
+            num_tokens,
+            H,
+        )
+    ours, theirs = speculator(staging), speculator(staging.clone())
+    theirs_aux = [theirs._aux_staging.as_strided(a.shape, a.stride(), a.storage_offset()) for a in aux]
+    before = staging.clone()
+    assert STORE(ours, num_tokens, None, aux, graph_tokens) is None
+    vllms_store(theirs, num_tokens, None, theirs_aux, graph_tokens)
+    assert torch.equal(staging, before)
+    assert torch.equal(ours._aux_staging, theirs._aux_staging) and torch.equal(
+        ours.hidden_states, theirs.hidden_states
+    )
+
+
+def test_micro_batches_vllm_concatenated_are_vllms(dflash):
+    """Micro-batches written elsewhere than the staged rows (vLLM concatenates them): vLLM's concatenation."""
+    staging = torch.randn(ROWS, len(LAYERS) * H).bfloat16()
+    micro = [[torch.randn(n, H).bfloat16() for _ in LAYERS] for n in (10, 10)]
+    assert (
+        STORE(speculator(staging), 20, None, merge_ubatch_outputs(micro), 21)
+        is FallbackReason.OUT_OF_CONTRACT
     )
