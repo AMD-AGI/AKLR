@@ -2169,6 +2169,46 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="strided_rows",
     ),
+    # DSpark's verify step (sglang 1.0.0) shrunk: the row argmax of a vocabulary split over two TP ranks, a rank's
+    # shard two 4096-column blocks, the second short
+    PointSpec(
+        contract_id="dspark_shard_argmax@1.0",
+        axes={"n_rows": 6, "n_cols": 5000},
+        dtypes={"shard": "bfloat16", "index": "int64"},
+        attrs={"tp_size": 4},
+        layout_variant_name="row_major",
+    ),
+    # its static epilogue's tail: 2 requests of 6 verified tokens over 4 request slots, 3 history tokens; then the
+    # same at a simulated correct length
+    *(
+        PointSpec(
+            contract_id="dspark_verify_tail@1.0",
+            axes={"n_reqs": 2, "width": 6, "history_width": 3, "n_history_rows": 5, "n_slots": 4},
+            dtypes={
+                "candidates": "int64",
+                "target_predict": "int64",
+                "seq_lens": "int64",
+                "verify_lens": "int64",
+                "gate": "int32",
+                "req_pool_indices": "int64",
+                "history": "int32",
+                "relay_seq_lens": "int64",
+                "relay_tokens": "int64",
+                "simulated_correct_len": "int64" if simulated else None,
+                "correct_len": "int64",
+                "bonus": "int64",
+                "cap_trim_lens": "int32",
+                "commit_lens": "int32",
+                "new_seq_lens": "int64",
+                "out_tokens": "int64",
+                "gated_commit_lens": "int32",
+                "block_accept_lens": "int32",
+            },
+            attrs={"has_simulated_correct_len": simulated},
+            layout_variant_name="row_major",
+        )
+        for simulated in (False, True)
+    ),
     # gfx950's aiter MXFP8 linear (DeepSeek-V4.1's attention projections and shared expert) shrunk: one DSpark
     # verify row block, two 32-row weight-scale blocks, two 128-wide K steps
     PointSpec(

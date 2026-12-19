@@ -7,7 +7,7 @@ The DeepSeek-V4.1 monokernel's glue (``monokernels/deepseek_v41/glue``: the step
 the committed KV into the draft stages, the fused greedy accept tail, the prefill indexer kernels compiled once)
 wraps functions SGLang's own forward calls just the same, and each piece keeps SGLang's code where its first eager
 call disagrees. The spec installs it only under ``--enable-amd-monokernel``; this step installs it, once a process,
-when SGLang builds DeepSeek-V4.1-Flash, so the verify logits step (``dspark_verify_logits``) also takes the server's
+when SGLang builds DeepSeek-V4.1-Flash, so the verify logits step (``speculative/dspark``'s) also takes the server's
 verify graphs.
 
 It also turns on SGLang's own DSpark host-path folds for DeepSeek-V4.1 (``SGLANG_KNOBS``), which SGLang keeps off
