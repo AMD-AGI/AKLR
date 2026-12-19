@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "commit": "e8a960d9db94f2ffd52891fd7f220086f4fe4029",
- "generated_at": "2026-12-19T00:46:51Z",
+ "commit": "2e8976b7d1f0ac9a118f51c7f01b55646a5c8fc3",
+ "generated_at": "2026-12-19T05:35:35Z",
  "contracts": [
   {
    "contract_id": "add_attn_res@1.0",
@@ -285696,6 +285696,340 @@
      "path": "aklr/plugins/sglang/layers/mxfp8_linear/impls/triton/mxfp8_linear_n5120_k8192/285e5c7c15dbbc69.json",
      "speedup": 1.214,
      "microseconds": 20.2,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    }
+   ]
+  },
+  {
+   "contract_id": "mxfp8_moe_swiglu_oai@1.0",
+   "op_type": "mxfp8_moe",
+   "op_package": "aklr.plugins.sglang.layers.mxfp8_moe",
+   "baseline": "SGLang's fused_moe_mxfp8_native as its Triton runner calls it without expert parallelism (moe_runner/triton.py): every id this rank's (sanitize_topk_ids False), the routes combined, the scales as the uint8 bytes SGLang holds",
+   "min_speedup": 1.05,
+   "kernels": 16,
+   "fixed": {
+    "model_dim": "6144",
+    "n_experts": "128",
+    "inter_dim": "384",
+    "topk": "4",
+    "hidden_states.dtype": "bfloat16",
+    "w13.dtype": "float8_e4m3fn",
+    "w13_scale.dtype": "float8_e8m0",
+    "w2.dtype": "float8_e4m3fn",
+    "w2_scale.dtype": "float8_e8m0",
+    "topk_weights.dtype": "float32",
+    "topk_ids.dtype": "int32",
+    "out.dtype": "bfloat16"
+   },
+   "measured": {
+    "run_id": "50444830674",
+    "measured_at": "2026-12-19T05:34:20Z",
+    "commit": "afcc18e2f18bc5438b5c37670edb1b1762ad655f",
+    "hardware": "MI355X"
+   },
+   "group": "sglang.layers.mxfp8_moe",
+   "status": "ok",
+   "served": 20,
+   "geomean": 1.3992337518926468,
+   "points": [
+    {
+     "dims": {
+      "n_tokens": "2"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_moe/impls/triton/mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4/465b548e727b170d.json",
+     "speedup": 1.842,
+     "microseconds": 38.3,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "256"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_moe/impls/triton/mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4/59d10fef9ad98c53.json",
+     "speedup": 1.247,
+     "microseconds": 200.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "4"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_moe/impls/triton/mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4/5ce28c34aa5219b8.json",
+     "speedup": 1.871,
+     "microseconds": 39.8,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "257"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_moe/impls/triton/mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4/5f6112136119f831.json",
+     "speedup": 1.096,
+     "microseconds": 230.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "512"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_moe/impls/triton/mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4/5f6112136119f831.json",
+     "speedup": 1.093,
+     "microseconds": 254.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "1024"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_moe/impls/triton/mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4/5f6112136119f831.json",
+     "speedup": 1.112,
+     "microseconds": 298.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "16384"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_moe/impls/triton/mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4/616540c4d01eaf89.json",
+     "speedup": 2.036,
+     "microseconds": 1450.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "1025"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_moe/impls/triton/mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4/70fdabbc2067aff0.json",
+     "speedup": 1.179,
+     "microseconds": 291.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "2048"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_moe/impls/triton/mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4/70fdabbc2067aff0.json",
+     "speedup": 1.22,
+     "microseconds": 412.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "16"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_moe/impls/triton/mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4/782c4445e8d88c03.json",
+     "speedup": 1.449,
+     "microseconds": 82.8,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "4097"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_moe/impls/triton/mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4/7862bca7c2c81523.json",
+     "speedup": 1.366,
+     "microseconds": 618.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "8192"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_moe/impls/triton/mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4/7862bca7c2c81523.json",
+     "speedup": 1.429,
+     "microseconds": 1070.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "120"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_moe/impls/triton/mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4/7eb4cb90eb3f1d7f.json",
+     "speedup": 1.066,
+     "microseconds": 225.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "64"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_moe/impls/triton/mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4/86e88d2cfdeaa1e4.json",
+     "speedup": 1.335,
+     "microseconds": 167.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "24"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_moe/impls/triton/mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4/8d060e86f99eb649.json",
+     "speedup": 1.146,
+     "microseconds": 169.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "32"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_moe/impls/triton/mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4/90a24660e96cfc7d.json",
+     "speedup": 1.579,
+     "microseconds": 128.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "1"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_moe/impls/triton/mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4/a9039f93b9ee8fb0.json",
+     "speedup": 2.575,
+     "microseconds": 26.6,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "128"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_moe/impls/triton/mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4/b03d982902ab5f5b.json",
+     "speedup": 1.109,
+     "microseconds": 213.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "4096"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_moe/impls/triton/mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4/dd8d4049c8de9d7f.json",
+     "speedup": 1.54,
+     "microseconds": 549.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "8"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_moe/impls/triton/mxfp8_moe_swiglu_oai_model_dim6144_n_experts128_inter_dim384_topk4/fd0a20351139677c.json",
+     "speedup": 1.541,
+     "microseconds": 57.3,
      "requires": {
       "triton": ">=3.8"
      },
