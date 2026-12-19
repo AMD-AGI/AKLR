@@ -99,12 +99,19 @@ def parameters(fn):
     return [(p.name, p.kind) for p in inspect.signature(fn).parameters.values()]
 
 
+def callee(name):
+    """What a route stands in for: a classmethod resolves bound to its class, but the hook validates and calls the
+    route as the function the classmethod binds, cls included (hook._signature_validator)."""
+    fn = pkgutil.resolve_name(name)
+    return fn.__func__ if inspect.ismethod(fn) and isinstance(fn.__self__, type) else fn
+
+
 @pytest.mark.parametrize("declared", DECLARED, ids=[declared.callee for declared in DECLARED])
 def test_every_route_takes_its_callees_parameters(declared):
     installed = installed_vllm()
     if fork_only(declared) and installed not in declared.versions:
         pytest.skip(f"{declared.callee} is in the image of {', '.join(declared.versions)} only")
-    assert parameters(declared.route) == parameters(pkgutil.resolve_name(declared.callee))
+    assert parameters(declared.route) == parameters(callee(declared.callee))
 
 
 def test_routes_lists_a_route_once_for_each_callee():
