@@ -4,13 +4,16 @@
 """Ergo's routed experts on one expert-parallel rank on bf16 rows, as vLLM runs them on ROCm through amd_kernels when
 the stock router routes the step (above 288 rows: prefill steps, and concurrency 48's decode steps): amd_kernels'
 ``relu2_norm_experts`` quantizes the rows to MXFP8 in its routing launch. The op is that call: the quantization, then
-``ergo_routed_experts@1.0``'s experts, sum and norms."""
+``ergo_routed_experts@1.0``'s experts, sum and norms. Its rows are any size from 8192 to 32768: a prefill step has
+as many rows as its prompts' tokens, so one schema serves every row count, its workloads the ones it was measured at.
+Below 8192 rows amd_kernels keeps the step: the paired-unit kernel ran 0.88x of it at 4096 rows, 0.97-0.98x at
+512-2048."""
 
 from __future__ import annotations
 
 from aklr.core.contract.op import OpContract
 from aklr.core.contract.semantics import DType, FiniteDistribution
-from aklr.core.contract.spec import DTypeSpec, TensorSpec
+from aklr.core.contract.spec import DTypeSpec, TensorSpec, axis
 from aklr.plugins.vllm.models.ergo.routed_experts.contract import ERGO_ROUTED_EXPERTS
 from aklr.plugins.vllm.models.ergo.routed_experts_bf16.baseline import ErgoRoutedExpertsBf16Baseline
 from aklr.plugins.vllm.models.ergo.routed_experts_bf16.reference import ErgoRoutedExpertsBf16Reference
@@ -25,7 +28,10 @@ ERGO_ROUTED_EXPERTS_BF16 = OpContract(
         "on those rows: " + ERGO_ROUTED_EXPERTS.description
     ),
     op_type="routed_experts_bf16",
-    axes=ERGO_ROUTED_EXPERTS.axes,
+    axes={
+        **ERGO_ROUTED_EXPERTS.axes,
+        "n_tokens": axis("Rows of the step: a prefill step's, of any size.", 8192, 32768, is_var=True, any_size=True),
+    },
     inputs={
         "x": TensorSpec(
             description="The step's rows, bf16 (the stock router's: the FFN input).",
