@@ -22,7 +22,12 @@ from aklr.plugins.vllm import hook
 from aklr.plugins.vllm.models.muse_spark import api
 
 CALLEE = "vllm.model_executor.models.qwen3_dflash.DFlashQwen3ForCausalLM.combine_hidden_states"
-(COMBINE,) = (declared.route for declared in hook.routes() if declared.callee == CALLEE)
+# Muse Spark's own route on the callee (Ergo's draft fc shard is declared on it too, for another vLLM)
+(COMBINE,) = (
+    declared.route
+    for declared in hook.routes()
+    if declared.callee == CALLEE and declared.route.__module__ == api.__name__
+)
 
 # a small fc of the draft's kind, sharded from 4 rows for these tests
 TP, OUT, IN, FIRST_ROWS = 8, 64, 320, 4
