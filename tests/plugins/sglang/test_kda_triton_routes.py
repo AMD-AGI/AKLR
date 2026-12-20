@@ -1159,22 +1159,32 @@ def test_on_sglang_1_0_the_merged_in_projection_is_sglangs_bf16_gemm(gated, monk
     assert torch.equal(call["f_a"][:, 0], merged[:, QKVG : QKVG + DIM])
 
 
-@pytest.mark.parametrize("defer_f_b", [False, True])
-def test_past_the_merged_limit_the_in_projection_is_sglangs(in_proj, defer_f_b):
-    """Past sglang's merged token limit, where sglang runs [q, k, v, g] and [f_a | b] as two GEMMs, the route hands
-    the in-projection back whole."""
-    layer = KimiK3DeltaAttention(in_proj.weights, merged_in_proj=True)
-    layer.limit_merged_rows(IN_ROWS - 1)
-    assert IN_PROJ(layer, in_proj.hidden_states, defer_f_b) is FallbackReason.OUT_OF_CONTRACT
+def in_projection_in_the_gated_forward(gated):
+    """The layer's in-projection of the step's rows inside its gated forward, where the merged in-projection is the
+    route's: the route's result."""
+    return gated.run(lambda layer, hidden_states, *args: IN_PROJ(layer, hidden_states, False))
+
+
+def test_past_the_merged_limit_the_in_projection_is_sglangs(gated, monkeypatch):
+    """In the gated forward the merged in-projection of the step's rows is the route's; past sglang's merged token
+    limit, where sglang runs [q, k, v, g] and [f_a | b] as two GEMMs, the route hands it back whole."""
+    on_sglang_1_0(gated, monkeypatch)
+    qkv, beta, f_a, g = in_projection_in_the_gated_forward(gated)
+    assert f_a.shape == (TOKENS, DIM)
+    gated.layer.limit_merged_rows(TOKENS - 1)
+    assert in_projection_in_the_gated_forward(gated) is FallbackReason.OUT_OF_CONTRACT
 
 
 @pytest.mark.parametrize("mode", ["batch_invariant", "deterministic"])
-def test_under_batch_invariant_or_deterministic_inference_a_merged_in_projection_is_sglangs(in_proj, mode):
-    """sglang 1.0.0's merged in-projection stays sglang's on a server running batch-invariant or deterministic
-    inference."""
-    setattr(in_proj.sglang, mode, True)
-    layer = KimiK3DeltaAttention(in_proj.weights, merged_in_proj=True)
-    assert IN_PROJ(layer, in_proj.hidden_states, False) is FallbackReason.OUT_OF_CONTRACT
+def test_under_batch_invariant_or_deterministic_inference_a_merged_in_projection_is_sglangs(
+    gated, monkeypatch, mode
+):
+    """The merged in-projection the route takes in the gated forward stays sglang's on a server running
+    batch-invariant or deterministic inference."""
+    on_sglang_1_0(gated, monkeypatch)
+    assert not isinstance(in_projection_in_the_gated_forward(gated), FallbackReason)
+    setattr(gated.in_proj.sglang, mode, True)
+    assert in_projection_in_the_gated_forward(gated) is FallbackReason.OUT_OF_CONTRACT
 
 
 def test_no_sglang_route_makes_or_reads_a_copy_of_kimi_k3s_projection_weights():
