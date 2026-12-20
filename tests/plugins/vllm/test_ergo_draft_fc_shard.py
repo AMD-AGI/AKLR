@@ -146,3 +146,33 @@ def test_otherwise_every_rank_runs_vllms_whole_fc(tp, monkeypatch, case, reason)
     tp.world_size = 4 if case == "TP4" else TP
     assert ROUTE(self, x) is reason
     assert not self.model.fc.quant_method.weights
+
+
+def test_a_first_call_on_values_not_finite_is_checked_on_the_probe_and_shards(tp):
+    # vLLM's dummy runs leave values that are not finite in the context rows; the first call's check then runs on rows
+    # alike on every rank instead (the other ranks' columns of the fc follow whatever rows this rank multiplies)
+    self, x = drafter()
+    weight, method = self.model.fc.weight, self.model.fc.quant_method
+    apply = method.apply
+
+    def apply_and_the_whole_fc(layer, rows, bias=None):
+        tp.whole = F.linear(rows, weight)
+        return apply(layer, rows, bias)
+
+    method.apply = apply_and_the_whole_fc
+    bad = x.clone()
+    bad[2, 5], bad[4, 0] = float("nan"), float("inf")
+    assert isinstance(ROUTE(self, bad), torch.Tensor)
+    checked = method.weights[0]
+    assert torch.equal(ROUTE(self, x), F.linear(x, weight))
+    assert checked.shape == (WIDTH, IN)
+
+
+@pytest.mark.parametrize(("case", "why"), [("this rank", "values: |difference|"), ("another rank", "agrees")])
+def test_a_disagreement_is_logged_with_this_ranks_reason(tp, caplog, case, why):
+    self, x = drafter()
+    tp.whole = F.linear(x, self.model.fc.weight)
+    tp.wrong, tp.others_agree = case == "this rank", case != "another rank"
+    with caplog.at_level("WARNING", logger=draft_fc_shard.__name__):
+        assert ROUTE(self, x) is FallbackReason.INACCURATE
+    assert f"(this rank: {why}" in caplog.text

@@ -119,16 +119,19 @@ def _combine_hidden_states(self, hidden_states):
             # the first call is checked against the whole fc, which a capture must not record
             return FallbackReason.NOT_WARMED
         x = hidden_states[:ROW_SPLIT_FROM] if by_rows else hidden_states
-        # a warm-up's buffers may hold nothing yet, and zeros agree with anything
-        x = x if x.any() else _probe(x)
-        ok = _agrees(split(x), F.linear(x, fc.weight))
+        # a warm-up's buffers may hold nothing yet, and zeros agree with anything; nor may they hold finite values
+        # (vLLM's dummy runs), and nothing agrees with a value that is not: either takes the probe, alike on every rank
+        x = x if bool(x.any()) and bool(torch.isfinite(x).all()) else _probe(x)
+        ours, theirs = split(x), F.linear(x, fc.weight)
+        ok = _agrees(ours, theirs)
         flags = [None] * dist.get_world_size(tp.cpu_group)
         dist.all_gather_object(flags, ok, group=tp.cpu_group)
         verdicts[key] = all(flags)
         if not verdicts[key]:
             _LOGGER.warning(
-                "aklr Ergo: the split draft fc (%s) differs from the whole one on some TP rank",
+                "aklr Ergo: the split draft fc (%s) differs from the whole one on some TP rank (this rank: %s)",
                 "rows" if by_rows else f"{rows} rows sharded by columns",
+                _disagreement(ours, theirs),
             )
     if not verdicts[key]:
         return FallbackReason.INACCURATE
@@ -166,6 +169,22 @@ def _probe(x: torch.Tensor) -> torch.Tensor:
     period = torch.arange(13, device=x.device)[:, None] * 7
     columns = torch.arange(x.shape[1], device=x.device)[None, :]
     return (((period + columns) % 13 - 6) / 8).to(x.dtype)[torch.arange(x.shape[0], device=x.device) % 13]
+
+
+def _disagreement(ours: torch.Tensor, theirs: torch.Tensor) -> str:
+    """Why _agrees said no on this rank, for the log: agrees (another rank did not), a shape, a value not finite, or
+    the values (the largest difference against its bound)."""
+    if ours.shape != theirs.shape:
+        return f"shapes {tuple(ours.shape)} and {tuple(theirs.shape)}"
+    for name, t in (("the split's", ours), ("the whole fc's", theirs)):
+        if not bool(torch.isfinite(t).all()):
+            return f"{name} output not finite"
+    if _agrees(ours, theirs):
+        return "agrees"
+    a, b = ours.double(), theirs.double()
+    bound = 2.0**-7 * b.abs() + 2.0**-5 * b.square().mean(-1, keepdim=True).sqrt()
+    i = int(((a - b).abs() - bound).argmax())
+    return f"values: |difference| {float((a - b).abs().flatten()[i]):.3g} against a bound {float(bound.flatten()[i]):.3g}"
 
 
 def _agrees(ours: torch.Tensor, theirs: torch.Tensor) -> bool:
