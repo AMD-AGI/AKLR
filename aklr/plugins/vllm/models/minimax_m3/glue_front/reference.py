@@ -13,7 +13,7 @@ and, for the routes, its own ids."""
 import torch
 
 from aklr.core.contract.reference import DistOpReference
-from aklr.core.contract.semantics import moe_sorted_layout
+from aklr.plugins.vllm.models.minimax_m3.moe_layout import moe_sorted_layout
 from aklr.plugins.vllm.models.minimax_m3.post_moe.reference import mx_scales
 
 __all__ = ["MinimaxM3GlueFrontReference"]

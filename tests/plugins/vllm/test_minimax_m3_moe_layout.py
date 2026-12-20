@@ -4,7 +4,7 @@
 import pytest
 import torch
 
-from aklr.core.contract.semantics import moe_sorted_layout
+from aklr.plugins.vllm.models.minimax_m3.moe_layout import moe_sorted_layout
 
 
 def _length(rows, experts, topk, block_m=16):
