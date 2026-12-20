@@ -95,5 +95,4 @@
 |---|---|---|
 | token embedding | `sglang.glm53_embed@1` | `monokernels/glm53/embed/` |
 | 层，三种 | `sglang.glm53_dense_index_layer@1`、`sglang.glm53_moe_index_layer@1`、`sglang.glm53_moe_layer@1` | `monokernels/glm53/layers/` |
-| 输出层 | `sglang.glm53_head@1` | `monokernels/glm53/head/` |
 | 草稿模型那一层的输入 | `sglang.glm53_nextn_entry@1` | `monokernels/glm53/nextn_entry/` |

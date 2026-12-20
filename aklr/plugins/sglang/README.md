@@ -65,7 +65,7 @@ SGLang 调用的 aiter 函数不在这里，由 AKLR 的 aiter plugin 接管，�
    - 把一个算子拆到多个钩子上，在钩子之间传递状态。
    - 把钩子挂在构造函数上，或者挂在录制 CUDA graph 的函数上。
    - 绕过算子，直接调用 kernel。
-4. 例外只有两处，都在 `monokernels/` 里：替换 SGLang 的 logits processor 的 `_get_logits`，以及包住草稿模型的 `forward`。原因见 [monokernels/README.md](monokernels/README.md) 第 3 节。
+4. 例外只有一处，在 `monokernels/` 里：包住草稿模型的 `forward`。原因见 [monokernels/README.md](monokernels/README.md) 第 3 节。
 
 ## 4 工作方式
 

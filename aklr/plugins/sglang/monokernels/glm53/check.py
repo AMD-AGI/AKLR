@@ -2,7 +2,7 @@
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
 """The check switch (AKLR_PLUGIN_SGLANG_MONO_CHECK=1) for GLM-5.3: a step sglang hands over is computed by
-sglang's own embedding, layers and output layer, whose results are the step's, and each part AKLR has a
+sglang's own embedding and layers, whose results are the step's, and each part AKLR has a
 kernel for is computed by the kernel too, on the inputs sglang's part was given, and the log tells how the
 two compare. A part without a kernel is left out, so one kind of layer can be checked in a server before
 the others have kernels. The draft model's steps alike (CheckedDraftMonoRunner).
@@ -34,10 +34,10 @@ from aklr.plugins.sglang.monokernels.glm53.spec import MonoRunner
 COMPARED_STEPS = 10  # the steps compared of each number of rows: a step logs a line a layer
 COLUMNS = ("out dB (worst)", "KV dB (worst)", "index dB (worst)", "top-k same")
 LEGEND = (
-    "A step's lines tell how AKLR's kernel of the embedding, of each layer and of the output layer (head)"
-    " compares with sglang's own on the same inputs: the SNR in dB, of all rows and of the worst one, of"
-    " the layer's output, of the KV cache rows it wrote and of the index keys it wrote, and the share of"
-    " the top-k slots sglang picked that the kernel picked too; of the head's logits, the SNR."
+    "A step's lines tell how AKLR's kernel of the embedding and of each layer compares with sglang's own"
+    " on the same inputs: the SNR in dB, of all rows and of the worst one, of the layer's output, of the"
+    " KV cache rows it wrote and of the index keys it wrote, and the share of the top-k slots sglang"
+    " picked that the kernel picked too."
 )
 
 
@@ -105,7 +105,6 @@ class CheckedMonoRunner(MonoRunner):
         super().__init__(model, widths)
         self._step_counts: dict[int, int] = {}  # the steps so far, by their rows
         self._lines: list[str] | None = None  # of the step being run, if it is compared
-        self._normed: Any = None  # the final norm's rows of the step being run
         graphs = get_exec().graph.cuda_graph_config
         self._eager = graphs is None or graphs.decode.backend == Backend.DISABLED
         told = f"compares the first {COMPARED_STEPS} steps of each number of rows. {LEGEND}"
@@ -140,33 +139,6 @@ class CheckedMonoRunner(MonoRunner):
                 apart = (kernel(**call).float() - theirs.float()).abs().max()
                 told = "same" if apart == 0 else f"{apart:.3g} apart at the most"
             self._lines.append(format_line("", "embed", [told]))
-        return theirs
-
-    def _processor_output(self, input_ids: torch.Tensor, hidden_states: Any, forward_batch: Any) -> Any:
-        """The logits processor's output, its logits sglang's own (_get_logits)."""
-        self._normed = hidden_states
-        try:
-            return self._model.logits_processor(
-                input_ids, hidden_states, self._model.lm_head, forward_batch, None
-            )
-        finally:
-            self._normed = None
-
-    def _get_logits(
-        self, hidden_states: Any, lm_head: Any, logits_metadata: Any, *rest: Any, **named: Any
-    ) -> Any:
-        """In place of the logits processor's _get_logits: sglang's own logits, and of a step compared,
-        how the kernel's logits of the final norm's rows compare with them.
-        """
-        theirs = self._sglang_get_logits(hidden_states, lm_head, logits_metadata, *rest, **named)
-        if self._lines is not None and hidden_states is self._normed:
-            call = self._head_call(hidden_states)
-            kernel = self._head_kernel(**call)
-            self._lines.append(
-                format_line(
-                    "", "head", ["no kernel" if kernel is None else format_snr(kernel(**call), theirs)]
-                )
-            )
         return theirs
 
     def _run_layers(self, positions: torch.Tensor, hidden_states: Any, forward_batch: Any) -> Any:
@@ -217,7 +189,7 @@ class CheckedMonoRunner(MonoRunner):
 
 
 class CheckedDraftMonoRunner(DraftMonoRunner):
-    """DraftMonoRunner, but the input of a step's layer, the layer and the logits are sglang's own, each
+    """DraftMonoRunner, but the input of a step's layer and the layer are sglang's own, each
     followed by AKLR's kernel of it on the same inputs where there is one, for the first COMPARED_STEPS steps
     of each mode and number of rows; rank 0 logs a step's comparisons. The layer's line is named by the kind
     of layer it is in the step. What a kernel wrote into sglang's caches is put back as sglang's layer left
@@ -231,7 +203,7 @@ class CheckedDraftMonoRunner(DraftMonoRunner):
         logger.warning(
             "%s=1: the draft model's steps are computed by sglang's own code, and AKLR compares the first %d"
             " steps of each mode and number of rows that are not captured into a CUDA graph: the input of its"
-            " layer (nextn_entry), its layer and its logits (head), as the target's are",
+            " layer (nextn_entry) and its layer, as the target's are",
             CHECK_ENV,
             COMPARED_STEPS,
             rank=0,
@@ -291,20 +263,3 @@ class CheckedDraftMonoRunner(DraftMonoRunner):
                 format_line("", of, compare_layer(self._layer_kernels[of](**call), call, out, own))
             )
         return residual_batch.complete_output(hidden_states, forward_batch), selected
-
-    def _get_logits(
-        self, hidden_states: Any, lm_head: Any, logits_metadata: Any, *rest: Any, **named: Any
-    ) -> Any:
-        """In place of the logits processor's _get_logits: sglang's own logits, and of a step compared,
-        how the kernel's logits of the same rows compare with them.
-        """
-        theirs = self._sglang_get_logits(hidden_states, lm_head, logits_metadata, *rest, **named)
-        if self._in_step and self._lines is not None and not (rest or named):
-            call = self._head_call(hidden_states)
-            kernel = self._head_kernel(**call)
-            self._lines.append(
-                format_line(
-                    "", "head", ["no kernel" if kernel is None else format_snr(kernel(**call), theirs)]
-                )
-            )
-        return theirs

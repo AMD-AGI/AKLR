@@ -66,7 +66,6 @@ monokernels/
     │   ├── traces/      评测用的 trace
     │   ├── impls/gfx950/<编号>.json                   kernel
     │   └── results/gfx950/MI355X/<编号>.results.json  结果文件
-    ├── head/            输出层
     ├── nextn_entry/     草稿模型那一层的输入
     └── layers/          三种层
 ```
@@ -122,7 +121,7 @@ SPEC = MonoSpec(
 |---|---|
 | `devices` | 在每种架构上接管哪些行数，支持哪些 TP 大小 |
 | `config_disable_reasons` | 一个函数，返回在这组启动参数下不能使用的原因。返回值里必须包含 `conflict_reasons(hf_config)` 的结果 |
-| `model_disable_reasons` | 一个函数，返回模型加载之后不能使用的原因。例如 logits 的算法与 kernel 的不同 |
+| `model_disable_reasons` | 一个函数，返回模型加载之后不能使用的原因。例如某个权重的类型不是 kernel 读的那一种 |
 | `build` | 一个函数，返回 `MonoRunner`。对照开关打开时（`is_checking()` 为真），返回 `CheckedMonoRunner` |
 
 `MonoRunner.forward` 照着 SGLang 这个模型的 forward 来写。它的参数是 `plan` 加上原来 forward 的参数。只保留实际会走到的分支，去掉的分支用断言守住。
@@ -234,11 +233,9 @@ kernel 如果写过 SGLang 的 cache，对比之后要把 SGLang 写入的内容
 
 ## 3 规则
 
-1. 只使用 mono-kernel 入口。不修改 SGLang 和 aiter 的函数、对象、环境变量。例外只有两处，做法与 sgl-amd-mono 相同：
-   - 替换 logits processor 的 `_get_logits`。原因是 SGLang 的 forward 在 logits processor 内部计算 logits，没有参数可以把 kernel 的结果传进去。
-   - 包住草稿模型的 `forward`。原因是 SGLang 的入口不把草稿模型的 step 交给 spec。
+1. 只使用 mono-kernel 入口。不修改 SGLang 和 aiter 的函数、对象、环境变量。例外只有一处，做法与 sgl-amd-mono 相同：包住草稿模型的 `forward`。原因是 SGLang 的入口不把草稿模型的 step 交给 spec。它只在 AKLR 接管的 step 里起作用，其他的 step 调用原来的 forward。
 
-   这两处都只在 AKLR 接管的 step 里起作用，其他的 step 调用原来的函数。
+   logits 由 SGLang 的 logits processor 计算，不做成块：SGLang 的 forward 在 logits processor 内部计算 logits，没有参数可以把 kernel 的结果传进去。
 2. SGLang 的张量（权重、KV cache、页表等）原样传给算子。不为了方便 kernel 而改变它们的布局或精度。
 3. AKLR 的块之间传递的量是例外。它的形式可以与 SGLang 的不同，但必须是同一个量，并且要在算子的说明里写清楚。例如 SGLang 的层之间传递“这一层的输出”和“residual”两部分，`glm53` 的层之间传递的是两者之和。
 4. 缺少 kernel 时报错，不退回 SGLang 自己的代码。kernel 只在启动时选一次。`SPEC` 只声明每种块都支持的行数。
@@ -264,7 +261,7 @@ kernel 如果写过 SGLang 的 cache，对比之后要把 SGLang 写入的内容
 
 1. SGLang 把属于 AKLR 的 step 交给 `MonoRunner.forward`。
 2. `MonoRunner.forward` 是照着 SGLang 这个模型的 forward 写的。它按同样的顺序，一个块一个块地调用 kernel。
-3. 没有做成块的部分，例如最后的 norm，调用 SGLang 自己的代码。
+3. 没有做成块的部分，例如最后的 norm 和 logits processor，调用 SGLang 自己的代码。
 
 草稿模型是 SGLang 另外加载的一个模型，有自己的 `SPEC`。SGLang 的入口只把主模型的 step 交给 spec，不交草稿模型的 step。所以草稿模型的 `SPEC.build` 自己包住它的 forward：行数在支持范围内的草稿 step 使用 kernel，其他的 step 调用原来的 forward。
 
@@ -289,7 +286,6 @@ AKLR_PLUGIN_SGLANG_MONO_CHECK=1 sglang serve <原来的参数> --enable-amd-mono
    3 moe_layer          43.2 (42.2)       37.0 (35.1)       -                 -
    4 moe_layer          33.5 (28.9)       33.0 (30.0)       -                 -
   ...
-     head               92.2 (89.1)
 ```
 
 草稿模型的 step 另外各有一段：
@@ -299,7 +295,6 @@ AKLR_PLUGIN_SGLANG_MONO_CHECK: draft model, DRAFT_EXTEND_V2 step 3 of 16 rows, A
                         out dB (worst)    KV dB (worst)     index dB (worst)  top-k same
      nextn_entry        88.2 (82.9)
      moe_index_layer    21.0 (17.9)       36.6 (34.0)       same              100.0%
-     head               91.4 (87.3)
 ```
 
 草稿模型只有一层。这一行的名字，是它在这一步里相当于主模型的哪种层：draft extend 步是 `moe_index_layer`，draft decode 步是 `moe_layer`。

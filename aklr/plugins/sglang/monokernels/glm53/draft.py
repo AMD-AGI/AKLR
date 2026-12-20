@@ -10,10 +10,10 @@ here,
 any other by the forward it wraps, sglang's own.
 
 A step run here is sglang's forward of the draft model, part by part: the layer's input (the token
-embedding, enorm, hnorm and eh_proj) and the layer, each by AKLR's kernel of it, the final norm, which is
-sglang's own, and the logits by AKLR's kernel of the output layer. A step taken is never left to sglang's
-own entry, layer or output layer: where a kernel is missing or cannot run, the server stops with an error
-that tells why, most when it starts. With the check switch on (AKLR_PLUGIN_SGLANG_MONO_CHECK=1)
+embedding, enorm, hnorm and eh_proj) and the layer, each by AKLR's kernel of it, then the final norm and
+the logits processor, which are sglang's own. A step taken is never left to sglang's own entry or layer:
+where a kernel is missing or cannot run, the server stops with an error that tells why, most when it
+starts. With the check switch on (AKLR_PLUGIN_SGLANG_MONO_CHECK=1)
 the steps are run
 by check.py's CheckedDraftMonoRunner instead.
 """
@@ -36,7 +36,6 @@ from sglang.srt.layers.layer_boundary.residual import batch as residual_batch
 
 from aklr.core.logger import logger
 from aklr.plugins.sglang.monokernels.choose import choose_kernels, is_checking
-from aklr.plugins.sglang.monokernels.glm53.head.operator import Glm53Head
 from aklr.plugins.sglang.monokernels.glm53.layers.reference import VERIFY_ROWS
 from aklr.plugins.sglang.monokernels.glm53.nextn_entry.operator import Glm53NextnEntry
 from aklr.plugins.sglang.monokernels.glm53.spec import (
@@ -49,7 +48,6 @@ from aklr.plugins.sglang.monokernels.glm53.spec import (
     kv_pool,
     layer_call,
     layer_weights,
-    output_layer_disable_reasons,
     stand_in_calls,
 )
 
@@ -64,9 +62,9 @@ class DraftMonoRunner:
     - an NPU's rotation of the hidden states, a ReplicatedLinear eh_proj (a quark checkpoint's): sglang
       refuses to start with either (model_disable_reasons).
 
-    The layer's input, the layer and the logits are computed by the kernel picked for them when this is
-    built, for each number of rows a step taken has. sglang gives the draft model the target's embedding
-    table and LM head after this is built, so a step's call reads the model's own then.
+    The layer's input and the layer are computed by the kernel picked for them when this is built, for
+    each number of rows a step taken has. sglang gives the draft model the target's embedding table after
+    this is built, so a step's call reads the model's own then.
 
     The layer is the target's kind of layer by the step: in a draft extend step, four rows a request as a
     verify step, it selects its top-k with its indexer, as a moe_index_layer; in a draft decode step, a
@@ -75,9 +73,8 @@ class DraftMonoRunner:
     step the kernels were evaluated on: it is not taken. A layer's kernel takes the whole stream and gives
     it whole, the residual added, as sglang's own layer does not.
 
-    Two things of sglang's are changed when this is built, as sgl-amd-mono does: the model's forward is
-    wrapped, and its logits processor's _get_logits is replaced: in a step run here it gives the kernel's
-    logits of the rows the processor asks for, in any other sglang's own.
+    One thing of sglang's is changed when this is built, as sgl-amd-mono does: the model's forward is
+    wrapped.
     """
 
     def __init__(self, model: Any, rows: tuple[int, ...]) -> None:
@@ -95,9 +92,6 @@ class DraftMonoRunner:
         self._entry_kernel = choose_kernels(
             Glm53NextnEntry, {name: self._entry_call(*of) for name, of in steps.items()}
         )
-        self._head_kernel = choose_kernels(
-            Glm53Head, {name: self._head_call(hidden_states) for name, (_, hidden_states) in steps.items()}
-        )
         decoder = nextn.decoder
         self._layer_id = decoder.self_attn.attn_mqa.layer_id  # its number in the draft model's KV pool
         self._layer_weights = {of: layer_weights(decoder, of) for of in ("moe_index_layer", "moe_layer")}
@@ -111,10 +105,6 @@ class DraftMonoRunner:
         }
         self._max_rows = max(rows)
         self._logged_steps: set[tuple[str, int]] = set()  # the steps run here so far: their mode and rows
-        self._in_step = False
-        processor = model.logits_processor
-        self._sglang_get_logits = processor._get_logits
-        processor._get_logits = self._get_logits
         self._sglang_forward = own = model.forward
 
         # sglang's graph runners read the parameters of the forward this wraps
@@ -125,8 +115,8 @@ class DraftMonoRunner:
         model.forward = forward
         logger.info(
             "GLM-5.3's draft model: draft extend steps, and draft decode steps that carry a top-k, of up to"
-            " %d rows run AKLR's kernels of its layer's input, of its layer and of its output layer; any"
-            " other step runs sglang's own forward",
+            " %d rows run AKLR's kernels of its layer's input and of its layer; any other step runs sglang's"
+            " own forward",
             self._max_rows,
             rank=0,
         )
@@ -148,9 +138,6 @@ class DraftMonoRunner:
             "eh_proj_weight": nextn.eh_proj.weight,
             "eps": nextn.enorm.variance_epsilon,
         }
-
-    def _head_call(self, hidden_states: torch.Tensor) -> dict[str, Any]:
-        return {"hidden_states": hidden_states, "lm_head_weight": self._model.lm_head.weight}
 
     def _supports_step(self, forward_batch: Any) -> bool:
         """Whether a step is run here: by what is the same at every step of its CUDA graph."""
@@ -191,11 +178,7 @@ class DraftMonoRunner:
         hidden_states = residual_batch.final_norm(hidden_states, forward_batch, nextn.shared_head.norm)
         index_topk_share.update(topk_indices)
         index_topk_share.publish()
-        self._in_step = True
-        try:
-            return self._model.logits_processor(input_ids, hidden_states, self._model.lm_head, forward_batch)
-        finally:
-            self._in_step = False
+        return self._model.logits_processor(input_ids, hidden_states, self._model.lm_head, forward_batch)
 
     def _layer_input(self, input_ids: torch.Tensor, previous: torch.Tensor) -> Any:
         """The decoder layer's input: of a step's tokens and each row's hidden state of the step before, the
@@ -227,22 +210,6 @@ class DraftMonoRunner:
             hidden_states = self._layer_kernels["moe_layer"](**call)(**call)
         return residual_batch.set_written(hidden_states, forward_batch), topk_indices
 
-    def _get_logits(
-        self, hidden_states: Any, lm_head: Any, logits_metadata: Any, *rest: Any, **named: Any
-    ) -> Any:
-        """In place of the logits processor's _get_logits: the kernel's logits of the rows given in a step
-        run here (of a draft extend step, a row a request), sglang's own in any other.
-        """
-        if not self._in_step:
-            return self._sglang_get_logits(hidden_states, lm_head, logits_metadata, *rest, **named)
-        if rest or named:
-            raise RuntimeError(
-                "AKLR's kernel of GLM-5.3's output layer gives the logits of hidden states, and sglang's"
-                f" logits processor asks, in a draft step, for more: {[*rest, *named]}"
-            )
-        call = self._head_call(hidden_states)
-        return self._head_kernel(**call)(**call)
-
 
 # ---- What sglang reads when a server starts ----
 
@@ -261,7 +228,7 @@ def model_disable_reasons(model: Any, hf_config: Any, copies: dict) -> list[str]
     """Why AKLR's kernels cannot run the steps of the draft model as sglang loaded it: sglang then refuses
     to start, telling this.
     """
-    nextn, reasons = model.model, output_layer_disable_reasons(model)
+    nextn, reasons = model.model, []
     if not isinstance(nextn.eh_proj, torch.nn.Linear):
         reasons.append(
             "AKLR's kernel of the input of GLM-5.3's draft layer multiplies by eh_proj as a torch.nn.Linear"
@@ -278,7 +245,7 @@ def model_disable_reasons(model: Any, hf_config: Any, copies: dict) -> list[str]
 # the most a kernel may be from sglang's own, which sums in another order; the worst layer served was 0.24
 NUMERICS = Numerics(
     kind=NumericsKind.TOLERANCE,
-    bounds={"entry.out.max_abs": 0.02, "layer.out.rel": 0.35, "head.logits.rel": 0.01},
+    bounds={"entry.out.max_abs": 0.02, "layer.out.rel": 0.35},
 )
 
 SPEC = MonoSpec(
