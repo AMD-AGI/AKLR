@@ -8,9 +8,9 @@ from __future__ import annotations
 import math
 from abc import abstractmethod
 from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
+from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal, get_args
 
-from pydantic import Field, TypeAdapter
+from pydantic import Field, PlainValidator, SerializeAsAny, TypeAdapter
 
 from aklr.core.contract import expr
 
@@ -965,7 +965,7 @@ class Mxfp8NopeRowsDistribution(Distribution):
         return bool(((codes & 0x7F) != 0x7F).all() & ((exponents >= 8) & (exponents <= 246)).all())
 
 
-DistributionUnion = Annotated[
+_BuiltinDistribution = Annotated[
     FiniteDistribution
     | LogUniformDistribution
     | IntRangeDistribution
@@ -988,6 +988,44 @@ DistributionUnion = Annotated[
     | VerifyBatchDistribution,
     Field(discriminator="kind"),
 ]
+_BUILTIN_ADAPTER = TypeAdapter(_BuiltinDistribution)
+_BUILTIN_CLASSES = frozenset(get_args(get_args(_BuiltinDistribution)[0]))
+_BUILTIN_KINDS = frozenset(cls.model_fields["kind"].default for cls in _BUILTIN_CLASSES)
+# a plugin's own kinds, by kind (register_distribution)
+_PLUGIN_KINDS: dict[str, type[Distribution]] = {}
+
+
+def register_distribution(cls: type[Distribution]) -> type[Distribution]:
+    """A plugin's own distribution kind (a class decorator): ``cls`` subclasses Distribution, its ``kind`` a
+    ``Literal`` with that default. The kind is then read wherever a core one is (a TensorSpec's distribution, a
+    schema file's, a workload's draw) once the plugin's module is imported. A kind core has, or another class holds,
+    is refused."""
+    kind = (
+        cls.model_fields["kind"].default
+        if issubclass(cls, Distribution) and "kind" in cls.model_fields
+        else None
+    )
+    if not isinstance(kind, str):
+        raise TypeError(f"{cls.__name__}: not a Distribution with a kind default")
+    if kind in _BUILTIN_KINDS or _PLUGIN_KINDS.setdefault(kind, cls) is not cls:
+        raise ValueError(f"distribution kind {kind!r} is taken")
+    return cls
+
+
+def _distribution(value: Any) -> Distribution:
+    """A core kind as its discriminated union validates it, a registered one by its class."""
+    if isinstance(value, Distribution):
+        if type(value) in _BUILTIN_CLASSES or _PLUGIN_KINDS.get(value.kind) is type(value):
+            return value
+        raise ValueError(f"{type(value).__name__}: distribution kind {value.kind!r} is not registered")
+    kind = value.get("kind") if isinstance(value, Mapping) else None
+    plugin = _PLUGIN_KINDS.get(kind) if isinstance(kind, str) else None
+    if plugin is None and isinstance(kind, str) and kind not in _BUILTIN_KINDS:
+        raise ValueError(f"distribution kind {kind!r} is not registered (its plugin's module not imported)")
+    return plugin.model_validate(value) if plugin else _BUILTIN_ADAPTER.validate_python(value)
+
+
+DistributionUnion = Annotated[SerializeAsAny[Distribution], PlainValidator(_distribution)]
 _DISTRIBUTION_ADAPTER = TypeAdapter(DistributionUnion)
 
 

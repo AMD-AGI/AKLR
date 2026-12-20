@@ -26,6 +26,7 @@ from ._distributions import (
     VerifyBatchDistribution,
     VisibleLengthDistribution,
     contains,
+    register_distribution,
 )
 from ._dtypes import (
     DTYPE_TRAITS,
@@ -108,6 +109,7 @@ __all__ = [
     "VerifyBatchDistribution",
     "VisibleLengthDistribution",
     "contains",
+    "register_distribution",
     "default_scalar",
     "derive_seed",
     "dtype_storage_shape",
