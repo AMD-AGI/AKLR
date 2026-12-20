@@ -21,6 +21,7 @@ import signal
 import statistics
 import subprocess
 import sys
+import tempfile
 import types
 from pathlib import Path
 
@@ -156,14 +157,19 @@ def _kernel_digest() -> str:
     return hashlib.sha256(json.dumps(sources).encode()).hexdigest()[:16]
 
 
-def _report() -> dict:
+def _report(*, fresh: bool = False) -> dict:
     """AKLR's validation report for the current kernel, running validate once per kernel and once more when the
     platform failed the run: a tracer fault aborts every workload, and it is the platform's, not the kernel's.
-    """
+    With ``fresh`` each call gets its own report directory, so benchmark observations measure again."""
     digest = _kernel_digest()
-    report = _validate(VALIDATE_DIR / digest)
+    if fresh:
+        VALIDATE_DIR.mkdir(parents=True, exist_ok=True)
+        out = Path(tempfile.mkdtemp(prefix=f"{digest}-bench-", dir=VALIDATE_DIR))
+    else:
+        out = VALIDATE_DIR / digest
+    report = _validate(out)
     if _platform_failed(report):
-        report = _validate(VALIDATE_DIR / f"{digest}-rerun")
+        report = _validate(out.parent / f"{out.name}-rerun")
     return report
 
 
@@ -356,7 +362,7 @@ def _measure_candidate(warmup: int, rounds: int) -> dict[str, float]:
 def _run_bench(warmup: int, iterations: int) -> int:
     """Emit one ``case_ms`` line per workload plus the suite aggregate."""
     if _schema_ranks() > 1:
-        outcomes = _outcomes(_report())
+        outcomes = _outcomes(_report(fresh=True))
         failed = {
             case_id: outcome
             for case_id, outcome in outcomes.items()

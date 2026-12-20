@@ -103,3 +103,17 @@ def test_the_engines_speed_stage_is_not_timed_twice(workspace: Path):
 def test_a_profiled_run_runs_the_kernel_untimed(workspace: Path):
     ran = _adapter(workspace, "--shape", "", AKLR_FORGE_PROFILE_RUN="1")
     assert ran.returncode == 0 and ran.stdout == ""
+
+
+def test_a_timing_failure_keeps_the_drivers_findings(workspace: Path):
+    (workspace / "driver.py").write_text(
+        "import sys\n"
+        'print("aklr_findings: m=8 numeric_mismatch")\n'
+        'print("allclose: False")\n'
+        'print("warning " * 1000, file=sys.stderr)\n'
+        "sys.exit(1 if '--bench-mode' in sys.argv else 0)\n"
+    )
+    ran = _adapter(workspace, "--bench-mode")
+    assert ran.returncode == 1
+    record = _records(workspace)[-1]
+    assert "aklr_findings: m=8 numeric_mismatch" in record["error"]

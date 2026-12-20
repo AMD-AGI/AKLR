@@ -6,7 +6,10 @@
 from __future__ import annotations
 
 import os
+import math
 import random
+import statistics
+import subprocess
 import time
 from pathlib import Path
 
@@ -99,3 +102,56 @@ def test_a_run_that_fails_is_timed_again_in_a_fresh_process(tmp_path: Path):
     driver = tmp_path / "driver.py"
     driver.write_text(FAILS_ONCE)
     assert timing.paired_keep(driver, driver, pairs=2, floor=0.0, **_run())["scores"] == [1.0, 1.0]
+
+
+def _git_workspace(tmp_path: Path) -> Path:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "kernel.py").write_text("x = 1\n")
+    (workspace / "driver.py").write_text("")
+    for args in (
+        ("init", "-q"),
+        ("config", "user.name", "test"),
+        ("config", "user.email", "test@local"),
+        ("add", "-A"),
+        ("commit", "-qm", "base"),
+    ):
+        subprocess.run(["git", "-C", str(workspace), *args], check=True)
+    return workspace
+
+
+def test_a_symlinked_bytecode_cache_is_removed_from_a_checkout(tmp_path: Path, monkeypatch):
+    workspace = _git_workspace(tmp_path)
+    trees = tmp_path / "trees"
+    target = timing.checkout_tree(workspace, "HEAD", trees)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "altered.pyc").write_bytes(b"changed")
+    (target / "__pycache__").symlink_to(outside, target_is_directory=True)
+    assert timing.checkout_tree(workspace, "HEAD", trees) == target
+    assert not (target / "__pycache__").exists()
+    assert (outside / "altered.pyc").is_file()
+    (target / "__pycache__").mkdir()
+    monkeypatch.setattr(timing.shutil, "rmtree", lambda *args, **kwargs: (_ for _ in ()).throw(OSError("denied")))
+    with pytest.raises(timing.TimingError, match="bytecode cache"):
+        timing.checkout_tree(workspace, "HEAD", trees)
+
+
+def test_student_t_bound_uses_the_actual_degrees_of_freedom():
+    scores = [1.0 + index / 1000 for index in range(10)]
+    expected = statistics.fmean(scores) - 1.83311293265363 * statistics.stdev(scores) / math.sqrt(10)
+    assert timing.bounds(scores)[0] == pytest.approx(expected)
+
+
+def test_time_once_keeps_stdout_findings_before_noisy_stderr(tmp_path: Path):
+    driver = tmp_path / "driver.py"
+    driver.write_text(
+        "import sys\n"
+        'print("aklr_findings: m=8 numeric_mismatch")\n'
+        'print("allclose: False")\n'
+        'print("warning " * 1000, file=sys.stderr)\n'
+        "sys.exit(1)\n"
+    )
+    with pytest.raises(timing.TimingError) as caught:
+        timing.time_once(driver, warmup=1, iters=1, timeout=30)
+    assert "aklr_findings: m=8 numeric_mismatch" in str(caught.value)

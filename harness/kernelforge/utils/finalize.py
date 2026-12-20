@@ -15,8 +15,10 @@ import json
 import random
 import re
 import shlex
+import shutil
 import statistics
 import subprocess
+import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -312,7 +314,8 @@ class _Delivery:
                 names=("the reviewed kernel", "the best kernel"),
                 warmup=10,
                 iters=30,
-                deadline=time.monotonic() + self.options.timeout_sec * 2 * MAX_PAIRS,
+                deadline=time.monotonic()
+                + self.options.timeout_sec * 2 * max(self.options.pairs, MAX_PAIRS),
                 timeout=self.options.timeout_sec,
             )
         except (TimingError, ValueError) as error:
@@ -417,7 +420,10 @@ class _Delivery:
     async def run(self) -> dict:
         self._commit_args()
         base_tree = checkout_tree(self.workspace, self.base, self.campaign.state / "trees")
-        self.lint_at_base = lint_failures(base_tree, self.options.lint_commands, self.files)
+        with tempfile.TemporaryDirectory(prefix="forge-lint-") as temporary:
+            disposable = Path(temporary) / "tree"
+            shutil.copytree(base_tree, disposable, symlinks=True)
+            self.lint_at_base = lint_failures(disposable, self.options.lint_commands, self.files)
         await self._review()
         rounds = self.report["review"]["rounds"]
         if rounds and rounds[-1]["failed"]:

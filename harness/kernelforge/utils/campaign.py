@@ -139,6 +139,7 @@ class Campaign:
         self.rounds_file = self.state / "rounds.jsonl"
         self.bench_file = self.state / "bench.jsonl"
         self.anchor_file = self.state / "anchor.json"
+        self.noise_floor_file = self.state / "noise_floor.json"
         self.run_state = self.root / "run_state.json"
 
     @contextmanager

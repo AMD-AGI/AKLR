@@ -20,11 +20,20 @@ _DEFAULT_TEST_TIMEOUT = int(os.environ.get("FORGE_TEST_TIMEOUT_SEC", "120"))
 
 def driver_output_tail(stdout_text: str, stderr_text: str, limit: int = 1500) -> str:
     """The end of a driver run kept for a failure: the stdout tail first, where the driver prints its findings and
-    numbers, and stderr only in the room left — a long stream of warnings on stderr cannot push them out."""
-    out = stdout_text[-limit:].strip()
-    room = limit - len(out) - len("\n[stderr]\n")
-    if stderr_text.strip() and room > 100:
-        out = f"{out}\n[stderr]\n{stderr_text[-room:].strip()}".strip()
+    numbers, and a bounded stderr tail after it — a long stream of warnings on stderr cannot push the findings out."""
+    stdout = stdout_text.strip()
+    stderr = stderr_text.strip()
+    if not stderr:
+        return stdout[-limit:].strip()
+    marker = "\n[stderr]\n"
+    reserve = min(len(stderr), max(0, min(limit // 2, max(100, limit // 4))))
+    stdout_room = max(0, limit - reserve - len(marker))
+    out = stdout[-stdout_room:].strip() if stdout_room else ""
+    room = limit - len(out) - len(marker)
+    if room > 0:
+        tail = stderr[-room:].strip()
+        if tail:
+            out = f"{out}{marker}{tail}".strip()
     return out
 
 

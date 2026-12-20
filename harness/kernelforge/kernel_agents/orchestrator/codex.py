@@ -126,6 +126,7 @@ class CodexExecResult:
     completed: bool = False
     usage: dict[str, int] = field(default_factory=dict)
     knowledge_reads: list[str] = field(default_factory=list)
+    tool_inputs: list[str] = field(default_factory=list)
     commands: list[str] = field(default_factory=list)
     events: list[dict[str, Any]] = field(default_factory=list)
     failure_text: str = ""
@@ -283,13 +284,8 @@ def _is_read_command(command: str) -> bool:
     return not (executable == "sed" and any(token.startswith("--in-place") or token.startswith("-") and not token.startswith("--") and "i" in token[1:] for token in tokens[1:]))
 
 
-def _grounding_paths(item: dict[str, Any]) -> list[str]:
-    """Extract KB evidence only from successful, read-like tool invocations.
-
-    Agent prose, command output, and file-change patches are deliberately
-    ignored: mentioning or writing a KB path is not evidence that its contents
-    were consulted.
-    """
+def _read_inputs(item: dict[str, Any]) -> list[str]:
+    """Raw command and read-tool inputs of a successful, read-like invocation, before KB path filtering."""
     item_type = str(item.get("type") or "")
     status = str(item.get("status") or "").lower()
     if status in {"failed", "error", "cancelled"}:
@@ -304,7 +300,7 @@ def _grounding_paths(item: dict[str, Any]) -> list[str]:
             command = shlex.join(str(part) for part in command)
         if not isinstance(command, str) or not _is_read_command(command):
             return []
-        return _knowledge_paths(command)
+        return [command]
 
     if item_type in {"mcp_tool_call", "dynamic_tool_call"}:
         tool_name = str(item.get("tool_name") or item.get("name") or item.get("tool") or "")
@@ -313,8 +309,23 @@ def _grounding_paths(item: dict[str, Any]) -> list[str]:
         arguments = item.get("arguments")
         if arguments is None:
             arguments = item.get("input")
-        return _knowledge_paths(arguments)
+        return list(_walk_strings(arguments))
     return []
+
+
+def _grounding_paths(item: dict[str, Any]) -> list[str]:
+    """Extract KB evidence only from successful, read-like tool invocations.
+
+    Agent prose, command output, and file-change patches are deliberately
+    ignored: mentioning or writing a KB path is not evidence that its contents
+    were consulted.
+    """
+    paths: list[str] = []
+    for text in _read_inputs(item):
+        for path in _knowledge_paths(text):
+            if path not in paths:
+                paths.append(path)
+    return paths
 
 
 def _failure_text(event: dict[str, Any]) -> str:
@@ -1476,6 +1487,8 @@ def parse_codex_jsonl(output: str) -> CodexExecResult:
             command = _command_from_item(event_item)
             if command and command not in result.commands:
                 result.commands.append(command)
+            if command and command not in result.tool_inputs:
+                result.tool_inputs.append(command)
         event_type = str(event.get("type") or "")
         if event_type == "thread.started":
             result.thread_id = str(event.get("thread_id") or "")
@@ -1488,9 +1501,12 @@ def parse_codex_jsonl(output: str) -> CodexExecResult:
                     if isinstance(text, str) and text.strip():
                         agent_messages.append(text.strip())
                 if item_type in _GROUNDING_ITEM_TYPES:
-                    for path in _grounding_paths(item):
-                        if path not in knowledge_reads:
-                            knowledge_reads.append(path)
+                    for text in _read_inputs(item):
+                        if text not in result.tool_inputs:
+                            result.tool_inputs.append(text)
+                        for path in _knowledge_paths(text):
+                            if path not in knowledge_reads:
+                                knowledge_reads.append(path)
         elif event_type == "turn.completed":
             result.completed = True
             usage = event.get("usage")
@@ -1749,10 +1765,15 @@ async def _run_codex_sdk(
                                 command = _command_from_item(item)
                                 if command and command not in result.commands:
                                     result.commands.append(command)
+                                if command and command not in result.tool_inputs:
+                                    result.tool_inputs.append(command)
                             if item_type in _GROUNDING_ITEM_TYPES:
-                                for path in _grounding_paths(item):
-                                    if path not in result.knowledge_reads:
-                                        result.knowledge_reads.append(path)
+                                for text in _read_inputs(item):
+                                    if text not in result.tool_inputs:
+                                        result.tool_inputs.append(text)
+                                    for path in _knowledge_paths(text):
+                                        if path not in result.knowledge_reads:
+                                            result.knowledge_reads.append(path)
                         elif notification.method == "thread/tokenUsage/updated":
                             token_usage = getattr(payload, "token_usage", None)
                             last = getattr(token_usage, "last", None)
@@ -1838,6 +1859,9 @@ async def _run_codex_sdk(
         f"total_input_tokens={result.usage.get('input_tokens', 0)}"
     )
     if usage is not None and result.completed:
+        record_inputs = getattr(usage, "add_tool_inputs", None)
+        if callable(record_inputs):
+            record_inputs(result.tool_inputs)
         usage.add_usage(
             result.usage,
             label=usage_label,
@@ -2001,6 +2025,9 @@ async def run_codex_exec(
 
     result = parse_codex_jsonl(stdout_text)
     if usage is not None and result.completed:
+        record_inputs = getattr(usage, "add_tool_inputs", None)
+        if callable(record_inputs):
+            record_inputs(result.tool_inputs)
         usage.add_usage(
             result.usage,
             label=usage_label,

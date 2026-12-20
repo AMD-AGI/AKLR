@@ -10,6 +10,7 @@ import asyncio
 import contextlib
 import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys
@@ -644,3 +645,104 @@ def test_the_tlx_rule_resolves_a_relative_kernel_file(tlx_task: Path, monkeypatc
     loop = AklrIterationLoop(ic, campaign=None, offset=0, settings=SimpleNamespace(max_hours=1.0), agent=None)
     assert loop.tlx_rule.entry == "kernel.py::go"
     assert "[tlx-rule] active for kernel.py::go" in capsys.readouterr().out
+
+
+def test_a_round_restores_the_noise_floor_the_agent_rewrote(workspace: Path, monkeypatch):
+    state = workspace / "forge_experiments" / "kernelforge" / "noise_floor.json"
+    edits = [FASTER, None]
+    calls = []
+    original = []
+
+    def make_agent_fn(config, program_md, fellow_name="", usage=None, **_):
+        async def agent_fn(kernel_path: str, history: str) -> str:
+            calls.append(1)
+            if len(calls) == 2:
+                assert state.is_file()
+                original.append(state.read_text())
+                state.write_text('{"floor": 0}\n')
+            edit = edits.pop(0)
+            if edit is not None:
+                Path(kernel_path).write_text(edit)
+            return f"round {len(calls)}"
+
+        agent_fn.reads_this_call = []
+        return agent_fn
+
+    monkeypatch.setattr("kernel_agents.orchestrator.agent.make_agent_fn", make_agent_fn)
+    ran = _start(workspace, "--max-rounds", "2")
+    assert ran.exit_code == 0, ran.output
+    assert original and state.read_text() == original[0]
+    events = [json.loads(line) for line in (workspace / "forge_experiments" / "events.jsonl").read_text().splitlines()]
+    undone = [event["paths"] for event in events if event["type"] == "out_of_scope_edits_undone"]
+    assert any("noise_floor.json" in path for paths in undone for path in paths)
+
+
+def test_a_first_round_that_fills_the_budget_stops_before_round_two(workspace: Path, monkeypatch):
+    clock = [time.time()]
+
+    def make_agent_fn(config, program_md, fellow_name="", usage=None, **_):
+        async def agent_fn(kernel_path: str, history: str) -> str:
+            clock[0] += 2.5 * 3600
+            return "slow round"
+
+        agent_fn.reads_this_call = []
+        return agent_fn
+
+    monkeypatch.setattr("kernel_agents.orchestrator.agent.make_agent_fn", make_agent_fn)
+    monkeypatch.setattr("kernelforge.utils.iteration.time", SimpleNamespace(time=lambda: clock[0]))
+    ran = _start(workspace, "--max-hours", "4")
+    assert ran.exit_code == 0, ran.output
+    result = _result(ran.output)
+    assert result["termination_reason"] == "budget_exhausted" and result["rounds"] == 1
+
+
+def test_a_validation_failure_keeps_the_failed_stage_line(workspace: Path, scripted):
+    edits, _ = scripted
+    edits += [WRONG]
+    ran = _start(workspace, "--max-rounds", "1")
+    assert ran.exit_code == 0, ran.output
+    rounds = [json.loads(line) for line in (workspace / "forge_experiments" / "kernelforge" / "rounds.jsonl").read_text().splitlines()]
+    assert "Smoke test: FAIL" in rounds[0]["revert_reason"]
+    assert "aklr_findings: m=8 numeric_mismatch" in rounds[0]["revert_reason"]
+
+
+def test_the_bench_outer_timeout_budgets_every_driver_attempt(workspace: Path):
+    from kernelforge.utils import loop
+    from kernelforge.utils.timing import ARM_RUNS
+
+    loop._environment(
+        loop.LoopSettings(workspace=workspace, bench_timeout_sec=100),
+        Campaign(workspace),
+        {"driver": "driver.py"},
+    )
+    assert os.environ["FORGE_BENCH_TIMEOUT_SEC"] == str(100 * ARM_RUNS + 120)
+
+
+def test_codex_raw_tool_inputs_reach_the_skill_reader(tmp_path: Path):
+    from kernel_agents.orchestrator import codex
+
+    skill = tmp_path / "book"
+    (skill / "gemm").mkdir(parents=True)
+    for page in ("cases.md", "gemm/small_m.md"):
+        (skill / page).write_text("# page\n")
+    events = [
+        {"type": "item.completed", "item": {
+            "type": "command_execution", "command": f"cat {skill}/gemm/small_m.md", "exit_code": 0,
+        }},
+        {"type": "item.completed", "item": {
+            "type": "mcp_tool_call", "tool_name": "mcp__filesystem__read_file",
+            "arguments": {"path": str(skill / "cases.md")}, "status": "completed",
+        }},
+        {"type": "turn.completed", "usage": {"input_tokens": 1, "output_tokens": 1}},
+    ]
+    result = codex.parse_codex_jsonl("\n".join(json.dumps(event) for event in events))
+    from kernelforge.utils.campaign import skill_reads
+    from kernelforge.utils.loop import ToolInputs
+
+    class Usage:
+        def add_from_message(self, message):
+            return False
+
+    tools = ToolInputs(Usage())
+    tools.add_tool_inputs(result.tool_inputs)
+    assert skill_reads(tools.texts, [str(skill)]) == ["book/cases.md", "book/gemm/small_m.md"]

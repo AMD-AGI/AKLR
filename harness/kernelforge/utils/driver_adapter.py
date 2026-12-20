@@ -136,8 +136,18 @@ def _bench(driver: Path, state: Path, args: argparse.Namespace, timeout: float) 
     except (TimingError, ValueError) as error:
         print(f"kernelforge: {error}", file=sys.stderr)
         why, _, tail = str(error).partition("\n")
-        # Short enough that a round's record, which keeps a reason's last 300 characters, keeps which arm and why.
-        record["error"] = why[:160] + (" | " + " ".join(tail.split())[-110:] if tail.strip() else "")
+        findings = [
+            line.strip() for line in tail.splitlines() if line.strip().startswith("aklr_findings:")
+        ]
+        compact = " ".join(tail.split())
+        if findings:
+            selected = " ".join(dict.fromkeys(findings))[:150]
+            # The round record keeps a reason's last 300 characters: keep which arm failed and the driver's findings.
+            record["error"] = why[:120] + " | " + selected
+        else:
+            # Short enough that a round's record keeps which arm and why.
+            record["error"] = why[:160] + (" | " + compact[-110:] if compact else "")
+        state.mkdir(parents=True, exist_ok=True)
         with (state / "bench.jsonl").open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(record) + "\n")
         return 1

@@ -24,6 +24,7 @@ from kernelforge.utils.agent_session import provider_of
 from kernelforge.utils.campaign import Campaign, OperatorInbox, write_atomic
 from kernelforge.utils.gpu import DEVICE_ENV, STOPPED_WAITING, GpuChoice, free_card
 from kernelforge.utils.timing import (
+    ARM_RUNS,
     MAX_PAIRS,
     NULL_PAIRS,
     git,
@@ -169,6 +170,11 @@ class ToolInputs:
         self.usage = usage
         self.texts: list[str] = []
 
+    def _note_texts(self, texts) -> None:
+        self.texts.extend(
+            text for text in texts if isinstance(text, str) and "/lessons/iter_" not in text
+        )
+
     def add_from_message(self, message) -> bool:
         content = getattr(message, "content", None)
         for block in content if isinstance(content, list) else []:
@@ -177,8 +183,12 @@ class ToolInputs:
                 texts = [
                     value for key, value in given.items() if isinstance(value, str) and key not in WRITTEN
                 ]
-                self.texts.extend(text for text in texts if "/lessons/iter_" not in text)
+                self._note_texts(texts)
         return self.usage.add_from_message(message)
+
+    def add_tool_inputs(self, inputs) -> None:
+        """Codex hands over its read-tool and executed-command inputs before its knowledge-base path filter."""
+        self._note_texts(inputs)
 
     def __getattr__(self, name: str):
         """The rest of the run's usage as it is: Codex adds each turn with ``add_usage``."""
@@ -260,6 +270,9 @@ class RoundAgent:
         self.campaign.lessons.mkdir(parents=True, exist_ok=True)
         head = git(self.campaign.workspace, "rev-parse", "HEAD")
         anchor = self.campaign.anchor_file.read_bytes() if self.campaign.anchor_file.is_file() else None
+        noise_floor = (
+            self.campaign.noise_floor_file.read_bytes() if self.campaign.noise_floor_file.is_file() else None
+        )
         try:
             rationale = await self.inner(kernel_path, "\n".join([*lines, history]))
         finally:
@@ -271,16 +284,25 @@ class RoundAgent:
             self.last_rewrite_reason = str(getattr(self.inner, "last_rewrite_reason", "") or "")
             if self.tools:
                 self.campaign.note_spend(self.tools.usage.totals())
-        undone = confine_edits(self.campaign, head, anchor)
+        undone = confine_edits(self.campaign, head, anchor, noise_floor)
         if undone:
             print(f"  [scope] undid the edits outside the kernel's files: {', '.join(undone)}")
             self.campaign.event("out_of_scope_edits_undone", iter=number, paths=undone)
         return rationale
 
 
-def confine_edits(campaign: Campaign, head: str, anchor: bytes | None) -> list[str]:
+_UNSET = object()
+
+
+def confine_edits(
+    campaign: Campaign,
+    head: str,
+    anchor: bytes | None,
+    noise_floor: bytes | None | object = _UNSET,
+) -> list[str]:
     """Undo what a round's agent did beyond editing the kernel's files: commits it made, edits to any other file
-    (``driver.py``, ``program.md``, ``.gitignore`` among them) and the anchor rewritten. What it undid."""
+    (``driver.py``, ``program.md``, ``.gitignore`` among them), the anchor rewritten, and a rewritten or created noise
+    floor. What it undid."""
     workspace = campaign.workspace
     allowed = set(campaign.load()["source_files"])
     undone: list[str] = []
@@ -300,13 +322,22 @@ def confine_edits(campaign: Campaign, head: str, anchor: bytes | None) -> list[s
             else:
                 run_git(workspace, "checkout", "-q", head, "--", path, check=True)
             undone.append(path)
-    now = campaign.anchor_file.read_bytes() if campaign.anchor_file.is_file() else None
-    if now != anchor:
-        if anchor is None:
-            campaign.anchor_file.unlink()
-        else:
-            campaign.anchor_file.write_bytes(anchor)
-        undone.append(campaign.anchor_file.relative_to(workspace).as_posix())
+    snapshots = [(campaign.anchor_file, anchor)]
+    if noise_floor is not _UNSET:
+        snapshots.append((campaign.noise_floor_file, noise_floor))
+    for path, saved in snapshots:
+        exists = path.is_symlink() or path.exists()
+        if saved is None:
+            if exists:
+                path.unlink(missing_ok=True)
+                undone.append(path.relative_to(workspace).as_posix())
+            continue
+        if path.is_symlink() or not path.is_file() or path.read_bytes() != saved:
+            if exists:
+                path.unlink(missing_ok=True)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(saved)
+            undone.append(path.relative_to(workspace).as_posix())
     return undone
 
 
@@ -420,17 +451,19 @@ def _config(settings: LoopSettings, campaign: Campaign, record: dict):
 def _environment(settings: LoopSettings, campaign: Campaign, record: dict) -> None:
     """What the driver adapter reads, set before the engine is imported: its bench module reads its timeout then."""
     pairs = PAIRS if settings.paired_keep else 0
+    bench_timeout = settings.bench_timeout_sec
+    outer_timeout = (
+        bench_timeout * (2 * (NULL_PAIRS + MAX_PAIRS) + 1) if pairs else bench_timeout * ARM_RUNS
+    ) + 120
     os.environ.update(
         {
             "AKLR_FORGE_DRIVER": str(campaign.workspace / record["driver"]),
             "AKLR_FORGE_STATE": str(campaign.state),
             "AKLR_FORGE_PAIRS": str(pairs),
-            "AKLR_FORGE_TIMEOUT": str(settings.bench_timeout_sec),
+            "AKLR_FORGE_TIMEOUT": str(bench_timeout),
             "AKLR_FORGE_INCUMBENT": "",
             "AKLR_FORGE_INCUMBENT_MS": "",
-            "FORGE_BENCH_TIMEOUT_SEC": str(
-                settings.bench_timeout_sec * (2 * (NULL_PAIRS + MAX_PAIRS) + 1 if pairs else 1) + 120
-            ),
+            "FORGE_BENCH_TIMEOUT_SEC": str(outer_timeout),
         }
     )
     if settings.gpu_target:

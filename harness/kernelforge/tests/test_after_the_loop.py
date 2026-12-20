@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -206,3 +207,37 @@ def test_finalize_delivers_nothing_while_a_new_lint_finding_remains(finished: Pa
     assert ran.exit_code != 0 and "still fails `grep -q 2.0`" in ran.output
     assert git(finished, "rev-parse", "HEAD") == head and git(finished, "status", "--porcelain") == ""
     assert (finished / "kernel.py").read_text() == FASTER
+
+
+def test_finalize_times_a_review_for_every_requested_pair(finished: Path, monkeypatch):
+    from kernelforge.utils import finalize
+
+    captured = {}
+
+    def fake_measure_pairs(*args, **kwargs):
+        captured["deadline"] = kwargs["deadline"]
+        return [], [], [1.0, 1.0]
+
+    monkeypatch.setattr(finalize, "measure_pairs", fake_measure_pairs)
+    before = time.monotonic()
+    delivery = finalize._Delivery(
+        finalize.Campaign(finished), None, finalize.DeliveryOptions(pairs=10, timeout_sec=50)
+    )
+    assert delivery._time()["pairs"] == 2
+    assert captured["deadline"] - before >= 2 * 50 * 10
+
+
+def test_finalize_lints_the_base_in_a_disposable_checkout(finished: Path, review, git):
+    review.append(FASTER_DOCUMENTED)
+    lint = (
+        "python3 -c \"import pathlib; p=pathlib.Path.cwd(); "
+        "pathlib.Path('.ruff_cache').write_text('cache') "
+        "if '/trees/' in str(p) or p.name == 'tree' else None\""
+    )
+    ran = CliRunner().invoke(
+        cli,
+        ["forge-finalize", "--workspace", str(finished), "--lint", lint, "--review-rounds", "1"],
+    )
+    assert ran.exit_code == 0, ran.output
+    trees = finished / "forge_experiments" / "kernelforge" / "trees"
+    assert not list(trees.rglob(".ruff_cache"))

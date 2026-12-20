@@ -13,6 +13,7 @@ Standard library only: ``driver_adapter.py`` imports it from a bare ``python``.
 from __future__ import annotations
 
 import ctypes
+import functools
 import hashlib
 import json
 import math
@@ -254,12 +255,50 @@ def _changed_files(workspace: Path, tree: str, target: Path) -> list[str]:
     for folder, folders, files in os.walk(target):
         if "__pycache__" in folders:
             folders.remove("__pycache__")
-            shutil.rmtree(Path(folder, "__pycache__"), ignore_errors=True)
+            cache = Path(folder, "__pycache__")
+            try:
+                if cache.is_symlink():
+                    cache.unlink()
+                else:
+                    shutil.rmtree(cache)
+            except OSError as error:
+                raise TimingError(f"could not remove the bytecode cache {cache}: {error}") from error
         for name in [*files, *(name for name in folders if Path(folder, name).is_symlink())]:
             path = Path(folder, name)
             data = os.readlink(path).encode() if path.is_symlink() else path.read_bytes()
             have[path.relative_to(target).as_posix()] = _blob(data)
     return sorted(path for path in want.keys() | have.keys() if want.get(path) != have.get(path))
+
+
+def _failure_output(stdout_text: str, stderr_text: str, limit: int = 1500) -> str:
+    """The tail of a failed driver run, keeping stdout's findings before a bounded stderr tail."""
+    stdout = stdout_text.strip()
+    stderr = stderr_text.strip()
+    if not stderr:
+        return stdout[-limit:].strip()
+    if not stdout:
+        return stderr[-limit:].strip()
+    marker = "\n[stderr]\n"
+    findings = [
+        line.strip() for line in stdout.splitlines() if line.strip().startswith("aklr_findings:")
+    ]
+    reserve = min(len(stderr), max(0, min(limit // 2, max(100, limit // 4))))
+    stdout_room = max(0, limit - reserve - len(marker))
+    if len(stdout) <= stdout_room:
+        out = stdout
+    elif findings and not all(line in stdout[-stdout_room:] for line in findings):
+        selected = " ".join(dict.fromkeys(findings))[:stdout_room]
+        rest = stdout_room - len(selected) - 1
+        out = selected + ("\n" + stdout[-rest:] if rest > 0 else "")
+    else:
+        out = stdout[-stdout_room:] if stdout_room else ""
+    out = out.strip()
+    room = limit - len(out) - len(marker)
+    if room > 0:
+        tail = stderr[-room:].strip()
+        if tail:
+            out = f"{out}{marker}{tail}".strip() if out else tail
+    return out
 
 
 def time_once(driver: Path, *, warmup: int, iters: int, timeout: float | None) -> dict[str, float]:
@@ -273,7 +312,7 @@ def time_once(driver: Path, *, warmup: int, iters: int, timeout: float | None) -
         case_times.pop(case, None)
     if completed.returncode or not case_times:
         why = "timed out" if completed.timed_out else f"exit {completed.returncode}"
-        tail = (completed.stdout[-1500:] + completed.stderr[-1500:]).strip()
+        tail = _failure_output(completed.stdout, completed.stderr)
         raise TimingError(f"{driver} gave no timing ({why}):\n{tail}")
     return case_times
 
@@ -317,13 +356,84 @@ MAX_PAIRS = 5
 NULL_PAIRS = 5
 MIN_MARGIN = 0.001
 ARM_RUNS = 3
-# One-sided 95% Student-t critical values by degrees of freedom: 2 to 5 pairs.
+# One-sided 95% Student-t critical values by degrees of freedom (the first four keep the published table).
 _T95 = {1: 6.314, 2: 2.920, 3: 2.353, 4: 2.132}
+
+
+def _betacf(a: float, b: float, x: float) -> float:
+    """Continued fraction for the incomplete beta function."""
+    max_iterations, epsilon, tiny = 200, 3e-14, 1e-300
+    qab, qap, qam = a + b, a + 1.0, a - 1.0
+    c = 1.0
+    d = 1.0 - qab * x / qap
+    if abs(d) < tiny:
+        d = tiny
+    d = 1.0 / d
+    h = d
+    for m in range(1, max_iterations + 1):
+        m2 = 2 * m
+        aa = m * (b - m) * x / ((qam + m2) * (a + m2))
+        d = 1.0 + aa * d
+        if abs(d) < tiny:
+            d = tiny
+        c = 1.0 + aa / c
+        if abs(c) < tiny:
+            c = tiny
+        d = 1.0 / d
+        h *= d * c
+        aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2))
+        d = 1.0 + aa * d
+        if abs(d) < tiny:
+            d = tiny
+        c = 1.0 + aa / c
+        if abs(c) < tiny:
+            c = tiny
+        d = 1.0 / d
+        delta = d * c
+        h *= delta
+        if abs(delta - 1.0) < epsilon:
+            break
+    return h
+
+
+def _betai(a: float, b: float, x: float) -> float:
+    """Regularized incomplete beta function I_x(a, b)."""
+    if x <= 0.0:
+        return 0.0
+    if x >= 1.0:
+        return 1.0
+    beta = math.exp(
+        math.lgamma(a + b)
+        - math.lgamma(a)
+        - math.lgamma(b)
+        + a * math.log(x)
+        + b * math.log1p(-x)
+    )
+    if x < (a + 1.0) / (a + b + 2.0):
+        return beta * _betacf(a, b, x) / a
+    return 1.0 - beta * _betacf(b, a, 1.0 - x) / b
+
+
+@functools.lru_cache(maxsize=None)
+def _t95(degrees: int) -> float:
+    """The one-sided 95% Student-t critical value for the actual degrees of freedom."""
+    if degrees in _T95:
+        return _T95[degrees]
+    # Student-t CDF(t) = 1 - I_{df/(df+t^2)}(df/2, 1/2) / 2; solve CDF(t) = 0.95.
+    low, high = 0.0, 1.0
+    for _ in range(80):
+        middle = (low + high) / 2.0
+        if _betai(degrees / 2.0, 0.5, middle) < 0.1:
+            low = middle
+        else:
+            high = middle
+    x = (low + high) / 2.0
+    return math.sqrt(degrees * (1.0 / x - 1.0))
 
 
 def _bound(scores: list[float], sign: int) -> float:
     """The one-sided 95% bound on the mean of ``scores``: the upper one with ``sign`` 1, the lower one with -1."""
-    spread = _T95[min(len(scores) - 1, 4)] * statistics.stdev(scores) / math.sqrt(len(scores))
+    spread = _t95(len(scores) - 1) * statistics.stdev(scores) / math.sqrt(len(scores))
     return statistics.fmean(scores) + sign * spread
 
 

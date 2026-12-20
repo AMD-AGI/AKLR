@@ -181,3 +181,12 @@ def test_a_bench_failure_output_keeps_the_stdout_before_a_noisy_stderr(tmp_path:
     )
     result = asyncio.run(bench_tool.bench_wallclock(str(driver), warmup_iters=1, bench_iters=1, timeout_sec=30))
     assert result["success"] is False and "median_ms: not-a-number" in result["output"]
+
+
+def test_driver_output_tail_keeps_stderr_when_stdout_fills_the_limit():
+    stdout = "stdout line\n" * 200 + "aklr_findings: m=8 numeric_mismatch"
+    stderr = "warning " * 200 + "\nTraceback: RuntimeError: boom"
+    output = test_tool.driver_output_tail(stdout, stderr)
+    assert len(output) <= 1500
+    assert "aklr_findings: m=8 numeric_mismatch" in output
+    assert "Traceback: RuntimeError: boom" in output

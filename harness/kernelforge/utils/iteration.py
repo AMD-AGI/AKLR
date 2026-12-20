@@ -55,7 +55,9 @@ class AklrIterationLoop(IterationLoop):
         self.settings = settings
         self.agent = agent
         self.deadline = time.time() + settings.max_hours * 3600
+        self.round_starts: list[float] = []
         self.round_ends: list[float] = []
+        self._round_start: float | None = None
         self.stop_reason = ""
         # Read once, so a tlx task that the rule cannot check stops before the agent's first round.
         self.tlx_rule = TlxRule(Path(self.ic.kernel_file)) if self.ic.backend == "tlx" else None
@@ -70,6 +72,8 @@ class AklrIterationLoop(IterationLoop):
 
     def _is_budget_exhausted(self) -> bool:
         rounds = self.campaign.rounds()
+        if self._round_start is None:
+            self._round_start = time.time()
         if (self.campaign.workspace / ".stop").exists():
             self.stop_reason = "stopped"
         elif self.settings.max_rounds and len(rounds) >= self.settings.max_rounds:
@@ -83,7 +87,7 @@ class AklrIterationLoop(IterationLoop):
     def _next_round_ends_late(self) -> bool:
         """Whether a round started now would end past the deadline, judged by this session's median round: a round
         is not started that the deadline would cut off."""
-        spans = sorted(end - start for start, end in zip(self.round_ends, self.round_ends[1:]))
+        spans = sorted(end - start for start, end in zip(self.round_starts, self.round_ends))
         return bool(spans) and time.time() + spans[len(spans) // 2] > self.deadline
 
     def _flat(self, rounds: list[dict]) -> bool:
@@ -129,8 +133,23 @@ class AklrIterationLoop(IterationLoop):
 
     def _append_result(self, result) -> None:
         if result.admission_status == STOPPED_WAITING:
+            self._round_start = None
             return
-        self.round_ends.append(time.time())
+        ended = time.time()
+        self.round_starts.append(self._round_start if self._round_start is not None else ended)
+        self.round_ends.append(ended)
+        self._round_start = None
+        if not result.validation_passed:
+            failed = next(
+                (
+                    line.strip()
+                    for line in (result.validation_summary or "").splitlines()
+                    if ": FAIL" in line and not line.strip().startswith("Verdict:")
+                ),
+                "",
+            )
+            if failed:
+                result.revert_reason = f"validation failed: {failed}"
         if result.commit_hash and result.validation_passed and not result.kept:
             result.revert_reason = self._timing_verdict(result.commit_hash) or result.revert_reason
         super()._append_result(result)
