@@ -314,8 +314,7 @@ class _Delivery:
                 names=("the reviewed kernel", "the best kernel"),
                 warmup=10,
                 iters=30,
-                deadline=time.monotonic()
-                + self.options.timeout_sec * 2 * max(self.options.pairs, MAX_PAIRS),
+                deadline=time.monotonic() + self.options.timeout_sec * 2 * max(self.options.pairs, MAX_PAIRS),
                 timeout=self.options.timeout_sec,
             )
         except (TimingError, ValueError) as error:

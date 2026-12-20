@@ -171,9 +171,7 @@ class ToolInputs:
         self.texts: list[str] = []
 
     def _note_texts(self, texts) -> None:
-        self.texts.extend(
-            text for text in texts if isinstance(text, str) and "/lessons/iter_" not in text
-        )
+        self.texts.extend(text for text in texts if isinstance(text, str) and "/lessons/iter_" not in text)
 
     def add_from_message(self, message) -> bool:
         content = getattr(message, "content", None)

@@ -279,9 +279,7 @@ def _failure_output(stdout_text: str, stderr_text: str, limit: int = 1500) -> st
     if not stdout:
         return stderr[-limit:].strip()
     marker = "\n[stderr]\n"
-    findings = [
-        line.strip() for line in stdout.splitlines() if line.strip().startswith("aklr_findings:")
-    ]
+    findings = [line.strip() for line in stdout.splitlines() if line.strip().startswith("aklr_findings:")]
     reserve = min(len(stderr), max(0, min(limit // 2, max(100, limit // 4))))
     stdout_room = max(0, limit - reserve - len(marker))
     if len(stdout) <= stdout_room:
@@ -403,11 +401,7 @@ def _betai(a: float, b: float, x: float) -> float:
     if x >= 1.0:
         return 1.0
     beta = math.exp(
-        math.lgamma(a + b)
-        - math.lgamma(a)
-        - math.lgamma(b)
-        + a * math.log(x)
-        + b * math.log1p(-x)
+        math.lgamma(a + b) - math.lgamma(a) - math.lgamma(b) + a * math.log(x) + b * math.log1p(-x)
     )
     if x < (a + 1.0) / (a + b + 2.0):
         return beta * _betacf(a, b, x) / a

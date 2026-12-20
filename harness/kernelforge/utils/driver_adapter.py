@@ -136,9 +136,7 @@ def _bench(driver: Path, state: Path, args: argparse.Namespace, timeout: float) 
     except (TimingError, ValueError) as error:
         print(f"kernelforge: {error}", file=sys.stderr)
         why, _, tail = str(error).partition("\n")
-        findings = [
-            line.strip() for line in tail.splitlines() if line.strip().startswith("aklr_findings:")
-        ]
+        findings = [line.strip() for line in tail.splitlines() if line.strip().startswith("aklr_findings:")]
         compact = " ".join(tail.split())
         if findings:
             selected = " ".join(dict.fromkeys(findings))[:150]
