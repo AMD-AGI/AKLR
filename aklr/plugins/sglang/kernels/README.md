@@ -26,7 +26,7 @@ kernels/attention/dsa/triton_sparse_mla/
 ├── reference.py
 ├── baseline.py
 ├── initializer.py
-├── workloads/glm53.json     这个函数在真实服务里录到的 workload，供写 kernel 的人参考
+├── workloads/glm53.json     这个函数在 GLM-5.3 上会遇到的 workload，供写 kernel 的人参考
 ├── traces/                  评测用的 trace
 ├── impls/gfx950/<编号>.json                   kernel
 └── results/gfx950/MI355X/<编号>.results.json  结果文件
@@ -64,7 +64,7 @@ class SparseMlaFwd(Operator):
 
 - Baseline 调用 SGLang 原来的函数。
 - `import sglang` 写在函数里面，不写在文件开头。这样没有安装 SGLang 时，AKLR 也能加载。
-- Initializer 按 trace 生成评测的输入。trace 来自真实服务的记录。文件的第一行是说明，之后每行是一个 step。例如 `triton_sparse_mla_fwd` 的 trace，每行写的是每个请求的行数和它的 KV 长度：
+- workload 带 trace 时，Initializer 按 trace 生成评测的输入。trace 可以是真实服务的记录，也可以是自己取的点，见 [../../../core/README.md](../../../core/README.md) 第 3.2 节。文件的第一行是说明，之后每行是一个 step。例如 `triton_sparse_mla_fwd` 的 trace，每行写的是每个请求的行数和它的 KV 长度：
 
   ```
   [[4, 60875], [4, 74491]]
