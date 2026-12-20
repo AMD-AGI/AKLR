@@ -14,11 +14,11 @@
   "aiter": "stack"
  },
  "run": {
-  "started_at": "2026-12-17T09:55:59Z",
-  "finished_at": "2026-12-17T11:39:36Z",
+  "started_at": "2026-12-20T20:03:43Z",
+  "finished_at": "2026-12-20T21:44:36Z",
   "completed": true,
   "error": null,
-  "run_key": "3d77feb57a723ea1eee69da4258d04cb2a4907b76882233d71d55d1da665e53e",
+  "run_key": "165de9395f6d31fe278deca3c65be1293770cc15307b598587c015469ad278a3",
   "image": {
    "run": "lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e"
   },
@@ -32,11 +32,11 @@
    "revision": "72e1d3230f6c080a530b0a1d46f8eb4602340597"
   },
   "duration_s": 1800,
-  "id": "49960467474",
-  "attempt_id": "473bda6bcebc4af1b80ee07ec8390f63",
-  "aklr_sha": "d704e7c403eb868f19815c6bd580659a7a183dc6",
+  "id": "50639133345",
+  "attempt_id": "7d5acc7459924d80a647b29a2603b6db",
+  "aklr_sha": "2e8976b7d1f0ac9a118f51c7f01b55646a5c8fc3",
   "source_dirty": false,
-  "host": "aklr-49960467474-1-mono-2-6bb575f5d5-xc228",
+  "host": "aklr-50639133345-1-mono-2-97496ff97-lmhk8",
   "execution": {
    "image_reference": "lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e",
    "image_id": "sha256:540f395f30fe967ddb9601e5e88f7c094a851d5dc5da20d8ee8aea49863aa51a",
@@ -224,134 +224,134 @@
    ]
   },
   "client_packages": {
-   "watchfiles": "1.3.0",
-   "multidict": "6.9.1",
-   "annotated-doc": "0.0.7",
-   "Flask": "3.1.3",
-   "orjson": "3.11.9",
-   "pytest-timeout": "2.4.0",
-   "cycler": "0.12.1",
-   "zstandard": "0.26.0",
-   "annotated-types": "0.8.0",
-   "typing-inspection": "0.4.5",
-   "blinker": "1.9.0",
-   "brotli": "1.2.1",
-   "itsdangerous": "2.2.0",
-   "logistro": "2.0.1",
-   "kiwisolver": "1.5.1",
-   "xxhash": "4.1.0",
-   "pluggy": "1.7.0",
-   "fastapi": "0.168.1",
-   "typing_extensions": "4.16.0",
-   "nvidia-ml-py": "13.620.70",
-   "pydantic_core": "2.50.5",
-   "cffi": "2.1.1",
-   "idna": "3.22",
    "retrying": "1.4.2",
-   "pycparser": "3.12",
-   "safetensors": "0.8.0",
-   "tiktoken": "0.14.0",
-   "ruamel.yaml.clib": "0.2.15",
-   "aiohappyeyeballs": "2.7.1",
-   "soundfile": "0.13.1",
-   "certifi": "2026.11.20",
-   "setproctitle": "1.3.8",
-   "docstring_parser": "0.18.0",
-   "propcache": "0.5.4",
-   "nest-asyncio": "1.6.0",
-   "h11": "0.16.0",
-   "pyparsing": "3.3.4",
-   "frozenlist": "1.8.0",
-   "lazy-importer": "0.1.0",
-   "requests": "2.34.2",
-   "regex": "2026.12.10",
-   "packaging": "26.4",
-   "starlette-compress": "3.0.4",
-   "linkify-it-py": "2.2.1",
-   "aiosignal": "1.4.0",
-   "typer": "0.29.4",
-   "aiofiles": "24.1.0",
-   "hf-xet": "1.8.2",
-   "charset-normalizer": "3.5.3",
-   "mdurl": "0.1.2",
-   "MarkupSafe": "3.0.4",
-   "platformdirs": "4.15.1",
-   "httptools": "0.9.0",
-   "importlib_metadata": "10.2.0",
-   "zipp": "4.1.2",
-   "psutil": "7.0.0",
-   "PyYAML": "6.0.5",
-   "msgspec": "0.23.0",
-   "ffmpeg-python": "0.2.0",
-   "contourpy": "1.3.3",
-   "click": "8.5.1",
+   "annotated-doc": "0.0.7",
    "yarl": "1.25.1",
-   "sentencepiece": "0.2.3",
-   "jmespath": "1.0.1",
+   "watchfiles": "1.3.0",
+   "aiohappyeyeballs": "2.7.1",
    "shellingham": "1.5.4",
-   "colorlog": "6.12.0",
+   "pytest-timeout": "2.4.0",
+   "nvidia-ml-py": "13.620.70",
+   "nest-asyncio": "1.6.0",
+   "fastapi": "0.168.3",
+   "orjson": "3.11.9",
+   "typer": "0.29.5",
+   "brotli": "1.2.1",
+   "ruamel.yaml.clib": "0.2.15",
+   "aiosignal": "1.4.0",
+   "cycler": "0.12.1",
+   "certifi": "2026.11.20",
+   "msgspec": "0.23.0",
+   "setproctitle": "1.3.8",
+   "contourpy": "1.3.3",
+   "logistro": "2.0.1",
+   "xxhash": "4.1.0",
+   "blinker": "1.9.0",
+   "lazy-importer": "0.1.0",
+   "kiwisolver": "1.5.1",
    "iniconfig": "2.3.1",
+   "aiofiles": "24.1.0",
+   "frozenlist": "1.8.0",
+   "sentencepiece": "0.2.3",
+   "typing-inspection": "0.4.5",
+   "pydantic_core": "2.50.5",
+   "multidict": "6.9.1",
+   "soundfile": "0.13.1",
+   "propcache": "0.5.4",
+   "regex": "2026.12.19",
+   "itsdangerous": "2.2.0",
+   "docstring_parser": "0.18.0",
    "python-dotenv": "1.2.4",
-   "prometheus_client": "0.23.1",
-   "httpx": "0.29.0",
-   "ruamel.yaml": "0.18.17",
-   "kaleido": "1.2.0",
-   "python-dateutil": "4.0.0",
-   "httpcore": "1.0.9",
-   "choreographer": "1.4.0",
-   "tokenizers": "0.23.3",
-   "tqdm": "4.70.2",
-   "starlette": "1.10.0",
-   "rich-rst": "2.2.0",
-   "opentelemetry-api": "1.46.1",
-   "seaborn": "0.13.2",
-   "Mako": "1.4.3",
-   "Jinja2": "3.1.6",
-   "pytest": "9.2.0",
-   "anyio": "4.16.0",
+   "ffmpeg-python": "0.2.0",
+   "zstandard": "0.26.0",
+   "tiktoken": "0.14.0",
+   "pycparser": "3.12",
+   "annotated-types": "0.8.0",
+   "charset-normalizer": "3.5.3",
+   "MarkupSafe": "3.0.4",
+   "hf-xet": "1.8.2",
+   "typing_extensions": "4.16.0",
+   "platformdirs": "4.16.0",
+   "PyYAML": "6.0.5",
+   "colorlog": "6.12.0",
+   "httptools": "0.9.0",
+   "idna": "3.22",
+   "linkify-it-py": "2.2.3",
    "pydantic-settings": "2.16.4",
-   "crick": "0.0.8",
+   "starlette-compress": "3.0.4",
+   "jmespath": "1.0.1",
+   "safetensors": "0.8.0",
+   "cffi": "2.1.1",
+   "python-dateutil": "4.0.0",
+   "mdurl": "0.1.2",
+   "zipp": "4.1.2",
+   "Jinja2": "3.1.6",
+   "h11": "0.16.0",
+   "packaging": "26.4",
+   "ruamel.yaml": "0.18.17",
+   "Flask": "3.1.3",
+   "pluggy": "1.7.0",
+   "httpx": "0.29.0",
+   "pyparsing": "3.3.4",
+   "tokenizers": "0.23.3",
+   "importlib_metadata": "10.2.0",
+   "httpcore": "1.0.9",
+   "attrs": "26.1.0",
+   "Mako": "1.4.3",
+   "tqdm": "4.70.2",
+   "starlette": "1.11.2",
+   "requests": "2.34.2",
+   "websockets": "17.4",
+   "anyio": "4.16.0",
+   "urllib3": "2.8.1",
    "uvicorn": "0.58.0",
-   "multiprocess": "0.70.19",
    "simplejson": "4.3.0",
    "uvloop": "0.24.0",
-   "urllib3": "2.8.1",
-   "websockets": "17.4",
-   "attrs": "26.1.0",
-   "protobuf": "7.37.0",
-   "markdown-it-py": "4.4.0",
-   "Werkzeug": "3.1.9",
    "fsspec": "2026.9.0",
-   "mdit-py-plugins": "0.8.0",
+   "rich-rst": "2.2.0",
+   "Werkzeug": "3.1.9",
+   "markdown-it-py": "4.4.0",
    "aiohttp": "3.13.5",
-   "dill": "0.4.1",
-   "pydantic": "2.14.4",
-   "filelock": "4.6.1",
-   "cyclopts": "4.25.3",
    "rich": "14.1.0",
+   "filelock": "4.7.0",
    "alembic": "1.20.1",
-   "pyzmq": "26.4.0",
-   "dash-bootstrap-components": "2.0.4",
-   "pillow": "12.3.0",
-   "datasets": "5.2.0",
-   "huggingface_hub": "1.33.0",
    "narwhals": "2.31.0",
+   "psutil": "7.0.0",
+   "seaborn": "0.13.2",
+   "mdit-py-plugins": "0.8.0",
+   "dill": "0.4.1",
+   "pytest": "9.2.0",
+   "prometheus_client": "0.23.1",
+   "choreographer": "1.4.0",
+   "kaleido": "1.2.0",
+   "dash-bootstrap-components": "2.0.4",
+   "opentelemetry-api": "1.46.2",
+   "cyclopts": "4.25.3",
+   "pydantic": "2.14.4",
+   "click": "8.5.1",
+   "crick": "0.0.8",
+   "multiprocess": "0.70.19",
+   "protobuf": "7.37.1",
+   "pillow": "12.3.0",
+   "pyzmq": "26.4.0",
    "future": "1.0.0",
-   "optuna": "5.1.0",
    "textual": "5.3.0",
-   "SQLAlchemy": "2.1.10",
+   "huggingface_hub": "1.33.0",
    "Pygments": "2.21.0",
-   "dash": "3.1.1",
-   "setuptools": "84.2.1",
+   "optuna": "5.1.0",
+   "datasets": "5.2.0",
+   "pytz": "2026.6",
    "fonttools": "4.69.1",
    "tzdata": "2026.6",
+   "setuptools": "84.2.1",
+   "SQLAlchemy": "2.1.10",
+   "dash": "3.1.1",
    "matplotlib": "3.11.2",
-   "pytz": "2026.6",
    "pyarrow": "26.0.1",
-   "agentx-harness": "1.0.13",
    "numpy": "2.4.6",
-   "scipy": "1.17.1",
+   "agentx-harness": "1.0.13",
    "pandas": "2.3.3",
+   "scipy": "1.17.1",
    "plotly": "6.4.0",
    "transformers": "5.24.1"
   },
@@ -378,9 +378,9 @@
     "serve_spec_sha256": "2a717befd5f43a256f50bd9c40eedfc83833125175143328339ec9ea011eb3e8",
     "status": "ok",
     "error": null,
-    "started_at": "2026-12-17T09:57:35Z",
-    "tput_per_gpu": 2215.03479,
-    "p90_full_response_intvty": 254.45292620865138,
+    "started_at": "2026-12-20T20:05:21Z",
+    "tput_per_gpu": 2218.27899,
+    "p90_full_response_intvty": 250.0,
     "num_requests_successful": 175,
     "raw_data": {
      "hw": "",
@@ -427,88 +427,88 @@
      "request_metrics": {
       "qps": {
        "window_seconds": 1,
-       "samples": 1806,
-       "mean": 0.09635,
+       "samples": 1804,
+       "mean": 0.09645,
        "p50": 0.0,
        "p75": 0.0,
        "p90": 0.0,
        "p95": 1,
-       "std": 0.30248
+       "std": 0.30987
       },
       "latency": {
        "ttft": {
-        "mean": 0.55263,
-        "p50": 0.27084,
-        "p75": 0.44629,
-        "p90": 1.36732,
-        "p95": 2.22357,
-        "std": 0.78262
+        "mean": 0.53895,
+        "p50": 0.24855,
+        "p75": 0.41113,
+        "p90": 1.32553,
+        "p95": 2.23021,
+        "std": 0.79771
        },
        "e2el": {
-        "mean": 5.95118,
-        "p50": 2.7753,
-        "p75": 7.12071,
-        "p90": 14.66079,
-        "p95": 23.40745,
-        "std": 8.77658
+        "mean": 5.94416,
+        "p50": 2.73907,
+        "p75": 7.03546,
+        "p90": 14.60927,
+        "p95": 23.42189,
+        "std": 8.75752
        },
        "itl": {
-        "mean": 0.00371,
-        "p50": 0.0036,
-        "p75": 0.00382,
-        "p90": 0.00393,
-        "p95": 0.00439,
-        "std": 0.00062
+        "mean": 0.00373,
+        "p50": 0.00362,
+        "p75": 0.00385,
+        "p90": 0.004,
+        "p95": 0.00431,
+        "std": 0.00051
        },
        "tpot": {
-        "mean": 0.00371,
-        "p50": 0.0036,
-        "p75": 0.00382,
-        "p90": 0.00393,
-        "p95": 0.00439,
-        "std": 0.00062
+        "mean": 0.00373,
+        "p50": 0.00362,
+        "p75": 0.00385,
+        "p90": 0.004,
+        "p95": 0.00431,
+        "std": 0.00051
        },
        "intvty": {
-        "mean": 269.4987,
-        "p50": 277.63806,
-        "p75": 261.52911,
-        "p90": 254.22705,
-        "p95": 227.66868,
-        "std": 47.84474
+        "mean": 268.41357,
+        "p50": 276.32824,
+        "p75": 259.54651,
+        "p90": 250.19442,
+        "p95": 232.19783,
+        "std": 33.86123
        },
        "e2e_norm_intvty": {
-        "mean": 143.30089,
-        "p50": 234.92529,
-        "p75": 177.40086,
-        "p90": 130.87342,
-        "p95": 64.65022,
-        "std": 64.04923
+        "mean": 149.8415,
+        "p50": 238.28197,
+        "p75": 181.34695,
+        "p90": 132.61296,
+        "p95": 66.72936,
+        "std": 63.30701
        },
        "full_response_itl": {
-        "mean": 0.00371,
-        "p50": 0.0036,
-        "p75": 0.00382,
-        "p90": 0.00393,
-        "p95": 0.0044,
-        "std": 0.00062
+        "mean": 0.00373,
+        "p50": 0.00362,
+        "p75": 0.00385,
+        "p90": 0.004,
+        "p95": 0.00432,
+        "std": 0.00051
        },
        "full_response_intvty": {
-        "mean": 269.34621,
-        "p50": 277.60285,
-        "p75": 261.50279,
-        "p90": 254.15724,
-        "p95": 227.459,
-        "std": 47.28266
+        "mean": 268.28861,
+        "p50": 276.13598,
+        "p75": 259.53896,
+        "p90": 249.97571,
+        "p95": 231.48271,
+        "std": 33.79263
        }
       },
       "tokens": {
        "input": {
-        "mean": 182204.84,
-        "p50": 138951,
-        "p75": 299984,
-        "p90": 365048,
-        "p95": 380983,
-        "std": 117144.54364
+        "mean": 182205.07429,
+        "p50": 138952,
+        "p75": 299985,
+        "p90": 365049,
+        "p95": 380984,
+        "std": 117145.11451
        },
        "output_actual": {
         "mean": 1460.97143,
@@ -529,19 +529,19 @@
       },
       "throughput": {
        "input": {
-        "tokens_per_second": 17579.32222
+        "tokens_per_second": 17605.0695
        },
        "output": {
-        "tokens_per_second": 140.95612
+        "tokens_per_second": 141.16239
        },
        "total": {
-        "tokens_per_second": 17720.27834
+        "tokens_per_second": 17746.23188
        },
-       "duration_seconds": 1813.82687,
+       "duration_seconds": 1811.17649,
        "per_gpu": {
-        "total_tput_tps": 2215.03479,
-        "output_tput_tps": 17.61952,
-        "input_tput_tps": 2197.41528
+        "total_tput_tps": 2218.27899,
+        "output_tput_tps": 17.6453,
+        "input_tput_tps": 2200.63369
        }
       },
       "cache": {
@@ -586,13 +586,13 @@
        "bandwidth_cpu_to_gpu_bytes_per_second": null
       },
       "tokens": {
-       "prompt_total": 63771694,
+       "prompt_total": 63771776,
        "generation_total": 511340,
        "requests_completed": 175,
        "prompt_by_source": {
         "gpu_cache_hit": 61273088,
         "cpu_or_external_cache_hit": null,
-        "computed": 2498606,
+        "computed": 2498688,
         "raw": {
          "device": 61273088
         }
@@ -602,7 +602,7 @@
      },
      "kv_cache_pool_tokens": 365785088
     },
-    "elapsed_s": 3739.8,
+    "elapsed_s": 3576.9,
     "measurement": {
      "environment_policy": "paired-aklr-image-env-v2",
      "server_image_env_sha256": "589dfe311903570d8f4f3d6ca8c86532f550bb11e332fbd0308bd312d74e86c3",
@@ -610,7 +610,7 @@
       "repo": "deepseek-ai/DeepSeek-V4-Pro-0813",
       "revision": "72e1d3230f6c080a530b0a1d46f8eb4602340597"
      },
-     "model_path": "/shared_nfs/huggingface/hub/models--deepseek-ai--DeepSeek-V4-Pro-0813/snapshots/72e1d3230f6c080a530b0a1d46f8eb4602340597",
+     "model_path": "/mnt/hf_cache/models--deepseek-ai--DeepSeek-V4-Pro-0813/snapshots/72e1d3230f6c080a530b0a1d46f8eb4602340597",
      "launch": {
       "command": [
        "python3",
@@ -739,10 +739,10 @@
       "revision": "23f152f6f0f9399a85901b89a6458def0ef16729"
      }
     },
-    "measurement_sha256": "a009c5706d99a6250515e858753a43e3c811ea9c357f7a0be1211867cfe80078"
+    "measurement_sha256": "1592eea3ecde973c38028f2d5ba0e62941108f89565728e847e0e2434a157b7a"
    },
-   "started_at": "2026-12-17T09:57:35Z",
-   "finished_at": "2026-12-17T10:59:55Z"
+   "started_at": "2026-12-20T20:05:21Z",
+   "finished_at": "2026-12-20T21:04:58Z"
   },
   "aklr": {
    "mode": "enabled",
@@ -758,10 +758,10 @@
     "serve_spec_sha256": "4941b2a4243bc2ff3e1eab4c545b708875e2f02e494aaf7973e3de7c83c6f09f",
     "status": "ok",
     "error": null,
-    "started_at": "2026-12-17T11:00:07Z",
-    "tput_per_gpu": 2492.70497,
-    "p90_full_response_intvty": 344.82758620689657,
-    "num_requests_successful": 186,
+    "started_at": "2026-12-20T21:05:06Z",
+    "tput_per_gpu": 2467.47861,
+    "p90_full_response_intvty": 341.29692832764505,
+    "num_requests_successful": 185,
     "raw_data": {
      "hw": "",
      "conc": 1,
@@ -783,14 +783,16 @@
      "kv_offload_backend": null,
      "allocated_cpu_dram_gb": 0,
      "num_requests_total": 197,
-     "num_requests_successful": 186,
+     "num_requests_successful": 185,
      "request_accounting": {
       "records_total": 197,
-      "records_profiled": 186,
-      "records_dropped_total": 11,
+      "records_profiled": 185,
+      "records_dropped_total": 12,
       "records_warmup_dropped": 11,
-      "records_error_dropped": 0,
-      "error_categories": {}
+      "records_error_dropped": 1,
+      "error_categories": {
+       "InvalidInferenceResultError": 1
+      }
      },
      "pp": 1,
      "dcp_size": 1,
@@ -807,125 +809,125 @@
      "request_metrics": {
       "qps": {
        "window_seconds": 1,
-       "samples": 1793,
-       "mean": 0.10318,
+       "samples": 1792,
+       "mean": 0.10268,
        "p50": 0.0,
        "p75": 0.0,
-       "p90": 1,
+       "p90": 0.0,
        "p95": 1,
-       "std": 0.30964
+       "std": 0.31438
       },
       "latency": {
        "ttft": {
-        "mean": 0.47372,
-        "p50": 0.25635,
-        "p75": 0.38817,
-        "p90": 1.07091,
-        "p95": 1.88111,
-        "std": 0.66191
+        "mean": 0.47125,
+        "p50": 0.25914,
+        "p75": 0.38989,
+        "p90": 1.0528,
+        "p95": 1.8939,
+        "std": 0.66631
        },
        "e2el": {
-        "mean": 4.66874,
-        "p50": 2.09331,
-        "p75": 5.526,
-        "p90": 11.76784,
-        "p95": 17.20089,
-        "std": 6.66163
+        "mean": 4.69199,
+        "p50": 2.09466,
+        "p75": 5.60792,
+        "p90": 11.76697,
+        "p95": 17.26064,
+        "std": 6.68646
        },
        "itl": {
         "mean": 0.00266,
         "p50": 0.00256,
-        "p75": 0.00265,
-        "p90": 0.0029,
-        "p95": 0.00314,
-        "std": 0.00053
+        "p75": 0.00264,
+        "p90": 0.00293,
+        "p95": 0.0031,
+        "std": 0.00046
        },
        "tpot": {
         "mean": 0.00266,
         "p50": 0.00256,
-        "p75": 0.00265,
-        "p90": 0.0029,
-        "p95": 0.00314,
-        "std": 0.00053
+        "p75": 0.00264,
+        "p90": 0.00293,
+        "p95": 0.0031,
+        "std": 0.00046
        },
        "intvty": {
-        "mean": 375.61889,
-        "p50": 390.03968,
-        "p75": 377.51724,
-        "p90": 345.36956,
-        "p95": 318.83216,
-        "std": 1514.59463
+        "mean": 375.26529,
+        "p50": 390.26921,
+        "p75": 379.50275,
+        "p90": 340.89756,
+        "p95": 322.54535,
+        "std": 37.25664
        },
        "e2e_norm_intvty": {
-        "mean": 182.12261,
-        "p50": 317.65437,
-        "p75": 239.77045,
-        "p90": 165.79445,
-        "p95": 75.05114,
-        "std": 93.88625
+        "mean": 217.85066,
+        "p50": 317.47826,
+        "p75": 247.76631,
+        "p90": 165.71028,
+        "p95": 84.84565,
+        "std": 91.2497
        },
        "full_response_itl": {
-        "mean": 0.00266,
+        "mean": 0.00267,
         "p50": 0.00256,
-        "p75": 0.00265,
-        "p90": 0.0029,
-        "p95": 0.00316,
-        "std": 0.00053
+        "p75": 0.00264,
+        "p90": 0.00293,
+        "p95": 0.0031,
+        "std": 0.00046
        },
        "full_response_intvty": {
-        "mean": 375.38493,
-        "p50": 390.03251,
-        "p75": 377.47958,
-        "p90": 345.3076,
-        "p95": 316.06361,
-        "std": 1081.02326
+        "mean": 375.04051,
+        "p50": 390.14485,
+        "p75": 379.01027,
+        "p90": 340.85731,
+        "p95": 322.53669,
+        "std": 37.23814
        }
       },
       "tokens": {
        "input": {
-        "mean": 191197.71505,
-        "p50": 153488.5,
-        "p75": 318597.75,
-        "p90": 363324,
-        "p95": 380954,
-        "std": 119189.00244
+        "mean": 190171.94595,
+        "p50": 151922,
+        "p75": 316676,
+        "p90": 361722.4,
+        "p95": 379519.8,
+        "std": 118687.74889
        },
        "output_actual": {
-        "mean": 1603.94086,
-        "p50": 599.5,
-        "p75": 1894.25,
-        "p90": 4470.5,
-        "p95": 6364.25,
-        "std": 2532.34602
+        "mean": 1612.60541,
+        "p50": 606,
+        "p75": 1896,
+        "p90": 4473.4,
+        "p95": 6366.2,
+        "std": 2536.42981
        },
        "output_expected": {
-        "mean": 1804.13441,
-        "p50": 599.5,
-        "p75": 2607.25,
+        "mean": 1813.25405,
+        "p50": 606,
+        "p75": 2624,
         "p90": 4910,
         "p95": 6903,
-        "std": 2828.86145
+        "std": 2833.76859
        }
       },
       "throughput": {
        "input": {
-        "tokens_per_second": 19775.7428
+        "tokens_per_second": 19573.84807
        },
        "output": {
-        "tokens_per_second": 165.89697
+        "tokens_per_second": 165.98081
        },
        "total": {
-        "tokens_per_second": 19941.63977
+        "tokens_per_second": 19739.82888
        },
-       "duration_seconds": 1798.30287,
+       "duration_seconds": 1797.38853,
        "per_gpu": {
-        "total_tput_tps": 2492.70497,
-        "output_tput_tps": 20.73712,
-        "input_tput_tps": 2471.96785
+        "total_tput_tps": 2467.47861,
+        "output_tput_tps": 20.7476,
+        "input_tput_tps": 2446.73101
        }
       },
       "cache": {
-       "theoretical_cache_hit_rate": 0.96644
+       "theoretical_cache_hit_rate": 0.96608
       }
      },
      "server_metrics": {
@@ -933,16 +935,16 @@
       "adapter": "sglang",
       "metric_count": 92,
       "cache": {
-       "gpu_cache_hit_rate": 0.96374,
+       "gpu_cache_hit_rate": 0.96373,
        "cpu_cache_hit_rate": null,
        "external_cache_hit_rate": null,
-       "overall_cache_hit_rate": 0.96374,
+       "overall_cache_hit_rate": 0.96373,
        "prefix_cache_hits": null,
        "prefix_cache_queries": null,
        "external_prefix_cache_hits": null,
        "external_prefix_cache_queries": null,
        "cached_tokens_by_source": {
-        "device": 68546560
+        "device": 68546048
        },
        "frontend_cache_hit_rate": null,
        "router_kv_hit_rate": null,
@@ -966,15 +968,15 @@
        "bandwidth_cpu_to_gpu_bytes_per_second": null
       },
       "tokens": {
-       "prompt_total": 71125550,
+       "prompt_total": 71125586,
        "generation_total": 596666,
-       "requests_completed": 186,
+       "requests_completed": 185,
        "prompt_by_source": {
-        "gpu_cache_hit": 68546560,
+        "gpu_cache_hit": 68546048,
         "cpu_or_external_cache_hit": null,
-        "computed": 2578990,
+        "computed": 2579538,
         "raw": {
-         "device": 68546560
+         "device": 68546048
         }
        }
       },
@@ -982,7 +984,7 @@
      },
      "kv_cache_pool_tokens": 385212416
     },
-    "elapsed_s": 2369.5,
+    "elapsed_s": 2369.6,
     "measurement": {
      "environment_policy": "paired-aklr-image-env-v2",
      "server_image_env_sha256": "589dfe311903570d8f4f3d6ca8c86532f550bb11e332fbd0308bd312d74e86c3",
@@ -990,7 +992,7 @@
       "repo": "deepseek-ai/DeepSeek-V4-Pro-0813",
       "revision": "72e1d3230f6c080a530b0a1d46f8eb4602340597"
      },
-     "model_path": "/shared_nfs/huggingface/hub/models--deepseek-ai--DeepSeek-V4-Pro-0813/snapshots/72e1d3230f6c080a530b0a1d46f8eb4602340597",
+     "model_path": "/mnt/hf_cache/models--deepseek-ai--DeepSeek-V4-Pro-0813/snapshots/72e1d3230f6c080a530b0a1d46f8eb4602340597",
      "launch": {
       "command": [
        "python3",
@@ -1119,10 +1121,10 @@
       "revision": "23f152f6f0f9399a85901b89a6458def0ef16729"
      }
     },
-    "measurement_sha256": "973586f8cca3808cdc67ccfdc69c3c3e17366348f3f04e750ed8436b1d556745"
+    "measurement_sha256": "b5ce1b6ae5fe1a87d40ff6b9d998732fb99762af9ce6a5a74bb23402cb5afbf1"
    },
-   "started_at": "2026-12-17T11:00:07Z",
-   "finished_at": "2026-12-17T11:39:36Z"
+   "started_at": "2026-12-20T21:05:06Z",
+   "finished_at": "2026-12-20T21:44:36Z"
   }
  }
 }

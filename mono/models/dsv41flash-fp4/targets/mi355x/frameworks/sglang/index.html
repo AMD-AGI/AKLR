@@ -146,16 +146,16 @@ document.addEventListener("click", function (event) {
 <body>
 <div class="page" data-page="en" lang="en">
 <header><div class="top"><h1>DeepSeek-V4.1-Flash MXFP4 · sglang · Mono kernel</h1><div class="lang-switch" role="group" aria-label="Language"><button type="button" data-set-lang="en" aria-pressed="true">EN</button><button type="button" data-set-lang="zh" aria-pressed="false">中文</button></div></div>
-<div class="meta"><a href="../../../../../../index.html?lang=en">← Mono kernel</a> · 2026-12-18T08:09:45Z</div></header>
+<div class="meta"><a href="../../../../../../index.html?lang=en">← Mono kernel</a> · 2026-12-20T23:08:01Z</div></header>
 <main>
 <p class="card">Throughput, AKLR / framework: <strong>—</strong> · Interactivity, AKLR / framework: <strong>—</strong></p>
 <div class="card" style="overflow-x:auto"><table><thead><tr><th>Side</th><th>AKLR</th><th>Status</th><th>Total tok/s/GPU</th><th>P90 tok/s/user</th><th>Requests</th></tr></thead>
-<tbody><tr><td>Framework's mono kernel</td><td>off</td><td>Failed<br><span class="muted">RuntimeError: server exited with code -9 before ready</span></td><td>—</td><td>—</td><td>—</td></tr><tr><td>AKLR's mono kernel</td><td>on</td><td>OK<br><span class="muted"></span></td><td>5945.6</td><td>800.0</td><td>204</td></tr></tbody></table></div>
+<tbody><tr><td>Framework's mono kernel</td><td>off</td><td>Failed<br><span class="muted">RuntimeError: server exited with code -9 before ready</span></td><td>—</td><td>—</td><td>—</td></tr><tr><td>AKLR's mono kernel</td><td>on</td><td>OK<br><span class="muted"></span></td><td>5923.3</td><td>793.7</td><td>204</td></tr></tbody></table></div>
 <details class="card" open style="margin-top:16px"><summary>Framework's mono kernel: server.log, its last 40 lines</summary><pre style="margin:8px 0 0;overflow-x:auto"><code>    entry = None if installed is None else installed.tensor_entry
                                            ^^^^^^^^^^^^^^^^^^^^^^
 AttributeError: &#x27;_Entries&#x27; object has no attribute &#x27;tensor_entry&#x27;
 
-[2026-12-17 16:03:05 TP1 PID4529] Scheduler hit an exception: Traceback (most recent call last):
+[2026-12-20 18:58:26 TP3 PID4535] Scheduler hit an exception: Traceback (most recent call last):
   File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 7168, in run_scheduler_process
     scheduler = Scheduler(server_args, port_args)
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -189,8 +189,8 @@ AttributeError: &#x27;_Entries&#x27; object has no attribute &#x27;tensor_entry&
                                            ^^^^^^^^^^^^^^^^^^^^^^
 AttributeError: &#x27;_Entries&#x27; object has no attribute &#x27;tensor_entry&#x27;
 
-[2026-12-17 16:03:05] Received sigquit from a child process. It usually means the child failed.
-[2026-12-17 16:03:05] kill_process_tree called: parent_pid=4276, include_parent=True, pid=4276</code></pre></details>
+[2026-12-20 18:58:26] Received sigquit from a child process. It usually means the child failed.
+[2026-12-20 18:58:26] kill_process_tree called: parent_pid=4280, include_parent=True, pid=4280</code></pre></details>
 <h2>Server launch</h2>
 <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px">
 <span class="muted" style="margin-right:8px">− framework only · + AKLR only</span>
@@ -374,19 +374,19 @@ python3 \
 <span class="muted">  --trust-remote-code</span>
 <span class="muted">  --watchdog-timeout 3600</span>
 <span class="muted">  --enable-amd-monokernel</span></code></pre></div>
-<p class="muted">2026-12-17 · AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/d704e7c403eb868f19815c6bd580659a7a183dc6"><code>d704e7c403</code></a> · <code>lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e</code> · aklr-49960467474-1-mono-1-6d648c4846-f4wqm · <a href="https://github.com/AMD-AGI/AKLR/actions/runs/49960467474">run 49960467474</a></p></main></div>
+<p class="muted">2026-12-20 · AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/2e8976b7d1f0ac9a118f51c7f01b55646a5c8fc3"><code>2e8976b7d1</code></a> · <code>lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e</code> · aklr-50639133345-1-mono-1-6786b9f-82tn4 · <a href="https://github.com/AMD-AGI/AKLR/actions/runs/50639133345">run 50639133345</a></p></main></div>
 <div class="page" data-page="zh" lang="zh-CN">
 <header><div class="top"><h1>DeepSeek-V4.1-Flash MXFP4 · sglang · Mono kernel</h1><div class="lang-switch" role="group" aria-label="语言"><button type="button" data-set-lang="en" aria-pressed="false">EN</button><button type="button" data-set-lang="zh" aria-pressed="true">中文</button></div></div>
-<div class="meta"><a href="../../../../../../index.html?lang=zh">← Mono kernel</a> · 2026-12-18T08:09:45Z</div></header>
+<div class="meta"><a href="../../../../../../index.html?lang=zh">← Mono kernel</a> · 2026-12-20T23:08:01Z</div></header>
 <main>
 <p class="card">吞吐，AKLR / 框架：<strong>—</strong> · 交互速度，AKLR / 框架：<strong>—</strong></p>
 <div class="card" style="overflow-x:auto"><table><thead><tr><th>侧</th><th>AKLR</th><th>状态</th><th>总 tok/s/GPU</th><th>P90 tok/s/user</th><th>请求数</th></tr></thead>
-<tbody><tr><td>框架的 mono kernel</td><td>关闭</td><td>失败<br><span class="muted">RuntimeError: server exited with code -9 before ready</span></td><td>—</td><td>—</td><td>—</td></tr><tr><td>AKLR 的 mono kernel</td><td>开启</td><td>全部成功<br><span class="muted"></span></td><td>5945.6</td><td>800.0</td><td>204</td></tr></tbody></table></div>
+<tbody><tr><td>框架的 mono kernel</td><td>关闭</td><td>失败<br><span class="muted">RuntimeError: server exited with code -9 before ready</span></td><td>—</td><td>—</td><td>—</td></tr><tr><td>AKLR 的 mono kernel</td><td>开启</td><td>全部成功<br><span class="muted"></span></td><td>5923.3</td><td>793.7</td><td>204</td></tr></tbody></table></div>
 <details class="card" open style="margin-top:16px"><summary>框架的 mono kernel: server.log 最后 40 行</summary><pre style="margin:8px 0 0;overflow-x:auto"><code>    entry = None if installed is None else installed.tensor_entry
                                            ^^^^^^^^^^^^^^^^^^^^^^
 AttributeError: &#x27;_Entries&#x27; object has no attribute &#x27;tensor_entry&#x27;
 
-[2026-12-17 16:03:05 TP1 PID4529] Scheduler hit an exception: Traceback (most recent call last):
+[2026-12-20 18:58:26 TP3 PID4535] Scheduler hit an exception: Traceback (most recent call last):
   File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 7168, in run_scheduler_process
     scheduler = Scheduler(server_args, port_args)
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -420,8 +420,8 @@ AttributeError: &#x27;_Entries&#x27; object has no attribute &#x27;tensor_entry&
                                            ^^^^^^^^^^^^^^^^^^^^^^
 AttributeError: &#x27;_Entries&#x27; object has no attribute &#x27;tensor_entry&#x27;
 
-[2026-12-17 16:03:05] Received sigquit from a child process. It usually means the child failed.
-[2026-12-17 16:03:05] kill_process_tree called: parent_pid=4276, include_parent=True, pid=4276</code></pre></details>
+[2026-12-20 18:58:26] Received sigquit from a child process. It usually means the child failed.
+[2026-12-20 18:58:26] kill_process_tree called: parent_pid=4280, include_parent=True, pid=4280</code></pre></details>
 <h2>服务器启动</h2>
 <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px">
 <span class="muted" style="margin-right:8px">− 仅框架 · + 仅 AKLR</span>
@@ -605,6 +605,6 @@ python3 \
 <span class="muted">  --trust-remote-code</span>
 <span class="muted">  --watchdog-timeout 3600</span>
 <span class="muted">  --enable-amd-monokernel</span></code></pre></div>
-<p class="muted">2026-12-17 · AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/d704e7c403eb868f19815c6bd580659a7a183dc6"><code>d704e7c403</code></a> · <code>lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e</code> · aklr-49960467474-1-mono-1-6d648c4846-f4wqm · <a href="https://github.com/AMD-AGI/AKLR/actions/runs/49960467474">运行 49960467474</a></p></main></div>
+<p class="muted">2026-12-20 · AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/2e8976b7d1f0ac9a118f51c7f01b55646a5c8fc3"><code>2e8976b7d1</code></a> · <code>lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e</code> · aklr-50639133345-1-mono-1-6786b9f-82tn4 · <a href="https://github.com/AMD-AGI/AKLR/actions/runs/50639133345">运行 50639133345</a></p></main></div>
 <div id="point-tooltip" class="point-tooltip" role="tooltip" hidden></div>
 </body></html>

@@ -146,31 +146,251 @@ document.addEventListener("click", function (event) {
 <body>
 <div class="page" data-page="en" lang="en">
 <header><div class="top"><h1>Muse Spark Open MXFP4 · vllm · Mono kernel</h1><div class="lang-switch" role="group" aria-label="Language"><button type="button" data-set-lang="en" aria-pressed="true">EN</button><button type="button" data-set-lang="zh" aria-pressed="false">中文</button></div></div>
-<div class="meta"><a href="../../../../../../index.html?lang=en">← Mono kernel</a> · 2026-12-18T08:09:45Z</div></header>
-<main><div class="warn">RuntimeError: model snapshot /shared_nfs/huggingface/hub/models--amd--Muse-Spark-Open-816B-A42B-Quark-MXFP4/snapshots/17159bf7d2e7d6c79961efe1530ff40aea608ae2 not found; prefill the HF hub cache</div>
-<p class="card">Throughput, AKLR / framework: <strong>—</strong> · Interactivity, AKLR / framework: <strong>—</strong></p>
+<div class="meta"><a href="../../../../../../index.html?lang=en">← Mono kernel</a> · 2026-12-20T23:08:01Z</div></header>
+<main>
+<p class="card">Throughput, AKLR / framework: <strong class="delta good" style="font-size:24px">1.097× (+9.7%)</strong> · Interactivity, AKLR / framework: <strong class="delta good" style="font-size:24px">1.321× (+32.1%)</strong></p>
 <div class="card" style="overflow-x:auto"><table><thead><tr><th>Side</th><th>AKLR</th><th>Status</th><th>Total tok/s/GPU</th><th>P90 tok/s/user</th><th>Requests</th></tr></thead>
-<tbody><tr><td>Framework's mono kernel</td><td>off</td><td>Not completed<br><span class="muted"></span></td><td>—</td><td>—</td><td>—</td></tr><tr><td>AKLR's mono kernel</td><td>on</td><td>Not completed<br><span class="muted"></span></td><td>—</td><td>—</td><td>—</td></tr></tbody></table></div>
+<tbody><tr><td>Framework's mono kernel</td><td>off</td><td>OK<br><span class="muted"></span></td><td>2394.4</td><td>347.2</td><td>182</td></tr><tr><td>AKLR's mono kernel</td><td>on</td><td>OK<br><span class="muted"></span></td><td>2627.7</td><td>458.7</td><td>191</td></tr></tbody></table></div>
 
 <h2>Server launch</h2>
 <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px">
 <span class="muted" style="margin-right:8px">− framework only · + AKLR only</span>
-</div>
-<div class="card"><span class="muted">—</span></div>
-<p class="muted">2026-12-18 · AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/d704e7c403eb868f19815c6bd580659a7a183dc6"><code>d704e7c403</code></a> · <code>vllm/vllm-openai-rocm:v0.35.0-rocm101@sha256:6735b43d690efc66934ccd55485913b68350de626b832b07cd27f53763256ea7</code> · aklr-49960467474-1-mono-5-6444bd4b4-ck6g5 · <a href="https://github.com/AMD-AGI/AKLR/actions/runs/49960467474">run 49960467474</a></p></main></div>
+<button type="button" class="copy" data-copy="AITER_UNIFIED_ATTN_SHORT_QUERY_3D=1 \
+AKLR_AITER_PLUGIN=0 \
+AKLR_DISABLE=1 \
+AKLR_VLLM_PLUGIN=0 \
+HF_HUB_OFFLINE=1 \
+HIP_VISIBLE_DEVICES=0,1,2,3,4,5,6,7 \
+PYTHONNOUSERSITE=1 \
+PYTHONUNBUFFERED=1 \
+VLLM_ENGINE_READY_TIMEOUT_S=7200 \
+VLLM_HTTP_TIMEOUT_KEEP_ALIVE=900 \
+VLLM_KV_CACHE_LAYOUT=LBHNC \
+VLLM_ROCM_MUSE_MOE_REDUCE_DTYPE=bf16 \
+VLLM_ROCM_USE_AITER=1 \
+VLLM_USE_BREAKABLE_CUDAGRAPH=1 \
+VLLM_USE_RUST_FRONTEND=1 \
+vllm serve amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4 \
+--served-model-name amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4 \
+--host 127.0.0.1 \
+--port 8000 \
+--attention-backend ROCM_AITER_FA \
+--compilation-config &#x27;{&quot;cudagraph_mode&quot;:&quot;FULL_AND_PIECEWISE&quot;}&#x27; \
+--disable-uvicorn-access-log \
+--distributed-executor-backend mp \
+--dtype bfloat16 \
+--enable-auto-tool-choice \
+--enable-chunked-prefill \
+--enable-expert-parallel \
+--language-model-only \
+--max-model-len 1048576 \
+--max-num-batched-tokens 16384 \
+--max-num-seqs 1 \
+--monokernel \
+--enable-prefix-caching \
+--reasoning-parser muse \
+--speculative-config &#x27;{&quot;method&quot;:&quot;dspark&quot;,&quot;model&quot;:&quot;Inferact/Muse-Spark-Open-DSpark&quot;,&quot;num_speculative_tokens&quot;:7,&quot;draft_sample_method&quot;:&quot;probabilistic&quot;,&quot;rejection_sample_method&quot;:&quot;synthetic&quot;,&quot;enable_adaptive_verification&quot;:false,&quot;attention_backend&quot;:&quot;ROCM_AITER_FA&quot;,&quot;revision&quot;:&quot;ffc3eb50c8ae7a5a391ddedc43085d2e5249bc35&quot;,&quot;synthetic_acceptance_length&quot;:4.05}&#x27; \
+--tensor-parallel-size 8 \
+--tool-call-parser muse" data-done="Copied">Copy the framework's command</button><button type="button" class="copy" data-copy="AITER_UNIFIED_ATTN_SHORT_QUERY_3D=1 \
+AKLR_AITER_PLUGIN=1 \
+AKLR_DISABLE=0 \
+AKLR_VLLM_PLUGIN=1 \
+HF_HUB_OFFLINE=1 \
+HIP_VISIBLE_DEVICES=0,1,2,3,4,5,6,7 \
+PYTHONNOUSERSITE=1 \
+PYTHONUNBUFFERED=1 \
+VLLM_ENGINE_READY_TIMEOUT_S=7200 \
+VLLM_HTTP_TIMEOUT_KEEP_ALIVE=900 \
+VLLM_KV_CACHE_LAYOUT=LBHNC \
+VLLM_ROCM_MUSE_MOE_REDUCE_DTYPE=bf16 \
+VLLM_ROCM_USE_AITER=1 \
+VLLM_USE_BREAKABLE_CUDAGRAPH=1 \
+VLLM_USE_RUST_FRONTEND=1 \
+vllm serve amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4 \
+--served-model-name amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4 \
+--host 127.0.0.1 \
+--port 8000 \
+--attention-backend ROCM_AITER_FA \
+--compilation-config &#x27;{&quot;cudagraph_mode&quot;:&quot;FULL_AND_PIECEWISE&quot;}&#x27; \
+--disable-uvicorn-access-log \
+--distributed-executor-backend mp \
+--dtype bfloat16 \
+--enable-auto-tool-choice \
+--enable-chunked-prefill \
+--enable-expert-parallel \
+--language-model-only \
+--max-model-len 1048576 \
+--max-num-batched-tokens 16384 \
+--max-num-seqs 1 \
+--enable-prefix-caching \
+--reasoning-parser muse \
+--speculative-config &#x27;{&quot;method&quot;:&quot;dspark&quot;,&quot;model&quot;:&quot;Inferact/Muse-Spark-Open-DSpark&quot;,&quot;num_speculative_tokens&quot;:7,&quot;draft_sample_method&quot;:&quot;probabilistic&quot;,&quot;rejection_sample_method&quot;:&quot;synthetic&quot;,&quot;enable_adaptive_verification&quot;:false,&quot;attention_backend&quot;:&quot;ROCM_AITER_FA&quot;,&quot;revision&quot;:&quot;ffc3eb50c8ae7a5a391ddedc43085d2e5249bc35&quot;,&quot;synthetic_acceptance_length&quot;:4.05}&#x27; \
+--tensor-parallel-size 8 \
+--tool-call-parser muse" data-done="Copied">Copy AKLR's command</button></div>
+<div class="card"><pre style="margin:0;overflow-x:auto"><code><span class="muted">  AITER_UNIFIED_ATTN_SHORT_QUERY_3D=1</span>
+<span class="bad">- AKLR_AITER_PLUGIN=0</span>
+<span class="bad">- AKLR_DISABLE=1</span>
+<span class="bad">- AKLR_VLLM_PLUGIN=0</span>
+<span class="good">+ AKLR_AITER_PLUGIN=1</span>
+<span class="good">+ AKLR_DISABLE=0</span>
+<span class="good">+ AKLR_VLLM_PLUGIN=1</span>
+<span class="muted">  HF_HUB_OFFLINE=1</span>
+<span class="muted">  HIP_VISIBLE_DEVICES=0,1,2,3,4,5,6,7</span>
+<span class="muted">  PYTHONNOUSERSITE=1</span>
+<span class="muted">  PYTHONUNBUFFERED=1</span>
+<span class="muted">  VLLM_ENGINE_READY_TIMEOUT_S=7200</span>
+<span class="muted">  VLLM_HTTP_TIMEOUT_KEEP_ALIVE=900</span>
+<span class="muted">  VLLM_KV_CACHE_LAYOUT=LBHNC</span>
+<span class="muted">  VLLM_ROCM_MUSE_MOE_REDUCE_DTYPE=bf16</span>
+<span class="muted">  VLLM_ROCM_USE_AITER=1</span>
+<span class="muted">  VLLM_USE_BREAKABLE_CUDAGRAPH=1</span>
+<span class="muted">  VLLM_USE_RUST_FRONTEND=1</span>
+<span class="muted">  vllm serve &#x27;${AGENTX_MODEL_PATH}&#x27;</span>
+<span class="muted">  --served-model-name amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4</span>
+<span class="muted">  --host 127.0.0.1</span>
+<span class="muted">  --port &#x27;${AGENTX_PORT}&#x27;</span>
+<span class="muted">  --attention-backend ROCM_AITER_FA</span>
+<span class="muted">  --compilation-config &#x27;{&quot;cudagraph_mode&quot;:&quot;FULL_AND_PIECEWISE&quot;}&#x27;</span>
+<span class="muted">  --disable-uvicorn-access-log</span>
+<span class="muted">  --distributed-executor-backend mp</span>
+<span class="muted">  --dtype bfloat16</span>
+<span class="muted">  --enable-auto-tool-choice</span>
+<span class="muted">  --enable-chunked-prefill</span>
+<span class="muted">  --enable-expert-parallel</span>
+<span class="muted">  --language-model-only</span>
+<span class="muted">  --max-model-len 1048576</span>
+<span class="muted">  --max-num-batched-tokens 16384</span>
+<span class="muted">  --max-num-seqs 1</span>
+<span class="bad">- --monokernel</span>
+<span class="muted">  --enable-prefix-caching</span>
+<span class="muted">  --reasoning-parser muse</span>
+<span class="muted">  --speculative-config &#x27;{&quot;method&quot;:&quot;dspark&quot;,&quot;model&quot;:&quot;Inferact/Muse-Spark-Open-DSpark&quot;,&quot;num_speculative_tokens&quot;:7,&quot;draft_sample_method&quot;:&quot;probabilistic&quot;,&quot;rejection_sample_method&quot;:&quot;synthetic&quot;,&quot;enable_adaptive_verification&quot;:false,&quot;attention_backend&quot;:&quot;ROCM_AITER_FA&quot;,&quot;revision&quot;:&quot;ffc3eb50c8ae7a5a391ddedc43085d2e5249bc35&quot;,&quot;synthetic_acceptance_length&quot;:4.05}&#x27;</span>
+<span class="muted">  --tensor-parallel-size 8</span>
+<span class="muted">  --tool-call-parser muse</span></code></pre></div>
+<p class="muted">2026-12-20 · AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/2e8976b7d1f0ac9a118f51c7f01b55646a5c8fc3"><code>2e8976b7d1</code></a> · <code>vllm/vllm-openai-rocm:v0.35.0-rocm101@sha256:6735b43d690efc66934ccd55485913b68350de626b832b07cd27f53763256ea7</code> · aklr-50639133345-1-mono-5-558bb6586-29h7t · <a href="https://github.com/AMD-AGI/AKLR/actions/runs/50639133345">run 50639133345</a></p></main></div>
 <div class="page" data-page="zh" lang="zh-CN">
 <header><div class="top"><h1>Muse Spark Open MXFP4 · vllm · Mono kernel</h1><div class="lang-switch" role="group" aria-label="语言"><button type="button" data-set-lang="en" aria-pressed="false">EN</button><button type="button" data-set-lang="zh" aria-pressed="true">中文</button></div></div>
-<div class="meta"><a href="../../../../../../index.html?lang=zh">← Mono kernel</a> · 2026-12-18T08:09:45Z</div></header>
-<main><div class="warn">RuntimeError: model snapshot /shared_nfs/huggingface/hub/models--amd--Muse-Spark-Open-816B-A42B-Quark-MXFP4/snapshots/17159bf7d2e7d6c79961efe1530ff40aea608ae2 not found; prefill the HF hub cache</div>
-<p class="card">吞吐，AKLR / 框架：<strong>—</strong> · 交互速度，AKLR / 框架：<strong>—</strong></p>
+<div class="meta"><a href="../../../../../../index.html?lang=zh">← Mono kernel</a> · 2026-12-20T23:08:01Z</div></header>
+<main>
+<p class="card">吞吐，AKLR / 框架：<strong class="delta good" style="font-size:24px">1.097× (+9.7%)</strong> · 交互速度，AKLR / 框架：<strong class="delta good" style="font-size:24px">1.321× (+32.1%)</strong></p>
 <div class="card" style="overflow-x:auto"><table><thead><tr><th>侧</th><th>AKLR</th><th>状态</th><th>总 tok/s/GPU</th><th>P90 tok/s/user</th><th>请求数</th></tr></thead>
-<tbody><tr><td>框架的 mono kernel</td><td>关闭</td><td>未完成<br><span class="muted"></span></td><td>—</td><td>—</td><td>—</td></tr><tr><td>AKLR 的 mono kernel</td><td>开启</td><td>未完成<br><span class="muted"></span></td><td>—</td><td>—</td><td>—</td></tr></tbody></table></div>
+<tbody><tr><td>框架的 mono kernel</td><td>关闭</td><td>全部成功<br><span class="muted"></span></td><td>2394.4</td><td>347.2</td><td>182</td></tr><tr><td>AKLR 的 mono kernel</td><td>开启</td><td>全部成功<br><span class="muted"></span></td><td>2627.7</td><td>458.7</td><td>191</td></tr></tbody></table></div>
 
 <h2>服务器启动</h2>
 <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px">
 <span class="muted" style="margin-right:8px">− 仅框架 · + 仅 AKLR</span>
-</div>
-<div class="card"><span class="muted">—</span></div>
-<p class="muted">2026-12-18 · AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/d704e7c403eb868f19815c6bd580659a7a183dc6"><code>d704e7c403</code></a> · <code>vllm/vllm-openai-rocm:v0.35.0-rocm101@sha256:6735b43d690efc66934ccd55485913b68350de626b832b07cd27f53763256ea7</code> · aklr-49960467474-1-mono-5-6444bd4b4-ck6g5 · <a href="https://github.com/AMD-AGI/AKLR/actions/runs/49960467474">运行 49960467474</a></p></main></div>
+<button type="button" class="copy" data-copy="AITER_UNIFIED_ATTN_SHORT_QUERY_3D=1 \
+AKLR_AITER_PLUGIN=0 \
+AKLR_DISABLE=1 \
+AKLR_VLLM_PLUGIN=0 \
+HF_HUB_OFFLINE=1 \
+HIP_VISIBLE_DEVICES=0,1,2,3,4,5,6,7 \
+PYTHONNOUSERSITE=1 \
+PYTHONUNBUFFERED=1 \
+VLLM_ENGINE_READY_TIMEOUT_S=7200 \
+VLLM_HTTP_TIMEOUT_KEEP_ALIVE=900 \
+VLLM_KV_CACHE_LAYOUT=LBHNC \
+VLLM_ROCM_MUSE_MOE_REDUCE_DTYPE=bf16 \
+VLLM_ROCM_USE_AITER=1 \
+VLLM_USE_BREAKABLE_CUDAGRAPH=1 \
+VLLM_USE_RUST_FRONTEND=1 \
+vllm serve amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4 \
+--served-model-name amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4 \
+--host 127.0.0.1 \
+--port 8000 \
+--attention-backend ROCM_AITER_FA \
+--compilation-config &#x27;{&quot;cudagraph_mode&quot;:&quot;FULL_AND_PIECEWISE&quot;}&#x27; \
+--disable-uvicorn-access-log \
+--distributed-executor-backend mp \
+--dtype bfloat16 \
+--enable-auto-tool-choice \
+--enable-chunked-prefill \
+--enable-expert-parallel \
+--language-model-only \
+--max-model-len 1048576 \
+--max-num-batched-tokens 16384 \
+--max-num-seqs 1 \
+--monokernel \
+--enable-prefix-caching \
+--reasoning-parser muse \
+--speculative-config &#x27;{&quot;method&quot;:&quot;dspark&quot;,&quot;model&quot;:&quot;Inferact/Muse-Spark-Open-DSpark&quot;,&quot;num_speculative_tokens&quot;:7,&quot;draft_sample_method&quot;:&quot;probabilistic&quot;,&quot;rejection_sample_method&quot;:&quot;synthetic&quot;,&quot;enable_adaptive_verification&quot;:false,&quot;attention_backend&quot;:&quot;ROCM_AITER_FA&quot;,&quot;revision&quot;:&quot;ffc3eb50c8ae7a5a391ddedc43085d2e5249bc35&quot;,&quot;synthetic_acceptance_length&quot;:4.05}&#x27; \
+--tensor-parallel-size 8 \
+--tool-call-parser muse" data-done="已复制">复制框架命令</button><button type="button" class="copy" data-copy="AITER_UNIFIED_ATTN_SHORT_QUERY_3D=1 \
+AKLR_AITER_PLUGIN=1 \
+AKLR_DISABLE=0 \
+AKLR_VLLM_PLUGIN=1 \
+HF_HUB_OFFLINE=1 \
+HIP_VISIBLE_DEVICES=0,1,2,3,4,5,6,7 \
+PYTHONNOUSERSITE=1 \
+PYTHONUNBUFFERED=1 \
+VLLM_ENGINE_READY_TIMEOUT_S=7200 \
+VLLM_HTTP_TIMEOUT_KEEP_ALIVE=900 \
+VLLM_KV_CACHE_LAYOUT=LBHNC \
+VLLM_ROCM_MUSE_MOE_REDUCE_DTYPE=bf16 \
+VLLM_ROCM_USE_AITER=1 \
+VLLM_USE_BREAKABLE_CUDAGRAPH=1 \
+VLLM_USE_RUST_FRONTEND=1 \
+vllm serve amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4 \
+--served-model-name amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4 \
+--host 127.0.0.1 \
+--port 8000 \
+--attention-backend ROCM_AITER_FA \
+--compilation-config &#x27;{&quot;cudagraph_mode&quot;:&quot;FULL_AND_PIECEWISE&quot;}&#x27; \
+--disable-uvicorn-access-log \
+--distributed-executor-backend mp \
+--dtype bfloat16 \
+--enable-auto-tool-choice \
+--enable-chunked-prefill \
+--enable-expert-parallel \
+--language-model-only \
+--max-model-len 1048576 \
+--max-num-batched-tokens 16384 \
+--max-num-seqs 1 \
+--enable-prefix-caching \
+--reasoning-parser muse \
+--speculative-config &#x27;{&quot;method&quot;:&quot;dspark&quot;,&quot;model&quot;:&quot;Inferact/Muse-Spark-Open-DSpark&quot;,&quot;num_speculative_tokens&quot;:7,&quot;draft_sample_method&quot;:&quot;probabilistic&quot;,&quot;rejection_sample_method&quot;:&quot;synthetic&quot;,&quot;enable_adaptive_verification&quot;:false,&quot;attention_backend&quot;:&quot;ROCM_AITER_FA&quot;,&quot;revision&quot;:&quot;ffc3eb50c8ae7a5a391ddedc43085d2e5249bc35&quot;,&quot;synthetic_acceptance_length&quot;:4.05}&#x27; \
+--tensor-parallel-size 8 \
+--tool-call-parser muse" data-done="已复制">复制 AKLR 命令</button></div>
+<div class="card"><pre style="margin:0;overflow-x:auto"><code><span class="muted">  AITER_UNIFIED_ATTN_SHORT_QUERY_3D=1</span>
+<span class="bad">- AKLR_AITER_PLUGIN=0</span>
+<span class="bad">- AKLR_DISABLE=1</span>
+<span class="bad">- AKLR_VLLM_PLUGIN=0</span>
+<span class="good">+ AKLR_AITER_PLUGIN=1</span>
+<span class="good">+ AKLR_DISABLE=0</span>
+<span class="good">+ AKLR_VLLM_PLUGIN=1</span>
+<span class="muted">  HF_HUB_OFFLINE=1</span>
+<span class="muted">  HIP_VISIBLE_DEVICES=0,1,2,3,4,5,6,7</span>
+<span class="muted">  PYTHONNOUSERSITE=1</span>
+<span class="muted">  PYTHONUNBUFFERED=1</span>
+<span class="muted">  VLLM_ENGINE_READY_TIMEOUT_S=7200</span>
+<span class="muted">  VLLM_HTTP_TIMEOUT_KEEP_ALIVE=900</span>
+<span class="muted">  VLLM_KV_CACHE_LAYOUT=LBHNC</span>
+<span class="muted">  VLLM_ROCM_MUSE_MOE_REDUCE_DTYPE=bf16</span>
+<span class="muted">  VLLM_ROCM_USE_AITER=1</span>
+<span class="muted">  VLLM_USE_BREAKABLE_CUDAGRAPH=1</span>
+<span class="muted">  VLLM_USE_RUST_FRONTEND=1</span>
+<span class="muted">  vllm serve &#x27;${AGENTX_MODEL_PATH}&#x27;</span>
+<span class="muted">  --served-model-name amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4</span>
+<span class="muted">  --host 127.0.0.1</span>
+<span class="muted">  --port &#x27;${AGENTX_PORT}&#x27;</span>
+<span class="muted">  --attention-backend ROCM_AITER_FA</span>
+<span class="muted">  --compilation-config &#x27;{&quot;cudagraph_mode&quot;:&quot;FULL_AND_PIECEWISE&quot;}&#x27;</span>
+<span class="muted">  --disable-uvicorn-access-log</span>
+<span class="muted">  --distributed-executor-backend mp</span>
+<span class="muted">  --dtype bfloat16</span>
+<span class="muted">  --enable-auto-tool-choice</span>
+<span class="muted">  --enable-chunked-prefill</span>
+<span class="muted">  --enable-expert-parallel</span>
+<span class="muted">  --language-model-only</span>
+<span class="muted">  --max-model-len 1048576</span>
+<span class="muted">  --max-num-batched-tokens 16384</span>
+<span class="muted">  --max-num-seqs 1</span>
+<span class="bad">- --monokernel</span>
+<span class="muted">  --enable-prefix-caching</span>
+<span class="muted">  --reasoning-parser muse</span>
+<span class="muted">  --speculative-config &#x27;{&quot;method&quot;:&quot;dspark&quot;,&quot;model&quot;:&quot;Inferact/Muse-Spark-Open-DSpark&quot;,&quot;num_speculative_tokens&quot;:7,&quot;draft_sample_method&quot;:&quot;probabilistic&quot;,&quot;rejection_sample_method&quot;:&quot;synthetic&quot;,&quot;enable_adaptive_verification&quot;:false,&quot;attention_backend&quot;:&quot;ROCM_AITER_FA&quot;,&quot;revision&quot;:&quot;ffc3eb50c8ae7a5a391ddedc43085d2e5249bc35&quot;,&quot;synthetic_acceptance_length&quot;:4.05}&#x27;</span>
+<span class="muted">  --tensor-parallel-size 8</span>
+<span class="muted">  --tool-call-parser muse</span></code></pre></div>
+<p class="muted">2026-12-20 · AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/2e8976b7d1f0ac9a118f51c7f01b55646a5c8fc3"><code>2e8976b7d1</code></a> · <code>vllm/vllm-openai-rocm:v0.35.0-rocm101@sha256:6735b43d690efc66934ccd55485913b68350de626b832b07cd27f53763256ea7</code> · aklr-50639133345-1-mono-5-558bb6586-29h7t · <a href="https://github.com/AMD-AGI/AKLR/actions/runs/50639133345">运行 50639133345</a></p></main></div>
 <div id="point-tooltip" class="point-tooltip" role="tooltip" hidden></div>
 </body></html>

@@ -1,0 +1,64 @@
+{
+ "schema": 1,
+ "model": {
+  "id": "musespark-fp4",
+  "display_name": "Muse Spark Open MXFP4",
+  "precision": "mxfp4"
+ },
+ "target": {
+  "id": "mi355x",
+  "runner_label": "aklr-safe"
+ },
+ "framework": {
+  "id": "vllm"
+ },
+ "run": {
+  "started_at": "2026-12-18T03:47:28Z",
+  "finished_at": "2026-12-18T03:47:29Z",
+  "completed": false,
+  "error": "RuntimeError: model snapshot /shared_nfs/huggingface/hub/models--amd--Muse-Spark-Open-816B-A42B-Quark-MXFP4/snapshots/17159bf7d2e7d6c79961efe1530ff40aea608ae2 not found; prefill the HF hub cache",
+  "run_key": "c3dec4fb239b8c2d9f3cc8251f7885106a88a39aeaa8670e7a747e467f51a297",
+  "image": {
+   "run": "vllm/vllm-openai-rocm:v0.35.0-rocm101@sha256:6735b43d690efc66934ccd55485913b68350de626b832b07cd27f53763256ea7"
+  },
+  "expected_hardware": {
+   "gpu_name_pattern": "\\bMI355X\\b",
+   "gpu_arch": "gfx950",
+   "gpu_count": 8
+  },
+  "weights": {
+   "repo": "amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4",
+   "revision": "17159bf7d2e7d6c79961efe1530ff40aea608ae2"
+  },
+  "duration_s": 1800,
+  "id": "49960467474",
+  "attempt_id": "83143e33ffd54a7480a99a3c87c51493",
+  "aklr_sha": "d704e7c403eb868f19815c6bd580659a7a183dc6",
+  "source_dirty": false,
+  "host": "aklr-49960467474-1-mono-5-6444bd4b4-ck6g5"
+ },
+ "sides": {
+  "baseline": {
+   "mode": "disabled",
+   "switches": {
+    "AKLR_VLLM_PLUGIN": "0",
+    "AKLR_AITER_PLUGIN": "0",
+    "AKLR_DISABLE": "1"
+   },
+   "point": null,
+   "started_at": null,
+   "finished_at": null
+  },
+  "aklr": {
+   "mode": "enabled",
+   "switches": {
+    "AKLR_VLLM_PLUGIN": "1",
+    "AKLR_AITER_PLUGIN": "1",
+    "AKLR_DISABLE": "0"
+   },
+   "point": null,
+   "started_at": null,
+   "finished_at": null
+  }
+ }
+}
