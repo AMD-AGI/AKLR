@@ -14,7 +14,7 @@ AKLR 为要接管的类写一个子类。plugin 加载之后，SGLang 创建这�
 
 下面以 `activation/` 为例，它接管 SGLang 的 `SiluAndMul`。
 
-**第 1 步：建目录。** SGLang 的一个文件对应这里的一个目录，名字相同。这个文件里的类共用这个目录：
+**第 1 步：建目录。** 目录对应 SGLang 的源文件：把 `sglang/srt/layers/` 之后的路径原样搬到 `layers/` 下，去掉 `.py`。例如 `sglang/srt/layers/attention/qsa/qsa_indexer.py` 里的类，目录是 `layers/attention/qsa/qsa_indexer/`。这个文件里的类被接管时共用这个目录。目录不能自己起名，完整的规则见第 3 节第 6 条。
 
 ```
 layers/activation/    对应 sglang/srt/layers/activation.py
@@ -27,9 +27,9 @@ layers/activation/    对应 sglang/srt/layers/activation.py
 └── impls/、results/
 ```
 
-这个目录，以及它里面放 Python 文件的每个子目录，都要有一个 `__init__.py`，可以是空文件。没有它，框架找不到这个目录，也不会报错。
+从 `layers/` 到这个目录的每一层都要有一个 `__init__.py`，可以是空文件。没有它，框架找不到这个目录。
 
-新增算子不需要修改这个目录以外的任何文件。
+新增算子只需要这个目录，以及它上面各层目录里还没有的 `__init__.py`，不需要修改别的文件。
 
 **第 2 步：写算子，以及它的 Reference、Baseline、Initializer。** 写法见 [../../../core/README.md](../../../core/README.md) 第 2 节。这里有三点要注意：
 
@@ -69,13 +69,21 @@ python3 -m aklr evaluate \
 
 ## 3 规则
 
-plugin 加载时检查每个子类。下面任何一项不满足，plugin 就报错，`layers/` 下的子类一个都不登记：
-
 1. 目标是 `sglang.srt.layers` 下的一个公开的类，写成“定义它的 Python 模块.类名”。
 2. 子类只继承目标类，中间不隔别的类。
 3. 子类里定义的每个方法（`__init__` 除外），目标类里都有，并且参数相同。子类至少定义一个这样的方法。
 4. 子类里与目标类同名的东西只能是方法。例如不能写 `priority = ...`，因为它决定 SGLang 的 `forward` 按什么顺序选择实现。子类自己新起的名字可以有，例如常量。
 5. 一个目标只有一个声明。
+6. `layers/` 下的目录对应 SGLang 的源文件：
+   - 算子目录对应它接管的类所在的源文件：`sglang.srt.layers.activation` 里的类，子类在 `layers/activation/layer.py` 里，算子在 `layers/activation/operator.py` 里。有 `operator.py` 的目录称为算子目录，算子目录里都有 `layer.py`。
+   - 类定义在一个包的 `__init__.py` 里时，算子目录是这个包对应的目录。例如 `sglang/srt/layers/layer_boundary/residual/__init__.py` 里的类，目录是 `layers/layer_boundary/residual/`。这个包里其他文件的算子目录在它下面。
+   - 通向算子目录的中间目录里只有一个 `__init__.py`，例如 `layers/attention/`。`layers/` 下没有别的目录：不能有不对应 SGLang 源文件的目录，也不能有里面没有算子的目录。
+   - 算子目录里面能有什么，每个模块都一样，见 [../../../core/README.md](../../../core/README.md) 第 1 节。
+   - `target` 直接写成字符串，不写成变量或拼接出来的字符串。
+
+第 6 条是这个模块自己的目录规则，由 lint 检查，见 [../../README.md](../../README.md) 第 2 节。lint 不需要安装 SGLang。
+
+plugin 加载时检查第 1 到 5 条。任何一条不满足，plugin 就报错，`layers/` 下的子类一个都不登记。
 
 SGLang 不会因为 plugin 报错而停止启动。它把错误写进启动日志（`Failed to execute general plugin: aklr`），然后继续启动。这时 `layers/` 以及在它之后登记的 `models/`、`monokernels/` 都不生效，在它之前登记的 aiter plugin 和 `kernels/` 仍然生效。
 

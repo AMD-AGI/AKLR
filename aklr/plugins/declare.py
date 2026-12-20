@@ -39,7 +39,9 @@ def gather(
     walk = pkgutil.walk_packages if nested else pkgutil.iter_modules
     for module in walk(sys.modules[package].__path__, f"{package}."):
         name = f"{module.name}.{file}" if file else module.name
-        if not module.ispkg or importlib.util.find_spec(name) is None:
+        spec = importlib.util.find_spec(name) if module.ispkg else None
+        # a directory named as the file is a directory of its own, not the file
+        if spec is None or (file and spec.submodule_search_locations is not None):
             continue
         importlib.import_module(name)
         here = [declaration for declaration in declared if module_of(declaration) == name]

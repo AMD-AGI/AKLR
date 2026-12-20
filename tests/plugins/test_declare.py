@@ -106,6 +106,18 @@ def test_nested_the_directories_at_any_depth_are_gathered(package, tmp_path):
     assert found == [f"{name}.first.thing", f"{name}.first.inner.thing", f"{name}.group.deep.thing"]
 
 
+def test_nested_a_directory_named_as_the_file_is_a_directory(package, tmp_path, logged):
+    name = package({"group": None})
+    (tmp_path / name / "group" / "thing").mkdir()  # as the engine's file group/thing.py has it
+    (tmp_path / name / "group" / "thing" / "__init__.py").write_text("")
+    (tmp_path / name / "group" / "thing" / "thing.py").write_text(DECLARES)
+    found = declare.gather(
+        name, "thing", "torch", sys.modules[name].declared, lambda module: module, nested=True
+    )
+    assert found == [f"{name}.group.thing.thing"]
+    assert logged == []
+
+
 def test_a_file_that_declares_nothing_for_the_engine_installed_is_logged(package, logged):
     name = package({"first": DECLARES, "second": ""})
     assert gathered(name) == [f"{name}.first.thing"]

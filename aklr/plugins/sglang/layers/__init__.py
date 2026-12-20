@@ -2,8 +2,11 @@
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
 """sglang's layers that AKLR serves: the classes its models share, under sglang.srt.layers, such as
-SiluAndMul. A file of sglang's has a directory here, of its name, which its classes share: activation/ for
-sglang/srt/layers/activation.py.
+SiluAndMul. A directory here is a file of sglang's, which its classes share: activation/ for
+sglang/srt/layers/activation.py, attention/qsa/qsa_indexer/ for the qsa_indexer.py of
+sglang/srt/layers/attention/qsa/. Lint holds the directories to that
+(scripts/lint/check_plugin_layout.py), by the targets as they are written; that a target is written as
+sglang defines the class, register checks.
 - operator.py holds the Operators, which know nothing of sglang;
 - layer.py holds a subclass of each of sglang's classes served, declared with sgl_layer. It overrides the
   methods of sglang's class that its Operator serves, and nothing else of it.
@@ -50,10 +53,12 @@ def sgl_layer(*, target: str, version: str) -> Callable[[T], T]:
 
 
 def declared() -> list[SglLayer]:
-    """The layers declared in the layer.py of each directory here. One declared elsewhere is not among
-    them.
+    """The layers declared in the layer.py of each directory here, at whatever depth. One declared
+    elsewhere is not among them.
     """
-    return declare.gather(__name__, "layer", "sglang", _declared, lambda layer: layer.cls.__module__)
+    return declare.gather(
+        __name__, "layer", "sglang", _declared, lambda layer: layer.cls.__module__, nested=True
+    )
 
 
 def register() -> None:

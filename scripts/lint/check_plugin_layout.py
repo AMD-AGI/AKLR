@@ -75,7 +75,13 @@ MODULES = {
         layout="by_source_file",
         namespace="sglang.kernels.ops.",
     ),
-    f"{PLUGINS}/sglang/layers": Module(unit="operator", declares_in="layer.py", declares_with="sgl_layer"),
+    f"{PLUGINS}/sglang/layers": Module(
+        unit="operator",
+        declares_in="layer.py",
+        declares_with="sgl_layer",
+        layout="by_source_file",
+        namespace="sglang.srt.layers.",
+    ),
     f"{PLUGINS}/sglang/models": Module(unit="model", declares_in="model.py", declares_with="sgl_model"),
     f"{PLUGINS}/sglang/monokernels": Module(
         unit="model", declares_in="__init__.py", declares_with="sgl_monokernel", layout="blocks_alone"
@@ -264,10 +270,11 @@ def _by_source_file(
     module: str, files: list[Parts], operators: set[Parts], read: Callable[[str], str]
 ) -> list[str]:
     """Rule 2, a module laid out by the engine's source files: an operator's directory is what follows
-    the namespace in a target of its operators, less the function, so the file the function is in. A
-    directory on the way to an operator's holds an __init__.py alone, and no other directory is there.
+    the namespace in a target it declares, less the last name, so the engine's file that defines what
+    is taken over. It has the file the module's units declare in. A directory on the way to an
+    operator's holds an __init__.py alone, and no other directory is there.
     """
-    found = []
+    spec, tracked, found = MODULES[module], set(files), []
     for parts in files:
         directory = parts[:-1]
         if directory in operators or _in_data(directory, operators):
@@ -279,19 +286,26 @@ def _by_source_file(
                 f" engine's file is and has the {DECLARING}: see {module}/README.md"
             )
     for operator in sorted(operators):
-        found += _misdeclared(module, operator, read)
+        if (*operator, spec.declares_in) in tracked:
+            found += _misdeclared(module, operator, read)
+        else:
+            found.append(
+                f"{_path(module, *operator)}/: has no {spec.declares_in}, which declares with"
+                f" {spec.declares_with} what the directory takes over: see {module}/README.md"
+            )
     return found
 
 
 def _misdeclared(module: str, operator: Parts, read: Callable[[str], str]) -> list[str]:
     """Report declared targets or paths that do not match the operator's directory."""
-    spec, file = MODULES[module], _path(module, *operator, DECLARING)
+    spec = MODULES[module]
+    file = _path(module, *operator, spec.declares_in)
     try:
         declared = declarations(ast.parse(read(file)), spec.declares_with)
     except SyntaxError as error:
         return [f"{file}:{error.lineno}: not Python: {error.msg}"]
     if not declared:
-        return [f"{file}: declares no operator with {spec.declares_with}"]
+        return [f"{file}: declares nothing with {spec.declares_with}"]
     targets: dict[str | None, list[str | None]] = {}
     for cls, call in declared:
         value = next((keyword.value for keyword in call.keywords if keyword.arg == spec.path_arg), None)
