@@ -6,12 +6,14 @@
 GitHub drops a step summary larger than 1024 KiB whole ("$GITHUB_STEP_SUMMARY upload
 aborted"), and a validation of a whole plugin writes a report.md of a few MiB, its bench
 table a row a workload. Reports that fit are appended as they are. Otherwise each report
-is appended as a digest: every line outside its large tables, so its status, validator
-table, findings, demotions and the sanitize and verify sections; of a table longer than
-MAX_TABLE_ROWS rows, its header and the rows whose verdict is not "passed" (or its first
-rows where it has no verdict column), with a line counting the rows left out. A digest
-still too large is cut at a line under its share of the limit. Every digest says it is
-one and names the artifact holding the whole report, which this script never touches.
+is appended as a digest: every line but the passing rows of its large tables, so its
+status, validator table, findings, demotions and the sanitize and verify sections whole;
+of a table longer than MAX_TABLE_ROWS rows with a verdict column (the bench table), its
+header and the rows whose verdict is not "passed", with a line counting the rows left out.
+A table without a verdict column, such as sanitize's and verify's rejections, is kept
+whole. A digest still too large is cut at a line under its share of the limit. Every
+digest says it is one and names the artifact holding the whole report, which this script
+never touches; a digest of which not a line fits its share beside its notes is left out.
 
 Usage:
     step_summary.py SUMMARY REPORT.md[=ARTIFACT] [REPORT.md[=ARTIFACT] ...]
@@ -47,30 +49,27 @@ def digest(text):
             continue
         end = _table_rows(lines, i)
         table = lines[i:end]
-        if len(table) - 2 <= MAX_TABLE_ROWS:
+        names = [name.lower() for name in _cells(table[0])]
+        if len(table) - 2 <= MAX_TABLE_ROWS or "verdict" not in names:
             out += table
         else:
-            header, rows = table[:2], table[2:]
-            names = [name.lower() for name in _cells(header[0])]
-            if "verdict" in names:
-                column = names.index("verdict")
-                kept = [r for r in rows if len(_cells(r)) <= column or _cells(r)[column] != "passed"]
-                what = "passed"
-            else:
-                kept, what = rows[:MAX_TABLE_ROWS], "further"
+            header, rows, column = table[:2], table[2:], names.index("verdict")
+            kept = [r for r in rows if len(_cells(r)) <= column or _cells(r)[column] != "passed"]
             out += header + kept
-            out.append(f"| … {len(rows) - len(kept)} {what} rows left out of this summary |")
+            out.append(f"| … {len(rows) - len(kept)} passed rows left out of this summary |")
         i = end
     return "\n".join(out) + "\n"
 
 
 def _cut(text, budget):
-    """``text`` cut at the last whole line within ``budget`` bytes."""
+    """``text`` cut at the last whole line within ``budget`` bytes: empty where no line fits."""
     data = text.encode()
     if len(data) <= budget:
         return text
-    kept = data[:budget].rsplit(b"\n", 1)[0].decode(errors="ignore")
-    return kept + "\n"
+    head = data[:budget]
+    if b"\n" not in head:
+        return ""
+    return head.rsplit(b"\n", 1)[0].decode(errors="ignore") + "\n"
 
 
 def summarize(summary, reports, limit=LIMIT):
@@ -84,6 +83,7 @@ def summarize(summary, reports, limit=LIMIT):
         parts = [text for text, _ in texts]
     else:
         share = max(0, (limit - used) // max(1, len(texts)))
+        tail = "\n> ⚠️ Cut here to fit the limit.\n"
         parts = []
         for text, artifact in texts:
             where = f"the artifact `{artifact}`" if artifact else "this job's artifacts"
@@ -92,10 +92,12 @@ def summarize(summary, reports, limit=LIMIT):
                 f"{len(text.encode()) // 1024} KiB): passing rows of large tables are left out. "
                 f"The whole report is {where}.\n\n"
             )
+            # the whole part, its notes too, within its share: none of it where no line fits beside the notes
             short = digest(text)
-            body = _cut(short, max(0, share - len(note.encode()) - 256))
-            cut = len(body.encode()) < len(short.encode())
-            parts.append(note + body + ("\n> ⚠️ Cut here to fit the limit.\n" if cut else ""))
+            body = _cut(short, max(0, share - len(note.encode()) - len(tail.encode())))
+            if not body:
+                continue
+            parts.append(note + body + (tail if len(body.encode()) < len(short.encode()) else ""))
     out = "".join(parts)
     with summary.open("a") as handle:
         handle.write(out)
