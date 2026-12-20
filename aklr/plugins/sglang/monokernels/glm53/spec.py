@@ -3,10 +3,9 @@
 
 """GLM-5.3's mono kernel: sglang hands it the model's verify steps of up to 16 rows (SERVED_ROWS), and it
 runs each as sglang's own forward does, part by part: the token embedding and the layers in turn, each
-computed by AKLR's kernel for it, then the final norm, which is sglang's own, and the logits, by AKLR's
-kernel of the output layer; sglang's logits processor makes the step's output of them. A step it took is
-never left to sglang's own embedding, layers or output layer: where a kernel is missing or cannot run, the
-server stops with an error that tells why, most when it starts. With the check switch on
+computed by AKLR's kernel for it, then the final norm and the logits processor, which are sglang's own. A
+step it took is never left to sglang's own embedding or layers: where a kernel is missing or cannot run,
+the server stops with an error that tells why, most when it starts. With the check switch on
 (AKLR_PLUGIN_SGLANG_MONO_CHECK=1) the steps are run by check.py's CheckedMonoRunner instead.
 """
 
@@ -32,7 +31,6 @@ from aklr.core.operator import DistOperator, Tensor
 from aklr.plugins.sglang.monokernels import conflict_reasons
 from aklr.plugins.sglang.monokernels.choose import choose_kernels, evaluated_sizes, is_checking
 from aklr.plugins.sglang.monokernels.glm53.embed.operator import Glm53Embed
-from aklr.plugins.sglang.monokernels.glm53.head.operator import Glm53Head
 from aklr.plugins.sglang.monokernels.glm53.layers.operator import (
     Glm53DenseIndexLayer,
     Glm53MoeIndexLayer,
@@ -235,15 +233,10 @@ class MonoRunner:
     - llama_4_scaling and the allocator of the experts' GEMM outputs: not this model's.
     The asserts are of these.
 
-    The embedding, each layer and the output layer are computed by the kernel picked for them when this is
-    built: a kind of layer's on a stand-in call of its first layer, as its layers' calls are alike but for
-    their weights. A layer's kernel takes the whole stream and gives it whole, the residual added, as
-    sglang's own layers do not.
-
-    sglang's forward ends in its logits processor, which computes the logits itself and has no parameter
-    for logits computed already. So, as sgl-amd-mono does, the processor's _get_logits is replaced when
-    this is built: in a step run here it gives the kernel's logits, in any other sglang's own. It is the
-    one method of sglang's this changes.
+    The embedding and each layer are computed by the kernel picked for them when this is built: a kind of
+    layer's on a stand-in call of its first layer, as its layers' calls are alike but for their weights.
+    A layer's kernel takes the whole stream and gives it whole, the residual added, as sglang's own
+    layers do not.
     """
 
     def __init__(self, model: Any, widths: tuple[int, ...]) -> None:
@@ -273,20 +266,6 @@ class MonoRunner:
             )
             for of in dict.fromkeys(self._layer_kinds)
         }
-        normed = {
-            f"{rows} rows": torch.zeros(
-                rows, self._embed_weight.shape[1], dtype=torch.bfloat16, device=self._embed_weight.device
-            )
-            for rows in widths
-        }
-        self._head_kernel = choose_kernels(
-            Glm53Head, {name: self._head_call(of) for name, of in normed.items()}
-        )
-        # the step being run: the final norm's rows and the kernel's logits of them
-        self._step_logits: tuple[Any, Any] | None = None
-        processor = model.logits_processor
-        self._sglang_get_logits = processor._get_logits
-        processor._get_logits = self._get_logits
 
     def _embed_call(self, input_ids: torch.Tensor) -> dict[str, Any]:
         return {"input_ids": input_ids, "embed_weight": self._embed_weight}
@@ -294,40 +273,6 @@ class MonoRunner:
     def _embed(self, input_ids: torch.Tensor) -> Any:
         call = self._embed_call(input_ids)
         return self._embed_kernel(**call)(**call)
-
-    def _head_call(self, hidden_states: torch.Tensor) -> dict[str, Any]:
-        return {"hidden_states": hidden_states, "lm_head_weight": self._model.lm_head.weight}
-
-    def _get_logits(
-        self, hidden_states: Any, lm_head: Any, logits_metadata: Any, *rest: Any, **named: Any
-    ) -> Any:
-        """In place of the logits processor's _get_logits: the kernel's logits of the final norm's rows in a
-        step run here, sglang's own in any other.
-        """
-        if self._step_logits is None:
-            return self._sglang_get_logits(hidden_states, lm_head, logits_metadata, *rest, **named)
-        normed, logits = self._step_logits
-        if hidden_states is not normed:
-            raise RuntimeError(
-                "AKLR's kernel of GLM-5.3's output layer computed the logits of a step's final norm, and"
-                " sglang's logits processor asks for the logits of other hidden states in that step"
-            )
-        return logits
-
-    def _processor_output(self, input_ids: torch.Tensor, hidden_states: Any, forward_batch: Any) -> Any:
-        """A step's output, of the final norm's rows: the logits processor's, as the model's forward ends,
-        its logits the kernel's (_get_logits).
-        """
-        processor = self._model.logits_processor
-        # set after the model is loaded: either would have the processor leave _get_logits out, or ask it
-        # for one rank's logits
-        assert not processor.sharded_verify and not processor.defer_verify_gather
-        call = self._head_call(hidden_states)
-        self._step_logits = (hidden_states, self._head_kernel(**call)(**call))
-        try:
-            return processor(input_ids, hidden_states, self._model.lm_head, forward_batch, None)
-        finally:
-            self._step_logits = None
 
     def _layer_calls(self, positions: torch.Tensor, forward_batch: Any) -> list[dict[str, Any]]:
         """Each layer's call of its kernel in a step, but for the stream and the top-k, which the layers
@@ -381,7 +326,7 @@ class MonoRunner:
             hidden_states = self._embed(input_ids) if input_embeds is None else input_embeds
             hidden_states = self._run_layers(positions, hidden_states, forward_batch)
             hidden_states = residual_batch.final_norm(hidden_states, forward_batch, model.model.norm)
-        return self._processor_output(input_ids, hidden_states, forward_batch)
+        return model.logits_processor(input_ids, hidden_states, model.lm_head, forward_batch, None)
 
 
 # ---- What sglang reads when a server starts ----
@@ -414,39 +359,15 @@ def config_disable_reasons(cfg: Any, hf_config: Any) -> list[str]:
     return reasons
 
 
-def output_layer_disable_reasons(model: Any) -> list[str]:
-    """Why the kernel of the output layer cannot compute the logits of the model as sglang loaded it, the
-    target or its draft model. The kernel gives what the logits processor's _get_logits does where it
-    multiplies by the LM head in bf16, gathers the ranks' logits over the TP group and widens them to fp32,
-    and nothing else.
-    """
-    processor = model.logits_processor
-    reasons = []
-    gathers = processor.do_tensor_parallel_all_gather and not processor.do_tensor_parallel_all_gather_dp_attn
-    if not gathers or processor.use_attn_tp_group:
-        reasons.append(
-            "AKLR's kernel of GLM-5.3's output layer gathers the logits over the TP group, as sglang's logits"
-            " processor does without DP attention or a DP LM head"
-        )
-    if processor.use_fp32_lm_head or processor.use_fp32_lm_head_output:
-        reasons.append("AKLR's kernel of GLM-5.3's output layer multiplies by the LM head in bf16, not fp32")
-    reasons += [
-        f"AKLR's kernel of GLM-5.3's output layer does not apply the logits processor's {name}"
-        for name in ("logit_scale", "final_logit_softcapping")
-        if getattr(processor, name)
-    ]
-    return reasons
-
-
 def model_disable_reasons(model: Any, hf_config: Any, copies: dict) -> list[str]:
     """Why AKLR's kernels cannot run the steps of the model as sglang loaded it: sglang then refuses to
-    start, telling this.
+    start, telling this. None so far.
     """
-    return output_layer_disable_reasons(model)
+    return []
 
 
 # the most a kernel may be from sglang's own, which sums in another order; the worst layer served was 0.18
-NUMERICS = Numerics(kind=NumericsKind.TOLERANCE, bounds={"layer.out.rel": 0.25, "head.logits.rel": 0.01})
+NUMERICS = Numerics(kind=NumericsKind.TOLERANCE, bounds={"layer.out.rel": 0.25})
 
 SPEC = MonoSpec(
     name="aklr_glm53",
