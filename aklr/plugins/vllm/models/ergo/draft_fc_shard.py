@@ -120,14 +120,29 @@ def _combine_hidden_states(self, hidden_states):
             return FallbackReason.NOT_WARMED
         x = hidden_states[:ROW_SPLIT_FROM] if by_rows else hidden_states
         # a warm-up's buffers may hold nothing yet, and zeros agree with anything; nor may they hold finite values
-        # (vLLM's dummy runs), and nothing agrees with a value that is not: either takes the probe, alike on every rank
-        x = x if bool(x.any()) and bool(torch.isfinite(x).all()) else _probe(x)
+        # (vLLM's dummy runs), and nothing agrees with a value that is not: then every rank checks the probe, rows alike
+        # on every rank, where any rank's rows are so (a rank on its own rows beside another on the probe would agree on
+        # nothing). The probe does not see rows that differ by rank; the first call at a row count with finite rows of
+        # its own does (7 rows on the daily recipe: the ranks' rows come from one path whatever the row count)
+        need = ("probe", not (bool(x.any()) and bool(torch.isfinite(x).all())))
+        needs = [None] * dist.get_world_size(tp.cpu_group)
+        dist.all_gather_object(needs, need, group=tp.cpu_group)
+        probed = any(n[1] for n in needs)
+        x = _probe(x) if probed else x
         ours, theirs = split(x), F.linear(x, fc.weight)
         ok = _agrees(ours, theirs)
         flags = [None] * dist.get_world_size(tp.cpu_group)
         dist.all_gather_object(flags, ok, group=tp.cpu_group)
         verdicts[key] = all(flags)
-        if not verdicts[key]:
+        if verdicts[key]:
+            # the served evidence a row count has (the plugin's trace line names the route, not the rows), once a
+            # row count and process; at warning level, as vLLM's logging shows AKLR's
+            _LOGGER.warning(
+                "aklr Ergo: the split draft fc (%s) agrees with the whole one on every TP rank, checked on %s",
+                "rows" if by_rows else f"{rows} rows sharded by columns",
+                "the probe" if probed else "the rows",
+            )
+        else:
             _LOGGER.warning(
                 "aklr Ergo: the split draft fc (%s) differs from the whole one on some TP rank (this rank: %s)",
                 "rows" if by_rows else f"{rows} rows sharded by columns",
@@ -182,7 +197,7 @@ def _disagreement(ours: torch.Tensor, theirs: torch.Tensor) -> str:
     if _agrees(ours, theirs):
         return "agrees"
     a, b = ours.double(), theirs.double()
-    bound = 2.0**-7 * b.abs() + 2.0**-5 * b.square().mean(-1, keepdim=True).sqrt()
+    bound = _bound(b)
     i = int(((a - b).abs() - bound).argmax())
     return f"values: |difference| {float((a - b).abs().flatten()[i]):.3g} against a bound {float(bound.flatten()[i]):.3g}"
 
@@ -194,5 +209,9 @@ def _agrees(ours: torch.Tensor, theirs: torch.Tensor) -> bool:
     a, b = ours.double(), theirs.double()
     if a.shape != b.shape or not bool(torch.isfinite(a).all()) or not bool(torch.isfinite(b).all()):
         return False
-    rms = b.square().mean(-1, keepdim=True).sqrt()
-    return bool(((a - b).abs() <= 2.0**-7 * b.abs() + 2.0**-5 * rms).all())
+    return bool(((a - b).abs() <= _bound(b)).all())
+
+
+def _bound(b: torch.Tensor) -> torch.Tensor:
+    """_agrees' bound on |ours - theirs| (float64): 2**-7 of each value plus 2**-5 of its row's rms."""
+    return 2.0**-7 * b.abs() + 2.0**-5 * b.square().mean(-1, keepdim=True).sqrt()

@@ -47,7 +47,13 @@ def tp(monkeypatch):
     rows), of the whole fc (``whole``, which a test sets; ``wrong``: other values instead); the agreement exchange
     hands back this rank's verdict and the others' (``others_agree``)."""
     tp = SimpleNamespace(
-        rank_in_group=3, world_size=TP, cpu_group="cpu", whole=None, wrong=False, others_agree=True
+        rank_in_group=3,
+        world_size=TP,
+        cpu_group="cpu",
+        whole=None,
+        wrong=False,
+        others_agree=True,
+        others_need_probe=False,
     )
 
     def all_gather(x, dim):
@@ -62,7 +68,10 @@ def tp(monkeypatch):
         return out
 
     def all_gather_object(flags, ok, group):
-        flags[:] = [ok] + [tp.others_agree] * (len(flags) - 1)
+        if isinstance(ok, tuple):  # whether a rank's first rows need the probe
+            flags[:] = [ok] + [(ok[0], tp.others_need_probe)] * (len(flags) - 1)
+        else:
+            flags[:] = [ok] + [tp.others_agree] * (len(flags) - 1)
 
     tp.all_gather = all_gather
     distributed = types.ModuleType("vllm.distributed")
@@ -176,3 +185,45 @@ def test_a_disagreement_is_logged_with_this_ranks_reason(tp, caplog, case, why):
     with caplog.at_level("WARNING", logger=draft_fc_shard.__name__):
         assert ROUTE(self, x) is FallbackReason.INACCURATE
     assert f"(this rank: {why}" in caplog.text
+
+
+@pytest.mark.parametrize("others", ["finite", "not finite"])
+def test_where_another_ranks_first_rows_are_not_finite_every_rank_checks_the_probe(tp, others):
+    # this rank's rows are finite; where another's are not, this rank checks the probe too, and the route shards
+    self, x = drafter()
+    weight, method = self.model.fc.weight, self.model.fc.quant_method
+    apply, checked = method.apply, []
+
+    def apply_and_the_whole_fc(layer, rows, bias=None):
+        checked.append(rows)
+        tp.whole = F.linear(rows, weight)
+        return apply(layer, rows, bias)
+
+    method.apply = apply_and_the_whole_fc
+    tp.others_need_probe = others == "not finite"
+    assert isinstance(ROUTE(self, x), torch.Tensor)
+    assert torch.equal(checked[0], x) is (others == "finite")
+    assert torch.equal(ROUTE(self, x), F.linear(x, weight))
+
+
+@pytest.mark.parametrize(("first", "on"), [("finite", "the rows"), ("not finite", "the probe")])
+def test_an_agreement_is_logged_once_a_row_count_with_what_it_was_checked_on(tp, caplog, first, on):
+    self, x = drafter()
+    weight, method = self.model.fc.weight, self.model.fc.quant_method
+    apply = method.apply
+
+    def apply_and_the_whole_fc(layer, rows, bias=None):
+        tp.whole = F.linear(rows, weight)
+        return apply(layer, rows, bias)
+
+    method.apply = apply_and_the_whole_fc
+    rows = x.clone()
+    if first == "not finite":
+        rows[0, 0] = float("nan")
+    with caplog.at_level("WARNING", logger=draft_fc_shard.__name__):
+        ROUTE(self, rows)
+        ROUTE(self, x)
+    lines = [r.getMessage() for r in caplog.records if "agrees with the whole one" in r.getMessage()]
+    assert lines == [
+        f"aklr Ergo: the split draft fc ({ROWS} rows sharded by columns) agrees with the whole one on every TP rank, checked on {on}"
+    ]
