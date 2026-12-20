@@ -33,7 +33,7 @@ the upgrade may hand these over; by hand, find them as the last column says.
 
 | Input | By hand |
 |---|---|
-| The candidate: the newest SGLang and vLLM release images and the aiter they pin, as `stack.json` would hold them | `python3 harness/automations/shepherd/scripts/release.py stack` (Procedure, step 1) |
+| The candidate: the newest SGLang and vLLM release images and the aiter they pin, as `stack.json` would hold them | Upstream release tags, registry digests and the aiter revisions pinned by the images (Procedure, step 1) |
 | The open upgrade PRs (label `upgrade-stack`, branch `upgrade-stack/...`) and the `stack.json` each carries | `gh pr list --label upgrade-stack` |
 | The PR's head, whether it is still a draft, whether its branch merges into `main` cleanly, and the commits of `main` it lacks | `gh pr view <number>` |
 | The `AKLR-CI` run on that head, and the result of each of `aiter-test`, `sglang-test` and `vllm-test` | `gh pr checks <number>` |
@@ -92,14 +92,11 @@ a GPU can: a test that fails in the image, a kernel the new baseline outruns.
 
 ## Procedure
 
-1. **Fix the versions.** Take the candidate from
-   `python3 harness/automations/shepherd/scripts/release.py stack`, which reads only and prints
-   one JSON object, or from whoever hands that object over. In it `stack` is the new `stack.json`,
-   `changed` says which of its four fields move, `versions` the SGLang and vLLM releases, `aiter`
-   the commit each image pins.
-   - Write `stack` into `stack.json` as given: images pinned by digest, `aiter` a 40-character
-     commit. Do not work the stack out by hand, and do not edit a value the script gave. When the
-     script fails, it could not resolve something: report its message and stop; do not guess.
+1. **Fix the versions.** Verify the newest supported SGLang and vLLM ROCm release images against
+   their upstream release tags and registry digests. Check the aiter commit pinned by each image
+   using its build metadata. Apply the same checks to a supplied candidate.
+   - Compare the four fields with `stack.json`. Pin each image by digest and `aiter` by its full
+     40-character commit. If a pin cannot be verified, report the missing evidence and stop.
    - `aiter` is the newer of the two commits the images pin, and never older than the fixed floor
      `a6c759b1fc700cbe856ebc57770c549ac010ea3b`, the first aiter that supports kernel providers.
      The floor does not move with `stack.json`.
@@ -109,7 +106,7 @@ a GPU can: a test that fails in the image, a kernel the new baseline outruns.
    - The image table in `.github/README.md` is not this PR's to change (step 8). Give its two
      rows as they should read in the body, under its own heading, for a person to change on
      `main` once this PR is merged.
-   - When `changed` is false for all four, say that there is nothing newer and stop here: open no
+   - When all four fields match the current stack, say that there is nothing newer and stop here: open no
      PR. What Open's step 1 closed stays closed.
 2. **Test the interfaces** of the three plugins on the new stack, and write the breaking-change
    table from what fails: for each target, what changed (a signature, a rename, an import that

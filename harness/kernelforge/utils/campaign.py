@@ -3,7 +3,7 @@
 
 """What a campaign keeps on disk, in ``<workspace>/forge_experiments/``, where AKLR's tools read it: ``run.json``,
 ``events.jsonl``, ``lessons/iter_NNN.md``, ``dashboard.json`` and ``dashboard.html``, ``inbox/``, ``run_state.json``
-(why the loop ended, as the shepherd reads it), and this engine's own state in ``kernelforge/``."""
+(why the loop ended), and this engine's own state in ``kernelforge/``."""
 
 from __future__ import annotations
 
@@ -68,8 +68,7 @@ def skill_reads(reads: list[str], skill_dirs: list[str]) -> list[str]:
     return sorted(found)
 
 
-# forge-loop's stop reasons as the run state's (session_status, termination_reason): the values the shepherd's
-# harness/automations/shepherd/scripts/campaign/pod/result.py reads. Any other reason is a failed session.
+# Map forge-loop stop reasons to (session_status, termination_reason). Other reasons mark a failed session.
 RUN_STATE_ENDINGS = {
     "stopped": ("paused", "force_stop"),
     "max_rounds": ("paused", "round_cap_reached"),

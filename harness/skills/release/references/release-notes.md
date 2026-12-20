@@ -9,14 +9,11 @@ Sources this page is adapted from:
 - obra/superpowers' release notes, for the style: behaviour first, then the measured numbers.
 - github/awesome-copilot's `github-release` skill, for the procedure: the code diff first, the
   commit log second.
-- gh-aw's release workflow pattern (`.github/aw/release-workflow.md`), for Highlights a reader
-  takes in within 30 seconds.
 
 `version`, `commit`, `previous` and `run` below are the release's inputs
 ([the skill's Inputs](../SKILL.md#inputs)): the version, the commit it ships, the newest version tag
 before it, and the green `AKLR-CI` run on that commit, with its validation reports. Two more inputs
-come with them: the measured performance, which is the answer of `release.py perf`, and GitHub's
-generated notes.
+come with them: measured performance from CI and GitHub's generated notes.
 
 ## Find what changed
 
@@ -37,10 +34,9 @@ generated notes.
 
 ## Find what was measured
 
-The measured performance holds what CI measured for `commit`: the release as it stands. It reads
-the `site-data` branch, where CI publishes its measurements, and the green run's validation
-reports. `release.py perf` checks the source runs through the GitHub Actions API (requires
-Actions read access). It selects the latest eligible data from successful runs.
+Gather the published CI measurements and the green run's validation reports for `commit`.
+Check the source runs through the GitHub Actions API and select the latest eligible data
+from successful runs. Group the evidence as follows.
 
 - **`models`** has one entry for each model, target and engine CI measures end to end: the newest
   complete run on `commit` or an ancestor of it. It holds the geomean of throughput and of

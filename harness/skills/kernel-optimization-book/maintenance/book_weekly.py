@@ -76,8 +76,8 @@ FIX_SUBJECT_RE = re.compile(
     re.IGNORECASE,
 )
 # The measurement bot's pull requests (stored speedups and times) are listed, not read: what they change reaches the
-# book through the drifted pages. Every other pull request under `--under`, another bot's or app's included
-# (shepherd's deliveries), is read whole.
+# book through the drifted pages. Every other pull request under `--under`, including those from other bots and apps,
+# is read whole.
 MEASUREMENT_RE = re.compile(r"^perf: measurements\b")
 PR_LIMIT = 1000  # gh's --limit: a window this full may have lost some, and a later window starts after it
 # The sections of a description the week decides, by a word of their heading: what a change gave up. "Not run",

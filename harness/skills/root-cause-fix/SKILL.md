@@ -8,17 +8,14 @@ description: Root-cause discipline for AKLR bug fixes. Use when fixing any bug, 
 A fix is done when the **bug class** is gone, not when the red test turns green. The symptom tells you where
 to start looking. The fix goes where the violated **invariant** should have been enforced: its **owner**.
 
-In AKLR, change code under `aklr/` test-first as `harness/skills/tdd/SKILL.md` says. In a gh-aw run, the
-workflow prompt limits the files, commands, writes, time, and tools you may use. When this procedure needs
-something outside those limits, stop and report the missing permission or environment.
+In AKLR, change code under `aklr/` test-first as `harness/skills/tdd/SKILL.md` says.
 
 ## 1. Red loop
 
 Get one command that goes red on this exact symptom, and run it once. If that is hard to build and the
 `/mattpocock-skills:diagnosing-bugs` skill is available, follow its Phase 1.
 
-In gh-aw, when the symptom needs hardware or services the runner lacks, use the CI command, log and artifact
-the workflow hands over as the observed red evidence. Do not claim a local red run that did not happen.
+If hardware or services are unavailable locally, use the failing CI command, log and artifact as red evidence.
 
 Done when you can show the command and its red output.
 
@@ -56,8 +53,7 @@ broke because `gap`."
 Write the regression test at the owner's seam, against the invariant rather than the one failing input, so a
 naive new caller would be caught too. A type that rejects the bad state also locks it. Watch the test go red.
 
-If the only seam needs hardware or services the gh-aw runner lacks, write the test at that seam when the
-workflow allows it, run what the runner can, and report that CI must show its red and green result.
+If a test requires hardware or services available only in CI, report which results still need CI verification.
 
 ## 5. Fix at the level found
 
@@ -74,15 +70,14 @@ so changing it traces to the request.
 Stop and present options before editing when the fix changes something code outside this repo depends on
 (public API, CLI, wire or file format, DB schema) or touches more than 5 non-test files. Present the step-3
 sentence, the root fix with its blast radius, and a contained stopgap marked `WORKAROUND:`. The user picks.
-A gh-aw run puts these options in its report channel and makes no edit for that fix.
+
 
 When the user asks for a stopgap, make it, mark it `WORKAROUND:`, and still report the chain and the design
 gap.
 
 After three failed fix attempts you are at the wrong layer, not the wrong line: go back to step 3.
 
-Done when the step-4 test and the step-1 loop are green and the test suite passes. In gh-aw, done for the
-run means every check the runner can execute is green and the report names each check left for CI.
+Done when the step-4 test and the step-1 loop are green and the test suite passes.
 
 ## 6. Audit the diff
 
