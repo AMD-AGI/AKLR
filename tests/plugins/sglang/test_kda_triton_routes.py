@@ -8,6 +8,7 @@ mode (KDAAttnBackend._forward_target_verify); and the KDA layer's input projecti
 verify, f_b and o_norm taken into the verify (KimiK3DeltaAttention.forward). How the KDA backend's and the layer's
 calls map onto the ops and which calls stay with sglang."""
 
+import importlib
 import inspect
 import json
 import sys
@@ -17,7 +18,7 @@ import pytest
 import torch
 
 from aklr.core.contract.fastkey import FastKeyCodec, FastKeyFnGenerator
-from aklr.core.contract.locate import committed_schema_paths, op_dir
+from aklr.core.contract.locate import committed_schema_paths, op_dir, op_packages
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.sglang import hook
 from aklr.plugins.sglang.layers.kda_in_proj import api as in_proj_api
@@ -1174,3 +1175,19 @@ def test_under_batch_invariant_or_deterministic_inference_a_merged_in_projection
     setattr(in_proj.sglang, mode, True)
     layer = KimiK3DeltaAttention(in_proj.weights, merged_in_proj=True)
     assert IN_PROJ(layer, in_proj.hidden_states, False) is FallbackReason.OUT_OF_CONTRACT
+
+
+def test_no_sglang_route_makes_or_reads_a_copy_of_kimi_k3s_projection_weights():
+    """Kimi-K3's projections run from SGLang's own bf16 weights: once every sglang op package's routes are declared,
+    none wraps the post-load, the MoE front or the plain linear method, where weight copies were made and read."""
+    for package in op_packages():
+        if package.startswith("aklr.plugins.sglang."):
+            importlib.import_module(f"{package}.api")
+    targets = {route.target for route in hook.routes()}
+    unquant = "sglang.srt.layers.quantization.unquant.UnquantizedLinearMethod"
+    assert not targets & {
+        "sglang.srt.models.kimi_k3.KimiK3LinearForCausalLM.post_load_weights",
+        "sglang.srt.models.kimi_k3.KimiK3MoE._fused_front",
+        f"{unquant}.apply",
+        f"{unquant}.apply_into",
+    }
