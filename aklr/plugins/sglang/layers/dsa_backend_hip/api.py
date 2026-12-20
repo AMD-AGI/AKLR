@@ -26,7 +26,9 @@ _LATENT_LIMIT = 448 * 2**7
 
 
 @api(DSA_SPARSE_MLA_FP8_DS_PREFILL)
-def dsa_sparse_mla_fp8_ds_prefill(q, kv_cache, indices, sm_scale=192**-0.5, output=None, lse=None): ...
+def dsa_sparse_mla_fp8_ds_prefill(
+    q, kv_nope, kv_scales, kv_rope, indices, sm_scale=192**-0.5, storage="row_major", output=None, lse=None
+): ...
 
 
 def _query(q_nope, q_rope):
@@ -134,9 +136,16 @@ def _sparse_mla_prefill_gfx950(q_nope, q_rope, kv, indices, sm_scale, d_v=512, r
     q = _query(q_nope, q_rope)
     rows = indices.squeeze(1) if indices.dim() == 3 else indices
     dense_rows = rows.dtype == torch.int32 and rows.is_contiguous()
+    rows_kv = kv.view(torch.uint8).reshape(kv.shape[0], KV_ROW_BYTES)
+    kv_nope = rows_kv[:, :512].view(torch.float8_e4m3fn)
+    kv_scales = rows_kv[:, 512:528].view(torch.float32)
+    kv_rope = rows_kv[:, 528:].view(torch.bfloat16)
     arguments = {
         "q": q_nope.new_empty((tokens, heads, 576)) if q is None else q,
-        "kv_cache": kv.view(torch.uint8).reshape(kv.shape[0], KV_ROW_BYTES),
+        "kv_nope": kv_nope,
+        "kv_scales": kv_scales,
+        "kv_rope": kv_rope,
+        "storage": "strided_rows",
         "indices": rows if dense_rows else rows.new_empty(rows.shape, dtype=torch.int32),
         "sm_scale": float(sm_scale),
     }

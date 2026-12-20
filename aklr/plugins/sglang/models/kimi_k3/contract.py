@@ -55,7 +55,6 @@ from aklr.plugins.sglang.models.kimi_k3.baseline import (
     KimiK3MoeFrontSharedBaseline,
     KimiK3MoeFusedFrontBaseline,
     KimiK3MoeFusedFrontSortedBaseline,
-    KimiK3RoutedMoeMxfp8Baseline,
 )
 from aklr.plugins.sglang.models.kimi_k3.reference import (
     KimiK3DcpVerifyExchangeReference,
@@ -69,6 +68,7 @@ from aklr.plugins.sglang.models.kimi_k3.reference import (
     KimiK3MoeFusedFrontSortedReference,
     KimiK3RoutedMoeMxfp8Reference,
 )
+from aklr.plugins.sglang.models.kimi_k3.routed_baseline import KimiK3RoutedMoeMxfp8Baseline
 
 __all__ = [
     "CONTRACTS",

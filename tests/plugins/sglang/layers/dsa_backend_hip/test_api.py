@@ -120,7 +120,11 @@ def test_a_gfx950_sparse_mla_prefill_is_one_op_on_the_whole_query(hip_prefill, r
     (op,) = hip_prefill.calls
     assert hip_prefill.asked == []
     assert op["q"].shape == (3, HEADS, WIDTH) and op["q"].data_ptr() == call["q_nope"].data_ptr()
-    assert op["kv_cache"].shape == (SLOTS, 656) and op["kv_cache"].data_ptr() == call["kv"].data_ptr()
+    assert op["storage"] == "strided_rows"
+    assert op["kv_nope"].shape == (SLOTS, LATENT) and op["kv_nope"].data_ptr() == call["kv"].data_ptr()
+    assert op["kv_scales"].shape == (SLOTS, 4) and op["kv_scales"].data_ptr() == call["kv"].data_ptr() + 512
+    assert op["kv_rope"].shape == (SLOTS, 64) and op["kv_rope"].data_ptr() == call["kv"].data_ptr() + 528
+    assert op["kv_scales"].dtype == torch.float32 and op["kv_rope"].dtype == torch.bfloat16
     assert op["indices"].shape == (3, TOPK) and op["indices"].data_ptr() == call["indices"].data_ptr()
     assert op["sm_scale"] == 0.0625
     output, lse = hip_prefill.result
@@ -141,7 +145,10 @@ def test_a_gfx950_sparse_mla_prefill_under_dcp_is_one_op_on_a_copy_of_the_query(
     assert op["q"].dtype == torch.bfloat16
     assert torch.equal(op["q"][..., :LATENT], call["q_nope"])
     assert torch.equal(op["q"][..., LATENT:], call["q_rope"])
-    assert op["kv_cache"].data_ptr() == call["kv"].data_ptr()
+    assert op["storage"] == "strided_rows"
+    assert op["kv_nope"].data_ptr() == call["kv"].data_ptr()
+    assert op["kv_scales"].data_ptr() == call["kv"].data_ptr() + 512
+    assert op["kv_rope"].data_ptr() == call["kv"].data_ptr() + 528
     assert op["indices"].shape == (3, TOPK) and op["indices"].data_ptr() == call["indices"].data_ptr()
     assert returned[0].shape == (1, 3, HEADS, LATENT) and returned[1] is hip_prefill.result[1]
 

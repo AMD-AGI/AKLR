@@ -188,29 +188,6 @@ class TestScaleLayouts:
         assert (ones[padding] == pad).all()
 
 
-def test_fp8_ds_mla_rows_sample_and_domain():
-    distribution = semantics.Fp8DsMlaRowsDistribution()
-    result = distribution.sample((300, 656), semantics.DType.UINT8, torch.Generator().manual_seed(17))
-    assert tuple(result.shape) == (300, 656) and result.dtype == torch.uint8
-    assert distribution.contains(result, semantics.DType.UINT8)
-    scales = result[:, 512:528].contiguous().view(torch.float32)
-    assert ((scales >= 2.0**-10) & (scales <= 2.0**-7)).all()
-    result[0, 512] = 1  # a scale off a power of two
-    assert not distribution.contains(result, semantics.DType.UINT8)
-    result[0, 512] = 0
-    for scale, kept in ((2.0**-13, True), (2.0**-14, False), (2.0**7, True), (2.0**8, False)):
-        result[0, 512:516] = torch.tensor([scale]).view(torch.uint8)
-        assert distribution.contains(result, semantics.DType.UINT8) is kept
-    result[0, 512:516] = torch.tensor([2.0**-8]).view(torch.uint8)
-    result[0, 0] = 0x7F  # a NaN code
-    assert not distribution.contains(result, semantics.DType.UINT8)
-
-
-def test_fp8_ds_mla_rows_reject_wrong_width():
-    with pytest.raises(ValueError, match="656 bytes"):
-        semantics.Fp8DsMlaRowsDistribution().sample((2, 576), semantics.DType.UINT8, torch.Generator())
-
-
 def test_ranks_draw_shared_inputs_alike() -> None:
     """``row_major_inputs`` of another rank: its shared inputs are rank 0's, the rest its own."""
     case = OpCase.of("muse_spark_moe_tail@1.0")

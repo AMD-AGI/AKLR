@@ -18,24 +18,27 @@ _NOPE, _GROUP, _ROPE_START = 512, 128, 528
 
 
 class DsaSparseMlaFp8DsPrefillReference(OpReference):
-    def reference(self, *, q, kv_cache, indices, sm_scale, **_):
+    def reference(self, *, q, kv_nope, kv_scales, kv_rope, indices, sm_scale, **_):
         """Each head's softmax over the scores q . key * sm_scale of the keys its token's indices name (-1
         none), weighing the keys' NoPE values, and the natural log of the sum of exp(score); 0 and -inf for a
         token that reads no key."""
         q = q.float()
-        pool = kv_cache.view(torch.uint8)
         slots = indices.long()
         is_read = slots >= 0
+        nope_codes = kv_nope.view(torch.uint8)
+        rope_vals = kv_rope.view(torch.bfloat16)
         output = q.new_zeros((*q.shape[:2], _NOPE))
         lse = q.new_empty(q.shape[:2])
         for start in range(0, q.shape[0], _CHUNK_TOKENS):
             chunk = slice(start, start + _CHUNK_TOKENS)
             # an unread entry gathers slot 0 and weighs nothing
-            rows = pool[torch.where(is_read[chunk], slots[chunk], 0)]
-            codes = to_float32(rows[..., :_NOPE].contiguous().view(torch.float8_e4m3fn), "float8_e4m3fn")
-            scales = rows[..., _NOPE:_ROPE_START].contiguous().view(torch.float32)
+            safe = torch.where(is_read[chunk], slots[chunk], 0)
+            codes = to_float32(nope_codes[safe].view(torch.float8_e4m3fn), "float8_e4m3fn")
+            bits = kv_scales[safe].to(torch.float32).contiguous().view(torch.int32)
+            exponents = ((bits >> 23) & 0xFF).to(torch.float32)
+            scales = torch.exp2(exponents - 127.0)
             nope = (codes.unflatten(-1, (-1, _GROUP)) * scales[..., None]).flatten(-2)
-            rope = to_float32(rows[..., _ROPE_START:].contiguous().view(torch.bfloat16), "bfloat16")
+            rope = to_float32(rope_vals[safe], "bfloat16")
             scores = torch.einsum("thc,tkc->thk", q[chunk], torch.cat((nope, rope), -1)) * float(sm_scale)
             scores = scores.masked_fill(~is_read[chunk, None], -torch.inf)
             lse[chunk] = scores.logsumexp(dim=-1)

@@ -235,7 +235,9 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         axes={"n_tokens": 4, "n_heads": 4, "topk": 64, "n_slots": 512},
         dtypes={
             "q": "bfloat16",
-            "kv_cache": "uint8",
+            "kv_nope": "float8_e4m3fn",
+            "kv_scales": "float32",
+            "kv_rope": "bfloat16",
             "indices": "int32",
             "output": "bfloat16",
             "lse": "float32",

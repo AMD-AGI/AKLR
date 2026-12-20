@@ -12,14 +12,16 @@ from aklr.core.contract.semantics import (
     CausalTopkDistribution,
     DType,
     FiniteDistribution,
-    Fp8DsMlaRowsDistribution,
+    LogUniformDistribution,
     SqnrBound,
+    StridedRows,
     ToleranceBound,
 )
 from aklr.core.contract.spec import (
     CompareSpec,
     DeterminismLevel,
     DTypeSpec,
+    LayoutFact,
     LayoutVariant,
     LayoutVariantsSpec,
     ScalarSpec,
@@ -31,10 +33,20 @@ from aklr.plugins.sglang.layers.dsa_backend_hip.reference import DsaSparseMlaFp8
 
 __all__ = ["CONTRACTS", "DSA_SPARSE_MLA_FP8_DS_PREFILL", "KV_ROW_BYTES"]
 
-# an fp8_ds_mla row: 512 fp8 NoPE codes, an fp32 scale per 128 of them, 64 bf16 RoPE values
+# an fp8_ds_mla row: 512 fp8 NoPE codes, four fp32 scales (one per 128), 64 bf16 RoPE values
 KV_ROW_BYTES = 656
 _BF16 = DTypeSpec(any_of=(DType.BFLOAT16,))
+_FP32 = DTypeSpec(any_of=(DType.FLOAT32,))
 _FINITE = FiniteDistribution()
+# the logical scale values drawn for validation; the packed row keeps only their fp32 exponent bits
+# (the kernel reads the exponent as its E8M0 scale); service rows are already powers of two.
+_SCALES = LogUniformDistribution(log2_lo=-13, log2_hi=7)
+
+
+def _storage_facts(value: str) -> tuple[LayoutFact, ...]:
+    return (LayoutFact(location="arg", name="storage", expected_value=value),)
+
+
 # sglang passes the layer's scaling, Kimi-K3.1's 192**-0.5 (a YaRN mscale on top keeps it under 1). Up to 1, the
 # residual of the two-term fp8 query, its exponent clamped at e8m0's floor, moves no score by more than about
 # 2**-100, and a score reaches the kernel's -1e20 floor on a row's maximum only where |q . key| is past 1e20
@@ -78,15 +90,27 @@ DSA_SPARSE_MLA_FP8_DS_PREFILL = OpContract(
             dtype=_BF16,
             distribution=_FINITE,
         ),
-        "kv_cache": TensorSpec(
+        "kv_nope": TensorSpec(
+            description="This rank's KV pool NoPE values: each row's 512 fp8 e4m3 codes (the 656-byte record's first 512 bytes).",
+            shape=("n_slots", 512),
+            dtype=DTypeSpec(any_of=(DType.FLOAT8_E4M3FN,)),
+            distribution=_FINITE,
+        ),
+        "kv_scales": TensorSpec(
             description=(
-                "This rank's KV pool, a row a slot in the fp8_ds_mla layout: 512 fp8 e4m3 NoPE values, an "
-                "fp32 scale per 128 of them, a power of two as Kimi-K3.1's ue8m0 cache writer keeps it, then "
-                "64 bf16 RoPE values."
+                "This rank's KV pool scales: each row's four fp32 scales (one per 128 NoPE values; the record's next "
+                "16 bytes). Drawn log-uniform in [2^-13, 2^7]; the packed row keeps each scale's fp32 exponent bits as "
+                "the E8M0 power-of-two scale Kimi-K3.1's kernel reads."
             ),
-            shape=("n_slots", KV_ROW_BYTES),
-            dtype=DTypeSpec(any_of=(DType.UINT8,)),
-            distribution=Fp8DsMlaRowsDistribution(),
+            shape=("n_slots", 4),
+            dtype=_FP32,
+            distribution=_SCALES,
+        ),
+        "kv_rope": TensorSpec(
+            description="This rank's KV pool RoPE values: each row's 64 bf16 values (the record's last 128 bytes).",
+            shape=("n_slots", 64),
+            dtype=_BF16,
+            distribution=_FINITE,
         ),
         "indices": TensorSpec(
             description=(
@@ -127,7 +151,16 @@ DSA_SPARSE_MLA_FP8_DS_PREFILL = OpContract(
             error_bounds=ToleranceBound(absolute_tolerance=1e-3, relative_tolerance=1e-3),
         ),
     },
-    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    layout_variants=LayoutVariantsSpec(
+        by_name={
+            "row_major": LayoutVariant(detect_facts=_storage_facts("row_major")),
+            # sglang hands the pool's three parts as views of its packed 656-byte rows
+            "strided_rows": LayoutVariant(
+                layouts={name: StridedRows() for name in ("kv_nope", "kv_scales", "kv_rope")},
+                detect_facts=_storage_facts("strided_rows"),
+            ),
+        }
+    ),
     compare=CompareSpec(determinism=DeterminismLevel.BOUNDED),
     reference=DsaSparseMlaFp8DsPrefillReference(),
     baseline=DsaSparseMlaFp8DsPrefillBaseline(),
