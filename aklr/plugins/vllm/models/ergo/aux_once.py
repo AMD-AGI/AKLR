@@ -96,7 +96,8 @@ def _capture_model(self, *, profile_only=False):
         rows.shape[1] != staging.shape[1] or rows.dtype != staging.dtype or rows.shape[0] > staging.shape[0]
     ):
         rows = None  # a speculator staging rows the model's buffer cannot hold: its own, and vLLM's concatenation
-    with torch.no_grad():
+    # an inference tensor (the model's first forward made it); the worker calls this outside inference_mode
+    with torch.inference_mode():
         staging.zero_()
     self.cudagraph_manager.aux_hidden_states = [staging[:, i * width : (i + 1) * width] for i in range(count)]
     if rows is not None:

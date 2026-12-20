@@ -88,6 +88,22 @@ def test_the_capture_takes_the_models_buffer(captured, ubatches):
         assert dst.data_ptr() == a.data_ptr() and dst.stride() == a.stride() and dst.shape == a.shape
 
 
+def test_the_capture_zeroes_a_buffer_made_under_inference_mode_from_outside_it(captured):
+    # vLLM's model makes its aux buffer on its first forward, inside inference_mode; the worker's warm-up calls
+    # capture_model outside it, and vLLM writes the views inside it again
+    run = runner()
+    with torch.inference_mode():
+        run.model.model.aux_staging = torch.randn(ROWS, WIDTH).bfloat16()
+    staging = run.model.model.aux_staging
+    assert staging.is_inference() and not torch.is_inference_mode_enabled()
+    assert CAPTURE(run, profile_only=False) == 7
+    assert torch.count_nonzero(staging) == 0
+    with torch.inference_mode():
+        for b in run.cudagraph_manager.aux_hidden_states:
+            b[:3] = 1
+    assert torch.count_nonzero(staging) == 3 * WIDTH
+
+
 @pytest.mark.parametrize(
     "run",
     [
