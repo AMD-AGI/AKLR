@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
+from typing import Any
+
 import torch
 
 from aklr.core.operator import Axis, Definition, Operator, Scalar, Tensor
@@ -14,8 +16,9 @@ BF16 = (torch.bfloat16,)
 FP32 = (torch.float32,)
 INT32 = (torch.int32,)
 
-n_tokens = Axis(name="n_tokens", description="query tokens, a row each, of a decode step or a prefill")
-n_tokens_plus_one = Axis(name="n_tokens_plus_one", description="n_tokens + 1")
+n_tokens = Axis(name="n_tokens", description="query tokens, a row each, a request's back to back")
+requests = Axis(name="requests", description="requests: n_tokens where each has one query, as sparse calls")
+requests_plus_one = Axis(name="requests_plus_one", description="requests + 1")
 heads = Axis(name="heads", description="query heads")
 d_qk = Axis(name="d_qk", description="values of a query or a KV entry: the latent, then the RoPE part")
 d_v = Axis(name="d_v", description="values of an output: the latent, the first d_v of d_qk")
@@ -50,7 +53,7 @@ def unused_scalar(description: str) -> Scalar:
     return Scalar(type=type(None), values=(None,), description=description, optional=True, default=None)
 
 
-@aiter_op(target="mla_decode_fwd", op_version=1, version=">=0.1.30")
+@aiter_op(target="mla_decode_fwd", op_version=1, version=">=0.1.30", path="aiter/mla.py")
 class MlaDecodeFwd(Operator):
     """aiter's MLA attention of a decode step."""
 
@@ -58,11 +61,16 @@ class MlaDecodeFwd(Operator):
     requires = {"aiter": ">=0.1.30"}
     definition = Definition(
         description=(
-            "MLA attention of one query token per row over the KV entries listed for it, as vLLM calls it for"
-            " sparse attention (GLM-5.3): o[i, h] = softmax(sm_scale * q[i, h] @ kv_i.T) @ kv_i[:, :d_v],"
-            " kv_i the entries of row i, fp8 q and KV times their scales. Of the function's other ways"
-            " (several queries a row, larger pages, the shuffled KV layout, context parallel, nvfp4, logits"
-            " or lse returned) none is taken"
+            "MLA attention of each query token over the KV entries its request lists, causal: o[t, h] ="
+            " softmax(sm_scale * q[t, h] @ kv_t.T) @ kv_t[:, :d_v], fp8 q and KV times their scales, and lse"
+            " the log of the softmax's sum where return_lse. Request b has G tokens and n queries, the last"
+            " n of them; its i-th query sits at G - n + i and kv_t is the request's entries at no later"
+            " place. Without context parallel G is the entries listed and entry j sits at j; with it, the"
+            " entries are this rank's round-robin share of the request's, entry j at j * cp_world_size +"
+            " cp_rank, and G is from g_kv_indptr. One query a request sees all of its entries: sparse"
+            " attention (GLM-5.3) and plain decode; several are the verify of draft tokens under context"
+            " parallel. Of the function's other ways (larger pages, the shuffled KV layout, nvfp4, logits"
+            " returned) none is taken"
         ),
         inputs={
             "q": Tensor(shape=(n_tokens, heads, d_qk), dtypes=FP8, description="queries, a row a token"),
@@ -75,26 +83,26 @@ class MlaDecodeFwd(Operator):
                 shape=(n_tokens, heads, d_v), dtypes=BF16, description="the output, written", mutable=True
             ),
             "qo_indptr": Tensor(
-                shape=(n_tokens_plus_one,),
+                shape=(requests_plus_one,),
                 dtypes=INT32,
-                description="row i's queries: 0, 1, ..., n_tokens, one each",
+                description="request b's queries: rows qo_indptr[b]:qo_indptr[b + 1] of q, at least one",
             ),
             "kv_indptr": Tensor(
-                shape=(n_tokens_plus_one,),
+                shape=(requests_plus_one,),
                 dtypes=INT32,
-                description="row i's page numbers: kv_indices[kv_indptr[i]:kv_indptr[i + 1]], at least one",
+                description="request b's page numbers: kv_indices[kv_indptr[b]:kv_indptr[b + 1]]",
             ),
             "kv_indices": Tensor(
                 shape=(kv_entries,),
                 dtypes=INT32,
-                description="page numbers, row after row; past kv_indptr[n_tokens] not read",
+                description="page numbers, request after request; past kv_indptr[requests] not read",
             ),
             "kv_last_page_lens": Tensor(
-                shape=(n_tokens,),
+                shape=(requests,),
                 dtypes=INT32,
-                description="entries in each row's last page: 1, a page being one",
+                description="entries in each request's last page: 1, a page being one",
             ),
-            "max_seqlen_q": Scalar(type=int, values=(1,), description="the most queries of a row"),
+            "max_seqlen_q": Scalar(type=int, description="the most queries of a request"),
             # with pages of 64, aiter's kernel for these calls (fp8, 16 heads, gfx950, 0.1.30) reads each
             # page's first entry and no more
             "page_size": fixed_scalar(1, "KV entries a page holds"),
@@ -106,7 +114,12 @@ class MlaDecodeFwd(Operator):
                 default=None,
             ),
             "logit_cap": fixed_scalar(0.0, "no cap on the scores"),
-            "num_kv_splits": unused_scalar("the parts to compute a row's KV in, for aiter's own kernels"),
+            "num_kv_splits": Scalar(
+                type=int,
+                description=SCHEDULE + "the most parts a request's KV is computed in",
+                optional=True,
+                default=None,
+            ),
             "num_kv_splits_indptr": unused_scalar("with num_kv_splits"),
             "work_meta_data": Tensor(
                 shape=(work_meta,), dtypes=(torch.uint64,), description=SCHEDULE + "its header", optional=True
@@ -133,12 +146,36 @@ class MlaDecodeFwd(Operator):
             "kv_scale": Tensor(shape=(), dtypes=FP32, description="kv_buffer's scale"),
             "intra_batch_mode": fixed_scalar(False, "a mode of aiter's schedule"),
             "return_logits": fixed_scalar(False, "logits not asked for"),
-            "return_lse": fixed_scalar(False, "lse not asked for"),
-            "g_kv_indptr": unused_scalar("context parallel: the rows' global KV lengths"),
-            "cp_world_size": fixed_scalar(1, "context parallel: off"),
-            "cp_rank": fixed_scalar(0, "context parallel: off"),
+            "return_lse": Scalar(
+                type=bool,
+                values=(False, True),
+                description="whether lse is returned",
+                optional=True,
+                default=False,
+            ),
+            "g_kv_indptr": Tensor(
+                shape=(requests_plus_one,),
+                dtypes=INT32,
+                description="context parallel: request b's tokens on every rank, its queries' included, are"
+                " g_kv_indptr[b + 1] - g_kv_indptr[b]; None without it",
+                optional=True,
+            ),
+            "cp_world_size": Scalar(
+                type=int,
+                values=(1, 2, 4, 8),
+                description="context parallel: the ranks the KV is dealt round robin to; 1 is off",
+                optional=True,
+                default=1,
+            ),
+            "cp_rank": Scalar(
+                type=int,
+                values=tuple(range(8)),
+                description="context parallel: this rank",
+                optional=True,
+                default=0,
+            ),
             "causal": fixed_scalar(
-                True, "a query sees the KV up to its own; one query a row sees all of its row's"
+                True, "a query sees the KV up to its own; one query a request sees all of its request's"
             ),
             "kv_layout": fixed_scalar(
                 "token_major", "the KV entries' byte layout: an entry's values in order"
@@ -163,7 +200,7 @@ class MlaDecodeFwd(Operator):
             "lse": Tensor(
                 shape=(n_tokens, heads),
                 dtypes=FP32,
-                description="log of the sum of the scores' exponentials, where return_lse: here None",
+                description="log of the sum of the scores' exponentials, where return_lse; else None",
                 optional=True,
                 mutable=True,
             ),
@@ -173,3 +210,13 @@ class MlaDecodeFwd(Operator):
     reference = MlaDecodeFwdReference
     baseline = MlaDecodeFwdBaseline
     initializer = MlaDecodeFwdInitializer
+
+    @classmethod
+    def supports(cls, call: dict[str, Any]) -> bool:
+        """Also what the Definition cannot say: g_kv_indptr is given with context parallel and only with
+        it, and cp_rank is one of its ranks.
+        """
+        if not super().supports(call) or call["cp_world_size"] is None or call["cp_rank"] is None:
+            return False
+        ranks = call["cp_world_size"]
+        return call["cp_rank"] < ranks and (call["g_kv_indptr"] is None) == (ranks == 1)

@@ -75,10 +75,15 @@ GOOD = {
     f"{P}/sglang/monokernels/choose.py": "",
     f"{P}/sglang/monokernels/glm53/__init__.py": 'sgl_monokernel(architecture="Glm", version="==1")\n',
     f"{P}/sglang/monokernels/glm53/spec.py": "",
-    # an engine that is a module, two operators in a directory
+    # an engine that is a module, laid out by aiter's source files
     f"{P}/aiter/provider.py": "",
-    f"{P}/aiter/gemm/__init__.py": "",
-    f"{P}/aiter/gemm/operator.py": declared("aiter_op", "gemm_a8w8", "gemm_a16w16"),
+    f"{P}/aiter/ops/__init__.py": "",
+    f"{P}/aiter/ops/gemm_op_a8w8/__init__.py": "",
+    f"{P}/aiter/ops/gemm_op_a8w8/operator.py": (
+        '@aiter_op(target="gemm_a8w8_blockscale", op_version=1, version="==1", path="aiter/ops/gemm_op_a8w8.py")\n'
+        "class Ours:\n"
+        "    pass\n"
+    ),
     # a declaration under an if on the engine's version
     f"{P}/vllm/custom_ops/activation/__init__.py": "",
     f"{P}/vllm/custom_ops/activation/operator.py": "",
@@ -168,6 +173,15 @@ OPS = "sglang.kernels.ops."
                 "sgl_kernel", OPS + "attention.old.sparse.fwd", OPS + "attention.dsa.sparse.fwd"
             )
         },
+        # aiter: top-level file and nested file matching @aiter_op(..., path=...)
+        {
+            f"{P}/aiter/mla/__init__.py": "",
+            f"{P}/aiter/mla/operator.py": (
+                '@aiter_op(target="mla_decode_fwd", op_version=1, version="==1", path="aiter/mla.py")\n'
+                "class Ours:\n"
+                "    pass\n"
+            ),
+        },
     ],
 )
 def test_a_module_laid_out_by_the_engines_files_takes(added):
@@ -186,6 +200,42 @@ def test_a_module_laid_out_by_the_engines_files_takes(added):
             f"{K}/sparse_mla/operator.py: Ours serves {OPS}attention.dsa.sparse.fwd, so it is defined in"
             f" {SPARSE}/",
         ),
+        # aiter: directory does not match path
+        (
+            {
+                f"{P}/aiter/gemm/__init__.py": "",
+                f"{P}/aiter/gemm/operator.py": (
+                    '@aiter_op(target="gemm_a8w8", op_version=1, version="==1", path="aiter/ops/gemm_op_a8w8.py")\n'
+                    "class Ours:\n"
+                    "    pass\n"
+                ),
+            },
+            f"{P}/aiter/gemm/operator.py: Ours serves aiter/ops/gemm_op_a8w8.py, so it is defined in"
+            f" {P}/aiter/ops/gemm_op_a8w8/",
+        ),
+        # aiter: path is not a string literal (or missing)
+        (
+            {
+                f"{P}/aiter/ops/gemm_op_a8w8/operator.py": (
+                    '@aiter_op(target="gemm_a8w8", op_version=1, version="==1", path=PATH)\n'
+                    "class Ours:\n"
+                    "    pass\n"
+                ),
+            },
+            f"{P}/aiter/ops/gemm_op_a8w8/operator.py: Ours: write each path out",
+        ),
+        # aiter: path not under aiter/*.py
+        (
+            {
+                f"{P}/aiter/ops/gemm_op_a8w8/operator.py": (
+                    '@aiter_op(target="gemm_a8w8", op_version=1, version="==1", path="ops/gemm_op_a8w8.py")\n'
+                    "class Ours:\n"
+                    "    pass\n"
+                ),
+            },
+            f"{P}/aiter/ops/gemm_op_a8w8/operator.py: Ours serves ops/gemm_op_a8w8.py, so it is defined in no",
+        ),
+        ({f"{P}/aiter/ops/util.py": ""}, f"{P}/aiter/ops/util.py: in no operator's directory"),
         ({f"{K}/common/__init__.py": ""}, f"{K}/common/__init__.py: in no operator's directory"),
         (
             {f"{K}/attention/dsv4/__init__.py": ""},

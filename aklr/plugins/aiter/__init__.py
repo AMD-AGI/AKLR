@@ -25,29 +25,34 @@ class AiterOp:
     op_version: int  # aiter's version of the op, which it raises when the function changes
     operator: type[Operator]
     version: str  # the aiter versions the operator is written for, as a requires has them: ">=0.1.30"
+    path: str  # the source file of the op in aiter: "aiter/ops/gemm_op_a8w8.py"
 
 
 T = TypeVar("T", bound=type[Operator])
 _declared: list[AiterOp] = []
 
 
-def aiter_op(*, target: str, op_version: int, version: str) -> Callable[[T], T]:
+def aiter_op(*, target: str, op_version: int, version: str, path: str) -> Callable[[T], T]:
     """Above an Operator in its operator.py: declares that it serves aiter's op target at op_version, in
-    these versions of aiter. The operator is left as it is.
+    these versions of aiter, defined in path. The operator is left as it is.
     """
 
     def decorate(operator: T) -> T:
-        _declared.append(AiterOp(target=target, op_version=op_version, operator=operator, version=version))
+        _declared.append(
+            AiterOp(target=target, op_version=op_version, operator=operator, version=version, path=path)
+        )
         return operator
 
     return decorate
 
 
 def declared() -> list[AiterOp]:
-    """The ops declared in the operator.py of each directory here. One declared elsewhere is not among
-    them.
+    """The ops declared in the operator.py of each operator directory under here, at whatever depth. One
+    declared elsewhere is not among them.
     """
-    return declare.gather(__name__, "operator", "aiter", _declared, lambda op: op.operator.__module__)
+    return declare.gather(
+        __name__, "operator", "aiter", _declared, lambda op: op.operator.__module__, nested=True
+    )
 
 
 def enable_aiter_provider(source: str) -> None:
