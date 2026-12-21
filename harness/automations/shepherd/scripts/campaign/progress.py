@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from campaign.pod.result import HARD_STOPS, TIME_PAUSES
+from campaign.pod.result import HARD_STOPS, SEARCH_ENDINGS, TIME_PAUSES
 from campaign.runtime.campaign_io import (
     AFTER_LOOP_MINUTES,
     DEADLINE_MARGIN_MINUTES,
@@ -262,11 +262,16 @@ def calculate(status, index, issue, now):
             commit = measured_candidate(evidence, baseline, comparison[slug])
             if commit and f"{prefix}changes.patch" in returned:
                 validated[slug] = commit
+            saved = i in record.get("checkpoint_indices", [])
+            # A pod keeps an ended search's checkpoint until its finalization succeeds, and a resumed
+            # finalization keeps none: so it is finalized once more, whatever its ending or round count.
+            finalizing = saved and source and ended in SEARCH_ENDINGS
             # KernelForge checks time before checking the cumulative round cap.
-            if ended in HARD_STOPS or (cap and is_whole_number(evidence.get("iteration"), cap)):
+            if not finalizing and (
+                ended in HARD_STOPS or (cap and is_whole_number(evidence.get("iteration"), cap))
+            ):
                 finished.add(slug)
                 continue
-            saved = i in record.get("checkpoint_indices", [])
             if saved and source:
                 resumes[slug] = {"run_id": int(run_id), "attempt": record["attempt"], "index": i}
                 blocked.discard(slug)
