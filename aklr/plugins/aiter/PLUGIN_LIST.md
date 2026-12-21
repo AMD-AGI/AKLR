@@ -24,6 +24,9 @@
 | `rms_norm` | `ops/rmsnorm.py` | `rmsnorm@2` |  | ✓ | GLM-5.3（仅 vLLM） | `ops/rmsnorm/` |
 | `rmsnorm2d_fwd` | `ops/rmsnorm.py` | `rmsnorm@2` | ✓ |  | GLM-5.3（仅 SGLang） | `ops/rmsnorm/` |
 | `rmsnorm2d_fwd_with_add` | `ops/rmsnorm.py` | `rmsnorm_with_add@1` | ✓ | ✓ | GLM-5.3 | `ops/rmsnorm/` |
+| `biased_grouped_topk` | `ops/topk.py` | `biased_grouped_topk@1` | ✓ | ✓ | GLM-5.3 | `ops/topk/` |
+| `topk_gating` | `ops/topk.py` | `topk_gating@1` | ✓ | ✓ |  | `ops/topk/` |
+| `fused_moe` | `fused_moe.py` | `fused_moe@2` | ✓ | ✓ | GLM-5.3 | `fused_moe/` |
 | `tgemm.mm` | `tuned_gemm.py` | `gemm_a16w16@1` | ✓ | ✓ | GLM-5.3（仅 SGLang） | `tuned_gemm/` |
 | `gemm_a16w16` | `ops/triton/gemm/basic/gemm_a16w16.py` | `gemm_a16w16_activation@1` | ✓ | ✓ |  | `ops/triton/gemm/basic/gemm_a16w16/` |
 | `gemm_a16w16_` | `ops/triton/gemm/basic/gemm_a16w16.py` | `gemm_a16w16_activation@1` | ✓ |  |  | `ops/triton/gemm/basic/gemm_a16w16/` |
@@ -47,12 +50,9 @@
 | 稀疏 / indexer | `pa_sparse_prefill_opus` | `ops/pa_sparse_prefill_opus.py` | `mla_sparse_prefill@2` | ✓ | ✓ |  |
 | 稀疏 / indexer | `top_k_per_row_decode` | `ops/topk.py` | `top_k_per_row_decode@1` |  | ✓ |  |
 | KV 写入 / RoPE / QK norm | `inverse_rope_group_quant` | `ops/inverse_rope_group_quant.py` | `inverse_rope_group_quant@2` | ✓ | ✓ |  |
-| MoE | `biased_grouped_topk` | `ops/topk.py` | `biased_grouped_topk@1` | ✓ | ✓ | GLM-5.3 |
-| MoE | `fused_moe` | `fused_moe.py` | `fused_moe@2` | ✓ | ✓ | GLM-5.3 |
 | MoE | `asm_moe_tkw1` | `fused_moe_bf16_asm.py` | `fused_moe@2` |  | ✓ |  |
 | MoE | `fused_dynamic_mxfp4_quant_moe_sort` | `ops/quant.py` | `per_group_quant@1` | ✓ |  |  |
 | MoE | `fused_dynamic_mxfp8_quant_moe_sort` | `ops/quant.py` | `per_group_quant@1` | ✓ |  |  |
-| MoE | `topk_gating` | `ops/topk.py` | `topk_gating@1` | ✓ | ✓ |  |
 | Norm / 融合 | `mega_mhc` | `ops/mega_mhc.py` | `rmsnorm@2` |  | ✓ |  |
 | Norm / 融合 | `mhc_fused_post_pre` | `ops/mhc.py` | `mhc_fused_post_pre@1`、`mhc_post@1`、`mhc_pre@1` | ✓ | ✓ |  |
 | Norm / 融合 | `mhc_post` | `ops/mhc.py` | `mhc_post@1` | ✓ | ✓ |  |
