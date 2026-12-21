@@ -66,3 +66,22 @@ class GemmA8W8BlockscaleReference(Reference):
         split_k: int | None = None,
     ) -> torch.Tensor:
         return scaled_gemm(XQ, WQ, x_scale, w_scale, dtype)
+
+
+class GemmA8W8BpreshuffleReference(Reference):
+    """(XQ @ unshuffle(WQ).T) * x_scale * w_scale.T in float32, then in dtype; bias is None by supports."""
+
+    criteria = CRITERIA
+
+    def run(
+        self,
+        XQ: torch.Tensor,
+        WQ: torch.Tensor,
+        x_scale: torch.Tensor,
+        w_scale: torch.Tensor,
+        bias: torch.Tensor | None = None,
+        dtype: torch.dtype = torch.bfloat16,
+        check: bool = False,
+    ) -> torch.Tensor:
+        result = (XQ.float() @ unshuffle(WQ).float().T) * x_scale.float() * w_scale.float().T
+        return result.to(dtype)

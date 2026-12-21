@@ -10,6 +10,7 @@ import pytest
 import torch
 
 from aklr.core.kernel import Kernel, KernelResults, build, qualified, speedup
+from aklr.core.kernel.build import _schema_default
 from tests.fake_op.kernels import (
     ASM_ENTRY,
     SOURCE,
@@ -108,6 +109,22 @@ def test_a_kernel_is_built_into_a_function_called_as_the_operators(operator, ker
     assert torch.equal(build(kernel)(a, b, negate=True), -(a + b))
     built = kernel_cache / kernel.code_hash()[:16]  # a directory named after its code
     assert (built / "kernel.py").read_text() == SOURCE
+
+
+@pytest.mark.parametrize(
+    ("parameter", "expected"),
+    [
+        ("Tensor x", inspect.Parameter.empty),
+        ("ScalarType? dtype=None", None),
+        ("ScalarType? dtype=bfloat16", torch.bfloat16),
+        ("ScalarType dtype=half", torch.float16),
+        ("int? count=15", 15),
+        ("bool negate=False", False),
+    ],
+)
+def test_hip_schema_defaults_are_read_as_python_values(parameter, expected):
+    (arg,) = torch._C.parse_schema(f"run({parameter}) -> Tensor").arguments
+    assert _schema_default(arg) == expected
 
 
 @needs_gpu

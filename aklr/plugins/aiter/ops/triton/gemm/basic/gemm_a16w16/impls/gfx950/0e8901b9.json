@@ -1,0 +1,69 @@
+{
+  "operator": "aiter.gemm_a16w16_activation@1",
+  "description": "out = A @ B.T in bf16 for B of 32 x 4096: BF16 GEMM out = a @ b.T for N = 32, K = 4096 (b row-major as (n, k)) on gfx950, Gluon/Triton; from AKLR upstream's gemm_n32_k4096/a662c02af70451ea (created by openai)",
+  "authors": [
+    "openai"
+  ],
+  "arch": "gfx950",
+  "workloads": [
+    {
+      "operator": "aiter.gemm_a16w16_activation@1",
+      "axes": {
+        "m": {
+          "fixed": 128
+        },
+        "n": {
+          "fixed": 32
+        },
+        "k": {
+          "fixed": 4096
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "w": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "bias": {
+          "tensor": null
+        },
+        "dtype": {
+          "scalar": "bfloat16"
+        },
+        "y": {
+          "tensor": null
+        },
+        "config": {
+          "scalar": null
+        },
+        "activation": {
+          "scalar": null
+        },
+        "skip_reduce": {
+          "scalar": false
+        },
+        "kernel_type": {
+          "scalar": "bandwidth_bound"
+        },
+        "persistent": {
+          "scalar": false
+        }
+      }
+    }
+  ],
+  "language": "triton",
+  "requires": {
+    "triton": ">=3.8"
+  },
+  "entry": "entry.py::run",
+  "sources": {
+    "kernel.py": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T for N = 32, K = 4096 (b row-major as (n, k)) on gfx950, Gluon/Triton.\n\nSingle-wave BF16 narrow projections for AMD CDNA4.\n\nBoth supported shapes use 16x16 MFMA instructions for 4x4 output tiles.\nFour interleaved K partitions are reduced entirely within each wave.\n\"\"\"\n\nimport torch\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n\n@gluon.jit\ndef _projection(A, B, Y, TRANSPOSE: gl.constexpr):\n    \"\"\"Compute a 4x4 output tile using a register-local four-way K split.\n\n    Each artificial MFMA row/column combines an output index and a K\n    partition. Only matching partition pairs contribute. Loading 512\n    elements per partition exposes enough independent loads to hide latency.\n    \"\"\"\n    BK: gl.constexpr = 512\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32],\n        transposed=True, warps_per_cta=[1, 1],\n    )\n    operand_a: gl.constexpr = gl.DotOperandLayout(0, mma, 8)\n    operand_b: gl.constexpr = gl.DotOperandLayout(1, mma, 8)\n    row = gl.arange(0, 16, gl.SliceLayout(1, operand_a))\n    col = gl.arange(0, 16, gl.SliceLayout(0, operand_b))\n    ak = gl.arange(0, BK, gl.SliceLayout(0, operand_a))\n    bk = gl.arange(0, BK, gl.SliceLayout(1, operand_b))\n    if TRANSPOSE:\n        # Visit a group of 32 input-row tiles for each weight tile.\n        # This covers M256 with two groups and keeps operand reuse local.\n        row_tile = gl.program_id(0) // 32\n        col_tile = gl.program_id(0) % 32 + gl.program_id(1) * 32\n    else:\n        row_tile = gl.program_id(0)\n        col_tile = gl.program_id(1)\n    a_offset = (\n        ((row_tile * 4 + row // 4) * 4096)[:, None]\n        + (row % 4 * 8)[:, None]\n        + (ak // 8 * 32 + ak % 8)[None, :]\n    )\n    b_offset = (\n        ((col_tile * 4 + col // 4) * 4096)[None, :]\n        + (col % 4 * 8)[None, :]\n        + (bk // 8 * 32 + bk % 8)[:, None]\n    )\n    acc = gl.zeros((16, 16), gl.float32, mma)\n    for step in range(1024 // BK):\n        a = gl.amd.cdna4.buffer_load(A, a_offset + step * BK * 4)\n        b = gl.amd.cdna4.buffer_load(B, b_offset + step * BK * 4)\n        acc = gl.amd.cdna4.mfma(a, b, acc)\n\n    # This conversion is register-only: the low two column bits reside\n    # in four accumulator registers in each lane.\n    native: gl.constexpr = gl.BlockedLayout([1, 4], [16, 4], [1, 1], [0, 1])\n    acc = gl.convert_layout(acc, native)\n    packed = gl.reshape(acc, (16, 4, 2, 2))\n    even, odd = gl.split(packed)\n    val0, val2 = gl.split(even)\n    val1, val3 = gl.split(odd)\n    select_layout: gl.constexpr = val0.type.layout\n    rows = gl.arange(0, 16, gl.SliceLayout(1, select_layout))\n    low = gl.where((rows & 1)[:, None] == 0, val0, val1)\n    high = gl.where((rows & 1)[:, None] == 0, val2, val3)\n    diagonal = gl.where((rows & 2)[:, None] == 0, low, high)\n    total = gl.sum(gl.reshape(diagonal, (4, 4, 4)), 1)\n    output_layout: gl.constexpr = total.type.layout\n    rm = row_tile * 4 + gl.arange(0, 4, gl.SliceLayout(1, output_layout))\n    rn = col_tile * 4 + gl.arange(0, 4, gl.SliceLayout(0, output_layout))\n    if TRANSPOSE:\n        offset = rn[None, :] * 32 + rm[:, None]\n        gl.amd.cdna4.buffer_store(total.to(gl.bfloat16), Y, offset)\n    else:\n        offset = rm[:, None] * 32 + rn[None, :]\n        gl.store(Y + offset, total)\n\n\ndef bf16_gemm(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    \"\"\"Compute x @ weight.T with FP32 accumulation and BF16 output.\"\"\"\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    assert m in (128, 256) and k == 4096 and weight.shape == (32, k)\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.device == weight.device\n    assert x.is_contiguous() and weight.is_contiguous()\n    assert block_m > 0 and block_m & (block_m - 1) == 0\n    assert block_n > 0 and block_n & (block_n - 1) == 0\n    assert block_k > 0 and block_k & (block_k - 1) == 0\n\n    if m == 128:\n        _projection[(32, 8)](x, weight, out, False, num_warps=1)\n    else:\n        _projection[(256, 2)](weight, x, out, True, num_warps=1)\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    bf16_gemm(a, b, out)\n",
+    "entry.py": "\"\"\"The kernel in kernel.py, called as aiter's triton gemm_a16w16_ (gemm_a16w16_activation) is:\ny = x @ w.T + bias, w row-major. Writes into y when given.\n\"\"\"\n\nimport torch\n\nfrom .kernel import run as _run\n\n\ndef run(\n    x,\n    w,\n    bias=None,\n    dtype=torch.bfloat16,\n    y=None,\n    config=None,\n    activation=None,\n    skip_reduce=False,\n    kernel_type=\"bandwidth_bound\",\n    persistent=False,\n):\n    if y is None:\n        out_dtype = x.dtype if dtype is None else dtype\n        y = torch.empty(x.shape[0], w.shape[0], dtype=out_dtype, device=x.device)\n    _run(a=x, b=w, trans_b=True, bias=bias, out_dtype=y.dtype, out=y)\n    return y\n"
+  }
+}
