@@ -30,6 +30,8 @@ from aklr.plugins.sglang.models.qwen3_5.reference import MROPE_SECTION, ROTARY_D
 
 # sglang's EAGLE draft chain the verify ops serve: 3 steps, one top token each
 _DRAFT_TOKENS = 4
+# tokens a partition of the aiter backend's paged decode covers: sglang's _AITER_PARTITION_SIZE_ROCM
+_DECODE_PARTITION_SIZE = 256
 
 __all__ = [
     "gated_attention_decode",
@@ -324,6 +326,7 @@ def gated_attention_decode_bf16_cache(
     kv_indices,
     eps=1e-6,
     scale=256**-0.5,
+    max_kv_len=4096,
 ): ...
 
 
@@ -1184,6 +1187,11 @@ def _attention_self_attention(self, positions, hidden_states, forward_batch):
     if decode:
         metadata = backend.forward_metadata
         arguments |= {"kv_indptr": metadata.kv_indptr, "kv_indices": metadata.kv_indices}
+        if op is gated_attention_decode_bf16_cache:
+            max_kv_len = _longest_request(backend, metadata)
+            if max_kv_len is None:
+                return FallbackReason.OUT_OF_CONTRACT
+            arguments["max_kv_len"] = max_kv_len
     else:
         sequences = _fresh_sequences(forward_batch, rows)
         if sequences is None:
@@ -1204,6 +1212,18 @@ def _attention_self_attention(self, positions, hidden_states, forward_batch):
         return self.o_proj(result)[0]
     values, scales = result
     return self.o_proj((values.view(rows, -1), scales))[0]
+
+
+def _longest_request(backend, metadata):
+    """The BF16-pool decode's max_kv_len for the launch sglang would make, or None past the op's
+    longest: sglang launches paged_attention_ragged with its decode graph's partitions (its
+    bucket's, the longest request the graph serves / 256; a graph capture and an eager decode both
+    leave them in the metadata) or, without buckets, the context's, and no request is longer than
+    its partitions cover. Host metadata: nothing is read off the device."""
+    partitions = getattr(metadata, "decode_num_partitions", None) or backend.max_num_partitions
+    longest = partitions * _DECODE_PARTITION_SIZE
+    lengths = GATED_ATTENTION_DECODE_BF16_CACHE.attrs["max_kv_len"].values
+    return min((length for length in lengths if length >= longest), default=None)
 
 
 def _fresh_sequences(forward_batch, rows):

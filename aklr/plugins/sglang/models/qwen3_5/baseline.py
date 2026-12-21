@@ -26,6 +26,7 @@ from aklr.plugins.sglang.models.qwen3_5.reference import MROPE_SECTION, ROTARY_D
 
 __all__ = [
     "GatedAttentionDecodeBaseline",
+    "GatedAttentionDecodeBf16CacheBaseline",
     "GatedAttentionDecodeGroupFp8QuantBaseline",
     "GatedAttentionPrefillBaseline",
     "GatedAttentionPrefillGroupFp8QuantBaseline",
@@ -56,6 +57,13 @@ def _decode_partitions(kv_tokens):
         (partitions for limit, partitions in _DECODE_PARTITION_BUCKETS if kv_tokens <= limit),
         -(-_SERVED_CONTEXT // _PARTITION_SIZE),
     )
+
+
+def _partitions_of(max_kv_len):
+    """The partitions sglang's decode launches from the graph whose longest request is
+    ``max_kv_len`` tokens: one per _PARTITION_SIZE of them (16 for its bucket of 4096, 128 for the
+    one of 32768, the context's past that)."""
+    return -(-max_kv_len // _PARTITION_SIZE)
 
 
 def _prefill_normalized(
@@ -1124,10 +1132,10 @@ def _store_rows(key, value, cache_locations, key_cache, value_cache):
     RadixAttention shapes them, to the layer's pool with no KV scales, and MHATokenToKVPool's
     set_kv_buffer, which neither scales nor casts rows of the pools' own dtype, stores them by
     _set_kv_buffer_impl with the pool's row width, dtype and row count. On HIP that is sglang's
-    JIT store_cache, which leaves slot 0 unwritten (sglang's padding slot, which no request
-    attends): a row there is where this Baseline's pools differ from the Reference's. The
-    pool's second stream, which only the indexed write of a platform without store_cache takes
-    in a graph capture, is left out."""
+    JIT store_cache, which leaves slot 0 unwritten: sglang's padding slot, which a CUDA graph's
+    padding rows all name, and where the BF16-pool op's rows write nothing either. The pool's
+    second stream, which only the indexed write of a platform without store_cache takes in a
+    graph capture, is left out."""
     from sglang.srt.mem_cache.memory_pool import _set_kv_buffer_impl
 
     slots, kv_heads, head_dim = key_cache.shape
@@ -1159,11 +1167,13 @@ def _gated_attention(
     kv_indices,
     eps,
     scale,
+    partitions=None,
 ):
     """_prepare, the aiter backend's forward_decode (paged_attention_ragged over one-token
     pages at unit KV scales, told "fp8_e4m3" for FP8 pools and "auto" for any other, as
     _get_aiter_paged_ragged_kv_cache_dtype) and fused_sigmoid_mul: the BF16 rows sglang hands
-    o_proj."""
+    o_proj. ``partitions`` is the launch's partition count where the caller has it from sglang's
+    host metadata; without it, the count sglang takes for a batch of kv_indices' length."""
     import aiter
     from sglang.kernels.ops.elementwise.elementwise import fused_sigmoid_mul
 
@@ -1185,13 +1195,8 @@ def _gated_attention(
     key_pages = key_cache.view(-1, 1, kv_heads, head_dim)
     value_pages = value_cache.view(-1, 1, kv_heads, head_dim)
     unit = _unit_scale(device)
-    kv_tokens = kv_indices.shape[0]
-    if key_cache.dtype == torch.bfloat16:
-        # a decode graph's kv_indices is its whole buffer, whatever the requests hold; sglang reads the
-        # longest request off its host lengths. The BF16-pool op's rows are a rollout's (8K tokens at
-        # most, 4096 a row on average in a buffer that large): the bucket of 32768 at most
-        kv_tokens = min(kv_tokens, _DECODE_PARTITION_BUCKETS[-1][0])
-    partitions = _decode_partitions(kv_tokens)
+    if partitions is None:
+        partitions = _decode_partitions(kv_indices.shape[0])
     # the backend's float32 workspace: partial outputs, then exp sums and max logits
     workspace = torch.empty(rows * heads * partitions * (head_dim + 2) * 4, dtype=torch.uint8, device=device)
     attended = torch.empty((rows, width), dtype=torch.bfloat16, device=device)
@@ -1280,8 +1285,7 @@ class GatedAttentionDecodeBaseline(OpBaseline):
         scale=256**-0.5,
         gated=None,
     ):
-        """The gated attention above, on FP8 or on BF16 pools: sglang's BF16 input to an o_proj
-        that takes BF16."""
+        """The gated attention above: sglang's BF16 input to an o_proj that takes BF16."""
         return {
             "gated": _gated_attention(
                 projected_qkv,
@@ -1296,6 +1300,48 @@ class GatedAttentionDecodeBaseline(OpBaseline):
                 kv_indices,
                 eps,
                 scale,
+            )
+        }
+
+
+class GatedAttentionDecodeBf16CacheBaseline(OpBaseline):
+    def baseline(
+        self,
+        *,
+        projected_qkv,
+        q_norm_weight,
+        k_norm_weight,
+        positions,
+        cos_sin_cache,
+        cache_locations,
+        key_cache,
+        value_cache,
+        kv_indptr,
+        kv_indices,
+        eps=1e-6,
+        scale=256**-0.5,
+        max_kv_len=4096,
+        gated=None,
+    ):
+        """The gated attention above on BF16 pools, launched as sglang launches the decode graph
+        whose longest request is max_kv_len tokens (_partitions_of): a decode graph's kv_indices is
+        its whole buffer, whatever the requests hold, and sglang picks the graph, with it the
+        partitions, by the requests' host lengths. Its store skips a padding row's slot 0."""
+        return {
+            "gated": _gated_attention(
+                projected_qkv,
+                q_norm_weight,
+                k_norm_weight,
+                positions,
+                cos_sin_cache,
+                cache_locations,
+                key_cache,
+                value_cache,
+                kv_indptr,
+                kv_indices,
+                eps,
+                scale,
+                partitions=_partitions_of(max_kv_len),
             )
         }
 

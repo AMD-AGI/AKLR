@@ -10,6 +10,8 @@ from aklr.core.contract.semantics import (
     DType,
     FiniteDistribution,
     IntRangeDistribution,
+    PaddedSlotsDistribution,
+    PrefixCuSeqlensDistribution,
     SqnrBound,
     StridedRows,
     ToleranceBound,
@@ -28,6 +30,7 @@ from aklr.core.contract.spec import (
 )
 from aklr.plugins.sglang.models.qwen3_5.baseline import (
     GatedAttentionDecodeBaseline,
+    GatedAttentionDecodeBf16CacheBaseline,
     GatedAttentionDecodeGroupFp8QuantBaseline,
     GatedAttentionPrefillBaseline,
     GatedAttentionPrefillGroupFp8QuantBaseline,
@@ -47,6 +50,7 @@ from aklr.plugins.sglang.models.qwen3_5.baseline import (
 )
 from aklr.plugins.sglang.models.qwen3_5.reference import (
     ROTARY_DIM,
+    GatedAttentionBf16CacheReference,
     GatedAttentionGroupFp8QuantReference,
     GatedAttentionReference,
     GdnDecodeGroupFp8QuantReference,
@@ -1073,14 +1077,14 @@ _ATTENTION_TEMPLATE = (
     "RoPE, rounded to BF16, whose frequency f in [0, 32) reads positions[1] when "
     "f % 3 == 1 and f < 33, positions[2] when f % 3 == 2 and f < 30, else positions[0], "
     "in cos_sin_cache's row of 32 cosines then 32 sines. Each row writes its K and V, "
-    "{stored}, at its cache_locations slot of key_cache and value_cache; rows "
+    "{stored}, at its cache_locations slot of key_cache and value_cache{unless}; rows "
     "sharing a slot leave one of their values there. Query head h then attends, through "
     "KV head h // (n_heads // n_kv_heads), the written slots "
     "kv_indices[kv_indptr[r]:kv_indptr[r + 1]] with scores q . k * scale; the "
     "softmax-weighted sum of their values is rounded to BF16, multiplied by sigmoid of "
     "the gate and rounded to BF16"
 )
-_ATTENTION_TEXT = _ATTENTION_TEMPLATE.format(stored="cast to E4M3FN")
+_ATTENTION_TEXT = _ATTENTION_TEMPLATE.format(stored="cast to E4M3FN", unless="")
 
 GATED_ATTENTION_DECODE_GROUP_FP8_QUANT = OpContract(
     contract_id="gated_attention_decode_group_fp8_quant@1.0",
@@ -1278,6 +1282,14 @@ GATED_ATTENTION_DECODE = OpContract(
 # a slot's row by a 64-bit pointer (the pool's base + int64 slot * the row's bytes), never by a
 # 32-bit byte or element offset from the pool's base.
 #
+# Slot 0 is that padding slot. sglang gives it to every padding row of a CUDA graph (five requests
+# in an eight-row graph: three rows at slot 0) and its store on these pools, the JIT store_cache,
+# skips it, so nothing a padding row computes reaches a pool. The op states it the same way: a row
+# at slot 0 writes nothing and slot 0 keeps its values, which a row may attend as any slot's. A
+# padding row's output is the same computation on the slots kv_indices lists for it (sglang
+# computes it so and drops it); the FP8-pool ops above, whose store writes every row, have no
+# such slot.
+#
 # sglang's keys are the Reference's but for a rare element one BF16 ulp away (2 of 868352 over
 # 78 of the draws below, at 0.015x this bound), and a plain-torch kernel's are its bits. The
 # bound leaves room for a kernel whose norm lands one BF16 ulp from the Reference's: 2**-7 of the
@@ -1289,23 +1301,57 @@ GATED_ATTENTION_DECODE_BF16_CACHE = OpContract(
     contract_id="gated_attention_decode_bf16_cache@1.0",
     op_type="qwen3_5",
     description=(
-        f"{_ATTENTION_TEMPLATE.format(stored='in BF16')}. kv_indices may hold entries past kv_indptr's "
-        "last offset, which no row attends. Unwritten slots and all other inputs are preserved."
+        _ATTENTION_TEMPLATE.format(
+            stored="in BF16",
+            unless=(
+                ", but a row at slot 0 writes nothing (the pools' padding slot, which every padding "
+                "row of a CUDA graph names)"
+            ),
+        )
+        + ". A padding row attends its slots as any row does, and no row attends more than max_kv_len "
+        "slots. kv_indices may hold entries past kv_indptr's last offset, which no row attends. "
+        "Unwritten slots, slot 0 among them, and all other inputs are preserved."
     ),
     # the FP8-pool BF16 op bounds the cos/sin table by its kernels' 32-bit offsets into it; this op does not
     axes={**GATED_ATTENTION_DECODE.axes, "n_positions": _FP8_ATTENTION.axes["n_positions"]},
+    attrs={
+        # sglang sizes paged_attention_ragged's launch by the longest request its decode graph serves,
+        # a partition per 256 tokens: a graph for requests up to 4096 tokens (16 partitions), one up to
+        # 32768 (128), one for the context (1024 at 262144), picked by the batch's host lengths. The
+        # call's graph is host metadata, so the route hands its longest request and the Baseline
+        # launches its partitions: a schema is measured against the launch sglang makes for its rows,
+        # and no row is longer than that launch covers.
+        "max_kv_len": attr(
+            "The most slots any row attends: the longest request of the decode graph that makes the "
+            "call (sglang's partition bucket, else its context length), rounded up to one of these.",
+            4096,
+            32768,
+            131072,
+            262144,
+            default=4096,
+            param_name="max_kv_len",
+        ),
+    },
     constraints=(
         "(qkv_dim - 2 * n_kv_heads * head_dim) % (2 * head_dim) == 0",
         "n_heads >= 1",
         "n_heads % n_kv_heads == 0",
         "n_offsets == n_tokens + 1",
-        # every row attends at least one slot, and each row writes its own slot
+        # every row attends at least one slot, and each row but a padding row writes its own slot
         "n_kv_tokens >= n_tokens",
         "n_slots >= n_tokens",
         "n_positions >= 3",
     ),
     inputs={
         **_FP8_ATTENTION.inputs,
+        # a graph's padding rows all name slot 0, the requests' rows a slot each: batches with padding
+        # rows are drawn beside full ones
+        "cache_locations": _tensor(
+            "Each row's KV pool slot; 0, the padding slot, on a padding row.",
+            ("n_tokens",),
+            _INT64,
+            distribution=PaddedSlotsDistribution(hi="n_slots - 1"),
+        ),
         "key_cache": _tensor(
             "This layer's key pool.",
             ("n_slots", "n_kv_heads", "head_dim"),
@@ -1315,16 +1361,22 @@ GATED_ATTENTION_DECODE_BF16_CACHE = OpContract(
         ),
         # A decode graph hands kv_indices as its buffer, max_running_requests x context_len entries
         # (128 x 262144 and a row to spare, 33554560, in a rollout engine), of which kv_indptr
-        # addresses the requests' own slots. A kernel whose work follows the buffer's length and
-        # not kv_indptr's last offset is tens of times slower there than on a buffer the rows
-        # fill (a rollout sweep: 4.3 -> 76 ms a decode step at 1 request), so in a buffer past
-        # 4096 entries a row the rows are drawn at 4096 slots on average: a rollout's requests,
-        # which grow to 8K tokens.
+        # addresses the requests' own slots: its last offset lies anywhere within the buffer. A
+        # kernel whose work follows the buffer's length and not that offset is tens of times slower
+        # there than on a buffer the rows fill (a rollout sweep: 4.3 -> 76 ms a decode step at 1
+        # request), so the rows are drawn at a rollout's lengths whatever the buffer's: requests that
+        # grow from 3K to 8K tokens, 3072 slots a row on average in the graph of requests up to 4096
+        # and 6144 in the graphs past it.
         "kv_indptr": _tensor(
             "Where each row's slots start in kv_indices, then where the last row's end.",
             ("n_offsets",),
             _INT32,
-            distribution=CuSeqlensDistribution(min_seqlen=1, total="min(n_kv_tokens, 4096 * n_tokens)"),
+            distribution=PrefixCuSeqlensDistribution(
+                min_seqlen=1,
+                max_seqlen="max_kv_len",
+                limit="n_kv_tokens",
+                drawn_seqlen="min(3 * max_kv_len // 4, 6144)",
+            ),
         ),
         # a row's V is projected_qkv's own BF16
         "value_cache": _tensor(
@@ -1352,15 +1404,16 @@ GATED_ATTENTION_DECODE_BF16_CACHE = OpContract(
     # sections, no RoPE, a 128**-0.5 scale) stay under 6 dB at those Points and under 12 dB on the
     # small one.
     #
-    # Two things the drawn inputs, the FP8 ops', show only in a small pool. kv_indices are drawn
-    # apart from cache_locations, so in a real pool few rows attend a slot the call writes (none
-    # in the draws of 1 and 8 rows): a kernel that attends before it writes fails only where one
-    # does (41 dB and under then). In a pool of 2 slots a row, where half of what a row attends
-    # the call writes, it is under 0 dB (8 draws at those row counts; the plain-torch kernel 75.8
-    # dB and up): a schema that lists such a pool beside the real one checks that order. And
-    # sglang's own store leaves slot 0, its padding slot that no request attends, unwritten, where
-    # this op writes a row's slot whichever it is: in that small pool sglang is at 52.7-54.5 dB
-    # where no row's slot is 0 and far off where one is.
+    # One thing the drawn inputs, the FP8 ops' but for the padding rows, show only in a small pool.
+    # kv_indices are drawn apart from cache_locations, so in a real pool few rows attend a slot the
+    # call writes (none in the draws of 1 and 8 rows): a kernel that attends before it writes fails
+    # only where one does (41 dB and under then). In a pool of 2 slots a row, where half of what a
+    # row attends the call writes, it is under 0 dB (8 draws at those row counts; the plain-torch
+    # kernel 75.8 dB and up): a schema that lists such a pool beside the real one checks that
+    # order, and with it that a padding row's slot 0, which the rows there attend, keeps its values.
+    # sglang there, on a decode graph's buffer of 33554560 entries with rows of 3072 or 6144 slots
+    # on average, padding rows in half the draws (1 to 128 rows, 171 draws): 51.9-57.8 dB, both
+    # pools the Reference's bit for bit, slot 0 as it was handed.
     outputs={
         "gated": TensorSpec(
             description="Each query head's gated attention, the heads side by side: o_proj's input.",
@@ -1371,8 +1424,8 @@ GATED_ATTENTION_DECODE_BF16_CACHE = OpContract(
     },
     layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
     compare=CompareSpec(determinism="bitwise"),
-    reference=GatedAttentionReference(),
-    baseline=GatedAttentionDecodeBaseline(),
+    reference=GatedAttentionBf16CacheReference(),
+    baseline=GatedAttentionDecodeBf16CacheBaseline(),
 )
 
 # Prefill of fresh sequences (no cached prefix): each row attends its own sequence's rows up to

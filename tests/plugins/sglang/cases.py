@@ -1567,7 +1567,8 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "kv_indices": "int32",
             "gated": "bfloat16",
         },
-        attrs={},
+        # the decode graph of requests up to 4096 tokens
+        attrs={"max_kv_len": 4096},
         layout_variant_name="row_major",
     ),
     # the decode Points' heads prefilling two fresh sequences of up to 32 rows

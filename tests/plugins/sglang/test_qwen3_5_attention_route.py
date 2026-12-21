@@ -136,7 +136,11 @@ def backend(monkeypatch):
         kv_cache_dtype=torch.float8_e4m3fn,
         # the layer's K and V pools, as the backend's layer router reads them
         kv_layers=SimpleNamespace(read=lambda layer_id: SimpleNamespace(kv=lambda: ("keys", "values"))),
-        forward_metadata=SimpleNamespace(kv_indptr="kv_indptr", kv_indices="kv_indices"),
+        # a decode graph of requests up to 4096 tokens: 16 partitions of 256, of a 262144-token context's 1024
+        forward_metadata=SimpleNamespace(
+            kv_indptr="kv_indptr", kv_indices="kv_indices", decode_num_partitions=16
+        ),
+        max_num_partitions=1024,
         qo_indptr=torch.tensor([0, 3, 8, 0, 0], dtype=torch.int32),
     )
     model = {
@@ -245,7 +249,59 @@ def test_decode_stays_on_the_decode_ops(backend, ops, monkeypatch, kv_cache_dtyp
     assert (call["kv_indptr"], call["kv_indices"]) == ("kv_indptr", "kv_indices") and "cu_seqlens" not in call
     assert torch.equal(call["cache_locations"], torch.arange(ROWS))
     assert (call["key_cache"], call["value_cache"], call["scale"]) == ("keys", "values", 0.05)
+    # the BF16-pool op alone takes the longest request sglang's launch is sized for
+    assert call.get("max_kv_len") == (4096 if kv_cache_dtype == torch.bfloat16 else None)
     assert layer.o_proj.inputs == [ops[name].result]
+
+
+@pytest.mark.parametrize(
+    ("partitions", "context_partitions", "max_kv_len"),
+    [
+        (16, 1024, 4096),
+        (128, 1024, 32768),
+        (None, 1024, 262144),
+        (None, 512, 131072),
+        (None, 100, 32768),
+        ("absent", 16, 4096),
+    ],
+    ids=[
+        "p16_graph",
+        "p128_graph",
+        "pmax_graph",
+        "a_131072_token_context",
+        "a_context_without_buckets",
+        "metadata_without_the_field",
+    ],
+)
+def test_the_bf16_pool_decode_takes_the_longest_request_sglang_s_launch_serves(
+    backend, ops, monkeypatch, partitions, context_partitions, max_kv_len
+):
+    """sglang launches paged_attention_ragged with the partitions of its decode graph's bucket (the
+    longest request the graph serves / 256), or the context's without one: the op takes that longest
+    request, rounded up to a length its contract lists, and its Baseline launches as many."""
+    backend.kv_cache_dtype = torch.bfloat16
+    if partitions == "absent":
+        del backend.forward_metadata.decode_num_partitions
+    else:
+        backend.forward_metadata.decode_num_partitions = partitions
+    backend.max_num_partitions = context_partitions
+    assert forward(layer_of(fp8_groups=False), batch_of(ForwardMode.DECODE)) == "o_proj output"
+    (call,) = ops["gated_attention_decode_bf16_cache"].calls
+    assert call["max_kv_len"] == max_kv_len
+
+
+def test_the_bf16_pool_decode_of_a_context_past_the_contract_s_longest_stays_on_sglang(
+    backend, ops, monkeypatch
+):
+    """A context of more partitions than the op's longest request holds: sglang's own path, before any op
+    or projection runs."""
+    backend.kv_cache_dtype = torch.bfloat16
+    backend.forward_metadata.decode_num_partitions = None
+    backend.max_num_partitions = 2048
+    layer = layer_of(fp8_groups=False)
+    assert forward(layer, batch_of(ForwardMode.DECODE)) is FallbackReason.OUT_OF_CONTRACT
+    assert all(op.asked == 0 and not op.calls for op in ops.values())
+    assert not layer.qkv_proj.inputs
 
 
 @pytest.mark.parametrize(
