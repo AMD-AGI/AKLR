@@ -79,7 +79,7 @@ size issues in the source: the weak sizes are on that path.
 | MXFP4 fused MoE, clamped SwiGLU on bf16 activations, hidden 6144, 128 experts, top-4, inter 768 | 24–248 tokens | 0.899–0.994 (one run): four launches, the last reading back every route's fp32 outputs; 16-row tiles for 0.75–7.75 routes an expert (read; routes estimated); which stage loses the time was not timed | [cases/fused_moe_swiglu_shuffled_16x16_dim6144_top4](../cases/fused_moe_swiglu_shuffled_16x16_dim6144_top4.md) § Counter-signals (S6) |
 | MXFP4 fused MoE, SiTUv2 on MXFP4 activations, hidden 3584, 896 experts, top-16 | 18–56 tokens (not 50); 10 counts from 165 to 250 | 1.028–1.049 (one run): from 20 tokens a head launch, then two GEMM launches; 18 is a folded size, two launches, no cause named (read) | [cases/fused_moe_situv2_a4w4_dim3584](../cases/fused_moe_situv2_a4w4_dim3584.md) § Counter-signals (S7) |
 | Top-2048 of 310,080 scores, HIP | 1, 6, 7, 12, 16 sequences | 1.004–1.048 (one run): every call allocates scratch, memsets it and launches four kernels; the 1.004 at 16 sequences is the baseline's (§ Rule out first) | [cases/topk_page_slots_radix_select](../cases/topk_page_slots_radix_select.md) § Counter-signals (S8) |
-| MoE layer in Gluon, fp8 experts, dim 6144 | 64, 128 tokens (inter 256) | 0.956, 1.047 (one run): six launches, tiles sized past the routes (read); which cost the time was not timed | [cases/fp8_moe_gluon_dim6144](../cases/fp8_moe_gluon_dim6144.md) § Counter-signals (S9) |
+| MoE layer in Gluon, fp8 experts, dim 6144 | 64, 128 tokens (inter 256); 14–16 (inter 512, fp32 bias) | 0.956, 1.047; 1.007–1.043 (one run): six launches, tiles sized past the routes (read); which cost the time was not timed | [cases/fp8_moe_gluon_dim6144](../cases/fp8_moe_gluon_dim6144.md) § Counter-signals (S9) |
 | Biased top-16 of 896 experts, FlyDSL | 2732, 16384 tokens, called eagerly | 0.18× and 0.68× of aiter: an `@flyc.jit` launcher's host work, which graph-replay speedups do not see (measured) | [cases/biased_topk_eager_host_time](../cases/biased_topk_eager_host_time.md) § Counter-signals (S10) |
 
 **2. A tile, schedule or table row sized for the largest size of its range.** Smaller sizes compute padding rows or
@@ -213,10 +213,10 @@ Each line names the case page and the statements taken from it; that page's evid
 - S3 cases/bf16_k4096_splitk_hgemm.md: the repack at N 1024; K split only inside the workgroup (its E2–E4); the N 1024 kernel (its E69)
 - S4 cases/fused_moe_shuffled_16x16.md: the per-call repack of the kernel for every token count; the fold kernel at m 8–64; 65 experts at m 2 across runs (its E1, E2, E17)
 - S5 cases/fused_moe_top1_shuffled_16x16_dim4096.md: under the baseline at 8–64 tokens; 1.005–1.042 at 256–1088; the launches, the cache policy and the timed tile heights (its E1)
-- S6 cases/fused_moe_swiglu_shuffled_16x16_dim6144_top4.md: inter 768 on the four-launch plan; inter 384 on the same plan (its E1, E2)
+- S6 cases/fused_moe_swiglu_shuffled_16x16_dim6144_top4.md: inter 768 on the four-launch plan; inter 384 on the same plan (its E2, E4)
 - S7 cases/fused_moe_situv2_a4w4_dim3584.md: 21 token counts less than 5% faster; gains of 2–5%; the same code in two runs (its E1)
 - S8 cases/topk_page_slots_radix_select.md: five of 15 HIP sizes less than 5% faster; the floor of five stream operations (its E2)
-- S9 cases/fp8_moe_gluon_dim6144.md: 0.956 at 64 tokens; 1.047 at 128 tokens; the kernel with no recorded run (its E1, E3, E4)
+- S9 cases/fp8_moe_gluon_dim6144.md: 0.956 at 64 tokens; 1.047 at 128 tokens; 1.007–1.043 at 14–16 tokens (its E6); the kernel with no recorded run (its E1, E3, E4)
 - S10 cases/biased_topk_eager_host_time.md: called eagerly it is slower than aiter (its E2)
 - S11 cases/bf16_n3648_k7168_tile_classes.md: most sizes near the baseline, by design; two launches at the largest m (its E1); the two kernels for m 4096–7688 (its E3)
 - S12 cases/k3_bf16_splitk_wide_n.md: less than 3% faster in one run (its E1, E2, E4, E5, E10); N 6144 × K 30720 (its E17); N 8448 × K 7168 on the default configuration (its E18)
