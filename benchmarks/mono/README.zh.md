@@ -30,9 +30,11 @@ vLLM 没有面向外部插件的 mono kernel 接口，因此 vLLM 上的 AKLR �
 
 | 方式 | 操作 | 发布到看板 |
 | --- | --- | --- |
-| PR | 添加 `ci:mono-mi355x` 标签，由 [`allowlist.yaml`](../allowlist.yaml) 中的 reviewer 评论 `/mono-mi355x <模型 id 或 all>`，再重新运行 workflow | 否 |
-| 手动 | 在 main 上运行 workflow `AKLR-mono-ci`，可指定模型 | 勾选 `publish` 时 |
+| PR | 添加 `ci:mono-mi355x` 标签，由 [`allowlist.yaml`](../allowlist.yaml) 中的 reviewer 评论 `/mono-mi355x <模型 id 或 all>`，并由 member、collaborator 或 owner 批准当前 head 提交，再重新运行 workflow | 否 |
+| 手动 | 在任意分支上运行 workflow `AKLR-mono-ci`，可指定模型 | 在 `main` 上且勾选 `publish` 时 |
 | 定时 | 每天运行全部模型，无变化的模型跳过 | 是 |
+
+两侧使用本次检出的 `stack.json` 中同一个框架镜像，与其他 SaFE CI 任务共用两个 GPU 节点。
 
 ## 添加或修改模型
 

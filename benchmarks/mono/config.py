@@ -21,8 +21,7 @@ SCHEMA = 1
 # The framework's own mono kernel with AKLR off, then AKLR's with AKLR on.
 SIDES = ("baseline", "aklr")
 MODES = {"baseline": "disabled", "aklr": "enabled"}
-# Why a group's sweep saved no results, where they would be: the SaFE job's own failure, which safe_gpu_job.py
-# leaves in FAILED (the pod replaced, the reports cut short) or NOT_RUN (no node took the pod).
+# The shared sweep job records failures in FAILED. Older SaFE reports may contain NOT_RUN.
 SWEEP_ERROR = "sweep_error.txt"
 JOB_REASONS = ("FAILED", "NOT_RUN")
 

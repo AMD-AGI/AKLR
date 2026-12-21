@@ -6,7 +6,7 @@
 
 ## 1. Github Runner Pipeline 介绍
 
-[accuracy-ci.yaml](../../.github/workflows/accuracy-ci.yaml)（workflow 名称 `AKLR-accuracy-ci`）在 SaFE pod 中评测每个选中的组，并与其参考运行比较。workflow 包含 job 如下：
+[accuracy-ci.yaml](../../.github/workflows/accuracy-ci.yaml)（workflow 名称 `AKLR-accuracy-ci`）在 SaFE pod 中评测每个选中的组，并与其参考运行比较。每个组按本次检出的 `stack.json` 选择对应框架的镜像，与其他 SaFE CI 任务共用两个 GPU 节点。workflow 包含 job 如下：
 
 ```mermaid
 %%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "wrappingWidth": 400}}}%%
@@ -26,17 +26,17 @@ flowchart TD
 
 ### 1.1 手动触发
 
-打开 [AKLR-accuracy-ci workflow](https://github.com/AMD-AGI/AKLR/actions/workflows/accuracy-ci.yaml)，点击 **Run workflow**。只有 `main` 上 [`allowlist.yaml`](../allowlist.yaml) 中的 reviewer 可以手动运行或 re-run，且只能选择 `main`。重跑请用 **Re-run all jobs**：沿用旧 plan 的重跑会跳过 sweep 和 report。
+打开 [AKLR-accuracy-ci workflow](https://github.com/AMD-AGI/AKLR/actions/workflows/accuracy-ci.yaml)，点击 **Run workflow**。只有 `main` 上 [`allowlist.yaml`](../allowlist.yaml) 中的 reviewer 可以手动运行或 re-run，可选择任意分支；只有 `main` 上的运行会发布。重跑请用 **Re-run all jobs**：沿用旧 plan 的重跑会跳过 sweep 和 report。
 
 | 页面设置 / 输入名 | 默认值 | 含义 |
 | --- | --- | --- |
-| Branch / Use workflow from | 默认分支 `main` | 必须为 `main`；选择其他分支时 plan 报错 |
+| Branch / Use workflow from | 默认分支 `main` | 要运行的分支；只有 `main` 会发布 |
 | `models` | `all` | `accuracy.yaml` 中的模型 ID，多个用英文逗号分隔，例如 `glm52-fp4`；`all` 选择全部模型 |
 | `frameworks` | `all` | `sglang`、`vllm`，多个用英文逗号分隔，或 `all` |
 | `mode` | `auto` | `auto` 只在该组的参考 key 没有可用参考运行时建参考运行；`reference` 总是重建；`daily` 从不建（见 2.2 节） |
 | `force` | `true`，勾选 | 评测所有选中的组，即使与已发布结果相比没有变化 |
 | `publish` | `false`，不勾选 | 勾选后用本次结果替换站点上对应的组（见 1.4 节） |
-| `gpu_priority` | `medium` | SaFE workload 优先级，`medium` 或 `high` |
+| `gpu_priority` | `medium` | GPU workload 优先级，`medium` 或 `high` |
 
 ### 1.2 通过 PR 标签触发
 
@@ -51,6 +51,7 @@ flowchart TD
 - 保留标签后推送新提交，会取消该 PR 正在运行或排队的 accuracy run，并启动新的 run。
 - 由 `allowlist.yaml` 中的 reviewer 在 PR 下发评论授权并指定模型：评论第一行以 `/accuracy-mi355x` 开头，后面跟 `accuracy.yaml` 中的模型 ID（不区分大小写），以逗号或空格分隔，例如 `/accuracy-mi355x glm52-fp4, glm52-fp8`；`/accuracy-mi355x all` 选择全部模型。以最新一条此类评论为准；不是模型 ID 的名字会被跳过，未选中任何模型的评论会跳过本次运行。
 - 评论本身不会触发运行。reviewer 评论后，需要 Re-run all jobs 或推送新提交。授权以 `main` 上的 `allowlist.yaml` 为准。
+- 仅当仓库的 member、collaborator 或 owner 批准（approve）了 PR 当前的 head 提交后，sweep 才会运行；推送新提交后需要重新批准。批准本身不会触发运行：批准后需要 Re-run all jobs。
 
 ### 1.3 定时运行
 
@@ -208,7 +209,7 @@ python3 -m accuracy report \
 | `plan` | `--models` / `--frameworks` | 英文逗号分隔的 ID，或 `all`（默认） |
 | `plan` | `--commit` | 必填：要评测的 AKLR commit，属于 run key 的一部分 |
 | `plan` | `--mode` | `auto`（默认）、`daily` 或 `reference`（见 2.2 节） |
-| `plan` | `--gpu-runner` | `aklr-gpu`（默认，Docker sweep）或 `aklr-safe`（CI 的 SaFE pod），属于参考 key 的一部分 |
+| `plan` | `--gpu-runner` | `aklr-gpu`（默认，Docker sweep）或 `aklr-safe`（CI 在 `aklr-gpu-<target>` runner 上的 sweep，如 `aklr-gpu-mi355x`），属于参考 key 的一部分 |
 | `plan` | `--latest` | `site-data` 的 `accuracy/latest.json`；文件不存在或为空表示尚未发布 |
 | `plan` | `--force` | 评测所有选中的组，不跳过 |
 | `plan` | `--run-id` | 默认取 `$GITHUB_RUN_ID`，否则为 `local` |

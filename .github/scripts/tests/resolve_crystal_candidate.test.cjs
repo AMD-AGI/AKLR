@@ -50,9 +50,9 @@ test('accepts the exact head only after native GPU tests pass', async () => {
   assert.deepEqual(f.output, {sha: f.sha, pull_request: '42', profile_id: 'aklr-sglang-v1'});
 });
 
-test('accepts native direct-runner GPU CI for the exact PR head', async () => {
+test('accepts reusable GPU test jobs for the exact PR head', async () => {
   const f = fixture();
-  f.pr.labels = [{name: 'ci:gpu-direct'}];
+  f.jobs.forEach(job => { job.name = `${job.name} / test`; });
   await resolve(f.args);
   assert.equal(f.output.sha, f.sha);
 });

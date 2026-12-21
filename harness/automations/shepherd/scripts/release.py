@@ -473,12 +473,19 @@ class ReleaseManager:
         return status["green"] and line not in self.get_bot_comment_lines(pr_number)
 
     def summarize_ci_run(self, run):
-        jobs = dict.fromkeys(GPU_JOBS)
         if not run:
-            return None, jobs, False
+            return None, dict.fromkeys(GPU_JOBS), False
+        conclusions = {name: [] for name in GPU_JOBS}
         for job in self.list_ci_jobs(run["id"]):
-            if job["name"] in jobs:
-                jobs[job["name"]] = job["conclusion"]
+            # The caller's own job, or the job test of the reusable-gpu-test.yaml it calls.
+            caller = job["name"].removesuffix(" / test")
+            if caller in conclusions:
+                conclusions[caller].append(job["conclusion"])
+        # Each GPU job's first conclusion other than success, else success; None if it has no job.
+        jobs = {
+            name: min(found, key=lambda conclusion: conclusion == "success", default=None)
+            for name, found in conclusions.items()
+        }
         summary = {
             "id": run["id"],
             "url": run["html_url"],

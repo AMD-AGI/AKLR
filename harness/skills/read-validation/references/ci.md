@@ -5,9 +5,8 @@ Sources: `.github/workflows/ci.yaml` (`aiter-test`, `sglang-test` and `vllm-test
 
 ## Scope
 
-- GPU jobs run on a PR labelled `ci:gpu`: the Primus-SaFE runner `aklr-safe` submits each as a
-  workload on one GPU node (`.github/scripts/safe_gpu_job.py`). An external contributor's run waits
-  for a maintainer's approval.
+- GPU jobs run on a PR labelled `ci:gpu`. Each job runs on one GPU node with the corresponding
+  `aiter_image`, `sglang_image` or `vllm_image` from the checked-out `stack.json`.
 - `python -m aklr validate --base <base>` with no schema paths, as CI runs it, picks:
   - **every committed schema** when the PR changes `aklr/core/` (but a `*.md` there) or
     `stack.json` (`ValidationScope.path_kind`; one such run: 88 schemas, 559 Points, 39 minutes on
@@ -29,7 +28,7 @@ Sources: `.github/workflows/ci.yaml` (`aiter-test`, `sglang-test` and `vllm-test
   trace calls it was measured on and each one's ratio (`assets/traces/`); then the demotions, the schemas
   skipped for a `kernel.requires` the image misses, and the findings), `report.json` and `schemas/`
   (the schemas with the measured fields).
-- Nothing else is kept: the job deletes its GPU workload and that workload's files when it ends.
+- Nothing else is kept: the job's GPU workload and its files are deleted when the job ends.
   Use the artifact. A job cancelled or timed out before its tests ended has no reports, only its
   step log.
 

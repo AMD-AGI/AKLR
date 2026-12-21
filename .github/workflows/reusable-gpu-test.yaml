@@ -1,0 +1,220 @@
+name: '[Reusable] GPU Test'
+
+# One of ci.yaml's GPU test jobs, aiter-test, sglang-test or vllm-test: AKLR's unit tests and validation in the job's
+# image, a job container on a runner labelled <runner>, e.g. aklr-gpu-mi355x. No secrets and no actions/cache: it runs
+# the PR's code and kernels.
+on:
+  workflow_call:
+    inputs:
+      runner:
+        description: The GPU runner label, e.g. aklr-gpu-mi355x
+        type: string
+        required: true
+      image:
+        description: The role's image in stack.json
+        type: string
+        required: true
+      role:
+        description: aiter, sglang or vllm; the caller's job is <role>-test
+        type: string
+        required: true
+      timeout-minutes:
+        description: The limit of the tests and the validation
+        type: number
+        required: true
+      tests:
+        description: The unit tests' paths
+        type: string
+        required: true
+      plugins:
+        description: validate's flags for the plugins timed in the image; empty with aiter
+        type: string
+        default: ''
+      aiter:
+        description: The baseline ROCm/aiter commit to install and time aklr/plugins/aiter against
+        type: string
+        default: ''
+      validate:
+        description: Validate the schemas the audit gate found to bench
+        type: boolean
+        required: true
+      base:
+        description: The validation's base commit; empty for a full validation
+        type: string
+        required: true
+      measured-by-bot:
+        description: Allow the publish-measurement bot's measured edits
+        type: boolean
+        required: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+
+jobs:
+  test:
+    runs-on: ${{ inputs.runner }}
+    container:
+      image: ${{ inputs.image }}
+      options: >-
+        --device=/dev/kfd --device=/dev/dri --ipc=host --security-opt=seccomp=unconfined --ulimit memlock=-1:-1
+      # The SaFE controller reads this priority; on other runners it is an ordinary environment variable.
+      # github is the caller's: a manual run's input, high for main's push or a PR with ci:priority-high, else medium.
+      env:
+        AKLR_GPU_PRIORITY: >-
+          ${{ github.event.inputs.gpu_priority ||
+              ((github.event_name == 'push' ||
+                contains(github.event.pull_request.labels.*.name, 'ci:priority-high')) && 'high') ||
+              'medium' }}
+    # A full validation (no base: a force push, a replaced run, a dispatch) benches every schema.
+    # The test step's timeout-minutes limits the tests and validation; this one the whole job from its runner's pickup,
+    # the wait in the queue for a runner aside.
+    timeout-minutes: 480
+    env:
+      # The caller's job, which names the artifacts and the coverage data.
+      TEST_JOB: ${{ inputs.role }}-test
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # The reports' directory is the step's: in a job container, runner.temp is the host's.
+      - name: Find the reports' directory
+        id: reports
+        run: echo "dir=$RUNNER_TEMP/gpu-reports" >> "$GITHUB_OUTPUT"
+      - name: Run unit tests (${{ inputs.tests }}) and validation on a GPU node
+        timeout-minutes: ${{ inputs.timeout-minutes }}
+        env:
+          TESTS: ${{ inputs.tests }}
+          PLUGINS: ${{ inputs.plugins }}
+          AKLR_BASELINE_AITER: ${{ inputs.aiter }}
+          VALIDATE: ${{ inputs.validate }}
+          BASE: ${{ inputs.base }}
+          MEASURED_BY_BOT: ${{ inputs.measured-by-bot }}
+        run: |
+          set -euo pipefail
+          state=$(mktemp -d)
+          reports=$RUNNER_TEMP/gpu-reports
+          cache=$state/cache
+          mkdir -p "$reports/test-reports" "$cache"
+
+          # Only a checkout another user owns needs it, as the container's root may find the runner's directory.
+          [[ -O . ]] || git config --global --add safe.directory '*'
+          # AITER JIT-builds for these archs.
+          GPU_ARCHS=$(python3 -c 'import torch; assert torch.version.hip and torch.cuda.is_available(), "no ROCm GPU"; print(";".join(sorted({torch.cuda.get_device_properties(i).gcnArchName.split(":")[0] for i in range(torch.cuda.device_count())})))')
+          echo "🔧 GPU_ARCHS=$GPU_ARCHS"
+          export GPU_ARCHS FLYDSL_RUNTIME_CACHE_DIR=$cache/flydsl-runtime FLYDSL_AUTOTUNE_CACHE_DIR=$cache/flydsl-autotune \
+            TRITON_CACHE_DIR=$cache/triton XDG_CACHE_HOME=$cache/xdg AKLR_KERNEL_CACHE_DIR=$cache/aklr-kernels
+          # Unset, AITER copies the image's unreadable flydsl_cache/*.pkl when run as nonroot.
+          export AITER_JIT_DIR=$cache/aiter-jit
+          # Bench task directories need a local disk (peak len(devices) × 16 GiB): flock, atomic renames, real free space.
+          export TMPDIR=$state
+
+          if [[ -n ${AKLR_BASELINE_AITER:-} ]]; then
+            echo '::group::Install the baseline AITER'
+            bash scripts/install_aiter.sh "$AKLR_BASELINE_AITER"
+            echo '::endgroup::'
+          fi
+          echo '::group::Install AKLR'
+          python3 -m pip install -e .
+          echo '::endgroup::'
+
+          echo '::group::Enable coverage and test tools'
+          # Install coverage over any copy the image ships, so pip never has to uninstall it.
+          python3 -m pip install --ignore-installed --no-deps -r requirements/test.txt
+          site_packages=$(python3 -c "import sysconfig; print(sysconfig.get_paths()['purelib'])")
+          echo 'import coverage; coverage.process_startup()' > "$site_packages/coverage_subprocess.pth"
+          export COVERAGE_FILE=$state/.coverage COVERAGE_PROCESS_START=$PWD/pyproject.toml
+          echo '::endgroup::'
+
+          echo "::group::Run unit tests ($TESTS)"
+          tests=0
+          # shellcheck disable=SC2086 # TESTS is a list of paths
+          timeout -k 60s 45m python3 -m coverage run -m pytest -v $TESTS \
+            --timeout=600 --timeout-method=thread \
+            --junitxml="$reports/test-reports/aklr.xml" \
+            2>&1 | tee "$reports/test-reports/aklr.log" || tests=$?
+          echo '::endgroup::'
+          # The coverage of failed tests is reported too. From here on its tracer would skew the measurements.
+          unset COVERAGE_PROCESS_START
+          python3 -m coverage combine --append "$state"
+          cp "$COVERAGE_FILE" "$reports/coverage_data_$TEST_JOB"
+          [[ $tests == 0 ]] || { echo "::error::Unit tests failed (exit $tests)"; exit "$tests"; }
+
+          [[ ${VALIDATE:-} == true ]] || exit 0
+          echo '::group::Install validation tools'
+          bash .github/scripts/install_validation_deps.sh "$state/validation-deps"
+          export PATH=$state/validation-deps/bin:$PATH
+          echo '::endgroup::'
+          # The exit code is the conclusion; report.md's first line says which failure.
+          flags=(${BASE:+--base "$BASE"})
+          [[ ${MEASURED_BY_BOT:-} != true ]] || flags+=(--allow-measured-edits)
+          if [[ -n ${AKLR_BASELINE_AITER:-} ]]; then
+            echo '::group::Validate aklr/plugins/aiter'
+            python3 -m aklr validate "${flags[@]}" --under aklr/plugins/aiter --out "$reports/validation-report"
+          else
+            : "${PLUGINS:?}"
+            echo "::group::Validate plugins ($PLUGINS), check aklr/plugins/aiter"
+            plugins=0 ops=0
+            # shellcheck disable=SC2086 # PLUGINS is a list of flags
+            python3 -m aklr validate "${flags[@]}" $PLUGINS --out "$reports/validation-report" \
+              2>&1 | tee "$state/validation-report.log" || plugins=$?
+            python3 -m aklr validate "${flags[@]}" --under aklr/plugins/aiter --no-timing --out "$reports/validation-check" \
+              2>&1 | tee "$state/validation-check.log" || ops=$?
+            echo '::endgroup::'
+            # The log ends with the second validation's conclusion: repeat what failed in each.
+            failures() { # <exit code> <what was validated> <its log>
+              [[ $1 != 0 ]] || return 0
+              echo "::error::Validation of $2 failed (exit $1)"
+              grep -E '^\[[0-9:]+\] [a-z_]+: (failed|aborted|  )|^validation ' "$3" || true
+            }
+            failures "$plugins" "plugins ($PLUGINS)" "$state/validation-report.log"
+            failures "$ops" 'aklr/plugins/aiter (--no-timing)' "$state/validation-check.log"
+            exit $((plugins ? plugins : ops))
+          fi
+      - name: Upload coverage (coverage-${{ env.TEST_JOB }})
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-${{ env.TEST_JOB }}
+          path: ${{ steps.reports.outputs.dir }}/coverage_data_${{ env.TEST_JOB }}
+          if-no-files-found: warn
+      - name: Upload test logs (unittest-${{ env.TEST_JOB }}-logs)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unittest-${{ env.TEST_JOB }}-logs
+          path: ${{ steps.reports.outputs.dir }}/test-reports/
+          if-no-files-found: warn
+      # The PR head the SaFE controller checks; the checkout is the merge commit.
+      - name: Summarize
+        if: always() && inputs.validate
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          [[ -z $PR_HEAD ]] || echo "PR head: \`$PR_HEAD\`" >> "$GITHUB_STEP_SUMMARY"
+          for report in "$RUNNER_TEMP"/gpu-reports/validation-*/report.md; do
+            [[ ! -f $report ]] || cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - name: Upload the validation report (validation-report-${{ env.TEST_JOB }}-<attempt>)
+        if: always() && inputs.validate
+        uses: actions/upload-artifact@v4
+        with:
+          name: validation-report-${{ env.TEST_JOB }}-${{ github.run_attempt }}
+          path: ${{ steps.reports.outputs.dir }}/validation-report/
+          retention-days: 90
+      # sglang-test's and vllm-test's untimed check of aklr/plugins/aiter.
+      - name: Upload the check of aklr/plugins/aiter (validation-check-${{ env.TEST_JOB }}-<attempt>)
+        if: always() && inputs.validate && inputs.role != 'aiter'
+        uses: actions/upload-artifact@v4
+        with:
+          name: validation-check-${{ env.TEST_JOB }}-${{ github.run_attempt }}
+          path: ${{ steps.reports.outputs.dir }}/validation-check/
+          retention-days: 90

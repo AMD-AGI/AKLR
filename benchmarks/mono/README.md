@@ -34,9 +34,11 @@ acceptance length.
 
 | Trigger | How | Publishes |
 | --- | --- | --- |
-| PR | Add the `ci:mono-mi355x` label, have a reviewer in [`allowlist.yaml`](../allowlist.yaml) comment `/mono-mi355x <model ids or all>`, then re-run the workflow | No |
-| Manual | Run workflow `AKLR-mono-ci` on main, optionally choosing models | With `publish` checked |
+| PR | Add the `ci:mono-mi355x` label, have a reviewer in [`allowlist.yaml`](../allowlist.yaml) comment `/mono-mi355x <model ids or all>` and a member, collaborator or owner approve the current head commit, then re-run the workflow | No |
+| Manual | Run workflow `AKLR-mono-ci` on any branch, optionally choosing models | From `main`, with `publish` checked |
 | Schedule | Every model daily; unchanged models are skipped | Yes |
+
+Both sides use the same framework image from the checked-out `stack.json` and share two GPU nodes with other SaFE jobs.
 
 ## Adding or changing a model
 
