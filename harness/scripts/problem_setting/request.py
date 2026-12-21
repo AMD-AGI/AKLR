@@ -25,7 +25,7 @@ sys.path.insert(0, str(REPO / "benchmarks"))
 from e2e_perf import model_config  # noqa: E402
 
 POINTS = REPO / "benchmarks" / "e2e_perf" / "problem_points.yaml"
-FIELDS = ("model", "framework", "target", "workload", "concurrency")
+FIELDS = ("model", "framework", "target", "workload", "concurrency", "mode")
 
 
 def registry(points: Path = POINTS) -> dict:
@@ -47,42 +47,77 @@ def key(text: str) -> str:
 
 
 def model_names(model: dict) -> set[str]:
-    """A model's names as a request may write them, keyed: its display name, that name but its last word (the
-    precision, by the registry's naming), and its weights repo's name."""
+    """A model's names as a request may write them: its display name, that name but its last word (the precision,
+    by the registry's naming), and its weights repo's name."""
     display = model["display_name"].split()
-    names = {
-        key(" ".join(display)),
-        key(" ".join(display[:-1])),
-        key(model["weights"]["repo"].split("/")[-1]),
-    }
-    return names - {""}
+    names = {" ".join(display), " ".join(display[:-1]), model["weights"]["repo"].split("/")[-1]}
+    return {n for n in names if key(n)}
 
 
-def lengths(text: str) -> tuple[int, int] | None:
+def words(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9]+", text.lower())
+
+
+def spans(name: str, text: str, others: set[str]) -> list[tuple[int, int]]:
+    """Where the text writes `name` whole: its words joined by spaces, hyphens, dots, slashes or underscores, or by nothing,
+    not running on into another word through one of those or directly ("Model-3" is not named by "Model-3-Lite" or
+    "Model-30"), and not followed by a word of another registered model's name ("Model-3 Lite", where the registry
+    names a "Lite" model), so a variant is not read as its base model."""
+    t = text.lower()
+    pattern = r"(?<![a-z0-9])" + r"[\s./_-]*".join(map(re.escape, words(name))) + r"(?![./_-]?[a-z0-9])"
+    found = []
+    for m in re.finditer(pattern, t):
+        after = re.match(r"\W*([a-z0-9]+)", t[m.end() :])
+        if not (after and after[1] in others):
+            found.append(m.span())
+    return found
+
+
+def lengths(text: str) -> set[tuple[int, int]]:
     """The input and output lengths a request names: "8K in / 1K out", "8k1k", "isl 8192 osl 1024"."""
     t = text.lower()
-    if m := re.search(r"isl\D{0,3}(\d+).{0,40}?osl\D{0,3}(\d+)", t):
-        return int(m[1]), int(m[2])
-    if m := re.search(r"(\d+)\s*k\s*(?:tokens?\s*)?(?:in(?:put)?)?\s*[/,x×-]?\s*(\d+)\s*k\b", t):
-        return int(m[1]) * 1024, int(m[2]) * 1024
-    return None
+    found = {(int(a), int(b)) for a, b in re.findall(r"isl\D{0,3}(\d+).{0,40}?osl\D{0,3}(\d+)", t)}
+    found |= {
+        (int(a) * 1024, int(b) * 1024)
+        for a, b in re.findall(r"(\d+)\s*k\s*(?:tokens?\s*)?(?:in(?:put)?)?\s*[/,x×-]?\s*(\d+)\s*k\b", t)
+    }
+    return found
 
 
 def read(text: str, config: dict, groups: list[dict]) -> dict:
-    """The request's fields, each the registry's ids its words name (a set: none, one or several)."""
+    """The request's fields, each the registry's ids its words name (a set: none, one or several: a request that
+    names two of a field is ambiguous, never read as its first)."""
     t, k = text.lower(), key(text)
-    models = {
-        g["model"]["id"]
-        for g in groups
-        if any(n in k for n in model_names(config["models"][g["model"]["id"]]))
+    ids = {g["model"]["id"] for g in groups}
+    own = {m: {w for n in model_names(config["models"][m]) for w in words(n)} for m in ids}
+    vocabulary = set().union(*own.values()) if own else set()
+    # its weights repo's full id names a model too (its owner's words are no model's)
+    found_at = {
+        m: [
+            s
+            for n in model_names(config["models"][m]) | {config["models"][m]["weights"]["repo"]}
+            for s in spans(n, text, vocabulary - own[m])
+        ]
+        for m in ids
     }
-    # where a request names a model and also a longer name of it (a precision), the longer one wins
-    longest = {m: max(len(n) for n in model_names(config["models"][m]) if n in k) for m in models}
-    if models:
-        models = {m for m in models if longest[m] == max(longest.values())}
-    workload = lengths(text)
-    concurrency = re.search(r"(?:concurrency|conc\.?|并发)\D{0,6}(\d+)|\bc(\d+)\b", t)
-    mode = re.search(r"aklr\W{0,3}(on|off|enabled|disabled)\b", t)
+    # a model named only inside another's longer name ("Model-3" in "Model-3 FP8" where both are registered) is not
+    # named; two models named apart are both named (the request is then ambiguous)
+    models = {
+        m
+        for m, at in found_at.items()
+        if any(
+            not any(o != m and a <= x and y <= b and (a, b) != (x, y) for o in ids for a, b in found_at[o])
+            for x, y in at
+        )
+    }
+    found = lengths(text)
+    concurrency = {
+        int(a or b) for a, b in re.findall(r"(?:concurrency|conc\.?|并发)\D{0,6}(\d+)|\bc(\d+)\b", t)
+    }
+    modes = {
+        "enabled" if m in ("on", "enabled") else "disabled"
+        for m in re.findall(r"aklr\W{0,3}(on|off|enabled|disabled)\b", t)
+    }
     return {
         "model": sorted(models),
         "framework": sorted(
@@ -90,10 +125,10 @@ def read(text: str, config: dict, groups: list[dict]) -> dict:
         ),
         "target": sorted({g["target"]["id"] for g in groups if re.search(rf"\b{g['target']['id']}\b", t)}),
         "workload": sorted(
-            {w["id"] for w in config["workloads"] if workload == (w["isl"], w["osl"]) or key(w["id"]) in k}
+            {w["id"] for w in config["workloads"] if (w["isl"], w["osl"]) in found or key(w["id"]) in k}
         ),
-        "concurrency": sorted({int(next(x for x in concurrency.groups() if x))} if concurrency else set()),
-        "mode": "enabled" if mode and mode[1] in ("on", "enabled") else "disabled",
+        "concurrency": sorted(concurrency),
+        "mode": sorted(modes) or ["disabled"],  # AKLR off unless the request says on
     }
 
 
@@ -152,6 +187,6 @@ def resolve(text: str, points: Path = POINTS) -> dict:
         },
         "workload": {k: v for k, v in workload.items() if k != "concurrency"},
         "concurrency": concurrency,
-        "mode": fields["mode"],
+        "mode": fields["mode"][0],
         "client": config["client"],
     }

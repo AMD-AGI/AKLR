@@ -73,7 +73,6 @@ def comment(result: dict, plist: list[dict], links: dict[str, str], capture: dic
         "",
         f"- point `{point['key']}`: recipe `{point['recipe']}` (sha256 `{point['recipe_sha256'][:12]}`), weights "
         f"`{point['weights']['repo']}@{point['weights'].get('revision', 'main')[:12]}`, AITER from the {point['aiter']}",
-        "- " + ", ".join(f"[{k}]({v})" for k, v in links.items() if k in ("run", "gpu job")),
         f"- capture: {'complete' if result['complete'] else 'INCOMPLETE'}; checks "
         f"{sum(c['status'] == 'pass' for c in result['checks'])} pass, {len(warns)} warn, {len(fails)} fail"
         + "".join(
@@ -81,6 +80,8 @@ def comment(result: dict, plist: list[dict], links: dict[str, str], capture: dic
             for c in fails + warns
         ),
     ]
+    if runs := [f"[{k}]({v})" for k, v in links.items() if k in ("run", "gpu job")]:
+        out.insert(3, "- " + ", ".join(runs))
     if client := result.get("client"):
         out.append(
             f"- serving (the timing pass's client run, unprofiled): {client.get('completed')} requests, output "
