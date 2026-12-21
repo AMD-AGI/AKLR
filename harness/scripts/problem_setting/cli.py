@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
+
+"""problem_setting: a set-problems request, from an issue's words to the problems a trusted serving point sets.
+
+plan      an issue's title and body -> plan.json: the trusted point, workload and concurrency it names, or why none
+task      plan.json and the issue -> run_on_safe's inputs for the GPU work
+analyse   a run's directory (plan.json, timing/, shape/) -> census, checks, problems and result.json
+comment   result.json and problems.json -> the issue's comment
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+
+def _plan(a) -> int:
+    from . import request
+
+    issue = json.loads(Path(a.issue).read_text())
+    plan = request.resolve(f"{issue.get('title', '')}\n{issue.get('body', '')}")
+    Path(a.out).write_text(json.dumps(plan, indent=1))
+    print(f"{a.out}: {plan['status']}" + (f" ({plan['why']})" if plan["why"] else f" {plan['point']['key']}"))
+    return 0
+
+
+def _task(a) -> int:
+    from . import task
+
+    inputs = task.task(
+        json.loads(Path(a.plan).read_text()), a.issue, a.request_run_id, a.workspace, a.minutes
+    )
+    Path(a.out).write_text(json.dumps(inputs, indent=1))
+    print(f"{a.out}: {inputs['task']} {json.loads(inputs['payload'])['targets'][0]}")
+    return 0
+
+
+def _analyse(a) -> int:
+    from . import analyse
+
+    result = analyse.analyse(Path(a.run), Path(a.aklr), a.jobs, a.cover)
+    print(
+        f"{a.run}/result.json: {'complete' if result['complete'] else 'incomplete'}, {result['census']['classes']}"
+    )
+    return 0
+
+
+def _comment(a) -> int:
+    from . import comment
+
+    run = Path(a.run)
+    result = json.loads((run / "result.json").read_text())
+    plist = json.loads((run / "problems" / "problems.json").read_text())["problems"]
+    links = dict(link.split("=", 1) for link in a.link)
+    Path(a.out).write_text(comment.comment(result, plist, links))
+    print(f"{a.out}: {Path(a.out).stat().st_size} bytes")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(
+        prog="problem_setting", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("plan")
+    p.add_argument("--issue", required=True, help="the issue as JSON: its title and body")
+    p.add_argument("--out", required=True)
+    p.set_defaults(fn=_plan)
+    t = sub.add_parser("task")
+    t.add_argument("--plan", required=True)
+    t.add_argument("--issue", type=int, required=True)
+    t.add_argument("--request-run-id", required=True, help="Shepherd's accepted request run")
+    t.add_argument("--workspace", required=True, help="the SaFE workspace")
+    t.add_argument("--minutes", type=int, default=300)
+    t.add_argument("--out", required=True)
+    t.set_defaults(fn=_task)
+    n = sub.add_parser("analyse")
+    n.add_argument("run", help="the run's directory: plan.json, timing/, shape/")
+    n.add_argument("--aklr", required=True, help="an AKLR checkout: its schemas are the coverage")
+    n.add_argument("--jobs", type=int, default=16)
+    n.add_argument("--cover", type=float, default=0.9)
+    n.set_defaults(fn=_analyse)
+    c = sub.add_parser("comment")
+    c.add_argument("run")
+    c.add_argument("--link", action="append", default=[], help="name=url, repeated: run, gpu job, evidence")
+    c.add_argument("--out", required=True)
+    c.set_defaults(fn=_comment)
+    a = ap.parse_args(argv)
+    return a.fn(a)
