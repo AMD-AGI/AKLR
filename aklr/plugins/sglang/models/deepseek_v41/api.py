@@ -10,6 +10,9 @@ import sys
 
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
+from aklr.plugins.sglang.models.deepseek_v41 import (
+    fp8_preshuffled,  # noqa: F401  DeepSeek-V4-Pro's fp8 wo_a route
+)
 from aklr.plugins.sglang.models.deepseek_v41.contract import (
     DEEPSEEK_V41_DRAFT_BLOCK_METADATA,
     DEEPSEEK_V41_DRAFT_INJECT,
