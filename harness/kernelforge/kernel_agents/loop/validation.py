@@ -172,7 +172,7 @@ async def run_validation_pipeline(
         stage=1, stage_name="Smoke test",
         passed=result["passed"],
         snr_db=result.get("snr_db"),
-        details=result["message"],
+        details=result["message"] if result["passed"] else _failed_detail(result),
     ))
     if not result["passed"]:
         return report  # fail fast
@@ -219,7 +219,7 @@ async def run_validation_pipeline(
         stage=3, stage_name="Numerical stability",
         passed=stability_result["passed"],
         snr_db=stability_result.get("snr_db"),
-        details=stability_result["message"],
+        details=stability_result["message"] if stability_result["passed"] else _failed_detail(stability_result),
     ))
     if not stability_result["passed"]:
         return report
@@ -236,9 +236,7 @@ async def run_validation_pipeline(
     if det_pass:
         det_pass, det_detail = determinism_verdict(spec, det_results[0], det_results[1])
     else:
-        det_detail = "; ".join(
-            str(r.get("message", "failed")) for r in det_results if not r["passed"]
-        )
+        det_detail = "; ".join(_failed_detail(r) for r in det_results if not r["passed"])
 
     report.results.append(ValidationResult(
         stage=4, stage_name="Determinism",
@@ -287,7 +285,7 @@ async def run_validation_pipeline(
         stage=5, stage_name="Full correctness",
         passed=full_result["passed"],
         snr_db=full_result.get("snr_db"),
-        details=full_result["message"],
+        details=full_result["message"] if full_result["passed"] else _failed_detail(full_result),
     ))
     if not full_result["passed"]:
         return report
@@ -404,7 +402,7 @@ def _compact_driver_output(output: str, limit: int = 500) -> str:
         line
         for line in lines
         if (
-            line.startswith(("FAIL:", "VERDICT:", "ERROR:", "RuntimeError:"))
+            line.startswith(("FAIL:", "VERDICT:", "ERROR:", "RuntimeError:", "aklr_findings:", "allclose:"))
             or "quality delta" in line
             or "speedup" in line
             or "SNR" in line
@@ -412,6 +410,13 @@ def _compact_driver_output(output: str, limit: int = 500) -> str:
     ]
     picked = signal or lines[-6:]
     return _short_detail(" | ".join(picked), limit)
+
+
+def _failed_detail(result: dict, limit: int = 700) -> str:
+    """A failed stage's detail: the driver's message, then the actionable end of its output (its findings)."""
+    message = str(result.get("message", "failed"))
+    output = _compact_driver_output(str(result.get("output", "")), limit)
+    return f"{message}; {output}" if output else message
 
 
 def _format_shape_failure(shape_text: str, result: dict) -> str:

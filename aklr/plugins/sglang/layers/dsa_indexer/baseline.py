@@ -5,7 +5,9 @@
 the indexer's preparation in Indexer.forward_cuda's standard path (_get_q_k_bf16, act_quant,
 _store_index_k_cache, _get_logits_head_gate) and in _forward_cuda_k_only (_get_k_bf16,
 _store_index_k_cache), call for call; with block-fp8 wq_b and wk, their linears are
-Fp8LinearMethod's aiter_w8a8_block_fp8_linear."""
+Fp8LinearMethod's aiter_w8a8_block_fp8_linear. And for the K-pool indexer's preparation in
+IndexerKPool._forward_cuda_target_verify without dual streams (_get_q_k_bf16 with no RoPE,
+_compute_gate_score_if_missing, act_quant, _get_logits_head_gate)."""
 
 import functools
 from types import SimpleNamespace
@@ -20,6 +22,7 @@ __all__ = [
     "DsaIndexerNopeTailBaseline",
     "DsaIndexerPrepareBaseline",
     "DsaIndexerPrepareFp8Baseline",
+    "DsaKpoolIndexerPrepareBaseline",
     "replicated_linear",
 ]
 
@@ -345,3 +348,66 @@ class DsaIndexerNopeTailBaseline(OpBaseline):
         _store(_float32_layer_norm(key, k_norm_weight, k_norm_bias, k_norm_eps), index_k_cache, slots)
         quantized, weights = indexer_q_quant_head_gate(query, gate, HEAD_DIM**-0.5, _SCALE_FMT)
         return {"q_fp8": quantized, "head_weights": weights.squeeze(-1)}
+
+
+@functools.cache
+def _fp32_head_gate():
+    """IndexerKPool._get_logits_head_gate, compiled as sglang compiles it: weights_proj on the
+    hidden states in float32, times n_heads^-0.5, each head's q_scale and softmax_scale."""
+
+    @torch.compile(dynamic=True)
+    def head_gate(x, weights_proj, q_scale, n_heads_scale, softmax_scale):
+        weights = replicated_linear(x.float(), weights_proj)
+        weights = weights * n_heads_scale
+        return weights.unsqueeze(-1) * q_scale * softmax_scale
+
+    return head_gate
+
+
+def _fp32_weights(weights_proj):
+    """weights_proj as IndexerKPool holds it, in float32 (its checkpoint values are bf16), made
+    once per tensor."""
+    held = getattr(weights_proj, "_aklr_fp32", None)
+    if held is None:
+        held = weights_proj.float()
+        weights_proj._aklr_fp32 = held
+    return held
+
+
+class DsaKpoolIndexerPrepareBaseline(OpBaseline):
+    def baseline(
+        self,
+        *,
+        x,
+        q_lora,
+        wq_b,
+        wk,
+        compress_gate,
+        weights_proj,
+        k_norm_weight,
+        k_norm_bias,
+        k_norm_eps=1e-6,
+        q_fp8=None,
+        head_weights=None,
+        index_key=None,
+        gate_score=None,
+    ):
+        """_forward_cuda_target_verify's preparation without dual streams, the tail write left
+        out: (q_fp8, head_weights, index_key, gate_score); act_quant is sglang's tilelang kernel on
+        HIP."""
+        from sglang.kernels.ops.quantization.act_quant_tilelang import act_quant
+
+        _check_aiter_path()
+        n_heads = weights_proj.shape[0]
+        query = replicated_linear(q_lora, wq_b).view(-1, n_heads, HEAD_DIM)
+        normed = _layer_norm(replicated_linear(x, wk), k_norm_weight, k_norm_bias, k_norm_eps)
+        query = _rotate_activation(query)
+        score = torch.nn.functional.linear(x, compress_gate)
+        quantized, q_scale = act_quant(query, _QUANT_BLOCK, _SCALE_FMT)
+        weights = _fp32_head_gate()(x, _fp32_weights(weights_proj), q_scale, n_heads**-0.5, HEAD_DIM**-0.5)
+        return {
+            "q_fp8": quantized,
+            "head_weights": weights.squeeze(-1),
+            "index_key": normed,
+            "gate_score": score,
+        }

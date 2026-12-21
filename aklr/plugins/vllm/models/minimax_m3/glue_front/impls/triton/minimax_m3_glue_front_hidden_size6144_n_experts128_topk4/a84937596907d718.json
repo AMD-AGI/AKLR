@@ -1,0 +1,599 @@
+{
+  "schema_version": 5,
+  "name": "minimax_m3_glue_front_hidden_size6144_n_experts128_topk4",
+  "contract_id": "minimax_m3_glue_front@1.0",
+  "description": "Every rank r of the tensor-parallel group calls the op once, with its own part. h = bf16(sum over ranks of part_r), the sums in float32 in rank order; s = h + residual in float32; residual_out = bf16(s); normed = bf16(s * rsqrt(mean(s**2) + eps) * (1 + norm_weight)); x_q, x_scale = normed in MXFP8 (an E8M0 scale a 32 values: the group's largest magnitude rounded up from 1.75 x 2**e, its exponent less 8); logits = normed @ router_weight.T in float32; the topk experts by sigmoid(logits) + correction_bias (ties to the lower expert), their weights sigmoid(logits) over their sum times routed_scaling_factor; sorted_ids, sorted_weights, sorted_expert_ids and num_valid_ids aiter's moe_sorting of the routes in blocks of block_size; moe_buf zero. Every output the same on every rank.",
+  "op_type": "glue_front",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows of the step, the same on every rank."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 6144,
+      "description": "Width of the model's hidden rows."
+    },
+    "n_experts": {
+      "type": "const",
+      "value": 128,
+      "description": "Routed experts."
+    },
+    "topk": {
+      "type": "const",
+      "value": 4,
+      "description": "Experts a row (MiniMax-M3's 4)."
+    },
+    "scale_columns": {
+      "type": "const",
+      "value": 192,
+      "description": "The MXFP8 scales a row: one a 32 values."
+    },
+    "sorted_len": {
+      "type": "var",
+      "description": "Entries of the sorted routes, as aiter's moe_sorting allocates them."
+    },
+    "sorted_blocks": {
+      "type": "var",
+      "description": "Blocks of the sorted routes."
+    }
+  },
+  "attrs": {
+    "tp_size": 4
+  },
+  "inputs": {
+    "part": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This rank's unreduced o_proj output."
+    },
+    "residual": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The residual before the attention's sum, the same on every rank."
+    },
+    "norm_weight": {
+      "shape": [
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The post-attention norm's weight (Gemma: 1 + weight scales the rows)."
+    },
+    "router_weight": {
+      "shape": [
+        "n_experts",
+        "hidden_size"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 6144
+      },
+      "description": "The router, float32 as vLLM holds it."
+    },
+    "correction_bias": {
+      "shape": [
+        "n_experts"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The router's score-correction bias, added for the selection only."
+    },
+    "eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "The norm's epsilon."
+    },
+    "routed_scaling_factor": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "The routed weights' scale."
+    }
+  },
+  "outputs": {
+    "residual_out": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "bf16(s), the residual after the attention."
+    },
+    "normed": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "The normed rows (the router's and the routed experts' input)."
+    },
+    "x_q": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "float8_e4m3fn",
+      "description": "The normed rows in MXFP8 (the shared expert's input): E4M3 values."
+    },
+    "x_scale": {
+      "shape": [
+        "n_tokens",
+        "scale_columns"
+      ],
+      "dtype": "uint8",
+      "description": "x_q's E8M0 scales, one a 32 values."
+    },
+    "topk_ids": {
+      "shape": [
+        "n_tokens",
+        "topk"
+      ],
+      "dtype": "int32",
+      "description": "Each row's experts."
+    },
+    "topk_weights": {
+      "shape": [
+        "n_tokens",
+        "topk"
+      ],
+      "dtype": "float32",
+      "description": "Each row's expert weights, the routed scale in them."
+    },
+    "sorted_ids": {
+      "shape": [
+        "sorted_len"
+      ],
+      "dtype": "int32",
+      "description": "moe_sorting's entries: slot << 24 | row, padded to whole blocks with topk << 24 | rows."
+    },
+    "sorted_weights": {
+      "shape": [
+        "sorted_len"
+      ],
+      "dtype": "float32",
+      "description": "The entries' weights, 0 on padding."
+    },
+    "sorted_expert_ids": {
+      "shape": [
+        "sorted_blocks"
+      ],
+      "dtype": "int32",
+      "description": "Each block's expert."
+    },
+    "num_valid_ids": {
+      "shape": [2],
+      "dtype": "int32",
+      "description": "[the padded entries, the rows]."
+    },
+    "moe_buf": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "The MoE's output buffer, zeroed."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 8,
+        "sorted_len": 2080,
+        "sorted_blocks": 130
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "routed_scaling_factor": 2.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 16,
+        "sorted_len": 2112,
+        "sorted_blocks": 132
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "routed_scaling_factor": 2.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 24,
+        "sorted_len": 2144,
+        "sorted_blocks": 134
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "routed_scaling_factor": 2.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 32,
+        "sorted_len": 2176,
+        "sorted_blocks": 136
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "routed_scaling_factor": 2.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 40,
+        "sorted_len": 2208,
+        "sorted_blocks": 138
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "routed_scaling_factor": 2.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 48,
+        "sorted_len": 2240,
+        "sorted_blocks": 140
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "routed_scaling_factor": 2.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 56,
+        "sorted_len": 2272,
+        "sorted_blocks": 142
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "routed_scaling_factor": 2.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 64,
+        "sorted_len": 2304,
+        "sorted_blocks": 144
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "routed_scaling_factor": 2.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 72,
+        "sorted_len": 2336,
+        "sorted_blocks": 146
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "routed_scaling_factor": 2.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 80,
+        "sorted_len": 2368,
+        "sorted_blocks": 148
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "routed_scaling_factor": 2.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 88,
+        "sorted_len": 2400,
+        "sorted_blocks": 150
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "routed_scaling_factor": 2.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 96,
+        "sorted_len": 2432,
+        "sorted_blocks": 152
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "routed_scaling_factor": 2.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 104,
+        "sorted_len": 2464,
+        "sorted_blocks": 154
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "routed_scaling_factor": 2.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 112,
+        "sorted_len": 2496,
+        "sorted_blocks": 156
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "routed_scaling_factor": 2.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 120,
+        "sorted_len": 2528,
+        "sorted_blocks": 158
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "routed_scaling_factor": 2.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 128,
+        "sorted_len": 2560,
+        "sorted_blocks": 160
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "routed_scaling_factor": 2.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 136,
+        "sorted_len": 2592,
+        "sorted_blocks": 162
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "routed_scaling_factor": 2.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 144,
+        "sorted_len": 2624,
+        "sorted_blocks": 164
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "routed_scaling_factor": 2.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 152,
+        "sorted_len": 2656,
+        "sorted_blocks": 166
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "routed_scaling_factor": 2.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 160,
+        "sorted_len": 2688,
+        "sorted_blocks": 168
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "routed_scaling_factor": 2.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 168,
+        "sorted_len": 2720,
+        "sorted_blocks": 170
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "routed_scaling_factor": 2.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 176,
+        "sorted_len": 2752,
+        "sorted_blocks": 172
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "routed_scaling_factor": 2.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 184,
+        "sorted_len": 2784,
+        "sorted_blocks": 174
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "routed_scaling_factor": 2.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 192,
+        "sorted_len": 2816,
+        "sorted_blocks": 176
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "routed_scaling_factor": 2.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 200,
+        "sorted_len": 2848,
+        "sorted_blocks": 178
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "routed_scaling_factor": 2.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 208,
+        "sorted_len": 2880,
+        "sorted_blocks": 180
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "routed_scaling_factor": 2.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 216,
+        "sorted_len": 2912,
+        "sorted_blocks": 182
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "routed_scaling_factor": 2.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 224,
+        "sorted_len": 2944,
+        "sorted_blocks": 184
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "routed_scaling_factor": 2.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 232,
+        "sorted_len": 2976,
+        "sorted_blocks": 186
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "routed_scaling_factor": 2.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 240,
+        "sorted_len": 3008,
+        "sorted_blocks": 188
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "routed_scaling_factor": 2.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 248,
+        "sorted_len": 3040,
+        "sorted_blocks": 190
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "routed_scaling_factor": 2.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 256,
+        "sorted_len": 3072,
+        "sorted_blocks": 192
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07,
+        "routed_scaling_factor": 2.0
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8.0",
+      "aiter": ">=0.1.30"
+    },
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "comm.py",
+        "content": "# SPDX-License-Identifier: MIT\n# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.\n# Carried from ROCm/aiter (https://github.com/ROCm/aiter) at 3ac62c8c470b, MIT License:\n# aiter/ops/triton/comms/fused/all_reduce_rmsnorm_moe_route.py\n# Modified for aklr/plugins/vllm/models/minimax_m3: its tuned config inline; the kernel and the IPC buffers imported from beside it; the comm's constructor as a\n# function (make_comm), its scratch's clear left out (a new scratch is zeros; nothing here resets a comm)\n\nimport torch\nimport triton\n\nfrom .gluon_kernel import (\n    _all_reduce_rmsnorm_moe_route_kernel,\n)\nfrom .ipc_buffers import ERROR_BYTES, IpcCommBuffers, init, open_buffers\nfrom aiter.ops.triton.utils._triton import arch_info\nfrom aiter.ops.triton.utils.logger import AiterTritonLogger\n\n_LOGGER = AiterTritonLogger()\n_CONFIG_NAME = \"ALL_REDUCE_RMSNORM_MOE_ROUTE\"\n_MAX_HIDDEN = 8192\n_MAX_TOKENS = 512\n_SCORING = {\"sigmoid\": 0, \"softmax\": 1}\n\n\n# aiter's configs/gfx950/gluon/fusions/all_reduce_rmsnorm_moe_route/DEFAULT.json at 3ac62c8c470b\n_CONFIGS = {\"any\": {\"BLOCKS\": 256, \"num_warps\": 8, \"ONESHOT_MAX_ROWS\": 64, \"ONESHOT_MAX_BYTES\": 110592, \"ROUTER_STEPS_FP32\": 3, \"ROUTER_STEPS_BF16\": 6}}\n\n\ndef _get_config() -> dict:\n    return dict(_CONFIGS[\"any\"])\n\n\ndef _plan_layout(c):\n    \"\"\"Buffer layout and router plan of a comm-like object c (world, blocks, num_warps, config,\n    max_tokens, hidden, num_experts, topk, router_fp32). Router tasks are 16 experts x K part:\n    the fewest parts that keep a task's weights within the register budget, spread over the\n    CTAs after the reduce CTAs.\"\"\"\n    c.gmax = triton.cdiv(c.max_tokens, c.world)\n    c.s1max = min(c.max_tokens, c.config[\"ONESHOT_MAX_ROWS\"])\n    c.rmax = max(c.s1max, c.gmax)\n    nks = c.hidden // 16\n    spw_max = c.config[\"ROUTER_STEPS_FP32\" if c.router_fp32 else \"ROUTER_STEPS_BF16\"]\n    kp = 1\n    while triton.cdiv(triton.cdiv(nks, kp), c.num_warps) > spw_max:\n        kp += 1\n    c.kp = kp\n    ntask = c.num_experts // 16 * kp\n    c.nrc = min(ntask, c.blocks - c.rmax)\n    assert c.nrc > 0, \"too many tokens for the CTAs\"\n    c.tpc = triton.cdiv(ntask, c.nrc)\n    hb = c.hidden * 2\n    c.offsets = {\"os\": ERROR_BYTES}\n    c.offsets[\"rs\"] = c.offsets[\"os\"] + 2 * c.world * c.s1max * hb\n    c.offsets[\"ag\"] = c.offsets[\"rs\"] + 2 * c.world * c.gmax * hb\n    c.offsets[\"pk\"] = c.offsets[\"ag\"] + 2 * c.world * c.gmax * hb\n    c.nbytes = c.offsets[\"pk\"] + 2 * c.max_tokens * 2 * c.topk * 8  # _open rounds it up\n    # scratch (int64 words): ready words, partial logits [KP][rmax][E], one-shot picks\n    c.scx = 0\n    c.scl = triton.cdiv(c.rmax, 64) * 64\n    c.scp = c.scl + c.kp * c.rmax * c.num_experts\n    c.scratch_words = c.scp + c.s1max * 2 * c.topk\n\n\ndef _lds_bytes(c, tokens):\n    \"\"\"The LDS bytes of the kernel variant of a call with this many tokens, with a correction\n    bias. The compiler reuses LDS between the router, route and sort stages, so the largest\n    stage sets the size. Keep it in step with the kernel's allocations.\"\"\"\n    t = 64 * c.num_warps\n    e = c.num_experts\n    ep = triton.next_power_of_2(e + 1)\n    rtmax = triton.next_power_of_2(triton.cdiv(c.routed_rows(tokens), 16))\n    router = rtmax * c.num_warps * 16 * 16 * 4\n    # partial logits, then logits; selection values and bias only above 256 experts\n    kep = triton.next_power_of_2(triton.cdiv(c.kp * e, t) * t)\n    route = 4 * (kep + (3 if e > 256 else 1) * ep)\n    rows = max(32, triton.next_power_of_2(tokens))\n    bmn = triton.next_power_of_2(e * triton.cdiv(rows, 32))\n    pkn = triton.next_power_of_2(max(rows * c.topk, t))\n    pre = bmn * 8 + pkn * 8 <= 98304  # the kernel's PRE\n    # bitmaps, word prefix counts, counts, offsets, picks; scan scratch a warp\n    sort = 4 * (bmn * (2 if pre else 1) + 2 * ep + 2 * pkn + min(c.num_warps, ep // 64))\n    return max(router, route, sort)\n\n\nclass AllReduceRmsnormMoeRoute(IpcCommBuffers):\n    \"\"\"\n    The IPC buffers, scratch and launch colours of ``fused_all_reduce_rmsnorm_moe_route``\n    for one group of 2, 4 or 8 ranks on gfx950 and one model shape. The buffer of a rank\n    holds the error record, the inboxes and the top-k picks. The constructor, ``reset`` and\n    ``close`` are collective. Call ``reset`` after a wait timed out and at least once every\n    2^31 launches. Error sites: 1 (reduce), 2 (all-gather), 3 (router), 4 (route), 5 (sort).\n    The constructor rejects a shape that needs more than the 160 KiB of LDS of a CU.\n\n    Args:\n        group: The CPU (gloo) process group of the ranks.\n        max_tokens (int): The most tokens of a call, at most 512. Each row of the routed\n            power-of-2 bucket of a call needs one CTA, and one more CTA must be free. For\n            example, with 2 ranks and 256 CTAs, max_tokens is at most 256.\n        hidden (int): The number of bf16 values in a row.\n        num_experts (int): The number of routed experts.\n        topk (int): The experts of a token.\n        router_fp32 (bool): The router weights are fp32 (else bf16).\n        timeout_s (float): The time limit of each wait in the kernel.\n        config (dict, optional): Values that replace the values of the JSON config\n            (BLOCKS, num_warps, ONESHOT_MAX_ROWS, ONESHOT_MAX_BYTES, ROUTER_STEPS_FP32,\n            ROUTER_STEPS_BF16), for example in a benchmark sweep. An unknown key is an\n            error.\n    \"\"\"\n\n    def one_shot(self, tokens):\n        \"\"\"The protocol for a call: one-shot push (one hop, every rank reduces and routes every\n        row) while the bytes a rank sends stay within the config's limit, else reduce-scatter +\n        all-gather.\"\"\"\n        sent = (self.world - 1) * tokens * self.hidden * 2\n        return tokens <= self.s1max and sent <= self.config[\"ONESHOT_MAX_BYTES\"]\n\n    def routed_rows(self, tokens):\n        \"\"\"The reduce CTAs of a call: one for each row of its power-of-2 routed bucket.\"\"\"\n        rows_b = triton.next_power_of_2(tokens)\n        return rows_b if self.one_shot(tokens) else triton.cdiv(rows_b, self.world)\n\n    def warmup_tokens(self):\n        \"\"\"One token count for each kernel variant a call can compile (power-of-2 row buckets\n        and the protocol): launching each once compiles them all, for example before HIP graph\n        capture. Launches are collective, so all ranks must use the same list.\"\"\"\n        seen, out = set(), []\n        for t in range(1, self.max_tokens + 1):\n            key = (triton.next_power_of_2(t), self.one_shot(t))\n            if key not in seen:\n                seen.add(key)\n                out.append(t)\n        return out\n\n    def max_sorted(self, tokens, block_size):\n        \"\"\"The length of sorted_ids, as aiter.moe_sorting allocates it.\"\"\"\n        n = tokens * self.topk + self.num_experts * block_size - self.topk\n        return triton.cdiv(n, block_size) * block_size\n\n\ndef make_comm(group, max_tokens, hidden, num_experts, topk, router_fp32=True, timeout_s=60.0, config=None):\n    \"\"\"The comm object (the class's constructor, as a function: AKLR's audit counts a class's body as\n    launch code).\"\"\"\n    self = AllReduceRmsnormMoeRoute()\n    init(self, group, timeout_s)\n    assert (\n        hidden % 64 == 0 and hidden <= _MAX_HIDDEN\n    ), f\"hidden must be a multiple of 64, up to {_MAX_HIDDEN}\"\n    assert (\n        num_experts % 16 == 0 and num_experts <= 2048\n    ), \"experts: a multiple of 16\"\n    assert 1 <= topk <= min(64, num_experts), \"topk must be 1 to 64\"\n    assert 0 < max_tokens <= _MAX_TOKENS, f\"max_tokens must be 1 to {_MAX_TOKENS}\"\n    self.hidden, self.max_tokens = hidden, max_tokens\n    self.num_experts, self.topk, self.router_fp32 = num_experts, topk, router_fp32\n    self.config = _get_config()\n    if config is not None:\n        unknown = sorted(set(config) - set(self.config))\n        assert not unknown, f\"unknown config keys: {unknown}\"\n        self.config.update(config)\n    # All CTAs must run at the same time: one CTA a CU.\n    self.blocks = min(self.config[\"BLOCKS\"], self.num_cus)\n    self.num_warps = self.config[\"num_warps\"]\n    _plan_layout(self)\n    routed = max(self.routed_rows(t) for t in self.warmup_tokens())\n    assert routed < self.blocks, (\n        f\"max_tokens={max_tokens}: a call can need {routed} reduce CTAs, but \"\n        f\"there are {self.blocks} CTAs and the pushes need one more\"\n    )\n    lds = max(_lds_bytes(self, t) for t in self.warmup_tokens())\n    lds_cap = arch_info._LDS_CAP_BYTES[\"gfx950\"]\n    assert lds <= lds_cap, (\n        f\"a call can need {lds} bytes of LDS, but a gfx950 CU has {lds_cap}: \"\n        \"use fewer experts, a smaller topk or a smaller max_tokens\"\n    )\n    self.scratch = torch.zeros(\n        self.scratch_words, dtype=torch.int64, device=self.device\n    )\n    open_buffers(self, self.nbytes, self.blocks)\n    return self\n\n\ndef _constexprs(\n    comm,\n    tokens,\n    one_shot,\n    scoring,\n    has_bias,\n    num_expert_group,\n    topk_group,\n    renormalize,\n    gemma,\n    has_res,\n    quant,\n    block_size,\n    zero_moe_buf,\n):\n    \"\"\"The compile-time arguments of a call. The row count itself is a runtime argument; the\n    loops and LDS sizes come from its power-of-2 bucket.\"\"\"\n    rows_b = triton.next_power_of_2(tokens)\n    routed_b = comm.routed_rows(tokens)\n    v = triton.cdiv(comm.hidden // 8, 64 * comm.num_warps)\n    units = (comm.world - 1) * routed_b * v\n    # push units a CTA: the CTAs between the reduce and the router CTAs when they can take\n    # them all at up to 8 each, else every CTA after the reduce CTAs\n    free = comm.blocks - comm.nrc - routed_b\n    if free > 0 and triton.cdiv(units, free) <= 8:\n        pmax = triton.next_power_of_2(triton.cdiv(units, free))\n    else:\n        pmax = triton.next_power_of_2(triton.cdiv(units, comm.blocks - routed_b))\n    return {\n        \"HIDDEN\": comm.hidden,\n        \"WORLD\": comm.world,\n        \"E\": comm.num_experts,\n        \"TOPK\": comm.topk,\n        \"SCORE\": _SCORING[scoring],\n        \"HAS_BIAS\": has_bias,\n        \"NGROUP\": num_expert_group,\n        \"TOPKG\": topk_group,\n        \"RENORM\": renormalize,\n        \"GEMMA\": gemma,\n        \"HAS_RES\": has_res,\n        \"QUANT\": quant,\n        \"WFP32\": comm.router_fp32,\n        \"SBLK\": block_size,\n        \"ZERO\": zero_moe_buf,\n        \"BLOCKS\": comm.blocks,\n        \"PROTO\": 0 if one_shot else 1,\n        \"RTMAX\": triton.next_power_of_2(triton.cdiv(routed_b, 16)),\n        \"SORT_ROWS\": max(32, rows_b),\n        \"PMAX\": pmax,\n        \"KP\": comm.kp,\n        \"NRC\": comm.nrc,\n        \"TPC\": comm.tpc,\n        \"S1MAX\": comm.s1max,\n        \"GMAX\": comm.gmax,\n        \"SMAX\": comm.max_tokens,\n        \"RMAXL\": comm.rmax,\n        \"OS0\": comm.offsets[\"os\"],\n        \"RS0\": comm.offsets[\"rs\"],\n        \"AG0\": comm.offsets[\"ag\"],\n        \"PK0\": comm.offsets[\"pk\"],\n        \"SCX\": comm.scx,\n        \"SCL\": comm.scl,\n        \"SCP\": comm.scp,\n    }\n\n\ndef fused_all_reduce_rmsnorm_moe_route(\n    x: torch.Tensor,\n    residual: torch.Tensor | None,\n    norm_weight: torch.Tensor,\n    eps: float,\n    router_weight: torch.Tensor,\n    comm: AllReduceRmsnormMoeRoute,\n    correction_bias: torch.Tensor | None = None,\n    scoring: str = \"sigmoid\",\n    renormalize: bool = True,\n    routed_scaling_factor: float = 1.0,\n    num_expert_group: int = 1,\n    topk_group: int = 1,\n    gemma: bool = False,\n    quant: bool = True,\n    block_size: int = 16,\n    zero_moe_buf: bool = True,\n    out: dict | None = None,\n) -> dict:\n    \"\"\"\n    Returns the MoE inputs of a tensor-parallel decode step in one launch: the all-reduce\n    of x over the ranks of ``comm``, the residual add, the RMSNorm and its MXFP8 copy, the\n    router logits, the top-k experts and the moe_sorting outputs. All ranks get the same\n    bits.\n\n    The all-reduce adds the ranks in rank order in fp32 and rounds once to bf16. Then s = h\n    + residual, residual_out = bf16(s) and normed = bf16(s * rstd * w'), with w' = 1 +\n    weight (gemma) or weight. The E8M0 scale of a group of 32 is ``mx_e8m0_scale(amax, 8)``.\n    The logits have fp32 accumulation. The selection value is sigmoid(logit) + bias, or the\n    logit (softmax). With num_expert_group > 1, only the topk_group best groups are\n    candidates (a group's score is the sum of its 2 best values with a bias, else its best\n    value). Ties go to the lower expert. The weights are the sigmoids (or the softmax over\n    all experts), divided by their sum when renormalize, times routed_scaling_factor.\n\n    All ranks must make the same calls in the same order. HIP graphs are supported.\n\n    Args:\n        x (torch.Tensor): Contiguous [tokens, hidden] bf16, the partial sum of this rank.\n        residual (torch.Tensor, optional): Contiguous [tokens, hidden] bf16, the same on all\n            ranks. None: no residual add.\n        norm_weight (torch.Tensor): Contiguous [hidden] bf16.\n        eps (float): The epsilon of the norm.\n        router_weight (torch.Tensor): Contiguous [experts, hidden], fp32 or bf16 (as comm).\n        comm (AllReduceRmsnormMoeRoute): The buffers of the group.\n        correction_bias (torch.Tensor, optional): Contiguous [experts] fp32, added for the\n            selection only. Only with sigmoid scoring.\n        scoring (str): \"sigmoid\" or \"softmax\".\n        renormalize (bool): Divide the weights by their sum.\n        routed_scaling_factor (float): Factor of the weights.\n        num_expert_group (int): Expert groups (1: no group limit). With a correction bias,\n            each group needs 2 experts or more.\n        topk_group (int): Groups a token can use. They must have topk experts or more.\n        gemma (bool): Use 1 + weight (Gemma norm) in place of weight.\n        quant (bool): Also write the MXFP8 copy of the normed rows.\n        block_size (int): The moe_sorting block.\n        zero_moe_buf (bool): Zero moe_buf ([tokens, hidden] bf16).\n        out (dict, optional): Output tensors to write into, by the names below.\n\n    Returns:\n        dict: normed and residual_out [tokens, hidden] bf16, x_q [tokens, hidden]\n        float8_e4m3fn and x_scale [tokens, hidden / 32] uint8 (when quant), topk_ids\n        [tokens, topk] int32, topk_weights [tokens, topk] fp32, and sorted_ids,\n        sorted_weights, sorted_expert_ids, num_valid_ids and moe_buf as aiter.moe_sorting\n        returns them. Each rank gets all rows.\n\n    Limits: gfx950, 2, 4 or 8 ranks, hidden a multiple of 64 up to 8192, experts a multiple\n    of 16 up to 2048, topk up to 64, tokens 1 to comm.max_tokens. All CTAs of the launch\n    must run at the same time. If a wait times out, the outputs are wrong and\n    ``comm.error()`` is not 0. Then call ``comm.reset()`` on all ranks.\n    \"\"\"\n    tokens, hidden = x.shape\n    e, k = comm.num_experts, comm.topk\n    assert hidden == comm.hidden and 0 < tokens <= comm.max_tokens\n    assert x.dtype == norm_weight.dtype == torch.bfloat16\n    assert (\n        x.is_contiguous()\n        and norm_weight.is_contiguous()\n        and norm_weight.shape == (hidden,)\n    )\n    if residual is not None:\n        assert residual.dtype == torch.bfloat16 and residual.shape == x.shape\n        assert residual.is_contiguous()\n    wdt = torch.float32 if comm.router_fp32 else torch.bfloat16\n    assert router_weight.dtype == wdt and router_weight.shape == (e, hidden)\n    assert router_weight.is_contiguous()\n    if correction_bias is not None:\n        assert correction_bias.dtype == torch.float32 and correction_bias.shape == (e,)\n        assert correction_bias.is_contiguous(), \"correction_bias must be contiguous\"\n    assert scoring in _SCORING, f\"scoring must be one of {tuple(_SCORING)}\"\n    assert correction_bias is None or scoring == \"sigmoid\", (\n        \"correction_bias needs sigmoid scoring: with softmax, vLLM ranks the experts \"\n        \"by softmax(logit) + bias, and the kernel does not\"\n    )\n    assert num_expert_group >= 1 and e % num_expert_group == 0\n    assert 1 <= topk_group <= num_expert_group <= 32\n    group_size = e // num_expert_group\n    assert topk_group * group_size >= k, (\n        f\"the {topk_group} kept groups have {topk_group * group_size} experts, \"\n        f\"fewer than topk={k}\"\n    )\n    assert num_expert_group == 1 or correction_bias is None or group_size >= 2, (\n        \"with a correction bias, the score of a group is the sum of its 2 best \"\n        \"experts: each group needs 2 experts or more\"\n    )\n    assert block_size in (16, 32, 64, 128)\n    dev = x.device\n    o = dict(out or {})\n\n    def get(name, shape, dtype):\n        if name not in o:\n            o[name] = torch.empty(shape, dtype=dtype, device=dev)\n        t = o[name]\n        assert t.dtype == dtype and tuple(t.shape) == tuple(shape), name\n        assert t.is_contiguous(), name\n        return t\n\n    mp = comm.max_sorted(tokens, block_size)\n    normed = get(\"normed\", (tokens, hidden), torch.bfloat16)\n    res_out = get(\"residual_out\", (tokens, hidden), torch.bfloat16)\n    if quant:\n        x_q = get(\"x_q\", (tokens, hidden), torch.float8_e4m3fn)\n        x_s = get(\"x_scale\", (tokens, hidden // 32), torch.uint8)\n    else:\n        x_q, x_s = normed, normed  # not written\n    ids = get(\"topk_ids\", (tokens, k), torch.int32)\n    wts = get(\"topk_weights\", (tokens, k), torch.float32)\n    sids = get(\"sorted_ids\", (mp,), torch.int32)\n    sw = get(\"sorted_weights\", (mp,), torch.float32)\n    seids = get(\"sorted_expert_ids\", (mp // block_size,), torch.int32)\n    nv = get(\"num_valid_ids\", (2,), torch.int32)\n    buf = get(\"moe_buf\", (tokens, hidden), torch.bfloat16)\n\n    one_shot = comm.one_shot(tokens)\n    _LOGGER.info(\n        \"ALL_REDUCE_RMSNORM_MOE_ROUTE [gluon]: x=%s world=%d experts=%d topk=%d one_shot=%s\",\n        tuple(x.shape),\n        comm.world,\n        e,\n        k,\n        one_shot,\n    )\n    _all_reduce_rmsnorm_moe_route_kernel[(comm.blocks,)](\n        x.view(torch.int32),\n        (residual if residual is not None else x).view(torch.int32),\n        norm_weight.view(torch.int32),\n        router_weight,\n        correction_bias if correction_bias is not None else wts,\n        res_out.view(torch.int32),\n        normed.view(torch.int32),\n        x_q.view(torch.int32),\n        x_s.view(torch.uint8),\n        ids,\n        wts,\n        sids,\n        sw,\n        seids,\n        nv,\n        buf.view(torch.int32),\n        comm.scratch,\n        comm.colors,\n        comm.peers,\n        tokens,\n        comm.rank,\n        comm.timeout_us,\n        eps,\n        routed_scaling_factor,\n        **_constexprs(\n            comm,\n            tokens,\n            one_shot,\n            scoring,\n            correction_bias is not None,\n            num_expert_group,\n            topk_group,\n            renormalize,\n            gemma,\n            residual is not None,\n            quant,\n            block_size,\n            zero_moe_buf,\n        ),\n        num_warps=comm.num_warps,\n        enable_fp_fusion=False,  # the sum of squares adds rounded products\n    )\n    result = {\n        \"normed\": normed,\n        \"residual_out\": res_out,\n        \"topk_ids\": ids,\n        \"topk_weights\": wts,\n        \"sorted_ids\": sids,\n        \"sorted_weights\": sw,\n        \"sorted_expert_ids\": seids,\n        \"num_valid_ids\": nv,\n        \"moe_buf\": buf,\n    }\n    if quant:\n        result[\"x_q\"], result[\"x_scale\"] = x_q, x_s\n    return result\n"
+      },
+      {
+        "path": "comms_gfx950.py",
+        "content": "# SPDX-License-Identifier: MIT\n# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.\n# Carried from ROCm/aiter (https://github.com/ROCm/aiter) at 3ac62c8c470b, MIT License:\n# aiter/ops/triton/_gluon_kernels/common/comms_gfx950.py\n# Modified for aklr/plugins/vllm/models/minimax_m3: none (imports kept: the served image's aiter has them)\n\n\"\"\"Gluon device helpers of the multi-GPU comms kernels, for gfx950 only: bounded polls of\nIPC inbox slots and tagged words, error records, 16-byte vector loads and stores, bf16\nand e4m3 packing, lane exchanges, and the rank sum, RMSNorm and MXFP8 quant of a row.\n\nThe helpers use gfx950 instructions (the sc0 sc1 cache bits, v_permlane32_swap,\nv_cvt_pk_bf16_f32 and OCP e4m3) and the CDNA4 buffer loads and stores. A thread holds 4\ndwords of a [64 W, 4] block layout (W warps). The IPC buffer of each rank starts with\nthe error record [flag, rank, colour, site].\"\"\"\n\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.language.core import PropagateNan as _PropagateNan\nfrom triton.language.extra.hip import libdevice\n\nfrom aiter.ops.triton._gluon_kernels.common.utils import mx_e8m0_scale\n\n_NAN_ALL: gl.constexpr = gl.constexpr(_PropagateNan.ALL)\n_SENT_SIGN: gl.constexpr = gl.constexpr(-0x7FFF8000)  # 0x80008000\n_POLL_VGPR = 64  # The first of the fixed VGPRs that a poll loads into.\n_POLL_MAX: gl.constexpr = gl.constexpr(8)  # The most words in one poll.\n\n\ndef _poll(n, tagged, system):\n    \"\"\"Bounded poll of n IPC words a lane, in the lanes where act is not 0. A Lamport poll\n    loads n 16-byte slots until no 16-bit word is 0xFFFF. A tagged poll loads n 8-byte\n    words ((tag << 32) | value) until the high word of each is tag. A poll also stops\n    when the error word is set or the time limit passes. Outputs: failed (0 ok, 1 timed\n    out, 2 error record seen), the 4 n slot dwords or the n low words, scratch. Inputs:\n    act, tag (tagged only), n addresses, the error-word address, the time limit in 100\n    MHz ticks. system: system-scope loads (peer memory), else device scope.\"\"\"\n    nw = n if tagged else 4 * n  # output words\n    step = 2 if tagged else 4  # VGPRs a load\n    b = _POLL_VGPR\n    lbl = \".Ltp_\" if tagged else \".Llp_\"\n    scratch = [\"=&s\", \"=&s\", \"=&v\", \"=&v\"] + ([] if tagged else [\"=&v\", \"=&v\"])\n    scratch += [\"=&s\"]\n    saved, now, dl, errv = range(nw + 1, nw + 5)\n    acc, tmp = nw + 5, nw + 6  # Lamport only\n    pend = nw + len(scratch)\n    act = pend + 1\n    tag = act + 1  # tagged only\n    a0 = act + (2 if tagged else 1)\n    aerr = a0 + n\n    ticks = aerr + 1\n    width = \"dwordx2\" if tagged else \"dwordx4\"\n    scope = \"sc0 sc1\" if system else \"sc1\"\n    lines = [\n        \"s_mov_b32 $0, 0\",\n        f\"v_cmp_ne_u32 vcc, 0, ${act}\",\n        f\"s_and_saveexec_b64 ${saved}, vcc\",\n        f\"s_cbranch_execz {lbl}done${{:uid}}\",\n        f\"s_memrealtime ${now}\",\n        \"s_waitcnt lgkmcnt(0)\",\n        f\"v_lshl_add_u64 ${dl}, ${now}, 0, ${ticks}\",\n        f\"{lbl}loop${{:uid}}:\",\n    ]\n    lines += [\n        f\"global_load_{width} v[{b + step * i}:{b + step * i + step - 1}], \"\n        f\"${a0 + i}, off {scope}\"\n        for i in range(n)\n    ]\n    lines += [\n        f\"global_load_dword ${errv}, ${aerr}, off sc0 sc1\",\n        \"s_waitcnt vmcnt(0)\",\n    ]\n    if tagged:\n        lines += [f\"v_cmp_ne_u32 vcc, ${tag}, v{b + 1}\", f\"s_mov_b64 ${pend}, vcc\"]\n        for i in range(1, n):\n            lines += [\n                f\"v_cmp_ne_u32 vcc, ${tag}, v{b + 2 * i + 1}\",\n                f\"s_or_b64 ${pend}, ${pend}, vcc\",\n            ]\n    else:\n        lines += [f\"v_pk_max_u16 ${acc}, v{b}, v{b + 1}\"]\n        lines += [f\"v_pk_max_u16 ${acc}, ${acc}, v{b + i}\" for i in range(2, nw)]\n        lines += [\n            f\"v_and_b32 ${tmp}, 0xffff, ${acc}\",\n            f\"v_cmp_eq_u32 vcc, 0xffff, ${tmp}\",\n            f\"s_mov_b64 ${pend}, vcc\",\n            f\"v_cmp_lt_u32 vcc, 0xfffeffff, ${acc}\",\n            f\"s_or_b64 ${pend}, ${pend}, vcc\",\n        ]\n    lines += [\n        f\"s_cmp_eq_u64 ${pend}, 0\",\n        f\"s_cbranch_scc1 {lbl}ok${{:uid}}\",\n        f\"v_cmp_ne_u32 vcc, 0, ${errv}\",\n        \"s_cmp_lg_u64 vcc, 0\",\n        f\"s_cbranch_scc1 {lbl}give${{:uid}}\",\n        f\"s_memrealtime ${now}\",\n        \"s_waitcnt lgkmcnt(0)\",\n        f\"v_cmp_ge_u64 vcc, ${now}, ${dl}\",\n        \"s_cmp_lg_u64 vcc, 0\",\n        f\"s_cbranch_scc1 {lbl}out${{:uid}}\",\n        \"s_sleep 1\",\n        f\"s_branch {lbl}loop${{:uid}}\",\n        f\"{lbl}give${{:uid}}:\",\n        \"s_mov_b32 $0, 2\",\n        f\"s_branch {lbl}ok${{:uid}}\",\n        f\"{lbl}out${{:uid}}:\",\n        \"s_mov_b32 $0, 1\",\n        f\"{lbl}ok${{:uid}}:\",\n    ]\n    src = [b + 2 * i for i in range(n)] if tagged else [b + i for i in range(nw)]\n    lines += [f\"v_mov_b32 ${1 + i}, v{r}\" for i, r in enumerate(src)]\n    lines += [f\"{lbl}done${{:uid}}:\", f\"s_mov_b64 exec, ${saved}\"]\n    cons = (\n        [\"=&s\"]\n        + [\"=&v\"] * nw\n        + scratch\n        + [\"v\"] * (a0 + n + 2 - act)\n        + [\"~{memory}\", \"~{vcc}\", \"~{scc}\"]\n        + [f\"~{{v{b + i}}}\" for i in range(step * n)]\n    )\n    return \"\\n\".join(lines), \",\".join(cons)\n\n\ndef _errec(n):\n    \"\"\"[1, rank, colour, site] into the error records of n buffers, system scope, from\n    the active lanes. The high pair goes first: waiters read the low word.\"\"\"\n    lines = [\n        \"v_cmp_ne_u32 vcc, 0, $2\",\n        \"s_and_saveexec_b64 $1, vcc\",\n        \"s_cbranch_execz .Ler${:uid}\",\n    ]\n    lines += [\n        f\"global_store_dwordx2 ${3 + i}, ${3 + n}, off offset:8 sc0 sc1\"\n        for i in range(n)\n    ]\n    lines += [f\"global_store_dwordx2 ${3 + i}, ${4 + n}, off sc0 sc1\" for i in range(n)]\n    lines += [\".Ler${:uid}:\", \"s_mov_b64 exec, $1\", \"v_mov_b32 $0, 0\"]\n    cons = [\"=v\", \"=&s\"] + [\"v\"] * (n + 3) + [\"~{memory}\", \"~{vcc}\", \"~{scc}\"]\n    return \"\\n\".join(lines), \",\".join(cons)\n\n\ndef _bfly(op):\n    \"\"\"A lane butterfly over offsets 32, 16, 8, 4, 2, 1 with a VALU op (permlane swaps, then\n    DPP): every lane gets the reduction of its wave. The s_nop wait states are explicit, the\n    compiler adds none for inline asm.\"\"\"\n    return \"\\n\".join(\n        [\n            \"v_mov_b32 $0, $2\",\n            \"v_mov_b32 $1, $2\",\n            \"s_nop 1\",\n            \"v_permlane32_swap_b32 $1, $0\",\n            f\"{op} $0, $1, $0\",\n            \"v_mov_b32 $1, $0\",\n            \"s_nop 1\",\n            \"v_permlane16_swap_b32 $0, $1\",\n            f\"{op} $0, $0, $1\",\n            \"v_mov_b32 $1, $0\",\n            \"s_nop 1\",\n            \"v_mov_b32_dpp $1, $1 row_shr:8 row_mask:0xf bank_mask:0xc\",\n            \"s_nop 1\",\n            \"v_mov_b32_dpp $1, $0 row_shl:8 row_mask:0xf bank_mask:0x3\",\n            f\"{op} $0, $0, $1\",\n            \"v_mov_b32 $1, $0\",\n            \"s_nop 1\",\n            \"v_mov_b32_dpp $1, $1 row_shr:4 row_mask:0xf bank_mask:0xa\",\n            \"s_nop 1\",\n            \"v_mov_b32_dpp $1, $0 row_shl:4 row_mask:0xf bank_mask:0x5\",\n            f\"{op} $0, $0, $1\",\n            \"v_mov_b32 $1, $0\",\n            \"s_nop 1\",\n            \"v_mov_b32_dpp $1, $1 quad_perm:[2,3,0,1] row_mask:0xf bank_mask:0xf\",\n            f\"{op} $0, $0, $1\",\n            \"v_mov_b32 $1, $0\",\n            \"s_nop 1\",\n            \"v_mov_b32_dpp $1, $1 quad_perm:[1,0,3,2] row_mask:0xf bank_mask:0xf\",\n            f\"{op} $0, $0, $1\",\n        ]\n    )\n\n\n_POLL = {\n    (n, t, s): _poll(n, t, s)\n    for n in range(1, int(_POLL_MAX) + 1)\n    for t in (False, True)\n    for s in (False, True)\n}\n_ERREC = {n: _errec(n) for n in (2, 4, 8)}\nBFLY_ADD: gl.constexpr = gl.constexpr(_bfly(\"v_add_f32\"))\n\n\n@gluon.constexpr_function\ndef _poll_asm(n, tagged, system):\n    return _POLL[(int(n), bool(tagged), bool(system))][0]\n\n\n@gluon.constexpr_function\ndef _poll_cons(n, tagged, system):\n    return _POLL[(int(n), bool(tagged), bool(system))][1]\n\n\n@gluon.constexpr_function\ndef _errec_asm(n):\n    return _ERREC[int(n)][0]\n\n\n@gluon.constexpr_function\ndef _errec_cons(n):\n    return _ERREC[int(n)][1]\n\n\n@gluon.constexpr_function\ndef _chunk(ns, c):\n    return min(int(_POLL_MAX), int(ns) - int(c))\n\n\n@gluon.jit\ndef tids(W: gl.constexpr):\n    \"\"\"The thread index, one value a thread.\"\"\"\n    LV: gl.constexpr = gl.BlockedLayout([1, 4], [64, 1], [W, 1], [1, 0])\n    return gl.arange(0, 64 * W, layout=gl.SliceLayout(1, LV))\n\n\n@gluon.jit\ndef dword_idx(W: gl.constexpr):\n    LV: gl.constexpr = gl.BlockedLayout([1, 4], [64, 1], [W, 1], [1, 0])\n    return gl.arange(0, 4, layout=gl.SliceLayout(0, LV))[None, :]\n\n\n@gluon.jit\ndef _split4(x, W: gl.constexpr):\n    \"\"\"[threads, 4] dwords to 4 tensors of one dword a thread.\"\"\"\n    k = dword_idx(W)\n    return (\n        gl.sum(gl.where(k == 0, x, 0), axis=1),\n        gl.sum(gl.where(k == 1, x, 0), axis=1),\n        gl.sum(gl.where(k == 2, x, 0), axis=1),\n        gl.sum(gl.where(k == 3, x, 0), axis=1),\n    )\n\n\n@gluon.jit\ndef _join4(w, W: gl.constexpr):\n    k = dword_idx(W)\n    return gl.where(\n        k == 0,\n        w[0][:, None],\n        gl.where(k == 1, w[1][:, None], gl.where(k == 2, w[2][:, None], w[3][:, None])),\n    )\n\n\n@gluon.jit\ndef ld4(ptr, dw, mask, W: gl.constexpr):\n    \"\"\"The 16 bytes at dword dw of ptr (one vector a thread), as 4 dwords.\"\"\"\n    k = dword_idx(W)\n    x = gl.amd.cdna4.buffer_load(ptr, dw[:, None] + k, mask=mask[:, None] & (k < 4))\n    return _split4(x, W)\n\n\n@gluon.jit\ndef st4(ptr, dw, w, mask, W: gl.constexpr, CACHE: gl.constexpr = \"\"):\n    k = dword_idx(W)\n    gl.amd.cdna4.buffer_store(\n        _join4(w, W), ptr, dw[:, None] + k, mask=mask[:, None] & (k < 4), cache=CACHE\n    )\n\n\n@gluon.jit\ndef st2(ptr, dw, w0, w1, mask, W: gl.constexpr):\n    L2: gl.constexpr = gl.BlockedLayout([1, 2], [64, 1], [W, 1], [1, 0])\n    S2: gl.constexpr = gl.SliceLayout(1, L2)\n    k = gl.arange(0, 2, layout=gl.SliceLayout(0, L2))[None, :]\n    v = gl.where(\n        k == 0, gl.convert_layout(w0, S2)[:, None], gl.convert_layout(w1, S2)[:, None]\n    )\n    off = gl.convert_layout(dw, S2)[:, None] + k\n    gl.amd.cdna4.buffer_store(\n        v, ptr, off, mask=gl.convert_layout(mask, S2)[:, None] & (k < 2)\n    )\n\n\n@gluon.jit\ndef canon(w):\n    \"\"\"A 16-bit word 0xFFFF becomes 0x7FFF: still a NaN, but not the empty mark.\"\"\"\n    x = w ^ -1\n    nz = ((x & 0x7FFF7FFF) + 0x7FFF7FFF) | x\n    return w ^ ((nz & _SENT_SIGN) ^ _SENT_SIGN)\n\n\n@gluon.jit\ndef bf_lo(w):\n    return (w << 16).to(gl.float32, bitcast=True)\n\n\n@gluon.jit\ndef bf_hi(w):\n    return (w & -65536).to(gl.float32, bitcast=True)\n\n\n@gluon.jit\ndef pack_bf16(lo, hi):\n    \"\"\"Two fp32 values to one dword of 2 bf16 (round to nearest even), lo first.\"\"\"\n    return gl.inline_asm_elementwise(\n        \"v_cvt_pk_bf16_f32 $0, $1, $2\", \"=v,v,v\", [lo, hi], gl.int32, True, 1\n    )\n\n\n@gluon.jit\ndef fp8_pack4(a, b, c, d):\n    \"\"\"Four fp32 values in range to one dword of 4 e4m3 (round to nearest even).\"\"\"\n    return gl.inline_asm_elementwise(\n        \"v_cvt_pk_fp8_f32 $0, $1, $2\\nv_cvt_pk_fp8_f32 $0, $3, $4 op_sel:[0,0,1]\",\n        \"=&v,v,v,v,v\",\n        [a, b, c, d],\n        gl.int32,\n        True,\n        1,\n    )\n\n\n@gluon.jit\ndef bfly_op(x, ASM: gl.constexpr):\n    out = gl.inline_asm_elementwise(ASM, \"=&v,=&v,v\", [x], (x.dtype, x.dtype), True, 1)\n    return out[0]\n\n\n@gluon.jit\ndef quad_xor(x, P: gl.constexpr):\n    \"\"\"The value of lane ^ P, for P = 1 or 2.\"\"\"\n    if P == 1:\n        return gl.inline_asm_elementwise(\n            \"s_nop 1\\nv_mov_b32_dpp $0, $1 quad_perm:[1,0,3,2] row_mask:0xf bank_mask:0xf\",\n            \"=&v,v\",\n            [x],\n            gl.float32,\n            True,\n            1,\n        )\n    else:\n        return gl.inline_asm_elementwise(\n            \"s_nop 1\\nv_mov_b32_dpp $0, $1 quad_perm:[2,3,0,1] row_mask:0xf bank_mask:0xf\",\n            \"=&v,v\",\n            [x],\n            gl.float32,\n            True,\n            1,\n        )\n\n\n@gluon.jit\ndef fail_record(bufs, rank, colour, site: gl.constexpr, active):\n    \"\"\"Writes [1, rank, colour, site] to the error record of each rank.\"\"\"\n    lo = (rank.to(gl.int64) << 32) | 1\n    hi = (gl.full(active.shape, site, gl.int64, active.type.layout) << 32) | colour.to(\n        gl.uint32\n    ).to(gl.int64)\n    lo = gl.full(active.shape, 0, gl.int64, active.type.layout) + lo\n    z = gl.zeros_like(active.to(gl.int32))\n    args = (active.to(gl.int32),)\n    for b in gl.static_range(len(bufs)):\n        args = args + ((bufs[b] + z).to(gl.pointer_type(gl.int64)),)\n    gl.inline_asm_elementwise(\n        _errec_asm(len(bufs)),\n        _errec_cons(len(bufs)),\n        args + (hi, lo),\n        (gl.int32, gl.int64),\n        False,\n        1,\n    )\n\n\n@gluon.jit\ndef peer(bufs, d, WORLD: gl.constexpr):\n    \"\"\"bufs[d] for a uniform d in 1 to WORLD - 1.\"\"\"\n    p = bufs[1]\n    for q in gl.static_range(2, WORLD):\n        p = gl.where(d == q, bufs[q], p)\n    return p\n\n\n@gluon.jit\ndef poll_slots(own, addrs, act, ticks, NS: gl.constexpr):\n    \"\"\"Lamport poll of the NS 16-byte slots in addrs, system scope. own is the buffer of\n    this rank (its error record). Returns failed and the 4 dwords of each slot.\"\"\"\n    z = gl.zeros_like(act.to(gl.int32))\n    failed = z\n    words = ()\n    for c in gl.static_range(0, NS, _POLL_MAX):\n        part = ()\n        for i in gl.static_range(_chunk(NS, c)):\n            part = part + (addrs[c + i],)\n        out = gl.inline_asm_elementwise(\n            _poll_asm(_chunk(NS, c), False, True),\n            _poll_cons(_chunk(NS, c), False, True),\n            (act.to(gl.int32),) + part + (own + z, ticks + z.to(gl.int64)),\n            (gl.int32,) * (1 + 4 * _chunk(NS, c))\n            + (gl.int64, gl.int64, gl.int64, gl.int32, gl.int32, gl.int32, gl.int64),\n            False,\n            1,\n        )\n        failed = gl.maximum(failed, out[0])\n        for i in gl.static_range(_chunk(NS, c)):\n            words = words + (\n                (out[1 + 4 * i], out[2 + 4 * i], out[3 + 4 * i], out[4 + 4 * i]),\n            )\n    return failed, words\n\n\n@gluon.jit\ndef poll_tags(own, addrs, act, tag, ticks, NS: gl.constexpr, SYSTEM: gl.constexpr):\n    \"\"\"Poll of the NS tagged words at addrs (int64 pointers) for tag: system scope for\n    peer memory, else device scope. Returns failed and the low word of each.\"\"\"\n    z = gl.zeros_like(act.to(gl.int32))\n    failed = z\n    vals = ()\n    for c in gl.static_range(0, NS, _POLL_MAX):\n        part = ()\n        for i in gl.static_range(_chunk(NS, c)):\n            part = part + (addrs[c + i],)\n        out = gl.inline_asm_elementwise(\n            _poll_asm(_chunk(NS, c), True, SYSTEM),\n            _poll_cons(_chunk(NS, c), True, SYSTEM),\n            (act.to(gl.int32), tag + z) + part + (own + z, ticks + z.to(gl.int64)),\n            (gl.int32,) * (1 + _chunk(NS, c))\n            + (gl.int64, gl.int64, gl.int64, gl.int32, gl.int64),\n            False,\n            1,\n        )\n        failed = gl.maximum(failed, out[0])\n        for i in gl.static_range(_chunk(NS, c)):\n            vals = vals + (out[1 + i],)\n    return failed, vals\n\n\n@gluon.jit\ndef row_sum(own_w, got, rank, WORLD: gl.constexpr, V: gl.constexpr, tid):\n    \"\"\"The bf16 words of a row summed over the ranks in rank order, in fp32 with one\n    rounding. own_w: the words of this rank. got[(d - 1) V + j]: the words of rank + d.\n    \"\"\"\n    hw = ()\n    for j in gl.static_range(V):\n        for e in gl.static_range(4):\n            acc_lo = gl.zeros_like(tid).to(gl.float32)\n            acc_hi = gl.zeros_like(tid).to(gl.float32)\n            for src in gl.static_range(WORLD):\n                x = own_w[j][e]\n                for d in gl.static_range(1, WORLD):\n                    x = gl.where((rank + d) % WORLD == src, got[(d - 1) * V + j][e], x)\n                if src == 0:\n                    acc_lo = bf_lo(x)\n                    acc_hi = bf_hi(x)\n                else:\n                    acc_lo = acc_lo + bf_lo(x)\n                    acc_hi = acc_hi + bf_hi(x)\n            hw = hw + (pack_bf16(acc_lo, acc_hi),)\n    return hw\n\n\n@gluon.jit\ndef rmsnorm_row(\n    hw,\n    res_w,\n    w_w,\n    act,\n    eps,\n    HIDDEN: gl.constexpr,\n    V: gl.constexpr,\n    GEMMA: gl.constexpr,\n    HAS_RES: gl.constexpr,\n    W: gl.constexpr,\n):\n    \"\"\"s = h + residual in fp32, and the bf16 words of y = s * rstd * w' (w' = 1 + w\n    for GEMMA). A thread adds the squares of its 8 V values in column order (no fma),\n    a butterfly adds the lanes, then the waves are added in order.\"\"\"\n    tid = tids(W)\n    lane = tid % 64\n    wave = tid // 64\n    NWA: gl.constexpr = (HIDDEN // 8 // V + 63) // 64\n    s = ()\n    for j in gl.static_range(V):\n        for e in gl.static_range(4):\n            if HAS_RES:\n                s = s + (\n                    bf_lo(hw[4 * j + e]) + bf_lo(res_w[j][e]),\n                    bf_hi(hw[4 * j + e]) + bf_hi(res_w[j][e]),\n                )\n            else:\n                s = s + (bf_lo(hw[4 * j + e]), bf_hi(hw[4 * j + e]))\n    sq = s[0] * s[0]\n    for i in gl.static_range(1, 8 * V):\n        sq = sq + s[i] * s[i]\n    sq = bfly_op(gl.where(act, sq, 0.0), BFLY_ADD)\n    red = gl.allocate_shared_memory(\n        gl.float32, [64], gl.SwizzledSharedLayout(1, 1, 1, [0])\n    )\n    red.scatter(sq, gl.where(lane == 0, wave, 63), 0)\n    gl.barrier()\n    zi = gl.zeros_like(tid)\n    tot = red.gather(zi, 0)\n    for wv in gl.static_range(1, NWA):\n        tot = tot + red.gather(zi + wv, 0)\n    var = gl.div_rn(tot, gl.full(tot.shape, HIDDEN, gl.float32, tot.type.layout))\n    one = gl.full(tot.shape, 1.0, gl.float32, tot.type.layout)\n    rstd = gl.div_rn(one, gl.sqrt_rn(var + eps))\n    y = ()\n    for j in gl.static_range(V):\n        for e in gl.static_range(4):\n            wl = bf_lo(w_w[j][e])\n            wh = bf_hi(w_w[j][e])\n            if GEMMA:\n                wl = 1.0 + wl\n                wh = 1.0 + wh\n            y = y + (\n                pack_bf16(\n                    (s[8 * j + 2 * e] * rstd) * wl, (s[8 * j + 2 * e + 1] * rstd) * wh\n                ),\n            )\n    return s, y\n\n\n@gluon.jit\ndef store_rmsnorm_row(\n    s,\n    y,\n    xq,\n    xs,\n    res_out,\n    t,\n    act,\n    A: gl.constexpr,\n    HIDDEN: gl.constexpr,\n    V: gl.constexpr,\n    QUANT: gl.constexpr,\n    W: gl.constexpr,\n):\n    \"\"\"Stores row t: the MXFP8 of y (if QUANT) and the new residual bf16(s). A quad of\n    lanes holds a group of 32 columns. The scale is mx_e8m0_scale(amax, 8).\"\"\"\n    tid = tids(W)\n    lane = tid % 64\n    if QUANT:\n        for j in gl.static_range(V):\n            vec = j * A + tid\n            yv = ()\n            for e in gl.static_range(4):\n                yv = yv + (bf_lo(y[4 * j + e]), bf_hi(y[4 * j + e]))\n            am = gl.abs(yv[0])\n            for e in gl.static_range(1, 8):\n                am = gl.maximum(am, gl.abs(yv[e]), propagate_nan=_NAN_ALL)\n            am = gl.maximum(am, quad_xor(am, 1), propagate_nan=_NAN_ALL)\n            am = gl.maximum(am, quad_xor(am, 2), propagate_nan=_NAN_ALL)\n            sb = mx_e8m0_scale(am, 8)\n            # y / 2^(sb - 127) with ldexp: 2^-127 (sb 254) is not a normal fp32 value.\n            n = 127 - sb.to(gl.int32)\n            q = ()\n            for e in gl.static_range(8):\n                q = q + (libdevice.ldexp(yv[e], n),)\n            c0 = fp8_pack4(q[0], q[1], q[2], q[3])\n            c1 = fp8_pack4(q[4], q[5], q[6], q[7])\n            st2(xq, t * (HIDDEN // 4) + 2 * vec, c0, c1, act, W)\n            gl.store(xs + t * (HIDDEN // 32) + vec // 4, sb, mask=act & (lane % 4 == 0))\n    for j in gl.static_range(V):\n        vec = j * A + tid\n        rw = ()\n        for e in gl.static_range(4):\n            rw = rw + (pack_bf16(s[8 * j + 2 * e], s[8 * j + 2 * e + 1]),)\n        st4(res_out, t * (HIDDEN // 2) + vec * 4, rw, act, W)\n"
+      },
+      {
+        "path": "gluon_kernel.py",
+        "content": "# SPDX-License-Identifier: MIT\n# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.\n# Carried from ROCm/aiter (https://github.com/ROCm/aiter) at 3ac62c8c470b, MIT License:\n# aiter/ops/triton/_gluon_kernels/gfx950/comms/fused/all_reduce_rmsnorm_moe_route.py\n# Modified for aklr/plugins/vllm/models/minimax_m3: comms_gfx950 imported from beside it\n\n\"\"\"All-reduce + residual add + RMSNorm (+ MXFP8) + MoE router + top-k + moe_sorting over 2,\n4 or 8 gfx950 GPUs, in one persistent kernel for the decode steps of tensor-parallel MoE\nlayers.\n\nEach CU runs one CTA, and all CTAs must be resident. The CTAs have these roles:\n\n- Reduce and norm. One-shot (PROTO 0): each rank pushes all its rows to each peer, and CTA t\n  adds the ranks of row t. Two-shot (PROTO 1): rank g owns G = ceil(rows / WORLD) rows. CTA\n  b < G adds the ranks of one owner row and pushes the sum to the peers. Other CTAs norm the\n  rows of the other ranks when their sums arrive.\n- Router. The last NRC CTAs run the router tasks (16 experts x one K part) with bf16 MFMA.\n  The fp32 weights are three exact bf16 parts.\n- Route. One CTA for each routed row adds the partial logits in part order and selects the\n  top-k experts and their weights.\n- Sort. The last CTA writes the top-k outputs and the moe_sorting outputs.\n- The router CTAs also zero moe_buf.\n\nThe rows go between GPUs through Lamport inboxes (0xFFFF is empty). Small hand-offs are\ntagged 8-byte words. A wait that times out writes an error record to the buffer of each\nrank.\"\"\"\n\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\nfrom .comms_gfx950 import (\n    BFLY_ADD,\n    bfly_op,\n    canon,\n    dword_idx,\n    fail_record,\n    ld4,\n    peer,\n    poll_slots,\n    poll_tags,\n    rmsnorm_row,\n    row_sum,\n    st4,\n    store_rmsnorm_row,\n    tids,\n)\nfrom aiter.ops.triton._gluon_kernels.common.utils import fast_sigmoid, sum_combine\nfrom aiter.ops.triton.utils._triton.kernel_repr import make_kernel_repr\n\n_SITE_REDUCE: gl.constexpr = gl.constexpr(1)\n_SITE_GATHER: gl.constexpr = gl.constexpr(2)\n_SITE_ROUTER: gl.constexpr = gl.constexpr(3)\n_SITE_ROUTE: gl.constexpr = gl.constexpr(4)\n_SITE_SORT: gl.constexpr = gl.constexpr(5)\n_LOG2E: gl.constexpr = gl.constexpr(1.4426950408889634)\n_BIG: gl.constexpr = gl.constexpr(1 << 30)\n\n\n@gluon.constexpr_function\ndef _cmax(a, b):\n    return max(int(a), int(b))\n\n\n@gluon.jit\ndef _lanes(W: gl.constexpr):\n    \"\"\"The lane index, one value a lane, the same in every warp.\"\"\"\n    LR: gl.constexpr = gl.BlockedLayout([1], [64], [W], [0])\n    return gl.arange(0, 64, layout=LR)\n\n\n@gluon.jit\ndef _exp2(x):\n    return gl.inline_asm_elementwise(\n        \"v_exp_f32 $0, $1\", \"=v,v\", [x], gl.float32, True, 1\n    )\n\n\n@gluon.jit\ndef _popc(x):\n    return gl.inline_asm_elementwise(\n        \"v_bcnt_u32_b32 $0, $1, 0\", \"=v,v\", [x], gl.int32, True, 1\n    )\n\n\n@gluon.jit\ndef _drain(x):\n    \"\"\"Waits until every vector memory operation of the wave has completed (x passes through).\"\"\"\n    return gl.inline_asm_elementwise(\n        \"s_waitcnt vmcnt(0)\", \"=v,0,~{memory}\", [x], x.dtype, False, 1\n    )\n\n\n@gluon.jit\ndef _pair(tag, v):\n    \"\"\"The tagged word of the 32-bit value v.\"\"\"\n    return (tag.to(gl.int64) << 32) | v.to(gl.uint32, bitcast=True).to(gl.int64)\n\n\n@gluon.jit\ndef _isnan(x):\n    return x != x  # noqa: PLR0124 - true only for NaN\n\n\n@gluon.jit\ndef _sel_val(\n    lg,\n    sel,\n    bias_l,\n    j: gl.constexpr,\n    lane,\n    E: gl.constexpr,\n    SCORE: gl.constexpr,\n    HAS_BIAS: gl.constexpr,\n    REG: gl.constexpr,\n):\n    \"\"\"Selection value of expert lane + 64 j: from the logits (registers path) or LDS.\"\"\"\n    neg = gl.full(lane.shape, float(\"-inf\"), gl.float32, lane.type.layout)\n    e = lane + 64 * j\n    if REG:\n        v = lg.gather(gl.where(e < E, e, 0), 0)\n        if SCORE == 0:\n            v = fast_sigmoid(v)\n        if HAS_BIAS:\n            v = v + bias_l[j]\n        v = gl.where(_isnan(v) | (e >= E), neg, v)\n    else:\n        v = sel.gather(gl.where(e < E, e, 0), 0)\n    return v\n\n\n@gluon.jit\ndef _select(\n    lg,\n    sel,\n    bias_l,\n    bias_s,\n    lane,\n    routed_scale,\n    E: gl.constexpr,\n    EJ: gl.constexpr,\n    TOPK: gl.constexpr,\n    SCORE: gl.constexpr,\n    HAS_BIAS: gl.constexpr,\n    NGROUP: gl.constexpr,\n    TOPKG: gl.constexpr,\n    RENORM: gl.constexpr,\n):\n    \"\"\"The top-k of one row whose logits are in lg (LDS), by every warp: the expert and weight of\n    slot k end in lane k. Ties go to the lower expert; NaN values rank last. A lane holds the\n    experts lane + 64 j: their selection values stay in registers up to 256 experts, else in\n    LDS (sel).\"\"\"\n    REG: gl.constexpr = EJ <= 4\n    neg = gl.full(lane.shape, float(\"-inf\"), gl.float32, lane.type.layout)\n    zero_i = gl.zeros_like(lane)\n    vals = ()\n    if REG:\n        for j in gl.static_range(EJ):\n            vals = vals + (\n                _sel_val(lg, sel, bias_l, j, lane, E, SCORE, HAS_BIAS, True),\n            )\n    else:\n        for j in gl.static_range(EJ):\n            e = lane + 64 * j\n            ec = gl.where(e < E, e, 0)\n            v = lg.gather(ec, 0)\n            if SCORE == 0:\n                v = fast_sigmoid(v)\n            if HAS_BIAS:\n                v = v + bias_s.gather(ec, 0)\n            v = gl.where(_isnan(v) | (e >= E), neg, v)\n            sel.scatter(v, gl.where(e < E, e, E), 0)\n        gl.barrier()\n    # Group limit: a group's score is the sum of its 2 best values (with a bias) or its best\n    # value; the TOPKG best groups stay (ties to the lower group).\n    gmask = zero_i - 1\n    if NGROUP > 1:\n        GS: gl.constexpr = E // NGROUP\n        gsc = ()\n        for g in gl.static_range(NGROUP):\n            m1 = neg\n            m2 = neg\n            for j in gl.static_range(EJ):\n                e = lane + 64 * j\n                if REG:\n                    v = vals[j]\n                else:\n                    v = _sel_val(lg, sel, bias_l, j, lane, E, SCORE, HAS_BIAS, False)\n                v = gl.where((e // GS == g) & (e < E), v, neg)\n                m2 = gl.maximum(m2, gl.minimum(m1, v))\n                m1 = gl.maximum(m1, v)\n            b1 = gl.max(m1, axis=0)\n            first = gl.min(gl.where(m1 == b1, lane, 64), axis=0)\n            b2 = gl.max(gl.where(lane == first, m2, m1), axis=0)\n            if HAS_BIAS:\n                gsc = gsc + (b1 + b2,)\n            else:\n                gsc = gsc + (b1,)\n        chosen = zero_i\n        for it in gl.static_range(TOPKG):\n            best = neg\n            bi = zero_i - 1\n            for g in gl.static_range(NGROUP):\n                v = gl.where(((chosen >> g) & 1) != 0, neg, gl.zeros_like(neg) + gsc[g])\n                take = v > best\n                best = gl.where(take, v, best)\n                bi = gl.where(take, g, bi)\n            chosen = chosen | gl.where(bi >= 0, 1 << gl.maximum(bi, 0), 0)\n        gmask = chosen\n    # Top-k: a lane takes its best allowed expert, the wave the best value, then the lowest\n    # expert of that value.\n    taken = zero_i\n    my_id = zero_i\n    for k in gl.static_range(TOPK):\n        bv = neg\n        bi = zero_i + _BIG\n        for j in gl.static_range(EJ):\n            e = lane + 64 * j\n            if REG:\n                v = vals[j]\n            else:\n                v = _sel_val(lg, sel, bias_l, j, lane, E, SCORE, HAS_BIAS, False)\n            allow = (e < E) & (((taken >> j) & 1) == 0)\n            if NGROUP > 1:\n                allow = allow & (\n                    ((gmask >> (gl.where(e < E, e, 0) // (E // NGROUP))) & 1) != 0\n                )\n            v = gl.where(allow, v, neg)\n            take = (v > bv) | ((bi == _BIG) & allow)\n            bv = gl.where(take, v, bv)\n            bi = gl.where(take, e, bi)\n        best = gl.max(bv, axis=0)\n        win = gl.min(gl.where((bv == best) & (bi < _BIG), bi, _BIG), axis=0)\n        mine = bi == win\n        taken = taken | gl.where(mine, 1 << (gl.where(mine, bi, 0) // 64), 0)\n        my_id = gl.where(lane == k, gl.where(win < _BIG, win, 0), my_id)\n    # Weights: lane k < TOPK reads the logit of its expert once.\n    slot = lane < TOPK\n    lgk = lg.gather(my_id, 0)\n    if SCORE == 0:\n        my_w = gl.where(slot, fast_sigmoid(lgk), 0.0)\n        my_w = gl.where(_isnan(my_w), 0.0, my_w)\n        if RENORM:\n            total = bfly_op(my_w, BFLY_ADD)\n            w = my_w * gl.div_rn(routed_scale + total * 0.0, gl.maximum(total, 1e-20))\n        else:\n            w = my_w * routed_scale\n    else:\n        if RENORM:\n            # the largest picked logit: no exp overflow\n            top = gl.max(gl.where(slot, lgk, neg), axis=0)\n            ex = gl.where(slot, _exp2((lgk - top) * _LOG2E), 0.0)\n            z = bfly_op(ex, BFLY_ADD)\n        else:\n            mx = neg\n            for j in gl.static_range(EJ):\n                e = lane + 64 * j\n                mx = gl.maximum(\n                    mx, gl.where(e < E, lg.gather(gl.where(e < E, e, 0), 0), neg)\n                )\n            top = gl.max(mx, axis=0)\n            ex = _exp2((lgk - top) * _LOG2E)\n            zz = gl.zeros_like(neg)\n            for j in gl.static_range(EJ):\n                e = lane + 64 * j\n                lgv = lg.gather(gl.where(e < E, e, 0), 0)\n                zz = zz + gl.where(e < E, _exp2((lgv - top) * _LOG2E), 0.0)\n            z = bfly_op(zz, BFLY_ADD)\n        w = gl.div_rn(ex, z) * routed_scale\n    return my_id, w\n\n\n@gluon.jit\ndef _route_row(\n    scratch,\n    own,\n    bufs,\n    peers,\n    bias,\n    rj,\n    t_r,\n    par,\n    tag,\n    ticks,\n    rank,\n    colour,\n    routed_scale,\n    E: gl.constexpr,\n    TOPK: gl.constexpr,\n    SCORE: gl.constexpr,\n    HAS_BIAS: gl.constexpr,\n    NGROUP: gl.constexpr,\n    TOPKG: gl.constexpr,\n    RENORM: gl.constexpr,\n    KP: gl.constexpr,\n    RMAXL: gl.constexpr,\n    SCL: gl.constexpr,\n    SCP: gl.constexpr,\n    PK0: gl.constexpr,\n    SMAX: gl.constexpr,\n    PROTO: gl.constexpr,\n    WORLD: gl.constexpr,\n    W: gl.constexpr,\n):\n    \"\"\"Routed row rj (row t_r): its KP x E partial logits, summed in part order, -> the top-k\n    picks as tagged (expert, weight) words: one-shot into scratch, two-shot into every rank's\n    buffer.\"\"\"\n    T: gl.constexpr = 64 * W\n    EP: gl.constexpr = triton.next_power_of_2(E + 1)\n    EJ: gl.constexpr = (E + 63) // 64\n    KE: gl.constexpr = KP * E\n    NRR: gl.constexpr = (KE + T - 1) // T\n    KEP: gl.constexpr = triton.next_power_of_2(NRR * T)\n    NEB: gl.constexpr = (E + T - 1) // T\n    NPK: gl.constexpr = 2 * TOPK\n    tid = tids(W)\n    lane = tid % 64\n    LB: gl.constexpr = gl.BlockedLayout([1], [64], [W], [0])\n    eb = gl.arange(0, T, layout=LB)\n    lane_r = _lanes(W)\n    bias_r = ()\n    bias_l = ()\n    if HAS_BIAS:\n        if EJ <= 4:\n            for j in gl.static_range(EJ):\n                bias_l = bias_l + (gl.load(bias + gl.minimum(lane_r + 64 * j, E - 1)),)\n        else:\n            for c in gl.static_range(NEB):\n                bias_r = bias_r + (gl.load(bias + gl.minimum(c * T + eb, E - 1)),)\n    r_addrs = ()\n    for c in gl.static_range(NRR):\n        f = gl.minimum(c * T + tid, KE - 1)\n        r_addrs = r_addrs + (scratch + SCL + ((f // E) * RMAXL + rj) * E + f % E,)\n    r_failed, r_vals = poll_tags(own, r_addrs, tid >= 0, tag, ticks, NRR, False)\n    fail_record(bufs, rank, colour, _SITE_ROUTE, (lane == 0) & (r_failed == 1))\n    SL1: gl.constexpr = gl.SwizzledSharedLayout(1, 1, 1, [0])\n    plg = gl.allocate_shared_memory(gl.float32, [KEP], SL1)\n    lg = gl.allocate_shared_memory(gl.float32, [EP], SL1)\n    sel = gl.allocate_shared_memory(gl.float32, [EP], SL1)\n    bias_s = gl.allocate_shared_memory(gl.float32, [EP], SL1)\n    for c in gl.static_range(NRR):\n        f = c * T + tid\n        plg.scatter(r_vals[c].to(gl.float32, bitcast=True), f, 0)\n    if HAS_BIAS and EJ > 4:\n        for c in gl.static_range(NEB):\n            bias_s.scatter(bias_r[c], gl.where(c * T + eb < E, c * T + eb, E), 0)\n    gl.barrier()\n    for c in gl.static_range(NEB):\n        e = c * T + eb\n        ec = gl.minimum(e, E - 1)\n        tot = plg.gather(ec, 0)\n        for p in gl.static_range(1, KP):\n            tot = tot + plg.gather(p * E + ec, 0)\n        lg.scatter(tot, gl.where(e < E, e, E), 0)\n    gl.barrier()\n    my_id, my_w = _select(\n        lg,\n        sel,\n        bias_l,\n        bias_s,\n        lane_r,\n        routed_scale,\n        E,\n        EJ,\n        TOPK,\n        SCORE,\n        HAS_BIAS,\n        NGROUP,\n        TOPKG,\n        RENORM,\n    )\n    pk_ok = lane_r < TOPK\n    id_pair = _pair(tag, my_id)\n    w_pair = _pair(tag, my_w.to(gl.int32, bitcast=True))\n    if PROTO == 0:\n        gl.amd.cdna4.buffer_store(\n            id_pair, scratch, SCP + t_r * NPK + lane_r, mask=pk_ok, cache=\".wt\"\n        )\n        gl.amd.cdna4.buffer_store(\n            w_pair, scratch, SCP + t_r * NPK + TOPK + lane_r, mask=pk_ok, cache=\".wt\"\n        )\n    else:\n        for d in gl.static_range(WORLD):\n            b64 = gl.multiple_of(peers[d].to(gl.pointer_type(gl.int64)), 16)\n            base = PK0 // 8 + (par * SMAX + t_r) * NPK\n            gl.amd.cdna4.buffer_store(id_pair, b64, base + lane_r, mask=pk_ok)\n            gl.amd.cdna4.buffer_store(w_pair, b64, base + TOPK + lane_r, mask=pk_ok)\n\n\n@gluon.jit\ndef _router_w(\n    router_w,\n    task,\n    live,\n    aw,\n    am,\n    ak,\n    HIDDEN: gl.constexpr,\n    KP: gl.constexpr,\n    SPT: gl.constexpr,\n    SPW: gl.constexpr,\n    NKS: gl.constexpr,\n):\n    \"\"\"The weights of router task (16 experts x K part) in the A operand layout of the batched\n    MFMA: warp w holds the k-steps w SPW .. w SPW + SPW - 1 of the part.\"\"\"\n    tile = task // KP\n    part = task % KP\n    wa = ()\n    for i in gl.static_range(SPW):\n        st = aw * SPW + i\n        ks = part * SPT + st\n        ok = (st < SPT) & (ks < NKS) & live & (am >= 0) & (ak >= 0)\n        off = (tile * 16 + am) * HIDDEN + gl.where(ok, ks, 0) * 16 + ak\n        wa = wa + (gl.amd.cdna4.buffer_load(router_w, off, mask=ok),)\n    return wa\n\n\n@gluon.jit\ndef _router_task(\n    xn,\n    scratch,\n    wa,\n    task,\n    row0,\n    nr,\n    tag,\n    HIDDEN: gl.constexpr,\n    E: gl.constexpr,\n    KP: gl.constexpr,\n    SPT: gl.constexpr,\n    SPW: gl.constexpr,\n    NKS: gl.constexpr,\n    RTMAX: gl.constexpr,\n    RMAXL: gl.constexpr,\n    SCL: gl.constexpr,\n    WFP32: gl.constexpr,\n    W: gl.constexpr,\n):\n    \"\"\"Partial logits of the nr routed rows (row0 ..) for one task, as tagged words in scratch\n    [part][row][expert]. The rows' loads all go out before the first MFMA.\"\"\"\n    mf: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 16], transposed=False, warps_per_cta=[W, 1, 1]\n    )\n    lb: gl.constexpr = gl.DotOperandLayout(1, mf, k_width=4)\n    tile = task // KP\n    part = task % KP\n    bw = gl.arange(0, W, layout=gl.SliceLayout(1, gl.SliceLayout(2, lb)))[:, None, None]\n    bk = gl.arange(0, 16, layout=gl.SliceLayout(0, gl.SliceLayout(2, lb)))[\n        None, :, None\n    ]\n    bn = gl.arange(0, 16, layout=gl.SliceLayout(0, gl.SliceLayout(1, lb)))[\n        None, None, :\n    ]\n    xbf = xn.to(gl.pointer_type(gl.bfloat16))\n    xv = ()\n    for rt in gl.static_range(RTMAX):\n        r_n = gl.minimum(rt * 16 + bn, gl.maximum(nr - 1, 0))\n        for i in gl.static_range(SPW):\n            st = bw * SPW + i\n            ks = part * SPT + st\n            okb = (st < SPT) & (ks < NKS) & (rt * 16 < nr) & (bk >= 0) & (bn >= 0)\n            offb = (row0 + r_n) * HIDDEN + gl.where(okb, ks, 0) * 16 + bk\n            xv = xv + (gl.amd.cdna4.buffer_load(xbf, offb, mask=okb, cache=\".cv\"),)\n    # fp32 weights as three exact bf16 parts (w = hi + mid + lo: exact products)\n    wparts = ()\n    for i in gl.static_range(SPW):\n        if WFP32:\n            a32 = wa[i]\n            hi = a32.to(gl.int32, bitcast=True) & -65536\n            r1 = a32 - hi.to(gl.float32, bitcast=True)\n            mid = r1.to(gl.int32, bitcast=True) & -65536\n            r2 = r1 - mid.to(gl.float32, bitcast=True)\n            lo = r2.to(gl.int32, bitcast=True) & -65536\n            wparts = wparts + (\n                (\n                    hi.to(gl.float32, bitcast=True).to(gl.bfloat16),\n                    mid.to(gl.float32, bitcast=True).to(gl.bfloat16),\n                    lo.to(gl.float32, bitcast=True).to(gl.bfloat16),\n                ),\n            )\n        else:\n            wparts = wparts + ((wa[i],),)\n    # Each warp's partial sums go to LDS; a thread then adds the W warps of one (expert, row)\n    # in warp order.\n    reds = ()\n    for rt in gl.static_range(RTMAX):\n        reds = reds + (\n            gl.allocate_shared_memory(\n                gl.float32, [W, 16, 16], gl.SwizzledSharedLayout(1, 1, 1, [2, 1, 0])\n            ),\n        )\n    for rt in gl.static_range(RTMAX):\n        if rt * 16 < nr:\n            acc = gl.zeros([W, 16, 16], gl.float32, layout=mf)\n            for i in gl.static_range(SPW):\n                for q in gl.static_range(len(wparts[i])):\n                    acc = gl.amd.cdna4.mfma(wparts[i][q], xv[rt * SPW + i], acc)\n            reds[rt].store(acc)\n    gl.barrier()\n    RL: gl.constexpr = gl.BlockedLayout([W, 1, 1], [1, 16, 4], [1, 1, W], [2, 1, 0])\n    PL: gl.constexpr = gl.SliceLayout(0, RL)\n    pm = gl.arange(0, 16, layout=gl.SliceLayout(1, PL))[:, None]\n    pn = gl.arange(0, 16, layout=gl.SliceLayout(0, PL))[None, :]\n    for rt in gl.static_range(RTMAX):\n        if rt * 16 < nr:\n            ps = gl.sum(reds[rt].load(RL), axis=0)\n            r_ = rt * 16 + pn\n            gl.amd.cdna4.buffer_store(\n                _pair(tag, ps.to(gl.int32, bitcast=True)),\n                scratch,\n                SCL + (part * RMAXL + r_) * E + tile * 16 + pm,\n                mask=(r_ < nr) & (pm >= 0),\n                cache=\".wt\",\n            )\n\n\n_all_reduce_rmsnorm_moe_route_repr = make_kernel_repr(\n    \"_all_reduce_rmsnorm_moe_route_kernel\",\n    [\n        \"HIDDEN\",\n        \"WORLD\",\n        \"E\",\n        \"TOPK\",\n        \"SCORE\",\n        \"NGROUP\",\n        \"WFP32\",\n        \"QUANT\",\n        \"PROTO\",\n        \"RTMAX\",\n        \"SORT_ROWS\",\n        \"BLOCKS\",\n        \"num_warps\",\n    ],\n)\n\n\n@gluon.jit(\n    repr=_all_reduce_rmsnorm_moe_route_repr,\n    do_not_specialize=[\"rows\", \"rank\", \"wait_us\"],\n)\ndef _all_reduce_rmsnorm_moe_route_kernel(\n    inp,\n    res,\n    norm_w,\n    router_w,\n    bias,\n    res_out,\n    xn,\n    xq,\n    xs,\n    topk_ids,\n    topk_w,\n    sorted_ids,\n    sorted_w,\n    sorted_eids,\n    num_valid,\n    moe_buf,\n    scratch,\n    colors,\n    peers,\n    rows,\n    rank,\n    wait_us,\n    eps,\n    routed_scale,\n    HIDDEN: gl.constexpr,\n    WORLD: gl.constexpr,\n    E: gl.constexpr,\n    TOPK: gl.constexpr,\n    SCORE: gl.constexpr,\n    HAS_BIAS: gl.constexpr,\n    NGROUP: gl.constexpr,\n    TOPKG: gl.constexpr,\n    RENORM: gl.constexpr,\n    GEMMA: gl.constexpr,\n    HAS_RES: gl.constexpr,\n    QUANT: gl.constexpr,\n    WFP32: gl.constexpr,\n    SBLK: gl.constexpr,\n    ZERO: gl.constexpr,\n    BLOCKS: gl.constexpr,\n    PROTO: gl.constexpr,\n    RTMAX: gl.constexpr,\n    SORT_ROWS: gl.constexpr,\n    PMAX: gl.constexpr,\n    KP: gl.constexpr,\n    NRC: gl.constexpr,\n    TPC: gl.constexpr,\n    S1MAX: gl.constexpr,\n    GMAX: gl.constexpr,\n    SMAX: gl.constexpr,\n    RMAXL: gl.constexpr,\n    OS0: gl.constexpr,\n    RS0: gl.constexpr,\n    AG0: gl.constexpr,\n    PK0: gl.constexpr,\n    SCX: gl.constexpr,\n    SCL: gl.constexpr,\n    SCP: gl.constexpr,\n):\n    \"\"\"inp, res, res_out, xn, moe_buf: [rows, HIDDEN] bf16 as int32. xq: e4m3 as int32. xs:\n    [rows, HIDDEN / 32] uint8. scratch: int64 words: ready words at SCX, partial logits at SCL\n    and one-shot picks at SCP. peers: the IPC buffers of ranks rank, rank + 1, ...: the\n    one-shot inbox at byte OS0, the reduce-scatter and all-gather inboxes at RS0 and AG0, and\n    the picks at PK0.\"\"\"\n    W: gl.constexpr = gl.num_warps()\n    T: gl.constexpr = 64 * W\n    NV: gl.constexpr = HIDDEN // 8\n    V: gl.constexpr = (NV + T - 1) // T\n    A: gl.constexpr = NV // V\n    NP: gl.constexpr = WORLD - 1\n    ROWW: gl.constexpr = NV * 4  # the dwords of a row\n    NKS: gl.constexpr = HIDDEN // 16  # router k-steps\n    SPT: gl.constexpr = (NKS + KP - 1) // KP\n    SPW: gl.constexpr = (SPT + W - 1) // W\n    EP: gl.constexpr = triton.next_power_of_2(E + 1)\n    NPK: gl.constexpr = 2 * TOPK\n    gl.static_assert(HIDDEN % 64 == 0, \"HIDDEN must be a multiple of 64\")\n    gl.static_assert(\n        NV % V == 0, \"HIDDEN / 8 must be a multiple of the vectors a thread\"\n    )\n    gl.static_assert(A % 4 == 0, \"a 32-column group must be one quad of lanes\")\n    gl.static_assert(E % 16 == 0, \"E must be a multiple of 16\")\n    gl.static_assert(TOPK <= 64, \"TOPK must be at most 64\")\n    gl.static_assert(E <= 2048, \"E must be at most 2048\")\n    gl.static_assert(len(peers) == WORLD, \"one buffer for each rank\")\n    bufs = ()\n    for d in gl.static_range(WORLD):\n        bufs = bufs + (gl.multiple_of(peers[d].to(gl.pointer_type(gl.int32)), 16),)\n    own = bufs[0]\n    bid = gl.program_id(0)\n    tid = tids(W)\n    lane = tid % 64\n    act = tid < A\n    k4 = dword_idx(W)\n    LV: gl.constexpr = gl.BlockedLayout([1, 4], [64, 1], [W, 1], [1, 0])\n    colour = gl.load(colors + bid)\n    par = colour & 1\n    tag = colour + 1\n    ticks = wait_us.to(gl.int64) * 100  # s_memrealtime is 100 MHz\n    G = (rows + WORLD - 1) // WORLD\n\n    # The rows this rank routes: all rows (one-shot) or its owner rows (two-shot).\n    if PROTO == 0:\n        row0 = rows * 0\n        nr = rows\n        first = rows\n    else:\n        row0 = rank * G\n        nr = gl.maximum(gl.minimum(G, rows - rank * G), 0)\n        first = G\n    rt0: gl.constexpr = BLOCKS - NRC\n    is_router = bid >= rt0\n    rtask = gl.where(is_router, bid - rt0, 0)\n\n    # Router weights, loaded first on the router CTAs (their waits come last).\n    mf: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 16], transposed=False, warps_per_cta=[W, 1, 1]\n    )\n    la: gl.constexpr = gl.DotOperandLayout(0, mf, k_width=4)\n    aw = gl.arange(0, W, layout=gl.SliceLayout(1, gl.SliceLayout(2, la)))[:, None, None]\n    am = gl.arange(0, 16, layout=gl.SliceLayout(0, gl.SliceLayout(2, la)))[\n        None, :, None\n    ]\n    ak = gl.arange(0, 16, layout=gl.SliceLayout(0, gl.SliceLayout(1, la)))[\n        None, None, :\n    ]\n    NTASK: gl.constexpr = E // 16 * KP\n    wa = _router_w(\n        router_w,\n        rtask,\n        is_router & (rtask < NTASK),\n        aw,\n        am,\n        ak,\n        HIDDEN,\n        KP,\n        SPT,\n        SPW,\n        NKS,\n    )\n\n    # Push this rank's rows: one-shot, every row to every peer; two-shot, a peer's owner rows to\n    # it. Unit u is peer d = u % NP + 1, row and vector block u // NP. Loads before stores.\n    # The router CTAs push nothing when the CTAs between the reduce and router CTAs can: their\n    # polls would wait for the acks of their remote stores.\n    units = NP * first * V\n    last = gl.where((rt0 - first) * PMAX >= units, rt0, BLOCKS)\n    n_push = gl.minimum(last - first, units)\n    pb = bid - first\n    plan = ()\n    for p in gl.static_range(PMAX):\n        p_u = pb + p * n_push\n        p_ok = (pb >= 0) & (pb < n_push) & (p_u < units)\n        p_uu = gl.where(p_ok, p_u, 0)\n        p_d = p_uu % NP + 1\n        p_k = p_uu // NP\n        p_r = p_k // V\n        if PROTO == 0:\n            p_row = p_r\n        else:\n            p_row = ((rank + p_d) % WORLD) * G + p_r\n        p_ok = p_ok & (p_row < rows)\n        p_vec = (p_k % V) * A + tid\n        p_x = gl.amd.cdna4.buffer_load(\n            inp,\n            (gl.where(p_ok, p_row, 0) * ROWW + p_vec * 4)[:, None] + k4,\n            mask=(act & p_ok)[:, None] & (k4 < 4),\n        )\n        plan = plan + ((p_ok, p_d, p_r, p_vec, p_x),)\n    for p in gl.static_range(PMAX):\n        p_ok, p_d, p_r, p_vec, p_x = plan[p]\n        if PROTO == 0:\n            p_slot = OS0 // 4 + ((par * WORLD + rank) * S1MAX + p_r) * ROWW\n        else:\n            p_slot = RS0 // 4 + ((par * WORLD + rank) * GMAX + p_r) * ROWW\n        gl.amd.cdna4.buffer_store(\n            canon(p_x),\n            peer(bufs, p_d, WORLD),\n            (p_slot + p_vec * 4)[:, None] + k4,\n            mask=(act & p_ok)[:, None] & (k4 < 4),\n        )\n\n    # moe_buf := 0 (the MoE second stage adds into it), by the router CTAs.\n    if ZERO:  # noqa: SIM102 - a compile-time branch around a runtime one\n        if is_router:\n            words = rows * (HIDDEN // 2)\n            per = ((words + NRC - 1) // NRC + 4 * T - 1) // (4 * T) * (4 * T)\n            zv = gl.zeros([T, 4], gl.int32, layout=LV)\n            for c in range(0, per, 4 * T):\n                wd = rtask * per + c + tid * 4\n                gl.amd.cdna4.buffer_store(\n                    zv,\n                    moe_buf,\n                    wd[:, None] + k4,\n                    mask=((wd < words) & (c + tid * 4 < per))[:, None] & (k4 < 4),\n                )\n\n    sent = gl.full([T, 4], -1, gl.int32, LV)\n    # Reduce + norm of routed row bid (one-shot: row bid; two-shot: owner row rank G + bid). The\n    # ready word goes out right after the normed row; two-shot owners then push the sum.\n    if bid < nr:\n        t = row0 + bid\n        own_w = ()\n        res_w = ()\n        w_w = ()\n        for j in gl.static_range(V):\n            vec = j * A + tid\n            own_w = own_w + (ld4(inp, t * ROWW + vec * 4, act, W),)\n            if HAS_RES:\n                res_w = res_w + (ld4(res, t * ROWW + vec * 4, act, W),)\n            w_w = w_w + (ld4(norm_w, vec * 4, act, W),)\n        o_offs = ()\n        for o_d in gl.static_range(1, WORLD):\n            if PROTO == 0:\n                o_base = (\n                    OS0 // 4\n                    + ((par * WORLD + (rank + o_d) % WORLD) * S1MAX + bid) * ROWW\n                )\n            else:\n                o_base = (\n                    RS0 // 4\n                    + ((par * WORLD + (rank + o_d) % WORLD) * GMAX + bid) * ROWW\n                )\n            for o_j in gl.static_range(V):\n                o_offs = o_offs + (o_base + (o_j * A + tid) * 4,)\n        o_addrs = ()\n        for q_i in gl.static_range(NP * V):\n            o_addrs = o_addrs + (own + o_offs[q_i],)\n        o_failed, o_got = poll_slots(own, o_addrs, act, ticks, NP * V)\n        fail_record(bufs, rank, colour, _SITE_REDUCE, (lane == 0) & (o_failed == 1))\n        hw = row_sum(own_w, o_got, rank, WORLD, V, tid)\n        s, y = rmsnorm_row(hw, res_w, w_w, act, eps, HIDDEN, V, GEMMA, HAS_RES, W)\n        for j in gl.static_range(V):\n            vec = j * A + tid\n            st4(\n                xn,\n                t * ROWW + vec * 4,\n                (y[4 * j], y[4 * j + 1], y[4 * j + 2], y[4 * j + 3]),\n                act,\n                W,\n                \".wt\",\n            )\n        dr = _drain(tid)\n        gl.barrier()\n        gl.amd.cdna4.buffer_store(\n            _pair(tag, dr * 0 + 1),\n            scratch,\n            dr * 0 + (SCX + bid),\n            mask=tid == 0,\n            cache=\".wt\",\n        )\n        if PROTO == 1:\n            o_ag = AG0 // 4 + ((par * WORLD + rank) * GMAX + bid) * ROWW\n            for o_j in gl.static_range(V):\n                cw = (\n                    canon(hw[4 * o_j]),\n                    canon(hw[4 * o_j + 1]),\n                    canon(hw[4 * o_j + 2]),\n                    canon(hw[4 * o_j + 3]),\n                )\n                for o_d in gl.static_range(1, WORLD):\n                    st4(bufs[o_d], o_ag + (o_j * A + tid) * 4, cw, act, W)\n        store_rmsnorm_row(s, y, xq, xs, res_out, t, act, A, HIDDEN, V, QUANT, W)\n        for q_i in gl.static_range(NP * V):\n            gl.amd.cdna4.buffer_store(\n                sent, own, o_offs[q_i][:, None] + k4, mask=act[:, None] & (k4 < 4)\n            )\n\n    # Router tasks: 16 experts x one K part of the routed rows each.\n    if is_router:\n        rv = tid < nr\n        x_failed, _xr = poll_tags(\n            own, (scratch + SCX + gl.where(rv, tid, 0),), rv, tag, ticks, 1, False\n        )\n        fail_record(bufs, rank, colour, _SITE_ROUTER, (lane == 0) & (x_failed == 1))\n        gl.barrier()\n        for tt in gl.static_range(TPC):\n            task = rtask + tt * NRC\n            if task < NTASK:\n                if tt == 0:\n                    wt = wa\n                else:\n                    wt = _router_w(\n                        router_w,\n                        task,\n                        task < NTASK,\n                        aw,\n                        am,\n                        ak,\n                        HIDDEN,\n                        KP,\n                        SPT,\n                        SPW,\n                        NKS,\n                    )\n                _router_task(\n                    xn,\n                    scratch,\n                    wt,\n                    task,\n                    row0,\n                    nr,\n                    tag,\n                    HIDDEN,\n                    E,\n                    KP,\n                    SPT,\n                    SPW,\n                    NKS,\n                    RTMAX,\n                    RMAXL,\n                    SCL,\n                    WFP32,\n                    W,\n                )\n\n    # Route: one-shot, the row's own CTA; two-shot, the router CTAs (they pushed no sums).\n    if PROTO == 0:\n        if bid < nr:\n            _route_row(\n                scratch,\n                own,\n                bufs,\n                peers,\n                bias,\n                bid,\n                bid,\n                par,\n                tag,\n                ticks,\n                rank,\n                colour,\n                routed_scale,\n                E,\n                TOPK,\n                SCORE,\n                HAS_BIAS,\n                NGROUP,\n                TOPKG,\n                RENORM,\n                KP,\n                RMAXL,\n                SCL,\n                SCP,\n                PK0,\n                SMAX,\n                PROTO,\n                WORLD,\n                W,\n            )\n    else:\n        if is_router:\n            for rj in range(bid - rt0, nr, NRC):\n                _route_row(\n                    scratch,\n                    own,\n                    bufs,\n                    peers,\n                    bias,\n                    rj,\n                    row0 + rj,\n                    par,\n                    tag,\n                    ticks,\n                    rank,\n                    colour,\n                    routed_scale,\n                    E,\n                    TOPK,\n                    SCORE,\n                    HAS_BIAS,\n                    NGROUP,\n                    TOPKG,\n                    RENORM,\n                    KP,\n                    RMAXL,\n                    SCL,\n                    SCP,\n                    PK0,\n                    SMAX,\n                    PROTO,\n                    WORLD,\n                    W,\n                )\n\n    # Two-shot receivers (CTAs G .. BLOCKS - 2): the other ranks' rows, when their sums land.\n    if PROTO == 1:  # noqa: SIM102 - a compile-time branch around a runtime one\n        if (bid >= G) & (bid < BLOCKS - 1):\n            for rk in range(bid - G, NP * G, BLOCKS - 1 - G):\n                g_src = (rank + 1 + rk % NP) % WORLD\n                r_r = rk // NP\n                rt_ = g_src * G + r_r\n                live = act & (rt_ < rows)\n                tc = gl.where(rt_ < rows, rt_, 0)\n                rres_w = ()\n                rw_w = ()\n                for rj_ in gl.static_range(V):\n                    rvec = rj_ * A + tid\n                    if HAS_RES:\n                        rres_w = rres_w + (ld4(res, tc * ROWW + rvec * 4, live, W),)\n                    rw_w = rw_w + (ld4(norm_w, rvec * 4, live, W),)\n                a_base = AG0 // 4 + ((par * WORLD + g_src) * GMAX + r_r) * ROWW\n                a_addrs = ()\n                for r_j in gl.static_range(V):\n                    a_addrs = a_addrs + (own + a_base + (r_j * A + tid) * 4,)\n                a_failed, a_got = poll_slots(own, a_addrs, live, ticks, V)\n                fail_record(\n                    bufs, rank, colour, _SITE_GATHER, (lane == 0) & (a_failed == 1)\n                )\n                rhw = ()\n                for r_j in gl.static_range(V):\n                    for r_e in gl.static_range(4):\n                        rhw = rhw + (a_got[r_j][r_e],)\n                rs_, ry = rmsnorm_row(\n                    rhw, rres_w, rw_w, live, eps, HIDDEN, V, GEMMA, HAS_RES, W\n                )\n                for rj_ in gl.static_range(V):\n                    rvec = rj_ * A + tid\n                    st4(\n                        xn,\n                        tc * ROWW + rvec * 4,\n                        (\n                            ry[4 * rj_],\n                            ry[4 * rj_ + 1],\n                            ry[4 * rj_ + 2],\n                            ry[4 * rj_ + 3],\n                        ),\n                        live,\n                        W,\n                    )\n                store_rmsnorm_row(\n                    rs_, ry, xq, xs, res_out, tc, live, A, HIDDEN, V, QUANT, W\n                )\n                for r_j in gl.static_range(V):\n                    gl.amd.cdna4.buffer_store(\n                        sent,\n                        own,\n                        (a_base + (r_j * A + tid) * 4)[:, None] + k4,\n                        mask=live[:, None] & (k4 < 4),\n                    )\n\n    # Sort (last CTA): every row's picks -> top-k outputs and the moe_sorting outputs.\n    if bid == BLOCKS - 1:\n        SW: gl.constexpr = (SORT_ROWS + 31) // 32\n        SLs: gl.constexpr = gl.SwizzledSharedLayout(1, 1, 1, [0])\n        LS: gl.constexpr = gl.BlockedLayout([1], [64], [W], [0])\n        ts = gl.arange(0, T, layout=LS)\n        BMN: gl.constexpr = triton.next_power_of_2(E * SW)\n        PKN: gl.constexpr = triton.next_power_of_2(_cmax(SORT_ROWS * TOPK, T))\n        # The word prefix counts get their own table when it fits in LDS.\n        PRE: gl.constexpr = BMN * 8 + PKN * 8 <= 98304\n        bm = gl.allocate_shared_memory(gl.int32, [BMN], SLs)\n        if PRE:\n            pre = gl.allocate_shared_memory(gl.int32, [BMN], SLs)\n        else:\n            pre = bm\n        cnt = gl.allocate_shared_memory(gl.int32, [EP], SLs)\n        off_s = gl.allocate_shared_memory(gl.int32, [EP], SLs)\n        pe = gl.allocate_shared_memory(gl.int32, [PKN], SLs)\n        pw = gl.allocate_shared_memory(gl.int32, [PKN], SLs)\n        for sc_ in gl.static_range((BMN + T - 1) // T):\n            si = sc_ * T + ts\n            bm.scatter(gl.zeros_like(ts), gl.minimum(si, BMN - 1), 0)\n        gl.barrier()\n        npk = rows * TOPK\n        sc64 = scratch\n        pk64 = gl.multiple_of(peers[0].to(gl.pointer_type(gl.int64)), 16)\n        for sc_ in range(0, npk, T):\n            sp_ = sc_ + ts\n            spv = sp_ < npk\n            spc = gl.where(spv, sp_, 0)\n            st_ = spc // TOPK\n            sj = spc % TOPK\n            if PROTO == 0:\n                a_id = sc64 + SCP + st_ * NPK + sj\n                s_failed, s_vals = poll_tags(\n                    own, (a_id, a_id + TOPK), spv, tag, ticks, 2, False\n                )\n            else:\n                a_id = pk64 + PK0 // 8 + (par * SMAX + st_) * NPK + sj\n                s_failed, s_vals = poll_tags(\n                    own, (a_id, a_id + TOPK), spv, tag, ticks, 2, True\n                )\n            fail_record(\n                bufs, rank, colour, _SITE_SORT, (ts % 64 == 0) & (s_failed == 1)\n            )\n            se = gl.minimum(gl.maximum(s_vals[0], 0), E - 1)\n            gl.store(topk_ids + spc, s_vals[0], mask=spv)\n            gl.store(topk_w + spc, s_vals[1].to(gl.float32, bitcast=True), mask=spv)\n            pe.scatter(se, sp_, 0)\n            pw.scatter(s_vals[1], sp_, 0)\n            bm.atomic_scatter_or(\n                gl.full([T], 1, gl.int32, LS) << (st_ % 32),\n                se * SW + st_ // 32,\n                0,\n                mask=spv,\n            )\n        gl.barrier()\n        # Word prefix counts and the count of each expert.\n        for sc_ in gl.static_range((E + T - 1) // T):\n            se = sc_ * T + ts\n            sec = gl.minimum(se, E - 1)\n            srun = gl.zeros_like(ts)\n            for w_ in gl.static_range(SW):\n                if PRE:\n                    pre.scatter(srun, sec * SW + w_, 0)\n                srun = srun + _popc(bm.gather(sec * SW + w_, 0))\n            cnt.scatter(srun, sec, 0)\n        gl.barrier()\n        LE: gl.constexpr = gl.BlockedLayout([(EP + T - 1) // T], [64], [W], [0])\n        ee = gl.arange(0, EP, layout=LE)\n        n_e = gl.where(ee < E, cnt.load(LE), 0)\n        pad = (n_e + SBLK - 1) // SBLK * SBLK\n        incl = gl.associative_scan(pad, 0, sum_combine)\n        off_s.store(incl - pad)\n        stotal = gl.max(incl, axis=0)\n        L2s: gl.constexpr = gl.BlockedLayout([1], [64], [W], [0])\n        two = gl.arange(0, 2, layout=L2s)\n        gl.store(num_valid + two, gl.where(two == 0, stotal, rows))\n        gl.barrier()\n        for sc_ in range(0, npk, T):\n            sp_ = sc_ + ts\n            spv = sp_ < npk\n            spc = gl.where(spv, sp_, 0)\n            st_ = spc // TOPK\n            sj = spc % TOPK\n            se = pe.gather(spc, 0)\n            swd = se * SW + st_ // 32\n            srank = _popc(bm.gather(swd, 0) & ((1 << (st_ % 32)) - 1))\n            if PRE:\n                srank = srank + pre.gather(swd, 0)\n            else:\n                for w_ in gl.static_range(SW - 1):\n                    srank = srank + gl.where(\n                        w_ < st_ // 32, _popc(bm.gather(se * SW + w_, 0)), 0\n                    )\n            spos = off_s.gather(se, 0) + srank\n            gl.store(sorted_ids + spos, (sj << 24) | st_, mask=spv)\n            gl.store(\n                sorted_w + spos,\n                pw.gather(spc, 0).to(gl.float32, bitcast=True),\n                mask=spv,\n            )\n        # The padding of each expert segment and the expert of each block.\n        NBM: gl.constexpr = (SORT_ROWS + SBLK - 1) // SBLK\n        for sc_ in gl.static_range((E * SBLK + T - 1) // T):\n            si = sc_ * T + ts\n            se = gl.minimum(si // SBLK, E - 1)\n            sq_ = si % SBLK\n            sne = cnt.gather(se, 0)\n            so = off_s.gather(se, 0)\n            spz = (sne + SBLK - 1) // SBLK * SBLK\n            sokp = (si < E * SBLK) & (sne + sq_ < spz)\n            gl.store(\n                sorted_ids + so + sne + sq_,\n                (TOPK << 24) | (rows + gl.zeros_like(ts)),\n                mask=sokp,\n            )\n            gl.store(\n                sorted_w + so + sne + sq_, gl.zeros_like(ts).to(gl.float32), mask=sokp\n            )\n        for sc_ in gl.static_range((E * NBM + T - 1) // T):\n            si = sc_ * T + ts\n            se = gl.minimum(si // NBM, E - 1)\n            sq_ = si % NBM\n            sne = cnt.gather(se, 0)\n            so = off_s.gather(se, 0)\n            snb = (sne + SBLK - 1) // SBLK\n            gl.store(\n                sorted_eids + so // SBLK + sq_, se, mask=(si < E * NBM) & (sq_ < snb)\n            )\n\n    # The next launch colour.\n    gl.barrier()\n    gl.store(\n        colors + bid + gl.zeros_like(tid),\n        colour + 1 + gl.zeros_like(tid),\n        mask=tid == 0,\n    )\n"
+      },
+      {
+        "path": "ipc_buffers.py",
+        "content": "# SPDX-License-Identifier: MIT\n# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.\n# Carried from ROCm/aiter (https://github.com/ROCm/aiter) at 3ac62c8c470b, MIT License:\n# aiter/ops/triton/comms/ipc_buffers.py\n# Modified for aklr/plugins/vllm/models/minimax_m3: the class's methods as functions of its state (AKLR's audit\n# counts a class's body as launch code), error, reset and close left out; the buffers' IPC handles gathered over the\n# group itself, as aiter's IPCBufferPool does over the default store, which it needs to be a TCPStore (AKLR's\n# validation's is a FileStore)\n\n\"\"\"The IPC buffers and launch colours of the gfx950 Gluon multi-GPU ops.\"\"\"\n\nimport ctypes\n\nimport torch\nimport torch.distributed as dist\nimport triton\n\nfrom aiter.ops.triton.utils._triton.arch_info import get_arch\n\nERROR_BYTES = 256  # the error record [flag, rank, colour, site], then padding\nSUPPORTED_WORLDS = (2, 4, 8)\n_ALIGN = 2 << 20\n\n\nclass IpcCommBuffers:\n    \"\"\"\n    The base class of the comm objects of the gfx950 Gluon multi-GPU ops, for one group\n    of 2, 4 or 8 ranks.\n\n    Each rank has one uncached IPC buffer. The buffer starts with the error record\n    (ERROR_BYTES). The subclass sets the layout of the rest. ``colors`` holds one launch\n    colour for each CTA. The constructor, ``reset`` and ``close`` are collective: all\n    ranks of the group must call them.\n\n    A subclass calls ``__init__``, then sets its layout, then calls ``_open``.\n\n    Args:\n        group: The CPU (gloo) process group of the ranks.\n        timeout_s (float): The time limit of each wait in the kernel.\n    \"\"\"\n\n    # its state only: the functions below take it as `self` (init, open_buffers, clear); aiter's error, reset and\n    # close are left out (no caller here: a wait that gives up is read from the error record's first word)\n\n\ndef init(self, group, timeout_s):\n    assert get_arch() == \"gfx950\", \"needs gfx950\"\n    self.world = dist.get_world_size(group)\n    assert (\n        self.world in SUPPORTED_WORLDS\n    ), f\"the group size must be one of {SUPPORTED_WORLDS}\"\n    self.timeout_us = max(1, int(timeout_s * 1e6))\n    assert self.timeout_us < 2**31, \"timeout_s is too large\"\n    self.group = group\n    self.rank = dist.get_rank(group)\n    self.device = torch.device(\"cuda\", torch.cuda.current_device())\n    self.num_cus = torch.cuda.get_device_properties(\n        self.device\n    ).multi_processor_count\n    self._pool = None\n\ndef open_buffers(self, nbytes, blocks, fill=0xFF, fill_bytes=None):\n    \"\"\"\n    Allocates the buffer of this rank (nbytes, rounded up to 2 MiB), maps the\n    buffers of the peers and makes the colours of blocks CTAs. Then it clears them:\n    see ``_clear``.\n\n    Args:\n        nbytes (int): The bytes of the layout, from the error record to the end.\n        blocks (int): The CTAs of a launch.\n        fill (int): The byte that a clear writes into the buffer.\n        fill_bytes (int, optional): The bytes that a clear fills. Default: all.\n    \"\"\"\n    import aiter as ops\n    from aiter.dist.device_communicators.custom_all_reduce import (\n        IPCBuffer,\n        _HipIpcMemHandle,\n        _loaded_hip_runtime,\n    )\n\n    self.nbytes = triton.cdiv(nbytes, _ALIGN) * _ALIGN\n    self._fill = fill\n    self._fill_bytes = self.nbytes if fill_bytes is None else fill_bytes\n    assert ERROR_BYTES <= self._fill_bytes <= self.nbytes\n    # A raw uncached allocation: its own base, so its handle maps it at offset 0.\n    self._pool = IPCBuffer(self.nbytes, self.device, uncached=True)\n    handle = torch.empty(64, dtype=torch.uint8)  # sizeof(hipIpcMemHandle_t)\n    ops.get_meta_buffer_ipc_handle(self._pool.data_ptr, handle.data_ptr())\n    handles = [None] * self.world\n    dist.all_gather_object(handles, handle.numpy().tobytes(), group=self.group)\n    rt = _loaded_hip_runtime()\n    addrs = []\n    for rank, raw in enumerate(handles):\n        if rank == self.rank:\n            addrs.append(self._pool.data_ptr)\n            continue\n        base = ctypes.c_void_p()\n        # 1 is hipIpcMemLazyEnablePeerAccess.\n        err = rt.hipIpcOpenMemHandle(ctypes.byref(base), _HipIpcMemHandle.from_buffer_copy(raw), 1)\n        if err != 0:\n            raise RuntimeError(f\"hipIpcOpenMemHandle of rank {rank} failed: {err}\")\n        addrs.append(base.value)\n    # The buffers of ranks rank, rank + 1, ..., rank + world - 1.\n    self.peers = tuple(\n        addrs[(self.rank + d) % self.world] for d in range(self.world)\n    )\n    self.colors = torch.empty(blocks, dtype=torch.int32, device=self.device)\n    clear(self)\n    dist.barrier(group=self.group)\n\ndef clear(self):\n    \"\"\"Fills the first fill_bytes of the buffer of this rank with fill, then clears\n    the error record and the colours. A subclass with more state clears it too.\"\"\"\n    from aiter.dist.device_communicators.custom_all_reduce import (\n        _loaded_hip_runtime,\n    )\n\n    rt = _loaded_hip_runtime()\n    torch.cuda.synchronize(self.device)\n    own = ctypes.c_void_p(self.peers[0])\n    err = rt.hipMemset(own, self._fill, ctypes.c_size_t(self._fill_bytes))\n    err = err or rt.hipMemset(own, 0, ctypes.c_size_t(ERROR_BYTES))\n    assert err == 0, f\"hipMemset failed: {err}\"\n    self.colors.zero_()\n    torch.cuda.synchronize(self.device)\n"
+      },
+      {
+        "path": "kernel.py",
+        "content": "# SPDX-License-Identifier: MIT\n# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.\n\n\"\"\"MiniMax-M3's decode glue front in one launch: aiter's Gluon kernel for gfx950 (``fused_all_reduce_rmsnorm_moe_route``,\ncarried beside this file): the all-reduce of the o_proj partial (one-shot pushes to 64 rows, a reduce-scatter and an\nall-gather above), the residual add, Gemma's RMSNorm and its MXFP8 copy, the float32 router, the biased sigmoid top-k\nand moe_sorting's layout of the routes, the MoE buffer zeroed, every rank getting every row.\"\"\"\n\nfrom __future__ import annotations\n\nimport torch\n\nfrom . import runtime\nfrom .comm import fused_all_reduce_rmsnorm_moe_route\n\n_BLOCK = 16  # the contract's sort block\n\n\ndef run(\n    *,\n    part,\n    residual,\n    norm_weight,\n    router_weight,\n    correction_bias,\n    tp_size,\n    eps,\n    routed_scaling_factor,\n    residual_out,\n    normed,\n    x_q,\n    x_scale,\n    topk_ids,\n    topk_weights,\n    sorted_ids,\n    sorted_weights,\n    sorted_expert_ids,\n    num_valid_ids,\n    moe_buf,\n):\n    \"\"\"Every output, the same on every rank of the group; every rank calls it with the same rows.\"\"\"\n    assert 1 <= part.shape[0] <= runtime.MAX_TOKENS\n    group = runtime.GROUPS.get(part.device) or runtime.default_group(part.device.index)\n    assert group.world == tp_size\n    comm = runtime.comm(group, part.shape[1], router_weight.shape[0], topk_ids.shape[1])\n    out = {\n        \"residual_out\": residual_out,\n        \"normed\": normed,\n        \"x_q\": x_q,\n        \"x_scale\": x_scale,\n        \"topk_ids\": topk_ids,\n        \"topk_weights\": topk_weights,\n        \"sorted_ids\": sorted_ids,\n        \"sorted_weights\": sorted_weights,\n        \"sorted_expert_ids\": sorted_expert_ids,\n        \"num_valid_ids\": num_valid_ids,\n        \"moe_buf\": moe_buf,\n    }\n    with torch.cuda.device(part.device):\n        fused_all_reduce_rmsnorm_moe_route(\n            part,\n            residual,\n            norm_weight,\n            float(eps),\n            router_weight,\n            comm,\n            correction_bias=correction_bias,\n            scoring=\"sigmoid\",\n            renormalize=True,\n            routed_scaling_factor=float(routed_scaling_factor),\n            gemma=True,\n            quant=True,\n            block_size=_BLOCK,\n            zero_moe_buf=True,\n            out=out,\n        )\n"
+      },
+      {
+        "path": "runtime.py",
+        "content": "# SPDX-License-Identifier: MIT\n# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.\n\n\"\"\"What the decode glue front keeps per rank between calls: aiter's comm object for its Gluon kernel (an\nuncached IPC buffer every rank of the group has mapped, its error record first, then the one-shot, reduce-scatter and\nall-gather inboxes and the top-k picks, a device scratch, and the launch colours), one a shape (row width, experts,\ntop-k), made collectively the first time a shape is called.\n\nThe group is set up once a device: by the caller over its group (vLLM's route, over vLLM's TP group, through ``setup``\nbefore its first call), else by the kernel's first call over torch.distributed's default group (``default_group``,\nvalidation's ranks). A rank whose in-kernel wait gives up (``WAIT_SECONDS``) writes its error record; the record's\nfirst word (``failed_word``) is what the route's fail-stop watch reads after every step.\"\"\"\n\nfrom __future__ import annotations\n\nimport ctypes\nimport functools\nimport logging\nfrom typing import Any\n\nimport torch\nimport torch.distributed as dist\n\n__all__ = [\n    \"GROUPS\",\n    \"MAX_TOKENS\",\n    \"WAIT_SECONDS\",\n    \"Group\",\n    \"Hip\",\n    \"comm\",\n    \"default_group\",\n    \"reset\",\n    \"setup\",\n    \"tp_agree\",\n]\n\n_LOGGER = logging.getLogger(__name__)\nNAME = \"minimax_m3_glue_front\"\nMAX_TOKENS = 256  # the most rows of a call (vLLM's decode glue: 256)\nWAIT_SECONDS = 10.0  # an in-kernel wait gives up after this long\nGRID = 256  # the kernel's CTAs, one a CU, all resident at once\n\nGROUPS: dict[torch.device, Group] = {}\n\n\ndef tp_agree(ok: bool, group: Any) -> bool:\n    \"\"\"True when every rank of ``group`` (a CPU process group) passed ``ok``; every rank calls it at the same point.\"\"\"\n    flag = torch.tensor([int(ok)], dtype=torch.int32)\n    dist.all_reduce(flag, op=dist.ReduceOp.MIN, group=group)\n    return bool(flag.item())\n\n\nclass Hip:\n    \"\"\"The one HIP call the fail-stop watch needs: a word of the error record to a host slot.\"\"\"\n\n    @staticmethod\n    def copy_word(host: torch.Tensor, word: int, stream: int | None) -> None:\n        from aiter.dist.device_communicators.custom_all_reduce import _loaded_hip_runtime\n\n        rt = _loaded_hip_runtime()\n        dst, src, size = ctypes.c_void_p(host.data_ptr()), ctypes.c_void_p(word), ctypes.c_size_t(4)\n        err = rt.hipMemcpyAsync(dst, src, size, 2, ctypes.c_void_p(stream)) if stream else rt.hipMemcpy(dst, src, size, 2)\n        if err:\n            raise RuntimeError(f\"{NAME}: hipMemcpy of the error word failed ({err})\")\n\n\nclass Group:\n    \"\"\"This rank's state: the group's CPU group, and once a comm is made the error record's first word in this rank's\n    buffer (``failed_word``) and the ranks' buffers (``peer_table``).\"\"\"\n\n    def __init__(self, cpu_group: Any, rank: int, world: int, device: torch.device) -> None:\n        self.cpu_group, self.rank, self.world, self.device = cpu_group, rank, world, device\n        self.hip = Hip\n        self.failed_word = 0\n        self.peer_table = None\n        self.comms = []  # the comm objects made on the group (``comm``), for ``reset``\n\n\n@functools.cache\ndef comm(group: Group, hidden: int, experts: int, topk: int):\n    \"\"\"The comm object of rows ``hidden`` wide routed to ``topk`` of ``experts`` on ``group``: made collectively at\n    its first call (every rank calls the same shapes in the same order, outside a graph capture).\"\"\"\n    from .comm import make_comm\n\n    with torch.cuda.device(group.device):\n        made = make_comm(group.cpu_group, MAX_TOKENS, hidden, experts, topk, router_fp32=True, timeout_s=WAIT_SECONDS)\n    if not group.failed_word:\n        group.failed_word = made.peers[0]\n        group.peer_table = torch.tensor(made.peers, dtype=torch.int64, device=group.device)\n    group.comms.append(made)\n    return made\n\n\ndef reset(group: Group) -> None:\n    \"\"\"Every comm of ``group`` cleared as aiter's own ``reset`` clears it: the inboxes refilled, the error record and\n    the launch colours zeroed (and the scratch of tagged words), so that the colours never run past the 2^31\n    launches the kernel's tags allow. Collective: every rank of the group, with no launch in flight.\"\"\"\n    from .ipc_buffers import clear\n\n    torch.cuda.synchronize(group.device)\n    dist.barrier(group=group.cpu_group)\n    for made in group.comms:\n        clear(made)\n        made.scratch.zero_()  # its tagged words: a new comm's are zeros\n    torch.cuda.synchronize(group.device)\n    dist.barrier(group=group.cpu_group)\n\n\ndef setup(cpu_group: Any, rank: int, world: int, device: torch.device) -> Group | None:\n    \"\"\"This rank's group state, made collectively (every rank of ``cpu_group`` calls it at the same point); None on\n    every rank when any rank cannot take part (fewer CUs than the kernel's CTAs, which must all be resident at once).\"\"\"\n    device = torch.device(device)\n    if device in GROUPS:\n        return GROUPS[device]\n    try:\n        ok = torch.cuda.get_device_properties(device).multi_processor_count >= GRID\n    except Exception:  # every rank must still reach the agreement\n        ok = False\n    if not tp_agree(ok, cpu_group):\n        _LOGGER.warning(\"%s: a rank has fewer than %d CUs for a launch; the kernel is off\", NAME, GRID)\n        return None\n    GROUPS[device] = Group(cpu_group, rank, world, device)\n    return GROUPS[device]\n\n\n@functools.cache\ndef default_group(device_index: int) -> Group:\n    \"\"\"The group state of ``cuda:<device_index>`` over torch.distributed's default group, for a first call no caller\n    set a group up for (validation's ranks, a process each, which call the kernel's Points in the same order).\"\"\"\n    device = torch.device(\"cuda\", device_index)\n    cpu = dist.new_group(backend=\"gloo\")\n    group = setup(cpu, dist.get_rank(), dist.get_world_size(), device)\n    if group is None:\n        raise RuntimeError(f\"{NAME}: the group's peer memory could not be set up\")\n    return group\n"
+      }
+    ]
+  }
+}
