@@ -5,6 +5,9 @@
 
 plan      an issue's title and body -> plan.json: the trusted point, workload and concurrency it names, or why none
 task      plan.json and the issue -> run_on_safe's inputs for the GPU work
+manifest  the point's weights -> their revision's files, as the hub lists them (weights.manifest)
+weights   a manifest and trusted roots -> where the weights are and the evidence they are its files (weights.resolve)
+capture   plan.json, on the point's GPUs -> the run's directory: its timing and shape passes (capture.py)
 analyse   a run's directory (plan.json, timing/, shape/) -> census, checks, problems and result.json
 comment   result.json and problems.json -> the issue's comment
 """
@@ -13,6 +16,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import sys
 from pathlib import Path
 
 
@@ -35,6 +40,25 @@ def _task(a) -> int:
     Path(a.out).write_text(json.dumps(inputs, indent=1))
     print(f"{a.out}: {inputs['task']} {json.loads(inputs['payload'])['targets'][0]}")
     return 0
+
+
+def _manifest(a) -> int:
+    from . import weights
+
+    w = json.loads(Path(a.plan).read_text())["point"]["weights"]
+    m = weights.manifest(w["repo"], w.get("revision"), os.environ.get("HF_TOKEN"))
+    Path(a.out).write_text(json.dumps(m, indent=1))
+    print(f"{a.out}: {len(m['files'])} files, {sum(f['size'] for f in m['files'])} bytes")
+    return 0
+
+
+def _weights(a) -> int:
+    from . import weights
+
+    path, evidence = weights.resolve(a.root, json.loads(Path(a.manifest).read_text()), a.check)
+    Path(a.out).write_text(json.dumps(evidence, indent=1))
+    print(f"{a.out}: {evidence['repo']}@{evidence['revision'][:12]} " + (f"at {path}, {a.check}" if path else "not found"))
+    return 0 if path else 1
 
 
 def _analyse(a) -> int:
@@ -76,6 +100,17 @@ def main(argv: list[str] | None = None) -> int:
     t.add_argument("--minutes", type=int, default=300)
     t.add_argument("--out", required=True)
     t.set_defaults(fn=_task)
+    m = sub.add_parser("manifest")
+    m.add_argument("--plan", required=True)
+    m.add_argument("--out", required=True)
+    m.set_defaults(fn=_manifest)
+    w = sub.add_parser("weights")
+    w.add_argument("--manifest", required=True)
+    w.add_argument("--root", action="append", required=True, help="hub:<dir> or dir:<dir>, repeated")
+    w.add_argument("--check", choices=("records", "content"), default="content")
+    w.add_argument("--out", required=True)
+    w.set_defaults(fn=_weights)
+    sub.add_parser("capture", add_help=False).set_defaults(fn=None)
     n = sub.add_parser("analyse")
     n.add_argument("run", help="the run's directory: plan.json, timing/, shape/")
     n.add_argument("--aklr", required=True, help="an AKLR checkout: its schemas are the coverage")
@@ -87,5 +122,10 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--link", action="append", default=[], help="name=url, repeated: run, gpu job, evidence")
     c.add_argument("--out", required=True)
     c.set_defaults(fn=_comment)
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["capture"]:  # its own arguments (capture.py)
+        from . import capture
+
+        return capture.main(argv[1:])
     a = ap.parse_args(argv)
     return a.fn(a)

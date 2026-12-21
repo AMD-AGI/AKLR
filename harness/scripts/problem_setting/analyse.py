@@ -24,6 +24,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from op_census import cli as census_cli  # noqa: E402
+from op_census import coverage as census_coverage  # noqa: E402
 from op_census import problems as census_problems  # noqa: E402
 from op_census import trace as census_trace  # noqa: E402
 
@@ -152,6 +153,8 @@ def summary(census: dict, plist: list[dict]) -> dict:
 def analyse(run: Path, aklr: Path, jobs: int = 16, cover: float = 0.9) -> dict:
     """Census, checks, problems and result.json of a run's directory."""
     plan = json.loads((run / "plan.json").read_text())
+    if not census_coverage.schemas(aklr):  # every kernel would read as one no contract covers
+        raise ValueError(f"{aklr} holds no AKLR schemas: name an AKLR checkout's root")
     census_path = census_cli.parse_point(run / "timing", jobs)
     census = json.loads(census_path.read_text())
     out = run / "problems"
