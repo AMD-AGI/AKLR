@@ -4,7 +4,7 @@
 """A consumer's view of a run's problems: which could be handed on as they stand, checked against the rules of what
 would take them, and which need a person first.
 
-  reachable candidates         the run's dispatchable problems (lanes.py): the captured path reaches their op, and
+  reachable candidates         the run's reachable problems (lanes.py): the captured path reaches their op, and
                                no more: nothing here says AKLR serves them, or would
   submittable without manual   a candidate whose change is generated whole here (add_rows: its schema with the new
                                rows, in AKLR's canonical text, at the path its new content names), that every rule
@@ -202,7 +202,7 @@ def hand_off_run(run: Path, aklr: Path, rules=None) -> dict:
     take it, and those submittable without a person's help."""
     plist = json.loads((run / "problems" / "problems.json").read_text())["problems"]
     placed = json.loads((run / "problems" / "lanes.json").read_text())
-    candidates = [(i, p, x) for i, (p, x) in enumerate(zip(plist, placed), 1) if x["lane"] == "dispatchable"]
+    candidates = [(i, p, x) for i, (p, x) in enumerate(zip(plist, placed), 1) if x["lane"] == "reachable"]
     rules = rules or (Rules(aklr) if candidates else None)
     records = [hand_off(p, x, i, rules) for i, p, x in candidates]
     out = {

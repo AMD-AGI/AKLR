@@ -54,9 +54,9 @@ CALLS = {
 FRAMES = {"/site/fwlib/models/toy.py(120): forward", "/site/other.py(3): helper"}
 
 
-def test_a_routed_problem_whose_target_is_on_the_path_is_dispatchable_with_its_scalar(aklr):
+def test_a_routed_problem_whose_target_is_on_the_path_is_reachable_with_its_scalar(aklr):
     x = lanes.place(problem("add_rows", "toy_moe@1", [ROUTED]), aklr, {}, FRAMES, {}, CALLS)
-    assert x["lane"] == "dispatchable" and x["why"] == []
+    assert x["lane"] == "reachable" and x["why"] == []
     assert x["path"]["routes"] == {
         "fwlib.models.toy.ToyMoE.forward": "/site/fwlib/models/toy.py(120): forward"
     }
@@ -86,7 +86,7 @@ def test_what_the_capture_did_not_show_is_unknown_and_the_problem_waits(aklr, fr
     "providers, lane",
     [
         ({"lib.plugin": False}, "provider_limited"),
-        ({"lib.plugin": True}, "dispatchable"),
+        ({"lib.plugin": True}, "reachable"),
         ({}, "evidence_short"),
     ],
 )
@@ -112,4 +112,4 @@ def test_each_kernel_counts_once_in_a_lane_and_once_over_all(aklr):
     s = lanes.summary(plist, placed)
     assert [s[k]["problems"] for k in lanes.LANES] == [1, 2, 0, 1, 0]
     assert s["provider_limited"]["share"] == 0.1  # two problems on one shared kernel: its time once
-    assert s["dispatchable"]["share"] == pytest.approx(0.4) and s["provider_limited"]["share_first"] == 0
+    assert s["reachable"]["share"] == pytest.approx(0.4) and s["provider_limited"]["share_first"] == 0

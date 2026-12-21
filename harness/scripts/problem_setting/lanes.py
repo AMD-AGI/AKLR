@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""Where each problem of a capture stands at its point, from the capture's own evidence: whether someone can take it
-on now, what it waits for, and the GPU time behind each lane with every kernel counted once.
+"""Where each problem of a capture stands at its point, from the capture's own evidence: whether its op is within
+reach, what it waits for, and the GPU time behind each lane with every kernel counted once.
 
-  dispatchable      an add_rows or new_variant problem this point's stack can reach: a route of its contract's package
+  reachable         an add_rows or new_variant problem this point's stack can reach: a route of its contract's package
                     targets a function the shape pass's call stacks pass through, or the provider its contract lives
                     in is importable in the served image (capture.json `providers`); and every scalar its missing rows
-                    need is known. Reachable is not served: the capture shows no AKLR serving, and none is claimed.
+                    need is known. A candidate, not a dispatch: reachable is not served (the capture shows no AKLR
+                    serving and claims none), and whether it can be handed on without a person is handoff.py's to say.
   provider_limited  an add_rows or new_variant problem whose contract lives in a provider (aklr/plugins/<lib>/provider,
                     imported as <lib>.plugin) the served image does not have
   evidence_short    no_data or needs_evidence; or an add_rows or new_variant problem whose path, provider or scalars
@@ -26,7 +27,7 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
-LANES = ("dispatchable", "provider_limited", "evidence_short", "by_hand", "covered")
+LANES = ("reachable", "provider_limited", "evidence_short", "by_hand", "covered")
 LANE_OF = {
     "needs_evidence": "evidence_short",
     "no_data": "evidence_short",
@@ -142,7 +143,7 @@ def place(
     elif not any(path["routes"].values()):
         why.append("no target of its routes is on the captured call paths")
     why += [f"scalar {k}: unknown ({v['why']})" for k, v in rows.items() if v["value"] is None]
-    lane = "evidence_short" if why else "dispatchable"
+    lane = "evidence_short" if why else "reachable"
     return {"lane": lane, "why": why, "confirm": confirm, "path": path, "scalars": rows}
 
 

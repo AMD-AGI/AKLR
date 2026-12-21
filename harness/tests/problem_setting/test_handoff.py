@@ -76,7 +76,7 @@ def candidate(status="add_rows", unverified=None):
         "facts": {"dtype:x": "bfloat16", "m": 4},
         "unverified": unverified or {},
     }
-    return problem, {"lane": "dispatchable", "rows": [{"axes": {"m": 64}, "scalars": {}}]}
+    return problem, {"lane": "reachable", "rows": [{"axes": {"m": 64}, "scalars": {}}]}
 
 
 @pytest.mark.parametrize(

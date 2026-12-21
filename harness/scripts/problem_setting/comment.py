@@ -61,7 +61,8 @@ def capture_lines(capture: dict) -> list[str]:
 
 
 LANES = {
-    "dispatchable": "dispatchable: its route's target is on the captured path, or its provider is in the image",
+    "reachable": "path reachable, a candidate (not a dispatch, not a hit): its route's target is on the captured path, "
+    "or its provider is in the image",
     "provider_limited": "waits on a provider the served image does not have",
     "evidence_short": "evidence short: a path, provider or scalar the capture did not show",
     "by_hand": "by hand",
@@ -94,31 +95,47 @@ def lane_lines(summary: dict, rows: list[dict]) -> list[str]:
             + ([f"to confirm: {', '.join(row['confirm'])}"] if row.get("confirm") else [])
         )
         out.append(
-            f"- #{row['problem']} `{row['contract']}` ({row['status']}): **{row['lane']}**{': ' + notes if notes else ''}"
+            f"- #{row['problem']} `{row['contract']}` ({row['status']}): "
+            f"**{'path reachable (a candidate)' if row['lane'] == 'reachable' else row['lane']}**"
+            f"{': ' + notes if notes else ''}"
         )
-    out.append("- reachable is not served: the capture ran without AKLR serving, and claims no hit")
+    out.append(
+        "- reachable is a candidate, not a dispatch: the capture ran without AKLR serving and claims no hit; "
+        "what can be handed on without a person is the hand-off's to say"
+    )
     return out
 
 
 def handoff_lines(handed: dict) -> list[str]:
-    """The reachable candidates as a consumer would take them, and how many need no person."""
+    """The reachable candidates as a consumer would take them: a schema draft at most, and how many need no person."""
     out = [
         "",
-        f"#### Hand-off: {len(handed['reachable_candidates'])} reachable candidates, "
-        f"{len(handed['submittable_without_manual'])} submittable without a person",
+        f"#### Hand-off: {len(handed['reachable_candidates'])} path-reachable candidates, "
+        f"{len(handed['submittable_without_manual'])} submittable without a person, hits not shown",
         "",
     ]
     for r in handed["reachable_candidates"]:
-        checks = sorted({v["check"] for v in r["to_confirm"].values()})
-        out.append(
-            f"- #{r['problem']} `{r['contract']}`: "
+        changes = r.get("changes") or []
+        refused = sorted({x.split(": ", 1)[-1] for c in changes for x in c["rejected"]})
+        draft = (
+            f"schema drafts generated for {len(changes)} schema(s), not submitted"
             + (
-                "submittable without a person"
-                if r["submittable_without_manual"]
-                else "needs a person: " + "; ".join(sorted(set(b.split(": ", 1)[-1] for b in r["blocks"])))
+                f", their target (backend {changes[0]['target']['backend']}) refused: {'; '.join(refused)}"
+                if refused
+                else ""
             )
-            + (f" (a wrong unshown fact is {'/'.join(checks)} at dispatch)" if checks else "")
+            if changes
+            else "no draft: " + "; ".join(r["blocks"])
         )
+        checks = sorted({v["check"] for v in r["to_confirm"].values()})
+        confirm = (
+            f"; {len(r['to_confirm'])} unshown facts to confirm by hand ({'/'.join(checks)} at dispatch: a wrong one "
+            "keeps the rows from ever serving)"
+            if r["to_confirm"]
+            else ""
+        )
+        verdict = "submittable without a person" if r["submittable_without_manual"] else "needs a person"
+        out.append(f"- #{r['problem']} `{r['contract']}`: {verdict}: {draft}{confirm}")
     out.append(f"- {handed['boundary']}")
     return out
 
