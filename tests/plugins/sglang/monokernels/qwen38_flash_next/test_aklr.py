@@ -160,6 +160,10 @@ def test_the_draft_keeps_the_bf16_lm_head_and_makes_no_fp8_copy(monkeypatch):
     """The MTP draft uses SGLang's own bf16 lm_head: building the spec does not wrap the
     target-head sharing hooks or quantize a copy, and launched draft extend / decode steps
     hand ``lm.lm_head`` straight to ``lm.logits_processor``."""
+    try:
+        from sglang.srt.kernel_plugins.amd import binding as mono_binding
+    except ModuleNotFoundError:
+        from sglang.srt.monokernels import runtime as mono_binding
     from sglang.srt.layers.attention.qsa import glue as qsa_glue
     from sglang.srt.model_executor import forward_context
 
@@ -230,29 +234,38 @@ def test_the_draft_keeps_the_bf16_lm_head_and_makes_no_fp8_copy(monkeypatch):
     orig_set_lm_head = lm.set_lm_head_from_target
     ctx = SimpleNamespace(copies={})
     hf_config = SimpleNamespace(text_config=SimpleNamespace(index_share_for_mtp_iteration=True))
-    mtp.SPEC.build(lm, hf_config, ctx)
+    saved_calls = {
+        cls: cls.__call__
+        for cls in vars(mono_binding).values()
+        if isinstance(cls, type) and "__call__" in cls.__dict__
+    }
+    try:
+        mtp.SPEC.build(lm, hf_config, ctx)
 
-    assert lm.set_embed_and_head == orig_set_embed_and_head
-    assert lm.set_lm_head_from_target == orig_set_lm_head
-    assert ctx.copies == {}
+        assert lm.set_embed_and_head == orig_set_embed_and_head
+        assert lm.set_lm_head_from_target == orig_set_lm_head
+        assert ctx.copies == {}
 
-    target_head = SimpleNamespace(weight=torch.randn(32, C.HIDDEN, dtype=torch.bfloat16))
-    lm.set_lm_head_from_target(target_head)
-    assert lm.lm_head is target_head and target_head.weight.dtype == torch.bfloat16
+        target_head = SimpleNamespace(weight=torch.randn(32, C.HIDDEN, dtype=torch.bfloat16))
+        lm.set_lm_head_from_target(target_head)
+        assert lm.lm_head is target_head and target_head.weight.dtype == torch.bfloat16
 
-    for mode_name, is_extend, rows in (("DRAFT_EXTEND_V2", True, 4), ("DECODE", False, 1)):
-        mode = SimpleNamespace(
-            name=mode_name,
-            is_draft_extend_v2=lambda _e=is_extend: _e,
-            is_decode=lambda _e=is_extend: not _e,
-        )
-        fb = SimpleNamespace(
-            forward_mode=mode,
-            batch_size=1,
-            input_ids=torch.zeros(rows, dtype=torch.int64),
-            spec_info=SimpleNamespace(hidden_states=torch.zeros(rows, C.HC_DIM, dtype=torch.bfloat16)),
-        )
-        lm.forward(fb.input_ids, torch.zeros(rows, dtype=torch.int64), fb)
+        for mode_name, is_extend, rows in (("DRAFT_EXTEND_V2", True, 4), ("DECODE", False, 1)):
+            mode = SimpleNamespace(
+                name=mode_name,
+                is_draft_extend_v2=lambda _e=is_extend: _e,
+                is_decode=lambda _e=is_extend: not _e,
+            )
+            fb = SimpleNamespace(
+                forward_mode=mode,
+                batch_size=1,
+                input_ids=torch.zeros(rows, dtype=torch.int64),
+                spec_info=SimpleNamespace(hidden_states=torch.zeros(rows, C.HC_DIM, dtype=torch.bfloat16)),
+            )
+            lm.forward(fb.input_ids, torch.zeros(rows, dtype=torch.int64), fb)
 
-    assert lm.seen_heads == [target_head, target_head]
-    assert lm.hc_calls == 2
+        assert lm.seen_heads == [target_head, target_head]
+        assert lm.hc_calls == 2
+    finally:
+        for cls, orig_call in saved_calls.items():
+            cls.__call__ = orig_call
