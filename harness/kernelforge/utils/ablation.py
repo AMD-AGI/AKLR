@@ -22,10 +22,12 @@ from kernelforge.utils.campaign import Campaign, read_json, write_report
 from kernelforge.utils.gpu import GpuChoice
 from kernelforge.utils.timing import (
     MIN_MARGIN,
+    PAIR_METHOD,
     TimingError,
     bounds,
     checkout_tree,
     git,
+    load_anchor,
     measure_pairs,
 )
 
@@ -55,6 +57,8 @@ def _changed_lines(workspace: Path, before: str, after: str) -> int:
 def _recorded(campaign: Campaign, commit: str) -> dict | None:
     """The paired timing ``commit`` was kept on, as a gain over the version before it, or None."""
     for record in reversed(campaign.benches()):
+        if record.get("method") != PAIR_METHOD:
+            continue
         if record.get("head") == commit and record.get("kept") and record.get("scores"):
             mean = statistics.fmean(record["scores"])
             lower = float(record["lower"])
@@ -94,16 +98,17 @@ def ablate(
         GpuChoice(gpu=gpus[0] if gpus else "").pin()
         trees = campaign.state / "trees"
         root = campaign.workspace
+        anchor = load_anchor(campaign.anchor_file)[1]
 
         def driver_at(commit: str) -> Path:
             return checkout_tree(root, commit, trees) / record["driver"]
 
-        def scores(first: str, second: str, count: int, more) -> list[float]:
+        def scores(first: str, second: str, count: int) -> list[float]:
             return measure_pairs(
                 driver_at(first),
                 driver_at(second),
                 pairs=count,
-                more=more,
+                anchor=anchor,
                 rng=random.Random(f"{first}:{second}"),
                 names=(first[:12], second[:12]),
                 warmup=10,
@@ -114,14 +119,14 @@ def ablate(
 
         best = kept[-1]["commit"]
         budget_end = time.monotonic() + max_hours * 3600
-        measured = read_json(campaign.state / "noise_floor.json").get("floor")
+        noise = read_json(campaign.state / "noise_floor.json")
+        measured = noise.get("floor") if noise.get("method") == PAIR_METHOD else None
         if measured is None:
             try:
-                measured = max(0.0, bounds(scores(best, best, null_pairs, lambda _: False))[1] - 1.0)
+                measured = max(0.0, bounds(scores(best, best, null_pairs))[1] - 1.0)
             except (TimingError, ValueError) as error:
                 raise AblationError(f"the best kernel could not be timed: {error}") from error
         floor = max(float(measured), MIN_MARGIN)
-        margin = 1.0 + floor
         ladder: dict[str, dict] = {}
         before = record["base_commit"]
         for entry in kept:
@@ -139,12 +144,7 @@ def ablate(
                 step["verdict"] = "skipped_budget"
             else:
                 try:
-                    timed = scores(
-                        commit,
-                        before,
-                        pairs,
-                        lambda scores: statistics.fmean(scores) >= margin > bounds(scores)[0],
-                    )
+                    timed = scores(commit, before, pairs)
                 except (TimingError, ValueError) as error:
                     step |= {"verdict": "failed", "failure": str(error)[-500:]}
                 else:
@@ -153,6 +153,7 @@ def ablate(
             before = commit
         report = {
             "best_commit": best,
+            "method": PAIR_METHOD,
             "noise_floor": floor,
             "pairs": pairs,
             "null_pairs": null_pairs,
@@ -188,8 +189,8 @@ def render_ablation_md(report: dict) -> str:
         f"# Ablation of {report['best_commit'][:12]}",
         "",
         f"Each kept round priced beside the kept version before it, from the paired timing it was kept on or, below "
-        f"{report.get('verify_below', VERIFY_BELOW):.0%} at its lower bound, timed again in {report['pairs']} or "
-        f"more pairs; noise floor {report['noise_floor']:.2%}.",
+        f"{report.get('verify_below', VERIFY_BELOW):.0%} at its lower bound, timed again in {report['pairs']} "
+        f"pairs; noise floor {report['noise_floor']:.2%}.",
         "",
         "| round | commit | lines | gain [95% bounds] | verdict | from | account |",
         "|---|---|---|---|---|---|---|",
@@ -210,4 +211,4 @@ def load_ablation(root: Path, best: str) -> dict:
         report = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-    return report if report.get("best_commit") == best else {}
+    return report if report.get("best_commit") == best and report.get("method") == PAIR_METHOD else {}

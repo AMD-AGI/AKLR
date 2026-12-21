@@ -33,6 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from kernelforge.utils.timing import (  # noqa: E402
     MAX_PAIRS,
     NULL_PAIRS,
+    PAIR_METHOD,
     TimingError,
     checkout_tree,
     git,
@@ -94,11 +95,15 @@ def _anchor(state: Path, case_times: dict[str, float]) -> dict[str, float]:
 def _noise_floor(state: Path, kept: Path, run: dict) -> float:
     """The campaign's noise floor: measured once, on the first kernel kept that a candidate is paired with."""
     path = state / "noise_floor.json"
-    if not path.is_file():
-        floor = null_floor(kept, **run)
-        path.write_text(json.dumps({"floor": floor, "time": time.time()}) + "\n", encoding="utf-8")
-        print(f"kernelforge: the noise floor, the kept kernel beside itself: {floor:.4%}")
-    return json.loads(path.read_text(encoding="utf-8"))["floor"]
+    if path.is_file():
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        if saved.get("method") == PAIR_METHOD:
+            return saved["floor"]
+    floor = null_floor(kept, **run)
+    payload = {"method": PAIR_METHOD, "floor": floor, "time": time.time()}
+    path.write_text(json.dumps(payload) + "\n", encoding="utf-8")
+    print(f"kernelforge: the noise floor, the kept kernel beside itself: {floor:.4%}")
+    return floor
 
 
 def _bench(driver: Path, state: Path, args: argparse.Namespace, timeout: float) -> int:
@@ -125,13 +130,23 @@ def _bench(driver: Path, state: Path, args: argparse.Namespace, timeout: float) 
                 "timeout": timeout,
                 "rng": random.Random(f"{record['tree']}:{incumbent}"),
             }
+            # A failed baseline leaves no anchor. Recover it from the incumbent before judging any pair.
+            if not (state / "anchor.json").is_file():
+                run["deadline"] += timeout
+                _anchor(
+                    state,
+                    time_driver(
+                        other, warmup=args.warmup, iters=args.iters, timeout=timeout, deadline=run["deadline"]
+                    ),
+                )
+            run["anchor"] = load_anchor(state / "anchor.json")[1]
+            record["method"] = PAIR_METHOD
             verdict = paired_keep(driver, other, pairs=pairs, floor=_noise_floor(state, other, run), **run)
             cases = verdict.pop("candidate")
             record |= {"incumbent": incumbent, "incumbent_case_ms": verdict.pop("incumbent"), **verdict}
         else:
             cases = time_driver(driver, warmup=args.warmup, iters=args.iters, timeout=timeout)
-        # Without an anchor (the start's benchmark failed), the kept kernel the candidate was paired with is it.
-        anchor = _anchor(state, record.get("incumbent_case_ms") or cases)
+        anchor = _anchor(state, cases)
         speedup = mean_case_speedup(anchor, cases)
     except (TimingError, ValueError) as error:
         print(f"kernelforge: {error}", file=sys.stderr)

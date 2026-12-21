@@ -76,7 +76,7 @@ def test_a_candidate_is_timed_beside_the_incumbent_and_scaled_to_its_time(worksp
         AKLR_FORGE_INCUMBENT_MS="2.5",
     )
     assert ran.returncode == 0, ran.stderr
-    assert "paired: 2 pairs beside the kept kernel, mean 2.0000x" in ran.stdout
+    assert "paired: 5 pairs beside the kept kernel, mean 2.0000x" in ran.stdout
     assert _median(ran.stdout) == pytest.approx(2.5 / 2.0)
     record = _records(workspace)[-1]
     assert record["incumbent"] == incumbent and record["speedup"] == pytest.approx(2.0)

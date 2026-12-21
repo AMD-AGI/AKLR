@@ -241,3 +241,46 @@ def test_finalize_lints_the_base_in_a_disposable_checkout(finished: Path, review
     assert ran.exit_code == 0, ran.output
     trees = finished / "forge_experiments" / "kernelforge" / "trees"
     assert not list(trees.rglob(".ruff_cache"))
+
+
+def test_finalize_discards_a_review_that_lowers_the_campaign_score(workspace: Path, scripted, review):
+    winner = 'TIMES = {"m=8": 0.5, "m=16": 2.0}\nCORRECT = True\n'
+    scripted[0].append(winner)
+    assert _start(workspace, "--max-rounds", "1").exit_code == 0
+    review.append('TIMES = {"m=8": 0.625, "m=16": 1.6}\nCORRECT = True\n')
+    ran = CliRunner().invoke(cli, ["forge-finalize", "--workspace", str(workspace)])
+    assert ran.exit_code == 0, ran.output
+    assert (workspace / "kernel.py").read_text() == winner
+    report = json.loads((workspace / "forge_experiments" / "finalize.json").read_text())
+    assert report["gates"]["timing"]["ratio"] == pytest.approx(0.95)
+
+
+def test_ablation_reprices_legacy_pairs_against_the_fixed_anchor(workspace: Path, scripted):
+    from kernelforge.utils.campaign import Campaign
+
+    scripted[0].extend(['TIMES = {"m=8": 0.5, "m=16": 2.0}\nCORRECT = True\n',
+                        'TIMES = {"m=8": 0.625, "m=16": 1.0}\nCORRECT = True\n'])
+    assert _start(workspace, "--max-rounds", "2").exit_code == 0
+    campaign = Campaign(workspace)
+    with campaign.bench_file.open("w", encoding="utf-8") as out:
+        for entry in campaign.rounds():
+            out.write(json.dumps({"head": entry["commit"], "kept": True, "scores": [1.4]*3, "lower": 1.4}) + "\n")
+    ran = CliRunner().invoke(cli, ["forge-ablate", "--workspace", str(workspace), "--pairs", "2"])
+    assert ran.exit_code == 0, ran.output
+    report = json.loads((campaign.root / "ablation.json").read_text())
+    _, step = report["ladder"].values()
+    assert step["source"] == "timed again"
+    assert step["gain"] == pytest.approx(1.8 / 1.5 - 1.0)
+
+
+def test_finalize_ignores_ablation_from_the_previous_scoring_rule(tmp_path: Path):
+    from kernelforge.utils.ablation import load_ablation
+    from kernelforge.utils.timing import PAIR_METHOD
+
+    path = tmp_path / "ablation.json"
+    report = {"best_commit": "current", "noise_floor": 0.05}
+    path.write_text(json.dumps(report))
+    assert not load_ablation(tmp_path, "current")
+    report["method"] = PAIR_METHOD
+    path.write_text(json.dumps(report))
+    assert load_ablation(tmp_path, "current") == report

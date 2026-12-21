@@ -459,7 +459,7 @@ def test_a_gain_above_the_measured_noise_is_kept_however_small(workspace: Path, 
     ran = _start(workspace, "--max-rounds", "2")
     assert ran.exit_code == 0, ran.output
     assert _result(ran.output)["kept"] == 1
-    assert "[TIMING] The last candidate: 3 pairs beside the kept kernel, mean 1.0152x" in seen[2]
+    assert "[TIMING] The last candidate: 5 pairs beside the kept kernel, mean 1.0152x" in seen[2]
 
 
 def test_the_run_state_reads_as_crashed_while_the_loop_runs(workspace: Path, scripted, monkeypatch):
@@ -746,6 +746,20 @@ def test_codex_raw_tool_inputs_reach_the_skill_reader(tmp_path: Path):
     tools = ToolInputs(Usage())
     tools.add_tool_inputs(result.tool_inputs)
     assert skill_reads(tools.texts, [str(skill)]) == ["book/cases.md", "book/gemm/small_m.md"]
+
+
+def test_paired_keep_compares_the_campaign_scores(workspace: Path, scripted):
+    edits, _ = scripted
+    edits += [
+        'TIMES = {"m=8": 0.5, "m=16": 2.0}\nCORRECT = True\n',
+        'TIMES = {"m=8": 0.625, "m=16": 1.6}\nCORRECT = True\n',
+    ]
+    ran = _start(workspace, "--max-rounds", "2")
+    assert ran.exit_code == 0, ran.output
+    first, second = Campaign(workspace).rounds()
+    assert first["mean_case_speedup"] == 1.5 and second["mean_case_speedup"] == pytest.approx(1.425)
+    assert _result(ran.output)["best"]["iter"] == 1
+    assert "mean 0.9500x" in second["revert_reason"]
 
 
 def test_initial_card_wait_does_not_spend_the_early_stop_window(workspace: Path, scripted, monkeypatch):

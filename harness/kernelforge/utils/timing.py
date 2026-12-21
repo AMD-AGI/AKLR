@@ -351,12 +351,12 @@ def time_pairs(
     return median_cases(runs_a), median_cases(runs_b)
 
 
-# A paired KEEP: it adds a pair at a time, up to MAX_PAIRS, while its verdict is open; NULL_PAIRS pairs of the kept
-# kernel beside itself measure the noise, and the margin is never under MIN_MARGIN; a run that fails is run again in
-# a fresh process, ARM_RUNS runs in all.
+# Only rejection may stop a KEEP trial early. Test its lower bound once at the planned sample size.
+# NULL_PAIRS pairs measure noise. A failed driver run is retried, ARM_RUNS runs in all.
 MAX_PAIRS = 5
 NULL_PAIRS = 5
 MIN_MARGIN = 0.001
+PAIR_METHOD = "anchor-score-v1"
 ARM_RUNS = 3
 # One-sided 95% Student-t critical values by degrees of freedom (the first four keep the published table).
 _T95 = {1: 6.314, 2: 2.920, 3: 2.353, 4: 2.132}
@@ -464,9 +464,10 @@ def _arm(name: str, driver: Path, **run) -> dict[str, float]:
         raise TimingError(f"{name}: {error}") from error
 
 
-def _pair(first: Path, second: Path, rng, names=("the candidate", "the kept kernel"), **run):
-    """A run of each, in an order ``rng`` draws, and the pair's score: the mean over the workloads of ``second``'s
-    time over ``first``'s, above 1 where ``first`` is faster. A failure names the arm."""
+def _pair(first: Path, second: Path, rng, names=("the candidate", "the kept kernel"), *, anchor=None, **run):
+    """A run of each, in an order ``rng`` draws. Score both arms against the same campaign anchor and
+    divide their scores. Averaging the per-case ratios would change the weights whenever the incumbent changes.
+    A ratio above 1 means the first arm is faster."""
     if rng.random() < 0.5:
         a = _arm(names[0], first, **run)
         b = _arm(names[1], second, **run)
@@ -475,7 +476,11 @@ def _pair(first: Path, second: Path, rng, names=("the candidate", "the kept kern
         a = _arm(names[0], first, **run)
     if set(a) != set(b):
         raise TimingError(f"the two kernels timed different workloads: {sorted(set(a) ^ set(b))}")
-    return a, b, statistics.fmean(b[case] / a[case] for case in a)
+    if anchor is None:
+        if len(a) != 1:
+            raise TimingError("a multi-workload pair needs the campaign's anchor")
+        anchor = b
+    return a, b, mean_case_speedup(anchor, a) / mean_case_speedup(anchor, b)
 
 
 def null_floor(driver: Path, *, rng, **run) -> float:
@@ -487,27 +492,31 @@ def null_floor(driver: Path, *, rng, **run) -> float:
     return max(0.0, _bound(pairs, 1) - 1.0)
 
 
-def measure_pairs(first: Path, second: Path, *, pairs: int, more, rng, **run):
-    """``first`` timed beside ``second``: ``pairs`` pairs (at least 2), then one at a time, up to MAX_PAIRS, while
-    ``more(scores)``. Each kernel's runs and each pair's score, as ``_pair`` gives them."""
+def measure_pairs(first: Path, second: Path, *, pairs: int, rng, screen_margin: float | None = None, **run):
+    """Time a fixed number of pairs. With a screening margin, stop after the initial pairs only on a loss
+    and otherwise finish all planned pairs before testing for a win."""
     runs_a, runs_b, scores = [], [], []
-    while len(scores) < max(pairs, 2) or (len(scores) < MAX_PAIRS and more(scores)):
+    initial = max(pairs, 2)
+    planned = initial if screen_margin is None else max(initial, MAX_PAIRS)
+    for _ in range(planned):
         a, b, score = _pair(first, second, rng, **run)
         runs_a.append(a)
         runs_b.append(b)
         scores.append(score)
+        if screen_margin is not None and len(scores) == initial and statistics.fmean(scores) < screen_margin:
+            break
     return runs_a, runs_b, scores
 
 
 def paired_keep(candidate: Path, incumbent: Path, *, pairs: int, floor: float, rng, **run) -> dict:
-    """``candidate`` timed beside ``incumbent``, ``pairs`` pairs (at least 2) and more while the mean clears the
-    margin, 1 + max(``floor``, MIN_MARGIN), and the lower bound does not: kept where the lower bound clears it."""
+    """Screen on the initial mean. A KEEP requires the lower bound at the final, preplanned sample size
+    to clear the margin, including the campaign's measured noise."""
     margin = 1.0 + max(floor, MIN_MARGIN)
     runs_c, runs_i, scores = measure_pairs(
         candidate,
         incumbent,
         pairs=pairs,
-        more=lambda scores: statistics.fmean(scores) >= margin > _bound(scores, -1),
+        screen_margin=margin,
         rng=rng,
         **run,
     )
@@ -518,5 +527,5 @@ def paired_keep(candidate: Path, incumbent: Path, *, pairs: int, floor: float, r
         "scores": scores,
         "lower": lower,
         "required": margin,
-        "kept": lower >= margin,
+        "kept": len(scores) >= MAX_PAIRS and lower >= margin,
     }

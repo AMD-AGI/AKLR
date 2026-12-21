@@ -167,9 +167,44 @@ def test_an_incomplete_checkout_is_refused_then_rebuilt(workspace: Path, tmp_pat
     assert (restored / "driver.py").read_bytes() == (workspace / "driver.py").read_bytes()
 
 
+def test_only_a_loss_can_stop_the_keep_trial_early(monkeypatch):
+    scores = iter([1.01] * 3 + [0.97] * 2 + [0.98] * 3)
+    monkeypatch.setattr(timing, "_pair", lambda *_args, **_kwargs: ({"a": 1.0}, {"a": 1.0}, next(scores)))
+    first, second = [timing.paired_keep(Path("new"), Path("old"), pairs=3, floor=0, **_run()) for _ in range(2)]
+    assert len(first["scores"]) == 5 and not first["kept"]
+    assert len(second["scores"]) == 3 and not second["kept"]
+
+
+def test_paired_scores_use_one_anchor_across_multiple_workloads(monkeypatch):
+    rng = random.Random(825)
+    first, second = Path("new"), Path("old")
+    runs = {}
+    monkeypatch.setattr(timing, "_arm", lambda name, driver, **kwargs: runs[driver])
+    for _ in range(50):
+        anchor = {str(i): rng.uniform(0.5, 10) for i in range(4)}
+        for driver in first, second:
+            runs[driver] = {k: rng.uniform(0.5, 10) for k in anchor}
+        expected = timing.mean_case_speedup(anchor, runs[first]) / timing.mean_case_speedup(anchor, runs[second])
+        result = timing.paired_keep(first, second, pairs=3, floor=0, rng=rng, anchor=anchor)
+        assert result["lower"] == pytest.approx(expected)
+        assert result["kept"] == (expected >= 1 + timing.MIN_MARGIN)
+        assert timing.null_floor(first, rng=rng, anchor=anchor) == pytest.approx(0.0)
+
+
 def test_a_failed_checkout_install_never_returns_a_stale_path(workspace: Path, tmp_path: Path, monkeypatch):
     def fail(*_):
         raise OSError("install failed")
     monkeypatch.setattr(Path, "rename", fail)
     with pytest.raises(timing.TimingError, match="install failed"):
         timing.checkout_tree(workspace, "HEAD", tmp_path / "trees")
+
+
+def test_screening_cannot_admit_a_candidate_rejected_by_five_pairs(monkeypatch):
+    rng = random.Random(825)
+    monkeypatch.setattr(timing, "_pair", lambda *a, **k: ({"a": 1.0}, {"a": 1.0}, next(observations)))
+    for _ in range(500):
+        sample = [rng.gauss(1.0009, 0.002) for _ in range(5)]
+        observations = iter(sample)
+        result = timing.paired_keep(Path("a"), Path("b"), pairs=3, floor=0.001, rng=rng)
+        if result["kept"]:
+            assert timing.bounds(sample)[0] >= 1.001

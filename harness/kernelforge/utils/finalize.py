@@ -30,10 +30,12 @@ from kernelforge.utils.style_gate import MAX_COMMENT_SHARE, style_findings
 from kernelforge.utils.timing import (
     MAX_PAIRS,
     MIN_MARGIN,
+    PAIR_METHOD,
     TimingError,
     bounds,
     checkout_tree,
     git,
+    load_anchor,
     measure_pairs,
     run_driver,
     run_git,
@@ -194,7 +196,8 @@ class _Delivery:
         self.files = tuple(self.record["source_files"])
         self.ablation = load_ablation(campaign.root, self.best_kept)
         # The campaign's own A-vs-A noise when its candidates were timed in pairs, else the ablation's.
-        measured = read_json(campaign.state / "noise_floor.json").get("floor")
+        noise = read_json(campaign.state / "noise_floor.json")
+        measured = noise.get("floor") if noise.get("method") == PAIR_METHOD else None
         self.floor = (
             max(float(measured), MIN_MARGIN)
             if measured is not None
@@ -300,8 +303,7 @@ class _Delivery:
         return passed, summary
 
     def _time(self) -> dict:
-        """The reviewed kernel timed beside the best in pairs, more while the lower bound of best time over reviewed
-        time sits under 1 - floor: slower only when the upper bound does too."""
+        """Test for a regression once, at the requested number of pairs."""
         margin = 1.0 - self.floor
         try:
             best = checkout_tree(self.workspace, self.head, self.campaign.state / "trees") / self.driver
@@ -309,7 +311,7 @@ class _Delivery:
                 self.workspace / self.driver,
                 best,
                 pairs=self.options.pairs,
-                more=lambda scores: bounds(scores)[0] < margin,
+                anchor=load_anchor(self.campaign.anchor_file)[1],
                 rng=random.Random(f"{self.head}:review"),
                 names=("the reviewed kernel", "the best kernel"),
                 warmup=10,
