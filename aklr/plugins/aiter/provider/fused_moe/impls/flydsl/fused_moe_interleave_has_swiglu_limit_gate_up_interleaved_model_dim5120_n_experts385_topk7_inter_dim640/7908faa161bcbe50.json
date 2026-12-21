@@ -1,0 +1,315 @@
+{
+  "schema_version": 5,
+  "name": "fused_moe_interleave_has_swiglu_limit_gate_up_interleaved_model_dim5120_n_experts385_topk7_inter_dim640",
+  "contract_id": "fused_moe@1.0",
+  "description": "Route each token to its top-k experts, run both projections, combine.",
+  "op_type": "fused_moe",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens routed in this call."
+    },
+    "model_dim": {
+      "type": "const",
+      "value": 5120,
+      "description": "Hidden size."
+    },
+    "n_experts": {
+      "type": "const",
+      "value": 385,
+      "description": "Local experts on this rank."
+    },
+    "topk": {
+      "type": "const",
+      "value": 7,
+      "description": "Experts per token."
+    },
+    "inter_dim": {
+      "type": "const",
+      "value": 640,
+      "description": "Expert intermediate size."
+    },
+    "gate_up_rows": {
+      "type": "const",
+      "value": 1280,
+      "description": "w1 rows: gate and up concatenated."
+    },
+    "model_blocks": {
+      "type": "const",
+      "value": 160,
+      "description": "w1 scale columns."
+    },
+    "inter_blocks": {
+      "type": "const",
+      "value": 20,
+      "description": "w2 scale columns."
+    }
+  },
+  "attrs": {
+    "activation": "silu",
+    "quant_type": "per_1x32",
+    "doweight_stage1": false,
+    "gate_mode": "interleave",
+    "has_expert_mask": false,
+    "has_swiglu_limit": true,
+    "act_quant": 4
+  },
+  "inputs": {
+    "hidden_states": {
+      "shape": [
+        "n_tokens",
+        "model_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Token activations."
+    },
+    "w1": {
+      "shape": [
+        "n_experts",
+        "gate_up_rows",
+        "model_dim"
+      ],
+      "dtype": "float4_e2m1",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Gate-up projection per expert: gate rows, then up rows."
+    },
+    "w2": {
+      "shape": [
+        "n_experts",
+        "model_dim",
+        "inter_dim"
+      ],
+      "dtype": "float4_e2m1",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Down projection per expert."
+    },
+    "topk_weights": {
+      "shape": [
+        "n_tokens",
+        "topk"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Routing weight of each chosen expert."
+    },
+    "topk_ids": {
+      "shape": [
+        "n_tokens",
+        "topk"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 384,
+        "distinct": true
+      },
+      "description": "Chosen experts per token, distinct within a row; global ids under expert parallelism."
+    },
+    "w1_scale": {
+      "shape": [
+        "n_experts",
+        "gate_up_rows",
+        "model_blocks"
+      ],
+      "dtype": "float8_e8m0",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -11,
+        "log2_hi": -5
+      },
+      "description": "Per 1 x 32 block of w1."
+    },
+    "w2_scale": {
+      "shape": [
+        "n_experts",
+        "model_dim",
+        "inter_blocks"
+      ],
+      "dtype": "float8_e8m0",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -10,
+        "log2_hi": -4
+      },
+      "description": "Per 1 x 32 block of w2."
+    },
+    "swiglu_limit": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Clamped SwiGLU bound: gate at most this, up within +/- this."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_tokens",
+        "model_dim"
+      ],
+      "dtype": "bfloat16",
+      "description": "Routing-weighted sum of the chosen experts' outputs; under expert parallelism, this rank's share."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 128
+      },
+      "scalars": {
+        "swiglu_limit": 10.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 193
+      },
+      "scalars": {
+        "swiglu_limit": 10.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 256
+      },
+      "scalars": {
+        "swiglu_limit": 10.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 260
+      },
+      "scalars": {
+        "swiglu_limit": 10.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 280
+      },
+      "scalars": {
+        "swiglu_limit": 10.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 300
+      },
+      "scalars": {
+        "swiglu_limit": 10.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 320
+      },
+      "scalars": {
+        "swiglu_limit": 10.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 400
+      },
+      "scalars": {
+        "swiglu_limit": 10.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 440
+      },
+      "scalars": {
+        "swiglu_limit": 10.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 520
+      },
+      "scalars": {
+        "swiglu_limit": 10.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 560
+      },
+      "scalars": {
+        "swiglu_limit": 10.0
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "gate_up_interleaved": {
+        "layouts": {
+          "w1": {
+            "kind": "gate_up_interleaved_weight",
+            "gate_up": true
+          },
+          "w2": {
+            "kind": "gate_up_interleaved_weight",
+            "gate_up": false
+          },
+          "w1_scale": {
+            "kind": "gate_up_interleaved_scales",
+            "gate_up": true
+          },
+          "w2_scale": {
+            "kind": "gate_up_interleaved_scales",
+            "gate_up": false
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "w1.is_shuffled",
+            "expected_value": true
+          },
+          {
+            "location": "tensor_attr",
+            "name": "w2.is_shuffled",
+            "expected_value": true
+          },
+          {
+            "location": "tensor_attr",
+            "name": "w1_scale.ndim",
+            "expected_value": 2
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bounded"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.3.2"
+    },
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"Expert-major fused MoE for decode and verify batches: bf16 tokens x MXFP4 experts, clamped SwiGLU.\n\nEvery expert a step touches has its weights read from HBM once a pick tile: the tokens of an expert\nare MFMA rows of the same weight tiles (16 a tile), weights on MMA-M. Three launches, no host sync:\n\n1. plan: block 0 rebuilds the routing from topk_ids in LDS (each expert's token bitmask, counts,\n   16-pick tiles, the pick order, the live expert count); blocks 1..M quantize their token row to\n   MXFP8 and zero its bf16 output row.\n2. ug: persistent; a task is (pick tile, GB groups of 32 intermediate columns). The 4 waves split K,\n   each holding its K quarter of the tile's rows and streaming the gate and up weight tiles with a\n   register prefetch; clamped SwiGLU, then MXFP8 per row into Y8.\n3. down: persistent; a task is (pick tile, HB groups of 64 hidden rows); each wave streams its w2\n   tiles and adds its weighted rows into out as packed bf16 pairs (no combine launch).\n\nIntermediate columns that are zero padding (inter 576 padded to 640) are found once per weight scale\ntensor and skipped. When the tiles outnumber the live experts by 1/8 or more (hot experts: a shared\nexpert in every row, skewed routing), tasks run column-group-major on XCD-contiguous blocks, so the\ntiles of an expert that read the same weights run together on one XCD and share its L2.\n\nWeights and scales are aiter's gate_up_interleaved preshuffle, addressed as the committed per-route\nkernel addresses them.\n\"\"\"\n\nimport functools\nimport math\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl.expr import const_expr, range_constexpr, rocdl\nfrom flydsl.expr.typing import T\n\n_FP8_MAX = 448.0\n_AMAX_FLOOR = 1e-10\n_LOG2E = math.log2(math.e)\n_NONTEMPORAL = 3\n_THREADS = 256\n\n\ndef _p(p, dtype):\n    return fx.recast_iter(dtype, p)\n\n\ndef _vec4(p, offset, cache=0):\n    # 4 int32 at int32 offset ``offset`` (a multiple of 4)\n    view = fx.make_view(_p(p, fx.Int32), fx.make_layout((4, 268435456), (1, 4)))\n    buf = fx.rocdl.make_buffer_tensor(view)\n    reg = fx.make_rmem_tensor(fx.make_layout(4, 1), fx.Int32)\n    atom = fx.make_copy_atom(fx.rocdl.BufferCopy128b(cache), fx.Int32)\n    fx.copy(atom, fx.slice(buf, (None, offset >> 2)), reg)\n    return fx.Vector(reg.load())\n\n\ndef _vec4n(p, offset, n4, cache=0):\n    # as _vec4 over a buffer of n4 16-byte words: an offset at or past it reads zeros, from no memory\n    view = fx.make_view(_p(p, fx.Int32), fx.make_layout((4, n4), (1, 4)))\n    buf = fx.rocdl.make_buffer_tensor(view)\n    reg = fx.make_rmem_tensor(fx.make_layout(4, 1), fx.Int32)\n    atom = fx.make_copy_atom(fx.rocdl.BufferCopy128b(cache), fx.Int32)\n    fx.copy(atom, fx.slice(buf, (None, offset >> 2)), reg)\n    return fx.Vector(reg.load())\n\n\ndef _uniform(x):\n    return fx.Int32(rocdl.readfirstlane(T.i32, x))\n\n\n_DBG = 0  # dev: 1 no live detection, 2 no ug task skip\n_LAST = {}\n_LIVE_TILES = {}  # (w1_scale storage, version, E, I, D) -> each expert's live 16-column tiles\n_NOA = 0  # dev: no activation loads\n_NOMMA = 0  # dev: loads only\n\n\ndef _mfma_mx(a, b, acc, sa, sb, opb):\n    # MXFP8 A x MXFP4 B: A's e8m0 scale is the low byte of sa, B's the byte of sb that opb picks.\n    if const_expr(_NOMMA):\n        x = (b[0] ^ b[1] ^ b[2] ^ b[3] ^ sb).bitcast(fx.Float32)\n        return fx.Vector.from_elements([acc[0] + x, acc[1], acc[2], acc[3]], fx.Float32)\n    return fx.Vector(rocdl.mfma_scale_f32_16x16x128_f8f6f4(T.f32x4, [a, b, acc, 0, 4, 0, sa, opb, sb]))\n\n\ndef _amax_bits(vals):\n    m = fx.Float32(_AMAX_FLOOR).bitcast(fx.Int32)\n    for x in vals:\n        ax = x.bitcast(fx.Int32) & fx.Int32(0x7FFFFFFF)\n        m = (ax > m).select(ax, m)\n    return m\n\n\ndef _e8m0_scale(m):\n    u = (m.bitcast(fx.Float32) * fx.Float32(1.0 / _FP8_MAX)).bitcast(fx.Int32)\n    ex = (u >> 23) & 255\n    ex = ((ex < 255) & ((u & 0x7FFFFF) != 0)).select(ex + 1, ex)\n    return ex, fx.Float32(rocdl.rcp(T.f32, (ex << 23).bitcast(fx.Float32)))\n\n\ndef _fp8x4(v, inv):\n    lo = rocdl.cvt_pk_fp8_f32(T.i32, v[0] * inv, v[1] * inv, 0, False)\n    return fx.Int32(rocdl.cvt_pk_fp8_f32(T.i32, v[2] * inv, v[3] * inv, lo, True))\n\n\ndef _mxfp8(xv):\n    vals = []\n    for v in xv:\n        for h in range_constexpr(4):\n            vals.append((v[h] << 16).bitcast(fx.Float32))\n            vals.append((v[h] & fx.Int32(-65536)).bitcast(fx.Float32))\n    ex, inv = _e8m0_scale(_amax_bits(vals))\n    return ex, [_fp8x4(vals[4 * i : 4 * i + 4], inv) for i in range_constexpr(len(vals) // 4)]\n\n\ndef _swiglu(g, u, lim):\n    neg = fx.Float32(0.0) - lim\n    g = (g > lim).select(lim, g)\n    u = (u > lim).select(lim, u)\n    u = (u < neg).select(neg, u)\n    ep = fx.Float32(rocdl.exp2(T.f32, (g * fx.Float32(-_LOG2E)).ir_value()))\n    return g * fx.Float32(rocdl.rcp(T.f32, fx.Float32(1.0) + ep)) * u\n\n\ndef _popc(x):\n    return fx.Int32(fx.ctpop(x))\n\n\ndef _lane_gather(v, src):\n    return fx.Int32(rocdl.ds_bpermute(T.i32, fx.Int32(src) * 4, fx.Int32(v)))\n\n\ndef _lane_prefix(v, lane):\n    incl = v\n    for d in (1, 2, 4, 8, 16, 32):\n        moved = _lane_gather(incl, fx.max(lane - d, 0))\n        incl = incl + (lane >= d).select(moved, fx.Int32(0))\n    return incl\n\n\ndef _fmax_xor(m, offs):\n    for o in offs:\n        other = fx.Int32(fx.gpu.shuffle_xor(m, o, 64))\n        m = (other > m).select(other, m)\n    return m\n\n\ndef _stage(src, base, n, dst, tid, NT):\n    # n int32 from ``src`` at ``base`` (16-byte aligned) into LDS ``dst``: 16 bytes a thread a round;\n    # a partial round's spare threads rewrite its last 16 bytes\n    for r0 in range_constexpr(0, n, 4 * _THREADS):\n        i = tid * 4 + r0\n        if const_expr(r0 + 4 * _THREADS > n):\n            i = fx.min(i, n - 4)\n        v = _vec4(src, base + i, NT)\n        for k in range_constexpr(4):\n            fx.ptr_store(v[k], dst + (i + k))\n\n\ndef _stage_ld(src, base, n, tid, NT):\n    # _stage's loads alone: issued ahead of a task's weight loads, so waiting for them waits for no weights\n    out = []\n    for r0 in range_constexpr(0, n, 4 * _THREADS):\n        i = tid * 4 + r0\n        if const_expr(r0 + 4 * _THREADS > n):\n            i = fx.min(i, n - 4)\n        out.append((i, _vec4(src, base + i, NT)))\n    return out\n\n\ndef _stage_st(staged, dst):\n    for i, v in staged:\n        for k in range_constexpr(4):\n            fx.ptr_store(v[k], dst + (i + k))\n\n\ndef _plan_struct(E, MW):\n    @fx.struct\n    class PlanLds:\n        mask: fx.Array[fx.Int32, E * MW, 16]\n        base: fx.Array[fx.Int32, E, 16]\n        sums: fx.Array[fx.Int32, 32, 16]\n\n    return PlanLds\n\n\n@flyc.kernel\ndef _plan(\n    IDS: fx.Pointer,\n    X: fx.Pointer,\n    X8: fx.Pointer,\n    X8S: fx.Pointer,\n    ORD: fx.Pointer,\n    INV: fx.Pointer,\n    TIL: fx.Pointer,\n    NTL: fx.Pointer,\n    ACC: fx.Pointer,\n    M: fx.Constexpr[int],\n    D: fx.Constexpr[int],\n    E: fx.Constexpr[int],\n    TOP: fx.Constexpr[int],\n    MW: fx.Constexpr[int],\n    ATOM: fx.Constexpr[int],\n):\n    tid = fx.Int32(fx.gpu.thread_idx.x)\n    lane = tid % 64\n    wave = _uniform(tid // 64)\n    bid = fx.Int32(fx.gpu.block_idx.x)\n    R = M * TOP\n    lds = fx.SharedAllocator().allocate(_plan_struct(E, MW))\n    mask = fx.recast_iter(fx.Int32, lds.mask._ptr)\n    base = fx.recast_iter(fx.Int32, lds.base._ptr)\n    sums = fx.recast_iter(fx.Int32, lds.sums._ptr)\n    if True:\n        if bid > 0:\n            # token bid - 1 to MXFP8: a 32-group a thread\n            t = bid - 1\n            G = D // 32\n            for g0 in range_constexpr(0, G, _THREADS):\n                g = tid + g0\n                if g < G:\n                    xv = [_vec4(X, t * (D // 2) + g * 16 + 4 * q) for q in range_constexpr(4)]\n                    ex, words = _mxfp8(xv)\n                    for q in range_constexpr(8):\n                        _p(X8, fx.Int32)[t * (D // 4) + g * 8 + q] = words[q]\n                    _p(X8S, fx.Int32)[t * G + g] = ex\n            if const_expr(ATOM == 2):\n                # the token's bf16 output row, which down adds its weighted rows into\n                for c0 in range_constexpr(0, D // 2, _THREADS):\n                    if tid + c0 < D // 2:\n                        _p(ACC, fx.Int32)[t * (D // 2) + c0 + tid] = fx.Int32(0)\n            elif const_expr(ATOM):\n                # the token's output accumulator, which down adds its weighted rows into\n                for c0 in range_constexpr(0, D, _THREADS):\n                    if tid + c0 < D:\n                        _p(ACC, fx.Float32)[t * D + c0 + tid] = fx.Float32(0.0)\n        else:\n            # the thread's ids, loaded once up front: their latency overlaps the mask clear\n            idv = {}\n            for p0 in range_constexpr(0, R, _THREADS):\n                idv[p0] = _p(IDS, fx.Int32)[fx.min(tid + p0, R - 1)]\n            for i0 in range_constexpr(0, E * MW, _THREADS):\n                if tid + i0 < E * MW:\n                    fx.ptr_store(fx.Int32(0), mask + (tid + i0))\n            fx.gpu.barrier()\n            for p0 in range_constexpr(0, R, _THREADS):\n                p = tid + p0\n                if p < R:\n                    t = p // TOP\n                    e = idv[p0]\n                    fx.llvm.atomic_or(mask + (e * MW + t // 32), fx.Int32(1) << (t % 32), syncscope=\"workgroup\")\n            fx.gpu.barrier()\n            # 64 experts a wave per round: counts, pick tiles, their prefixes\n            NC = (E + 63) // 64\n            MT = (M + 15) // 16\n            for r0 in range_constexpr(0, NC, _THREADS // 64):\n                ch = wave + r0\n                e = lane + 64 * ch\n                ev = e < E\n                es = ev.select(e, fx.Int32(0))\n                count = fx.Int32(0)\n                for w in range_constexpr(MW):\n                    count = count + _popc(fx.ptr_load(mask + (es * MW + w)))\n                count = ev.select(count, fx.Int32(0))\n                ntile = (count + 15) >> 4\n                incl = _lane_prefix(count, lane)\n                tincl = _lane_prefix(ntile, lane)\n                aincl = _lane_prefix((count > 0).select(fx.Int32(1), fx.Int32(0)), lane)\n                if (ch < NC) & (lane == 63):\n                    fx.ptr_store(incl, sums + 2 * ch)\n                    fx.ptr_store(tincl, sums + 2 * ch + 1)\n                    fx.ptr_store(aincl, sums + 16 + ch)\n            fx.gpu.barrier()\n            for r0 in range_constexpr(0, NC, _THREADS // 64):\n                ch = wave + r0\n                e = lane + 64 * ch\n                ev = e < E\n                es = ev.select(e, fx.Int32(0))\n                count = fx.Int32(0)\n                for w in range_constexpr(MW):\n                    count = count + _popc(fx.ptr_load(mask + (es * MW + w)))\n                count = ev.select(count, fx.Int32(0))\n                ntile = (count + 15) >> 4\n                incl = _lane_prefix(count, lane)\n                tincl = _lane_prefix(ntile, lane)\n                first = fx.Int32(0)\n                tile0 = fx.Int32(0)\n                for j in range_constexpr(NC):\n                    if const_expr(j < NC - 1):\n                        first = first + (j < ch).select(fx.ptr_load(sums + 2 * j), fx.Int32(0))\n                        tile0 = tile0 + (j < ch).select(fx.ptr_load(sums + 2 * j + 1), fx.Int32(0))\n                pos0 = first + incl - count\n                tf = tile0 + tincl - ntile\n                if ev:\n                    fx.ptr_store(pos0, base + e)\n                for j in range_constexpr(MT):\n                    if ev & (j < ntile):\n                        rem = count - 16 * j\n                        _p(TIL, fx.Int32)[(tf + j) * 4] = e\n                        _p(TIL, fx.Int32)[(tf + j) * 4 + 1] = pos0 + 16 * j\n                        _p(TIL, fx.Int32)[(tf + j) * 4 + 2] = (rem > 16).select(fx.Int32(16), rem)\n                if (ch == NC - 1) & (lane == 63):\n                    _p(NTL, fx.Int32)[0] = tile0 + tincl\n                    nact = fx.Int32(0)\n                    for j in range_constexpr(NC):\n                        nact = nact + fx.ptr_load(sums + 16 + j)\n                    _p(NTL, fx.Int32)[1] = nact\n            fx.gpu.barrier()\n            for p0 in range_constexpr(0, R, _THREADS):\n                p = tid + p0\n                if p < R:\n                    t = p // TOP\n                    e = idv[p0]\n                    rank = fx.Int32(0)\n                    for w in range_constexpr(MW):\n                        word = fx.ptr_load(mask + (e * MW + w))\n                        lo = t - 32 * w\n                        keep = (lo >= 32).select(\n                            fx.Int32(-1), (lo > 0).select((fx.Int32(1) << fx.max(lo, 0)) - 1, fx.Int32(0))\n                        )\n                        rank = rank + _popc(word & keep)\n                    pos = fx.ptr_load(base + e) + rank\n                    _p(ORD, fx.Int32)[pos] = p\n                    _p(INV, fx.Int32)[p] = pos\n\n\n@flyc.kernel\ndef _live(\n    WS1: fx.Pointer,\n    LIVE: fx.Pointer,\n    D: fx.Constexpr[int],\n    I: fx.Constexpr[int],\n    ND: fx.Constexpr[int],\n):\n    # block e: expert e's 16-column tiles up to the last one with a nonzero w1 scale. A tile past it\n    # (the zero padding of a sharded intermediate size) scales its weights by 2^-127: its SwiGLU\n    # output is zero in fp32, and the stages skip it.\n    tid = fx.Int32(fx.gpu.thread_idx.x)\n    lane = tid % 64\n    bid = fx.Int32(fx.gpu.block_idx.x)\n    lds = fx.SharedAllocator().allocate(_plan_struct(1, 1))\n    sums = fx.recast_iter(fx.Int32, lds.sums._ptr)\n    if True:\n        e = bid\n        NT16 = I // 16\n        SCT = D // 256 * 64  # scale int32 of a 16-column tile\n        if tid == 0:\n            fx.ptr_store(fx.Int32(0), sums)\n        sb = (e * (2 * I * (D // 32)) >> 2) + (NT16 - ND) * SCT\n        bits = fx.Int32(0)  # bit t: tile NT16 - ND + t has a nonzero scale\n        for r0 in range_constexpr(0, ND * SCT, 4 * _THREADS):\n            i = tid * 4 + r0\n            if const_expr(r0 + 4 * _THREADS > ND * SCT):\n                i = fx.min(i, ND * SCT - 4)\n            v = _vec4(WS1, sb + i)\n            nz = (v[0] | v[1] | v[2] | v[3]) != 0\n            bits = bits | nz.select(fx.Int32(1) << (i // SCT), fx.Int32(0))\n        for o in (1, 2, 4, 8, 16, 32):\n            bits = bits | fx.Int32(fx.gpu.shuffle_xor(bits, o, 64))\n        fx.gpu.barrier()\n        if lane == 0:\n            fx.llvm.atomic_or(sums, bits, syncscope=\"workgroup\")\n        fx.gpu.barrier()\n        if tid == 0:\n            word = fx.ptr_load(sums)\n            live = fx.Int32(NT16 - ND)\n            for t in range_constexpr(ND):\n                live = (((word >> t) & 1) != 0).select(fx.Int32(NT16 - ND + t + 1), live)\n            if const_expr(_DBG == 1):\n                live = fx.Int32(NT16)\n            _p(LIVE, fx.Int32)[e] = live\n\n\ndef _ug_struct(nsc):\n    @fx.struct\n    class UgLds:\n        red: fx.Array[fx.Float32, 4 * 4 * 4 * 64, 16]\n        yl: fx.Array[fx.Float32, 16 * 33, 16]\n        sc: fx.Array[fx.Int32, nsc, 16]\n\n    return UgLds\n\n\n@flyc.kernel\ndef _ug(\n    TIL: fx.Pointer,\n    NTL: fx.Pointer,\n    ORD: fx.Pointer,\n    X8: fx.Pointer,\n    X8S: fx.Pointer,\n    W1: fx.Pointer,\n    WS1: fx.Pointer,\n    Y8: fx.Pointer,\n    Y8S: fx.Pointer,\n    LIVE: fx.Pointer,\n    LIM: fx.Float32,\n    D: fx.Constexpr[int],\n    I: fx.Constexpr[int],\n    TOP: fx.Constexpr[int],\n    GB: fx.Constexpr[int],\n    PF: fx.Constexpr[int],\n    NT: fx.Constexpr[int],\n    NB: fx.Constexpr[int],\n    SB: fx.Constexpr[int],\n    MAP: fx.Constexpr[int],\n):\n    # persistent: block bid runs tasks bid, bid + NB, ..; a task: pick tile x GB groups of 32\n    # intermediate columns. The 4 waves split K; a wave holds its K quarter of the tile's rows and\n    # streams the groups' gate and up tiles, prefetching PF chunks ahead across group boundaries.\n    tid = fx.Int32(fx.gpu.thread_idx.x)\n    lane = tid % 64\n    kw = _uniform(tid // 64)\n    bid = fx.Int32(fx.gpu.block_idx.x)\n    SCT = D // 256 * 64  # scale int32 of a 16-column tile\n    lds = fx.SharedAllocator().allocate(_ug_struct(2 * GB * SCT))\n    red = fx.recast_iter(fx.Float32, lds.red._ptr)\n    yl = fx.recast_iter(fx.Float32, lds.yl._ptr)\n    scl = fx.recast_iter(fx.Int32, lds.sc._ptr)\n    ntl = _uniform(_p(NTL, fx.Int32)[0])\n    r = lane % 16\n    lg = lane // 16\n    CK = D // 128\n    NK = CK // 4\n    NGB = I // 32 // GB\n    c0 = kw * NK\n    # MAP: blocks numbered XCD-contiguously (the hardware deals block ids to the 8 XCDs in turn) and\n    # tasks column-group-major, so a hot expert's tiles with the same weight columns run together on\n    # one XCD and share its L2\n    # (chosen at run time: when the tiles outnumber the live experts by 1/8 or more)\n    hot = fx.Int32(0) != 0\n    if const_expr(MAP):\n        nact = _uniform(_p(NTL, fx.Int32)[1])\n        hot = (ntl - nact) * 8 >= nact\n    lb = hot.select((bid % 8) * (NB // 8) + bid // 8, bid)\n    for lin in range(lb, ntl * NGB, NB):\n        tile = fx.Int32(fx.Uint32(lin) // fx.Uint32(NGB))\n        gb = lin - tile * NGB\n        if const_expr(MAP):\n            gbh = fx.Int32(fx.Uint32(lin) // fx.Uint32(ntl))\n            tile = hot.select(lin - gbh * ntl, tile)\n            gb = hot.select(gbh, gb)\n        e = _uniform(_p(TIL, fx.Int32)[tile * 4])\n        f = _uniform(_p(TIL, fx.Int32)[tile * 4 + 1])\n        c = _uniform(_p(TIL, fx.Int32)[tile * 4 + 2])\n        # a task past the expert's last live 16-column tile: nothing to compute, and down skips its columns\n        live = _uniform(_p(LIVE, fx.Int32)[e])\n        if const_expr(_DBG == 2):\n            live = fx.Int32(I // 16)\n        if gb * (2 * GB) < live:\n            wb0 = e * (I * D // 4) + lane * 4\n            # the task's weight scales (its 2 GB tiles, contiguous) staged in LDS\n            # (the previous task's scale reads finished before its epilogue's barriers)\n            stg = _stage_ld(WS1, (e * (2 * I * (D // 32)) >> 2) + gb * (2 * GB * SCT), 2 * GB * SCT, tid, NT)\n\n            def wloads(step):\n                gi, i = step // NK, step % NK\n                g = gb * GB + gi\n                ck = c0 + i\n                ws = []\n                for h in range_constexpr(2):\n                    wb = wb0 + (2 * g + h) * (2 * CK * 256)\n                    ws.append(_vec4(W1, wb + ck * 256, NT))\n                    ws.append(_vec4(W1, wb + (CK + ck) * 256, NT))\n                return ws\n\n            NS = GB * NK\n            q = {}\n            for st in range_constexpr(min(PF, NS)):\n                q[st] = wloads(st)\n            pos = f + fx.min(r, c - 1)\n            tok = fx.Int32(fx.Uint32(_p(ORD, fx.Int32)[pos]) // fx.Uint32(TOP))\n            xb = tok * (D // 4) + lg * 4 + c0 * 32\n            xsb = tok * (D // 32) + lg + c0 * 4\n            a8 = []\n            sa = []\n            for i in range_constexpr(NK):\n                if const_expr(_NOA):\n                    x0 = fx.Vector.from_elements([xb + i, xb, xb, xb], fx.Int32)\n                    x1 = x0\n                else:\n                    x0 = _vec4(X8, xb + i * 32)\n                    x1 = _vec4(X8, xb + i * 32 + 16)\n                a8.append(fx.Vector.from_elements([x0[0], x0[1], x0[2], x0[3], x1[0], x1[1], x1[2], x1[3]], fx.Int32))\n                sa.append(_p(X8S, fx.Int32)[xsb + i * 4])\n            _stage_st(stg, scl)\n            fx.gpu.barrier()  # the staged scales\n            for gi in range_constexpr(GB):\n                g = gb * GB + gi\n                accs = [fx.Vector.filled(4, 0.0, fx.Float32) for _ in range_constexpr(4)]\n                for i in range_constexpr(NK):\n                    st = gi * NK + i\n                    if const_expr(st + PF < NS):\n                        q[st + PF] = wloads(st + PF)\n                    if const_expr(SB):\n                        rocdl.sched_barrier(0)\n                    ws = q.pop(st)\n                    sc = [fx.ptr_load(scl + ((2 * gi + h) * SCT + ((c0 + i) >> 1) * 64 + lg * 16 + r)) for h in range_constexpr(2)]\n                    ob = (i % 2) * 2  # c0 is even (NK even)\n                    for h in range_constexpr(2):\n                        accs[2 * h] = _mfma_mx(a8[i], ws[2 * h], accs[2 * h], sa[i], sc[h], ob)\n                        accs[2 * h + 1] = _mfma_mx(a8[i], ws[2 * h + 1], accs[2 * h + 1], sa[i], sc[h], ob + 1)\n                for a in range_constexpr(4):\n                    for j in range_constexpr(4):\n                        fx.ptr_store(accs[a][j], red + (((kw * 4 + a) * 4 + j) * 64 + lane))\n                fx.gpu.barrier()\n                # wave kw sums MFMA row j = kw of every lane group, in wave order\n                s = [fx.Float32(0.0) for _ in range_constexpr(4)]\n                for a in range_constexpr(4):\n                    for w in range_constexpr(4):\n                        s[a] = s[a] + fx.ptr_load(red + (((w * 4 + a) * 4 + kw) * 64 + lane))\n                row = lg * 4 + kw\n                for h in range_constexpr(2):\n                    y = fx.Float32(fx.BFloat16(_swiglu(s[2 * h], s[2 * h + 1], LIM)))\n                    fx.ptr_store(y, yl + (row * 33 + h * 16 + r))\n                fx.gpu.barrier()\n                if kw == 0:\n                    # lane: row lane // 4, 8 columns (lane % 4) * 8 ..\n                    rr = lane // 4\n                    qq = lane % 4\n                    vals = [fx.ptr_load(yl + (rr * 33 + qq * 8 + k)) for k in range_constexpr(8)]\n                    m = _fmax_xor(_amax_bits(vals), (1, 2))\n                    ex, inv = _e8m0_scale(m)\n                    w0 = _fp8x4(vals[0:4], inv)\n                    w1 = _fp8x4(vals[4:8], inv)\n                    if rr < c:\n                        prow = f + rr\n                        _p(Y8, fx.Int32)[prow * (I // 4) + g * 8 + qq * 2] = w0\n                        _p(Y8, fx.Int32)[prow * (I // 4) + g * 8 + qq * 2 + 1] = w1\n                        if qq == 0:\n                            _p(Y8S, fx.Int32)[prow * (I // 32) + g] = ex\n                if const_expr(gi + 1 < GB):\n                    fx.gpu.barrier()  # yl is rewritten by the next group\n\n\ndef _down_struct(nsc):\n    @fx.struct\n    class DownLds:\n        sc: fx.Array[fx.Int32, nsc, 16]\n\n    return DownLds\n\n\n@flyc.kernel\ndef _down(\n    TIL: fx.Pointer,\n    NTL: fx.Pointer,\n    Y8: fx.Pointer,\n    Y8S: fx.Pointer,\n    W2: fx.Pointer,\n    WS2: fx.Pointer,\n    Z: fx.Pointer,\n    LIVE: fx.Pointer,\n    ORD: fx.Pointer,\n    RW: fx.Pointer,\n    D: fx.Constexpr[int],\n    I: fx.Constexpr[int],\n    TOP: fx.Constexpr[int],\n    ATOM: fx.Constexpr[int],\n    HB: fx.Constexpr[int],\n    PF: fx.Constexpr[int],\n    NT: fx.Constexpr[int],\n    NB: fx.Constexpr[int],\n    SB: fx.Constexpr[int],\n    NE: fx.Constexpr[int],\n    MAP: fx.Constexpr[int],\n):\n    # persistent: block bid runs tasks bid, bid + NB, ..; a task: pick tile x HB groups of 64 hidden\n    # rows; wave w the 16-row w2 tile 4 * group + w of each. A wave holds the tile's rows (all of K)\n    # and streams its w2 tiles, prefetching PF tiles ahead.\n    tid = fx.Int32(fx.gpu.thread_idx.x)\n    lane = tid % 64\n    wv = _uniform(tid // 64)\n    bid = fx.Int32(fx.gpu.block_idx.x)\n    NHB = D // 64 // HB\n    SC2_ = (I // 32 + 7) // 8 * 8\n    SCP = 32 * SC2_ // 4  # scale int32 of a pair of 16-row tiles\n    lds = fx.SharedAllocator().allocate(_down_struct(2 * HB * SCP))\n    scl = fx.recast_iter(fx.Int32, lds.sc._ptr)\n    ntl = _uniform(_p(NTL, fx.Int32)[0])\n    CK = I // 128\n    SC2 = (I // 32 + 7) // 8 * 8\n    r = lane % 16\n    lg = lane // 16\n    hot = fx.Int32(0) != 0  # as in _ug\n    if const_expr(MAP):\n        nact = _uniform(_p(NTL, fx.Int32)[1])\n        hot = (ntl - nact) * 8 >= nact\n    lb = hot.select((bid % 8) * (NB // 8) + bid // 8, bid)\n    for lin in range(lb, ntl * NHB, NB):\n        tile = fx.Int32(fx.Uint32(lin) // fx.Uint32(NHB))\n        hb = lin - tile * NHB\n        if const_expr(MAP):\n            hbh = fx.Int32(fx.Uint32(lin) // fx.Uint32(ntl))\n            tile = hot.select(lin - hbh * ntl, tile)\n            hb = hot.select(hbh, hb)\n        e = _uniform(_p(TIL, fx.Int32)[tile * 4])\n        f = _uniform(_p(TIL, fx.Int32)[tile * 4 + 1])\n        c = _uniform(_p(TIL, fx.Int32)[tile * 4 + 2])\n        # K lanes past the expert's live columns: zero rows, their weights read as zeros from no memory\n        kl = _uniform(_p(LIVE, fx.Int32)[e]) * 16\n        # an fp4 w2 lane holds K lg * 32 .. of a 128 chunk; an fp8 row lane K lg * 16 .. and 64 + lg * 16 ..\n        dead = [(ck * 128 + lg * 32) >= kl for ck in range_constexpr(CK)]\n        dead0 = [(ck * 128 + lg * 16) >= kl for ck in range_constexpr(CK)]\n        dead1 = [(ck * 128 + 64 + lg * 16) >= kl for ck in range_constexpr(CK)]\n        stg = _stage_ld(WS2, ((e * (D * SC2)) >> 2) + hb * (2 * HB * SCP), 2 * HB * SCP, tid, NT)\n\n        def wloads(hi):\n            n16 = (hb * HB + hi) * 4 + wv\n            wb = e * (D * I // 8) + n16 * (CK * 256) + lane * 4\n            W2N = (D * I // 8) * NE // 4\n            ws = [_vec4n(W2, dead[ck].select(fx.Int32(W2N * 4), wb + ck * 256), W2N, NT) for ck in range_constexpr(CK)]\n            return ws\n\n        q = {}\n        for hi in range_constexpr(min(PF, HB)):\n            q[hi] = wloads(hi)\n        pos = f + fx.min(r, c - 1)\n        ab = pos * (I // 4) + lg * 4\n        av = []\n        for ck in range_constexpr(CK):\n            x0 = _vec4(Y8, ab + ck * 32)\n            x1 = _vec4(Y8, ab + ck * 32 + 16)\n            z = fx.Int32(0)\n            av.append(\n                fx.Vector.from_elements(\n                    [dead0[ck].select(z, w) for w in (x0[0], x0[1], x0[2], x0[3])]\n                    + [dead1[ck].select(z, w) for w in (x1[0], x1[1], x1[2], x1[3])],\n                    fx.Int32,\n                )\n            )\n        sa = [\n            dead[ck].select(fx.Int32(127), _p(Y8S, fx.Int32)[pos * (I // 32) + ck * 4 + lg]) for ck in range_constexpr(CK)\n        ]\n        fx.gpu.barrier()  # the previous task's scale reads are done\n        _stage_st(stg, scl)\n        fx.gpu.barrier()  # the staged scales\n        if const_expr(ATOM):\n            # the lane's 4 output rows: their token and routing weight\n            pj = [_p(ORD, fx.Int32)[f + fx.min(lg * 4 + j, c - 1)] for j in range_constexpr(4)]\n            tokj = [fx.Int32(fx.Uint32(p) // fx.Uint32(TOP)) for p in pj]\n            wj = [_p(RW, fx.Float32)[p] for p in pj]\n        for hi in range_constexpr(HB):\n            if const_expr(hi + PF < HB):\n                q[hi + PF] = wloads(hi + PF)\n            if const_expr(SB):\n                rocdl.sched_barrier(0)\n            ws = q.pop(hi)\n            n16 = (hb * HB + hi) * 4 + wv\n            # the odd tile of a scale pair: its bytes moved down, so the byte select stays static\n            sh = (n16 & 1) * 8\n            s4 = (2 * hi + wv // 2) * SCP + lg * 16 + r\n            sw = [fx.ptr_load(scl + (s4 + j * 64)) >> sh for j in range_constexpr((CK + 1) // 2)]\n            acc = fx.Vector.filled(4, 0.0, fx.Float32)\n            for ck in range_constexpr(CK):\n                acc = _mfma_mx(av[ck], ws[ck], acc, sa[ck], sw[ck // 2], (ck % 2) * 2)\n            if const_expr(ATOM == 2):\n                # bf16 pairs: an even lane adds rows 0, 1 of its column and the next, an odd lane rows 2, 3\n                v = [acc[j] * wj[j] for j in range_constexpr(4)]\n                ev = (r & 1) == 0\n                g0 = _lane_gather(ev.select(v[2], v[0]).bitcast(fx.Int32), lane ^ 1).bitcast(fx.Float32)\n                g1 = _lane_gather(ev.select(v[3], v[1]).bitcast(fx.Int32), lane ^ 1).bitcast(fx.Float32)\n                col = n16 * 16 + r - (r & 1)\n                for h in range_constexpr(2):\n                    row = lg * 4 + ev.select(fx.Int32(h), fx.Int32(2 + h))\n                    gh = (g0, g1)[h]\n                    lo = ev.select(v[h], gh)\n                    hi = ev.select(gh, v[2 + h])\n                    tk = ev.select(tokj[h], tokj[2 + h])\n                    if row < c:\n                        pv = fx.Vector.from_elements([fx.BFloat16(lo), fx.BFloat16(hi)], fx.BFloat16)\n                        fx.llvm.atomic_add(_rawp(_p(Z, fx.BFloat16) + (tk * D + col)), pv, syncscope=\"agent\")\n            for j in range_constexpr(4 if ATOM != 2 else 0):\n                row = lg * 4 + j\n                if row < c:\n                    if const_expr(ATOM):\n                        fx.llvm.atomic_add(\n                            _p(Z, fx.Float32) + (tokj[j] * D + n16 * 16 + r), acc[j] * wj[j], syncscope=\"agent\"\n                        )\n                    else:\n                        _p(Z, fx.Float32)[(f + row) * D + n16 * 16 + r] = acc[j]\n\n\n@flyc.kernel\ndef _combine(\n    Z: fx.Pointer,\n    INV: fx.Pointer,\n    RW: fx.Pointer,\n    OUT: fx.Pointer,\n    D: fx.Constexpr[int],\n    TOP: fx.Constexpr[int],\n):\n    tid = fx.Int32(fx.gpu.thread_idx.x)\n    t = fx.Int32(fx.gpu.block_idx.x)\n    pos = [_uniform(_p(INV, fx.Int32)[t * TOP + k]) for k in range_constexpr(TOP)]\n    w = [_p(RW, fx.Float32)[t * TOP + k] for k in range_constexpr(TOP)]\n    for c0 in range_constexpr(0, D // 4, _THREADS):\n        cv = tid + c0\n        if cv < D // 4:\n            zs = [_vec4(Z, pos[k] * D + cv * 4).bitcast(fx.Float32) for k in range_constexpr(TOP)]\n            for h in range_constexpr(4):\n                acc = fx.Float32(0.0)\n                for k in range_constexpr(TOP):\n                    acc = acc + zs[k][h] * w[k]\n                _p(OUT, fx.BFloat16)[t * D + cv * 4 + h] = fx.BFloat16(acc)\n\n\n@flyc.kernel\ndef _cast(ACC: fx.Pointer, OUT: fx.Pointer, D: fx.Constexpr[int]):\n    tid = fx.Int32(fx.gpu.thread_idx.x)\n    t = fx.Int32(fx.gpu.block_idx.x)\n    for c0 in range_constexpr(0, D // 4, _THREADS):\n        cv = tid + c0\n        if cv < D // 4:\n            z = _vec4(ACC, t * D + cv * 4).bitcast(fx.Float32)\n            for h in range_constexpr(4):\n                _p(OUT, fx.BFloat16)[t * D + cv * 4 + h] = fx.BFloat16(z[h])\n\n\ndef _rawp(p):\n    from flydsl.expr.llvm import _normalize_to_llvm_ptr\n\n    return _normalize_to_llvm_ptr(p)\n\n\ndef _ptr(t):\n    return flyc.from_c_void_p(fx.Uint8, t.data_ptr(), assumed_align=16)\n\n\n@functools.cache\ndef _build(x_shape, ids_shape, w1_shape, device):\n    M, D = x_shape\n    TOP = ids_shape[1]\n    E = w1_shape[0]\n    I = w1_shape[1] // 2\n    R = M * TOP\n    MW = (M + 31) // 32\n    assert D % 1024 == 0 and I % 128 == 0 and M <= 1024 and E <= 512 and (D // 128 // 4) % 2 == 0\n    MAXT = min(R, R // 16 + min(E, R))\n    NG = I // 32\n    PF = 4\n    PF2 = 2\n    # small batches: more, shorter tasks to fill the CUs; few intermediate groups: longer tasks\n    GB = 1 if R <= 256 else (2 if NG >= 16 else NG // 2)\n    HB = 8\n    NT = _NONTEMPORAL\n    NT2 = _NONTEMPORAL\n    SB = 1\n    NBU = 512\n    NBD = 768  # 3 blocks a CU fit down's registers\n    if R >= 768 and NG >= 16 and NG % 4 == 0:\n        # large batches (hot experts: many tiles of one expert): longer tasks over fewer blocks\n        GB, NBU, NBD = 4, 256, 512\n    ATOM = 2  # 2: down adds bf16 pairs into out (zeroed by the plan)\n    NBU = min(MAXT * (NG // GB), NBU)\n    NBD = min(MAXT * (D // 64 // HB), NBD)\n    assert NG % GB == 0 and (D // 64) % HB == 0\n    # hot experts (many tiles of one expert, a run-time test): group tiles sharing weights on one XCD;\n    # not for few intermediate groups (inter 384: measured slower)\n    MAP = (1 if NG >= 16 else 0)\n    MAPU = MAP if NBU % 8 == 0 else 0\n    MAPD = MAP if NBD % 8 == 0 else 0\n    ND = min(8, I // 16)  # trailing 16-column tiles the plan checks for zero padding\n\n    @flyc.jit\n    def dispatch(\n        X: fx.Pointer,\n        W1: fx.Pointer,\n        W2: fx.Pointer,\n        RW: fx.Pointer,\n        IDS: fx.Pointer,\n        WS1: fx.Pointer,\n        WS2: fx.Pointer,\n        OUT: fx.Pointer,\n        X8: fx.Pointer,\n        X8S: fx.Pointer,\n        ORD: fx.Pointer,\n        INV: fx.Pointer,\n        TIL: fx.Pointer,\n        NTL: fx.Pointer,\n        Y8: fx.Pointer,\n        Y8S: fx.Pointer,\n        Z: fx.Pointer,\n        LIVE: fx.Pointer,\n        LIM: fx.Float32,\n        execute: fx.Int32,\n        stream: fx.Stream,\n    ):\n        if execute != 0:\n            _plan(IDS, X, X8, X8S, ORD, INV, TIL, NTL, (OUT, Z)[0 if ATOM == 2 else 1], M, D, E, TOP, MW, ATOM).launch(\n                grid=(1 + M,), block=(_THREADS,), stream=stream\n            )\n            _ug(TIL, NTL, ORD, X8, X8S, W1, WS1, Y8, Y8S, LIVE, LIM, D, I, TOP, GB, PF, NT, NBU, SB, MAPU).launch(\n                grid=(NBU,), block=(_THREADS,), stream=stream\n            )\n            _down(TIL, NTL, Y8, Y8S, W2, WS2, (OUT, Z)[0 if ATOM == 2 else 1], LIVE, ORD, RW, D, I, TOP, ATOM, HB, PF2, NT2, NBD, SB, E, MAPD).launch(\n                grid=(NBD,), block=(_THREADS,), stream=stream\n            )\n            if const_expr(ATOM == 2):\n                pass\n            elif const_expr(ATOM):\n                _cast(Z, OUT, D).launch(grid=(M,), block=(_THREADS,), stream=stream)\n            else:\n                _combine(Z, INV, RW, OUT, D, TOP).launch(grid=(M,), block=(_THREADS,), stream=stream)\n\n    null = flyc.from_c_void_p(fx.Uint8, 0, assumed_align=16)\n    options = {\"llvm_options\": {\"amdgpu-kernarg-preload-count\": 16}}\n    compiled = flyc.compile[options](dispatch, *([null] * 18), 10.0, 0, fx.Stream(None))\n\n    sizes = {\n        \"x8\": (M * D // 4, torch.int32),\n        \"x8s\": (M * D // 32, torch.int32),\n        \"ord\": (R, torch.int32),\n        \"inv\": (R, torch.int32),\n        \"til\": (MAXT * 4, torch.int32),\n        \"ntl\": (4, torch.int32),\n        \"y8\": (R * I // 4, torch.int32),\n        \"y8s\": (R * I // 32, torch.int32),\n        \"z\": ((0 if ATOM == 2 else M if ATOM else R) * D + 4, torch.float32),\n    }\n\n    @flyc.jit\n    def detect(WS1: fx.Pointer, LIVE: fx.Pointer, execute: fx.Int32, stream: fx.Stream):\n        if execute != 0:\n            _live(WS1, LIVE, D, I, ND).launch(grid=(E,), block=(_THREADS,), stream=stream)\n\n    detect_compiled = flyc.compile[options](detect, null, null, 0, fx.Stream(None))\n\n    def live_tiles(w1_scale, stream):\n        # each expert's live 16-column tiles: a function of the weights alone, found once per scale\n        # tensor (its storage and version: an in-place write finds them again); no host sync, so a\n        # first call inside a graph capture records the search with the step\n        key = (w1_scale.data_ptr(), w1_scale._version, E, I, D)\n        live = _LIVE_TILES.get(key)\n        if live is None:\n            live = torch.empty((E,), dtype=torch.int32, device=w1_scale.device)\n            detect_compiled(_ptr(w1_scale), _ptr(live), 1, stream)\n            _LIVE_TILES[key] = live\n        return live\n\n    def launch(hidden_states, w1, w2, topk_weights, topk_ids, w1_scale, w2_scale, swiglu_limit, out):\n        limit = float(\"inf\") if swiglu_limit is None else swiglu_limit\n        stream = fx.Stream(torch.cuda.current_stream(hidden_states.device))\n        dev = hidden_states.device\n        zk = {3: sizes.keys(), 4: (\"y8s\",), 5: (\"y8\",)}.get(_DBG, ())\n        s = {k: (torch.zeros if k in zk else torch.empty)((n,), dtype=dt, device=dev) for k, (n, dt) in sizes.items()}\n        s[\"live\"] = live_tiles(w1_scale, stream)\n        inputs = (hidden_states, w1, w2, topk_weights, topk_ids, w1_scale, w2_scale, out)\n        scratch = tuple(s[k] for k in (\"x8\", \"x8s\", \"ord\", \"inv\", \"til\", \"ntl\", \"y8\", \"y8s\", \"z\", \"live\"))\n        compiled(*(_ptr(t) for t in inputs + scratch), limit, 1, stream)\n        if _DBG:\n            _LAST.update(s)\n\n    return launch\n\n\ndef run(\n    *,\n    hidden_states,\n    w1,\n    w2,\n    topk_weights,\n    topk_ids,\n    w1_scale,\n    w2_scale,\n    activation,\n    quant_type,\n    doweight_stage1,\n    gate_mode,\n    act_quant,\n    expert_mask,\n    beta,\n    linear_beta,\n    swiglu_limit,\n    out_dtype,\n    out,\n):\n    launch = _build(hidden_states.shape, topk_ids.shape, w1.shape, hidden_states.device)\n    launch(hidden_states, w1, w2, topk_weights, topk_ids, w1_scale, w2_scale, swiglu_limit, out)\n"
+      }
+    ]
+  }
+}
