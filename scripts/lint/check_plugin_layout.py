@@ -264,7 +264,7 @@ def _by_source_file(
 
 
 def _misdeclared(module: str, operator: Parts, read: Callable[[str], str]) -> list[str]:
-    """What is wrong with the targets or paths an operator's directory declares, in a module laid out by them."""
+    """Report declared targets or paths that do not match the operator's directory."""
     spec, file = MODULES[module], _path(module, *operator, DECLARING)
     try:
         declared = declarations(read(file), spec.declares_with, spec.path_arg)

@@ -47,7 +47,8 @@ def test_an_operator_whose_inputs_are_not_the_functions_parameters_raises(
 ):
     made_up(function)
     declare(
-        monkeypatch, AiterOp(target="made_up", op_version=1, operator=operator, version=">=0", path="aiter/made_up.py")
+        monkeypatch,
+        AiterOp(target="made_up", op_version=1, operator=operator, version=">=0", path="aiter/made_up.py"),
     )
     if served:
         assert provider.Provider().operators == {("made_up", 1): operator}
@@ -64,7 +65,8 @@ def test_an_operator_serves_its_op_at_the_version_declared_and_not_by_its_name(
     made_up()
     assert "made_up" not in operator.name
     declare(
-        monkeypatch, AiterOp(target="made_up", op_version=3, operator=operator, version=">=0", path="aiter/made_up.py")
+        monkeypatch,
+        AiterOp(target="made_up", op_version=3, operator=operator, version=">=0", path="aiter/made_up.py"),
     )
     served = provider.Provider()
     assert served.operators == {("made_up", 3): operator}
@@ -79,7 +81,8 @@ def test_an_operator_for_another_aiter_is_left_out(operator, monkeypatch, made_u
         operator.requires = {"aiter": "==0.0.1"}
     version = "==0.0.1" if off == "version" else ">=0"
     declare(
-        monkeypatch, AiterOp(target="made_up", op_version=1, operator=operator, version=version, path="aiter/made_up.py")
+        monkeypatch,
+        AiterOp(target="made_up", op_version=1, operator=operator, version=version, path="aiter/made_up.py"),
     )
     assert provider.Provider().operators == {}
     (line,) = logged
@@ -98,9 +101,13 @@ def test_the_decorator_declares_the_operator_and_leaves_it_as_it_is(operator, mo
     # a copy, of the plugin's own: what is declared here is gone after the test
     monkeypatch.setattr(aiter_plugin, "_declared", aiter_plugin.declared())
     attributes = dict(vars(operator))
-    assert aiter_op(target="made_up", op_version=1, version=">=0", path="aiter/made_up.py")(operator) is operator
+    assert (
+        aiter_op(target="made_up", op_version=1, version=">=0", path="aiter/made_up.py")(operator) is operator
+    )
     assert dict(vars(operator)) == attributes
-    declared = AiterOp(target="made_up", op_version=1, operator=operator, version=">=0", path="aiter/made_up.py")
+    declared = AiterOp(
+        target="made_up", op_version=1, operator=operator, version=">=0", path="aiter/made_up.py"
+    )
     assert aiter_plugin._declared[-1] == declared
     # the operator is not defined under aklr/plugins/aiter
     assert declared not in aiter_plugin.declared()

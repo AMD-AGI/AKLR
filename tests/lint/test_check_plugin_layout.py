@@ -80,7 +80,8 @@ GOOD = {
     f"{P}/aiter/ops/__init__.py": "",
     f"{P}/aiter/ops/gemm_op_a8w8/__init__.py": "",
     f"{P}/aiter/ops/gemm_op_a8w8/operator.py": (
-        '@aiter_op(target="gemm_a8w8_blockscale", op_version=1, version="==1", path="aiter/ops/gemm_op_a8w8.py")\n'
+        '@aiter_op(target="gemm_a8w8_blockscale", op_version=1, version="==1", '
+        'path="aiter/ops/gemm_op_a8w8.py")\n'
         "class Ours:\n"
         "    pass\n"
     ),
@@ -205,7 +206,8 @@ def test_a_module_laid_out_by_the_engines_files_takes(added):
             {
                 f"{P}/aiter/gemm/__init__.py": "",
                 f"{P}/aiter/gemm/operator.py": (
-                    '@aiter_op(target="gemm_a8w8", op_version=1, version="==1", path="aiter/ops/gemm_op_a8w8.py")\n'
+                    '@aiter_op(target="gemm_a8w8", op_version=1, version="==1", '
+                    'path="aiter/ops/gemm_op_a8w8.py")\n'
                     "class Ours:\n"
                     "    pass\n"
                 ),
@@ -233,7 +235,8 @@ def test_a_module_laid_out_by_the_engines_files_takes(added):
                     "    pass\n"
                 ),
             },
-            f"{P}/aiter/ops/gemm_op_a8w8/operator.py: Ours serves ops/gemm_op_a8w8.py, so it is defined in no",
+            f"{P}/aiter/ops/gemm_op_a8w8/operator.py: Ours serves ops/gemm_op_a8w8.py,"
+            " so it is defined in no",
         ),
         ({f"{P}/aiter/ops/util.py": ""}, f"{P}/aiter/ops/util.py: in no operator's directory"),
         ({f"{K}/common/__init__.py": ""}, f"{K}/common/__init__.py: in no operator's directory"),
