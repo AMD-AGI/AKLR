@@ -228,7 +228,12 @@ kernel 如果写过 SGLang 的 cache，对比之后要把 SGLang 写入的内容
 **第 6 步：在真实的服务里验证。**
 
 1. 打开对照开关（见 4.2），确认这个块的每一行都有数值，并且不比其他的块低很多。
-2. 加上和不加 `--enable-amd-monokernel` 各启动一次服务，比较整体的速度和准确率。
+2. 启动三次服务，比较整体的速度和准确率，三个结果一起报告：
+   - 不加 `--enable-amd-monokernel`。
+   - 加 `--enable-amd-monokernel`，只加载 sgl-amd-mono，不安装 AKLR。sgl-amd-mono 没有这个模型时跳过这一次。
+   - 加 `--enable-amd-monokernel`，只加载 AKLR（`SGLANG_PLUGINS=aklr`）。
+
+   AKLR 的 mono 有没有用，要和前两次里快的那一次比。算子的 Baseline 不变，仍然调用 SGLang 自己的函数。
 3. `python3 -m pytest tests/plugins/sglang/` 和 `pre-commit run --all-files` 都通过。
 
 ## 3 规则

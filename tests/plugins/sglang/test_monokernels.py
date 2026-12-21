@@ -172,3 +172,26 @@ def test_the_check_switch_is_off_unless_set_to_1(monkeypatch):
     monkeypatch.setenv(choose.CHECK_ENV, "yes")
     with pytest.raises(ValueError, match="AKLR_PLUGIN_SGLANG_MONO_CHECK"):
         choose.is_checking()
+
+
+def test_kernels_of_an_operator_of_one_gpu_are_chosen_and_an_unlike_call_is_told(monkeypatch, operator):
+    ran = []
+    kernel = SimpleNamespace(id="000000a1", code_hash=lambda: "c0de")
+    picked = SimpleNamespace(kernel=kernel, run=lambda **call: ran.append(call) or call["a"] + call["b"])
+    monkeypatch.setattr(choose, "select", lambda operator, args, call: picked)
+    monkeypatch.setattr(choose.dist, "get_world_size", lambda: 1)
+    monkeypatch.setattr(
+        choose.dist, "all_gather_object", lambda of_ranks, mine: of_ranks.__setitem__(0, mine)
+    )
+    monkeypatch.setenv(choose.CHECK_ENV, "0")
+    assert not issubclass(operator, choose.DistOperator)
+    stand_in = {"a": torch.ones(4, 8), "b": torch.ones(4, 8), "negate": False}
+    kernel_of = choose.choose_kernels(operator, {"4 rows": stand_in})
+    assert ran == [stand_in]  # the kernel is run once on the call that stands for a step's
+    call = {"a": torch.zeros(4, 8), "b": torch.ones(4, 8), "negate": False}
+    assert kernel_of(**call) is picked.run
+    # a call of other rows: told by its inputs' names, which a single-GPU operator's fingerprint starts at
+    unlike = {"a": torch.zeros(5, 8), "b": torch.ones(4, 8), "negate": False}
+    with pytest.raises(RuntimeError, match=r"unlike any call a kernel was picked for.*: a is \(") as error:
+        kernel_of(**unlike)
+    assert "ranks is" not in str(error.value) and "b is" not in str(error.value)
