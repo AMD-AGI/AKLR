@@ -40,6 +40,7 @@ import torch.distributed as dist
 
 from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.runtime.dispatch import FallbackReason, api
+from aklr.plugins.vllm import ranks
 from aklr.plugins.vllm.hook import original, vllm_route
 from aklr.plugins.vllm.models.kimi_k3.mla_dcp_combine.contract import KIMI_K3_VLLM_DCP_COMBINE
 
@@ -122,18 +123,9 @@ def _declines(cp_attn_out, lse, cp_group, return_lse, seq_lens, query_start_loc,
         or not out.is_contiguous()
     ):
         return f"out {tuple(out.shape)} {out.dtype} is not this rank's heads of the merge, dense"
-    if _micro_batched():
+    if ranks.micro_batched():
         return "the step runs as micro-batches: two merges may be in flight at once"
     return None
-
-
-def _micro_batched() -> bool:
-    """Whether the step runs as micro-batches (dual-batch overlap or vLLM's ubatching), as on every rank."""
-    try:
-        from vllm.forward_context import get_forward_context, is_forward_context_available
-    except ImportError:
-        return False
-    return is_forward_context_available() and get_forward_context().ubatch_slices is not None
 
 
 def _agreed(local: FallbackReason | None, cp_group) -> FallbackReason | None:
