@@ -9,6 +9,8 @@ This directory is reserved for tests of the AKLR skills, the scripts in
 - `kernel_optimization_book/`: the book's lint refuses citations of this repository, and the book lints clean,
   CPU only: `python -m pytest harness/tests/kernel_optimization_book`. Pre-commit runs the lint itself when a page
   of the book changes.
+- `op_census/`: the problems tool on synthetic shape passes of either framework, against an AKLR stand-in, CPU only:
+  `python -m pytest harness/tests/op_census`.
 - `remote_gpu/`: the remote-gpu CLI against a fake two-node cluster on this machine, no scheduler,
   ssh or GPU: `python -m pytest harness/tests/remote_gpu`.
 
