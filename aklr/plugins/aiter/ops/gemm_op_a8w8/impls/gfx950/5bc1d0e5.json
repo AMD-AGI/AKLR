@@ -1018,54 +1018,6 @@
       "operator": "aiter.gemm_a8w8_bpreshuffle@1",
       "axes": {
         "m": {
-          "fixed": 416
-        },
-        "n": {
-          "fixed": 16384
-        },
-        "k": {
-          "fixed": 2560
-        },
-        "one": {
-          "fixed": 1
-        }
-      },
-      "inputs": {
-        "XQ": {
-          "tensor": {
-            "dtype": "float8_e4m3fn"
-          }
-        },
-        "WQ": {
-          "tensor": {
-            "dtype": "float8_e4m3fn"
-          }
-        },
-        "x_scale": {
-          "tensor": {
-            "dtype": "float32"
-          }
-        },
-        "w_scale": {
-          "tensor": {
-            "dtype": "float32"
-          }
-        },
-        "bias": {
-          "tensor": null
-        },
-        "dtype": {
-          "scalar": "bfloat16"
-        },
-        "check": {
-          "scalar": false
-        }
-      }
-    },
-    {
-      "operator": "aiter.gemm_a8w8_bpreshuffle@1",
-      "axes": {
-        "m": {
           "fixed": 576
         },
         "n": {
@@ -1306,54 +1258,6 @@
       "operator": "aiter.gemm_a8w8_bpreshuffle@1",
       "axes": {
         "m": {
-          "fixed": 896
-        },
-        "n": {
-          "fixed": 16384
-        },
-        "k": {
-          "fixed": 2560
-        },
-        "one": {
-          "fixed": 1
-        }
-      },
-      "inputs": {
-        "XQ": {
-          "tensor": {
-            "dtype": "float8_e4m3fn"
-          }
-        },
-        "WQ": {
-          "tensor": {
-            "dtype": "float8_e4m3fn"
-          }
-        },
-        "x_scale": {
-          "tensor": {
-            "dtype": "float32"
-          }
-        },
-        "w_scale": {
-          "tensor": {
-            "dtype": "float32"
-          }
-        },
-        "bias": {
-          "tensor": null
-        },
-        "dtype": {
-          "scalar": "bfloat16"
-        },
-        "check": {
-          "scalar": false
-        }
-      }
-    },
-    {
-      "operator": "aiter.gemm_a8w8_bpreshuffle@1",
-      "axes": {
-        "m": {
           "fixed": 960
         },
         "n": {
@@ -1546,54 +1450,6 @@
       "operator": "aiter.gemm_a8w8_bpreshuffle@1",
       "axes": {
         "m": {
-          "fixed": 1792
-        },
-        "n": {
-          "fixed": 16384
-        },
-        "k": {
-          "fixed": 2560
-        },
-        "one": {
-          "fixed": 1
-        }
-      },
-      "inputs": {
-        "XQ": {
-          "tensor": {
-            "dtype": "float8_e4m3fn"
-          }
-        },
-        "WQ": {
-          "tensor": {
-            "dtype": "float8_e4m3fn"
-          }
-        },
-        "x_scale": {
-          "tensor": {
-            "dtype": "float32"
-          }
-        },
-        "w_scale": {
-          "tensor": {
-            "dtype": "float32"
-          }
-        },
-        "bias": {
-          "tensor": null
-        },
-        "dtype": {
-          "scalar": "bfloat16"
-        },
-        "check": {
-          "scalar": false
-        }
-      }
-    },
-    {
-      "operator": "aiter.gemm_a8w8_bpreshuffle@1",
-      "axes": {
-        "m": {
           "fixed": 2048
         },
         "n": {
@@ -1691,54 +1547,6 @@
       "axes": {
         "m": {
           "fixed": 3328
-        },
-        "n": {
-          "fixed": 16384
-        },
-        "k": {
-          "fixed": 2560
-        },
-        "one": {
-          "fixed": 1
-        }
-      },
-      "inputs": {
-        "XQ": {
-          "tensor": {
-            "dtype": "float8_e4m3fn"
-          }
-        },
-        "WQ": {
-          "tensor": {
-            "dtype": "float8_e4m3fn"
-          }
-        },
-        "x_scale": {
-          "tensor": {
-            "dtype": "float32"
-          }
-        },
-        "w_scale": {
-          "tensor": {
-            "dtype": "float32"
-          }
-        },
-        "bias": {
-          "tensor": null
-        },
-        "dtype": {
-          "scalar": "bfloat16"
-        },
-        "check": {
-          "scalar": false
-        }
-      }
-    },
-    {
-      "operator": "aiter.gemm_a8w8_bpreshuffle@1",
-      "axes": {
-        "m": {
-          "fixed": 3584
         },
         "n": {
           "fixed": 16384
@@ -2315,54 +2123,6 @@
       "axes": {
         "m": {
           "fixed": 10752
-        },
-        "n": {
-          "fixed": 16384
-        },
-        "k": {
-          "fixed": 2560
-        },
-        "one": {
-          "fixed": 1
-        }
-      },
-      "inputs": {
-        "XQ": {
-          "tensor": {
-            "dtype": "float8_e4m3fn"
-          }
-        },
-        "WQ": {
-          "tensor": {
-            "dtype": "float8_e4m3fn"
-          }
-        },
-        "x_scale": {
-          "tensor": {
-            "dtype": "float32"
-          }
-        },
-        "w_scale": {
-          "tensor": {
-            "dtype": "float32"
-          }
-        },
-        "bias": {
-          "tensor": null
-        },
-        "dtype": {
-          "scalar": "bfloat16"
-        },
-        "check": {
-          "scalar": false
-        }
-      }
-    },
-    {
-      "operator": "aiter.gemm_a8w8_bpreshuffle@1",
-      "axes": {
-        "m": {
-          "fixed": 11264
         },
         "n": {
           "fixed": 16384
