@@ -249,7 +249,7 @@ class Campaign:
     def lesson_path(self, iteration: int) -> Path:
         return self.lessons / f"iter_{iteration:03d}.md"
 
-    def record_round(self, number: int, result, reads: list[str]) -> dict:
+    def record_round(self, number: int, result, reads: list[str], *, active_seconds: float) -> dict:
         """One round in ``rounds.jsonl``, ``events.jsonl``, its lesson and the dashboard."""
         record = self.load()
         if record.get("start_speedup") is None:
@@ -265,6 +265,7 @@ class Campaign:
             "account": (lesson_summary(written) or result.agent_rationale or "")[:300],
             "kept": bool(result.kept),
             "wall_ms": result.wall_ms,
+            "active_seconds": active_seconds,
             "mean_case_speedup": speedup,
             "revert_reason": reason,
             "commit": result.commit_hash,

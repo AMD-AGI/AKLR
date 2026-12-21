@@ -23,13 +23,12 @@ from kernelforge.utils.tlx_rule import TlxRule
 def window_gain(rounds: list[dict], session_starts: list[float], start_score: float | None, hours: float):
     """What the rounds that timed a candidate raised the best score by over the latest ``hours`` of their own time,
     as a fraction; None until they add up to that long, or with no score before them to measure the gain from (the
-    start's benchmark failed and nothing was kept before). A round's time runs from the round before it or from its
-    session's start; a round that timed nothing (no candidate, an agent error, a refusal before the checks, a
-    wrong kernel) adds none."""
+    start's benchmark failed and nothing was kept before). Only time after card acquisition counts. Fall back to
+    timestamps for old records. A round that timed no candidate adds nothing."""
     spans, previous = [], 0.0
     for entry in rounds:
         began = max([previous, *(start for start in session_starts if start <= entry["time"])])
-        spans.append(entry["time"] - began)
+        spans.append(entry.get("active_seconds", entry["time"] - began))
         previous = entry["time"]
     covered = 0.0
     for index in reversed(range(len(rounds))):
@@ -70,10 +69,16 @@ class AklrIterationLoop(IterationLoop):
     def round_number(self, local: int) -> int:
         return self.offset + local
 
+    def start_work(self) -> bool:
+        """Check the remaining budget again after a card wait, before starting the active clock."""
+        if time.time() >= self.deadline or self._next_round_ends_late():
+            self.stop_reason = "budget_exhausted"
+            return False
+        self._round_start = time.time()
+        return True
+
     def _is_budget_exhausted(self) -> bool:
         rounds = self.campaign.rounds()
-        if self._round_start is None:
-            self._round_start = time.time()
         if (self.campaign.workspace / ".stop").exists():
             self.stop_reason = "stopped"
         elif self.settings.max_rounds and len(rounds) >= self.settings.max_rounds:
@@ -153,4 +158,9 @@ class AklrIterationLoop(IterationLoop):
         if result.commit_hash and result.validation_passed and not result.kept:
             result.revert_reason = self._timing_verdict(result.commit_hash) or result.revert_reason
         super()._append_result(result)
-        self.campaign.record_round(self.round_number(result.iteration), result, self.agent.reads_this_call)
+        self.campaign.record_round(
+            self.round_number(result.iteration),
+            result,
+            self.agent.reads_this_call,
+            active_seconds=max(0.0, ended - self.round_starts[-1]),
+        )

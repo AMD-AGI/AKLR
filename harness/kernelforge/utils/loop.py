@@ -240,6 +240,9 @@ class RoundAgent:
         if not await self.pick_card(number):
             self.no_candidate_status = STOPPED_WAITING
             return "stopped while every card of the pool was taken"
+        if self.loop and not self.loop.start_work():
+            self.no_candidate_status = STOPPED_WAITING
+            return "not enough time for a round after acquiring the card"
         for message in self.inbox.consume(number):
             self.campaign.event(
                 "operator_message_consumed", iter=number, name=message.name, text=message.text
@@ -385,10 +388,13 @@ def _set_aside_interrupted(campaign: Campaign, best: str) -> None:
     """Save the unjudged edits a lost session left (in the tree or in a candidate commit) beside the round that runs
     again, as Hyperloom's KernelForge did (465168ca); the workspace goes back to ``best`` after."""
     workspace = campaign.workspace
-    dirty = bool(git(workspace, "status", "--porcelain", "--untracked-files=no"))
-    if not dirty and tree_of(workspace, "HEAD") == tree_of(workspace, best):
-        return
-    patch = git(workspace, "diff", best, strip=False)
+    # Include new declared sources before the reset and clean. Do not capture unrelated scratch files.
+    sources = set(campaign.load().get("source_files", ()))
+    untracked = git(workspace, "ls-files", "--others", "-z", "--", *sorted(sources), strip=False)
+    added = sources.intersection(untracked.split("\0"))
+    if added:
+        git(workspace, "add", "-f", "--intent-to-add", "--", *sorted(added))
+    patch = git(workspace, "diff", "--binary", best, strip=False)
     if not patch.strip():
         return
     number = len(campaign.rounds()) + 1

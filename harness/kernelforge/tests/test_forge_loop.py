@@ -746,3 +746,81 @@ def test_codex_raw_tool_inputs_reach_the_skill_reader(tmp_path: Path):
     tools = ToolInputs(Usage())
     tools.add_tool_inputs(result.tool_inputs)
     assert skill_reads(tools.texts, [str(skill)]) == ["book/cases.md", "book/gemm/small_m.md"]
+
+
+def test_initial_card_wait_does_not_spend_the_early_stop_window(workspace: Path, scripted, monkeypatch):
+    edits, _ = scripted
+    edits += ['TIMES = {"m=8": 1.1, "m=16": 2.2}\nCORRECT = True\n', FASTER]
+    campaign = Campaign(workspace)
+
+    async def free_card(choice, current, **kwargs):
+        if not campaign.benches():
+            record = campaign.load()
+            record["sessions"][-1]["started"] -= 3 * 3600 + 600
+            campaign.save(record)
+        return current
+
+    monkeypatch.setattr("kernelforge.utils.loop.free_card", free_card)
+    ran = _start(workspace, "--max-rounds", "2", "--max-hours", "4")
+    assert ran.exit_code == 0, ran.output
+    assert _result(ran.output)["best"]["iter"] == 2
+
+
+def test_resume_patch_includes_untracked_kernel_source(workspace: Path, git):
+    from kernelforge.utils.loop import _back_to_best
+
+    campaign = Campaign(workspace)
+    campaign.save({"base_commit": git(workspace, "rev-parse", "HEAD"), "source_files": ["kernel.py", "helper.py"]})
+    (workspace / "kernel.py").write_text("from helper import TIMES, CORRECT\n")
+    (workspace / "helper.py").write_text(FASTER)
+    (workspace / "unrelated.txt").write_text("not kernel code")
+    _back_to_best(campaign)
+    git(workspace, "apply", str(campaign.state / "interrupted_iter_001.diff"))
+    assert (workspace / "helper.py").read_text() == FASTER
+    assert not (workspace / "unrelated.txt").exists()
+
+
+def test_waiting_between_rounds_does_not_end_the_search(workspace: Path, scripted, monkeypatch):
+    clock = time.time
+    calls = 0
+
+    async def free_card(choice, current, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 3:  # The baseline, then two rounds. The second round waits for a card.
+            monkeypatch.setattr(time, "time", lambda: clock() + 3 * 3600 + 600)
+        return current
+
+    monkeypatch.setattr("kernelforge.utils.loop.free_card", free_card)
+    scripted[0].extend([SLOWER, 'TIMES = {"m=8": 1.1, "m=16": 2.2}\nCORRECT = True\n', FASTER])
+    ran = _start(workspace, "--max-rounds", "3", "--max-hours", "4")
+    assert ran.exit_code == 0, ran.output
+    assert _result(ran.output)["best"]["iter"] == 3
+    assert Campaign(workspace).rounds()[1]["active_seconds"] < 3600
+
+
+def test_card_wait_can_leave_too_little_budget_for_the_next_round(workspace: Path, monkeypatch):
+    clock = [time.time()]
+    requests, turns = [], []
+
+    async def free_card(choice, current, **kwargs):
+        requests.append(current)
+        if len(requests) == 3:
+            clock[0] += 2.5 * 3600
+        return current
+
+    def make_agent_fn(*args, **kwargs):
+        async def agent_fn(kernel_path, history):
+            turns.append(history)
+            clock[0] += 3600
+            return "no change"
+        return agent_fn
+
+    monkeypatch.setattr("kernelforge.utils.iteration.time", SimpleNamespace(time=lambda: clock[0]))
+    monkeypatch.setattr("kernelforge.utils.loop.free_card", free_card)
+    monkeypatch.setattr("kernel_agents.orchestrator.agent.make_agent_fn", make_agent_fn)
+    ran = _start(workspace, "--max-hours", "4")
+    assert ran.exit_code == 0, ran.output
+    assert len(requests) == 3 and len(turns) == 1
+    assert _result(ran.output)["termination_reason"] == "budget_exhausted"
+    assert _result(ran.output)["rounds"] == 1
