@@ -58,19 +58,46 @@ def words(text: str) -> list[str]:
     return re.findall(r"[a-z0-9]+", text.lower())
 
 
-def spans(name: str, text: str, others: set[str]) -> list[tuple[int, int]]:
-    """Where the text writes `name` whole: its words joined by spaces, hyphens, dots, slashes or underscores, or by nothing,
-    not running on into another word through one of those or directly ("Model-3" is not named by "Model-3-Lite" or
-    "Model-30"), and not followed by a word of another registered model's name ("Model-3 Lite", where the registry
-    names a "Lite" model), so a variant is not read as its base model."""
+# words a request writes next to a model's name that are no part of it: a parallelism, a concurrency, a length
+SERVING = re.compile(r"(?:tp|dp|ep|pp|cp|dcp)\d*|c\d+|\d+k?|aklr")
+
+
+def spans(
+    name: str, text: str, own: set[str], others: set[str], known: set[str]
+) -> tuple[list[tuple[int, int]], list[tuple[str, int, int]]]:
+    """Where the text writes `name` whole, and where it writes it as the start of a name the registry does not hold.
+
+    Whole: its words joined by spaces, hyphens, dots, slashes or underscores, or by nothing, not running on into
+    another word through one of those or directly ("Model-3" is not named by "Model-3-Lite" or "Model-30"), and not
+    followed by a word of another registered model's name ("Model-3 Lite", where the registry names a "Lite" model).
+    Followed after a space by a capitalized word that is none of its model's (`own`), of the registry's (`known`: frameworks,
+    targets, workloads) or of a serving's (SERVING) ("Model-3 Max"), it names a variant the registry does not hold:
+    that is returned (with where it is written), never read as the base model."""
     t = text.lower()
     pattern = r"(?<![a-z0-9])" + r"[\s./_-]*".join(map(re.escape, words(name))) + r"(?![./_-]?[a-z0-9])"
-    found = []
+    found, unknown = [], []
     for m in re.finditer(pattern, t):
+        follower = (
+            re.match(r"[ \t]+([A-Za-z0-9][A-Za-z0-9.]*)", text[m.end() :]) if len(t) == len(text) else None
+        )
         after = re.match(r"\W*([a-z0-9]+)", t[m.end() :])
-        if not (after and after[1] in others):
-            found.append(m.span())
-    return found
+        if (
+            after and after[1] in others
+        ):  # another registered model's word: its name, or a variant of this one
+            if follower:
+                unknown.append(
+                    (f"{text[m.start() : m.end()]} {follower[1]}", m.start(), m.end() + follower.end())
+                )
+            continue
+        if follower and follower[1] != follower[1].lower():
+            w = words(follower[1])
+            if not (set(w) <= own | known | others or all(SERVING.fullmatch(x) for x in w)):
+                unknown.append(
+                    (f"{text[m.start() : m.end()]} {follower[1]}", m.start(), m.end() + follower.end())
+                )
+                continue
+        found.append(m.span())
+    return found, unknown
 
 
 def lengths(text: str) -> set[tuple[int, int]]:
@@ -91,14 +118,19 @@ def read(text: str, config: dict, groups: list[dict]) -> dict:
     ids = {g["model"]["id"] for g in groups}
     own = {m: {w for n in model_names(config["models"][m]) for w in words(n)} for m in ids}
     vocabulary = set().union(*own.values()) if own else set()
+    known = {w for g in groups for f in ("framework", "target") for w in words(g[f]["id"])}
+    known |= {w for x in config["workloads"] for w in words(x["id"])}
     # its weights repo's full id names a model too (its owner's words are no model's)
-    found_at = {
-        m: [
-            s
-            for n in model_names(config["models"][m]) | {config["models"][m]["weights"]["repo"]}
-            for s in spans(n, text, vocabulary - own[m])
-        ]
-        for m in ids
+    found_at, unknown = {}, []
+    for m in ids:
+        found_at[m] = []
+        for n in model_names(config["models"][m]) | {config["models"][m]["weights"]["repo"]}:
+            at, doubts = spans(n, text, own[m], vocabulary - own[m], known)
+            found_at[m] += at
+            unknown += doubts
+    # a name written on into a registered model's longer name is that model's, not a variant the registry lacks
+    unregistered = {
+        u for u, a, b in unknown if not any(x <= a and b <= y for at in found_at.values() for x, y in at)
     }
     # a model named only inside another's longer name ("Model-3" in "Model-3 FP8" where both are registered) is not
     # named; two models named apart are both named (the request is then ambiguous)
@@ -129,6 +161,7 @@ def read(text: str, config: dict, groups: list[dict]) -> dict:
         ),
         "concurrency": sorted(concurrency),
         "mode": sorted(modes) or ["disabled"],  # AKLR off unless the request says on
+        "unregistered": sorted(unregistered),
     }
 
 
@@ -146,6 +179,17 @@ def resolve(text: str, points: Path = POINTS) -> dict:
         for g in groups
         if all(not fields[f] or g[f]["id"] in fields[f] for f in ("model", "framework", "target"))
     ]
+    if fields["unregistered"]:  # a variant the registry does not hold is not its base model
+        plan |= {
+            "status": "no_point",
+            "why": "the request names "
+            + ", ".join(f"'{u}'" for u in fields["unregistered"])
+            + ", which no trusted point serves",
+        }
+        plan["candidates"] = [
+            model_config.group_key(g["model"]["id"], g["target"]["id"], g["framework"]["id"]) for g in found
+        ]
+        return plan
     if missing:
         plan |= {"status": "needs_details", "why": "the request does not name: " + ", ".join(missing)}
     elif several or len(found) > 1:

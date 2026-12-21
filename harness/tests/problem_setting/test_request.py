@@ -80,6 +80,10 @@ def registry(tmp_path, monkeypatch):
         ("Toy-3 Lite sglang t1 8k1k c16", "ready", "toy3lite-fp8/t1/sglang"),  # a registered variant's word
         ("Toy-3 sglang t1 8k1k c16", "ambiguous", None),  # two precisions of one base
         ("Toy-3-Max sglang t1 8k1k c16", "needs_details", None),  # a variant the registry does not hold
+        ("Toy-3 Max sglang t1 8k1k c16", "no_point", None),  # the same, written apart
+        ("Toy-3 Max FP8 sglang t1 8k1k c16", "no_point", None),
+        ("Toy-3 FP8 TP8 sglang t1 8k1k c16", "ready", "toy3-fp8/t1/sglang"),  # a parallelism is no variant
+        ("Toy-3 FP8 SGLANG T1 8k1k c16", "ready", "toy3-fp8/t1/sglang"),
         ("Toy-30 FP8 sglang t1 8k1k c16", "needs_details", None),
         ("Toy-3 FP8 and Toy-3-Lite FP8 sglang t1 8k1k c16", "ambiguous", None),
         ("Other-2 FP8 t1 8k1k c16", "needs_details", None),  # two frameworks serve it: which is not said
@@ -100,3 +104,9 @@ def test_a_request_names_one_point_or_says_why_not(registry, words, status, poin
 def test_aklr_is_off_unless_the_request_says_on(registry):
     assert request.resolve("Toy-3 FP8 sglang t1 8k1k c16", registry)["mode"] == "disabled"
     assert request.resolve("Toy-3 FP8 sglang t1 8k1k c16 AKLR on", registry)["mode"] == "enabled"
+
+
+def test_a_variant_the_registry_does_not_hold_is_named_in_the_refusal(registry):
+    plan = request.resolve("Set problems for Toy-3 Max on sglang, t1, 8k1k, c16", registry)
+    assert plan["status"] == "no_point" and "'Toy-3 Max'" in plan["why"]
+    assert plan["request"]["unregistered"] == ["Toy-3 Max"]
