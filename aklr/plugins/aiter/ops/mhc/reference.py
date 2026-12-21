@@ -4,9 +4,12 @@
 import torch
 
 from aklr.core.operator import Reference, ToleranceCriterion
-from aklr.core.operator.criteria import BF16_TOLERANCE
+from aklr.core.operator.criteria import BF16_TOLERANCE, FP32_TOLERANCE
 
-# Upstream and aiter's mHC tests compare the FP32 mixes with these tolerances.
+# Fused FP32 mixes match aiter's precision standard: checkAllclose's default tolerances
+# https://github.com/ROCm/aiter/blob/c08df45686fd3d32c928b9c9a77ed1f6226aae8f/aiter/test_common.py#L641-L645
+# applied to the fused mixes
+# https://github.com/ROCm/aiter/blob/c08df45686fd3d32c928b9c9a77ed1f6226aae8f/op_tests/test_mhc.py#L1199-L1200
 _MIX_TOLERANCE = ToleranceCriterion(atol=1e-2, rtol=1e-2)
 
 
@@ -21,8 +24,8 @@ class MhcPreReference(Reference):
     """RMS-scaled projection, sigmoid gates and Sinkhorn normalization in FP32."""
 
     criteria = {
-        "post_mix": {torch.float32: _MIX_TOLERANCE},
-        "comb_mix": {torch.float32: _MIX_TOLERANCE},
+        "post_mix": {torch.float32: FP32_TOLERANCE},
+        "comb_mix": {torch.float32: FP32_TOLERANCE},
         "layer_input": {torch.bfloat16: BF16_TOLERANCE},
     }
 
