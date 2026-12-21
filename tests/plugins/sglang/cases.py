@@ -1141,6 +1141,32 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # the same decode on projections whose rows lie apart
+    PointSpec(
+        contract_id="gdn_decode_sliced@1.0",
+        axes={
+            "n_tokens": 4,
+            "n_slots": 4,
+            "n_v_heads": 4,
+            "key_dim": 16,
+            "value_dim": 128,
+            "conv_dim": 544,
+        },
+        dtypes={
+            "projected_qkvz": "bfloat16",
+            "projected_ba": "bfloat16",
+            "conv_state": "bfloat16",
+            "delta_state": "float32",
+            "cache_indices": "int32",
+            "conv_weight": "bfloat16",
+            "a_log": "float32",
+            "dt_bias": "bfloat16",
+            "norm_weight": "bfloat16",
+            "normalized": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="strided_rows",
+    ),
     # two requests of a draft chain, a buffer row and a draft step to spare
     PointSpec(
         contract_id="gdn_verify_group_fp8_quant@1.0",
