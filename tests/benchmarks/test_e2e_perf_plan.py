@@ -16,7 +16,7 @@ from e2e_perf import client, launcher, plan
 from e2e_perf.model_config import DEFAULT_CONFIG, groups, load_config, load_recipe, recipe_path
 from e2e_perf.runtime import switches
 from e2e_perf.utils import read_into_page_cache
-from utils.files import read_json
+from utils.files import local_draft, read_json
 from utils.gh import ConfigError
 from utils.image import ci_images
 
@@ -508,3 +508,30 @@ def test_workflow_queue_leaves_the_allowlist_to_the_plan_job():
     assert "format('e2e-perf-pr-{0}', github.event.pull_request.number)" in concurrency["group"]
     assert "format('e2e-perf-refused-{0}', github.run_id)" in concurrency["group"]
     assert concurrency["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
+
+
+def test_sglangs_draft_serves_from_its_pinned_snapshot(tmp_path):
+    """SGLang reads the draft's config once without its revision, which offline needs refs/main: the command names
+    the pinned revision's snapshot directory instead, and a draft without a revision or already a directory stays."""
+    snapshot = tmp_path / "models--org--draft" / "snapshots" / ("a" * 40)
+    snapshot.mkdir(parents=True)
+    command = [
+        "python3",
+        "--speculative-draft-model-path",
+        "org/draft",
+        "--speculative-draft-model-revision",
+        "a" * 40,
+        "--tp",
+        "8",
+    ]
+    assert local_draft(command, tmp_path) == [
+        "python3",
+        "--speculative-draft-model-path",
+        str(snapshot),
+        "--tp",
+        "8",
+    ]
+    for kept in (command[:3], ["python3", "--speculative-draft-model-path", str(snapshot)], ["python3"]):
+        assert local_draft(kept, tmp_path) == kept
+    with pytest.raises(RuntimeError, match="not found"):
+        local_draft([*command[:4], "b" * 40], tmp_path)

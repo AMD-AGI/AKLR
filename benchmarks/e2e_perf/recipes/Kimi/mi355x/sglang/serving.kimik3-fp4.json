@@ -42,6 +42,8 @@
    "DSPARK",
    "--speculative-draft-model-path",
    "RadixArk/Kimi-K3-DSpark",
+   "--speculative-draft-model-revision",
+   "3c5bac301d9cf392706189d82ed947feca6c2f0f",
    "--speculative-dspark-block-size",
    "7",
    "--tool-call-parser",

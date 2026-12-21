@@ -129,6 +129,7 @@ def main(argv: list[str] | None = None) -> int:
             argparse.Namespace(work=work, model_path=str(model_path), duration=None), plan["serving"]["aklr"]
         )
         host["server_image_env"] = image_env
+        host["hub"] = str(args.hub)
         check_draft_models(list(points.values()), Path(args.hub))
         print(f"[{utc_now()}] preparing the AgentX traces", flush=True)
         prepare_traces(host, list(points.values()), out / "prepare_traces.log")

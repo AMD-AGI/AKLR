@@ -16,7 +16,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from utils.files import begin_attempt, read_json, snapshot, utc_now, write_json
+from utils.files import begin_attempt, local_draft, read_json, snapshot, utc_now, write_json
 from utils.identity import REPO_ROOT, observed_hardware, server_packages, source_dirty
 from utils.image import execution_identity, validate_hardware
 from utils.inferencex import FetchError, fetch
@@ -144,7 +144,9 @@ def run_phase(
         raise RuntimeError(f"port {port} is already in use")
     base_url = f"http://127.0.0.1:{port}"
     placeholders = {"${ACC_MODEL_PATH}": host["model_path"], "${ACC_PORT}": str(port)}
-    command = [placeholders.get(arg, arg) for arg in recipe["launch"]["command"]]
+    command = local_draft(
+        [placeholders.get(arg, arg) for arg in recipe["launch"]["command"]], Path(host["hub"])
+    )
     env = {
         **execution_env(host["image_env"]),
         **recipe["launch"]["env"],
@@ -337,6 +339,7 @@ def main(argv: list[str] | None = None) -> int:
         prepared = prefetch.prepare(work, plan["client"], plan["suites"], out / "prefetch.log")
         host = {
             "model_path": str(model_path),
+            "hub": str(args.hub),
             "inferencex": inferencex,
             "patch": patch,
             "python": prepared["python"],

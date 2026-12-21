@@ -14,7 +14,7 @@ import sys
 import time
 from pathlib import Path
 
-from utils.files import begin_attempt, read_json, sha256_json, utc_now, write_json
+from utils.files import begin_attempt, local_draft, read_json, sha256_json, utc_now, write_json
 from utils.identity import aklr_sha, observed_hardware, server_packages, source_dirty
 from utils.image import ENVIRONMENT_POLICY, execution_identity, validate_hardware
 from utils.inferencex import FetchError, fetch
@@ -198,7 +198,9 @@ def run_live(point: dict, out: Path, host: dict) -> dict:
         "${AGENTX_MODEL_PATH}": host["model_path"],
         "${AGENTX_PORT}": str(port),
     }
-    command = [placeholders.get(arg, arg) for arg in point["launch"]["command"]]
+    command = local_draft(
+        [placeholders.get(arg, arg) for arg in point["launch"]["command"]], Path(host["hub"])
+    )
     with (out / "server.log").open("w") as log:
         server = subprocess.Popen(
             command,
@@ -356,6 +358,7 @@ def host_settings(args: argparse.Namespace, serving: dict) -> dict:
     overrides = {"DURATION": str(args.duration)} if args.duration else {}
     return {
         "model_path": str(model_path),
+        "hub": str(hub_cache()),
         "tokenizer": str(tokenizer),
         "inferencex_e2e": inferencex_dir / "inferencex-e2e",
         "agentx_runtime_dir": args.work / "agentx-runtime",

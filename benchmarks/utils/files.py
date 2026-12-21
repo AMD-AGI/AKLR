@@ -66,6 +66,29 @@ def snapshot(weights: dict, hub: Path) -> Path:
     return path
 
 
+DRAFT_PATH, DRAFT_REVISION = "--speculative-draft-model-path", "--speculative-draft-model-revision"
+
+
+def local_draft(command: list[str], hub: Path) -> list[str]:
+    """The command with SGLang's draft model at its pinned revision's snapshot directory in the hub. SGLang reads
+    the draft's config once without --speculative-draft-model-revision, which offline needs a refs/main the hub
+    may lack; a directory pins the revision without one. A draft named without a revision is left as it is."""
+    flags = dict(zip(command, command[1:]))
+    repo, revision = flags.get(DRAFT_PATH), flags.get(DRAFT_REVISION)
+    if repo is None or revision is None or Path(repo).is_absolute():
+        return command
+    path = str(snapshot({"repo": repo, "revision": revision}, hub))
+    pinned, skip = [], False
+    for index, arg in enumerate(command):
+        if skip:
+            skip = False
+        elif arg == DRAFT_REVISION:
+            skip = True
+        else:
+            pinned.append(path if index and command[index - 1] == DRAFT_PATH else arg)
+    return pinned
+
+
 def cleanup_run_dirs(root: Path, args: argparse.Namespace) -> bool:
     """Remove the run's temporary work/ and cache/ under ``root``, unless given or holding a given one."""
     ok = True
