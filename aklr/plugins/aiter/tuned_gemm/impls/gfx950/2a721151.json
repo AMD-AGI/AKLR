@@ -1,9 +1,7 @@
 {
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 2048 x 7168: FlyDSL BF16 GEMM ``out = a @ b.T`` for small M: waves stream K slices of A and B through private XOR-swizzled LDS rings into MFMA and sum their partials in a fixed order, so results are bitwise deterministic. Larger M also splits K across workgroups; M sizes without a configuration use ``torch.matmul``; from AKLR upstream's gemm_n2048_k7168/2a721151661b6ac1",
-  "authors": [
-    "RuibinCheung"
-  ],
+  "authors": [],
   "arch": "gfx950",
   "workloads": [
     {

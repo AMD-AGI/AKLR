@@ -2,7 +2,7 @@
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 1536 x 128: FlyDSL bf16 GEMM out = a @ b^T: aiter's async-LDS FlyDSL HGEMM at split-K 1, so every output element is summed in one fixed order. The whole K fits one tile; the tile and warp layout are per m; from AKLR upstream's gemm_n1536_k128/d04dde8be68a2a26 (created by KernelForge)",
   "authors": [
-    "RuibinCheung"
+    "KernelForge"
   ],
   "arch": "gfx950",
   "workloads": [

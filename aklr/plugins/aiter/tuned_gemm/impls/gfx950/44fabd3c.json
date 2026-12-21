@@ -2,7 +2,7 @@
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 4096 x 1536: bf16 gemm out = a @ b.T for a (4096, 1536) weight at 49 to 64 rows of a, in one launch of 256 programs, one per CU: 32 x 32 output tiles, two row tiles over 128 column tiles, each program reading all of K in 256-wide steps into one fp32 accumulator. N and K have no tail at this shape, so only the rows past m are masked (in the A loads and the store) and B is loaded unmasked. No K split, no workspace and no atomics: every output is one fixed-order reduction; from AKLR upstream's gemm_n4096_k1536/44fabd3c7097924e (created by chushic)",
   "authors": [
-    "RuibinCheung"
+    "chushic"
   ],
   "arch": "gfx950",
   "workloads": [

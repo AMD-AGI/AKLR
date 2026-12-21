@@ -2,7 +2,7 @@
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 7168 x 768: FlyDSL bf16 GEMM out = a @ b^T for this schema's n and k: deterministic, one launch per call. Skinny m splits K across a workgroup's waves and sums them in LDS in a fixed order; larger m runs a tiled, LDS-pipelined GEMM adapted from aiter's FlyDSL hgemm; from AKLR upstream's gemm_n7168_k768/f4fe9270bb510ecd (created by KernelForge)",
   "authors": [
-    "RuibinCheung"
+    "KernelForge"
   ],
   "arch": "gfx950",
   "workloads": [

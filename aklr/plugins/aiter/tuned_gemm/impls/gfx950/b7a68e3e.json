@@ -2,7 +2,7 @@
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 7168 x 3584: bf16 GEMM out = a @ b.T at n x k = 7168 x 3584 for m from 65 to 80, m a kernel argument: band.py's kernel, one column band of B per workgroup over the rows, the K range split over two workgroups of one XCD, folded by a per-lane launch-tagged exchange (no workgroup waits on another); from AKLR upstream's gemm_n7168_k3584/b7a68e3e4498fa98 (created by kyle-256)",
   "authors": [
-    "RuibinCheung"
+    "kyle-256"
   ],
   "arch": "gfx950",
   "workloads": [

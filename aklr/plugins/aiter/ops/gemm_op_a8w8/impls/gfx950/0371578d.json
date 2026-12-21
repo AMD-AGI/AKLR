@@ -2,7 +2,7 @@
   "operator": "aiter.gemm_a8w8_blockscale@1",
   "description": "fp8 GEMM with 128 x 128 block scales on a row-major 3072 x 1536 weight: Canonical argument adapter for the m4 candidate; from AKLR upstream's gemm_a8w8_blockwise_scaled_n3072_k1536/0371578d506c48cc (created by openai)",
   "authors": [
-    "RuibinCheung"
+    "openai"
   ],
   "arch": "gfx950",
   "workloads": [

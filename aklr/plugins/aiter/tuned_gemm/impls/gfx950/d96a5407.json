@@ -2,7 +2,7 @@
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 128 x 7168: bf16 gemm out = a @ b.T for a (128, 7168) weight at 1 to 12 rows of a, as a GEMV: one program per (row of b, row of a), the whole K slice loaded up front as 16-byte loads, fp32 multiply-accumulate and one reduction. Programs sharing a row of b hit it in L2. No workspace and no atomics, so every output is one fixed-order reduction; from AKLR upstream's gemm_n128_k7168/d96a5407bb1d554f (created by chushic)",
   "authors": [
-    "RuibinCheung"
+    "chushic"
   ],
   "arch": "gfx950",
   "workloads": [

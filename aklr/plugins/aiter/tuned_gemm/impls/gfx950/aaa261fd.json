@@ -1,9 +1,7 @@
 {
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 32 x 4096: Decode bf16 GEMM, out = a @ b.T, for n = 32 and k = 4096 on gfx950 (Triton); from AKLR upstream's gemm_n32_k4096/aaa261fd9041690b",
-  "authors": [
-    "RuibinCheung"
-  ],
+  "authors": [],
   "arch": "gfx950",
   "workloads": [
     {

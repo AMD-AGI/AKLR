@@ -1,9 +1,7 @@
 {
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 2048 x 2048: FlyDSL BF16 GEMM ``out = a @ b.T`` for small M by in-workgroup split-K: each wave DMAs its K slice into private LDS and runs the MFMAs, and the partials are summed in fixed wave order through LDS before one BF16 rounding. No workspace and one launch per call; other shapes use ``torch.matmul``; from AKLR upstream's gemm_n2048_k2048/4d9208db05b89bab",
-  "authors": [
-    "RuibinCheung"
-  ],
+  "authors": [],
   "arch": "gfx950",
   "workloads": [
     {

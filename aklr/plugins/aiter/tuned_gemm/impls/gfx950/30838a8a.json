@@ -2,7 +2,7 @@
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 2112 x 7168: BF16 out = a @ b.T for N=2112, K=7168 at 8, 16, 128 and 256 rows, FP32 accumulation; from AKLR upstream's gemm_n2112_k7168/30838a8a619af424 (created by openai)",
   "authors": [
-    "RuibinCheung"
+    "openai"
   ],
   "arch": "gfx950",
   "workloads": [

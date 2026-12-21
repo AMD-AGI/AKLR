@@ -2,7 +2,7 @@
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 2304 x 1536: bf16 GEMM family out = a @ b.T (+ bias); from AKLR upstream's gemm_n2304_k1536/43fd122f068a15b3 (created by KernelForge)",
   "authors": [
-    "RuibinCheung"
+    "KernelForge"
   ],
   "arch": "gfx950",
   "workloads": [

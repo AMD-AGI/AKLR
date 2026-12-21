@@ -2,7 +2,7 @@
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 384 x 7168: BF16 out = a @ b.T for N=384, K=7168 (the MoE router's shape): Gluon kernels on the current stream, one schedule per band of rows. Products accumulate in FP32 and are rounded to BF16 once; from AKLR upstream's gemm_n384_k7168/21aad7e117688c32 (created by openai)",
   "authors": [
-    "RuibinCheung"
+    "openai"
   ],
   "arch": "gfx950",
   "workloads": [

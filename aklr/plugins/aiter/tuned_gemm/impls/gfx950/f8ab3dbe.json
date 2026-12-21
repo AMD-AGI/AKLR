@@ -2,7 +2,7 @@
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 144 x 7168: BF16 GEMM out = a @ b.T for this op's fixed n and k in one FlyDSL dispatch; from AKLR upstream's gemm_n144_k7168/f8ab3dbed316f795 (created by KernelForge)",
   "authors": [
-    "RuibinCheung"
+    "KernelForge"
   ],
   "arch": "gfx950",
   "workloads": [
