@@ -18,6 +18,9 @@
 | `mla_decode_fwd` | `mla.py` | `mla_decode_fwd@1` | ✓ | ✓ | GLM-5.3（仅 vLLM） | `mla/` |
 | `gemm_a8w8_blockscale` | `ops/gemm_op_a8w8.py` | `gemm_a8w8_blockscale@1` | ✓ | ✓ | GLM-5.3（仅 vLLM） | `ops/gemm_op_a8w8/` |
 | `gemm_a8w8_blockscale_bpreshuffle` | `ops/gemm_op_a8w8.py` | `gemm_a8w8_blockscale_bpreshuffle@2` | ✓ | ✓ | GLM-5.3（仅 SGLang） | `ops/gemm_op_a8w8/` |
+| `mhc_fused_post_pre` | `ops/mhc.py` | `mhc_fused_post_pre@1`、`mhc_post@1`、`mhc_pre@1` | ✓ | ✓ |  | `ops/mhc/` |
+| `mhc_post` | `ops/mhc.py` | `mhc_post@1` | ✓ | ✓ |  | `ops/mhc/` |
+| `mhc_pre` | `ops/mhc.py` | `mhc_pre@1` | ✓ | ✓ |  | `ops/mhc/` |
 | `rms_norm` | `ops/rmsnorm.py` | `rmsnorm@2` |  | ✓ | GLM-5.3（仅 vLLM） | `ops/rmsnorm/` |
 | `rmsnorm2d_fwd` | `ops/rmsnorm.py` | `rmsnorm@2` | ✓ |  | GLM-5.3（仅 SGLang） | `ops/rmsnorm/` |
 | `rmsnorm2d_fwd_with_add` | `ops/rmsnorm.py` | `rmsnorm_with_add@1` | ✓ | ✓ | GLM-5.3 | `ops/rmsnorm/` |
@@ -54,9 +57,6 @@
 | GEMM | `gemm_a8w8_blockscale` | `ops/triton/gemm/basic/gemm_a8w8_blockscale.py` | `gemm_a8w8_blockscale_out@1` | ✓ | ✓ |  |
 | GEMM | `gemm_a8w8_bpreshuffle` | `ops/gemm_op_a8w8.py` | `gemm_a8w8_bpreshuffle@1` | ✓ | ✓ |  |
 | Norm / 融合 | `mega_mhc` | `ops/mega_mhc.py` | `rmsnorm@2` |  | ✓ |  |
-| Norm / 融合 | `mhc_fused_post_pre` | `ops/mhc.py` | `mhc_fused_post_pre@1`、`mhc_post@1`、`mhc_pre@1` | ✓ | ✓ |  |
-| Norm / 融合 | `mhc_post` | `ops/mhc.py` | `mhc_post@1` | ✓ | ✓ |  |
-| Norm / 融合 | `mhc_pre` | `ops/mhc.py` | `mhc_pre@1` | ✓ | ✓ |  |
 | 量化 | `get_hip_quant` | `ops/quant.py` | `per_group_quant@1` | ✓ | ✓ | GLM-5.3 |
 | 量化 | `per_group_quant_hip` | `ops/quant.py` | `per_group_quant@1` | ✓ | ✓ | GLM-5.3 |
 | 量化 | `per_1x32_f4_quant_hip` | `ops/quant.py` | `per_group_quant@1` | ✓ | ✓ |  |
