@@ -2351,6 +2351,15 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         layout_variant_name="padded_pages",
     ),
     # gfx950's aiter MXFP8 linear (DeepSeek-V4.1's attention projections and shared expert) shrunk: one DSpark
+    # sglang's block-fp8 linear on gfx950 for a bf16 input (DeepSeek-V4's wqkv_a shrunk): a 6-row verify block,
+    # two 128-row weight-scale blocks, two 128-wide K steps, the weight in aiter's 16 x 16 shuffle
+    PointSpec(
+        contract_id="block_fp8_linear@1.0",
+        axes={"m": 6, "n": 256, "k": 256},
+        dtypes={"x": "bfloat16", "w": "float8_e4m3fn", "w_scale": "float32", "out": "bfloat16"},
+        attrs={},
+        layout_variant_name="shuffled_16x16",
+    ),
     # verify row block, two 32-row weight-scale blocks, two 128-wide K steps
     PointSpec(
         contract_id="mxfp8_linear@1.0",
