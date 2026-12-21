@@ -114,6 +114,18 @@ tools:
     trusted-users: ["aklr-shepherd[bot]"]
 
 steps:
+  - name: Plan a set-problems request from the issue's words
+    if: inputs.item_number != ''
+    continue-on-error: true
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ISSUE: ${{ inputs.item_number }}
+    run: |
+      python -m pip install -q pyyaml==6.0.3
+      mkdir -p /tmp/gh-aw/agent
+      gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" --jq '{title, body}' > "$RUNNER_TEMP/words.json"
+      python3 -I harness/automations/shepherd/scripts/set_problems.py record --issue "$ISSUE" \
+        --words "$RUNNER_TEMP/words.json" --out /tmp/gh-aw/agent/set-problems-record.json
   - name: Restore the accepted campaign request
     if: needs.check_request.outputs.request_run != ''
     uses: actions/download-artifact@v8.0.2
@@ -151,6 +163,12 @@ steps:
         if $run == "" then {running:$issue,resume:null}
         else {running:null,resume:{issue:$issue,run_id:$run,attempt:($attempt|tonumber)}} end
       ' > "$out/shepherd-wake.json"
+      if jq -e '.playbook == "set-problems"' /tmp/gh-aw/cache-memory/request.json > /dev/null 2>&1; then
+        python -m pip install -q pyyaml==6.0.3
+        python3 -I harness/automations/shepherd/scripts/set_problems.py collect \
+          --request /tmp/gh-aw/cache-memory/request.json --out "$out/shepherd-campaigns/progress.json"
+        exit
+      fi
       python3 -I harness/automations/shepherd/scripts/campaign/manager.py collect-results \
         --playbook harness/automations/shepherd/playbooks/optimize-and-deliver-kernels.md \
         --out "$out/shepherd-campaigns" --open-runs "$OPEN_RUNS"
@@ -314,7 +332,18 @@ safe-outputs:
         ref: ${{ github.sha }}
         persist-credentials: false
         path: shepherd-plan
-        sparse-checkout: harness/automations/shepherd
+        sparse-checkout: |
+          harness/automations/shepherd
+          harness/scripts/problem_setting
+          benchmarks/e2e_perf
+          benchmarks/utils
+    - uses: actions/setup-python@v7.1.0
+      if: steps.validate_request.outputs.record == 'true'
+      with:
+        python-version: '3.12'
+    - name: Install PyYAML for the set-problems registry
+      if: steps.validate_request.outputs.record == 'true'
+      run: python -m pip install -q pyyaml==6.0.3
     - name: Check accepted targets and reserve the whole batch
       if: steps.validate_request.outputs.record == 'true'
       env:
@@ -325,6 +354,7 @@ safe-outputs:
         SOURCE_SHA256: ${{ needs.check_request.outputs.source }}
         RELABELED: ${{ steps.validate_request.outputs.relabeled }}
         AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
+        GH_TOKEN: ${{ github.token }}
       run: |
         mv "$GITHUB_WORKSPACE/shepherd-plan" "$RUNNER_TEMP/shepherd-plan"
         python3 -I "$RUNNER_TEMP/shepherd-plan/harness/automations/shepherd/scripts/campaign/manager.py" check-plan
@@ -645,6 +675,7 @@ name in this issue's working notes.
 | Playbook | The request asks | Not this | Page |
 |---|---|---|---|
 | `optimize-and-deliver-kernels` | to make AKLR kernels, ops, schemas or a model's kernels faster, to write kernels for schemas that have none, or to keep optimizing until a speedup or a budget is reached: "make Kimi-K3's GEMMs 20% faster", "bring `bmm_n128_k512` to its roofline", "optimize 32 random kernels" | a question about a kernel, a review of a kernel's pull request, a fix to a kernel's bug or test: ordinary tasks | `harness/automations/shepherd/playbooks/optimize-and-deliver-kernels.md` |
+| `set-problems` | to find which kernels of one model's serving point AKLR should take on, its hot kernels and their problems, without optimizing: "set problems for <model> on SGLang, MI355X TP8, 8K in / 1K out at concurrency 16", "出题" | making kernels faster or writing them: `optimize-and-deliver-kernels` | `harness/automations/shepherd/playbooks/set-problems.md` |
 | `diagnose-stops` | why a shepherd request stopped, or why a run of the shepherd or a campaign failed | a failing test or CI job that is not the shepherd's: an ordinary task | none: `diagnose-stops` is a workflow of its own |
 | `ordinary-task` | anything else a member asks of the repository | | `harness/automations/shepherd/playbooks/ordinary-task.md` |
 

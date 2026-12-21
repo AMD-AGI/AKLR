@@ -1022,7 +1022,13 @@ def check_plan():
     temp = Path(os.environ["RUNNER_TEMP"])
     now = datetime.now(timezone.utc)
     proposal = temp / "proposed/request.json"
-    request = progress.read_status(json.loads(proposal.read_text()), now)
+    proposed = json.loads(proposal.read_text())
+    if isinstance(proposed, dict) and proposed.get("playbook") == "set-problems":  # its own record and checks
+        import set_problems
+
+        set_problems.check_plan(temp, os.environ, resources()["allowed_workspaces"])
+        return
+    request = progress.read_status(proposed, now)
     if request["issue"] != int(os.environ["ISSUE"]):
         raise ValueError("Wrong request")
     if not os.environ.get("CAMPAIGN"):
