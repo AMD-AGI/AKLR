@@ -299,6 +299,11 @@ def test_without_the_routers_call_every_candidate_is_kept_and_none_borrows(tmp_p
             "block_bias_f32": [[{"n_tokens": T}, False]],
         }
     assert "recorded at rows [8]" in p["why"]
+    rows = [group(*FMOE)] + [
+        group(FMOE[0], [[2 * T] + d[1:] if i in (0, 1, 9) else d for i, d in enumerate(FMOE[1])], *FMOE[2:])
+    ]
+    (p,) = assess(*rows, cover=cover)  # one problem, both rows, each candidate with both workloads
+    assert all([w["n_tokens"] for w, _ in c["workloads"]] == [T, 2 * T] for c in p["candidates"])
     (p,) = assess(fmoe, calls=calls_of(router_calls("vllm", bias=BF16)), cover=cover)
     assert (p["status"], p["variant"]) == ("covered", ["block_bias_bf16"])
 
@@ -337,8 +342,8 @@ def test_each_launch_group_of_a_kernel_is_read_on_its_own(tmp_path):
         ([2 * T], True),
     ]
     assert all(p["status"] == "add_rows" and p["share_shared"] == 0.1 for p in plist)
-    plain, shuffled = (
-        group(op, [[r, D], [384, D]], ["c10::Float8_e4m3fn"] * 2)
+    plain, shuffled = (  # the first entry takes B plain by its argument isBpreshuffled, the second by its own
+        group(op, [[r, D], [384, D]], ["c10::Float8_e4m3fn"] * 2, concrete=[""] * 5 + ["False"])
         for op, r in zip(
             ("aiter::gemm_a8w8_blockscale", "aiter::gemm_a8w8_blockscale_bpreshuffle"), (T, 2 * T)
         )
@@ -455,6 +460,12 @@ def test_communication_and_compute_launches_of_one_kernel_are_read_apart(tmp_pat
         assert [p["status"] for p in assess(group(op, [[T, D]], [BF16]), cover=cover)] == ["no_rule"]
     pure = group("custom::reg_all_gather_into_tensor", [[T, D]], [BF16])  # how the collective is called only
     assert [p["status"] for p in assess(pure, cover=cover)] == ["not_a_problem"]
+    for name, status in (
+        ("allreduce_kernel", "not_a_problem"),
+        ("fused_allreduce_rmsnorm_kernel", "no_data"),
+    ):
+        unlaunched = {"name": name, "op_class": "communication", "share_of_all": 0.1, "shapes": []}
+        assert [p["status"] for p in problems.problems({"decode": [unlaunched]}, {}, cover)] == [status]
 
 
 def test_top_k_is_read_as_routed_experts_with_or_without_the_fused_shared_one(tmp_path):
@@ -510,3 +521,28 @@ def test_the_problem_list_names_no_identifier_of_a_checkout_or_a_trace_and_its_r
     assert set(re.findall(problems.REF, md)) <= set(refs)
     assert {k[0] for k, v in refs.items() if word in v} >= set("CVKOS")  # contract, variant, kernel, op, site
     assert any(p["contract"] == f"{word}_moe_block@1.0" for p in plist)  # the JSON keeps them whole
+
+
+def test_gemm_entry_points_are_read_by_their_signatures(tmp_path):
+    """Each aiter GEMM entry point's arguments at their positions: an fp32 out is an out, not a scale; scales of one
+    value a row are scales, not a bias; a preshuffled-B blockscale entry reads its activation scale column-major
+    whatever its strides; an entry fusing an activation has no rule."""
+    cover = checkout(tmp_path)
+    fp32_out = group(
+        "aiter::gemm_a16w16", [[T, D], [R, D]] + [[]] * 5 + [[T, R]], [BF16] * 2 + [""] * 5 + ["float"]
+    )
+    assert [(p["status"], p["facts"]["dtype:out"]) for p in assess(fp32_out, cover=cover)] == [
+        ("new_variant", F32)
+    ]
+    per_row = group(
+        "aiter::gemm_a8w8_bpreshuffle", [[T, D], [R, D], [T], [R]], ["c10::Float8_e4m3fn"] * 2 + ["float"] * 2
+    )
+    (p,) = assess(per_row, cover=cover)
+    assert "dtype:b_scale" in p["facts"] and "dtype:bias" not in p["facts"]
+    dims = [[T, D], [256, D], [T, 4], [2, 4]]
+    contiguous = group(SCALED[0].removesuffix("_ck"), dims, SCALED[2][:4], [[D, 1], [D, 1], [4, 1], [4, 1]])
+    assert [(p["status"], p["variant"]) for p in assess(contiguous, cover=cover)] == [
+        ("covered", ["scaled_b_shuffled_n256"])
+    ]
+    fused = group("aiter::gemm_a16w16_activation", [[T, D], [R, D]], [BF16] * 2)
+    assert [p["status"] for p in assess(fused, cover=cover)] == ["no_rule"]

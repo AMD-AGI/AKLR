@@ -8,7 +8,8 @@ Both servers name every forward step with a CPU span while the profiler runs:
 - SGLang: ``step[<STAGE> bs=<n> toks=<t> ...]`` from ``build_step_span_name`` (EXTEND, DECODE, VERIFY, DRAFT, MIXED,
   IDLE; a draft model's steps are all DRAFT), and ``step[DRAFT_LOOP ...]`` in a fused draft loop.
 - vLLM: ``execute_context_<n>(<t>)_generation_<m>(<u>)`` around ``Worker.execute_model`` (context = requests that
-  have not produced a token yet, chunked prefill included; generation = the rest).
+  have not produced a token yet, chunked prefill included; generation = the rest), or with its
+  ``detailed_trace_annotation`` ``execute_<tokens>_context_<n>(sq<t>sk...)_generation_<m>(sq<u>sk...)``.
 
 A GPU activity (kernel, memcpy, memset) is tied to the runtime call that launched it by ``args.correlation`` and that
 call to the step span enclosing it on the same thread. This also holds for a CUDA-graph replay (one runtime call
@@ -28,7 +29,13 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 
 SGLANG_STEP = re.compile(r"^step\[(?P<stage>[A-Z_]+)(?: raw_bs=\d+)? bs=(?P<bs>\d+)(?: toks=(?P<toks>\d+))?")
-VLLM_STEP = re.compile(r"^execute_context_(?P<cr>\d+)\((?P<ct>\d+)\)_generation_(?P<gr>\d+)\((?P<gt>\d+)\)")
+# vLLM's simple annotation, execute_context_<n>(<t>)_generation_<m>(<u>), and its detailed_trace_annotation,
+# execute_<tokens>_context_<n>(sq<t>sk..sqsq..sqsk..)_generation_<m>(sq<u>sk..sqsq..sqsk..)
+VLLM_STEP = re.compile(
+    r"^execute_(?:\d+_)?context_(?P<cr>\d+)\((?:sq)?(?P<ct>\d+)[^)]*\)_generation_(?P<gr>\d+)\((?:sq)?(?P<gt>\d+)[^)]*\)"
+)
+# A runtime call launching one kernel (not a graph): its GPU work is recorded unless the profiler stopped recording
+KERNEL_LAUNCH = re.compile(r"Launch\w*Kernel")
 RUNTIME_CATS = {"cuda_runtime", "cuda_driver"}
 GPU_CATS = {"kernel": "kernel", "gpu_memcpy": "memcpy", "gpu_memset": "memset"}
 
@@ -83,7 +90,7 @@ def step_of(e: dict) -> dict | None:
     """The step a CPU span names, or None."""
     name = e.get("name", "")
     if e.get("cat", "") in ("user_annotation", "cpu_op", "python_function", "") and name.startswith(
-        ("step[", "execute_context_")
+        ("step[", "execute_")
     ):
         return parse_step(name)
     return None
@@ -142,15 +149,16 @@ class RankTrace:
     busy_us: float  # union of activity intervals
     graph_launches: int = 0
     graph_launches_empty: int = 0  # graph launches none of whose kernels the profiler recorded
-    # Steps begun after the last launch the profiler recorded GPU work of: its GPU buffer filled (about 880 k
-    # records) and it stopped recording while the CPU spans went on. They are left out of ``steps``.
+    # Steps begun after the last launch the profiler recorded GPU work of, where a kernel launched after it has none:
+    # its GPU buffer filled (about 880 k records) and it stopped recording while the CPU spans went on. They are left
+    # out of ``steps``.
     steps_after_last_record: int = 0
 
 
 def analyse(events: list[dict]) -> RankTrace:
     spans = defaultdict(list)  # (pid, tid) -> [(ts, end, name)]
     runtime = {}  # correlation -> (pid, tid, ts)
-    graph_corrs = set()
+    graph_corrs, kernel_corrs = set(), set()
     gpu = []
     for e in events:
         if e.get("ph") != "X":
@@ -164,6 +172,8 @@ def analyse(events: list[dict]) -> RankTrace:
                 runtime[corr] = (e.get("pid"), e.get("tid"), e["ts"])
                 if e.get("name", "").startswith(("hipGraphLaunch", "cudaGraphLaunch")):
                     graph_corrs.add(corr)
+                elif KERNEL_LAUNCH.search(e.get("name", "")):
+                    kernel_corrs.add(corr)
         elif step_of(e):
             spans[(e.get("pid"), e.get("tid"))].append((e["ts"], e["ts"] + e.get("dur", 0), e["name"]))
     steps: list[Step] = []
@@ -210,10 +220,14 @@ def analyse(events: list[dict]) -> RankTrace:
     if cur_e is not None:
         busy += cur_e - cur_s
     window = (max(e for _, e in intervals) - intervals[0][0]) if intervals else 0.0
-    if last_launch is not None:
+    # The profiler stopped recording (its buffer filled) only where a kernel launched after the last recorded work
+    # has none: a graph whose kernels are missing is not that (ROCm's graph packet capture), and stays counted
+    recorded = {(e.get("args") or {}).get("correlation") for e in gpu}
+    truncated = last_launch is not None and any(runtime[c][2] > last_launch for c in kernel_corrs - recorded)
+    if truncated:
         graph_corrs = {c for c in graph_corrs if runtime[c][2] <= last_launch}
-    replayed = {(e.get("args") or {}).get("correlation") for e in gpu} & graph_corrs
-    kept = [s for s in steps if last_launch is None or s.cpu_start <= last_launch]
+    replayed = recorded & graph_corrs
+    kept = [s for s in steps if not truncated or s.cpu_start <= last_launch]
     return RankTrace(
         steps=kept,
         no_step=no_step,

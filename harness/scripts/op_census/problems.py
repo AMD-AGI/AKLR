@@ -274,36 +274,82 @@ def moe(g: dict, calls: dict) -> dict | None:
     return call("tokens", ops, steps, takes)
 
 
+# aiter's GEMM entry points by the positions of their arguments, A and B first, as aiter declares them
+# (aiter/ops/gemm_op_a8w8.py, gemm_op_a16w16.py, tuned_gemm.py) and AKLR's routes read them
+# (aklr/plugins/aiter/provider/gemm/selector.py): A's and B's scales, out, bias, the output dtype (a scalar), B
+# preshuffled (by the entry, or by a bool argument), the activation scale's storage where the entry fixes it (a
+# preshuffled-B blockscale entry reads it column-major, whatever its strides), and the arguments a plain GEMM leaves
+# out (a16w16's scales). An entry not here (one fusing an activation, one leaving split-K partials unreduced, one of
+# arguments not known here) has no rule.
+GEMMS = {
+    "gemm_a16w16": {"bias": 2, "dtype": 3, "absent": (4, 5, 6), "out": 7},
+    "gemm_a16w16_asm": {"out": 2, "bias": 3, "shuffled": 6},
+    "gemm_a8w8": {"scales": (2, 3), "bias": 4, "dtype": 5, "b": "plain"},
+    "gemm_a8w8_ck": {"scales": (2, 3), "out": 4, "bias": 5, "b": "plain"},
+    "gemm_a8w8_asm": {"scales": (2, 3), "out": 4, "bias": 6, "shuffled": 7},
+    "gemm_a8w8_bpreshuffle": {"scales": (2, 3), "bias": 4, "dtype": 5, "b": "preshuffle"},
+    "gemm_a8w8_bpreshuffle_ck": {"scales": (2, 3), "out": 4, "b": "preshuffle"},
+    "gemm_a8w8_blockscale": {"scales": (2, 3), "dtype": 4, "shuffled": 5},
+    "gemm_a8w8_blockscale_ck": {"scales": (2, 3), "out": 4, "b": "plain"},
+    "gemm_a8w8_blockscale_bpreshuffle": {
+        "scales": (2, 3),
+        "dtype": 4,
+        "b": "preshuffle",
+        "a_scale": "column_major",
+    },
+    "gemm_a8w8_blockscale_bpreshuffle_ck": {
+        "scales": (2, 3),
+        "out": 4,
+        "b": "preshuffle",
+        "a_scale": "column_major",
+    },
+}
+TORCH_SCALARS = {
+    5: "float16",
+    6: "float32",
+    7: "float64",
+    15: "bfloat16",
+}  # torch's ScalarType, a dtype argument
+
+
+def flag(g: dict, i: int) -> bool | None:
+    """The i-th input's bool where the trace records one."""
+    c = g.get("concrete") or []
+    return {"True": True, "true": True, "1": True, "False": False, "false": False, "0": False}.get(
+        c[i] if i < len(c) else ""
+    )
+
+
 def gemm(g: dict, calls: dict) -> dict | None:
-    """aiter's GEMMs: A [m, K] and B [N, K], then A's and B's scales (float32, in this order), an output [m, N], a
-    bias [N]. The a8w8 forms always take both scales, and name the one form that takes B preshuffled (bpreshuffle):
-    in their other forms B is plain."""
+    """aiter's GEMMs (GEMMS): A [m, K] and B [N, K], and each argument its entry point takes, read at its position. A
+    scale of one value a row ([m] or [N]) is that scale as [m, 1] or [N, 1]."""
+    spec = GEMMS[g["op"].split("::", 1)[1]]
     a, b = shape(g, 0), shape(g, 1)
-    if not (a and b and len(a) == len(b) == 2 and a[1] == b[1]):
+    if not (a and b and len(a) == len(b) == 2 and a[1] == b[1]) or any(
+        shape(g, i) for i in spec.get("absent", ())
+    ):
         return None
     m, n = a[0], b[0]
-    types, name = g["types"], g["op"]
-    a8w8 = "a8w8" in name
+    types = g["types"]
+    shuffled = flag(g, spec["shuffled"]) if "shuffled" in spec else None
     a_op = operand("a", "in", ["rows", "k"], a, dtype(types, 0), major(g, 0))
-    b_layout = "preshuffle" if "bpreshuffle" in name else "plain" if a8w8 else None
+    b_layout = spec.get("b") or {True: "preshuffle", False: "plain"}.get(shuffled)
     b_op = operand("b", "in", ["n", "k"], b, dtype(types, 1), b_layout)
-    rest = [i for i in range(2, len(g["dims"] or [])) if shape(g, i)]
-    scales = [i for i in rest if len(shape(g, i)) == 2 and dtype(types, i) == "float32"][:2]
-    out = [i for i in rest if shape(g, i) == [m, n] and i not in scales][:1]
-    ops = [a_op, b_op]
-    ops.append(
-        operand(
-            "out", "out", ["rows", "n"], [m, n], *((dtype(types, out[0]), major(g, out[0])) if out else ())
+    out = spec.get("out")
+    if out is not None and shape(g, out) == [m, n]:
+        out_dtype, out_layout = dtype(types, out), major(g, out)
+    else:
+        out_dtype, out_layout = (
+            TORCH_SCALARS.get(concrete(g, spec["dtype"])) if "dtype" in spec else None,
+            None,
         )
-    )
-    if len(scales) == 2:
-        ops += [
-            scale_of(role, x, shape(g, i), dtype(types, i), major(g, i))
-            for role, x, i in zip(("a_scale", "b_scale"), (a_op, b_op), scales)
-        ]
-    elif a8w8:
-        ops += [scale_of("a_scale", a_op), scale_of("b_scale", b_op)]
-    ops += [operand("bias", "in", ["n"], [n], dtype(types, i)) for i in rest if shape(g, i) == [n]][:1]
+    ops = [a_op, b_op, operand("out", "out", ["rows", "n"], [m, n], out_dtype, out_layout)]
+    for role, base, i in zip(("a_scale", "b_scale"), (a_op, b_op), spec.get("scales", ())):
+        values = shape(g, i)
+        values = values + [1] if values and len(values) == 1 else values
+        ops.append(scale_of(role, base, values, dtype(types, i), spec.get(role) or major(g, i)))
+    if "bias" in spec and shape(g, spec["bias"]) == [n]:
+        ops.append(operand("bias", "in", ["n"], [n], dtype(types, spec["bias"])))
     return call("rows", ops)
 
 
@@ -358,7 +404,7 @@ def topk_transform(g: dict, calls: dict) -> dict | None:
 # (op pattern, family, the rule reading a launch group of that op into its call, or None for dims it does not read)
 RULES = [
     (r"^aiter::fmoe", "moe", moe),
-    (r"^aiter::gemm_a(8w8|16w16)", "gemm", gemm),
+    (rf"^aiter::({'|'.join(GEMMS)})$", "gemm", gemm),
     (r"^aiter::dynamic_per_token_scaled_quant$", "quant", group_quant),
     (r"^aiter::add_rmsnorm$", "norm", add_rmsnorm),
     (r"^sgl_kernel::fast_topk_transform_fused$", "topk", topk_transform),
@@ -711,8 +757,8 @@ def classify(k: dict, calls: dict, cover: list[dict], slots: list[str]) -> list[
     with no op, is communication; where its op names more than its collective (pure), or its kernel or call site a
     fusion, it is left by hand."""
     gs, comm = k["shapes"], k["op_class"] == "communication"
-    if not gs:
-        if comm:
+    if not gs:  # communication its name fuses with compute stays, as any kernel the shape pass did not launch
+        if comm and not FUSED_COMM.search(k["name"]):
             return [entry("not_a_problem", "comm", None, "pure communication", key=("not_a_problem",))]
         why = "not launched in the shape pass"
         return [entry("no_data", k["op_class"], None, why, key=("no_data", k["name"]))]
@@ -881,7 +927,7 @@ def problem(xs: list, parts: list) -> dict:
         "why": "; ".join(whys) or None,
         "missing": e.get("missing") or [],
         "unverified": dict(sorted(unverified.items())),
-        "candidates": e.get("candidates"),
+        "candidates": candidates_of(xs),
         "calls_doc": ", ".join(sorted(docs)) or None,
         "rows": sorted({r for x, *_ in xs for r in x.get("rows") or ()}),
         "sites": sorted({x["group"]["site"] for x, *_ in xs if x["group"] and x["group"]["site"]}),
@@ -898,6 +944,24 @@ def problem(xs: list, parts: list) -> dict:
         p["parts"] = [kernel_of(*taken[x]) for x in sorted(taken, key=lambda x: rank(taken[x]))]
         p["share_parts"] = sum(x["share_of_all"] for x in p["parts"])
     return p
+
+
+def candidates_of(xs: list) -> list[dict] | None:
+    """The candidates of a problem's entries, one a contract, variant and scope: the values of their missing facts
+    and their workloads (each with its own measurement) over all the entries."""
+    out = {}
+    for x, *_ in xs:
+        for c in x.get("candidates") or ():
+            m = out.setdefault((c["contract"], c["variant"] or "", c["scope"]), (c, defaultdict(set), {}))
+            for k, vs in c["facts"].items():
+                m[1][k] |= {json.dumps(v, sort_keys=True) for v in vs}
+            m[2].update({json.dumps(w, sort_keys=True): w for w in c.get("workloads") or ()})
+    return [
+        c
+        | {"facts": {k: [json.loads(v) for v in sorted(vs)] for k, vs in sorted(facts.items())}}
+        | ({"workloads": [loads[w] for w in sorted(loads)]} if "workloads" in c else {})
+        for c, facts, loads in (out[k] for k in sorted(out))
+    ] or None
 
 
 def kernel_of(e: dict, phase: str, k: dict, shared: bool) -> dict:
