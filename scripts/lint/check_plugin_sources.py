@@ -81,6 +81,7 @@ _REFERENCE_FORBIDDEN_BUILTINS = {"__import__", "compile", "eval", "exec"}
 _PYTORCH_OP_NAMESPACES = {"aten", "prims"}
 _CRITERION_CLASSES = {"SNRCriterion", "ToleranceCriterion"}
 _IMPORT_CALLS = {"__import__", "import_module", "importlib.import_module"}
+_SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)  # the nodes whose names are their own
 _BLOCK_HEADER = "块"  # the first column of a table of a model's blocks in PLUGIN_LIST.md
 _OPERATOR_COLUMN = "算子"  # the column a catalog row names its operators in
 
@@ -143,7 +144,7 @@ class _Declaration:
     plugin_module: str  # the module's directory, a key of layout.MODULES
     decorated_class: ast.ClassDef | None  # the class it decorates
     keywords: dict[str, ast.expr]  # its keyword arguments, a module constant replaced by its value
-    imported: dict[str, str]  # the full name of each name the file binds with an absolute import
+    imported: dict[str, str]  # the full name of each name the file imports; a relative one keeps its dots
 
     @property
     def where(self) -> str:
@@ -290,8 +291,9 @@ def check_plugin_list(files: dict[Path, str]) -> list[str]:
     "SGLang 的类", "架构名", ...) and that has a 算子目录 or 模型目录 column. A table of a model's blocks
     has 块 as its first column. Other tables, such as candidates, are not read.
 
-    1. Each declaration has a row in its engine's registration table with the name it declares and the
-       directory it is in; a declaration check_declarations rejects is left out.
+    1. Each row of a registration table names a directory under a module of that table. Each declaration
+       has a row in its engine's registration table with the name it declares and the directory it is in;
+       a declaration check_declarations rejects is left out.
     2. Each row has a declaration of that name in that directory.
     3. No two rows are identical.
     4. Where a row has a 算子 column, the directory has an operator.py, the column is not empty, and each
@@ -314,6 +316,9 @@ def check_plugin_list(files: dict[Path, str]) -> list[str]:
 
         | `sglang.kernels.ops.foo.baz` | | `sglang.bar@1` | `kernels/foo/` |    (nothing declares baz)
         -> sglang.kernels.ops.foo.baz in kernels/foo/ has a row but no declaration there
+
+        | `sglang.kernels.ops.foo.bar` | | `sglang.bar@1` | `kernel/foo/` |
+        -> kernel/foo/ is under no module of the SGLang 的函数 table: write a directory under kernels/
 
         the passing row written twice
         -> sglang.kernels.ops.foo.bar in kernels/foo/ has 2 identical rows
@@ -360,15 +365,21 @@ def check_plugin_list(files: dict[Path, str]) -> list[str]:
         if path.name == "PLUGIN_LIST.md"
         for row in _catalog_rows(path, text)
     ]
+    errors = [
+        error
+        for path, text in sorted(files.items())
+        if path.name == "PLUGIN_LIST.md"
+        for error in _rows_outside_their_modules(path, text)
+    ]
     rows = Counter(
         (row.catalog, row.name, row.directory, row.first_cell) for row in catalog_rows if row.name is not None
     )
     listed = {(path, name, directory) for path, name, directory, _ in rows}
-    errors = [
+    errors.extend(
         f"{path}: {name} in {directory} has {count} identical rows"
         for (path, name, directory, _), count in rows.items()
         if count > 1
-    ]
+    )
     errors.extend(
         f"{path}: add a row for {name} in {directory}, which is declared"
         for path, name, directory in sorted(declared - listed)
@@ -388,17 +399,21 @@ def check_reference_independence(files: dict[Path, str]) -> list[str]:
     """Check that a Reference computes the answer with PyTorch's own operators, never with what it checks.
 
     The files checked are each reference.py of an operator's or a model's directory, and each file of
-    that same directory it imports, directly or through another, wherever the import is written. Each of
-    them imports only:
+    that same directory it imports, directly or through another, wherever the import is written; an
+    import_module or __import__ call of a literal name counts as an import. Each of them imports only:
 
     - the modules of the standard library in _REFERENCE_STDLIB (math, functools, dataclasses, ...);
     - torch, but not torch.ops.<namespace> other than aten and prims, a private name (torch._*, torch.x._y),
       torch.library, torch.utils.cpp_extension or torch.compile;
     - aklr.core.operator;
-    - the files of its own directory, but not baseline or anything under impls.
+    - the files of its own directory, but not baseline or anything under impls. A relative import is
+      resolved first, so one that leaves the directory is rejected.
 
-    The same torch names are rejected when reached through an alias or a getattr, and so are the builtins
-    eval, exec, compile and __import__. A criterion (SNRCriterion, ToleranceCriterion) assigned in a
+    The same torch names are rejected when reached through an alias, an import's or an assignment's such
+    as `ops = torch.ops`, or a getattr, and so are the builtins eval, exec, compile and __import__.
+    Aliases follow each function's imports, assignments and parameters in source order; a function starts
+    with the aliases its enclosing code has at its end. A criterion (SNRCriterion, ToleranceCriterion)
+    assigned in a
     reference.py with no comment or docstring right before or on it is written to stderr as
     "review: <path>:<line>: verify the rationale for the local criterion"; it is no error.
 
@@ -415,9 +430,11 @@ def check_reference_independence(files: dict[Path, str]) -> list[str]:
 
         import numpy                                    -> numpy
         from aklr.plugins.sglang import common          -> aklr.plugins.sglang.common
+        from ..common import pack                       -> ..common.pack    (outside its directory)
         from .baseline import run                       -> .baseline.run
         from .impls import kernel                       -> .impls.kernel
         torch.ops.sgl_kernel.silu_and_mul(out, x)       -> torch.ops.sgl_kernel
+        ops = torch.ops; ops.aiter.f(x)                 -> torch.ops.aiter
         getattr(torch.ops, name)                        -> torch.ops.<computed>
         torch._C._nn.gelu(x)                            -> torch._C
         torch.compile(fn)                               -> torch.compile
@@ -450,11 +467,13 @@ def check_lazy_engine_imports(files: dict[Path, str]) -> list[str]:
     """Check that an operator's files load where the engine, or a library of the engine's, is missing.
 
     The files checked are operator.py, baseline.py, initializer.py and reference.py of each operator's or
-    model's directory, and each file under aklr/plugins they import when they load, directly or through
-    another. What runs when such a file loads (module level, a class body, a default value, a decorator;
-    not a function's body) imports only the standard library, torch, aklr.core, aklr.plugins and relative
-    names. An import_module or __import__ call counts as an import. Anything else, the engine (sglang,
-    vllm, aiter) or a library of it (sgl_kernel, triton, ...), is imported in the function that uses it.
+    model's directory, the __init__.py of each package under aklr/plugins they are in, and each file under
+    aklr/plugins they import when they load, directly or through another. What runs when such a file loads
+    (module level, a class body, a default value, a decorator; not a function's body, nor the body of an
+    `if TYPE_CHECKING:` with TYPE_CHECKING imported from typing) imports only the standard library, torch,
+    aklr.core, aklr.plugins and relative names. An import_module or __import__ call counts as an import.
+    Anything else, the engine (sglang, vllm, aiter) or a library of it (sgl_kernel, triton, ...), is
+    imported in the function that uses it.
 
     The files load in the engine's own plugin loading, in an adapter of another engine, in lint and in
     Evaluation, and the engine there may be missing or another version.
@@ -490,8 +509,17 @@ def check_lazy_engine_imports(files: dict[Path, str]) -> list[str]:
     trees = _parsed_python(files)
     units = _units(trees)
     starts = [path for path in trees if path.name in _OPERATOR_FILES and _unit_of(path, units)]
+    packages = {
+        package / "__init__.py"
+        for path in starts
+        for package in path.parents
+        if package.is_relative_to(_PLUGINS)
+    }
     loaded = _files_loaded(
-        starts, trees, load_time=True, follows=lambda _, file: file.is_relative_to(_PLUGINS)
+        [*starts, *(packages & trees.keys())],
+        trees,
+        load_time=True,
+        follows=lambda _, file: file.is_relative_to(_PLUGINS),
     )
     errors = []
     for path in sorted(loaded):
@@ -512,7 +540,8 @@ def check_unit_boundaries(files: dict[Path, str]) -> list[str]:
     sglang/models/glm53/. A file in a unit imports nothing from another unit, a unit nested in its own
     included, and no file under aklr/core or aklr/evaluation imports from any unit
     (aklr/plugins/README.md section 5). Imports anywhere in a file count, in a function's body too. The
-    framework's files, such as aklr/plugins/sglang/__init__.py, may be imported by anyone.
+    framework's files, such as aklr/plugins/sglang/__init__.py, may be imported by anyone. An
+    import_module or __import__ call of a literal name counts as an import.
 
     Passes, in aklr/plugins/sglang/models/glm53/model.py::
 
@@ -637,12 +666,17 @@ def _imported_names(node: ast.Import | ast.ImportFrom) -> list[str]:
 def _imports(path: Path, nodes: Iterable[ast.AST]) -> Iterator[tuple[int, str, list[tuple[str, ...]]]]:
     """Each import among nodes: its line, its name as written, and the modules it may load as the parts of
     their paths from the repository's root, a relative one resolved against path: for `from a import b`, a
-    and a.b, as b may be a module.
+    and a.b, as b may be a module. An import_module or __import__ call of a literal name is one too.
     """
     for node in nodes:
         if isinstance(node, ast.Import):
             for item in node.names:
                 yield node.lineno, item.name, [tuple(item.name.split("."))]
+        elif isinstance(node, ast.Call):
+            name = _literal_import(node)
+            module = _absolute_name(path, name)
+            if module:
+                yield node.lineno, name, [tuple(module.split("."))]
         elif isinstance(node, ast.ImportFrom):
             if node.level > len(path.parents):
                 continue
@@ -650,6 +684,31 @@ def _imports(path: Path, nodes: Iterable[ast.AST]) -> Iterator[tuple[int, str, l
             module = (*base, *(node.module.split(".") if node.module else ()))
             for item, name in zip(node.names, _imported_names(node), strict=True):
                 yield node.lineno, name, [module, (*module, item.name)]
+
+
+def _literal_import(call: ast.Call) -> str:
+    """The module an import_module or __import__ call names as a literal, a relative one only where it is
+    relative to __package__; '' for another call.
+    """
+    if ast.unparse(call.func) not in _IMPORT_CALLS or not call.args:
+        return ""
+    name = call.args[0]
+    if not (isinstance(name, ast.Constant) and isinstance(name.value, str)):
+        return ""
+    package = [*call.args[1:2], *(keyword.value for keyword in call.keywords if keyword.arg == "package")]
+    if name.value.startswith(".") and [ast.unparse(value) for value in package] != ["__package__"]:
+        return ""
+    return name.value
+
+
+def _absolute_name(path: Path, name: str) -> str:
+    """name as imported from path, a relative one resolved against path's package; '' above the root."""
+    level = len(name) - len(name.lstrip("."))
+    if not level:
+        return name
+    if level > len(path.parents):
+        return ""
+    return ".".join([*path.parents[level - 1].parts, *filter(None, name[level:].split("."))])
 
 
 def _module_files(path: Path, module: tuple[str, ...], trees: dict[Path, ast.Module]) -> Iterator[Path]:
@@ -664,7 +723,10 @@ def _module_files(path: Path, module: tuple[str, ...], trees: dict[Path, ast.Mod
 
 
 def _load_time_nodes(tree: ast.Module) -> Iterator[ast.AST]:
-    """The nodes of a module that run when it is imported: all but the bodies of its functions and lambdas."""
+    """The nodes of a module that run when it is imported: all but the bodies of its functions and lambdas
+    and of its `if TYPE_CHECKING:` blocks.
+    """
+    type_checking = _type_checking_names(tree)
     pending: list[ast.AST] = list(tree.body)
     while pending:
         node = pending.pop()
@@ -674,8 +736,25 @@ def _load_time_nodes(tree: ast.Module) -> Iterator[ast.AST]:
             pending += [*arguments.defaults, *(default for default in arguments.kw_defaults if default)]
             if not isinstance(node, ast.Lambda):
                 pending += node.decorator_list
+        elif isinstance(node, ast.If) and ast.unparse(node.test) in type_checking:
+            pending += [node.test, *node.orelse]
         else:
             pending += ast.iter_child_nodes(node)
+
+
+def _type_checking_names(tree: ast.Module) -> set[str]:
+    """How a module writes typing.TYPE_CHECKING by its top-level imports of typing: TYPE_CHECKING,
+    typing.TYPE_CHECKING, t.TYPE_CHECKING for `import typing as t`.
+    """
+    names = set()
+    for node in tree.body:
+        if isinstance(node, ast.Import):
+            names |= {
+                f"{item.asname or item.name}.TYPE_CHECKING" for item in node.names if item.name == "typing"
+            }
+        elif isinstance(node, ast.ImportFrom) and node.module == "typing":
+            names |= {item.asname or item.name for item in node.names if item.name == "TYPE_CHECKING"}
+    return names
 
 
 def _load_time_imports(tree: ast.Module) -> Iterator[tuple[int, str]]:
@@ -741,9 +820,9 @@ def _declarations(trees: dict[Path, ast.Module]) -> Iterator[_Declaration]:
                     imported[item.asname or item.name.split(".")[0]] = (
                         item.name if item.asname else item.name.split(".")[0]
                     )
-            elif isinstance(node, ast.ImportFrom) and not node.level and node.module:
-                for item in node.names:
-                    imported[item.asname or item.name] = f"{node.module}.{item.name}"
+            elif isinstance(node, ast.ImportFrom):
+                for item, name in zip(node.names, _imported_names(node), strict=True):
+                    imported[item.asname or item.name] = name
         for call, module in _MODULE_BY_DECORATOR.items():
             for cls, node in layout.declaration_calls(tree, call):
                 args = {
@@ -806,11 +885,14 @@ def _subclass_errors(registration: _Registration) -> list[str]:
 
 
 def _names_class(base: ast.expr, target: str, imported: dict[str, str]) -> bool:
-    """Whether a base class, as written, is the target: by the name it is imported as, or its own."""
+    """Whether a base class, as written, is the target: by the name it is imported as, or, where the file
+    imports no such name, its own.
+    """
     text = ast.unparse(base)
     root, _, rest = text.partition(".")
-    full = imported.get(root, root) + (f".{rest}" if rest else "")
-    return full == target or _class_name(text) == _class_name(target)
+    if root in imported:
+        return imported[root] + (f".{rest}" if rest else "") == target
+    return text == target or _class_name(text) == _class_name(target)
 
 
 def _installation_requirements(registration: _Registration) -> dict[str, list[str]] | None:
@@ -923,8 +1005,38 @@ def _unlisted_block_operators(
 def _catalog_rows(catalog: Path, text: str) -> Iterator[_Row]:
     """The rows of the catalog's registration tables, a row for each name it serves, and of its tables of a
     model's blocks. Other tables, such as candidates, have another first column or no directory column.
+    A row of a directory under none of its table's modules is left to _rows_outside_their_modules.
     """
     engine = catalog.parent.name
+    for number, header, row, directory in _directory_rows(text):
+        cell = row.get(_OPERATOR_COLUMN)
+        operators = None if cell is None else tuple(n.strip("` ") for n in cell.split("、") if n.strip("` "))
+        if header[0] == _BLOCK_HEADER:
+            yield _Row(catalog, number, None, directory, row[header[0]], operators)
+            continue
+        for root, naming in _table_modules(engine, header[0]).items():
+            if (_PLUGINS / engine / directory).is_relative_to(root):
+                for name in _listed_name(naming, row).split("、"):
+                    yield _Row(catalog, number, name.strip("` "), directory, row[header[0]], operators)
+
+
+def _rows_outside_their_modules(catalog: Path, text: str) -> Iterator[str]:
+    """An error for each row of a registration table whose directory is under none of the table's modules."""
+    engine = catalog.parent.name
+    for number, header, _, directory in _directory_rows(text):
+        roots = _table_modules(engine, header[0])
+        if roots and not any((_PLUGINS / engine / directory).is_relative_to(root) for root in roots):
+            modules = " or ".join(f"{root.relative_to(_PLUGINS / engine)}/" for root in roots)
+            yield (
+                f"{catalog}:{number}: {directory} is under no module of the {header[0]} table: write a"
+                f" directory under {modules}"
+            )
+
+
+def _directory_rows(text: str) -> Iterator[tuple[int, list[str], dict[str, str], str]]:
+    """Each row of a table of text with a 算子目录 or 模型目录 column: its line, its table's header, its cells
+    by column, and the directory it names.
+    """
     header: list[str] = []
     for number, line in enumerate(text.splitlines(), 1):
         cells = [cell.strip().strip("`") for cell in line.strip().strip("|").split("|")]
@@ -935,22 +1047,17 @@ def _catalog_rows(catalog: Path, text: str) -> Iterator[_Row]:
         elif set(line.strip()) - set("|-: "):
             row = dict(zip(header, cells, strict=False))
             directory = row.get("算子目录") or row.get("模型目录")
-            if not directory:
-                continue
-            cell = row.get(_OPERATOR_COLUMN)
-            operators = (
-                None if cell is None else tuple(n.strip("` ") for n in cell.split("、") if n.strip("` "))
-            )
-            if header[0] == _BLOCK_HEADER:
-                yield _Row(catalog, number, None, directory, cells[0], operators)
-                continue
-            for module, naming in _NAMING.items():
-                root = Path(module)
-                if naming.table_header != header[0] or not root.is_relative_to(_PLUGINS / engine):
-                    continue
-                if (_PLUGINS / engine / directory).is_relative_to(root):
-                    for name in _listed_name(naming, row).split("、"):
-                        yield _Row(catalog, number, name.strip("` "), directory, cells[0], operators)
+            if directory:
+                yield number, header, row, directory
+
+
+def _table_modules(engine: str, first_column: str) -> dict[Path, _Naming]:
+    """The engine's modules whose registration table has first_column as its first column, by directory."""
+    return {
+        Path(module): naming
+        for module, naming in _NAMING.items()
+        if naming.table_header == first_column and Path(module).is_relative_to(_PLUGINS / engine)
+    }
 
 
 def _listed_name(naming: _Naming, row: dict[str, str]) -> str:
@@ -984,10 +1091,12 @@ def _non_native_torch(name: str) -> str:
 
 
 def _reference_may_import(name: str, unit: str) -> bool:
-    """Whether a Reference's file may import name; unit is the dotted name of its own directory."""
-    parts = name.lstrip(".").split(".")
-    if name.startswith(".") or (unit and name.startswith(unit + ".")):
-        rest = parts if name.startswith(".") else name.removeprefix(unit + ".").split(".")
+    """Whether a Reference's file may import name, an absolute name; unit is the dotted name of its own
+    directory.
+    """
+    parts = name.split(".")
+    if unit and name.startswith(unit + "."):
+        rest = name.removeprefix(unit + ".").split(".")
         return "baseline" not in rest and "impls" not in rest
     if parts[0] == "torch":
         return not _non_native_torch(name)
@@ -1003,52 +1112,108 @@ def _reference_violations(path: Path, tree: ast.Module, unit: str) -> Iterator[s
     """What the file imports or calls that is not independent PyTorch: imports anywhere in it, torch names
     through their aliases and getattr, and the builtins that run code from a string.
     """
-    aliases = {}
     for node in ast.walk(tree):
         if not isinstance(node, (ast.Import, ast.ImportFrom)):
             continue
         for name in _imported_names(node):
-            if not _reference_may_import(name, unit):
+            if not _reference_may_import(_absolute_name(path, name), unit):
                 yield f"{path}:{node.lineno}: reference code depends on {name}, use independent PyTorch"
-        for item, name in zip(node.names, _imported_names(node), strict=True):
-            if isinstance(node, ast.ImportFrom):
-                aliases[item.asname or item.name] = name
-            elif item.asname:
-                aliases[item.asname] = name
-
-    def resolved(text: str) -> str:
-        root, _, rest = text.partition(".")
-        return aliases.get(root, root) + (f".{rest}" if rest else "")
-
-    messages = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Name) and node.id in _REFERENCE_FORBIDDEN_BUILTINS:
-            messages.add((node.lineno, node.id))
-        unsafe = _torch_getattr(node, resolved)
-        if unsafe:
-            messages.add((node.lineno, unsafe))
-        text = ast.unparse(node) if isinstance(node, ast.Attribute) else ""
-        if not text.replace(".", "").isidentifier():
-            continue
-        unsafe = _non_native_torch(resolved(text))
-        if unsafe:
-            messages.add((node.lineno, unsafe))
-    for line, name in sorted(messages):
+    for line, name in sorted(set(_unsafe_uses(tree, {}))):
         yield f"{path}:{line}: reference code depends on {name}, use independent PyTorch"
 
 
-def _torch_getattr(node: ast.AST, resolved: Callable[[str], str]) -> str:
+def _unsafe_uses(scope: ast.AST, outer: dict[str, str]) -> list[tuple[int, str]]:
+    """The line and name of each use in scope, and in its functions and lambdas, that _unsafe_use rejects.
+
+    The aliases start as outer, less the scope's parameters, and follow its bindings in source order. A
+    function or lambda in scope starts with the aliases scope has at its end, as when it is called after
+    its module loads.
+    """
+    aliases = dict(outer)
+    if isinstance(scope, _SCOPES):
+        arguments = scope.args
+        for argument in [
+            *arguments.posonlyargs,
+            *arguments.args,
+            *arguments.kwonlyargs,
+            arguments.vararg,
+            arguments.kwarg,
+        ]:
+            if argument:
+                aliases.pop(argument.arg, None)
+    found: list[tuple[int, str]] = []
+    nested: list[ast.AST] = []
+
+    def visit(node: ast.AST) -> None:
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, _SCOPES):
+                nested.append(child)
+                continue
+            unsafe = _unsafe_use(child, aliases)
+            if unsafe:
+                found.append((child.lineno, unsafe))
+            visit(child)
+            _bind(child, aliases)
+
+    visit(scope)
+    for child in nested:
+        found += _unsafe_uses(child, aliases)
+    return found
+
+
+def _bind(node: ast.AST, aliases: dict[str, str]) -> None:
+    """Follow a binding in aliases: an import binds the names it imports, an assignment of a dotted torch
+    name makes an alias of it, and another assignment ends one.
+    """
+    if isinstance(node, (ast.Import, ast.ImportFrom)):
+        for item, name in zip(node.names, _imported_names(node), strict=True):
+            if isinstance(node, ast.ImportFrom) or item.asname:
+                aliases[item.asname or item.name] = name
+            else:
+                aliases.pop(item.name.split(".")[0], None)
+    elif isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value:
+        value = ast.unparse(node.value)
+        name = _resolved(value, aliases)
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+        for variable in (target.id for target in targets if isinstance(target, ast.Name)):
+            if value.replace(".", "").isidentifier() and name.split(".")[0] == "torch":
+                aliases[variable] = name
+            else:
+                aliases.pop(variable, None)
+
+
+def _resolved(text: str, aliases: dict[str, str]) -> str:
+    """A dotted name as written, its first part replaced by the name it is an alias of."""
+    root, _, rest = text.partition(".")
+    return aliases.get(root, root) + (f".{rest}" if rest else "")
+
+
+def _unsafe_use(node: ast.AST, aliases: dict[str, str]) -> str:
+    """What a node uses that runs code other than PyTorch's own operators: a builtin that runs a string, or
+    a torch name as _non_native_torch has it, through aliases or a getattr; else ''.
+    """
+    if isinstance(node, ast.Name) and node.id in _REFERENCE_FORBIDDEN_BUILTINS:
+        return node.id
+    unsafe = _torch_getattr(node, aliases)
+    text = ast.unparse(node) if isinstance(node, ast.Attribute) else ""
+    if unsafe or not text.replace(".", "").isidentifier():
+        return unsafe
+    return _non_native_torch(_resolved(text, aliases))
+
+
+def _torch_getattr(node: ast.AST, aliases: dict[str, str]) -> str:
     """For a getattr on a torch name, the part of the name it gets that runs code other than PyTorch's own
     operators, as _non_native_torch has it, an operator namespace it computes included; else ''.
     """
     if not (isinstance(node, ast.Call) and ast.unparse(node.func) == "getattr" and len(node.args) >= 2):
         return ""
-    owner, attribute = ast.unparse(node.args[0]), node.args[1]
-    if not owner.replace(".", "").isidentifier() or resolved(owner).split(".")[0] != "torch":
+    written, attribute = ast.unparse(node.args[0]), node.args[1]
+    owner = _resolved(written, aliases)
+    if not written.replace(".", "").isidentifier() or owner.split(".")[0] != "torch":
         return ""
     if isinstance(attribute, ast.Constant) and isinstance(attribute.value, str):
-        return _non_native_torch(f"{resolved(owner)}.{attribute.value}")
-    return f"{resolved(owner)}.<computed>" if resolved(owner).startswith("torch.ops") else ""
+        return _non_native_torch(f"{owner}.{attribute.value}")
+    return f"{owner}.<computed>" if owner.startswith("torch.ops") else ""
 
 
 def _unexplained_criteria(path: Path, source: str, tree: ast.Module) -> Iterator[str]:

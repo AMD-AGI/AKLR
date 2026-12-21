@@ -231,6 +231,14 @@ def test_operator_requirements_are_literals(requires):
             VLLM_LIST: "| vLLM 的算子类 | 算子目录 |\n|---|---|\n| `Act` | `custom_ops/act/` |",
         },
         {catalog("aiter"): "| aiter 的函数 | 算子目录 |\n|---|---|\n| `demo` | `demo/` |"},
+        {
+            VLLM_OP: VLLM_DECL,
+            VLLM_LIST: VLLM_TABLE + VLLM_ROW + "\n| `Ghost` | `layers/ghost.py` |  | `custom_op/ghost/` |",
+        },
+        {
+            PLUGINS / "vllm/pluggable_layers/linear/pluggable_layer.py": MODULES["vllm/pluggable_layers"][1],
+            VLLM_LIST: VLLM_TABLE + "| `Linear` | `layers/linear.py` |  | `pluggable_layers/linear/` |",
+        },
     ],
 )
 def test_malformed_declarations_and_catalogs_are_reported(files):
@@ -251,6 +259,7 @@ HELPER = PLUGINS / "vllm/custom_ops/act/common.py"
             {HELPER: "from .deeper import pack", HELPER.with_name("deeper.py"): "import aiter"},
         ),
         ("from .tools.common import pack", {HELPER.parent / "tools/__init__.py": "import vllm"}),
+        ("import importlib\nimportlib.import_module('.common', __package__)", {HELPER: "import vllm"}),
     ],
 )
 def test_reference_helpers_use_independent_pytorch(reference, files):
@@ -268,6 +277,11 @@ def test_reference_helpers_may_import_each_other_with_pytorch():
     baseline = "from .common import pack\ndef run():\n    import vllm"
     helpers = {HELPER: "import torch\nfrom . import reference", REFERENCE.with_name("baseline.py"): baseline}
     assert not sources.run_checks({REFERENCE: "from .common import pack"} | helpers)
+    block = {
+        PLUGINS / "vllm/models/a/layers/moe/reference.py": "from ...common import pack",
+        PLUGINS / "vllm/models/a/common.py": "import torch",
+    }
+    assert not sources.run_checks(block)
 
 
 def test_vllm_replaces_classes_by_name():
@@ -318,6 +332,7 @@ REFERENCE = PLUGINS / "vllm/custom_ops/act/reference.py"
         "import vllm",
         "from .baseline import Native",
         "from . import impls",
+        "from ...shared import f",
         "import numpy as np",
         "from aklr.core.runtime import select",
         "from aklr.plugins.vllm.custom_ops.act.baseline import Native",
@@ -336,6 +351,9 @@ REFERENCE = PLUGINS / "vllm/custom_ops/act/reference.py"
         "compile('x', 'x', 'exec')",
         "import torch._dynamo",
         "torch._C._nn.linear(x)",
+        "ops = torch.ops\n    ops.aiter.foo(x)",
+        "ops = torch.ops\n    ops.aiter.foo(x)\n    ops = torch.nn",
+        "t = torch\n    t._C._nn.linear(x)",
         "import os\n    os.system('x')",
         "import pickle",
     ],
@@ -354,9 +372,15 @@ from aklr.core.operator import Reference
 from .common import pack
 import math
 from collections.abc import Sequence
+ops = torch.ops
 def run(x: Any):
     add = getattr(torch.ops, "aten").add
     return add(torch.nn.functional.gelu(x), torch.ops.prims.convert_element_type(x)) * math.pi
+def pack_all(ops):
+    return ops.aiter
+def gather(x):
+    ops = pack(x)
+    return ops.aiter
 """
     assert not sources.run_checks({REFERENCE: code})
 
@@ -385,6 +409,9 @@ INITIALIZER = REFERENCE.with_name("initializer.py")
         "from flashinfer import sampling",
         "import importlib\nengine = importlib.import_module('sglang')",
         "def run(x=__import__('aiter')):\n    pass",
+        "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    pass\nelse:\n    import vllm",
+        "from typing import TYPE_CHECKING\nimport vllm\nif TYPE_CHECKING:\n    pass",
+        "if not TYPE_CHECKING:\n    import vllm",
     ],
 )
 def test_operator_files_load_without_engines_or_their_libraries(code):
@@ -397,6 +424,9 @@ def test_operator_files_load_without_engines_or_their_libraries(code):
         "from .common import pack",
         "from . import common",
         "from aklr.plugins.vllm.custom_ops.act.common import pack",
+        "import importlib\nimportlib.import_module('.common', __package__)",
+        "from importlib import import_module\nimport_module('aklr.plugins.vllm.custom_ops.act.common')",
+        "__import__('aklr.plugins.vllm.custom_ops.act.common')",
     ],
 )
 def test_files_an_operator_loads_import_no_engine_when_loaded(load):
@@ -404,14 +434,31 @@ def test_files_an_operator_loads_import_no_engine_when_loaded(load):
     assert any(error.startswith(str(HELPER)) for error in errors)
 
 
+@pytest.mark.parametrize(
+    "package", [INITIALIZER.with_name("__init__.py"), PLUGINS / "vllm/custom_ops/__init__.py"]
+)
+def test_packages_an_operator_loads_in_import_no_engine_when_loaded(package):
+    errors = sources.check_lazy_engine_imports({INITIALIZER: "import torch", package: "import vllm"})
+    assert any(error.startswith(str(package)) for error in errors)
+
+
 def test_operator_files_import_the_standard_library_torch_and_aklr_when_loaded():
     code = """from __future__ import annotations
 import json
+import typing
+import typing as t
+from typing import TYPE_CHECKING
 import torch
 import torch.distributed as dist
 from aklr.core.operator import Operator
 from aklr.plugins.vllm.custom_ops import vllm_custom_op
 from .common import pack
+if TYPE_CHECKING:
+    import vllm
+if typing.TYPE_CHECKING:
+    from .typed import Engine
+if t.TYPE_CHECKING:
+    import aiter
 def run():
     import vllm
     import triton
@@ -420,6 +467,7 @@ def run():
     files = {
         INITIALIZER: code,
         HELPER: "import torch",
+        HELPER.with_name("typed.py"): "import vllm",
         adapter: "import vllm",
         REFERENCE.parent / "other.py": "import vllm",
     }
@@ -444,6 +492,11 @@ MXFP8 = PLUGINS / "sglang/kernels/gemm/mxfp8/operator.py"
         (PLUGINS / "vllm/models/a/model.py", "from aklr.plugins.vllm.models.b.moe.reference import R"),
         (MXFP8, "from aklr.plugins.sglang.kernels.gemm.operator import Gemm"),
         (GEMM, "from .mxfp8.reference import R"),
+        (
+            REFERENCE.with_name("baseline.py"),
+            "import importlib\ndef run():\n    importlib.import_module('..other.common', __package__)",
+        ),
+        (REFERENCE.with_name("baseline.py"), "__import__('aklr.plugins.vllm.custom_ops.other.common')"),
         (Path("aklr/core/runtime/x.py"), "from aklr.plugins.vllm.custom_ops.other.common import f"),
         (Path("aklr/evaluation/x.py"), "import aklr.plugins.vllm.models.b.model"),
     ],
@@ -477,6 +530,9 @@ def test_a_directory_imports_its_own_code_and_the_framework():
         (VLLM_OP, VLLM_DECL.replace("(Act)", "(Mixin, Act)")),
         (VLLM_OP, VLLM_DECL.replace("(Act)", "(Other)")),
         (VLLM_OP, VLLM_DECL.replace("(Act)", "")),
+        (VLLM_OP, "from mypkg import Act\n" + VLLM_DECL),
+        (VLLM_OP, "from .common import Act\n" + VLLM_DECL),
+        (VLLM_OP, "import mypkg.act as act\n" + VLLM_DECL.replace("(Act)", "(act.Act)")),
         (
             VLLM_OP,
             'class Aklr(Act):\n    pass\nvllm_custom_op(target="vllm.layers.act.Act", version="==1")(Aklr)',
