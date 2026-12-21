@@ -724,7 +724,10 @@ def test_a_ranked_bench_reads_the_candidate_times_aklr_measured(tmp_path: Path, 
     assert "case_ms: m=8 0.010000 unscored\n" in stdout and "case_ms: m=16 0.020000\n" in stdout
     assert re.search(r"^median_ms: 0\.030000$", stdout, re.MULTILINE)
     driver._run_bench(1, 2)
-    assert _validate_calls(tmp_path / "aklr_checkout") == 1
+    assert _validate_calls(tmp_path / "aklr_checkout") == 2
+    argvs = _validate_argvs(tmp_path / "aklr_checkout")
+    outs = [argv[argv.index("--out") + 1] for argv in argvs]
+    assert len(set(outs)) == 2
 
 
 def test_a_ranked_bench_of_a_wrong_candidate_times_nothing(tmp_path: Path, capsys):

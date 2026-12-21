@@ -1,0 +1,443 @@
+{
+  "schema_version": 5,
+  "name": "dsa_kpool_indexer_prepare_model_dim4096_q_lora_rank1536_n_heads32",
+  "contract_id": "dsa_kpool_indexer_prepare@1.0",
+  "description": "sglang's K-pool DSA indexer before its tail write and its scores on one rank (IndexerKPool._forward_cuda_target_verify on HIP, a model without RoPE in the indexer). Each query head is a head of q_lora wq_b^T, rounded to bf16, then the Hadamard transform over its 128 values (Sylvester order) times 128^-0.5, rounded to bf16, and quantized to q_fp8 at a scale of 2^ceil(log2(max(amax, 0.0001) / 448)) of its values; its head weight is (x weights_proj^T) * n_heads^-0.5 times that scale times 128^-0.5, in float32. Each token's key is LayerNorm(bf16(x wk^T)) (k_norm_weight, k_norm_bias, k_norm_eps) rounded to bf16, and its gate score x compress_gate^T rounded to bf16: what the tail write pools.",
+  "op_type": "dsa_indexer",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens in this call, padding rows included."
+    },
+    "model_dim": {
+      "type": "const",
+      "value": 4096,
+      "description": "The hidden states' width: wk's and weights_proj's input."
+    },
+    "q_lora_rank": {
+      "type": "const",
+      "value": 1536,
+      "description": "q_lora's width: wq_b's input."
+    },
+    "n_heads": {
+      "type": "const",
+      "value": 32,
+      "description": "Indexer heads."
+    },
+    "index_cols": {
+      "type": "const",
+      "value": 4096,
+      "description": "wq_b's rows: the heads side by side."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "x": {
+      "shape": [
+        "n_tokens",
+        "model_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each token's hidden states, the layer's input."
+    },
+    "q_lora": {
+      "shape": [
+        "n_tokens",
+        "q_lora_rank"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each token's query latent after q_a_layernorm: wq_b's input."
+    },
+    "wq_b": {
+      "shape": [
+        "index_cols",
+        "q_lora_rank"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 1536
+      },
+      "description": "wq_b: the query heads' projection, each head's rows in turn."
+    },
+    "wk": {
+      "shape": [
+        128,
+        "model_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 4096
+      },
+      "description": "wk: the key's projection."
+    },
+    "compress_gate": {
+      "shape": [
+        128,
+        "model_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 4096
+      },
+      "description": "index_kpool_compress_gate: the projection of a key's score in its pool."
+    },
+    "weights_proj": {
+      "shape": [
+        "n_heads",
+        "model_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 4096
+      },
+      "description": "weights_proj: each head's weight, a row per head. The model holds it in float32 with its checkpoint's bf16 values: those values."
+    },
+    "k_norm_weight": {
+      "shape": [128],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "k_norm's (LayerNorm) weight."
+    },
+    "k_norm_bias": {
+      "shape": [128],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "k_norm's bias."
+    },
+    "k_norm_eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "k_norm's epsilon."
+    }
+  },
+  "outputs": {
+    "q_fp8": {
+      "shape": [
+        "n_tokens",
+        "n_heads",
+        128
+      ],
+      "dtype": "float8_e4m3fn",
+      "description": "Each token's query heads, turned and transformed, in fp8 at their scales."
+    },
+    "head_weights": {
+      "shape": [
+        "n_tokens",
+        "n_heads"
+      ],
+      "dtype": "float32",
+      "description": "Each token's head weights, each with its head's fp8 scale folded in."
+    },
+    "index_key": {
+      "shape": [
+        "n_tokens",
+        128
+      ],
+      "dtype": "bfloat16",
+      "description": "Each token's key after k_norm."
+    },
+    "gate_score": {
+      "shape": [
+        "n_tokens",
+        128
+      ],
+      "dtype": "bfloat16",
+      "description": "Each token's score per key value, the compress gate's."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 6
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 12
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 18
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 24
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 30
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 36
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 42
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 48
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 60
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 72
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 84
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 96
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 108
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 120
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 132
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 144
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 156
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 168
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 180
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 192
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 240
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 264
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 288
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 312
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 336
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 360
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 384
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 432
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 480
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 528
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 576
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "Anthropic",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"K-pool DSA indexer preparation on gfx950.\n\nIts first kernel projects, in Gluon MFMA tiles, each token's key (x wk^T), compress-gate score\n(x compress_gate^T), head gates (x weights_proj^T, kept in fp32) and query heads (q_lora wq_b^T).\nIts second kernel applies the key's LayerNorm and rounds it to bf16, and gives each query head the\n128-point Hadamard transform rounded to bf16, its fp8 values at a power-of-two scale, and its head\nweight: the gate times heads^-0.5, the scale and 128^-0.5.\n\"\"\"\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.language.core import extern, extern_elementwise\n\n\n@gluon.jit\ndef _project_load(\n    X,\n    W,\n    rows,\n    cols,\n    ak,\n    bk,\n    start,\n    M: gl.constexpr,\n    N: gl.constexpr,\n    K: gl.constexpr,\n    SX: gl.constexpr,\n    SW: gl.constexpr,\n    BK: gl.constexpr,\n    BUFFER: gl.constexpr,\n):\n    ka = start * BK + ak\n    kb = start * BK + bk\n    if BUFFER:\n        a = gl.amd.cdna4.buffer_load(X, rows[:, None] * SX + ka[None, :], (rows[:, None] < M) & (ka[None, :] < K), 0)\n        b = gl.amd.cdna4.buffer_load(W, cols[None, :] * SW + kb[:, None], (cols[None, :] < N) & (kb[:, None] < K), 0)\n    else:\n        a = gl.load(X + rows[:, None] * SX + ka[None, :], (rows[:, None] < M) & (ka[None, :] < K), 0)\n        b = gl.load(W + cols[None, :] * SW + kb[:, None], (cols[None, :] < N) & (kb[:, None] < K), 0)\n    return (a, b)\n\n\n@gluon.jit\ndef _project_tile(\n    X,\n    W,\n    Y,\n    tile,\n    M: gl.constexpr,\n    N: gl.constexpr,\n    K: gl.constexpr,\n    SX: gl.constexpr,\n    SW: gl.constexpr,\n    BM: gl.constexpr,\n    BN: gl.constexpr,\n    BK: gl.constexpr,\n    PREFETCH: gl.constexpr = False,\n    BUFFER: gl.constexpr = False,\n):\n    waves: gl.constexpr = gl.num_warps()\n    a_layout: gl.constexpr = gl.BlockedLayout([1, 8], [4, 16], [waves, 1], [1, 0])\n    b_layout: gl.constexpr = gl.BlockedLayout([8, 1], [16, 4], [1, waves], [0, 1])\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True, warps_per_cta=[waves // 2, 2]\n    )\n    pm = tile // gl.cdiv(N, BN)\n    pn = tile % gl.cdiv(N, BN)\n    rows = pm * BM + gl.arange(0, BM, gl.SliceLayout(1, a_layout))\n    cols = pn * BN + gl.arange(0, BN, gl.SliceLayout(0, b_layout))\n    ak = gl.arange(0, BK, gl.SliceLayout(0, a_layout))\n    bk = gl.arange(0, BK, gl.SliceLayout(1, b_layout))\n    acc = gl.zeros((BM, BN), gl.float32, mma)\n    if PREFETCH:\n        a, b = _project_load(X, W, rows, cols, ak, bk, 0, M, N, K, SX, SW, BK, BUFFER)\n        for start in range(1, gl.cdiv(K, BK)):\n            next_a, next_b = _project_load(X, W, rows, cols, ak, bk, start, M, N, K, SX, SW, BK, BUFFER)\n            operand_a = gl.convert_layout(a, gl.DotOperandLayout(0, mma, 8))\n            operand_b = gl.convert_layout(b, gl.DotOperandLayout(1, mma, 8))\n            acc = gl.amd.cdna4.mfma(operand_a, operand_b, acc)\n            a, b = (next_a, next_b)\n        a = gl.convert_layout(a, gl.DotOperandLayout(0, mma, 8))\n        b = gl.convert_layout(b, gl.DotOperandLayout(1, mma, 8))\n        acc = gl.amd.cdna4.mfma(a, b, acc)\n    else:\n        for start in range(gl.cdiv(K, BK)):\n            a, b = _project_load(X, W, rows, cols, ak, bk, start, M, N, K, SX, SW, BK, BUFFER)\n            a = gl.convert_layout(a, gl.DotOperandLayout(0, mma, 8))\n            b = gl.convert_layout(b, gl.DotOperandLayout(1, mma, 8))\n            acc = gl.amd.cdna4.mfma(a, b, acc)\n    mr = pm * BM + gl.arange(0, BM, gl.SliceLayout(1, mma))\n    nc = pn * BN + gl.arange(0, BN, gl.SliceLayout(0, mma))\n    gl.store(Y + mr[:, None] * N + nc[None, :], acc.to(Y.dtype.element_ty), (mr[:, None] < M) & (nc[None, :] < N))\n\n\n@gluon.jit\ndef _grouped_projection(\n    X,\n    QLatent,\n    WK,\n    WScore,\n    WGate,\n    WQ,\n    Key,\n    Score,\n    Gate,\n    Query,\n    M: gl.constexpr,\n    HEADS: gl.constexpr,\n    K: gl.constexpr,\n    R: gl.constexpr,\n    SX: gl.constexpr,\n    SQ: gl.constexpr,\n    SWK: gl.constexpr,\n    SWS: gl.constexpr,\n    SWG: gl.constexpr,\n    SWQ: gl.constexpr,\n    KC: gl.constexpr,\n    QC: gl.constexpr,\n):\n    tile = gl.program_id(0)\n    key_tiles: gl.constexpr = gl.cdiv(M, KC[0]) * gl.cdiv(128, KC[1])\n    gate_tiles: gl.constexpr = gl.cdiv(M, KC[0]) * gl.cdiv(HEADS, KC[1])\n    if tile < key_tiles:\n        _project_tile(X, WK, Key, tile, M, 128, K, SX, SWK, *KC, True, True)\n    elif tile < 2 * key_tiles:\n        _project_tile(X, WScore, Score, tile - key_tiles, M, 128, K, SX, SWS, *KC, True, True)\n    elif tile < 2 * key_tiles + gate_tiles:\n        _project_tile(X, WGate, Gate, tile - 2 * key_tiles, M, HEADS, K, SX, SWG, *KC, True, True)\n    else:\n        _project_tile(QLatent, WQ, Query, tile - 2 * key_tiles - gate_tiles, M, HEADS * 128, R, SQ, SWQ, *QC)\n\n\n@extern\ndef _dpp_intrinsic(bits, control, _semantic=None):\n    return extern_elementwise(\n        \"\",\n        \"\",\n        [bits, bits, control, 15, 15, True],\n        {(gl.int32, gl.int32, gl.int32, gl.int32, gl.int32, gl.int1): (\"llvm.amdgcn.update.dpp.i32\", gl.int32)},\n        is_pure=True,\n        _semantic=_semantic,\n    )\n\n\n@gluon.jit\ndef _dpp_move(x, control: gl.constexpr):\n    bits = x.to(gl.int32, bitcast=True)\n    moved = _dpp_intrinsic(bits, control)\n    return moved.to(gl.float32, bitcast=True)\n\n\n@gluon.jit\ndef _lane_xor(x, bit: gl.constexpr):\n    if bit == 0:\n        return _dpp_move(x, 177)\n    elif bit == 1:\n        return _dpp_move(x, 78)\n    elif bit == 2:\n        return _dpp_move(_dpp_move(x, 321), 27)\n    else:\n        return _dpp_move(x, 296)\n\n\n@gluon.jit\ndef _key_norm(Key, Gamma, Beta, eps):\n    row = gl.program_id(0)\n    d = gl.arange(0, 128, layout=gl.BlockedLayout([1], [64], [1], [0]))\n    x = gl.load(Key + row * 128 + d).to(gl.float32)\n    gamma = gl.load(Gamma + d).to(gl.float32)\n    beta = gl.load(Beta + d).to(gl.float32)\n    mean = gl.sum(gl.sum(x.reshape((2, 64)), 1), 0) / 128\n    delta = x - mean\n    variance = gl.sum(gl.sum((delta * delta).reshape((2, 64)), 1), 0) / 128\n    inv = gl.rsqrt(variance + eps)\n    gl.store(Key + row * 128 + d, (delta * inv * gamma + beta).to(gl.bfloat16))\n\n\n@gluon.jit\ndef _head_transforms(\n    Key,\n    Q,\n    Gate,\n    Gamma,\n    Beta,\n    Out,\n    Weights,\n    eps,\n    HEADS: gl.constexpr,\n):\n    BATCH: gl.constexpr = 4\n    LOCAL_BITS: gl.constexpr = 2\n    row = gl.program_id(0)\n    group = gl.program_id(1)\n    if group == 0:\n        _key_norm(Key, Gamma, Beta, eps)\n    else:\n        layout: gl.constexpr = gl.BlockedLayout([1, 1 << LOCAL_BITS], [BATCH, 64 // BATCH], [1, 1], [1, 0])\n        d = gl.arange(0, 128, gl.SliceLayout(0, layout))\n        h = (group - 1) * BATCH + gl.arange(0, BATCH, gl.SliceLayout(1, layout))\n        valid = h < HEADS if HEADS % BATCH else gl.full((BATCH,), True, gl.int1, gl.SliceLayout(1, layout))\n        index = row * HEADS + h\n        rotated = gl.load(Q + index[:, None] * 128 + d[None, :], valid[:, None], 0).to(gl.float32)\n        gate = gl.load(Gate + index, valid, 0) * HEADS ** (-0.5)\n        for bit in gl.static_range(LOCAL_BITS):\n            pairs = rotated.reshape((BATCH, 128 >> bit + 1, 2, 1 << bit))\n            low, high = pairs.permute((0, 1, 3, 2)).split()\n            rotated = gl.join(low + high, low - high).permute((0, 1, 3, 2)).reshape((BATCH, 128))\n        for bit in gl.static_range(LOCAL_BITS, 6):\n            other = _lane_xor(rotated, bit - LOCAL_BITS)\n            rotated = other + gl.where(d[None, :] & 1 << bit == 0, rotated, -rotated)\n        for bit in gl.static_range(6, 7):\n            pairs = rotated.reshape((BATCH, 128 >> bit + 1, 2, 1 << bit))\n            low, high = pairs.permute((0, 1, 3, 2)).split()\n            rotated = gl.join(low + high, low - high).permute((0, 1, 3, 2)).reshape((BATCH, 128))\n        rotated = (rotated * 0.08838834764831845).to(gl.bfloat16).to(gl.float32)\n        maximum = gl.maximum(gl.max(gl.abs(rotated), 1), 0.0001)\n        exponent = gl.ceil(gl.log2(maximum / 448.0))\n        scale = gl.exp2(exponent)\n        inverse = gl.exp2(-exponent)\n        quant = (rotated * inverse[:, None]).to(gl.float8e4nv)\n        gl.store(Out + index[:, None] * 128 + d[None, :], quant, valid[:, None])\n        gl.store(Weights + index, gate * scale * 0.08838834764831845, valid)\n\n\ndef run(\n    *,\n    x,\n    q_lora,\n    wq_b,\n    wk,\n    compress_gate,\n    weights_proj,\n    k_norm_weight,\n    k_norm_bias,\n    k_norm_eps,\n    q_fp8,\n    head_weights,\n    index_key,\n    gate_score,\n):\n    \"\"\"Writes q_fp8, head_weights, index_key and gate_score.\"\"\"\n    rows = x.shape[0]\n    heads = weights_proj.shape[0]\n    gate = torch.empty((rows, heads), device=x.device, dtype=torch.float32)\n    query = torch.empty((rows, heads * 128), device=x.device, dtype=torch.bfloat16)\n    key_config = (16, 16, 256)\n    query_config = (32, 64, 256)\n    grid = triton.cdiv(rows, key_config[0]) * (\n        2 * triton.cdiv(128, key_config[1]) + triton.cdiv(heads, key_config[1])\n    ) + triton.cdiv(rows, query_config[0]) * triton.cdiv(heads * 128, query_config[1])\n    _grouped_projection[grid,](\n        x,\n        q_lora,\n        wk,\n        compress_gate,\n        weights_proj,\n        wq_b,\n        index_key,\n        gate_score,\n        gate,\n        query,\n        rows,\n        heads,\n        x.shape[1],\n        q_lora.shape[1],\n        x.stride(0),\n        q_lora.stride(0),\n        wk.stride(0),\n        compress_gate.stride(0),\n        weights_proj.stride(0),\n        wq_b.stride(0),\n        key_config,\n        query_config,\n        num_warps=4,\n    )\n    _head_transforms[rows, triton.cdiv(heads, 4) + 1](\n        index_key,\n        query,\n        gate,\n        k_norm_weight,\n        k_norm_bias,\n        q_fp8,\n        head_weights,\n        k_norm_eps,\n        heads,\n        num_warps=1,\n        enable_fp_fusion=False,\n    )\n"
+      }
+    ]
+  }
+}

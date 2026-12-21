@@ -12,6 +12,8 @@ import sys
 from collections.abc import Callable
 from typing import Any
 
+from kernel_agents.mcp_server.tools.test import driver_output_tail
+
 # Env-overridable (behaviour-preserving default) — see test.py for the rationale.
 _DEFAULT_BENCH_TIMEOUT = int(os.environ.get("FORGE_BENCH_TIMEOUT_SEC", "300"))
 
@@ -122,7 +124,7 @@ async def bench_wallclock(
         return {
             "success": False,
             "message": f"BENCH CRASHED (exit {proc.returncode})",
-            "output": full_output[-2000:],
+            "output": driver_output_tail(stdout_text, stderr_text, 2000),
         }
 
     # Parse individual wall_ms values
@@ -165,5 +167,5 @@ async def bench_wallclock(
         return {
             "success": False,
             "message": "NO TIMING DATA in output. Driver must print 'wall_ms: X.XX' or 'median_ms: X.XX'.",
-            "output": full_output[-1500:],
+            "output": driver_output_tail(stdout_text, stderr_text),
         }
