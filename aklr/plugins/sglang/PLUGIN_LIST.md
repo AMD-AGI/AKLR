@@ -88,6 +88,7 @@
 |---|---|---|
 | `GlmMoeDsaForCausalLM` | GLM-5.3 | `monokernels/glm53/` |
 | `GlmMoeDsaForCausalLMNextN` | GLM-5.3 的草稿模型 | `monokernels/glm53/` |
+| `KimiK3ForConditionalGeneration` | Kimi-K3 | `monokernels/kimi_k3/` |
 
 `monokernels/glm53/` 里已有的块：
 
@@ -96,3 +97,11 @@
 | token embedding | `sglang.glm53_embed@1` | `monokernels/glm53/embed/` |
 | 层，三种 | `sglang.glm53_dense_index_layer@1`、`sglang.glm53_moe_index_layer@1`、`sglang.glm53_moe_layer@1` | `monokernels/glm53/layers/` |
 | 草稿模型那一层的输入 | `sglang.glm53_nextn_entry@1` | `monokernels/glm53/nextn_entry/` |
+
+`monokernels/kimi_k3/` 里已有的块：
+
+| 块 | 算子 | 算子目录 |
+|---|---|---|
+| KDA 层的注意力，到 `o_proj` 的输入 | `sglang.kimi_k3_kda@1` | `monokernels/kimi_k3/kda/` |
+| MLA 层的注意力，到 `o_proj` 的输入 | `sglang.kimi_k3_mla@1` | `monokernels/kimi_k3/mla/` |
+| 一层里从 `o_proj` 的输入到这一层结束（MoE） | `sglang.kimi_k3_moe@1` | `monokernels/kimi_k3/moe/` |
