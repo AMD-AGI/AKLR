@@ -2,7 +2,7 @@
   "schema_version": 5,
   "name": "dspark_shard_argmax_n_cols32320",
   "contract_id": "dspark_shard_argmax@1.0",
-  "description": "Every rank k of the tensor-parallel group calls the op once, with its own shard, start and pad. Per row r: of every rank's columns c below n_cols - pad (rank k's pad), the best (shard[r, c] as float32, start + c) (rank k's shard and start) in torch.argmax's order (a NaN first, then the greater value, then the lower index); index[r] is its index, the same on every rank, and 2**31 - 1 where no rank has such a column.",
+  "description": "Every rank k of the tensor-parallel group (torch.distributed's default group) calls the op with its own shard, columns k * n_cols on of the gathered row, and the same pad. Per row r: of the gathered row's columns below tp_size * n_cols - pad (rank k's column c at k * n_cols + c), the best (shard[r, c] as float32, k * n_cols + c) in torch.argmax's order (a NaN first, then the greater value, then the lower index); index[r] is its index, the same on every rank, and 2**31 - 1 where there is no such column. The group's calls are one sequence: every rank makes them in the same order, each after the rank's previous call is done (one stream, or graphs replayed one after another).",
   "op_type": "dspark",
   "axes": {
     "n_rows": {
@@ -30,15 +30,10 @@
       },
       "description": "The rank's shard of the verify logits, in the head's dtype."
     },
-    "start": {
-      "shape": null,
-      "dtype": "int32",
-      "description": "The vocabulary index of the shard's first column."
-    },
     "pad": {
       "shape": null,
       "dtype": "int32",
-      "description": "The shard's last columns, at most n_cols, past the vocabulary: the last rank's of a padded one."
+      "description": "The gathered row's last columns past the vocabulary, the last rank's (at most n_cols of them): the same on every rank."
     }
   },
   "outputs": {
@@ -56,7 +51,6 @@
         "n_rows": 6
       },
       "scalars": {
-        "start": 0,
         "pad": 0
       }
     },
@@ -65,7 +59,6 @@
         "n_rows": 12
       },
       "scalars": {
-        "start": 0,
         "pad": 0
       }
     },
@@ -74,8 +67,7 @@
         "n_rows": 18
       },
       "scalars": {
-        "start": 0,
-        "pad": 0
+        "pad": 3
       }
     },
     {
@@ -83,7 +75,6 @@
         "n_rows": 24
       },
       "scalars": {
-        "start": 0,
         "pad": 0
       }
     },
@@ -92,7 +83,6 @@
         "n_rows": 30
       },
       "scalars": {
-        "start": 0,
         "pad": 0
       }
     },
@@ -101,7 +91,6 @@
         "n_rows": 36
       },
       "scalars": {
-        "start": 0,
         "pad": 0
       }
     },
@@ -110,7 +99,6 @@
         "n_rows": 42
       },
       "scalars": {
-        "start": 0,
         "pad": 0
       }
     },
@@ -119,7 +107,6 @@
         "n_rows": 48
       },
       "scalars": {
-        "start": 0,
         "pad": 0
       }
     },
@@ -128,7 +115,6 @@
         "n_rows": 60
       },
       "scalars": {
-        "start": 0,
         "pad": 0
       }
     },
@@ -137,7 +123,6 @@
         "n_rows": 72
       },
       "scalars": {
-        "start": 0,
         "pad": 0
       }
     },
@@ -146,7 +131,6 @@
         "n_rows": 84
       },
       "scalars": {
-        "start": 0,
         "pad": 0
       }
     },
@@ -155,8 +139,7 @@
         "n_rows": 96
       },
       "scalars": {
-        "start": 0,
-        "pad": 0
+        "pad": 32320
       }
     },
     {
@@ -164,7 +147,6 @@
         "n_rows": 108
       },
       "scalars": {
-        "start": 0,
         "pad": 0
       }
     },
@@ -173,7 +155,6 @@
         "n_rows": 120
       },
       "scalars": {
-        "start": 0,
         "pad": 0
       }
     },
@@ -182,7 +163,6 @@
         "n_rows": 132
       },
       "scalars": {
-        "start": 0,
         "pad": 0
       }
     },
@@ -191,7 +171,6 @@
         "n_rows": 144
       },
       "scalars": {
-        "start": 0,
         "pad": 0
       }
     },
@@ -200,7 +179,6 @@
         "n_rows": 156
       },
       "scalars": {
-        "start": 0,
         "pad": 0
       }
     },
@@ -209,7 +187,6 @@
         "n_rows": 168
       },
       "scalars": {
-        "start": 0,
         "pad": 0
       }
     },
@@ -218,7 +195,6 @@
         "n_rows": 180
       },
       "scalars": {
-        "start": 0,
         "pad": 0
       }
     },
@@ -227,7 +203,6 @@
         "n_rows": 192
       },
       "scalars": {
-        "start": 0,
         "pad": 0
       }
     },
@@ -236,7 +211,6 @@
         "n_rows": 240
       },
       "scalars": {
-        "start": 0,
         "pad": 0
       }
     },
@@ -245,7 +219,6 @@
         "n_rows": 264
       },
       "scalars": {
-        "start": 0,
         "pad": 0
       }
     },
@@ -254,7 +227,6 @@
         "n_rows": 288
       },
       "scalars": {
-        "start": 0,
         "pad": 0
       }
     },
@@ -263,7 +235,6 @@
         "n_rows": 312
       },
       "scalars": {
-        "start": 0,
         "pad": 0
       }
     },
@@ -272,8 +243,7 @@
         "n_rows": 336
       },
       "scalars": {
-        "start": 0,
-        "pad": 0
+        "pad": 1000
       }
     },
     {
@@ -281,7 +251,6 @@
         "n_rows": 360
       },
       "scalars": {
-        "start": 0,
         "pad": 0
       }
     },
@@ -290,7 +259,6 @@
         "n_rows": 384
       },
       "scalars": {
-        "start": 0,
         "pad": 0
       }
     },
@@ -299,7 +267,6 @@
         "n_rows": 432
       },
       "scalars": {
-        "start": 0,
         "pad": 0
       }
     },
@@ -308,7 +275,6 @@
         "n_rows": 480
       },
       "scalars": {
-        "start": 0,
         "pad": 0
       }
     },
@@ -317,7 +283,6 @@
         "n_rows": 528
       },
       "scalars": {
-        "start": 0,
         "pad": 0
       }
     },
@@ -326,7 +291,6 @@
         "n_rows": 576
       },
       "scalars": {
-        "start": 0,
         "pad": 0
       }
     },
@@ -335,7 +299,6 @@
         "n_rows": 624
       },
       "scalars": {
-        "start": 0,
         "pad": 0
       }
     },
@@ -344,7 +307,6 @@
         "n_rows": 672
       },
       "scalars": {
-        "start": 0,
         "pad": 0
       }
     },
@@ -353,7 +315,6 @@
         "n_rows": 720
       },
       "scalars": {
-        "start": 0,
         "pad": 0
       }
     },
@@ -362,7 +323,6 @@
         "n_rows": 768
       },
       "scalars": {
-        "start": 0,
         "pad": 0
       }
     }
@@ -398,7 +358,7 @@
       },
       {
         "path": "kernel.py",
-        "content": "\"\"\"dspark_shard_argmax (``run``) in one launch a rank on gfx950, in FlyDSL (argmax.py).\n\nA workgroup a row (1024 threads) takes the best (value, index) of the rank's shard in torch.argmax's order, puts it\nto every rank's exchange buffer (peer memory this rank allocates and maps once, peer.py), tagged with the row's call\ncount, which a rank keeps in its own counts, waits in its own buffer for the group's packets of the same call, and\nwrites their best: every rank the same index, no collective launch. A row's packets alternate between two slots by\nits call's parity, so a rank a call ahead never overwrites the packets a peer still reads. Every rank of\ntorch.distributed's default group calls it at the same rows, in the same order, on one stream; a wait past\nDEADLINE_SECONDS traps, stopping the rank's step.\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nimport torch.distributed as dist\n\nfrom .argmax import EXCHANGE_BYTES, MAX_ROWS, MAX_TP, build\nfrom .peer import peer_buffer\n\n# every wait's deadline, of the 100 MHz realtime clock: past any skew of the ranks' launches in a step\nDEADLINE_SECONDS = 60\n_REALTIME_HZ = 100_000_000\n\n\n@functools.cache\ndef _launch_for(n_cols, tp_size):\n    \"\"\"The launch for a shard of ``n_cols`` columns on ``tp_size`` ranks, compiled at its first call.\"\"\"\n    return build(n_cols, tp_size, DEADLINE_SECONDS * _REALTIME_HZ)\n\n\n@functools.cache\ndef _group(device, tp_size):\n    \"\"\"Every rank's exchange buffer as mapped on ``device`` (int64 addresses there), this rank's call counts of\n    its rows and its rank. Collective: every rank makes them at its first call, outside a capture.\"\"\"\n    # the HIP runtime allocates on the current device, which a caller need not have set\n    with torch.cuda.device(device):\n        peers = peer_buffer(EXCHANGE_BYTES, tp_size, device)\n        calls = torch.zeros(MAX_ROWS, dtype=torch.int32, device=device)\n        torch.cuda.synchronize(device)\n    # no rank's packet reaches a buffer before its rank zeroed it\n    dist.barrier()\n    return peers.addresses, calls, dist.get_rank()\n\n\ndef _pointer(t):\n    return flyc.from_c_void_p(fx.Int32, t.data_ptr())\n\n\ndef run(*, shard, start, pad, tp_size, index):\n    \"\"\"dspark_shard_argmax: the group's row argmax into index, every rank of torch.distributed's default group (of\n    tp_size ranks) calling it together.\"\"\"\n    rows, cols = shard.shape\n    ranks = dist.get_world_size() if dist.is_available() and dist.is_initialized() else 1\n    if ranks != tp_size or tp_size > MAX_TP:\n        raise NotImplementedError(\n            f\"a group of {tp_size} ranks, torch.distributed's default group, has {ranks}\"\n        )\n    if (\n        not 1 <= rows <= MAX_ROWS\n        or cols % 8\n        or shard.stride(1) != 1\n        or shard.stride(0) % 8\n        or shard.data_ptr() % 16\n        or rows * shard.stride(0) * 2 >= 2**31\n    ):\n        raise NotImplementedError(f\"1 .. {MAX_ROWS} rows of 16-byte aligned columns\")\n    launch = _launch_for(cols, tp_size)\n    addresses, calls, rank = _group(shard.device, tp_size)\n    launch(\n        _pointer(shard),\n        _pointer(index),\n        _pointer(calls),\n        _pointer(addresses),\n        shard.stride(0) * 2,\n        cols - pad,\n        start,\n        rank,\n        rows,\n        fx.Stream(torch.cuda.current_stream(shard.device)),\n    )\n"
+        "content": "\"\"\"dspark_shard_argmax (``run``) in one launch a rank on gfx950, in FlyDSL (argmax.py).\n\nA workgroup a row (1024 threads) takes the best (value, index) of the rank's shard in torch.argmax's order, puts it\nto every rank's exchange buffer (peer memory this rank allocates and maps once, peer.py), tagged with the row's call\ncount, which a rank keeps in its own counts, waits in its own buffer for the group's packets of the same call, and\nwrites their best: every rank the same index, no collective launch. A row's packets alternate between two slots by\nits call's parity, so a rank a call ahead never overwrites the packets a peer still reads. Every rank of\ntorch.distributed's default group calls it at the same rows, in the same order, on one stream; a wait past\nDEADLINE_SECONDS traps, stopping the rank's step.\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nimport torch.distributed as dist\n\nfrom .argmax import EXCHANGE_BYTES, MAX_ROWS, MAX_TP, build\nfrom .peer import peer_buffer\n\n# every wait's deadline, of the 100 MHz realtime clock: past any skew of the ranks' launches in a step\nDEADLINE_SECONDS = 60\n_REALTIME_HZ = 100_000_000\n\n\n@functools.cache\ndef _launch_for(n_cols, tp_size):\n    \"\"\"The launch for a shard of ``n_cols`` columns on ``tp_size`` ranks, compiled at its first call.\"\"\"\n    return build(n_cols, tp_size, DEADLINE_SECONDS * _REALTIME_HZ)\n\n\n@functools.cache\ndef _group(device, tp_size):\n    \"\"\"Every rank's exchange buffer as mapped on ``device`` (int64 addresses there), this rank's call counts of\n    its rows and its rank. Collective: every rank makes them at its first call, outside a capture.\"\"\"\n    # the HIP runtime allocates on the current device, which a caller need not have set\n    with torch.cuda.device(device):\n        peers = peer_buffer(EXCHANGE_BYTES, tp_size, device)\n        calls = torch.zeros(MAX_ROWS, dtype=torch.int32, device=device)\n        torch.cuda.synchronize(device)\n    # no rank's packet reaches a buffer before its rank zeroed it\n    dist.barrier()\n    return peers.addresses, calls, dist.get_rank()\n\n\ndef _pointer(t):\n    return flyc.from_c_void_p(fx.Int32, t.data_ptr())\n\n\ndef run(*, shard, pad, tp_size, index):\n    \"\"\"dspark_shard_argmax: the group's row argmax into index, every rank of torch.distributed's default group (of\n    tp_size ranks) calling it together, rank k's shard the gathered row's columns k * n_cols on and the last rank's\n    last ``pad`` columns past the vocabulary.\"\"\"\n    rows, cols = shard.shape\n    ranks = dist.get_world_size() if dist.is_available() and dist.is_initialized() else 1\n    if ranks != tp_size or tp_size > MAX_TP:\n        raise NotImplementedError(\n            f\"a group of {tp_size} ranks, torch.distributed's default group, has {ranks}\"\n        )\n    if (\n        not 1 <= rows <= MAX_ROWS\n        or cols % 8\n        or shard.stride(1) != 1\n        or shard.stride(0) % 8\n        or shard.data_ptr() % 16\n        or rows * shard.stride(0) * 2 >= 2**31\n    ):\n        raise NotImplementedError(f\"1 .. {MAX_ROWS} rows of 16-byte aligned columns\")\n    launch = _launch_for(cols, tp_size)\n    addresses, calls, rank = _group(shard.device, tp_size)\n    valid = max(0, cols - pad) if rank == tp_size - 1 else cols\n    launch(\n        _pointer(shard),\n        _pointer(index),\n        _pointer(calls),\n        _pointer(addresses),\n        shard.stride(0) * 2,\n        valid,\n        rank * cols,\n        rank,\n        rows,\n        fx.Stream(torch.cuda.current_stream(shard.device)),\n    )\n"
       },
       {
         "path": "peer.py",

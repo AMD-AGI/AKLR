@@ -52,7 +52,7 @@ def _log_once(key: str, message: str) -> None:
 
 
 @api(DSPARK_SHARD_ARGMAX)
-def dspark_shard_argmax(shard, start=0, pad=0, tp_size=4, index=None): ...
+def dspark_shard_argmax(shard, pad=0, tp_size=4, index=None): ...
 
 
 @api(DSPARK_VERIFY_TAIL)
@@ -127,12 +127,13 @@ def dspark_relay_gather(future_indices, new_seq_lens, output_tokens, seq_lens=No
 # Here a static verify graph keeps the shard on the rank, and its tail's argmax is the best of each rank's best, NaN
 # first and the lowest index among equals as the tail's ``sampling_argmax`` (``torch.argmax`` on ROCm), in one launch
 # a rank whose ranks swap their bests through peer memory (``dspark_shard_argmax``, where the TP group is
-# torch.distributed's default group), so the graph leaves the logits buffer unwritten. After a replay whose step is
+# torch.distributed's default group on one host), so the graph leaves the logits buffer unwritten. After a replay whose step is
 # not the graph's own greedy accept (a sampled row, logprobs, a watermark, an accept that is not folded), the shards
 # are gathered into the buffer before anything reads it, as SGLang's graph would have left it. A graph whose rows the
 # op does not serve gathers the shards into the buffer itself, for SGLang's argmax.
 #
-# Taken only where SGLang's own code path is the plain one: a DSpark static verify graph with the fused accept tail at
+# Taken only for DeepSeek-V4.1-Flash (models/deepseek_v41's ``serves_flash``) and where SGLang's own code path is the
+# plain one: a DSpark static verify graph with the fused accept tail at
 # every batch size (``SGLANG_DSPARK_FUSED_ACCEPT_TAIL``, which models/deepseek_v41's model init route turns on for
 # DeepSeek-V4.1-Flash) and no ``SGLANG_DSPARK_SIMULATE_FOLD``; a head that is one bf16 weight (no LoRA, no quantized
 # or fp32 head, not gfx1250's aiter head nor a megakernel's verify head), no logit scale, soft cap or bias; TP without
@@ -163,8 +164,7 @@ class _State:
         self.base = None  # SGLang's shared logits buffer, every graph's rows its first
         self.shards = None  # [the buffer's rows, shard] in the head's dtype: every graph's rows its first
         self.sizes = set()  # the rows of the captured graphs
-        self.pad = 0  # the shard's last columns past the vocabulary
-        self.start = 0  # the vocabulary index of its first
+        self.pad = 0  # the gathered row's last columns past the vocabulary, the last rank's
         self.ranks = None  # the TP group's size where it is the default group (_one_launch_ranks)
         self.warmed = set()  # the rows the op was first called at, outside a capture
         self.unserved = {}  # rows -> why the op does not serve them, as its first call returned
@@ -207,6 +207,8 @@ def _why_not(processor, hidden_states, lm_head, logits_metadata, embedding_bias,
     epilogue = _STATE.epilogue
     if epilogue is None:
         return "no DSpark verify epilogue"
+    if not serves_flash():
+        return "the target is not DeepSeek-V4.1-Flash"
     if epilogue.simulate_fold or not epilogue._fused_accept_tail or epilogue._accept_tail_bs != (1, 0):
         return "the static graph's accept is not the fused greedy tail at every batch size"
     if _observed():
@@ -253,21 +255,29 @@ def _allocate(processor, lm_head, buf) -> None:
     from sglang.srt.runtime_context import get_parallel
 
     base = buf._base if buf._base is not None else buf
+    group = get_parallel().tp_group
     part = lm_head.weight.shape[0]
-    start = get_parallel().tp_group.rank_in_group * part
     _STATE.processor, _STATE.base = processor, base
     _STATE.shards = torch.empty((base.shape[0], part), dtype=lm_head.weight.dtype, device=buf.device)
-    _STATE.start = start
-    _STATE.pad = part - max(0, min(part, processor.vocab_size - start))
-    _STATE.ranks = _one_launch_ranks(get_parallel().tp_group)
+    _STATE.pad = part * group.world_size - processor.vocab_size
+    ranks = _one_launch_ranks(group)
+    # the op pads the last rank's columns only: a vocabulary that leaves another rank's too is gathered
+    _STATE.ranks = ranks if _STATE.pad <= part else None
 
 
 def _one_launch_ranks(group):
-    """The TP group's size where its ranks are torch.distributed's default group's, the ranks dspark_shard_argmax's
-    peer buffer maps (no pipeline or data parallel ranks beside them), else None: every rank's alike."""
+    """The TP group's size where its ranks are torch.distributed's default group's in its order, on one host (the
+    ranks dspark_shard_argmax's peer buffer maps: no pipeline or data parallel ranks beside them, no other node's),
+    else None: every rank's alike. Collective over the default group: every rank's first eager verify makes it."""
+    import socket
+
     import torch.distributed as dist
 
-    if dist.is_available() and dist.is_initialized() and dist.get_world_size() == group.world_size:
+    if not (dist.is_available() and dist.is_initialized()) or dist.get_world_size() != group.world_size:
+        return None
+    seen = [None] * group.world_size
+    dist.all_gather_object(seen, (socket.gethostname(), dist.get_rank() == group.rank_in_group))
+    if len({host for host, _ in seen}) == 1 and all(in_order for _, in_order in seen):
         return group.world_size
     return None
 
@@ -294,7 +304,7 @@ def _warm(rows: int) -> None:
     if rows in state.warmed:
         return
     state.warmed.add(rows)
-    out = shard_argmax(state.shards[:rows], start=state.start, pad=state.pad, ranks=state.ranks)
+    out = shard_argmax(state.shards[:rows], pad=state.pad, ranks=state.ranks)
     if isinstance(out, FallbackReason):
         state.unserved[rows] = out
 
@@ -455,7 +465,7 @@ def _tail_argmax(orig, logits):
     rows = logits.shape[0]
     out = state.unserved.get(rows)
     if out is None:
-        out = shard_argmax(state.shards[:rows], start=state.start, pad=state.pad, ranks=state.ranks)
+        out = shard_argmax(state.shards[:rows], pad=state.pad, ranks=state.ranks)
     state.kept = not isinstance(out, FallbackReason)
     if state.kept:
         return out
@@ -507,14 +517,15 @@ def settle(executor, batch, result, step) -> bool:
     return True
 
 
-def shard_argmax(shard, *, start: int, pad: int, ranks: int | None):
-    """The row argmax of the logits from column ``start`` on, ``shard``'s columns but its last ``pad``, in one launch
-    a rank (``dspark_shard_argmax``) with ``ranks``, the TP group's size where it is torch.distributed's default
-    group; a FallbackReason without ``ranks`` or where the op does not serve the rows. Every rank takes the same
-    path: the op's verdict is the same on every rank of the group (one schema, one Point)."""
+def shard_argmax(shard, *, pad: int, ranks: int | None):
+    """The row argmax of the gathered logits but their last ``pad`` columns (the last rank's), rank k's ``shard``
+    their columns k * n_cols on, in one launch a rank (``dspark_shard_argmax``) with ``ranks``, the TP group's size
+    where it is torch.distributed's default group; a FallbackReason without ``ranks`` or where the op does not serve
+    the rows. Every rank takes the same path: the op's verdict is the same on every rank of the group (one schema,
+    one Point)."""
     if ranks is None:
         return FallbackReason.OUT_OF_CONTRACT
-    return dspark_shard_argmax(shard, start, pad, ranks)
+    return dspark_shard_argmax(shard, pad, ranks)
 
 
 # --- verify tail ----------------------------------------------------------------------------------------------
@@ -527,11 +538,11 @@ def shard_argmax(shard, *, start: int, pad: int, ranks: int | None):
 # bytes a request; the op does all five in one launch, each output into SGLang's buffer, then SGLang's draft-KV commit
 # runs as ``run_static`` runs it.
 #
-# Taken where the step is SGLang's static greedy accept with its fused accept tail and no simulated bonus
-# (``SGLANG_DSPARK_SIMULATE_FOLD``), the draft-KV commit folded into the graph, the block accept lengths kept
-# (``SGLANG_OPT_DSV41_POST_FORWARD_CUDA_GRAPH``), an engram history and the future relay built
-# (``SGLANG_OPT_DSV41_DSPARK_POST_FOLD``; SGLang's first warm-up builds it), and where the op serves the step's batch
-# size. Anything else runs SGLang's ``run_static``.
+# Taken for DeepSeek-V4.1-Flash (``serves_flash``) where the step is SGLang's static greedy accept with its fused
+# accept tail and no simulated bonus (``SGLANG_DSPARK_SIMULATE_FOLD``), the draft-KV commit folded into the graph, the
+# block accept lengths kept (``SGLANG_OPT_DSV41_POST_FORWARD_CUDA_GRAPH``), an engram history and the future relay
+# built (``SGLANG_OPT_DSV41_DSPARK_POST_FOLD``; SGLang's first warm-up builds it), and where the op serves the step's
+# batch size. Anything else runs SGLang's ``run_static``.
 
 
 def _takes_tail(epilogue, io, accept, gate) -> bool:
@@ -541,7 +552,8 @@ def _takes_tail(epilogue, io, accept, gate) -> bool:
     cls = sys.modules[_VERIFY].DsparkVerifyEpilogue
     bs = io.candidates.shape[0]
     return (
-        getattr(accept, "__func__", None) is cls._accept_static_greedy
+        serves_flash()
+        and getattr(accept, "__func__", None) is cls._accept_static_greedy
         and accept.__self__ is epilogue
         and not epilogue.simulate_fold
         and epilogue._serves_accept_tail(bs)

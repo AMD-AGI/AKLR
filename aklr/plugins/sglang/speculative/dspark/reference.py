@@ -30,16 +30,17 @@ def _best(values, indices):
 
 class ShardArgmaxReference(DistOpReference):
     def reference(self, calls, rank):
-        """The best of every rank's columns before its padding, each rank's from its start on, after a column that no
-        rank's beats, ``(-inf, 2**31 - 1)``."""
+        """The best of the gathered row's columns before its padding, rank k's from k * n_cols on, after a column that
+        no rank's beats, ``(-inf, 2**31 - 1)``."""
         shard = calls[rank]["shard"]
-        rows, device = shard.shape[0], shard.device
+        (rows, cols), device = shard.shape, shard.device
         values = [torch.full((rows, 1), -torch.inf, device=device)]
         indices = [torch.full((1,), _NO_INDEX, dtype=torch.int64, device=device)]
-        for call in calls:
-            start, valid = call.get("start", 0), call["shard"].shape[1] - call.get("pad", 0)
+        for k, call in enumerate(calls):
+            pad = call.get("pad", 0) if k == len(calls) - 1 else 0
+            valid = max(0, cols - pad)
             values.append(call["shard"][:, :valid].to(device).float())
-            indices.append(torch.arange(start, start + valid, device=device))
+            indices.append(torch.arange(k * cols, k * cols + valid, device=device))
         index = torch.cat(indices).expand(rows, -1)
         return {"index": _best(torch.cat(values, -1), index)[1]}
 

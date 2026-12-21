@@ -2,7 +2,7 @@
   "schema_version": 5,
   "name": "dspark_verify_tail_width6_history_width3",
   "contract_id": "dspark_verify_tail@1.0",
-  "description": "Per request r of the drafts d = candidates[r, 1:] and the target's argmax t = target_predict[r]: correct_len = simulated_correct_len[0] where given, else the leading j with d[j] == t[j]; bonus = t[correct_len]; commit_lens = block_accept_lens = correct_len + 1; cap_trim_lens = 0; new_seq_lens = seq_lens + commit_lens; out_tokens = d[:correct_len], bonus, then zeros; gated_commit_lens = min(commit_lens, verify_lens) * gate[0]. Where verify_lens[r] and gate[0] are nonzero, the history row of slot s = req_pool_indices[r] becomes the last history_width of (history[s], candidates[r, :commit_lens]); at every s, relay_seq_lens[s] = new_seq_lens and relay_tokens[s] = bonus. Rows that share a slot (SGLang's padded rows, at slot 0) leave it one of theirs.",
+  "description": "Per request r of the drafts d = candidates[r, 1:] and the target's argmax t = target_predict[r]: correct_len = simulated_correct_len[0] where given, else the leading j with d[j] == t[j]; bonus = t[correct_len]; commit_lens = block_accept_lens = correct_len + 1; cap_trim_lens = 0; new_seq_lens = seq_lens + commit_lens; out_tokens = d[:correct_len], bonus, then zeros; gated_commit_lens = min(commit_lens, verify_lens) * gate[0]. Where verify_lens[r] and gate[0] are nonzero, the history row of slot s = req_pool_indices[r] becomes the last history_width of (history[s], candidates[r, :commit_lens]); at every s, relay_seq_lens[s] = new_seq_lens and relay_tokens[s] = bonus. The slots are distinct but for SGLang's padded rows (verify_lens 0), which may all sit at its reserved slot 0, no live row's: the relay at a slot such rows share is then unspecified (SGLang never reads its reserved slot).",
   "op_type": "dspark",
   "axes": {
     "n_reqs": {
@@ -110,7 +110,7 @@
         "hi": "n_slots - 1",
         "distinct": true
       },
-      "description": "Each request's slot."
+      "description": "Each request's slot: distinct, but padded rows' may all be slot 0, no live row's."
     },
     "history": {
       "shape": [

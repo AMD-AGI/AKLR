@@ -158,7 +158,8 @@ class VerifyMetadataBaseline(OpBaseline):
     ):  # fmt: skip
         """What sglang 1.0.0's verify graph runs: make_forward_metadata_from_raw_verify on the graph's raw metadata,
         then (init_forward_metadata_in_graph) translate_loc_from_full_to_swa of the step's KV slots and
-        token_req_indices of its rows."""
+        token_req_indices of its rows. Its tensors by SGLang's names, not packed: the op's row_values, row_slots and
+        sparse_indices are their stacks, which SGLang never makes, so the baseline times no stack."""
         import types
 
         import torch
@@ -186,11 +187,9 @@ class VerifyMetadataBaseline(OpBaseline):
             spec_info=types.SimpleNamespace(draft_token_num=rows_per_request),
         )
         return {
-            "row_values": torch.stack([*(getattr(core, n) for n in _VALUE_FIELDS), swa_slots]),
-            "row_slots": torch.stack(
-                [*(getattr(core, n) for n in _SLOT_FIELDS), hip.token_req_indices(batch)]
-            ),
-            "sparse_indices": torch.stack([getattr(core, n) for n in _SPARSE_FIELDS]),
+            **{n: getattr(core, n) for n in (*_VALUE_FIELDS, *_SLOT_FIELDS, *_SPARSE_FIELDS)},
+            "swa_slots": swa_slots,
+            "token_req_indices": hip.token_req_indices(batch),
             "swa_page_indices": core.swa_page_indices,
             "page_table": core.page_table,
             "page_table_c1": meta.c1_indexer_metadata.page_table.view(rows, -1, 4),
@@ -204,7 +203,8 @@ class DraftBlockMetadataBaseline(OpBaseline):
         self, *, seq_lens, req_pool_indices, out_cache_loc, req_to_token, full_to_swa, rows_per_request=5, **_
     ):
         """What sglang 1.0.0's DSpark draft graph runs: init_forward_metadata_dspark_draft_block at the capture's
-        maximum, then (init_forward_metadata_in_graph) translate_loc_from_full_to_swa of the block's KV slots."""
+        maximum, then (init_forward_metadata_in_graph) translate_loc_from_full_to_swa of the block's KV slots. Its
+        tensors by SGLang's names, not packed: the op's row_values is their stack, which SGLang never makes."""
         import torch
 
         _, backend = _backend(
@@ -222,7 +222,8 @@ class DraftBlockMetadataBaseline(OpBaseline):
             torch.int32
         )
         return {
-            "row_values": torch.stack([*(getattr(core, n) for n in _VALUE_FIELDS[:3]), swa_slots]),
+            **{n: getattr(core, n) for n in _VALUE_FIELDS[:3]},
+            "swa_slots": swa_slots,
             "swa_page_indices": core.swa_page_indices,
             "page_table": core.page_table,
         }

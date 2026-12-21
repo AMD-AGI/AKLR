@@ -74,10 +74,13 @@ _INT32_MAX = 2**31 - 1
 DSPARK_SHARD_ARGMAX = OpContract(
     contract_id="dspark_shard_argmax@1.0",
     description=(
-        "Every rank k of the tensor-parallel group calls the op once, with its own shard, start and pad. Per row r: "
-        "of every rank's columns c below n_cols - pad (rank k's pad), the best (shard[r, c] as float32, start + c) "
-        "(rank k's shard and start) in torch.argmax's order (a NaN first, then the greater value, then the lower "
-        "index); index[r] is its index, the same on every rank, and 2**31 - 1 where no rank has such a column."
+        "Every rank k of the tensor-parallel group (torch.distributed's default group) calls the op with its own "
+        "shard, columns k * n_cols on of the gathered row, and the same pad. Per row r: of the gathered row's "
+        "columns below tp_size * n_cols - pad (rank k's column c at k * n_cols + c), the best (shard[r, c] as "
+        "float32, k * n_cols + c) in torch.argmax's order (a NaN first, then the greater value, then the lower "
+        "index); index[r] is its index, the same on every rank, and 2**31 - 1 where there is no such column. The "
+        "group's calls are one sequence: every rank makes them in the same order, each after the rank's previous "
+        "call is done (one stream, or graphs replayed one after another)."
     ),
     op_type="dspark",
     axes={
@@ -100,15 +103,10 @@ DSPARK_SHARD_ARGMAX = OpContract(
             dtype=DTypeSpec(any_of=(DType.BFLOAT16,)),
             distribution=FiniteDistribution(),
         ),
-        "start": ScalarSpec(
-            description="The vocabulary index of the shard's first column.",
-            dtype=DType.INT32,
-            interval=(0, 1 << 30),
-            default=0,
-        ),
         "pad": ScalarSpec(
             description=(
-                "The shard's last columns, at most n_cols, past the vocabulary: the last rank's of a padded one."
+                "The gathered row's last columns past the vocabulary, the last rank's (at most n_cols of them): the "
+                "same on every rank."
             ),
             dtype=DType.INT32,
             interval=(0, 1 << 24),
@@ -149,8 +147,9 @@ DSPARK_VERIFY_TAIL = OpContract(
         "out_tokens = d[:correct_len], bonus, then zeros; gated_commit_lens = min(commit_lens, verify_lens) * gate[0]. "
         "Where verify_lens[r] and gate[0] are nonzero, the history row of slot s = req_pool_indices[r] becomes the "
         "last history_width of (history[s], candidates[r, :commit_lens]); at every s, relay_seq_lens[s] = "
-        "new_seq_lens and relay_tokens[s] = bonus. Rows that share a slot (SGLang's padded rows, at slot 0) leave "
-        "it one of theirs."
+        "new_seq_lens and relay_tokens[s] = bonus. The slots are distinct but for SGLang's padded rows (verify_lens "
+        "0), which may all sit at its reserved slot 0, no live row's: the relay at a slot such rows share is then "
+        "unspecified (SGLang never reads its reserved slot)."
     ),
     op_type="dspark",
     axes={
@@ -198,7 +197,7 @@ DSPARK_VERIFY_TAIL = OpContract(
             distribution=IntRangeDistribution(lo=0, hi=1),
         ),
         "req_pool_indices": TensorSpec(
-            description="Each request's slot.",
+            description="Each request's slot: distinct, but padded rows' may all be slot 0, no live row's.",
             shape=("n_reqs",),
             dtype=_I64,
             distribution=IntRangeDistribution(lo=0, hi="n_slots - 1", distinct=True),

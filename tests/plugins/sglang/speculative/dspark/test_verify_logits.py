@@ -52,6 +52,8 @@ def sglang(monkeypatch):
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: state.capturing)
     # the best of the ranks' bests: rank 0's argmax here
     monkeypatch.setattr(api, "shard_argmax", lambda shard, **kwargs: shard.float().argmax(dim=-1))
+    # the process built DeepSeek-V4.1-Flash
+    monkeypatch.setattr(api, "serves_flash", lambda: True)
     return state
 
 
@@ -203,8 +205,8 @@ def ops(sglang, monkeypatch):
     when set (a FallbackReason), else an index of 5 a row."""
     state = SimpleNamespace(calls=[], one=None)
 
-    def one(shard, start, pad, tp_size):
-        state.calls.append((shard, start, pad, tp_size))
+    def one(shard, pad, tp_size):
+        state.calls.append((shard, pad, tp_size))
         return torch.full((shard.shape[0],), 5) if state.one is None else state.one
 
     monkeypatch.setattr(api, "shard_argmax", SHARD_ARGMAX)
@@ -214,10 +216,17 @@ def ops(sglang, monkeypatch):
 
 @pytest.fixture
 def world(monkeypatch):
-    """torch.distributed's default group of ``world.size`` ranks (None: not initialized); the TP group's ranks."""
-    state = SimpleNamespace(size=WORLD)
+    """torch.distributed's default group of ``world.size`` ranks (None: not initialized) on ``world.hosts``, this one
+    rank 0; the TP group's ranks."""
+    state = SimpleNamespace(size=WORLD, hosts=["node"] * WORLD)
+
+    def all_gather_object(out, obj, group=None):
+        out[:] = [(host, obj[1]) for host in state.hosts]
+
     monkeypatch.setattr(torch.distributed, "is_initialized", lambda: state.size is not None)
     monkeypatch.setattr(torch.distributed, "get_world_size", lambda group=None: state.size)
+    monkeypatch.setattr(torch.distributed, "get_rank", lambda group=None: 0)
+    monkeypatch.setattr(torch.distributed, "all_gather_object", all_gather_object)
     return state
 
 
@@ -247,8 +256,8 @@ def test_where_the_tp_group_is_the_default_group_the_tail_s_argmax_is_one_launch
     assert torch.equal(argmax, torch.full((ROWS,), 5))
     # the eager run's warm-up (the group's: every rank's at the graph's rows), then the capture's
     assert len(ops.calls) == 2
-    shard, start, pad, tp_size = ops.calls[1]
-    assert shard.shape == (ROWS, VOCAB // WORLD) and (start, pad, tp_size) == (0, 0, WORLD)
+    shard, pad, tp_size = ops.calls[1]
+    assert shard.shape == (ROWS, VOCAB // WORLD) and (pad, tp_size) == (0, WORLD)
 
 
 def test_the_eager_runs_before_a_capture_call_the_op_once_at_its_rows(sglang, ops, world):
@@ -257,12 +266,16 @@ def test_the_eager_runs_before_a_capture_call_the_op_once_at_its_rows(sglang, op
     assert len(ops.calls) == 1 and ops.calls[0][0].shape == (ROWS, VOCAB // WORLD)
 
 
-@pytest.mark.parametrize("size", [None, 2 * WORLD], ids=["no_default_group", "more_ranks_than_tp"])
+@pytest.mark.parametrize(
+    ("size", "hosts"),
+    [(None, ["node"] * WORLD), (2 * WORLD, ["node"] * WORLD), (WORLD, ["node", "other"])],
+    ids=["no_default_group", "more_ranks_than_tp", "ranks_on_two_hosts"],
+)
 def test_where_the_tp_group_is_not_the_default_group_the_graph_s_logits_are_gathered_for_sglang_s_argmax(
-    sglang, ops, world, size
+    sglang, ops, world, size, hosts
 ):
-    """The op's peer buffer maps the default group's ranks: it is not called."""
-    world.size = size
+    """The op's peer buffer maps the default group's ranks on one host: it is not called."""
+    world.size, world.hosts = size, hosts
     buf, argmax = capture_tail(sglang, ops)
     assert not buf.isnan().any()
     assert torch.equal(argmax, torch.argmax(buf, dim=-1))
@@ -286,8 +299,8 @@ def test_a_one_launch_that_falls_back_in_the_capture_gathers_the_graph_s_logits_
     assert torch.equal(argmax, torch.argmax(buf, dim=-1))
 
 
-def test_the_one_launch_takes_the_shard_s_start_and_pad(ops):
+def test_the_one_launch_takes_the_gathered_row_s_pad(ops):
     shard = torch.zeros(ROWS, VOCAB // WORLD, dtype=torch.bfloat16)
-    index = SHARD_ARGMAX(shard, start=8, pad=1, ranks=WORLD)
+    index = SHARD_ARGMAX(shard, pad=1, ranks=WORLD)
     assert torch.equal(index, torch.full((ROWS,), 5))
-    assert len(ops.calls) == 1 and ops.calls[0][1:] == (8, 1, WORLD)
+    assert len(ops.calls) == 1 and ops.calls[0][1:] == (1, WORLD)

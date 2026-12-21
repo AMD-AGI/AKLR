@@ -14,14 +14,13 @@ __all__ = [
 
 
 class ShardArgmaxBaseline(DistOpBaseline):
-    def baseline(self, *, shard, start=0, pad=0, tp_size=4, **_):
+    def baseline(self, *, shard, pad=0, tp_size=4, **_):
         """SGLang 1.0.0's target verify logits on TP ranks, up to the static graph's argmax: the shards all-gathered
         whole (``LogitsProcessor._logits_gatherer``: on gfx950 the TP group's ``all_gather``, RCCL's
         ``all_gather_into_tensor`` over the group and the copy of every rank's columns into its rows), the
-        vocabulary's columns cast to the float32 logits buffer (``cast_to_float32_logits``) and their row argmax
-        (``sampling_argmax``: ``torch.argmax`` on ROCm), here over torch.distributed's default group (validation's
-        ranks). The gathered row is rank-major, its last ``pad`` columns past the vocabulary: its argmax is the
-        contract's where rank k's start is k * n_cols and only the last rank pads."""
+        vocabulary's columns (all but the gathered row's last ``pad``) cast to the float32 logits buffer
+        (``cast_to_float32_logits``) and their row argmax (``sampling_argmax``: ``torch.argmax`` on ROCm), here over
+        torch.distributed's default group (validation's ranks)."""
         import torch
         import torch.distributed as dist
         from sglang.kernels.ops.activation.softcap import cast_to_float32_logits
