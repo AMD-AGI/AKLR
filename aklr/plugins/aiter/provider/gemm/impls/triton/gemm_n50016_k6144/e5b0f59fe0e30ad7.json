@@ -1,0 +1,115 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n50016_k6144",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 50016,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 6144,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 8
+      }
+    },
+    {
+      "axes": {
+        "m": 16
+      }
+    },
+    {
+      "axes": {
+        "m": 32
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T with N = 50016, K = 6144 (b row-major as (n, k)) on gfx950, in Gluon:\nMiniMax-M3's LM head (and its EAGLE3 draft's), a quarter of the 200064-token vocabulary.\n\nSmall-batch BF16 projection with pipelined CDNA4 MFMA.\n\nFP32 accumulation, bounded temporal weight caching, and interleaved column\nstrips. Dense medium batches use grouped addresses; larger batches use a\nsingle-step pipeline to reduce register pressure.\n\nrun calls bf16_gemm_gluon, which writes into the caller's out, for the rows M of a (M = 8, 16, 32).\n\"\"\"\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd import AMDMFMALayout\nfrom triton.experimental.gluon.language.amd.cdna4 import mfma, buffer_load\n\n\n@gluon.jit\ndef _load_x(ptrs, rows, reduction, k_offset, M: gl.constexpr, K: gl.constexpr):\n    mask = rows[:, None] < M\n    if K % reduction.shape[0] != 0:\n        mask = mask & (k_offset + reduction[None, :] < K)\n    return gl.load(ptrs, mask, other=0)\n\n\n@gluon.jit\ndef _load_weight(\n    ptrs, rows, reduction, k_offset, local_rows,\n    PITCH: gl.constexpr, N: gl.constexpr, K: gl.constexpr, CACHE_K: gl.constexpr,\n    BASE, OFFSETS, BUFFER_WEIGHT: gl.constexpr,\n    CACHE_COLUMNS: gl.constexpr, cache_owner,\n):\n    mask = (rows[:, None] < N) & (local_rows[:, None] < PITCH)\n    if K % reduction.shape[0] != 0:\n        mask = mask & (k_offset + reduction[None, :] < K)\n    if CACHE_COLUMNS:\n        temporal = cache_owner\n    else:\n        temporal = k_offset < CACHE_K\n    if BUFFER_WEIGHT:\n        if temporal:\n            weight = buffer_load(BASE, OFFSETS, mask, other=0, cache=\".ca\")\n        else:\n            weight = buffer_load(BASE, OFFSETS, mask, other=0, cache=\".cg\")\n    elif CACHE_K < 0:\n        weight = gl.load(ptrs, mask, other=0, cache_modifier=\".cg\")\n    else:\n        if temporal:\n            weight = gl.load(ptrs, mask, other=0, cache_modifier=\".ca\")\n        else:\n            weight = gl.load(ptrs, mask, other=0, cache_modifier=\".cg\")\n    return weight\n\n\n@gluon.jit\ndef _accumulate_tile(x, weight, acc):\n    a = gl.convert_layout(x, gl.DotOperandLayout(0, acc.type.layout, 8))\n    b = gl.convert_layout(weight.permute((1, 0)), gl.DotOperandLayout(1, acc.type.layout, 8))\n    return mfma(a, b, acc)\n\n\n@gluon.jit\ndef _projection_kernel(\n    X, W, Y, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n    XM: gl.constexpr, XK: gl.constexpr, WN: gl.constexpr, WK: gl.constexpr,\n    BM: gl.constexpr, BN: gl.constexpr, BK: gl.constexpr,\n    PITCH: gl.constexpr, GROUP: gl.constexpr, STEP: gl.constexpr,\n    TRANSPOSED: gl.constexpr,\n    NW: gl.constexpr,\n    UNROLL: gl.constexpr, WEIGHT_FIRST: gl.constexpr,\n    COLUMN_GROUPS: gl.constexpr, CACHE_K: gl.constexpr,\n    BUFFER_WEIGHT: gl.constexpr, CACHE_COLUMNS: gl.constexpr,\n    GROUPED_OFFSETS: gl.constexpr,\n):\n    load_layout: gl.constexpr = gl.BlockedLayout([1, 8], [4, 16], [NW, 1], [1, 0])\n    dot_layout: gl.constexpr = AMDMFMALayout(\n        version=4, instr_shape=[BM, BM, 512 // BM],\n        transposed=TRANSPOSED, warps_per_cta=[1, NW],\n    )\n    tiles_n: gl.constexpr = gl.cdiv(N, PITCH)\n    tile_m = gl.program_id(0) // tiles_n\n    tile_n = gl.program_id(0) % tiles_n\n    if COLUMN_GROUPS > 1:\n        group = tile_n % COLUMN_GROUPS\n        tile_n = (\n            group * (tiles_n // COLUMN_GROUPS)\n            + gl.minimum(group, tiles_n % COLUMN_GROUPS)\n            + tile_n // COLUMN_GROUPS\n        )\n    if CACHE_COLUMNS:\n        # Keep the leading three-eighths of weight strips temporal.\n        cache_owner = tile_n * 8 < 3 * tiles_n\n    else:\n        cache_owner = False\n    base_n = tile_n * PITCH\n    rows = tile_m * BM + gl.arange(0, BM, layout=gl.SliceLayout(1, load_layout))\n    local_columns = gl.arange(0, BN, layout=gl.SliceLayout(1, load_layout))\n    columns = base_n + local_columns\n    reduction = gl.arange(0, BK, layout=gl.SliceLayout(0, load_layout))\n    steps: gl.constexpr = gl.cdiv(K, BK)\n    start = (tile_n // GROUP * STEP) % steps\n    x_offsets = rows[:, None] * XM + (start * BK + reduction[None, :]) * XK\n    w_offsets = columns[:, None] * WN + (start * BK + reduction[None, :]) * WK\n    x = _load_x(X + x_offsets, rows, reduction, start * BK, M, K)\n    weight = _load_weight(W + w_offsets, columns, reduction, start * BK,\n                          local_columns, PITCH, N, K, CACHE_K, W, w_offsets,\n                          BUFFER_WEIGHT, CACHE_COLUMNS, cache_owner)\n    acc = gl.zeros((BM, BN), gl.float32, dot_layout)\n    for block_base in range(1, steps - (steps - 1) % UNROLL, UNROLL):\n        for u in gl.static_range(UNROLL):\n            block = block_base + u\n            b = gl.convert_layout(weight.permute((1, 0)), gl.DotOperandLayout(1, dot_layout, 8))\n            index = gl.where(start + block >= steps, start + block - steps, start + block)\n            shift = index - start\n            if GROUPED_OFFSETS:\n                next_x_offsets = rows[:, None] * XM + (index * BK + reduction[None, :]) * XK\n                next_w_offsets = columns[:, None] * WN + (index * BK + reduction[None, :]) * WK\n            else:\n                next_x_offsets = x_offsets + shift * BK * XK\n                next_w_offsets = w_offsets + shift * BK * WK\n            if WEIGHT_FIRST:\n                next_weight = _load_weight(W + next_w_offsets, columns, reduction,\n                                           index * BK, local_columns, PITCH, N, K, CACHE_K,\n                                           W, next_w_offsets, BUFFER_WEIGHT,\n                                           CACHE_COLUMNS, cache_owner)\n                next_x = _load_x(X + next_x_offsets, rows, reduction, index * BK, M, K)\n            else:\n                next_x = _load_x(X + next_x_offsets, rows, reduction, index * BK, M, K)\n                next_weight = _load_weight(W + next_w_offsets, columns, reduction,\n                                           index * BK, local_columns, PITCH, N, K, CACHE_K,\n                                           W, next_w_offsets, BUFFER_WEIGHT,\n                                           CACHE_COLUMNS, cache_owner)\n            a = gl.convert_layout(x, gl.DotOperandLayout(0, dot_layout, 8))\n            acc = mfma(a, b, acc)\n            x = next_x\n            weight = next_weight\n    for u in gl.static_range((steps - 1) % UNROLL):\n        block = steps - (steps - 1) % UNROLL + u\n        b = gl.convert_layout(weight.permute((1, 0)), gl.DotOperandLayout(1, dot_layout, 8))\n        index = gl.where(start + block >= steps, start + block - steps, start + block)\n        shift = index - start\n        if GROUPED_OFFSETS:\n            next_x_offsets = rows[:, None] * XM + (index * BK + reduction[None, :]) * XK\n            next_w_offsets = columns[:, None] * WN + (index * BK + reduction[None, :]) * WK\n        else:\n            next_x_offsets = x_offsets + shift * BK * XK\n            next_w_offsets = w_offsets + shift * BK * WK\n        if WEIGHT_FIRST:\n            next_weight = _load_weight(W + next_w_offsets, columns, reduction,\n                                       index * BK, local_columns, PITCH, N, K, CACHE_K,\n                                       W, next_w_offsets, BUFFER_WEIGHT,\n                                       CACHE_COLUMNS, cache_owner)\n            next_x = _load_x(X + next_x_offsets, rows, reduction, index * BK, M, K)\n        else:\n            next_x = _load_x(X + next_x_offsets, rows, reduction, index * BK, M, K)\n            next_weight = _load_weight(W + next_w_offsets, columns, reduction,\n                                       index * BK, local_columns, PITCH, N, K, CACHE_K,\n                                       W, next_w_offsets, BUFFER_WEIGHT,\n                                       CACHE_COLUMNS, cache_owner)\n        a = gl.convert_layout(x, gl.DotOperandLayout(0, dot_layout, 8))\n        acc = mfma(a, b, acc)\n        x = next_x\n        weight = next_weight\n    acc = _accumulate_tile(x, weight, acc)\n    out_rows = tile_m * BM + gl.arange(0, BM, layout=gl.SliceLayout(1, dot_layout))\n    local_out_columns = gl.arange(0, BN, layout=gl.SliceLayout(0, dot_layout))\n    out_columns = base_n + local_out_columns\n    out_mask = (\n        (out_rows[:, None] < M) & (out_columns[None, :] < N)\n        & (local_out_columns[None, :] < PITCH)\n    )\n    gl.store(\n        Y + out_rows[:, None] * N + out_columns[None, :],\n        acc.to(Y.dtype.element_ty), out_mask,\n    )\n\n\ndef bf16_gemm_gluon(\n    x: torch.Tensor, weight: torch.Tensor, out: torch.Tensor, *,\n    block_m: int = 64, block_n: int = 128, block_k: int = 32,\n) -> None:\n    \"\"\"Compute x @ weight.T using only input metadata for specialization.\"\"\"\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m > 0 and n > 0 and k > 0 and weight_k == k\n    assert x.dtype == torch.bfloat16 and weight.dtype == torch.bfloat16\n    assert x.device == weight.device\n    for block in (block_m, block_n, block_k):\n        assert block > 0 and (block & (block - 1)) == 0\n\n    tile_m = 16 if m <= 16 else 32\n    if m <= 8:\n        pitch, group, step = 104, 8, 3\n        waves, unroll, weight_first = 4, 1, False\n    elif m <= 16:\n        pitch, group, step = 98, 1, 47\n        waves, unroll, weight_first = 8, 2, True\n    else:\n        pitch, group, step = 98, 1, 17\n        waves, unroll, weight_first = 4, 2, True\n\n    column_groups = 8 if m > 8 else 1\n    dense_lm_head = (\n        m <= 32 and n == 50016 and k == 6144\n        and x.stride() == (k, 1) and weight.stride() == (k, 1)\n    )\n    cache_columns = dense_lm_head and 8 < m <= 16\n    if dense_lm_head:\n        if m <= 8:\n            pitch, column_groups = 106, 8\n        elif m <= 16:\n            pitch, column_groups = 98, 8\n            step, unroll = 17, 1\n        else:\n            unroll = 1\n\n    weight_span = (n - 1) * weight.stride(0) + (k - 1) * weight.stride(1)\n    buffer_weight = (\n        m <= 8 and weight.stride(0) >= 0\n        and weight.stride(1) >= 0 and weight_span < (1 << 30)\n    )\n    cache_k = 2304 if m <= 16 else 2048\n    if m <= 8 and not buffer_weight:\n        cache_k = -1\n    _projection_kernel[(triton.cdiv(m, tile_m) * triton.cdiv(n, pitch),)](\n        x, weight, out, m, n, k,\n        x.stride(0), x.stride(1), weight.stride(0), weight.stride(1),\n        tile_m, 128, 128, pitch, group, step, m <= 8,\n        waves, unroll, weight_first, column_groups, cache_k, buffer_weight, cache_columns,\n        dense_lm_head and 8 < m <= 16,\n        num_warps=waves,\n    )\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    bf16_gemm_gluon(a, b, out)\n"
+      }
+    ]
+  }
+}
