@@ -10,6 +10,7 @@ weights   a manifest and trusted roots -> where the weights are and the evidence
 capture   plan.json, on the point's GPUs -> the run's directory: its timing and shape passes (capture.py)
 analyse   a run's directory (plan.json, timing/, shape/) -> census, checks, problems and result.json
 lanes     a run's problems -> where each stands at its point (problems/lanes.json, lanes.py), result.json's lanes
+handoff   a run's reachable candidates -> as a consumer would take them (problems/handoff.json, handoff.py)
 comment   result.json and problems.json -> the issue's comment
 """
 
@@ -87,6 +88,17 @@ def _lanes(a) -> int:
     return 0
 
 
+def _handoff(a) -> int:
+    from . import handoff
+
+    out = handoff.hand_off_run(Path(a.run), Path(a.aklr))
+    print(
+        f"{a.run}/problems/handoff.json: {len(out['reachable_candidates'])} reachable candidates, "
+        f"submittable without manual {out['submittable_without_manual']}"
+    )
+    return 0
+
+
 def _comment(a) -> int:
     from . import comment
 
@@ -97,7 +109,9 @@ def _comment(a) -> int:
     capture = json.loads((run / "capture.json").read_text()) if (run / "capture.json").is_file() else None
     lanes = run / "problems" / "lanes.json"
     lanes = json.loads(lanes.read_text()) if lanes.is_file() else None
-    Path(a.out).write_text(comment.comment(result, plist, links, capture, lanes))
+    handed = run / "problems" / "handoff.json"
+    handed = json.loads(handed.read_text()) if handed.is_file() else None
+    Path(a.out).write_text(comment.comment(result, plist, links, capture, lanes, handed))
     print(f"{a.out}: {Path(a.out).stat().st_size} bytes")
     return 0
 
@@ -140,6 +154,10 @@ def main(argv: list[str] | None = None) -> int:
     ln.add_argument("run", help="a run's directory with problems/problems.json")
     ln.add_argument("--aklr", required=True, help="the AKLR checkout the problems were set against")
     ln.set_defaults(fn=_lanes)
+    h = sub.add_parser("handoff")
+    h.add_argument("run", help="a run's directory with problems/lanes.json")
+    h.add_argument("--aklr", required=True, help="the AKLR checkout whose rules check the changes")
+    h.set_defaults(fn=_handoff)
     c = sub.add_parser("comment")
     c.add_argument("run")
     c.add_argument("--link", action="append", default=[], help="name=url, repeated: run, gpu job, evidence")

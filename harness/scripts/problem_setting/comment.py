@@ -100,15 +100,39 @@ def lane_lines(summary: dict, rows: list[dict]) -> list[str]:
     return out
 
 
+def handoff_lines(handed: dict) -> list[str]:
+    """The reachable candidates as a consumer would take them, and how many need no person."""
+    out = [
+        "",
+        f"#### Hand-off: {len(handed['reachable_candidates'])} reachable candidates, "
+        f"{len(handed['submittable_without_manual'])} submittable without a person",
+        "",
+    ]
+    for r in handed["reachable_candidates"]:
+        checks = sorted({v["check"] for v in r["to_confirm"].values()})
+        out.append(
+            f"- #{r['problem']} `{r['contract']}`: "
+            + (
+                "submittable without a person"
+                if r["submittable_without_manual"]
+                else "needs a person: " + "; ".join(sorted(set(b.split(": ", 1)[-1] for b in r["blocks"])))
+            )
+            + (f" (a wrong unshown fact is {'/'.join(checks)} at dispatch)" if checks else "")
+        )
+    out.append(f"- {handed['boundary']}")
+    return out
+
+
 def comment(
     result: dict,
     plist: list[dict],
     links: dict[str, str],
     capture: dict | None = None,
     lanes: list[dict] | None = None,
+    handed: dict | None = None,
 ) -> str:
     """`links`: the run, the GPU job and each evidence file's URL, by name; `capture`: capture.json, if any; `lanes`:
-    problems/lanes.json, if any."""
+    problems/lanes.json, if any; `handed`: problems/handoff.json, if any."""
     plan, census = result["plan"], result["census"]
     point, workload = plan["point"], plan["workload"]
     fails = [c for c in result["checks"] if c["status"] == "fail"]
@@ -167,6 +191,8 @@ def comment(
     ]
     if lanes and result.get("lanes"):
         out += lane_lines(result["lanes"], lanes)
+    if handed:
+        out += handoff_lines(handed)
     if capture:
         out += capture_lines(capture)
     out += ["", "#### Next", ""]

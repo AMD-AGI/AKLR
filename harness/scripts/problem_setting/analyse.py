@@ -28,7 +28,7 @@ from op_census import coverage as census_coverage  # noqa: E402
 from op_census import problems as census_problems  # noqa: E402
 from op_census import trace as census_trace  # noqa: E402
 
-from . import lanes  # noqa: E402
+from . import handoff, lanes  # noqa: E402
 
 # A problem's class, for the one who takes it on: work to do, a decision to make by hand, evidence to gather first.
 CLASSES = {
@@ -168,6 +168,13 @@ def analyse(run: Path, aklr: Path, jobs: int = 16, cover: float = 0.9) -> dict:
     census_problems.run(census_path, shape, calls, aklr, out, cover, notes)
     plist = json.loads((out / "problems.json").read_text())["problems"]
     placed = lanes.place_run(run, aklr)
+    try:  # the consumer's view (handoff.py): its rules are the checkout's own
+        handed = handoff.hand_off_run(run, aklr)
+        handed = {k: handed[k] for k in ("submittable_without_manual",)} | {
+            "reachable_candidates": [r["problem"] for r in handed["reachable_candidates"]]
+        }
+    except Exception as error:  # noqa: BLE001 -- the census and problems stand without it
+        handed = {"error": f"{type(error).__name__}: {error}"[:500]}
     found = checks(run, plan, census)
     result = {
         "schema": "set-problems-result/1",
@@ -176,6 +183,7 @@ def analyse(run: Path, aklr: Path, jobs: int = 16, cover: float = 0.9) -> dict:
         "complete": not any(c["status"] == "fail" for c in found),
         "census": summary(census, plist),
         "lanes": placed,
+        "handoff": handed,
         "client": json.loads((run / "timing" / "client.json").read_text())
         if (run / "timing" / "client.json").is_file()
         else None,
