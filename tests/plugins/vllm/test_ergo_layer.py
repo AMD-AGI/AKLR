@@ -10,7 +10,11 @@ import pytest
 import torch
 
 from aklr.core.runtime.dispatch import FallbackReason
+from aklr.plugins.vllm import hook
 from aklr.plugins.vllm.models.ergo import layer, prefill_overlap
+
+# the decoder layer's one route, on ErgoDecoderLayer.forward
+(ROUTE,) = [r.route for r in hook.routes() if r.route.__module__ == layer.__name__]
 
 
 @pytest.mark.parametrize(
@@ -39,5 +43,5 @@ def test_a_step_goes_to_the_routes_asked_for_its_rows(monkeypatch, rows, serves,
         (body("router", FallbackReason.NO_WORKLOAD), router_rows),
     ))  # fmt: skip
     x = torch.zeros(rows, 1)
-    assert layer._layer(SimpleNamespace(), None, x, x, None) == expected
+    assert ROUTE(SimpleNamespace(), None, x, x, None) == expected
     assert asked == ["overlap" if rows >= prefill_overlap.MIN_ROWS else "router"]

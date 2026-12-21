@@ -43,7 +43,7 @@ from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm.hook import original, vllm_route
 
-__all__ = ["ROUTE_ID"]
+__all__ = ["ROUTE_ID", "forget", "launch", "replay"]
 
 # what AKLR_DISABLE names the routes by
 ROUTE_ID = "ergo_input_prep@1.0"
@@ -74,6 +74,12 @@ class _Kept:
     calls: list[tuple[str, tuple]] = field(default_factory=list)
     batch: object = None
     phase: str = "inputs"
+
+
+def forget() -> None:
+    """Forget a step's kept copies and calls without making them, as in a new process. For tests, never under a running
+    model."""
+    _LOCAL.kept = None
 
 
 def _kept() -> _Kept | None:
@@ -116,12 +122,12 @@ def _prepare_inputs(self, scheduler_output, batch_req_state, batch_desc, num_act
         )
     except BaseException:
         _LOCAL.kept = None
-        _replay(kept)
+        replay(kept)
         raise
     kept.batch, kept.phase = batch, "between"
     if [name for name, _ in kept.calls] != ["expand", "pos", "combine"] or len(kept.copies) != 3:
         _LOCAL.kept = None
-        _replay(kept)
+        replay(kept)
     return batch
 
 
@@ -137,10 +143,8 @@ def _prepare_attn(self, input_batch):
         result = original(_prepare_attn)(self, input_batch)
     finally:
         _LOCAL.kept = None
-    if [name for name, _ in kept.calls] != ["expand", "pos", "combine", "gather", "slot"] or not _launch(
-        kept
-    ):
-        _replay(kept)
+    if [name for name, _ in kept.calls] != ["expand", "pos", "combine", "gather", "slot"] or not launch(kept):
+        replay(kept)
     return result
 
 
@@ -270,10 +274,10 @@ def _settle() -> None:
     kept = _kept()
     _LOCAL.kept = None
     if kept is not None:
-        _replay(kept)
+        replay(kept)
 
 
-def _replay(kept: _Kept) -> None:
+def replay(kept: _Kept) -> None:
     """The kept copies and calls as vLLM makes them, in order, into the tensors already handed out."""
     from vllm.utils.torch_utils import async_tensor_h2d
     from vllm.v1.worker.gpu import block_table, input_batch
@@ -342,7 +346,7 @@ def _replay(kept: _Kept) -> None:
             )
 
 
-def _launch(kept: _Kept) -> bool:
+def launch(kept: _Kept) -> bool:
     """The step's copies as one and its five kernels as one launch; False, launching nothing, where the kept calls
     are not on what the copies carry as the decode step's are."""
     from vllm.utils.torch_utils import async_tensor_h2d

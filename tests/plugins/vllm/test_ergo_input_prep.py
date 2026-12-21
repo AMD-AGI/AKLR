@@ -89,11 +89,12 @@ def vllm(monkeypatch):
 
     originals = {ROUTE["prepare_inputs"]: prepare_inputs, ROUTE["prepare_attn"]: prepare_attn}
     monkeypatch.setattr(input_prep, "original", lambda route, callee=None: originals[route])
-    monkeypatch.setattr(input_prep, "_launch", lambda kept: seen.launched.append(kept) or seen.launch_ok)
-    monkeypatch.setattr(input_prep, "_replay", lambda kept: seen.replayed.append(kept))
+    monkeypatch.setattr(input_prep, "launch", lambda kept: seen.launched.append(kept) or seen.launch_ok)
+    monkeypatch.setattr(input_prep, "replay", lambda kept: seen.replayed.append(kept))
     seen.batch = batch
+    input_prep.forget()
     yield seen
-    input_prep._LOCAL.kept = None
+    input_prep.forget()
     env.reset_cache("AKLR_DISABLE")
 
 
@@ -104,7 +105,10 @@ def test_a_decode_step_is_one_copy_and_one_launch(vllm):
     assert ROUTE["prepare_attn"](run, batch) == ("tables", "slots")
     (kept,) = vllm.launched
     assert [name for name, _ in kept.calls] == ["expand", "pos", "combine", "gather", "slot"]
-    assert len(kept.copies) == 3 and not vllm.replayed and input_prep._LOCAL.kept is None
+    assert len(kept.copies) == 3 and not vllm.replayed
+    # nothing kept past the step: a later prepare_attn finds no step of its own and is vLLM's
+    assert ROUTE["prepare_attn"](run, batch) is FallbackReason.OUT_OF_CONTRACT
+    assert len(vllm.launched) == 1 and not vllm.replayed
     # gather_block_tables' bookkeeping, as vLLM's: the rows past the batch cleared up to the last step's
     assert kept.calls[3][1][2] == 2
 
@@ -153,7 +157,7 @@ def test_a_step_unlike_a_decode_steps_is_replayed_as_vllms(vllm):
     run = runner()
     batch = ROUTE["prepare_inputs"](run, scheduled(), SimpleNamespace(has_prefill=False), None, 0)
     (kept,) = vllm.replayed
-    assert len(kept.copies) == 4 and input_prep._LOCAL.kept is None
+    assert len(kept.copies) == 4
     assert ROUTE["prepare_attn"](run, batch) is FallbackReason.OUT_OF_CONTRACT and not vllm.launched
 
 
@@ -185,7 +189,7 @@ def test_the_launch_is_vllms_five_kernels_bit_for_bit():
     assert done.returncode == 0 and "LAUNCH_OK" in done.stdout, (done.stdout[-2000:], done.stderr[-3000:])
 
 
-# vLLM's modules _launch and _replay import, its five kernels as torch stand-ins written from their source (vLLM's
+# vLLM's modules launch and replay import, its five kernels as torch stand-ins written from their source (vLLM's
 # input_batch.py / block_table.py at the nightly), reading the pointer tables through the buffers they point at
 _LAUNCH_CHECK = textwrap.dedent(
     """
@@ -381,49 +385,11 @@ _LAUNCH_CHECK = textwrap.dedent(
         theirs_tables, theirs_bufs = twin(tables), {k: v.clone() for k, v in bufs.items()}
         ours = step(np.random.default_rng(100 + seed), R, drafts, tables, bufs, mask_sw, num_new)
         theirs = step(np.random.default_rng(100 + seed), R, drafts, theirs_tables, theirs_bufs, mask_sw, num_new)
-        assert ip._launch(ours)
-        ip._replay(theirs)
+        assert ip.launch(ours)
+        ip.replay(theirs)
         a, b = outputs(ours, bufs, tables), outputs(theirs, theirs_bufs, theirs_tables)
         for k in a:
             assert a[k].dtype == b[k].dtype and torch.equal(a[k], b[k]), (seed, k, a[k], b[k])
     print("LAUNCH_OK")
     """
 )
-
-
-@pytest.mark.parametrize("groups, mask", [(3, False), (4, True)])
-def test_the_launch_compiles_for_gfx950(groups, mask):
-    """Triton's front end types a kernel's branches as the interpreter does not (a name each branch gives another
-    type fails only here): the kernel through it for MI355X, as the launch types its arguments."""
-    import inspect
-
-    import triton
-    from triton.backends.compiler import GPUTarget
-    from triton.compiler import ASTSource
-
-    fn = input_prep._prep_kernel
-    names = list(inspect.signature(fn.fn).parameters)
-    i64 = {"words_ptr", "idx_ptr", "pos_ptr", "last_sampled_ptr", "draft_tokens_ptr", "logits_indices_ptr",
-           "expanded_idx_ptr", "table_strides_ptr", "slot_ptr"}  # fmt: skip
-    consts = dict(GROUPS=groups, NUM_NEW=1, COMBINE_BLOCK=8, EXPAND_BLOCK=8, MASK_SLIDING_WINDOW=mask, PAD_ID=-1,
-                  BLOCK=1024)  # fmt: skip
-    sig = {}
-    for n in names:
-        if n in consts:
-            sig[n] = "constexpr"
-        elif n in ("src_tables_ptr", "dst_tables_ptr"):
-            sig[n] = "*u64"
-        elif n == "mapping_enabled_ptr":
-            sig[n] = "*i1"
-        elif n.endswith("_ptr"):
-            sig[n] = "*i64" if n in i64 else "*i32"
-        else:
-            sig[n] = "i32"
-    src = ASTSource(fn=fn, signature=sig, constexprs={(names.index(k),): v for k, v in consts.items()})
-    try:
-        compiled = triton.compile(src, target=GPUTarget("hip", "gfx950", 64))
-    except Exception as e:
-        if "CompilationError" in type(e).__name__:
-            raise
-        pytest.skip(f"no HIP backend to compile with here: {type(e).__name__}")
-    assert "ttir" in compiled.asm

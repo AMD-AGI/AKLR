@@ -34,16 +34,19 @@ class Attention(SimpleNamespace):
 
 
 def layer(sliding=True, packed=True):
-    """ErgoAttention as the route reads it: an fp8 cache on a global layer (its backend's typed halves e4m3)."""
+    """ErgoAttention as the route reads it: an fp8 cache on a global layer (its backend's typed halves e4m3). Its
+    attention's K / V scales go by vLLM's attribute names (Attention._k_scale / _v_scale); ``scales`` keeps the
+    tensors the attention was given, so a test reads what it handed vLLM, not the attention's private fields."""
     typed = torch.bfloat16 if sliding else torch.float8_e4m3fn
+    scales = (torch.tensor(1.0), torch.tensor(1.0))
     return SimpleNamespace(
         attn=Attention(
             calls=[],
             layer_name="layers.0.attention.attn",
             impl=SimpleNamespace(_split_kv_cache=lambda kv, use_typed: (torch.empty(0, dtype=typed),) * 2),
-            _k_scale=torch.tensor(1.0),
-            _v_scale=torch.tensor(1.0),
+            **dict(zip(("_k_scale", "_v_scale"), scales, strict=True)),
         ),
+        scales=scales,
         akr=SimpleNamespace(wqkv_packed=torch.zeros(1280, 8) if packed else None, is_local=sliding),
         rotary_emb=SimpleNamespace(cos_sin_cache=torch.zeros(16, 128)) if sliding else None,
         q_norm=SimpleNamespace(weight=torch.ones(128)),
@@ -92,7 +95,7 @@ def test_a_decode_step_runs_the_op_then_attention_on_the_dense_query(vllm, slidi
         32,
         256,
     )
-    scales = (lyr.attn._k_scale, lyr.attn._v_scale)
+    scales = lyr.scales
     assert all(
         s.shape == (1,) and s.data_ptr() == t.data_ptr() for s, t in zip(args[9:11], scales, strict=True)
     )

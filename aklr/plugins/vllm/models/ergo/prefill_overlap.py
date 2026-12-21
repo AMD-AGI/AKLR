@@ -47,7 +47,18 @@ from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm.hook import vllm_route
 
-__all__ = ["BOUNDARY_CUS", "FOUR_BLOCKS_ROWS", "MIN_ROWS", "ROUTE_ID", "blocks", "boundary_cus"]
+__all__ = [
+    "BOUNDARY_CUS",
+    "FOUR_BLOCKS_ROWS",
+    "MIN_ROWS",
+    "ROUTE_ID",
+    "blocks",
+    "boundary_cus",
+    "forget",
+    "mask_again",
+    "masked_stream",
+    "streams",
+]
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -96,6 +107,12 @@ def blocks(rows: int) -> list[slice]:
     return [slice(start, min(start + size, rows)) for start in range(0, rows, size)]
 
 
+def forget() -> None:
+    """Forget the streams made in this process, as in a new process. For tests, never under a running model: a
+    CU-masked stream is never destroyed (see the module's doc), so the streams forgotten stay made."""
+    _STREAMS.clear()
+
+
 def boundary_cus(total: int, n: int = BOUNDARY_CUS) -> set[int]:
     """n of a device's total CUs, n / 8 on each of its 8 XCDs whether HIP numbers the CUs by XCD (id // (total / 8))
     or interleaved (id % 8): XCD x's span takes four CUs of each residue x, x + 1, ... (mod 8)."""
@@ -116,7 +133,7 @@ def _words(cus: set[int], total: int) -> ctypes.Array:
     return words
 
 
-def _masked_stream(device: torch.device, cus: set[int], total: int) -> torch.cuda.ExternalStream:
+def masked_stream(device: torch.device, cus: set[int], total: int) -> torch.cuda.ExternalStream:
     """A stream on the given CUs (hipExtStreamCreateWithCUMask), never destroyed."""
     hip = ctypes.CDLL(_mapped("libamdhip64.so"))
     hip.hipExtStreamCreateWithCUMask.argtypes = [ctypes.POINTER(ctypes.c_void_p), ctypes.c_uint32,
@@ -164,7 +181,9 @@ def _probes(arch: str) -> tuple:
     return hip, fns
 
 
-def _launch(device: torch.device, stream: torch.cuda.Stream, name: str, groups: int, threads: int, *args) -> None:
+def _launch(
+    device: torch.device, stream: torch.cuda.Stream, name: str, groups: int, threads: int, *args
+) -> None:
     """One probe on the stream, args its arguments as ctypes values, then the device synchronized."""
     hip, fns = _probes(torch.cuda.get_device_properties(device).gcnArchName.split(":")[0])
     params = (ctypes.c_void_p * len(args))(*[ctypes.addressof(a) for a in args])
@@ -176,12 +195,16 @@ def _launch(device: torch.device, stream: torch.cuda.Stream, name: str, groups: 
         torch.cuda.synchronize(device)
 
 
-def _mask_again(device: torch.device, stream: torch.cuda.Stream, cus: set[int], total: int) -> int:
+def mask_again(device: torch.device, stream: torch.cuda.Stream, cus: set[int], total: int) -> int:
     """The stream's CU mask set again on the queue HIP holds for it; the CUs a grid of the placement probe then runs on."""
     queue = torch.zeros(1, dtype=torch.int64, device=device)
     _launch(device, stream, "aklr_queue_ptr", 1, 1, ctypes.c_void_p(queue.data_ptr()))
     hsa = ctypes.CDLL(_mapped("libhsa-runtime64.so"))
-    hsa.hsa_amd_queue_cu_set_mask.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint32)]
+    hsa.hsa_amd_queue_cu_set_mask.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_uint32,
+        ctypes.POINTER(ctypes.c_uint32),
+    ]
     words = _words(cus, total)
     status = hsa.hsa_amd_queue_cu_set_mask(int(queue.item()) & (2**64 - 1), 32 * len(words), words)
     if status != 0:
@@ -192,7 +215,7 @@ def _mask_again(device: torch.device, stream: torch.cuda.Stream, cus: set[int], 
     return len(set(where.tolist()))
 
 
-def _streams(device: torch.device, hidden: int) -> tuple | None:
+def streams(device: torch.device, hidden: int) -> tuple | None:
     """The boundaries' stream and communicator, the compute's stream and aux stream, made on the first step that takes
     the route (collectively: every TP rank runs the same step); None where their CU masks do not hold on every rank."""
     if device not in _STREAMS:
@@ -204,12 +227,12 @@ def _streams(device: torch.device, hidden: int) -> tuple | None:
         total = torch.cuda.get_device_properties(device).multi_processor_count
         mine = boundary_cus(total)
         rest = set(range(total)) - mine
-        made = [(_masked_stream(device, cus, total), cus) for cus in (mine, rest, rest)]
+        made = [(masked_stream(device, cus, total), cus) for cus in (mine, rest, rest)]
         failed = None
         if not _masks_hold_as_made():
             try:
                 for stream, cus in made:
-                    used = _mask_again(device, stream, cus, total)
+                    used = mask_again(device, stream, cus, total)
                     if used > len(cus):
                         failed = f"a stream of {len(cus)} CUs ran on {used}"
                         break
@@ -219,7 +242,9 @@ def _streams(device: torch.device, hidden: int) -> tuple | None:
         dist.all_gather_object(failures, failed, group=tp.cpu_group)
         failed = next((f for f in failures if f is not None), None)
         if failed is not None:
-            _LOGGER.warning("aklr Ergo prefill overlap off on %s: the CU masks do not hold (%s)", device, failed)
+            _LOGGER.warning(
+                "aklr Ergo prefill overlap off on %s: the CU masks do not hold (%s)", device, failed
+            )
             _STREAMS[device] = None
         else:
             (boundary, _), (compute, _), (aux, _) = made
@@ -255,10 +280,10 @@ def _layer(self, positions, residual, attention_input, next_norm, next_input=Non
 
     if _declines(self, attention_input):
         return FallbackReason.OUT_OF_CONTRACT
-    streams = _streams(attention_input.device, attention_input.shape[1])
-    if streams is None or streams[1] is None:
+    made = streams(attention_input.device, attention_input.shape[1])
+    if made is None or made[1] is None:
         return FallbackReason.OUT_OF_CONTRACT
-    boundary, comm, compute, aux = streams
+    boundary, comm, compute, aux = made
     attention, ffn = self.attention, self.feed_forward
     attn_args = (self.post_attention_norm.weight, self.post_attention_residual.branch_coefficient,
                  self.post_attention_residual.residual_coefficient, self.ffn_norm.weight,

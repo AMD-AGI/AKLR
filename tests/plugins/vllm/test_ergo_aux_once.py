@@ -34,6 +34,24 @@ def test_the_routes_are_declared_on_the_ergo_nightly_as_one_group():
     assert {r.versions for r in DECLARED.values()} == {("0.35.0rc1.dev928",)}
 
 
+# vLLM's own attribute: DFlashSpeculator's staged rows (image 36a9c105, vllm/v1/worker/gpu/spec_decode/dflash/
+# speculator.py:124 / 134, read at 234 / 488), which the routes read and set (aux_once.py:94 / 103)
+STAGED = "_aux_staging"
+
+
+class Speculator(SimpleNamespace):
+    """vLLM's DFlashSpeculator as the routes see it: its staged rows under vLLM's name, given at construction;
+    ``written`` records every value a route sets there, the routes' effect on vLLM's object."""
+
+    def __init__(self, staging, **fields):
+        super().__init__(written=[], **fields, **{STAGED: staging})
+
+    def __setattr__(self, name, value):
+        if name == STAGED:
+            self.written.append(value)
+        super().__setattr__(name, value)
+
+
 def runner(staging=True, ubatches=1, width=WIDTH, widest=14, spec_dtype=torch.bfloat16):
     target = SimpleNamespace(
         aux_staging=torch.randn(ROWS, width).bfloat16() if staging else None,
@@ -45,7 +63,7 @@ def runner(staging=True, ubatches=1, width=WIDTH, widest=14, spec_dtype=torch.bf
     manager = SimpleNamespace(
         aux_hidden_states=[], is_last_pp_rank=True, _capture_descs={0: [SimpleNamespace(num_tokens=widest)]}
     )
-    speculator = SimpleNamespace(_aux_staging=torch.zeros(SPEC_ROWS, len(LAYERS) * H, dtype=spec_dtype))
+    speculator = Speculator(torch.zeros(SPEC_ROWS, len(LAYERS) * H, dtype=spec_dtype))
     return SimpleNamespace(
         model=SimpleNamespace(model=target),
         cudagraph_manager=manager,
@@ -68,7 +86,7 @@ def captured(monkeypatch):
 @pytest.mark.parametrize("ubatches", [1, 2], ids=["one batch", "dual-batch overlap"])
 def test_the_capture_takes_the_models_buffer(captured, ubatches):
     run = runner(ubatches=ubatches)
-    staging, spec_before = run.model.model.aux_staging, run.speculator._aux_staging
+    staging = run.model.model.aux_staging
     assert CAPTURE(run, profile_only=True) == 7 and captured == [{"profile_only": True}]
     assert torch.count_nonzero(staging) == 0  # rows no forward wrote yet hold zeros, as the speculator's did
     bufs = run.cudagraph_manager.aux_hidden_states
@@ -76,10 +94,9 @@ def test_the_capture_takes_the_models_buffer(captured, ubatches):
     for i, b in enumerate(bufs):
         assert b.shape == (ROWS, H) and b.stride() == (len(LAYERS) * H, 1)
         assert b.data_ptr() == staging.data_ptr() + i * H * staging.element_size()
-    spec = run.speculator._aux_staging
-    assert (
-        spec is not spec_before and spec.shape == spec_before.shape and spec.data_ptr() == staging.data_ptr()
-    )
+    # the speculator's staged rows set, once, to the model's buffer's leading rows: an alias of the same memory
+    (spec,) = run.speculator.written
+    assert spec.shape == (SPEC_ROWS, WIDTH) and spec.data_ptr() == staging.data_ptr()
     # vLLM's copy of a step's aux into the manager's buffers: the same views on both sides
     n = 7
     aux = [staging[:n][:, i * H : (i + 1) * H] for i in range(len(LAYERS))]
@@ -114,19 +131,15 @@ def test_the_capture_zeroes_a_buffer_made_under_inference_mode_from_outside_it(c
     ids=["no buffer", "another width", "a wider graph"],
 )
 def test_any_other_runner_keeps_vllms_buffers(captured, run):
-    spec_before = run.speculator._aux_staging
     assert CAPTURE(run, profile_only=False) is FallbackReason.OUT_OF_CONTRACT
-    assert run.cudagraph_manager.aux_hidden_states == [] and run.speculator._aux_staging is spec_before
+    assert run.cudagraph_manager.aux_hidden_states == [] and run.speculator.written == []
     assert not captured
 
 
 def test_a_speculator_staging_otherwise_keeps_its_own(captured):
     run = runner(spec_dtype=torch.float32)
-    spec_before = run.speculator._aux_staging
     CAPTURE(run, profile_only=False)
-    assert run.speculator._aux_staging is spec_before and len(run.cudagraph_manager.aux_hidden_states) == len(
-        LAYERS
-    )
+    assert run.speculator.written == [] and len(run.cudagraph_manager.aux_hidden_states) == len(LAYERS)
 
 
 def test_disabled(captured, monkeypatch):
@@ -208,34 +221,32 @@ def dflash(monkeypatch):
                  "vllm.v1.worker.gpu.spec_decode.dflash"):  # fmt: skip
         monkeypatch.setitem(sys.modules, part, sys.modules.get(part) or types.ModuleType(part))
     module = types.ModuleType(name)
-    module._concat_columns = concat_columns
+    # vLLM's own function (dflash/speculator.py:762), by its name, which the route imports (aux_once.py:124)
+    module.__dict__.update({"_concat_columns": concat_columns})
     monkeypatch.setitem(sys.modules, name, module)
 
 
 def speculator(staging, rows=SPEC_ROWS):
+    """A DFlashSpeculator whose staged rows are ``staging``'s leading rows."""
     combine = SimpleNamespace(combine_hidden_states=lambda x: x[:, :H] * 2 + x[:, H : 2 * H])
-    return SimpleNamespace(
-        _aux_staging=staging[:rows],
-        model=combine,
-        dtype=torch.float32,
-        hidden_states=torch.zeros(ROWS, H),
-    )
+    return Speculator(staging[:rows], model=combine, dtype=torch.float32, hidden_states=torch.zeros(ROWS, H))
 
 
 @pytest.mark.parametrize("num_tokens, graph_tokens", [(7, 14), (14, 14), (30, 14), (40, 21)])
 def test_the_staged_rows_are_left_as_written(dflash, num_tokens, graph_tokens):
     staging = torch.randn(ROWS, len(LAYERS) * H).bfloat16()
     aux = [staging[:num_tokens][:, i * H : (i + 1) * H] for i in range(len(LAYERS))]
-    ours, theirs = speculator(staging), speculator(staging.clone())
-    theirs_aux = [theirs._aux_staging.as_strided(a.shape, a.stride(), a.storage_offset()) for a in aux]
+    twin = staging.clone()
+    ours, theirs = speculator(staging), speculator(twin)
+    theirs_aux = [twin.as_strided(a.shape, a.stride(), a.storage_offset()) for a in aux]
     # the twin's aux are its own buffer's columns too: vLLM's concatenation writes the same values in place
     before = staging.clone()
     assert STORE(ours, num_tokens, None, aux, graph_tokens) is None
     vllms_store(theirs, num_tokens, None, theirs_aux, graph_tokens)
     assert torch.equal(staging, before)  # nothing written over the staged rows
-    assert torch.equal(ours._aux_staging, theirs._aux_staging) and torch.equal(
-        ours.hidden_states, theirs.hidden_states
-    )
+    # the staged rows as vLLM's concatenation leaves them, never set by the route
+    assert torch.equal(staging[:SPEC_ROWS], twin[:SPEC_ROWS]) and ours.written == []
+    assert torch.equal(ours.hidden_states, theirs.hidden_states)
 
 
 def test_aux_of_their_own_are_vllms(dflash):
@@ -262,15 +273,16 @@ def test_a_step_dual_batch_overlap_splits_is_left_as_written(dflash, num_tokens,
             num_tokens,
             H,
         )
-    ours, theirs = speculator(staging), speculator(staging.clone())
-    theirs_aux = [theirs._aux_staging.as_strided(a.shape, a.stride(), a.storage_offset()) for a in aux]
+    twin = staging.clone()
+    ours, theirs = speculator(staging), speculator(twin)
+    theirs_aux = [twin.as_strided(a.shape, a.stride(), a.storage_offset()) for a in aux]
     before = staging.clone()
     assert STORE(ours, num_tokens, None, aux, graph_tokens) is None
     vllms_store(theirs, num_tokens, None, theirs_aux, graph_tokens)
     assert torch.equal(staging, before)
-    assert torch.equal(ours._aux_staging, theirs._aux_staging) and torch.equal(
-        ours.hidden_states, theirs.hidden_states
-    )
+    # the staged rows as vLLM's concatenation leaves them, never set by the route
+    assert torch.equal(staging[:SPEC_ROWS], twin[:SPEC_ROWS]) and ours.written == []
+    assert torch.equal(ours.hidden_states, theirs.hidden_states)
 
 
 def test_micro_batches_vllm_concatenated_are_vllms(dflash):
