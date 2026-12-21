@@ -40,6 +40,7 @@ __all__ = [
     "forget",
     "group",
     "layout",
+    "row_sqnr",
     "served",
     "watch",
 ]
@@ -70,6 +71,20 @@ def agrees(ours: torch.Tensor, theirs: torch.Tensor) -> bool:
     rms = theirs.square().mean(-1, keepdim=True).sqrt()
     bound = 2.0**-7 * theirs.abs() + 2.0**-5 * rms
     return bool(((ours - theirs).abs() <= bound).all())
+
+
+def row_sqnr(ours: torch.Tensor, theirs: torch.Tensor) -> list[float]:
+    """Each row's SQNR of ``ours`` against ``theirs``, in dB, to one decimal: inf for a row that is theirs bit
+    for bit (a row of zeros among a step's rows is zeros on both sides), -inf where a value of the row is not
+    finite on either side. In float64, whose sums of squares of bf16 values do not overflow."""
+    finite = (torch.isfinite(ours) & torch.isfinite(theirs)).all(-1)
+    ours, theirs = ours.double(), theirs.double()
+    signal = theirs.square().sum(-1)
+    noise = (ours - theirs).square().sum(-1)
+    db = 10.0 * torch.log10(signal.clamp_min(1e-300) / noise.clamp_min(1e-300))
+    db = torch.where(noise == 0, float("inf"), db)
+    db = torch.where(finite, db, float("-inf"))
+    return [round(float(x), 1) for x in db]
 
 
 def layout(*tensors: torch.Tensor) -> tuple:

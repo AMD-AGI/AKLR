@@ -13,7 +13,13 @@ of the layer, which the scope hands over: its router, pooler, experts, finalize,
 vLLM 0.35.0 its decode MoE kernels, on the same rows; on rows of the check's own unless every rank holds the same
 call rows and they are not all zeros: a graph capture's warm-up hands rows vLLM's all-reduce did not write), and a
 rank whose in-kernel wait gives up stops the step. ``AKLR_DISABLE=muse_spark_moe_block@1.0`` hands every step back
-to the scope."""
+to the scope.
+
+Where the ranks hold the next rank's experts beside the layer's (``_expert_replicas``, which the contract does not
+state), the kernel shares a step's routed experts out between a rank and the rank before it. The first call's rows
+then also go through the kernel with each rank's own experts alone, and the two outs are to agree: where they do
+not and the kernel's out with each rank's own experts is vLLM's, the row count is served with the layer's weights
+alone from then on."""
 
 from __future__ import annotations
 
@@ -30,6 +36,7 @@ import torch.distributed as dist
 from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm import ranks
+from aklr.plugins.vllm.models.muse_spark import _expert_replicas
 from aklr.plugins.vllm.models.muse_spark.moe_block.contract import MUSE_SPARK_MOE_BLOCK
 
 __all__ = ["block", "committed_rows", "forget", "muse_spark_moe_block"]
@@ -45,11 +52,21 @@ _CHECK = True
 # agree to about 19 dB a row, and on Muse Spark's weights on the check's own rows of 16 to 23 dB. So it catches a
 # missing or doubled stage (0 to 3 dB), not a wrong route of a low weight (about 15 dB)
 _MIN_ROW_SQNR_DB = 10.0
+# where the ranks hold the next rank's experts (``_expert_replicas``), the first call's rows also go through the
+# kernel with each rank computing its own experts alone: the two outs differ only by which rank's partial sum a
+# route is rounded in (bf16: about 50 dB a row), and a replica that is not its owner's weights, or a route computed
+# twice or by no rank, is far below this
+_MIN_REPLICA_SQNR_DB = 35.0
+# the experts' w13 among the op's operands (``_operands``)
+_W1 = 6
 _SEEN: set[str] = set()
 # the group state by (device, the serving kernel's package), None where the ranks agreed it cannot be set up
 _GROUPS: dict[tuple[torch.device, str], object | None] = {}
 # the first-call check's agreed verdict by the call's Point (``_point``)
 _CHECKED: dict[tuple, bool] = {}
+# the Points whose check found the kernel's out vLLM's with each rank's own experts and not with the next rank's
+# beside them: served with the layer's weights alone
+_UNSHARED: set[tuple] = set()
 # the dispatcher's agreed verdict by (the call's Point, tp_size, capturing)
 _VERDICTS: dict[tuple, tuple[FallbackReason | None, str | None]] = {}
 
@@ -86,7 +103,7 @@ def forget() -> None:
     watches, the logged reasons): the next step agrees anew. For a model reloaded in the process and for tests,
     never under a running step."""
     ranks.forget(_GROUPS)
-    for state in (_SEEN, _CHECKED, _VERDICTS):
+    for state in (_SEEN, _CHECKED, _UNSHARED, _VERDICTS):
         state.clear()
 
 
@@ -216,6 +233,8 @@ def block(
     point = _point(device, args, kwargs)
     if _CHECKED.get(point) is False:
         return FallbackReason.INACCURATE
+    if point in _UNSHARED:
+        args = _alone(args)
     capturing = torch.cuda.is_current_stream_capturing()
     if capturing and all(d != device for d, _ in _GROUPS):
         _once("first reached inside a graph capture: the peer memory is set up outside one")
@@ -226,6 +245,9 @@ def block(
         return FallbackReason.NOT_WARMED
     from vllm.distributed import get_tp_group
 
+    if _expert_replicas.of(args[_W1]) is not None:
+        # replicas that could not be refilled are not handed to a kernel again: the step raises
+        _expert_replicas.stopped()
     tp = get_tp_group()
     kwargs["tp_size"] = tp.world_size
     key = (point, tp.world_size, capturing)
@@ -238,22 +260,38 @@ def block(
         _once("the group's peer memory could not be set up")
         return FallbackReason.OUT_OF_CONTRACT
     ours = ranks.served(muse_spark_moe_block, args, kwargs, _WHAT, _ID)
+    _expert_replicas.launched(args[_W1])
     if _CHECK and not capturing and point not in _CHECKED:
-        agreed = ranks.all_ranks(
-            _first_call_agrees(vllm, hidden_states, ours, args, kwargs, tp, group.cpu_group), group.cpu_group
-        )
+        shared, own = _first_call_agrees(vllm, hidden_states, ours, args, kwargs, tp, group.cpu_group)
+        agreed = ranks.all_ranks(shared, group.cpu_group)
+        # ``own``: None on every rank or on none (the ranks hold replicas alike)
+        if not agreed and own is not None and ranks.all_ranks(own, group.cpu_group):
+            agreed = True
+            _UNSHARED.add(point)
+            _LOGGER.warning(
+                "aklr %s: steps of %d rows are served with each rank's own experts from now on: with them the "
+                "kernel's out is vLLM's on every TP rank, with the next rank's beside them on some rank not",
+                _WHAT,
+                n,
+            )
         _CHECKED[point] = agreed
         if not agreed:
             _LOGGER.warning(
                 "aklr %s: the kernel's out for %d rows differs from vLLM's on some TP rank (the bound: %.0f dB a "
-                "row); steps of %d rows stay with vLLM",
+                "row); steps of %d rows go back to the MoE scope's own path",
                 _WHAT,
                 n,
                 _MIN_ROW_SQNR_DB,
                 n,
             )
+        if not agreed or point in _UNSHARED:
             return vllm(hidden_states)
     return ours
+
+
+def _alone(args: tuple) -> tuple:
+    """The op's operands with the experts' weights alone, without the next rank's beside them."""
+    return (*args[:_W1], _expert_replicas.alone(args[_W1]), *args[_W1 + 1 :])
 
 
 def _point(device: torch.device, args: tuple, kwargs: dict) -> tuple:
@@ -263,7 +301,7 @@ def _point(device: torch.device, args: tuple, kwargs: dict) -> tuple:
     return device, layouts, *sorted(kwargs.items())
 
 
-def _first_call_agrees(vllm, hidden_states, ours, args, kwargs, tp, cpu_group) -> bool:
+def _first_call_agrees(vllm, hidden_states, ours, args, kwargs, tp, cpu_group) -> tuple[bool, bool | None]:
     """Whether the kernel's out is vLLM's (``vllm``, its forward of the layer) on this rank, at a row count's first
     eager call: on the call's rows
     (``ours`` the kernel's out for them) where every rank holds the same rows, finite and not all zeros, else on
@@ -272,14 +310,18 @@ def _first_call_agrees(vllm, hidden_states, ours, args, kwargs, tp, cpu_group) -
     by rank while the kernel shares the ranks' pooled columns. The ranks agree on which rows before any of them
     launches the kernel again (the kernel's hand-offs pair the ranks' launches by count). vLLM's collectives do
     their work for the check (``_reducing``); a path of vLLM's that still answers zeros for rows that are not
-    proves nothing, and the row count stays with it."""
+    proves nothing, and the row count stays with it.
+
+    Where the layer's experts have replicas the answer is for the kernel's out with them, which is also to be its
+    out with each rank's own experts alone (``_own``); the second answer is then whether that out is vLLM's (None
+    without replicas)."""
     rows = hidden_states
     if not _alike(rows, cpu_group):
         rows = _probe(rows)
         ours = ranks.served(muse_spark_moe_block, (*ranks.aligned(rows), *args[1:]), kwargs, _WHAT, _ID)
     with _reducing(tp):
         theirs = vllm(rows)
-    db = _row_sqnr(ours, theirs)
+    db = ranks.row_sqnr(ours, theirs)
     _LOGGER.debug(
         "aklr %s: first call of %d rows (%s), dB a row against vLLM's: %s",
         _WHAT,
@@ -287,7 +329,40 @@ def _first_call_agrees(vllm, hidden_states, ours, args, kwargs, tp, cpu_group) -
         "the call's" if rows is hidden_states else "the check's own: the call's are zeros or differ by rank",
         db,
     )
-    return bool(theirs.any()) and min(db) >= _MIN_ROW_SQNR_DB
+    is_vllms = bool(theirs.any()) and min(db) >= _MIN_ROW_SQNR_DB
+    # whatever this rank's verdict so far: the replicas' check launches the kernel again, on every rank or on none
+    own = _own(rows, ours, args, kwargs)
+    if own is None:
+        return is_vllms, None
+    return is_vllms and own[0], bool(theirs.any()) and min(ranks.row_sqnr(own[1], theirs)) >= _MIN_ROW_SQNR_DB
+
+
+def _own(rows, ours, args, kwargs) -> tuple[bool, torch.Tensor] | None:
+    """Where the layer's experts have replicas: whether the kernel's out with them (``ours``, for ``rows``) is its
+    out with each rank computing its own experts alone, and that out; every rank launches the kernel once more
+    for it. None without replicas."""
+    w1 = args[_W1]
+    if _expert_replicas.of(w1) is None:
+        return None
+    own = ranks.served(muse_spark_moe_block, (*ranks.aligned(rows), *_alone(args)[1:]), kwargs, _WHAT, _ID)
+    db = ranks.row_sqnr(ours, own)
+    _LOGGER.debug(
+        "aklr %s: first call of %d rows, dB a row with the replicas against without: %s",
+        _WHAT,
+        rows.shape[0],
+        db,
+    )
+    if min(db) >= _MIN_REPLICA_SQNR_DB:
+        return True, own
+    _LOGGER.warning(
+        "aklr %s: the kernel's out for %d rows with the next rank's experts differs from its out without (%s dB a "
+        "row, the bound: %.0f)",
+        _WHAT,
+        rows.shape[0],
+        min(db),
+        _MIN_REPLICA_SQNR_DB,
+    )
+    return False, own
 
 
 def _alike(rows: torch.Tensor, cpu_group) -> bool:
@@ -342,17 +417,3 @@ def _vllm(moe, hidden_states) -> torch.Tensor:
         experts_out = tensor_model_parallel_all_reduce(experts_out)
     out, _ = moe.unpooler(experts_out)
     return out
-
-
-def _row_sqnr(ours: torch.Tensor, theirs: torch.Tensor) -> list[float]:
-    """Each row's SQNR of the kernel's out against vLLM's, in dB, to one decimal: inf for a row that is vLLM's bit
-    for bit (a row of zeros among a step's rows is zeros on both sides), -inf where a value of the row is not
-    finite on either side. In float64, whose sums of squares of bf16 values do not overflow."""
-    finite = (torch.isfinite(ours) & torch.isfinite(theirs)).all(-1)
-    ours, theirs = ours.double(), theirs.double()
-    signal = theirs.square().sum(-1)
-    noise = (ours - theirs).square().sum(-1)
-    db = 10.0 * torch.log10(signal.clamp_min(1e-300) / noise.clamp_min(1e-300))
-    db = torch.where(noise == 0, float("inf"), db)
-    db = torch.where(finite, db, float("-inf"))
-    return [round(float(x), 1) for x in db]

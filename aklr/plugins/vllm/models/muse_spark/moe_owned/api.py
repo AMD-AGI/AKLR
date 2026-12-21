@@ -9,6 +9,9 @@ expert map made from the mask and masks the others. Where this op declines, ``mu
 At ``rows`` 'mxfp4' (a token-sharded step whose rows the ranks gathered as MXFP4: ``muse_spark.api._pool_quantized``)
 the rows' values are ``a1`` and ``a1_scale``, which ``muse_spark_moe`` does not take: where this op declines those,
 vLLM's experts take them as the rows its own Ulysses step pre-quantizes.
+Where the ranks hold the next rank's experts (``muse_spark._expert_replicas``) the kernel shares a step's routes
+out between them: the route then calls the op through the ranks' agreement and its first call's check, and parks
+the mask of the experts the rank wrote, made from the slots the op returns.
 ``AKLR_DISABLE=muse_spark_moe_owned@1.0`` leaves every call to ``muse_spark_moe``."""
 
 from __future__ import annotations
