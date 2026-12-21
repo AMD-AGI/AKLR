@@ -6,4 +6,4 @@ graphs."""
 
 from aklr.plugins.vllm.models.minimax_m3 import glue_front, moe_half, post_moe, prefill_ar
 
-__all__ = ["glue_front", "moe_half", "post_moe", "prefill_ar"]
+__all__ = ["block_sparse_moe", "glue_front", "moe_half", "post_moe", "prefill_ar"]
