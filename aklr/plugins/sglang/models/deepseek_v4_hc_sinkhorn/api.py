@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
+from aklr.plugins.sglang.models.deepseek_v4_hc_boundary_norm.api import is_pending, norm_with_pending_boundary
 from aklr.plugins.sglang.models.deepseek_v4_hc_sinkhorn.contract import DEEPSEEK_V4_HC_SINKHORN
 
 __all__ = ["MIN_FUSED_NORM_ROWS", "deepseek_v4_hc_sinkhorn"]
@@ -103,9 +104,15 @@ def _hc_mix_reduce_sinkhorn_vec(
     around=True,
 )
 def _rmsnorm_with_sinkhorn(orig, x, weight, eps, coefficients, *, emit_fp8=False, fake_quant=True):
-    """From ``MIN_FUSED_NORM_ROWS`` rows, the pending coefficients through the op first; sglang's launch then finds
-    them materialized and runs the norm alone. Below it, or where the op does not run, sglang's fused launch."""
+    """A boundary ``deepseek_v4_hc_boundary_norm`` holds unlaunched: the boundary and this norm as that one op,
+    else sglang's boundary launch first. From ``MIN_FUSED_NORM_ROWS`` rows, the pending coefficients through the op
+    first; sglang's launch then finds them materialized and runs the norm alone. Below it, or where the op does not
+    run, sglang's fused launch."""
     c = coefficients
+    if is_pending(c):
+        out = norm_with_pending_boundary(x, weight, eps, c, emit_fp8=emit_fp8, fake_quant=fake_quant)
+        if out is not None:
+            return out
     if not c.materialized and c.num_rows >= MIN_FUSED_NORM_ROWS:
         reason = _coefficients(
             c.part_mix,
