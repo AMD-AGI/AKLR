@@ -155,7 +155,12 @@ def test_run_on_safe_runs_only_the_accepted_task_of_a_running_request_and_once(m
     github["runs"].append(run(4))
     with pytest.raises(ValueError, match="open or done"):
         set_problems.check_run(inputs, accepted, own_run=5)
-    github["runs"].pop()
+    github["runs"][-1] = run(4, "completed", "failure")
+    assert set_problems.check_run(inputs, accepted, own_run=5) == PLAN  # its second attempt
+    github["runs"].append(run(3, "completed", "cancelled"))
+    with pytest.raises(ValueError, match="had its 2 runs"):
+        set_problems.check_run(inputs, accepted, own_run=5)  # a third
+    del github["runs"][1:]
     github["issue"]["labels"] = []
     with pytest.raises(ValueError, match="shepherd:running"):
         set_problems.check_run(inputs, accepted, own_run=5)

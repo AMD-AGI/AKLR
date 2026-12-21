@@ -157,6 +157,9 @@ def check_run(inputs: dict, accepted: dict, own_run: int) -> dict:
     others = [r for r in progress(accepted)["runs"] if r["id"] != own_run]
     if any(r["status"] in OPEN or r["conclusion"] == "success" for r in others):
         raise ValueError(f"another run of {ps_task.target(plan)} is open or done")
+    # The shepherd's check-plan holds the same budget; this holds it for a dispatch that did not pass there.
+    if len(others) >= ATTEMPTS:
+        raise ValueError(f"{ps_task.target(plan)} has had its {ATTEMPTS} runs")
     return plan
 
 
