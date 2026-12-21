@@ -157,3 +157,49 @@ def test_an_index_naming_shards_the_manifest_lacks_does_not_serve(tmp_path):
     assert evidence["candidates"][0]["problems"] == [
         "the index names shards the manifest lacks ['extra.safetensors'] and lacks ['model-00002-of-00002.safetensors']"
     ]
+
+
+def test_the_manifest_is_read_from_hf_endpoint_and_waits_out_a_rate_limit(monkeypatch):
+    """A hub that answers 429 once, then the revision's tree: the manifest has its files, LFS ones by sha256."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    asked = []
+
+    class Hub(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            asked.append(self.path)
+            if len(asked) == 1:
+                body, code = json.dumps({"error": "slow down", "retryAfter": 0}).encode(), 429
+            else:
+                tree = [
+                    {"type": "directory", "path": "d", "oid": "x", "size": 0},
+                    {"type": "file", "path": "config.json", "oid": "c" * 40, "size": 2},
+                    {
+                        "type": "file",
+                        "path": "w.safetensors",
+                        "oid": "o" * 40,
+                        "size": 9,
+                        "lfs": {"oid": "s" * 64},
+                    },
+                ]
+                body, code = json.dumps(tree).encode(), 200
+            self.send_response(code)
+            self.end_headers()
+            self.wfile.write(body)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Hub)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setenv("HF_ENDPOINT", f"http://127.0.0.1:{server.server_port}/")
+    try:
+        m = weights.manifest("org/toy", REVISION)
+    finally:
+        server.shutdown()
+    assert asked == [f"/api/models/org/toy/tree/{REVISION}?recursive=true"] * 2
+    assert m["files"] == [
+        {"path": "config.json", "size": 2, "oid": "c" * 40, "sha256": None},
+        {"path": "w.safetensors", "size": 9, "oid": "o" * 40, "sha256": "s" * 64},
+    ]

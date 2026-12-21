@@ -29,7 +29,8 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-API = "https://huggingface.co/api/models/{repo}/tree/{revision}?recursive=true"
+# the hub's tree API; HF_ENDPOINT names another hub, as huggingface_hub reads it (a mirror)
+API = "{endpoint}/api/models/{repo}/tree/{revision}?recursive=true"
 # what a server does not read: the repo's documents, license, pictures and evaluation records
 UNREAD = re.compile(
     r"(^|/)(\.gitattributes|[^/]*\.md|LICENSE[^/]*|[^/]*\.(png|jpe?g|gif|svg|pdf))$|^\.eval_results/"
@@ -41,7 +42,8 @@ def manifest(repo: str, revision: str, token: str | None = None, tries: int = 6)
     """The files of `repo` at `revision` (a full commit), as the hub lists them."""
     if not re.fullmatch(r"[0-9a-f]{40}", revision or ""):
         raise ValueError(f"{repo}: a manifest is of a full commit, not {revision!r}")
-    request = urllib.request.Request(API.format(repo=repo, revision=revision))
+    endpoint = os.environ.get("HF_ENDPOINT", "https://huggingface.co").rstrip("/")
+    request = urllib.request.Request(API.format(endpoint=endpoint, repo=repo, revision=revision))
     if token:
         request.add_header("Authorization", f"Bearer {token}")
     for attempt in range(tries):

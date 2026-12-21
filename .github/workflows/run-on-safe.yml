@@ -411,7 +411,9 @@ jobs:
           TIMEOUT_MINUTES: 300
           SAFE_TIMEOUT_MINUTES: 360
           SAFE_MEMORY: 1900Gi
-          PASS_ENV: GITHUB_RUN_ID GITHUB_SHA PS_PLAN PS_WEIGHTS_MANIFEST PS_EXECUTION
+          # the trusted mounts the weights are looked for in, in order (weights.py); the pod mounts both
+          PS_WEIGHTS_ROOTS: hub:/mnt/hf_cache dir:/shared_nfs/models
+          PASS_ENV: GITHUB_RUN_ID GITHUB_SHA PS_PLAN PS_WEIGHTS_MANIFEST PS_EXECUTION PS_WEIGHTS_ROOTS
         run: |
           set -euo pipefail
           w=$(mktemp -d)
@@ -426,9 +428,10 @@ jobs:
           scripts/install_aklr.sh "$w/cache" "$framework" "$aiter" > "$REPORTS/install.log" 2>&1
           set -a; . "$w/cache/aklr.env"; set +a
           code=0
+          roots=()
+          for root in $PS_WEIGHTS_ROOTS; do roots+=(--weights-root "$root"); done
           (cd harness/scripts && python3 -m problem_setting capture --plan "$w/plan.json" --out "$w/run" --work "$w/work" \
-            --weights-root hub:/mnt/hf_cache --weights-root dir:/shared_nfs/models \
-            --weights-manifest "$w/weights_manifest.json" --weights-check content) || code=$?
+            "${roots[@]}" --weights-manifest "$w/weights_manifest.json" --weights-check content) || code=$?
           if [[ -f $w/run/capture.json && -d $w/run/timing/traces ]]; then
             root=$(pwd -P)
             (cd harness/scripts && python3 -m problem_setting analyse "$w/run" --aklr "$root") || { [[ $code != 0 ]] || code=1; }
