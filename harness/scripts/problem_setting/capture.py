@@ -392,6 +392,28 @@ class Run:
                 self.drain(load)
 
 
+def providers(repo: Path, env: dict | None = None) -> dict[str, bool | None]:
+    """Whether the served image imports each provider the checkout's schemas live in (aklr/plugins/<lib>/provider,
+    served through <lib>.plugin): True, False, or None where the probe could not tell."""
+    out = {}
+    for d in sorted((repo / "aklr" / "plugins").glob("*/provider")):
+        module = f"{d.parent.name}.plugin"
+        # its library absent: no provider; its library failing to import: unknown
+        probe = (
+            "import importlib.util, sys\n"
+            "try:\n    print(int(importlib.util.find_spec(sys.argv[1]) is not None))\n"
+            "except ModuleNotFoundError:\n    print(0)\n"
+        )
+        try:
+            done = subprocess.run(
+                [sys.executable, "-c", probe, module], capture_output=True, text=True, timeout=600, env=env
+            )
+            out[module] = bool(int(done.stdout.strip().splitlines()[-1])) if done.returncode == 0 else None
+        except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+            out[module] = None
+    return out
+
+
 def traced(root: Path) -> list[dict]:
     """The traces a pass wrote: too large to leave the pod, each named by its size and digest."""
     import hashlib
@@ -459,6 +481,7 @@ def capture(
             )
         record["verified"]["weights"] = level
         record["packages"] = server_packages(framework)
+        record["providers"] = providers(repo)
         inferencex = fetch(
             plan["client"]["repo"],
             plan["client"]["sha"],

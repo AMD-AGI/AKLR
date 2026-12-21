@@ -60,8 +60,55 @@ def capture_lines(capture: dict) -> list[str]:
     return out
 
 
-def comment(result: dict, plist: list[dict], links: dict[str, str], capture: dict | None = None) -> str:
-    """`links`: the run, the GPU job and each evidence file's URL, by name; `capture`: capture.json, if any."""
+LANES = {
+    "dispatchable": "dispatchable: its route's target is on the captured path, or its provider is in the image",
+    "provider_limited": "waits on a provider the served image does not have",
+    "evidence_short": "evidence short: a path, provider or scalar the capture did not show",
+    "by_hand": "by hand",
+    "covered": "covered, or pure communication",
+}
+
+
+def lane_lines(summary: dict, rows: list[dict]) -> list[str]:
+    """Each lane's problems and GPU time, every kernel counted once, then the actionable problems' lanes and why."""
+    out = [
+        "",
+        "#### Where each problem stands at this point",
+        "",
+        "| lane | problems | GPU time (each kernel once, in the first lane it shows in) |",
+        "|---|---:|---:|",
+    ]
+    out += [
+        f"| {title} | {summary[k]['problems']} | {summary[k]['share_first']:.1%} |"
+        for k, title in LANES.items()
+    ]
+    for row in rows:
+        if row["status"] not in ("add_rows", "new_variant"):
+            continue
+        scalars = ", ".join(
+            f"{k}={v['value']}" for k, v in (row.get("scalars") or {}).items() if v["value"] is not None
+        )
+        notes = "; ".join(
+            row["why"]
+            + ([f"scalars from its calls: {scalars}"] if scalars else [])
+            + ([f"to confirm: {', '.join(row['confirm'])}"] if row.get("confirm") else [])
+        )
+        out.append(
+            f"- #{row['problem']} `{row['contract']}` ({row['status']}): **{row['lane']}**{': ' + notes if notes else ''}"
+        )
+    out.append("- reachable is not served: the capture ran without AKLR serving, and claims no hit")
+    return out
+
+
+def comment(
+    result: dict,
+    plist: list[dict],
+    links: dict[str, str],
+    capture: dict | None = None,
+    lanes: list[dict] | None = None,
+) -> str:
+    """`links`: the run, the GPU job and each evidence file's URL, by name; `capture`: capture.json, if any; `lanes`:
+    problems/lanes.json, if any."""
     plan, census = result["plan"], result["census"]
     point, workload = plan["point"], plan["workload"]
     fails = [c for c in result["checks"] if c["status"] == "fail"]
@@ -118,6 +165,8 @@ def comment(result: dict, plist: list[dict], links: dict[str, str], capture: dic
         "",
         "</details>",
     ]
+    if lanes and result.get("lanes"):
+        out += lane_lines(result["lanes"], lanes)
     if capture:
         out += capture_lines(capture)
     out += ["", "#### Next", ""]

@@ -9,6 +9,7 @@ manifest  the point's weights -> their revision's files, as the hub lists them (
 weights   a manifest and trusted roots -> where the weights are and the evidence they are its files (weights.resolve)
 capture   plan.json, on the point's GPUs -> the run's directory: its timing and shape passes (capture.py)
 analyse   a run's directory (plan.json, timing/, shape/) -> census, checks, problems and result.json
+lanes     a run's problems -> where each stands at its point (problems/lanes.json, lanes.py), result.json's lanes
 comment   result.json and problems.json -> the issue's comment
 """
 
@@ -74,6 +75,18 @@ def _analyse(a) -> int:
     return 0
 
 
+def _lanes(a) -> int:
+    from . import lanes
+
+    run = Path(a.run)
+    placed = lanes.place_run(run, Path(a.aklr))
+    result = run / "result.json"
+    if result.is_file():
+        result.write_text(json.dumps(json.loads(result.read_text()) | {"lanes": placed}, indent=1))
+    print(f"{run}/problems/lanes.json: " + ", ".join(f"{k} {v['problems']}" for k, v in placed.items()))
+    return 0
+
+
 def _comment(a) -> int:
     from . import comment
 
@@ -82,7 +95,9 @@ def _comment(a) -> int:
     plist = json.loads((run / "problems" / "problems.json").read_text())["problems"]
     links = dict(link.split("=", 1) for link in a.link)
     capture = json.loads((run / "capture.json").read_text()) if (run / "capture.json").is_file() else None
-    Path(a.out).write_text(comment.comment(result, plist, links, capture))
+    lanes = run / "problems" / "lanes.json"
+    lanes = json.loads(lanes.read_text()) if lanes.is_file() else None
+    Path(a.out).write_text(comment.comment(result, plist, links, capture, lanes))
     print(f"{a.out}: {Path(a.out).stat().st_size} bytes")
     return 0
 
@@ -121,6 +136,10 @@ def main(argv: list[str] | None = None) -> int:
     n.add_argument("--jobs", type=int, default=16)
     n.add_argument("--cover", type=float, default=0.9)
     n.set_defaults(fn=_analyse)
+    ln = sub.add_parser("lanes")
+    ln.add_argument("run", help="a run's directory with problems/problems.json")
+    ln.add_argument("--aklr", required=True, help="the AKLR checkout the problems were set against")
+    ln.set_defaults(fn=_lanes)
     c = sub.add_parser("comment")
     c.add_argument("run")
     c.add_argument("--link", action="append", default=[], help="name=url, repeated: run, gpu job, evidence")

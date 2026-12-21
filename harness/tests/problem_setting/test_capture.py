@@ -161,3 +161,25 @@ def test_a_plan_whose_recipe_or_weights_do_not_match_starts_no_server(tmp_path, 
     assert ("is not the recipe the plan names" if tamper == "recipe" else "the manifest is of") in record[
         "error"
     ]
+
+
+def test_the_capture_records_which_providers_the_served_python_imports(tmp_path):
+    """A library with its plugin, one without, one absent, one that fails to import (unknown, never absent)."""
+    site = tmp_path / "site"
+    for lib, files in {
+        "has": ["__init__.py", "plugin.py"],
+        "lacks": ["__init__.py"],
+        "broken": ["__init__.py"],
+    }.items():
+        (site / lib).mkdir(parents=True)
+        for f in files:
+            (site / lib / f).write_text("raise RuntimeError('no device')\n" if lib == "broken" else "")
+    for lib in ("has", "lacks", "absent", "broken"):
+        (tmp_path / "aklr/plugins" / lib / "provider").mkdir(parents=True)
+    env = {"PYTHONPATH": str(site), "PATH": "/usr/bin:/bin"}
+    assert capture.providers(tmp_path, env) == {
+        "absent.plugin": False,
+        "broken.plugin": None,
+        "has.plugin": True,
+        "lacks.plugin": False,
+    }
