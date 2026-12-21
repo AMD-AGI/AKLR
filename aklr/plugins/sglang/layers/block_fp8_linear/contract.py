@@ -20,6 +20,7 @@ from aklr.core.contract.semantics import (
 )
 from aklr.core.contract.spec import (
     DTypeSpec,
+    LayoutFact,
     LayoutVariant,
     LayoutVariantsSpec,
     TensorSpec,
@@ -32,6 +33,11 @@ from aklr.plugins.sglang.layers.block_fp8_linear.reference import BlockFp8Linear
 __all__ = ["BLOCK_FP8_LINEAR", "CONTRACTS"]
 
 _FINITE = FiniteDistribution()
+
+
+def _w_shuffled(value: bool) -> LayoutFact:
+    return LayoutFact(location="tensor_attr", name="w.is_shuffled", expected_value=value)
+
 
 BLOCK_FP8_LINEAR = OpContract(
     contract_id="block_fp8_linear@1.0",
@@ -82,8 +88,14 @@ BLOCK_FP8_LINEAR = OpContract(
             error_bounds=GEMM_FP8_E4M3_SNR,
         ),
     },
+    # sglang marks the weight it shuffled at load (weight.is_shuffled); a row-major one goes to other GEMMs
     layout_variants=LayoutVariantsSpec(
-        by_name={"shuffled_16x16": LayoutVariant(layouts={"w": Preshuffle(tile=(16, 16))})}
+        by_name={
+            "row_major": LayoutVariant(detect_facts=(_w_shuffled(False),)),
+            "shuffled_16x16": LayoutVariant(
+                layouts={"w": Preshuffle(tile=(16, 16))}, detect_facts=(_w_shuffled(True),)
+            ),
+        }
     ),
     reference=BlockFp8LinearReference(),
     baseline=BlockFp8LinearBaseline(),

@@ -28,6 +28,8 @@ class BlockFp8LinearBaseline(OpBaseline):
         and then its tuned preshuffled block-scale GEMM, on the fp32 block scale."""
         from sglang.srt.layers.quantization import fp8_utils
 
+        if not getattr(w, "is_shuffled", False):
+            raise RuntimeError("a row-major weight is not this route's: sglang runs it on another GEMM")
         if not fp8_utils._use_aiter_bpreshuffle_gfx95:
             raise RuntimeError("sglang's aiter path is off: SGLANG_USE_AITER=1 on gfx950 with ROCm >= 7.2")
         return {"out": fp8_utils.aiter_w8a8_block_fp8_linear(x, w, [128, 128], _fp32_scale(w_scale))}
