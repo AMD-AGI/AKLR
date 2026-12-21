@@ -1,0 +1,300 @@
+{
+  "schema_version": 5,
+  "name": "block_fp8_linear_shuffled_16x16_n2048_k7168",
+  "contract_id": "block_fp8_linear@1.0",
+  "description": "out[m, n] = sum_k q(x)[m, k] * w[n, k] * w_scale[n // 128, k // 128], in bf16: x is bf16, quantized per 1 x 128 to fp8 e4m3 as aiter's dynamic per-group quant does (scale = max(amax, 1e-10) / 448); w is fp8 e4m3 in aiter's 16 x 16 shuffle, with a scale per 128 x 128 block, fp32 or e8m0 (2**(byte - 127)).",
+  "op_type": "block_fp8_linear",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Rows in this call."
+    },
+    "n": {
+      "type": "const",
+      "value": 2048,
+      "description": "Output columns: the weight's rows."
+    },
+    "k": {
+      "type": "const",
+      "value": 7168,
+      "description": "The reduction."
+    },
+    "n_blocks": {
+      "type": "const",
+      "value": 16,
+      "description": "Rows of the weight's scales: one per 128 weight rows."
+    },
+    "k_blocks": {
+      "type": "const",
+      "value": 56,
+      "description": "Scales per row: one per 128 columns of the reduction."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "x": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The activation, bf16, rows of unit stride."
+    },
+    "w": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The weight, [n, k] fp8 e4m3 as aiter's shuffle_weight(w, (16, 16)) lays it out."
+    },
+    "w_scale": {
+      "shape": [
+        "n_blocks",
+        "k_blocks"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -12,
+        "log2_hi": -4
+      },
+      "description": "The weight's scale per 128 x 128 block, row-major: fp32, or e8m0 bytes of the same powers of two."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "q(x) @ (w * w_scale).T, bf16."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 7
+      }
+    },
+    {
+      "axes": {
+        "m": 14
+      }
+    },
+    {
+      "axes": {
+        "m": 21
+      }
+    },
+    {
+      "axes": {
+        "m": 28
+      }
+    },
+    {
+      "axes": {
+        "m": 35
+      }
+    },
+    {
+      "axes": {
+        "m": 42
+      }
+    },
+    {
+      "axes": {
+        "m": 49
+      }
+    },
+    {
+      "axes": {
+        "m": 56
+      }
+    },
+    {
+      "axes": {
+        "m": 70
+      }
+    },
+    {
+      "axes": {
+        "m": 84
+      }
+    },
+    {
+      "axes": {
+        "m": 98
+      }
+    },
+    {
+      "axes": {
+        "m": 112
+      }
+    },
+    {
+      "axes": {
+        "m": 126
+      }
+    },
+    {
+      "axes": {
+        "m": 140
+      }
+    },
+    {
+      "axes": {
+        "m": 154
+      }
+    },
+    {
+      "axes": {
+        "m": 168
+      }
+    },
+    {
+      "axes": {
+        "m": 182
+      }
+    },
+    {
+      "axes": {
+        "m": 196
+      }
+    },
+    {
+      "axes": {
+        "m": 210
+      }
+    },
+    {
+      "axes": {
+        "m": 224
+      }
+    },
+    {
+      "axes": {
+        "m": 280
+      }
+    },
+    {
+      "axes": {
+        "m": 308
+      }
+    },
+    {
+      "axes": {
+        "m": 336
+      }
+    },
+    {
+      "axes": {
+        "m": 364
+      }
+    },
+    {
+      "axes": {
+        "m": 392
+      }
+    },
+    {
+      "axes": {
+        "m": 420
+      }
+    },
+    {
+      "axes": {
+        "m": 448
+      }
+    },
+    {
+      "axes": {
+        "m": 504
+      }
+    },
+    {
+      "axes": {
+        "m": 560
+      }
+    },
+    {
+      "axes": {
+        "m": 616
+      }
+    },
+    {
+      "axes": {
+        "m": 672
+      }
+    },
+    {
+      "axes": {
+        "m": 728
+      }
+    },
+    {
+      "axes": {
+        "m": 784
+      }
+    },
+    {
+      "axes": {
+        "m": 840
+      }
+    },
+    {
+      "axes": {
+        "m": 896
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "shuffled_16x16": {
+        "layouts": {
+          "w": {
+            "kind": "preshuffle",
+            "tile": [16, 16]
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "w.is_shuffled",
+            "expected_value": true
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "zhaoan12-prc",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"DeepSeek-V4 wqkv_a on gfx950: out (m x 2048, bf16) = quant(x) @ (w * w_scale).T for a bf16 x (m x 7168), w\naiter's 16 x 16 preshuffled fp8 e4m3 weight (2048 x 7168) with an fp32 scale per 128 x 128 block. x is quantized\nper 1 x 128 as aiter's dynamic per-group quant does (scale = max(amax, 1e-10) / 448, codes x * (1 / scale) rounded\nto e4m3), so each K128 group's product is an MFMA on fp8 codes scaled in fp32 by the two scales.\n\nRoutes by m (ported from sglang PR #60069, ``kernels/ops/gemm/dsv4_wqkv_a_gfx950.py``):\n\n- 1-77 ``fused``: one Triton kernel quantizes each 1 x 128 block of x in registers, runs a split-K block-fp8 GEMM\n  on the preshuffled weight and writes fp32 partials [S, MP, 2048]; a second launch sums them in split order.\n  The fused binary is used only when its ISA passes ``_isa_hazard_free``: some LLVM builds overwrite a VGPR\n  source of a ``v_mfma_*_f8f6f4`` a wait state after issue, which corrupts its sub-tile. A binary that fails\n  the check runs the quant + split-K route below instead.\n- 113-256 (and every m outside the routes) ``splitk``: the Triton quant (codes [m, 7168], scales stored [56, m]),\n  a split-K GEMM on the codes, a fixed-order reduce.\n- 257-800 and 1345-2048 ``asm``: the Triton quant, then aiter's asm BpreShuffle GEMM with an explicit tile and\n  split-K. With split-K 2 every output gets exactly two bf16 adds onto aiter's zero-filled output (0 + a, then\n  a + b), so the result does not depend on the order of the splits.\n\nThe reduction order inside a route is fixed, so a route's result is the same bytes on every run.\"\"\"\n\nimport functools\nimport re\n\nimport torch\nimport triton\nimport triton.language as tl\n\nN, K = 2048, 7168\n_KB = K // 128\n\n# (lo, hi, config); config: BM, BN, S (K splits), nw, ns\n_FUSED = (\n    (1, 16, (16, 32, 14, 2, 2)),\n    (17, 32, (32, 64, 14, 8, 2)),\n    (33, 77, (32, 64, 7, 8, 2)),\n)\n# (lo, hi, config); config: BM, BN, S, nw, ns, waves_per_eu, matrix_instr_nonkdim\n_SPLITK = (\n    (1, 112, (32, 64, 7, 8, 2, 0, 16)),\n    (113, 184, (64, 64, 4, 4, 4, 2, 32)),\n    (185, 2048, (128, 64, 4, 8, 4, 2, 32)),\n)\n# (lo, hi, asm tile, split-K)\n_ASM = (\n    (257, 320, \"48x128\", 2),\n    (353, 376, \"48x128\", 2),\n    (377, 512, \"64x128\", 2),\n    (513, 640, \"80x128\", 2),\n    (641, 800, \"96x128\", 2),\n    (1345, 1408, \"96x128\", 1),\n    (1537, 2048, \"128x128\", 1),\n)\n# rows inside _ASM where aiter's tuned table ties or wins\n_ASM_SKIP = frozenset({1600, 1664, 1728, 1792, 1856})\n\n\n@triton.jit\ndef _fused_kernel(\n    x_ptr,\n    w_ptr,\n    ws_ptr,\n    part_ptr,\n    M,\n    stride_xm,\n    N: tl.constexpr,\n    K: tl.constexpr,\n    BLOCK_M: tl.constexpr,\n    BLOCK_N: tl.constexpr,\n    NUM_KSPLIT: tl.constexpr,\n    K_ITERS: tl.constexpr,\n):\n    BLOCK_K: tl.constexpr = 128\n    NUM_N: tl.constexpr = N // BLOCK_N\n    KB: tl.constexpr = K // 128\n    pid = tl.program_id(0)\n    pid_k = pid % NUM_KSPLIT\n    t = pid // NUM_KSPLIT\n    pid_n = t % NUM_N\n    pid_m = t // NUM_N\n\n    rm = pid_m * BLOCK_M + tl.arange(0, BLOCK_M)\n    mask_m = rm < M\n    rk = tl.arange(0, BLOCK_K)\n    k0 = pid_k * K_ITERS\n    a_ptrs = x_ptr + rm[:, None].to(tl.int64) * stride_xm + (k0 * BLOCK_K + rk)[None, :]\n    offs_bn = pid_n * (BLOCK_N // 16) + tl.arange(0, BLOCK_N // 16)\n    b_ptrs = w_ptr + offs_bn[:, None] * (K * 16) + (k0 * BLOCK_K * 16 + tl.arange(0, BLOCK_K * 16))[None, :]\n    bs_ptr = ws_ptr + ((pid_n * BLOCK_N) // 128) * KB + k0\n\n    acc = tl.zeros((BLOCK_M, BLOCK_N), dtype=tl.float32)\n    for _ in range(K_ITERS):\n        a = tl.load(a_ptrs, mask=mask_m[:, None], other=0.0).to(tl.float32)\n        b = tl.load(b_ptrs, cache_modifier=\".cg\")\n        bsc = tl.load(bs_ptr)\n        # aiter's per-1x128 quant: scale = max(amax, 1e-10) / 448, q = rne_e4m3(x * (1 / scale))\n        amax = tl.maximum(tl.max(tl.abs(a), axis=1), 1e-10)\n        sa = amax * (1.0 / 448.0)\n        inv = 1.0 / sa\n        aq = (a * inv[:, None]).to(tl.float8e4nv)\n        b = (\n            b.reshape(1, BLOCK_N // 16, BLOCK_K // 32, 2, 16, 16)\n            .permute(0, 1, 4, 2, 3, 5)\n            .reshape(BLOCK_N, BLOCK_K)\n            .trans(1, 0)\n        )\n        acc += tl.dot(aq, b) * (sa * bsc)[:, None]\n        a_ptrs += BLOCK_K\n        b_ptrs += BLOCK_K * 16\n        bs_ptr += 1\n\n    rn = pid_n * BLOCK_N + tl.arange(0, BLOCK_N)\n    MP = tl.num_programs(0) // (NUM_KSPLIT * NUM_N) * BLOCK_M  # padded M\n    p_ptrs = part_ptr + (pid_k * MP + rm[:, None]).to(tl.int64) * N + rn[None, :]\n    tl.store(p_ptrs, acc, mask=mask_m[:, None])\n\n\n@triton.jit\ndef _quant_kernel(x_ptr, xq_ptr, xs_ptr, M, stride_xm, K: tl.constexpr, BM: tl.constexpr):\n    \"\"\"Per-1x128 fp8 quant as aiter's dynamic per-group quant; the scale is stored [K / 128, M].\"\"\"\n    pid_m = tl.program_id(0)\n    g = tl.program_id(1)\n    rm = pid_m * BM + tl.arange(0, BM)\n    mm = rm < M\n    cols = g * 128 + tl.arange(0, 128)\n    a = tl.load(x_ptr + rm[:, None].to(tl.int64) * stride_xm + cols[None, :], mask=mm[:, None], other=0.0).to(\n        tl.float32\n    )\n    amax = tl.maximum(tl.max(tl.abs(a), axis=1), 1e-10)\n    sa = amax * (1.0 / 448.0)\n    inv = 1.0 / sa\n    q = (a * inv[:, None]).to(tl.float8e4nv)\n    tl.store(xq_ptr + rm[:, None].to(tl.int64) * K + cols[None, :], q, mask=mm[:, None])\n    tl.store(xs_ptr + g * M + rm, sa, mask=mm)\n\n\n@triton.jit\ndef _splitk_kernel(\n    a_ptr,\n    as_ptr,\n    w_ptr,\n    ws_ptr,\n    part_ptr,\n    M,\n    N: tl.constexpr,\n    K: tl.constexpr,\n    BLOCK_M: tl.constexpr,\n    BLOCK_N: tl.constexpr,\n    NUM_KSPLIT: tl.constexpr,\n    K_ITERS: tl.constexpr,\n):\n    \"\"\"Split-K block-fp8 GEMM on the quantized operand (scales [K / 128, M]); fp32 partials [S, MP, N].\"\"\"\n    BLOCK_K: tl.constexpr = 128\n    NUM_N: tl.constexpr = N // BLOCK_N\n    KB: tl.constexpr = K // 128\n    pid = tl.program_id(0)\n    pid_k = pid % NUM_KSPLIT\n    t = pid // NUM_KSPLIT\n    pid_n = t % NUM_N\n    pid_m = t // NUM_N\n    rm = pid_m * BLOCK_M + tl.arange(0, BLOCK_M)\n    mask_m = rm < M\n    rmc = rm % M\n    rk = tl.arange(0, BLOCK_K)\n    k0 = pid_k * K_ITERS\n    a_ptrs = a_ptr + rmc[:, None].to(tl.int64) * K + (k0 * BLOCK_K + rk)[None, :]\n    as_ptrs = as_ptr + k0 * M + rmc\n    offs_bn = pid_n * (BLOCK_N // 16) + tl.arange(0, BLOCK_N // 16)\n    b_ptrs = w_ptr + offs_bn[:, None] * (K * 16) + (k0 * BLOCK_K * 16 + tl.arange(0, BLOCK_K * 16))[None, :]\n    bs_ptr = ws_ptr + ((pid_n * BLOCK_N) // 128) * KB + k0\n    acc = tl.zeros((BLOCK_M, BLOCK_N), dtype=tl.float32)\n    for _ in range(K_ITERS):\n        sa = tl.load(as_ptrs)\n        bsc = tl.load(bs_ptr)\n        a = tl.load(a_ptrs)\n        b = tl.load(b_ptrs)\n        b = (\n            b.reshape(1, BLOCK_N // 16, BLOCK_K // 32, 2, 16, 16)\n            .permute(0, 1, 4, 2, 3, 5)\n            .reshape(BLOCK_N, BLOCK_K)\n            .trans(1, 0)\n        )\n        acc += tl.dot(a, b) * (sa * bsc)[:, None]\n        a_ptrs += BLOCK_K\n        as_ptrs += M\n        b_ptrs += BLOCK_K * 16\n        bs_ptr += 1\n    rn = pid_n * BLOCK_N + tl.arange(0, BLOCK_N)\n    MP = tl.num_programs(0) // (NUM_KSPLIT * NUM_N) * BLOCK_M\n    p_ptrs = part_ptr + (pid_k * MP + rm[:, None]).to(tl.int64) * N + rn[None, :]\n    tl.store(p_ptrs, acc, mask=mask_m[:, None])\n\n\n@triton.jit\ndef _reduce_kernel(part_ptr, y_ptr, M, MP, stride_ym, N: tl.constexpr, S: tl.constexpr, BLOCK: tl.constexpr):\n    \"\"\"y = sum_s part[s] in split order.\"\"\"\n    pid = tl.program_id(0)\n    offs = pid * BLOCK + tl.arange(0, BLOCK)\n    mask = offs < M * N\n    tot = tl.load(part_ptr + offs, mask=mask, other=0.0)\n    for s in range(1, S):\n        tot += tl.load(part_ptr + s * MP * N + offs, mask=mask, other=0.0)\n    rm = offs // N\n    rn = offs % N\n    tl.store(y_ptr + rm * stride_ym + rn, tot.to(y_ptr.dtype.element_ty), mask=mask)\n\n\n_VREG = re.compile(r\"v\\[(\\d+):(\\d+)\\]|\\bv(\\d+)\\b\")\n\n\ndef _vregs(token):\n    out = set()\n    for m in _VREG.finditer(token):\n        if m.group(1):\n            out |= set(range(int(m.group(1)), int(m.group(2)) + 1))\n        else:\n            out.add(int(m.group(3)))\n    return out\n\n\ndef _isa_hazard_free(asm, min_wait=12):\n    \"\"\"False if a VGPR source of a ``v_mfma`` is overwritten by a later VALU / load within fewer than\n    ``min_wait`` wait states (``s_nop n`` counts n + 1).\"\"\"\n    ins = [line.strip() for line in asm.splitlines()]\n    ins = [line for line in ins if line and not line.startswith((\".\", \";\")) and not line.endswith(\":\")]\n    for i, line in enumerate(ins):\n        if not line.startswith(\"v_mfma\"):\n            continue\n        ops = [o.strip() for o in line.split(None, 1)[1].split(\",\")]\n        src = _vregs(ops[1]) | _vregs(ops[2])\n        waits = 0\n        for later in ins[i + 1 : i + 65]:\n            op = later.split()[0]\n            if op.startswith(\"s_nop\"):\n                waits += int(later.split()[1]) + 1\n                continue\n            waits += 1\n            if waits >= min_wait:\n                break\n            if op.startswith((\"v_mfma\", \"s_\")):\n                continue\n            if op.startswith((\"v_\", \"ds_read\", \"buffer_load\", \"global_load\")):\n                parts = later.split(None, 1)\n                dst = parts[1].split(\",\")[0] if len(parts) > 1 else \"\"\n                if _vregs(dst) & src:\n                    return False\n    return True\n\n\n@functools.cache\ndef _binary_ok(compiled):\n    \"\"\"Whether a compiled fused binary passed the MFMA source hazard check (one verdict per binary).\"\"\"\n    try:\n        return _isa_hazard_free(compiled.asm[\"amdgcn\"])\n    except Exception:  # noqa: BLE001 -- no ISA to read: do not trust the binary\n        return False\n\n\ndef _route(m):\n    for lo, hi, cfg in _FUSED:\n        if lo <= m <= hi:\n            return \"fused\", cfg\n    if m not in _ASM_SKIP:\n        for lo, hi, tile, splits in _ASM:\n            if lo <= m <= hi:\n                return \"asm\", (tile, splits)\n    return \"splitk\", next(cfg for lo, hi, cfg in _SPLITK if lo <= m <= hi)\n\n\ndef _reduce(part, y, m, mp, splits):\n    block = 1024\n    _reduce_kernel[(triton.cdiv(m * N, block),)](part, y, m, mp, y.stride(0), N=N, S=splits, BLOCK=block, num_warps=4)\n\n\ndef _quant(x):\n    m = x.shape[0]\n    bm, nw = (8, 2) if m < 737 else (64, 8)\n    xq = torch.empty((m, K), dtype=torch.float8_e4m3fn, device=x.device)\n    xs = torch.empty((_KB, m), dtype=torch.float32, device=x.device)\n    _quant_kernel[(triton.cdiv(m, bm), _KB)](x, xq, xs, m, x.stride(0), K=K, BM=bm, num_warps=nw)\n    return xq, xs\n\n\ndef _splitk(x, w, w_scale, out, cfg):\n    m = x.shape[0]\n    bm, bn, splits, nw, ns, wpe, nk = cfg\n    xq, xs = _quant(x)\n    num_m = triton.cdiv(m, bm)\n    part = torch.empty((splits * num_m * bm * N,), dtype=torch.float32, device=x.device)\n    _splitk_kernel[(num_m * (N // bn) * splits,)](\n        xq,\n        xs,\n        w,\n        w_scale,\n        part,\n        m,\n        N=N,\n        K=K,\n        BLOCK_M=bm,\n        BLOCK_N=bn,\n        NUM_KSPLIT=splits,\n        K_ITERS=_KB // splits,\n        num_warps=nw,\n        num_stages=ns,\n        waves_per_eu=wpe,\n        matrix_instr_nonkdim=nk,\n    )\n    _reduce(part, out, m, num_m * bm, splits)\n\n\ndef _fused(x, w, w_scale, out, cfg):\n    m = x.shape[0]\n    bm, bn, splits, nw, ns = cfg\n    num_m = triton.cdiv(m, bm)\n    part = torch.empty((splits * num_m * bm * N,), dtype=torch.float32, device=x.device)\n    compiled = _fused_kernel[(num_m * (N // bn) * splits,)](\n        x,\n        w,\n        w_scale,\n        part,\n        m,\n        x.stride(0),\n        N=N,\n        K=K,\n        BLOCK_M=bm,\n        BLOCK_N=bn,\n        NUM_KSPLIT=splits,\n        K_ITERS=_KB // splits,\n        num_warps=nw,\n        num_stages=ns,\n        matrix_instr_nonkdim=16,\n    )\n    if _binary_ok(compiled):\n        _reduce(part, out, m, num_m * bm, splits)\n    else:\n        # the partials of a binary that failed the check are not read\n        _splitk(x, w, w_scale, out, _SPLITK[0][2])\n\n\ndef _asm(x, w, w_scale, out, tile, splits):\n    from aiter.ops.gemm_op_a8w8 import gemm_a8w8_blockscale_bpreshuffle_asm\n\n    xq, xs = _quant(x)\n    name = \"fp8gemm_bf16_blockscale_BpreShuffle_\" + tile\n    gemm_a8w8_blockscale_bpreshuffle_asm(\n        xq,\n        w,\n        out,\n        xs.t(),\n        w_scale,\n        splitK=splits,\n        kernelName=f\"_ZN5aiter{len(name)}{name}E\",\n        zero_bias_buf=torch.zeros((1, N), dtype=torch.float32, device=x.device),\n    )\n\n\ndef run(*, x, w, w_scale, out):\n    kind, cfg = _route(x.shape[0])\n    if kind == \"fused\":\n        _fused(x, w, w_scale, out, cfg)\n    elif kind == \"asm\":\n        _asm(x, w, w_scale, out, *cfg)\n    else:\n        _splitk(x, w, w_scale, out, cfg)\n"
+      }
+    ]
+  }
+}
