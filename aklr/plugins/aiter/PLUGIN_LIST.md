@@ -16,9 +16,9 @@
 | aiter 的函数 | 所在文件 | op 和版本 | SGLang | vLLM | 重点模型 | 算子目录 |
 |---|---|---|---|---|---|---|
 | `mla_decode_fwd` | `mla.py` | `mla_decode_fwd@1` | ✓ | ✓ | GLM-5.3（仅 vLLM） | `mla/` |
-| `gemm_a8w8_blockscale` | `ops/gemm_op_a8w8.py` | `gemm_a8w8_blockscale@1` | ✓ | ✓ | GLM-5.3（仅 vLLM） | `gemm/` |
-| `gemm_a8w8_blockscale_bpreshuffle` | `ops/gemm_op_a8w8.py` | `gemm_a8w8_blockscale_bpreshuffle@2` | ✓ | ✓ | GLM-5.3（仅 SGLang） | `gemm/` |
-| `tgemm.mm` | `tuned_gemm.py` | `gemm_a16w16@1` | ✓ | ✓ | GLM-5.3（仅 SGLang） | `gemm/` |
+| `gemm_a8w8_blockscale` | `ops/gemm_op_a8w8.py` | `gemm_a8w8_blockscale@1` | ✓ | ✓ | GLM-5.3（仅 vLLM） | `ops/gemm_op_a8w8/` |
+| `gemm_a8w8_blockscale_bpreshuffle` | `ops/gemm_op_a8w8.py` | `gemm_a8w8_blockscale_bpreshuffle@2` | ✓ | ✓ | GLM-5.3（仅 SGLang） | `ops/gemm_op_a8w8/` |
+| `tgemm.mm` | `tuned_gemm.py` | `gemm_a16w16@1` | ✓ | ✓ | GLM-5.3（仅 SGLang） | `tuned_gemm/` |
 
 ## 2 可以接管，还没有接管的
 

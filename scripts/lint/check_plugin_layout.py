@@ -52,13 +52,21 @@ class Module:
     declares_in: str  # the file of a unit that declares what the unit takes over
     declares_with: str  # the decorator or function it declares with
     layout: str = "one_level"  # the module's rule: a key of LAYOUTS
-    namespace: str = ""  # by_source_file: what a target starts with; the rest is the engine's file
+    namespace: str = ""  # by_source_file: what a target/path starts with; the rest is the engine's file
+    path_arg: str = "target"  # by_source_file: keyword argument naming the engine's file ("target" or "path")
 
 
 # Every module, by its directory. A new one is agreed first (RULES, section 5); the change check lists
 # them too, .github/scripts/check_changes.py.
 MODULES = {
-    f"{PLUGINS}/aiter": Module(unit="operator", declares_in="operator.py", declares_with="aiter_op"),
+    f"{PLUGINS}/aiter": Module(
+        unit="operator",
+        declares_in="operator.py",
+        declares_with="aiter_op",
+        layout="by_source_file",
+        namespace="aiter/",
+        path_arg="path",
+    ),
     f"{PLUGINS}/sglang/kernels": Module(
         unit="operator",
         declares_in="operator.py",
@@ -81,17 +89,18 @@ MODULES = {
 }
 
 
-def declarations(source: str, name: str) -> list[tuple[str | None, str | None]]:
+def declarations(source: str, name: str, arg: str = "target") -> list[tuple[str | None, str | None]]:
     """Read what a file declares with a module's decorator or function, at whatever depth: a declaration
     may be under an `if` on the engine's version.
 
     Args:
         source: The file's text.
         name: The decorator's or function's name.
+        arg: The keyword argument to read as the declared target or path.
 
     Returns:
         For each declaration, the class it is written above, None for a call that is no decorator; and
-        its target, None where it has none written out as a string.
+        its target/path, None where it has none written out as a string.
 
     Raises:
         SyntaxError: The text is not Python.
@@ -109,7 +118,7 @@ def declarations(source: str, name: str) -> list[tuple[str | None, str | None]]:
             continue
         if getattr(node.func, "id", getattr(node.func, "attr", None)) != name:
             continue
-        value = next((keyword.value for keyword in node.keywords if keyword.arg == "target"), None)
+        value = next((keyword.value for keyword in node.keywords if keyword.arg == arg), None)
         written = isinstance(value, ast.Constant) and isinstance(value.value, str)
         found.append((above.get(id(node)), value.value if written else None))
     return found
@@ -255,10 +264,10 @@ def _by_source_file(
 
 
 def _misdeclared(module: str, operator: Parts, read: Callable[[str], str]) -> list[str]:
-    """What is wrong with the targets an operator's directory declares, in a module laid out by them."""
+    """Report declared targets or paths that do not match the operator's directory."""
     spec, file = MODULES[module], _path(module, *operator, DECLARING)
     try:
-        declared = declarations(read(file), spec.declares_with)
+        declared = declarations(read(file), spec.declares_with, spec.path_arg)
     except SyntaxError as error:
         return [f"{file}:{error.lineno}: not Python: {error.msg}"]
     if not declared:
@@ -270,10 +279,13 @@ def _misdeclared(module: str, operator: Parts, read: Callable[[str], str]) -> li
     for name, its in targets.items():
         written = [target for target in its if target is not None]
         if len(written) < len(its):
-            found.append(f"{file}: {name}: write each target out as a string")
+            found.append(f"{file}: {name}: write each {spec.path_arg} out as a string")
             continue
         served = [t.removeprefix(spec.namespace) for t in written if t.startswith(spec.namespace)]
-        homes = [tuple(target.split(".")[:-1]) for target in served]
+        if spec.path_arg == "path":
+            homes = [tuple(p.removesuffix(".py").split("/")) for p in served if p.endswith(".py")]
+        else:
+            homes = [tuple(target.split(".")[:-1]) for target in served]
         if operator not in homes:
             where = [f"{_path(module, *home)}/" for home in homes if home]
             found.append(

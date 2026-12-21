@@ -53,12 +53,12 @@ aiter.gemm_a8w8_blockscale@1 serves aiter's gemm_a8w8_blockscale, version 1
 
 ## 2 新增一个算子
 
-一个算子接管 aiter 的一个 op。下面以 `gemm/` 目录里接管 `gemm_a8w8_blockscale` 的算子为例。
+一个算子接管 aiter 的一个 op。下面以 `ops/gemm_op_a8w8/` 目录里接管 `gemm_a8w8_blockscale` 的算子为例。
 
-**第 1 步：建算子目录。** 目录建在 `aiter/` 下。一个目录里可以放一个算子，也可以放相近的几个：
+**第 1 步：建算子目录。** 目录建在 `aiter/` 下，路径与这个 op 在 aiter 里的原始源文件一致。同一个 aiter 源文件里的多个 op 放在同一个目录下：
 
 ```
-aiter/gemm/
+aiter/ops/gemm_op_a8w8/
 ├── operator.py
 ├── reference.py
 ├── baseline.py
@@ -76,7 +76,12 @@ aiter/gemm/
 **第 2 步：写算子，并用 `@aiter_op` 声明它接管哪个 op。** 算子的输入必须与 aiter 这个函数的参数相同，包括名字和顺序。
 
 ```python
-@aiter_op(target="gemm_a8w8_blockscale", op_version=1, version=">=0.1.30")
+@aiter_op(
+    target="gemm_a8w8_blockscale",
+    op_version=1,
+    version=">=0.1.30",
+    path="aiter/ops/gemm_op_a8w8.py",
+)
 class GemmA8W8Blockscale(Operator):
     name = "aiter.gemm_a8w8_blockscale@1"
     requires = {"aiter": ">=0.1.30"}
@@ -86,11 +91,12 @@ class GemmA8W8Blockscale(Operator):
     initializer = GemmA8W8BlockscaleInitializer
 ```
 
-`@aiter_op` 的三个参数：
+`@aiter_op` 的四个参数：
 
 - `target`：op 的名字，用 aiter 起的名字。
 - `op_version`：aiter 给这个 op 编的版本号。aiter 修改了这个函数的参数或算法时，会把版本号加一。aiter 询问 plugin 时带着版本号，所以函数的算法变了之后 AKLR 自动不再接管；函数没变时，aiter 升级后 kernel 仍然可用。函数的参数变了时，启用 plugin 会报错（见规则 3），要把算子的 `version` 限制在旧的 aiter 版本上。
 - `version`：这个算子适用于哪些版本的 aiter。
+- `path`：这个 op 在 aiter 中的源码文件路径，例如 `"aiter/ops/gemm_op_a8w8.py"`。
 
 op 的名字和版本号，见 [PLUGIN_LIST.md](PLUGIN_LIST.md) 的“op 和版本”一列。
 
@@ -105,7 +111,7 @@ op 的名字和版本号，见 [PLUGIN_LIST.md](PLUGIN_LIST.md) 的“op 和版�
 
 ```bash
 python3 -m aklr evaluate \
-    --kernels aklr/plugins/aiter/gemm/impls/gfx942/32f29bb3.json \
+    --kernels aklr/plugins/aiter/ops/gemm_op_a8w8/impls/gfx942/32f29bb3.json \
     --repeats 3 --out <目录>
 ```
 

@@ -40,6 +40,15 @@
         },
         "sm_scale": {
           "scalar": 0.0625
+        },
+        "max_seqlen_q": {
+          "scalar": 1
+        },
+        "return_lse": {
+          "scalar": false
+        },
+        "cp_world_size": {
+          "scalar": 1
         }
       },
       "traces": [
@@ -81,6 +90,15 @@
         },
         "sm_scale": {
           "scalar": 0.0625
+        },
+        "max_seqlen_q": {
+          "scalar": 1
+        },
+        "return_lse": {
+          "scalar": false
+        },
+        "cp_world_size": {
+          "scalar": 1
         }
       },
       "traces": [
