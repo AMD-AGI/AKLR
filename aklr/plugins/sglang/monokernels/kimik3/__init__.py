@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""Kimi-K3 (MXFP4 experts) on gfx950: the spec in ``spec.py``, the layer ops in this package."""
+"""Kimi-K3 and Kimi-K3.1 (MXFP4 experts) on gfx950: the specs in ``spec.py``, the layer ops in this package."""
 
-# Kimi-K3's shapes and routing, which the kernels build in: its text config's values
+# Kimi-K3's shapes and routing, which the kernels build in: its text config's values (Kimi-K3.1's are the same)
 HF_CONFIG = dict(
     hidden_size=7168,
     num_attention_heads=96,
