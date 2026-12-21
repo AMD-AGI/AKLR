@@ -1,0 +1,733 @@
+{
+  "operator": "aiter.per_group_quant@1",
+  "description": "Quantize groups of 32, 64 or 128 BF16 values to E4M3FN using its absolute maximum, floored at 1e-10. Scales are float32 dequantization scales stored group-major. From AKLR upstream's per_group_quant_fp8_hidden_size16384/15815b27fdc69d6b (GEAK; AKLR port by Codex).",
+  "authors": [
+    "GEAK",
+    "Codex"
+  ],
+  "arch": "gfx950",
+  "workloads": [
+    {
+      "operator": "aiter.per_group_quant@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 448
+        },
+        "hidden_size": {
+          "fixed": 16384
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "scale": {
+          "tensor": null
+        },
+        "quant_dtype": {
+          "scalar": "float8_e4m3fn"
+        },
+        "group_size": {
+          "scalar": 128
+        },
+        "transpose_scale": {
+          "scalar": true
+        },
+        "num_rows": {
+          "tensor": null
+        },
+        "num_rows_factor": {
+          "scalar": 1
+        },
+        "scale_type": {
+          "scalar": "float32"
+        },
+        "scale_layout_m32k4": {
+          "scalar": false
+        }
+      }
+    },
+    {
+      "operator": "aiter.per_group_quant@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 1608
+        },
+        "hidden_size": {
+          "fixed": 16384
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "scale": {
+          "tensor": null
+        },
+        "quant_dtype": {
+          "scalar": "float8_e4m3fn"
+        },
+        "group_size": {
+          "scalar": 128
+        },
+        "transpose_scale": {
+          "scalar": true
+        },
+        "num_rows": {
+          "tensor": null
+        },
+        "num_rows_factor": {
+          "scalar": 1
+        },
+        "scale_type": {
+          "scalar": "float32"
+        },
+        "scale_layout_m32k4": {
+          "scalar": false
+        }
+      }
+    },
+    {
+      "operator": "aiter.per_group_quant@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 2048
+        },
+        "hidden_size": {
+          "fixed": 16384
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "scale": {
+          "tensor": null
+        },
+        "quant_dtype": {
+          "scalar": "float8_e4m3fn"
+        },
+        "group_size": {
+          "scalar": 128
+        },
+        "transpose_scale": {
+          "scalar": true
+        },
+        "num_rows": {
+          "tensor": null
+        },
+        "num_rows_factor": {
+          "scalar": 1
+        },
+        "scale_type": {
+          "scalar": "float32"
+        },
+        "scale_layout_m32k4": {
+          "scalar": false
+        }
+      }
+    },
+    {
+      "operator": "aiter.per_group_quant@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 448
+        },
+        "hidden_size": {
+          "fixed": 24576
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "scale": {
+          "tensor": null
+        },
+        "quant_dtype": {
+          "scalar": "float8_e4m3fn"
+        },
+        "group_size": {
+          "scalar": 128
+        },
+        "transpose_scale": {
+          "scalar": true
+        },
+        "num_rows": {
+          "tensor": null
+        },
+        "num_rows_factor": {
+          "scalar": 1
+        },
+        "scale_type": {
+          "scalar": "float32"
+        },
+        "scale_layout_m32k4": {
+          "scalar": false
+        }
+      }
+    },
+    {
+      "operator": "aiter.per_group_quant@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 1024
+        },
+        "hidden_size": {
+          "fixed": 24576
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "scale": {
+          "tensor": null
+        },
+        "quant_dtype": {
+          "scalar": "float8_e4m3fn"
+        },
+        "group_size": {
+          "scalar": 128
+        },
+        "transpose_scale": {
+          "scalar": true
+        },
+        "num_rows": {
+          "tensor": null
+        },
+        "num_rows_factor": {
+          "scalar": 1
+        },
+        "scale_type": {
+          "scalar": "float32"
+        },
+        "scale_layout_m32k4": {
+          "scalar": false
+        }
+      }
+    },
+    {
+      "operator": "aiter.per_group_quant@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 2048
+        },
+        "hidden_size": {
+          "fixed": 24576
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "scale": {
+          "tensor": null
+        },
+        "quant_dtype": {
+          "scalar": "float8_e4m3fn"
+        },
+        "group_size": {
+          "scalar": 128
+        },
+        "transpose_scale": {
+          "scalar": true
+        },
+        "num_rows": {
+          "tensor": null
+        },
+        "num_rows_factor": {
+          "scalar": 1
+        },
+        "scale_type": {
+          "scalar": "float32"
+        },
+        "scale_layout_m32k4": {
+          "scalar": false
+        }
+      }
+    },
+    {
+      "operator": "aiter.per_group_quant@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 2048
+        },
+        "hidden_size": {
+          "fixed": 32768
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "scale": {
+          "tensor": null
+        },
+        "quant_dtype": {
+          "scalar": "float8_e4m3fn"
+        },
+        "group_size": {
+          "scalar": 128
+        },
+        "transpose_scale": {
+          "scalar": true
+        },
+        "num_rows": {
+          "tensor": null
+        },
+        "num_rows_factor": {
+          "scalar": 1
+        },
+        "scale_type": {
+          "scalar": "float32"
+        },
+        "scale_layout_m32k4": {
+          "scalar": false
+        }
+      }
+    },
+    {
+      "operator": "aiter.per_group_quant@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 448
+        },
+        "hidden_size": {
+          "fixed": 16384
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "scale": {
+          "tensor": null
+        },
+        "quant_dtype": {
+          "scalar": "float8_e4m3fn"
+        },
+        "group_size": {
+          "scalar": 64
+        },
+        "transpose_scale": {
+          "scalar": true
+        },
+        "num_rows": {
+          "tensor": null
+        },
+        "num_rows_factor": {
+          "scalar": 1
+        },
+        "scale_type": {
+          "scalar": "float32"
+        },
+        "scale_layout_m32k4": {
+          "scalar": false
+        }
+      }
+    },
+    {
+      "operator": "aiter.per_group_quant@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 2048
+        },
+        "hidden_size": {
+          "fixed": 16384
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "scale": {
+          "tensor": null
+        },
+        "quant_dtype": {
+          "scalar": "float8_e4m3fn"
+        },
+        "group_size": {
+          "scalar": 64
+        },
+        "transpose_scale": {
+          "scalar": true
+        },
+        "num_rows": {
+          "tensor": null
+        },
+        "num_rows_factor": {
+          "scalar": 1
+        },
+        "scale_type": {
+          "scalar": "float32"
+        },
+        "scale_layout_m32k4": {
+          "scalar": false
+        }
+      }
+    },
+    {
+      "operator": "aiter.per_group_quant@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 1024
+        },
+        "hidden_size": {
+          "fixed": 24576
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "scale": {
+          "tensor": null
+        },
+        "quant_dtype": {
+          "scalar": "float8_e4m3fn"
+        },
+        "group_size": {
+          "scalar": 64
+        },
+        "transpose_scale": {
+          "scalar": true
+        },
+        "num_rows": {
+          "tensor": null
+        },
+        "num_rows_factor": {
+          "scalar": 1
+        },
+        "scale_type": {
+          "scalar": "float32"
+        },
+        "scale_layout_m32k4": {
+          "scalar": false
+        }
+      }
+    },
+    {
+      "operator": "aiter.per_group_quant@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 2048
+        },
+        "hidden_size": {
+          "fixed": 24576
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "scale": {
+          "tensor": null
+        },
+        "quant_dtype": {
+          "scalar": "float8_e4m3fn"
+        },
+        "group_size": {
+          "scalar": 64
+        },
+        "transpose_scale": {
+          "scalar": true
+        },
+        "num_rows": {
+          "tensor": null
+        },
+        "num_rows_factor": {
+          "scalar": 1
+        },
+        "scale_type": {
+          "scalar": "float32"
+        },
+        "scale_layout_m32k4": {
+          "scalar": false
+        }
+      }
+    },
+    {
+      "operator": "aiter.per_group_quant@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 2048
+        },
+        "hidden_size": {
+          "fixed": 32768
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "scale": {
+          "tensor": null
+        },
+        "quant_dtype": {
+          "scalar": "float8_e4m3fn"
+        },
+        "group_size": {
+          "scalar": 64
+        },
+        "transpose_scale": {
+          "scalar": true
+        },
+        "num_rows": {
+          "tensor": null
+        },
+        "num_rows_factor": {
+          "scalar": 1
+        },
+        "scale_type": {
+          "scalar": "float32"
+        },
+        "scale_layout_m32k4": {
+          "scalar": false
+        }
+      }
+    },
+    {
+      "operator": "aiter.per_group_quant@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 448
+        },
+        "hidden_size": {
+          "fixed": 16384
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "scale": {
+          "tensor": null
+        },
+        "quant_dtype": {
+          "scalar": "float8_e4m3fn"
+        },
+        "group_size": {
+          "scalar": 32
+        },
+        "transpose_scale": {
+          "scalar": true
+        },
+        "num_rows": {
+          "tensor": null
+        },
+        "num_rows_factor": {
+          "scalar": 1
+        },
+        "scale_type": {
+          "scalar": "float32"
+        },
+        "scale_layout_m32k4": {
+          "scalar": false
+        }
+      }
+    },
+    {
+      "operator": "aiter.per_group_quant@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 2048
+        },
+        "hidden_size": {
+          "fixed": 16384
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "scale": {
+          "tensor": null
+        },
+        "quant_dtype": {
+          "scalar": "float8_e4m3fn"
+        },
+        "group_size": {
+          "scalar": 32
+        },
+        "transpose_scale": {
+          "scalar": true
+        },
+        "num_rows": {
+          "tensor": null
+        },
+        "num_rows_factor": {
+          "scalar": 1
+        },
+        "scale_type": {
+          "scalar": "float32"
+        },
+        "scale_layout_m32k4": {
+          "scalar": false
+        }
+      }
+    },
+    {
+      "operator": "aiter.per_group_quant@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 1024
+        },
+        "hidden_size": {
+          "fixed": 24576
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "scale": {
+          "tensor": null
+        },
+        "quant_dtype": {
+          "scalar": "float8_e4m3fn"
+        },
+        "group_size": {
+          "scalar": 32
+        },
+        "transpose_scale": {
+          "scalar": true
+        },
+        "num_rows": {
+          "tensor": null
+        },
+        "num_rows_factor": {
+          "scalar": 1
+        },
+        "scale_type": {
+          "scalar": "float32"
+        },
+        "scale_layout_m32k4": {
+          "scalar": false
+        }
+      }
+    },
+    {
+      "operator": "aiter.per_group_quant@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 2048
+        },
+        "hidden_size": {
+          "fixed": 24576
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "scale": {
+          "tensor": null
+        },
+        "quant_dtype": {
+          "scalar": "float8_e4m3fn"
+        },
+        "group_size": {
+          "scalar": 32
+        },
+        "transpose_scale": {
+          "scalar": true
+        },
+        "num_rows": {
+          "tensor": null
+        },
+        "num_rows_factor": {
+          "scalar": 1
+        },
+        "scale_type": {
+          "scalar": "float32"
+        },
+        "scale_layout_m32k4": {
+          "scalar": false
+        }
+      }
+    },
+    {
+      "operator": "aiter.per_group_quant@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 2048
+        },
+        "hidden_size": {
+          "fixed": 32768
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "scale": {
+          "tensor": null
+        },
+        "quant_dtype": {
+          "scalar": "float8_e4m3fn"
+        },
+        "group_size": {
+          "scalar": 32
+        },
+        "transpose_scale": {
+          "scalar": true
+        },
+        "num_rows": {
+          "tensor": null
+        },
+        "num_rows_factor": {
+          "scalar": 1
+        },
+        "scale_type": {
+          "scalar": "float32"
+        },
+        "scale_layout_m32k4": {
+          "scalar": false
+        }
+      }
+    }
+  ],
+  "language": "hip",
+  "requires": {
+    "hip": ">=7.15"
+  },
+  "entry": "kernel.hip::run",
+  "sources": {
+    "kernel.hip": "// Grouped BF16 to FP8 quantization with group-major scales and row-band traversal.\n// SPDX-License-Identifier: MIT\n// Copyright (C) 2024-2026, Advanced Micro Devices, Inc. All rights reserved.\n#include <ATen/hip/HIPContext.h>\n#include <ATen/ops/empty.h>\n#include <c10/core/DeviceGuard.h>\n#include <hip/hip_runtime.h>\n#include <torch/library.h>\n#include <cstdint>\n#include <optional>\n#include <tuple>\n\nnamespace {\nusing words8 = uint32_t __attribute__((ext_vector_type(8)));\nusing words4 = uint32_t __attribute__((ext_vector_type(4)));\n\ntemplate<int Group, int Threads, int BandRows, typename Index>\n__global__ __launch_bounds__(Threads)\nvoid quantize_groups(const uint16_t* __restrict__ x, uint8_t* __restrict__ y,\n                     float* __restrict__ scales, Index rows, Index columns) {\n    constexpr int lanes = Group / 32;\n    constexpr int groups_per_block = Threads / lanes;\n    const int lane = threadIdx.x % lanes;\n    const int local_group = threadIdx.x / lanes;\n    const Index groups = columns / Group;\n    Index row, column;\n    if constexpr (BandRows != 0) {\n        constexpr int band_columns = groups_per_block / BandRows;\n        const Index column_tiles = groups / band_columns;\n        row = (Index(blockIdx.x) / column_tiles) * BandRows + local_group % BandRows;\n        column = (blockIdx.x % column_tiles) * band_columns + local_group / BandRows;\n    } else {\n        const Index group = Index(blockIdx.x) * groups_per_block + local_group;\n        row = group / groups;\n        column = group % groups;\n    }\n    if (row >= rows) return;\n\n    float values[32];\n    const int64_t base = int64_t(row) * columns + column * Group;\n#pragma unroll\n    for (int chunk = 0; chunk < 2; ++chunk) {\n        const int offset = BandRows ? (lane + lanes * chunk) * 16 : lane * 32 + chunk * 16;\n        const words8 words = *reinterpret_cast<const words8*>(x + base + offset);\n#pragma unroll\n        for (int j = 0; j < 8; ++j) {\n            values[chunk * 16 + 2 * j] = __builtin_bit_cast(float, words[j] << 16);\n            values[chunk * 16 + 2 * j + 1] = __builtin_bit_cast(float, words[j] & 0xffff0000u);\n        }\n    }\n    float maximum = 1e-10f;\n#define MAX_PAIR(a, b) \"v_maximum3_f32 %0, %0, |%\" #a \"|, |%\" #b \"|\\n\\t\"\n#pragma unroll\n    for (int chunk = 0; chunk < 2; ++chunk) {\n        const float* v = values + chunk * 16;\n        asm(MAX_PAIR(1, 2) MAX_PAIR(3, 4) MAX_PAIR(5, 6) MAX_PAIR(7, 8)\n            MAX_PAIR(9, 10) MAX_PAIR(11, 12) MAX_PAIR(13, 14) MAX_PAIR(15, 16)\n            : \"+v\"(maximum)\n            : \"v\"(v[0]), \"v\"(v[1]), \"v\"(v[2]), \"v\"(v[3]),\n              \"v\"(v[4]), \"v\"(v[5]), \"v\"(v[6]), \"v\"(v[7]),\n              \"v\"(v[8]), \"v\"(v[9]), \"v\"(v[10]), \"v\"(v[11]),\n              \"v\"(v[12]), \"v\"(v[13]), \"v\"(v[14]), \"v\"(v[15]));\n    }\n#undef MAX_PAIR\n    if constexpr (lanes >= 2) maximum = fmaxf(maximum, __shfl_xor(maximum, 1));\n    if constexpr (lanes == 4) maximum = fmaxf(maximum, __shfl_xor(maximum, 2));\n    const float scale = maximum * (1.0f / 448.0f);\n    if (lane == 0) scales[int64_t(column) * rows + row] = scale;\n    const float r = __builtin_amdgcn_rcpf(scale);\n    const float correction = __builtin_fmaf(-scale, r, 1.0f);\n    const float inverse = __builtin_fmaf(correction, r, r);\n#pragma unroll\n    for (int chunk = 0; chunk < 2; ++chunk) {\n        words4 packed;\n#pragma unroll\n        for (int j = 0; j < 4; ++j) {\n            const int at = chunk * 16 + j * 4;\n            const float a = values[at] * inverse;\n            const float b = values[at + 1] * inverse;\n            const float c = values[at + 2] * inverse;\n            const float d = values[at + 3] * inverse;\n            int word = __builtin_amdgcn_cvt_pk_fp8_f32(a, b, __builtin_bit_cast(int, a), false);\n            packed[j] = __builtin_amdgcn_cvt_pk_fp8_f32(c, d, word, true);\n        }\n        const int offset = BandRows ? (lane + lanes * chunk) * 16 : lane * 32 + chunk * 16;\n        __builtin_nontemporal_store(packed, reinterpret_cast<words4*>(y + base + offset));\n    }\n}\n\ntemplate<int Group, int Threads, int BandRows>\nvoid launch(const at::Tensor& x, at::Tensor& quantized, at::Tensor& scales) {\n    const int64_t rows = x.size(0), columns = x.size(1), groups = columns / Group;\n    constexpr int lanes = Group / 32;\n    constexpr int groups_per_block = Threads / lanes;\n    int64_t blocks;\n    if constexpr (BandRows != 0) {\n        blocks = ((rows + BandRows - 1) / BandRows) * (groups / (groups_per_block / BandRows));\n    } else {\n        blocks = (rows * groups + groups_per_block - 1) / groups_per_block;\n    }\n    TORCH_CHECK(blocks > 0 && blocks <= UINT32_MAX / Threads, \"FP8 grid too large\");\n    auto xp = static_cast<const uint16_t*>(x.data_ptr());\n    auto yp = static_cast<uint8_t*>(quantized.data_ptr());\n    auto sp = static_cast<float*>(scales.data_ptr());\n    const auto stream = at::hip::getCurrentHIPStream();\n    if (columns <= INT32_MAX && rows * groups <= INT32_MAX - groups_per_block)\n        quantize_groups<Group, Threads, BandRows, int><<<blocks, Threads, 0, stream>>>(\n            xp, yp, sp, rows, columns);\n    else\n        quantize_groups<Group, Threads, BandRows, int64_t><<<blocks, Threads, 0, stream>>>(\n            xp, yp, sp, rows, columns);\n}\n\ntemplate<int Group>\nvoid run_into(const at::Tensor& x, at::Tensor& quantized, at::Tensor& scales) {\n    const int64_t rows = x.size(0), columns = x.size(1);\n    // Use complete column tiles; the final row band may be partial.\n    if (rows >= 1024 && columns % 1024 == 0)\n        launch<Group, 256, 8>(x, quantized, scales);\n    else if (rows >= 1024 && columns % 512 == 0)\n        launch<Group, 256, 16>(x, quantized, scales);\n    else if (rows >= 64 && rows < 1024 && columns <= 8192 && columns % 128 == 0)\n        launch<Group, 64, 16>(x, quantized, scales);\n    else if (rows >= 64 && rows < 1024 && columns % 256 == 0)\n        launch<Group, 64, 8>(x, quantized, scales);\n    else\n        launch<Group, 64, 0>(x, quantized, scales);\n}\n\nstd::tuple<at::Tensor, at::Tensor> run(\n    const at::Tensor& x, const std::optional<at::Tensor>& scale,\n    std::optional<at::ScalarType> quant_dtype, int64_t group_size, bool transpose_scale,\n    const std::optional<at::Tensor>& num_rows, int64_t num_rows_factor,\n    std::optional<at::ScalarType> scale_type, bool scale_layout_m32k4) {\n    TORCH_CHECK(x.dim() == 2 && x.is_contiguous() && x.scalar_type() == at::kBFloat16 &&\n                x.numel() > 0 && (group_size == 32 || group_size == 64 || group_size == 128) &&\n                x.size(1) % group_size == 0 && quant_dtype == at::kFloat8_e4m3fn &&\n                scale_type == at::kFloat && transpose_scale && !scale && !num_rows && !scale_layout_m32k4,\n                \"Unsupported FP8 group quantization arguments\");\n    const c10::DeviceGuard guard(x.device());\n    auto quantized = at::empty(x.sizes(), x.options().dtype(*quant_dtype));\n    auto scales = at::empty({x.size(0), x.size(1) / group_size}, x.options().dtype(*scale_type));\n    // A contiguous slice can still start between vector boundaries.\n    const bool copy = x.is_neg() || reinterpret_cast<uintptr_t>(x.data_ptr()) % 32 != 0 ||\n                      x.stride(0) % 16 != 0;\n    const auto& input = copy ? x.clone(at::MemoryFormat::Contiguous) : x;\n    if (group_size == 128) run_into<128>(input, quantized, scales);\n    else if (group_size == 64) run_into<64>(input, quantized, scales);\n    else run_into<32>(input, quantized, scales);\n    return {quantized, scales};\n}\n} // namespace\n\n#define TORCH_LIBRARY_EXPAND(ns, m) TORCH_LIBRARY(ns, m)\nTORCH_LIBRARY_EXPAND(TORCH_EXTENSION_NAME, m) {\n    m.def(\"run(Tensor x, Tensor? scale=None, ScalarType? quant_dtype=None, int group_size=128, \"\n          \"bool transpose_scale=False, Tensor? num_rows=None, int num_rows_factor=1, \"\n          \"ScalarType? scale_type=None, bool scale_layout_m32k4=False) -> (Tensor, Tensor)\", &run);\n}\n"
+  }
+}

@@ -24,6 +24,9 @@
 | `rms_norm` | `ops/rmsnorm.py` | `rmsnorm@2` |  | ✓ | GLM-5.3（仅 vLLM） | `ops/rmsnorm/` |
 | `rmsnorm2d_fwd` | `ops/rmsnorm.py` | `rmsnorm@2` | ✓ |  | GLM-5.3（仅 SGLang） | `ops/rmsnorm/` |
 | `rmsnorm2d_fwd_with_add` | `ops/rmsnorm.py` | `rmsnorm_with_add@1` | ✓ | ✓ | GLM-5.3 | `ops/rmsnorm/` |
+| `get_hip_quant` | `ops/quant.py` | `per_group_quant@1` | ✓ | ✓ | GLM-5.3 | `ops/quant/` |
+| `per_group_quant_hip` | `ops/quant.py` | `per_group_quant@1` | ✓ | ✓ | GLM-5.3 | `ops/quant/` |
+| `per_1x32_mx_quant_hip` | `ops/quant.py` | `per_group_quant@1` | ✓ | ✓ |  | `ops/quant/` |
 | `tgemm.mm` | `tuned_gemm.py` | `gemm_a16w16@1` | ✓ | ✓ | GLM-5.3（仅 SGLang） | `tuned_gemm/` |
 | `gemm_a16w16` | `ops/triton/gemm/basic/gemm_a16w16.py` | `gemm_a16w16_activation@1` | ✓ | ✓ |  | `ops/triton/gemm/basic/gemm_a16w16/` |
 | `gemm_a16w16_` | `ops/triton/gemm/basic/gemm_a16w16.py` | `gemm_a16w16_activation@1` | ✓ |  |  | `ops/triton/gemm/basic/gemm_a16w16/` |
@@ -57,10 +60,7 @@
 | Norm / 融合 | `mhc_fused_post_pre` | `ops/mhc.py` | `mhc_fused_post_pre@1`、`mhc_post@1`、`mhc_pre@1` | ✓ | ✓ |  |
 | Norm / 融合 | `mhc_post` | `ops/mhc.py` | `mhc_post@1` | ✓ | ✓ |  |
 | Norm / 融合 | `mhc_pre` | `ops/mhc.py` | `mhc_pre@1` | ✓ | ✓ |  |
-| 量化 | `get_hip_quant` | `ops/quant.py` | `per_group_quant@1` | ✓ | ✓ | GLM-5.3 |
-| 量化 | `per_group_quant_hip` | `ops/quant.py` | `per_group_quant@1` | ✓ | ✓ | GLM-5.3 |
 | 量化 | `per_1x32_f4_quant_hip` | `ops/quant.py` | `per_group_quant@1` | ✓ | ✓ |  |
-| 量化 | `per_1x32_mx_quant_hip` | `ops/quant.py` | `per_group_quant@1` | ✓ | ✓ |  |
 | 量化 | `pertoken_quant` | `ops/quant.py` | `pertoken_quant@1` |  | ✓ |  |
 | 线性注意力 | `causal_conv1d_split_qkv_triton_tile_fn` | `ops/triton/gated_delta_net/causal_conv1d_prefill.py` | `causal_conv1d_split_qkv@1` |  | ✓ |  |
 | 线性注意力 | `fused_recurrent_kda` | `ops/triton/attention/kda.py` | `fused_recurrent_kda@1` |  | ✓ |  |
