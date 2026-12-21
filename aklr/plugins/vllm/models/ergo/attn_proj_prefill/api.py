@@ -33,7 +33,9 @@ def _shared_partial(self, x):
     w = down.weight
     if (
         (mlp is not None and mlp.serves(x))
-        or not isinstance(down.quant_method, UnquantizedLinearMethod)  # a subclass too: Ergo's path may swap one in
+        or not isinstance(
+            down.quant_method, UnquantizedLinearMethod
+        )  # a subclass too: Ergo's path may swap one in
         or getattr(down, "bias", None) is not None
         or getattr(w, "is_shuffled", False)  # a weight AITER shuffled in place is not row-major
         or w.dtype != torch.bfloat16

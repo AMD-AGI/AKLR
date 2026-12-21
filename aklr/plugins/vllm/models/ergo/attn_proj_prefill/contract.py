@@ -50,10 +50,16 @@ ERGO_ATTN_PROJ_PREFILL = OpContract(
     axes={
         # from 2107: an any_size schema serves the whole range once a workload qualifies, and its impls are measured
         # from 2107 rows only (the forge's), so 513-2106 stay on vLLM's GEMM
-        "n_rows": axis("Rows of a prefill step from 2107 (fewer stay on vLLM's GEMM), up to its batched-token budget.",
-                       2107, 32768, is_var=True, any_size=True),
-        "in_features": axis("Columns of x: the rank's query heads times the head size, or its shared-expert shard.",
-                            128, 8192),
+        "n_rows": axis(
+            "Rows of a prefill step from 2107 (fewer stay on vLLM's GEMM), up to its batched-token budget.",
+            2107,
+            32768,
+            is_var=True,
+            any_size=True,
+        ),
+        "in_features": axis(
+            "Columns of x: the rank's query heads times the head size, or its shared-expert shard.", 128, 8192
+        ),
         "out_features": axis("Columns of out: the hidden size.", 1024, 16384),
     },
     constraints=("in_features % 128 == 0", "out_features % 16 == 0"),

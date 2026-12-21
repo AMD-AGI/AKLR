@@ -30,7 +30,9 @@ ERGO_ROUTED_EXPERTS_BF16 = OpContract(
     op_type="routed_experts_bf16",
     axes={
         **ERGO_ROUTED_EXPERTS.axes,
-        "n_tokens": axis("Rows of the step: a prefill step's, of any size.", 8192, 32768, is_var=True, any_size=True),
+        "n_tokens": axis(
+            "Rows of the step: a prefill step's, of any size.", 8192, 32768, is_var=True, any_size=True
+        ),
     },
     inputs={
         "x": TensorSpec(

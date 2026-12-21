@@ -44,13 +44,20 @@ def vllm(monkeypatch):
     dist = types.ModuleType("vllm.distributed")
     dist.tensor_model_parallel_all_reduce = lambda t: ("reduced", t)
     akr = types.ModuleType("vllm.models.ergo.amd.akr_attention")
-    akr._unpacked = lambda wp: ("unpacked", wp)
-    akr._stock_gemm = lambda a, w: ("vLLM's GEMM", a, w)
-    for name, mod in {"vllm": types.ModuleType("vllm"), "vllm.model_executor": types.ModuleType("x"),
-                      "vllm.model_executor.layers": types.ModuleType("x"),
-                      "vllm.model_executor.layers.linear": linear, "vllm.distributed": dist,
-                      "vllm.models": types.ModuleType("x"), "vllm.models.ergo": types.ModuleType("x"),
-                      "vllm.models.ergo.amd": types.ModuleType("x"), "vllm.models.ergo.amd.akr_attention": akr}.items():
+    vars(akr).update(
+        {"_unpacked": lambda wp: ("unpacked", wp), "_stock_gemm": lambda a, w: ("vLLM's GEMM", a, w)}
+    )
+    for name, mod in {
+        "vllm": types.ModuleType("vllm"),
+        "vllm.model_executor": types.ModuleType("x"),
+        "vllm.model_executor.layers": types.ModuleType("x"),
+        "vllm.model_executor.layers.linear": linear,
+        "vllm.distributed": dist,
+        "vllm.models": types.ModuleType("x"),
+        "vllm.models.ergo": types.ModuleType("x"),
+        "vllm.models.ergo.amd": types.ModuleType("x"),
+        "vllm.models.ergo.amd.akr_attention": akr,
+    }.items():
         monkeypatch.setitem(sys.modules, name, mod)
 
 
