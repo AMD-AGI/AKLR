@@ -15,12 +15,6 @@ n_tokens = Axis(name="n_tokens", description="rows to normalize")
 hidden_size = Axis(name="hidden_size", description="columns per row")
 _ROWS = (n_tokens, hidden_size)
 _F16 = (torch.bfloat16, torch.float16)
-_INPUT = Tensor(shape=_ROWS, dtypes=_F16, description="activations")
-_WEIGHT = Tensor(shape=(hidden_size,), dtypes=_F16, description="scale per column")
-_EPSILON = Scalar(type=float, description="added to the mean square before taking the reciprocal root")
-_MODEL_SENSITIVE = Scalar(
-    type=int, values=(0,), description="only plain RMSNorm, not model-sensitive", optional=True, default=0
-)
 
 
 def _supports_rows(call: dict[str, Any]) -> bool:
@@ -45,10 +39,18 @@ class RmsNorm(Operator):
     definition = Definition(
         description="Normalize each row of input by its RMS and scale by weight.",
         inputs={
-            "input": _INPUT,
-            "weight": _WEIGHT,
-            "epsilon": _EPSILON,
-            "use_model_sensitive_rmsnorm": _MODEL_SENSITIVE,
+            "input": Tensor(shape=_ROWS, dtypes=_F16, description="activations"),
+            "weight": Tensor(shape=(hidden_size,), dtypes=_F16, description="scale per column"),
+            "epsilon": Scalar(
+                type=float, description="added to the mean square before taking the reciprocal root"
+            ),
+            "use_model_sensitive_rmsnorm": Scalar(
+                type=int,
+                values=(0,),
+                description="only plain RMSNorm, not model-sensitive",
+                optional=True,
+                default=0,
+            ),
         },
         outputs={
             "normalized": Tensor(shape=_ROWS, dtypes=_F16, description="scaled normalized rows", mutable=True)
@@ -77,7 +79,7 @@ class RmsNormWithAdd(Operator):
         description="Add input and residual_in, store the sum and normalize the unrounded sum.",
         inputs={
             "out": Tensor(shape=_ROWS, dtypes=_F16, description="scaled normalized sum", mutable=True),
-            "input": _INPUT,
+            "input": Tensor(shape=_ROWS, dtypes=_F16, description="activations"),
             "residual_in": Tensor(shape=_ROWS, dtypes=_F16, description="incoming residual"),
             "residual_out": Tensor(
                 shape=_ROWS,
@@ -85,8 +87,10 @@ class RmsNormWithAdd(Operator):
                 description="input + residual_in; may alias residual_in",
                 mutable=True,
             ),
-            "weight": _WEIGHT,
-            "epsilon": _EPSILON,
+            "weight": Tensor(shape=(hidden_size,), dtypes=_F16, description="scale per column"),
+            "epsilon": Scalar(
+                type=float, description="added to the mean square before taking the reciprocal root"
+            ),
             "gemma_norm": Scalar(
                 type=bool,
                 values=(False,),
@@ -94,7 +98,13 @@ class RmsNormWithAdd(Operator):
                 optional=True,
                 default=False,
             ),
-            "use_model_sensitive_rmsnorm": _MODEL_SENSITIVE,
+            "use_model_sensitive_rmsnorm": Scalar(
+                type=int,
+                values=(0,),
+                description="only plain RMSNorm, not model-sensitive",
+                optional=True,
+                default=0,
+            ),
         },
         outputs={},
     )
