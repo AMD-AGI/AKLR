@@ -212,7 +212,10 @@ def checkout_tree(workspace: Path, commit: str, root: Path) -> Path:
     in the workspace a round's agent works in, so one that changed is removed and refused (TimingError)."""
     tree = tree_of(workspace, commit)
     target = root / tree
-    if (target / "driver.py").is_file():
+    if target.is_symlink() or (target.exists() and not target.is_dir()):
+        target.unlink()
+        raise TimingError(f"invalid checkout of {commit[:12]}: expected a directory")
+    if target.is_dir():
         changed = _changed_files(workspace, tree, target)
         if not changed:
             return target
@@ -233,8 +236,9 @@ def checkout_tree(workspace: Path, commit: str, root: Path) -> Path:
     shutil.copyfile(workspace / "driver.py", staging / "driver.py")
     try:
         staging.rename(target)
-    except OSError:
+    except OSError as error:
         shutil.rmtree(staging, ignore_errors=True)
+        raise TimingError(f"could not install the checkout of {commit[:12]}: {error}") from error
     return target
 
 

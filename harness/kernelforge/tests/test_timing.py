@@ -155,3 +155,21 @@ def test_time_once_keeps_stdout_findings_before_noisy_stderr(tmp_path: Path):
     with pytest.raises(timing.TimingError) as caught:
         timing.time_once(driver, warmup=1, iters=1, timeout=30)
     assert "aklr_findings: m=8 numeric_mismatch" in str(caught.value)
+
+
+def test_an_incomplete_checkout_is_refused_then_rebuilt(workspace: Path, tmp_path: Path):
+    trees = tmp_path / "trees"
+    target = timing.checkout_tree(workspace, "HEAD", trees)
+    (target / "driver.py").unlink()
+    with pytest.raises(timing.TimingError, match="driver.py"):
+        timing.checkout_tree(workspace, "HEAD", trees)
+    restored = timing.checkout_tree(workspace, "HEAD", trees)
+    assert (restored / "driver.py").read_bytes() == (workspace / "driver.py").read_bytes()
+
+
+def test_a_failed_checkout_install_never_returns_a_stale_path(workspace: Path, tmp_path: Path, monkeypatch):
+    def fail(*_):
+        raise OSError("install failed")
+    monkeypatch.setattr(Path, "rename", fail)
+    with pytest.raises(timing.TimingError, match="install failed"):
+        timing.checkout_tree(workspace, "HEAD", tmp_path / "trees")
