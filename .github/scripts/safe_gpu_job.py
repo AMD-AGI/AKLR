@@ -122,6 +122,13 @@ def report_no_gpu(error, reports):
     return 1
 
 
+def report_failure(error, reports):
+    """Leave why the job failed outside its tests (the pod replaced, the reports cut short) where its later steps
+    look; the traceback still follows."""
+    reports.mkdir(parents=True, exist_ok=True)
+    (reports / "FAILED").write_text(f"{error}\n")
+
+
 class Deployment:
     # Here, not repository variables: a fork's pull request reads none.
     URL = "https://global.primus-safe.amd.com/api/v1/workloads"
@@ -392,3 +399,6 @@ if __name__ == "__main__":
             sys.exit(deployment.collect(reports))
         except NoGpu as error:
             sys.exit(report_no_gpu(error, reports))
+        except Exception as error:
+            report_failure(error, reports)
+            raise

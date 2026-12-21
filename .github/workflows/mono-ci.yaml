@@ -310,7 +310,8 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/results"
           [[ ! -d $RUNNER_TEMP/gpu-reports ]] || cp -a "$RUNNER_TEMP/gpu-reports/." "$RUNNER_TEMP/results/"
-          python3 -m mono sweep --summarize "$CODE" --out "$RUNNER_TEMP/results/$MONO_GROUP"
+          python3 -m mono sweep --summarize "$CODE" --reports "$RUNNER_TEMP/gpu-reports" \
+            --out "$RUNNER_TEMP/results/$MONO_GROUP"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

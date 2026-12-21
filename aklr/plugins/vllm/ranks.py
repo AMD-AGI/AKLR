@@ -99,6 +99,16 @@ def aligned(*tensors: torch.Tensor) -> tuple[torch.Tensor, ...]:
     return tuple(t if t.data_ptr() % ALIGN == 0 else t.clone() for t in tensors)
 
 
+def micro_batched() -> bool:
+    """Whether the step runs as micro-batches (dual-batch overlap or vLLM's ubatching), as on every rank: two calls of
+    an op may then be in flight at once, where its group's state takes one at a time."""
+    try:
+        from vllm.forward_context import get_forward_context, is_forward_context_available
+    except ImportError:
+        return False
+    return is_forward_context_available() and get_forward_context().ubatch_slices is not None
+
+
 def agreed(
     op: Any, args: tuple, kwargs: dict, key: tuple, cpu_group, verdicts: dict
 ) -> tuple[FallbackReason | None, str | None]:

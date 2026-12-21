@@ -72,7 +72,10 @@
       "scalars": {
         "eps": 9.999999974752427e-07,
         "gain_center": 1.0
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.402,
+      "microseconds": 5.51
     }
   ],
   "layout_variants": {

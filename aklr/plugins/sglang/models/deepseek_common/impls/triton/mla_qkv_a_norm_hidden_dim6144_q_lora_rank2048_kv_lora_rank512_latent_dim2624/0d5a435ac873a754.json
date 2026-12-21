@@ -1,0 +1,183 @@
+{
+  "schema_version": 5,
+  "name": "mla_qkv_a_norm_hidden_dim6144_q_lora_rank2048_kv_lora_rank512_latent_dim2624",
+  "contract_id": "mla_qkv_a_norm@1.0",
+  "description": "sglang's qkv_a projection and latent RMSNorms of an MLA attention with a compressed query, on one rank (the qkv latent forward_absorb_rocm_prepare fetches, and its norms): each token's hidden state times w_qkv_a, the qkv latent; its first q_lora_rank columns, q's latent, and its next kv_lora_rank columns, the KV latent, each times rsqrt(mean(x**2) + eps) of its own columns and its norm weight; its last columns, the RoPE key, as projected.",
+  "op_type": "deepseek_common",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens in this call."
+    },
+    "hidden_dim": {
+      "type": "const",
+      "value": 6144,
+      "description": "The hidden size: the projection's reduction."
+    },
+    "q_lora_rank": {
+      "type": "const",
+      "value": 2048,
+      "description": "q's latent: the qkv latent's first part."
+    },
+    "kv_lora_rank": {
+      "type": "const",
+      "value": 512,
+      "description": "The KV latent: the qkv latent's next part."
+    },
+    "latent_dim": {
+      "type": "const",
+      "value": 2624,
+      "description": "A qkv latent row: q's latent, the KV latent, then the RoPE key."
+    },
+    "rope_dim": {
+      "type": "const",
+      "value": 64,
+      "description": "The RoPE key: the qkv latent's last part."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "hidden_states": {
+      "shape": [
+        "n_tokens",
+        "hidden_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each token's hidden state, the attention's input."
+    },
+    "w_qkv_a": {
+      "shape": [
+        "latent_dim",
+        "hidden_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "fused_qkv_a_proj_with_mqa's weight: row c gives the qkv latent's column c."
+    },
+    "q_norm_weight": {
+      "shape": [
+        "q_lora_rank"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -1,
+        "log2_hi": "0.58"
+      },
+      "description": "q_a_layernorm's weight, one per column of q's latent."
+    },
+    "kv_norm_weight": {
+      "shape": [
+        "kv_lora_rank"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -1,
+        "log2_hi": "0.58"
+      },
+      "description": "kv_a_layernorm's weight, one per column of the KV latent."
+    },
+    "eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to each mean square: both norms' variance_epsilon."
+    }
+  },
+  "outputs": {
+    "q_latent": {
+      "shape": [
+        "n_tokens",
+        "q_lora_rank"
+      ],
+      "dtype": "bfloat16",
+      "description": "Each token's q latent, normalized: q_b_proj's and the indexer's input."
+    },
+    "kv_latent": {
+      "shape": [
+        "n_tokens",
+        "kv_lora_rank"
+      ],
+      "dtype": "bfloat16",
+      "description": "Each token's KV latent, normalized: its KV cache row's latent part."
+    },
+    "k_rope": {
+      "shape": [
+        "n_tokens",
+        "rope_dim"
+      ],
+      "dtype": "bfloat16",
+      "description": "Each token's RoPE key as projected, before RoPE."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 768
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 1024
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 2048
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 2560
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"qkv_a projection and latent RMSNorms for GLM-5.2 prefill on gfx950, 768, 1024, 2048 and 2560 tokens.\n\nEach token's 6144-wide hidden state times the bf16 fused_qkv_a_proj_with_mqa weight (replicated:\nthe same on every rank, at any TP or EP size) into its 2624-wide qkv latent, rounded to bf16; its\nfirst 2048 columns (q's latent) and next 512 (the KV latent) each times rsqrt(mean(x**2) + eps)\nand their norm weight in fp32, written in bf16; its last 64 (the RoPE key) written as projected.\n\nBy token count: up to 1024 tokens (768, 1024) a three-way split-K projection in 256-token x\n128-channel tiles into fp32 partials, summed in a fixed order by the norm; 1025-2048 (2048)\n192-channel x 128-token tiles; 2049-3072 (2560) 256-token x 128-channel tiles. The last two write\nthe bf16 latent straight into the outputs and normalize it in place. Each projection streams\n64-wide K panels through LDS with asynchronous copies.\n\"\"\"\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.language.core import range as loop_range\nfrom triton.runtime.jit import ConstexprFunction\n\n# next_power_of_2 as a constexpr function, for host code and compile-time expressions alike\n_ceil_power_of_two = triton.next_power_of_2\nif not isinstance(_ceil_power_of_two, ConstexprFunction):\n    _ceil_power_of_two = triton.constexpr_function(_ceil_power_of_two)\n\n# the least normal fp32: a mean square plus an epsilon below it would flush to zero in rsqrt\n_FP32_TINY = gl.constexpr(1.1754943508222875e-38)\n\n\n@gluon.jit\ndef _copy_ring_panel(A, B, a_stages, b_stage, SLOT: gl.constexpr):\n    for fragment in gl.static_range(len(a_stages)):\n        gl.amd.cdna4.async_copy.buffer_load_to_shared(a_stages[fragment][1][SLOT], A, a_stages[fragment][2])\n    gl.amd.cdna4.async_copy.buffer_load_to_shared(b_stage[1][SLOT], B, b_stage[2])\n    gl.amd.cdna4.async_copy.commit_group()\n\n\n@gluon.jit\ndef _consume_ring_panel(\n    A,\n    B,\n    a_stages,\n    b_stage,\n    accumulators,\n    panel,\n    SLOT: gl.constexpr,\n    REFILL: gl.constexpr,\n    WAIT: gl.constexpr,\n    DA: gl.constexpr,\n    DB: gl.constexpr,\n):\n    gl.amd.cdna4.async_copy.wait_group(WAIT)\n    if REFILL:\n        gl.barrier()\n    operands = ()\n    for fragment in gl.static_range(len(a_stages)):\n        operands += (gl.amd.cdna4.async_copy.load_shared_relaxed(a_stages[fragment][0][SLOT], DA),)\n    b = gl.amd.cdna4.async_copy.load_shared_relaxed(b_stage[0][SLOT], DB)\n    if REFILL:\n        _copy_ring_panel(A + (panel + 2) * 64, B + (panel + 2) * 64, a_stages, b_stage, (SLOT + 2) % 3)\n    result = ()\n    for fragment in gl.static_range(len(a_stages)):\n        result += (gl.amd.cdna4.mfma(operands[fragment], b, accumulators[fragment]),)\n    return result\n\n\n@gluon.jit\ndef _three_stage_dot(\n    A,\n    B,\n    a_stages,\n    b_stage,\n    accumulators,\n    PANELS: gl.constexpr,\n    UNROLL: gl.constexpr,\n    DA: gl.constexpr,\n    DB: gl.constexpr,\n):\n    for slot in gl.static_range(2):\n        _copy_ring_panel(A + slot * 64, B + slot * 64, a_stages, b_stage, slot)\n    for rotation in loop_range(0, (PANELS - 2) // 3, loop_unroll_factor=UNROLL):\n        for slot in gl.static_range(3):\n            panel = rotation * 3 + slot\n            accumulators = _consume_ring_panel(A, B, a_stages, b_stage, accumulators, panel, slot, True, 1, DA, DB)\n    for panel in gl.static_range((PANELS - 2) // 3 * 3, PANELS - 2):\n        accumulators = _consume_ring_panel(A, B, a_stages, b_stage, accumulators, panel, panel % 3, True, 1, DA, DB)\n    for panel in gl.static_range(PANELS - 2, PANELS):\n        accumulators = _consume_ring_panel(\n            A, B, a_stages, b_stage, accumulators, panel, panel % 3, False, PANELS - panel - 1, DA, DB\n        )\n    return accumulators\n\n\n@gluon.jit\ndef _project(\n    X,\n    W,\n    P,\n    KO,\n    RO,\n    M: gl.constexpr,\n    N: gl.constexpr,\n    K: gl.constexpr,\n    SX: gl.constexpr,\n    SW: gl.constexpr,\n    Q: gl.constexpr,\n    KV: gl.constexpr,\n    BM: gl.constexpr,\n    BN: gl.constexpr,\n    NW: gl.constexpr,\n    GROUP: gl.constexpr,\n    SPLIT: gl.constexpr,\n    UNROLL: gl.constexpr,\n):\n    pid = gl.program_id(0)\n    split_id = gl.program_id(1)\n    tiles_m = gl.cdiv(M, BM)\n    tiles_n = gl.cdiv(N, BN)\n    group = pid // (GROUP * tiles_n)\n    first_m = group * GROUP\n    group_m = gl.minimum(tiles_m - first_m, GROUP)\n    local_pid = pid % (GROUP * tiles_n)\n    pm = first_m + local_pid % group_m\n    pn = local_pid // group_m\n    BK: gl.constexpr = 64\n    PANELS: gl.constexpr = K // (SPLIT * BK)\n    mfma: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True, warps_per_cta=[NW // 2, 2]\n    )\n    da: gl.constexpr = gl.DotOperandLayout(0, mfma, 8)\n    db: gl.constexpr = gl.DotOperandLayout(1, mfma, 8)\n    sa: gl.constexpr = gl.SwizzledSharedLayout(8, 2, 8, [1, 0])\n    sb: gl.constexpr = gl.SwizzledSharedLayout(8, 2, 8, [0, 1])\n    flat_shared: gl.constexpr = gl.SwizzledSharedLayout(1, 1, 1, [0])\n    copy_layout: gl.constexpr = gl.BlockedLayout([8], [64], [NW], [0])\n    a_buffers = ()\n    b_buffers = ()\n    a_flat = ()\n    b_flat = ()\n    for slot in gl.static_range(3):\n        a_smem = gl.allocate_shared_memory(gl.bfloat16, (BM, BK), sa)\n        b_smem = gl.allocate_shared_memory(gl.bfloat16, (BK, BN), sb)\n        a_buffers += (a_smem,)\n        b_buffers += (b_smem,)\n        a_flat += (a_smem._reinterpret(shape=(BM * BK,), layout=flat_shared),)\n        b_flat += (b_smem._reinterpret(shape=(BN * BK,), layout=flat_shared),)\n    ia = gl.arange(0, BM * BK, copy_layout)\n    ib = gl.arange(0, BN * BK, copy_layout)\n    am = ia // BK\n    bn = ib // BK\n    ak = ia % BK ^ am // 2 % 8 * 8\n    bk = ib % BK ^ bn // 2 % 8 * 8\n    rm = pm * BM + am\n    rn = pn * BN + bn\n    if M % BM:\n        rm = gl.minimum(rm, M - 1)\n    if N % BN:\n        rn = gl.minimum(rn, N - 1)\n    ao = gl.max_contiguous(gl.multiple_of(rm * SX + ak, 8), 8)\n    bo = gl.max_contiguous(gl.multiple_of(rn * SW + bk, 8), 8)\n    x_base = X + split_id * (K // SPLIT)\n    w_base = W + split_id * (K // SPLIT)\n    acc = gl.zeros((BM, BN), gl.float32, mfma)\n    (acc,) = _three_stage_dot(\n        x_base, w_base, ((a_buffers, a_flat, ao),), (b_buffers, b_flat, bo), (acc,), PANELS, UNROLL, da, db\n    )\n    if SPLIT > 1:\n        cm = pm * BM + gl.arange(0, BM, gl.SliceLayout(1, mfma))\n        cn = pn * BN + gl.arange(0, BN, gl.SliceLayout(0, mfma))\n        offsets = cm[:, None] // 2 * (2 * N) + cn[None, :] // 4 * 8 + cm[:, None] % 2 * 4 + cn[None, :] % 4\n        gl.store(P + split_id * (gl.cdiv(M, 2) * 2 * N) + offsets, acc, (cm[:, None] < M) & (cn[None, :] < N))\n    else:\n        out_layout: gl.constexpr = gl.BlockedLayout([1, 4], [4, 16], [NW, 1], [1, 0])\n        cm = pm * BM + gl.arange(0, BM, gl.SliceLayout(1, out_layout))\n        cn = pn * BN + gl.arange(0, BN, gl.SliceLayout(0, out_layout))\n        c = gl.convert_layout(acc.to(gl.bfloat16), out_layout)\n        if pn * BN < Q:\n            out = P\n            stride = Q\n            col = cn\n        elif pn * BN < Q + KV:\n            out = KO\n            stride = KV\n            col = cn - Q\n        else:\n            out = RO\n            stride = N - Q - KV\n            col = cn - Q - KV\n        gl.store(out + cm[:, None] * stride + col[None, :], c, (cm[:, None] < M) & (cn[None, :] < N))\n\n\n@gluon.jit\ndef _store_fragment(\n    P,\n    KO,\n    RO,\n    acc,\n    row_start,\n    channel_start,\n    M: gl.constexpr,\n    N: gl.constexpr,\n    BC: gl.constexpr,\n    BT: gl.constexpr = 128,\n    Q: gl.constexpr = 0,\n    KV: gl.constexpr = 0,\n):\n    layout: gl.constexpr = gl.BlockedLayout([1, 4], [4, 16], [8, 1], [1, 0])\n    values = gl.convert_layout(gl.permute(acc.to(gl.bfloat16), (1, 0)), layout)\n    rows = row_start + gl.arange(0, BT, gl.SliceLayout(1, layout))\n    cols = channel_start + gl.arange(0, BC, gl.SliceLayout(0, layout))\n    if Q:\n        stride = gl.where(cols < Q, Q, gl.where(cols < Q + KV, KV, N - Q - KV))\n        col = gl.where(cols < Q, cols, gl.where(cols < Q + KV, cols - Q, cols - Q - KV))\n        offsets = rows[:, None] * stride[None, :] + col[None, :]\n        offsets = gl.max_contiguous(gl.multiple_of(offsets, (1, 4)), (1, 4))\n        region = cols[None, :] + gl.zeros_like(offsets)\n        pointers = gl.where(region < Q, P + offsets, gl.where(region < Q + KV, KO + offsets, RO + offsets))\n        gl.store(pointers, values, (rows[:, None] < M) & (cols[None, :] < N))\n    else:\n        gl.store(P + rows[:, None] * N + cols[None, :], values, (rows[:, None] < M) & (cols[None, :] < N))\n\n\n@gluon.jit\ndef _composite_tile(\n    X,\n    W,\n    P,\n    KO,\n    RO,\n    pc,\n    pt,\n    M: gl.constexpr,\n    N: gl.constexpr,\n    K: gl.constexpr,\n    SX: gl.constexpr,\n    SW: gl.constexpr,\n    Q: gl.constexpr,\n    KV: gl.constexpr,\n    BT: gl.constexpr,\n    HAS_SMALL: gl.constexpr,\n):\n    BK: gl.constexpr = 64\n    PANELS: gl.constexpr = K // BK\n    mfma: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True, warps_per_cta=[4, 2]\n    )\n    da: gl.constexpr = gl.DotOperandLayout(0, mfma, 8)\n    db: gl.constexpr = gl.DotOperandLayout(1, mfma, 8)\n    sa: gl.constexpr = gl.SwizzledSharedLayout(8, 2, 8, [1, 0])\n    sb: gl.constexpr = gl.SwizzledSharedLayout(8, 2, 8, [0, 1])\n    flat: gl.constexpr = gl.SwizzledSharedLayout(1, 1, 1, [0])\n    copy_layout: gl.constexpr = gl.BlockedLayout([8], [64], [8], [0])\n    a0_buffers = ()\n    a1_buffers = ()\n    b_buffers = ()\n    a0_flat = ()\n    a1_flat = ()\n    b_flat = ()\n    for slot in gl.static_range(3):\n        a0_smem = gl.allocate_shared_memory(gl.bfloat16, (128, BK), sa)\n        if HAS_SMALL:\n            a1_smem = gl.allocate_shared_memory(gl.bfloat16, (64, BK), sa)\n            a1_buffers += (a1_smem,)\n            a1_flat += (a1_smem._reinterpret(shape=(64 * BK,), layout=flat),)\n        b_smem = gl.allocate_shared_memory(gl.bfloat16, (BK, BT), sb)\n        a0_buffers += (a0_smem,)\n        b_buffers += (b_smem,)\n        a0_flat += (a0_smem._reinterpret(shape=(128 * BK,), layout=flat),)\n        b_flat += (b_smem._reinterpret(shape=(BT * BK,), layout=flat),)\n    i0 = gl.arange(0, 128 * BK, copy_layout)\n    i1 = gl.arange(0, 64 * BK, copy_layout)\n    ib = gl.arange(0, BT * BK, copy_layout)\n    channel0 = pc * 192\n    channel1 = pc * 192 + 128\n    c0 = gl.minimum(channel0 + i0 // BK, N - 1)\n    c1 = gl.minimum(channel1 + i1 // BK, N - 1)\n    t = pt * BT + ib // BK\n    k0 = i0 % BK ^ i0 // BK // 2 % 8 * 8\n    k1 = i1 % BK ^ i1 // BK // 2 % 8 * 8\n    kb = ib % BK ^ ib // BK // 2 % 8 * 8\n    if M % BT:\n        t = gl.minimum(t, M - 1)\n    ao0 = gl.max_contiguous(gl.multiple_of(c0 * SW + k0, 8), 8)\n    ao1 = gl.max_contiguous(gl.multiple_of(c1 * SW + k1, 8), 8)\n    bo = gl.max_contiguous(gl.multiple_of(t * SX + kb, 8), 8)\n    acc0 = gl.zeros((128, BT), gl.float32, mfma)\n    if HAS_SMALL:\n        acc1 = gl.zeros((64, BT), gl.float32, mfma)\n    a_stages = ((a0_buffers, a0_flat, ao0),)\n    accumulators = (acc0,)\n    if HAS_SMALL:\n        a_stages += ((a1_buffers, a1_flat, ao1),)\n        accumulators += (acc1,)\n    accumulators = _three_stage_dot(W, X, a_stages, (b_buffers, b_flat, bo), accumulators, PANELS, 10, da, db)\n    _store_fragment(P, KO, RO, accumulators[0], pt * BT, channel0, M, N, 128, BT, Q, KV)\n    if HAS_SMALL:\n        _store_fragment(P, KO, RO, accumulators[1], pt * BT, channel1, M, N, 64, BT, Q, KV)\n\n\n@gluon.jit\ndef _project_composite(\n    X,\n    W,\n    P,\n    KO,\n    RO,\n    M: gl.constexpr,\n    N: gl.constexpr,\n    K: gl.constexpr,\n    SX: gl.constexpr,\n    SW: gl.constexpr,\n    Q: gl.constexpr,\n    KV: gl.constexpr,\n    BT: gl.constexpr,\n    GROUP: gl.constexpr,\n):\n    tiles_c = gl.cdiv(N, 192)\n    tiles_t = gl.cdiv(M, BT)\n    pid = gl.program_id(0)\n    group = pid // (GROUP * tiles_t)\n    first_c = group * GROUP\n    group_c = gl.minimum(tiles_c - first_c, GROUP)\n    local_pid = pid % (GROUP * tiles_t)\n    pc = first_c + local_pid % group_c\n    pt = local_pid // group_c\n    if pc == tiles_c - 1:\n        _composite_tile(X, W, P, KO, RO, pc, pt, M, N, K, SX, SW, Q, KV, BT, False)\n    else:\n        _composite_tile(X, W, P, KO, RO, pc, pt, M, N, K, SX, SW, Q, KV, BT, True)\n\n\n@gluon.jit\ndef _normalize_inplace(\n    P, KO, QG, KG, eps, M: gl.constexpr, Q: gl.constexpr, KV: gl.constexpr, BQ: gl.constexpr, BKV: gl.constexpr\n):\n    row = gl.program_id(0)\n    layout: gl.constexpr = gl.BlockedLayout([8], [64], [1], [0])\n    qd = gl.arange(0, BQ, layout)\n    q = gl.load(P + row * Q + qd, qd < Q, 0).to(gl.float32)\n    qg = gl.load(QG + qd, qd < Q, 0).to(gl.float32)\n    kd = gl.arange(0, BKV, layout)\n    qr = gl.rsqrt(gl.maximum(gl.sum(q * q, 0) / Q + eps, _FP32_TINY))\n    gl.store(P + row * Q + qd, (q * qr * qg).to(gl.bfloat16), qd < Q)\n    kv = gl.load(KO + row * KV + kd, kd < KV, 0).to(gl.float32)\n    kg = gl.load(KG + kd, kd < KV, 0).to(gl.float32)\n    kr = gl.rsqrt(gl.maximum(gl.sum(kv * kv, 0) / KV + eps, _FP32_TINY))\n    gl.store(KO + row * KV + kd, (kv * kr * kg).to(gl.bfloat16), kd < KV)\n\n\n@gluon.jit\ndef _merge_normalize_packed(\n    P,\n    O,\n    KO,\n    RO,\n    QG,\n    KG,\n    eps,\n    M: gl.constexpr,\n    N: gl.constexpr,\n    Q: gl.constexpr,\n    KV: gl.constexpr,\n    R: gl.constexpr,\n    BQ: gl.constexpr,\n    BKV: gl.constexpr,\n    BR: gl.constexpr,\n):\n    layout: gl.constexpr = gl.BlockedLayout([1, 4], [2, 32], [1, 4], [1, 0])\n    rows = gl.program_id(0) * 2 + gl.arange(0, 2, gl.SliceLayout(1, layout))\n    qd = gl.arange(0, BQ, gl.SliceLayout(0, layout))\n    kd = gl.arange(0, BKV, gl.SliceLayout(0, layout))\n    rd = gl.arange(0, BR, gl.SliceLayout(0, layout))\n    plane: gl.constexpr = gl.cdiv(M, 2) * 2 * N\n    row_offsets = rows[:, None] // 2 * (2 * N) + rows[:, None] % 2 * 4\n    qo = row_offsets + qd[None, :] // 4 * 8 + qd[None, :] % 4\n    ko = row_offsets + (Q + kd[None, :]) // 4 * 8 + (Q + kd[None, :]) % 4\n    ro = row_offsets + (Q + KV + rd[None, :]) // 4 * 8 + (Q + KV + rd[None, :]) % 4\n    valid_rows = gl.full((2,), True, gl.int1, gl.SliceLayout(1, layout))\n    if M % 2:\n        valid_rows = rows < M\n    qm = valid_rows[:, None] & (qd[None, :] < Q)\n    km = valid_rows[:, None] & (kd[None, :] < KV)\n    rm = valid_rows[:, None] & (rd[None, :] < R)\n    q0 = gl.load(P + qo, qm, 0)\n    q1 = gl.load(P + plane + qo, qm, 0)\n    q2 = gl.load(P + 2 * plane + qo, qm, 0)\n    q = (q0 + q1 + q2).to(gl.bfloat16).to(gl.float32)\n    qg = gl.load(QG + qd, qd < Q, 0).to(gl.float32)\n    k0 = gl.load(P + ko, km, 0)\n    k1 = gl.load(P + plane + ko, km, 0)\n    k2 = gl.load(P + 2 * plane + ko, km, 0)\n    kv = (k0 + k1 + k2).to(gl.bfloat16).to(gl.float32)\n    kg = gl.load(KG + kd, kd < KV, 0).to(gl.float32)\n    r0 = gl.load(P + ro, rm, 0)\n    r1 = gl.load(P + plane + ro, rm, 0)\n    r2 = gl.load(P + 2 * plane + ro, rm, 0)\n    rope = (r0 + r1 + r2).to(gl.bfloat16)\n    qr = gl.rsqrt(gl.maximum(gl.sum(q * q, 1) / Q + eps, _FP32_TINY))\n    kr = gl.rsqrt(gl.maximum(gl.sum(kv * kv, 1) / KV + eps, _FP32_TINY))\n    gl.store(O + rows[:, None] * Q + qd[None, :], (q * qr[:, None] * qg[None, :]).to(gl.bfloat16), qm)\n    gl.store(KO + rows[:, None] * KV + kd[None, :], (kv * kr[:, None] * kg[None, :]).to(gl.bfloat16), km)\n    gl.store(RO + rows[:, None] * R + rd[None, :], rope, rm)\n\n\ndef qkv_a_norm(hidden, weight, q_gamma, kv_gamma, *, eps, qo, ko, ro):\n    \"\"\"Writes q's latent, the KV latent (both normalized) and the RoPE key into qo, ko and ro.\"\"\"\n    m, h = hidden.shape\n    q, kv, rope_dim = qo.shape[1], ko.shape[1], ro.shape[1]\n    n = q + kv + rope_dim\n    assert m <= 3072\n    if 1024 < m <= 2048:\n        _project_composite[triton.cdiv(m, 128) * triton.cdiv(n, 192),](\n            hidden,\n            weight,\n            qo,\n            ko,\n            ro,\n            m,\n            n,\n            h,\n            hidden.stride(0),\n            weight.stride(0),\n            q,\n            kv,\n            128,\n            2 if m % 128 == 0 else 14,\n            num_warps=8,\n        )\n    else:\n        split = 3 if m <= 1024 else 1\n        projected = (\n            torch.empty((3, triton.cdiv(m, 2) * 2, n), device=hidden.device, dtype=torch.float32)\n            if split == 3\n            else qo\n        )\n        _project[triton.cdiv(m, 256) * triton.cdiv(n, 128), split](\n            hidden,\n            weight,\n            projected,\n            ko,\n            ro,\n            m,\n            n,\n            h,\n            hidden.stride(0),\n            weight.stride(0),\n            q,\n            kv,\n            256,\n            128,\n            8,\n            8,\n            split,\n            10 if split == 3 else 28,\n            num_warps=8,\n        )\n    bq = _ceil_power_of_two(q)\n    bkv = _ceil_power_of_two(kv)\n    br = _ceil_power_of_two(rope_dim)\n    if m <= 1024:\n        _merge_normalize_packed[triton.cdiv(m, 2),](\n            projected,\n            qo,\n            ko,\n            ro,\n            q_gamma,\n            kv_gamma,\n            eps,\n            m,\n            n,\n            q,\n            kv,\n            rope_dim,\n            bq,\n            bkv,\n            br,\n            num_warps=4,\n            enable_fp_fusion=False,\n        )\n    else:\n        _normalize_inplace[m,](qo, ko, q_gamma, kv_gamma, eps, m, q, kv, bq, bkv, num_warps=1, enable_fp_fusion=False)\n\n\ndef run(*, hidden_states, w_qkv_a, q_norm_weight, kv_norm_weight, eps, q_latent, kv_latent, k_rope):\n    \"\"\"Writes q_latent, kv_latent and k_rope: qkv_a_norm on sglang's tensors.\"\"\"\n    assert hidden_states.stride(1) == 1 and w_qkv_a.stride(1) == 1\n    assert q_latent.is_contiguous() and kv_latent.is_contiguous() and k_rope.is_contiguous()\n    qkv_a_norm(\n        hidden_states,\n        w_qkv_a,\n        q_norm_weight,\n        kv_norm_weight,\n        eps=float(eps),\n        qo=q_latent,\n        ko=kv_latent,\n        ro=k_rope,\n    )\n"
+      }
+    ]
+  }
+}

@@ -100,7 +100,7 @@
         "sm_scale": 0.0625
       },
       "accuracy": "passed",
-      "speedup": 1.157,
+      "speedup": 1.16,
       "microseconds": 11.6
     },
     {
@@ -112,7 +112,7 @@
         "sm_scale": 0.0625
       },
       "accuracy": "passed",
-      "speedup": 1.087,
+      "speedup": 1.088,
       "microseconds": 12.4
     },
     {
@@ -124,8 +124,8 @@
         "sm_scale": 0.0625
       },
       "accuracy": "passed",
-      "speedup": 1.382,
-      "microseconds": 13.0
+      "speedup": 1.392,
+      "microseconds": 12.9
     },
     {
       "axes": {
@@ -136,8 +136,8 @@
         "sm_scale": 0.0625
       },
       "accuracy": "passed",
-      "speedup": 1.362,
-      "microseconds": 13.9
+      "speedup": 1.354,
+      "microseconds": 14.1
     },
     {
       "axes": {
@@ -148,8 +148,8 @@
         "sm_scale": 0.0625
       },
       "accuracy": "passed",
-      "speedup": 1.323,
-      "microseconds": 14.0
+      "speedup": 1.326,
+      "microseconds": 14.1
     },
     {
       "axes": {
@@ -160,8 +160,8 @@
         "sm_scale": 0.0625
       },
       "accuracy": "passed",
-      "speedup": 1.305,
-      "microseconds": 15.7
+      "speedup": 1.297,
+      "microseconds": 15.8
     },
     {
       "axes": {
@@ -172,8 +172,8 @@
         "sm_scale": 0.0625
       },
       "accuracy": "passed",
-      "speedup": 1.48,
-      "microseconds": 17.0
+      "speedup": 1.436,
+      "microseconds": 17.5
     },
     {
       "axes": {
@@ -184,7 +184,7 @@
         "sm_scale": 0.0625
       },
       "accuracy": "passed",
-      "speedup": 1.492,
+      "speedup": 1.476,
       "microseconds": 19.2
     },
     {
@@ -196,8 +196,8 @@
         "sm_scale": 0.0625
       },
       "accuracy": "passed",
-      "speedup": 1.476,
-      "microseconds": 17.3
+      "speedup": 1.453,
+      "microseconds": 17.5
     },
     {
       "axes": {
@@ -208,7 +208,7 @@
         "sm_scale": 0.0625
       },
       "accuracy": "passed",
-      "speedup": 1.449,
+      "speedup": 1.44,
       "microseconds": 20.7
     }
   ],

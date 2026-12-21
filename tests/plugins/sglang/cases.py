@@ -349,6 +349,28 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="shuffled_16x16",
     ),
+    # GLM-5.3-Flash's K-pool indexer shrunk: 16 heads (32 on the model) and narrow projections; its
+    # 128-value heads and keys, no RoPE, an fp32 k_norm and weights_proj's bf16 values
+    PointSpec(
+        contract_id="dsa_kpool_indexer_prepare@1.0",
+        axes={"n_tokens": 4, "model_dim": 256, "q_lora_rank": 256, "n_heads": 16},
+        dtypes={
+            "x": "bfloat16",
+            "q_lora": "bfloat16",
+            "wq_b": "bfloat16",
+            "wk": "bfloat16",
+            "compress_gate": "bfloat16",
+            "weights_proj": "bfloat16",
+            "k_norm_weight": "float32",
+            "k_norm_bias": "float32",
+            "q_fp8": "float8_e4m3fn",
+            "head_weights": "float32",
+            "index_key": "bfloat16",
+            "gate_score": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     PointSpec(
         contract_id="dsa_indexer_key_prepare@1.0",
         axes={"n_tokens": 4, "model_dim": 256, "n_positions": 64, "n_pages": 1},
@@ -489,6 +511,15 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         },
         attrs={"topk": 16},
         layout_variant_name="gate_up_interleaved",
+    ),
+    # Kimi-K3.1's fp32 MoE front GEMM as sglang's _k3_bf16_gemm runs it, shrunk to 64 front columns over a
+    # 256-wide hidden
+    PointSpec(
+        contract_id="kimi_k3_moe_front_gemm@1.0",
+        axes={"m": 4, "n": 64, "k": 256},
+        dtypes={"x": "bfloat16", "weight": "bfloat16", "out": "float32"},
+        attrs={},
+        layout_variant_name="row_major",
     ),
     # Kimi-K3's prefill reduce-scatter and all-gather shrunk, a one-rank group in the int8 and the int4
     # codecs (the generic tests draw one rank's inputs)
@@ -720,54 +751,6 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "qkvg": "bfloat16",
             "bfa": "bfloat16",
             "forget_gate": "bfloat16",
-        },
-        attrs={},
-        layout_variant_name="row_major",
-    ),
-    # Kimi-K3's dense projection from an fp8 copy shrunk: two 16-row tiles of a 512-wide weight
-    PointSpec(
-        contract_id="kimi_k3_fp8_linear@1.0",
-        axes={"n_tokens": 4, "model_dim": 512, "out_dim": 32},
-        dtypes={"x": "bfloat16", "weight": "float8_e4m3fn", "weight_scale": "float32", "out": "bfloat16"},
-        attrs={},
-        layout_variant_name="row_major",
-    ),
-    # the same in MXFP8 (W8A8): x quantized every call, the weight's codes and e8m0 scales in the MFMA's tiled order
-    PointSpec(
-        contract_id="kimi_k3_mxfp8_linear@1.0",
-        axes={"n_tokens": 4, "model_dim": 512, "out_dim": 32},
-        dtypes={"x": "bfloat16", "weight": "float8_e4m3fn", "weight_scale": "float8_e8m0", "out": "bfloat16"},
-        attrs={},
-        layout_variant_name="row_major",
-    ),
-    # Kimi-K3's merged MoE front shrunk: 32 rows of each block, the router's bf16
-    PointSpec(
-        contract_id="kimi_k3_fp8_moe_front@1.0",
-        axes={"n_tokens": 4, "model_dim": 512, "gate_up_rows": 32, "router_rows": 32, "latent_rows": 32},
-        dtypes={
-            "x": "bfloat16",
-            "gate_up_weight": "float8_e4m3fn",
-            "gate_up_scale": "float32",
-            "router_weight": "bfloat16",
-            "latent_weight": "float8_e4m3fn",
-            "latent_scale": "float32",
-            "out": "float32",
-        },
-        attrs={},
-        layout_variant_name="row_major",
-    ),
-    # the same in MXFP8 (W8A8): the gate_up and latent rows' codes and e8m0 scales in the MFMA's tiled order
-    PointSpec(
-        contract_id="kimi_k3_mxfp8_moe_front@1.0",
-        axes={"n_tokens": 4, "model_dim": 512, "gate_up_rows": 32, "router_rows": 32, "latent_rows": 32},
-        dtypes={
-            "x": "bfloat16",
-            "gate_up_weight": "float8_e4m3fn",
-            "gate_up_scale": "float8_e8m0",
-            "router_weight": "bfloat16",
-            "latent_weight": "float8_e4m3fn",
-            "latent_scale": "float8_e8m0",
-            "out": "float32",
         },
         attrs={},
         layout_variant_name="row_major",
@@ -1786,6 +1769,89 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         )
         for padded in (False, True)
     ),
+    # Kimi-K3.1 TP8's MoE front with the shared down projection in the call, at the kernel's size
+    PointSpec(
+        contract_id="kimi_k3_moe_front_shared@1.0",
+        axes={
+            "n_tokens": 5,
+            "shared_inter_dim": 768,
+            "n_routed": 896,
+            "latent_dim": 3584,
+            "topk": 16,
+            "model_dim": 7168,
+        },
+        dtypes={
+            "front": "float32",
+            "correction_bias": "float32",
+            "shared_w2": "bfloat16",
+            "shared_out": "bfloat16",
+            "routed_input": "bfloat16",
+            "topk_weights": "float32",
+            "topk_ids": "int32",
+        },
+        attrs={"renormalize": True},
+        layout_variant_name="row_major",
+    ),
+    # and with the front GEMM in the call too: Kimi-K3.1's MoE front as one op, at the kernel's size
+    PointSpec(
+        contract_id="kimi_k3_moe_fused_front@1.0",
+        axes={
+            "n_tokens": 5,
+            "shared_inter_dim": 768,
+            "n_routed": 896,
+            "latent_dim": 3584,
+            "topk": 16,
+            "model_dim": 7168,
+        },
+        dtypes={
+            "x": "bfloat16",
+            "front_weight": "bfloat16",
+            "correction_bias": "float32",
+            "shared_w2": "bfloat16",
+            "shared_out": "bfloat16",
+            "routed_input": "bfloat16",
+            "topk_weights": "float32",
+            "topk_ids": "int32",
+        },
+        attrs={"renormalize": True},
+        layout_variant_name="row_major",
+    ),
+    # and with aiter's BM = 16 sort of the routes and the experts' zeroed output in the call as well: 80 routes
+    # of 80 experts at most, so 80 blocks of 16 sorted rows
+    PointSpec(
+        contract_id="kimi_k3_moe_fused_front_sorted@1.0",
+        axes={
+            "n_tokens": 5,
+            "shared_inter_dim": 768,
+            "n_routed": 896,
+            "latent_dim": 3584,
+            "topk": 16,
+            "model_dim": 7168,
+            "n_routes": 80,
+            "sort_blocks": 80,
+            "sort_rows": 1280,
+            "sort_counts": 2,
+        },
+        dtypes={
+            "x": "bfloat16",
+            "front_weight": "bfloat16",
+            "correction_bias": "float32",
+            "shared_w2": "bfloat16",
+            "shared_out": "bfloat16",
+            "routed_input": "bfloat16",
+            "topk_weights": "float32",
+            "topk_ids": "int32",
+            "moe_out": "bfloat16",
+            "sorted_token_ids": "int32",
+            "sorted_weights": "float32",
+            "sorted_expert_ids": "int32",
+            "num_valid_ids": "int32",
+            "m_indices": "int32",
+            "reverse_sorted": "int32",
+        },
+        attrs={"renormalize": True},
+        layout_variant_name="row_major",
+    ),
     # Kimi-K3's KDA prefill on sglang's Triton backend shrunk to two heads: two sequences in sglang's state pool,
     # beta a column slice of the [f_a | b] projection
     PointSpec(
@@ -2276,4 +2342,22 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         {"ring": 4},
     ),
     _qwen38("qwen38_draft_head@1.0", {"n_tokens": 4, "model_dim": 256, "vocab": 64}, {}, "row_major"),
+    # SGLang's native MXFP8 MoE (fused_moe_mxfp8_native) shrunk: MiniMax-M3's top 4, here of 8 experts, the
+    # scales as the e8m0 values SGLang holds as bytes
+    PointSpec(
+        contract_id="mxfp8_moe_swiglu_oai@1.0",
+        axes={"n_tokens": 4, "model_dim": 256, "n_experts": 8, "inter_dim": 128, "topk": 4},
+        dtypes={
+            "hidden_states": "bfloat16",
+            "w13": "float8_e4m3fn",
+            "w13_scale": "float8_e8m0",
+            "w2": "float8_e4m3fn",
+            "w2_scale": "float8_e8m0",
+            "topk_weights": "float32",
+            "topk_ids": "int32",
+            "out": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
 )

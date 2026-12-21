@@ -88,8 +88,10 @@ HC_LOWRANK = 320
 HC_DOWN_ROWS = HC_LOWRANK + 16  # the mix-down rows, then a tile: the 4 block-inject rows and 12 zero rows
 ROUTER_ROWS = 512 + 16  # the 512 routed logits, the shared expert's gate, 15 zero rows
 EXPERTS = 513  # 512 routed experts, then the shared expert
-GATE_UP_ROWS = 2 * 768  # gate rows 0..639, up rows 768..1407; the rest zero padding
-INTER = 768  # the experts' intermediate size, 640 padded to 768
+MOE_INTER = 640  # the experts' intermediate size
+# as SGLang stores it: padded to aiter's 768 (gate rows 0..639, up rows 768..1407, the rest zero), or as is
+# (SGLANG_AITER_K3_OPT=1: gate rows 0..639, up rows 640..1279)
+INTERS = (768, 640)
 GDN_IN_ROWS = 2 * 2048 + 2 * 6144  # q, k (16 heads of 128), v, z (48 heads of 128)
 GDN_BA_ROWS = 128  # b and a (48 heads each), then 32 zero rows
 GDN_CONV = 2 * 2048 + 6144  # the convolution's channels: q, k, v

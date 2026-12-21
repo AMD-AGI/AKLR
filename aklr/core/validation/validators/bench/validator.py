@@ -74,7 +74,7 @@ class BenchValidator(Validator, name="bench"):
         plans = self.plan(scope, target)
         for plan in plans:
             if plan.skipped is not None:
-                self.progress.write(f"skipped {plan.path}: kernel.requires: {plan.skipped}")
+                self.progress.write(f"skipped {plan.path}: {plan.skipped}")
             traced = [w for w in plan.workloads if w.trace_calls]
             if traced and plan.schema is not None:
                 self.progress.write(

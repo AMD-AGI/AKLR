@@ -8,11 +8,10 @@ the contract gives them in a layer, without the layer's prefix."""
 
 import torch
 
-from .contract import EXPERTS, GATE_UP_ROWS, HC_DOWN_ROWS, HIDDEN, INTER, ROUTER_ROWS
+from .contract import EXPERTS, HC_DOWN_ROWS, HIDDEN, INTERS, MOE_INTER, ROUTER_ROWS
 
-MOE_INTER = 640  # the experts' intermediate size (INTER: padded to AITER's 768)
 GU_SGROUPS = HIDDEN // 32  # 80
-DN_SGROUPS = INTER // 32  # 24
+DN_SGROUPS = 24  # w2's scale groups (20 or 24), padded to 8 by AITER's e8m0_shuffle
 
 
 def pack_bf16(w: torch.Tensor) -> torch.Tensor:
@@ -25,11 +24,22 @@ def pack_bf16(w: torch.Tensor) -> torch.Tensor:
 
 
 def check_moe_params(m):
-    """Shape / dtype / layout asserts on the (sglang) MXFP4 MoE params the kernel reads."""
-    assert m["w13"].dtype == torch.uint8 and tuple(m["w13"].shape) == (EXPERTS, GATE_UP_ROWS, HIDDEN // 2)
-    assert m["w2"].dtype == torch.uint8 and tuple(m["w2"].shape) == (EXPERTS, HIDDEN, INTER // 2)
-    assert tuple(m["w13_scale"].shape) == (EXPERTS, GATE_UP_ROWS, GU_SGROUPS), m["w13_scale"].shape
-    assert tuple(m["w2_scale"].shape) == (EXPERTS, HIDDEN, DN_SGROUPS), m["w2_scale"].shape
+    """Shape / dtype / layout asserts on the (sglang) MXFP4 MoE params the kernel reads: the intermediate size
+    stored as one of ``INTERS``."""
+    ip = m["w2"].shape[-1] * 2
+    assert ip in INTERS, f"w2 {tuple(m['w2'].shape)}: an intermediate size of {ip}, not one of {INTERS}"
+    assert m["w13"].dtype == torch.uint8 and tuple(m["w13"].shape) == (EXPERTS, 2 * ip, HIDDEN // 2), (
+        f"w13 {m['w13'].dtype} {tuple(m['w13'].shape)} at an intermediate size of {ip}"
+    )
+    assert m["w2"].dtype == torch.uint8 and tuple(m["w2"].shape) == (EXPERTS, HIDDEN, ip // 2), (
+        f"w2 {m['w2'].dtype}"
+    )
+    assert tuple(m["w13_scale"].shape) == (EXPERTS, 2 * ip, GU_SGROUPS), (
+        f"w13_scale {tuple(m['w13_scale'].shape)}"
+    )
+    assert tuple(m["w2_scale"].shape) == (EXPERTS, HIDDEN, DN_SGROUPS), (
+        f"w2_scale {tuple(m['w2_scale'].shape)}"
+    )
     for k in ("w13", "w2", "w13_scale", "w2_scale"):
         assert m[k].is_contiguous() and m[k].element_size() == 1, k
 
@@ -169,7 +179,7 @@ def unshuffle_moe_expert(m, e):
     """Expert e of the AITER-layout MoE params back to the checkpoint layout, real
     rows / K only: -> (gate [640, 1280], up [640, 1280], down [2560, 320],
     gate_s [640, 80], up_s [640, 80], down_s [2560, 20])."""
-    I, IP = MOE_INTER, INTER
+    I, IP = MOE_INTER, m["w13"].shape[1] // 2
 
     def s_un(s):
         # e8m0_shuffle inverse: [a, d, f, c, e, b] -> [32 a + 16 b + c, 8 d + 4 e + f]
