@@ -57,7 +57,10 @@ def _weights(a) -> int:
 
     path, evidence = weights.resolve(a.root, json.loads(Path(a.manifest).read_text()), a.check)
     Path(a.out).write_text(json.dumps(evidence, indent=1))
-    print(f"{a.out}: {evidence['repo']}@{evidence['revision'][:12]} " + (f"at {path}, {a.check}" if path else "not found"))
+    print(
+        f"{a.out}: {evidence['repo']}@{evidence['revision'][:12]} "
+        + (f"at {path}, {a.check}" if path else "not found")
+    )
     return 0 if path else 1
 
 
@@ -78,7 +81,8 @@ def _comment(a) -> int:
     result = json.loads((run / "result.json").read_text())
     plist = json.loads((run / "problems" / "problems.json").read_text())["problems"]
     links = dict(link.split("=", 1) for link in a.link)
-    Path(a.out).write_text(comment.comment(result, plist, links))
+    capture = json.loads((run / "capture.json").read_text()) if (run / "capture.json").is_file() else None
+    Path(a.out).write_text(comment.comment(result, plist, links, capture))
     print(f"{a.out}: {Path(a.out).stat().st_size} bytes")
     return 0
 

@@ -24,8 +24,44 @@ TITLES = {
 LIMIT = 60_000  # GitHub's comment body is at most 65 536 characters
 
 
-def comment(result: dict, plist: list[dict], links: dict[str, str]) -> str:
-    """`links`: the run, the GPU job and each evidence file's URL, by name."""
+def capture_lines(capture: dict) -> list[str]:
+    """What the capture verified, what it changed in the recipe, and where its traces are."""
+    verified, weights = capture.get("verified", {}), capture.get("weights") or {}
+    image = verified.get("image")
+    reused = weights.get("reused")
+    out = [
+        "",
+        "#### Capture",
+        "",
+        "- image: "
+        + (
+            f"`{image[:19]}`, as its registry names it"
+            if image
+            else "stack.json's pin, not checked against its registry"
+        ),
+        f"- weights: {weights.get('repo', '?')}@{str(weights.get('revision'))[:12]} at `{weights.get('path')}`, "
+        + (
+            f"every file a server reads checked by its {verified['weights']}"
+            + (f" (hashed by {reused['from']}, unchanged since)" if reused else "")
+            if verified.get("weights")
+            else "not verified"
+        ),
+    ]
+    for name, p in capture.get("passes", {}).items():
+        server = p.get("server") or {}
+        changes = "; ".join(f"`{flag}`: {why}" for flag, _, why in server.get("changes", []))
+        traces = p.get("traces", [])
+        out.append(
+            f"- {name} pass: {'complete' if p.get('complete') else 'INCOMPLETE: ' + str(p.get('error'))}; "
+            f"the recipe as it serves but {changes or 'nothing'}; its {len(traces)} traces "
+            f"({sum(t['bytes'] for t in traces) / 2**30:.1f} GiB) are not in the evidence: capture.json names each "
+            "by size and sha256"
+        )
+    return out
+
+
+def comment(result: dict, plist: list[dict], links: dict[str, str], capture: dict | None = None) -> str:
+    """`links`: the run, the GPU job and each evidence file's URL, by name; `capture`: capture.json, if any."""
     plan, census = result["plan"], result["census"]
     point, workload = plan["point"], plan["workload"]
     fails = [c for c in result["checks"] if c["status"] == "fail"]
@@ -81,6 +117,8 @@ def comment(result: dict, plist: list[dict], links: dict[str, str]) -> str:
         "",
         "</details>",
     ]
+    if capture:
+        out += capture_lines(capture)
     out += ["", "#### Next", ""]
     actionable = [p for p in plist if census_problems.ORDER.index(p["status"]) < 2]
     out.append(
