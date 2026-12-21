@@ -195,7 +195,7 @@ def ranks(monkeypatch):
     monkeypatch.setattr(
         api,
         "original",
-        {api._sample: theirs, api._admit: vllms_admit, api._add_request: vllms_add_request}.get,
+        {SAMPLE: theirs, ADMIT: vllms_admit, ADD: vllms_add_request}.get,
     )
     monkeypatch.setattr(api, "greedy_verify", ours)
     return calls

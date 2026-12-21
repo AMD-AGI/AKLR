@@ -92,11 +92,10 @@ def test_amd_kernels_lm_head_method_in_rows_and_a_linear_method_are_taken(mm, me
 
 
 @pytest.mark.parametrize("n", [7, 12, 56])
-def test_at_any_other_row_count_the_route_declines_and_vllms_projection_runs(mm, n):
+def test_at_any_other_row_count_the_route_declines(mm, n):
+    # a FallbackReason is the route's whole answer: the hook then runs vLLM's projection (tests/plugins/vllm/test_hook.py)
     processor, lm_head, rows = head(n)
-    assert ROUTE(processor, lm_head, rows, None) is FallbackReason.NO_WORKLOAD
-    ran = hook._around(ROUTE)(lambda *args: "vLLM's torch.mm", processor, lm_head, rows, None)
-    assert ran == "vLLM's torch.mm" and not mm
+    assert ROUTE(processor, lm_head, rows, None) is FallbackReason.NO_WORKLOAD and not mm
 
 
 @pytest.mark.parametrize(

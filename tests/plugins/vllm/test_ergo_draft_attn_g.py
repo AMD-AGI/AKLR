@@ -27,8 +27,9 @@ PACKAGE = "amd_kernels.attention.swa_draft_block_bf16kv_gqa8_d128_w32k"
 def host(monkeypatch):
     """amd_kernels' host as the route reads it, its launches kept, on a GPU of 256 CUs."""
     launches = []
+    gpu = SimpleNamespace(cus=256)  # a test sets fewer
     host = SimpleNamespace(
-        _cu_count=lambda device: 256,
+        _cu_count=lambda device: gpu.cus,
         _merge_partials=lambda device: partials,
         _kernel=SimpleNamespace(LOG2E=1.4426950409),
         _merge_main=lambda *config: ("main", config),
@@ -41,7 +42,7 @@ def host(monkeypatch):
     package.host = host
     monkeypatch.setitem(sys.modules, PACKAGE, package)
     monkeypatch.setattr(torch.cuda, "current_stream", lambda device: "the stream")
-    yield SimpleNamespace(launches=launches, partials=partials, host=host)
+    yield SimpleNamespace(launches=launches, partials=partials, host=host, gpu=gpu)
     env.reset_cache("AKLR_DISABLE")
 
 
@@ -99,7 +100,6 @@ def test_otherwise_amd_kernels_own(host, monkeypatch, case, change, reason):
         monkeypatch.setenv("AKLR_DISABLE", draft_attn_g.ROUTE_ID)
         env.reset_cache("AKLR_DISABLE")
     if case == "fewer CUs than workgroups":
-        host.host._cu_count = lambda device: 80
-    args = draft_block(**change)
-    assert ROUTE(*args) is reason and not host.launches
-    assert hook._around(ROUTE)(lambda *args: "amd_kernels' own", *args) == "amd_kernels' own"
+        host.gpu.cus = 80
+    # a FallbackReason is the route's whole answer: the hook then runs amd_kernels' own (tests/plugins/vllm/test_hook.py)
+    assert ROUTE(*draft_block(**change)) is reason and not host.launches

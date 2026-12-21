@@ -79,7 +79,9 @@ ERGO_DRAFT_CONTEXT_KV = OpContract(
     ),
     op_type="draft_context_kv",
     axes={
-        "n_rows": axis("Rows in this call: the step's context rows (7 a request at decode).", 1, 4096, is_var=True),
+        "n_rows": axis(
+            "Rows in this call: the step's context rows (7 a request at decode).", 1, 4096, is_var=True
+        ),
         "hidden": axis("Hidden size.", 256, 16384, multiple_of=256),
         "layers": axis("Draft layers, one cache input each.", LAYERS, LAYERS),
         "kv_heads": axis("KV heads a layer on this rank (one: the kernels are written for it).", 1, 1),
@@ -98,7 +100,9 @@ ERGO_DRAFT_CONTEXT_KV = OpContract(
         "n_rows <= n_blocks * block_size",
     ),
     inputs={
-        "states": _tensor("The context rows: the target's hidden states the draft stores.", ("n_rows", "hidden")),
+        "states": _tensor(
+            "The context rows: the target's hidden states the draft stores.", ("n_rows", "hidden")
+        ),
         "norm_weight": _tensor("hidden_norm's weight.", ("hidden",), distribution=_NORM_WEIGHT, weight=True),
         "kv_weight": _tensor(
             "The K / V rows of every layer's qkv_proj on this rank, stacked by layer (K then V), row-major.",
@@ -107,7 +111,9 @@ ERGO_DRAFT_CONTEXT_KV = OpContract(
             weight=True,
         ),
         "k_norm_weight": _tensor(
-            "Every layer's k_norm weight, a row a layer.", ("layers", "head_dim"), distribution=_NORM_WEIGHT,
+            "Every layer's k_norm weight, a row a layer.",
+            ("layers", "head_dim"),
+            distribution=_NORM_WEIGHT,
             weight=True,
         ),
         # cosines and sines lie in [-1, 1]: drawn in [2**-8, 1] (the draft front's)

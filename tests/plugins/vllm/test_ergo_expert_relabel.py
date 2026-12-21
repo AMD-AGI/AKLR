@@ -14,6 +14,9 @@ from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm import hook
 from aklr.plugins.vllm.models.ergo import expert_relabel, expert_relabel_table, expert_relabel_table_blend075
 
+CALLEE = "vllm.models.ergo.amd.moe.ErgoMoE.load_weights"
+(LOAD,) = (declared.route for declared in hook.routes() if declared.callee == CALLEE)
+
 E, H, TOPK, RANKS = 256, 16, 8, 8
 
 
@@ -51,18 +54,15 @@ class _Experts:
     EP: no expert map)."""
 
     def __init__(self, rank, ep=True):
-        self.rank, self.held = rank, {}
+        self.rank, self.held, self.ep = rank, {}, ep
         expert_map = torch.full((E,), -1, dtype=torch.int32)
         expert_map[32 * rank : 32 * rank + 32] = torch.arange(32, dtype=torch.int32)
-        self.routed_experts = SimpleNamespace(_expert_map=expert_map if ep else None)
+        # vLLM's attribute name: the route reads it as vLLM holds it
+        self.routed_experts = SimpleNamespace(**{"_expert_map": expert_map if ep else None})
 
     def load_weights(self, weights):
         for name, weight in weights:
-            rows = (
-                slice(32 * self.rank, 32 * self.rank + 32)
-                if self.routed_experts._expert_map is not None
-                else slice(None)
-            )
+            rows = slice(32 * self.rank, 32 * self.rank + 32) if self.ep else slice(None)
             self.held[name] = weight[rows].clone()
             yield name
 
@@ -112,7 +112,7 @@ def _checkpoint():
 @pytest.mark.parametrize("rank", [0, 5])
 def test_every_per_expert_tensor_is_renumbered_alike(layer, rank):
     moe = _Moe(layer, rank)
-    loaded = expert_relabel._load_weights(moe, iter(_checkpoint()))
+    loaded = LOAD(moe, iter(_checkpoint()))
     assert loaded == _Moe(layer, rank).load_weights(iter(_checkpoint()))
     new_of_old = expert_relabel.table.NEW_OF_OLD[layer]
     order = torch.tensor([e for _, e in sorted((n, e) for e, n in enumerate(new_of_old))])
@@ -130,7 +130,7 @@ def test_every_per_expert_tensor_is_renumbered_alike(layer, rank):
 
 def test_without_ep_every_stacked_expert_is_renumbered():
     moe = _Moe(9, ep=False)
-    expert_relabel._load_weights(moe, iter(_checkpoint()))
+    LOAD(moe, iter(_checkpoint()))
     order = expert_relabel.old_of_new(9)
     for name in ("up_proj", "up_proj_scale", "down_proj", "down_proj_scale"):
         assert torch.equal(moe.experts.held[name].flatten(1)[:, 0].long(), order)
@@ -142,7 +142,7 @@ def test_a_rank_gathers_its_own_experts_rows_alone(monkeypatch):
     monkeypatch.setattr(
         torch.Tensor, "index_select", lambda t, d, i: gathered.append(len(i)) or real(t, d, i)
     )
-    expert_relabel._load_weights(_Moe(4, rank=3), iter(_checkpoint()))
+    LOAD(_Moe(4, rank=3), iter(_checkpoint()))
     # gate, bias and norm scale whole; the four stacked tensors the rank's 32 rows each
     assert sorted(gathered) == [32] * 4 + [E] * 3
 
@@ -166,7 +166,7 @@ def test_the_renumbered_layer_routes_to_the_same_experts_and_computes_the_same()
     gate, bias = torch.randn(E, H, generator=g), torch.randn(E, generator=g) * 0.1
     experts = torch.randn(E, H, H, generator=g)
     moe = _Moe(7)
-    expert_relabel._load_weights(
+    LOAD(
         moe,
         iter(
             [
@@ -196,11 +196,11 @@ def test_otherwise_the_checkpoints_numbering(monkeypatch, case):
     )
     if case == "disabled":
         monkeypatch.setenv("AKLR_DISABLE", expert_relabel.ROUTE_ID)
-    assert expert_relabel._load_weights(moe, iter(_checkpoint())) is FallbackReason.OUT_OF_CONTRACT
+    assert LOAD(moe, iter(_checkpoint())) is FallbackReason.OUT_OF_CONTRACT
     assert moe.params == {} and moe.experts.held == {}
 
 
 def test_a_per_expert_tensor_of_another_expert_count_fails():
     moe = _Moe(2)
     with pytest.raises(RuntimeError, match="experts, not 256"):
-        expert_relabel._load_weights(moe, iter([("router_bias", torch.zeros(128))]))
+        LOAD(moe, iter([("router_bias", torch.zeros(128))]))

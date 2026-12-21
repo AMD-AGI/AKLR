@@ -41,7 +41,7 @@ from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm.hook import vllm_route
 
-__all__ = ["ROUTE_ID", "ROW_SPLIT_FROM", "SHARDED_ROWS"]
+__all__ = ["ROUTE_ID", "ROW_SPLIT_FROM", "SHAPE", "SHARDED_ROWS"]
 
 _LOGGER = logging.getLogger(__name__)
 # what AKLR_DISABLE names the route by
@@ -52,7 +52,7 @@ _SPECULATOR = "vllm.v1.worker.gpu.spec_decode.dflash.speculator.DFlashSpeculator
 _ERGO_NIGHTLY = "0.35.0rc1.dev928"
 _TP_SIZE = 8
 # the fc's weight: (output, input) columns
-_SHAPE = (8192, 40960)
+SHAPE = (8192, 40960)
 # the draft step's context rows (7 a request) at which the shard and its all-gather beat the whole fc: the daily
 # recipe's concurrencies 1, 2, 8, 16 and 48
 SHARDED_ROWS = frozenset({7, 14, 56, 112, 336})
@@ -82,7 +82,7 @@ def _combine_hidden_states(self, hidden_states):
         or type(getattr(fc, "quant_method", None)).__name__ != "UnquantizedLinearMethod"
         or not model.use_aux_hidden_state
         or fc.bias is not None
-        or tuple(fc.weight.shape) != _SHAPE
+        or tuple(fc.weight.shape) != SHAPE
         or fc.weight.dtype != torch.bfloat16
         or hidden_states.dim() != 2
         or hidden_states.dtype != torch.bfloat16
@@ -103,7 +103,7 @@ def _combine_hidden_states(self, hidden_states):
             return FallbackReason.OUT_OF_CONTRACT
         key, split = _BY_ROWS, functools.partial(_row_split, tp, fc)
     else:
-        width = _SHAPE[0] // _TP_SIZE
+        width = SHAPE[0] // _TP_SIZE
         shard = SimpleNamespace(weight=fc.weight.narrow(0, tp.rank_in_group * width, width))
 
         def split(x):

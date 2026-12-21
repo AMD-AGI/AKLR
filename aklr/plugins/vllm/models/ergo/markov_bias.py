@@ -28,7 +28,7 @@ from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm.hook import original, vllm_route
 
-__all__ = ["MAX_ROWS", "ROUTE_ID"]
+__all__ = ["MAX_ROWS", "ROUTE_ID", "gemv"]
 
 # what AKLR_DISABLE names the route by
 ROUTE_ID = "ergo_markov_bias_gemv@1.0"
@@ -56,7 +56,7 @@ def _gemv_kernel(
     tl.store(out_ptr + rows[:, None] * n_cols + cols[None, :], acc, mask=mask)
 
 
-def _gemv(x: torch.Tensor, w: torch.Tensor) -> torch.Tensor:
+def gemv(x: torch.Tensor, w: torch.Tensor) -> torch.Tensor:
     """x @ w.t() into float32, x [n, 256] and w [N, 256] bf16, both row-major."""
     out = torch.empty(x.shape[0], w.shape[0], dtype=torch.float32, device=x.device)
     block_m = 16 if x.shape[0] <= 16 else 64
@@ -79,5 +79,5 @@ def _steps(self, num_reqs, base, bias_fn, idx_map, sample_pos, warm):
     if w.dtype != torch.bfloat16 or embed.dtype != torch.bfloat16 or w.shape[1] != _RANK:
         return FallbackReason.OUT_OF_CONTRACT
     rows = embed[:num_reqs]
-    original(_steps)(self, num_reqs, base, lambda i: _gemv(rows, w), idx_map, sample_pos, warm)
+    original(_steps)(self, num_reqs, base, lambda i: gemv(rows, w), idx_map, sample_pos, warm)
     return None

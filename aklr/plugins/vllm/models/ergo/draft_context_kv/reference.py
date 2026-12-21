@@ -25,7 +25,7 @@ def draft_context_kv_reference(
     """(kv, the written caches): the hidden norm (x rounded to bf16, as every kernel feeds its GEMM), the
     projection, each layer's K norm and RoPE in float64, K and V rounded to bf16; each cache a copy with each row
     of a slot >= 0 written."""
-    n, d = states.shape[0], k_norm_weight.shape[1]
+    d = k_norm_weight.shape[1]
     s = states.double()
     x = (s * torch.rsqrt(s.square().mean(-1, keepdim=True) + eps) * norm_weight.double()).to(torch.bfloat16)
     kv = x.double() @ kv_weight.double().t()

@@ -78,7 +78,7 @@ def tp(monkeypatch):
     distributed.get_tp_group = lambda: tp
     monkeypatch.setitem(sys.modules, "vllm", types.ModuleType("vllm"))
     monkeypatch.setitem(sys.modules, "vllm.distributed", distributed)
-    monkeypatch.setattr(draft_fc_shard, "_SHAPE", (OUT, IN))
+    monkeypatch.setattr(draft_fc_shard, "SHAPE", (OUT, IN))
     monkeypatch.setattr(draft_fc_shard, "ROW_SPLIT_FROM", 32)
     monkeypatch.setattr(draft_fc_shard.dist, "get_world_size", lambda group: TP)
     monkeypatch.setattr(draft_fc_shard.dist, "all_gather_object", all_gather_object)

@@ -19,29 +19,31 @@ from aklr.plugins.vllm.models.ergo.draft_context_kv.contract import CACHES
 D, LAYERS = 128, 5
 
 
-def model(rows=7, **overrides):
-    """The draft's DFlashQwen3Model as the route reads it, after _build_fused_kv_buffers, and a step's context."""
-    caches = [torch.zeros(4, 1, 64, 2 * D, dtype=torch.bfloat16) for _ in range(LAYERS)]
-    m = SimpleNamespace(
-        _fused_kv_weight=torch.zeros(LAYERS * 2 * D, context_kv.HIDDEN, dtype=torch.bfloat16),
-        _fused_kv_bias=None,
-        _attn_layers=[SimpleNamespace(kv_cache=c) for c in caches],
-        _num_kv_heads=1,
-        _head_dim=D,
-        _rope_head_size=D,
-        _rope_is_neox=True,
-        _rope_cos_sin_cache=torch.ones(100, D, dtype=torch.float32),
-        _hidden_norm_weight=torch.ones(context_kv.HIDDEN, dtype=torch.bfloat16),
-        _k_norm_weights=torch.ones(LAYERS, D, dtype=torch.bfloat16),
-        _rms_norm_eps=1e-12,
-        layers=[SimpleNamespace(self_attn=SimpleNamespace())],
-    )
-    for name, value in overrides.items():
-        setattr(m, name, value)
+def model(rows=7, layers=LAYERS, cache_dtype=torch.bfloat16, **overrides):
+    """The draft's DFlashQwen3Model as the route reads it, after _build_fused_kv_buffers, and a step's context. The
+    model's attributes are vLLM's own names; ``fields`` holds them, so the tests read what the model was given."""
+    fields = {
+        "_fused_kv_weight": torch.zeros(LAYERS * 2 * D, context_kv.HIDDEN, dtype=torch.bfloat16),
+        "_fused_kv_bias": None,
+        "_attn_layers": [
+            SimpleNamespace(kv_cache=torch.zeros(4, 1, 64, 2 * D, dtype=cache_dtype)) for _ in range(layers)
+        ],
+        "_num_kv_heads": 1,
+        "_head_dim": D,
+        "_rope_head_size": D,
+        "_rope_is_neox": True,
+        "_rope_cos_sin_cache": torch.ones(100, D, dtype=torch.float32),
+        "_hidden_norm_weight": torch.ones(context_kv.HIDDEN, dtype=torch.bfloat16),
+        "_k_norm_weights": torch.ones(LAYERS, D, dtype=torch.bfloat16),
+        "_rms_norm_eps": 1e-12,
+        "layers": [SimpleNamespace(self_attn=SimpleNamespace())],
+    }
+    fields.update(overrides)
+    m = SimpleNamespace(**fields)
     states = torch.zeros(rows, context_kv.HIDDEN, dtype=torch.bfloat16)
     positions = torch.arange(rows + 3)
     slots = torch.arange(rows + 3)
-    return m, states, positions, slots
+    return m, fields, states, positions, slots
 
 
 @pytest.fixture
@@ -57,16 +59,16 @@ def op(monkeypatch):
 
 
 def test_the_call_goes_to_the_op_with_the_models_own_tensors(op):
-    m, states, positions, slots = model()
+    m, fields, states, positions, slots = model()
     assert ROUTE(m, states, positions, slots) is None
     assert ROUTE(m, states, positions, [slots] * LAYERS) is None
     (args, kwargs), _ = op
     s, norm, weight, k_norm, cos_sin, pos, slot = args
-    assert s is states and norm is m._hidden_norm_weight and weight is m._fused_kv_weight
-    assert k_norm is m._k_norm_weights and cos_sin.dtype == torch.bfloat16
-    assert torch.equal(cos_sin, m._rope_cos_sin_cache.bfloat16())
+    assert s is states and norm is fields["_hidden_norm_weight"] and weight is fields["_fused_kv_weight"]
+    assert k_norm is fields["_k_norm_weights"] and cos_sin.dtype == torch.bfloat16
+    assert torch.equal(cos_sin, fields["_rope_cos_sin_cache"].bfloat16())
     assert torch.equal(pos, positions[:7]) and torch.equal(slot, slots[:7])
-    assert [kwargs[n] for n in CACHES] == [a.kv_cache for a in m._attn_layers]
+    assert [kwargs[n] for n in CACHES] == [a.kv_cache for a in fields["_attn_layers"]]
     assert kwargs["eps"] == 1e-12 and kwargs["kv"].shape == (7, LAYERS * 2 * D)
     # the bf16 table is made once a model
     assert op[1][0][4] is cos_sin
@@ -75,7 +77,7 @@ def test_the_call_goes_to_the_op_with_the_models_own_tensors(op):
 def test_the_speculators_slices_of_one_groups_row_are_one_mapping(op):
     """DFlashSpeculator._precompute_context_kv hands a draft that names its KV cache layers one slice of its group's
     row a layer, a new tensor each time."""
-    m, states, positions, _ = model()
+    m, _, states, positions, _ = model()
     rows = torch.arange(2 * 10).view(2, 10)  # _context_slot_mappings: [groups, max tokens]
     slices = [rows[0][0:10] for _ in range(LAYERS)]
     assert len({id(s) for s in slices}) == LAYERS
@@ -94,7 +96,7 @@ def test_the_speculators_slices_of_one_groups_row_are_one_mapping(op):
     ],
 )
 def test_slices_that_are_not_one_mapping_are_vllms(op, slices):
-    m, states, positions, _ = model()
+    m, _, states, positions, _ = model()
     rows = torch.arange(2 * 11).view(2, 11)
     assert ROUTE(m, states, positions, slices(rows)) is FallbackReason.NO_WORKLOAD and not op
 
@@ -114,7 +116,14 @@ def test_slices_that_are_not_one_mapping_are_vllms(op, slices):
     ],
 )
 def test_otherwise_vllms_own(op, case, reason):
-    m, states, positions, slots = model()
+    made = {
+        "no fused weight (quantized)": {"_fused_kv_weight": None},
+        "a bias": {"_fused_kv_bias": torch.zeros(LAYERS * 2 * D)},
+        "fp8 caches": {"cache_dtype": torch.float8_e4m3fn},
+        "four layers": {"layers": 4},
+        "partial RoPE": {"_rope_head_size": D // 2},
+    }
+    m, _, states, positions, slots = model(**made.get(case, {}))
     slot_mapping = slots
     if case == "a dummy run":
         slot_mapping = None
@@ -122,27 +131,13 @@ def test_otherwise_vllms_own(op, case, reason):
         slot_mapping = [slots.clone() for _ in range(LAYERS)]
     if case == "float32 states":
         states = states.float()
-    if case == "no fused weight (quantized)":
-        m._fused_kv_weight = None
-    if case == "a bias":
-        m._fused_kv_bias = torch.zeros(LAYERS * 2 * D)
     if case == "a V scale":
         m.layers[0].self_attn.v_scale = torch.ones(())
-    if case == "fp8 caches":
-        for a in m._attn_layers:
-            a.kv_cache = a.kv_cache.to(torch.float8_e4m3fn)
-    if case == "four layers":
-        m._attn_layers = m._attn_layers[:4]
-    if case == "partial RoPE":
-        m._rope_head_size = D // 2
-    args = (m, states, positions, slot_mapping)
-    assert ROUTE(*args) is reason and not op
-    assert hook._around(ROUTE)(lambda *a: "vLLM's own", *args) == "vLLM's own"
+    # a FallbackReason is the route's whole answer: the hook then runs vLLM's own (tests/plugins/vllm/test_hook.py)
+    assert ROUTE(m, states, positions, slot_mapping) is reason and not op
 
 
 def test_a_call_the_dispatcher_declines_is_vllms(monkeypatch):
     monkeypatch.setattr(context_kv.api, "ergo_draft_context_kv", lambda *a, **k: FallbackReason.NO_WORKLOAD)
-    m, states, positions, slots = model(rows=21)
-    args = (m, states, positions, slots)
-    assert ROUTE(*args) is FallbackReason.NO_WORKLOAD
-    assert hook._around(ROUTE)(lambda *a: "vLLM's own", *args) == "vLLM's own"
+    m, _, states, positions, slots = model(rows=21)
+    assert ROUTE(m, states, positions, slots) is FallbackReason.NO_WORKLOAD

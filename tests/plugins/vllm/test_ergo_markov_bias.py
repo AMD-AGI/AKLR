@@ -29,12 +29,12 @@ def test_the_kernel_is_the_float32_product():
     script = textwrap.dedent(
         """
         import torch
-        from aklr.plugins.vllm.models.ergo.markov_bias import _gemv
+        from aklr.plugins.vllm.models.ergo.markov_bias import gemv
 
         torch.manual_seed(0)
         for rows in (3, 20):
             x, w = torch.randn(rows, 256).bfloat16().float(), torch.randn(100, 256).bfloat16().float()
-            torch.testing.assert_close(_gemv(x, w), x @ w.t(), rtol=1e-5, atol=1e-5)
+            torch.testing.assert_close(gemv(x, w), x @ w.t(), rtol=1e-5, atol=1e-5)
         """
     )
     done = subprocess.run(
@@ -55,7 +55,7 @@ def chain(monkeypatch):
         calls.append((num_reqs, base, idx_map, sample_pos, warm, [bias_fn(i) for i in range(6)]))
 
     monkeypatch.setattr(markov_bias, "original", lambda route: steps)
-    monkeypatch.setattr(markov_bias, "_gemv", lambda x, w: x.float() @ w.float().t())
+    monkeypatch.setattr(markov_bias, "gemv", lambda x, w: x.float() @ w.float().t())
     yield SimpleNamespace(
         calls=calls, w2_shard=torch.randn(64, 256).bfloat16(), embed=torch.randn(8, 256).bfloat16()
     )
@@ -89,6 +89,7 @@ def test_otherwise_vllms_own(chain, monkeypatch, case, reason):
     if case == "a float32 head":
         chain.w2_shard = chain.w2_shard.float()
     rows, warm = 49 if case == "49 requests" else 3, case == "the warm-up"
-    args = (chain, rows, "base", "vLLM's bias", "idx_map", "sample_pos", warm)
-    assert ROUTE(*args) is reason and not chain.calls
-    assert hook._around(ROUTE)(lambda *a: "vLLM's own", *args) == "vLLM's own"
+    # a FallbackReason is the route's whole answer: the hook then runs vLLM's own (tests/plugins/vllm/test_hook.py)
+    assert (
+        ROUTE(chain, rows, "base", "vLLM's bias", "idx_map", "sample_pos", warm) is reason and not chain.calls
+    )
