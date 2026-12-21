@@ -2297,8 +2297,11 @@ def _compact_history_entry(r: IterationResult) -> str:
     if not r.validation_passed:
         last = ""
         if r.validation_summary:
-            lines = [ln for ln in r.validation_summary.splitlines() if ln.strip()]
-            if lines:
+            lines = [ln.strip() for ln in r.validation_summary.splitlines() if ln.strip()]
+            failed = next((ln for ln in lines if ": FAIL" in ln), None)
+            if failed:
+                last = failed[:240]
+            elif lines:
                 last = lines[-1][:60]
         return f"iter {r.iteration} REVERT(validation) last='{last}' rat='{rat}'"
     parts = [f"iter {r.iteration}", "KEEP" if r.kept else "REVERT(perf)"]
