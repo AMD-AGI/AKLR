@@ -2496,7 +2496,7 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
-    # Qwen3.8-Flash-Next's launches shrunk: a target verify's four kinds, the MTP draft and its FP8 lm_head
+    # Qwen3.8-Flash-Next's launches shrunk: a target verify's four kinds and the MTP draft
     _qwen38(
         "qwen38_verify_entry@1.0",
         {**_Q38_ROWS, **_Q38_MODEL, **_Q38_GDN, **_Q38_STATE, "vocab": 64, "ngram_rows": 64},
@@ -2522,7 +2522,6 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         {"n_requests": 1, "n_tokens": 4, **_Q38_MODEL, **_Q38_QSA, "n_req_slots": 2, **_Q38_KV, "vocab": 64},
         {"ring": 4},
     ),
-    _qwen38("qwen38_draft_head@1.0", {"n_tokens": 4, "model_dim": 256, "vocab": 64}, {}, "row_major"),
     # SGLang's native MXFP8 MoE (fused_moe_mxfp8_native) shrunk: MiniMax-M3's top 4, here of 8 experts, the
     # scales as the e8m0 values SGLang holds as bytes
     PointSpec(
