@@ -89,6 +89,23 @@ MODULES = {
 }
 
 
+def declaration_calls(tree: ast.Module, name: str) -> list[tuple[ast.ClassDef | None, ast.Call]]:
+    """Each call of a module's decorator or function in a file, at whatever depth, with the class it is
+    written above, None for a call that is no decorator.
+    """
+    above = {
+        id(call): node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ClassDef)
+        for call in node.decorator_list
+    }
+    return [
+        (above.get(id(node)), node)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and getattr(node.func, "id", getattr(node.func, "attr", None)) == name
+    ]
+
+
 def declarations(source: str, name: str, arg: str = "target") -> list[tuple[str | None, str | None]]:
     """Read what a file declares with a module's decorator or function, at whatever depth: a declaration
     may be under an `if` on the engine's version.
@@ -105,22 +122,11 @@ def declarations(source: str, name: str, arg: str = "target") -> list[tuple[str 
     Raises:
         SyntaxError: The text is not Python.
     """
-    tree = ast.parse(source)
     found: list[tuple[str | None, str | None]] = []
-    above = {
-        id(call): node.name
-        for node in ast.walk(tree)
-        if isinstance(node, ast.ClassDef)
-        for call in node.decorator_list
-    }
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call):
-            continue
-        if getattr(node.func, "id", getattr(node.func, "attr", None)) != name:
-            continue
-        value = next((keyword.value for keyword in node.keywords if keyword.arg == arg), None)
+    for cls, call in declaration_calls(ast.parse(source), name):
+        value = next((keyword.value for keyword in call.keywords if keyword.arg == arg), None)
         written = isinstance(value, ast.Constant) and isinstance(value.value, str)
-        found.append((above.get(id(node)), value.value if written else None))
+        found.append((cls.name if cls else None, value.value if written else None))
     return found
 
 
@@ -398,14 +404,18 @@ def problems(files: list[str], read: Callable[[str], str], machines: dict[str, s
     return found + _kernel_files(files, machines)
 
 
+def tracked_files() -> list[Path]:
+    listed = subprocess.check_output(["git", "ls-files", "-z", PLUGINS], text=True)
+    return [Path(file) for file in listed.split("\0") if file and Path(file).is_file()]
+
+
 def main() -> int:
     """Check the repository the command is run in.
 
     Returns:
         The process exit code: 1 if something is wrong, else 0.
     """
-    listed = subprocess.run(["git", "ls-files", "-z", PLUGINS], capture_output=True, text=True, check=True)
-    files = [file for file in listed.stdout.split("\0") if file and Path(file).is_file()]
+    files = [str(path) for path in tracked_files()]
     found = problems(files, lambda file: Path(file).read_text(), known_machines(Path(DEVICES).read_text()))
     for line in found:
         sys.stderr.write(line + "\n")
