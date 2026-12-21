@@ -59,7 +59,7 @@ def test_aklr_disable_leaves_the_weights_row_major(monkeypatch, disable):
     calls = []
     model = SimpleNamespace(modules=lambda: pytest.fail("the route looked at the layers"))
     assert POST_LOAD(lambda *a, **k: calls.append(a) or "done", model, is_nextn=False) == "done"
-    assert calls == [(model,)]
+    assert calls == [(model, False, None)]
     env.reset_cache()
 
 

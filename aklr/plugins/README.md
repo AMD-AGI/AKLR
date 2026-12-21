@@ -187,8 +187,8 @@ MXFP8 BMM on it with a tile per (groups, rows) as sglang PR #60069 measured them
 The shuffled weight can only be read by that BMM, so this is not an op with a fallback: a layer outside the checked
 shapes (groups without a tile, the mega attention, DeepSeek-V4.1, a weight sglang already preshuffled) is left
 row-major and stays on SGLang, and with the route off no layer is shuffled. The tiles are compiled right after the
-shuffle; inside a graph capture, a tile not yet run eagerly (or split over K on a stream without its counters)
-gives way to the group count's split-free tile. Checked against aiter's row-major batched GEMM
+shuffle; inside a graph capture, a tile not yet run eagerly gives way to the group count's warmed split-free
+tile. Checked against aiter's row-major batched GEMM
 in `tests/plugins/sglang/models/test_deepseek_v4_wo_a_fp8_preshuffled.py` (gfx950) and by running the model.
 
 ## vLLM's AITER flash-attention metadata, a route with no op behind it

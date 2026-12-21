@@ -18,8 +18,8 @@ row-major weight [G * R, D]. Ported from sglang PR #60069 (``kernels/ops/gemm/ds
 Eligible: a 128 x 128 block fp8 wo_a with e8m0 scales, o_lora_rank 1024 and a 4096-wide group, a group count with a
 tile row (16: DP attention; 2: TP8), sglang's fused inverse-RoPE quant bound, no mega attention, a weight not
 already shuffled by sglang. Every call of a shuffled layer is the route's: sglang's own GEMM would read the shuffled
-weight as row-major. A tile split over K needs the split counters of the stream it runs on; inside a graph capture
-on a stream that has not run one eagerly, the capture takes the group count's split-free tile.
+weight as row-major. Every tile is compiled right after the shuffle; inside a graph capture, a tile that has not run
+eagerly gives way to the group count's warmed split-free tile (aiter keeps a split-K launch's counters per capture).
 
 ``AKLR_DISABLE=deepseek_v4_wo_a_fp8_preshuffled@1.0`` (or ``AKLR_DISABLE=1``) leaves the weights row-major and
 every call to sglang (the id names the route for that alone; it has no contract)."""
@@ -70,34 +70,21 @@ WO_A_TILES = {
         (_INF, _BMM + "t64x32x128_w4x1_nb5_sk1"),
     ),
 }
-# a split-free tile per G, for a capture on a stream whose split counters do not exist yet
+# a split-free tile per G, for a capture that reaches a tile not run eagerly
 _CAPTURE_SAFE = {16: WO_A_TILES[16][0][1], 2: WO_A_TILES[2][-1][1]}
 
-# tiles compiled eagerly on a device, and the (device, stream)s whose FlyDSL split-K counters exist
+# (device, tile) run eagerly
 _ready: set = set()
-_split_ready: set = set()
 
 
 def _on() -> bool:
     return not env.all_disabled() and ROUTE_ID not in env.disabled_contracts()
 
 
-def _splits(name: str) -> int:
-    from aiter.ops.flydsl.batched_gemm_a8w8_gfx950 import parse_bmm_kernel_name
-
-    return parse_bmm_kernel_name(name)["splits"]
-
-
-def _stream_key(device: torch.device) -> tuple:
-    return (device.index, torch.cuda.current_stream(device).cuda_stream)
-
-
 def _tile(groups: int, rows: int, device: torch.device) -> str:
     table = WO_A_TILES[groups]
     name = table[min(bisect.bisect_left([r for r, _ in table], rows), len(table) - 1)][1]
-    if torch.cuda.is_current_stream_capturing() and not (
-        (device.index, name) in _ready and (_splits(name) == 1 or _stream_key(device) in _split_ready)
-    ):
+    if torch.cuda.is_current_stream_capturing() and (device.index, name) not in _ready:
         name = _CAPTURE_SAFE[groups]
     return name
 
@@ -105,8 +92,6 @@ def _tile(groups: int, rows: int, device: torch.device) -> str:
 def _mark_ran(device: torch.device, name: str) -> None:
     if not torch.cuda.is_current_stream_capturing():
         _ready.add((device.index, name))
-        if _splits(name) > 1:
-            _split_ready.add(_stream_key(device))
 
 
 def bmm(o_fp8, o_scale, weight, weight_scale) -> torch.Tensor:
@@ -194,10 +179,10 @@ def _layers(model):
 @sglang_route(
     "sglang.srt.models.deepseek_v4.DeepseekV4ForCausalLM.post_load_weights", versions=("1.0.0",), around=True
 )
-def _post_load_weights(orig, self, *args, **kwargs):
+def _post_load_weights(orig, self, is_nextn=False, weight_names=None):
     """sglang's post_load_weights, then each eligible wo_a shuffled in place (again where a reload wrote it back
     row-major) and the tiles of its group count compiled, before any graph capture."""
-    result = orig(self, *args, **kwargs)
+    result = orig(self, is_nextn, weight_names)
     if not _on() or torch.compiler.is_compiling():
         return result
     try:
