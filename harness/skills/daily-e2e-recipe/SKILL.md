@@ -22,7 +22,7 @@ python3 -m fuse_kernel daily-recipe --inferencex <inferencex-e2e> --lane <lane i
 
 `<inferencex-e2e>` is the `inferencex-e2e` directory of a checkout, clean at the commit the notes then name (the tool
 refuses one with changes). The tool reads the lane with InferenceX's own matrix from it (`expand_full_sweep`,
-`select_recipe`, `build_overrides`: PyYAML and the standard library are all they need), so a lane's points, the variant
+`select_recipe`, `build_overrides`; they need PyYAML and pydantic), so a lane's points, the variant
 its launcher runs at each and what a throughput run changes in it are what they are at that commit. `--aklr`, whose
 stack.json names the images, is the checkout the tool is in unless given.
 
@@ -114,11 +114,12 @@ What it writes, and what it leaves to you:
 - **The draft as the lane's throughput runs serve it**, as in the daily recipe (`--real-acceptance` verifies for
   real), and **`HF_HUB_OFFLINE`**; the ready timeout is the lane's `VLLM_ENGINE_READY_TIMEOUT_S` (7200 s where it
   sets none), which the point's `runtime.ready_timeout_s` repeats.
-- **The client's environment**: the point's `CONC`, `TP`, `EP_SIZE`, `DCP_SIZE`, `KV_OFFLOADING`, `TOTAL_CPU_DRAM_GB`
-  (the DRAM share InferenceX gives the point, 0 without offload), the speculation (`SPEC_ALGORITHM`,
-  `SPEC_DRAFT_MODEL`, as InferenceX names them where the checkout says), the recipe's own benchmark variables, and
-  AgentX's fixed ones (`DURATION` 3600,
-  `IS_AGENTIC`, `AIPERF_*`).
+- **The client's environment**: the point's `CONC`, `TP`, `EP_SIZE`, `DCP_SIZE`, `KV_OFFLOADING`, speculation
+  (`SPEC_ALGORITHM`, `SPEC_DRAFT_MODEL`, using InferenceX's names when available), the recipe's own benchmark
+  variables (including `KV_OFFLOAD_DRAM_SIZE` for DRAM offload; a DRAM point without it is rejected; not `GPU_COUNT`,
+  which AgentX's plan sets), and AgentX's fixed settings (`DURATION=3600`, `IS_AGENTIC`, `AIPERF_*`). Some MI355X DRAM
+  lanes (glm5.2-fp8 SGLang among them) declare no `KV_OFFLOAD_DRAM_SIZE`: leave those points out and add them to the
+  recipe by hand. Only `none` and `dram` offload are supported.
 - **Arm names** from the arm's parallelism (`dpa` for DP attention), KV offloading and speculation
   (`tp8-ep1-dcp8-dram-vllm-simple-spec-mtp`).
 

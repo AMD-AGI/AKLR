@@ -195,7 +195,7 @@ The current configuration, abridged:
 ```yaml
 client:
   repo: SemiAnalysisAI/InferenceX
-  sha: 8f29d8dc12329bb30a0300cd1c31f4e4cc2a19e4
+  sha: 70180aff51c676a7cdd7c7b00459c6c71ae98ca6
 workloads:
   - id: 8k1k
     isl: 8192

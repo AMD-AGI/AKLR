@@ -97,11 +97,11 @@ def no_bytecode(fn):
 
 
 def planner(inferencex: Path) -> SimpleNamespace:
-    """InferenceX's own reading of a lane, from the checkout it is read from (PyYAML and the standard library are all
-    it needs): the lane's points (``expand_full_sweep``, each with its DRAM share from the runners' inventory), the
-    environment the launcher reads for a point, the recipe variant it runs there (``select_recipe``), what a throughput
-    run changes in it (``build_overrides``: the golden acceptance length of a speculative worker), a worker's
-    speculation and its golden length, and the speculation identity the client records where the checkout has it.
+    """InferenceX's own reading of a lane, from the checkout it is read from (it needs PyYAML and pydantic): the lane's
+    points (``expand_full_sweep``), the environment the launcher reads for a point, the recipe variant it runs there
+    (``select_recipe``), what a throughput run changes in it (``build_overrides``: the golden acceptance length of a
+    speculative worker), a worker's speculation and its golden length, and the speculation identity the client
+    records where the checkout has it.
     The checkout's code is the reading at the commit the notes name."""
     try:
         with on_path(inferencex):

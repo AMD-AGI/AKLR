@@ -6,6 +6,8 @@ This directory is reserved for tests of the AKLR skills, the scripts in
 - `forge_task/`: the forge_task tool against a AKLR stand-in, CPU only:
   `python -m pytest harness/tests/forge_task`. KernelForge's own tests are in `harness/kernelforge/tests`; a change
   under `harness/kernelforge/` runs both (`AGENTS.md`).
+- `fuse_kernel/`: an AgentX recipe point from an InferenceX lane's point (`daily-recipe --agentx-points`) against a
+  stand-in planner, CPU only: `python -m pytest harness/tests/fuse_kernel`.
 - `kernel_optimization_book/`: the book's lint refuses citations of this repository, and the book lints clean,
   CPU only: `python -m pytest harness/tests/kernel_optimization_book`. Pre-commit runs the lint itself when a page
   of the book changes.
