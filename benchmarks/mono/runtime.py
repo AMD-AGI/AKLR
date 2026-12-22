@@ -17,7 +17,7 @@ from agentx.runtime import check_draft_models, client_packages, host_settings, p
 from agentx.serving_config import selected_points
 from agentx.utils import aklr_switches
 from e2e_perf.utils import read_into_page_cache
-from utils.files import read_json, sha256_json, snapshot, utc_now, write_json
+from utils.files import hub_view, read_json, sha256_json, snapshot, utc_now, write_json
 from utils.identity import aklr_sha, observed_hardware, server_packages, source_dirty
 from utils.image import ENVIRONMENT_POLICY, execution_identity, validate_hardware
 from utils.inferencex import FetchError
@@ -125,6 +125,8 @@ def main(argv: list[str] | None = None) -> int:
         model_path = snapshot(plan["weights"], Path(args.hub))
         weights = {**plan["weights"], "revision": model_path.name}
         run["weights"] = weights
+        # The servers inherit it: a draft model named without a revision resolves offline through the view.
+        os.environ["HF_HUB_CACHE"] = str(hub_view(Path(args.hub), work / "hf-hub"))
         host = host_settings(
             argparse.Namespace(work=work, model_path=str(model_path), duration=None), plan["serving"]["aklr"]
         )

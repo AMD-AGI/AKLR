@@ -45,6 +45,7 @@ import torch
 
 from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.runtime.dispatch import FallbackReason, api
+from aklr.plugins.vllm import ranks
 from aklr.plugins.vllm.hook import original, vllm_route
 from aklr.plugins.vllm.models.kimi_k3.latent_moe_front.contract import KIMI_K3_LATENT_MOE_FRONT
 
@@ -251,7 +252,7 @@ def _not_the_ops(moe, x) -> str | None:
         ("rows that are not bf16", lambda: x.dtype != torch.bfloat16),
         ("rows that are not a matrix", lambda: x.dim() != 2),
         ("rows in more than one piece", lambda: not x.is_contiguous()),
-        ("micro-batches", _micro_batched),
+        ("micro-batches", ranks.micro_batched),
         ("vLLM's merged front GEMM", lambda: _merged_front_epilogue(moe, x.shape[0])),
         ("batch-invariant mode", lambda: _vllm_flag("VLLM_BATCH_INVARIANT")),
         ("a gate inside the runner", lambda: getattr(runner, "gate", None) is not None),
@@ -321,15 +322,6 @@ def _vllm_flag(name: str) -> bool:
     except ImportError:
         return False
     return bool(getattr(envs, name, False))
-
-
-def _micro_batched() -> bool:
-    """Whether the step runs as micro-batches (dual-batch overlap or vLLM's ubatching)."""
-    try:
-        from vllm.forward_context import get_forward_context, is_forward_context_available
-    except ImportError:
-        return False
-    return is_forward_context_available() and get_forward_context().ubatch_slices is not None
 
 
 def _applies(check) -> bool:

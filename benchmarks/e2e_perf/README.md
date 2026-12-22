@@ -262,7 +262,9 @@ Add an entry under `models:` in `e2e.yaml` in the shape above, then add one reci
 
 Any change to a recipe, the weights, the workloads, the client or the GPU backend changes the group's run key, so the next scheduled run measures it again.
 
-Each group's SaFE pod reads the weights, and any draft a recipe pins, from Crusoe's shared HF hub cache `/mnt/hf_cache` (what `module load hfc` sets as `HF_HUB_CACHE`), mounted read-only as a host path; the sweep fails when the repository, or a pinned draft's snapshot, is missing. On a Crusoe login node, `module load hfc`, then `hfc <repo>` requests a repository and `hfc --status <repo>` reports it. The cache holds one copy of a repository and answers ready for any revision once it holds one, which is why `e2e.yaml` pins none: the sweep loads whichever copy the cache holds.
+Each group's SaFE pod reads the weights, and any draft model a recipe names, from Crusoe's shared HF hub cache `/mnt/hf_cache` (what `module load hfc` sets as `HF_HUB_CACHE`), mounted read-only as a host path; the sweep fails when the repository, or a draft's snapshot, is missing. On a Crusoe login node, `module load hfc`, then `hfc <repo>` requests a repository and `hfc --status <repo>` reports it. The cache holds one copy of a repository and answers ready for any revision once it holds one, which is why `e2e.yaml` pins none: the sweep loads whichever copy the cache holds.
+
+The cache writes no `refs/`, and offline, huggingface_hub resolves a repository named without a revision only through its `refs/main`: the frameworks name draft models that way, and SGLang reads a draft's config at `main` even when the recipe pins its revision. So the e2e, mono and accuracy servers read the hub through a view in the work directory, `hf-hub/`, that links the hub's entries and gives a repository with no `refs/main` and a single snapshot a `refs/main` that names it. The hub itself stays read-only.
 
 ## 4. Repository Settings
 

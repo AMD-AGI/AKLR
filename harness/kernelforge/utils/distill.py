@@ -15,7 +15,7 @@ import shutil
 from pathlib import Path
 
 from kernelforge.utils.agent_session import AgentRuntime, run_session
-from kernelforge.utils.campaign import Campaign, write_atomic
+from kernelforge.utils.campaign import Campaign, write_report
 from kernelforge.utils.finalize import FINALIZE_JSON, HISTORY_BRANCH, lint_failures, report_of
 from kernelforge.utils.timing import run_git
 
@@ -206,8 +206,8 @@ async def distill_campaign(
     repo = run_git(skill_dir, "rev-parse", "--show-toplevel").stdout.strip() or str(skill_dir)
     lint = _lint_patch(skill_dir, copy, lint_commands, repo)
     report = report_of(reply, REPORT_HEADING) if reply is not None else ""
-    write_atomic(out / PATCH_NAME, patch)
-    write_atomic(out / REPORT_NAME, render_distill_md(skill_dir, report, patch, lint_commands, lint))
+    write_report(out / PATCH_NAME, patch)
+    write_report(out / REPORT_NAME, render_distill_md(skill_dir, report, patch, lint_commands, lint))
     result = {
         "skill_dir": str(skill_dir),
         "patch": str(out / PATCH_NAME),
@@ -217,7 +217,7 @@ async def distill_campaign(
         "failed": reply is None,
         "apply_from": repo,
     }
-    write_atomic(out / RESULT_NAME, json.dumps(result, indent=2) + "\n")
+    write_report(out / RESULT_NAME, json.dumps(result, indent=2) + "\n")
     return result
 
 

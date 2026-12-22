@@ -349,6 +349,28 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="shuffled_16x16",
     ),
+    # GLM-5.3-Flash's K-pool indexer shrunk: 16 heads (32 on the model) and narrow projections; its
+    # 128-value heads and keys, no RoPE, an fp32 k_norm and weights_proj's bf16 values
+    PointSpec(
+        contract_id="dsa_kpool_indexer_prepare@1.0",
+        axes={"n_tokens": 4, "model_dim": 256, "q_lora_rank": 256, "n_heads": 16},
+        dtypes={
+            "x": "bfloat16",
+            "q_lora": "bfloat16",
+            "wq_b": "bfloat16",
+            "wk": "bfloat16",
+            "compress_gate": "bfloat16",
+            "weights_proj": "bfloat16",
+            "k_norm_weight": "float32",
+            "k_norm_bias": "float32",
+            "q_fp8": "float8_e4m3fn",
+            "head_weights": "float32",
+            "index_key": "bfloat16",
+            "gate_score": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     PointSpec(
         contract_id="dsa_indexer_key_prepare@1.0",
         axes={"n_tokens": 4, "model_dim": 256, "n_positions": 64, "n_pages": 1},
@@ -826,54 +848,6 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "qkvg": "bfloat16",
             "bfa": "bfloat16",
             "forget_gate": "bfloat16",
-        },
-        attrs={},
-        layout_variant_name="row_major",
-    ),
-    # Kimi-K3's dense projection from an fp8 copy shrunk: two 16-row tiles of a 512-wide weight
-    PointSpec(
-        contract_id="kimi_k3_fp8_linear@1.0",
-        axes={"n_tokens": 4, "model_dim": 512, "out_dim": 32},
-        dtypes={"x": "bfloat16", "weight": "float8_e4m3fn", "weight_scale": "float32", "out": "bfloat16"},
-        attrs={},
-        layout_variant_name="row_major",
-    ),
-    # the same in MXFP8 (W8A8): x quantized every call, the weight's codes and e8m0 scales in the MFMA's tiled order
-    PointSpec(
-        contract_id="kimi_k3_mxfp8_linear@1.0",
-        axes={"n_tokens": 4, "model_dim": 512, "out_dim": 32},
-        dtypes={"x": "bfloat16", "weight": "float8_e4m3fn", "weight_scale": "float8_e8m0", "out": "bfloat16"},
-        attrs={},
-        layout_variant_name="row_major",
-    ),
-    # Kimi-K3's merged MoE front shrunk: 32 rows of each block, the router's bf16
-    PointSpec(
-        contract_id="kimi_k3_fp8_moe_front@1.0",
-        axes={"n_tokens": 4, "model_dim": 512, "gate_up_rows": 32, "router_rows": 32, "latent_rows": 32},
-        dtypes={
-            "x": "bfloat16",
-            "gate_up_weight": "float8_e4m3fn",
-            "gate_up_scale": "float32",
-            "router_weight": "bfloat16",
-            "latent_weight": "float8_e4m3fn",
-            "latent_scale": "float32",
-            "out": "float32",
-        },
-        attrs={},
-        layout_variant_name="row_major",
-    ),
-    # the same in MXFP8 (W8A8): the gate_up and latent rows' codes and e8m0 scales in the MFMA's tiled order
-    PointSpec(
-        contract_id="kimi_k3_mxfp8_moe_front@1.0",
-        axes={"n_tokens": 4, "model_dim": 512, "gate_up_rows": 32, "router_rows": 32, "latent_rows": 32},
-        dtypes={
-            "x": "bfloat16",
-            "gate_up_weight": "float8_e4m3fn",
-            "gate_up_scale": "float8_e8m0",
-            "router_weight": "bfloat16",
-            "latent_weight": "float8_e4m3fn",
-            "latent_scale": "float8_e8m0",
-            "out": "float32",
         },
         attrs={},
         layout_variant_name="row_major",

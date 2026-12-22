@@ -2,7 +2,8 @@
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
 """register_specs(): the specs tested on the installed SGLang, unless SGLang loads sgl-amd-mono, which
-registers the same backend; and the check of kimik3_kda_front, Kimi-K3's KDA launch."""
+registers the same backend; Kimi-K3.1's spec beside Kimi-K3's; and the check of kimik3_kda_front, Kimi-K3's KDA
+launch."""
 
 import importlib
 import importlib.metadata
@@ -122,7 +123,9 @@ def kimik3_spec(monkeypatch):
     api = ModuleType(_SPEC_MODULE)
     for name in ("DeviceLimits", "MonoSpec", "Numerics", "Requirements"):
         setattr(api, name, lambda *args, **kwargs: SimpleNamespace(**kwargs))
-    api.Feature = SimpleNamespace(SPECULATIVE_DECODING="speculative", CONTEXT_PARALLEL="context parallel")
+    api.Feature = SimpleNamespace(
+        SPECULATIVE_DECODING="speculative", CONTEXT_PARALLEL="context parallel", KV_OFFLOAD="KV offload"
+    )
     api.NumericsKind = SimpleNamespace(TOLERANCE="tolerance")
     monkeypatch.setitem(sys.modules, _SPEC_MODULE, api)
     name = "aklr.plugins.sglang.monokernels.kimik3.spec"
@@ -133,14 +136,16 @@ def kimik3_spec(monkeypatch):
     return importlib.import_module(name)
 
 
-def kimi_k3_mla_layer(dcp_size):
-    """A Kimi-K3 MLA decoder layer stand-in: the tensors kimik3_mla_front reads, in bf16, under ``dcp_size``."""
+def kimi_k3_mla_layer(dcp_size, indexer=None):
+    """A Kimi-K3 MLA decoder layer stand-in: the tensors kimik3_mla_front reads, in bf16, under ``dcp_size``; with
+    ``indexer``, a Kimi-K3.1 DSA layer."""
     import torch
 
     def weight(*shape):
         return SimpleNamespace(weight=torch.zeros(shape, dtype=torch.bfloat16))
 
     attn = SimpleNamespace(
+        indexer=indexer,
         dcp_size=dcp_size,
         fused_qkv_a_proj_with_mqa=weight(4, 8),
         q_b_proj=weight(6, 2),
@@ -169,6 +174,76 @@ def test_kimi_k3_s_mla_launch_takes_an_mla_layer_only_where_decode_context_paral
     assert (args is not None) is takes
     if takes:
         assert args["kc_weight"].shape == (2, 3, 1) and args["eps"] == 1e-5
+
+
+def test_kimi_k3_s_mla_launch_leaves_a_kimi_k3_1_dsa_layer_to_sglang(kimik3_spec):
+    """A Kimi-K3.1 DSA layer has kimik3_mla_front's tensors and spans the TP group under DCP8, but its attention
+    also runs an indexer, which the launch does not: it gets no tensors, so its attention stays SGLang's."""
+    assert kimik3_spec.mla_call_args(kimi_k3_mla_layer(8, indexer=object()), 8) is None
+
+
+def kimi_k3_kda_layer(merged_in_proj):
+    """A Kimi-K3 KDA decoder layer stand-in at TP8 (12 heads a rank): the tensors kimik3_kda_front reads, in bf16;
+    ``merged_in_proj`` is whether SGLang 1.0.0 on gfx950 merged its in-projections into one weight."""
+    import torch
+
+    def weight(*shape):
+        return SimpleNamespace(weight=torch.zeros(shape, dtype=torch.bfloat16))
+
+    heads, width = 12, 128
+    merged = SimpleNamespace(weight=torch.zeros(4 * heads * width + 136, 8)) if merged_in_proj else None
+    attn = SimpleNamespace(
+        qkv_conv1d=weight(3 * heads * width, 1, 4),
+        fused_qkvg_proj=weight(4 * heads * width, 8),
+        _bfa_w=torch.zeros(136, 8, dtype=torch.bfloat16),
+        _qkvgbfa_layer=merged,
+        use_full_rank_gate=True,
+        attn=SimpleNamespace(
+            bias=None,
+            lower_bound=-5.0,
+            num_q_heads=heads,
+            num_k_heads=heads,
+            num_v_heads=heads,
+            head_q_dim=width,
+            head_k_dim=width,
+            head_v_dim=width,
+            conv_weights=torch.zeros(3 * heads * width, 4, dtype=torch.bfloat16),
+        ),
+        f_b_proj=weight(heads * width, width),
+        A_log=torch.zeros(heads, 1, 1),
+        dt_bias=torch.zeros(heads * width),
+        o_norm=weight(width),
+    )
+    return SimpleNamespace(
+        self_attn=attn,
+        self_attention_res_proj=weight(1, 8),
+        self_attention_res_norm=weight(8),
+        input_layernorm=SimpleNamespace(weight=weight(8).weight, variance_epsilon=1e-5),
+    )
+
+
+def test_kimi_k3_s_kda_launch_leaves_a_layer_whose_in_projections_sglang_merged(kimik3_spec):
+    """SGLang 1.0.0 on gfx950 merges a KDA layer's [q, k, v, g | f_a | b] in-projections into one weight
+    (``_qkvgbfa_layer``), where kimik3_kda_front reads the two it was measured with: a merged layer gets no tensors
+    (its attention stays SGLang's, quietly), an unmerged one does."""
+    assert kimik3_spec.front_call_args(kimi_k3_kda_layer(merged_in_proj=True)) is None
+    args = kimik3_spec.front_call_args(kimi_k3_kda_layer(merged_in_proj=False))
+    assert args is not None and args["a_log"].numel() == 12 and args["lower_bound"] == -5.0
+
+
+def test_kimi_k3_1_s_spec_takes_dflash_verify_steps_of_one_or_two_requests_with_kv_offload(kimik3_spec):
+    """Kimi-K3.1's daily recipe verifies 5-token DFLASH chains on the dsa backend SGLang picks for its DSA layers and
+    offloads KV to the host: its spec routes the 5- and 10-row steps of that, while Kimi-K3's stays on DSpark's 8-
+    and 16-row ones on aiter without KV offload."""
+    k31, k3 = kimik3_spec.SPEC_K31, kimik3_spec.SPEC
+    assert k31.name == "kimik31_aklr" and k31.devices["gfx950"].widths == (5, 10)
+    assert k31.requires.server_args["speculative_algorithm"] == frozenset({"DFLASH"})
+    assert k31.requires.attention_backends == frozenset({"dsa"})
+    assert k31.features == {"speculative", "context parallel", "KV offload"}
+    assert k3.devices["gfx950"].widths == (8, 16)
+    assert k3.requires.server_args["speculative_algorithm"] == frozenset({"DSPARK"})
+    assert k3.requires.attention_backends == frozenset({"aiter"})
+    assert k3.features == {"speculative", "context parallel"}
 
 
 def test_beside_sgl_amd_mono_the_flag_on_a_model_it_has_a_spec_for_asks_for_one_plugin(
@@ -283,6 +358,22 @@ def test_kimi_k3_s_spec_is_registered_on_0_5_23_and_the_flag_s_step_is_left_alon
     path = monokernels.SPECS["KimiK3ForConditionalGeneration"][0]
     assert {"backend": "amd", "architecture": "KimiK3ForConditionalGeneration", "path": path} in registered
     assert resolution_steps == {}
+
+
+@pytest.mark.parametrize("release, registers", [("1.0.0", True), ("0.5.23", False)])
+def test_kimi_k3_1_s_spec_is_registered_on_sglang_1_0_0_only(
+    monkeypatch, installed, registered, release, registers
+):
+    """Kimi-K3.1's spec was tested on SGLang 1.0.0 alone, under its own architecture beside Kimi-K3's."""
+    installed("aklr")
+    monkeypatch.setattr(hook, "sglang_version", lambda: release)
+    monokernels.register_specs()
+    entry = {
+        "backend": "amd",
+        "architecture": "KimiK31ForConditionalGeneration",
+        "path": "aklr.plugins.sglang.monokernels.kimik3.spec:SPEC_K31",
+    }
+    assert (entry in registered) is registers
 
 
 _KDA_FRONT_STATES = ("conv_state", "conv_window", "ring_v", "ring_k", "ring_g", "ring_beta")
