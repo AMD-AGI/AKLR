@@ -6,27 +6,32 @@ would take them, and which need a person first.
 
   reachable candidates         the run's reachable problems (lanes.py): the captured path reaches their op, and
                                no more: nothing here says AKLR serves them, or would
-  submittable without manual   a candidate whose change is generated whole here (add_rows: its schema with the new
-                               rows, in AKLR's canonical text, at the path its new content names), that every rule
-                               below accepts, and whose schema fixes no fact the capture did not show
+  submittable without manual   a candidate whose change is generated whole here (add_rows: a schema of the new rows
+                               with its variant and kernel, in AKLR's canonical text, at the path its content names;
+                               no file where one of its schemas defines the rows already), that every rule below
+                               accepts, and whose schema fixes no fact the capture did not show
 
 The rules are those of the work's next steps: AKLR's schema parser (the contract's canonical text), forge_task's
 scored Points and the op's GPU count (Shepherd's check-campaign, schema_validation_errors), Shepherd's request and
-target fields (read_status). A fact a candidate's schema fixes that the capture did not show is classed by what AKLR's
+target fields (read_status), and a kernel forge_task can start from. Of several schemas whose changes pass, the
+target is the one measured nearest the new rows. A fact a candidate's schema fixes that the capture did not show is classed by what AKLR's
 generated dispatch key does with a wrong value: `declined` (a tensor's dtype, an attr's values, a tensor's storage
 test, a layout's detect facts: the call falls back and the rows would not serve) or `unchecked` (a wrong value could
 change results), `unknown` where the field names nothing of the contract.
 
-No intake takes a problem on its own: an optimization is a request a member writes for Shepherd, after the schema
-change lands. This checks a change and a target against the rules they would meet and submits nothing.
+This checks a change and a target against the rules they would meet and submits nothing: Shepherd takes the
+submittable ones on as campaigns of the same issue (automations/shepherd/scripts/problem_forge.py).
 """
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
+import math
 import re
 import sys
+import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -87,34 +92,54 @@ class Rules:
         self.manager = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.manager)
         self.progress = self.manager.progress
+        self.campaign_io = sys.modules[self.manager.read_target_schema.__module__]
 
     def contract(self, schema_file: str):
         return self.registry.for_schema_json(json.loads((self.root / schema_file).read_text()))
 
     def change(self, schema_file: str, rows: list[dict]) -> dict:
-        """The schema with `rows` ({axes, scalars}) added as definitions, in its canonical text, and its path."""
-        parsed = json.loads((self.root / schema_file).read_text())
-        contract = self.registry.for_schema_json(parsed)
-        first = contract.point_from_json(parsed, parsed["workloads"][0]["axes"])
-        base = contract.narrow(first, workloads=parsed["workloads"], kernel=parsed["kernel"])
-        new = [
-            base.workload_for(contract.point_from_json(parsed, r["axes"]), r["scalars"]).model_dump(
-                mode="json"
+        """What measuring `rows` ({axes, scalars}) takes of the schema: nothing where it defines them all already, else
+        a draft, the schema of those rows alone in its canonical text at the path its content names (`draft` makes it
+        again anywhere). The schema's own file is left as it is: rows added to it would rename it and drop its
+        measurements."""
+        text = (self.root / schema_file).read_text()
+        defined = [w["axes"] for w in json.loads(text)["workloads"]]
+        if all(r["axes"] in defined for r in rows):
+            return {"from": schema_file, "to": schema_file, "rows": [], "draft": None, "text": text}
+        rows = [{k: r[k] for k in ("axes", "scalars") if r.get(k)} for r in rows]
+        path, text = self.campaign_io.draft_schema(schema_file, text, rows)
+        draft = {"from": schema_file, "rows": rows}
+        return {"from": schema_file, "to": path, "rows": rows, "draft": draft, "text": text}
+
+    def start(self, change: dict) -> str | None:
+        """Why forge_task has no kernel to start the change's target from, or None: it starts from the schema's own
+        kernel in a language it writes, and writes a first one only for a plain gemm."""
+        language = Path(change["to"]).parts[-3]
+        if language not in self.progress.BACKENDS:
+            return (
+                f"forge_task starts from no {language} kernel and writes none; a first kernel of this contract in "
+                f"{', '.join(self.progress.BACKENDS[:-1])} or {self.progress.BACKENDS[-1]}, by hand, opens it"
             )
-            for r in rows
-        ]
-        schema = contract.narrow(first, workloads=parsed["workloads"] + new, kernel=parsed["kernel"])
-        directory = Path(schema_file).parents[3]  # <op>/impls/<language>/<name>/<uuid>.json
-        return {
-            "from": schema_file,
-            "to": str(directory / schema.relative_path()),
-            "rows": new,
-            "text": schema.schema_text(),
-        }
+        if json.loads(change["text"])["kernel"].get("sources"):
+            return None
+        from forge_task import schema, workspace
+
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / change["to"]  # forge_task reads the op from the path
+            file.parent.mkdir(parents=True)
+            file.write_text(change["text"])
+            try:
+                workspace.builtin_starting_kernel(schema.load(file), self.root)
+            except (schema.SchemaError, workspace.StartingKernelError) as error:
+                return f"forge_task: {str(error).splitlines()[0]}"
+        return None
+
+    def distance(self, schema_file: str, rows: list[dict]) -> tuple[float, float]:
+        return distance(json.loads((self.root / schema_file).read_text()), rows)
 
     def check(self, change: dict, points: list[dict], slug: str) -> tuple[list[str], dict | None]:
         """Every rule's objections to the change and its target, and the target ({slug, schema, points, mode,
-        backend, gpus}) a request for its rows would name."""
+        backend, gpus, draft}) a request for its rows would name."""
         reasons, ranks = self.manager.schema_validation_errors(
             self.root, change["to"], change["text"].encode(), points
         )
@@ -127,7 +152,10 @@ class Rules:
             "mode": "reoptimize" if parsed["kernel"].get("sources") else "new",
             "backend": language,
             **({"gpus": ranks} if ranks else {}),
+            **({"draft": change["draft"]} if change["draft"] else {}),
         }
+        if why := self.start(change):  # what the request's rules would say of its backend, and why
+            return [*reasons, why], target
         request = {
             "issue": 1,
             "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -139,6 +167,28 @@ class Rules:
         except (ValueError, TypeError, KeyError) as error:
             reasons.append(f"Shepherd's request rules: {error}")
         return reasons, target
+
+
+def distance(schema: dict, rows: list[dict]) -> tuple[float, float]:
+    """How far the rows are from those the schema measures (each axis by its ratio, the nearest measured workload a
+    row, summed), then its measured speedup, the higher first: a kernel starts nearest where it was tuned."""
+    measured = [w for w in schema["workloads"] if "speedup" in w or "microseconds" in w]
+
+    def apart(a: dict, b: dict) -> float:
+        return sum(abs(math.log(max(a[k], 1) / max(b.get(k, 1), 1))) for k in a)
+
+    if not measured:
+        return math.inf, 0.0
+    far = sum(min(apart(r["axes"], w["axes"]) for w in measured) for r in rows)
+    return far, -math.exp(sum(math.log(w.get("speedup") or 1) for w in measured) / len(measured))
+
+
+def slug_of(contract: str, schema: str, points: list[dict]) -> str:
+    """A target's slug: its contract's op and a digest of the schema and Points it scores, so that the same work has
+    the same slug in every run and issue."""
+    op = re.sub(r"[^a-z0-9]+", "-", contract.split("@")[0].lower()).strip("-")[:40].strip("-")
+    scored = json.dumps([schema, sorted(json.dumps(p, sort_keys=True) for p in points)])
+    return f"{op}-{hashlib.sha1(scored.encode()).hexdigest()[:10]}"
 
 
 def hand_off(problem: dict, placed: dict, index: int, rules) -> dict:
@@ -173,16 +223,14 @@ def hand_off(problem: dict, placed: dict, index: int, rules) -> dict:
     rows = placed.get("rows") or []
     points = [r["axes"] for r in rows]
     record["changes"] = []
-    for i, f in enumerate(schema_files):
+    refused = []
+    for f in schema_files:
         try:
             change = rules.change(f, rows)
         except (ValueError, KeyError, TypeError) as error:
-            record["blocks"].append(f"{f}: its rows do not make a schema: {str(error).splitlines()[0]}")
+            refused.append(f"{f}: its rows do not make a schema: {str(error).splitlines()[0]}")
             continue
-        slug = (
-            re.sub(r"[^a-z0-9]+", "-", f"p{index}-{i}-{Path(f).parts[-2]}".lower()).strip("-")[:60].strip("-")
-        )
-        reasons, target = rules.check(change, points, slug)
+        reasons, target = rules.check(change, points, slug_of(problem["contract"], change["to"], points))
         record["changes"].append(
             {
                 "from": change["from"],
@@ -192,7 +240,13 @@ def hand_off(problem: dict, placed: dict, index: int, rules) -> dict:
                 "rejected": reasons,
             }
         )
-        record["blocks"] += [f"{change['to']}: {r}" for r in reasons]
+        refused += [f"{change['to']}: {r}" for r in reasons]
+    passed = [c for c in record["changes"] if not c["rejected"]]
+    if passed:  # the others are other kernels of the variant, not needed
+        near = min(passed, key=lambda c: (rules.distance(c["from"], rows), c["from"]))
+        record["target"] = near["target"]
+    else:
+        record["blocks"] += refused or ["no schema of its variant"]
     record["submittable_without_manual"] = not record["blocks"]
     return record
 
@@ -208,9 +262,8 @@ def hand_off_run(run: Path, aklr: Path, rules=None) -> dict:
     out = {
         "schema": "set-problems-handoff/1",
         "boundary": (
-            "no intake takes a problem on its own: these are checked against the rules their next steps would meet "
-            "(AKLR's schema text, forge_task's scored Points, Shepherd's request and target rules) and submitted nowhere; "
-            "reachable is not served"
+            "checked against the rules their next steps would meet (AKLR's schema text, forge_task's scored Points and "
+            "starting kernel, Shepherd's request and target rules) and submitted nowhere; reachable is not served"
         ),
         "reachable_candidates": records,
         "submittable_without_manual": [r["problem"] for r in records if r["submittable_without_manual"]],

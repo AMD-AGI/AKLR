@@ -15,9 +15,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import problem_forge
 from campaign import checkpoint, progress
 from campaign.pod.result import CAMPAIGN_ARTIFACT_FILES, LIVE_PHASES, TIME_PAUSES
-from campaign.runtime.campaign_io import SHA_PATTERN
+from campaign.runtime.campaign_io import SHA_PATTERN, read_target_schema
 from campaign.runtime.campaign_io import read_git as run_git
 from github import run_on_safe
 from github.api import (
@@ -72,7 +73,7 @@ SLUG_PAYLOAD_FIELDS = ("targets", "resume", "gpu_minutes", "model", "validated_c
 LOOP_FIELDS = ("stage", "ended", "failure", "loop_started", "loop_exit_code")
 CANDIDATE_FIELDS = ("candidate", "start", "head")
 DEFAULT_MODEL = "claude-opus-5-5"
-MODEL_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+MODEL_PATTERN = progress.MODEL_PATTERN
 RAW_ACCEPT = "application/vnd.github.raw+json"
 TASK_CONFIG_SECTION = "Task configuration"
 WAKE_HANDOFF_FILENAME = "shepherd-wake.json"
@@ -123,7 +124,7 @@ def parse_campaign_inputs(inputs, request):
         reasons.append(f"payload has {name!r}, which is not one of {', '.join(SLUG_PAYLOAD_FIELDS)}")
     if len(set(slugs)) != len(slugs):
         reasons.append("targets names a target twice")
-    model = payload.get("model", DEFAULT_MODEL)
+    model = payload.get("model", request.get("model", DEFAULT_MODEL))
     if not progress.is_text(model, MODEL_PATTERN):
         reasons.append(f"model {model!r} is not a name")
     resume = payload.get("resume")
@@ -159,7 +160,7 @@ def parse_campaign_inputs(inputs, request):
         campaigns.append(
             {
                 "slug": slug,
-                "target": {"schema": row["schema"], "points": row["points"]},
+                "target": {name: row[name] for name in ("schema", "points", "draft") if name in row},
                 "mode": row["mode"],
                 "backend": row["backend"],
                 "repeat_benchmark": row.get("repeat_benchmark", False),
@@ -292,14 +293,22 @@ def campaign_validation_errors(item, root, moved_main_sha):
         root = root / "shepherd-baseline"
         if run_git(root, "rev-parse", "HEAD").strip() != moved_main_sha:
             return ["the contract checkout does not match the accepted baseline"], None
-    source = subprocess.run(["git", "-C", str(root), "show", f"HEAD:{target['schema']}"], capture_output=True)
+    path = target["draft"]["from"] if "draft" in target else target["schema"]
+    source = subprocess.run(["git", "-C", str(root), "show", f"HEAD:{path}"], capture_output=True)
     if source.returncode:
         where = f"main at {(moved_main_sha or 'HEAD')[:9]}"
-        return [f"schema {target['schema']!r} is not a schema file on {where}"], None
-    expected = "reoptimize" if json.loads(source.stdout)["kernel"]["sources"] else "new"
+        return [f"schema {path!r} is not a schema file on {where}"], None
+    text = source.stdout
+    if "draft" in target:
+        main_contracts(root)  # the baseline's contracts, before the draft is made with them
+        try:
+            text = read_target_schema(target, lambda _: source.stdout.decode()).encode()
+        except (ValueError, KeyError, TypeError) as error:
+            return [f"the draft of {target['schema']}: {str(error).splitlines()[0]}"], None
+    expected = "reoptimize" if json.loads(text)["kernel"]["sources"] else "new"
     if item["mode"] != expected:
         return [f"{target['schema']} requires mode {expected}"], None
-    return schema_validation_errors(root, target["schema"], source.stdout, target["points"])
+    return schema_validation_errors(root, target["schema"], text, target["points"])
 
 
 @functools.cache
@@ -949,6 +958,9 @@ def build_campaign_index(config, output_dir, open_run_ids):
             count = max_targets_per_pod(request_status, snapshot["remaining_gpu_minutes"], now)
             snapshot["max_targets_per_pod"] = count
             snapshot["min_minutes_by_count"] = [progress.min_pod_minutes(n) for n in range(1, count + 1)]
+            if "problem_set" in request_status:
+                problems = request_status["problem_set"]["problems"]
+                snapshot["problem_table"] = problem_forge.table(problems, request_status, index, snapshot)
         (output_dir / "progress.json").write_text(json.dumps(snapshot, indent=2, allow_nan=False) + "\n")
     return index
 
@@ -1023,7 +1035,11 @@ def check_plan():
     now = datetime.now(timezone.utc)
     proposal = temp / "proposed/request.json"
     proposed = json.loads(proposal.read_text())
-    if isinstance(proposed, dict) and proposed.get("playbook") == "set-problems":  # its own record and checks
+    accepted = None
+    if os.environ.get("CAMPAIGN"):
+        accepted = json.loads((temp / "campaign-progress/progress.json").read_text()).get("request")
+    records = [r for r in (proposed, accepted) if isinstance(r, dict) and r.get("playbook") == "set-problems"]
+    if records:  # their own record and checks, the pass that replaces one by its campaigns' request included
         import set_problems
 
         set_problems.check_plan(temp, os.environ, resources()["allowed_workspaces"])
@@ -1061,6 +1077,8 @@ def check_plan():
     if previous != fixed or not set(prior).issubset(request.get("retired", [])):
         raise ValueError("Accepted parameters and retired targets are immutable")
     output = Path(os.environ["AGENT_OUTPUT"])
+    if "problem_table" in snapshot:
+        problem_forge.write_table(output, request["issue"], snapshot["problem_table"])
     document = json.loads(output.read_text())
     items = defer_deliveries(document["items"], int(os.environ["DELIVERY_SLOTS"]))
     batch = [item["inputs"] for item in items if item["type"] == "dispatch_workflow"]

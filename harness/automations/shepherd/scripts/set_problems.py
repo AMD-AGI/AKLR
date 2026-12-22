@@ -2,15 +2,19 @@
 that keep both to what the issue asks of a trusted point (harness/scripts/problem_setting).
 
   record       the routing pass: the issue's words -> the plan, as the request record the agent keeps
-  collect      a continuation's pre-agent step: the request's runs of run-on-safe -> progress.json
+  collect      a continuation's pre-agent step: the request's runs of run-on-safe -> progress.json; once one
+               succeeded, its problems' states and the request of the campaigns they make (problem_forge.py), unless
+               the issue asks for the problems only
   check-plan   safe outputs (manager.py check-plan hands a set-problems record here): the record is the plan of the
                issue's current words; a continuation dispatches at most one run, the task of that plan, while no run
-               of it is open or done, within ATTEMPTS
+               of it is open or done, within ATTEMPTS; a record whose problems make campaigns is replaced by their
+               request, exactly as collect made it
   check-run    run-on-safe's check: the dispatch is the accepted request's task, its issue still running, no other run
                of its target open or done -> the plan for the GPU job
 
 A request is identified by its issue and its plan's target (task.target): the same words dispatch at most one
-successful run; changed words make another plan.
+successful run; changed words make another plan. The run comments the problems; what becomes of them is told in the
+issue's one dashboard, whose problem table is written here and by the campaigns' collector, never by the agent.
 """
 
 import argparse
@@ -18,12 +22,14 @@ import hashlib
 import json
 import os
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parents[2] / "scripts"))
 
+import problem_forge  # noqa: E402
 from github import run_on_safe  # noqa: E402
 from github.api import GitHubApiError, fetch_paginated_items, get_github_json  # noqa: E402
 from problem_setting import request as ps_request  # noqa: E402
@@ -57,13 +63,18 @@ def record(issue: int, title: str, body: str) -> dict:
     }
 
 
-def runs_of(issue: int, target: str) -> list[dict]:
-    """The dispatched runs of run-on-safe on main for this issue's target, newest first."""
-    title = f"campaign #{issue} {target}"
+def dispatched_runs() -> list[dict]:
+    """The dispatched runs of run-on-safe on main, newest first."""
     query = {"event": "workflow_dispatch", "branch": "main"}
     found, _, _ = fetch_paginated_items(
         f"/actions/workflows/{run_on_safe.WORKFLOW}/runs", "workflow_runs", query, 10
     )
+    return [run for run in found if run_on_safe.is_main_dispatch(run, os.environ["GITHUB_REPOSITORY"])]
+
+
+def runs_of(issue: int, target: str) -> list[dict]:
+    """The dispatched runs of run-on-safe on main for this issue's target, newest first."""
+    title = f"campaign #{issue} {target}"
     return [
         {
             "id": run["id"],
@@ -72,10 +83,10 @@ def runs_of(issue: int, target: str) -> list[dict]:
             "conclusion": run.get("conclusion"),
             "url": run.get("html_url"),
             "created_at": run.get("created_at"),
+            "head_sha": run.get("head_sha"),
         }
-        for run in found
+        for run in dispatched_runs()
         if run.get("display_title") == title
-        and run_on_safe.is_main_dispatch(run, os.environ["GITHUB_REPOSITORY"])
     ]
 
 
@@ -91,6 +102,29 @@ def progress(request: dict) -> dict:
         "succeeded": [r["id"] for r in runs if r["conclusion"] == "success"],
         "attempts_left": max(0, ATTEMPTS - len(runs)),
     }
+
+
+def forge(request: dict, state: dict, root: Path) -> dict:
+    """What the problems of the request's newest succeeded run make of the issue (problem_forge.derive), or the error
+    that keeps them from being read."""
+    from campaign import manager
+
+    run = next(r for r in state["runs"] if r["conclusion"] == "success")
+    source = {"id": run["id"], "attempt": run["attempt"] or 1, "head_sha": run["head_sha"]}
+    try:
+        artifacts = fetch_paginated_items(f"/actions/runs/{run['id']}/artifacts", "artifacts")[0]
+        name = f"set-problems-{source['attempt']}"
+        files = manager.read_artifact_files(artifacts, name, problem_forge.ARTIFACT_MAX_BYTES)
+        if files is None:
+            raise ValueError(f"run {run['id']} has no artifact {name}")
+        started = datetime.now(timezone.utc).strftime(manager.progress.TIME_FORMAT)
+        titles = run_on_safe.CAMPAIGN_TITLE_PATTERN
+        made = problem_forge.derive(request, source, files, root, dispatched_runs(), titles, started)
+        if made["request"]:
+            manager.progress.read_status(made["request"], datetime.now(timezone.utc))
+        return made
+    except manager.WORKLOAD_RECORD_ERRORS as error:
+        return {"error": f"{type(error).__name__}: {error}"[:1000]}
 
 
 def dispatches(items: list[dict]) -> list[dict]:
@@ -109,11 +143,33 @@ def check_dispatch(inputs: dict, request: dict, state: dict, request_run: str, w
         raise ValueError("A set-problems dispatch is its plan's task as problem_setting task makes it")
 
 
+def check_handover(proposed: dict, made: dict, document: dict) -> None:
+    """The pass that replaces a record by its problems' campaigns: their request as collect made it, still running.
+    A dispatch names the run that recorded its request, so the first one is the next pass's."""
+    if proposed != made:
+        raise ValueError("A run's executable problems make this issue's request, as the collector wrote it")
+    items = document["items"]
+    if dispatches(items):
+        raise ValueError("The next pass dispatches a request this one records")
+    if any(i.get("type") == "replace_label" and i.get("label_to_add") != RUNNING_LABEL for i in items):
+        raise ValueError("A request with campaigns to launch must stay running")
+
+
 def check_plan(temp: Path, environ, workspaces: list[str]) -> None:
     """manager.py check-plan for a set-problems record (temp: RUNNER_TEMP)."""
     proposal = temp / "proposed/request.json"
     request = json.loads(proposal.read_text())
     issue = int(environ["ISSUE"])
+    if environ.get("CAMPAIGN"):
+        state = json.loads((temp / "campaign-progress/progress.json").read_text())
+        made = state.get("forge") or {}
+        if made.get("table"):
+            problem_forge.write_table(Path(environ["AGENT_OUTPUT"]), issue, made["table"])
+        if made.get("request"):
+            check_handover(request, made["request"], json.loads(Path(environ["AGENT_OUTPUT"]).read_text()))
+            with open(environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                output.write("handed_over=true\n")
+            return
     if request.get("issue") != issue or request.get("schema") != SCHEMA:
         raise ValueError("Wrong request")
     if not environ.get("CAMPAIGN"):  # routing: the record is the plan of the words the run routed
@@ -125,7 +181,6 @@ def check_plan(temp: Path, environ, workspaces: list[str]) -> None:
             raise ValueError("A set-problems record is the ready plan of the issue's words")
         proposal.write_text(json.dumps(request | {"source_sha256": environ["SOURCE_SHA256"]}) + "\n")
         return
-    state = json.loads((temp / "campaign-progress/progress.json").read_text())
     accepted = state["request"]
     if {k: v for k, v in request.items() if k != "source_sha256"} != {
         k: v for k, v in accepted.items() if k != "source_sha256"
@@ -173,6 +228,8 @@ def main(argv=None) -> int:
     c = sub.add_parser("collect")
     c.add_argument("--request", type=Path, required=True)
     c.add_argument("--out", type=Path, required=True)
+    c.add_argument("--root", type=Path, default=HERE.parents[3], help="the checkout of main")
+    c.add_argument("--handover", type=Path, help="where to write the campaigns' request, if there is one")
     k = sub.add_parser("check-run")
     k.add_argument("--inputs", type=Path, required=True, help="the dispatch's inputs as JSON")
     k.add_argument("--request", type=Path, required=True, help="the accepted request record")
@@ -185,10 +242,20 @@ def main(argv=None) -> int:
             a.out.write_text(json.dumps(rec, indent=1) + "\n")
             print(f"{a.out}: {rec['plan']['status']} {rec['plan'].get('why') or ps_task.target(rec['plan'])}")
         elif a.cmd == "collect":
-            state = progress(json.loads(a.request.read_text()))
+            request = json.loads(a.request.read_text())
+            state = progress(request)
+            if state["succeeded"] and request["plan"].get("forge"):
+                state["forge"] = forge(request, state, a.root)
+                if a.handover and state["forge"].get("request"):
+                    a.handover.write_text(json.dumps(state["forge"]["request"], indent=1) + "\n")
             a.out.parent.mkdir(parents=True, exist_ok=True)
             a.out.write_text(json.dumps(state, indent=1) + "\n")
-            print(f"{a.out}: {state['target']}: {len(state['runs'])} runs, open {state['open']}")
+            made = state.get("forge") or {}
+            asked = [t["slug"] for t in (made.get("request") or {}).get("targets", [])]
+            print(
+                f"{a.out}: {state['target']}: {len(state['runs'])} runs, open {state['open']}"
+                + (f"; problems: {made.get('error') or f'campaigns {asked}'}" if made else "")
+            )
         else:
             inputs = json.loads(a.inputs.read_text())
             plan = check_run(inputs, json.loads(a.request.read_text()), int(os.environ["GITHUB_RUN_ID"]))

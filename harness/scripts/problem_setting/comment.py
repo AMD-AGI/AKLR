@@ -117,16 +117,13 @@ def handoff_lines(handed: dict) -> list[str]:
     for r in handed["reachable_candidates"]:
         changes = r.get("changes") or []
         refused = sorted({x.split(": ", 1)[-1] for c in changes for x in c["rejected"]})
-        draft = (
-            f"schema drafts generated for {len(changes)} schema(s), not submitted"
-            + (
-                f", their target (backend {changes[0]['target']['backend']}) refused: {'; '.join(refused)}"
-                if refused
-                else ""
-            )
-            if changes
-            else "no draft: " + "; ".join(r["blocks"])
-        )
+        if target := r.get("target"):
+            made = "its rows as a schema of their own" if target.get("draft") else "its rows are defined already"
+            draft = f"{made}, to start from its {target['backend']} kernel measured nearest them, not submitted"
+        elif changes:
+            draft = f"schema drafts generated for {len(changes)} schema(s), refused: {'; '.join(refused)}"
+        else:
+            draft = "no draft: " + "; ".join(r["blocks"])
         checks = sorted({v["check"] for v in r["to_confirm"].values()})
         confirm = (
             f"; {len(r['to_confirm'])} unshown facts to confirm by hand ({'/'.join(checks)} at dispatch: a wrong one "
@@ -213,6 +210,17 @@ def comment(
     if capture:
         out += capture_lines(capture)
     out += ["", "#### Next", ""]
+    ready = len((handed or {}).get("submittable_without_manual") or [])
+    out.append(
+        f"- {ready} submittable without a person"
+        + (
+            ": Shepherd takes them on as kernel campaigns of this issue and tells their progress in its dashboard here"
+            if plan.get("forge") and ready
+            else ""
+            if ready
+            else ": no campaign follows; each reachable one's reasons are in the hand-off above"
+        )
+    )
     actionable = [p for p in plist if census_problems.ORDER.index(p["status"]) < 2]
     out.append(
         f"- {len(actionable)} actionable: each `add rows` a definition row on its schema, each `new variant` a schema "

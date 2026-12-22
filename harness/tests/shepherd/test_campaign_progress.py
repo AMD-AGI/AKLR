@@ -92,6 +92,13 @@ def change_target(**fields):
         {"roofline_target": float("inf")},
         {"roofline_target": 1.01},
         {"unknown": 1},
+        {"attempts": 0},
+        {"model": "a model"},
+        {"targets": change_target(draft={"from": OTHER, "rows": [{"axes": {"m": 8}}]})},  # another variant's
+        {"targets": change_target(draft={"from": SCHEMA, "rows": [{"axes": {"m": 4}}]})},  # without its Point
+        {"targets": change_target(draft={"from": SCHEMA, "rows": [{"m": 8}]})},
+        {"targets": change_target(draft={"from": SCHEMA, "rows": [{"axes": {"m": 8}}], "kernel": {}})},
+        {"targets": change_target(points=None, draft={"from": SCHEMA, "rows": [{"axes": {"m": 8}}]})},
     ],
 )
 def test_read_status_refuses_a_malformed_request(changes):
@@ -262,3 +269,38 @@ def test_the_shortest_pod_leaves_each_campaign_the_shortest_loop(count):
     assert fits(shortest) and not fits(shortest - 1)
     if count > 1:
         assert progress.max_campaigns_in_pod(shortest) == count > progress.max_campaigns_in_pod(shortest - 1)
+
+
+DRAFT = {"from": SCHEMA.replace("a.json", "0.json"), "rows": [{"axes": {"m": 8}, "scalars": {"s": 2.5}}]}
+PROBLEMS = {"run": 9, "attempt": 1, "sha256": "0" * 64} | {
+    "problems": [{"problem": 1, "state": "executable", "slug": "a"}, {"problem": 2, "state": "draft"}]
+}
+
+
+def test_a_problem_sets_request_accounts_for_its_targets_and_names_its_model():
+    fields = {"targets": change_target(draft=DRAFT), "retired": None, "problem_set": PROBLEMS, "model": "m-1"}
+    assert progress.read_status(request(**fields), NOW)["targets"][0]["draft"] == DRAFT
+    unnamed = PROBLEMS | {"problems": PROBLEMS["problems"][1:]}  # its target is no problem's
+    for wrong in ({"model": None}, {"problem_set": unnamed}, {"problem_set": PROBLEMS | {"sha256": "0"}}):
+        with pytest.raises(ValueError):
+            progress.read_status(request(**(fields | wrong)), NOW)
+
+
+@pytest.mark.parametrize(
+    "records, blocked, launchable",
+    [
+        ([{}], [], ["a"]),  # a pod lost before the loop is tried again
+        ([{}, {"execution_skipped": True}], ["a"], []),
+        ([{}, {}, {"status": "in_progress"}], [], []),  # one more is out already
+        ([{}, {}, {"checkpoint_indices": [0], "workload_id": "w", "attempt": 1}], [], ["a"]),  # resumed
+        ([{"results": {"a": {"loop_started": True}}, "conclusion": "success"}] * 3, [], ["a"]),  # none was lost
+    ],
+)
+def test_a_target_whose_pods_are_lost_before_the_loop_waits_after_its_attempts(records, blocked, launchable):
+    lost = {"conclusion": "failure", "gpu_minutes": 0, "reserved_gpu_minutes": 60}
+    campaigns = {str(100 + i): run_record(**(lost | r)) for i, r in enumerate(records)}
+    snapshot = calculate(campaigns, {"targets": change_target(), "retired": None, "attempts": 2})
+    assert snapshot.get("blocked_slugs", []) == blocked
+    assert progress.launchable(snapshot) == launchable
+    unlimited = calculate(campaigns, {"targets": change_target(), "retired": None})
+    assert "blocked_slugs" not in unlimited

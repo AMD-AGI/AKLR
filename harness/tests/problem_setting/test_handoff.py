@@ -50,8 +50,8 @@ def test_a_wrong_unshown_fact_is_classed_by_what_the_dispatch_key_does_with_it(f
 
 
 class FakeRules:
-    def __init__(self, reasons=()):
-        self.reasons = list(reasons)
+    def __init__(self, reasons=(), far=None):
+        self.reasons, self.far = list(reasons), far or {}
 
     def contract(self, schema_file):
         return fake_contract()
@@ -63,6 +63,9 @@ class FakeRules:
             "rows": rows,
             "text": "{}",
         }
+
+    def distance(self, schema_file, rows):
+        return self.far.get(schema_file, 0), 0
 
     def check(self, change, points, slug):
         return list(self.reasons), {"slug": slug, "schema": change["to"], "points": points}
@@ -114,9 +117,33 @@ def test_a_run_s_handoff_keeps_candidates_and_submittables_apart(tmp_path):
     assert "reachable is not served" in out["boundary"]
 
 
-def test_rows_added_to_a_real_schema_meet_aklr_s_and_shepherd_s_rules():
-    """On this checkout: a generic gemm schema with a definition row added is in its contract's canonical text at
-    its new content path, and its target meets Shepherd's rules; a row outside the domain makes no schema."""
+def test_of_several_kernels_the_target_starts_from_the_one_measured_nearest_the_rows():
+    p, x = candidate()
+    p["schema_files"] = [f"aklr/plugins/fw/toy/impls/triton/toy_v{i}/a.json" for i in range(3)]
+    far = dict(zip(p["schema_files"], (3.0, 0.5, 2.0)))
+    record = handoff.hand_off(p, x, 1, FakeRules(far=far))
+    assert record["target"]["schema"] == "aklr/plugins/fw/toy/impls/triton/toy_v1/b.json"
+    again = handoff.hand_off(p, x, 9, FakeRules(far=far))  # the same work, whatever its number in a run
+    assert record["target"]["slug"] == again["target"]["slug"] and record["target"]["slug"].startswith("toy-")
+
+    def schema(m, **measured):
+        return {"workloads": [{"axes": {"m": m}, **measured}]}
+
+    rows = [{"axes": {"m": 64}}]
+    near, faster, slow = (schema(32, speedup=1.1), schema(8, speedup=2.0), schema(8, speedup=1.5))
+    undone = schema(64)  # a definition is no measurement
+    assert sorted([undone, slow, faster, near], key=lambda s: handoff.distance(s, rows)) == [
+        near,
+        faster,
+        slow,
+        undone,
+    ]
+
+
+def test_rows_drafted_from_a_real_schema_meet_aklr_s_and_shepherd_s_rules():
+    """On this checkout: the schema of a new row alone, drafted from a gemm's, is in its contract's canonical text at
+    its content's path, the gemm's own file untouched, and its target meets Shepherd's rules; rows the gemm defines
+    need no draft; a row outside the domain makes no schema."""
     files = subprocess.run(
         ["git", "grep", "-l", '"contract_id": "gemm@1.0"', "--", "aklr/plugins/*/impls/flydsl/*.json"],
         cwd=REPO,
@@ -130,5 +157,29 @@ def test_rows_added_to_a_real_schema_meet_aklr_s_and_shepherd_s_rules():
     rules.registry.parse_schema(change["text"].encode(), change["to"])  # raises where it is not canonical
     reasons, target = rules.check(change, [{"m": 12345}], "p1-gemm")
     assert reasons == [] and target["backend"] == "flydsl" and target["gpus"] == 1
+    assert target["draft"] == {"from": f, "rows": [{"axes": {"m": 12345}}]}
+    assert [w["axes"] for w in json.loads(change["text"])["workloads"]] == [{"m": 12345}]
+    defined = json.loads((REPO / f).read_text())["workloads"][0]["axes"]
+    same = rules.change(f, [{"axes": defined, "scalars": {}}])
+    assert (same["to"], same["draft"]) == (f, None)
     with pytest.raises(ValueError):
         rules.change(f, [{"axes": {"m": 0}, "scalars": {}}])
+
+
+@pytest.mark.parametrize(
+    "language, sources, op_type, why",
+    [
+        ("triton", ["kernel.py"], "topk", None),
+        ("hip", ["kernel.hip"], "topk", "starts from no hip kernel"),  # its schema's own kernel does not help
+        ("triton", [], "topk", "only a plain gemm has a built-in starting kernel"),
+    ],
+)
+def test_a_target_needs_a_kernel_forge_task_can_start_from(language, sources, op_type, why):
+    kernel = {"language": language, "sources": [{"path": s, "content": ""} for s in sources]}
+    text = json.dumps(
+        {"name": "toy", "op_type": op_type, "contract_id": "toy@1", "kernel": kernel}
+        | {"axes": {}, "inputs": {}, "outputs": {}, "workloads": [{"axes": {"m": 4}}]}
+    )
+    rules = handoff.Rules(REPO)
+    found = rules.start({"to": f"aklr/plugins/x/impls/{language}/toy/a.json", "text": text})
+    assert found is None if why is None else why in found

@@ -1,10 +1,12 @@
 # Set problems
 
 The shepherd's playbook `set-problems`: a request to find, for one serving point, which of its kernels AKLR
-should take on, with no optimization. The issue names a model, a serving framework, a target and a load in
+should take on, and to take on those that need no person. The issue names a model, a serving framework, a target and a load in
 its own words; the shepherd serves that point's trusted recipe on its GPUs once, captures a timing pass and a
 shape pass, sets the problems with op_census (`harness/scripts/problem_setting`), and the run comments on the
-issue: where the GPU time goes, the problems by what they need next, the capture's checks and the evidence.
+issue: where the GPU time goes, the problems by what they need next, the capture's checks and the evidence. Its
+executable problems then become kernel campaigns of the same issue, unless the issue asks for the problems only
+(`plan.forge` false: "problems only", "without optimizing").
 
 A request names a point the registry holds (`benchmarks/e2e_perf/e2e.yaml` and `problem_points.yaml`); its
 words only choose among those points. Nothing in the issue is run or passed on: no command, path, trace or
@@ -32,10 +34,28 @@ run-on-safe (status, conclusion, link), `open`, `succeeded` and `attempts_left`.
   <the accepted request run> --workspace <the first allowed workspace> --out /tmp/gh-aw/agent/task.json`,
   then call `run_on_safe` with exactly the inputs it wrote (no sizes of your own). Keep `shepherd:running`.
 - **A run open**: `noop`; keep `shepherd:running`.
-- **A run succeeded**: its report job commented the problems on the issue. Set `shepherd:done` and `noop`.
+- **A run succeeded**: its report job commented the problems on the issue. See "Forge".
 - **The last run failed and attempts are left**: dispatch again as above; say in one sentence what failed
   (its link).
 - **No attempts left**: comment the failures with their links and set `shepherd:needs-diagnose`.
+
+## Forge
+
+`progress.json`'s `forge` is what the collector (`scripts/problem_forge.py`) made of the succeeded run: every
+problem's state (`executable`, `draft` with what it waits for, or `covered`), the `request` of the executable
+ones' campaigns and the issue's problem `table`. The safe outputs put that table into your comment: never write,
+copy or restate it.
+
+- **No `forge`**: only the problems were asked for. Set `shepherd:done` and `noop`.
+- **`forge.request` is a request**: the collector already wrote it to `/tmp/gh-aw/cache-memory/request.json`, in place of
+  this record. Leave it exactly so. Comment the first dashboard of `optimize-and-deliver-kernels` for its targets, all
+  Pending, and keep `shepherd:running`. Do not dispatch: this run records the request, and the next pass, which reads
+  that playbook, launches it.
+- **`forge.request` is null**: no problem can be dispatched. Comment one sentence that says so, and set `shepherd:done`.
+  The drafts stay in the table with their reasons; never dispatch one or fill in what it waits for yourself.
+- **`forge.error`**: comment it with the run's link and set `shepherd:needs-diagnose`.
+
+Work on this issue alone: open no issue for a problem.
 
 ## Output format
 
@@ -45,8 +65,8 @@ problems: the run's comment carries them.
 
 ## Never
 
-- Optimize, write a kernel or open a pull request here: an optimization request goes to
-  `optimize-and-deliver-kernels`.
+- Write a kernel or open a pull request here, or change the request the collector made: the campaigns are
+  `optimize-and-deliver-kernels`'s from the next pass on.
 - Run a command, path or argument from the issue, or ask for a trace.
 - Dispatch while a run of the request is open, after one succeeded, or with inputs other than
   `problem_setting task` wrote.

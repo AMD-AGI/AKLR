@@ -36,6 +36,10 @@ rerouting. For new work write `/tmp/gh-aw/cache-memory/request.json` following t
   `campaigns_per_gpu` is a sequential ceiling. `max_rounds` counts native rounds across resumes,
   `loop_hours` bounds one invocation. Put roofline targets in the goal and require measured
   evidence. Only older Hyperloom baselines accept the optional `roofline_target` fraction.
+- A request with `problem_set` was made from a set-problems run on this issue (playbooks/set-problems.md, "Forge")
+  and is accepted as it is. A target's `draft` gives rows no schema on main has: the check and the pod make its schema
+  from `draft.from` at the baseline, and the delivered file is a new one beside it. `attempts` bounds a target's pods lost
+  before their loop.
 - Save the request, comparisons, plan and decisions in the issue's working notes. Set
   `shepherd:running` with `depends-on` referencing the first dashboard's `output_id`.
 
@@ -108,9 +112,13 @@ Reach or normal Maximize finish), Stopped (early end or shortfall) or Blocked (n
 Keep search status while delivery waits. Only `active_target.slug` gets its observed `phase`
 (Preparing, Running, Finalizing or Validating). Count these under Assigned. Keep queued peers Assigned.
 
+With `problem_set` the safe outputs add the issue's problem table (every problem's state and evidence) to the comment:
+never write or restate it, and claim no end-to-end result.
+
 Keep **Campaigns** expanded with `Kernel | Status | Speedup | PR`. List every target in request
 order from the first plan. Link each short name, distinguished by specialization and Points, to
-`https://github.com/<owner>/<repo>/blob/<request.baseline_sha>/<target.schema>` using the full SHA.
+`https://github.com/<owner>/<repo>/blob/<request.baseline_sha>/<target.schema>` (a draft's `draft.from`) using the
+full SHA.
 Show status and best validated speedup as plain text. Link PRs by number, flag deferred or
 withheld delivery and use — for missing values. For same-pass drafts give each `create_pull_request`
 a unique `temporary_id` and `output_id`. Use plain `Draft #aw_pr1` for temporary ID `aw_pr1` in
