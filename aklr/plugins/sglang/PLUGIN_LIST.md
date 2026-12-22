@@ -36,6 +36,7 @@
 |---|---|---|
 | `GlmMoeDsaForCausalLM` | GLM-5.2、GLM-5.3 | `models/glm53/` |
 | `Qwen3MoeForCausalLM` | Qwen3-Coder-480B | `models/qwen3_moe/` |
+| `MiniMaxM2ForCausalLM` | MiniMax-M2 | `models/minimax_m2/` |
 
 `models/glm53/` 里已有的块：
 
@@ -49,6 +50,13 @@
 | 块 | 算子 | 算子目录 |
 |---|---|---|
 | MoE，权重是 FP8 | `sglang.qwen3_moe_fp8@1` | `models/qwen3_moe/moe/` |
+
+`models/minimax_m2/` 里已有的块：
+
+| 块 | 算子 | 算子目录 |
+|---|---|---|
+| MoE，权重是 FP8 | `sglang.minimax_m2_moe_fp8@1` | `models/minimax_m2/moe/` |
+| MoE，权重是 MXFP4 | `sglang.minimax_m2_moe_mxfp4@1` | `models/minimax_m2/moe/` |
 
 ## 4 `monokernels/`
 

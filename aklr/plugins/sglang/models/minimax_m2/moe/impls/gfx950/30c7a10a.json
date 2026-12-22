@@ -1,0 +1,711 @@
+{
+  "operator": "sglang.minimax_m2_moe_fp8@1",
+  "description": "MiniMax-M2's MoE at TP4 with expert parallel 4 (64 of the 256 experts on this GPU, from expert_offset on, fp8 e4m3fn weights shuffled 16 x 16 with a scale per 128 x 128 block, intermediate size 1536) at 1 to 512 tokens, the whole forward_normal of sglang's MiniMaxM2MoE in gluon: the gate's float32 logits over all 256 experts, the top 8 by sigmoid score plus bias, the activations quantized to fp8 per 128 columns, the two GEMMs of each expert held here on CDNA4's scaled MFMA, and the weighted sum of a token's experts held here, 0 for a token with none. The count of tokens is an argument of the first two launches; all compile once",
+  "authors": [
+    "openai"
+  ],
+  "arch": "gfx950",
+  "workloads": [
+    {
+      "operator": "sglang.minimax_m2_moe_fp8@1",
+      "axes": {
+        "m": {
+          "fixed": 16
+        },
+        "k": {
+          "fixed": 3072
+        },
+        "n": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 64
+        },
+        "g": {
+          "fixed": 3072
+        },
+        "i": {
+          "fixed": 1536
+        },
+        "g_blocks": {
+          "fixed": 24
+        },
+        "k_blocks": {
+          "fixed": 24
+        },
+        "i_blocks": {
+          "fixed": 12
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "e_score_correction_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w13_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w2_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "top_k": {
+          "scalar": 8
+        }
+      },
+      "traces": [
+        "traces/ep4.json"
+      ]
+    },
+    {
+      "operator": "sglang.minimax_m2_moe_fp8@1",
+      "axes": {
+        "m": {
+          "fixed": 32
+        },
+        "k": {
+          "fixed": 3072
+        },
+        "n": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 64
+        },
+        "g": {
+          "fixed": 3072
+        },
+        "i": {
+          "fixed": 1536
+        },
+        "g_blocks": {
+          "fixed": 24
+        },
+        "k_blocks": {
+          "fixed": 24
+        },
+        "i_blocks": {
+          "fixed": 12
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "e_score_correction_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w13_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w2_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "top_k": {
+          "scalar": 8
+        }
+      },
+      "traces": [
+        "traces/ep4.json"
+      ]
+    },
+    {
+      "operator": "sglang.minimax_m2_moe_fp8@1",
+      "axes": {
+        "m": {
+          "fixed": 64
+        },
+        "k": {
+          "fixed": 3072
+        },
+        "n": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 64
+        },
+        "g": {
+          "fixed": 3072
+        },
+        "i": {
+          "fixed": 1536
+        },
+        "g_blocks": {
+          "fixed": 24
+        },
+        "k_blocks": {
+          "fixed": 24
+        },
+        "i_blocks": {
+          "fixed": 12
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "e_score_correction_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w13_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w2_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "top_k": {
+          "scalar": 8
+        }
+      },
+      "traces": [
+        "traces/ep4.json"
+      ]
+    },
+    {
+      "operator": "sglang.minimax_m2_moe_fp8@1",
+      "axes": {
+        "m": {
+          "range": [
+            1,
+            16
+          ]
+        },
+        "k": {
+          "fixed": 3072
+        },
+        "n": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 64
+        },
+        "g": {
+          "fixed": 3072
+        },
+        "i": {
+          "fixed": 1536
+        },
+        "g_blocks": {
+          "fixed": 24
+        },
+        "k_blocks": {
+          "fixed": 24
+        },
+        "i_blocks": {
+          "fixed": 12
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "e_score_correction_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w13_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w2_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "top_k": {
+          "scalar": 8
+        }
+      },
+      "traces": [
+        "traces/ep4_m_1_16.json"
+      ]
+    },
+    {
+      "operator": "sglang.minimax_m2_moe_fp8@1",
+      "axes": {
+        "m": {
+          "range": [
+            17,
+            32
+          ]
+        },
+        "k": {
+          "fixed": 3072
+        },
+        "n": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 64
+        },
+        "g": {
+          "fixed": 3072
+        },
+        "i": {
+          "fixed": 1536
+        },
+        "g_blocks": {
+          "fixed": 24
+        },
+        "k_blocks": {
+          "fixed": 24
+        },
+        "i_blocks": {
+          "fixed": 12
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "e_score_correction_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w13_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w2_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "top_k": {
+          "scalar": 8
+        }
+      },
+      "traces": [
+        "traces/ep4_m_17_32.json"
+      ]
+    },
+    {
+      "operator": "sglang.minimax_m2_moe_fp8@1",
+      "axes": {
+        "m": {
+          "range": [
+            33,
+            64
+          ]
+        },
+        "k": {
+          "fixed": 3072
+        },
+        "n": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 64
+        },
+        "g": {
+          "fixed": 3072
+        },
+        "i": {
+          "fixed": 1536
+        },
+        "g_blocks": {
+          "fixed": 24
+        },
+        "k_blocks": {
+          "fixed": 24
+        },
+        "i_blocks": {
+          "fixed": 12
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "e_score_correction_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w13_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w2_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "top_k": {
+          "scalar": 8
+        }
+      },
+      "traces": [
+        "traces/ep4_m_33_64.json"
+      ]
+    },
+    {
+      "operator": "sglang.minimax_m2_moe_fp8@1",
+      "axes": {
+        "m": {
+          "range": [
+            65,
+            128
+          ]
+        },
+        "k": {
+          "fixed": 3072
+        },
+        "n": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 64
+        },
+        "g": {
+          "fixed": 3072
+        },
+        "i": {
+          "fixed": 1536
+        },
+        "g_blocks": {
+          "fixed": 24
+        },
+        "k_blocks": {
+          "fixed": 24
+        },
+        "i_blocks": {
+          "fixed": 12
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "e_score_correction_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w13_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w2_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "top_k": {
+          "scalar": 8
+        }
+      },
+      "traces": [
+        "traces/ep4_m_65_128.json"
+      ]
+    },
+    {
+      "operator": "sglang.minimax_m2_moe_fp8@1",
+      "axes": {
+        "m": {
+          "range": [
+            129,
+            256
+          ]
+        },
+        "k": {
+          "fixed": 3072
+        },
+        "n": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 64
+        },
+        "g": {
+          "fixed": 3072
+        },
+        "i": {
+          "fixed": 1536
+        },
+        "g_blocks": {
+          "fixed": 24
+        },
+        "k_blocks": {
+          "fixed": 24
+        },
+        "i_blocks": {
+          "fixed": 12
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "e_score_correction_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w13_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w2_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "top_k": {
+          "scalar": 8
+        }
+      },
+      "traces": [
+        "traces/ep4_m_129_256.json"
+      ]
+    },
+    {
+      "operator": "sglang.minimax_m2_moe_fp8@1",
+      "axes": {
+        "m": {
+          "range": [
+            257,
+            512
+          ]
+        },
+        "k": {
+          "fixed": 3072
+        },
+        "n": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 64
+        },
+        "g": {
+          "fixed": 3072
+        },
+        "i": {
+          "fixed": 1536
+        },
+        "g_blocks": {
+          "fixed": 24
+        },
+        "k_blocks": {
+          "fixed": 24
+        },
+        "i_blocks": {
+          "fixed": 12
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "e_score_correction_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w13_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w2_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "top_k": {
+          "scalar": 8
+        }
+      },
+      "traces": [
+        "traces/ep4_m_257_512.json"
+      ]
+    }
+  ],
+  "language": "triton",
+  "requires": {
+    "triton": ">=3.8"
+  },
+  "entry": "kernel.py::run",
+  "sources": {
+    "kernel.py": "# Created by OpenAI\n\"\"\"Gluon MiniMax-M2 MoE for gfx950 on one rank at 1 to 512 tokens: an fp32 sigmoid router\nwith correction bias and renormalized top-8 over 256 experts; gate-up and down\nprojections of the 64 experts this rank holds from expert_offset on (intermediate 1536),\nfp8 e4m3fn experts at a scale per 128 x 128 block, both weights in sglang's 16 x 16\nshuffled layout for aiter; each projection takes its input quantized to fp8 per 1 x 128\nat amax / 448, silu(gate) * up between them; the routes to the experts held, weighed by\ntheir renormalized scores, summed into out.\n\"\"\"\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n\n@gluon.jit\ndef _bf16_gate_sigmoid(x):\n    exponential = gl.inline_asm_elementwise(\n        \"v_exp_f32 $0, $1\",\n        \"=v,v\",\n        (-x * 1.4426950408889634,),\n        dtype=gl.float32,\n        is_pure=True,\n        pack=1,\n    )\n    denominator = 1.0 + exponential\n    normalized = denominator * 2.0 ** (-64)\n    inverse = gl.inline_asm_elementwise(\n        \"v_rcp_f32 $0, $1\",\n        \"=v,v\",\n        (normalized,),\n        dtype=gl.float32,\n        is_pure=True,\n        pack=1,\n    )\n    inverse = gl.fma(inverse, gl.fma(-normalized, inverse, 1.0), inverse)\n    inverse *= 2.0 ** (-64)\n    inverse = gl.fma(inverse, gl.fma(-denominator, inverse, 1.0), inverse)\n    return gl.where(denominator == float(\"inf\"), 0.0, inverse)\n\n\n@gluon.jit\ndef _fp8_bf16_scale(peak):\n    peak = gl.maximum(peak, 1e-10)\n    quotient = peak * (1.0 / 448.0)\n    residual = gl.fma(-quotient, 448.0, peak)\n    scale = gl.fma(residual, 1.0 / 448.0, quotient)\n    scale = gl.where(peak == float(\"inf\"), peak, scale)\n    inverse = gl.inline_asm_elementwise(\n        \"v_rcp_f32 $0, $1\", \"=v,v\", (scale,), dtype=gl.float32, is_pure=True, pack=1\n    )\n    inverse = gl.fma(inverse, gl.fma(-scale, inverse, 1.0), inverse)\n    inverse = gl.where(scale == float(\"inf\"), 0.0, inverse)\n    return (scale, inverse)\n\n\n@gluon.jit\ndef _activation_quantize_schedule(X, Q, S, Sorted, Headers, F: gl.constexpr):\n    tile = gl.program_id(0)\n    if gl.load(Headers + tile) == 0:\n        return\n    layout: gl.constexpr = gl.BlockedLayout([1, 8], [4, 16], [4, 1], [1, 0])\n    row = tile * 16 + gl.arange(0, 16, gl.SliceLayout(1, layout))\n    valid = gl.load(Sorted + row) >= 0\n    group = gl.program_id(1)\n    k = group * 128 + gl.arange(0, 128, gl.SliceLayout(0, layout))\n    gate = gl.load(X + row[:, None] * (2 * F) + k[None, :], valid[:, None], 0).to(\n        gl.float32\n    )\n    up = gl.load(X + row[:, None] * (2 * F) + F + k[None, :], valid[:, None], 0).to(\n        gl.float32\n    )\n    x = (gate * _bf16_gate_sigmoid(gate) * up).to(gl.bfloat16).to(gl.float32)\n    scale, inverse = _fp8_bf16_scale(gl.max(gl.abs(x), 1))\n    q = (x * inverse[:, None]).to(Q.dtype.element_ty)\n    gl.store(Q + row[:, None] * F + k[None, :], q, valid[:, None])\n    gl.store(S + row * (F // 128) + group, scale, valid)\n\n\n@gluon.jit\ndef _combine_6(\n    Y,\n    Weights,\n    Out,\n    H: gl.constexpr,\n    TOPK: gl.constexpr,\n    B: gl.constexpr,\n):\n    layout: gl.constexpr = gl.BlockedLayout([8], [64], [1], [0])\n    row = gl.program_id(0)\n    h = gl.program_id(1) * B + gl.arange(0, B, layout=layout)\n    acc = gl.full((B,), 0, gl.float32, layout)\n    metadata_layout: gl.constexpr = gl.BlockedLayout([TOPK], [64], [1], [0])\n    metadata_slot = gl.arange(0, TOPK, metadata_layout)\n    routing_weights = gl.load(Weights + row * TOPK + metadata_slot)\n    for slot in gl.static_range(TOPK):\n        selected_slot = gl.full((1,), slot, gl.int32, metadata_layout)\n        weight = gl.sum(gl.gather(routing_weights, selected_slot, 0), 0)\n        owned = weight.to(gl.uint32, bitcast=True) & 2147483648 == 0\n        value = gl.load(Y + (row * TOPK + slot) * H + h, (h < H) & owned, 0).to(\n            gl.float32\n        )\n        acc += value * gl.abs(weight)\n    gl.store(Out + row * H + h, acc, h < H)\n\n\n@gluon.jit\ndef _input_scale_at(table, step):\n    even, odd = gl.split(gl.reshape(table, (16, table.type.shape[1] // 4, 2, 2)))\n    v0, v2 = gl.split(even)\n    v1, v3 = gl.split(odd)\n    low = gl.where(step & 1 != 0, v1, v0)\n    high = gl.where(step & 1 != 0, v3, v2)\n    selected = gl.where(step & 2 != 0, high, low)\n    group = gl.arange(\n        0, table.type.shape[1] // 4, gl.SliceLayout(0, selected.type.layout)\n    )\n    return gl.sum(gl.where(group[None, :] == step // 4, selected, 0.0), 1)\n\n\n@gluon.jit\ndef _preload_input_scales(\n    XS, source, K: gl.constexpr, _COMPAT_POW2_0: gl.constexpr = 1\n):\n    gl.static_assert(K % 128 == 0 and K // 128 <= 32)\n    layout: gl.constexpr = gl.BlockedLayout([1, 4], [16, 4], [1, 1], [0, 1])\n    row = gl.convert_layout(source, gl.SliceLayout(1, layout))\n    group = gl.arange(0, _COMPAT_POW2_0, gl.SliceLayout(0, layout))\n    scales = gl.load(\n        XS + row[:, None] * (K // 128) + group[None, :], group[None, :] < K // 128, 0\n    )\n    return scales\n\n\n@gluon.jit\ndef _weight_offset_3(e, n, k, N: gl.constexpr, KB: gl.constexpr):\n    return e * N * KB + n // 16 * KB * 16 + k // 16 * 256 + n % 16 * 16 + k % 16\n\n\n@gluon.jit\ndef _expert_fp8_compute(\n    X,\n    XS,\n    W,\n    WS,\n    route,\n    Y,\n    tile,\n    expert,\n    N: gl.constexpr,\n    K: gl.constexpr,\n    TOPK: gl.constexpr,\n    SORTED_X: gl.constexpr,\n    SORTED_Y: gl.constexpr,\n    W_CACHE: gl.constexpr,\n    _COMPAT_POW2_0: gl.constexpr = 1,\n):\n    BN: gl.constexpr = 64\n    ml: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 128], transposed=True, warps_per_cta=[1, 1]\n    )\n    al: gl.constexpr = gl.BlockedLayout([1, 16], [16, 4], [1, 1], [0, 1])\n    bl: gl.constexpr = gl.BlockedLayout([16, 1], [4, 16], [1, 1], [1, 0])\n    valid = route >= 0\n    route = (route & 2147483647).to(gl.uint32)\n    expert = expert.to(gl.uint32)\n    if SORTED_X:\n        source = tile * 16 + gl.arange(0, 16, layout=gl.SliceLayout(1, al))\n        source = gl.where(valid, source, tile * 16)\n    else:\n        source = route // TOPK\n    nn = gl.program_id(0) * BN + gl.arange(0, BN, layout=gl.SliceLayout(0, bl))\n    nn = nn.to(gl.uint32)\n    ka = gl.arange(0, 128, layout=gl.SliceLayout(0, al))\n    kb = gl.arange(0, 128, layout=gl.SliceLayout(1, bl))\n    ad: gl.constexpr = gl.DotOperandLayout(0, ml, 16)\n    bd: gl.constexpr = gl.DotOperandLayout(1, ml, 16)\n    start_n = (gl.program_id(0) * BN).to(gl.uint32)\n    source = source.to(gl.uint32)\n    acc = gl.zeros((16, BN), gl.float32, ml)\n    scale_table = _preload_input_scales(XS, source, K, _COMPAT_POW2_0=_COMPAT_POW2_0)\n    if SORTED_Y:\n        wl: gl.constexpr = gl.BlockedLayout([1], [64], [1], [0])\n        scale_group = gl.arange(0, _COMPAT_POW2_0, wl)\n        weight_scales = gl.load(\n            WS + (expert * (N // 128) + start_n // 128) * (K // 128) + scale_group,\n            scale_group < K // 128,\n            0.0,\n        )\n    for step in range(K // 128):\n        a = gl.load(X + source[:, None] * K + step * 128 + ka[None, :])\n        weight_offset = _weight_offset_3(\n            expert, nn[None, :], (step * 128 + kb[:, None]).to(gl.uint32), N, K\n        )\n        b = gl.load(W + weight_offset, cache_modifier=W_CACHE)\n        sa = gl.convert_layout(\n            _input_scale_at(scale_table, step), gl.SliceLayout(1, ml)\n        )\n        if SORTED_Y:\n            selected_group = gl.full((1,), step, gl.int32, wl)\n            sb = gl.sum(gl.gather(weight_scales, selected_group, 0), 0)\n        else:\n            sb = gl.load(\n                WS + (expert * (N // 128) + start_n // 128) * (K // 128) + step\n            )\n        partial = gl.amd.cdna4.mfma_scaled(\n            gl.convert_layout(a, ad),\n            None,\n            \"e4m3\",\n            gl.convert_layout(b, bd),\n            None,\n            \"e4m3\",\n            gl.zeros((16, BN), gl.float32, ml),\n        )\n        acc += partial * sa[:, None] * sb\n    ol: gl.constexpr = gl.BlockedLayout([1, 8], [16, 4], [1, 1], [0, 1])\n    nc = gl.program_id(0) * BN + gl.arange(0, BN, layout=gl.SliceLayout(0, ol))\n    nc = nc.to(gl.uint32)\n    output_row = (\n        tile * 16 + gl.arange(0, 16, layout=gl.SliceLayout(1, ol))\n        if SORTED_Y\n        else gl.convert_layout(route, gl.SliceLayout(1, ol))\n    )\n    output_row = output_row.to(gl.uint32)\n    values = acc.to(Y.dtype.element_ty)\n    live = gl.convert_layout(valid, gl.SliceLayout(1, ol))\n    gl.store(\n        Y + output_row[:, None] * N + nc[None, :],\n        gl.convert_layout(values, ol),\n        live[:, None],\n    )\n\n\n@gluon.jit\ndef _experts_fp8(\n    X,\n    XS,\n    W,\n    WS,\n    Sorted,\n    Headers,\n    Y,\n    N: gl.constexpr,\n    K: gl.constexpr,\n    _COMPAT_POW2_0: gl.constexpr = 1,\n):\n    tile = gl.program_id(1).to(gl.uint32)\n    header = gl.load(Headers + tile)\n    if header == 0:\n        return\n    expert = (header & 65535) - 1\n    rl: gl.constexpr = gl.BlockedLayout([1, 16], [16, 4], [1, 1], [0, 1])\n    route = gl.load(Sorted + tile * 16 + gl.arange(0, 16, gl.SliceLayout(1, rl)))\n    if header & 131072 != 0:\n        _expert_fp8_compute(\n            X,\n            XS,\n            W,\n            WS,\n            route,\n            Y,\n            tile,\n            expert,\n            N,\n            K,\n            1,\n            True,\n            False,\n            \".cg\",\n            _COMPAT_POW2_0=_COMPAT_POW2_0,\n        )\n    else:\n        _expert_fp8_compute(\n            X,\n            XS,\n            W,\n            WS,\n            route,\n            Y,\n            tile,\n            expert,\n            N,\n            K,\n            1,\n            True,\n            False,\n            \"\",\n            _COMPAT_POW2_0=_COMPAT_POW2_0,\n        )\n\n\n@gluon.jit\ndef _copy_router_panel(AX, BW, X, W, xo, wo, valid):\n    gl.amd.cdna4.async_copy.buffer_load_to_shared(AX, X, xo, valid, other=0.0)\n    gl.amd.cdna4.async_copy.buffer_load_to_shared(BW, W, wo)\n    gl.amd.cdna4.async_copy.commit_group()\n\n\n@gluon.jit(do_not_specialize=[\"rows\"])\ndef _router_async_bf16(\n    X,\n    W,\n    Y,\n    Counts,\n    rows,\n    M: gl.constexpr,\n    H: gl.constexpr,\n    E: gl.constexpr,\n    LOCAL_E: gl.constexpr,\n    SPLIT: gl.constexpr,\n    BM: gl.constexpr,\n    BN: gl.constexpr,\n    BK: gl.constexpr,\n    PHASES: gl.constexpr,\n    PART_GROUP: gl.constexpr,\n):\n    gl.static_assert(SPLIT % PART_GROUP == 0)\n    gl.static_assert(BK == 64 and M % BM == 0 and (E % BN == 0))\n    gl.static_assert(H % (SPLIT * BK) == 0 and H // (SPLIT * BK) >= 2)\n    ml: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True, warps_per_cta=[1, 1]\n    )\n    al: gl.constexpr = gl.BlockedLayout([1, 8], [8, 8], [1, 1], [1, 0])\n    bl: gl.constexpr = gl.BlockedLayout([4, 1], [16, 4], [1, 1], [0, 1])\n    ad: gl.constexpr = gl.DotOperandLayout(0, ml, 8)\n    bd: gl.constexpr = gl.DotOperandLayout(1, ml, 8)\n    ash: gl.constexpr = gl.SwizzledSharedLayout(8, 1, PHASES, [1, 0])\n    bsh: gl.constexpr = gl.SwizzledSharedLayout(4, 1, PHASES, [0, 1])\n    ax0 = gl.allocate_shared_memory(X.dtype.element_ty, (BM, BK), ash)\n    bw0 = gl.allocate_shared_memory(W.dtype.element_ty, (BK, BN), bsh)\n    ax1 = gl.allocate_shared_memory(X.dtype.element_ty, (BM, BK), ash)\n    bw1 = gl.allocate_shared_memory(W.dtype.element_ty, (BK, BN), bsh)\n    row = gl.program_id(0) * BM + gl.arange(0, BM, gl.SliceLayout(1, al))\n    valid = row[:, None] < rows\n    ka = gl.arange(0, BK, gl.SliceLayout(0, al))\n    cols = gl.program_id(1) * BN + gl.arange(0, BN, gl.SliceLayout(0, bl))\n    kb = gl.arange(0, BK, gl.SliceLayout(1, bl))\n    split = gl.program_id(2)\n    steps: gl.constexpr = H // (SPLIT * BK)\n    xo = row[:, None] * H + split * steps * BK + ka[None, :]\n    wo = cols[None, :] * H + split * steps * BK + kb[:, None]\n    if (gl.program_id(0) == 0) & (gl.program_id(1) == 0) & (split == 0):\n        header = gl.arange(0, 64, gl.BlockedLayout([1], [64], [1], [0]))\n        for block in range(gl.cdiv(LOCAL_E, 64)):\n            gl.store(Counts + block * 64 + header, 0, block * 64 + header < LOCAL_E)\n    _copy_router_panel(ax0, bw0, X, W, xo, wo, valid)\n    _copy_router_panel(ax1, bw1, X, W, xo + BK, wo + BK, valid)\n    acc = gl.zeros((BM, BN), gl.float32, ml)\n    correction = gl.zeros((BM, BN), gl.float32, ml)\n    for step in gl.static_range(steps):\n        if step < steps - 1:\n            gl.amd.cdna4.async_copy.wait_group(1)\n        else:\n            gl.amd.cdna4.async_copy.wait_group(0)\n        if step % 2 == 0:\n            a = gl.amd.cdna4.async_copy.load_shared_relaxed(ax0, ad)\n            b = gl.amd.cdna4.async_copy.load_shared_relaxed(bw0, bd)\n        else:\n            a = gl.amd.cdna4.async_copy.load_shared_relaxed(ax1, ad)\n            b = gl.amd.cdna4.async_copy.load_shared_relaxed(bw1, bd)\n        gl.inline_asm_elementwise(\n            \"s_waitcnt lgkmcnt(0)\\n v_mov_b32 $0, 0\",\n            \"=v,~{memory}\",\n            (),\n            dtype=gl.int32,\n            is_pure=False,\n            pack=1,\n        )\n        if step + 2 < steps:\n            if step % 2 == 0:\n                _copy_router_panel(\n                    ax0,\n                    bw0,\n                    X,\n                    W,\n                    xo + (step + 2) * BK,\n                    wo + (step + 2) * BK,\n                    valid,\n                )\n            else:\n                _copy_router_panel(\n                    ax1,\n                    bw1,\n                    X,\n                    W,\n                    xo + (step + 2) * BK,\n                    wo + (step + 2) * BK,\n                    valid,\n                )\n        high = b.to(gl.bfloat16)\n        residual = b - high.to(gl.float32)\n        middle = residual.to(gl.bfloat16)\n        low = (residual - middle.to(gl.float32)).to(gl.bfloat16)\n        correction = gl.amd.cdna4.mfma(a, low, correction)\n        correction = gl.amd.cdna4.mfma(a, middle, correction)\n        acc = gl.amd.cdna4.mfma(a, high, acc)\n    acc += correction\n    rr = gl.program_id(0) * BM + gl.arange(0, BM, gl.SliceLayout(1, ml))\n    cc = gl.program_id(1) * BN + gl.arange(0, BN, gl.SliceLayout(0, ml))\n    gl.store(\n        Y\n        + (split // PART_GROUP * M + rr[:, None]) * (PART_GROUP * E)\n        + split % PART_GROUP * E\n        + cc[None, :],\n        acc,\n    )\n\n\n@gluon.jit\ndef _key_maximum(a, b):\n    return gl.inline_asm_elementwise(\n        \"v_max_f64 $0, $1, $2\", \"=v,v,v\", (a, b), dtype=gl.float64, is_pure=True, pack=1\n    )\n\n\n@gluon.jit\ndef _key_minimum(a, b):\n    return gl.inline_asm_elementwise(\n        \"v_min_f64 $0, $1, $2\", \"=v,v,v\", (a, b), dtype=gl.float64, is_pure=True, pack=1\n    )\n\n\n@gluon.jit\ndef _sigmoid_3(x):\n    exponential = gl.inline_asm_elementwise(\n        \"v_exp_f32 $0, $1\",\n        \"=v,v\",\n        (-x * 1.4426950408889634,),\n        dtype=gl.float32,\n        is_pure=True,\n        pack=1,\n    )\n    return 1.0 / (1.0 + exponential)\n\n\n@gluon.jit\ndef _unpack_four(values):\n    even, odd = gl.split(gl.reshape(values, (64, 2, 2)))\n    v0, v2 = gl.split(even)\n    v1, v3 = gl.split(odd)\n    return (v0, v1, v2, v3)\n\n\n@gluon.jit(do_not_specialize=[\"rows\"])\ndef _select_key_queue(\n    Parts,\n    Bias,\n    Weights,\n    Counts,\n    Queue,\n    rows,\n    M: gl.constexpr,\n    TOPK: gl.constexpr,\n    SPLIT: gl.constexpr,\n    LOCAL_E: gl.constexpr,\n    OFFSET: gl.constexpr,\n    PART_GROUP: gl.constexpr,\n    Hidden,\n    Q,\n    QS,\n    H: gl.constexpr,\n    QGROUPS: gl.constexpr,\n):\n    task_id = gl.program_id(0)\n    gl.static_assert(H // 128 % QGROUPS == 0)\n    if task_id >= rows:\n        ql: gl.constexpr = gl.BlockedLayout([1, 2], [4, 16], [1, 1], [1, 0])\n        task = (task_id - rows) * QGROUPS + gl.arange(0, QGROUPS, gl.SliceLayout(1, ql))\n        row = task // (H // 128)\n        k = (\n            task[:, None] % (H // 128) * 128\n            + gl.arange(0, 128, gl.SliceLayout(0, ql))[None, :]\n        )\n        values = gl.load(Hidden + row[:, None] * H + k).to(gl.float32)\n        scale, inverse = _fp8_bf16_scale(gl.max(gl.abs(values), 1))\n        quant = (values * inverse[:, None]).to(Q.dtype.element_ty)\n        gl.store(Q + row[:, None] * H + k, quant)\n        gl.store(QS + task, scale)\n        return\n    layout: gl.constexpr = gl.BlockedLayout([1, 4], [64, 1], [1, 1], [0, 1])\n    lane = gl.arange(0, 64, gl.SliceLayout(1, layout))\n    group = gl.arange(0, 4, gl.SliceLayout(0, layout))\n    expert = lane[:, None] + 64 * group[None, :]\n    row = gl.program_id(0)\n    logits = gl.full((64, 4), 0, gl.float32, layout)\n    for part in gl.static_range(SPLIT):\n        logits += gl.load(\n            Parts\n            + (part // PART_GROUP * M + row) * (PART_GROUP * 256)\n            + part % PART_GROUP * 256\n            + expert\n        )\n    probability = _sigmoid_3(logits)\n    score = probability + gl.load(Bias + expert)\n    bits = score.to(gl.uint32, bitcast=True)\n    bits = gl.where(bits & 2147483647 == 0, 0, bits)\n    ordered = gl.where(bits & 2147483648 != 0, ~bits, bits ^ 2147483648)\n    keys = ordered.to(gl.uint64) << 8 | (255 - expert).to(gl.uint64)\n    keys = (keys | 4607182418800017408).to(gl.float64, bitcast=True)\n    k0, k1, k2, k3 = _unpack_four(keys)\n    k0, k1 = (_key_maximum(k0, k1), _key_minimum(k0, k1))\n    k2, k3 = (_key_maximum(k2, k3), _key_minimum(k2, k3))\n    k0, k2 = (_key_maximum(k0, k2), _key_minimum(k0, k2))\n    k1, k3 = (_key_maximum(k1, k3), _key_minimum(k1, k3))\n    k1, k2 = (_key_maximum(k1, k2), _key_minimum(k1, k2))\n    vl: gl.constexpr = gl.BlockedLayout([1], [64], [1], [0])\n    slot = gl.arange(0, TOPK, vl)\n    ids = gl.full((TOPK,), 0, gl.int32, vl)\n    for s in gl.static_range(TOPK):\n        winner = gl.reduce(k0, 0, _key_maximum)\n        winner_bits = winner.to(gl.uint64, bitcast=True)\n        ids = gl.where(slot == s, 255 - (winner_bits.to(gl.int32) & 255), ids)\n        pop = k0 == winner\n        k0 = gl.where(pop, k1, k0)\n        k1 = gl.where(pop, k2, k1)\n        k2 = gl.where(pop, k3, k2)\n        k3 = gl.where(pop, 1.0, k3)\n    probabilities = gl.reshape(gl.permute(probability, (1, 0)), (256,))\n    probabilities = gl.convert_layout(probabilities, vl)\n    weights = gl.gather(probabilities, ids, 0)\n    local = ids - OFFSET\n    owned = (local >= 0) & (local < LOCAL_E)\n    normalized = weights / gl.sum(weights, 0)\n    tagged_bits = normalized.to(gl.uint32, bitcast=True)\n    tagged_bits |= gl.where(owned, 0, 2147483648).to(gl.uint32)\n    gl.store(Weights + row * TOPK + slot, tagged_bits.to(gl.float32, bitcast=True))\n    position = gl.atomic_add(Counts + gl.maximum(local, 0), 1, owned, sem=\"relaxed\")\n    gl.store(Queue + local * M + position, row * TOPK + slot, owned)\n\n\n@gluon.jit\ndef _wave_job_pick(descriptor, owns):\n    gl.static_assert(descriptor.type.shape[0] == 64)\n    ballot, owner, selected = gl.inline_asm_elementwise(\n        \"v_cmp_ne_u32_e64 $0, 0, $4\\ns_ff1_i32_b64 $1, $0\\nv_readlane_b32 $2, $3, $1\",\n        \"=&s,=&s,=s,v,v,~{scc}\",\n        (descriptor, owns.to(gl.uint32)),\n        dtype=(gl.uint64, gl.uint32, gl.uint32),\n        is_pure=True,\n        pack=1,\n    )\n    layout: gl.constexpr = gl.BlockedLayout([1], [64], [1], [0])\n    first = gl.full((1,), 0, gl.int32, layout)\n    return gl.sum(gl.gather(selected, first, 0), 0)\n\n\n@gluon.jit\ndef _wave_prefix_counts(value):\n    gl.static_assert(value.type.shape[0] == 64)\n    return gl.inline_asm_elementwise(\n        \"v_mov_b32 $0, $1\\ns_nop 1\\nv_add_u32_dpp $0, $0, $0 row_shr:1 row_mask:0xf bank_mask:0xf bound_ctrl:1\\ns_nop 1\\nv_add_u32_dpp $0, $0, $0 row_shr:2 row_mask:0xf bank_mask:0xf bound_ctrl:1\\ns_nop 1\\nv_add_u32_dpp $0, $0, $0 row_shr:4 row_mask:0xf bank_mask:0xf bound_ctrl:1\\ns_nop 1\\nv_add_u32_dpp $0, $0, $0 row_shr:8 row_mask:0xf bank_mask:0xf bound_ctrl:1\\ns_nop 1\\nv_add_u32_dpp $0, $0, $0 row_bcast:15 row_mask:0xa bank_mask:0xf bound_ctrl:1\\ns_nop 1\\nv_add_u32_dpp $0, $0, $0 row_bcast:31 row_mask:0xc bank_mask:0xf bound_ctrl:1\",\n        \"=v,v\",\n        (value,),\n        dtype=gl.uint32,\n        is_pure=True,\n        pack=1,\n    )\n\n\n@gluon.jit\ndef _decode_w13_jobs(\n    Counts,\n    E: gl.constexpr,\n    CAP_TILES: gl.constexpr,\n    PERSIST_TILES: gl.constexpr,\n    _COMPAT_POW2_0: gl.constexpr = 1,\n):\n    gl.static_assert(E == 64)\n    vl: gl.constexpr = gl.BlockedLayout([1], [64], [1], [0])\n    experts = gl.arange(0, _COMPAT_POW2_0, vl)\n    counts = gl.load(Counts + experts, experts < E, 0).to(gl.uint32)\n    tile_counts = gl.cdiv(counts, 16)\n    ends = _wave_prefix_counts(tile_counts)\n    last = gl.full((1,), 63, gl.int32, vl)\n    total_tiles = gl.sum(gl.gather(ends, last, 0), 0)\n    jobs = ()\n    for index in gl.static_range(triton.cdiv(CAP_TILES, PERSIST_TILES)):\n        tile = (gl.program_id(1) + index * PERSIST_TILES).to(gl.uint32)\n        packed = gl.program_id(1).to(gl.uint32) * 0\n        if tile < total_tiles:\n            owns = (tile >= ends - tile_counts) & (tile < ends)\n            local_tile = tile - (ends - tile_counts)\n            descriptor = experts.to(gl.uint32) | counts << 8 | local_tile << 19\n            packed = _wave_job_pick(descriptor, owns)\n        jobs += (packed,)\n    return (jobs, total_tiles)\n\n\n@gluon.jit\ndef _w13_persistent(\n    X,\n    XS,\n    W,\n    WS,\n    Queue,\n    Counts,\n    Sorted,\n    Headers,\n    Y,\n    M: gl.constexpr,\n    E: gl.constexpr,\n    N: gl.constexpr,\n    K: gl.constexpr,\n    TOPK: gl.constexpr,\n    STREAM13: gl.constexpr,\n    STREAM2: gl.constexpr,\n    CAP_TILES: gl.constexpr,\n    PERSIST_TILES: gl.constexpr,\n    _COMPAT_POW2_0: gl.constexpr = 1,\n    _COMPAT_POW2_1: gl.constexpr = 1,\n    _COMPAT_POW2_2: gl.constexpr = 1,\n):\n    gl.static_assert(M < 2048)\n    jobs, total_tiles = _decode_w13_jobs(\n        Counts, E, CAP_TILES, PERSIST_TILES, _COMPAT_POW2_0=_COMPAT_POW2_1\n    )\n    if gl.program_id(0) == 0:\n        vl: gl.constexpr = gl.BlockedLayout([1], [64], [1], [0])\n        tail_index = gl.arange(0, _COMPAT_POW2_0, vl)\n        tail = gl.program_id(1) + tail_index * PERSIST_TILES\n        gl.store(Headers + tail, 0, (tail >= total_tiles) & (tail < CAP_TILES))\n    for index in gl.static_range(triton.cdiv(CAP_TILES, PERSIST_TILES)):\n        job = jobs[index]\n        if job != 0:\n            tile = (gl.program_id(1) + index * PERSIST_TILES).to(gl.uint32)\n            expert = job & 255\n            count = job >> 8 & 2047\n            rl: gl.constexpr = gl.BlockedLayout([1, 16], [16, 4], [1, 1], [0, 1])\n            row = gl.arange(0, 16, gl.SliceLayout(1, rl))\n            queue_row = (job >> 19) * 16 + row\n            first = gl.load(Queue + expert * M)\n            route = gl.load(Queue + expert * M + queue_row, queue_row < count, 0)\n            route = gl.where(queue_row < count, route, first | -2147483648)\n            if gl.program_id(0) == 0:\n                gl.store(Sorted + tile * 16 + row, route)\n                header = expert + 1\n                header |= (count <= STREAM2).to(gl.uint32) << 17\n                gl.store(Headers + tile, header)\n            if count <= STREAM13:\n                _expert_fp8_compute(\n                    X,\n                    XS,\n                    W,\n                    WS,\n                    route,\n                    Y,\n                    tile,\n                    expert,\n                    N,\n                    K,\n                    TOPK,\n                    False,\n                    True,\n                    \".cg\",\n                    _COMPAT_POW2_0=_COMPAT_POW2_2,\n                )\n            else:\n                _expert_fp8_compute(\n                    X,\n                    XS,\n                    W,\n                    WS,\n                    route,\n                    Y,\n                    tile,\n                    expert,\n                    N,\n                    K,\n                    TOPK,\n                    False,\n                    True,\n                    \"\",\n                    _COMPAT_POW2_0=_COMPAT_POW2_2,\n                )\n\n\n_MAX_ROWS = 512  # sizes what has a slot per row, so a launch compiles once; the call's rows are its argument\n\n\ndef _tile_capacity(routes, experts):\n    \"\"\"The most tiles of 16 rows of one expert that the routes make.\"\"\"\n    return triton.cdiv(min(routes * 16, routes + experts * 15), 16)\n\n\ndef sigmoid_router_quantized_moe(\n    hidden: torch.Tensor,\n    router: torch.Tensor,\n    correction_bias: torch.Tensor,\n    w13: torch.Tensor,\n    w13_scales: torch.Tensor,\n    w2: torch.Tensor,\n    w2_scales: torch.Tensor,\n    *,\n    out: torch.Tensor,\n    topk: int,\n    expert_offset: int,\n) -> None:\n    m, h = hidden.shape\n    e, f2, _ = w13.shape\n    f = f2 // 2\n    global_e = router.shape[0]\n    assert h == 3072 and global_e == 256 and m <= _MAX_ROWS\n    assert f * 2 == f2 and f % 256 == 0\n    assert w2.shape[1:] == (h, f)\n    routes = m * topk\n    tiles, most_tiles = _tile_capacity(routes, e), _tile_capacity(_MAX_ROWS * topk, e)\n    persist_tiles = 96\n    quant_groups = 8\n    splits = 8\n    router_bm = 64\n    stream13 = 12\n    stream2 = 16\n    expert_schedule = [[\"amdgpu-sched-strategy\", \"iterative-ilp\"]]\n    counts = torch.empty((e,), dtype=torch.int32, device=hidden.device)\n    queue = torch.empty((e, _MAX_ROWS), dtype=torch.int32, device=hidden.device)\n    sorted_routes = torch.empty((tiles * 16,), dtype=torch.int32, device=hidden.device)\n    headers = torch.empty((most_tiles,), dtype=torch.int32, device=hidden.device)\n    router_parts = torch.empty(\n        (splits // 4, _MAX_ROWS, 4, global_e), dtype=torch.float32, device=hidden.device\n    )\n    weights = torch.empty((m, topk), dtype=torch.float32, device=hidden.device)\n    hidden_quantized = torch.empty(\n        (m, h), dtype=torch.float8_e4m3fn, device=hidden.device\n    )\n    hidden_scales = torch.empty(\n        (m, h // 128), dtype=torch.float32, device=hidden.device\n    )\n    _router_async_bf16[triton.cdiv(m, router_bm), global_e // 16, splits](\n        hidden,\n        router,\n        router_parts,\n        counts,\n        m,\n        _MAX_ROWS,\n        h,\n        global_e,\n        e,\n        splits,\n        router_bm,\n        16,\n        64,\n        1,\n        4,\n        num_warps=1,\n    )\n    _select_key_queue[m + m * (h // 128) // quant_groups,](\n        router_parts,\n        correction_bias,\n        weights,\n        counts,\n        queue,\n        m,\n        _MAX_ROWS,\n        topk,\n        splits,\n        e,\n        expert_offset,\n        4,\n        hidden,\n        hidden_quantized,\n        hidden_scales,\n        h,\n        quant_groups,\n        num_warps=1,\n    )\n    intermediate = torch.empty(\n        (tiles * 16, 2 * f), dtype=torch.bfloat16, device=hidden.device\n    )\n    activation_quantized = torch.empty(\n        (tiles * 16, f), dtype=torch.float8_e4m3fn, device=hidden.device\n    )\n    activation_scales = torch.empty(\n        (tiles * 16, f // 128), dtype=torch.float32, device=hidden.device\n    )\n    down = torch.empty((routes, h), dtype=torch.bfloat16, device=hidden.device)\n    _w13_persistent[2 * f // 64, persist_tiles](\n        hidden_quantized,\n        hidden_scales,\n        w13,\n        w13_scales,\n        queue,\n        counts,\n        sorted_routes,\n        headers,\n        intermediate,\n        _MAX_ROWS,\n        e,\n        2 * f,\n        h,\n        topk,\n        stream13,\n        stream2,\n        most_tiles,\n        persist_tiles,\n        num_warps=1,\n        llvm_fn_attrs=expert_schedule,\n        _COMPAT_POW2_0=triton.next_power_of_2(triton.cdiv(most_tiles, persist_tiles)),\n        _COMPAT_POW2_1=triton.next_power_of_2(e),\n        _COMPAT_POW2_2=triton.next_power_of_2(h // 128),\n    )\n    _activation_quantize_schedule[tiles, f // 128](\n        intermediate,\n        activation_quantized,\n        activation_scales,\n        sorted_routes,\n        headers,\n        f,\n        num_warps=4,\n    )\n    _experts_fp8[h // 64, tiles](\n        activation_quantized,\n        activation_scales,\n        w2,\n        w2_scales,\n        sorted_routes,\n        headers,\n        down,\n        h,\n        f,\n        num_warps=1,\n        llvm_fn_attrs=expert_schedule,\n        _COMPAT_POW2_0=triton.next_power_of_2(f // 128),\n    )\n    combine_width = 512\n    _combine_6[m, h // combine_width](\n        down, weights, out, h, topk, combine_width, num_warps=1\n    )\n\n\ndef run(\n    hidden_states,\n    gate_weight,\n    e_score_correction_bias,\n    w13_weight,\n    w13_weight_scale_inv,\n    w2_weight,\n    w2_weight_scale_inv,\n    top_k,\n    expert_offset,\n):\n    out = torch.empty_like(hidden_states)\n    sigmoid_router_quantized_moe(\n        hidden_states,\n        gate_weight,\n        e_score_correction_bias,\n        w13_weight,\n        w13_weight_scale_inv,\n        w2_weight,\n        w2_weight_scale_inv,\n        topk=top_k,\n        expert_offset=expert_offset,\n        out=out,\n    )\n    return out\n"
+  }
+}
