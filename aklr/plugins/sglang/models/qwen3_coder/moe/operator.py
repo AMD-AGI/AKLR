@@ -6,9 +6,9 @@ from typing import Any
 import torch
 
 from aklr.core.operator import Axis, Definition, Operator, Scalar, Tensor
-from aklr.plugins.sglang.models.qwen3_moe.moe.baseline import Qwen3MoEFp8Baseline
-from aklr.plugins.sglang.models.qwen3_moe.moe.initializer import Qwen3MoEFp8Initializer
-from aklr.plugins.sglang.models.qwen3_moe.moe.reference import Qwen3MoEFp8Reference
+from aklr.plugins.sglang.models.qwen3_coder.moe.baseline import Qwen3MoEFp8Baseline
+from aklr.plugins.sglang.models.qwen3_coder.moe.initializer import Qwen3MoEFp8Initializer
+from aklr.plugins.sglang.models.qwen3_coder.moe.reference import Qwen3MoEFp8Reference
 
 BF16 = (torch.bfloat16,)
 F32 = (torch.float32,)

@@ -8,7 +8,7 @@ from typing import Any
 import torch
 
 from aklr.core.operator import FixedValue, Initializer, RangeValue, ScalarValue, Workload
-from aklr.plugins.sglang.models.qwen3_moe.moe.reference import BLOCK, FP8_DTYPE, TILE
+from aklr.plugins.sglang.models.qwen3_coder.moe.reference import BLOCK, FP8_DTYPE, TILE
 
 # a token's routed experts' logits are drawn in this span and the others' are 0: no rounding changes a route
 ROUTE_LOGITS = (2.5, 4.5)

@@ -20,7 +20,7 @@ from sglang.srt.runtime_context import get_exec, get_parallel
 
 from aklr.core.logger import logger
 from aklr.core.runtime import dispatcher
-from aklr.plugins.sglang.models.qwen3_moe.moe import operator
+from aklr.plugins.sglang.models.qwen3_coder.moe import operator
 
 WEIGHT_BLOCK = [128, 128]  # the block of weights a scale is for
 TP_SIZES = (4,)

@@ -20,7 +20,7 @@ from sglang.srt.models import qwen3_moe
 
 from aklr.core.logger import logger
 from aklr.plugins.sglang.models import sgl_model
-from aklr.plugins.sglang.models.qwen3_moe.moe.layer import AklrQwen3MoEFp8
+from aklr.plugins.sglang.models.qwen3_coder.moe.layer import AklrQwen3MoEFp8
 
 # AKLR's MoEs, one for each format of the experts' weights. A model is built with the first that has no
 # reason against its config, else with sglang's.
