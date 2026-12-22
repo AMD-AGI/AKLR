@@ -15,7 +15,7 @@ from mono.config import JOB_REASONS, MODES, SWEEP_ERROR
 
 
 def job_reason(reports: Path | None) -> str | None:
-    """Why the SaFE job failed outside its tests, as safe_gpu_job.py left it in its reports, or None."""
+    """Why the SaFE job failed outside its tests, as safe_job.py left it in its reports, or None."""
     for name in JOB_REASONS if reports else ():
         try:
             return (reports / name).read_text().strip() or None

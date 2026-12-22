@@ -248,6 +248,13 @@ class Pod:
                 self.run(f"tail -c +{stream.tell() + 1} {remote}", stdin=subprocess.DEVNULL, stdout=stream)
 
 
+def report_failure(error, reports):
+    """Leave why the job failed outside its tests (the pod replaced, the reports cut short) where its later steps
+    look; the traceback still follows."""
+    reports.mkdir(parents=True, exist_ok=True)
+    (reports / "FAILED").write_text(f"{error}\n")
+
+
 class Deployment:
     # Here, not repository variables: a fork's pull request reads none.
     URL = f"https://{GATEWAY}/api/v1"
@@ -317,7 +324,6 @@ class Deployment:
             mode = "pod validation"
         command = f'f=$(mktemp) && echo {source} | base64 -d > "$f" && exec python3 "$f" {mode}'
         passed = {name: env[name] for name in names if name in env}
-        # off: no workspace volume (ci.yaml); readonly: /shared_nfs read-only, e.g. the e2e weights.
         storage = env.get("SAFE_WORKSPACE_STORAGE", "off")
         if storage not in {"off", "readonly"}:
             raise ValueError(f"SAFE_WORKSPACE_STORAGE must be off or readonly, not {storage!r}")

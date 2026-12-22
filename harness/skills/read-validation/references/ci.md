@@ -6,7 +6,7 @@ Sources: `.github/workflows/ci.yaml` (`aiter-test`, `sglang-test` and `vllm-test
 ## Scope
 
 - GPU jobs run on a PR labelled `ci:gpu`: the Primus-SaFE runner `aklr-safe` submits each as a
-  workload on one GPU node (`.github/scripts/safe_gpu_job.py`). An external contributor's run waits
+  workload on one GPU node (`.github/scripts/safe_job.py`). An external contributor's run waits
   for a maintainer's approval.
 - `python -m aklr validate --base <base>` with no schema paths, as CI runs it, picks:
   - **every committed schema** when the PR changes `aklr/core/` (but a `*.md` there) or
