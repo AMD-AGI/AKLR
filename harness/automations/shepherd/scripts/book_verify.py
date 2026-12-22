@@ -41,7 +41,8 @@ finite value, an `expect` one met and the other missed, or a claim the time limi
 these apart (CAUSES): only `undecided` was measured. The check's `outcome` is `measured` when a claim was; when none
 was, `infrastructure` if no two GPUs could be used, which says nothing of the claims and is tried again
 (book_week.py), else `unmeasured`: the tests' own failures, the same on a second try. Each GPU is tried before the
-first claim and after a run that failed on it, and one that does not work takes no more claims. `results.json` also
+first claim and after a run that failed on it, and one that does not work takes no more claims: the two left of two
+such pairs go on as one. `results.json` also
 holds the claims' `attempt` and `claims_run` as the hand-over's `phase.json` gives them, and, for the evidence lines, the date, the platform the runs saw (the GPU, ROCm, torch, aiter, FlyDSL) and
 how a validate claim was timed (`ruler`).
 """
@@ -605,12 +606,15 @@ def run(
     if len(gpus) < 2:
         raise ManifestError("two GPUs at least")
     deadline = clock() + minutes * 60
-    probed, broken = {}, {}
+    # what each GPU was when it last worked, which its evidence needs though it stops later, and why one stopped
+    seen, broken = {}, {}
 
     def works(gpu):
-        probed[gpu] = platform(gpu)
-        if probed[gpu].get("error"):
-            broken[gpu] = probed[gpu]["error"]
+        found = platform(gpu)
+        if found.get("error"):
+            broken[gpu] = found["error"]
+        else:
+            seen[gpu] = found
         return gpu not in broken
 
     probes = [threading.Thread(target=works, args=(gpu,)) for gpu in gpus]
@@ -620,7 +624,7 @@ def run(
         thread.join()
     usable = [gpu for gpu in gpus if gpu not in broken]
     pairs = [usable[i : i + 2] for i in range(0, len(usable) - 1, 2)]
-    live = {tuple(pair) for pair in pairs}
+    live, alone = {tuple(pair) for pair in pairs}, usable[2 * len(pairs) :]
     work = queue.Queue()
     for claim in claims:
         work.put(claim)
@@ -638,8 +642,20 @@ def run(
             runs[claim["id"]].append(result)
             write(final=False)
 
+    def pair_after(pair):
+        """The pair a worker goes on with when a GPU of its own stopped working: the one left and another left alone,
+        or None while there is no other."""
+        with lock:
+            live.discard(tuple(pair))
+            alone.extend(gpu for gpu in pair if gpu not in broken)
+            if len(alone) < 2:
+                return None
+            pair = [alone.pop(0), alone.pop(0)]
+            live.add(tuple(pair))
+            return pair
+
     def worker(pair):
-        while True:
+        while pair:
             try:
                 claim = work.get_nowait()
             except queue.Empty:
@@ -654,8 +670,7 @@ def run(
             for thread in threads:
                 thread.join()
             if broken.keys() & set(pair):
-                live.discard(tuple(pair))
-                return
+                pair = pair_after(pair)
 
     date = time.strftime("%Y-%m-%d", time.gmtime())
 
@@ -665,7 +680,7 @@ def run(
             "date": date,
             "gpus": gpus,
             "minutes": minutes,
-            "platform": probed[usable[0]] if usable else {},
+            "platform": next((seen[gpu] for gpu in gpus if gpu in seen), {}),
             "broken": broken,
             **handed_on(folder),
             "ruler": {"validate": VALIDATE_RULER},

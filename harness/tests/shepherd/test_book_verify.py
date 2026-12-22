@@ -641,8 +641,8 @@ def test_a_gpu_that_stops_working_takes_no_more_claims_and_the_others_go_on(bv, 
         return {"error": "HSA_STATUS_ERROR"} if gpu in down | {4} else {"gpu": f"card {gpu}"}
 
     results = bv.run(path, tmp_path / "out", [0, 1, 2, 3, 4, 5], 10, 1, runner=runner, platform=platform)
-    # GPU 4 never worked: 5 has no partner, and every claim but the one GPU 3 stopped under is measured on 0 and 1
-    assert {gpu for _, gpu in ran} == {0, 1, 2, 3} and sum(gpu == 3 for _, gpu in ran) == 1
+    # GPU 4 never worked, so 5 waits for a partner: 2, once 3 stopped under a claim, the one claim not measured
+    assert {gpu for _, gpu in ran} <= {0, 1, 2, 3, 5} and sum(gpu == 3 for _, gpu in ran) == 1
     causes = [entry["cause"] for entry in results["claims"].values()]
     assert sorted(causes, key=str) == [None, None, None, "infrastructure"]
     assert results["outcome"] == "measured" and results["broken"].keys() == {3, 4}
@@ -692,3 +692,26 @@ def test_a_probe_says_what_stopped_it_and_does_not_wait_for_ever(bv, monkeypatch
     monkeypatch.setattr(bv, "PLATFORM_SCRIPT", "import time; time.sleep(60)")
     monkeypatch.setattr(bv, "PROBE_SECONDS", 0.3)
     assert bv.probe_platform(5) == {"error": "no answer in 0.3 s"}
+
+
+def test_the_gpus_left_of_two_pairs_go_on_as_one(bv, tmp_path):
+    claims = [claim(f"c{n}") for n in range(5)]
+    path = write_manifest(tmp_path / "v", claims, [f"c{n}" for n in range(5)])
+    down, ran = set(), []
+
+    def runner(c, gpu, folder, out, seconds):
+        ran.append((c["id"], gpu))
+        if gpu in (0, 3):  # one of each pair stops under its first claim, the first GPU of all among them
+            down.add(gpu)
+            return {"gpu": gpu, "error": "exited -6"}
+        return {"gpu": gpu, "values": {"ratio": 1.1}}
+
+    def platform(gpu):
+        return {"error": "HSA_STATUS_ERROR"} if gpu in down else {"gpu": f"card {gpu}", "rocm": "10.0"}
+
+    results = bv.run(path, tmp_path / "out", [0, 1, 2, 3], 10, 1, runner=runner, platform=platform)
+    causes = [entry["cause"] for entry in results["claims"].values()]
+    assert sorted(causes, key=str) == [None, None, None, "infrastructure", "infrastructure"]
+    assert {gpu for name, gpu in ran if results["claims"][name]["status"] == "PASS"} == {1, 2}
+    # what passed keeps the machine it passed on, though the GPU asked first stopped later
+    assert results["outcome"] == "measured" and results["platform"] == {"gpu": "card 0", "rocm": "10.0"}

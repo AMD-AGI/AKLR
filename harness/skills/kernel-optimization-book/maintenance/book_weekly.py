@@ -157,9 +157,11 @@ NUMBERS_RE = re.compile(r"\b\d+ of \d+\b|\d+(?:\.\d+)? dB|\d+(?:\.\d+)?×")
 
 # What parts a review thread's text from its author's answer
 ANSWER = "\n\nAuthor: "
-# An answer that says the pull request changed for it: it opens with the fix, or names the commit
+# An answer that says the pull request changed for it: one of its paragraphs, a later reply too, opens with the fix, or
+# it names the commit (a whole word of hex with a digit in it: "in feedback" names none)
 FIXED_RE = re.compile(
-    r"^\W*(?:fixed|done|addressed|removed)\b|\bfixed (?:in|by|with)\b|\b(?:in|by) `?[0-9a-f]{7,40}`?(?![0-9a-f])",
+    r"(?:^|\n\s*\n)\W*(?:fixed|done|addressed|removed)\b|\bfixed (?:in|by|with)\b|"
+    r"\b(?:in|by) `?(?=[a-f]*\d)[0-9a-f]{7,40}\b",
     re.IGNORECASE,
 )
 # A kernel definition's folder: a thread on one is about how that kernel is written until its answer shows otherwise
@@ -172,7 +174,7 @@ HAZARDS = frozenset(
 
 def answer(row: dict) -> str:
     """The author's answer in a review thread's text, '' when it has none."""
-    return row["text"].partition(ANSWER)[2] if row["kind"] == "review-thread" else ""
+    return row["text"].partition(ANSWER)[2] if row.get("kind") == "review-thread" else ""
 
 
 def second_look(row: dict) -> str:
@@ -832,9 +834,7 @@ def read_tsv(path: Path) -> list[dict]:
 # `look`: `second_look`; `answer`: how many words the author answered with, which the summary does not show
 TODO_COLUMNS = ("id", "pr", "kind", "state", "look", "answer", "summary")
 KIND_ORDER = ("description", "review-thread", "fix-commit", "follow-up", "revert")
-TEXT_CHARS = (
-    2400  # of a candidate's text, and of its author's answer, in the digest; prs.jsonl holds all of both
-)
+TEXT_CHARS = 2400  # of a candidate's text in the digest, but its author's answer, whole; prs.jsonl holds all
 
 
 def one_line(text: str, chars: int) -> str:
@@ -914,7 +914,7 @@ def digest(folder: Path) -> tuple[str, list[dict]]:
             look, reply = second_look(item), answer(item)
             text = cut(item["text"].partition(ANSWER)[0] if reply else item["text"])
             if reply:
-                text += ANSWER + cut(reply)
+                text += ANSWER + reply  # the last word may be what counts
             lines += [
                 "",
                 f"### `{item['id']}` {item['kind']}{section}{state}{where}"
@@ -989,22 +989,26 @@ def left_open(folder: Path) -> list[dict]:
 
 def unmeasured_claims(folder: Path, results: Path) -> list[dict]:
     """The claims of an earlier window's GPU check that no GPU measured, as candidates, each with its script when it
-    has one (kept with that run's decisions, under `verify/`). A refreshed page's are left to `drift`: its change was
-    taken back, so its numbers have drifted still. What cannot be read is passed over: it may not stop a week."""
+    has one (kept with that run's decisions, under `verify/`). Those that only refresh a page are left to `drift`: its
+    change was taken back, so its numbers have drifted still. Where no GPU check left results, that run's own claims
+    are all unmeasured. What cannot be read is passed over: it may not stop a week."""
     try:
         checked = json.loads((results / "results.json").read_text(encoding="utf-8"))
         claims = json.loads((results / "manifest.json").read_text(encoding="utf-8"))["claims"]
         found = {ident: entry for ident, entry in checked["claims"].items() if isinstance(entry, dict)}
-        claims = [
-            claim
-            for claim in claims
-            if isinstance(claim, dict)
-            and isinstance(claim.get("id"), str)
-            and isinstance(claim.get("page"), str)
-            and isinstance(claim.get("test"), dict)
-        ]
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        return []
+        checked, found, claims = {}, None, read_claims(folder / "verify/manifest.json")
+    claims = [
+        claim
+        for claim in (claims if isinstance(claims, list) else [])
+        if isinstance(claim, dict)
+        and isinstance(claim.get("id"), str)
+        and isinstance(claim.get("page"), str)
+        and isinstance(claim.get("test"), dict)
+    ]
+    if found is None:
+        never = {"cause": "infrastructure", "reason": "no GPU check of it left results"}
+        found = {claim["id"]: never for claim in claims}
     pages = {row["id"]: row["page"] for row in read_tsv(folder / "drift.tsv")}
     refreshed = {
         (pages[fields[0]], under.strip().rstrip("/"))
@@ -1023,11 +1027,16 @@ def unmeasured_claims(folder: Path, results: Path) -> list[dict]:
     for claim in claims:
         result = found.get(claim["id"]) or {}
         under = str(claim["test"].get("under") or "").rstrip("/")
-        if result.get("cause") not in UNMEASURED or (claim["page"], under) in refreshed:
+        if result.get("cause") not in UNMEASURED:
+            continue
+        # one written for a lesson too is no refresh alone: `drift` finds old numbers again, not the lesson
+        if (claim["page"], under) in refreshed and all(
+            ident.startswith("drift:") for ident in sources(claim)
+        ):
             continue
         told = {
             key: claim[key]
-            for key in ("page", "old", "new", "copies", "test", "expect", "old_expect")
+            for key in ("page", "old", "new", "copies", "test", "expect", "old_expect", "tolerance")
             if key in claim
         }
         script = folder / "verify" / Path(str(claim["test"].get("file") or "-")).name
@@ -1198,6 +1207,17 @@ def check_quote(row: dict, line: dict) -> str:
     return ""
 
 
+def names_page(page: str) -> bool:
+    """Whether a page column names a file inside the book that is a page: its rules (CONTRIBUTING.md) are none."""
+    path = Path(page)
+    return (
+        path.suffix == ".md"
+        and not path.is_absolute()
+        and ".." not in path.parts
+        and page != "CONTRIBUTING.md"
+    )
+
+
 def page_at(book: Path, page: str, base: str | None) -> str:
     """A page of the book, at `base` when given: what this change adds to it was not in the book already."""
     if base:
@@ -1208,6 +1228,8 @@ def page_at(book: Path, page: str, base: str | None) -> str:
 
 def check_coverage(reason: str, page: str, book: Path, base: str | None) -> str:
     """What is wrong with an already-in-book line: its reason quotes the page's words."""
+    if not names_page(page):
+        return f"{page} is no page of the book"
     given = [a or b for a, b in BOOK_QUOTE_RE.findall(reason)]
     if not given:
         return f'quote {page}\'s own words, {QUOTE_WORDS} or more, in "double quotes"'
@@ -1292,11 +1314,18 @@ def terms(text: str) -> set[str]:
     return {re.sub(r"(?:ing|ed|es|s)$", "", word) if len(word) > 4 else word for word in found}
 
 
+def grounds(row: dict) -> str:
+    """What a candidate says, for what may be learned from it: its text, and with a short one what it stands on, which
+    is where the lesson of "Fixed in abc1234." is."""
+    short = len(words(answer(row) or row["text"])) < QUOTE_WORDS
+    return "\n\n".join([row["text"], *(linked(row).values() if short else [])])
+
+
 def nearness(texts: dict[str, str], rows: dict[str, dict], book: Path) -> dict[str, tuple[float, int]]:
     """Per candidate the share of its written text's weight that it holds, and its place among `rows` by that share."""
     if not texts:
         return {}
-    bags = {ident: terms(row["text"]) for ident, row in rows.items()}
+    bags = {ident: terms(grounds(row)) for ident, row in rows.items()}
     pages = [path for path in book.rglob("*.md") if not any(part.startswith("cdna") for part in path.parts)]
     bodies = [*bags.values(), *(terms(path.read_text(encoding="utf-8", errors="replace")) for path in pages)]
     seen = Counter(word for body in bodies for word in body)
@@ -1313,7 +1342,7 @@ def nearness(texts: dict[str, str], rows: dict[str, dict], book: Path) -> dict[s
 
 
 def is_page(book: Path, page: str) -> bool:
-    return page.endswith(".md") and ".." not in Path(page).parts and (book / page).is_file()
+    return names_page(page) and (book / page).is_file()
 
 
 def taken_rows(folder: Path, book: Path = SKILL_ROOT) -> list[dict]:

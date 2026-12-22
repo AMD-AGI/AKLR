@@ -1054,3 +1054,111 @@ def test_claims_that_share_a_test_age_by_what_they_name(tmp_path):
     assert ages([measured("c1", "bandwidth"), named[1]]) == [1, 4]
     # one that names a candidate of this window is new, whatever script it shares
     assert ages([measured("c1", "bandwidth", ["this week's"])]) == [1]
+
+
+def test_what_no_gpu_check_reported_on_is_carried_from_the_run_that_wrote_it(tmp_path):
+    folder, results = tmp_path / "first", tmp_path / "none"
+    unmeasured(folder, tmp_path / "r", [scripted("c1", "x", "a.py")], {"a.py": "print(1)\n"}, 0)
+    (folder / "verify/manifest.json").write_text((tmp_path / "r/manifest.json").read_text())
+    for missing in (results, folder):  # no folder, and one with no results in it
+        (carried,) = book_weekly.carry(folder, missing)
+        assert (
+            carried["open"] == "infrastructure: no GPU check of it left results" and carried["carried"] == 1
+        )
+        assert json.loads(carried["text"])["script"] == "print(1)\n"
+    # with its results, what a GPU measured is not
+    measured = {"claims": {"c1": {"status": "PASS", "cause": None}}}
+    (tmp_path / "r/results.json").write_text(json.dumps(measured))
+    assert book_weekly.carry(folder, tmp_path / "r") == []
+
+
+def test_a_lessons_claim_is_carried_whole_from_beside_a_refresh(tmp_path):
+    folder, results = tmp_path / "first", tmp_path / "r"
+    week(folder, [], [drifted("a")])
+    (folder / "decisions.tsv").write_text("drift:a\trefreshed\tk/a\tclaims below\n")
+    lesson = {**claim("c2", "cases/a.md", "k/a", (), ["abc"]), "tolerance": 0.08}
+    claims = [claim("c1", "cases/a.md", "k/a", (), ["drift:a"]), lesson, claim("c3", "cases/a.md", "k/a")]
+    unmeasured(folder, results, claims, {}, 1)
+    # `drift` finds the page's old numbers again, and neither the lesson nor the bounds it is judged by
+    (carried,) = book_weekly.carry(folder, results)
+    assert json.loads(carried["text"])["tolerance"] == 0.08
+    both = {**lesson, "candidates": ["drift:a", "abc"]}
+    unmeasured(folder, results, [both], {}, 2)
+    assert len(book_weekly.carry(folder, results)) == 1
+
+
+def test_only_a_page_of_the_book_says_what_the_book_says(tmp_path):
+    git = git_repo(tmp_path)
+    book = tmp_path / "book"
+    (book / "gemm").mkdir(parents=True)
+    said = "a rule of six words or more"
+    for path in (tmp_path / "README.md", book / "CONTRIBUTING.md", book / "gemm/a.py", book / "gemm/tile.md"):
+        path.write_text(said + "\n")
+    git("add", "-A")
+    git("commit", "-qm", "book")
+    for base in ("HEAD", None):
+        assert book_weekly.check_coverage(f'"{said}"', "gemm/tile.md", book, base) == ""
+        for other in (
+            "../README.md",
+            str(tmp_path / "README.md"),
+            "gemm/../../README.md",
+            "CONTRIBUTING.md",
+            "gemm/a.py",
+        ):
+            assert "is no page of the book" in book_weekly.check_coverage(f'"{said}"', other, book, base), (
+                other
+            )
+    assert not book_weekly.is_page(book, str(book / "gemm/tile.md"))
+
+
+@pytest.mark.parametrize(
+    ("reply", "look"),
+    [
+        ("Not run yet.\n\nDone.", "fixed"),
+        ("Kept for now.\n\n**Fixed**: the wait is bounded.", "fixed"),
+        ("The kernel now waits, in `b40d888fc`.", "fixed"),
+        ("I took it up in feedback to the owner; the kernel is as it was.", "answered"),
+        ("It is defaced by effaced decade facade.", "answered"),
+        ("Not changed: what is done here is right.", "answered"),
+    ],
+)
+def test_a_fix_is_told_by_a_reply_that_opens_with_it_or_a_commit(reply, look):
+    assert book_weekly.second_look(thread(1, "A race.", reply)) == look
+
+
+def test_the_digest_holds_the_last_reply_however_long_the_first(tmp_path):
+    first = "Not changed, and here is why. " * 120
+    text, _ = week(
+        tmp_path, [thread(1, "A question of a reviewer. " * 200, f"{first}\n\nFixed after all in 0aca6bf45.")]
+    )
+    assert "Fixed after all in 0aca6bf45." in text and " …" in text  # the question is cut, the answer is not
+
+
+def test_a_lesson_may_come_from_the_commit_a_short_answer_names(tmp_path, book):
+    root, *_ = book
+    message = "fix: the stage ends with a barrier after its last read of the shared weights"
+    rows = [
+        thread(1, "A race.", "Fixed in abc1234.", commits={"abc1234def": message}),
+        thread(
+            2,
+            "The epilogue's exponent rounds a tie away from zero.",
+            "It rounds half to even, as the cast does.",
+        ),
+    ]
+    first, second = (entry["id"] for entry in week(tmp_path, rows)[1])
+    shown = {
+        "id": first,
+        "status": "fixed",
+        "quote": "Fixed in abc1234.",
+        "context": "a barrier after its last read",
+    }
+    kept = {"id": second, "status": "refuted", "quote": "It rounds half to even, as the cast does"}
+
+    def wrong(written):
+        evidence(tmp_path, {**shown, "written": written}, {**kept, **ABSTRACT})
+        lines = f"{first}\tchanged\tgemm/tile.md\ta barrier\n{second}\tno-general-lesson\t-\tone cast's own rounding rule\n"
+        (tmp_path / "decisions.tsv").write_text(lines)
+        return book_weekly.check_decisions(tmp_path, book=root)[1]
+
+    assert wrong("A stage ends with a barrier after its last read of shared weights.") == []
+    assert "is not about it" in wrong("The epilogue rounds an exponent's tie to even, not away from zero.")[0]

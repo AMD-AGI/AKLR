@@ -12,7 +12,8 @@ A window is at most `MAX_WINDOW_DAYS` long, a week: one that would be longer end
 The timer runs daily and does nothing while the window is shorter; a window given by hand is read however short.
 While a book pull request is open the timer opens no other: its GPU check and its review come first. One still a draft
 when the week after its window is over, and its GPU checks have had their days, is stuck and waits for a person: the
-next window starts the day after its own and takes up the claims it left unmeasured (book_weekly.py `carry`).
+next window starts the day after its own and takes up the claims it left unmeasured (book_weekly.py `carry`). Closed
+unmerged later, its own window is read again before the next one.
 
 A run that book-gpu-verify started is an update of the open book pull request: it reads the results of that GPU
 check (`--results`, the artifact book-verify-results) and its round. The round after the last one GPU check may run
@@ -129,12 +130,25 @@ def last_check(pr):
     return None
 
 
+def is_count(value):
+    return type(value) is int and value > 0
+
+
 def attempts_left(results):
-    return results.get("outcome") == "infrastructure" and (results.get("attempt") or 1) < MAX_ATTEMPTS
+    """Whether the claims of a GPU check go to one again: no GPU could be used, it was not the last attempt, and it
+    says which run's claims they are. What it says was written beside the claims' own tests, so a value that is no
+    number is one there is no going on from: its update is the last."""
+    return (
+        results.get("outcome") == "infrastructure"
+        and is_count(results.get("attempt", 1))
+        and results.get("attempt", 1) < MAX_ATTEMPTS
+        and is_count(results.get("claims_run"))
+        and is_count(results.get("round"))
+    )
 
 
 def finished_windows():
-    """The last day of each window an opening run on main finished with nothing to change, and the run: from the
+    """Each window an opening run on main finished with nothing to change, its days and the run: from the
     artifacts `FINISHED` GitHub still keeps, of the runs that ended in success (a run whose safe outputs failed
     after its check, and one on another ref, finish nothing)."""
     ends = []
@@ -145,8 +159,26 @@ def finished_windows():
         ):
             continue
         finished = read_artifact(run, FINISHED, "window.json")
-        ends.append((date.fromisoformat(finished["until"]), run))
+        ends.append((date.fromisoformat(finished["since"]), date.fromisoformat(finished["until"]), run))
     return ends
+
+
+def passed_over(pulls, finished):
+    """The pull requests closed unmerged whose window a later one was opened past, as past a stuck draft's, and that
+    none has finished since: the later one's end would hide them for good. The earliest window first."""
+    done = [window(pull) for pull in pulls if pull["state"] == "MERGED"]
+    done += [(start, end) for start, end, _ in finished]
+    starts = [window(pull)[0] for pull in pulls] + [start for start, _ in done]
+    lost = []
+    for pull in pulls:
+        start, end = window(pull)
+        if (
+            pull["state"] == "CLOSED"
+            and any(other > end for other in starts)
+            and not any(first <= start and end <= last for first, last in done)
+        ):
+            lost.append(pull)
+    return sorted(lost, key=window)
 
 
 def stuck(pull, until):
@@ -167,8 +199,9 @@ def waiting(pull):
     if not pull["isDraft"]:
         return {**off, "reason": f"{named} is open: its review first"}
     results = last_check(pull["number"])
-    if results and attempts_left(results) and results.get("claims_run"):
+    if results and attempts_left(results):
         since, end = window(pull)
+        attempt = results.get("attempt", 1) + 1
         return {
             **off,
             "phase": "recheck",
@@ -176,10 +209,10 @@ def waiting(pull):
             "until": end.isoformat(),
             "branch": pull["headRefName"],
             "round": results["round"],
-            "attempt": (results.get("attempt") or 1) + 1,
+            "attempt": attempt,
             "claims_run": results["claims_run"],
             "reason": f"the last GPU check of {named} could use no GPU: its claims go to one again, "
-            f"{(results.get('attempt') or 1) + 1} of {MAX_ATTEMPTS}",
+            f"{attempt} of {MAX_ATTEMPTS}",
         }
     found = (
         f"its last GPU check: {results.get('outcome') or 'no outcome kept'}"
@@ -200,16 +233,24 @@ def phase(today=None, since=None):
     holding = [pull for pull in opened if pull not in left]
     if holding:
         return waiting(holding[-1])
-    if since is not None:
+    given = since is not None
+    if given:
         source = "given"
     else:
         ends = [
             (window(pull)[1], f"#{pull['number']}, merged") for pull in pulls if pull["state"] == "MERGED"
         ]
         ends += [(window(pull)[1], f"#{pull['number']}, left a draft") for pull in left]
-        ends += [(end, f"run {run}, which changed nothing") for end, run in finished_windows()]
+        finished = finished_windows()
+        ends += [(end, f"run {run}, which changed nothing") for _, end, run in finished]
         starts = [window(pull)[0] for pull in pulls]
-        if ends:
+        lost = passed_over(pulls, finished)
+        if lost:
+            since, end = window(lost[0])
+            until = min(until, end)
+            source = f"where #{lost[0]['number']} did, closed unmerged after a later window was opened"
+            given = True  # its week is over, however short it was
+        elif ends:
             end, by = max(ends)
             since, source = (
                 end + timedelta(days=1),
@@ -224,7 +265,7 @@ def phase(today=None, since=None):
             **OFF,
             "reason": f"the window would start {since} ({source}), after {until}, the last day over",
         }
-    if source != "given" and (until - since).days < MAX_WINDOW_DAYS - 1:
+    if not given and (until - since).days < MAX_WINDOW_DAYS - 1:
         return {
             **OFF,
             "reason": f"the week is not over: the window would be {since} ({source}) to {until}",
@@ -252,7 +293,7 @@ def update_phase(results):
     if not match or not isinstance(checked, int):
         return {**OFF, "reason": f"the GPU check names #{pr}, which is no open book pull request"}
     if attempts_left(results):
-        attempt = results.get("attempt") or 1
+        attempt = results.get("attempt", 1)
         return {
             **OFF,
             "pr": pr,

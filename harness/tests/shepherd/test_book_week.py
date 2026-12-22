@@ -277,3 +277,58 @@ def test_a_draft_of_an_old_window_has_the_days_of_its_gpu_checks(book_week):
     assert book_week.phase(date(2027, 1, 15))["phase"] == "recheck"
     assert book_week.phase(date(2027, 1, 17))["phase"] == "recheck"
     assert book_week.phase(date(2027, 1, 18))["phase"] == "open"
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        {"claims_run": None},
+        {"claims_run": "70\nphase=open"},
+        {"claims_run": "70"},
+        {"claims_run": True},
+        {"claims_run": -1},
+        {"attempt": "1"},
+        {"attempt": 0},
+        {"attempt": None},
+        {"round": "1"},
+    ],
+)
+def test_a_check_there_is_no_going_on_from_has_its_last_update(book_week, said):
+    book_week.pulls.append(pull(5, "OPEN", "2027-01-03", "2027-01-09", draft=True, created="2027-01-10"))
+    results = {**check(80, 5, "infrastructure")["results"], **said}
+    book_week.checks.append({"run": 80, "results": results})
+    # the timer has nothing to hand on, and no value of a test's machine becomes an output of the workflow
+    decided = book_week.phase(date(2027, 1, 11))
+    assert decided["phase"] == "off" and "\n" not in json.dumps(decided)
+    if "round" not in said:
+        # so its update does not wait for a check that will not come
+        decided = book_week.update_phase(results)
+        assert (decided["phase"], decided["final"], decided["ready"]) == ("update", True, False)
+
+
+def test_a_window_passed_over_and_closed_later_is_read_again(book_week):
+    stuck = pull(5, "OPEN", "2027-01-03", "2027-01-09", draft=True, created="2027-01-10")
+    later = pull(7, "MERGED", "2027-01-10", "2027-01-16", "2027-01-19T02:00:00Z")
+    book_week.pulls += [stuck, later]
+    assert book_week.phase(date(2027, 1, 24))["since"] == "2027-01-17"
+    # closed unmerged, it is no draft any more, and the later window's end would hide it
+    stuck.update(state="CLOSED", isDraft=False)
+    decided = book_week.phase(date(2027, 1, 24))
+    assert (decided["phase"], decided["since"], decided["until"]) == ("open", "2027-01-03", "2027-01-09")
+    assert decided["branch"] == stuck["headRefName"] and "#5 did, closed unmerged" in decided["reason"]
+    # and once: by its pull request's merge, or by a run that found nothing to change in it
+    book_week.pulls.append(pull(9, "MERGED", "2027-01-03", "2027-01-09", "2027-01-26T02:00:00Z"))
+    assert book_week.phase(date(2027, 1, 27))["since"] == "2027-01-17"
+    book_week.pulls.pop()
+    book_week.finished.append({"run": 90, "since": "2027-01-03", "until": "2027-01-09"})
+    assert book_week.phase(date(2027, 1, 27))["since"] == "2027-01-17"
+
+
+def test_tries_of_a_window_that_was_merged_in_the_end_are_not_read_again(book_week):
+    book_week.pulls += [
+        pull(3, "CLOSED", "2027-01-03", "2027-01-09"),
+        pull(4, "CLOSED", "2027-01-03", "2027-01-09"),
+        pull(5, "MERGED", "2027-01-03", "2027-01-09", "2027-01-14T02:00:00Z"),
+        pull(7, "MERGED", "2027-01-10", "2027-01-16", "2027-01-19T02:00:00Z"),
+    ]
+    assert book_week.phase(date(2027, 1, 24))["since"] == "2027-01-17"

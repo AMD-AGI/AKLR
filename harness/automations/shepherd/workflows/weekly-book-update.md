@@ -115,9 +115,16 @@ steps:
         # the drifted pages the last opening run on main found nothing to refresh on: the same drift is taken last.
         # An optional record: when it cannot be listed or downloaded, every page is taken in its order, and nothing
         # that run left open is taken up.
-        earlier=$(gh api "repos/$GH_REPO/actions/artifacts?name=book-weekly-decisions" --jq \
-          '[.artifacts[] | select((.expired | not) and .workflow_run.head_branch == "main")][0].workflow_run.id // empty') ||
-          { echo "::warning::The last opening run's decisions could not be listed: nothing of it is taken up"; earlier=; }
+        # That run is one that ended in success: the artifact is there before the pull request is, and a run that failed
+        # after it opened none, so what it decided was not done and what it took up is still to do.
+        runs=$(gh api "repos/$GH_REPO/actions/artifacts?name=book-weekly-decisions" --jq \
+          '[.artifacts[] | select((.expired | not) and .workflow_run.head_branch == "main")][:10][].workflow_run.id') ||
+          { echo "::warning::The last opening run's decisions could not be listed: nothing of it is taken up"; runs=; }
+        earlier=
+        for run in $runs; do
+          [[ $(gh run view "$run" --json conclusion --jq .conclusion) == success ]] || continue
+          earlier=$run; break
+        done
         if [[ -n $earlier ]] && ! gh run download "$earlier" -n book-weekly-decisions -D "$STATE_DIR/earlier"; then
           echo "::warning::The decisions of run $earlier could not be downloaded: nothing of it is taken up"
           rm -rf "$STATE_DIR/earlier"; earlier=

@@ -138,10 +138,13 @@ def test_nothing_measured_is_never_made_ready(tmp_path, phase, ready, types, ref
     assert (done.returncode, refused is None or refused in done.stdout) == (int(refused is not None), True)
 
 
-# gh for the hand-over: the last opening run is 70, and the newest GPU checks are 82, of another run, and 81, its own
+# gh for the hand-over: the newest opening run, 71, failed after it left its decisions, the one before it, 70, did not,
+# and the newest GPU checks are 82, of another run, and 81, its own
 HANDED_OVER = """
 case "$*" in
-  *name=book-weekly-decisions*) echo 70 ;;
+  *name=book-weekly-decisions*) printf '71\\n70\\n' ;;
+  "run view 71"*) echo failure ;;
+  "run view"*) echo success ;;
   *name=book-verify-results*) printf '82\\n81\\n' ;;
   "run download"*)
     folder="${@: -1}"; mkdir -p "$folder"
@@ -168,6 +171,7 @@ def test_an_opening_run_takes_up_what_the_last_one_and_its_own_gpu_check_left_op
     assert len(out["handed"]) == 64 and (state / "carried.jsonl").read_text() == ""
     carried = [line for line in (tmp_path / "calls").read_text().splitlines() if " carry " in line]
     if kept:
+        assert not (state / "earlier/results/results.json").read_text().count("71")
         assert len(carried) == 1 and carried[0].endswith(
             f"carry {state}/earlier --results {state}/earlier/results --out {state}"
         )
