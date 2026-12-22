@@ -1012,10 +1012,13 @@ def unmeasured_claims(folder: Path, results: Path) -> list[dict]:
         if len(fields) == 4 and fields[1] == "refreshed" and fields[0] in pages
         for under in fields[2].split(",")
     }
-    # what this window had taken up already: a claim that comes from it, by the id it names or by its test, is the
-    # same one written again, and its windows go on counting
+    # what this window had taken up already: a claim that comes from it is the same one written again, and its windows
+    # go on counting. It comes from the ids it names; only one that names none is known by its test, and never as one
+    # that another claim names
     taken_up = _json_lines(folder / "carried.jsonl")
-    by_id, by_test = {row["id"]: row for row in taken_up}, {row.get("test"): row for row in taken_up}
+    by_id = {row["id"]: row for row in taken_up}
+    spoken_for = {ident for claim in claims for ident in sources(claim)}
+    by_test = {row.get("test"): row for row in taken_up if row["id"] not in spoken_for}
     rows = []
     for claim in claims:
         result = found.get(claim["id"]) or {}
@@ -1035,9 +1038,10 @@ def unmeasured_claims(folder: Path, results: Path) -> list[dict]:
         # the id is this run's: two claims may open with the same words. `about` is the same in every window
         row["id"] = hashlib.sha1(f"{run}|{claim['id']}|{text}".encode()).hexdigest()[:12]
         row["test"] = same_test(claim, told.get("script"))
-        named = claim.get("candidates") if isinstance(claim.get("candidates"), list) else []
-        from_before = [by_id[ident] for ident in named if isinstance(ident, str) and ident in by_id]
-        from_before += [by_test[row["test"]]] if row["test"] in by_test else []
+        named = sources(claim)
+        from_before = [by_id[ident] for ident in named if ident in by_id]
+        if not named and row["test"] in by_test:
+            from_before = [by_test[row["test"]]]
         oldest = max(from_before, key=lambda before: before.get("carried", 0), default={})
         row["about"] = oldest.get("about") or oldest.get("id") or row["id"]
         row["open"] = f"{result['cause']}: {result.get('reason', '')}"
@@ -1045,9 +1049,15 @@ def unmeasured_claims(folder: Path, results: Path) -> list[dict]:
     return rows
 
 
+def sources(claim: dict) -> list[str]:
+    """The ids a claim says it was written for."""
+    named = claim.get("candidates")
+    return [ident for ident in named if isinstance(ident, str)] if isinstance(named, list) else []
+
+
 def same_test(claim: dict, script: str | None) -> str:
-    """What a claim measures, whatever its words, its id and its script's file are called: its page with the script's
-    own text, or with the kernels and the sizes a validate run takes."""
+    """What a claim measures, whatever its words, its id and its script's file are called: its page and the values it
+    expects, with the script's own text, or with the kernels and the sizes a validate run takes."""
     test = claim["test"]
     if test.get("kind") == "script":
         what = (
@@ -1055,7 +1065,9 @@ def same_test(claim: dict, script: str | None) -> str:
         )
     else:
         what = [str(test.get("under")).rstrip("/"), test.get("where")]
-    return hashlib.sha1(json.dumps([claim["page"], what], sort_keys=True).encode()).hexdigest()[:12]
+    expected = claim.get("expect") if isinstance(claim.get("expect"), list) else []
+    values = sorted({str(entry.get("value")) for entry in expected if isinstance(entry, dict)})
+    return hashlib.sha1(json.dumps([claim["page"], what, values], sort_keys=True).encode()).hexdigest()[:12]
 
 
 def carry(folder: Path, results: Path | None) -> list[dict]:
@@ -1118,7 +1130,9 @@ OPEN_RE = re.compile(r"\bmeasure:\s*\S.*\bmissing:\s*\S", re.IGNORECASE)
 #   than QUOTE_WORDS words is quoted whole, with `context`, words of what it stands on (`linked`);
 # - for one that `ABSTRACTED` leaves out: `condition` (when it goes wrong, or does not, as anyone can meet it),
 #   `counter` (the case the condition does not cover) and `detect` (what shows it, and what does not);
-# - for one that changes the book: `written`, its own words on the page (`check_written`).
+# - for one that changes the book: `written`, its own words on the page (`check_written`). A corrected or qualified one
+#   is a line of corrections.tsv, whose new text holds them; a retraction, whose new text is empty, gives `removed`,
+#   words of the old one.
 STATUSES = (
     "fixed",  # the pull request, or a commit it names, changed the kernel for it
     "refuted",  # the author showed that it goes wrong nowhere, or not for the reason given
@@ -1266,9 +1280,10 @@ def look_report(rows: dict[str, dict], decided: dict[str, str], evidence: dict[s
 
 
 # How near the words a candidate wrote are to it: the share of their weight that its own text holds (a word weighs by
-# how few of the candidates and pages have it), or its place among the window's candidates. Set on 26 candidates of one
-# window with their texts written by hand: all 26 pass, and about 5% of the pairs that do not belong together.
-NEAR_SHARE, NEAR_TOP = 0.4, 0.05
+# how few of the candidates and pages have it), or a smaller share and its place among the window's candidates, those
+# that hold as much counted before it. Set on 26 candidates of one window with their texts written by hand: all 26 pass,
+# and about 4% of the pairs that do not belong together.
+NEAR_SHARE, NEAR_TOP, NEAR_FLOOR = 0.4, 0.05, 0.25
 
 
 def terms(text: str) -> set[str]:
@@ -1293,7 +1308,7 @@ def nearness(texts: dict[str, str], rows: dict[str, dict], book: Path) -> dict[s
     found = {}
     for ident, text in texts.items():
         shares = {other: share(terms(text), bag) for other, bag in bags.items()}
-        found[ident] = shares[ident], 1 + sum(value > shares[ident] for value in shares.values())
+        found[ident] = shares[ident], sum(value >= shares[ident] for value in shares.values())
     return found
 
 
@@ -1311,7 +1326,9 @@ def taken_rows(folder: Path, book: Path = SKILL_ROOT) -> list[dict]:
         for _, fields in decision_lines(folder / "decisions.tsv")
         if len(fields) == 4 and fields[1] in CHANGES and fields[0] in rows
     ]
-    texts = {ident: str((evidence.get(ident) or {}).get("written") or "") for ident, _, _ in chosen}
+    given = {ident: evidence.get(ident) or {} for ident, _, _ in chosen}
+    texts = {ident: str(line.get("written") or "") for ident, line in given.items()}
+    fixes = [line.split("\t") for line in read_lines(folder / "corrections.tsv") if line.count("\t") == 3]
     near = nearness({ident: text for ident, text in texts.items() if text}, rows, book)
     return [
         {
@@ -1320,6 +1337,8 @@ def taken_rows(folder: Path, book: Path = SKILL_ROOT) -> list[dict]:
             "decision": decision,
             "page": page,
             "written": texts[ident],
+            "removed": str(given[ident].get("removed") or ""),
+            "old": old_text(fixes, page, texts[ident], str(given[ident].get("removed") or "")),
             "near": near.get(ident),
             "of": len(rows),
         }
@@ -1327,29 +1346,49 @@ def taken_rows(folder: Path, book: Path = SKILL_ROOT) -> list[dict]:
     ]
 
 
+CORRECTIONS = ("corrected", "qualified")  # the decisions that change what a page says, not add to it
+
+
+def read_lines(path: Path) -> list[str]:
+    return path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+
+
+def old_text(fixes: list[list[str]], page: str, text: str, removed: str) -> str | None:
+    """What a correction replaced, by the corrections table: the old text of the line of that page whose new text holds
+    the words written, or, when it writes none, of the retraction whose old text holds those removed."""
+    for where, _, old, new in fixes:
+        if where == page and (
+            holds(new, text) if text else removed and not new.strip() and holds(old, removed)
+        ):
+            return old
+    return None
+
+
 def far_from(row: dict) -> str:
     """What is wrong with the words a candidate says it wrote when they are about something else."""
-    if row["near"] is None or row["near"][0] >= NEAR_SHARE or row["near"][1] <= NEAR_TOP * row["of"]:
+    if row["near"] is None:
         return ""
     share, place = row["near"]
+    if share >= NEAR_SHARE or (share >= NEAR_FLOOR and place <= NEAR_TOP * row["of"]):
+        return ""
     return (
         f"what it wrote is not about it: it holds {share:.0%} of those words' weight, and {place - 1} of the "
-        f"{row['of']} candidates hold more. Name its own sentence, in its terms: {row['written'][:80]!r}"
+        f"{row['of']} candidates hold as much. Name its own sentence, in its terms: {row['written'][:80]!r}"
     )
 
 
-def page_words(book: Path, page: str, base: str) -> list[tuple[str, bool]]:
-    """The words of a page as the working tree has it, each with whether the change since `base` added it; empty when
-    the change left the page alone. By git's word diff: a line wrapped anew adds nothing."""
+def page_words(book: Path, page: str, base: str) -> list[tuple[str, str]]:
+    """The words of a page's change since `base`, each kept (` `), added (`+`) or removed (`-`), in their order; empty
+    when the change left the page alone. By git's word diff: a line wrapped anew adds nothing."""
     diff = _git(
         book, "diff", "--no-ext-diff", "--no-color", "--no-renames", "--word-diff=porcelain",
         "--word-diff-regex=[^[:space:]]+", "-U1000000", base, "--", page,
     )  # fmt: skip
     found = []
     for line in diff.partition("\n@@")[2].splitlines()[1:]:
-        if line[:1] in (" ", "+"):
-            found += [(bare(word), line[0] == "+") for word in folded(line[1:]).split()]
-    return [(word, added) for word, added in found if word]
+        if line[:1] in (" ", "+", "-"):
+            found += [(word, line[0]) for word in run_of(line[1:])]
+    return found
 
 
 def bare(word: str) -> str:
@@ -1357,12 +1396,66 @@ def bare(word: str) -> str:
     return word.strip(".,;:!?()\"'“”‘’")
 
 
-ADDED_WORDS = 4  # of the words a candidate wrote, those the change added, at least, and half of them
+def run_of(text: str) -> list[str]:
+    """A text as the run of words it is looked for by."""
+    return [word for word in map(bare, folded(text).split()) if word]
 
 
-def check_written(text: str, page: str, book: Path, base: str) -> str:
-    """What is wrong with the words a candidate says it wrote on a page, against the page at `base` and the change."""
-    wanted = [word for word in map(bare, folded(text).split()) if word]
+def holds(whole: str, text: str) -> bool:
+    """Whether a text's words are a run of another's."""
+    return within(joined(whole), text)
+
+
+def joined(text: str) -> str:
+    return f" {' '.join(run_of(text))} "
+
+
+def within(run: str, text: str) -> bool:
+    """`holds`, of a whole `joined` already."""
+    return bool(run_of(text)) and joined(text) in run
+
+
+@functools.cache
+def base_pages(book: Path, base: str) -> dict[str, str]:
+    """The book's pages at a commit, each `joined`, but the ISA's transcriptions."""
+    names = _git(book, "ls-tree", "-r", "--name-only", base, "--", ".").splitlines()
+    names = [name for name in names if name.endswith(".md") and "/cdna" not in name]
+    asked = "".join(f"{base}:./{name}\n" for name in names).encode()
+    out = subprocess.run(
+        ["git", "-C", str(book), "cat-file", "--batch"], input=asked, capture_output=True
+    ).stdout
+    pages = {}
+    for name in names:
+        head, _, out = out.partition(b"\n")
+        size = int(head.split()[-1])
+        pages[name], out = joined(out[:size].decode("utf-8", "replace")), out[size + 1 :]
+    return pages
+
+
+ADDED_WORDS = 4  # of the words a new statement has, those the change added, at least, and half of them
+
+
+def edits(change: list[tuple[str, str]], start: int, end: int, old: str | None) -> bool:
+    """Whether a run of a change's words is an old statement changed in place: it keeps or replaces more of it than it
+    drops, and what stood there is the correction's old text, when that is known."""
+    while start and change[start - 1][1] == "-":
+        start -= 1
+    while end < len(change) and change[end][1] == "-":
+        end += 1
+    marks = Counter(mark for _, mark in change[start:end])
+    if not marks["+"] + marks["-"] or not marks[" "] or marks["-"] > marks[" "] + marks["+"]:
+        return False
+    before = Counter(word for word, mark in change[start:end] if mark != "+")
+    return old is None or 2 * (before & Counter(run_of(old))).total() >= before.total()
+
+
+def check_written(
+    text: str, page: str, book: Path, base: str, corrects: bool = False, old: str | None = None
+) -> str:
+    """What is wrong with the words a candidate says it wrote on a page, against the book at `base` and the change. A
+    new statement is one no page made, in words the change added; one that `corrects` the page may keep most of the
+    `old` one's, which the change has then altered in place."""
+    wanted = run_of(text)
     if len(words(text)) < QUOTE_WORDS:
         return (
             f"it names no words it wrote: `written` in its evidence, {QUOTE_WORDS} or more in a row on {page}"
@@ -1372,16 +1465,65 @@ def check_written(text: str, page: str, book: Path, base: str) -> str:
     found = page_words(book, page, base)
     if not found:
         return f"the change leaves {page} as it was"
-    at = [
-        sum(added for _, added in found[n : n + len(wanted)])
-        for n in range(len(found) - len(wanted) + 1)
-        if [word for word, _ in found[n : n + len(wanted)]] == wanted
-    ]
+    now = [n for n, (_, mark) in enumerate(found) if mark != "-"]
+    said = [found[n][0] for n in now]
+    at = [n for n in range(len(now) - len(wanted) + 1) if said[n : n + len(wanted)] == wanted]
     if not at:
         return f"{page} does not say {text[:80]!r}"
-    if max(at) < max(ADDED_WORDS, len(wanted) / 2):
-        return f"{page} said it before: the change added {max(at)} of its {len(wanted)} words, {text[:80]!r}"
-    return ""
+    pages = base_pages(book, base)
+    if within(pages.get(page, ""), text):
+        return f"{page} said it before: {text[:80]!r}"
+    # a correction may bring a page in line with another; a new statement is one the book did not make
+    elsewhere = [] if corrects else [other for other, body in pages.items() if within(body, text)]
+    if elsewhere:
+        return f"{elsewhere[0]} said it before: {text[:80]!r}"
+    added = [sum(found[n][1] == "+" for n in now[start : start + len(wanted)]) for start in at]
+    if max(added) >= max(ADDED_WORDS, len(wanted) / 2):
+        return ""
+    if corrects and any(edits(found, now[start], now[start + len(wanted) - 1] + 1, old) for start in at):
+        return ""
+    return (
+        f"the change added {max(added)} of these {len(wanted)} words, which is no new statement"
+        + (", nor its correction in place" if corrects else "; a changed one is corrected or qualified")
+        + f": {text[:80]!r}"
+    )
+
+
+def check_change(row: dict, text: str, book: Path, base: str) -> str:
+    """What is wrong with what a candidate says it changed: words it wrote, or, for a retraction, words it removed."""
+    page, old = row["page"], row.get("old")
+    corrects = row["decision"] in CORRECTIONS
+    if text or not (corrects and old and row.get("removed")):
+        return check_written(text, page, book, base, corrects, old)
+    if not is_page(book, page):
+        return f"{page} is no page of the book"
+    if not within(base_pages(book, base).get(page, ""), old):
+        return f"{page} did not say what it retracts: {old[:80]!r}"
+    return (
+        f"{page} still says what it retracts: {old[:80]!r}" if holds(page_at(book, page, None), old) else ""
+    )
+
+
+def body_problems(output: Path, head: str, update: bool, moved: bool) -> list[str]:
+    """What is wrong with the body the agent gives the pull request (`output`, its agent_output.json): it holds the
+    count `head` and no other. An update that took something back or wrote it anew (`moved`) gives one."""
+    kind = "update_pull_request" if update else "create_pull_request"
+    items = json.loads(output.read_text(encoding="utf-8")).get("items") or []
+    given = [
+        item for item in items if isinstance(item, dict) and item.get("type") == kind and item.get("body")
+    ]
+    if not given and (moved or not update):
+        return [f"no {kind} gives a body, and the pull request's would not hold this count: {head}"]
+    wrong = []
+    for item in given:
+        counts = [line for line in str(item["body"]).splitlines() if re.search(r"\blearned: \d", line)]
+        if item.get("operation") not in (None, "replace"):
+            wrong.append(
+                f"{kind} adds to the old body ({item['operation']}), with its count: replace it whole"
+            )
+        elif not counts or not all(head in line for line in counts):
+            wrong.append(f"{kind}'s body does not hold this count, and it alone: {head}")
+    return wrong
 
 
 def read_claims(manifest: Path | None) -> list[dict]:
@@ -1393,32 +1535,37 @@ def read_claims(manifest: Path | None) -> list[dict]:
 
 
 def written(
-    rows: list[dict], book: Path, base: str, results: Path | None = None, rewritten: dict | None = None
+    rows: list[dict],
+    book: Path,
+    base: str,
+    results: Path | None = None,
+    rewritten: dict | None = None,
+    output: Path | None = None,
 ) -> tuple[list[str], list[str]]:
     """Each candidate decided to change the book against the change itself: a line that counts them apart, one a
     candidate, and what is wrong. With `results` (the GPU check's folder), after its update: one no longer written was
     taken back, which a claim that names it and did not pass explains; `rewritten` has the words of those the update
-    wrote anew."""
-    statuses = {}
+    wrote anew. With `output`, the body the agent gives holds the count."""
+    statuses, failing = {}, False
     if results is not None:
         checked = json.loads((results / "results.json").read_text(encoding="utf-8")).get("claims") or {}
         for claim in read_claims(results / "manifest.json"):
-            for ident in claim.get("candidates") or []:
-                statuses.setdefault(ident, []).append(
-                    (claim.get("id"), (checked.get(claim.get("id")) or {}).get("status", "NOT_RUN"))
-                )
+            status = (checked.get(claim.get("id")) or {}).get("status", "NOT_RUN")
+            failing |= status != "PASS"
+            for ident in sources(claim):
+                statuses.setdefault(ident, []).append((claim.get("id"), status))
     became, wrong, lines, texts = Counter(), [], [], set()
     for row in rows:
         ident, page = row["id"], row["page"]
         anew = (rewritten or {}).get(ident)
         text = anew or row["written"]
-        problem = check_written(text, page, book, base)
+        problem = check_change(row, text, book, base)
         if anew and not problem and len(terms(anew) & terms(row["written"])) < NEAR_SHARE * len(terms(anew)):
             problem = f"what the update wrote anew is not that lesson: {anew[:80]!r}"
         failed = [f"{claim} {status}" for claim, status in statuses.get(ident, []) if status != "PASS"]
         if not problem:
             state = "rewritten" if anew else "written"
-            texts.add((page, folded(text)))
+            texts.add((page, folded(text or row["removed"])))
         elif results is not None and failed and not anew:
             state, problem = "taken back", ""
         else:
@@ -1439,6 +1586,10 @@ def written(
     )
     counts += [f"{became['not written']} not written"]
     head = f"learned: {len(rows)} candidates decided to change the book: {', '.join(counts)}; {len(texts)} texts on {on} pages"
+    if output is not None:
+        # a claim that failed took its text back or had it written anew, an old page's as much as a lesson's
+        moved = failing or bool(became["rewritten"] + became["taken back"])
+        wrong += body_problems(output, head, results is not None, moved)
     return [head, *lines], wrong
 
 
@@ -1624,7 +1775,11 @@ def check_decisions(
             f"{deferred} of the {len(candidates)} candidates are deferred: at most {DEFERRED_SHARE:.0%}"
         )
     for row in taken_rows(folder, book):
-        problem = far_from(row) if row["id"] in candidates else ""
+        if row["id"] not in candidates:
+            continue
+        problem = far_from(row)
+        if row["decision"] in CORRECTIONS and (row["written"] or row["removed"]) and row["old"] is None:
+            problem = problem or f"no line of corrections.tsv on {row['page']} has those words"
         if problem:
             wrong.append(f"{row['id']} is {row['decision']}: {problem}")
     if manifest is not None:
@@ -1753,6 +1908,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     wri.add_argument("taken", type=Path, help="what `decisions --taken` wrote")
     wri.add_argument("--base", required=True, help="the commit the change starts from")
+    wri.add_argument(
+        "--agent-output", type=Path, help="agent_output.json: the body the agent gives holds the count"
+    )
     wri.add_argument("--book", type=Path, default=SKILL_ROOT, help="the book with the change applied")
     wri.add_argument(
         "--results", type=Path, help="after the update: the GPU check's results.json and manifest.json"
@@ -1819,7 +1977,9 @@ def main(argv: list[str] | None = None) -> int:
             if args.rewritten
             else {}
         )
-        report, wrong = written(_json_lines(args.taken), args.book, args.base, args.results, anew)
+        report, wrong = written(
+            _json_lines(args.taken), args.book, args.base, args.results, anew, args.agent_output
+        )
         print("\n".join(report))
         for line in wrong:
             print(f"WRITTEN: {line}")

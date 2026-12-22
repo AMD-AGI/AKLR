@@ -721,8 +721,11 @@ def test_a_lesson_is_counted_when_the_change_wrote_it(tmp_path, book):
             "reads its operand once from memory.\n", ""
         ),
     )
-    assert "said it before: the change added 0 of its 14 words" in held(written=old)
-    assert "said it before" in held(written="takes one wave and An old rule says to drain")
+    assert held(written=old).startswith("gemm/tile.md said it before")
+    # nor is a run that only the cut brought together
+    assert "the change added 0 of these 10 words" in held(
+        written="takes one wave and An old rule says to drain"
+    )
     # written, on lines of its own width
     change(
         "gemm/tile.md",
@@ -917,3 +920,137 @@ def test_a_claim_taken_up_again_has_one_of_its_own(tmp_path):
     assert "changes the book only with a claim that names it" in decide(folder, line, manifest)[1][0]
     manifest.write_text(json.dumps({"claims": [scripted("c1", "x", "b.py", [ident])]}))
     assert decide(folder, line, manifest)[1] == []
+
+
+def test_a_statement_the_book_made_is_not_new_wherever_it_is_put(book):
+    root, base, change = book
+    old = "An old rule says to drain every load before the barrier of a stage."
+
+    def held(page, decision="changed", **more):
+        row = {"id": "a", "decision": decision, "page": page, "written": old, **more}
+        return book_weekly.written([row], root, base)[1]
+
+    # once more on its own page, where every one of its words is one the change added, and on another
+    change("gemm/tile.md", lambda text: text + "\n" + old + "\n")
+    change("gemm/other.md", lambda text: text + "\n" + old + "\n")
+    assert "gemm/tile.md said it before" in held("gemm/tile.md")[0]
+    assert "gemm/tile.md said it before" in held("gemm/other.md")[0]
+    # a copy that was wrong is brought in line with the page that was right: a correction there, not on its own page
+    assert held("gemm/other.md", "corrected") == []
+    assert "said it before" in held("gemm/tile.md", "corrected")[0]
+
+
+def test_a_correction_is_held_against_what_it_replaced(book):
+    root, base, change = book
+    was = "A tile of sixteen rows takes one wave and reads its operand once from memory."
+    now = was.replace("sixteen", "eight")
+    change("gemm/tile.md", lambda text: text.replace(was, now))
+
+    def held(decision, written=now, old=was, **more):
+        row = {
+            "id": "a",
+            "decision": decision,
+            "page": "gemm/tile.md",
+            "written": written,
+            "old": old,
+            **more,
+        }
+        return book_weekly.written([row], root, base)[1]
+
+    assert held("corrected") == held("qualified") == held("corrected", old=None) == []
+    # one word is a correction and no new statement, and it corrects what stood there, not something else
+    assert "a changed one is corrected or qualified" in held("changed")[0]
+    assert (
+        "nor its correction in place"
+        in held("corrected", old="The fold of a split reads each partial of every tile")[0]
+    )
+    # an old sentence beside the correction is still an old sentence
+    assert "said it before" in held("corrected", written="An old rule says to drain every load")[0]
+    # words the change took out alone, and words a cut brought together
+    change(
+        "gemm/tile.md", lambda text: text.replace("says to drain every load\nbefore", "says to drain\nbefore")
+    )
+    assert held("qualified", written="An old rule says to drain before the barrier", old=None) == []
+    change(
+        "gemm/tile.md",
+        lambda text: text.replace(
+            " takes one wave and reads its operand once from memory.\n\nAn old rule", ""
+        ),
+    )
+    assert held("corrected", written="A tile of eight rows says to drain", old=None) != []
+
+
+def test_a_retraction_is_counted_by_what_is_gone(tmp_path, book):
+    root, base, change = book
+    old = "An old rule says to drain every load before the barrier of a stage."
+    (ident,) = (
+        entry["id"] for entry in week(tmp_path, [row(1, "fix-commit", f"fix: {old} It never held.")])[1]
+    )
+    shown = {"status": "refuted", "quote": "before the barrier of a stage. It never held."}
+    evidence(tmp_path, {"id": ident, **shown, "removed": "says to drain every load before the barrier"})
+    (tmp_path / "decisions.tsv").write_text(f"{ident}\tcorrected\tgemm/tile.md\tthe rule never held\n")
+
+    def decided(table):
+        (tmp_path / "corrections.tsv").write_text(table)
+        return book_weekly.check_decisions(tmp_path, book=root)[1], book_weekly.taken_rows(tmp_path, root)
+
+    wrong, _ = decided(f"gemm/other.md\tretract\t{old}\t\n")
+    assert wrong == [f"{ident} is corrected: no line of corrections.tsv on gemm/tile.md has those words"]
+    wrong, rows = decided(f"gemm/tile.md\tretract\t{old}\t\n")
+    assert wrong == [] and rows[0]["old"] == old
+    assert "still says what it retracts" in book_weekly.written(rows, root, base)[1][0]
+    change(
+        "gemm/tile.md",
+        lambda text: text.replace(
+            "An old rule says to drain every load\nbefore the barrier of a stage.\n", ""
+        ),
+    )
+    report, wrong = book_weekly.written(rows, root, base)
+    assert wrong == [] and "1 written, 0 not written" in report[0]
+
+
+def test_a_place_among_candidates_that_all_hold_nothing_is_no_nearness(tmp_path):
+    rows = {
+        str(n): {"text": f"Kernel {n} needs a barrier to protect its reads of shared memory."}
+        for n in range(30)
+    }
+    rows["7"]["text"] += " The epilogue rounds subnormal results, a case division meets."
+
+    def far(ident, text):
+        near = book_weekly.nearness({ident: text}, rows, tmp_path)[ident]
+        return near, book_weekly.far_from({"near": near, "of": len(rows), "written": text})
+
+    unrelated = "Round subnormal operands towards positive infinity before division."
+    (share, place), problem = far("0", unrelated)
+    assert (share, place) == (0, 30) and "is not about it" in problem  # all of them hold as much: nothing
+    # nor does the first place among few words in common, while a larger share and that place do
+    assert far(
+        "7", "Division by zero towards positive infinity needs another flag of the mode register entirely."
+    )[1]
+    assert far("7", unrelated)[1] == ""
+
+
+def test_claims_that_share_a_test_age_by_what_they_name(tmp_path):
+    bench = "print('BOOK_VERIFY latency 12, bandwidth 400')\n"
+
+    def measured(ident, value, candidates=()):
+        expect = [{"value": value, "op": "==", "bound": 1}]
+        return {**scripted(ident, f"the {value}", "bench.py", candidates), "expect": expect}
+
+    def ages(claims):
+        unmeasured(tmp_path, tmp_path / "r", claims, {"bench.py": bench}, 1)
+        return [row["carried"] for row in book_weekly.carry(tmp_path, tmp_path / "r")]
+
+    before = [("young", "latency", 1), ("old", "bandwidth", 3)]
+    taken_up = [
+        {"id": i, "about": i, "carried": n, "test": book_weekly.same_test(measured("c", value), bench)}
+        for i, value, n in before
+    ]
+    (tmp_path / "carried.jsonl").write_text("".join(json.dumps(line) + "\n" for line in taken_up))
+    named = [measured("c1", "latency", ["young"]), measured("c2", "bandwidth", ["old"])]
+    assert ages(named) == [2, 4]
+    # by its test when it names none: that of the value it expects, and none that another claim names
+    assert ages([measured("c1", "latency"), measured("c2", "bandwidth")]) == [2, 4]
+    assert ages([measured("c1", "bandwidth"), named[1]]) == [1, 4]
+    # one that names a candidate of this window is new, whatever script it shares
+    assert ages([measured("c1", "bandwidth", ["this week's"])]) == [1]

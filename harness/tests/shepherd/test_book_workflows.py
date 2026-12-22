@@ -190,7 +190,7 @@ class Window:
 
     def __init__(self, tmp_path):
         self.tmp, self.repo, self.week = tmp_path, tmp_path / "repo", tmp_path / "week"
-        self.out = tmp_path / "gh-aw"
+        self.out, self.reply = tmp_path / "gh-aw", ""
         for folder in (
             self.repo / BOOK / "gemm",
             self.week,
@@ -224,17 +224,17 @@ class Window:
         command = ["python3", "-B", f"{BOOK}/maintenance/book_weekly.py", *map(str, args)]
         return subprocess.run(command, cwd=self.repo, capture_output=True, text=True)
 
-    def decide(self, page=PAGE, written=LESSON):
+    def decide(self, page=PAGE, written=LESSON, decision="changed"):
         """The agent's decision and the check of it, whose record the patch is held against."""
         row = {
             "source": "pr", "kind": "review-thread", "where": "u", "id": "abc", "pr": 1, "state": "accepted",
             "signals": ["race"], "path": "aklr/plugins/x/impls/k.json",
             "text": "The first stage reads shared memory that the next one refills.\n\nAuthor: Fixed in 0aca6bf45: "
-            f"{QUOTE} of that memory.",
+            f"{QUOTE} of that memory. {self.reply}",
         }  # fmt: skip
         (self.week / "prs.jsonl").write_text(json.dumps(row) + "\n")
         assert self.tool("digest", self.week).returncode == 0
-        (self.week / "decisions.tsv").write_text(f"abc\tchanged\t{page}\ta barrier after the last read\n")
+        (self.week / "decisions.tsv").write_text(f"abc\t{decision}\t{page}\ta barrier after the last read\n")
         line = {"id": "abc", "status": "fixed", "quote": QUOTE, "written": written}
         (self.week / "evidence.jsonl").write_text(json.dumps(line) + "\n")
         return self.tool(
@@ -243,6 +243,7 @@ class Window:
 
     def patch(self, **pages):
         """The agent's commit, as the patch the residue job applies to a checkout that has none of it."""
+        self.git("reset", "-q", "--hard", self.base)
         for page, text in {PAGE: pages.get("page"), OTHER: pages.get("other")}.items():
             path = self.repo / BOOK / page
             path.write_text(text(path.read_text()) if text else path.read_text())
@@ -250,12 +251,17 @@ class Window:
         (self.out / "aw-book.patch").write_text(self.git("format-patch", "-1", "--stdout", "HEAD"))
         self.git("reset", "-q", "--hard", self.base)
 
-    def residue(self, body, phase="open", gh="exit 1"):
-        """The two steps of the residue job that read the change: it is applied, then each lesson is looked for."""
+    def residue(self, body, phase="open", gh="exit 1", **item):
+        """The two steps of the residue job that read the change: it is applied, then each lesson is looked for. An
+        update with no `body` pushes alone."""
         types = (
             "create_pull_request" if phase == "open" else "push_to_pull_request_branch,update_pull_request"
         )
-        (self.out / "agent_output.json").write_text(json.dumps({"items": [{"type": types, "body": body}]}))
+        items = [
+            {"type": "push_to_pull_request_branch", "message": body or "the count in a commit's message"}
+        ]
+        items += [{"type": types.split(",")[-1], "body": body, **item}] if body else []
+        (self.out / "agent_output.json").write_text(json.dumps({"items": items}))
         env = {"GITHUB_SHA": self.base, "VERIFY": VERIFY}
         for name in (
             "Take nothing unconfirmed and no test into the pull request",
@@ -351,6 +357,53 @@ def test_an_update_counts_what_it_took_back_apart(window, status, page, code, co
 [[ $3 != 70 ]] || cp {window.tmp}/decisions/taken.jsonl "$folder" 2> /dev/null || true"""
     done = window.residue(DECIDED + count, phase="update", gh=gh)
     assert done.returncode == code and count in done.stdout, done.stdout + done.stderr
+
+
+def test_an_update_that_takes_something_back_gives_the_body_its_new_count(window):
+    window.decide()
+    (window.tmp / "r").mkdir()
+    claims = [{"id": "c1", "page": PAGE, "new": LESSON, "candidates": ["abc"]}]
+    (window.tmp / "r/manifest.json").write_text(json.dumps({"claims": claims}))
+    (window.tmp / "r/results.json").write_text(
+        json.dumps({"claims_run": 70, "claims": {"c1": {"status": "FAIL"}}})
+    )
+    window.patch(page=add("The workgroup takes the remaining columns of the output in the same pass."))
+    gh = f"""folder="${{@: -1}}"; mkdir -p "$folder"
+[[ $3 != 82 ]] || cp {window.tmp}/r/*.json "$folder"
+true"""
+    head = f"{DECIDED}0 written, 0 rewritten, 1 taken back, 0 not written; 0 texts on 0 pages"
+    before = f"{DECIDED}1 written, 0 not written; 1 texts on 1 pages"
+    # no body, the count anywhere but in it, the old count, both, and the new one added to the old body
+    for body, item, why in (
+        ("", {}, "no update_pull_request gives a body"),
+        ("## Learned", {"title": head}, "does not hold this count"),
+        (f"## Learned\n\n{before}", {}, "does not hold this count"),
+        (f"{head}\n\n{before}", {}, "and it alone"),
+        (head, {"operation": "append"}, "replace it whole"),
+    ):
+        done = window.residue(body, phase="update", gh=gh, **item)
+        assert done.returncode == 1 and why in done.stdout, (body, done.stdout, done.stderr)
+    done = window.residue(f"## Learned\n\n{head}\n", phase="update", gh=gh)
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_a_correction_and_a_repeated_sentence_go_through_the_patch_as_what_they_are(window):
+    was, now = (
+        "A tile of sixteen rows takes one wave",
+        "A tile of eight rows takes one wave of its workgroup.",
+    )
+    (window.week / "corrections.tsv").write_text(f"{PAGE}\tcorrect\t{was} of its workgroup.\t{now}\n")
+    count = f"{DECIDED}1 written, 0 not written; 1 texts on 1 pages"
+    window.reply = "A tile of eight rows takes one wave of its workgroup, not sixteen."
+    assert window.decide(written=now, decision="corrected").returncode == 0
+    window.patch(page=lambda text: text.replace("sixteen", "eight"))
+    done = window.residue(count)
+    assert done.returncode == 0, done.stdout + done.stderr
+    # a sentence of the book put there once more is written by no one
+    window.decide(written=f"{was} of its workgroup.")
+    window.patch(page=add(f"{was} of its workgroup."))
+    done = window.residue(count)
+    assert done.returncode == 1 and "said it before" in done.stdout
 
 
 def test_the_lessons_step_reads_the_tool_of_the_runs_commit():

@@ -455,15 +455,12 @@ jobs:
           tools=$RUNNER_TEMP/book-weekly-tools
           mkdir -p "$tools"
           for name in book_weekly.py book_gaps.py; do git show "$GITHUB_SHA:$BOOK/maintenance/$name" > "$tools/$name"; done
+          # and the body the agent gives counts what is written, not what was decided, nor what was before an update
           python3 "$tools/book_weekly.py" written "$RUNNER_TEMP/decisions/taken.jsonl" --book "$BOOK" \
-            --base "$(cat "$RUNNER_TEMP/base")" "${after[@]}" > "$RUNNER_TEMP/learned.txt" ||
-            { cat "$RUNNER_TEMP/learned.txt"; echo "::error::A lesson the pull request counts is not in its change."; exit 1; }
+            --base "$(cat "$RUNNER_TEMP/base")" --agent-output /tmp/gh-aw/agent_output.json "${after[@]}" \
+            > "$RUNNER_TEMP/learned.txt" ||
+            { cat "$RUNNER_TEMP/learned.txt"; echo "::error::The pull request counts a lesson its change does not have."; exit 1; }
           tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/learned.txt"
-          # and the body counts what is written, not what was decided
-          if grep -qwE 'create_pull_request|update_pull_request' <<< "$TYPES"; then
-            grep -qF -- "$(head -n 1 "$RUNNER_TEMP/learned.txt")" /tmp/gh-aw/agent_output.json ||
-              { echo "::error::The pull request's body does not hold this count: $(head -n 1 "$RUNNER_TEMP/learned.txt")"; exit 1; }
-          fi
   push_refused:
     needs: [agent, detection, safe_outputs]
     if: >-
@@ -649,8 +646,8 @@ reason of its own, of four words or more, at most three lines sharing one: "not 
 sentence copied onto many is none.
 
 **The second look.** A candidate whose `look` is not `-` is on a kernel's own definition or names a hazard inside one,
-and a category is no reason to drop it. The question a reviewer asked is seldom the lesson: it is in the author's
-answer, a fix and how it was shown to work, or a rebuttal and why the hardware or the layout makes the case harmless.
+and a category is no reason to drop it. The lesson is seldom in the reviewer's question: it is in the author's
+answer, a fix and how it was shown to work, or a rebuttal and what makes the case harmless.
 `look` says what a script saw in the answer: `fixed`, `answered` (a rebuttal, or a defect left as it is: only reading
 tells) or `unanswered`. For each of them, decided any way but `deferred`, and for every other candidate that changes
 the book (`id` and `written` are enough there), write one JSON object on a line of
@@ -659,28 +656,27 @@ the book (`id` and `written` are enough there), write one JSON object on a line 
 | Field | What it is |
 |---|---|
 | `id` | the candidate |
-| `status` | `fixed`: the pull request, or a commit it names, changed the kernel for it; `refuted`: the author showed that it goes wrong nowhere, or not for the reason given; `live`: a kernel serving today still has it, whoever is to fix it and however far its inputs are from served ones; `no-defect`: it names none (a cost, a choice, a file's place) |
+| `status` | `fixed`: the pull request, or a commit it names, changed the kernel for it; `refuted`: the author showed that it goes wrong nowhere, or not for the reason given; `live`: a kernel serving today still has it, however far its inputs are from served ones; `no-defect`: a cost, a choice, a file's place |
 | `quote` | six words or more in a row of the author's answer that show the status; of the candidate's own text when it has no answer. A shorter answer ("Fixed in abc1234.") is quoted whole |
-| `context` | beside a short answer: six words or more in a row of the commit it names, which the digest shows below it, or of the question when it names none |
-| `written` | for a candidate that changes the book: its own words on the page, six or more in a row, as your commit has them: the sentence that is its lesson, not one of another candidate beside it |
+| `context` | beside a short answer: six words or more of the commit it names, which the digest shows below it, or else of the question |
+| `written` | for a candidate that changes the book: its own words on the page, six or more in a row, as your commit has them: the sentence that is its lesson, not another candidate's. `changed`: a statement no page made before. `corrected`, `qualified`: from the new text of its line of `corrections.tsv` |
+| `removed` | in place of `written`, for a `retract` line, whose new text is empty: six words or more of the old one |
 | `condition` | when it goes wrong, or why it does not, as someone writing another kernel can meet it, naming no kernel |
 | `counter` | the nearest case the condition does not cover: where the same code is right, or where the rebuttal stops holding |
 | `detect` | what shows it (a disassembly, a race detector, an input), and what passed without showing it |
 
-`condition`, `counter` and `detect` are needed for `already-in-book` and `no-general-lesson`: write them before you
-choose, since a condition another kernel can meet is a lesson, and one the page's quoted words do not state is not in
-the book. A `fixed` or `refuted` candidate goes into the book when its condition is general and no page states it: a
+`condition`, `counter` and `detect` are needed for `already-in-book` and `no-general-lesson`: write them
+before you choose. A condition another kernel can meet is a lesson, and one the quoted words do not state is not in the
+book. A `fixed` or `refuted` candidate goes into the book when its condition is general and no page states it: a
 fix as the condition with its counter-example and what detects it, a rebuttal as the condition that makes the case
-harmless and where it stops. It is most often `basis: source-semantics`, and needs no GPU; a number it states does. One
-sentence on the page that covers it is a whole change, and there is no number of them to reach: a window whose
-second look ends with none is one whose evidence says why, candidate by candidate. `serving-defect` is for `live`
-alone; a `live` candidate is that, `already-in-book`, or a change that states its condition alone (Not in the book).
-`evidence.jsonl` stays with the run, and what it says of a `live` candidate is written nowhere else.
+harmless and where it stops. It is most often `basis: source-semantics`, and needs no GPU; a number it states does. One sentence on the page that covers it is a whole change,
+and there is no number of them to reach: a window may end with none when its evidence says why. `serving-defect` is for
+`live` alone; a `live` candidate is that, `already-in-book`, or a change that states its condition alone (Not in the
+book). `evidence.jsonl` stays with the run, and what it says of a `live` candidate is written nowhere else.
 
 A decision is not a change. `book_weekly.py written` (Before the pull request) holds each candidate you say changed the
-book against your commit: its words are on its page, and your commit put them there. Its first line, as it stands, is
-the count the body gives. A script after this run applies your patch, does the same, and refuses a pull request with a
-lesson it does not find or a body with another count.
+book against your commit; its first line, as it stands, is the count the body gives. A script after this run does the
+same with your patch, and refuses a lesson it does not find or a body with another count.
 
 A drifted page you take (Order of the work, 4) has its line in `decisions.tsv` too,
 its id from `drift.tsv`, decided:
@@ -898,7 +894,7 @@ words of each lesson. For one you write anew, put its `id` and the new words (`w
 written /tmp/gh-aw/agent/book-weekly/opening/taken.jsonl --base <base> --results /tmp/gh-aw/agent/book-weekly/results`
 (with `--rewritten` and that file, when there is one) on your commit: it must print no `WRITTEN:` line, and its first
 line, what is still written, rewritten and taken back, replaces the count in the body, which lists under "Learned" only
-what is still in the book. A lesson no failed claim names is not yours to take back.
+what is still in the book. When a claim did not pass, an update without a new body (`update_pull_request`) is refused. A lesson no failed claim names is not yours to take back.
 
 ## Before the pull request
 
