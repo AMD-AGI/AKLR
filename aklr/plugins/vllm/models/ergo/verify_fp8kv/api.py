@@ -15,8 +15,10 @@ from __future__ import annotations
 
 import functools
 import json
+import logging
 
 import torch
+import torch.distributed as dist
 
 from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.runtime.dispatch import FallbackReason, api
@@ -25,9 +27,31 @@ from aklr.plugins.vllm.models.ergo.verify_fp8kv.contract import ERGO_VERIFY_FP8K
 
 __all__ = ["ergo_verify_fp8kv"]
 
+_LOGGER = logging.getLogger(__name__)
 # the ROCm nightly 44d15cc4 with Ergo's AMD path (vllm/vllm-openai-rocm:amazon-fmr-ergo-36a9c105)
 _VERSIONS = ("0.35.0rc1.dev928",)
 _WARM: set[tuple[torch.device, int]] = set()
+_WARNED: set[tuple[torch.device, int]] = set()
+
+
+def _is_rank0() -> bool:
+    try:
+        from vllm.distributed import get_tp_group
+
+        return get_tp_group().rank_in_group == 0
+    except (ImportError, AssertionError, RuntimeError):
+        return not dist.is_available() or not dist.is_initialized() or dist.get_rank() == 0
+
+
+def _warn_not_warmed(key: tuple[torch.device, int], reqs: int) -> None:
+    if key not in _WARNED:
+        _WARNED.add(key)
+        if _is_rank0():
+            _LOGGER.warning(
+                "aklr Ergo verify_fp8kv stays amd_kernels' at %d reqs during capture: %s",
+                reqs,
+                FallbackReason.NOT_WARMED.value,
+            )
 
 
 @api(ERGO_VERIFY_FP8KV)
@@ -64,6 +88,7 @@ def _verify_fp8kv(q, kv_cache, block_table, seq_lens, query_len, sm_scale, k_sca
     key = (q.device, reqs)
     if key not in _WARM:
         if torch.cuda.is_current_stream_capturing():
+            _warn_not_warmed(key, reqs)
             return FallbackReason.NOT_WARMED
         _WARM.add(key)
     # k_scale / v_scale: the layer's per-tensor scales (one-element tensors)

@@ -21,7 +21,7 @@ The ops are not collective and their inputs are the same on every rank but the w
 cache, so a step is served only from what every rank has alike (the layers' modules, the step's rows)
 and the dispatcher's verdicts, which the ranks agree on over the TP group at a row count's first eager
 call; a row count without verdicts is not captured into a graph with the ops. Each distinct reason an op
-stays off is logged once, at debug level. ``AKLR_DISABLE=ergo_draft_front@1.0`` or ``ergo_draft_mlp@1.0``
+stays off is logged once on rank 0, at warning level. ``AKLR_DISABLE=ergo_draft_front@1.0`` or ``ergo_draft_mlp@1.0``
 hands that op's stretch to vLLM's modules."""
 
 from __future__ import annotations
@@ -60,10 +60,20 @@ _VERDICTS: dict[tuple[torch.device, int], dict[str, FallbackReason | None]] = {}
 _ZEROS: dict[tuple[torch.device, int], torch.Tensor] = {}
 
 
+def _is_rank0() -> bool:
+    try:
+        from vllm.distributed import get_tp_group
+
+        return get_tp_group().rank_in_group == 0
+    except (ImportError, AssertionError, RuntimeError):
+        return not dist.is_available() or not dist.is_initialized() or dist.get_rank() == 0
+
+
 def _once(reason: str) -> None:
     if reason not in _SEEN:
         _SEEN.add(reason)
-        _LOGGER.debug("aklr Ergo draft layers: %s", reason)
+        if _is_rank0():
+            _LOGGER.warning("aklr Ergo draft layers: %s", reason)
 
 
 @functools.cache
@@ -136,7 +146,16 @@ def _verdicts(model, rows: int, positions) -> dict[str, FallbackReason | None]:
     if key not in _VERDICTS:
         layer = model.layers[0]
         # a capture before the first eager call, or the profile run before the KV caches are allocated
-        if torch.cuda.is_current_stream_capturing() or layer.self_attn.attn.kv_cache.numel() == 0:
+        capturing = torch.cuda.is_current_stream_capturing()
+        if capturing or layer.self_attn.attn.kv_cache.numel() == 0:
+            if capturing:
+                _once(f"{rows} rows during capture: {FallbackReason.NOT_WARMED.value}")
+            else:
+                _LOGGER.debug(
+                    "aklr Ergo draft layers: %d rows before KV cache allocation: %s",
+                    rows,
+                    FallbackReason.NOT_WARMED.value,
+                )
             return dict.fromkeys(_OPS, FallbackReason.NOT_WARMED)
         hidden = layer.post_attention_layernorm.weight.shape[0]
         zeros = _ZEROS.setdefault(key, torch.zeros((rows, hidden), dtype=torch.bfloat16, device=device))
@@ -240,7 +259,7 @@ def _run_model(
     positions = self.input_buffers.positions[:num_tokens]
     verdicts = _verdicts(backbone, num_tokens, positions)
     for name, reason in verdicts.items():
-        if reason is not None:
+        if reason is not None and reason is not FallbackReason.NOT_WARMED:
             _once(f"{num_tokens} rows, {name}: {reason.value}")
     if verdicts["front"] is not None:
         return verdicts["front"]

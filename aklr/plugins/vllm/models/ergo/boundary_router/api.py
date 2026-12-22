@@ -23,7 +23,7 @@ replicated residual stream and router), so its outputs are too. Whether a layer 
 decided only from what every rank has alike (the layer's modules, the step's rows) and from the
 dispatcher's verdict, which the ranks agree on over the TP group at a row count's first eager
 call; a row count without a verdict is not captured into a graph with the op. Each distinct reason
-a layer stays vLLM's is logged once, at debug level. ``AKLR_DISABLE=ergo_boundary_router@1.0``
+a layer stays vLLM's is logged once on rank 0, at warning level. ``AKLR_DISABLE=ergo_boundary_router@1.0``
 hands every call to vLLM."""
 
 from __future__ import annotations
@@ -80,10 +80,20 @@ def ergo_boundary_router(
 ): ...
 
 
+def _is_rank0() -> bool:
+    try:
+        from vllm.distributed import get_tp_group
+
+        return get_tp_group().rank_in_group == 0
+    except (ImportError, AssertionError, RuntimeError):
+        return not dist.is_available() or not dist.is_initialized() or dist.get_rank() == 0
+
+
 def _once(reason: str) -> None:
     if reason not in _SEEN:
         _SEEN.add(reason)
-        _LOGGER.debug("aklr Ergo boundary router stays vLLM's: %s", reason)
+        if _is_rank0():
+            _LOGGER.warning("aklr Ergo boundary router stays vLLM's: %s", reason)
 
 
 @functools.cache
@@ -169,6 +179,7 @@ def _verdict(layer, residual) -> FallbackReason | None:
     key = (device, n_rows)
     if key not in _VERDICTS:
         if torch.cuda.is_current_stream_capturing():
+            _once(f"{n_rows} rows: {FallbackReason.NOT_WARMED.value}")
             return FallbackReason.NOT_WARMED
         ffn = layer.feed_forward
         branch = torch.empty(residual.shape, dtype=torch.bfloat16, device=device)
