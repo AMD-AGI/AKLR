@@ -58,7 +58,8 @@ class MlaSparsePrefill(Operator):
             "attn_sink": Tensor(
                 shape=(n_heads,), dtypes=(torch.float32,), description="softmax sink logits", optional=True
             ),
-            "softmax_scale": Scalar(type=float, description="scale of the query-key scores"),
+            # aiter requires it, but no required input may follow an optional one: supports rejects None
+            "softmax_scale": Scalar(type=float, description="scale of the query-key scores", optional=True),
             "num_kv_splits": Scalar(type=int, description="parts per KV sequence", optional=True),
         },
         outputs={"out": Tensor(shape=_OUTPUT, dtypes=_BF16, description="attention result", mutable=True)},
@@ -75,6 +76,7 @@ class MlaSparsePrefill(Operator):
         splits = call["num_kv_splits"]
         return (
             width == 512
+            and call["softmax_scale"] is not None
             and call["kv_indptr_prefix"].numel() == tokens + 1
             and (splits is None or 1 <= splits <= _MAX_SPLITS)
         )
