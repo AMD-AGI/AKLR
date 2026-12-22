@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""``python -m aklr export|validate``: forwards to the command modules."""
+"""``python -m aklr aot|export|validate``: forwards to the command modules."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import argparse
 import sys
 from collections.abc import Sequence
 
-_COMMANDS = ("export", "validate")
+_COMMANDS = ("aot", "export", "validate")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -29,6 +29,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(error, file=sys.stderr)
             return 1
         return export.main(args.command_argv, export_dir=export_dir)
+    if args.command == "aot":
+        from aklr.core.validation import aot
+
+        return aot.main(args.command_argv)
     from aklr.core.validation import command
 
     return command.main(args.command_argv)

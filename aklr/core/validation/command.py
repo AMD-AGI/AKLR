@@ -11,6 +11,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Final
 
+from aklr.core.aot import use_prebuilt
 from aklr.core.validation.report import PlatformRecord, validate
 from aklr.core.validation.validators import (
     AuditValidator,
@@ -22,15 +23,33 @@ from aklr.core.validation.validators import (
     VerifyValidator,
 )
 
-__all__ = ["DEFAULT_REPORT_DIR", "main"]
+__all__ = ["DEFAULT_REPORT_DIR", "add_scope_arguments", "main", "scope_of"]
 
 DEFAULT_REPORT_DIR: Final = Path("aklr_validation")
 
 
-def main(argv: Sequence[str]) -> int:
-    parser = argparse.ArgumentParser(prog="python -m aklr validate")
+def add_scope_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("paths", nargs="*", type=Path, metavar="PATH")
     parser.add_argument("--base", help="a git ref; enables the change rules")
+    parser.add_argument(
+        "--under", metavar="DIR", help="only the schemas under DIR, such as aklr/plugins/aiter"
+    )
+    parser.add_argument("--exclude", metavar="DIR", help="not the schemas under DIR")
+    parser.add_argument("--num-trials", type=int, default=3, help="accuracy trials per workload")
+
+
+def scope_of(args: argparse.Namespace) -> ValidationScope:
+    scope = ValidationScope.of_working_tree(args.base, args.paths or None)
+    if args.under is not None:
+        scope = scope.under(args.under)
+    if args.exclude is not None:
+        scope = scope.under(args.exclude, inside=False)
+    return scope
+
+
+def main(argv: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser(prog="python -m aklr validate")
+    add_scope_arguments(parser)
     parser.add_argument(
         "--validators",
         type=lambda text: tuple(text.split(",")),
@@ -39,16 +58,11 @@ def main(argv: Sequence[str]) -> int:
     )
     parser.add_argument("--devices", help="0-7 or 0,2,5")
     parser.add_argument(
-        "--under", metavar="DIR", help="only the schemas under DIR, such as aklr/plugins/aiter"
-    )
-    parser.add_argument("--exclude", metavar="DIR", help="not the schemas under DIR")
-    parser.add_argument(
         "--no-timing",
         action="store_true",
         help="build and check the kernels only, on the workloads not recorded failed: nothing is timed or written back",
     )
     parser.add_argument("--out", type=Path, default=DEFAULT_REPORT_DIR)
-    parser.add_argument("--num-trials", type=int, default=3, help="accuracy trials per workload")
     parser.add_argument(
         "--isolate",
         action="append",
@@ -62,6 +76,7 @@ def main(argv: Sequence[str]) -> int:
         help="skip the PERF_EDITED rule (CI: the bot's measurement PR only)",
     )
     args = parser.parse_args(argv)
+    use_prebuilt()
     names = args.validators
     try:
         validator_types = []
@@ -70,11 +85,7 @@ def main(argv: Sequence[str]) -> int:
             if name in names[:position]:
                 parser.error(f"--validators: validator {name!r} is named twice")
         Progress().write("collecting schemas and platform")
-        scope = ValidationScope.of_working_tree(args.base, args.paths or None)
-        if args.under is not None:
-            scope = scope.under(args.under)
-        if args.exclude is not None:
-            scope = scope.under(args.exclude, inside=False)
+        scope = scope_of(args)
         validators: list[Validator] = []
         for validator_type in validator_types:
             if validator_type is AuditValidator:

@@ -43,6 +43,7 @@ docker create --name "$name" \
 # The checkout includes its Git history, used to select the validation range.
 docker cp "$GITHUB_WORKSPACE/." "$name:/tmp/aklr-src"
 docker cp "$script" "$name:/tmp/aklr-job.sh"
+[[ -z ${JOB_SEND:-} ]] || docker cp "$JOB_SEND" "$name:/tmp/aklr-files"
 
 # docker start's status is not the workload exit status; inspect it explicitly.
 status=0
@@ -54,4 +55,5 @@ docker cp "$name:/tmp/aklr-reports/." "$RUNNER_TEMP/gpu-reports/" || status=1
 if [[ $exit_code != 0 ]]; then
   exit "$exit_code"
 fi
+[[ -z ${JOB_RECEIVE:-} ]] || docker cp "$name:/tmp/aklr-files" "$JOB_RECEIVE" || status=1
 exit "$status"

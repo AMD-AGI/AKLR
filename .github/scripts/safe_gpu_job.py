@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import ssl
 import subprocess
@@ -13,6 +14,7 @@ import sys
 import tempfile
 import threading
 import time
+from contextlib import contextmanager
 from http.client import HTTPException
 from pathlib import Path
 from urllib.error import HTTPError
@@ -131,16 +133,26 @@ def report_failure(error, reports):
 
 class Deployment:
     # Here, not repository variables: a fork's pull request reads none.
-    URL = "https://global.primus-safe.amd.com/api/v1/workloads"
+    URL = "https://global.primus-safe.amd.com/api/v1"
     # SaFE's certificate is signed by AMD's own CA.
     CA_URLS = (
         "https://raw.githubusercontent.com/AMD-AGI/Primus-SaFE/main/Scripts/setup-certs/amd-root-ca.crt",
         "https://raw.githubusercontent.com/AMD-AGI/Primus-SaFE/main/Scripts/setup-certs/amd-issuing-ca.crt",
     )
+    # What `ssh-keyscan -p 2222 -t rsa global.primus-safe.amd.com` prints: the gateway of every pod's shell.
+    GATEWAY_KEY = (
+        "[global.primus-safe.amd.com]:2222 "
+        "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQCrLijLW7cvxIc2OnBOv6F+vjuryr8184LEucG9UdYUaNc1DIanXbUVXRiqsHlvlnybdDRTU8yyE7mspIqu1jMkZJX7WLKTKNoyivbzY5oKPvzTQUX1EjQ5DahyD4qZD1i8EdKidvv4+Sk2p0kyjAockQ+SyEp+g2aBU2FUU1sinfgGZpDbEVZkx6/3lp/12c74FLuE6IGe2Q4YdZIOWtcxn7/pIPf9DlUCe99Z9//L36pnRbFHMrnIaiY6d9U+K17yMaF9HTT9zX3IprlwROa26sGhSYZgJyMLEWUn8suga3GzZqCbvsbvqJNFvCzoiGL1M0eR3omdtIfmfSMQ1vogQgQvxl18NH0RXzn4UF4MvMUxlgID5wR7TkTls1otynoegi7boDoC1/QouEGBUs6B+ZTe2c8OeFCUD6XmkpsCPCpWjeiwnMAGty5JFNFLO9x0gpwWTs2VSPdAZqGgxJfHRr35HvSGq5fLbjEQ8OKwAd2AL0Ipfo7Iu7+JjVrP20D/d2W0OG99j7GTZZto3NPVqvoUTekHVAcI8I4rWM7OfKT4BmJuqPVEQkFWutP4r0IVCKWoCuAZaC1C4vkDaHv2JaxQzztndGefcgMXPmUx+zEqPruQPulaSCk3Jt9KfKsAVbOZ2KFCf71vj8SMPSok7LhYIx/sR4FuO7d/3bVbrQ=="
+    )
+    # The pod's directory a job's files are sent to (JOB_SEND) or left in for the runner (JOB_RECEIVE).
+    FILES = "/tmp/aklr-files"
     WORKSPACE = "crusoe-hyperloom-cicd"
     pending = None  # the minutes a job in SAFE_WORKSPACE waits for a node there
     RESOURCES = dict(
         replica=1, gpu="8", cpu="96", memory="512Gi", sharedMemory="64Gi", ephemeralStorage="300Gi"
+    )
+    CPU_RESOURCES = dict(
+        replica=1, gpu="0", cpu="48", memory="256Gi", sharedMemory="64Gi", ephemeralStorage="240Gi"
     )
 
     def __init__(self):
@@ -152,8 +164,10 @@ class Deployment:
         certs = subprocess.check_output([*fetch, *self.CA_URLS], text=True)
         self.http = build_opener(HTTPSHandler(context=ssl.create_default_context(cadata=certs)))
 
-    def api(self, method, suffix="", payload=None, allow=()):
-        request = Request(self.URL + suffix, method=method, data=payload and json.dumps(payload).encode())
+    def api(self, method, suffix="", payload=None, allow=(), of="workloads"):
+        request = Request(
+            f"{self.URL}/{of}{suffix}", method=method, data=payload and json.dumps(payload).encode()
+        )
         request.add_header("Content-Type", "application/json")
         # Unredirected: a redirect never receives the key.
         request.add_unredirected_header("Authorization", "Bearer " + os.environ["USER_APIKEY"])
@@ -193,7 +207,8 @@ class Deployment:
         if not limit.isdigit() or int(limit) <= 0:
             raise ValueError(f"SAFE_TIMEOUT_MINUTES must be a positive number of minutes, not {limit!r}")
         # The weights and host-side tables of a large model outgrow the default, e.g. e2e perf's.
-        memory = env.get("SAFE_MEMORY", self.RESOURCES["memory"])
+        resources = self.CPU_RESOURCES if env.get("SAFE_DEVICE") == "cpu" else self.RESOURCES
+        memory = env.get("SAFE_MEMORY", resources["memory"])
         if not re.fullmatch(r"[1-9][0-9]*(Gi|Ti)", memory):
             raise ValueError(f"SAFE_MEMORY must be a whole number of Gi or Ti, not {memory!r}")
         # SAFE_WORKSPACE, a workspace people develop in: the job asks as they do, at the default priority and with no
@@ -211,7 +226,7 @@ class Deployment:
             displayName=self.name,
             workspaceId=workspace,
             groupVersionKind={"kind": "Deployment", "version": "v1"},
-            resources=[dict(self.RESOURCES, memory=memory)],
+            resources=[dict(resources, memory=memory)],
             images=[env["IMAGE"]],
             useWorkspaceStorage=storage != "off",
             workspaceStorageReadOnly=storage == "readonly",
@@ -255,12 +270,61 @@ class Deployment:
             time.sleep(wait)
         print(f"🧹 Deleted the workload {self.name}")
 
+    @contextmanager
+    def shell(self):
+        """The command that runs what follows it in the pod, under a key SaFE knows only meanwhile."""
+        with tempfile.TemporaryDirectory() as directory:
+            key, known_hosts = Path(directory, "key"), Path(directory, "known_hosts")
+            known_hosts.write_text(self.GATEWAY_KEY + "\n")
+            subprocess.run(
+                ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", self.name, "-f", str(key)], check=True
+            )
+            public = key.with_suffix(".pub").read_text().strip()
+            options = ["BatchMode=yes", "IdentitiesOnly=yes", "StrictHostKeyChecking=yes"]
+            options.append(f"UserKnownHostsFile={known_hosts}")
+            self.api(
+                "POST", payload=dict(name=self.name, description=self.name, publicKey=public), of="publickeys"
+            )
+            try:
+                (pod,) = self.api("GET", "/" + self.name)["pods"]
+                yield [
+                    *shlex.split(pod["sshCommand"]),
+                    *("-i", str(key)),
+                    *(part for option in options for part in ("-o", option)),
+                ]
+            finally:
+                for known in self.api("GET", "?limit=100", of="publickeys")["items"]:
+                    if known.get("publicKey", "").strip() == public:
+                        self.api("DELETE", f"/{known['id']}", of="publickeys")
+
+    def copy(self, source, destination, upload):
+        """Copy a directory's files into or out of the pod; destination appears only once whole."""
+        for _ in range(6):  # the gateway ends about one stream in four early, with success: gzip notices
+            with self.shell() as shell:
+                pack = ["tar", "-czC", source, "."]
+                part = f"{destination}.part"
+                unpack = [
+                    "sh",
+                    "-c",
+                    f"rm -rf {part} && mkdir {part} && tar -xzC {part} && mv {part} {destination}",
+                ]
+                sender, receiver = (
+                    (pack, [*shell, shlex.join(unpack)]) if upload else ([*shell, shlex.join(pack)], unpack)
+                )
+                with subprocess.Popen(sender, stdout=subprocess.PIPE) as sending:
+                    received = subprocess.run(receiver, stdin=sending.stdout, check=False)
+                if not (sending.returncode or received.returncode):
+                    return
+            time.sleep(10)
+        raise RuntimeError(f"cannot copy {source} to {destination}, {'into' if upload else 'out of'} the pod")
+
     def collect(self, reports):
         """Print the workload's progress and test output, unpack the reports, return the exit code."""
         reports.mkdir(parents=True, exist_ok=True)
         shown = pod = boot = ""
         printed = deadline = 0
         placed = time.time() + 60 * (self.pending or 0)
+        files, wanted = os.environ.get("JOB_SEND"), os.environ.get("JOB_RECEIVE")
         while True:
             state = self.api("GET", "/" + self.name, allow=(404,))
             if not state or state["phase"] in {"Stopped", "Failed", "Succeeded"}:
@@ -289,6 +353,9 @@ class Deployment:
                 deadline = deadline or time.time() + 60 * 60
             elif self.pending is not None and time.time() > placed:
                 raise NoGpu(f"no node took the pod in {self.pending} minutes: {status}")
+            if files and lines:  # the container runs
+                self.copy(files, self.FILES, upload=True)
+                files = None
             if status != shown:
                 print(f"⏳ Workload {self.name}: {status}")
                 shown = status
@@ -318,6 +385,8 @@ class Deployment:
                     # Later steps print and upload the reports: a link would hand them the runner's files.
                     for link in [path for path in reports.rglob("*") if path.is_symlink()]:
                         link.unlink()
+                    if wanted and code == "0":
+                        self.copy(self.FILES, wanted, upload=False)
                     return int(code)
                 elif line.startswith("AKLR_ERROR "):
                     if diagnostics:

@@ -199,11 +199,71 @@ jobs:
             exit "$code"
           fi
 
+  # aiter-aot: the kernels aiter-test benches, compiled on a machine without a GPU into a wheel.
+  aiter-aot:
+    needs: code-lint
+    if: needs.code-lint.outputs.gpu_enabled == 'true' && needs.code-lint.outputs.has_bench_paths == 'true'
+    runs-on: ${{ needs.code-lint.outputs.gpu_runner }}
+    timeout-minutes: 180
+    outputs:
+      wheel: ${{ steps.wheel.outputs.artifact-id }}
+    env:
+      TIMEOUT_MINUTES: 90
+      IMAGE: ${{ needs.code-lint.outputs.aiter_image }}
+      AKLR_BASELINE_AITER: ${{ needs.code-lint.outputs.aiter }}
+    steps:
+      - &checkout_source
+        name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compile the kernels on a CPU node
+        shell: bash .github/scripts/gpu_job.sh {0}
+        env:
+          SAFE_WORKSPACE: global-cpu
+          SAFE_DEVICE: cpu
+          SAFE_PENDING_MINUTES: 60
+          PASS_ENV: GITHUB_JOB BASE AKLR_BASELINE_AITER
+          BASE: ${{ needs.code-lint.outputs.validation_base }}
+          JOB_RECEIVE: ${{ runner.temp }}/prebuilt
+        run: |
+          set -euo pipefail
+          state=$(mktemp -d)
+          export PYTHONDONTWRITEBYTECODE=1 GPU_ARCHS=gfx950 XDG_CACHE_HOME=$state/xdg AITER_JIT_DIR=$state/aiter-jit
+          git config --global --add safe.directory '*'
+          bash .github/scripts/install_baseline.sh
+          # nproc is the node's; the pod has 48 CPUs
+          python3 -m aklr aot ${BASE:+--base "$BASE"} --under aklr/plugins/aiter --workers 48 \
+            --root "$state/kernels" --wheel /tmp/aklr-files --report "$REPORTS/aot.json"
+          cp "$REPORTS/aot.json" /tmp/aklr-files
+      - &finish_gpu_tests
+        name: Delete the GPU workload or local container
+        if: always()
+        run: bash .github/scripts/gpu_job.sh delete
+      - name: Upload the outcomes (aot-report-<attempt>)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aot-report-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/gpu-reports/aot.json
+          if-no-files-found: warn
+      - name: Upload the wheel (aklr-prebuilt-<attempt>)
+        id: wheel
+        uses: actions/upload-artifact@v4
+        with:
+          name: aklr-prebuilt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/prebuilt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
   # aiter-test: aklr/plugins/aiter timed against the baseline AITER, in aiter_image; beside it sglang-test and
   # vllm-test. No secrets and no actions/cache: they run the PR's code and kernels.
   aiter-test:
-    needs: code-lint
-    if: needs.code-lint.outputs.gpu_enabled == 'true'
+    needs: [code-lint, aiter-aot]
+    # aiter-aot is skipped when there is nothing to bench
+    if: ${{ !cancelled() && needs.code-lint.outputs.gpu_enabled == 'true' && contains(fromJSON('["success", "skipped"]'), needs.aiter-aot.result) }}
     runs-on: ${{ needs.code-lint.outputs.gpu_runner }}
     # A full validation (no base: a force push, a replaced run, a dispatch) benches every schema.
     # TIMEOUT_MINUTES limits the run on the GPU node; timeout-minutes also covers the wait for one.
@@ -213,13 +273,16 @@ jobs:
       IMAGE: ${{ needs.code-lint.outputs.aiter_image }}
       TESTS: tests/core tests/plugins/aiter tests/benchmarks
       AKLR_BASELINE_AITER: ${{ needs.code-lint.outputs.aiter }}
+      PREBUILT: ${{ needs.aiter-aot.result == 'success' }}
     steps:
-      - &checkout_source
-        name: Checkout source
-        uses: actions/checkout@v4
+      - *checkout_source
+      - name: Download aiter-aot's wheel
+        if: env.PREBUILT == 'true'
+        uses: actions/download-artifact@v4
         with:
-          fetch-depth: 0
-          persist-credentials: false
+          artifact-ids: ${{ needs.aiter-aot.outputs.wheel }}
+          path: ${{ runner.temp }}/prebuilt
+          merge-multiple: true
       - &gpu_tests
         name: Run unit tests (${{ env.TESTS }}) and validation on a GPU node
         shell: bash .github/scripts/gpu_job.sh {0}
@@ -227,7 +290,8 @@ jobs:
           # CI's own workspace, safe_gpu_job.py's default, said here: a SAFE_WORKSPACE from the runner's own
           # environment would send the job to another, which safe_gpu_job.py refuses without SAFE_PENDING_MINUTES.
           SAFE_WORKSPACE: crusoe-hyperloom-cicd
-          PASS_ENV: GITHUB_JOB TESTS VALIDATE BASE MEASURED_BY_BOT AKLR_BASELINE_AITER PLUGINS
+          PASS_ENV: GITHUB_JOB TESTS VALIDATE BASE MEASURED_BY_BOT AKLR_BASELINE_AITER PLUGINS PREBUILT
+          JOB_SEND: ${{ env.PREBUILT == 'true' && format('{0}/prebuilt', runner.temp) || '' }}
           VALIDATE: ${{ needs.code-lint.outputs.has_bench_paths }}
           BASE: ${{ needs.code-lint.outputs.validation_base }}
           MEASURED_BY_BOT: ${{ needs.code-lint.outputs.measured_by_bot }}
@@ -252,27 +316,7 @@ jobs:
             echo '::group::Install the baseline AITER and AKLR'
             # Not aiter's default, its site-packages tree.
             export AITER_JIT_DIR=$cache/aiter-jit
-            # Keep the image's Triton: otherwise aiter's setup.py swaps in the one it pins.
-            image_triton=$(python3 -c 'import torch, triton; print(triton.__version__)')
-            AITER_USE_SYSTEM_TRITON=1 python3 -m pip install "amd-aiter @ git+https://github.com/ROCm/aiter.git@$AKLR_BASELINE_AITER"
-            python3 -m pip install -e .
-            triton=$(python3 -c 'import torch, triton; print(triton.__version__)')
-            [[ $triton == "$image_triton" ]] || { echo "::error::The image's Triton $image_triton became $triton"; exit 1; }
-            # The aiter Python imports is the one just installed, not the image's copy on sys.path.
-            python3 - <<'PY'
-          import json
-          import os
-          from importlib.metadata import distribution, version
-          from pathlib import Path
-          import aiter
-          dist = distribution("amd-aiter")
-          installed = Path(dist.locate_file("aiter/__init__.py")).resolve()
-          assert Path(aiter.__file__).resolve() == installed, aiter.__file__
-          # pip's record of the commit it built: a release tag's version carries none
-          commit = json.loads(dist.read_text("direct_url.json"))["vcs_info"]["commit_id"]
-          assert commit == os.environ["AKLR_BASELINE_AITER"], commit
-          print("amd-aiter", version("amd-aiter"), "at", installed)
-          PY
+            bash .github/scripts/install_baseline.sh
           else
             echo '::group::Install AKLR'
             python3 -m pip install -e .
@@ -310,8 +354,19 @@ jobs:
           flags=(${BASE:+--base "$BASE"})
           [[ ${MEASURED_BY_BOT:-} != true ]] || flags+=(--allow-measured-edits)
           if [[ -n ${AKLR_BASELINE_AITER:-} ]]; then
+            if [[ ${PREBUILT:-} == true ]]; then
+              echo '::group::Install the prebuilt kernels'
+              until [[ -d /tmp/aklr-files ]]; do sleep 2; done
+              python3 -m pip install --no-index --no-compile /tmp/aklr-files/*.whl
+              unset FLYDSL_RUNTIME_CACHE_DIR TRITON_CACHE_DIR AKLR_KERNEL_CACHE_DIR # the wheel is the cache
+              # a kernel aiter-aot compiled and the wheel does not have fails the bench
+              export AKLR_REQUIRE_PREBUILT=/tmp/aklr-files/aot.json
+              echo '::endgroup::'
+            fi
             echo '::group::Validate aklr/plugins/aiter'
-            python3 -m aklr validate "${flags[@]}" --under aklr/plugins/aiter --out "$reports/validation-report"
+            # their baselines import SGLang, which changes Triton for every kernel after them in the process
+            isolate=(--isolate mla --isolate mla_absorb --isolate topk)
+            python3 -m aklr validate "${flags[@]}" "${isolate[@]}" --under aklr/plugins/aiter --out "$reports/validation-report"
           else
             : "${PLUGINS:?}"
             echo "::group::Validate plugins ($PLUGINS), check aklr/plugins/aiter"
@@ -332,10 +387,7 @@ jobs:
             failures "$ops" 'aklr/plugins/aiter (--no-timing)' "$state/validation-check.log"
             exit $((plugins ? plugins : ops))
           fi
-      - &finish_gpu_tests
-        name: Delete the GPU workload or local container
-        if: always()
-        run: bash .github/scripts/gpu_job.sh delete
+      - *finish_gpu_tests
       - &upload_coverage
         name: Upload coverage (coverage-${{ github.job }})
         if: always()

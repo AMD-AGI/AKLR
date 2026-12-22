@@ -6,7 +6,13 @@
 
 from aklr.core.validation.validators.audit._validator import AuditReport, AuditValidator
 from aklr.core.validation.validators.bench import BenchReport, BenchValidator, OpBench
-from aklr.core.validation.validators.report._finding import Fault, Finding, FindingCode, Outcome
+from aklr.core.validation.validators.report._finding import (
+    Fault,
+    Finding,
+    FindingCode,
+    FindingRaised,
+    Outcome,
+)
 from aklr.core.validation.validators.report._markdown import (
     Block,
     Heading,
@@ -21,6 +27,6 @@ from aklr.core.validation.validators.verify import VerifyReport, VerifyValidator
 
 __all__ = [
     "AuditReport", "AuditValidator", "BenchReport", "BenchValidator", "Block", "OpBench", "Fault", "Finding",
-    "FindingCode", "Heading", "Outcome", "Paragraph", "Progress", "SanitizeReport", "SanitizeValidator", "Table",
+    "FindingCode", "FindingRaised", "Heading", "Outcome", "Paragraph", "Progress", "SanitizeReport", "SanitizeValidator", "Table",
     "ValidationScope", "Validator", "ValidatorReport", "VerifyReport", "VerifyValidator", "escape",
 ]  # fmt: skip

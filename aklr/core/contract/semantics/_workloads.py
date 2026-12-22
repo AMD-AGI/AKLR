@@ -9,7 +9,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from ._distributions import _DISTRIBUTION_ADAPTER
-from ._dtypes import dtype_storage_shape
+from ._dtypes import DTYPE_TRAITS, DType, dtype_storage_shape, torch_dtypes
 
 
 def sorted_key_json(value: Any) -> str:
@@ -57,12 +57,14 @@ def row_major_inputs(
     input_set: str,
     device: str,
     rank: int = 0,
+    draws_data: bool = True,
 ) -> dict[str, Any]:
     """Every present input of ``workload`` row-major, drawn on ``device``, in schema order;
     ``rank`` > 0 draws another rank's own inputs, rank 0 those of a one-rank call. A ranks
     contract's ``shared`` inputs are drawn from rank 0's seed whatever ``rank``: every rank
     gets the same values. The values depend on the device's generator: a GPU's differ from
-    the CPU's and between GPU models."""
+    the CPU's and between GPU models. Without ``draws_data``, an input of floats or
+    of 8-bit integers is allocated and not written; indices, lengths and masks still are."""
     import torch
 
     symbols = {
@@ -84,6 +86,11 @@ def row_major_inputs(
         elif name in distributions:
             dims = [d if isinstance(d, int) else symbols[d] for d in declaration["shape"]]
             dtype = declaration["dtype"]["any_of"][0]
+            shape = dtype_storage_shape(dtype, dims)
+            is_data = not DTYPE_TRAITS[dtype].is_integral or dtype in (DType.INT8, DType.UINT8)
+            if is_data and not draws_data:
+                inputs[name] = torch.empty(shape, dtype=torch_dtypes(dtype)[0], device=device)
+                continue
             seed = derive_seed(
                 group_seed if declaration.get("shared") else input_set_seed, "initialize", name
             )
@@ -91,7 +98,7 @@ def row_major_inputs(
             try:
                 with torch.device(device):
                     inputs[name] = _DISTRIBUTION_ADAPTER.validate_python(distributions[name]).sample(
-                        dtype_storage_shape(dtype, dims), dtype, generator
+                        shape, dtype, generator
                     )
             except ValueError as e:
                 raise ValueError(f"{name}: {e}") from None

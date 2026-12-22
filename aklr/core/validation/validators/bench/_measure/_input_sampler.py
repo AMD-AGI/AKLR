@@ -23,6 +23,7 @@ class InputSampler:
     schema: OpContract
     axes: dict[str, int]
     calls: tuple[dict[str, Any], ...] = ()
+    draws_data: bool = True
 
     def num_trials(self, default: int) -> int:
         return len(self.calls) or default
@@ -36,7 +37,9 @@ class InputSampler:
     def draw_group(self, trial: int, ranks: int, device: Any) -> list[dict[str, Any]]:
         sizes = self.sizes_of(trial)
         workload = ContractWorkload.of(self.schema, self.axes, sizes)
-        input_sets = [workload.draw(f"trial {trial}", device, rank) for rank in range(ranks)]
+        input_sets = [
+            workload.draw(f"trial {trial}", device, rank, draws_data=self.draws_data) for rank in range(ranks)
+        ]
         if self.calls:
             import torch
 

@@ -47,6 +47,7 @@ if TYPE_CHECKING:
     AKLR_MIN_SPEEDUP: float = DEFAULT_MIN_SPEEDUP
     AKLR_SOFT_MIN_SPEEDUP: float = DEFAULT_SOFT_MIN_SPEEDUP
     AKLR_MEASURED_DIR: Path | None = None
+    AKLR_REQUIRE_PREBUILT: Path | None = None
     AKLR_KERNEL_CACHE_DIR: Path | None = Path("${XDG_CACHE_HOME:-$HOME/.cache}/aklr/kernels")
     AKLR_EXPORT: bool = False
     AKLR_EXPORT_DIR: Path = Path("aklr_export")
@@ -143,6 +144,10 @@ environment_variables: dict[str, Callable[[], Any]] = {
     # A directory laid out like the checkout whose schemas replace the committed ones they name,
     # e.g. the schemas/ directory a validation run writes. Unset serves the committed schemas.
     "AKLR_MEASURED_DIR": env_path("AKLR_MEASURED_DIR"),
+    # Validation only: the ``--report`` of the ``python -m aklr aot`` that compiled the run's kernels. A
+    # candidate the bench would have to compile is then a platform fault, unless the report has it
+    # unsupported; the Baseline still compiles.
+    "AKLR_REQUIRE_PREBUILT": env_path("AKLR_REQUIRE_PREBUILT"),
     # ================== Kernel cache ==================
     # Where kernels are materialized: this directory, else $XDG_CACHE_HOME/aklr/kernels, else
     # $HOME/.cache/aklr/kernels; with none of the three set, building a kernel fails.

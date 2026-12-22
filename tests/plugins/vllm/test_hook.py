@@ -604,6 +604,15 @@ def test_uninstalled_routes_are_reinstalled_over_the_current_native(monkeypatch,
     assert fake.module.callee is wrapped
 
 
+@pytest.mark.parametrize("disabled", ["0", "1"])
+def test_the_prebuilt_kernels_are_used_unless_aklr_is_off(monkeypatch, worker, disabled):
+    used = []
+    monkeypatch.setattr(plugin, "use_prebuilt", lambda: used.append("prebuilt"))
+    monkeypatch.setenv("AKLR_DISABLE", disabled)
+    plugin.register()
+    assert bool(used) == (disabled == "0")
+
+
 def test_any_other_switch_value_ends_the_process(monkeypatch, worker):
     monkeypatch.setenv("AKLR_VLLM_PLUGIN", "true")
     with pytest.raises(SystemExit, match="AKLR_VLLM_PLUGIN"):
