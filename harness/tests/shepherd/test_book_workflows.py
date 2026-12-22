@@ -418,3 +418,27 @@ def test_the_lessons_step_reads_the_tool_of_the_runs_commit():
         "residue" in WEEKLY["safe_outputs"]["needs"]
         and "needs.residue.result == 'success'" in WEEKLY["safe_outputs"]["if"]
     )
+
+
+def test_every_call_to_a_model_is_one_model_with_a_price():
+    text = (ROOT / ".github/workflows/weekly-book-update.lock.yml").read_text()
+    source = (ROOT / "harness/automations/shepherd/workflows/weekly-book-update.md").read_text()
+    front = yaml.safe_load(source.split("\n---\n")[0].removeprefix("---\n"))
+    model = front["model"]
+    called = {
+        name: {
+            entry["env"]["ANTHROPIC_MODEL"]
+            for entry in job["steps"]
+            if "ANTHROPIC_MODEL" in entry.get("env", {})
+        }
+        for name, job in WEEKLY.items()
+        if "ANTHROPIC_API_KEY" in str(job)
+    }
+    # an opening run and an update are the agent job, and its output is read by the detection job
+    assert called == {"agent": {model}, "detection": {model}}
+    # none is replaced by another when it does not answer, and its credits count by its own price, not an estimate
+    assert text.count('modelFallback\\":{\\"enabled\\":false}') == 2 and "GH_AW_MODEL_FALLBACK" not in text
+    assert list(front["models"]["providers"]["anthropic"]["models"]) == [model.lower()]
+    assert text.count(f'\\"providers\\":{{\\"anthropic\\":{{\\"models\\":{{\\"{model.lower()}\\"') == 2
+    # a script decides what a run is for and hands claims on again, and the GPU check has no model
+    assert "ANTHROPIC" not in str(WEEKLY["gate"]) + str(WEEKLY["residue"]) + str(CHECK_FILE)

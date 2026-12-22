@@ -50,7 +50,15 @@ runs-on: aklr-shepherd
 timeout-minutes: 180
 max-turns: 600
 max-ai-credits: 5000
-model: Claude-Opus-5.5
+model: Claude-Opus-5.6
+# gh-aw v1.2.2 and its firewall know no price for it and would count its credits by an estimate: Anthropic's list
+# price per token, https://platform.claude.com/docs/en/about-claude/pricing (2026-12-22)
+models:
+  providers:
+    anthropic:
+      models:
+        claude-opus-5.6:
+          cost: {input: "4e-06", output: "2e-05", cache_read: "2e-07", cache_write: "5e-06"}
 
 concurrency:
   job-discriminator: ${{ github.run_id }}
