@@ -16,6 +16,8 @@ def _unshuffle(weight: torch.Tensor) -> torch.Tensor:
 def _dequantize(values: torch.Tensor, scales: torch.Tensor) -> torch.Tensor:
     """Expand E8M0 scales over their blocks without materializing a full scale tensor."""
     batch, rows, cols = values.shape
+    if rows == 0:
+        return values.float()
     _, row_blocks, col_blocks = scales.shape
     blocks = values.float().reshape(batch, row_blocks, rows // row_blocks, col_blocks, cols // col_blocks)
     factors = scales.view(torch.float8_e8m0fnu).float()

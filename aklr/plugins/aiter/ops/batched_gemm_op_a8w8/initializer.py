@@ -23,6 +23,9 @@ def _quantize(
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Vary the magnitude along K and round each block's scale up to a power of two."""
     batch, rows, cols = shape
+    if rows == 0:
+        values = torch.empty(shape, dtype=torch.float8_e4m3fn)
+        return values, torch.empty((batch, row_blocks, col_blocks), dtype=scale_dtype)
     blocks = torch.randn(
         batch,
         row_blocks,
