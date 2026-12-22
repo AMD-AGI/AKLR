@@ -283,7 +283,7 @@ def _declarations(trees: Trees) -> Iterator[_Declaration]:
         imported = _imported_names_of(tree)
         bound = _names_bound_in(tree)
         for module, spec in layout.MODULES.items():
-            for cls, call in layout.declaration_calls(tree, spec.declares_with):
+            for cls, call in layout.declarations(tree, spec.declares_with):
                 if _is_of_aklr(call.func, imported, bound):
                     arguments = {
                         keyword.arg: constants.get(ast.unparse(keyword.value), keyword.value)
