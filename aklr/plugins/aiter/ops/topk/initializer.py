@@ -9,7 +9,9 @@ from aklr.core.operator import FixedValue, Initializer, ScalarValue, Tensor, Ten
 
 
 class TopkInitializer(Initializer):
-    """Draw logits and bias from a standard normal in float32 before casting to the input dtype."""
+    """Draw logits and bias from a standard normal in float32 before casting to the input dtype, and
+    num_valid_rows uniformly from 0 to n_tokens.
+    """
 
     def generate(self, workload: Workload, seed: int) -> list[dict[str, Any]]:
         if workload.traces:
@@ -27,6 +29,9 @@ class TopkInitializer(Initializer):
                     group[name] = None
                 elif arg.mutable:
                     group[name] = torch.zeros(shape, dtype=value.dtype)
+                elif value.dtype == torch.int32:  # num_valid_rows
+                    rows = sizes["n_tokens"] + 1
+                    group[name] = torch.randint(rows, shape, generator=generator, dtype=value.dtype)
                 else:
                     group[name] = torch.randn(shape, dtype=torch.float32, generator=generator).to(value.dtype)
         return [group]
