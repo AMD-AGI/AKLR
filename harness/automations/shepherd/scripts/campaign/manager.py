@@ -360,6 +360,12 @@ def validate_and_write_specs(config, inputs, root, output_dir):
         reasons.append(f"issue #{issue} is {request.get('state')}, not open")
     if RUNNING_LABEL not in [label["name"] for label in request.get("labels", [])]:
         reasons.append(f"issue #{issue} does not have the label {RUNNING_LABEL}")
+    if (
+        request_status and "problem_set" in request_status
+    ):  # its words were read once: they must still ask for it
+        still = problem_forge.asked(request.get("title") or "", request.get("body") or "")
+        if not still["asked"]:
+            reasons.append(f"issue #{issue} no longer asks for its problems' campaigns: {still['why']}")
     if reasons:
         raise CampaignValidationError(reasons)
     if len(campaigns) > request_status.get("campaigns_per_gpu", 1):
@@ -1051,10 +1057,13 @@ def check_plan():
         raise ValueError("Wrong request")
     if not os.environ.get("CAMPAIGN"):
         source = os.environ["SOURCE_SHA256"]
+        accepted = None
         if os.environ.get("REQUEST_RUN"):
-            previous = progress.read_status(
-                json.loads((temp / "campaign-progress/request.json").read_text()), now
-            )
+            accepted = json.loads((temp / "campaign-progress/request.json").read_text())
+        if (
+            accepted and accepted.get("playbook") != "set-problems"
+        ):  # a problems' record sets no kernel limits
+            previous = progress.read_status(accepted, now)
             if previous["issue"] != request["issue"]:
                 raise ValueError("Wrong accepted request")
             # Older records have no fingerprint. Preserve their limits on first adoption.
@@ -1062,6 +1071,13 @@ def check_plan():
                 previous.setdefault("source_sha256", source)
                 proposal.write_text(json.dumps(previous) + "\n")
                 return
+        if "problem_set" in request:
+            raise ValueError("Only the hand-over of a set-problems run makes a problem set's request")
+        if os.environ.get("ASKS_PROBLEMS") == "true":
+            raise ValueError(
+                "An issue that asks for problems gets a set-problems request; its campaigns follow its run, and only "
+                f"where it has the line `{problem_forge.ASK}`"
+            )
         if (
             "experiments" in request
             or "baseline_sha" not in request

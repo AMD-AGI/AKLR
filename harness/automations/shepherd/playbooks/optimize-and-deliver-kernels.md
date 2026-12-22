@@ -36,8 +36,9 @@ rerouting. For new work write `/tmp/gh-aw/cache-memory/request.json` following t
   `campaigns_per_gpu` is a sequential ceiling. `max_rounds` counts native rounds across resumes,
   `loop_hours` bounds one invocation. Put roofline targets in the goal and require measured
   evidence. Only older Hyperloom baselines accept the optional `roofline_target` fraction.
-- A request with `problem_set` was made from a set-problems run on this issue (playbooks/set-problems.md, "Forge")
-  and is accepted as it is. A target's `draft` gives rows no schema on main has: the check and the pod make its schema
+- A request with `problem_set` was made from a set-problems run on this issue, whose text asks for it
+  (playbooks/set-problems.md, "Forge"), and is accepted as it is; never write one yourself. An issue that asks for
+  problems is that playbook's, not this one's. Once its text no longer asks, its dispatches are refused. A target's `draft` gives rows no schema on main has: the check and the pod make its schema
   from `draft.from` at the baseline, and the delivered file is a new one beside it. `attempts` bounds a target's pods lost
   before their loop.
 - Save the request, comparisons, plan and decisions in the issue's working notes. Set

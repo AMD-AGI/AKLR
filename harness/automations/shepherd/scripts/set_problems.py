@@ -3,12 +3,12 @@ that keep both to what the issue asks of a trusted point (harness/scripts/proble
 
   record       the routing pass: the issue's words -> the plan, as the request record the agent keeps
   collect      a continuation's pre-agent step: the request's runs of run-on-safe -> progress.json; once one
-               succeeded, its problems' states and the request of the campaigns they make (problem_forge.py), unless
-               the issue asks for the problems only
+               succeeded, and only where the record's words ask for it (problem_forge.asked), its problems' states and
+               the request of the campaigns they make
   check-plan   safe outputs (manager.py check-plan hands a set-problems record here): the record is the plan of the
                issue's current words; a continuation dispatches at most one run, the task of that plan, while no run
-               of it is open or done, within ATTEMPTS; a record whose problems make campaigns is replaced by their
-               request, exactly as collect made it
+               of it is open or done, within ATTEMPTS; a record that asks for its problems' campaigns is replaced by
+               their request, exactly as collect made it, and no other is
   check-run    run-on-safe's check: the dispatch is the accepted request's task, its issue still running, no other run
                of its target open or done -> the plan for the GPU job
 
@@ -60,7 +60,13 @@ def record(issue: int, title: str, body: str) -> dict:
         "playbook": PLAYBOOK,
         "issue": issue,
         "plan": ps_request.resolve(f"{title}\n{body}"),
+        "forge": problem_forge.asked(title, body),
     }
+
+
+def asks(request: dict) -> bool:
+    """Whether an accepted record asks for its problems' campaigns; one written before records said so does not."""
+    return (request.get("forge") or {}).get("asked") is True
 
 
 def dispatched_runs() -> list[dict]:
@@ -166,6 +172,8 @@ def check_plan(temp: Path, environ, workspaces: list[str]) -> None:
         if made.get("table"):
             problem_forge.write_table(Path(environ["AGENT_OUTPUT"]), issue, made["table"])
         if made.get("request"):
+            if not asks(state["request"]):
+                raise ValueError("The accepted request does not ask for its problems' campaigns")
             check_handover(request, made["request"], json.loads(Path(environ["AGENT_OUTPUT"]).read_text()))
             with open(environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
                 output.write("handed_over=true\n")
@@ -244,7 +252,7 @@ def main(argv=None) -> int:
         elif a.cmd == "collect":
             request = json.loads(a.request.read_text())
             state = progress(request)
-            if state["succeeded"] and request["plan"].get("forge"):
+            if state["succeeded"] and asks(request):
                 state["forge"] = forge(request, state, a.root)
                 if a.handover and state["forge"].get("request"):
                     a.handover.write_text(json.dumps(state["forge"]["request"], indent=1) + "\n")

@@ -1,4 +1,6 @@
-"""From a set-problems run's hand-off to kernel campaigns of the same issue (playbooks/set-problems.md, "Forge").
+"""From a set-problems run's hand-off to kernel campaigns of the same issue (playbooks/set-problems.md, "Forge"), where
+the issue asks for them in so many words (asked) and never otherwise: a set-problems request sets problems, and no
+problem, however ready, starts work on a kernel by itself.
 
 The run's problems.json, lanes.json and handoff.json are read from its artifact. Each problem is one of
 
@@ -16,6 +18,7 @@ open or done in any issue, is not dispatched again.
 
 import hashlib
 import json
+import re
 from pathlib import Path
 
 MODEL = "claude-opus-5-6"  # the model of a campaign no one wrote a request for; a dispatch may name another
@@ -27,6 +30,32 @@ ARTIFACT_MAX_BYTES = 256 << 20
 MARK = "<!-- problem-set -->"
 OPEN = ("requested", "pending", "queued", "waiting", "in_progress")
 WHY_CHARS = 300
+ASK = "KernelForge: start"
+DIRECTIVE = re.compile(r"[ ]{0,3}(?:[-*+] +)?kernelforge\s*[:：]\s*(.*?)\s*", re.I)
+STARTS = ("start", "启动")
+PROBLEMS_ONLY = re.compile(
+    r"\bproblems? only\b|\bonly (?:set|the) problems\b|\b(?:without|no|do not|don't) optimi[sz]|只出题|不要?优化",
+    re.I,
+)
+# what an issue shows without saying it: a comment, a fenced block (to its end, or the issue's), a quoted line
+UNSAID = re.compile(r"<!--.*?(?:-->|\Z)|^ {0,3}(`{3,}|~{3,}).*?(?:^ {0,3}\1|\Z)|^ {0,3}>[^\n]*$", re.S | re.M)
+
+
+def asked(title: str, body: str) -> dict:
+    """Whether an issue asks for its executable problems to be worked on, and why not: only by the line ASK, on its own
+    in the body. Anything else is no: no such line, one that says something else, two that differ, or one beside words
+    that want the problems only. Wishes in prose are never read as one."""
+    text = UNSAID.sub("", body.replace("\r\n", "\n"))
+    said = {m[1].lower() for line in text.split("\n") if (m := DIRECTIVE.fullmatch(line))}
+    if not said:
+        why = f"the issue has no line `{ASK}`"
+    elif not said <= set(STARTS):
+        why = f"its KernelForge line does not say `{ASK}` alone"
+    elif PROBLEMS_ONLY.search(f"{title}\n{text}"):
+        why = f"it has the line `{ASK}` and words that want the problems only"
+    else:
+        return {"asked": True, "why": None}
+    return {"asked": False, "why": why}
 
 
 def read_run(files: dict[str, bytes]) -> dict:

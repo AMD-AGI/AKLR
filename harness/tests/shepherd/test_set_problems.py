@@ -11,6 +11,7 @@ spec = importlib.util.spec_from_file_location("set_problems", SCRIPT)
 set_problems = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(set_problems)
 
+ASK = "\nKernelForge: start"
 WORDS = ("Set problems for Toy-1 on SGLang", "MI355X, 8K in / 1K out, concurrency 4, AKLR off")
 PLAN = {
     "schema": "set-problems-plan/1",
@@ -50,7 +51,7 @@ def github(monkeypatch):
     monkeypatch.setattr(
         set_problems.ps_request,
         "resolve",
-        lambda text: PLAN if text == "\n".join(WORDS) else {"status": "no_point"},
+        lambda text: PLAN if text.removesuffix(ASK) == "\n".join(WORDS) else {"status": "no_point"},
     )
     return state
 
@@ -94,6 +95,7 @@ def continuation(tmp_path, monkeypatch, items, accepted=None):
         (tmp_path / name).write_text(json.dumps(doc))
     (tmp_path / "campaign-progress").mkdir()
     (tmp_path / "campaign-progress/progress.json").write_text(json.dumps({"request": accepted or record}))
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "output"))
     for name, value in (
         ("ISSUE", "7"),
         ("CAMPAIGN", "7"),
@@ -184,13 +186,13 @@ NOTE = {"type": "add_comment", "item_number": 7, "body": "Kernel Optimization"}
 def test_a_record_gives_way_to_its_problems_campaigns_only_as_collect_made_them(
     tmp_path, monkeypatch, github, proposed, items, match
 ):
-    continuation(tmp_path, monkeypatch, items)
+    asking = set_problems.record(7, WORDS[0], WORDS[1] + ASK)
+    continuation(tmp_path, monkeypatch, items, asking)
     path = tmp_path / "campaign-progress/progress.json"
     made = {"request": MADE, "table": f"{set_problems.problem_forge.MARK}\nthe problems"}
     path.write_text(json.dumps(json.loads(path.read_text()) | {"forge": made}))
     if proposed:
         (tmp_path / "proposed/request.json").write_text(json.dumps(proposed))
-    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "output"))
     if match:
         with pytest.raises(ValueError, match=match):
             set_problems.check_plan(tmp_path, os.environ, ["ws"])
@@ -202,9 +204,26 @@ def test_a_record_gives_way_to_its_problems_campaigns_only_as_collect_made_them(
     assert comment.startswith("Kernel Optimization") and "the problems" in comment
 
 
-@pytest.mark.parametrize("forge, conclusion", [(True, "success"), (True, "failure"), (False, "success")])
-def test_collect_hands_over_a_succeeded_runs_problems_unless_only_they_were_asked_for(
-    tmp_path, monkeypatch, github, forge, conclusion
+def test_a_request_that_does_not_ask_starts_no_campaign_whatever_the_snapshot_and_the_agent_say(
+    tmp_path, monkeypatch, github
+):
+    """The last gate of the hand-over, were the collector wrong: the accepted words did not ask."""
+    continuation(tmp_path, monkeypatch, [])
+    path = tmp_path / "campaign-progress/progress.json"
+    path.write_text(json.dumps(json.loads(path.read_text()) | {"forge": {"request": MADE, "table": "t"}}))
+    (tmp_path / "proposed/request.json").write_text(json.dumps(MADE))
+    with pytest.raises(ValueError, match="does not ask"):
+        set_problems.check_plan(tmp_path, os.environ, ["ws"])
+    path.write_text(json.dumps({"request": set_problems.record(7, *WORDS)}))  # and an agent alone
+    with pytest.raises(ValueError, match="Wrong request"):
+        set_problems.check_plan(tmp_path, os.environ, ["ws"])
+
+
+@pytest.mark.parametrize(
+    "ask, conclusion", [(ASK, "success"), (ASK, "failure"), ("", "success"), (" Optimize them.", "success")]
+)
+def test_collect_hands_over_a_succeeded_runs_problems_only_where_the_words_ask(
+    tmp_path, monkeypatch, github, ask, conclusion
 ):
     github["runs"] = [run(5, conclusion=conclusion)]
     asked = []
@@ -213,19 +232,19 @@ def test_collect_hands_over_a_succeeded_runs_problems_unless_only_they_were_aske
         "forge",
         lambda request, state, root: asked.append(state["succeeded"]) or {"request": MADE},
     )
-    accepted = set_problems.record(7, *WORDS) | {"plan": PLAN | {"forge": forge}}
+    accepted = set_problems.record(7, WORDS[0], WORDS[1] + ask) | {"plan": PLAN}
     (tmp_path / "request.json").write_text(json.dumps(accepted))
     args = ["--request", tmp_path / "request.json", "--out", tmp_path / "progress.json"]
     assert set_problems.main(["collect", *map(str, args), "--handover", str(tmp_path / "next.json")]) == 0
     state = json.loads((tmp_path / "progress.json").read_text())
-    if forge and conclusion == "success":
+    if ask == ASK and conclusion == "success":
         assert asked == [[5]] and json.loads((tmp_path / "next.json").read_text()) == MADE
     else:
         assert asked == [] and "forge" not in state and not (tmp_path / "next.json").exists()
 
 
 def test_a_run_whose_problems_cannot_be_read_says_so_and_hands_nothing_over(monkeypatch, github, tmp_path):
-    accepted = set_problems.record(7, *WORDS) | {"plan": PLAN | {"forge": True}}
+    accepted = set_problems.record(7, WORDS[0], WORDS[1] + ASK)
     github["runs"] = [run(5) | {"head_sha": "b" * 40}]
     state = set_problems.progress(accepted)
     monkeypatch.setattr(

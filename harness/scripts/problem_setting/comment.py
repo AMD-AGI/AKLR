@@ -214,16 +214,11 @@ def comment(
     if capture:
         out += capture_lines(capture)
     out += ["", "#### Next", ""]
-    ready = len((handed or {}).get("submittable_without_manual") or [])
+    ready = (handed or {}).get("submittable_without_manual") or []
     out.append(
-        f"- {ready} submittable without a person"
-        + (
-            ": Shepherd takes them on as kernel campaigns of this issue and tells their progress in its dashboard here"
-            if plan.get("forge") and ready
-            else ""
-            if ready
-            else ": no campaign follows; each reachable one's reasons are in the hand-off above"
-        )
+        f"- {len(ready)} ready for a kernel campaign{': ' + ', '.join(f'#{n}' for n in ready) if ready else ''}. None "
+        "is started: that takes the line `KernelForge: start`, on its own in this issue's text, and the label "
+        "`shepherd` once more, by someone with write access. This capture is then used as it is"
     )
     actionable = [p for p in plist if census_problems.ORDER.index(p["status"]) < 2]
     out.append(

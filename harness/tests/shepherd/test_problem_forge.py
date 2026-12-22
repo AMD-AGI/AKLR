@@ -15,10 +15,43 @@ import problem_forge
 from campaign import progress
 from github.run_on_safe import CAMPAIGN_TITLE_PATTERN as TITLES
 
+ASK = problem_forge.ASK
 OP = "aklr/plugins/fw/toy/impls/triton/toy_v"
 NOW = datetime(2026, 12, 22, 12, tzinfo=timezone.utc)
-RECORD = {"issue": 7, "source_sha256": "s", "plan": {"forge": True}}
+RECORD = {"issue": 7, "source_sha256": "s", "plan": {}, "forge": {"asked": True, "why": None}}
 SOURCE = {"id": 50, "attempt": 1, "head_sha": "b" * 40}
+
+
+@pytest.mark.parametrize(
+    "body, asked",
+    [
+        (f"Set problems for Toy-1.\n\n{ASK}\n", True),
+        ("text\r\n  - kernelforge：启动  \r\nmore", True),
+        ("Set problems for Toy-1.", False),  # nothing said
+        ("Set problems and optimize what you find with KernelForge.", False),  # a wish in prose
+        ("Could KernelForge: start be used here?", False),  # not a line of its own
+        ("KernelForge: maybe later", False),
+        ("KernelForge:", False),
+        ("- [ ] KernelForge: start", False),  # a box no one ticked
+        (f"{ASK}\nKernelForge: stop", False),  # two answers
+        (f"{ASK}\nSet the problems only; do not optimize.", False),  # words against it
+        (f"只出题\n{ASK}", False),
+        (f"> {ASK}", False),  # quoted
+        (f"```\n{ASK}\n```", False),
+        (f"~~~\n{ASK}", False),  # a block never closed
+        (f"<!-- add this to start:\n{ASK}\n-->", False),
+        (f"    {ASK}", False),  # an indented code block
+        ("", False),
+    ],
+)
+def test_only_the_line_itself_asks_for_campaigns(body, asked):
+    got = problem_forge.asked("Set problems for Toy-1", body)
+    assert got["asked"] is asked and (got["why"] is None) is asked
+
+
+def test_a_title_cannot_ask_but_can_refuse():
+    assert not problem_forge.asked(ASK, "")["asked"]
+    assert not problem_forge.asked("Set problems only", ASK)["asked"]
 
 
 def problem(status="add_rows", share=0.1, rows=(64,), **more):

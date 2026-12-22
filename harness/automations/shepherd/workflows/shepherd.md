@@ -364,6 +364,7 @@ safe-outputs:
         REQUEST_RUN: ${{ needs.check_request.outputs.request_run }}
         SOURCE_SHA256: ${{ needs.check_request.outputs.source }}
         RELABELED: ${{ steps.validate_request.outputs.relabeled }}
+        ASKS_PROBLEMS: ${{ needs.check_request.outputs.asks_problems }}
         AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
         GH_TOKEN: ${{ github.token }}
       run: |
@@ -463,6 +464,7 @@ jobs:
       stale: ${{ steps.request.outputs.stale }}
       open_runs: ${{ steps.request.outputs.open_runs }}
       model: ${{ steps.model.outputs.model }}
+      asks_problems: ${{ steps.request.outputs.asks_problems }}
     steps:
       - name: Check the request of the run
         id: request
@@ -734,9 +736,13 @@ name in this issue's working notes.
 | Playbook | The request asks | Not this | Page |
 |---|---|---|---|
 | `optimize-and-deliver-kernels` | to make AKLR kernels, ops, schemas or a model's kernels faster, to write kernels for schemas that have none, or to keep optimizing until a speedup or a budget is reached: "make Kimi-K3's GEMMs 20% faster", "bring `bmm_n128_k512` to its roofline", "optimize 32 random kernels" | a question about a kernel, a review of a kernel's pull request, a fix to a kernel's bug or test: ordinary tasks | `harness/automations/shepherd/playbooks/optimize-and-deliver-kernels.md` |
-| `set-problems` | to find which kernels of one model's serving point AKLR should take on, its hot kernels and their problems, and take on those that need no person, unless it asks for the problems only: "set problems for <model> on SGLang, MI355X TP8, 8K in / 1K out at concurrency 16", "出题" | making named kernels faster or writing them: `optimize-and-deliver-kernels` | `harness/automations/shepherd/playbooks/set-problems.md` |
+| `set-problems` | to find which kernels of one model's serving point AKLR should take on, its hot kernels and their problems, whatever else it wishes for them: "set problems for <model> on SGLang, MI355X TP8, 8K in / 1K out at concurrency 16", "出题" | making named kernels faster or writing them, with no problems to find first: `optimize-and-deliver-kernels` | `harness/automations/shepherd/playbooks/set-problems.md` |
 | `diagnose-stops` | why a shepherd request stopped, or why a run of the shepherd or a campaign failed | a failing test or CI job that is not the shepherd's: an ordinary task | none: `diagnose-stops` is a workflow of its own |
 | `ordinary-task` | anything else a member asks of the repository | | `harness/automations/shepherd/playbooks/ordinary-task.md` |
+
+Kernel campaigns take GPUs for hours: route to `optimize-and-deliver-kernels` only a request that plainly asks for
+kernels to be written or made faster. One that asks for problems is `set-problems` even if it also wishes for faster
+kernels, and one that leaves it unclear is not kernel work.
 
 Read the selected page in full. For kernel work, follow its routing or continuation pass.
 Only a continuation may launch pods. Check open Shepherd drafts against the repository limit
