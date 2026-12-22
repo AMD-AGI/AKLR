@@ -606,3 +606,24 @@ def test_an_operand_the_strides_show_transposed_is_not_taken_as_packed():
     assert problems.stored([3, 4, 8], [32, 8, 1]) == "row_major"
     assert problems.stored([3, 4, 8], [1, 3, 12]) is None
     assert problems.stored([1, 8], [8, 1]) is None and problems.stored([4, 8], None) is None
+
+
+@pytest.mark.parametrize(
+    "op, bias, attrs",
+    [
+        ("gemm_a16w16_asm", None, {"trans_b": True, "has_bias": False}),  # its bias argument was None
+        ("gemm_a16w16_asm", [R], {"trans_b": True, "has_bias": True}),
+        ("gemm_a8w8_blockscale_ck", None, {"trans_b": True, "has_bias": False, "scale_major_mode": "K"}),
+    ],
+)
+def test_a_gemms_attrs_are_those_its_signature_and_arguments_fix(op, bias, attrs):
+    if op.endswith("asm"):
+        dims, types = [[T, D], [R, D], [T, R], bias or []], [BF16] * 3 + [BF16 if bias else ""]
+    else:
+        dims, types = [[T, D], [256, D], [T, 8], [2, 8], [T, 256]], [FP8] * 2 + ["float"] * 2 + [BF16]
+    assert problems.gemm(group(f"aiter::{op}", dims, types), {})["attrs"] == attrs
+
+
+def test_a_gemm_whose_bias_the_trace_does_not_type_leaves_it_to_confirm():
+    g = group("aiter::gemm_a16w16_asm", [[T, D], [R, D], [T, R], []], [BF16] * 3)
+    assert problems.gemm(g, {})["attrs"] == {"trans_b": True}

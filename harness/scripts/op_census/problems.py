@@ -151,12 +151,19 @@ def scale_of(role: str, base: dict, values=None, dtype=None, layout=None) -> dic
     return operand(role, "in", names, values, dtype, layout)
 
 
-def call(rows: str, operands: list[dict], steps=(), takes=()) -> dict:
-    """An op's computation: its operands (its rows the dim `rows`) and the steps a contract may take in before it,
+def call(rows: str, operands: list[dict], steps=(), takes=(), attrs=None) -> dict:
+    """An op's computation: its operands (its rows the dim `rows`), the attrs its signature and arguments fix (by the
+    contracts' names) and the steps a contract may take in before it,
     each the operands it drops, those it adds, its attrs, the attrs it must show where a schema fixes them (needs)
     and the calls it was read from. `takes`: the launches of other ops that are those steps, each a step's name, the
     family of the op's rule and the facts its call has."""
-    return {"rows": rows, "operands": operands, "steps": list(steps), "takes": list(takes)}
+    return {
+        "rows": rows,
+        "operands": operands,
+        "steps": list(steps),
+        "takes": list(takes),
+        "attrs": attrs or {},
+    }
 
 
 ALIASES = {"top_k": "topk"}  # a router argument's name -> the attr it is
@@ -405,9 +412,19 @@ def gemm(g: dict, calls: dict) -> dict | None:
         values = shape(g, i)
         values = values + [1] if values and len(values) == 1 else values
         ops.append(scale_of(role, base, values, dtype(types, i), spec.get(role) or major(g, i)))
-    if "bias" in spec and shape(g, spec["bias"]) == [n]:
-        ops.append(operand("bias", "in", ["n"], [n], dtype(types, spec["bias"])))
-    return call("rows", ops)
+    attrs = {"trans_b": True}  # every entry reads B as [N, K]
+    bias = spec.get("bias")
+    if bias is None:  # it takes none
+        attrs["has_bias"] = False
+    elif shape(g, bias) == [n]:
+        attrs["has_bias"] = True
+        ops.append(operand("bias", "in", ["n"], [n], dtype(types, bias)))
+    elif bias < len(types or ()) and not types[bias] and not (g["dims"] or [])[bias]:  # None was passed
+        attrs["has_bias"] = False
+    a_scale = shape(g, spec["scales"][0]) if "scales" in spec else None
+    if a_scale and len(a_scale) == 2 and a_scale[0] == m and a_scale[1] not in (1, m):
+        attrs["scale_major_mode"] = "K"  # its blocks along K, [m, blocks]
+    return call("rows", ops, attrs=attrs)
 
 
 def group_quant(g: dict, calls: dict) -> dict | None:
@@ -625,7 +642,7 @@ def readings(c: dict, cover: list[dict], slots: list[str]) -> list[dict]:
         for steps in itertools.combinations(c["steps"], k):
             drop = set().union(*(s["drop"] for s in steps))
             ops = [o for o in c["operands"] if o["role"] not in drop] + [o for s in steps for o in s["add"]]
-            attrs = {a: v for s in steps for a, v in s["attrs"].items()}
+            attrs = c["attrs"] | {a: v for s in steps for a, v in s["attrs"].items()}
             needs = set().union(*(s.get("needs", ()) for s in steps))
             key = _ops_key(ops)
             for r, sk in zip(cover, slots):
