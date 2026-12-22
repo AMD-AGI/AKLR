@@ -58,7 +58,8 @@ class PerGroupQuantReference(Reference):
         scale_type: torch.dtype | None = None,
         scale_layout_m32k4: bool = False,
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        grouped = x.float().reshape(x.shape[0], -1, group_size)
+        rows, width = x.shape
+        grouped = x.float().reshape(rows, width // group_size, group_size)
         maximum = grouped.abs().amax(-1).clamp_min(1e-10)
         if quant_dtype == torch.int8:
             scales = maximum * (1.0 / 127.0)

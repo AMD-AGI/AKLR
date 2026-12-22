@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-from collections.abc import Mapping
 from typing import Any
 
 import torch
@@ -22,23 +21,13 @@ _QUANTIZED = (torch.float8_e4m3fn, torch.int8)
 _SCALES = (torch.float32, torch.float8_e8m0fnu)
 
 
-class _QuantDefinition(Definition):
-    """Read num_rows_factor as 1 without num_rows: aiter and every kernel use it only to scale num_rows."""
-
-    def bind(self, args: tuple[Any, ...], kwargs: Mapping[str, Any]) -> dict[str, Any]:
-        call = super().bind(args, kwargs)
-        if call["num_rows"] is None:
-            call["num_rows_factor"] = 1
-        return call
-
-
 @aiter_op(target="per_group_quant", op_version=1, version=">=0.1.30", path="aiter/ops/quant.py")
 class PerGroupQuant(Operator):
     """Quantize BF16 or FP16 rows to FP8 or INT8 with one scale per group: FP32, or E8M0 for FP8."""
 
     name = "aiter.per_group_quant@1"
     requires = {"aiter": ">=0.1.30"}
-    definition = _QuantDefinition(
+    definition = Definition(
         description="Dynamic FP8, MXFP8 or INT8 quantization along the last axis.",
         inputs={
             "x": Tensor(shape=_ROWS, dtypes=_ACTIVATIONS, description="activations"),
@@ -88,36 +77,21 @@ class PerGroupQuant(Operator):
 
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
-        if not super().supports(call):
+        if not super().supports(call) or call["scale"] is not None:
             return False
         x = call["x"]
         rows, width = x.shape
         group = call["group_size"]
-        if (
-            call["scale"] is not None
-            or call["num_rows"] is not None
-            or call["quant_dtype"] not in _QUANTIZED
-            or not rows
-            or not width
-            or group is None
-            or width % group
-        ):
+        if width % group != 0:
             return False
-        if call["quant_dtype"] == torch.int8:
-            # For INT8 aiter aborts on E8M0 scales, and keeps FP32 scales row-major under transpose_scale.
-            return call["scale_type"] == torch.float32 and not call["transpose_scale"] and x.is_contiguous()
         if call["scale_type"] == torch.float32:
             return x.is_contiguous()
-        # aiter reads E8M0 rows at x.stride(0), so rows may overlap, but assumes x.stride(1) == 1.
-        if call["scale_type"] != torch.float8_e8m0fnu or x.stride(1) != 1:
+        if call["quant_dtype"] == torch.int8 or x.stride(1) != 1:
             return False
-        if group != 32:
-            return True
-        if call["transpose_scale"]:
-            # aiter writes whole MX tiles of 32 rows by 8 groups, past the end of scales of other sizes.
+        if group == 32 and call["transpose_scale"]:
+            # The shuffled scale buffer must fit complete MX tiles of 32 rows by 8 groups.
             return rows % 32 == 0 and width // 32 % 8 == 0
-        # 8480caae rejects rows that overlap.
-        return x.stride(0) >= width
+        return True
 
     @classmethod
     def infer_outputs(cls, call: dict[str, Any]) -> dict[str, torch.Tensor]:
