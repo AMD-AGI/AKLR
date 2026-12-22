@@ -60,10 +60,11 @@
       ],
       "dtype": "uint8",
       "distribution": {
-        "kind": "int_range",
-        "lo": 120,
-        "hi": 127,
-        "distinct": false
+        "kind": "drawn_int_range",
+        "lo": 0,
+        "hi": 254,
+        "draw_lo": 120,
+        "draw_hi": 127
       },
       "description": "This rank's rows of each Engram layer's wkv's E8M0 scale code per 32 x 32 block."
     }

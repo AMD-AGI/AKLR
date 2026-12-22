@@ -772,6 +772,8 @@ class Deepseekv41KeyLensDistribution(Distribution):
         import torch
 
         tops, windows = _deepseekv41_key_counts(shape[1], self.top_hi, self.window_hi)
+        if any(t + w > self.width for t, w in zip(tops, windows, strict=True)):
+            raise ValueError(f"{self.top_hi} + {self.window_hi} keys a row past the table's {self.width}")
         top = torch.tensor(tops, dtype=torch.int32)
         return torch.stack((top + torch.tensor(windows, dtype=torch.int32), top))
 
@@ -845,6 +847,79 @@ class DrawnIntRangeDistribution(Distribution):
 
     def contains(self, tensor, dtype):
         return bool(((tensor >= self.lo) & (tensor <= self.hi)).all())
+
+
+class PaddedDistinctIntDistribution(Distribution):
+    """Integers in [lo, hi], distinct along the last dim, or any of ``pads`` (outside [lo, hi]) any number of
+    times: a step's cache slots, a pad row's a sentinel. Drawn: the last ``pad_rows`` entries of a row
+    ``pads[0]``, the rest as IntRangeDistribution's distinct ones."""
+
+    kind: Literal["padded_distinct_int"] = "padded_distinct_int"
+    lo: str | int
+    hi: str | int
+    pads: tuple[int, ...]
+    pad_rows: str | int = 0
+    expr_fields = ("lo", "hi", "pad_rows")
+
+    def accepts_dtype(self, dtype):
+        return IntRangeDistribution(lo=self.lo, hi=self.hi).accepts_dtype(dtype) and all(
+            IntRangeDistribution(lo=v, hi=v).accepts_dtype(dtype) for v in self.pads
+        )
+
+    def sample(self, shape, dtype, generator):
+        import torch
+
+        n = shape[-1]
+        if not self.pads or not 0 <= self.pad_rows <= n:
+            raise ValueError(f"{self.pad_rows} pad entries of {n}, pads {self.pads}")
+        drawn = IntRangeDistribution(lo=self.lo, hi=self.hi, distinct=True)
+        real = drawn.sample((*shape[:-1], n - self.pad_rows), dtype, generator)
+        pads = real.new_full((*shape[:-1], self.pad_rows), self.pads[0])
+        return torch.cat((real, pads), dim=-1)
+
+    def contains(self, tensor, dtype):
+        import torch
+
+        values = tensor.long()
+        pad = torch.isin(values, torch.tensor(self.pads, device=values.device))
+        real = (values >= self.lo) & (values <= self.hi)
+        if not bool((pad | real).all()):
+            return False
+        # each pad keyed apart, below every real value: equal neighbors are a repeated real value
+        apart = -(2**62) - torch.arange(values.shape[-1], device=values.device)
+        ordered = torch.where(real, values, apart).sort(dim=-1).values
+        return not bool((ordered[..., 1:] == ordered[..., :-1]).any())
+
+
+class NonnegativeWithZerosDistribution(Distribution):
+    """Any finite value >= 0, a 0 taking the kernel's other path (a greedy sequence's temperature). Drawn:
+    ``zeros`` zeros at places drawn along the last dim, the rest 2**u, u uniform in [log2_lo, log2_hi]."""
+
+    kind: Literal["nonnegative_with_zeros"] = "nonnegative_with_zeros"
+    zeros: str | int
+    log2_lo: float = -2.0
+    log2_hi: float = 1.0
+    expr_fields = ("zeros",)
+
+    def accepts_dtype(self, dtype):
+        traits = DTYPE_TRAITS[dtype]
+        return not traits.is_integral and traits.decoding["kind"] == "cast"
+
+    def sample(self, shape, dtype, generator):
+        import torch
+
+        n = shape[-1]
+        if not 0 <= self.zeros <= n:
+            raise ValueError(f"{self.zeros} zeros of {n}")
+        u = torch.rand(shape, generator=generator) * (self.log2_hi - self.log2_lo) + self.log2_lo
+        values = torch.exp2(u)
+        places = torch.rand(shape, generator=generator).argsort(dim=-1)[..., : self.zeros]
+        values.scatter_(-1, places, 0.0)
+        return values.to(torch_dtypes(dtype)[0])
+
+    def contains(self, tensor, dtype):
+        decoded = to_float32(tensor, dtype)
+        return bool((decoded.isfinite() & (decoded >= 0)).all())
 
 
 class PackedRequestRowsDistribution(Distribution):
@@ -1220,6 +1295,8 @@ DistributionUnion = Annotated[
     | RequestBlockPositionsDistribution
     | LeadingFiniteDistribution
     | DrawnIntRangeDistribution
+    | PaddedDistinctIntDistribution
+    | NonnegativeWithZerosDistribution
     | PackedRequestRowsDistribution
     | VerifyBatchDistribution,
     Field(discriminator="kind"),

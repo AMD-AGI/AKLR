@@ -153,22 +153,25 @@ _UNCACHED = 0x3
 _LAZY_PEER_ACCESS = 0x1
 # a peer maps another rank's memory in 2 MiB granules: a buffer is whole granules
 _GRANULE = 2 << 20
-# by (device, name): the buffers made, never freed (on MI355X, pages kernels used uncached, freed and then reused
-# by ordinary allocations, gave later kernels stale cache lines)
-_PEERS: dict[tuple[int, str], PeerBuffer] = {}
+# by (device, name, world size, rank): the buffers made, never freed (on MI355X, pages kernels used uncached, freed
+# and then reused by ordinary allocations, gave later kernels stale cache lines)
+_PEERS: dict[tuple[int, str, int, int], PeerBuffer] = {}
 
 
 def peer_buffer(nbytes: int, device: torch.device | int, *, name: str) -> PeerBuffer:
     """The ``name`` buffer of ``nbytes`` (whole 2 MiB granules) on ``device``, uncached, mapped into every rank of
     torch.distributed's default group: the memory a code object's ranks exchange through. Made at the first call
-    on a device, which is collective: every rank makes its buffers in the same order, outside a CUDA graph capture.
-    Raises on every rank where it fails on one. Without torch.distributed, the one rank's buffer alone."""
+    on a device in a group of that size, which is collective: every rank makes its buffers in the same order,
+    outside a CUDA graph capture. Raises on every rank where it fails on one. Without torch.distributed, the one
+    rank's buffer alone."""
     import torch.distributed as dist
 
     index = torch.device(device).index
     if index is None:
         index = torch.cuda.current_device()
-    made = _PEERS.get((index, name))
+    grouped = dist.is_available() and dist.is_initialized() and dist.get_world_size() > 1
+    world, rank = (dist.get_world_size(), dist.get_rank()) if grouped else (1, 0)
+    made = _PEERS.get((index, name, world, rank))
     if made is not None:
         if made.bytes.numel() != nbytes:
             raise ValueError(f"peer buffer {name!r}: {made.bytes.numel()} bytes made, {nbytes} asked")
@@ -179,42 +182,54 @@ def peer_buffer(nbytes: int, device: torch.device | int, *, name: str) -> PeerBu
     hip.hipIpcGetMemHandle.argtypes = [ctypes.POINTER(_IpcHandle), ctypes.c_void_p]
     hip.hipIpcOpenMemHandle.argtypes = [ctypes.POINTER(ctypes.c_void_p), _IpcHandle, ctypes.c_uint]
     size = -(-nbytes // _GRANULE) * _GRANULE
-    local = ctypes.c_void_p()
+    local, raw, failure = ctypes.c_void_p(), None, None
+    # the guard also covers the mappings: hipIpcOpenMemHandle maps a peer's memory for the current device
     with torch.cuda.device(index):
-        _check(hip.hipExtMallocWithFlags(ctypes.byref(local), size, _UNCACHED), "allocating a peer buffer")
-        _check(hip.hipMemset(local, 0, size), "zeroing a peer buffer")
-        torch.cuda.synchronize(index)
-    addresses = [int(local.value)]
-    if dist.is_available() and dist.is_initialized() and dist.get_world_size() > 1:
-        handle = _IpcHandle()
-        _check(hip.hipIpcGetMemHandle(ctypes.byref(handle), local), "exporting a peer buffer")
-        offers: list = [None] * dist.get_world_size()
-        dist.all_gather_object(offers, (name, nbytes, bytes(handle)))
-        addresses, failure = [], None
-        for rank, (peer_name, peer_nbytes, raw) in enumerate(offers):
-            if failure is not None:
-                break
-            if (peer_name, peer_nbytes) != (name, nbytes):
-                failure = (
-                    f"rank {rank} made {peer_name!r} of {peer_nbytes} bytes here, not {name!r} of {nbytes}"
-                )
-            elif rank == dist.get_rank():
-                addresses.append(int(local.value))
-            else:
-                mapped = ctypes.c_void_p()
-                status = hip.hipIpcOpenMemHandle(
-                    ctypes.byref(mapped), _IpcHandle.from_buffer_copy(raw), _LAZY_PEER_ACCESS
-                )
-                if status != 0:
-                    failure = f"mapping rank {rank}'s buffer: {hip.hipGetErrorString(status).decode()}"
-                addresses.append(int(mapped.value or 0))
-        failed = torch.tensor(
-            [int(failure is not None)], dtype=torch.int32, device=torch.device("cuda", index)
-        )
-        dist.all_reduce(failed, op=dist.ReduceOp.MAX)
-        if failed.item():
-            raise RuntimeError(f"peer buffer {name!r}: {failure or 'the handshake failed on another rank'}")
-    made = _PEERS[(index, name)] = PeerBuffer(
+        try:
+            _check(
+                hip.hipExtMallocWithFlags(ctypes.byref(local), size, _UNCACHED), "allocating a peer buffer"
+            )
+            _check(hip.hipMemset(local, 0, size), "zeroing a peer buffer")
+            torch.cuda.synchronize(index)
+            if grouped:
+                handle = _IpcHandle()
+                _check(hip.hipIpcGetMemHandle(ctypes.byref(handle), local), "exporting a peer buffer")
+                raw = bytes(handle)
+        except RuntimeError as e:
+            if not grouped:
+                raise
+            # the other ranks learn it from the exchange, rather than wait in it
+            failure = f"rank {rank}: {e}"
+        addresses = [int(local.value or 0)]
+        if grouped:
+            offers: list = [None] * world
+            dist.all_gather_object(offers, (name, nbytes, raw, failure))
+            failure = next((f for *_, f in offers if f is not None), None)
+            if failure is not None:  # every rank has the offers: every rank raises
+                raise RuntimeError(f"peer buffer {name!r}: {failure}")
+            addresses = []
+            for peer, (peer_name, peer_nbytes, peer_raw, _) in enumerate(offers):
+                if failure is not None:
+                    break
+                if (peer_name, peer_nbytes) != (name, nbytes):
+                    failure = f"rank {peer} made {peer_name!r} of {peer_nbytes} bytes here, not {name!r} of {nbytes}"
+                elif peer == rank:
+                    addresses.append(int(local.value))
+                else:
+                    mapped = ctypes.c_void_p()
+                    status = hip.hipIpcOpenMemHandle(
+                        ctypes.byref(mapped), _IpcHandle.from_buffer_copy(peer_raw), _LAZY_PEER_ACCESS
+                    )
+                    if status != 0:
+                        failure = f"mapping rank {peer}'s buffer: {hip.hipGetErrorString(status).decode()}"
+                    addresses.append(int(mapped.value or 0))
+            failed = torch.tensor(
+                [int(failure is not None)], dtype=torch.int32, device=torch.device("cuda", index)
+            )
+            dist.all_reduce(failed, op=dist.ReduceOp.MAX)
+            if failed.item():
+                raise RuntimeError(f"peer buffer {name!r}: {failure or 'mapping failed on another rank'}")
+    made = _PEERS[(index, name, world, rank)] = PeerBuffer(
         torch.as_tensor(_DeviceBytes(int(local.value), nbytes), device=torch.device("cuda", index)),
         torch.tensor(addresses, dtype=torch.int64, device=torch.device("cuda", index)),
     )

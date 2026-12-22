@@ -165,10 +165,11 @@
       ],
       "dtype": "uint8",
       "distribution": {
-        "kind": "int_range",
-        "lo": 120,
-        "hi": 127,
-        "distinct": false
+        "kind": "drawn_int_range",
+        "lo": 0,
+        "hi": 254,
+        "draw_lo": 120,
+        "draw_hi": 127
       },
       "description": "table0's E8M0 scale codes, a code per 32 values of a row (0: 2^-127)."
     },
@@ -195,10 +196,11 @@
       ],
       "dtype": "uint8",
       "distribution": {
-        "kind": "int_range",
-        "lo": 120,
-        "hi": 127,
-        "distinct": false
+        "kind": "drawn_int_range",
+        "lo": 0,
+        "hi": 254,
+        "draw_lo": 120,
+        "draw_hi": 127
       },
       "description": "table1's E8M0 scale codes, a code per 32 values of a row (0: 2^-127)."
     },

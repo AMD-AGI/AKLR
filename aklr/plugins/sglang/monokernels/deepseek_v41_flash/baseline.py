@@ -292,33 +292,96 @@ def _attention_out(call, window, window_lens, top, top_lens):
     return _linear(o.flatten(1), call["wob"], call["wob_scale"])
 
 
-def _moe(call, x, x_quant):
-    """DeepseekV4MoE on gfx950: the router's split-K GEMV and its reduce, aiter's topk_gating
-    (sqrtsoftplus), aiter's fused_moe on the routed experts (MXFP4, e4m3 activations, gate and up
-    interleaved, the clamped SwiGLU), and the shared expert's MXFP8 MLP (DeepseekV2MLP's ROCm route:
-    silu_and_mul_clamp_triton emitting the MXFP8 operand of down_proj)."""
-    from sglang.kernels.ops.activation.silu_and_mul_clamp_hip import silu_and_mul_clamp_triton
+def _mxfp4(w):
+    """(E2M1 codes two a byte, low nibble first; E8M0 codes), uint8: ``w`` in MXFP4 as SGLang requantizes an FP8
+    shared expert on ROCm (``_quantize_block_fp8_weight_to_mxfp4_rne``): a 32-group at aiter's scale (amax's
+    mantissa rounded at 1.75, floor(log2) - 2), each value to the nearest E2M1, ties to even."""
+    *lead, k = w.shape
+    x = w.float().reshape(-1, 32)
+    amax = x.abs().amax(-1, keepdim=True).clamp_min(torch.finfo(torch.float32).tiny)
+    amax = ((amax.view(torch.int32) + 0x200000) & 0x7F800000).view(torch.float32)
+    e = (torch.floor(torch.log2(amax)) - 2).clamp(-127, 127)
+    y = (x.abs() / torch.exp2(e)).clamp(max=6.0)
+    mag = torch.where(
+        y < 2, torch.round(y * 2), torch.where(y < 4, torch.round(y) + 2, torch.round(y / 2) + 4)
+    )
+    mag = mag.to(torch.uint8)
+    codes = (mag | (((x < 0) & (mag != 0)).to(torch.uint8) << 3)).reshape(*lead, k)
+    return codes[..., 0::2] | (codes[..., 1::2] << 4), (e + 127).to(torch.uint8).reshape(*lead, k // 32)
+
+
+def _mx_dequant(weight, codes):
+    """An MXFP8 weight in float32 (SGLang's ``block_quant_dequant``): E4M3 times its 32 x 32 block's E8M0 scale."""
+    scale = torch.exp2(codes.float() - 127).repeat_interleave(32, 0).repeat_interleave(32, 1)
+    return weight.float() * scale[: weight.shape[0], : weight.shape[1]]
+
+
+def _fused_experts(call):
+    """(w13, w13_scale, w2, w2_scale) with the shared expert as one more MXFP4 expert, as SGLang holds them with
+    --enforce-shared-experts-fusion (``FusedMoE._maybe_load_fp8_shared_expert_as_fp4``): its MXFP8 weights
+    requantized to MXFP4 at the routed experts' padded shapes, in the call's layout (aiter's gate-up interleaved
+    shuffle where w13_scale is stored 2-D), made once a weight."""
+    from aklr.core.contract.semantics import GateUpInterleavedScales, GateUpInterleavedWeight
+
+    def make(w13):
+        # the routed experts' intermediate, padded; SGLang shards the shared one alike
+        inter = w13.shape[1] // 2
+        shared = _mx_dequant(call["shared_gate_up"], call["shared_gate_up_scale"])
+        real = shared.shape[0] // 2
+        gate_up = shared.new_zeros(2 * inter, shared.shape[1])
+        gate_up[:real], gate_up[inter : inter + real] = shared[:real], shared[real:]
+        down = shared.new_zeros(call["shared_down"].shape[0], inter)
+        down[:, : call["shared_down"].shape[1]] = _mx_dequant(call["shared_down"], call["shared_down_scale"])
+        (w1, s1), (w2, s2) = _mxfp4(gate_up[None]), _mxfp4(down[None])
+        if call["w13_scale"].dim() == 2:
+            w1, s1 = (
+                GateUpInterleavedWeight(gate_up=True).encode(w1),
+                GateUpInterleavedScales(gate_up=True).encode(s1),
+            )
+            w2, s2 = (
+                GateUpInterleavedWeight(gate_up=False).encode(w2),
+                GateUpInterleavedScales(gate_up=False).encode(s2),
+            )
+        # one more expert: the bytes appended along the experts (the 2-D scales' rows)
+        fused = tuple(
+            torch.cat((call[name].view(torch.uint8), extra.reshape(-1, *call[name].shape[1:]))).view(
+                call[name].dtype
+            )
+            for name, extra in (("w13", w1), ("w13_scale", s1), ("w2", w2), ("w2_scale", s2))
+        )
+        if call["w13_scale"].dim() == 2:
+            # marked as SGLang marks its shuffled experts on gfx950 (Fp8MoEMethod): aiter's fused_moe then takes
+            # its preshuffled kernels
+            fused[0].is_shuffled = fused[2].is_shuffled = True
+        return fused
+
+    return _held(call["w13"], "_aklr_sglang_fused_shared", make)
+
+
+def _moe(call, x):
+    """DeepseekV4MoE on gfx950 with the shared expert fused (--enforce-shared-experts-fusion): the router's
+    split-K GEMV and its reduce, aiter's topk_gating (sqrtsoftplus) with the shared expert appended at weight 1
+    (fused_append_shared_experts), and aiter's fused_moe on the routed experts and the shared one (MXFP4, e4m3
+    activations, gate and up interleaved, the clamped SwiGLU)."""
     from sglang.kernels.ops.gemm.router_gemv_hip import rocm_router_gemv_split_k
 
     from aklr.plugins.aiter.provider.fused_moe.baseline import FusedMoeBaseline
     from aklr.plugins.sglang.layers.moe_topk.baseline import DeepseekV4RouterBaseline
 
-    rows, topk = x.shape[0], call["topk"]
+    rows, topk = x.shape[0], call["topk"] + 1
+    w13, w13_scale, w2, w2_scale = _fused_experts(call)
     logits = rocm_router_gemv_split_k(x, call["router_weight"]).sum(0)
     weights = torch.empty(rows, topk, dtype=torch.float32, device=x.device)
     ids = torch.empty(rows, topk, dtype=torch.int32, device=x.device)
     DeepseekV4RouterBaseline().baseline(
         router_logits=logits, correction_bias=call["correction_bias"], topk_weights=weights, topk_ids=ids,
-        n_shared=0, renormalize=True, routed_scaling_factor=1.5,
+        n_shared=1, renormalize=True, routed_scaling_factor=1.5,
     )  # fmt: skip
-    routed = FusedMoeBaseline().baseline(
-        hidden_states=x, w1=call["w13"], w2=call["w2"], topk_weights=weights, topk_ids=ids,
-        activation="silu", quant_type="per_1x32", w1_scale=call["w13_scale"], w2_scale=call["w2_scale"],
+    return FusedMoeBaseline().baseline(
+        hidden_states=x, w1=w13, w2=w2, topk_weights=weights, topk_ids=ids,
+        activation="silu", quant_type="per_1x32", w1_scale=w13_scale, w2_scale=w2_scale,
         swiglu_limit=10.0, gate_mode="interleave", out_dtype=torch.bfloat16,
     )["out"]  # fmt: skip
-    gate_up = _linear(x_quant.q, call["shared_gate_up"], call["shared_gate_up_scale"], x_quant.scale)
-    mid = silu_and_mul_clamp_triton(gate_up, 10.0, emit_fp8=True)
-    return routed + _linear(mid.q, call["shared_down"], call["shared_down_scale"], mid.scale)
 
 
 class _FfnBaseline(_GroupBaseline):
@@ -327,8 +390,9 @@ class _FfnBaseline(_GroupBaseline):
 
     def _ffn(self, call, attention):
         call = _full_rows(call)
-        streams, normed, quant = _boundary(call, self._all_reduce(attention), emit_fp8=True)
-        out = _moe(call, normed, quant)
+        # no shared expert of its own to take an MXFP8 operand: the FFN norm emits none (post_attention_norm)
+        streams, normed, _ = _boundary(call, self._all_reduce(attention), emit_fp8=False)
+        out = _moe(call, normed)
         return {"out": out if call.get("out_partial") else self._all_reduce(out), "residual_out": streams}
 
 

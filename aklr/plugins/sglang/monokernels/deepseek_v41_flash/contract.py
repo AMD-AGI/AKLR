@@ -44,6 +44,8 @@ from aklr.core.contract.semantics import (
     IntRangeDistribution,
     LecunNormalDistribution,
     LogUniformDistribution,
+    NonnegativeWithZerosDistribution,
+    PaddedDistinctIntDistribution,
     Preshuffle,
     RequestBlockIndicesDistribution,
     RequestBlockPositionsDistribution,
@@ -132,8 +134,8 @@ _I64 = DTypeSpec(any_of=(DType.INT64,))
 _SWA_SLOT = DTypeSpec(any_of=(DType.INT32, DType.INT64))
 _RAW_SLOT = DTypeSpec(any_of=(DType.INT32, DType.INT64))
 _FINITE = FiniteDistribution()
-# an E8M0 code of a 32 x 32 block scale, around 2^0 as the checkpoint's are
-_E8M0 = IntRangeDistribution(lo=120, hi=127)
+# an E8M0 scale code: any finite one (255 is NaN); drawn around 2^0, as the checkpoint's are
+_E8M0 = DrawnIntRangeDistribution(lo=0, hi=254, draw_lo=120, draw_hi=127)
 # the rows of a call at most: 8 DSpark requests of 6 tokens
 MAX_ROWS = 48
 # the widest rotary table, and the most slots a pool or an index plane holds, in a call's contract
@@ -332,10 +334,14 @@ _STEP = {
         shared=True,
     ),
     "slots": _tensor(
-        "Each row's SWA cache slot; -1: a pad row, which writes nothing.",
+        "Each row's SWA cache slot, distinct but for a pad row's: -1, which writes nothing and reads no keys, or 0, "
+        "SGLang's pad slot, which a step's pad rows all write and no row reads. Drawn: a step past a token tile (16 "
+        "rows) its last n_tokens // 16 rows pad rows (-1).",
         ("n_tokens",),
         _SWA_SLOT,
-        IntRangeDistribution(lo=0, hi="n_swa_pages * swa_page - 1", distinct=True),
+        PaddedDistinctIntDistribution(
+            lo=1, hi="n_swa_pages * swa_page - 1", pads=(-1, 0), pad_rows="n_tokens // 16"
+        ),
         shared=True,
     ),
     "swa_cache": _tensor(
@@ -1409,10 +1415,8 @@ DEEPSEEK_V41_FLASH_COMPRESS_INDEX_LAYER = OpContract(
     contract_id="deepseek_v41_flash_compress_index_layer@1.0",
     description=(
         "A DeepSeek-V4.1-Flash KV source (an index source with its compressor) on one rank of the TP group, as one "
-        "launch: deepseek_v41_flash_index_layer, its compressor's writes (deepseek_v41_flash_compress_attn_front's) made before its "
-        "keys are scored and its attention reads the compressed rows. Its index keys land at the step's newest columns "
-        "(from the least of seq_lens less n_tokens, as SGLang's compressor writes a step's): a key it writes below "
-        "them a row may score before the write. " + _COMPRESS_DESCRIPTION
+        "launch: deepseek_v41_flash_index_layer, its compressor's writes (deepseek_v41_flash_compress_attn_front's) made before any "
+        "key is scored and its attention reads the compressed rows. " + _COMPRESS_DESCRIPTION
     ),
     op_type="deepseek_v41_flash",
     axes={**_INDEX_LAYER_AXES, **_COMP_AXES},
@@ -1516,6 +1520,8 @@ DEEPSEEK_V41_FLASH_POST_COMBINE = OpContract(
     baseline=PostCombineBaseline(),
 )
 
+# DeepSeek-V4.1-Flash's image token (its config's image_token_id)
+_IMAGE_TOKEN = 129264
 DEEPSEEK_V41_FLASH_POST_GATE = OpContract(
     contract_id="deepseek_v41_flash_post_gate@1.0",
     description=(
@@ -1549,8 +1555,8 @@ DEEPSEEK_V41_FLASH_POST_GATE = OpContract(
             "Each row's token id; image_token_id's rows keep their streams.",
             ("n_tokens",),
             _I64,
-            # both kinds of rows, at image_token_id's default
-            IntRangeDistribution(lo=0, hi=1),
+            # drawn about the model's image token (129264, the schema's image_token_id): rows of both kinds
+            DrawnIntRangeDistribution(lo=0, hi=2**63 - 1, draw_lo=_IMAGE_TOKEN - 7, draw_hi=_IMAGE_TOKEN),
             present_when="image_tokens",
         ),
         "image_token_id": ScalarSpec(
@@ -1599,7 +1605,6 @@ CONTRACTS = (
 )
 
 # ---------------------------------------------------------------- the DSpark draft's Markov block
-from aklr.core.contract.semantics import LeadingFiniteDistribution
 from aklr.plugins.sglang.monokernels.deepseek_v41_flash.baseline import MarkovBlockBaseline
 from aklr.plugins.sglang.monokernels.deepseek_v41_flash.reference import MarkovBlockReference
 
@@ -1661,11 +1666,11 @@ DEEPSEEK_V41_FLASH_MARKOV_BLOCK = OpContract(
             shared=True,
         ),
         "temperatures": _tensor(
-            "Each sequence's sampling temperature; 0 takes the largest step logit.",
+            "Each sequence's sampling temperature, >= 0; 0 takes the largest step logit.",
             ("n_seqs",),
             _FP32,
-            # sampled and greedy sequences both
-            LeadingFiniteDistribution(filled="n_seqs - n_seqs // 2", dim=0),
+            # sampled and greedy sequences both, the greedy ones anywhere; a block of one sequence sampled
+            NonnegativeWithZerosDistribution(zeros="n_seqs // 2"),
             shared=True,
         ),
         "noise_offset": _tensor(

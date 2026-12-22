@@ -13,6 +13,8 @@ query or key (a 32-group's) as the kernels quantize it. Where a quantized value'
 step either way off a sum in another order, the op's check compares the decoded values within that
 step."""
 
+import itertools
+
 import torch
 
 from aklr.core.contract.reference import DistOpReference, OpReference
@@ -438,12 +440,18 @@ def _query_groups(index_q, index_q_scale):
     return index_q.view(torch.uint8).unflatten(-1, (4, 16)), codes
 
 
+def _shared_slots(slots):
+    """The slots several rows write (SGLang's pad rows, every one at slot 0), whichever lands last."""
+    values, counts = slots[slots >= 0].unique(return_counts=True)
+    return values[counts > 1]
+
+
 def _front_failures(outputs, expected, pools, fp4):
     """The failures of K1's own checks: its pools (``_pool_failure``) and its FP4 index query."""
     failures = {}
     for name, slots in pools:
         compressed = name == "comp_cache"
-        unchecked = expected["collided_comp_slots"] if compressed else None
+        unchecked = expected["collided_comp_slots"] if compressed else _shared_slots(expected[slots])
         if why := _pool_failure(outputs[name], expected[name], expected[slots], compressed, unchecked):
             failures[name] = why
     if fp4:
@@ -674,36 +682,59 @@ def _routed(call, x, e):
     return mid @ mxfp4_weight(call["w2"][e], call["w2_scale"][e])[:, :real].T
 
 
-def _moe(call, x):
-    """(This rank's MoE output on x before the group's sum, its rows of unsure routes): router
-    logits in f32, sqrt(softplus) scores, the topk experts by score plus correction_bias (aiter's
-    order), their weights the renormalized scores times 1.5; each pick's output times its weight to
-    bf16, added in pick order to bf16; plus the shared expert (vLLM's MXFP8, gate and up to bf16,
-    min(gate, 10) to bf16, silu to bf16, times clamp(up, -10, 10) to bf16, down to bf16), to bf16."""
-    rows, topk = x.shape[0], call["topk"]
-    logits = x @ call["router_weight"].float().T
-    routing = DeepseekV4RouterReference().reference(
+def _routes(call, logits):
+    """(ids, weights) of each row's topk experts by score plus correction_bias (aiter's order), and of its other
+    route, the topk-th swapped for the next: each set's weights its scores renormalized, times 1.5."""
+    rows, topk = logits.shape[0], call["topk"]
+    ranked = DeepseekV4RouterReference().reference(
         router_logits=logits,
         correction_bias=call["correction_bias"],
-        topk_ids=torch.empty(rows, topk, dtype=torch.int32, device=x.device),
+        topk_ids=torch.empty(rows, topk + 1, dtype=torch.int32, device=logits.device),
         n_shared=0,
-        renormalize=True,
-        routed_scaling_factor=_ROUTED_SCALE,
+        renormalize=False,
     )
-    weights, ids = routing["topk_weights"], routing["topk_ids"].long()
-    x_routed = _mxfp8(x, floor=1e-10, lowest=1, by_reciprocal=True)
-    out = x.new_zeros(rows, HIDDEN)
-    for j in range(topk):
+    scores, order = ranked["topk_weights"], ranked["topk_ids"].long()
+    routes = []
+    places = torch.arange(topk + 1, device=logits.device)
+    for keep in (places[:topk], torch.cat((places[: topk - 1], places[topk:]))):
+        ids, weights = order[:, keep], scores[:, keep]
+        weights = weights / weights.sum(dim=-1, keepdim=True).clamp(min=1e-20) * _ROUTED_SCALE
+        routes.append((ids, weights))
+    return routes
+
+
+def _routed_sum(call, x_routed, ids, weights):
+    """Each pick's output times its weight to bf16, added in pick order to bf16."""
+    out = x_routed.new_zeros(x_routed.shape[0], HIDDEN)
+    for j in range(ids.shape[1]):
         for e in ids[:, j].unique().tolist():
             picked = ids[:, j] == e
             down = _routed(call, x_routed[picked], e)
             out[picked] = _bf(out[picked] + _bf(down * weights[picked, j, None]))
+    return out
+
+
+def _moe(call, x):
+    """(This rank's MoE output on x before the group's sum, its rows of near-tie routes, their output on the
+    other route): router logits in f32, sqrt(softplus) scores, the topk experts by score plus correction_bias
+    (aiter's order), their weights the renormalized scores times 1.5; each pick's output times its weight to
+    bf16, added in pick order to bf16; plus the shared expert (vLLM's MXFP8, gate and up to bf16,
+    min(gate, 10) to bf16, silu to bf16, times clamp(up, -10, 10) to bf16, down to bf16), to bf16."""
+    logits = x @ call["router_weight"].float().T
+    (ids, weights), (other_ids, other_weights) = _routes(call, logits)
+    x_routed = _mxfp8(x, floor=1e-10, lowest=1, by_reciprocal=True)
+    out = _routed_sum(call, x_routed, ids, weights)
     gate_up = _mxfp8(x) @ _mx_weight(call["shared_gate_up"], call["shared_gate_up_scale"]).T
     gate, up = _bf(gate_up).chunk(2, dim=-1)
     gate = _bf(gate.clamp(max=_LIMIT))
     mid = _bf(_bf(gate * torch.sigmoid(gate)) * up.clamp(-_LIMIT, _LIMIT))
     shared = _bf(_mxfp8(mid) @ _mx_weight(call["shared_down"], call["shared_down_scale"]).T)
-    return _bf(out + shared), _ambiguous(call, logits)
+    ambiguous = _ambiguous(call, logits)
+    other = out.clone()
+    if ambiguous.any():
+        rows = ambiguous
+        other[rows] = _routed_sum(call, x_routed[rows], other_ids[rows], other_weights[rows])
+    return _bf(out + shared), ambiguous, _bf(other + shared)
 
 
 def _ambiguous(call, logits):
@@ -737,15 +768,16 @@ def _attn_ffn(calls, rank, tables, sharded=False):
             if q == rank:
                 own, mine = seam, rows
         moes = [_moe(c, x) for c in calls]
-    if call.get("out_partial") and owners[0][0] is None:
-        # this rank's partial, which the next layer's call sums
-        out = moes[rank][0].to(device)
-    else:
-        out = _bf(sum(o.to(device) for o, _ in moes))[mine]
-    ambiguous = torch.stack([a.to(device) for _, a in moes]).any(0)[mine]
+    # out's summands: this rank's partial, which the next layer's call sums, or every rank's in rank order
+    summands = [moes[rank]] if call.get("out_partial") and owners[0][0] is None else moes
+    out = _bf(sum(o.to(device) for o, _, _ in summands))[mine]
+    # each summand on its route and on its other one, and whether it may take the other (its rank's near tie)
+    partials = torch.stack([torch.stack((o, other), 1).to(device) for o, _, other in summands], 1)
+    flips = torch.stack([a.to(device) for _, a, _ in summands], 1)
     streams, post, comb, pre = own[:4]
     return {
-        "ambiguous_rows": ambiguous,
+        "route_partials": partials[mine],
+        "route_flips": flips[mine],
         "out": out.bfloat16(),
         "residual_out": streams.bfloat16(),
         "post_out": post,
@@ -754,16 +786,31 @@ def _attn_ffn(calls, rank, tables, sharded=False):
     }
 
 
+def _nearer_route(got, expected):
+    """expected's out, each row the sum nearest got's of its summands' admissible routes: a summand (a rank's MoE)
+    of a near tie (``_ambiguous``: its input a bf16 step off may route it either way) on its route or its other
+    one, each rank's its own, summed in rank order to bf16 as out is; the bounds then hold the row to that sum."""
+    partials, flips, want = expected["route_partials"], expected["route_flips"], expected["out"]
+    got = got.float()
+    best, off = want, (got - want.float()).abs().amax(-1)
+    for routes in itertools.product((0, 1), repeat=flips.shape[1]):
+        others = torch.tensor(routes, dtype=torch.bool, device=flips.device)
+        admitted = (flips | ~others).all(-1)
+        if not any(routes) or not bool(admitted.any()):
+            continue
+        total = _bf(sum(partials[:, q, r] for q, r in enumerate(routes))).to(want.dtype)
+        gap = (got - total.float()).abs().amax(-1)
+        take = admitted & (gap < off)
+        best, off = torch.where(take[:, None], total, best), torch.where(take, gap, off)
+    return best
+
+
 class _FfnReference(DistOpReference):
-    """K2's check: out by the bounds on the rows whose routes are sure; a row of a near tie (``_ambiguous``)
-    may take either route (its input a bf16 step off), so it is only required finite."""
+    """K2's check: every output by the bounds; a row of a near-tie route (``_ambiguous``) on its ranks' admissible
+    routes, whichever sum is nearest the kernel's (``_nearer_route``)."""
 
     def check(self, outputs, expected, schema):
-        unsure = expected["ambiguous_rows"]
-        if not torch.isfinite(outputs["out"][unsure].float()).all():
-            return {"out": "a row of a near-tie route is not finite"}
-        out = torch.where(unsure[:, None], expected["out"], outputs["out"])
-        return super().check({**outputs, "out": out}, expected, schema)
+        return super().check(outputs, {**expected, "out": _nearer_route(outputs["out"], expected)}, schema)
 
 
 class AttnFfnReference(_FfnReference):
@@ -925,36 +972,41 @@ def _shards(call, tp):
     return bool(call.get("shard_out") and call.get("out_partial") and tp > 1 and rows <= SHARD_ROWS)
 
 
+def _every_rank(tensor, ranks):
+    """``tensor`` as each rank of the group holds it, in rank order: the group's ranks check a launch together.
+    Outside a group of ``ranks`` (a check on one process), this rank's for every rank."""
+    import torch.distributed as dist
+
+    if not (dist.is_available() and dist.is_initialized()) or dist.get_world_size() != ranks:
+        return [tensor] * ranks
+    held = [torch.empty_like(tensor) for _ in range(ranks)]
+    dist.all_gather(held, tensor.contiguous())
+    return held
+
+
 class _LayerReference(DistOpReference):
-    """A fused layer's check: K1's pools by their decoded values, the K2 outputs by the bounds on the rows whose
-    route and top-k are sure, residual_out on this rank's columns where the call shards it (shard_out). A row of a
-    near-tie route may take either route: its out is only required finite. A row of an unsure top-k reads other
-    keys: its every K2 output is only required finite."""
+    """A fused layer's check: K1's pools by their decoded values, the K2 outputs by the bounds, residual_out on
+    this rank's columns where the call shards it (shard_out). Where the layer selects its top-k, its K2 outputs
+    are those of the launch's own selections (``k2_on``), every rank's (a row's attention sums every rank's heads,
+    and ranks of different inputs select differently): each rank's selection check admits its own. A row of a
+    near-tie route: out on its ranks' admissible routes (``_nearer_route``)."""
 
     pools = (("swa_cache", "written_slots"),)
 
     def check(self, outputs, expected, schema):
-        unsure = expected["unsure_rows"]
-        route = expected["route_rows"] | unsure
-        own = slice(None)
+        if "k2_on" in expected:
+            selections = _every_rank(outputs["topk_slots"], int(expected["ranks"]))
+            expected = {**expected, **expected["k2_on"](selections)}
+        expected = {**expected, "out": _nearer_route(outputs["out"], expected)}
+        got = dict(outputs)
         if expected.get("shard_columns") is not None:
-            own = slice(*expected["shard_columns"].tolist())
-        keep = {}
-        for name in ("out", "residual_out", "post_out", "comb_out", "pre_out"):
-            got = outputs[name]
-            rows = route if name == "out" else unsure
-            free = got[rows][..., own] if name == "residual_out" else got[rows]
-            if not torch.isfinite(free.float()).all():
-                return {name: "a row of a near tie is not finite"}
-            mask = rows.view(-1, *([1] * (got.dim() - 1)))
-            keep[name] = torch.where(mask, expected[name], got)
-        if expected.get("shard_columns") is not None:
+            # this rank writes its own columns of residual_out
             lo, hi = expected["shard_columns"].tolist()
             residual = expected["residual_out"].clone()
-            residual[..., lo:hi] = keep["residual_out"][..., lo:hi]
-            keep["residual_out"] = residual
+            residual[..., lo:hi] = outputs["residual_out"][..., lo:hi]
+            got["residual_out"] = residual
         exact = [name for name, _ in self.pools] + [n for n in self.selected if n in outputs]
-        failures = super().check({**outputs, **keep, **{k: expected[k] for k in exact}}, expected, schema)
+        failures = super().check({**got, **{k: expected[k] for k in exact}}, expected, schema)
         failures |= _front_failures(outputs, expected, self.pools, False)
         failures |= self._selection_failures(outputs, expected)
         return failures
@@ -980,12 +1032,24 @@ class _LayerReference(DistOpReference):
         call = calls[rank]
         out = _attn_ffn(k2s, rank, tables, _shards(call, tp))
         expected = {**out, **{k: fronts[rank][0][k] for k in ("swa_cache", "written_slots")}}
-        expected["route_rows"] = expected.pop("ambiguous_rows")
-        unsure = torch.zeros_like(expected["route_rows"])
+        unsure = torch.zeros_like(expected["route_flips"][:, 0])
         if selections is not None:
             # a row reading fewer than it selected reads some of them, in no particular order
             selected = (selections[rank][0] >= 0).sum(-1)
             unsure = selections[rank][2] | (call["topk_lens"].long() < selected)
+
+            def k2_on(selections):
+                """The K2 outputs on rank of each rank's rows reading its top-k slots in ``selections`` (a launch's,
+                in rank order)."""
+                own = [s.to(c["slots"].device) for c, s in zip(calls, selections)]
+                tables = [
+                    _key_table(c["slots"], c["window_slots"], c["window_lens"], s, c["topk_lens"])
+                    for c, s in zip(calls, own)
+                ]
+                return _attn_ffn(k2s, rank, tables, _shards(call, tp))
+
+            expected["k2_on"] = k2_on
+            expected["ranks"] = torch.tensor(tp)
         expected["unsure_rows"] = unsure
         if _shards(call, tp):
             span = HIDDEN // tp
@@ -1065,7 +1129,7 @@ class _IndexLayerReference(_LayerReference):
     def _on_launch_plane(outputs, expected):
         """The selection on the plane the launch's compressor wrote (each key within an FP4 step of the
         reference's, so the columns of the step's keys score that close): a row selecting otherwise than on
-        the reference's plane free in every K2 output."""
+        the reference's plane unsure, its selection checked against the near tie on the launch's plane."""
         call = {
             "page_table": expected["page_table"],
             "seq_lens": expected["seq_lens"],
@@ -1079,14 +1143,7 @@ class _IndexLayerReference(_LayerReference):
             [set(a.tolist()) != set(b.tolist()) for a, b in zip(raw.long(), expected["topk_raw"].long())],
             device=unsure.device,
         )
-        # the launch waits for its keys only past the step's least bound less its rows (SGLang's compressor writes
-        # a step's keys at its newest columns): a column below that its compressor writes reads either key
-        seq_lens = call["seq_lens"].long()
-        p = torch.arange(scores.shape[1], device=scores.device)
-        slots = _row_pages(call)[:, p // PLANE_PAGE] * PLANE_PAGE + p % PLANE_PAGE
-        early = (p < int(seq_lens.min()) - seq_lens.shape[0]) & (p < seq_lens[:, None])
-        early &= torch.isin(slots, expected["written_index_slots"])
-        unsure = unsure | moved | early.any(-1)
+        unsure = unsure | moved
         return {
             **expected,
             "topk_raw": raw,
@@ -1116,14 +1173,6 @@ class _IndexLayerReference(_LayerReference):
                     - _SELECT_WIDTH * scores[: int(expected["seq_lens"][t])].abs().max()
                 )
                 low = scores[cols] < floor
-                if "written_index_slots" in expected:
-                    # a column of a key this launch writes: either key's score
-                    owner = t - t % int(expected["rows_per_request"])
-                    pages = expected["page_table"][owner].long()
-                    low &= ~torch.isin(
-                        pages[cols // PLANE_PAGE] * PLANE_PAGE + cols % PLANE_PAGE,
-                        expected["written_index_slots"],
-                    )
                 if cols.unique().numel() != n or low.any():
                     return {"topk_raw": f"row {t}: a column below the near tie"}
             slots = page_table[t, cols // PLANE_PAGE] * PLANE_PAGE + cols % PLANE_PAGE

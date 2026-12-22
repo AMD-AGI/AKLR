@@ -95,11 +95,12 @@
       ],
       "dtype": "float32",
       "distribution": {
-        "kind": "leading_finite",
-        "filled": "n_seqs - n_seqs // 2",
-        "dim": 0
+        "kind": "nonnegative_with_zeros",
+        "zeros": "n_seqs // 2",
+        "log2_lo": -2.0,
+        "log2_hi": 1.0
       },
-      "description": "Each sequence's sampling temperature; 0 takes the largest step logit."
+      "description": "Each sequence's sampling temperature, >= 0; 0 takes the largest step logit."
     },
     "noise_offset": {
       "shape": [1],

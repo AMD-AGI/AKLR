@@ -57,3 +57,9 @@ def test_key_lens_rejects_more_window_keys_than_the_window():
     _, lens_d = _pair(512, 128)
     assert not lens_d.contains(torch.tensor([[600], [400]], dtype=torch.int32), DType.INT32)
     assert lens_d.contains(torch.tensor([[640], [512]], dtype=torch.int32), DType.INT32)
+
+
+def test_key_lens_refuses_to_draw_past_the_width():
+    lens_d = Deepseekv41KeyLensDistribution(top_hi=512, window_hi=128, width=639)
+    with pytest.raises(ValueError, match="past the table's 639"):
+        lens_d.sample((2, 4), DType.INT32, torch.Generator().manual_seed(0))
