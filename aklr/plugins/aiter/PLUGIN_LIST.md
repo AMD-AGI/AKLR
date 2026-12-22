@@ -17,6 +17,9 @@
 |---|---|---|---|---|---|---|
 | `mla_decode_fwd` | `mla.py` | `mla_decode_fwd@1` | ✓ | ✓ | GLM-5.3（仅 vLLM） | `mla/` |
 | `deepgemm_fp8_paged_mqa_logits` | `ops/triton/attention/pa_mqa_logits.py` | `fp8_paged_mqa_logits@1` | ✓ | ✓ | GLM-5.3 | `ops/triton/attention/pa_mqa_logits/` |
+| `pa_sparse_prefill_fp8_opus` | `ops/pa_sparse_prefill_opus.py` | `mla_sparse_prefill_v4@1` | ✓ |  |  | `ops/mla_sparse_prefill/` |
+| `pa_sparse_prefill_opus` | `ops/pa_sparse_prefill_opus.py` | `mla_sparse_prefill@2` | ✓ | ✓ |  | `ops/mla_sparse_prefill/` |
+| `top_k_per_row_decode` | `ops/topk.py` | `top_k_per_row_decode@1` |  | ✓ |  | `ops/topk/` |
 | `gemm_a8w8_blockscale` | `ops/gemm_op_a8w8.py` | `gemm_a8w8_blockscale@1` | ✓ | ✓ | GLM-5.3（仅 vLLM） | `ops/gemm_op_a8w8/` |
 | `gemm_a8w8_blockscale_bpreshuffle` | `ops/gemm_op_a8w8.py` | `gemm_a8w8_blockscale_bpreshuffle@2` | ✓ | ✓ | GLM-5.3（仅 SGLang） | `ops/gemm_op_a8w8/` |
 | `gemm_a8w8_bpreshuffle` | `ops/gemm_op_a8w8.py` | `gemm_a8w8_bpreshuffle@1` | ✓ | ✓ |  | `ops/gemm_op_a8w8/` |
@@ -43,9 +46,6 @@
 | MLA | `mla_gluon` | `ops/triton/gluon/mla_gluon.py` | `mla_paged_decode@1` | ✓ | ✓ |  |
 | MLA | `mla_prefill_ps_asm_fwd` | `ops/attention.py` | `mla_prefill_ps@1` | ✓ | ✓ |  |
 | 稀疏 / indexer | `pa_prefill_sparse` | `ops/triton/attention/pa_prefill_sparse.py` | `mla_paged_decode@1` | ✓ | ✓ |  |
-| 稀疏 / indexer | `pa_sparse_prefill_fp8_opus` | `ops/pa_sparse_prefill_opus.py` | `mla_sparse_prefill_v4@1` | ✓ |  |  |
-| 稀疏 / indexer | `pa_sparse_prefill_opus` | `ops/pa_sparse_prefill_opus.py` | `mla_sparse_prefill@2` | ✓ | ✓ |  |
-| 稀疏 / indexer | `top_k_per_row_decode` | `ops/topk.py` | `top_k_per_row_decode@1` |  | ✓ |  |
 | KV 写入 / RoPE / QK norm | `inverse_rope_group_quant` | `ops/inverse_rope_group_quant.py` | `inverse_rope_group_quant@2` | ✓ | ✓ |  |
 | MoE | `biased_grouped_topk` | `ops/topk.py` | `biased_grouped_topk@1` | ✓ | ✓ | GLM-5.3 |
 | MoE | `fused_moe` | `fused_moe.py` | `fused_moe@2` | ✓ | ✓ | GLM-5.3 |

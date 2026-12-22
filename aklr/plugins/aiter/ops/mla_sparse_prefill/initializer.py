@@ -30,8 +30,8 @@ def _offsets(tokens: int, total: int, generator: torch.Generator) -> torch.Tenso
     return torch.cat((ends.new_zeros(1), ends))
 
 
-class MlaSparsePrefillV4Initializer(Initializer):
-    """Packed queries and KV rows with independent E8M0 scales and two ragged CSR lists."""
+class MlaSparsePrefillInitializer(Initializer):
+    """BF16 or packed MXFP8 queries and KV pools with two ragged CSR lists."""
 
     def generate(self, workload: Workload, seed: int) -> list[dict[str, Any]]:
         sizes = {k: v.size for k, v in workload.axes.items() if isinstance(v, FixedValue)}

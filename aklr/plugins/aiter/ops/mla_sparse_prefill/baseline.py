@@ -6,6 +6,38 @@ import torch
 from aklr.core.operator import Baseline
 
 
+class MlaSparsePrefillBaseline(Baseline):
+    """Run the allocating form of aiter's BF16 sparse prefill."""
+
+    def run(
+        self,
+        q: torch.Tensor,
+        unified_kv: torch.Tensor,
+        kv_indices_prefix: torch.Tensor,
+        kv_indptr_prefix: torch.Tensor,
+        kv: torch.Tensor,
+        kv_indices_extend: torch.Tensor,
+        kv_indptr_extend: torch.Tensor,
+        attn_sink: torch.Tensor | None,
+        softmax_scale: float,
+        num_kv_splits: int | None = None,
+    ) -> torch.Tensor:
+        from aiter.ops.mla_sparse_prefill import mla_sparse_prefill
+
+        return mla_sparse_prefill(
+            q,
+            unified_kv,
+            kv_indices_prefix,
+            kv_indptr_prefix,
+            kv,
+            kv_indices_extend,
+            kv_indptr_extend,
+            attn_sink,
+            softmax_scale,
+            num_kv_splits=num_kv_splits,
+        )
+
+
 class MlaSparsePrefillV4Baseline(Baseline):
     """Run the aiter op shared by the FP8 opus entry and MLA v4 sparse prefill."""
 
