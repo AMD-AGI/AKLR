@@ -123,7 +123,11 @@ def test_both_passes_capture_what_the_census_needs(tmp_path, monkeypatch):
     assert all(a.count("--admin-api-key") == 1 and "--enable-metrics" in a for a in (timing_argv, shape_argv))
     assert starts[0]["env"]["PS_CALLS"] is None and starts[0]["env"]["AKLR_DISABLE"] == "1"
     wrapped = {f.rsplit(":", 1)[1] for f in starts[1]["env"]["PS_CALLS"].split("|")}
-    assert wrapped == {"select_experts", problems.ROUTER_GEMM, problems.EXPERTS}  # each a name op_census reads
+    assert wrapped == {
+        "select_experts",
+        problems.ROUTER_GEMM,
+        problems.EXPERTS,
+    }  # each a name op_census reads
     assert starts[1]["env"]["PYTHONPATH"] == str(capture.RECORDER)
     windows = [
         (e["body"]["profile_prefix"], e["body"]["record_shapes"], e["body"]["with_stack"])

@@ -16,8 +16,8 @@ reach, what it waits for, and the GPU time behind each lane with every kernel co
   by_hand           manual, no_rule, no_contract, ambiguous
   covered           covered, not_a_problem
 
-A missing row's scalars are the values the router's or the op's recorded calls give an argument of the same name, one
-value across them; the schema's other rows are other points' and are no evidence for this one.
+A missing row's scalars are the values the op's launches, or else the router's or the op's recorded calls, give an
+argument of the same name, one value across them; the schema's other rows are other points' and are no evidence for this one.
 """
 
 from __future__ import annotations
@@ -91,8 +91,11 @@ def scalars(problem: dict, aklr: Path, calls: dict) -> dict:
             names |= set(w.get("scalars") or {})
     out = {}
     for name in sorted(names):
-        values, docs = set(), []
-        for function in calls.values():
+        if values := set((problem.get("scalars") or {}).get(name, ())):
+            docs = ["the op's recorded arguments"]
+        else:
+            docs = []
+        for function in () if values else calls.values():
             for rows in function.values():
                 for c in rows:
                     for k, v in c["args"].items():

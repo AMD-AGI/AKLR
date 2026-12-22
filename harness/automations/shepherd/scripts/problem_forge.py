@@ -52,7 +52,9 @@ def read_run(files: dict[str, bytes]) -> dict:
 def reasons(problem: dict, lane: dict, handed: dict | None) -> list[str]:
     """Why a problem is a draft: what its hand-off, else its lane, else its verdict says."""
     if handed:
-        facts = [f"{k} not shown (its schema has {v['schema_fixes']})" for k, v in handed["to_confirm"].items()]
+        facts = [
+            f"{k} not shown (its schema has {v['schema_fixes']})" for k, v in handed["to_confirm"].items()
+        ]
         blocks = [b for b in handed["blocks"] if not (facts and b.endswith("the capture did not show"))]
         return facts + list(dict.fromkeys(b.split(".json: ", 1)[-1] for b in blocks))
     return lane.get("why") or [problem.get("why") or f"{problem['status']}: by hand"]
@@ -185,10 +187,11 @@ def standing(slug: str, request: dict, snapshot: dict) -> str:
 def table(entries: list[dict], request: dict | None = None, index=None, snapshot=None) -> str:
     """Every problem of the issue and where it stands, for the issue's one dashboard."""
     count = {s: sum(e["state"] == s for e in entries) for s in (EXECUTABLE, DRAFT, COVERED)}
+    drafted = f"{count[DRAFT]} draft{'' if count[DRAFT] == 1 else 's'}"
     out = [
         MARK,
         "",
-        f"#### Problems: {count[EXECUTABLE]} on KernelForge, {count[DRAFT]} drafts, {count[COVERED]} covered",
+        f"#### Problems: {count[EXECUTABLE]} on KernelForge, {drafted}, {count[COVERED]} covered",
         "",
     ]
     if count[EXECUTABLE]:
@@ -201,15 +204,23 @@ def table(entries: list[dict], request: dict | None = None, index=None, snapshot
             link = f"[{got['level']}]({got['url']})" if got["url"] else got["level"]
             speedup = f"{got['speedup']:.3f}×" if got["speedup"] else "—"
             tries = f" ({got['attempts']} runs)" if got["attempts"] > 1 else ""
-            out.append(f"| #{e['problem']} `{e['contract']}` | {e['share']:.1%} | {now} | {link}{tries} | {speedup} |")
+            out.append(
+                f"| #{e['problem']} `{e['contract']}` | {e['share']:.1%} | {now} | {link}{tries} | {speedup} |"
+            )
         out += ["", "End to end: not measured. A campaign times kernels, not serving."]
     drafts = {}
     for e in entries:
         if e["state"] == DRAFT:
             drafts.setdefault("; ".join(e["why"]), []).append(e)
     if drafts:
-        out += ["", f"<details><summary>{count[DRAFT]} drafts, not dispatched, and what each waits for</summary>", ""]
-        for why, es in sorted(drafts.items(), key=lambda x: (-sum(e["share"] for e in x[1]), x[1][0]["problem"])):
+        out += [
+            "",
+            f"<details><summary>{drafted}, not dispatched, and what each waits for</summary>",
+            "",
+        ]
+        for why, es in sorted(
+            drafts.items(), key=lambda x: (-sum(e["share"] for e in x[1]), x[1][0]["problem"])
+        ):
             names = ", ".join(f"#{e['problem']}" for e in es)
             out.append(f"- {names} ({sum(e['share'] for e in es):.1%} of GPU time at most): {why}")
         out += ["", "</details>"]
@@ -219,7 +230,10 @@ def table(entries: list[dict], request: dict | None = None, index=None, snapshot
 def with_table(body: str, problems: str) -> str:
     """A dashboard's body with the issue's problem table at its end, in place of any it brought."""
     head, *rest = body.split(MARK)
-    return "\n\n".join(x for x in (head.rstrip(), problems, rest[-1].strip() if len(rest) > 1 else "") if x) + "\n"
+    return (
+        "\n\n".join(x for x in (head.rstrip(), problems, rest[-1].strip() if len(rest) > 1 else "") if x)
+        + "\n"
+    )
 
 
 def write_table(output: Path, issue: int, problems: str) -> None:
@@ -242,7 +256,9 @@ def taken_on(runs: list[dict], titles) -> dict[str, str]:
     return out
 
 
-def derive(record: dict, source: dict, files: dict[str, bytes], root: Path, runs: list[dict], titles, started: str):
+def derive(
+    record: dict, source: dict, files: dict[str, bytes], root: Path, runs: list[dict], titles, started: str
+):
     """What a succeeded run's problems make of the issue: every problem's state, the campaigns' request (None where no
     problem is executable) and the table the issue is told."""
     from op_census import coverage

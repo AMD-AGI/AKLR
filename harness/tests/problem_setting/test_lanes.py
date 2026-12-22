@@ -113,3 +113,10 @@ def test_each_kernel_counts_once_in_a_lane_and_once_over_all(aklr):
     assert [s[k]["problems"] for k in lanes.LANES] == [1, 2, 0, 1, 0]
     assert s["provider_limited"]["share"] == 0.1  # two problems on one shared kernel: its time once
     assert s["reachable"]["share"] == pytest.approx(0.4) and s["provider_limited"]["share_first"] == 0
+
+
+@pytest.mark.parametrize("given, value", [([2.5], 2.5), ([2.0, 2.5], None), ([], 2.5)])
+def test_a_scalar_the_op_was_given_goes_before_what_calls_give_and_only_as_one_value(aklr, given, value):
+    p = problem("add_rows", "toy_moe@1", [ROUTED]) | {"scalars": {"scale": given} if given else {}}
+    x = lanes.place(p, aklr, {}, FRAMES, {}, CALLS)
+    assert x["scalars"]["scale"]["value"] == value and (x["lane"] == "reachable") is (value is not None)

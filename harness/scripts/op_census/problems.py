@@ -92,6 +92,16 @@ def stored(dims: list | None, strides: list | None) -> str | None:
     return "column_major" if len(dims) == 2 and list(strides) == [1, dims[0]] else None
 
 
+def number(g: dict, i: int) -> float | None:
+    """The i-th input's value where the trace records a finite number for it."""
+    c = g.get("concrete") or []
+    try:
+        v = float(c[i])
+    except (IndexError, TypeError, ValueError):
+        return None
+    return v if math.isfinite(v) else None
+
+
 def major(g: dict, i: int) -> str | None:
     """The i-th input's layout by its strides (stored)."""
     s = g.get("strides") or []
@@ -151,9 +161,9 @@ def scale_of(role: str, base: dict, values=None, dtype=None, layout=None) -> dic
     return operand(role, "in", names, values, dtype, layout)
 
 
-def call(rows: str, operands: list[dict], steps=(), takes=(), attrs=None) -> dict:
-    """An op's computation: its operands (its rows the dim `rows`), the attrs its signature and arguments fix (by the
-    contracts' names) and the steps a contract may take in before it,
+def call(rows: str, operands: list[dict], steps=(), takes=(), attrs=None, scalars=None) -> dict:
+    """An op's computation: its operands (its rows the dim `rows`), the attrs its signature and arguments fix and the
+    scalars it was given (both by the contracts' names) and the steps a contract may take in before it,
     each the operands it drops, those it adds, its attrs, the attrs it must show where a schema fixes them (needs)
     and the calls it was read from. `takes`: the launches of other ops that are those steps, each a step's name, the
     family of the op's rule and the facts its call has."""
@@ -163,6 +173,7 @@ def call(rows: str, operands: list[dict], steps=(), takes=(), attrs=None) -> dic
         "steps": list(steps),
         "takes": list(takes),
         "attrs": attrs or {},
+        "scalars": {k: v for k, v in (scalars or {}).items() if v is not None},
     }
 
 
@@ -456,7 +467,8 @@ def add_rmsnorm(g: dict, calls: dict) -> dict | None:
         operand(r, io, ["rows", "hidden"], o, dtype(g["types"], i), major(g, i))
         for i, (r, io) in enumerate(roles)
     ]
-    return call("rows", ops + [operand("weight", "in", ["hidden"], o[1:], dtype(g["types"], 4))])
+    weight = operand("weight", "in", ["hidden"], o[1:], dtype(g["types"], 4))
+    return call("rows", [*ops, weight], scalars={"epsilon": number(g, 5)})
 
 
 def topk_transform(g: dict, calls: dict) -> dict | None:
@@ -814,6 +826,7 @@ def classify_group(g: dict, calls: dict, cover: list[dict], slots: list[str]) ->
                 "schema_files": sorted(r["file"] for r in x["records"]),
                 "unverified": {k: json.loads(min(v)) for k, v in sorted(x["facts"].items())},
                 "workloads": [[rows, load, work in have]],
+                "scalars": c["scalars"],
                 "calls_doc": ", ".join(sorted(x["docs"])) or None,
                 "key": ("hit", x["contract"], x["variant"], x["scope"]),
             }
@@ -1047,6 +1060,8 @@ def problem(xs: list, parts: list) -> dict:
         p["status"] = "add_rows" if p["missing_rows"] else "covered"
         p["workloads"] = [load for _, load, _ in loads]
         p["missing_workloads"] = [load for _, load, have in loads if not have]
+        each = [x.get("scalars") or {} for x, *_ in xs]
+        p["scalars"] = {k: sorted({s[k] for s in each}) for k in sorted(each[0]) if all(k in s for s in each)}
     if taken:
         p["parts"] = [kernel_of(*taken[x]) for x in sorted(taken, key=lambda x: rank(taken[x]))]
         p["share_parts"] = sum(x["share_of_all"] for x in p["parts"])

@@ -293,7 +293,11 @@ def test_a_problem_sets_request_accounts_for_its_targets_and_names_its_model():
         ([{}, {"execution_skipped": True}], ["a"], []),
         ([{}, {}, {"status": "in_progress"}], [], []),  # one more is out already
         ([{}, {}, {"checkpoint_indices": [0], "workload_id": "w", "attempt": 1}], [], ["a"]),  # resumed
-        ([{"results": {"a": {"loop_started": True}}, "conclusion": "success"}] * 3, [], ["a"]),  # none was lost
+        (
+            [{"results": {"a": {"loop_started": True}}, "conclusion": "success"}] * 3,
+            [],
+            ["a"],
+        ),  # none was lost
     ],
 )
 def test_a_target_whose_pods_are_lost_before_the_loop_waits_after_its_attempts(records, blocked, launchable):

@@ -117,5 +117,7 @@ def test_a_variant_the_registry_does_not_hold_is_named_in_the_refusal(registry):
     [("", True), (", problems only", False), (". Only set problems", False), (", without optimizing", False)]
     + [("，只出题", False), (" 不优化", False), (", optimize what you find", True)],
 )
-def test_the_executable_problems_are_taken_on_unless_the_request_wants_only_the_problems(registry, more, forge):
+def test_the_executable_problems_are_taken_on_unless_the_request_wants_only_the_problems(
+    registry, more, forge
+):
     assert request.resolve("Toy-3 FP8 sglang t1 8k1k c16" + more, registry)["forge"] is forge

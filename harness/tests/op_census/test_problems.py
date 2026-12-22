@@ -550,7 +550,20 @@ def test_gemm_entry_points_are_read_by_their_signatures(tmp_path):
 
 
 # FMOE's strides, every operand packed
-FMOE_STRIDES = [[D, 1], [D, 1], [G * D, D, 1], [D * I, I, 1], [1], [1], [1], [1], [], [4, 1], [8, 4, 1], [4, 1, 1]]
+FMOE_STRIDES = [
+    [D, 1],
+    [D, 1],
+    [G * D, D, 1],
+    [D * I, I, 1],
+    [1],
+    [1],
+    [1],
+    [1],
+    [],
+    [4, 1],
+    [8, 4, 1],
+    [4, 1, 1],
+]
 
 
 def weights_calls(shuffled: bool | None, marks: bool = True) -> dict:
@@ -585,9 +598,14 @@ def test_what_the_capture_shows_of_an_operand_is_not_left_to_confirm(tmp_path):
     weights' marks. Strides alone never show a weight's layout: shuffling keeps them."""
     cover = checkout(tmp_path)
     packed = group(*FMOE[:3], FMOE_STRIDES, FMOE[4])
-    bare = unverified(packed, calls=weights_calls(None, marks=False) | {problems.ROUTER_GEMM: {}}, cover=cover)
+    bare = unverified(
+        packed, calls=weights_calls(None, marks=False) | {problems.ROUTER_GEMM: {}}, cover=cover
+    )
     weights = {"layout:router_weight": "plain", "layout:w1": "preshuffle", "layout:w2": "preshuffle"}
-    assert bare == weights | {"dtype:router_weight": BF16, "layout:w2_scale": "plain"}  # a dim of 1 shows nothing
+    assert bare == weights | {
+        "dtype:router_weight": BF16,
+        "layout:w2_scale": "plain",
+    }  # a dim of 1 shows nothing
     router = group(*ROUTER, site="layers/moe/router.py")
     calls = weights_calls(None, marks=False) | {problems.ROUTER_GEMM: {}}
     assert "dtype:router_weight" not in unverified(packed, router, calls=calls, cover=cover)
@@ -627,3 +645,24 @@ def test_a_gemms_attrs_are_those_its_signature_and_arguments_fix(op, bias, attrs
 def test_a_gemm_whose_bias_the_trace_does_not_type_leaves_it_to_confirm():
     g = group("aiter::gemm_a16w16_asm", [[T, D], [R, D], [T, R], []], [BF16] * 3)
     assert problems.gemm(g, {})["attrs"] == {"trans_b": True}
+
+
+def test_a_norms_epsilon_is_the_one_every_launch_was_given(tmp_path):
+    axes = {"n_tokens": None, "hidden_size": D}
+    rows = ["n_tokens", "hidden_size"]
+    inputs = {"input": (rows, BF16), "residual_in": (rows, BF16), "weight": (["hidden_size"], BF16)}
+    outputs = {"out": (rows, BF16), "residual_out": (rows, BF16)}
+    schema(tmp_path, "norm@1.0", "norm_add", axes, inputs, outputs, [({"n_tokens": 1}, True)])
+    cover = coverage.schemas(tmp_path)
+
+    def norm(m, *epsilon):
+        concrete = [""] * 5 + list(epsilon)
+        return group("aiter::add_rmsnorm", [[m, D]] * 4 + [[D], []], [BF16] * 5 + ["Scalar"], None, concrete)
+
+    for launches, known in (
+        ((norm(T, "1e-05"), norm(2 * T, "1e-05")), [1e-05]),
+        ((norm(T, "1e-05"), norm(2 * T, "1e-06")), [1e-06, 1e-05]),  # two values: lanes takes neither
+        ((norm(T, "1e-05"), norm(2 * T)), None),  # one launch does not say
+    ):
+        (p,) = assess(*launches, cover=cover)
+        assert (p["status"], p["scalars"].get("epsilon")) == ("add_rows", known)

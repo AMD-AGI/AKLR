@@ -209,7 +209,9 @@ def test_collect_hands_over_a_succeeded_runs_problems_unless_only_they_were_aske
     github["runs"] = [run(5, conclusion=conclusion)]
     asked = []
     monkeypatch.setattr(
-        set_problems, "forge", lambda request, state, root: asked.append(state["succeeded"]) or {"request": MADE}
+        set_problems,
+        "forge",
+        lambda request, state, root: asked.append(state["succeeded"]) or {"request": MADE},
     )
     accepted = set_problems.record(7, *WORDS) | {"plan": PLAN | {"forge": forge}}
     (tmp_path / "request.json").write_text(json.dumps(accepted))
@@ -226,5 +228,7 @@ def test_a_run_whose_problems_cannot_be_read_says_so_and_hands_nothing_over(monk
     accepted = set_problems.record(7, *WORDS) | {"plan": PLAN | {"forge": True}}
     github["runs"] = [run(5) | {"head_sha": "b" * 40}]
     state = set_problems.progress(accepted)
-    monkeypatch.setattr(set_problems, "fetch_paginated_items", lambda *a: ([], None, True))  # its artifact expired
+    monkeypatch.setattr(
+        set_problems, "fetch_paginated_items", lambda *a: ([], None, True)
+    )  # its artifact expired
     assert "no artifact set-problems-1" in set_problems.forge(accepted, state, tmp_path)["error"]

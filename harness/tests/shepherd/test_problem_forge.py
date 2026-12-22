@@ -35,7 +35,11 @@ def problem(status="add_rows", share=0.1, rows=(64,), **more):
 
 def handed(number, slug, **more):
     target = {"slug": slug, "schema": f"{OP}/{slug}.json", "points": [{"m": 64}], "mode": "reoptimize"}
-    target |= {"backend": "triton", "gpus": 1, "draft": {"from": f"{OP}/a.json", "rows": [{"axes": {"m": 64}}]}}
+    target |= {
+        "backend": "triton",
+        "gpus": 1,
+        "draft": {"from": f"{OP}/a.json", "rows": [{"axes": {"m": 64}}]},
+    }
     return {"problem": number, "to_confirm": {}, "blocks": [], "submittable_without_manual": True} | (
         {"target": target} | more
     )
@@ -44,7 +48,11 @@ def handed(number, slug, **more):
 def artifact(problems, lanes, candidates) -> dict[str, bytes]:
     """A run's reports as its artifact holds them."""
     lanes = [{"problem": i, "lane": x[0], "why": list(x[1:])} for i, x in enumerate(lanes, 1)]
-    docs = {"problems": {"problems": problems}, "lanes": lanes, "handoff": {"reachable_candidates": candidates}}
+    docs = {
+        "problems": {"problems": problems},
+        "lanes": lanes,
+        "handoff": {"reachable_candidates": candidates},
+    }
     return {f"run/problems/{k}.json": json.dumps(v).encode() for k, v in docs.items()} | {"install.log": b""}
 
 
@@ -65,7 +73,9 @@ def test_only_a_problem_that_needs_no_person_is_dispatched_and_the_rest_say_why(
         [("reachable",)] * 3 + [("evidence_short", "scalar s: unknown"), ("by_hand",), ("covered",)],
         [
             handed(1, "toy-1"),
-            handed(2, "toy-2", to_confirm=unshown, blocks=["1 facts its schema fixes the capture did not show"])
+            handed(
+                2, "toy-2", to_confirm=unshown, blocks=["1 facts its schema fixes the capture did not show"]
+            )
             | needs,
             handed(3, "toy-3", blocks=[f"{OP}/x.json: forge_task starts from no hip kernel"]) | needs,
         ],
@@ -98,7 +108,9 @@ def test_the_same_work_is_dispatched_once_in_a_run_in_a_repository_and_not_after
     assert states(entries) == {1: "draft", 2: "executable", 3: "draft", 4: "covered"}
     assert entries[0]["why"] == ["the same work as #2"] and "other issue's" in entries[2]["why"][0]
     done = problem_forge.taken_on([run("campaign #7 toy-1", conclusion="success")], TITLES)
-    again = problem_forge.select(problem_forge.read_run(files), [], done)  # the issue relabeled, its work done
+    again = problem_forge.select(
+        problem_forge.read_run(files), [], done
+    )  # the issue relabeled, its work done
     assert states(again)[1] == states(again)[2] == "draft"
 
 
@@ -117,7 +129,7 @@ def test_the_problems_make_one_request_the_campaigns_rules_accept(tmp_path):
     assert request["problem_set"]["run"] == 50 and len(request["problem_set"]["problems"]) == 3
     none = artifact([problem("manual")], [("by_hand",)], [])
     made = problem_forge.derive(RECORD, SOURCE, none, tmp_path, [], TITLES, "2026-12-22T10:00:00Z")
-    assert made["request"] is None and "1 drafts" in made["table"]
+    assert made["request"] is None and "1 draft," in made["table"]
 
 
 @pytest.mark.parametrize("change", ["missing", "twice", "other lanes"])
@@ -154,14 +166,18 @@ def test_each_level_of_evidence_is_told_apart_and_none_claims_serving():
     index["campaigns"]["12"] = record("r12", loop_started=True, validation=scored)
     assert level()[0] == "ran on GPUs"  # a measurement the collector did not accept as the candidate's
     assert level({"validated": {"toy-1": "c" * 40}}) == ("validated", "r12", 1.25, 3)
-    entries = [{"problem": 1, "contract": "toy@1", "share": 0.2, "state": "executable", "why": [], "slug": "toy-1"}]
+    entries = [
+        {"problem": 1, "contract": "toy@1", "share": 0.2, "state": "executable", "why": [], "slug": "toy-1"}
+    ]
     table = problem_forge.table(entries, {}, index, {"validated": {"toy-1": "c" * 40}})
     assert "[validated](r12) (3 runs)" in table and "1.250×" in table and "End to end: not measured" in table
 
 
 def test_the_dashboard_carries_the_trusted_table_once_whatever_the_agent_wrote(tmp_path):
     output = tmp_path / "agent.json"
-    table = problem_forge.table([{"problem": 2, "contract": "toy@1", "share": 0.1, "state": "draft", "why": ["w"]}])
+    table = problem_forge.table(
+        [{"problem": 2, "contract": "toy@1", "share": 0.1, "state": "draft", "why": ["w"]}]
+    )
     forged = f"**Kernel Optimization**\n\n{problem_forge.MARK}\n9 validated\n{problem_forge.MARK}\n\nSnapshot"
     items = [
         {"type": "add_comment", "item_number": number, "body": body}

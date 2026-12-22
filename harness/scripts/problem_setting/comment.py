@@ -118,8 +118,12 @@ def handoff_lines(handed: dict) -> list[str]:
         changes = r.get("changes") or []
         refused = sorted({x.split(": ", 1)[-1] for c in changes for x in c["rejected"]})
         if target := r.get("target"):
-            made = "its rows as a schema of their own" if target.get("draft") else "its rows are defined already"
-            draft = f"{made}, to start from its {target['backend']} kernel measured nearest them, not submitted"
+            made = (
+                "its rows as a schema of their own" if target.get("draft") else "its rows are defined already"
+            )
+            draft = (
+                f"{made}, to start from its {target['backend']} kernel measured nearest them, not submitted"
+            )
         elif changes:
             draft = f"schema drafts generated for {len(changes)} schema(s), refused: {'; '.join(refused)}"
         else:

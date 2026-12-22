@@ -28,7 +28,8 @@ POINTS = REPO / "benchmarks" / "e2e_perf" / "problem_points.yaml"
 FIELDS = ("model", "framework", "target", "workload", "concurrency", "mode")
 # words that ask for the problems and nothing after them; without them Shepherd takes the executable ones on
 PROBLEMS_ONLY = re.compile(
-    r"\bproblems? only\b|\bonly (?:set|the) problems\b|\b(?:without|no|do not|don't) optimi[sz]|只出题|不要?优化", re.I
+    r"\bproblems? only\b|\bonly (?:set|the) problems\b|\b(?:without|no|do not|don't) optimi[sz]|只出题|不要?优化",
+    re.I,
 )
 
 
