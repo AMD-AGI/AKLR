@@ -123,6 +123,8 @@ models:
         runner_label: aklr-safe
         frameworks:
           vllm:
+            # The framework side sets VLLM_ROCM_USE_AITER_FP4BMM=1, which vLLM 0.35.0's Kimi-K3 specialized decode needs
+            # to run its MLA layers (M1); without it those layers run vLLM's attention ops.
             aiter: stack
             recipe_source:
               kind: inferencex
@@ -166,6 +168,9 @@ models:
         runner_label: aklr-safe
         frameworks:
           vllm:
+            # Both sides pass --block-size 16: vLLM 0.35.0's Muse Spark mono kernel runs only on 16-token KV blocks, and
+            # on the default 64 it falls back to the stock decode every step without an error. The AKLR side takes the same
+            # blocks so that the sides differ only in their decode.
             # InferenceX has no curve for Muse Spark's DSpark draft: the acceptance is its DFlash2 draft's at the same
             # 7 drafts (4.05, muse-spark-open-816b-a42b-nvfp4 dflash).
             recipe_source:

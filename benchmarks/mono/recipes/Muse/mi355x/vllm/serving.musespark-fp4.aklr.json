@@ -40,6 +40,8 @@
      "16384",
      "--max-num-seqs",
      "1",
+     "--block-size",
+     "16",
      "--enable-prefix-caching",
      "--reasoning-parser",
      "muse",
