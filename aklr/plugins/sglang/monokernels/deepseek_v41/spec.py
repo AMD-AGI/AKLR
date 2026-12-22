@@ -1262,7 +1262,7 @@ class _Built:
         pending, pre = (None, hc_broadcast(x, m.hc_mult), None, None), None
         plan.state["tok_par"] = self.runner.tok_par(x.shape[0])
         tok_par = plan.state["tok_par"]
-        fuse = fused.enabled()
+        fuse = True  # aklr: always on
         for i in range(m.start_layer, m.end_layer):
             engram = m.layers[i].engram
             if engram is not None:
@@ -1354,10 +1354,8 @@ class _Built:
         layers go unused: the weight bytes are the cost); past it a GEMM a layer. The
         same GEMM on column slices: bitwise. Empty (SGLang's wkv in ``_engram``) past
         ``ENGRAM_SPLIT_ROWS`` rows, where the slices stop paying for the gather."""
-        from aklr.plugins.sglang.monokernels.deepseek_v41.glue import flag
-
-        # aklr: on by default
-        if not engram_rows or not flag("SGLANG_AMD_MONO_DSV41_ENGRAM_SPLIT", "1"):
+        # aklr: always on
+        if not engram_rows:
             return {}
         r = self.runner
         stack, keys = getattr(self, "_engram_stack", (None, None))
@@ -1485,12 +1483,10 @@ class _Built:
             device=hash_ids.device,
         )
         from aklr.plugins.sglang.monokernels.deepseek_v41.engram_rows import MAX_LAYERS, engram_rows
-        from aklr.plugins.sglang.monokernels.deepseek_v41.glue import flag
 
         # SGLANG_AMD_MONO_DSV41_ENGRAM_ONE=1: every layer's rows in one launch, ids read in place
         if (
-            flag("SGLANG_AMD_MONO_DSV41_ENGRAM_ONE", "1")  # aklr: on by default
-            and len(engrams) <= MAX_LAYERS
+            len(engrams) <= MAX_LAYERS  # aklr: always on
             and all(e.rows > 0 for e in embeds)
             and hash_ids.dim() == 3
         ):
@@ -1620,12 +1616,10 @@ def _longest_context(hf_config) -> int:
 def _build(model, hf_config, ctx) -> _Built:
     from sglang.srt.runtime_context import get_parallel
 
-    from aklr.plugins.sglang.monokernels.deepseek_v41 import glue
     from aklr.plugins.sglang.monokernels.deepseek_v41.gfx950.runner import (
         DSV41MonoRunner,
     )
 
-    glue.install()
     first = len(ROPE_TABLES)
     layers = {
         i: _weights(ctx.copies, ROPE_TABLES, model.model.layers[i], i)
@@ -1679,7 +1673,6 @@ def _build(model, hf_config, ctx) -> _Built:
         runner.precompile(
             m, k1=k1, k2=k2, k2i=k2i, tok_par=runner.tok_par(m), k2i_page8=k2i_page8
         )
-    glue.prewarm(device)
     fused.prewarm(model)
     return _Built(model, runner, layers)
 

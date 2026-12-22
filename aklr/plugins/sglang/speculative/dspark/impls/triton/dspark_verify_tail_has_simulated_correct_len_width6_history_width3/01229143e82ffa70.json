@@ -1,0 +1,504 @@
+{
+  "schema_version": 5,
+  "name": "dspark_verify_tail_has_simulated_correct_len_width6_history_width3",
+  "contract_id": "dspark_verify_tail@1.0",
+  "description": "Per request r of the drafts d = candidates[r, 1:] and the target's argmax t = target_predict[r]: correct_len = simulated_correct_len[0] where given, else the leading j with d[j] == t[j]; bonus = t[correct_len]; commit_lens = block_accept_lens = correct_len + 1; cap_trim_lens = 0; new_seq_lens = seq_lens + commit_lens; out_tokens = d[:correct_len], bonus, then zeros; gated_commit_lens = min(commit_lens, verify_lens) * gate[0]. Where verify_lens[r] and gate[0] are nonzero, the history row of slot s = req_pool_indices[r] becomes the last history_width of (history[s], candidates[r, :commit_lens]); at every s, relay_seq_lens[s] = new_seq_lens and relay_tokens[s] = bonus. The slots are distinct but for SGLang's padded rows (verify_lens 0), which may all sit at its reserved slot 0, no live row's: the relay at a slot such rows share is then unspecified (SGLang never reads its reserved slot).",
+  "op_type": "dspark",
+  "axes": {
+    "n_reqs": {
+      "type": "var",
+      "description": "Requests in the verify step."
+    },
+    "width": {
+      "type": "const",
+      "value": 6,
+      "description": "Tokens a request verifies: its anchor and drafts."
+    },
+    "history_width": {
+      "type": "const",
+      "value": 3,
+      "description": "Tokens of an engram history row: the largest n-gram less one."
+    },
+    "n_history_rows": {
+      "type": "var",
+      "description": "Rows of the engram history."
+    },
+    "n_slots": {
+      "type": "var",
+      "description": "Request slots of the future relay."
+    }
+  },
+  "attrs": {
+    "has_simulated_correct_len": true
+  },
+  "inputs": {
+    "candidates": {
+      "shape": [
+        "n_reqs",
+        "width"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "drawn_int_range",
+        "lo": 0,
+        "hi": 2147483647,
+        "draw_lo": 0,
+        "draw_hi": 1
+      },
+      "description": "Each request's verified tokens: its anchor, then its drafts."
+    },
+    "target_predict": {
+      "shape": [
+        "n_reqs",
+        "width"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "drawn_int_range",
+        "lo": 0,
+        "hi": 2147483647,
+        "draw_lo": 0,
+        "draw_hi": 1
+      },
+      "description": "The target's argmax at each verified token."
+    },
+    "seq_lens": {
+      "shape": [
+        "n_reqs"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 2147483647,
+        "distinct": false
+      },
+      "description": "Each request's length before the step."
+    },
+    "verify_lens": {
+      "shape": [
+        "n_reqs"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 6,
+        "distinct": false
+      },
+      "description": "Each request's verified tokens, 0 for a padded row."
+    },
+    "gate": {
+      "shape": [1],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 1,
+        "distinct": false
+      },
+      "description": "Whether the step commits: 0 or 1."
+    },
+    "req_pool_indices": {
+      "shape": [
+        "n_reqs"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_slots - 1",
+        "distinct": true
+      },
+      "description": "Each request's slot: distinct, but padded rows' may all be slot 0, no live row's."
+    },
+    "history": {
+      "shape": [
+        "n_history_rows",
+        "history_width"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 2147483647,
+        "distinct": false
+      },
+      "description": "The engram history: each slot's last tokens, oldest first."
+    },
+    "relay_seq_lens": {
+      "shape": [
+        "n_slots"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 2147483647,
+        "distinct": false
+      },
+      "description": "The future relay's sequence lengths, by slot."
+    },
+    "relay_tokens": {
+      "shape": [
+        "n_slots"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 2147483647,
+        "distinct": false
+      },
+      "description": "The future relay's bonus tokens, by slot."
+    },
+    "simulated_correct_len": {
+      "shape": [1],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 5,
+        "distinct": false
+      },
+      "description": "The step's simulated correct length (SGLANG_SIMULATE_ACC_LEN), every request's."
+    }
+  },
+  "outputs": {
+    "correct_len": {
+      "shape": [
+        "n_reqs"
+      ],
+      "dtype": "int64",
+      "description": "Each request's accepted drafts."
+    },
+    "bonus": {
+      "shape": [
+        "n_reqs"
+      ],
+      "dtype": "int64",
+      "description": "Each request's bonus token."
+    },
+    "cap_trim_lens": {
+      "shape": [
+        "n_reqs"
+      ],
+      "dtype": "int32",
+      "description": "Zeros: the static tail never trims."
+    },
+    "commit_lens": {
+      "shape": [
+        "n_reqs"
+      ],
+      "dtype": "int32",
+      "description": "Each request's committed tokens."
+    },
+    "new_seq_lens": {
+      "shape": [
+        "n_reqs"
+      ],
+      "dtype": "int64",
+      "description": "Each request's length after the step."
+    },
+    "out_tokens": {
+      "shape": [
+        "n_reqs",
+        "width"
+      ],
+      "dtype": "int64",
+      "description": "Each request's accepted drafts, its bonus, then zeros."
+    },
+    "gated_commit_lens": {
+      "shape": [
+        "n_reqs"
+      ],
+      "dtype": "int32",
+      "description": "The committed tokens the draft KV commit stores."
+    },
+    "block_accept_lens": {
+      "shape": [
+        "n_reqs"
+      ],
+      "dtype": "int32",
+      "description": "The committed tokens, for the post-forward graph."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_reqs": 1,
+        "n_history_rows": 130,
+        "n_slots": 129
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 2,
+        "n_history_rows": 130,
+        "n_slots": 129
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 3,
+        "n_history_rows": 130,
+        "n_slots": 129
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 4,
+        "n_history_rows": 130,
+        "n_slots": 129
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 5,
+        "n_history_rows": 130,
+        "n_slots": 129
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 6,
+        "n_history_rows": 130,
+        "n_slots": 129
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 7,
+        "n_history_rows": 130,
+        "n_slots": 129
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 8,
+        "n_history_rows": 130,
+        "n_slots": 129
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 10,
+        "n_history_rows": 130,
+        "n_slots": 129
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 12,
+        "n_history_rows": 130,
+        "n_slots": 129
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 14,
+        "n_history_rows": 130,
+        "n_slots": 129
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 16,
+        "n_history_rows": 130,
+        "n_slots": 129
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 18,
+        "n_history_rows": 130,
+        "n_slots": 129
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 20,
+        "n_history_rows": 130,
+        "n_slots": 129
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 22,
+        "n_history_rows": 130,
+        "n_slots": 129
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 24,
+        "n_history_rows": 130,
+        "n_slots": 129
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 26,
+        "n_history_rows": 130,
+        "n_slots": 129
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 28,
+        "n_history_rows": 130,
+        "n_slots": 129
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 30,
+        "n_history_rows": 130,
+        "n_slots": 129
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 32,
+        "n_history_rows": 130,
+        "n_slots": 129
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 40,
+        "n_history_rows": 130,
+        "n_slots": 129
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 44,
+        "n_history_rows": 130,
+        "n_slots": 129
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 48,
+        "n_history_rows": 130,
+        "n_slots": 129
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 52,
+        "n_history_rows": 130,
+        "n_slots": 129
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 56,
+        "n_history_rows": 130,
+        "n_slots": 129
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 60,
+        "n_history_rows": 130,
+        "n_slots": 129
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 64,
+        "n_history_rows": 130,
+        "n_slots": 129
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 72,
+        "n_history_rows": 130,
+        "n_slots": 129
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 80,
+        "n_history_rows": 130,
+        "n_slots": 129
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 88,
+        "n_history_rows": 130,
+        "n_slots": 129
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 96,
+        "n_history_rows": 130,
+        "n_slots": 129
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 104,
+        "n_history_rows": 130,
+        "n_slots": 129
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 112,
+        "n_history_rows": 130,
+        "n_slots": 129
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 120,
+        "n_history_rows": 130,
+        "n_slots": 129
+      }
+    },
+    {
+      "axes": {
+        "n_reqs": 128,
+        "n_history_rows": 130,
+        "n_slots": 129
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "limou102",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"The tail of SGLang's DSpark static verify graph in one launch: a request row's accept, block accept length,\nengram history commit and future relay scatter, each output as SGLang's kernels write it.\n\nAfter the target's argmax the static greedy epilogue (``DsparkVerifyEpilogue.run_static``) runs five small\nkernels: the fused accept tail, the block accept lengths' copy, the engram history commit and the future relay's\ntwo scatters. On MI355X every kernel node of a graph costs about 4.3 us whatever it does, and these read and\nwrite a few bytes a request. One program a request row does all five here.\"\"\"\n\nimport triton\nimport triton.language as tl\n\n\n@triton.jit\ndef verify_tail_kernel(\n    candidates_ptr,\n    target_ptr,\n    seq_lens_ptr,\n    verify_lens_ptr,\n    gate_ptr,\n    sim_ptr,\n    correct_out_ptr,\n    bonus_out_ptr,\n    cap_trim_out_ptr,\n    commit_out_ptr,\n    new_seq_out_ptr,\n    out_tokens_ptr,\n    gated_out_ptr,\n    block_out_ptr,\n    history_ptr,\n    slots_ptr,\n    relay_seq_ptr,\n    relay_tok_ptr,\n    cand_stride,\n    out_tokens_stride,\n    history_stride,\n    T: tl.constexpr,\n    BLOCK_T: tl.constexpr,\n    HISTORY_WIDTH: tl.constexpr,\n    BLOCK_H: tl.constexpr,\n    HAS_SIM: tl.constexpr,\n    HAS_GATED: tl.constexpr,\n    HAS_BLOCK: tl.constexpr,\n    HAS_HISTORY: tl.constexpr,\n    HAS_RELAY: tl.constexpr,\n):\n    row = tl.program_id(0).to(tl.int64)\n    # static_accept_tail (no simulated bonus)\n    offs = tl.arange(0, BLOCK_T)\n    in_t = offs < T\n    in_draft = offs < T - 1\n    drafts = tl.load(candidates_ptr + row * cand_stride + 1 + offs, mask=in_draft, other=-1)\n    if HAS_SIM:\n        correct = tl.load(sim_ptr).to(tl.int32)\n    else:\n        targets = tl.load(target_ptr + row * T + offs, mask=in_draft, other=-2)\n        eq = (drafts == targets) & in_draft\n        correct = tl.min(tl.where(eq, BLOCK_T, offs), 0).to(tl.int32)\n    bonus = tl.load(target_ptr + row * T + correct).to(tl.int64)\n    commit = correct + 1\n    new_seq = tl.load(seq_lens_ptr + row) + commit\n    tl.store(correct_out_ptr + row, correct)\n    tl.store(bonus_out_ptr + row, bonus)\n    tl.store(cap_trim_out_ptr + row, 0)\n    tl.store(commit_out_ptr + row, commit)\n    tl.store(new_seq_out_ptr + row, new_seq)\n    token = tl.where(offs == correct, bonus, tl.where(offs < correct, drafts.to(tl.int64), 0))\n    tl.store(out_tokens_ptr + row * out_tokens_stride + offs, token, mask=in_t)\n    verify_len = tl.load(verify_lens_ptr + row)\n    gate = tl.load(gate_ptr)\n    if HAS_GATED:\n        tl.store(gated_out_ptr + row, tl.minimum(commit, verify_len.to(tl.int32)) * gate)\n    # read_block_accept_lens().copy_(commit_lens)\n    if HAS_BLOCK:\n        tl.store(block_out_ptr + row, commit)\n    slot = tl.load(slots_ptr + row).to(tl.int64)\n    # engram_commit_history, gated: anchor + correct drafts appended, the oldest dropped\n    if HAS_HISTORY:\n        live = (verify_len != 0) & (gate != 0)\n        col = tl.arange(0, BLOCK_H)\n        source_col = commit + col\n        valid = (col < HISTORY_WIDTH) & live\n        old = tl.load(\n            history_ptr + slot * history_stride + source_col,\n            mask=valid & (source_col < HISTORY_WIDTH),\n            other=0,\n        )\n        new = tl.load(\n            candidates_ptr + row * cand_stride + source_col - HISTORY_WIDTH,\n            mask=valid & (source_col >= HISTORY_WIDTH),\n            other=0,\n        )\n        values = tl.where(source_col < HISTORY_WIDTH, old, new)\n        tl.debug_barrier()\n        tl.store(history_ptr + slot * history_stride + col, values, mask=valid)\n    # _scatter_future_relay\n    if HAS_RELAY:\n        tl.store(relay_seq_ptr + slot, new_seq)\n        tl.store(relay_tok_ptr + slot, bonus)\n\n\ndef run(\n    *,\n    candidates,\n    target_predict,\n    seq_lens,\n    verify_lens,\n    gate,\n    req_pool_indices,\n    history,\n    relay_seq_lens,\n    relay_tokens,\n    simulated_correct_len,\n    correct_len,\n    bonus,\n    cap_trim_lens,\n    commit_lens,\n    new_seq_lens,\n    out_tokens,\n    gated_commit_lens,\n    block_accept_lens,\n):\n    bs, t = candidates.shape[0], candidates.shape[1]\n    history_width = history.shape[1]\n    sim = simulated_correct_len\n    verify_tail_kernel[(bs,)](\n        candidates,\n        target_predict,\n        seq_lens,\n        verify_lens,\n        gate,\n        sim if sim is not None else seq_lens,\n        correct_len,\n        bonus,\n        cap_trim_lens,\n        commit_lens,\n        new_seq_lens,\n        out_tokens,\n        gated_commit_lens,\n        block_accept_lens,\n        history,\n        req_pool_indices,\n        relay_seq_lens,\n        relay_tokens,\n        candidates.stride(0),\n        out_tokens.stride(0),\n        history.stride(0),\n        T=t,\n        BLOCK_T=triton.next_power_of_2(t),\n        HISTORY_WIDTH=history_width,\n        BLOCK_H=triton.next_power_of_2(history_width),\n        HAS_SIM=sim is not None,\n        HAS_GATED=True,\n        HAS_BLOCK=True,\n        HAS_HISTORY=True,\n        HAS_RELAY=True,\n        num_warps=1,\n    )\n"
+      }
+    ]
+  }
+}
