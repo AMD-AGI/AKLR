@@ -1,9 +1,7 @@
 {
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 2048 x 4096: FlyDSL BF16 GEMM ``out = a @ b.T`` for n=2048, k=4096 (gfx950); from AKLR upstream's gemm_n2048_k4096/87d35e92dce4692c",
-  "authors": [
-    "RuibinCheung"
-  ],
+  "authors": [],
   "arch": "gfx950",
   "workloads": [
     {

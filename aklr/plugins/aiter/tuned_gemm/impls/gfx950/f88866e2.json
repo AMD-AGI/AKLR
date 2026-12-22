@@ -2,7 +2,7 @@
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 4096 x 2048: MI355 BF16 GEMM with selectively double-buffered activation panels; from AKLR upstream's gemm_n4096_k2048/f88866e243e4ed9f (created by openai)",
   "authors": [
-    "RuibinCheung"
+    "openai"
   ],
   "arch": "gfx950",
   "workloads": [

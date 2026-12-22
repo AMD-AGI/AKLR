@@ -1,9 +1,7 @@
 {
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 6912 x 1536: Skinny-m BF16 NT GEMM ``out = a @ b.T`` at N 6912, K 1536 in FlyDSL: each workgroup streams one column band of ``b`` once through LDS DMA rings and sums its waves' K partials in a fixed order, so the result is bitwise reproducible; workgroups on the CUs left idle pull later ``b`` tiles into L2; from AKLR upstream's gemm_n6912_k1536/ae7556d85db9f7c7",
-  "authors": [
-    "RuibinCheung"
-  ],
+  "authors": [],
   "arch": "gfx950",
   "workloads": [
     {

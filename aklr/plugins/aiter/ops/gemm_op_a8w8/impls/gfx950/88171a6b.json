@@ -2,7 +2,7 @@
   "operator": "aiter.gemm_a8w8_blockscale_bpreshuffle@2",
   "description": "fp8 GEMM with 128 x 128 block scales on a 16 x 16 shuffled 2048 x 1024 weight: o_proj of the gated-attention layers and out_proj of the Gated DeltaNet layers of a block-fp8 Qwen3-Next-80B-A3B (FP8, TP4: 1024 -> 2048) in decode (M = 256) on gfx950: fp8 activations at 1 x 128 scales times aiter's 16 x 16 shuffled fp8 weight at 128 x 128 scales, bf16 out; from AKLR upstream's gemm_a8w8_blockwise_scaled_b_shuffled_n2048_k1024/88171a6b0ae4acff (created by openai)",
   "authors": [
-    "RuibinCheung"
+    "openai"
   ],
   "arch": "gfx950",
   "workloads": [

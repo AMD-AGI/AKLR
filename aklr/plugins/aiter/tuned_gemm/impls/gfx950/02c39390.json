@@ -2,7 +2,7 @@
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 6144 x 7168: bf16 GEMM out = a @ b.T at n x k = 6144 x 7168 (Kimi-K3's KDA in-projection) for M from 1 to 384, M a kernel argument; from AKLR upstream's gemm_n6144_k7168/02c39390a7613cbe (created by kyle-256)",
   "authors": [
-    "RuibinCheung"
+    "kyle-256"
   ],
   "arch": "gfx950",
   "workloads": [

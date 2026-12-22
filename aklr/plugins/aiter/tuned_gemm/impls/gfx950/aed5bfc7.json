@@ -2,7 +2,7 @@
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 6144 x 7168: BF16 out = a @ b.T for N=6144, K=7168 at prefill row counts (1024 to 6144): one Gluon kernel per call; from AKLR upstream's gemm_n6144_k7168/aed5bfc720ba032b (created by openai)",
   "authors": [
-    "RuibinCheung"
+    "openai"
   ],
   "arch": "gfx950",
   "workloads": [

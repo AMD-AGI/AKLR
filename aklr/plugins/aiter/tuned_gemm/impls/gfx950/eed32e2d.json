@@ -2,7 +2,7 @@
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 16384 x 2048: BF16 gemm out = a @ b.T for N=16384, K=2048 on gfx950, scheduled for M=512: b is (n, k); from AKLR upstream's gemm_n16384_k2048/eed32e2dcf46f5ab (created by openai)",
   "authors": [
-    "RuibinCheung"
+    "openai"
   ],
   "arch": "gfx950",
   "workloads": [

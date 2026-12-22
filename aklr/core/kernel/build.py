@@ -92,14 +92,9 @@ class HipBuilder(Builder):
             raise ValueError(
                 f"{file} registers no op {function} by TORCH_LIBRARY_EXPAND(TORCH_EXTENSION_NAME, m)"
             ) from None
-        positional, empty = inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.empty
+        positional = inspect.Parameter.POSITIONAL_OR_KEYWORD
         op.__signature__ = inspect.Signature(  # what the op was registered to take
-            [
-                inspect.Parameter(
-                    a.name, positional, default=a.default_value if a.has_default_value() else empty
-                )
-                for a in op._schema.arguments
-            ]
+            [inspect.Parameter(a.name, positional, default=_schema_default(a)) for a in op._schema.arguments]
         )
         return op
 
@@ -127,6 +122,20 @@ class HipBuilder(Builder):
                 del os.environ["PYTORCH_ROCM_ARCH"]
             else:
                 os.environ["PYTORCH_ROCM_ARCH"] = archs
+
+
+def _schema_default(arg: torch.Argument) -> Any:
+    """The Python default of a torch op's argument, or inspect.Parameter.empty if required."""
+    if not arg.has_default_value():
+        return inspect.Parameter.empty
+    value = arg.default_value
+    # Torch exposes ScalarType defaults as integers. Only real_type distinguishes them from int arguments.
+    schema_type = arg.real_type
+    if schema_type.kind() == "OptionalType":
+        schema_type = schema_type.getElementType()
+    if schema_type.kind() == "ScalarTypeType" and type(value) is int:
+        return torch.ops.aten.empty.memory_format([0], dtype=value, device="meta").dtype
+    return value
 
 
 class AsmBuilder(PythonBuilder):

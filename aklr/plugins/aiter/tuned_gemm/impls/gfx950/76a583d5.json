@@ -2,7 +2,7 @@
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 7168 x 768: bf16 GEMM family out = a @ b^T in FlyDSL, dispatched per shape; every path is one launch with each output element summed in one fixed order. n=7168: at k=512 and 768 a workgroup DMAs the whole K of its rows of A and B into LDS up front and its waves split the tile over M and N (whole-K tiles); elsewhere one workgroup streams a column band of B through LDS rings while workgroups on idle CUs pull later B tiles into L2 (band stream). n=3648, k=7168: m 8 splits K across a workgroup's waves over 16-column tiles; from m 16 K is also split across 2 or 4 workgroups whose waves share one LDS ring; their fp32 (or 24-bit) partials meet in a wait-free exchange-arrival tree, or each split sums its share of the tile after a bounded wait that hands the share on if it runs out. Shapes without a FlyDSL path fall back to torch.matmul; from AKLR upstream's gemm_n7168_k768/76a583d5b80142e9 (created by kyle-256)",
   "authors": [
-    "RuibinCheung"
+    "kyle-256"
   ],
   "arch": "gfx950",
   "workloads": [

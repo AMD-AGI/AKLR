@@ -1,9 +1,7 @@
 {
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 3072 x 6144: FlyDSL BF16 NT GEMM with packed weights and FP32 split-K reduction; from AKLR upstream's gemm_n3072_k6144/876b08535496392a",
-  "authors": [
-    "RuibinCheung"
-  ],
+  "authors": [],
   "arch": "gfx950",
   "workloads": [
     {

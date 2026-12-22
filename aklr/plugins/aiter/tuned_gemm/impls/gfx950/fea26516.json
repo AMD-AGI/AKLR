@@ -2,7 +2,7 @@
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 19360 x 6144: bf16 GEMM for the 19360 x 6144 lm-head slice (GLM-5.2, vocabulary 154880 / 8): out[m, 19360] = a[m, 6144] @ b[19360, 6144].T, fp32 accumulation, m <= 256. Every m here is weight-streaming: b (238 MB) is read once at HBM speed and each workgroup keeps its m rows of a in an LDS ring next to b's. Each workgroup owns a contiguous run of b's 8-row groups; a's rows past m repeat row m - 1 and are never stored. m > 64 splits K in two within an XCD (halving the a traffic per CU); each workgroup of a pair finalizes half of the output blocks, adding the other's fp32 partial in fixed order, so results are bitwise reproducible. The tile shape is picked per m bucket (gemm_stream.h); from AKLR upstream's gemm_n19360_k6144/fea26516622ef546 (created by fanxingran)",
   "authors": [
-    "RuibinCheung"
+    "fanxingran"
   ],
   "arch": "gfx950",
   "workloads": [

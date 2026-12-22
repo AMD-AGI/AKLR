@@ -2,7 +2,7 @@
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 7168 x 4224: FlyDSL bf16 GEMM ``out = a @ b.T``. Small m streams each column band of ``b`` once through LDS DMA rings while idle CUs pull later ``b`` tiles into L2; mid m splits K over one M block; larger m runs a tiled async-LDS HGEMM. Every output is one fixed-order fp32 sum; from AKLR upstream's gemm_n7168_k4224/3397dd6dbdfc5b1e (created by KernelForge)",
   "authors": [
-    "RuibinCheung"
+    "KernelForge"
   ],
   "arch": "gfx950",
   "workloads": [

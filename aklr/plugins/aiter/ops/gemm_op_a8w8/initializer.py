@@ -86,6 +86,47 @@ class GemmA8W8BlockscaleInitializer(Initializer):
         return groups
 
 
+class GemmA8W8BpreshuffleInitializer(Initializer):
+    """Per-token fp8 activations and per-channel fp8 shuffled weights, scales [m, 1] and [n, 1] in fp32."""
+
+    def generate(self, workload: Workload, seed: int) -> list[dict[str, Any]]:
+        dtypes = {
+            name: value.dtype
+            for name, value in workload.inputs.items()
+            if isinstance(value, TensorValue) and value.dtype is not None
+        }
+        scalars = {
+            name: value.value for name, value in workload.inputs.items() if isinstance(value, ScalarValue)
+        }
+        generator = torch.Generator(device=torch.get_default_device()).manual_seed(seed)
+        groups = []
+        for sizes in _sizes(workload):
+            m, n, k = sizes["m"], sizes["n"], sizes["k"]
+            x_factor = 4 ** (2 * torch.rand(m, 1, generator=generator) - 1)
+            w_factor = 4 ** (2 * torch.rand(n, 1, generator=generator) - 1)
+            x = torch.randn(m, k, generator=generator) * x_factor
+            w = torch.randn(n, k, generator=generator) * 0.02 * w_factor
+            xq, x_scale = _quantize_per_row(x, dtypes["XQ"])
+            wq, w_scale = _quantize_per_row(w, dtypes["WQ"])
+            groups.append(
+                {
+                    "XQ": xq,
+                    "WQ": shuffle(wq),
+                    "x_scale": x_scale,
+                    "w_scale": w_scale,
+                    "bias": None,
+                }
+                | scalars
+            )
+        return groups
+
+
+def _quantize_per_row(t: torch.Tensor, dtype: torch.dtype) -> tuple[torch.Tensor, torch.Tensor]:
+    """t in dtype with one fp32 scale per row, shape (rows, 1)."""
+    scale = t.abs().amax(dim=1, keepdim=True).clamp(min=1e-12) / torch.finfo(dtype).max
+    return (t / scale).to(dtype), scale.to(torch.float32)
+
+
 def _quantized(workload: Workload, seed: int) -> list[dict[str, Any]]:
     """Every input of the workload at each point it is made at (_sizes): activations N(0, 1) and weights
     N(0, 0.02), each block spread in magnitude, quantized with a scale per 1 x 128 and per 128 x 128 block,

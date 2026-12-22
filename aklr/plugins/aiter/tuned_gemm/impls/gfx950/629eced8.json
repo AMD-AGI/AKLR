@@ -2,7 +2,7 @@
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 4608 x 4096: BF16 GEMM out = a @ b.T for N = 4608, K = 4096 (b row-major as (n, k)) on gfx950, Gluon/Triton; from AKLR upstream's gemm_n4608_k4096/629eced8f3dbe546 (created by openai)",
   "authors": [
-    "RuibinCheung"
+    "openai"
   ],
   "arch": "gfx950",
   "workloads": [

@@ -1,9 +1,7 @@
 {
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 64 x 7168: bf16 GEMM ``out = a @ b.T`` for a narrow n and a deep k in FlyDSL. For small m each wave reduces its own K slice through a private LDS ring (`_build_gemm`); for larger m, K is split across workgroups whose fp32 partials the last arriver folds in fixed split order (`_build_fold`). Other shapes use torch; from AKLR upstream's gemm_n64_k7168/4db5d8bda3241609",
-  "authors": [
-    "RuibinCheung"
-  ],
+  "authors": [],
   "arch": "gfx950",
   "workloads": [
     {

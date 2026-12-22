@@ -1,9 +1,7 @@
 {
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16, for B of 124160 x 4096, an lm-head slice (a vocabulary of 248320 over 2 ranks), and A of up to 128 rows: B, 1017 MB, is read once, streamed, each workgroup keeping A's rows in LDS beside B's; the tile is picked by m (up to 16, 64 and 128 rows); from AKLR main's hip kernel 6340345a529cd2bf",
-  "authors": [
-    "ChengYao-amd"
-  ],
+  "authors": [],
   "arch": "gfx950",
   "workloads": [
     {

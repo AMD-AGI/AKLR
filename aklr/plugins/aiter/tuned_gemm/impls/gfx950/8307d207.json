@@ -2,7 +2,7 @@
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 6144 x 2048: Decode bf16 GEMM, out = a @ b.T, for n = 6144 and k = 2048 on gfx950 (Triton); from AKLR upstream's gemm_n6144_k2048/8307d207feb8e734 (created by GEAK)",
   "authors": [
-    "RuibinCheung"
+    "GEAK"
   ],
   "arch": "gfx950",
   "workloads": [

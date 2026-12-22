@@ -1,9 +1,7 @@
 {
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 6144 x 4096: FlyDSL bf16 GEMM out[m, _N] = a[m, _K] @ b[_N, _K]^T: each CU streams a strip of B, splitting K over its waves; with a row split, the two row halves of a strip share one XCD's L2; from AKLR upstream's gemm_n6144_k4096/967a44dc4927d56c",
-  "authors": [
-    "RuibinCheung"
-  ],
+  "authors": [],
   "arch": "gfx950",
   "workloads": [
     {

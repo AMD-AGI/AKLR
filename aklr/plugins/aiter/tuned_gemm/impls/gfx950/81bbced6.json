@@ -1,9 +1,7 @@
 {
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 1024 x 7168: Split-K BF16 GEMM A @ B.T for the tuned shapes: the waves of a workgroup share one DMA-filled LDS ring, and K splits publish launch-tagged partials that the last split to arrive folds in split order. Other shapes run torch.matmul; from AKLR upstream's gemm_n1024_k7168/81bbced6d486e469",
-  "authors": [
-    "RuibinCheung"
-  ],
+  "authors": [],
   "arch": "gfx950",
   "workloads": [
     {

@@ -2,7 +2,7 @@
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 6288 x 7168: bf16 GEMM out = a @ b.T for n = 6288, k = 7168 and up to 256 tokens, K split seven ways without atomics; from AKLR upstream's gemm_n6288_k7168/e7a3ebd58d184c7b (created by chushic)",
   "authors": [
-    "RuibinCheung"
+    "chushic"
   ],
   "arch": "gfx950",
   "workloads": [
