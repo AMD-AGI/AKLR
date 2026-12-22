@@ -411,18 +411,14 @@ def problems(files: list[str], read: Callable[[str], str], machines: dict[str, s
     return found + _kernel_files(files, machines)
 
 
-def tracked_files() -> list[Path]:
-    listed = subprocess.check_output(["git", "ls-files", "-z", PLUGINS], text=True)
-    return [Path(file) for file in listed.split("\0") if file and Path(file).is_file()]
-
-
 def main() -> int:
     """Check the repository the command is run in.
 
     Returns:
         The process exit code: 1 if something is wrong, else 0.
     """
-    files = [str(path) for path in tracked_files()]
+    listed = subprocess.run(["git", "ls-files", "-z", PLUGINS], capture_output=True, text=True, check=True)
+    files = [file for file in listed.stdout.split("\0") if file and Path(file).is_file()]
     found = problems(files, lambda file: Path(file).read_text(), known_machines(Path(DEVICES).read_text()))
     for line in found:
         sys.stderr.write(line + "\n")

@@ -80,7 +80,7 @@ def catalog(path: str) -> Path:
 @pytest.mark.parametrize("module", MODULES)
 def test_each_declaration_has_one_catalog_row(module):
     path, code, table = MODULES[module]
-    assert not sources.run_checks({PLUGINS / path: code, catalog(path): table} | OPERATORS.get(module, {}))
+    assert not sources.check({PLUGINS / path: code, catalog(path): table} | OPERATORS.get(module, {}))
     assert sources.check_plugin_list({PLUGINS / path: code, catalog(path): ""})
     assert sources.check_plugin_list({catalog(path): table})
     assert sources.check_plugin_list(
@@ -158,13 +158,13 @@ def test_a_catalog_row_may_list_several_aiter_ops():
     pre = f'@aiter_op(target="mhc_pre", op_version=1, version=">=1")\nclass Pre{body}'
     header = MODULES["aiter"][2].splitlines()[:2]
     table = "\n".join([*header, "| `mhc` | `ops/mhc.py` | `mhc_post@1`、`mhc_pre@1` | ✓ | ✓ |  | `mhc/` |"])
-    assert not sources.run_checks({path: post + pre, catalog("aiter"): table})
+    assert not sources.check({path: post + pre, catalog("aiter"): table})
     assert sources.check_plugin_list({path: post, catalog("aiter"): table})
 
 
 def test_duplicate_declarations_need_different_versions():
     other = VLLM_DECL.replace("==1", "==2")
-    assert not sources.run_checks({VLLM_OP: VLLM_DECL + other, VLLM_LIST: VLLM_TABLE + VLLM_ROW})
+    assert not sources.check({VLLM_OP: VLLM_DECL + other, VLLM_LIST: VLLM_TABLE + VLLM_ROW})
     assert sources.check_declarations({VLLM_OP: VLLM_DECL + VLLM_DECL})
 
 
@@ -242,7 +242,7 @@ def test_operator_requirements_are_literals(requires):
     ],
 )
 def test_malformed_declarations_and_catalogs_are_reported(files):
-    assert sources.run_checks(files)
+    assert sources.check(files)
 
 
 HELPER = PLUGINS / "vllm/custom_ops/act/common.py"
@@ -270,18 +270,18 @@ def test_reference_helpers_use_independent_pytorch(reference, files):
 def test_reference_helpers_imported_by_package_name_are_checked():
     reference = "from aklr.plugins.vllm.custom_ops.act.common import pack"
     assert sources.check_reference_independence({REFERENCE: reference, HELPER: "import vllm"})
-    assert not sources.run_checks({REFERENCE: reference, HELPER: "import torch"})
+    assert not sources.check({REFERENCE: reference, HELPER: "import torch"})
 
 
 def test_reference_helpers_may_import_each_other_with_pytorch():
     baseline = "from .common import pack\ndef run():\n    import vllm"
     helpers = {HELPER: "import torch\nfrom . import reference", REFERENCE.with_name("baseline.py"): baseline}
-    assert not sources.run_checks({REFERENCE: "from .common import pack"} | helpers)
+    assert not sources.check({REFERENCE: "from .common import pack"} | helpers)
     block = {
         PLUGINS / "vllm/models/a/layers/moe/reference.py": "from ...common import pack",
         PLUGINS / "vllm/models/a/common.py": "import torch",
     }
-    assert not sources.run_checks(block)
+    assert not sources.check(block)
 
 
 def test_vllm_replaces_classes_by_name():
@@ -299,7 +299,7 @@ def test_vllm_custom_ops_and_pluggable_layers_share_class_names():
     rows += "| `Act` | `other.py` |  | `pluggable_layers/act/` |"
     catalog = {VLLM_LIST: VLLM_TABLE + rows}
     assert sources.check_declarations({VLLM_OP: VLLM_DECL, layer: code})
-    assert not sources.run_checks({VLLM_OP: VLLM_DECL, layer: code.replace("==1", "==2")} | catalog)
+    assert not sources.check({VLLM_OP: VLLM_DECL, layer: code.replace("==1", "==2")} | catalog)
 
 
 @pytest.mark.parametrize(
@@ -318,7 +318,7 @@ def test_declarations_stay_in_their_module_file(path):
 
 def test_declaration_names_must_be_literals():
     constant = 'TARGET = "vllm.layers.act.Act"\n' + VLLM_DECL.replace('"vllm.layers.act.Act"', "TARGET")
-    assert not sources.run_checks({VLLM_OP: constant, VLLM_LIST: VLLM_TABLE + VLLM_ROW})
+    assert not sources.check({VLLM_OP: constant, VLLM_LIST: VLLM_TABLE + VLLM_ROW})
     computed = VLLM_DECL.replace('"vllm.layers.act.Act"', 'PREFIX + ".Act"')
     assert any("literal" in error for error in sources.check_declarations({VLLM_OP: computed}))
 
@@ -361,7 +361,7 @@ REFERENCE = PLUGINS / "vllm/custom_ops/act/reference.py"
 def test_reference_uses_independent_pytorch(dependency):
     code = "import torch\ndef run(x):\n    " + dependency
     assert sources.check_reference_independence({REFERENCE: code})
-    assert not sources.run_checks({REFERENCE.with_name("baseline.py"): code})
+    assert not sources.check({REFERENCE.with_name("baseline.py"): code})
 
 
 def test_reference_allows_standard_library_pytorch_and_operator_api():
@@ -382,7 +382,7 @@ def gather(x):
     ops = pack(x)
     return ops.aiter
 """
-    assert not sources.run_checks({REFERENCE: code})
+    assert not sources.check({REFERENCE: code})
 
 
 @pytest.mark.parametrize("name", ["baseline.py", "operator.py", "initializer.py", "reference.py"])
@@ -617,7 +617,7 @@ NEXT_TABLE = KERNEL_TABLE + "\n" + KERNEL_ROW.replace("run@1", "run@2")
     ],
 )
 def test_right_declarations_and_catalogs_however_written_are_no_finding(files):
-    assert not sources.run_checks({KERNEL_OP: KERNEL_DECL, SGL_LIST: KERNEL_TABLE} | files)
+    assert not sources.check({KERNEL_OP: KERNEL_DECL, SGL_LIST: KERNEL_TABLE} | files)
 
 
 def test_each_operator_served_under_one_name_is_in_the_catalog():

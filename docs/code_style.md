@@ -39,7 +39,7 @@ ruff format .        # 自动排版
 
 ruff 和 mypy 的规则在 `pyproject.toml` 里配置。个别规则在那里关掉了，每条都写了原因。
 
-AKLR 自己写的检查，脚本在 `scripts/lint/`，由 `.pre-commit-config.yaml` 调用。pre-commit 调用的脚本都放在这个目录下。
+有四个检查是 AKLR 自己写的，脚本在 `scripts/lint/`，由 `.pre-commit-config.yaml` 调用。pre-commit 调用的脚本都放在这个目录下。
 
 ## 2 工具检查的规则
 
@@ -58,13 +58,11 @@ AKLR 自己写的检查，脚本在 `scripts/lint/`，由 `.pre-commit-config.ya
 | `# noqa` 和 `# type: ignore` 写明规则号和原因 | ruff `PGH003`、`PGH004`，`scripts/lint/check_suppression_reasons.py` |
 | 每个文件以 SPDX 许可证和版权两行开头 | `scripts/lint/check_license_header.py` |
 | `aklr/plugins/` 下的目录按规则来建，见 [../aklr/plugins/README.md](../aklr/plugins/README.md) 第 2 节 | `scripts/lint/check_plugin_layout.py` |
-| 每个声明写在模块规定的文件里，名字写成字面量，version 是 PEP 440；算子的 `requires` 在类里写成字面量；同一注册键的版本范围（含 `requires`）互斥。`sglang/layers`、`vllm/custom_ops`、`vllm/pluggable_layers` 的 target 是引擎的类，声明下面的子类直接继承它，不继承别的类 | `scripts/lint/check_plugin_sources.py` 的 `check_declarations` |
-| 每个声明在引擎的 `PLUGIN_LIST.md` 里恰好有一行，每行都有声明；“算子”一列写的是这个目录里的算子，声明写在算子上时就是这个算子；模型目录里的每个算子都在这个模型的块表里有一行 | `scripts/lint/check_plugin_sources.py` 的 `check_plugin_list` |
-| `reference.py` 和它导入的本目录的文件只用标准库里做计算的模块、PyTorch 自带的算子和 `aklr.core.operator`，不用 `torch._*`、`torch.ops` 下别的命名空间、`eval`、`exec`、`compile` | `scripts/lint/check_plugin_sources.py` 的 `check_reference_independence` |
-| 加载算子的 `operator.py`、`baseline.py`、`initializer.py`、`reference.py` 时，只导入标准库、`torch` 和 AKLR。检查覆盖加载时执行的包初始化文件和直接或间接导入的插件文件，包括用 `import_module` 或 `__import__` 按字面量模块名加载的文件。引擎和它的库在用到的地方才导入，仅供类型检查的导入可放在 `if TYPE_CHECKING:` 下 | `scripts/lint/check_plugin_sources.py` 的 `check_lazy_engine_imports` |
-| 算子目录、模型目录之间不互相 import，`aklr/core` 和 `aklr/evaluation` 不 import 任何算子目录、模型目录，见 [../aklr/plugins/README.md](../aklr/plugins/README.md) 第 5 节 | `scripts/lint/check_plugin_sources.py` 的 `check_unit_boundaries` |
-
-`check_plugin_layout.py` 和 `check_plugin_sources.py` 只看 Git 跟踪的文件，新文件要先 `git add`。
+| 算子和模型的声明写在规定的文件里，名字和版本写成字面量，同一个名字的版本范围不重叠 | `scripts/lint/check_plugin_sources.py` |
+| 每个声明在引擎的 `PLUGIN_LIST.md` 里有一行，每一行都有对应的声明 | `scripts/lint/check_plugin_sources.py` |
+| `reference.py` 只用标准库里做计算的模块、PyTorch 自带的算子和 `aklr.core.operator`，不用被它检查的代码 | `scripts/lint/check_plugin_sources.py` |
+| 算子的文件加载时不 import 引擎和引擎的库，在用到的函数里才 import | `scripts/lint/check_plugin_sources.py` |
+| 算子和模型的目录之间不互相 import，见 [../aklr/plugins/README.md](../aklr/plugins/README.md) 第 5 节 | `scripts/lint/check_plugin_sources.py` |
 
 ### 2.1 例外
 
