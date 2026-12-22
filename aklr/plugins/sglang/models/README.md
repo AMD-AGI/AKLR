@@ -21,12 +21,11 @@ SGLang 有一张注册表，按架构名找到模型类。AKLR 为一个架构�
 ```
 models/glm53/
 ├── model.py              模型类、它内部的模型和解码层
-└── layers/
-    └── moe/              MoE 这一块
-        ├── layer.py      MoE 类
-        ├── operator.py   它的算子，以及 baseline.py、reference.py、initializer.py
-        ├── workloads/、traces/
-        └── impls/、results/
+└── moe/                  MoE 这一块
+    ├── layer.py          MoE 类
+    ├── operator.py       它的算子，以及 baseline.py、reference.py、initializer.py
+    ├── workloads/、traces/
+    └── impls/、results/
 ```
 
 这个目录，以及它里面放 Python 文件的每个子目录，都要有一个 `__init__.py`，可以是空文件。没有它，框架找不到这个目录，也不会报错。
@@ -46,7 +45,7 @@ EntryClass = GlmMoeDsaForCausalLM
 - `version`：这个类适用于哪些版本的 SGLang。SGLang 的版本不符时，这个类不会被登记，日志里写明原因。
 - `EntryClass` 是 SGLang 自己的约定。SGLang 的注册表通过它找到模型类，并且把类名当作架构名。所以模型类必须与架构同名。
 
-**第 3 步：写块。** 每个块是一个类，继承 SGLang 原来的类，写在 `layers/<块>/layer.py` 里。它的算子和 Reference、Baseline、Initializer 放在同一个目录里，写法见 [../../../core/README.md](../../../core/README.md) 第 2 节。
+**第 3 步：写块。** 每个块是一个类，继承 SGLang 原来的类，写在 `<块>/layer.py` 里。它的算子和 Reference、Baseline、Initializer 放在同一个目录里，写法见 [../../../core/README.md](../../../core/README.md) 第 2 节。
 
 每个块要回答三个问题：
 
@@ -66,7 +65,7 @@ EntryClass = GlmMoeDsaForCausalLM
 
 ```bash
 python3 -m aklr evaluate \
-    --kernels aklr/plugins/sglang/models/glm53/layers/moe/impls/gfx942/<编号>.json \
+    --kernels aklr/plugins/sglang/models/glm53/moe/impls/gfx942/<编号>.json \
     --repeats 3 --out <目录>
 ```
 

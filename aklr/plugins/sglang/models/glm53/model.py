@@ -5,8 +5,8 @@
 it and its decoder layers.
 
 They are built as sglang 1.0.0 builds them (sglang/srt/models/deepseek_v2.py), but for the parts AKLR has a
-class of its own for. Such a part is AKLR's in a server the class supports, and sglang's in any other. The
-rest is sglang's: the forwards and the loading of the weights.
+class of its own for. Such a part is AKLR's where the class supports the model's config, and sglang's
+elsewhere. The rest is sglang's: the forwards and the loading of the weights.
 
 Each class here has the name of sglang's class it is built in place of, as sglang goes by a class's name in
 places: a model class is registered for the architecture of its name, and two batch overlap picks its
@@ -49,11 +49,11 @@ from sglang.srt.utils import LazyValue
 
 from aklr.core.logger import logger
 from aklr.plugins.sglang.models import sgl_model
-from aklr.plugins.sglang.models.glm53.layers.moe.layer import AklrGlm53MoEFp8
+from aklr.plugins.sglang.models.glm53.moe.layer import AklrGlm53MoEFp8, AklrGlm53MoEMxfp4
 
 # AKLR's MoEs, one for each format of the experts' weights. A model is built with the first that has no
 # reason against its config, else with sglang's.
-MOES = (AklrGlm53MoEFp8,)
+MOES = (AklrGlm53MoEFp8, AklrGlm53MoEMxfp4)
 
 
 class DeepseekV2DecoderLayer(deepseek_v2.DeepseekV2DecoderLayer):  # type: ignore[misc]  # sglang's class

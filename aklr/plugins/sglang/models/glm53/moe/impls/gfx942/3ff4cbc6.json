@@ -1,6 +1,6 @@
 {
   "operator": "sglang.glm53_moe_fp8@1",
-  "description": "GLM-5.3's MoE at TP8 (256 routed experts and a shared one, fp8 e4m3fnuz weights shuffled 16 x 16, 256 intermediate rows on this rank) at 1 to 16 tokens, the whole forward of sglang's DeepseekV2MoE: the gate's logits rounded to bf16, the top 8 by sigmoid score plus bias, each expert's two fp8 block-scale GEMMs with the activations quantized per 1 x 128 as torch does on this GPU, and the weighted sum. Up to 8 tokens every route is its own programs, which find their expert themselves; from 9 an expert's tokens share its programs. The vLLM plugin's kernel e82377c3 with the logits rounded as sglang rounds them.",
+  "description": "GLM-5.3's MoE at TP8 (256 routed experts and a shared one, fp8 e4m3fnuz weights shuffled 16 x 16, 256 intermediate rows on this rank) at 1 to 16 tokens, the whole forward_normal of sglang's DeepseekV2MoE: the gate's logits rounded to bf16, the top 8 by sigmoid score plus bias, each expert's two fp8 block-scale GEMMs with the activations quantized per 1 x 128 as torch does on this GPU, and the weighted sum. Up to 8 tokens every route is its own programs, which find their expert themselves; from 9 an expert's tokens share its programs. The vLLM plugin's kernel e82377c3 with the logits rounded as sglang rounds them.",
   "authors": [
     "xiaobochen-amd"
   ],

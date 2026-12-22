@@ -40,7 +40,8 @@
 
 | 块 | 算子 | 算子目录 |
 |---|---|---|
-| MoE，权重是 FP8 | `sglang.glm53_moe_fp8@1` | `models/glm53/layers/moe/` |
+| MoE，权重是 FP8 | `sglang.glm53_moe_fp8@1` | `models/glm53/moe/` |
+| MoE，权重是 MXFP4 | `sglang.glm53_moe_mxfp4@1` | `models/glm53/moe/` |
 
 ## 4 `monokernels/`
 
