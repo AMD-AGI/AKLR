@@ -2,7 +2,7 @@
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 5120 x 4096: CDNA4 BF16 projection: K64 asynchronous copies, ordered K32 MFMA; from AKLR upstream's gemm_n5120_k4096/b3641d280dafca3a (created by openai)",
   "authors": [
-    "RuibinCheung"
+    "openai"
   ],
   "arch": "gfx950",
   "workloads": [

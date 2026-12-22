@@ -1,9 +1,7 @@
 {
   "operator": "aiter.gemm_a8w8_blockscale_bpreshuffle@2",
   "description": "fp8 GEMM with 128 x 128 block scales on a 16 x 16 shuffled 65536 x 1536 weight: Block-scaled FP8 GEMM: N=65536, K=1536, M=1..32; BF16 output. A is row-major; B uses AITER shuffle_weight((16, 16)); scales use 128-wide blocks. A scales are raw column-major (kb * M + m); B scales are row-major (n // 128, kb); from AKLR upstream's gemm_a8w8_blockwise_scaled_b_shuffled_n65536_k1536/95f46e6ce3030a27",
-  "authors": [
-    "RuibinCheung"
-  ],
+  "authors": [],
   "arch": "gfx950",
   "workloads": [
     {

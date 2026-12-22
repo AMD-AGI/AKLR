@@ -1,9 +1,7 @@
 {
   "operator": "aiter.gemm_a8w8_blockscale_bpreshuffle@2",
   "description": "fp8 GEMM with 128 x 128 block scales on a 16 x 16 shuffled 1536 x 4096 weight: FlyDSL block-scaled FP8 GEMM (128x128 scale blocks, AITER 16x16 preshuffled B); from AKLR upstream's gemm_a8w8_blockwise_scaled_b_shuffled_n1536_k4096/b74d90fec78ced01",
-  "authors": [
-    "RuibinCheung"
-  ],
+  "authors": [],
   "arch": "gfx950",
   "workloads": [
     {

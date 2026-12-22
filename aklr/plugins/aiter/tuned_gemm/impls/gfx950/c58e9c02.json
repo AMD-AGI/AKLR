@@ -1,9 +1,7 @@
 {
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 128 x 6144: bf16 GEMM out = a @ b.T in one launch: each workgroup owns an output tile, its waves split K and stream their slices through private direct-to-LDS DMA rings into MFMAs, and the fp32 wave partials are folded through LDS in a fixed order and rounded once, so the result is bitwise deterministic; from AKLR upstream's gemm_n128_k6144/c58e9c0252303d4c",
-  "authors": [
-    "RuibinCheung"
-  ],
+  "authors": [],
   "arch": "gfx950",
   "workloads": [
     {

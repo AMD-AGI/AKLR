@@ -1,9 +1,7 @@
 {
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 2048 x 2048: FlyDSL bf16 GEMM out = a @ b.T: buffer DMAs fill an XOR-swizzled LDS ring that feeds MFMAs, split over K waves for small M and a fenced ping-pong mainloop otherwise; shapes missing from _ROUTE run torch.matmul; from AKLR upstream's gemm_n2048_k2048/30c19c80fa7ed0f6",
-  "authors": [
-    "RuibinCheung"
-  ],
+  "authors": [],
   "arch": "gfx950",
   "workloads": [
     {

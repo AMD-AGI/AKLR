@@ -89,39 +89,36 @@ MODULES = {
 }
 
 
-def declarations(source: str, name: str, arg: str = "target") -> list[tuple[str | None, str | None]]:
+def declarations(tree: ast.Module, name: str) -> list[tuple[ast.ClassDef | None, ast.Call]]:
     """Read what a file declares with a module's decorator or function, at whatever depth: a declaration
     may be under an `if` on the engine's version.
 
     Args:
-        source: The file's text.
-        name: The decorator's or function's name.
-        arg: The keyword argument to read as the declared target or path.
+        tree: The file, parsed.
+        name: The decorator's or function's name. The file may import it as another.
 
     Returns:
         For each declaration, the class it is written above, None for a call that is no decorator; and
-        its target/path, None where it has none written out as a string.
-
-    Raises:
-        SyntaxError: The text is not Python.
+        the call.
     """
-    tree = ast.parse(source)
-    found: list[tuple[str | None, str | None]] = []
+    names = {name} | {
+        item.asname
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom)
+        for item in node.names
+        if item.name == name and item.asname
+    }
     above = {
-        id(call): node.name
+        id(call): node
         for node in ast.walk(tree)
         if isinstance(node, ast.ClassDef)
         for call in node.decorator_list
     }
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call):
-            continue
-        if getattr(node.func, "id", getattr(node.func, "attr", None)) != name:
-            continue
-        value = next((keyword.value for keyword in node.keywords if keyword.arg == arg), None)
-        written = isinstance(value, ast.Constant) and isinstance(value.value, str)
-        found.append((above.get(id(node)), value.value if written else None))
-    return found
+    return [
+        (above.get(id(node)), node)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and getattr(node.func, "id", getattr(node.func, "attr", None)) in names
+    ]
 
 
 def known_machines(source: str) -> dict[str, str]:
@@ -235,7 +232,7 @@ def _one_level(
 
 def _declares(read: Callable[[str], str], file: str, name: str) -> bool:
     try:
-        return bool(declarations(read(file), name))
+        return bool(declarations(ast.parse(read(file)), name))
     except SyntaxError:
         return False
 
@@ -267,14 +264,16 @@ def _misdeclared(module: str, operator: Parts, read: Callable[[str], str]) -> li
     """Report declared targets or paths that do not match the operator's directory."""
     spec, file = MODULES[module], _path(module, *operator, DECLARING)
     try:
-        declared = declarations(read(file), spec.declares_with, spec.path_arg)
+        declared = declarations(ast.parse(read(file)), spec.declares_with)
     except SyntaxError as error:
         return [f"{file}:{error.lineno}: not Python: {error.msg}"]
     if not declared:
         return [f"{file}: declares no operator with {spec.declares_with}"]
     targets: dict[str | None, list[str | None]] = {}
-    for name, target in declared:
-        targets.setdefault(name, []).append(target)
+    for cls, call in declared:
+        value = next((keyword.value for keyword in call.keywords if keyword.arg == spec.path_arg), None)
+        written_out = isinstance(value, ast.Constant) and isinstance(value.value, str)
+        targets.setdefault(cls.name if cls else None, []).append(value.value if written_out else None)
     found = []
     for name, its in targets.items():
         written = [target for target in its if target is not None]

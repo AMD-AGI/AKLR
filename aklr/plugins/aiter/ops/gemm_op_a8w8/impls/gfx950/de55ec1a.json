@@ -2,7 +2,7 @@
   "operator": "aiter.gemm_a8w8_blockscale_bpreshuffle@2",
   "description": "fp8 GEMM with 128 x 128 block scales on a 16 x 16 shuffled 2048 x 2048 weight: q_b_proj of GLM-5.2's block-fp8 MLA attention (GLM-5.2-FP8, TP8: q_lora 2048 -> 8 heads x 256) in prefill (M = 1024, 2048, 4096, 8192 tokens) on gfx950: fp8 activations at 1 x 128 scales times aiter's 16 x 16 shuffled fp8 weight at 128 x 128 scales, bf16 out; from AKLR upstream's gemm_a8w8_blockwise_scaled_b_shuffled_n2048_k2048/de55ec1a2cae3929 (created by openai)",
   "authors": [
-    "RuibinCheung"
+    "openai"
   ],
   "arch": "gfx950",
   "workloads": [

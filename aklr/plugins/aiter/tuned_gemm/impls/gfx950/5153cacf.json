@@ -2,7 +2,7 @@
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 1280 x 7168: BF16 GEMM out = a @ b.T for n=1280, k=7168 on gfx950, written in FlyDSL; from AKLR upstream's gemm_n1280_k7168/5153cacf57dce86c (created by KernelForge)",
   "authors": [
-    "RuibinCheung"
+    "KernelForge"
   ],
   "arch": "gfx950",
   "workloads": [

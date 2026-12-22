@@ -1,9 +1,7 @@
 {
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 6144 x 4096: FlyDSL bf16 GEMM out = a @ b^T: aiter's async-LDS FlyDSL HGEMM (vendored, no aiter import), tuned per m (others run the library). With SPLIT_K=2 each K half publishes a 24-bit-packed fp32 partial and swaps a launch tag into its tile's word; the half that arrives second adds both (the same bits whichever folds) and stores C. No workgroup waits; from AKLR upstream's gemm_n6144_k4096/cdf7021145715e8d",
-  "authors": [
-    "RuibinCheung"
-  ],
+  "authors": [],
   "arch": "gfx950",
   "workloads": [
     {

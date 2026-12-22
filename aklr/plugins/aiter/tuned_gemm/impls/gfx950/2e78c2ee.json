@@ -2,7 +2,7 @@
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 4096 x 8192: FlyDSL bf16 GEMM out[m, 4096] = a[m, 8192] @ b[4096, 8192]^T for gfx950, without atomics; from AKLR upstream's gemm_n4096_k8192/2e78c2ee72697c18 (created by fanxingran)",
   "authors": [
-    "RuibinCheung"
+    "fanxingran"
   ],
   "arch": "gfx950",
   "workloads": [

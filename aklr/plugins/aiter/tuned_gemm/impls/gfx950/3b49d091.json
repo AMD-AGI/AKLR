@@ -2,7 +2,7 @@
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 7168 x 3584: bf16 GEMM out = a @ b.T at n x k = 7168 x 3584 (Kimi-K3's MoE up projection) for m from 1 to 512, m a kernel argument: band.py's kernel, one column band of B per workgroup over a slice of the rows, on four tile classes picked from m (_BAND_CLASSES), each compiled once (warm_up builds them all). At m up to 128 the K range is split over two workgroups of one XCD, folded by a per-lane launch-tagged exchange (no workgroup waits on another); above it every workgroup runs the whole K; from AKLR upstream's gemm_n7168_k3584/3b49d09114059ccf (created by kyle-256)",
   "authors": [
-    "RuibinCheung"
+    "kyle-256"
   ],
   "arch": "gfx950",
   "workloads": [

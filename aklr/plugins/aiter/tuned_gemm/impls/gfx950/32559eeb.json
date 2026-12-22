@@ -1,9 +1,7 @@
 {
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 6144 x 16384: FlyDSL bf16 GEMM out[m, _N] = a[m, _K] @ b[_N, _K]^T in one launch of one workgroup per CU. Small m streams a strip of B per workgroup; larger m runs MFMA tiles split over K: each split publishes its packed partial and counts itself in, and the last to arrive folds all in split order; from AKLR upstream's gemm_n6144_k16384/32559eeb482ff169",
-  "authors": [
-    "RuibinCheung"
-  ],
+  "authors": [],
   "arch": "gfx950",
   "workloads": [
     {

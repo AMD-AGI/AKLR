@@ -2,7 +2,7 @@
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 16 x 4096: BF16 GEMM out = a @ b.T with N = 16, K = 4096 (b row-major as (n, k)) on gfx950, in Triton: the input projection of Qwen3.5's gated delta-net gates b and a (in_proj_ba), eight shards; from AKLR upstream's gemm_n16_k4096/21eb1b4ca36064d1 (created by openai)",
   "authors": [
-    "RuibinCheung"
+    "openai"
   ],
   "arch": "gfx950",
   "workloads": [

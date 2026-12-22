@@ -18,6 +18,9 @@
 | `mla_decode_fwd` | `mla.py` | `mla_decode_fwd@1` | ✓ | ✓ | GLM-5.3（仅 vLLM） | `mla/` |
 | `gemm_a8w8_blockscale` | `ops/gemm_op_a8w8.py` | `gemm_a8w8_blockscale@1` | ✓ | ✓ | GLM-5.3（仅 vLLM） | `ops/gemm_op_a8w8/` |
 | `gemm_a8w8_blockscale_bpreshuffle` | `ops/gemm_op_a8w8.py` | `gemm_a8w8_blockscale_bpreshuffle@2` | ✓ | ✓ | GLM-5.3（仅 SGLang） | `ops/gemm_op_a8w8/` |
+| `gemm_a8w8_bpreshuffle` | `ops/gemm_op_a8w8.py` | `gemm_a8w8_bpreshuffle@1` | ✓ | ✓ |  | `ops/gemm_op_a8w8/` |
+| `batched_gemm_a8w8_mxscale` | `ops/batched_gemm_op_a8w8.py` | `batched_gemm_a8w8_mxscale@1` | ✓ | ✓ |  | `ops/batched_gemm_op_a8w8/` |
+| `batched_gemm_a8w8_mxscale_bpreshuffle` | `ops/batched_gemm_op_a8w8.py` | `batched_gemm_a8w8_mxscale_bpreshuffle@1` | ✓ | ✓ |  | `ops/batched_gemm_op_a8w8/` |
 | `mhc_fused_post_pre` | `ops/mhc.py` | `mhc_fused_post_pre@1`、`mhc_post@1`、`mhc_pre@1` | ✓ | ✓ |  | `ops/mhc/` |
 | `mhc_post` | `ops/mhc.py` | `mhc_post@1` | ✓ | ✓ |  | `ops/mhc/` |
 | `mhc_pre` | `ops/mhc.py` | `mhc_pre@1` | ✓ | ✓ |  | `ops/mhc/` |
@@ -25,6 +28,9 @@
 | `rmsnorm2d_fwd` | `ops/rmsnorm.py` | `rmsnorm@2` | ✓ |  | GLM-5.3（仅 SGLang） | `ops/rmsnorm/` |
 | `rmsnorm2d_fwd_with_add` | `ops/rmsnorm.py` | `rmsnorm_with_add@1` | ✓ | ✓ | GLM-5.3 | `ops/rmsnorm/` |
 | `tgemm.mm` | `tuned_gemm.py` | `gemm_a16w16@1` | ✓ | ✓ | GLM-5.3（仅 SGLang） | `tuned_gemm/` |
+| `gemm_a16w16` | `ops/triton/gemm/basic/gemm_a16w16.py` | `gemm_a16w16_activation@1` | ✓ | ✓ |  | `ops/triton/gemm/basic/gemm_a16w16/` |
+| `gemm_a16w16_` | `ops/triton/gemm/basic/gemm_a16w16.py` | `gemm_a16w16_activation@1` | ✓ |  |  | `ops/triton/gemm/basic/gemm_a16w16/` |
+| `gemm_a8w8_blockscale` | `ops/triton/gemm/basic/gemm_a8w8_blockscale.py` | `gemm_a8w8_blockscale_out@1` | ✓ | ✓ |  | `ops/triton/gemm/basic/gemm_a8w8_blockscale/` |
 
 ## 2 可以接管，还没有接管的
 
@@ -50,12 +56,6 @@
 | MoE | `fused_dynamic_mxfp4_quant_moe_sort` | `ops/quant.py` | `per_group_quant@1` | ✓ |  |  |
 | MoE | `fused_dynamic_mxfp8_quant_moe_sort` | `ops/quant.py` | `per_group_quant@1` | ✓ |  |  |
 | MoE | `topk_gating` | `ops/topk.py` | `topk_gating@1` | ✓ | ✓ |  |
-| GEMM | `batched_gemm_a8w8_mxscale` | `ops/batched_gemm_op_a8w8.py` | `batched_gemm_a8w8_mxscale@1` | ✓ | ✓ |  |
-| GEMM | `batched_gemm_a8w8_mxscale_bpreshuffle` | `ops/batched_gemm_op_a8w8.py` | `batched_gemm_a8w8_mxscale_bpreshuffle@1` | ✓ | ✓ |  |
-| GEMM | `gemm_a16w16` | `ops/triton/gemm/basic/gemm_a16w16.py` | `gemm_a16w16_activation@1` | ✓ | ✓ |  |
-| GEMM | `gemm_a16w16_` | `ops/triton/gemm/basic/gemm_a16w16.py` | `gemm_a16w16_activation@1` | ✓ |  |  |
-| GEMM | `gemm_a8w8_blockscale` | `ops/triton/gemm/basic/gemm_a8w8_blockscale.py` | `gemm_a8w8_blockscale_out@1` | ✓ | ✓ |  |
-| GEMM | `gemm_a8w8_bpreshuffle` | `ops/gemm_op_a8w8.py` | `gemm_a8w8_bpreshuffle@1` | ✓ | ✓ |  |
 | Norm / 融合 | `mega_mhc` | `ops/mega_mhc.py` | `rmsnorm@2` |  | ✓ |  |
 | 量化 | `get_hip_quant` | `ops/quant.py` | `per_group_quant@1` | ✓ | ✓ | GLM-5.3 |
 | 量化 | `per_group_quant_hip` | `ops/quant.py` | `per_group_quant@1` | ✓ | ✓ | GLM-5.3 |

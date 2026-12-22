@@ -2,7 +2,7 @@
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 3072 x 512: FlyDSL bf16 GEMM out = a @ b^T for fixed n = _N, k = _K, adapted from aiter's FlyDSL hgemm: one launch per call, no split-K, so every output is one fixed-order sum; from AKLR upstream's gemm_n3072_k512/fa4e12923a15c59a (created by KernelForge)",
   "authors": [
-    "RuibinCheung"
+    "KernelForge"
   ],
   "arch": "gfx950",
   "workloads": [

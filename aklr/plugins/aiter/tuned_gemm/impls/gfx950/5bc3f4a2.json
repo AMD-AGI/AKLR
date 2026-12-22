@@ -1,9 +1,7 @@
 {
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 16384 x 2048: FlyDSL bf16 GEMM out = a @ b^T at a fixed n and k: one workgroup per CU streams its band of B rows through an async-LDS stage ring over the whole K (split-K 1), so every output element is summed in one fixed order. Each workgroup starts at a staggered K tile; the tile, stages and warp layout are chosen per m; from AKLR upstream's gemm_n16384_k2048/5bc3f4a294e17aa9",
-  "authors": [
-    "RuibinCheung"
-  ],
+  "authors": [],
   "arch": "gfx950",
   "workloads": [
     {

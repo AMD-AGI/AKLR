@@ -1,9 +1,7 @@
 {
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 200064 x 256: FlyDSL bf16 GEMM out = a @ b^T: whole-K B strips stream into VGPRs against A staged once in LDS; from AKLR upstream's gemm_n200064_k256/31513683827f2c24",
-  "authors": [
-    "RuibinCheung"
-  ],
+  "authors": [],
   "arch": "gfx950",
   "workloads": [
     {

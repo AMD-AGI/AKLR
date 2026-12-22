@@ -52,3 +52,10 @@ repos:
         language: system
         pass_filenames: false
         always_run: true  # a file deleted or renamed away changes the layout too
+      - id: plugin-sources
+        name: plugin declarations, catalogs, references and lazy engine imports
+        entry: python3 scripts/lint/check_plugin_sources.py
+        language: system
+        pass_filenames: false
+        always_run: true
+        verbose: true

@@ -30,6 +30,8 @@ jobs:
       # static_check runs no kernel and needs no GPU, so torch for CPUs will do
       - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: python -m pip install -e .
+      - name: check the plugins' contracts, with or without kernels
+        run: python -m aklr check
       - name: static_check on every kernel
         run: python -m aklr evaluate --tasks static_check --out "$RUNNER_TEMP/static_check"
       # evaluate exits 0 whatever the results are

@@ -2,7 +2,7 @@
   "operator": "aiter.gemm_a8w8_blockscale@1",
   "description": "fp8 GEMM with 128 x 128 block scales on a row-major 7168 x 2048 weight: Block-scaled FP8 GEMM for N=7168, K=2048 on gfx950, scheduled for M=64; from AKLR upstream's gemm_a8w8_blockwise_scaled_n7168_k2048/06755ba3ee5eb085 (created by openai)",
   "authors": [
-    "RuibinCheung"
+    "openai"
   ],
   "arch": "gfx950",
   "workloads": [

@@ -5,6 +5,7 @@
 aklr/plugins, on trees made up for the test. No file of the repository's plugins is read.
 """
 
+import ast
 import importlib.util
 import sys
 from pathlib import Path
@@ -348,3 +349,12 @@ def test_the_modules_are_those_the_change_check_lets_a_pull_request_change():
     assert {pattern.removesuffix("/*/**") for pattern in allowed if pattern.endswith("/*/**")} == set(
         layout.MODULES
     )
+
+
+def test_a_declaration_is_found_by_the_name_its_file_imports_the_decorator_as():
+    source = (
+        'from aklr.plugins.sglang.layers import sgl_layer as serves\n@serves(target="a.B")\nclass Ours: ...'
+    )
+    ((cls, call),) = layout.declarations(ast.parse(source), "sgl_layer")
+    assert cls.name == "Ours"
+    assert ast.unparse(call) == "serves(target='a.B')"

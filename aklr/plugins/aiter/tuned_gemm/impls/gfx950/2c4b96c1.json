@@ -2,7 +2,7 @@
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 5120 x 4096: MI355 BF16 projection with explicit K64 pipelines and ordered accumulation; from AKLR upstream's gemm_n5120_k4096/2c4b96c1dd61f924 (created by openai)",
   "authors": [
-    "RuibinCheung"
+    "openai"
   ],
   "arch": "gfx950",
   "workloads": [

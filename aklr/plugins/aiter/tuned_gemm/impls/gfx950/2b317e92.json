@@ -1,9 +1,7 @@
 {
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 512 x 4096: BF16 GEMM ``out = a @ b.T`` for fixed n and k and small m, in one launch: waves split K, MFMA operands pack real rows with K slices, and partials are folded in a fixed order so the result is bitwise reproducible; from AKLR upstream's gemm_n512_k4096/2b317e922d5da7e6",
-  "authors": [
-    "RuibinCheung"
-  ],
+  "authors": [],
   "arch": "gfx950",
   "workloads": [
     {
