@@ -108,11 +108,11 @@ def major(g: dict, i: int) -> str | None:
     return stored(shape(g, i), s[i] if i < len(s) else None)
 
 
-def given(calls: dict, function: str, rows: int, dims: list[int]) -> list[dict]:
-    """The one tensor of `dims` each recorded call of `function` at `rows` was given (its calls that were given none,
-    or several, tell nothing of it)."""
+def given(calls: dict, function: str, dims: list[int]) -> list[dict]:
+    """The one tensor of `dims` each recorded call of `function` was given (its calls that were given none, or
+    several, tell nothing of it): a weight, the same tensor whatever the call's rows."""
     out = []
-    for c in calls.get(function, {}).get(rows, []):
+    for c in (c for at in calls.get(function, {}).values() for c in at):
         found = [v for v in c["args"].values() if isinstance(v, dict) and v.get("shape") == dims]
         out += found if len(found) == 1 else []
     return out
@@ -231,7 +231,7 @@ def router(calls: dict, rows: int, model_dim: int, experts: int, kernel_topk: in
     routed, bias = known.get("routed"), known.get("bias")
     shared = experts - routed if routed is not None and experts >= routed else None
     topk, why = routed_topk(kernel_topk, seen.get("attr:topk", set()), shared)
-    weight = given(calls, ROUTER_GEMM, rows, [routed, model_dim]) if routed is not None else []
+    weight = given(calls, ROUTER_GEMM, [routed, model_dim]) if routed is not None else []
     ops = [
         operand(
             "router_weight",
@@ -290,7 +290,7 @@ def moe(g: dict, calls: dict) -> dict | None:
     t, d = o
     types = g["types"]
     x_dtype = dtype(types, 1) if x == o else None
-    held = [weight_layout(given(calls, EXPERTS, t, w)) for w in (w1, w2)]
+    held = [weight_layout(given(calls, EXPERTS, w)) for w in (w1, w2)]
     out = operand("out", "out", ["tokens", "model_dim"], o, dtype(types, 0), major(g, 0))
     x_op = operand("x", "in", ["tokens", "model_dim"], o, x_dtype, major(g, 1) if x == o else None)
     w1_op = operand("w1", "in", ["experts", "gate_up", "model_dim"], w1, dtype(types, 2), held[0])

@@ -20,6 +20,7 @@ The image's own sitecustomize, which this one hides, runs after it.
 from __future__ import annotations
 
 import dataclasses
+import functools
 import importlib.abc
 import importlib.util
 import inspect
@@ -104,6 +105,9 @@ def wrap(function, dotted: str, out: Path, per_rows: int):
     name = re.sub(r"\W", "_", dotted.split(":")[-1])
     path = out / f"{name}.{os.getpid()}.calls.json"
 
+    @functools.wraps(
+        function
+    )  # a caller that asks what the function takes is answered as without the recorder
     def wrapped(*args, **kwargs):
         try:
             if not (torch.cuda.is_available() and torch.cuda.is_current_stream_capturing()) and wanted():

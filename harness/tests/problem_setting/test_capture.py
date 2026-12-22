@@ -26,7 +26,9 @@ from utils import identity, image, inferencex  # noqa: E402
 KEYS = ("--port", "${E2E_PORT}", "--model-path", "${E2E_MODEL_PATH}", "--tensor-parallel-size", "2")
 
 
-def run(tmp_path: Path, monkeypatch, refuse: str = "", tamper: str = "") -> tuple[dict, list[dict]]:
+def run(
+    tmp_path: Path, monkeypatch, refuse: str = "", tamper: str = "", passes=capture.PASSES
+) -> tuple[dict, list[dict]]:
     log = tmp_path / "stub.jsonl"
     recipe = {
         "gpus": 2,
@@ -98,8 +100,9 @@ def run(tmp_path: Path, monkeypatch, refuse: str = "", tamper: str = "") -> tupl
         plan["point"]["recipe_sha256"] = "0" * 64
     elif tamper == "manifest":
         m["revision"] = test_weights.OTHER
+    roots = [f"dir:{tmp_path / 'models'}"]
     record = capture.capture(
-        plan, tmp_path / "run", tmp_path / "work", [f"dir:{tmp_path / 'models'}"], m, "content", repo=tmp_path
+        plan, tmp_path / "run", tmp_path / "work", roots, m, "content", repo=tmp_path, passes=passes
     )
     return record, [json.loads(line) for line in log.read_text().splitlines()] if log.is_file() else []
 
@@ -189,3 +192,10 @@ def test_the_capture_records_which_providers_the_served_python_imports(tmp_path)
         "has.plugin": True,
         "lacks.plugin": False,
     }
+
+
+def test_one_pass_completes_an_earlier_capture_of_the_point(tmp_path, monkeypatch):
+    record, log = run(tmp_path, monkeypatch, passes=("shape",))
+    assert {k: v["complete"] for k, v in record["passes"].items()} == {"shape": True}
+    (start,) = [e for e in log if e["kind"] == "start"]
+    assert "--disable-cuda-graph" in start["argv"] and not (tmp_path / "run/timing").exists()

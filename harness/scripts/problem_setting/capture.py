@@ -54,6 +54,7 @@ from utils.server import (  # noqa: E402
 from . import weights  # noqa: E402
 
 RECORDER = Path(__file__).resolve().parent / "recorder"
+PASSES = ("timing", "shape")
 WINDOWS, STEPS = 2, 256
 SETTLE_S = 20  # after the load holds, before the first window
 STEADY_S = 900  # for the load to hold, and for a wave to decode together
@@ -437,9 +438,17 @@ def traced(root: Path) -> list[dict]:
 
 
 def capture(
-    plan: dict, out: Path, work: Path, roots: list[str], manifest: dict, level: str, repo: Path = REPO
+    plan: dict,
+    out: Path,
+    work: Path,
+    roots: list[str],
+    manifest: dict,
+    level: str,
+    repo: Path = REPO,
+    passes: tuple[str, ...] = PASSES,
 ) -> dict:
-    """Both passes of a ready plan into `out` (plan.json, timing/, shape/, capture.json). The weights are the point's
+    """The passes of a ready plan into `out` (plan.json, timing/, shape/, capture.json): both, or the one an earlier
+    capture of the same point lacks. The weights are the point's
     revision under the trusted `roots`, checked against its `manifest` to `level` (weights.resolve). capture.json
     says what was verified: the recipe, the image (where a registry inspection names it), the weights."""
     import hashlib
@@ -505,7 +514,7 @@ def capture(
         return record
     run = Run(plan, out, model_path, inferencex / "inferencex-e2e", image_env, repo)
     record["passes"] = {}
-    for name in ("timing", "shape"):
+    for name in passes:
         (out / name).mkdir(parents=True, exist_ok=True)
         with (out / name / "events.jsonl").open("a") as run.events:
             try:
@@ -525,6 +534,8 @@ def capture(
                     pass
         record["passes"][name] |= {"server": run.servers.get(name), "traces": traced(out / name)}
         save()
+    if "timing" not in passes:
+        return record
     model = point["model"]["id"]
     (out / "timing" / "point.json").write_text(
         json.dumps(
@@ -563,6 +574,9 @@ def main(argv: list[str] | None = None) -> int:
         "--weights-manifest", type=Path, required=True, help="the revision's files (weights.manifest)"
     )
     ap.add_argument("--weights-check", choices=weights.LEVELS, default="content")
+    ap.add_argument(
+        "--only", choices=PASSES, help="one pass, to complete an earlier capture of the same point and image"
+    )
     a = ap.parse_args(argv)
     roots = a.weights_root or (
         [f"hub:{os.environ['HF_HUB_CACHE']}"] if os.environ.get("HF_HUB_CACHE") else []
@@ -576,6 +590,7 @@ def main(argv: list[str] | None = None) -> int:
         roots,
         json.loads(a.weights_manifest.read_text()),
         a.weights_check,
+        passes=(a.only,) if a.only else PASSES,
     )
     passes = record.get("passes", {})
     print(f"{a.out}/capture.json: {record.get('error') or {k: v['complete'] for k, v in passes.items()}}")

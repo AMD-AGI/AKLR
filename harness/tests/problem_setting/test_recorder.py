@@ -30,7 +30,9 @@ def select_experts(hidden_states, router_logits, config):
     return router_logits.topk(config.top_k)
 """
 SERVE = """
-import os, pathlib, torch, router
+import inspect, os, pathlib, torch, router
+assert list(inspect.signature(router.select_experts).parameters) == ["hidden_states", "router_logits", "config"]
+assert "topk(config.top_k)" in inspect.getsource(router.select_experts)
 config = router.Config(top_k=2, correction_bias=torch.zeros(6))
 router.select_experts(torch.ones(5, 4), torch.ones(5, 6), config)  # the start's dummy batch, before the armed file
 pathlib.Path(os.environ["PS_CALLS_ARMED"]).touch()
