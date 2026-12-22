@@ -1,0 +1,21 @@
+{
+ "schema": 1,
+ "id": "accuracy",
+ "title": {
+  "en": "AKLR accuracy",
+  "zh": "AKLR 精度"
+ },
+ "path": "index.html",
+ "updated_at": "2026-12-22T04:14:45Z",
+ "last_run": {
+  "run_id": "50713452314",
+  "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/50713452314",
+  "commit": "87c3223e5b05daa0765458373e2411e533b8e6e0",
+  "ref": "refs/heads/main",
+  "event": "workflow_dispatch"
+ },
+ "targets": 2,
+ "status_counts": {
+  "pass": 2
+ }
+}

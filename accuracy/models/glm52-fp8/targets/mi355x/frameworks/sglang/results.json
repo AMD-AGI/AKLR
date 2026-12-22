@@ -11,11 +11,11 @@
   "id": "sglang"
  },
  "run": {
-  "started_at": "2026-12-21T23:57:39Z",
-  "finished_at": "2026-12-22T04:13:05Z",
+  "started_at": "2026-12-22T03:42:24Z",
+  "finished_at": "2026-12-22T08:00:29Z",
   "completed": true,
   "error": null,
-  "run_key": "1b4dadb3b4995a7d3626b18d0949d45ccf16af7b09830838ecd95e493289039b",
+  "run_key": "436e3943193c6cff79ca13357385eeb855c26088e7b92b771653afbfe84d0a80",
   "reference_key": "06529de0b56c97a9604d757a3942a580a30e32958c06d30c250fc05f1d08614d",
   "image": {
    "run": "lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e"
@@ -90,11 +90,11 @@
   "recipe_sha256": "1d702ce33b03556dc23bb080851d2e767de8fdb8fa9f1ad17ca4dc9bbf65e59e",
   "recipe_path": "benchmarks/accuracy/recipes/GLM/mi355x/sglang/accuracy.glm52-fp8.json",
   "gpus": 8,
-  "id": "50713452314",
-  "attempt_id": "7cebbf6aaa494f2882eb0023a9fcdef3",
-  "aklr_sha": "87c3223e5b05daa0765458373e2411e533b8e6e0",
+  "id": "50730885150",
+  "attempt_id": "2fe52e80cff1453f81293fc5e9c5cdc0",
+  "aklr_sha": "fa9a72482e706d49dc70ccb0903697f45da67c1f",
   "source_dirty": false,
-  "host": "aklr-50713452314-1-sweep-1-68b8476c48-6ttgd",
+  "host": "aklr-50730885150-1-sweep-1-75c79c8dfd-t5nvd",
   "execution": {
    "image_reference": "lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e",
    "image_id": "sha256:540f395f30fe967ddb9601e5e88f7c094a851d5dc5da20d8ee8aea49863aa51a",
@@ -318,20 +318,20 @@
       "status": "ok",
       "error": null,
       "conc": 48,
-      "started_at": "2026-12-22T00:12:59Z",
-      "score": 97.0432,
+      "started_at": "2026-12-22T03:58:32Z",
+      "score": 96.3609,
       "other": {
-       "flexible-extract": 97.119
+       "flexible-extract": 96.74
       },
       "samples": 1319,
-      "elapsed_s": 718.2
+      "elapsed_s": 784.9
      },
      "niah": {
       "8192": {
        "status": "ok",
        "error": null,
        "conc": 8,
-       "started_at": "2026-12-22T00:24:57Z",
+       "started_at": "2026-12-22T04:11:37Z",
        "score": 100.0,
        "tasks": {
         "niah_single_2": 100.0,
@@ -339,13 +339,13 @@
         "niah_multivalue": 100.0
        },
        "samples": 300,
-       "elapsed_s": 162.8
+       "elapsed_s": 160.9
       },
       "32768": {
        "status": "ok",
        "error": null,
        "conc": 8,
-       "started_at": "2026-12-22T00:27:40Z",
+       "started_at": "2026-12-22T04:14:18Z",
        "score": 100.0,
        "tasks": {
         "niah_single_2": 100.0,
@@ -353,13 +353,13 @@
         "niah_multivalue": 100.0
        },
        "samples": 300,
-       "elapsed_s": 464.6
+       "elapsed_s": 465.0
       },
       "131072": {
        "status": "ok",
        "error": null,
        "conc": 8,
-       "started_at": "2026-12-22T00:35:25Z",
+       "started_at": "2026-12-22T04:22:03Z",
        "score": 100.0,
        "tasks": {
         "niah_single_2": 100.0,
@@ -367,7 +367,7 @@
         "niah_multivalue": 100.0
        },
        "samples": 300,
-       "elapsed_s": 2178.3
+       "elapsed_s": 2181.8
       }
      }
     },
@@ -377,20 +377,20 @@
       "status": "ok",
       "error": null,
       "conc": 48,
-      "started_at": "2026-12-22T01:11:43Z",
-      "score": 96.9674,
+      "started_at": "2026-12-22T04:58:25Z",
+      "score": 96.8158,
       "other": {
-       "flexible-extract": 96.9674
+       "flexible-extract": 96.8158
       },
       "samples": 1319,
-      "elapsed_s": 685.5
+      "elapsed_s": 753.9
      },
      "niah": {
       "8192": {
        "status": "ok",
        "error": null,
        "conc": 8,
-       "started_at": "2026-12-22T01:23:08Z",
+       "started_at": "2026-12-22T05:10:59Z",
        "score": 100.0,
        "tasks": {
         "niah_single_2": 100.0,
@@ -398,13 +398,13 @@
         "niah_multivalue": 100.0
        },
        "samples": 300,
-       "elapsed_s": 157.9
+       "elapsed_s": 158.4
       },
       "32768": {
        "status": "ok",
        "error": null,
        "conc": 8,
-       "started_at": "2026-12-22T01:25:46Z",
+       "started_at": "2026-12-22T05:13:37Z",
        "score": 100.0,
        "tasks": {
         "niah_single_2": 100.0,
@@ -412,13 +412,13 @@
         "niah_multivalue": 100.0
        },
        "samples": 300,
-       "elapsed_s": 463.4
+       "elapsed_s": 464.3
       },
       "131072": {
        "status": "ok",
        "error": null,
        "conc": 8,
-       "started_at": "2026-12-22T01:33:30Z",
+       "started_at": "2026-12-22T05:21:22Z",
        "score": 100.0,
        "tasks": {
         "niah_single_2": 100.0,
@@ -426,7 +426,7 @@
         "niah_multivalue": 100.0
        },
        "samples": 300,
-       "elapsed_s": 2177.9
+       "elapsed_s": 2184.9
       }
      }
     },
@@ -436,20 +436,20 @@
       "status": "ok",
       "error": null,
       "conc": 48,
-      "started_at": "2026-12-22T02:09:48Z",
-      "score": 96.74,
+      "started_at": "2026-12-22T05:57:47Z",
+      "score": 96.5883,
       "other": {
-       "flexible-extract": 97.1948
+       "flexible-extract": 96.74
       },
       "samples": 1319,
-      "elapsed_s": 750.9
+      "elapsed_s": 715.3
      },
      "niah": {
       "8192": {
        "status": "ok",
        "error": null,
        "conc": 8,
-       "started_at": "2026-12-22T02:22:18Z",
+       "started_at": "2026-12-22T06:09:42Z",
        "score": 100.0,
        "tasks": {
         "niah_single_2": 100.0,
@@ -457,13 +457,13 @@
         "niah_multivalue": 100.0
        },
        "samples": 300,
-       "elapsed_s": 156.7
+       "elapsed_s": 155.4
       },
       "32768": {
        "status": "ok",
        "error": null,
        "conc": 8,
-       "started_at": "2026-12-22T02:24:55Z",
+       "started_at": "2026-12-22T06:12:17Z",
        "score": 100.0,
        "tasks": {
         "niah_single_2": 100.0,
@@ -471,13 +471,13 @@
         "niah_multivalue": 100.0
        },
        "samples": 300,
-       "elapsed_s": 463.7
+       "elapsed_s": 467.1
       },
       "131072": {
        "status": "ok",
        "error": null,
        "conc": 8,
-       "started_at": "2026-12-22T02:32:39Z",
+       "started_at": "2026-12-22T06:20:04Z",
        "score": 100.0,
        "tasks": {
         "niah_single_2": 100.0,
@@ -485,14 +485,14 @@
         "niah_multivalue": 100.0
        },
        "samples": 300,
-       "elapsed_s": 2183.8
+       "elapsed_s": 2175.0
       }
      }
     }
    ],
    "error": null,
-   "started_at": "2026-12-21T23:58:08Z",
-   "finished_at": "2026-12-22T03:09:04Z"
+   "started_at": "2026-12-22T03:42:51Z",
+   "finished_at": "2026-12-22T06:56:25Z"
   },
   "daily": {
    "mode": "enabled",
@@ -515,20 +515,20 @@
       "status": "ok",
       "error": null,
       "conc": 48,
-      "started_at": "2026-12-22T03:16:05Z",
+      "started_at": "2026-12-22T07:03:11Z",
       "score": 96.8916,
       "other": {
-       "flexible-extract": 97.0432
+       "flexible-extract": 96.8916
       },
       "samples": 1319,
-      "elapsed_s": 644.5
+      "elapsed_s": 652.7
      },
      "niah": {
       "8192": {
        "status": "ok",
        "error": null,
        "conc": 8,
-       "started_at": "2026-12-22T03:26:50Z",
+       "started_at": "2026-12-22T07:14:04Z",
        "score": 100.0,
        "tasks": {
         "niah_single_2": 100.0,
@@ -536,13 +536,13 @@
         "niah_multivalue": 100.0
        },
        "samples": 300,
-       "elapsed_s": 149.3
+       "elapsed_s": 147.6
       },
       "32768": {
        "status": "ok",
        "error": null,
        "conc": 8,
-       "started_at": "2026-12-22T03:29:19Z",
+       "started_at": "2026-12-22T07:16:32Z",
        "score": 100.0,
        "tasks": {
         "niah_single_2": 100.0,
@@ -550,13 +550,13 @@
         "niah_multivalue": 100.0
        },
        "samples": 300,
-       "elapsed_s": 453.1
+       "elapsed_s": 455.9
       },
       "131072": {
        "status": "ok",
        "error": null,
        "conc": 8,
-       "started_at": "2026-12-22T03:36:52Z",
+       "started_at": "2026-12-22T07:24:08Z",
        "score": 100.0,
        "tasks": {
         "niah_single_2": 100.0,
@@ -564,14 +564,14 @@
         "niah_multivalue": 100.0
        },
        "samples": 300,
-       "elapsed_s": 2170.7
+       "elapsed_s": 2175.0
       }
      }
     }
    ],
    "error": null,
-   "started_at": "2026-12-22T03:09:04Z",
-   "finished_at": "2026-12-22T04:13:05Z"
+   "started_at": "2026-12-22T06:56:25Z",
+   "finished_at": "2026-12-22T08:00:29Z"
   }
  }
 }
