@@ -1,0 +1,79 @@
+{
+  "schema_version": 5,
+  "name": "dspark_simulated_step",
+  "contract_id": "dspark_simulated_step@1.0",
+  "description": "A DSpark verify step's simulated acceptance (SGLANG_SIMULATE_ACC_LEN), as SGLang's TargetVerifyExecutor.begin_simulated_step fills it in: correct_len[0] = simulated_correct_len in place, seed[0] = simulated_bonus_seed.",
+  "op_type": "dspark",
+  "axes": {},
+  "attrs": {},
+  "inputs": {
+    "correct_len": {
+      "shape": [1],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 63,
+        "distinct": false
+      },
+      "description": "The verify executor's simulated correct length, every request's: written in place."
+    },
+    "simulated_correct_len": {
+      "shape": null,
+      "dtype": "int64",
+      "description": "The step's drawn accept length less one: the drafts every request accepts."
+    },
+    "simulated_bonus_seed": {
+      "shape": null,
+      "dtype": "int32",
+      "description": "The step's drawn seed of the simulated bonus tokens."
+    }
+  },
+  "outputs": {
+    "seed": {
+      "shape": [1],
+      "dtype": "int32",
+      "description": "The verify epilogue's simulated bonus seed."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {},
+      "scalars": {
+        "simulated_correct_len": 3,
+        "simulated_bonus_seed": 12345
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "hip",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "hip": ">=7.15"
+    },
+    "author": "limou102",
+    "entry_point": "simulated_step.hip::run",
+    "sources": [
+      {
+        "path": "simulated_step.hip",
+        "content": "// SPDX-License-Identifier: MIT\n// Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.\n//\n// dspark_simulated_step@1.0 on gfx950: a DSpark verify step's simulated acceptance (SGLANG_SIMULATE_ACC_LEN) in\n// one launch where SGLang's TargetVerifyExecutor.begin_simulated_step takes two fills: the verify executor's\n// correct length and the epilogue's bonus seed, a one-element segment each.\n\n// Segments of one launch, a grid row each: dst[i] = i < n_src ? src[idx == nullptr ? i : idx[i]] : value for\n// i < n, of 4- or 8-byte integers (a 4-byte store keeps the low half, as torch's int64 -> int32 copy).\n#include <algorithm>\n#include <cstdint>\n\n#include <ATen/ATen.h>\n#include <ATen/hip/HIPContext.h>\n#include <ATen/hip/impl/HIPGuardImplMasqueradingAsCUDA.h>\n#include <c10/hip/HIPException.h>\n#include <hip/hip_runtime.h>\n#include <torch/library.h>\n\n#ifndef C10_HIP_KERNEL_LAUNCH_CHECK\n#define C10_HIP_KERNEL_LAUNCH_CHECK() C10_CUDA_KERNEL_LAUNCH_CHECK()\n#endif\n\nnamespace {\n\nconstexpr int THREADS = 256, MAX_BLOCKS = 64, MAX_SEGS = 8;\n\nstruct Seg {\n    const void *src; // nullptr: a fill of value\n    void *dst;\n    const int64_t *idx; // nullptr: a copy, else a gather\n    int64_t n, n_src, value;\n    int32_t src_bytes, dst_bytes;\n};\n\nstruct Params {\n    Seg seg[MAX_SEGS];\n};\n\n__device__ __forceinline__ int64_t load(const void *src, int32_t bytes, int64_t i) {\n    return bytes == 8 ? static_cast<const int64_t *>(src)[i]\n                      : static_cast<int64_t>(static_cast<const int32_t *>(src)[i]);\n}\n\n__global__ __launch_bounds__(THREADS) void copy_kernel(const Params p) {\n    const Seg &s = p.seg[blockIdx.y];\n    const int64_t step = static_cast<int64_t>(gridDim.x) * THREADS;\n    for (int64_t i = static_cast<int64_t>(blockIdx.x) * THREADS + threadIdx.x; i < s.n; i += step) {\n        const int64_t v = i < s.n_src ? load(s.src, s.src_bytes, s.idx == nullptr ? i : s.idx[i]) : s.value;\n        if (s.dst_bytes == 8)\n            static_cast<int64_t *>(s.dst)[i] = v;\n        else\n            static_cast<int32_t *>(s.dst)[i] = static_cast<int32_t>(v);\n    }\n}\n\nint32_t int_bytes(const at::Tensor &t) {\n    TORCH_CHECK(t.scalar_type() == at::kLong || t.scalar_type() == at::kInt, \"int32 or int64 only\");\n    TORCH_CHECK(t.is_contiguous(), \"contiguous only\");\n    return static_cast<int32_t>(t.element_size());\n}\n\nstruct Launch {\n    Params p{};\n    int nseg = 0;\n    int64_t most = 0;\n\n    // dst[i] = i < src.numel() ? src[i] : value for i < dst.numel(); a gather src[idx[i]] where idx is given\n    void add(const at::Tensor *src, at::Tensor &dst, const at::Tensor *idx, int64_t value) {\n        TORCH_CHECK(nseg < MAX_SEGS);\n        Seg &s = p.seg[nseg++];\n        s.dst = dst.data_ptr();\n        s.dst_bytes = int_bytes(dst);\n        s.n = dst.numel();\n        s.value = value;\n        if (src != nullptr) {\n            s.src = src->data_ptr();\n            s.src_bytes = int_bytes(*src);\n            s.n_src = idx != nullptr ? s.n : std::min(src->numel(), s.n);\n        }\n        if (idx != nullptr) {\n            TORCH_CHECK(idx->scalar_type() == at::kLong && idx->is_contiguous() && idx->numel() == s.n);\n            s.idx = idx->data_ptr<int64_t>();\n        }\n        most = std::max(most, s.n);\n    }\n\n    void run(const at::Tensor &like) {\n        if (most == 0) return;\n        const at::hip::OptionalHIPGuardMasqueradingAsCUDA guard(like.device());\n        const int blocks = static_cast<int>(std::min<int64_t>((most + THREADS - 1) / THREADS, MAX_BLOCKS));\n        hipStream_t stream = at::hip::getCurrentHIPStreamMasqueradingAsCUDA(like.device().index()).stream();\n        hipLaunchKernelGGL(copy_kernel, dim3(blocks, nseg), dim3(THREADS), 0, stream, p);\n        C10_HIP_KERNEL_LAUNCH_CHECK();\n    }\n};\n\nvoid check_same(const at::Tensor &a, const at::Tensor &b) {\n    TORCH_CHECK(a.scalar_type() == b.scalar_type() && a.numel() == b.numel(), \"a copy of the same dtype and size\");\n}\n\nvoid run(at::Tensor &correct_len, int64_t simulated_correct_len, int64_t simulated_bonus_seed, at::Tensor &seed) {\n    TORCH_CHECK(correct_len.scalar_type() == at::kLong && correct_len.numel() == 1 && seed.scalar_type() == at::kInt &&\n                    seed.numel() == 1,\n                \"an int64 correct length and an int32 seed, one element each\");\n    Launch l;\n    l.add(nullptr, correct_len, nullptr, simulated_correct_len);\n    l.add(nullptr, seed, nullptr, simulated_bonus_seed);\n    l.run(correct_len);\n}\n\n} // namespace\n\n#define TORCH_LIBRARY_EXPAND(ns, m) TORCH_LIBRARY(ns, m)\n\nTORCH_LIBRARY_EXPAND(TORCH_EXTENSION_NAME, m) {\n    m.def(\"run(Tensor(a!) correct_len, int simulated_correct_len, int simulated_bonus_seed, Tensor(b!) seed) -> ()\");\n    m.impl(\"run\", at::kCUDA, &run);\n}\n"
+      }
+    ]
+  }
+}

@@ -1,0 +1,600 @@
+{
+  "schema_version": 5,
+  "name": "deepseek_v41_verify_metadata_index_topk512",
+  "contract_id": "deepseek_v41_verify_metadata@1.0",
+  "description": "A DSpark verify's attention metadata on sglang's dsv4 HIP radix backend for DeepSeek-V4.1-Flash (low ratios 1 and 2, no c4 or c128 compressor, pages of 256, a SWA window of 128, index-K pages of 64), make_forward_metadata_from_raw_verify's tensors and the step's SWA write slots and request rows (translate_loc_from_full_to_swa, token_req_indices) in one launch. Row r of request b = r // rows_per_request sees casual = seq_lens[b] + r % rows_per_request + 1 positions. row_values[r]: casual, casual - 1, min(casual, 128), casual // 4 and its max with 1, casual // 128 and its max with 1, max(casual, 1), max(casual // 2, 1), the min with index_topk of max(casual // 4, 1), of casual // 4, of max(casual, 1) and of max(casual // 2, 1), and full_to_swa[out_cache_loc[r]]. row_slots[r]: out_cache_loc[r] // 4 where casual % 4 == 0 else 0, out_cache_loc[r] // 128 where casual % 128 == 0 else 0, out_cache_loc[r], out_cache_loc[r] >> 1 where casual is even else -1, and req_pool_indices[b]. sparse_indices is -1. swa_page_indices[r, k] is full_to_swa[req_to_token[req_pool_indices[b], casual - 1 - k]], full_to_swa's last entry where casual - 1 - k < 0 (sglang's -1 indexes it). page_table_c1[r, p, k] is page_table[r, p] * 4 + k, page_table_c2[r, p, k] page_table[r, p] * 2 + k. c128_page_indices[r, i] is page_table[r, i // 2] * 2 + i % 2 for i < casual // 128, else -1.",
+  "op_type": "deepseek_v41",
+  "axes": {
+    "n_requests": {
+      "type": "var",
+      "description": "Requests in the step."
+    },
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows in the step: rows_per_request a request."
+    },
+    "n_req_slots": {
+      "type": "var",
+      "description": "Rows of req_to_token: the request slots."
+    },
+    "max_context": {
+      "type": "var",
+      "description": "Columns of req_to_token: a request slot's positions."
+    },
+    "n_full_slots": {
+      "type": "var",
+      "description": "Slots of the full pool, a SWA slot each."
+    },
+    "n_pages": {
+      "type": "var",
+      "description": "Pages of 256 positions in a request slot."
+    },
+    "index_topk": {
+      "type": "const",
+      "value": 512,
+      "description": "The indexer's top-k: the sparse buffers' width."
+    },
+    "c128_cols": {
+      "type": "var",
+      "description": "The c128 page indices' width: two a page, padded to a multiple of 64."
+    }
+  },
+  "attrs": {
+    "rows_per_request": 6
+  },
+  "inputs": {
+    "seq_lens": {
+      "shape": [
+        "n_requests"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "max_context - rows_per_request",
+        "distinct": false
+      },
+      "description": "Each request's committed tokens."
+    },
+    "req_pool_indices": {
+      "shape": [
+        "n_requests"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_req_slots - 1",
+        "distinct": false
+      },
+      "description": "Each request's slot: its row of req_to_token."
+    },
+    "out_cache_loc": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_full_slots - 1",
+        "distinct": false
+      },
+      "description": "Each row's slot in the full pool, the KV it writes."
+    },
+    "req_to_token": {
+      "shape": [
+        "n_req_slots",
+        "max_context"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_full_slots - 1",
+        "distinct": false
+      },
+      "description": "sglang's req_to_token: each request slot's full pool slot per position."
+    },
+    "full_to_swa": {
+      "shape": [
+        "n_full_slots"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_full_slots - 1",
+        "distinct": false
+      },
+      "description": "sglang's full_to_swa_index_mapping: a full pool slot's SWA slot."
+    }
+  },
+  "outputs": {
+    "row_values": {
+      "shape": [
+        14,
+        "n_tokens"
+      ],
+      "dtype": "int32",
+      "description": "Each row's lengths, positions and SWA write slot, by the description's order."
+    },
+    "row_slots": {
+      "shape": [
+        5,
+        "n_tokens"
+      ],
+      "dtype": "int64",
+      "description": "Each row's compressed write slots and request slot, by the description's order."
+    },
+    "sparse_indices": {
+      "shape": [
+        5,
+        "n_tokens",
+        "index_topk"
+      ],
+      "dtype": "int32",
+      "description": "The top-k buffers -1 filled: c4's, c1's and c2's page indices, then c1's and c2's raw indices."
+    },
+    "swa_page_indices": {
+      "shape": [
+        "n_tokens",
+        128
+      ],
+      "dtype": "int32",
+      "description": "Each row's SWA window, its newest position first."
+    },
+    "page_table": {
+      "shape": [
+        "n_tokens",
+        "n_pages"
+      ],
+      "dtype": "int32",
+      "description": "page_table_from_req_to_token's: each row's request slot at every 256th position, floor-divided by 256."
+    },
+    "page_table_c1": {
+      "shape": [
+        "n_tokens",
+        "n_pages",
+        4
+      ],
+      "dtype": "int32",
+      "description": "The ratio-1 index-K page table: four pages a page."
+    },
+    "page_table_c2": {
+      "shape": [
+        "n_tokens",
+        "n_pages",
+        2
+      ],
+      "dtype": "int32",
+      "description": "The ratio-2 index-K page table: two pages a page."
+    },
+    "c128_page_indices": {
+      "shape": [
+        "n_tokens",
+        "c128_cols"
+      ],
+      "dtype": "int32",
+      "description": "Each row's c128 page indices."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_requests": 1,
+        "n_tokens": 6,
+        "n_req_slots": 129,
+        "max_context": 1048586,
+        "n_full_slots": 1048832,
+        "n_pages": 4097,
+        "c128_cols": 8256
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 2,
+        "n_tokens": 12,
+        "n_req_slots": 129,
+        "max_context": 1048586,
+        "n_full_slots": 1048832,
+        "n_pages": 4097,
+        "c128_cols": 8256
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 3,
+        "n_tokens": 18,
+        "n_req_slots": 129,
+        "max_context": 1048586,
+        "n_full_slots": 1048832,
+        "n_pages": 4097,
+        "c128_cols": 8256
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 4,
+        "n_tokens": 24,
+        "n_req_slots": 129,
+        "max_context": 1048586,
+        "n_full_slots": 1048832,
+        "n_pages": 4097,
+        "c128_cols": 8256
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 5,
+        "n_tokens": 30,
+        "n_req_slots": 129,
+        "max_context": 1048586,
+        "n_full_slots": 1048832,
+        "n_pages": 4097,
+        "c128_cols": 8256
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 6,
+        "n_tokens": 36,
+        "n_req_slots": 129,
+        "max_context": 1048586,
+        "n_full_slots": 1048832,
+        "n_pages": 4097,
+        "c128_cols": 8256
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 7,
+        "n_tokens": 42,
+        "n_req_slots": 129,
+        "max_context": 1048586,
+        "n_full_slots": 1048832,
+        "n_pages": 4097,
+        "c128_cols": 8256
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 8,
+        "n_tokens": 48,
+        "n_req_slots": 129,
+        "max_context": 1048586,
+        "n_full_slots": 1048832,
+        "n_pages": 4097,
+        "c128_cols": 8256
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 10,
+        "n_tokens": 60,
+        "n_req_slots": 129,
+        "max_context": 1048586,
+        "n_full_slots": 1048832,
+        "n_pages": 4097,
+        "c128_cols": 8256
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 12,
+        "n_tokens": 72,
+        "n_req_slots": 129,
+        "max_context": 1048586,
+        "n_full_slots": 1048832,
+        "n_pages": 4097,
+        "c128_cols": 8256
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 14,
+        "n_tokens": 84,
+        "n_req_slots": 129,
+        "max_context": 1048586,
+        "n_full_slots": 1048832,
+        "n_pages": 4097,
+        "c128_cols": 8256
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 16,
+        "n_tokens": 96,
+        "n_req_slots": 129,
+        "max_context": 1048586,
+        "n_full_slots": 1048832,
+        "n_pages": 4097,
+        "c128_cols": 8256
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 18,
+        "n_tokens": 108,
+        "n_req_slots": 129,
+        "max_context": 1048586,
+        "n_full_slots": 1048832,
+        "n_pages": 4097,
+        "c128_cols": 8256
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 20,
+        "n_tokens": 120,
+        "n_req_slots": 129,
+        "max_context": 1048586,
+        "n_full_slots": 1048832,
+        "n_pages": 4097,
+        "c128_cols": 8256
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 22,
+        "n_tokens": 132,
+        "n_req_slots": 129,
+        "max_context": 1048586,
+        "n_full_slots": 1048832,
+        "n_pages": 4097,
+        "c128_cols": 8256
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 24,
+        "n_tokens": 144,
+        "n_req_slots": 129,
+        "max_context": 1048586,
+        "n_full_slots": 1048832,
+        "n_pages": 4097,
+        "c128_cols": 8256
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 26,
+        "n_tokens": 156,
+        "n_req_slots": 129,
+        "max_context": 1048586,
+        "n_full_slots": 1048832,
+        "n_pages": 4097,
+        "c128_cols": 8256
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 28,
+        "n_tokens": 168,
+        "n_req_slots": 129,
+        "max_context": 1048586,
+        "n_full_slots": 1048832,
+        "n_pages": 4097,
+        "c128_cols": 8256
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 30,
+        "n_tokens": 180,
+        "n_req_slots": 129,
+        "max_context": 1048586,
+        "n_full_slots": 1048832,
+        "n_pages": 4097,
+        "c128_cols": 8256
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 32,
+        "n_tokens": 192,
+        "n_req_slots": 129,
+        "max_context": 1048586,
+        "n_full_slots": 1048832,
+        "n_pages": 4097,
+        "c128_cols": 8256
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 40,
+        "n_tokens": 240,
+        "n_req_slots": 129,
+        "max_context": 1048586,
+        "n_full_slots": 1048832,
+        "n_pages": 4097,
+        "c128_cols": 8256
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 44,
+        "n_tokens": 264,
+        "n_req_slots": 129,
+        "max_context": 1048586,
+        "n_full_slots": 1048832,
+        "n_pages": 4097,
+        "c128_cols": 8256
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 48,
+        "n_tokens": 288,
+        "n_req_slots": 129,
+        "max_context": 1048586,
+        "n_full_slots": 1048832,
+        "n_pages": 4097,
+        "c128_cols": 8256
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 52,
+        "n_tokens": 312,
+        "n_req_slots": 129,
+        "max_context": 1048586,
+        "n_full_slots": 1048832,
+        "n_pages": 4097,
+        "c128_cols": 8256
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 56,
+        "n_tokens": 336,
+        "n_req_slots": 129,
+        "max_context": 1048586,
+        "n_full_slots": 1048832,
+        "n_pages": 4097,
+        "c128_cols": 8256
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 60,
+        "n_tokens": 360,
+        "n_req_slots": 129,
+        "max_context": 1048586,
+        "n_full_slots": 1048832,
+        "n_pages": 4097,
+        "c128_cols": 8256
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 64,
+        "n_tokens": 384,
+        "n_req_slots": 129,
+        "max_context": 1048586,
+        "n_full_slots": 1048832,
+        "n_pages": 4097,
+        "c128_cols": 8256
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 72,
+        "n_tokens": 432,
+        "n_req_slots": 129,
+        "max_context": 1048586,
+        "n_full_slots": 1048832,
+        "n_pages": 4097,
+        "c128_cols": 8256
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 80,
+        "n_tokens": 480,
+        "n_req_slots": 129,
+        "max_context": 1048586,
+        "n_full_slots": 1048832,
+        "n_pages": 4097,
+        "c128_cols": 8256
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 88,
+        "n_tokens": 528,
+        "n_req_slots": 129,
+        "max_context": 1048586,
+        "n_full_slots": 1048832,
+        "n_pages": 4097,
+        "c128_cols": 8256
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 96,
+        "n_tokens": 576,
+        "n_req_slots": 129,
+        "max_context": 1048586,
+        "n_full_slots": 1048832,
+        "n_pages": 4097,
+        "c128_cols": 8256
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 104,
+        "n_tokens": 624,
+        "n_req_slots": 129,
+        "max_context": 1048586,
+        "n_full_slots": 1048832,
+        "n_pages": 4097,
+        "c128_cols": 8256
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 112,
+        "n_tokens": 672,
+        "n_req_slots": 129,
+        "max_context": 1048586,
+        "n_full_slots": 1048832,
+        "n_pages": 4097,
+        "c128_cols": 8256
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 120,
+        "n_tokens": 720,
+        "n_req_slots": 129,
+        "max_context": 1048586,
+        "n_full_slots": 1048832,
+        "n_pages": 4097,
+        "c128_cols": 8256
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 128,
+        "n_tokens": 768,
+        "n_req_slots": 129,
+        "max_context": 1048586,
+        "n_full_slots": 1048832,
+        "n_pages": 4097,
+        "c128_cols": 8256
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "limou102",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"DeepSeek-V4.1-Flash's DSpark verify attention metadata on SGLang's dsv4 HIP radix backend, in one launch.\n\nA (row, page-table block) program writes its row's columns of the page table, of its two index-K expansions and of\nthe c128 page indices; the block-0 program also writes the row's lengths and SWA slot (row_values), its compressed\nwrite slots and request slot (row_slots), its -1 filled top-k buffers and its SWA window, every tensor as SGLang's\nmake_forward_metadata_from_raw_verify writes it. The launch's compile-time constants are the Point's alone: the\npage-table block is fixed, and the sizes of the axes a Point holds at any size (the page table's columns, the c128\npage indices' width) are runtime arguments.\"\"\"\n\nimport triton\nimport triton.language as tl\n\n# page-table columns a program\n_BLOCK = 1024\n\n\n@triton.jit\ndef _verify_metadata(\n    SEQ,\n    REQ,\n    LOC,\n    R2T,\n    MAP,\n    L32,\n    L64,\n    NEG,\n    SWA,\n    PT,\n    PT1,\n    PT2,\n    C128_PI,\n    rows,\n    r2t_stride,\n    map_n,\n    num_cols,\n    topk,\n    w128,\n    QO: tl.constexpr,\n    W: tl.constexpr,\n    PAGE: tl.constexpr,\n    C128P: tl.constexpr,\n    BPP1: tl.constexpr,\n    BPP2: tl.constexpr,\n    NEG_W: tl.constexpr,\n    BLOCK: tl.constexpr,\n):\n    row = tl.program_id(0)\n    blk = tl.program_id(1)\n    b = row // QO\n    req = tl.load(REQ + b).to(tl.int64)\n    casual = (tl.load(SEQ + b) + QO + (row % QO - QO + 1)).to(tl.int32)\n    # page_table_from_req_to_token, its expansions and the c128 page indices\n    col = blk * BLOCK + tl.arange(0, BLOCK)\n    cm = col < num_cols\n    v = tl.load(R2T + req * r2t_stride + col.to(tl.int64) * PAGE, mask=cm, other=0)\n    q = v // PAGE\n    q = tl.where((v < 0) & (v % PAGE != 0), q - 1, q).to(tl.int32)\n    r64 = row.to(tl.int64)\n    tl.store(PT + r64 * num_cols + col, q, mask=cm)\n    if BPP1 > 1:\n        k1 = tl.arange(0, BPP1)\n        e1 = q.to(tl.int64)[:, None] * BPP1 + k1[None, :]\n        o1 = r64 * (num_cols * BPP1) + col[:, None] * BPP1 + k1[None, :]\n        tl.store(PT1 + o1, e1.to(tl.int32), mask=cm[:, None])\n    if BPP2 > 1:\n        k2 = tl.arange(0, BPP2)\n        e2 = q.to(tl.int64)[:, None] * BPP2 + k2[None, :]\n        o2 = r64 * (num_cols * BPP2) + col[:, None] * BPP2 + k2[None, :]\n        tl.store(PT2 + o2, e2.to(tl.int32), mask=cm[:, None])\n    c128_raw = casual // 128\n    kc = tl.arange(0, C128P)\n    cidx = col[:, None] * C128P + kc[None, :]\n    cval = tl.where(cidx < c128_raw, q[:, None] * C128P + kc[None, :], -1)\n    tl.store(C128_PI + r64 * w128 + cidx, cval, mask=cm[:, None])\n    if blk == 0:\n        pad = num_cols * C128P + tl.arange(0, 64)\n        tl.store(C128_PI + r64 * w128 + pad, -1, mask=pad < w128)\n        loc = tl.load(LOC + row).to(tl.int64)\n        c4_raw = casual // 4\n        c4_c1 = tl.maximum(c4_raw, 1)\n        c1_c1 = tl.maximum(casual, 1)\n        c2_c1 = tl.maximum(casual // 2, 1)\n        # the rows, init_compression_metadata's, low_ratio_compression_metadata's and\n        # sparse_buffers' lengths, in row_values order\n        tl.store(L32 + row, casual)\n        tl.store(L32 + rows + row, casual - 1)\n        tl.store(L32 + 2 * rows + row, tl.minimum(casual, W))\n        tl.store(L32 + 3 * rows + row, c4_raw)\n        tl.store(L32 + 4 * rows + row, c4_c1)\n        tl.store(L32 + 5 * rows + row, c128_raw)\n        tl.store(L32 + 6 * rows + row, tl.maximum(c128_raw, 1))\n        tl.store(L32 + 7 * rows + row, c1_c1)\n        tl.store(L32 + 8 * rows + row, c2_c1)\n        tl.store(L32 + 9 * rows + row, tl.minimum(c4_c1, topk))\n        tl.store(L32 + 10 * rows + row, tl.minimum(c4_raw, topk))\n        tl.store(L32 + 11 * rows + row, tl.minimum(c1_c1, topk))\n        tl.store(L32 + 12 * rows + row, tl.minimum(c2_c1, topk))\n        sl = tl.load(MAP + tl.where(loc < 0, loc + map_n, loc))\n        tl.store(L32 + 13 * rows + row, sl.to(tl.int32))\n        # the write slots of ratios 4, 128, 1, 2 and the request slot, in row_slots order\n        tl.store(L64 + row, tl.where((casual % 4) == 0, loc // 4, 0))\n        tl.store(L64 + rows + row, tl.where((casual % 128) == 0, loc // 128, 0))\n        tl.store(L64 + 2 * rows + row, loc)\n        tl.store(L64 + 3 * rows + row, tl.where((casual % 2) == 0, loc >> 1, -1))\n        tl.store(L64 + 4 * rows + row, req)\n        w = tl.arange(0, NEG_W)\n        for j in tl.static_range(5):\n            tl.store(NEG + (j * rows + row).to(tl.int64) * NEG_W + w, -1)\n        # get_swa_page_indices: a slot before the request reads req_to_token as -1,\n        # so the mapping's last entry, as SGLang's indexing wraps it\n        k = tl.arange(0, W)\n        off = casual - 1 - k\n        before = off < 0\n        raw = tl.load(R2T + req * r2t_stride + tl.where(before, 0, off)).to(tl.int64)\n        raw = tl.where(before, -1, raw)\n        sw = tl.load(MAP + tl.where(raw < 0, raw + map_n, raw))\n        tl.store(SWA + row * W + k, sw.to(tl.int32))\n\n\ndef run(\n    *,\n    seq_lens,\n    req_pool_indices,\n    out_cache_loc,\n    req_to_token,\n    full_to_swa,\n    sparse_indices,\n    page_table,\n    page_table_c1,\n    page_table_c2,\n    c128_page_indices,\n    rows_per_request,\n    row_values,\n    row_slots,\n    swa_page_indices,\n):\n    rows, num_cols = page_table.shape\n    _verify_metadata[(rows, max(1, triton.cdiv(num_cols, _BLOCK)))](\n        seq_lens,\n        req_pool_indices,\n        out_cache_loc,\n        req_to_token,\n        full_to_swa,\n        row_values,\n        row_slots,\n        sparse_indices,\n        swa_page_indices,\n        page_table,\n        page_table_c1,\n        page_table_c2,\n        c128_page_indices,\n        rows,\n        req_to_token.stride(0),\n        full_to_swa.shape[0],\n        num_cols,\n        sparse_indices.shape[2],\n        c128_page_indices.shape[1],\n        QO=rows_per_request,\n        W=swa_page_indices.shape[1],\n        PAGE=256,\n        C128P=2,\n        BPP1=page_table_c1.shape[2],\n        BPP2=page_table_c2.shape[2],\n        NEG_W=sparse_indices.shape[2],\n        BLOCK=_BLOCK,\n        num_warps=4,\n    )\n"
+      }
+    ]
+  }
+}

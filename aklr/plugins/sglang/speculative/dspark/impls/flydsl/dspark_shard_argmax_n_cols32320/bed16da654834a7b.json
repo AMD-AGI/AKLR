@@ -1,0 +1,369 @@
+{
+  "schema_version": 5,
+  "name": "dspark_shard_argmax_n_cols32320",
+  "contract_id": "dspark_shard_argmax@1.0",
+  "description": "Every rank k of the tensor-parallel group (torch.distributed's default group) calls the op with its own shard, columns k * n_cols on of the gathered row, and the same pad. Per row r: of the gathered row's columns below tp_size * n_cols - pad (rank k's column c at k * n_cols + c), the best (shard[r, c] as float32, k * n_cols + c) in torch.argmax's order (a NaN first, then the greater value, then the lower index); index[r] is its index, the same on every rank, and 2**31 - 1 where there is no such column. The group's calls are one sequence: every rank makes them in the same order, each after the rank's previous call is done (one stream, or graphs replayed one after another).",
+  "op_type": "dspark",
+  "axes": {
+    "n_rows": {
+      "type": "var",
+      "description": "Verify rows: requests times the tokens each verifies."
+    },
+    "n_cols": {
+      "type": "const",
+      "value": 32320,
+      "description": "The rank's columns of the vocabulary."
+    }
+  },
+  "attrs": {
+    "tp_size": 4
+  },
+  "inputs": {
+    "shard": {
+      "shape": [
+        "n_rows",
+        "n_cols"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The rank's shard of the verify logits, in the head's dtype."
+    },
+    "pad": {
+      "shape": null,
+      "dtype": "int32",
+      "description": "The gathered row's last columns past the vocabulary, the last rank's (at most n_cols of them): the same on every rank."
+    }
+  },
+  "outputs": {
+    "index": {
+      "shape": [
+        "n_rows"
+      ],
+      "dtype": "int64",
+      "description": "The row's argmax over the vocabulary, the same on every rank."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_rows": 6
+      },
+      "scalars": {
+        "pad": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 12
+      },
+      "scalars": {
+        "pad": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 18
+      },
+      "scalars": {
+        "pad": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 24
+      },
+      "scalars": {
+        "pad": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 30
+      },
+      "scalars": {
+        "pad": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 36
+      },
+      "scalars": {
+        "pad": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 42
+      },
+      "scalars": {
+        "pad": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 48
+      },
+      "scalars": {
+        "pad": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 60
+      },
+      "scalars": {
+        "pad": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 72
+      },
+      "scalars": {
+        "pad": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 84
+      },
+      "scalars": {
+        "pad": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 96
+      },
+      "scalars": {
+        "pad": 32320
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 108
+      },
+      "scalars": {
+        "pad": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 120
+      },
+      "scalars": {
+        "pad": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 132
+      },
+      "scalars": {
+        "pad": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 144
+      },
+      "scalars": {
+        "pad": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 156
+      },
+      "scalars": {
+        "pad": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 168
+      },
+      "scalars": {
+        "pad": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 180
+      },
+      "scalars": {
+        "pad": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 192
+      },
+      "scalars": {
+        "pad": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 240
+      },
+      "scalars": {
+        "pad": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 264
+      },
+      "scalars": {
+        "pad": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 288
+      },
+      "scalars": {
+        "pad": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 312
+      },
+      "scalars": {
+        "pad": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 336
+      },
+      "scalars": {
+        "pad": 1000
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 360
+      },
+      "scalars": {
+        "pad": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 384
+      },
+      "scalars": {
+        "pad": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 432
+      },
+      "scalars": {
+        "pad": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 480
+      },
+      "scalars": {
+        "pad": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 528
+      },
+      "scalars": {
+        "pad": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 576
+      },
+      "scalars": {
+        "pad": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 624
+      },
+      "scalars": {
+        "pad": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 672
+      },
+      "scalars": {
+        "pad": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 720
+      },
+      "scalars": {
+        "pad": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 768
+      },
+      "scalars": {
+        "pad": 0
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.4.2"
+    },
+    "author": "limou102",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "argmax.py",
+        "content": "\"\"\"dspark_shard_argmax's device code in FlyDSL for gfx950 (``build``): a workgroup a row, 1024 threads.\n\nThe workgroup takes the best (value, index) of the rank's shard row in torch.argmax's order (a NaN first, then the\ngreater value, then the lower index): each thread over its columns in increasing order, then across its wave by\nshuffles, then across the 16 waves through LDS. Wave 0 then puts the row's best to every rank's exchange buffer, a\n16-byte packet (the value's bits, the index, 0, the call's tag) stored at system scope, and polls its own buffer at\nsystem scope for the group's packets of the same call, the s_memrealtime clock bounding the wait; it writes their\nbest, the same index on every rank, and the row's call count, which tags the row's next call.\n\nA rank's exchange buffer is [row MAX_ROWS][call parity 2][source rank MAX_TP] packets: a row's packets alternate\nbetween two slots by its call's parity, so a rank a call ahead never overwrites a packet a peer still reads.\"\"\"\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nfrom flydsl._mlir import ir\nfrom flydsl._mlir.dialects import arith, llvm, memref, scf, vector\nfrom flydsl.compiler.kernel_function import CompilationContext\nfrom flydsl.expr import rocdl\nfrom flydsl.expr.gpu import lds_space\nfrom flydsl.expr.typing import T\nfrom flydsl.utils.smem_allocator import SmemAllocator\n\nTHREADS = 1024\nWAVE = 64\nWAVES = THREADS // WAVE\nMAX_TP = 8\nMAX_ROWS = 1024\nPACKET = 16\n# a rank's exchange buffer: [row MAX_ROWS][call parity 2][source rank MAX_TP] packets\nEXCHANGE_BYTES = MAX_ROWS * 2 * MAX_TP * PACKET\nNO_INDEX = 2**31 - 1\n_NEG_INF = float(\"-inf\")\n\n\ndef _v(x):\n    return fx.as_ir_value(x)\n\n\ndef _index(x):\n    return arith.IndexCastOp(ir.IndexType.get(), _v(x)).result\n\n\ndef _keep(v, i, v2, i2):\n    \"\"\"(v, i) or (v2, i2), the first in torch.argmax's order: a NaN first, then the greater value, then the lower\n    index.\"\"\"\n    n, n2 = v != v, v2 != v2\n    take = (n2 & ~n) | ((n2 == n) & ((v2 > v) | (((v2 == v) | n2) & (i2 < i))))\n    return take.select(v2, v), take.select(i2, i)\n\n\ndef _xor_keep(v, i, offsets):\n    \"\"\"The best of the lanes the xor ``offsets`` reach, in each of them.\"\"\"\n    for m in offsets:\n        v, i = _keep(v, i, v.shuffle_xor(m, WAVE), i.shuffle_xor(m, WAVE))\n    return v, i\n\n\ndef _when(cond, body):\n    \"\"\"``body()``'s ops under ``cond``.\"\"\"\n    op = scf.IfOp(_v(cond), [], has_else=False)\n    with ir.InsertionPoint(op.regions[0].blocks[0]):\n        body()\n        scf.YieldOp([])\n\n\ndef _put(addr, words):\n    \"\"\"16 bytes to a global address at system scope: not nontemporal, which crosses the link ~2 us later.\"\"\"\n    llvm.inline_asm(\n        None,\n        [_v(addr), words],\n        \"global_store_dwordx4 $0, $1, off sc0 sc1\\n\\ts_nop 1\",\n        \"v,v,~{memory}\",\n        has_side_effects=True,\n    )\n\n\ndef _get(addr):\n    \"\"\"16 bytes at a global address, loaded at system scope.\"\"\"\n    return llvm.inline_asm(\n        T.i32x4,\n        [_v(addr)],\n        \"global_load_dwordx4 $0, $1, off sc0 sc1\\n\\ts_waitcnt vmcnt(0)\",\n        \"=v,v,~{memory}\",\n        has_side_effects=True,\n    )\n\n\ndef _clock():\n    \"\"\"The 100 MHz realtime counter.\"\"\"\n    return fx.Int64(llvm.call_intrinsic(T.i64, \"llvm.amdgcn.s.memrealtime\", [], [], []))\n\n\ndef _trap():\n    llvm.call_intrinsic(None, \"llvm.trap\", [], [], [])\n\n\ndef _word(words, k):\n    return fx.Int32(vector.extract(words, [], [k]))\n\n\ndef _address(rsrc, i):\n    \"\"\"Entry ``i`` of an int64 table.\"\"\"\n    pair = rocdl.raw_ptr_buffer_load(T.i32x2, rsrc, _v(i * 8), _v(fx.Int32(0)))\n    return fx.Int64(vector.extract(vector.bitcast(ir.VectorType.get([1], T.i64), pair), [], [0]))\n\n\ndef _poll(addr, tag, live, deadline):\n    \"\"\"The packet at ``addr`` once it holds ``tag``, a lane not ``live`` taking the first load's words; a wait past\n    ``deadline`` clock ticks traps, stopping the rank's step.\"\"\"\n    first = _get(addr)\n    i1, i64 = fx.Boolean.ir_type, T.i64\n    loop = scf.WhileOp([T.i32x4, i64, i1], [first, _v(fx.Int64(0)), _v(fx.Boolean(False))])\n    before = loop.before.blocks.append(T.i32x4, i64, i1)\n    with ir.InsertionPoint(before):\n        words, t0, late = before.arguments\n        pending = live & (_word(words, 3) != tag) & ~fx.Boolean(late)\n        scf.ConditionOp(_v(pending), [words, t0, late])\n    after = loop.after.blocks.append(T.i32x4, i64, i1)\n    with ir.InsertionPoint(after):\n        _, t0, _ = after.arguments\n        rocdl.s_sleep(2)\n        words = _get(addr)\n        now = _clock()\n        t0 = fx.Int64(t0)\n        t0 = (t0 == 0).select(now, t0)\n        scf.YieldOp([words, _v(t0), _v((now - t0) > deadline)])\n    words, _, late = loop.results\n    _when(fx.Boolean(late), _trap)\n    return words\n\n\ndef _shard_best(r_x, soff, tid, valid, nvec):\n    \"\"\"The thread's best of its columns below ``valid`` of the row at byte ``soff``, of ``nvec`` 16-byte vectors:\n    the thread's vectors are loaded at once, their columns compared in increasing order, so that from the first on,\n    a later one is taken only when it is greater or a NaN, and none past a NaN.\"\"\"\n    loads = []\n    for at in range(0, nvec, THREADS):\n        vec = tid + at\n        voff = vec * 16\n        if at + THREADS > nvec:\n            # a vector past the row loads the row's first, whose columns are past valid here\n            voff = (vec < nvec).select(voff, fx.Int32(0))\n        loads.append((vec * 8, rocdl.raw_ptr_buffer_load(T.i32x4, r_x, _v(voff), soff)))\n    best, bi = fx.Float32(_NEG_INF), fx.Int32(NO_INDEX)\n    for n, (c0, words) in enumerate(loads):\n        for j in range(4):\n            w = _word(words, j)\n            for h in range(2):\n                v2 = (w << 16 if h == 0 else w & -65536).bitcast(fx.Float32)\n                c = c0 + (2 * j + h)\n                if n == j == h == 0:\n                    take = c < valid\n                else:\n                    take = (best == best) & ~(v2 <= best) & (c < valid)\n                best, bi = take.select(v2, best), take.select(c, bi)\n    return best, bi\n\n\ndef _row(lds, n_cols, tp, deadline, x, out, calls, peers, row_bytes, valid, start, rank):\n    \"\"\"The workgroup's row.\"\"\"\n    row = fx.Int32(fx.block_idx.x)\n    tid = fx.Int32(fx.thread_idx.x)\n    wave, lane = tid // WAVE, tid % WAVE\n    zero = _v(fx.Int32(0))\n    r_x = rocdl.get_buffer_rsrc(rocdl.make_buffer_ptr(x))\n    r_calls = rocdl.get_buffer_rsrc(rocdl.make_buffer_ptr(calls))\n    r_peers = rocdl.get_buffer_rsrc(rocdl.make_buffer_ptr(peers))\n    r_out = rocdl.get_buffer_rsrc(rocdl.make_buffer_ptr(out))\n    # the row's call count and the exchange's addresses, loaded ahead of the shard: wave 0's lane s < tp puts the\n    # row's packet to rank s's buffer and polls its own for rank s's\n    tag = fx.Int32(rocdl.raw_ptr_buffer_load(T.i32, r_calls, _v(row * 4), zero)) + 1\n    live = lane < tp\n    dst = _address(r_peers, live.select(lane, fx.Int32(0)))\n    own = _address(r_peers, rank)\n\n    best, bi = _shard_best(r_x, _v(row * row_bytes), tid, valid, n_cols // 8)\n    best, bi = _xor_keep(best, bi, (32, 16, 8, 4, 2, 1))\n    memref.store(_v(best.bitcast(fx.Int32)), lds, [_index(wave)])\n    memref.store(_v(bi), lds, [_index(wave + WAVES)])\n    fx.gpu.barrier()\n\n    def exchange():\n        mine = lane < WAVES\n        v = fx.Int32(memref.load(lds, [_index(lane % WAVES)])).bitcast(fx.Float32)\n        i = fx.Int32(memref.load(lds, [_index(lane % WAVES + WAVES)]))\n        v, i = mine.select(v, fx.Float32(_NEG_INF)), mine.select(i, fx.Int32(NO_INDEX))\n        v, i = _xor_keep(v, i, [m for m in (32, 16, 8, 4, 2, 1) if m < WAVES])\n        bits = fx.Int32(rocdl.readfirstlane(T.i32, _v(v.bitcast(fx.Int32))))\n        i = fx.Int32(rocdl.readfirstlane(T.i32, _v(i)))\n        slot = (row * 2 + (tag & 1)) * MAX_TP\n        index = (i == NO_INDEX).select(fx.Int32(NO_INDEX), i + start)\n        packet = vector.from_elements(T.i32x4, [_v(bits), _v(index), zero, _v(tag)])\n        _when(live, lambda: _put(dst + fx.Int64((slot + rank) * PACKET), packet))\n        words = _poll(own + fx.Int64((slot + lane % MAX_TP) * PACKET), tag, live, deadline)\n        top = live.select(_word(words, 0).bitcast(fx.Float32), fx.Float32(_NEG_INF))\n        ti = live.select(_word(words, 1), fx.Int32(NO_INDEX))\n        top, ti = _xor_keep(top, ti, [1 << s for s in reversed(range((tp - 1).bit_length()))])\n\n        def write():\n            rocdl.raw_ptr_buffer_store(_v(fx.Int64(ti)), r_out, _v(row * 8), zero)\n            rocdl.raw_ptr_buffer_store(_v(tag), r_calls, _v(row * 4), zero)\n\n        _when(lane == 0, write)\n\n    _when(wave == 0, exchange)\n\n\ndef build(n_cols, tp, deadline):\n    \"\"\"The launch of dspark_shard_argmax for shard rows of ``n_cols`` columns and a group of ``tp`` ranks, its\n    waits bounded by ``deadline`` clock ticks: ``launch(x, out, calls, peers, row_bytes, valid, start, rank, n_rows,\n    stream)``, with pointers to the shard, the index, the call counts and the table of every rank's exchange buffer\n    as mapped here.\"\"\"\n    assert n_cols % 8 == 0 and 1 <= tp <= MAX_TP\n    alloc = SmemAllocator(None, arch=\"gfx950\", global_sym_name=\"dspark_shard_argmax_lds\")\n    alloc.ptr = 2 * WAVES * 4\n\n    @flyc.kernel(known_block_size=[THREADS, 1, 1])\n    def dspark_shard_argmax(\n        x: fx.Pointer,\n        out: fx.Pointer,\n        calls: fx.Pointer,\n        peers: fx.Pointer,\n        row_bytes: fx.Int32,\n        valid: fx.Int32,\n        start: fx.Int32,\n        rank: fx.Int32,\n    ):\n        lds = memref.view(\n            ir.MemRefType.get([2 * WAVES], T.i32, memory_space=lds_space()),\n            alloc.get_base(),\n            arith.ConstantOp(ir.IndexType.get(), 0).result,\n            sizes=[],\n        )\n        _row(lds, n_cols, tp, fx.Int64(deadline), x, out, calls, peers, row_bytes, valid, start, rank)\n\n    @flyc.jit\n    def launch(\n        x: fx.Pointer,\n        out: fx.Pointer,\n        calls: fx.Pointer,\n        peers: fx.Pointer,\n        row_bytes: fx.Int32,\n        valid: fx.Int32,\n        start: fx.Int32,\n        rank: fx.Int32,\n        n_rows: fx.Int32,\n        stream: fx.Stream,\n    ):\n        alloc.finalized = False\n        ctx = CompilationContext.get_current()\n        with ir.InsertionPoint(ctx.gpu_module_body):\n            alloc.finalize()\n        dspark_shard_argmax(x, out, calls, peers, row_bytes, valid, start, rank).launch(\n            grid=(n_rows, 1, 1), block=(THREADS, 1, 1), stream=stream\n        )\n\n    return launch\n"
+      },
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"dspark_shard_argmax (``run``) in one launch a rank on gfx950, in FlyDSL (argmax.py).\n\nA workgroup a row (1024 threads) takes the best (value, index) of the rank's shard in torch.argmax's order, puts it\nto every rank's exchange buffer (peer memory this rank allocates and maps once, peer.py), tagged with the row's call\ncount, which a rank keeps in its own counts, waits in its own buffer for the group's packets of the same call, and\nwrites their best: every rank the same index, no collective launch. A row's packets alternate between two slots by\nits call's parity, so a rank a call ahead never overwrites the packets a peer still reads. Every rank of\ntorch.distributed's default group calls it at the same rows, in the same order, on one stream; a wait past\nDEADLINE_SECONDS traps, stopping the rank's step.\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nimport torch.distributed as dist\n\nfrom .argmax import EXCHANGE_BYTES, MAX_ROWS, MAX_TP, build\nfrom .peer import peer_buffer\n\n# every wait's deadline, of the 100 MHz realtime clock: past any skew of the ranks' launches in a step\nDEADLINE_SECONDS = 60\n_REALTIME_HZ = 100_000_000\n\n\n@functools.cache\ndef _launch_for(n_cols, tp_size):\n    \"\"\"The launch for a shard of ``n_cols`` columns on ``tp_size`` ranks, compiled at its first call.\"\"\"\n    return build(n_cols, tp_size, DEADLINE_SECONDS * _REALTIME_HZ)\n\n\n@functools.cache\ndef _group(device, tp_size):\n    \"\"\"Every rank's exchange buffer as mapped on ``device`` (int64 addresses there), this rank's call counts of\n    its rows and its rank. Collective: every rank makes them at its first call, outside a capture.\"\"\"\n    # the HIP runtime allocates on the current device, which a caller need not have set\n    with torch.cuda.device(device):\n        peers = peer_buffer(EXCHANGE_BYTES, tp_size, device)\n        calls = torch.zeros(MAX_ROWS, dtype=torch.int32, device=device)\n        torch.cuda.synchronize(device)\n    # no rank's packet reaches a buffer before its rank zeroed it\n    dist.barrier()\n    return peers.addresses, calls, dist.get_rank()\n\n\ndef _pointer(t):\n    return flyc.from_c_void_p(fx.Int32, t.data_ptr())\n\n\ndef run(*, shard, pad, tp_size, index):\n    \"\"\"dspark_shard_argmax: the group's row argmax into index, every rank of torch.distributed's default group (of\n    tp_size ranks) calling it together, rank k's shard the gathered row's columns k * n_cols on and the last rank's\n    last ``pad`` columns past the vocabulary.\"\"\"\n    rows, cols = shard.shape\n    ranks = dist.get_world_size() if dist.is_available() and dist.is_initialized() else 1\n    if ranks != tp_size or tp_size > MAX_TP:\n        raise NotImplementedError(\n            f\"a group of {tp_size} ranks, torch.distributed's default group, has {ranks}\"\n        )\n    if (\n        not 1 <= rows <= MAX_ROWS\n        or cols % 8\n        or shard.stride(1) != 1\n        or shard.stride(0) % 8\n        or shard.data_ptr() % 16\n        or rows * shard.stride(0) * 2 >= 2**31\n    ):\n        raise NotImplementedError(f\"1 .. {MAX_ROWS} rows of 16-byte aligned columns\")\n    launch = _launch_for(cols, tp_size)\n    addresses, calls, rank = _group(shard.device, tp_size)\n    valid = max(0, cols - pad) if rank == tp_size - 1 else cols\n    launch(\n        _pointer(shard),\n        _pointer(index),\n        _pointer(calls),\n        _pointer(addresses),\n        shard.stride(0) * 2,\n        valid,\n        rank * cols,\n        rank,\n        rows,\n        fx.Stream(torch.cuda.current_stream(shard.device)),\n    )\n"
+      },
+      {
+        "path": "peer.py",
+        "content": "# SPDX-License-Identifier: Apache-2.0\n#\n# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.\n#\n# Adapted from sgl-amd-mono (https://github.com/sgl-project/sgl-amd-mono)\n# Source: sgl_amd_mono/common/peer.py at 219f40be9\n# Modified by Advanced Micro Devices, Inc. for the AKLR project.\n# Modified for aklr/plugins/sglang/models/kimi_k3 (kimi_k3_dcp_verify_exchange): functions in place of the\n# PeerBuffer class (a class's body counts as the launch's code in AKLR's audit); the handshake\n# over torch.distributed's default group, whatever its backend\n# Modified for aklr/plugins/sglang/speculative/dspark (dspark_shard_argmax): the ranks agree on the\n# handshake's outcome, so that a rank that cannot map a peer's buffer raises on every rank\n#\n# This file is distributed under the Apache License 2.0 (see LICENSE-APACHE),\n# not the MIT license that covers the rest of AKLR (see LICENSE).\n\"\"\"Symmetric peer memory for in-kernel TP collectives, through this process's HIP runtime.\n\nsgl-amd-mono's is itself from ROCm/ATOM (https://github.com/ROCm/ATOM) at 97359d6 (MIT License, Copyright (C)\n2026, Advanced Micro Devices, Inc.): atom/mono/runtime/peer_memory.py.\n\"\"\"\n\nimport ctypes\nimport functools\nimport os\nfrom typing import NamedTuple\n\nimport torch\nimport torch.distributed as dist\n\n_IPC_HANDLE_BYTES = 64\n_IPC_MEM_LAZY_ENABLE_PEER_ACCESS = 0x1\n_DEVICE_MALLOC_UNCACHED = 0x3\n# a peer maps an IPC handle in 2 MiB granules, so a partial last granule faults there\n_GRANULE = 2 << 20\n\n\nclass _IpcHandle(ctypes.Structure):\n    _fields_ = [(\"reserved\", ctypes.c_byte * _IPC_HANDLE_BYTES)]\n\n\nclass _DeviceBytes:\n    \"\"\"``nbytes`` at a device address, as torch takes a foreign buffer.\"\"\"\n\n    def __init__(self, ptr: int, nbytes: int):\n        self.__cuda_array_interface__ = {\"shape\": (nbytes,), \"typestr\": \"|u1\", \"data\": (ptr, False), \"version\": 3}\n\n\nclass PeerBuffer(NamedTuple):\n    \"\"\"One uncached buffer of this rank: its bytes (a view, not an owner of the memory under it) and every\n    rank's address of its own (int64 on the device). Never freed: on MI355X, pages a kernel had used\n    uncached, once freed and reused by ordinary allocations, gave later kernels stale cache lines.\"\"\"\n\n    bytes: torch.Tensor\n    addresses: torch.Tensor\n\n\n@functools.cache\ndef _hip():\n    \"\"\"The HIP runtime torch loaded, not a second copy.\"\"\"\n    for soname in (\"libamdhip64.so.7\", \"libamdhip64.so.6\", \"libamdhip64.so\"):\n        try:\n            lib = ctypes.CDLL(soname, mode=os.RTLD_NOLOAD | ctypes.RTLD_GLOBAL)\n            break\n        except OSError:\n            continue\n    else:\n        raise RuntimeError(\"torch has not loaded a HIP runtime (libamdhip64)\")\n    signatures = {\n        \"hipExtMallocWithFlags\": [ctypes.POINTER(ctypes.c_void_p), ctypes.c_size_t, ctypes.c_uint],\n        \"hipMemset\": [ctypes.c_void_p, ctypes.c_int, ctypes.c_size_t],\n        \"hipIpcGetMemHandle\": [ctypes.POINTER(_IpcHandle), ctypes.c_void_p],\n        \"hipIpcOpenMemHandle\": [ctypes.POINTER(ctypes.c_void_p), _IpcHandle, ctypes.c_uint],\n        \"hipGetErrorString\": [ctypes.c_int],\n    }\n    for name, args in signatures.items():\n        fn = getattr(lib, name)\n        fn.argtypes = args\n        fn.restype = ctypes.c_char_p if name == \"hipGetErrorString\" else ctypes.c_int\n    return lib\n\n\ndef _check(err: int, what: str) -> None:\n    if err:\n        raise RuntimeError(f\"{what}: {_hip().hipGetErrorString(err).decode()}\")\n\n\ndef _alloc_uncached(size: int) -> int:\n    \"\"\"``size`` bytes (whole granules) of zeroed device memory past every cache.\"\"\"\n    ptr = ctypes.c_void_p()\n    _check(_hip().hipExtMallocWithFlags(ctypes.byref(ptr), size, _DEVICE_MALLOC_UNCACHED), \"hipExtMallocWithFlags\")\n    _check(_hip().hipMemset(ptr, 0, size), \"hipMemset\")\n    return int(ptr.value)\n\n\ndef peer_buffer(nbytes: int, npes: int, device: torch.device) -> PeerBuffer:\n    \"\"\"A zeroed uncached buffer of ``nbytes`` on this rank, and with ``npes`` > 1 on every rank of the\n    default group, which must have ``npes`` ranks: each maps the others'. Collective then.\"\"\"\n    hip, size = _hip(), -(-nbytes // _GRANULE) * _GRANULE\n    local = _alloc_uncached(size)\n    view = torch.as_tensor(_DeviceBytes(local, nbytes), device=device)\n    addresses = [local]\n    if npes > 1:\n        handle = _IpcHandle()\n        _check(hip.hipIpcGetMemHandle(ctypes.byref(handle), ctypes.c_void_p(local)), \"hipIpcGetMemHandle\")\n        offers = [None] * npes\n        dist.all_gather_object(offers, (nbytes, bytes(handle)))\n        if any(offered != nbytes for offered, _ in offers):\n            raise RuntimeError(\n                f\"the ranks offer {[offered for offered, _ in offers]} bytes: they build their buffers in \"\n                \"different orders\"\n            )\n        rank, addresses, failure = dist.get_rank(), [], None\n        for peer, (_, raw) in enumerate(offers):\n            if peer == rank:\n                addresses.append(local)\n                continue\n            mapped = ctypes.c_void_p()\n            err = hip.hipIpcOpenMemHandle(\n                ctypes.byref(mapped), _IpcHandle.from_buffer_copy(raw), _IPC_MEM_LAZY_ENABLE_PEER_ACCESS\n            )\n            if err and failure is None:\n                failure = f\"hipIpcOpenMemHandle of rank {peer}'s: {hip.hipGetErrorString(err).decode()}\"\n            addresses.append(int(mapped.value or 0))\n        verdicts = [None] * npes\n        dist.all_gather_object(verdicts, failure)\n        if any(v is not None for v in verdicts):\n            raise RuntimeError(f\"the ranks' peer buffers: {[v for v in verdicts if v is not None]}\")\n    return PeerBuffer(view, torch.tensor(addresses, dtype=torch.int64, device=device))\n"
+      }
+    ]
+  }
+}

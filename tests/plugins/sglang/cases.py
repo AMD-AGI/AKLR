@@ -2122,7 +2122,7 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
     ),
     # DeepSeek-V4's mHC sublayer boundary, and the same with a pending post
     PointSpec(
-        contract_id="deepseek_v4_hc_boundary@1.0",
+        contract_id="deepseek_v41_hc_boundary@1.0",
         axes={"n_tokens": 6, "hc_mult": 4, "hidden_size": 256, "n_mix": 24, "n_slices": 4},
         dtypes={
             "residual": "bfloat16",
@@ -2136,7 +2136,7 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         layout_variant_name="row_major",
     ),
     PointSpec(
-        contract_id="deepseek_v4_hc_boundary_post@1.0",
+        contract_id="deepseek_v41_hc_boundary_post@1.0",
         axes={"n_tokens": 6, "hc_mult": 4, "hidden_size": 256, "n_mix": 24, "n_slices": 4},
         dtypes={
             "x": "bfloat16",
@@ -2155,7 +2155,7 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
     ),
     # DeepSeek-V4's mHC mixing coefficients from the boundary's partials
     PointSpec(
-        contract_id="deepseek_v4_hc_sinkhorn@1.0",
+        contract_id="deepseek_v41_hc_sinkhorn@1.0",
         axes={"n_tokens": 6, "hc_mult": 4, "n_mix": 24, "n_slices": 4},
         dtypes={t: "float32" for t in ("part_mix", "part_sq", "hc_scale", "hc_base", "pre", "post", "comb")},
         attrs={"sinkhorn_iters": 20},
@@ -2163,11 +2163,192 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
     ),
     # DeepSeek-V4.1's grouped output-LoRA projection, two groups as TP4 shards them
     PointSpec(
-        contract_id="deepseek_v4_wo_a_mxfp8@1.0",
+        contract_id="deepseek_v41_wo_a_mxfp8@1.0",
         axes={"n_tokens": 6, "n_groups": 2, "o_lora_rank": 64, "group_dim": 512},
         dtypes={"o": "bfloat16", "wo_a": "bfloat16", "quantized": "float8_e4m3fn", "scales": "uint8"},
         attrs={},
         layout_variant_name="strided_rows",
+    ),
+    # DSpark's verify step (sglang 1.0.0) shrunk: the row argmax of a vocabulary split over two TP ranks, a rank's
+    # shard two 4096-column blocks, the second short
+    PointSpec(
+        contract_id="dspark_shard_argmax@1.0",
+        axes={"n_rows": 6, "n_cols": 5000},
+        dtypes={"shard": "bfloat16", "index": "int64"},
+        attrs={"tp_size": 4},
+        layout_variant_name="row_major",
+    ),
+    # its static epilogue's tail: 2 requests of 6 verified tokens over 4 request slots, 3 history tokens; then the
+    # same at a simulated correct length
+    *(
+        PointSpec(
+            contract_id="dspark_verify_tail@1.0",
+            axes={"n_reqs": 2, "width": 6, "history_width": 3, "n_history_rows": 5, "n_slots": 4},
+            dtypes={
+                "candidates": "int64",
+                "target_predict": "int64",
+                "seq_lens": "int64",
+                "verify_lens": "int64",
+                "gate": "int32",
+                "req_pool_indices": "int64",
+                "history": "int32",
+                "relay_seq_lens": "int64",
+                "relay_tokens": "int64",
+                "simulated_correct_len": "int64" if simulated else None,
+                "correct_len": "int64",
+                "bonus": "int64",
+                "cap_trim_lens": "int32",
+                "commit_lens": "int32",
+                "new_seq_lens": "int64",
+                "out_tokens": "int64",
+                "gated_commit_lens": "int32",
+                "block_accept_lens": "int32",
+            },
+            attrs={"has_simulated_correct_len": simulated},
+            layout_variant_name="row_major",
+        )
+        for simulated in (False, True)
+    ),
+    # the copies and fills between its graph replays: 2 requests of 6 verified tokens, a graph padded to 3 requests,
+    # a future relay of 4 request slots
+    PointSpec(
+        contract_id="dspark_step_results@1.0",
+        axes={"n_reqs": 2, "n_tokens": 12},
+        dtypes={
+            "next_token_ids": "int64",
+            "accept_lens": "int32",
+            "block_accept_lens": "int32",
+            "next_token_ids_out": "int64",
+            "accept_lens_out": "int32",
+            "block_accept_lens_out": "int32",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="dspark_replay_inputs@1.0",
+        axes={"n_reqs": 2, "n_tokens": 12, "n_graph_tokens": 18},
+        dtypes={
+            "input_ids": "int64",
+            "positions": "int64",
+            "out_cache_loc": "int64",
+            "req_pool_indices": "int64",
+            "seq_lens": "int64",
+            "metadata_out_cache_loc": "int32",
+            "graph_input_ids": "int64",
+            "graph_positions": "int64",
+            "graph_out_cache_loc": "int64",
+            "graph_req_pool_indices": "int64",
+            "graph_seq_lens": "int64",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="dspark_simulated_step@1.0",
+        axes={},
+        dtypes={"correct_len": "int64", "seed": "int32"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="dspark_relay_gather@1.0",
+        axes={"n_reqs": 2, "n_slots": 4},
+        dtypes={
+            "future_indices": "int64",
+            "new_seq_lens": "int64",
+            "output_tokens": "int64",
+            "seq_lens": "int64",
+            "bonus_tokens": "int64",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # DeepSeek-V4.1-Flash's DSpark step metadata shrunk: two requests of a verify (6 rows) and of a draft block (5),
+    # four request slots of 600 positions (three pages), a full pool of 64 slots
+    PointSpec(
+        contract_id="deepseek_v41_verify_metadata@1.0",
+        axes={
+            "n_requests": 2,
+            "n_tokens": 12,
+            "n_req_slots": 4,
+            "max_context": 600,
+            "n_full_slots": 64,
+            "n_pages": 3,
+            "index_topk": 512,
+            "c128_cols": 64,
+        },
+        dtypes={
+            "seq_lens": "int64",
+            "req_pool_indices": "int64",
+            "out_cache_loc": "int32",
+            "req_to_token": "int32",
+            "full_to_swa": "int64",
+            "row_values": "int32",
+            "row_slots": "int64",
+            "sparse_indices": "int32",
+            "swa_page_indices": "int32",
+            "page_table": "int32",
+            "page_table_c1": "int32",
+            "page_table_c2": "int32",
+            "c128_page_indices": "int32",
+        },
+        attrs={"rows_per_request": 6},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="deepseek_v41_draft_block_metadata@1.0",
+        axes={
+            "n_requests": 2,
+            "n_tokens": 10,
+            "n_req_slots": 4,
+            "max_context": 600,
+            "n_full_slots": 64,
+            "n_pages": 3,
+        },
+        dtypes={
+            "seq_lens": "int64",
+            "req_pool_indices": "int64",
+            "out_cache_loc": "int32",
+            "req_to_token": "int32",
+            "full_to_swa": "int64",
+            "row_values": "int32",
+            "swa_page_indices": "int32",
+            "page_table": "int32",
+        },
+        attrs={"rows_per_request": 5},
+        layout_variant_name="row_major",
+    ),
+    # a verify's committed KV into the draft's three SWA caches shrunk: one request, two pages of 64 records
+    PointSpec(
+        contract_id="deepseek_v41_draft_inject@1.0",
+        axes={
+            "n_tokens": 6,
+            "n_requests": 1,
+            "n_positions": 64,
+            "n_swa_pages": 2,
+            "swa_page": 64,
+            "n_full_slots": 16,
+        },
+        dtypes={
+            "kv_0": "bfloat16",
+            "kv_1": "bfloat16",
+            "kv_2": "bfloat16",
+            "kv_norm_weight_0": "bfloat16",
+            "kv_norm_weight_1": "bfloat16",
+            "kv_norm_weight_2": "bfloat16",
+            "freqs": "float32",
+            "positions": "int64",
+            "cache_loc": "int64",
+            "full_to_swa": "int64",
+            "commit_lens": "int32",
+            "swa_cache_0": "uint8",
+            "swa_cache_1": "uint8",
+            "swa_cache_2": "uint8",
+            "swa_slots": "int32",
+        },
+        attrs={"rows_per_request": 6},
+        layout_variant_name="padded_pages",
     ),
     # gfx950's aiter MXFP8 linear (DeepSeek-V4.1's attention projections and shared expert) shrunk: one DSpark
     # verify row block, two 32-row weight-scale blocks, two 128-wide K steps
