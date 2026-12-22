@@ -10,15 +10,21 @@ from aklr.plugins.aiter.fused_moe.layout import SWIGLU, flat_scales
 
 
 def _scales(
-    shape: tuple[int, ...], fan_in: int, shift: int, flat: bool, generator: torch.Generator
+    shape: tuple[int, ...],
+    fan_in: int,
+    shift: int,
+    flat: bool,
+    dtype: torch.dtype,
+    generator: torch.Generator,
 ) -> torch.Tensor:
     high = 127 + shift + 1 - fan_in.bit_length() // 2
     data = torch.randint(high - 6, high + 1, shape, dtype=torch.uint8, generator=generator)
-    # The last tile may contain padding. In shuffled order the two half-tiles alternate.
-    if fan_in % 256:
-        tiles = data.view(-1, shape[-1] // 8, 4, 16, 2, 2)
-        tiles[:, -1, :, :, 1, :] = 127 if flat else 0
-    return data.view(torch.float8_e8m0fnu)
+    # Columns past fan_in are padding. In shuffled order a column is 8 * tile + 4 * half + lane.
+    tiles = data.view(-1, shape[-1] // 8, 4, 16, 2, 2)
+    column = 8 * torch.arange(tiles.shape[1]).view(-1, 1, 1, 1, 1) + 4 * torch.arange(2).view(-1, 1)
+    column = column + torch.arange(4).view(-1, 1, 1, 1)
+    tiles.masked_fill_(column >= -(-fan_in // 32), 127 if flat else 0)
+    return data.view(dtype)
 
 
 class FusedMoEInitializer(Initializer):
@@ -49,7 +55,7 @@ class FusedMoEInitializer(Initializer):
             elif name in ("w1_scale", "w2_scale"):
                 fan_in = width if name == "w1_scale" else dims["inter_bytes"] * 2
                 shift = 2 if name == "w1_scale" and call["activation"] == SWIGLU else 0
-                call[name] = _scales(shape, fan_in, shift, flat, gen)
+                call[name] = _scales(shape, fan_in, shift, flat, value.dtype, gen)
             elif name == "topk_ids":
                 scores = torch.rand(dims["n_tokens"], total, generator=gen)
                 call[name] = scores.topk(dims["topk"], dim=1).indices.int()

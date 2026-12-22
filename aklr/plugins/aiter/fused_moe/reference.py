@@ -8,16 +8,19 @@ import torch
 from aklr.core.operator import Correctness, Reference, SNRCriterion
 from aklr.core.operator.criteria import FP4_SNR
 from aklr.plugins.aiter.fused_moe.layout import (
+    RELU2,
     SILU,
     SITUV2,
     SWIGLU,
     SWIGLU_BF16_ROWS,
+    SWIGLU_LIMIT,
     flat_scales,
     unshuffle_scale,
     unshuffle_weight,
 )
 
 _MAGNITUDES = (0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0)
+_OUTPUT_DTYPES = (torch.bfloat16, torch.float16)
 # SiTUv2's two activation formats have tighter error bounds than generic MXFP4 MoE.
 _SITU_A4 = SNRCriterion(min_db=25)
 _SITU_A8 = SNRCriterion(min_db=20)
@@ -64,8 +67,12 @@ def _round_blocks(x: torch.Tensor, bits: int, grid: torch.Tensor) -> torch.Tenso
 
 
 def _activate(projected: torch.Tensor, call: dict[str, Any]) -> torch.Tensor:
+    if call["activation"] == RELU2:
+        return torch.relu(projected).square()
     gate, up = projected.chunk(2, dim=-1)
     limit = call["swiglu_limit"]
+    if call["activation"] == SWIGLU:
+        limit = limit or SWIGLU_LIMIT
     if limit:
         gate, up = gate.clamp(max=limit), up.clamp(-limit, limit)
     if call["activation"] == SILU:
@@ -80,7 +87,7 @@ def _activate(projected: torch.Tensor, call: dict[str, Any]) -> torch.Tensor:
 def _activation_bits(call: dict[str, Any]) -> int:
     if call["activation"] == SITUV2:
         return 8 if call["gate_mode"] == "interleave" else 4
-    if call["gate_mode"] == "interleave":
+    if call["gate_mode"] == "interleave" or call["activation"] == RELU2:
         return 16
     if call["activation"] == SWIGLU and call["hidden_states"].shape[0] < SWIGLU_BF16_ROWS:
         return 16
@@ -90,13 +97,13 @@ def _activation_bits(call: dict[str, Any]) -> int:
 class FusedMoEReference(Reference):
     """Decode the routed experts one at a time and accumulate their weighted projections in FP32."""
 
-    criteria = {"output": {torch.bfloat16: FP4_SNR}}
+    criteria = {"output": dict.fromkeys(_OUTPUT_DTYPES, FP4_SNR)}
 
     def check(self, actual: dict[str, Any], expected: dict[str, Any]) -> Correctness:
         criterion = FP4_SNR
         if expected["activation"] == SITUV2:
             criterion = _SITU_A8 if _activation_bits(expected) == 8 else _SITU_A4
-        self.criteria = {"output": {torch.bfloat16: criterion}}
+        self.criteria = {"output": dict.fromkeys(_OUTPUT_DTYPES, criterion)}
         return super().check(actual, expected)
 
     def run(self, **call: Any) -> torch.Tensor:
@@ -115,6 +122,9 @@ class FusedMoEReference(Reference):
         s2 = call["w2_scale"].view(*w2.shape[:2], -1)
         grid = torch.tensor(_MAGNITUDES, dtype=torch.float32, device=hidden.device)
         bits = _activation_bits(call)
+        weights = call["topk_weight"].float()
+        early = call["doweight_stage1"]
+        dtype = call["dtype"] or hidden.dtype
         x = _round_blocks(hidden.float(), bits, grid)
         out = x.new_zeros((*ids.shape, x.shape[-1]))
         for expert in ids.unique().tolist():
@@ -123,9 +133,13 @@ class FusedMoEReference(Reference):
             routed = ids == expert
             tokens = routed.nonzero(as_tuple=True)[0]
             projected = x[tokens] @ _weight(w1[expert], s1[expert], grid, flat, gate_up).mT
-            gated = _activate(projected, call).to(hidden.dtype).float()
+            if early:
+                projected = projected * weights[routed].unsqueeze(-1)
+            gated = _activate(projected, call).to(dtype).float()
             out[routed] = (
                 _round_blocks(gated, bits, grid) @ _weight(w2[expert], s2[expert], grid, flat, False).mT
             )
-        result = (out * call["topk_weight"].float().unsqueeze(-1)).sum(dim=1).to(hidden.dtype)
+        if not early:
+            out = out * weights.unsqueeze(-1)
+        result = out.sum(dim=1).to(dtype)
         return result if call["output"] is None else call["output"].copy_(result)

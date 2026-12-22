@@ -6,8 +6,10 @@ import torch
 SILU = 0
 SWIGLU = 2
 SITUV2 = 3
+RELU2 = 5
 PER_1X32 = 3
 SWIGLU_BF16_ROWS = 256
+SWIGLU_LIMIT = 7.0
 
 
 def flat_scales(activation: int, gate_mode: str) -> bool:
