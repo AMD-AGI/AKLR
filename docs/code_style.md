@@ -39,7 +39,7 @@ ruff format .        # 自动排版
 
 ruff 和 mypy 的规则在 `pyproject.toml` 里配置。个别规则在那里关掉了，每条都写了原因。
 
-有三个检查是 AKLR 自己写的，脚本在 `scripts/lint/`，由 `.pre-commit-config.yaml` 调用。pre-commit 调用的脚本都放在这个目录下。
+有四个检查是 AKLR 自己写的，脚本在 `scripts/lint/`，由 `.pre-commit-config.yaml` 调用。pre-commit 调用的脚本都放在这个目录下。
 
 ## 2 工具检查的规则
 
@@ -58,6 +58,11 @@ ruff 和 mypy 的规则在 `pyproject.toml` 里配置。个别规则在那里关
 | `# noqa` 和 `# type: ignore` 写明规则号和原因 | ruff `PGH003`、`PGH004`，`scripts/lint/check_suppression_reasons.py` |
 | 每个文件以 SPDX 许可证和版权两行开头 | `scripts/lint/check_license_header.py` |
 | `aklr/plugins/` 下的目录按规则来建，见 [../aklr/plugins/README.md](../aklr/plugins/README.md) 第 2 节 | `scripts/lint/check_plugin_layout.py` |
+| 算子和模型的声明写在规定的文件里，名字和版本写成字面量，同一个名字的版本范围不重叠 | `scripts/lint/check_plugin_sources.py` |
+| 每个声明在引擎的 `PLUGIN_LIST.md` 里有一行，每一行都有对应的声明 | `scripts/lint/check_plugin_sources.py` |
+| `reference.py` 只用标准库里做计算的模块、PyTorch 自带的算子和 `aklr.core.operator`，不用被它检查的代码 | `scripts/lint/check_plugin_sources.py` |
+| 算子的文件加载时不 import 引擎和引擎的库，在用到的函数里才 import | `scripts/lint/check_plugin_sources.py` |
+| 算子和模型的目录之间不互相 import，见 [../aklr/plugins/README.md](../aklr/plugins/README.md) 第 5 节 | `scripts/lint/check_plugin_sources.py` |
 
 ### 2.1 例外
 
