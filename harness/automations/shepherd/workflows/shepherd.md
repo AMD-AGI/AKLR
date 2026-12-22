@@ -76,7 +76,16 @@ environment:
 runs-on: aklr-shepherd
 timeout-minutes: 55
 
-model: ${{ vars.SHEPHERD_LLM_MODEL }}
+# a set-problems request's passes run on a model of their own (check_request, Choose the model)
+model: ${{ needs.check_request.outputs.model || vars.SHEPHERD_LLM_MODEL }}
+# gh-aw v1.2.2 and its firewall know no price for it and would count its credits by an estimate: Anthropic's list
+# price per token, https://platform.claude.com/docs/en/about-claude/pricing (2026-12-22)
+models:
+  providers:
+    anthropic:
+      models:
+        claude-opus-5.6:
+          cost: {input: "4e-06", output: "2e-05", cache_read: "2e-07", cache_write: "5e-06"}
 
 sandbox:
   agent:
@@ -431,6 +440,10 @@ safe-outputs:
     allowed: ["ci:gpu"]
 
 jobs:
+  # it reads the agent's output on the agent's model, which without this need would be an empty value
+  detection:
+    needs: [check_request]
+    timeout-minutes: 20
   check_request:
     needs: [pre_activation]
     if: >-
@@ -449,6 +462,7 @@ jobs:
       delivery_limit: ${{ vars.SHEPHERD_MAX_OPEN_PRS }}
       stale: ${{ steps.request.outputs.stale }}
       open_runs: ${{ steps.request.outputs.open_runs }}
+      model: ${{ steps.model.outputs.model }}
     steps:
       - name: Check the request of the run
         id: request
@@ -476,6 +490,10 @@ jobs:
               return core.setOutput('stale', 'true');
             }
             if (!campaign) {
+              // A new request asks for problems in its own words (playbooks/set-problems.md); an accepted one is read below.
+              const words = `${issue.title}\n${issue.body ?? ""}`;
+              const asks = /\bset(?:ting)?[- ](?:the |its |our )?(?:hot[- ])?(?:kernel )?problems\b|\b(?:find|list|identify) (?:the |its |our )?(?:hot )?kernel problems\b|\bproblem[- ]setting\b|\bwhich (?:of (?:its|the) )?(?:hot )?kernels\b[^.?!\n]*\btake on\b|\bhot kernels\b[^.?!\n]*\bproblems\b|出题|题单/i;
+              core.setOutput("asks_problems", String(asks.test(words)));
               const source = JSON.stringify([issue.title, issue.body ?? ""]);
               core.setOutput("source", require("node:crypto").createHash("sha256").update(source).digest("hex"));
             }
@@ -545,6 +563,31 @@ jobs:
             }
             if (!changed) return core.setOutput('stale', 'true');
             core.setOutput('campaign', String(number));
+      - name: Read the accepted request
+        if: steps.request.outputs.request_run != '' && steps.request.outputs.stale != 'true'
+        uses: actions/download-artifact@v8.0.2
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.request.outputs.request_run }}
+          name: shepherd-request-${{ inputs.running_issue || inputs.item_number }}
+          path: ${{ runner.temp }}/accepted
+      # A set-problems request, and the campaign its problems become, run on this model unless the repository names
+      # another for them. Every other request keeps SHEPHERD_LLM_MODEL: no model here.
+      - name: Choose the model
+        id: model
+        if: steps.request.outputs.stale != 'true'
+        env:
+          PROBLEMS_MODEL: ${{ vars.SHEPHERD_PROBLEMS_LLM_MODEL || 'Claude-Opus-5.6' }}
+          ASKS: ${{ steps.request.outputs.asks_problems }}
+          ACCEPTED: ${{ runner.temp }}/accepted/request.json
+        run: |
+          problems=$ASKS
+          if [[ -f $ACCEPTED ]] && jq -e '.playbook == "set-problems" or has("problem_set")' "$ACCEPTED" > /dev/null; then
+            problems=true
+          fi
+          [[ $problems == true ]] || { echo "No set-problems request: the shepherd's own model."; exit 0; }
+          echo "model=$PROBLEMS_MODEL" >> "$GITHUB_OUTPUT"
+          echo "::notice::A set-problems request: its passes run on $PROBLEMS_MODEL."
   route_request:
     needs: [pre_activation]
     if: >-
