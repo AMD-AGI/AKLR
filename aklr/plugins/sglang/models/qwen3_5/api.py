@@ -8,6 +8,7 @@ from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import MILES_BY_RELEASE, sglang_route
 from aklr.plugins.sglang.models.qwen3_5.contract import (
     GATED_ATTENTION_DECODE,
+    GATED_ATTENTION_DECODE_BF16_CACHE,
     GATED_ATTENTION_DECODE_GROUP_FP8_QUANT,
     GATED_ATTENTION_PREFILL,
     GATED_ATTENTION_PREFILL_GROUP_FP8_QUANT,
@@ -29,9 +30,12 @@ from aklr.plugins.sglang.models.qwen3_5.reference import MROPE_SECTION, ROTARY_D
 
 # sglang's EAGLE draft chain the verify ops serve: 3 steps, one top token each
 _DRAFT_TOKENS = 4
+# tokens a partition of the aiter backend's paged decode covers: sglang's _AITER_PARTITION_SIZE_ROCM
+_DECODE_PARTITION_SIZE = 256
 
 __all__ = [
     "gated_attention_decode",
+    "gated_attention_decode_bf16_cache",
     "gated_attention_decode_group_fp8_quant",
     "gated_attention_prefill",
     "gated_attention_prefill_group_fp8_quant",
@@ -305,6 +309,24 @@ def gated_attention_decode(
     kv_indices,
     eps=1e-6,
     scale=256**-0.5,
+): ...
+
+
+@api(GATED_ATTENTION_DECODE_BF16_CACHE)
+def gated_attention_decode_bf16_cache(
+    projected_qkv,
+    q_norm_weight,
+    k_norm_weight,
+    positions,
+    cos_sin_cache,
+    cache_locations,
+    key_cache,
+    value_cache,
+    kv_indptr,
+    kv_indices,
+    eps=1e-6,
+    scale=256**-0.5,
+    max_kv_len=4096,
 ): ...
 
 
@@ -1125,7 +1147,8 @@ def _attention_self_attention(self, positions, hidden_states, forward_batch):
     """Decode as HIP runs it (forward_prepare_fused_gate, the aiter backend's forward_decode,
     fused_sigmoid_mul), graph capture too, and the prefill of fresh sequences (its
     forward_extend without a prefix): sglang's qkv_proj, an op (_attention_op), then sglang's
-    o_proj on the FP8 op's values and scales or on the BF16 op's gated rows."""
+    o_proj on the FP8 op's values and scales or on the BF16 op's gated rows. The backend's KV
+    cache dtype chooses among the ops as it chooses among the backend's own branches."""
     from sglang.srt.model_executor.forward_batch_info import ForwardMode
     from sglang.srt.model_executor.forward_context import get_attn_backend
     from sglang.srt.models import qwen3_5 as model
@@ -1145,7 +1168,7 @@ def _attention_self_attention(self, positions, hidden_states, forward_batch):
         hidden_states = model._select_fused_ar_input_for_linear(hidden_states, self.qkv_proj)
     hidden = hidden_states[0] if isinstance(hidden_states, tuple) else hidden_states
     rows = hidden.shape[0]
-    op = _attention_op(self.o_proj, rows, decode)
+    op = _attention_op(self.o_proj, rows, decode, bf16_cache=backend.kv_cache_dtype == torch.bfloat16)
     if op is None:
         return FallbackReason.OUT_OF_CONTRACT
     # the layer's pools as the backend reads them, once a layer-wise host load-back brought them in
@@ -1164,6 +1187,11 @@ def _attention_self_attention(self, positions, hidden_states, forward_batch):
     if decode:
         metadata = backend.forward_metadata
         arguments |= {"kv_indptr": metadata.kv_indptr, "kv_indices": metadata.kv_indices}
+        if op is gated_attention_decode_bf16_cache:
+            max_kv_len = _longest_request(backend, metadata)
+            if max_kv_len is None:
+                return FallbackReason.OUT_OF_CONTRACT
+            arguments["max_kv_len"] = max_kv_len
     else:
         sequences = _fresh_sequences(forward_batch, rows)
         if sequences is None:
@@ -1180,10 +1208,22 @@ def _attention_self_attention(self, positions, hidden_states, forward_batch):
     result = op(projected_qkv=qkv, positions=positions.contiguous(), **arguments)
     if isinstance(result, FallbackReason):
         return result
-    if op in (gated_attention_decode, gated_attention_prefill):
+    if op in (gated_attention_decode, gated_attention_decode_bf16_cache, gated_attention_prefill):
         return self.o_proj(result)[0]
     values, scales = result
     return self.o_proj((values.view(rows, -1), scales))[0]
+
+
+def _longest_request(backend, metadata):
+    """The BF16-pool decode's max_kv_len for the launch sglang would make, or None past the op's
+    longest: sglang launches paged_attention_ragged with its decode graph's partitions (its
+    bucket's, the longest request the graph serves / 256; a graph capture and an eager decode both
+    leave them in the metadata) or, without buckets, the context's, and no request is longer than
+    its partitions cover. Host metadata: nothing is read off the device."""
+    partitions = getattr(metadata, "decode_num_partitions", None) or backend.max_num_partitions
+    longest = partitions * _DECODE_PARTITION_SIZE
+    lengths = GATED_ATTENTION_DECODE_BF16_CACHE.attrs["max_kv_len"].values
+    return min((length for length in lengths if length >= longest), default=None)
 
 
 def _fresh_sequences(forward_batch, rows):
@@ -1204,17 +1244,25 @@ def _fresh_sequences(forward_batch, rows):
     return len(lengths)
 
 
-def _attention_op(o_proj, rows, decode=True):
+def _attention_op(o_proj, rows, decode=True, *, bf16_cache=False):
     """The op whose output o_proj takes: the FP8 op where o_proj takes its FP8 groups
     (_takes_fp8_groups, and no row-wise FP8 copy for its small-M path, which only BF16
     inputs take); else the BF16 op where sglang hands o_proj the gated BF16 rows, that is
     where _fp8_tuple_input is false (an unquantized o_proj, for one); else None, as sglang
-    then quantizes the gated rows per token itself. The decode ops, else the prefill ones."""
+    then quantizes the gated rows per token itself. The decode ops, else the prefill ones.
+
+    Those ops read and write FP8 pools. On BF16 pools (``bf16_cache``: an unquantized
+    checkpoint at --kv-cache-dtype auto) the one op is the decode into an o_proj that takes
+    the gated BF16 rows; a prefill, or an o_proj that takes FP8 groups, has none."""
     from sglang.srt.models import qwen3_5 as model
 
     if _takes_fp8_groups(o_proj) and getattr(o_proj.weight, "_ptpc_weight", None) is None:
+        if bf16_cache:
+            return None
         return gated_attention_decode_group_fp8_quant if decode else gated_attention_prefill_group_fp8_quant
     if not model._fp8_tuple_input(o_proj, rows):
+        if bf16_cache:
+            return gated_attention_decode_bf16_cache if decode else None
         return gated_attention_decode if decode else gated_attention_prefill
     return None
 
