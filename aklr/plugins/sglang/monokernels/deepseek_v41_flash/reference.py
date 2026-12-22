@@ -37,7 +37,6 @@ __all__ = [
     "CompressIndexLayerReference",
     "CompressAttnFrontReference",
     "IndexAttnFfnReference",
-    "IndexAttnFrontReference",
     "IndexLayerReference",
     "IndexLogitsReference",
     "IndexQueryAttnFrontReference",
@@ -489,18 +488,11 @@ class AttnFrontReference(_FrontReference):
         return out | {"key_table": table, "key_lens": lens, "captures": captures}
 
 
-class IndexAttnFrontReference(_FrontReference):
-    def reference(self, calls, rank):
-        """K1's outputs on rank, and every row's normed input and qr."""
-        out, normed, qr, _, _ = _front(calls, rank)
-        return out | {"normed": normed.bfloat16(), "qr": qr.bfloat16()}
-
-
 class IndexQueryAttnFrontReference(_FrontReference):
     fp4 = True
 
     def reference(self, calls, rank):
-        """deepseek_v41_flash_index_attn_front's, and every row's index query and head weights."""
+        """K1's outputs on rank, and every row's normed input, qr, index query and head weights."""
         out, normed, qr, q_lat, _ = _front(calls, rank)
         index_q, index_q_scale, weights = _index_query(calls[rank], q_lat, normed)
         return out | {

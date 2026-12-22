@@ -71,7 +71,6 @@ from aklr.plugins.sglang.monokernels.deepseek_v41_flash.baseline import (
     CompressAttnFrontBaseline,
     CompressIndexLayerBaseline,
     IndexAttnFfnBaseline,
-    IndexAttnFrontBaseline,
     IndexLayerBaseline,
     IndexLogitsBaseline,
     IndexQueryAttnFrontBaseline,
@@ -96,7 +95,6 @@ from aklr.plugins.sglang.monokernels.deepseek_v41_flash.reference import (
     CompressAttnFrontReference,
     CompressIndexLayerReference,
     IndexAttnFfnReference,
-    IndexAttnFrontReference,
     IndexLayerReference,
     IndexLogitsReference,
     IndexQueryAttnFrontReference,
@@ -563,27 +561,6 @@ _INDEX_FRONT_OUT = {
     ),
 }
 
-DEEPSEEK_V41_FLASH_INDEX_ATTN_FRONT = OpContract(
-    contract_id="deepseek_v41_flash_index_attn_front@1.0",
-    description=(
-        "K1 of a DeepSeek-V4.1-Flash index source (compress ratio 1 or 2, an indexer or a compressor), on one rank "
-        "of the TP group: deepseek_v41_flash_attn_front without a key table (the layer's top-k is selected after K1), its "
-        "normed input and qr written instead (SGLang's indexer computes the index query from them). "
-        + _FRONT_DESCRIPTION
-    ),
-    op_type="deepseek_v41_flash",
-    axes=_FRONT_AXES,
-    attrs={"fold": _FOLD, "token_parallel": _TOKEN_PARALLEL, "tp_size": _TP_SIZE},
-    constraints=_FRONT_CONSTRAINTS,
-    inputs={**_STREAM, **_STEP, **_SEAM_WEIGHTS, **_ATTN_FRONT_WEIGHTS, "x_partial": _X_PARTIAL},
-    outputs={"q": _Q_OUT, **_STREAM_OUT, **_INDEX_FRONT_OUT},
-    layout_variants=_layout_variants(("wqkv", "wqb"), ("swa_cache",)),
-    compare=DEEPSEEK_V41_FLASH_ATTN_FRONT.compare,
-    ranks="tp_size",
-    reference=IndexAttnFrontReference(),
-    baseline=IndexAttnFrontBaseline(),
-)
-
 _INDEX_QUERY_WEIGHTS = {
     **_mxfp8_linear(
         "index_wq_b",
@@ -637,10 +614,13 @@ _INDEX_QUERY_OUT = {
 DEEPSEEK_V41_FLASH_INDEX_QUERY_ATTN_FRONT = OpContract(
     contract_id="deepseek_v41_flash_index_query_attn_front@1.0",
     description=(
-        "deepseek_v41_flash_index_attn_front with the layer's index query too, as SGLang's FP4 indexer computes it at "
+        "K1 of a DeepSeek-V4.1-Flash index source (compress ratio 1 or 2, an indexer or a compressor), on one rank "
+        "of the TP group: deepseek_v41_flash_attn_front without a key table (the layer's top-k is selected after K1), its "
+        "normed input, qr and index query written instead. The index query as SGLang's FP4 indexer computes it at "
         "decode rows: the indexer's wq_b of qr (MXFP8 at a 32-group's E8M0 scale, the sums in aiter's group-32 GEMM's "
         "chain order) to bf16, its rope dims turned by cos_sin at the row's position, each head's 32-groups in FP4 "
-        "at their E8M0 scale; and weights_proj(normed) times index_weight_scale, bf16. From 5 rows."
+        "at their E8M0 scale; and weights_proj(normed) times index_weight_scale, bf16. From 5 rows. "
+        + _FRONT_DESCRIPTION
     ),
     op_type="deepseek_v41_flash",
     axes=_FRONT_AXES,
@@ -1608,7 +1588,6 @@ CONTRACTS = (
     DEEPSEEK_V41_FLASH_INDEX_LAYER,
     DEEPSEEK_V41_FLASH_COMPRESS_INDEX_LAYER,
     DEEPSEEK_V41_FLASH_ATTN_FRONT,
-    DEEPSEEK_V41_FLASH_INDEX_ATTN_FRONT,
     DEEPSEEK_V41_FLASH_INDEX_QUERY_ATTN_FRONT,
     DEEPSEEK_V41_FLASH_COMPRESS_ATTN_FRONT,
     DEEPSEEK_V41_FLASH_ATTN_FFN,

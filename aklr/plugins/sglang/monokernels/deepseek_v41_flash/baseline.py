@@ -25,7 +25,6 @@ __all__ = [
     "CompressAttnFrontBaseline",
     "CompressIndexLayerBaseline",
     "IndexAttnFfnBaseline",
-    "IndexAttnFrontBaseline",
     "IndexLayerBaseline",
     "IndexLogitsBaseline",
     "IndexQueryAttnFrontBaseline",
@@ -202,14 +201,6 @@ class AttnFrontBaseline(_GroupBaseline):
         builds no key table (its attention reads the window and the top-k as they are)."""
         _, q, _ = _attention_front(call, self._all_reduce)
         return {"q": q}
-
-
-class IndexAttnFrontBaseline(_GroupBaseline):
-    def baseline(self, **call):
-        """q, normed: ``_attention_front`` of an index source; sglang's indexer and compressor read the
-        normed input and q_lora where they are."""
-        normed, q, _ = _attention_front(call, self._all_reduce)
-        return {"q": q, "normed": normed}
 
 
 class IndexQueryAttnFrontBaseline(_GroupBaseline):

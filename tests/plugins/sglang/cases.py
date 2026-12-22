@@ -2587,7 +2587,6 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         {**_DSV41_FRONT, "swa_width": 128, "capture_cols": 5120},
         {"fold": True, "token_parallel": False, **_DSV41_TP4},
     ),
-    _dsv41("index_attn_front", _DSV41_FRONT, {"fold": True, "token_parallel": False, **_DSV41_TP4}),
     _dsv41("index_query_attn_front", _DSV41_FRONT, {"fold": True, "token_parallel": False, **_DSV41_TP4}),
     _dsv41(
         "compress_attn_front",

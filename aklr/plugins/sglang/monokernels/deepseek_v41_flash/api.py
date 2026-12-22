@@ -12,7 +12,6 @@ from aklr.plugins.sglang.monokernels.deepseek_v41_flash.contract import (
     DEEPSEEK_V41_FLASH_COMPRESS_ATTN_FRONT,
     DEEPSEEK_V41_FLASH_COMPRESS_INDEX_LAYER,
     DEEPSEEK_V41_FLASH_INDEX_ATTN_FFN,
-    DEEPSEEK_V41_FLASH_INDEX_ATTN_FRONT,
     DEEPSEEK_V41_FLASH_INDEX_LAYER,
     DEEPSEEK_V41_FLASH_INDEX_LOGITS,
     DEEPSEEK_V41_FLASH_INDEX_QUERY_ATTN_FRONT,
@@ -28,7 +27,6 @@ __all__ = [
     "deepseek_v41_flash_compress_attn_front",
     "deepseek_v41_flash_compress_index_layer",
     "deepseek_v41_flash_index_attn_ffn",
-    "deepseek_v41_flash_index_attn_front",
     "deepseek_v41_flash_index_layer",
     "deepseek_v41_flash_index_logits",
     "deepseek_v41_flash_index_query_attn_front",
@@ -315,42 +313,6 @@ def deepseek_v41_flash_index_attn_ffn(
     post_out=None,
     comb_out=None,
     pre_out=None,
-): ...
-
-
-@api(DEEPSEEK_V41_FLASH_INDEX_ATTN_FRONT)
-def deepseek_v41_flash_index_attn_front(
-    x,
-    residual,
-    post,
-    comb,
-    pre,
-    positions,
-    slots,
-    swa_cache,  # written in place
-    hc_fn,
-    hc_scale,
-    hc_base,
-    norm_weight,
-    wqkv,
-    wqkv_scale,
-    q_norm_weight,
-    kv_norm_weight,
-    wqb,
-    wqb_scale,
-    cos_sin,
-    q,
-    fold=True,
-    token_parallel=False,
-    tp_size=4,
-    layout="row_major",
-    x_partial=False,
-    residual_out=None,
-    post_out=None,
-    comb_out=None,
-    pre_out=None,
-    normed=None,
-    qr=None,
 ): ...
 
 

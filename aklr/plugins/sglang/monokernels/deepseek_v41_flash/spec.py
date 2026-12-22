@@ -23,9 +23,9 @@ AKLR op (``contract.py``, ``api.py``).
   all-reduce (a K1's sum costs more than K2's own). Between two layers of one launch each
   on a step of a token tile, the FFN seam's residual stays column-sharded over the ranks
   (``shard_out`` / ``shard_in``).
-- An index source (ratio 1 or 2): K1 also writes its normed input, its qr and, where
-  its indexer's chain is reproduced at the step's width, the index query
-  (``deepseek_v41_flash_index_query_attn_front``; else SGLang's ``_index_query``). Between the
+- An index source (ratio 1 or 2): K1 also writes its normed input, its qr and the
+  index query, as its indexer's chain computes them at decode rows
+  (``deepseek_v41_flash_index_query_attn_front``, from 5 rows). Between the
   launches SGLang's ``forward_low_ratio_sources`` runs a KV source's compressor on
   them, as SGLang does before the attention (in K1 itself where
   ``deepseek_v41_flash_compress_attn_front`` serves the step); ``deepseek_v41_flash_index_logits``
@@ -218,7 +218,7 @@ def attn_layout_reasons(where: str, attn) -> list[str]:
 def _iq_readable(attn) -> bool:
     """Whether K1 reads the indexer's wq_b for the index query: MXFP8 e4m3 in the
     layout of the layer's own wq_b (row-major or aiter's (16, 16) preshuffle);
-    else SGLang's chain computes it (``_index_query``), which reads any layout."""
+    else no K1 serves the layer (``_layer_unserved``)."""
     w = attn.indexer.wq_b
     return (
         w.weight.dtype == torch.float8_e4m3fn
@@ -242,7 +242,7 @@ def shuffled_layout(attns) -> bool | None:
 
 def _indexer_reasons(*, i: int, attn) -> list[str]:
     """What K2i needs of layer i's indexer past ``HF_CONFIG``: SGLang's decode-row query path, which
-    ``_index_query`` runs."""
+    K1's index query reproduces."""
     ix = attn.indexer
     if ix is None:
         return []
@@ -668,12 +668,8 @@ class _Launches:
         self.k2i_off: set = set()
         # the token-parallel widths whose steps run not token parallel (``settle_token_parallel``)
         self.tok_off: set = set()
-        # the (rows, token parallel, fold) an index source's K1 leaves its index query to SGLang at, and the (kind of
-        # layer, rows, token parallel) its K1 folds no owed post at (``_layer_unserved``)
-        self.query_off: set = set()
+        # the (kind of layer, rows, token parallel) its K1 folds no owed post at (``_layer_unserved``)
         self.fold_off: set = set()
-        # whether the last K1 computed its index query (``_select``)
-        self.query_done = False
         # an index source's K1 outputs, its compressor and indexer's inputs
         self.normed = z(MAX_ROWS, HIDDEN)
         self.qr = z(MAX_ROWS, Q_RANK)
@@ -735,12 +731,11 @@ class _Launches:
         """K1 of layer ``L``: the previous layer's pending post (x, residual, post, comb) and pre,
         full-row tensors (a token-parallel step's rows past this rank's stale); ``x_partial``: x this
         rank's partial of the previous launch's MoE output. Returns (q, residual, post, comb, pre), views
-        of the buffers; an index source writes ``normed``, ``qr`` and its index query where its op takes
-        it, a layer that does not the key table."""
+        of the buffers; an index source writes ``normed``, ``qr`` and its index query, any other layer the
+        key table."""
         name, call = self._k1_call(L, x, residual, post, comb, pre, pos, slot, keys, tok_par, capture, comp)
         call["x_partial"] = bool(x_partial and x is not None)
         self.left = (False, False)
-        self.query_done = "index_q" in call
         _fell_back(f"layer {L.i}'s {name}", api_of(name)(**call), call)
         M = residual.shape[0]
         return self.q[:M], self.res_mid[:M], self.post_a[:M], self.comb_a[:M], self.pre_a[:M]
@@ -790,24 +785,20 @@ class _Launches:
                 "token_parallel": tok_par,
             }
         else:
-            call |= {"normed": self.normed[:M], "qr": self.qr[:M]}
-            if self.query_fused(L, M) and (
-                comp is not None or (M, tok_par, call["fold"]) not in self.query_off
-            ):
-                call |= {
-                    **L.query,
-                    "index_q": self.iq[:M],
-                    "index_q_scale": self.iqs[:M],
-                    "index_weights": self.iw[:M],
-                }
-                if comp is not None:
-                    name = "deepseek_v41_flash_compress_attn_front"
-                    call |= comp
-                else:
-                    name = "deepseek_v41_flash_index_query_attn_front"
-                    call["token_parallel"] = tok_par
+            # an index source's K1 computes its index query (``query_fused``; ``_layer_unserved``)
+            call |= {
+                "normed": self.normed[:M],
+                "qr": self.qr[:M],
+                **L.query,
+                "index_q": self.iq[:M],
+                "index_q_scale": self.iqs[:M],
+                "index_weights": self.iw[:M],
+            }
+            if comp is not None:
+                name = "deepseek_v41_flash_compress_attn_front"
+                call |= comp
             else:
-                name = "deepseek_v41_flash_index_attn_front"
+                name = "deepseek_v41_flash_index_query_attn_front"
                 call["token_parallel"] = tok_par
         return name, call
 
@@ -828,8 +819,8 @@ class _Launches:
 
     @staticmethod
     def query_fused(L, rows: int) -> bool:
-        """Whether layer ``L``'s K1 computes its index query at ``rows`` where AKLR serves that (``query_off``);
-        else SGLang's chain does."""
+        """Whether layer ``L``'s K1 computes its index query at ``rows``: an index source's K1 must
+        (``_layer_unserved``)."""
         return L.query is not None and rows >= INDEX_QUERY_FROM
 
     @staticmethod
@@ -1199,8 +1190,8 @@ class _Launches:
 
     def _layer_unserved(self, layers: dict, M: int, tok: bool, swa_width: int) -> list:
         """(op, why) of each K1 and K2 of a kind of layer AKLR serves no kernel of at ``M`` rows. An index source's
-        K1 leaves its index query to SGLang's chain where AKLR serves only the K1 without it (``query_off``); a K1
-        with an owed post is optional: where AKLR serves none, SGLang's hc_post settles the post (``fold_off``)."""
+        K1 computes its index query (``query_fused``); a K1 with an owed post is optional: where AKLR serves none,
+        SGLang's hc_post settles the post (``fold_off``)."""
         kinds = {}
         for L in layers.values():
             kinds.setdefault(self.kind(L), L)
@@ -1209,6 +1200,10 @@ class _Launches:
         out = []
         for L in kinds.values():
             L0 = msgspec.structs.replace(L, swa=s["cache"], comp=s["comp"])
+            if L0.index and not self.query_fused(L0, M):
+                why = f"K1 computes the index query from {INDEX_QUERY_FROM} rows, the indexer's wq_b in K1's layout"
+                out.append(("deepseek_v41_flash_index_query_attn_front", why))
+                continue
             step = (self.first_pre[:M], s["pos"], s["slot"], s["keys"], tok)
             folded = (
                 L0,
@@ -1219,12 +1214,6 @@ class _Launches:
                 *step,
             )
             plain = (L0, None, s["residual"], None, None, *step)
-            if self.query_fused(L0, M):
-                for fold, args, settle in ((False, plain, False), (True, folded, None)):
-                    if not served(*self._k1_call(*args, settle=settle)):
-                        self.query_off.add((M, tok, fold))
-                        if not served(*self._k1_call(*args, settle=settle)):
-                            self.query_off.discard((M, tok, fold))
             if not served(*self._k1_call(*folded)):
                 self.fold_off.add((self.kind(L0), M, tok))
             for name, call in (
@@ -1275,14 +1264,6 @@ class _Launches:
                         self.k2i_off.add((M, call.get("rows_per_request"), call.get("page8")))
                         if not call.get("page8"):
                             k2i_unserved.setdefault((name, reason.value), []).append(M)
-        query_off = sorted(
-            {M for M in widths for fold in (False, True) if (M, tok_par_of(M), fold) in self.query_off}
-        )
-        if query_off:
-            logger.warning(
-                "monokernel: AKLR serves no K1 with the index query at %s rows: SGLang's chain computes it there",
-                query_off,
-            )
         fold_off = sorted({M for kind, M, tok in self.fold_off if M in widths and tok == tok_par_of(M)})
         if fold_off:
             logger.warning(
@@ -1812,10 +1793,7 @@ def _select(*, launches, L, plan, backend, positions, pos, forward_batch, M, com
         L.plane = _index_plane(L=L, M=M, meta=meta, raw_idx=raw_idx)
     bounds = _step_bounds(plan, meta, r)
     per_req = plan.key.tokens_per_request
-    if launches.query_done:
-        query = (launches.iq[:M], launches.iqs[:M], launches.iw[:M])  # K1 computed it
-    else:
-        query = _index_query(attn=attn, x=launches.normed[:M], q_lora=launches.qr[:M], positions=pos)
+    query = (launches.iq[:M], launches.iqs[:M], launches.iw[:M])  # K1 computed it
     if ("k2i plan", r) not in plan.state:
         # the step's walk plan of this ratio: its index sources share it
         launches.walk_plan(ratio=r, bounds=bounds[:M], per_req=per_req)
@@ -1846,28 +1824,6 @@ def _topk_cols(backend, ratio: int):
     if not span or -(-span // ratio) > TOPK_ONE_BLOCK_COLS:
         return None
     return TOPK_ONE_BLOCK_COLS
-
-
-def _index_query(*, attn, x, q_lora, positions) -> tuple:
-    """SGLang's indexer query for decode rows (``low_ratio_backend_hip``'s split-K
-    GEMV path, its path at K2i's row counts): the FP4 query, its scales and the
-    scaled bf16 head weights."""
-    from sglang.kernels.ops.attention.dsv4.fp4_indexer_hip import (
-        index_q_rope_pack_weights_flydsl,
-    )
-    from sglang.kernels.ops.gemm.router_gemv_hip import rocm_router_gemv_split_k
-
-    ix = attn.indexer
-    q, _ = ix.wq_b(q_lora)
-    return index_q_rope_pack_weights_flydsl(
-        q=q,
-        freqs_cis=attn.freqs_cis,
-        positions=positions,
-        rope_dim=ix.rope_head_dim,
-        head_weight_partials=rocm_router_gemv_split_k(x=x, w=ix.weights_proj.weight),
-        weight_scale=ix.head_weight_scale,
-        num_heads=ix.n_heads,
-    )
 
 
 def _index_plane(*, L, M: int, meta, raw_idx) -> tuple:
