@@ -8,8 +8,8 @@ from typing import Any
 
 import torch
 
-from aklr.core.operator import FixedValue, Initializer, RangeValue, ScalarValue, Workload
-from aklr.plugins.sglang.models.glm53.moe.reference import BLOCK, FP8_DTYPE, GROUP, TILE
+from aklr.core.operator import FixedValue, Initializer, RangeValue, ScalarValue, TensorValue, Workload
+from aklr.plugins.sglang.models.glm53.moe.reference import BLOCK, GROUP, TILE
 
 E2M1_RMS = 2.93  # of MXFP4's 16 values, each as likely
 # a token's routed experts' logits are drawn in this span and the others' are 0: no rounding changes a route
@@ -43,9 +43,14 @@ class _Glm53MoEInitializer(Initializer):
         scalars = {
             name: value.value for name, value in workload.inputs.items() if isinstance(value, ScalarValue)
         }
+        dtypes = {
+            name: value.dtype
+            for name, value in workload.inputs.items()
+            if isinstance(value, TensorValue) and value.dtype is not None
+        }
         generator = torch.Generator(device=torch.get_default_device()).manual_seed(seed)
         points = points or [fixed]  # no trace: fixed in full, which Operator.workload_from_json sees to
-        weights = self._weights(points[0], generator)  # the tokens alone are in a range
+        weights = self._weights(points[0], dtypes["w13_weight"], generator)  # the tokens alone are in a range
         gate = weights["gate_weight"].float()
         onto = torch.linalg.solve(gate @ gate.T, gate)  # turns logits into hidden states that have them
         return [
@@ -55,15 +60,21 @@ class _Glm53MoEInitializer(Initializer):
             for sizes in points
         ]
 
-    def _weights(self, sizes: dict[str, int], generator: torch.Generator) -> dict[str, torch.Tensor]:
+    def _weights(
+        self, sizes: dict[str, int], dtype: torch.dtype, generator: torch.Generator
+    ) -> dict[str, torch.Tensor]:
         n, k = sizes["n"], sizes["k"]
         gate_weight = (torch.randn(n, k, generator=generator) * 0.02).to(torch.bfloat16)
         bias = 8 + 0.01 * torch.randn(n, generator=generator)
-        experts = self._experts(sizes["e"], sizes["g"], k, generator)
+        experts = self._experts(sizes["e"], sizes["g"], k, dtype, generator)
         return {"gate_weight": gate_weight, "e_score_correction_bias": bias} | experts
 
-    def _experts(self, e: int, g: int, k: int, generator: torch.Generator) -> dict[str, torch.Tensor]:
-        """The weights and scales of e experts of g gate-up rows and k columns, as the Operator names them."""
+    def _experts(
+        self, e: int, g: int, k: int, dtype: torch.dtype, generator: torch.Generator
+    ) -> dict[str, torch.Tensor]:
+        """The weights in dtype and the scales of e experts of g gate-up rows and k columns, as the Operator
+        names them.
+        """
         raise NotImplementedError
 
 
@@ -72,9 +83,11 @@ class Glm53MoEFp8Initializer(_Glm53MoEInitializer):
     with a scale per block that makes its values N(0, 1 / fan-in) times 0.5 to 2.
     """
 
-    def _experts(self, e: int, g: int, k: int, generator: torch.Generator) -> dict[str, torch.Tensor]:
-        w13, w13_scale = _fp8_weight(e, g, k, generator)
-        w2, w2_scale = _fp8_weight(e, k, g // 2, generator)
+    def _experts(
+        self, e: int, g: int, k: int, dtype: torch.dtype, generator: torch.Generator
+    ) -> dict[str, torch.Tensor]:
+        w13, w13_scale = _fp8_weight(e, g, k, dtype, generator)
+        w2, w2_scale = _fp8_weight(e, k, g // 2, dtype, generator)
         return {
             "w13_weight": w13,
             "w13_weight_scale_inv": w13_scale,
@@ -89,9 +102,11 @@ class Glm53MoEMxfp4Initializer(_Glm53MoEInitializer):
     and the weights marked so.
     """
 
-    def _experts(self, e: int, g: int, k: int, generator: torch.Generator) -> dict[str, torch.Tensor]:
-        w13, w13_scale = _mxfp4_weight(e, g, k, generator)
-        w2, w2_scale = _mxfp4_weight(e, k, g // 2, generator)
+    def _experts(
+        self, e: int, g: int, k: int, dtype: torch.dtype, generator: torch.Generator
+    ) -> dict[str, torch.Tensor]:
+        w13, w13_scale = _mxfp4_weight(e, g, k, dtype, generator)
+        w2, w2_scale = _mxfp4_weight(e, k, g // 2, dtype, generator)
         return {
             "w13_weight": w13,
             "w13_weight_scale": w13_scale,
@@ -101,11 +116,11 @@ class Glm53MoEMxfp4Initializer(_Glm53MoEInitializer):
 
 
 def _fp8_weight(
-    experts: int, rows: int, cols: int, generator: torch.Generator
+    experts: int, rows: int, cols: int, dtype: torch.dtype, generator: torch.Generator
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    largest = torch.finfo(FP8_DTYPE).max
+    largest = torch.finfo(dtype).max
     values = torch.randn(experts, rows, cols, generator=generator) * 80
-    codes = values.clamp(-largest, largest).to(FP8_DTYPE)
+    codes = values.clamp(-largest, largest).to(dtype)
     tiles = codes.reshape(experts, rows // TILE, TILE, cols // TILE, TILE).permute(0, 1, 3, 2, 4)
     shuffled = tiles.reshape(experts, rows, cols).contiguous()
     shuffled.is_shuffled = True  # type: ignore[attr-defined]  # aiter's mark, not a field of a tensor
@@ -114,9 +129,9 @@ def _fp8_weight(
 
 
 def _mxfp4_weight(
-    experts: int, rows: int, cols: int, generator: torch.Generator
+    experts: int, rows: int, cols: int, dtype: torch.dtype, generator: torch.Generator
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    weight = torch.randint(0, 256, (experts, rows, cols // 2), generator=generator, dtype=torch.uint8)
+    weight = torch.randint(0, 256, (experts, rows, cols // 2), generator=generator, dtype=dtype)
     weight.is_shuffled = True  # type: ignore[attr-defined]  # aiter's mark, not a field of a tensor
     exponent = 127 - round(math.log2(E2M1_RMS * cols**0.5))
     spread = torch.randint(-1, 2, (experts, rows, cols // GROUP), generator=generator)

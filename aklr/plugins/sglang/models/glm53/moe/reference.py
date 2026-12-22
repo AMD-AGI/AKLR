@@ -11,7 +11,6 @@ from aklr.core.operator.criteria import FP8_E4M3_SNR, SNRCriterion
 BLOCK = 128  # the rows and columns an fp8 weight's scale covers, and the columns an fp8 input's does
 GROUP = 32  # the values of a row an MXFP4 scale is for
 TILE = 16  # the rows, and the columns or bytes, of a tile of aiter's shuffle_weight
-FP8_DTYPE = torch.float8_e4m3fnuz
 # an MXFP4 value's magnitude by its low 3 bits; bit 3 is its sign
 E2M1 = (0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0)
 
@@ -21,7 +20,7 @@ class Glm53MoEFp8Reference(Reference):
     FP8 scheme quantizes it (_fp8_linear).
     """
 
-    # two right kernels round an expert's fp8 inputs at other points: sglang's own is 34 to 46 dB from this
+    # two right kernels round an expert's fp8 inputs at other points: sglang's own is 34 to 48 dB from this
     criteria = {"output": {torch.bfloat16: FP8_E4M3_SNR}}
 
     def run(
@@ -123,16 +122,16 @@ def _unshuffled(weight: torch.Tensor) -> torch.Tensor:
 
 def _fp8_linear(x: torch.Tensor, weight: torch.Tensor, scale: torch.Tensor) -> torch.Tensor:
     """x @ weight.T of a shuffled fp8 weight's values [n, k] times its scale per 128 x 128 block, x taken as
-    the FP8 scheme quantizes an activation on a GPU whose fp8 is e4m3fnuz: rounded to bf16, then each 128
-    columns of a row to fp8 at a scale of their largest magnitude / 240.
+    the FP8 scheme quantizes an activation: rounded to bf16, then each 128 columns of a row to the weight's
+    fp8 at a scale of their largest magnitude over that dtype's (448 in e4m3fn, 240 in e4m3fnuz).
     """
     n, k = weight.shape
     values = _unshuffled(weight).float()
     values = values * scale.repeat_interleave(BLOCK, 0)[:n].repeat_interleave(BLOCK, 1)[:, :k]
     groups = x.bfloat16().float().unflatten(-1, (-1, BLOCK))
-    group_scale = groups.abs().amax(-1, keepdim=True) / torch.finfo(FP8_DTYPE).max
+    group_scale = groups.abs().amax(-1, keepdim=True) / torch.finfo(weight.dtype).max
     group_scale = group_scale.clamp(min=torch.finfo(torch.float32).tiny)
-    x = ((groups / group_scale).to(FP8_DTYPE).float() * group_scale).flatten(-2)
+    x = ((groups / group_scale).to(weight.dtype).float() * group_scale).flatten(-2)
     return x @ values.T
 
 

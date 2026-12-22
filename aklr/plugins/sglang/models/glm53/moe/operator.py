@@ -18,7 +18,7 @@ from aklr.plugins.sglang.models.glm53.moe.reference import (
 
 BF16 = (torch.bfloat16,)
 F32 = (torch.float32,)
-FP8 = (torch.float8_e4m3fnuz,)
+FP8 = (torch.float8_e4m3fn, torch.float8_e4m3fnuz)  # of gfx950 and of gfx942, whose fp8 differs
 U8 = (torch.uint8,)
 
 m = Axis(name="m", description="tokens")
@@ -71,16 +71,17 @@ class Glm53MoEFp8(Operator):
     definition = Definition(
         description=(
             "output = the forward_normal of sglang's DeepseekV2MoE as a GLM-5.3 server builds it on AMD GPUs"
-            " with fp8 weights on a GPU whose fp8 is e4m3fnuz, aiter's fused MoE and the shared expert merged"
-            " into the routed ones, without expert parallel, called as forward calls it for a decoder layer:"
-            " the gate's logits hidden_states @ gate_weight.T are bf16; a token's top_k routed experts of one"
-            " group by the sigmoid of its logits plus e_score_correction_bias are weighed by their sigmoids"
-            " over their sum times routed_scaling_factor, and the shared expert, slot n, at 1; an expert is"
+            " with fp8 weights, aiter's fused MoE and the shared expert merged into the routed ones, without"
+            " expert parallel, called as forward calls it for a decoder layer: the gate's logits"
+            " hidden_states @ gate_weight.T are bf16; a token's top_k routed experts of one group by the"
+            " sigmoid of its logits plus e_score_correction_bias are weighed by their sigmoids over their sum"
+            " times routed_scaling_factor, and the shared expert, slot n, at 1; an expert is"
             " down(silu(gate(x)) * up(x)) of its rows of w13_weight and w2_weight, each linear's input"
             " quantized to fp8 per 128 columns as the checkpoint's activation scheme has it; output is the"
             " weighted sum on this GPU. hidden_states is forward_normal's argument, the rest what the layer"
             " holds: the gate's weight and bias, the experts' weights as sglang keeps them after loading"
-            " (e4m3fnuz, aiter's shuffle_weight, the scales doubled), its top_k and routed_scaling_factor"
+            " (aiter's shuffle_weight of the checkpoint's e4m3fn; on a GPU whose fp8 is e4m3fnuz, of that"
+            " dtype with the scales doubled), its top_k and routed_scaling_factor"
         ),
         inputs=GATE_INPUTS
         | {

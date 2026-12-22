@@ -8,7 +8,6 @@ written for: a class for each format of the experts' weights.
 from typing import Any
 
 import torch
-from sglang.kernels.ops.quantization.fp8_kernel import is_fp8_fnuz
 from sglang.srt.layers.moe.topk import routing_simulation_enabled
 from sglang.srt.layers.quantization.fp8 import Fp8Config
 from sglang.srt.layers.quantization.quark.quark import QuarkConfig
@@ -140,10 +139,10 @@ class _AklrGlm53MoE(DeepseekV2MoE):  # type: ignore[misc]  # sglang's class, not
 
 
 class AklrGlm53MoEFp8(_AklrGlm53MoE):
-    """The MoE of fp8 weights with a scale per 128 x 128 block at tensor parallel size 8."""
+    """The MoE of fp8 weights with a scale per 128 x 128 block at tensor parallel size 4 or 8."""
 
     OPERATOR = operator.Glm53MoEFp8
-    TP_SIZES = (8,)
+    TP_SIZES = (4, 8)
 
     @classmethod
     def config_disable_reasons(cls, config: Any, quant_config: Any) -> list[str]:
@@ -156,8 +155,6 @@ class AklrGlm53MoEFp8(_AklrGlm53MoE):
             return [
                 f"the weights' scales are for blocks of {quant_config.weight_block_size}, not {WEIGHT_BLOCK}"
             ]
-        if not is_fp8_fnuz():
-            return ["the GPU's fp8 is not e4m3fnuz"]
         return _routing_config_disable_reasons(config)
 
     def _held_experts(self) -> tuple[torch.Tensor, ...]:

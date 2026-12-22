@@ -1,0 +1,990 @@
+{
+  "operator": "sglang.glm53_moe_fp8@1",
+  "description": "GLM-5.2's and GLM-5.3's MoE (256 routed experts and a shared one, fp8 e4m3fn weights shuffled 16 x 16 with a scale per 128 x 128 block) for 513 to 32768 tokens at TP8 and TP4, the whole forward_normal of sglang's DeepseekV2MoE in gluon: the gate's logits rounded to bf16, the top 8 by sigmoid score plus bias, the activations quantized to fp8 per 128 columns, each expert's two fp8 block-scale GEMMs, and the weighted sum. The launches: a router launch split along K beside the input's quantization, one that picks the routes, three that sort them into the experts' tiles, of 64 rows, or 32 to 1024 tokens at TP8, the gate-up GEMMs, the down GEMMs, and one that sums the routes; above 16384 tokens, in equal slices. The count of tokens is an argument of the launches, which compile once for each power of 2 of it, the router twice: for multiples of 32 and others",
+  "authors": [
+    "openai"
+  ],
+  "arch": "gfx950",
+  "workloads": [
+    {
+      "operator": "sglang.glm53_moe_fp8@1",
+      "axes": {
+        "m": {
+          "range": [
+            513,
+            1024
+          ]
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "n": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 257
+        },
+        "g": {
+          "fixed": 512
+        },
+        "i": {
+          "fixed": 256
+        },
+        "g_blocks": {
+          "fixed": 4
+        },
+        "k_blocks": {
+          "fixed": 48
+        },
+        "i_blocks": {
+          "fixed": 2
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "e_score_correction_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w13_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w2_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "top_k": {
+          "scalar": 8
+        },
+        "routed_scaling_factor": {
+          "scalar": 2.5
+        }
+      },
+      "traces": [
+        "traces/m_513_1024.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_moe_fp8@1",
+      "axes": {
+        "m": {
+          "range": [
+            1025,
+            2048
+          ]
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "n": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 257
+        },
+        "g": {
+          "fixed": 512
+        },
+        "i": {
+          "fixed": 256
+        },
+        "g_blocks": {
+          "fixed": 4
+        },
+        "k_blocks": {
+          "fixed": 48
+        },
+        "i_blocks": {
+          "fixed": 2
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "e_score_correction_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w13_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w2_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "top_k": {
+          "scalar": 8
+        },
+        "routed_scaling_factor": {
+          "scalar": 2.5
+        }
+      },
+      "traces": [
+        "traces/m_1025_2048.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_moe_fp8@1",
+      "axes": {
+        "m": {
+          "range": [
+            2049,
+            4096
+          ]
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "n": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 257
+        },
+        "g": {
+          "fixed": 512
+        },
+        "i": {
+          "fixed": 256
+        },
+        "g_blocks": {
+          "fixed": 4
+        },
+        "k_blocks": {
+          "fixed": 48
+        },
+        "i_blocks": {
+          "fixed": 2
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "e_score_correction_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w13_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w2_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "top_k": {
+          "scalar": 8
+        },
+        "routed_scaling_factor": {
+          "scalar": 2.5
+        }
+      },
+      "traces": [
+        "traces/m_2049_4096.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_moe_fp8@1",
+      "axes": {
+        "m": {
+          "range": [
+            4097,
+            8192
+          ]
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "n": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 257
+        },
+        "g": {
+          "fixed": 512
+        },
+        "i": {
+          "fixed": 256
+        },
+        "g_blocks": {
+          "fixed": 4
+        },
+        "k_blocks": {
+          "fixed": 48
+        },
+        "i_blocks": {
+          "fixed": 2
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "e_score_correction_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w13_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w2_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "top_k": {
+          "scalar": 8
+        },
+        "routed_scaling_factor": {
+          "scalar": 2.5
+        }
+      },
+      "traces": [
+        "traces/m_4097_8192.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_moe_fp8@1",
+      "axes": {
+        "m": {
+          "range": [
+            8193,
+            16384
+          ]
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "n": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 257
+        },
+        "g": {
+          "fixed": 512
+        },
+        "i": {
+          "fixed": 256
+        },
+        "g_blocks": {
+          "fixed": 4
+        },
+        "k_blocks": {
+          "fixed": 48
+        },
+        "i_blocks": {
+          "fixed": 2
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "e_score_correction_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w13_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w2_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "top_k": {
+          "scalar": 8
+        },
+        "routed_scaling_factor": {
+          "scalar": 2.5
+        }
+      },
+      "traces": [
+        "traces/m_8193_16384.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_moe_fp8@1",
+      "axes": {
+        "m": {
+          "range": [
+            16385,
+            32768
+          ]
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "n": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 257
+        },
+        "g": {
+          "fixed": 512
+        },
+        "i": {
+          "fixed": 256
+        },
+        "g_blocks": {
+          "fixed": 4
+        },
+        "k_blocks": {
+          "fixed": 48
+        },
+        "i_blocks": {
+          "fixed": 2
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "e_score_correction_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w13_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w2_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "top_k": {
+          "scalar": 8
+        },
+        "routed_scaling_factor": {
+          "scalar": 2.5
+        }
+      },
+      "traces": [
+        "traces/m_16385_32768.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_moe_fp8@1",
+      "axes": {
+        "m": {
+          "range": [
+            513,
+            1024
+          ]
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "n": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 257
+        },
+        "g": {
+          "fixed": 1024
+        },
+        "i": {
+          "fixed": 512
+        },
+        "g_blocks": {
+          "fixed": 8
+        },
+        "k_blocks": {
+          "fixed": 48
+        },
+        "i_blocks": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "e_score_correction_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w13_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w2_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "top_k": {
+          "scalar": 8
+        },
+        "routed_scaling_factor": {
+          "scalar": 2.5
+        }
+      },
+      "traces": [
+        "traces/m_513_1024.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_moe_fp8@1",
+      "axes": {
+        "m": {
+          "range": [
+            1025,
+            2048
+          ]
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "n": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 257
+        },
+        "g": {
+          "fixed": 1024
+        },
+        "i": {
+          "fixed": 512
+        },
+        "g_blocks": {
+          "fixed": 8
+        },
+        "k_blocks": {
+          "fixed": 48
+        },
+        "i_blocks": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "e_score_correction_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w13_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w2_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "top_k": {
+          "scalar": 8
+        },
+        "routed_scaling_factor": {
+          "scalar": 2.5
+        }
+      },
+      "traces": [
+        "traces/m_1025_2048.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_moe_fp8@1",
+      "axes": {
+        "m": {
+          "range": [
+            2049,
+            4096
+          ]
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "n": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 257
+        },
+        "g": {
+          "fixed": 1024
+        },
+        "i": {
+          "fixed": 512
+        },
+        "g_blocks": {
+          "fixed": 8
+        },
+        "k_blocks": {
+          "fixed": 48
+        },
+        "i_blocks": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "e_score_correction_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w13_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w2_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "top_k": {
+          "scalar": 8
+        },
+        "routed_scaling_factor": {
+          "scalar": 2.5
+        }
+      },
+      "traces": [
+        "traces/m_2049_4096.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_moe_fp8@1",
+      "axes": {
+        "m": {
+          "range": [
+            4097,
+            8192
+          ]
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "n": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 257
+        },
+        "g": {
+          "fixed": 1024
+        },
+        "i": {
+          "fixed": 512
+        },
+        "g_blocks": {
+          "fixed": 8
+        },
+        "k_blocks": {
+          "fixed": 48
+        },
+        "i_blocks": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "e_score_correction_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w13_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w2_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "top_k": {
+          "scalar": 8
+        },
+        "routed_scaling_factor": {
+          "scalar": 2.5
+        }
+      },
+      "traces": [
+        "traces/m_4097_8192.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_moe_fp8@1",
+      "axes": {
+        "m": {
+          "range": [
+            8193,
+            16384
+          ]
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "n": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 257
+        },
+        "g": {
+          "fixed": 1024
+        },
+        "i": {
+          "fixed": 512
+        },
+        "g_blocks": {
+          "fixed": 8
+        },
+        "k_blocks": {
+          "fixed": 48
+        },
+        "i_blocks": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "e_score_correction_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w13_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w2_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "top_k": {
+          "scalar": 8
+        },
+        "routed_scaling_factor": {
+          "scalar": 2.5
+        }
+      },
+      "traces": [
+        "traces/m_8193_16384.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_moe_fp8@1",
+      "axes": {
+        "m": {
+          "range": [
+            16385,
+            32768
+          ]
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "n": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 257
+        },
+        "g": {
+          "fixed": 1024
+        },
+        "i": {
+          "fixed": 512
+        },
+        "g_blocks": {
+          "fixed": 8
+        },
+        "k_blocks": {
+          "fixed": 48
+        },
+        "i_blocks": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "e_score_correction_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w13_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w2_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "top_k": {
+          "scalar": 8
+        },
+        "routed_scaling_factor": {
+          "scalar": 2.5
+        }
+      },
+      "traces": [
+        "traces/m_16385_32768.json"
+      ]
+    }
+  ],
+  "language": "triton",
+  "requires": {
+    "triton": ">=3.8"
+  },
+  "entry": "kernel.py::run",
+  "sources": {
+    "kernel.py": "# Created by OpenAI\n\"\"\"GLM-5.2 and GLM-5.3 FP8 MoE prefill at TP8 and TP4 (256 or 512 intermediate rows per expert on this rank).\n\nsglang.glm53_moe_fp8@1 for GLM's fp8 experts on gfx950: the router's logits rounded to bf16, their\nsigmoid scores plus the fp32 correction bias ranking the 256 routed experts in one group, each token's top 8\n(the lower index first among equals), their weights renormalized times 2.5, and the shared expert in slot 256\nat weight 1; the activations quantized to fp8 per 1 x 128 group, each expert's gate-up and down GEMMs on\nsglang's preshuffled fp8 weights and fp32 128 x 128 block scales, and their weighted sum returned, this\nrank's share.\n\nrows is an argument of the launches. CAP, the power of 2 not less than it, is what they are\ncompiled for: the scratch's strides go by it.\n\"\"\"\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.language.extra import libdevice\n\n\n@gluon.jit\ndef _weight_offset(n, k, K: gl.constexpr) -> gl.tensor:\n    return n // 16 * (K * 16) + k // 32 * 512 + k // 16 % 2 * 256 + n % 16 * 16 + k % 16\n\n\n@gluon.jit\ndef _round_bf16(values) -> gl.tensor:\n    bits = values.to(gl.uint32, bitcast=True)\n    rounded = bits + 32767 + (bits >> 16 & 1)\n    rounded = gl.where((bits & 2147483647) > 2139095040, 2143289344, rounded)\n    return (rounded >> 16).to(gl.uint16).to(gl.bfloat16, bitcast=True)\n\n\n@gluon.jit\ndef _add_int(a, b) -> gl.tensor:\n    return a + b\n\n\n@gluon.jit\ndef _quantize_fp8_input(H, Q, S):\n    layout: gl.constexpr = gl.BlockedLayout([1, 4], [4, 16], [4, 1], [1, 0])\n    group = gl.program_id(0) * 16 + gl.arange(0, 16, layout=gl.SliceLayout(1, layout))\n    k = gl.arange(0, 128, layout=gl.SliceLayout(0, layout))\n    offset = group[:, None] * 128 + k[None, :]\n    values = gl.load(H + offset).to(gl.float32)\n    scale = gl.max(gl.abs(values), 1) * (1.0 / 448.0)\n    scale = gl.where(scale == 0.0, 1.0, scale)\n    quantized = gl.div_rn(values, scale[:, None]).to(gl.float8e4nv)\n    gl.store(Q + offset, quantized)\n    gl.store(S + group, scale)\n\n\n@gluon.jit\ndef _reduce(Contributions, Weights, Inverse, Totals, Out, BM: gl.constexpr):\n    # A program is 512 columns of a token. Inverse maps a route to its row of the experts' tiles; the shared\n    # expert's rows are the tokens in order after the routed ones'.\n    layout: gl.constexpr = gl.BlockedLayout([2], [64], [4], [0])\n    position = gl.arange(0, 512, layout=layout)\n    row = gl.program_id(0) // 12\n    column = gl.program_id(0) % 12 * 512 + position\n    acc = gl.full((512,), 0.0, gl.float32, layout)\n    for slot in gl.static_range(9):\n        if slot == 8:\n            dense_row = gl.load(Totals + 256) * BM + row\n            weight = 1.0\n        else:\n            dense_row = gl.load(Inverse + row * 8 + slot)\n            weight = gl.load(Weights + row * 8 + slot)\n        offset = ((dense_row // BM * 24 + column // 256) * BM + dense_row % BM) * 256 + column % 256\n        acc += gl.amd.cdna4.buffer_load(Contributions, offset).to(gl.float32) * weight\n    gl.store(Out + gl.program_id(0) * 512 + position, _round_bf16(acc))\n\n\n@gluon.jit(do_not_specialize=[\"rows\"])\ndef _histogram_expert_routes(Ids, Counts, rows, CAP: gl.constexpr):\n    block = gl.program_id(0)\n    layout: gl.constexpr = gl.BlockedLayout([1], [64], [4], [0])\n    position = gl.arange(0, 256, layout=layout)\n    offset = block * 256 + position\n    ids = gl.load(Ids + offset, offset < rows * 8, other=0)\n    counts = gl.histogram(ids, 256, mask=offset < rows * 8, layout=layout)\n    gl.store(Counts + position * (CAP // 32) + block, counts)\n\n\n@gluon.jit(do_not_specialize=[\"rows\"])\ndef _prefix_expert_counts(Counts, Totals, rows, CAP: gl.constexpr):\n    expert = gl.program_id(0)\n    layout: gl.constexpr = gl.BlockedLayout([1], [64], [4], [0])\n    block = gl.arange(0, CAP // 32, layout=layout)\n    counts = gl.load(Counts + expert * (CAP // 32) + block, block < gl.cdiv(rows, 32), other=0)\n    prefix = gl.associative_scan(counts, 0, _add_int)\n    gl.store(Counts + expert * (CAP // 32) + block, prefix - counts, block < gl.cdiv(rows, 32))\n    gl.store(Totals + expert, gl.sum(counts, 0))\n\n\n@gluon.jit\ndef _router_projection(\n    X,\n    W,\n    Parts,\n    row_block,\n    column_block,\n    split,\n    rows,\n    CAP: gl.constexpr,\n    SPLIT: gl.constexpr,\n    ALIGNED: gl.constexpr,\n):\n    # Partial row tiles use MFMA16 to avoid the masked-tail MFMA32 hazard.\n    al: gl.constexpr = gl.BlockedLayout([1, 8 if ALIGNED else 4], [4, 16], [4, 1], [1, 0])\n    bl: gl.constexpr = gl.BlockedLayout([8 if ALIGNED else 4, 1], [16, 4], [1, 4], [0, 1])\n    ml: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4,\n        instr_shape=[16, 16, 32 if ALIGNED else 16],\n        transposed=True,\n        warps_per_cta=[1, 4],\n    )\n    am = row_block * 32 + gl.arange(0, 32, layout=gl.SliceLayout(1, al))\n    ak = gl.arange(0, 128, layout=gl.SliceLayout(0, al))\n    bk = gl.arange(0, 128, layout=gl.SliceLayout(1, bl))\n    bn = column_block * 64 + gl.arange(0, 64, layout=gl.SliceLayout(0, bl))\n    acc = gl.zeros((32, 64), gl.float32, ml)\n    for group in range(48 // SPLIT):\n        base = (split * (48 // SPLIT) + group) * 128\n        if ALIGNED:\n            x = gl.amd.cdna4.buffer_load(X, gl.minimum(am[:, None], rows - 1) * 6144 + base + ak[None, :])\n            w = gl.amd.cdna4.buffer_load(W, bn[None, :] * 6144 + base + bk[:, None])\n        else:\n            x = gl.load(X + am[:, None] * 6144 + base + ak[None, :], am[:, None] < rows, other=0)\n            w = gl.load(W + bn[None, :] * 6144 + base + bk[:, None])\n        x = gl.convert_layout(x, gl.DotOperandLayout(0, ml, 8 if ALIGNED else 4))\n        w = gl.convert_layout(w, gl.DotOperandLayout(1, ml, 8 if ALIGNED else 4))\n        acc = gl.amd.cdna3.mfma(x, w, acc)\n    cm = row_block * 32 + gl.arange(0, 32, layout=gl.SliceLayout(1, ml))\n    cn = column_block * 64 + gl.arange(0, 64, layout=gl.SliceLayout(0, ml))\n    gl.store(Parts + (split * CAP + cm[:, None]) * 256 + cn[None, :], acc, cm[:, None] < rows)\n\n\n@gluon.jit(do_not_specialize=[\"rows\"])\ndef _router_and_quantize(\n    X, W, Parts, Q, QS, rows, CAP: gl.constexpr, SPLIT: gl.constexpr, ALIGNED: gl.constexpr\n):\n    quant_blocks = rows * 3\n    row_blocks = gl.cdiv(rows, 32)\n    block = gl.program_id(0)\n    if block < quant_blocks:\n        _quantize_fp8_input(X, Q, QS)\n    else:\n        router_block = block - quant_blocks\n        _router_projection(\n            X,\n            W,\n            Parts,\n            router_block % row_blocks,\n            router_block // row_blocks % 4,\n            router_block // (row_blocks * 4),\n            rows,\n            CAP,\n            SPLIT,\n            ALIGNED,\n        )\n\n\n@gluon.jit(do_not_specialize=[\"rows\"])\ndef _topk_and_weights(\n    Parts, Bias, Weights, Ids, rows, CAP: gl.constexpr, SPLIT: gl.constexpr, SCALE: gl.constexpr\n):\n    layout: gl.constexpr = gl.BlockedLayout([1, 1], [1, 64], [4, 1], [1, 0])\n    row = gl.program_id(0) * 4 + gl.arange(0, 4, layout=gl.SliceLayout(1, layout))\n    experts = gl.arange(0, 256, layout=gl.SliceLayout(0, layout))\n    slots = gl.arange(0, 8, layout=gl.SliceLayout(0, layout))\n    offsets = row[:, None] * 256 + experts[None, :]\n    mask = row[:, None] < rows\n    logits = gl.full((4, 256), 0.0, gl.float32, layout)\n    for part in gl.static_range(SPLIT):\n        logits += gl.load(Parts + part * CAP * 256 + offsets, mask, other=0.0)\n    probabilities = gl.div_rn(1.0, 1.0 + gl.exp(-logits.to(gl.bfloat16).to(gl.float32)))\n    scores = probabilities + gl.load(Bias + experts)[None, :]\n    bits = scores.to(gl.int32, bitcast=True)\n    bits = gl.where((bits & 2147483647) == 0, 0, bits)\n    keys = gl.where(bits < 0, bits ^ 2147483647, bits)\n    selected = gl.full((4, 8), 0.0, gl.float32, layout)\n    selected_ids = gl.full((4, 8), 0, gl.int32, layout)\n    for slot in gl.static_range(8):\n        maximum = gl.max(keys, 1)\n        expert = gl.min(gl.where(keys == maximum[:, None], experts[None, :], 2147483647), 1)\n        won = experts[None, :] == expert[:, None]\n        probability = gl.sum(gl.where(won, probabilities, 0.0), 1)\n        selected = gl.where(slots[None, :] == slot, probability[:, None], selected)\n        selected_ids = gl.where(slots[None, :] == slot, expert[:, None], selected_ids)\n        keys = gl.where(won, -2147483648, keys)\n    weights = gl.div_rn(selected, gl.sum(selected, 1)[:, None]) * SCALE\n    gl.store(Weights + row[:, None] * 8 + slots[None, :], weights, mask)\n    gl.store(Ids + row[:, None] * 8 + slots[None, :], selected_ids, mask)\n\n\n@gluon.jit(do_not_specialize=[\"rows\"])\ndef _fused_gate_up(\n    Q,\n    QS,\n    W,\n    WS,\n    RouteMap,\n    TileMap,\n    Totals,\n    Activated,\n    Scales,\n    rows,\n    CAP: gl.constexpr,\n    F: gl.constexpr,\n    BM: gl.constexpr,\n):\n    PANELS: gl.constexpr = F // 128\n    routed_tiles = gl.load(Totals + 256)\n    total_tiles = routed_tiles + gl.cdiv(rows, BM)  # the shared expert's come last\n    linear = gl.program_id(0)\n    active = linear < total_tiles * PANELS\n    # stripe the live tiles across the 8 XCDs\n    lane = linear % 8\n    linear = lane * (total_tiles * PANELS // 8) + gl.minimum(lane, total_tiles * PANELS % 8) + linear // 8\n    tile, n_block = linear // PANELS, linear % PANELS\n    if active:\n        # the shared expert's tiles are the tokens in order, a routed one's the tokens of its routes\n        shared = tile >= routed_tiles\n        descriptor = gl.load(TileMap + tile, tile < routed_tiles, other=0)\n        expert = gl.where(shared, 256, descriptor % 256)\n        tile_m = gl.where(shared, tile - routed_tiles, descriptor // 256)\n        count = gl.where(shared, rows, gl.load(Totals + expert))\n        al: gl.constexpr = gl.BlockedLayout([1, 16], [8, 8], [4, 1], [1, 0])\n        bl: gl.constexpr = gl.DistributedLinearLayout(\n            [[1, 0], [2, 0], [4, 0], [8, 0], [16, 0], [64, 0]],\n            [[0, 1], [0, 2], [0, 4], [0, 8], [0, 16], [32, 0]],\n            [[0, 32], [0, 64]],\n            [],\n            [128, 128],\n        )\n        ml: gl.constexpr = gl.amd.AMDMFMALayout(\n            version=4,\n            instr_shape=[32, 32, 64],\n            transposed=True,\n            warps_per_cta=[1, 4],\n        )\n        am = tile_m * BM + gl.arange(0, BM, layout=gl.SliceLayout(1, al))\n        ak = gl.arange(0, 128, layout=gl.SliceLayout(0, al))\n        bk = gl.arange(0, 128, layout=gl.SliceLayout(1, bl))\n        bn = n_block * 128 + gl.arange(0, 128, layout=gl.SliceLayout(0, bl))\n        a_row = gl.load(RouteMap + expert * CAP + am, (am < count) & ~shared, other=0) // 8\n        a_row = gl.where(shared, am, a_row)\n        gate = gl.zeros((BM, 128), gl.float32, ml)\n        up = gl.zeros((BM, 128), gl.float32, ml)\n        expert_weights = W + expert * (2 * F * 6144)\n        input_tile = gl.allocate_shared_memory(\n            Q.dtype.element_ty,\n            [BM, 128],\n            gl.SwizzledSharedLayout(16, 8, 1, [1, 0]),\n        )\n        # Gather all 48 scale groups once, then read one scale vector per MFMA.\n        sl: gl.constexpr = gl.BlockedLayout([1, 4], [4, 16], [4, 1], [1, 0])\n        sm = tile_m * BM + gl.arange(0, BM, layout=gl.SliceLayout(1, sl))\n        sk = gl.arange(0, 64, layout=gl.SliceLayout(0, sl))\n        sr = gl.load(RouteMap + expert * CAP + sm, (sm < count) & ~shared, other=0) // 8\n        sr = gl.where(shared, sm, sr)\n        panel = gl.load(\n            QS + sr[:, None] * 48 + sk[None, :], (sm[:, None] < count) & (sk[None, :] < 48), other=0.0\n        )\n        scale_panel = gl.allocate_shared_memory(\n            gl.float32,\n            [BM, 64],\n            gl.SwizzledSharedLayout(1, 1, 1, [0, 1]),\n            panel,\n        )\n        for group in range(48):\n            scale_indices = gl.full((BM, 1), group, gl.int32, ml)\n            sx = gl.sum(scale_panel.gather(scale_indices, 1), 1)\n            sg = gl.load(WS + (expert * (2 * PANELS) + n_block) * 48 + group)\n            su = gl.load(WS + (expert * (2 * PANELS) + n_block + PANELS) * 48 + group)\n            gl.amd.cdna4.async_copy.buffer_load_to_shared(\n                input_tile,\n                Q,\n                a_row[:, None] * 6144 + group * 128 + ak[None, :],\n                am[:, None] < count,\n                other=0.0,\n            )\n            gl.amd.cdna4.async_copy.commit_group()\n            wg = gl.amd.cdna4.buffer_load(\n                expert_weights,\n                _weight_offset(bn[None, :], group * 128 + bk[:, None], 6144),\n            )\n            wu = gl.amd.cdna4.buffer_load(\n                expert_weights,\n                _weight_offset(bn[None, :] + F, group * 128 + bk[:, None], 6144),\n            )\n            gl.amd.cdna4.async_copy.wait_group(0)\n            x = input_tile.load(gl.DotOperandLayout(0, ml, 32))\n            wg = gl.convert_layout(wg, gl.DotOperandLayout(1, ml, 32))\n            wu = gl.convert_layout(wu, gl.DotOperandLayout(1, ml, 32))\n            pg = gl.amd.cdna4.mfma_scaled(\n                x, None, \"e4m3\", wg, None, \"e4m3\", gl.zeros((BM, 128), gl.float32, ml)\n            )\n            pu = gl.amd.cdna4.mfma_scaled(\n                x, None, \"e4m3\", wu, None, \"e4m3\", gl.zeros((BM, 128), gl.float32, ml)\n            )\n            gate = gl.fma(pg, sx[:, None] * sg, gate)\n            up = gl.fma(pu, sx[:, None] * su, up)\n        ol: gl.constexpr = gl.BlockedLayout([1, 4], [4, 16], [4, 1], [1, 0])\n        om = tile * BM + gl.arange(0, BM, layout=gl.SliceLayout(1, ol))\n        on = n_block * 128 + gl.arange(0, 128, layout=gl.SliceLayout(0, ol))\n        # Compute the elementwise epilogue before the single LDS relayout.\n        activated = gl.div_rn(gate, 1.0 + libdevice.exp(-gate)) * up\n        activated = gl.convert_layout(activated, ol).to(gl.bfloat16).to(gl.float32)\n        scale = gl.max(gl.abs(activated), 1) * (1.0 / 448.0)\n        scale = gl.where(scale == 0.0, 1.0, scale)\n        quantized = gl.div_rn(activated, scale[:, None]).to(gl.float8e4nv)\n        # W2 consumes dense tile-ordered inputs, including initialized padding.\n        gl.store(Activated + om[:, None] * F + on[None, :], quantized)\n        gl.store(Scales + om * PANELS + n_block, scale)\n\n\n@gluon.jit(do_not_specialize=[\"rows\"])\ndef _down_project(\n    Q,\n    QS,\n    W,\n    WS,\n    RouteMap,\n    TileMap,\n    Totals,\n    Inverse,\n    Out,\n    rows,\n    CAP: gl.constexpr,\n    F: gl.constexpr,\n    BM: gl.constexpr,\n):\n    routed_tiles = gl.load(Totals + 256)\n    total_tiles = routed_tiles + gl.cdiv(rows, BM)  # the shared expert's come last\n    linear = gl.program_id(0)\n    active = linear < total_tiles * 24\n    # stripe the live tiles across the 8 XCDs\n    lane = linear % 8\n    linear = lane * (total_tiles * 24 // 8) + gl.minimum(lane, total_tiles * 24 % 8) + linear // 8\n    tile, n_block = linear // 24, linear % 24\n    if active:\n        # the shared expert's tiles are the tokens in order, a routed one's the tokens of its routes\n        shared = tile >= routed_tiles\n        descriptor = gl.load(TileMap + tile, tile < routed_tiles, other=0)\n        expert = gl.where(shared, 256, descriptor % 256)\n        tile_m = gl.where(shared, tile - routed_tiles, descriptor // 256)\n        count = gl.where(shared, rows, gl.load(Totals + expert))\n        al: gl.constexpr = gl.BlockedLayout([1, 4], [4, 16], [4, 1], [1, 0])\n        bl: gl.constexpr = gl.DistributedLinearLayout(\n            [[1, 0], [2, 0], [4, 0], [8, 0], [16, 0], [64, 0], [0, 128]],\n            [[0, 1], [0, 2], [0, 4], [0, 8], [0, 16], [32, 0]],\n            [[0, 32], [0, 64]],\n            [],\n            [128, 256],\n        )\n        ml: gl.constexpr = gl.amd.AMDMFMALayout(\n            version=4,\n            instr_shape=[32, 32, 64],\n            transposed=True,\n            warps_per_cta=[1, 4],\n        )\n        am = tile * BM + gl.arange(0, BM, layout=gl.SliceLayout(1, al))\n        ak = gl.arange(0, 128, layout=gl.SliceLayout(0, al))\n        bk = gl.arange(0, 128, layout=gl.SliceLayout(1, bl))\n        bn = n_block * 256 + gl.arange(0, 256, layout=gl.SliceLayout(0, bl))\n        cm = tile * BM + gl.arange(0, BM, layout=gl.SliceLayout(1, ml))\n        cn = n_block * 256 + gl.arange(0, 256, layout=gl.SliceLayout(0, ml))\n        acc = gl.zeros((BM, 256), gl.float32, ml)\n        expert_weights = W + expert * (6144 * F)\n        for group in range(F // 128):\n            sx = gl.load(QS + cm * (F // 128) + group)\n            sw = gl.load(WS + (expert * 48 + cn // 128) * (F // 128) + group)\n            x = gl.amd.cdna4.buffer_load(Q, am[:, None] * F + group * 128 + ak[None, :])\n            w = gl.amd.cdna4.buffer_load(\n                expert_weights,\n                _weight_offset(bn[None, :], group * 128 + bk[:, None], F),\n            )\n            x = gl.convert_layout(x, gl.DotOperandLayout(0, ml, 32))\n            w = gl.convert_layout(w, gl.DotOperandLayout(1, ml, 32))\n            partial = gl.amd.cdna4.mfma_scaled(\n                x, None, \"e4m3\", w, None, \"e4m3\", gl.zeros((BM, 256), gl.float32, ml)\n            )\n            acc = gl.fma(partial, sx[:, None] * sw[None, :], acc)\n        ol: gl.constexpr = gl.BlockedLayout([1, 8], [4, 16], [4, 1], [1, 0])\n        om = tile_m * BM + gl.arange(0, BM, layout=gl.SliceLayout(1, ol))\n        on = n_block * 256 + gl.arange(0, 256, layout=gl.SliceLayout(0, ol))\n        values = gl.convert_layout(acc.to(gl.bfloat16), ol)\n        if (n_block == 0) & ~shared:\n            route = gl.load(RouteMap + expert * CAP + om, om < count, other=0)\n            gl.store(Inverse + route, tile * BM + om % BM, om < count)\n        # a tile's output as panels of 256 columns\n        out_offsets = ((tile * 24 + n_block) * BM + om[:, None] % BM) * 256 + on[None, :] % 256\n        gl.amd.cdna4.buffer_store(\n            values,\n            Out,\n            out_offsets.to(gl.int32),\n            om[:, None] < count,\n        )\n\n\n@gluon.jit\ndef _max_int(a, b):\n    return gl.maximum(a, b)\n\n\n@gluon.jit(do_not_specialize=[\"rows\"])\ndef _scatter_sorted_routes(\n    Ids,\n    Counts,\n    Totals,\n    RouteMap,\n    TileMap,\n    rows,\n    CAP: gl.constexpr,\n    BM: gl.constexpr,\n):\n    block = gl.program_id(0)\n    layout: gl.constexpr = gl.BlockedLayout([1], [64], [4], [0])\n    position = gl.arange(0, 256, layout=layout)\n    if block < gl.cdiv(rows, 32):\n        offset = block * 256 + position\n        ids = gl.load(Ids + offset, offset < rows * 8, other=256)\n        keys = ids * 256 + position\n        for step in gl.static_range(1, 9):\n            for substep in gl.static_range(step):\n                distance = 1 << (step - 1 - substep)\n                partner = gl.gather(keys, position ^ distance, 0)\n                take_min = ((position & (1 << step)) == 0) ^ ((position & distance) != 0)\n                keys = gl.where(take_min, gl.minimum(keys, partner), gl.maximum(keys, partner))\n        expert = keys // 256\n        route = block * 256 + keys % 256\n        previous = gl.gather(expert, gl.maximum(position - 1, 0), 0)\n        first = gl.where((position == 0) | (expert != previous), position, 0)\n        first = gl.associative_scan(first, 0, _max_int)\n        before = gl.load(Counts + expert * (CAP // 32) + block, expert < 256, other=0)\n        rank = before + position - first\n        gl.store(RouteMap + expert * CAP + rank, route, expert < 256)\n    if block < 256:\n        totals = gl.load(Totals + position)\n        tiles = (totals + BM - 1) // BM\n        start = gl.sum(gl.where(position < block, tiles, 0), 0)\n        size = gl.sum(gl.where(position == block, tiles, 0), 0)\n        tile = gl.arange(0, CAP // BM, layout=layout)\n        gl.store(TileMap + start + tile, block + tile * 256, tile < size)\n        if block == 0:\n            gl.store(Totals + 256, gl.sum(tiles, 0))\n\n\ndef _fused_moe(hidden, router_weight, bias, w13, w13_scales, w2, w2_scales, routed_scaling_factor, out):\n    rows = hidden.shape[0]\n    f = w2.shape[2]\n    cap = triton.next_power_of_2(rows)  # what the launches are compiled for; rows is their argument\n    routes = rows * 8\n    blocks = triton.cdiv(routes, 256)\n    bm = 32 if f == 256 and rows <= 1024 else 64  # an expert's tokens a tile\n    max_tiles = triton.cdiv(routes, bm) + 256 + triton.cdiv(rows, bm)\n    device = hidden.device\n    weights = torch.empty((rows, 8), dtype=torch.float32, device=device)\n    ids = torch.empty((rows, 8), dtype=torch.int32, device=device)\n    counts = torch.empty((256, cap // 32), dtype=torch.int32, device=device)\n    totals = torch.empty((257,), dtype=torch.int32, device=device)\n    route_map = torch.empty((256, cap), dtype=torch.int32, device=device)\n    tile_map = torch.empty((max_tiles,), dtype=torch.int32, device=device)\n    quantized = torch.empty_like(hidden, dtype=w13.dtype)\n    scales = torch.empty((rows, 48), dtype=torch.float32, device=device)\n    activated = torch.empty((max_tiles * bm, f), dtype=w13.dtype, device=device)\n    activation_scales = torch.empty((max_tiles * bm, f // 128), dtype=torch.float32, device=device)\n    inverse = torch.empty((routes,), dtype=torch.int32, device=device)\n    contributions = torch.empty((max_tiles * bm, 6144), dtype=torch.bfloat16, device=device)\n\n    split = 8 if rows <= 2048 else (4 if rows <= 4096 else 2)\n    router_partials = torch.empty((split, cap, 256), dtype=torch.float32, device=device)\n    _router_and_quantize[(rows * 3 + triton.cdiv(rows, 32) * 4 * split,)](\n        hidden,\n        router_weight,\n        router_partials,\n        quantized,\n        scales,\n        rows,\n        cap,\n        split,\n        rows % 32 == 0,\n        num_warps=4,\n        enable_fp_fusion=False,\n    )\n    _topk_and_weights[(triton.cdiv(rows, 4),)](\n        router_partials,\n        bias,\n        weights,\n        ids,\n        rows,\n        cap,\n        split,\n        routed_scaling_factor,\n        num_warps=4,\n        enable_fp_fusion=False,\n    )\n    _histogram_expert_routes[(blocks,)](ids, counts, rows, cap, num_warps=4)\n    _prefix_expert_counts[(256,)](counts, totals, rows, cap, num_warps=4)\n    _scatter_sorted_routes[(max(256, blocks),)](\n        ids,\n        counts,\n        totals,\n        route_map,\n        tile_map,\n        rows,\n        cap,\n        bm,\n        num_warps=4,\n    )\n    _fused_gate_up[(max_tiles * (f // 128),)](\n        quantized,\n        scales,\n        w13,\n        w13_scales,\n        route_map,\n        tile_map,\n        totals,\n        activated,\n        activation_scales,\n        rows,\n        cap,\n        f,\n        bm,\n        num_warps=4,\n        enable_fp_fusion=False,\n    )\n    _down_project[(max_tiles * 24,)](\n        activated,\n        activation_scales,\n        w2,\n        w2_scales,\n        route_map,\n        tile_map,\n        totals,\n        inverse,\n        contributions,\n        rows,\n        cap,\n        f,\n        bm,\n        num_warps=4,\n    )\n    _reduce[(rows * 12,)](\n        contributions, weights, inverse, totals, out, bm, num_warps=4, enable_fp_fusion=False\n    )\n\n\n_MOST_ROWS = 16384  # a slice's outputs by route stay under 2 GiB, what a buffer load's offset reaches\n\n\ndef sliced_fused_moe(\n    hidden, router, bias, w13, w13_scales, w2, w2_scales, *, topk, routed_scaling_factor, out\n):\n    # the launches route to the top 8 of 256: this kernel's workloads fix both\n    slices = triton.cdiv(hidden.shape[0], _MOST_ROWS)\n    for x, y in zip(hidden.tensor_split(slices), out.tensor_split(slices)):\n        _fused_moe(x, router, bias, w13, w13_scales, w2, w2_scales, routed_scaling_factor, y)\n\n\ndef run(\n    hidden_states,\n    gate_weight,\n    e_score_correction_bias,\n    w13_weight,\n    w13_weight_scale_inv,\n    w2_weight,\n    w2_weight_scale_inv,\n    top_k,\n    routed_scaling_factor,\n):\n    out = torch.empty_like(hidden_states)\n    sliced_fused_moe(\n        hidden_states,\n        gate_weight,\n        e_score_correction_bias,\n        w13_weight,\n        w13_weight_scale_inv,\n        w2_weight,\n        w2_weight_scale_inv,\n        topk=top_k,\n        routed_scaling_factor=routed_scaling_factor,\n        out=out,\n    )\n    return out\n"
+  }
+}
