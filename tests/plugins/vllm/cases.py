@@ -165,6 +165,35 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"tp_size": 1, "base_e": True},
         layout_variant_name="strided_rows",
     ),
+    # Kimi-K3.1's token-sharded DSA attention shrunk, a one-rank group (the generic tests draw one rank's inputs): 8
+    # rows of 8 heads and 16 positions, a request of three 1024-token blocks (as deep as the bench draws its rows),
+    # vLLM's KV records as strided rows
+    PointSpec(
+        contract_id="kimi_k3_vllm_dsa_token_shard_attn@1.0",
+        axes={
+            "n_tokens": 8,
+            "n_local_heads": 8,
+            "n_heads": 8,
+            "topk": 16,
+            "n_reqs": 1,
+            "table_width": 3,
+            "n_rows": 1024,
+        },
+        dtypes={
+            "q": "bfloat16",
+            "kv_latent": "float8_e4m3fn",
+            "kv_scale": "float32",
+            "kv_rope": "bfloat16",
+            "topk_indices": "int32",
+            "req_id": "int32",
+            "seq_lens": "int32",
+            "block_table": "int32",
+            "w_uv": "bfloat16",
+            "out": "bfloat16",
+        },
+        attrs={"dcp_size": 1, "cp_interleave": 1},
+        layout_variant_name="strided_rows",
+    ),
     # Kimi-K3.1's DSA top-k merge shrunk, a one-rank group (the generic tests draw one rank's inputs): 4 rows of
     # 8 columns, vLLM's logits the strided rows of the indexer's buffer
     PointSpec(
@@ -465,6 +494,53 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "out": "bfloat16",
         },
         attrs={"ep_size": 2},
+        layout_variant_name="row_major",
+    ),
+    # MiniMax-M3's decode glue front shrunk, a one-rank group (the generic tests draw one rank's inputs)
+    PointSpec(
+        contract_id="minimax_m3_glue_front@1.0",
+        axes={
+            "n_tokens": 4,
+            "hidden_size": 256,
+            "n_experts": 16,
+            "topk": 4,
+            "sorted_len": 272,
+            "sorted_blocks": 17,
+        },
+        dtypes={
+            "part": "bfloat16",
+            "residual": "bfloat16",
+            "norm_weight": "bfloat16",
+            "router_weight": "float32",
+            "correction_bias": "float32",
+            "residual_out": "bfloat16",
+            "normed": "bfloat16",
+            "x_q": "float8_e4m3fn",
+            "x_scale": "uint8",
+            "topk_ids": "int32",
+            "topk_weights": "float32",
+            "sorted_ids": "int32",
+            "sorted_weights": "float32",
+            "sorted_expert_ids": "int32",
+            "num_valid_ids": "int32",
+            "moe_buf": "bfloat16",
+        },
+        attrs={"tp_size": 1},
+        layout_variant_name="row_major",
+    ),
+    # MiniMax-M3's post-MoE norm shrunk, a one-rank group
+    PointSpec(
+        contract_id="minimax_m3_post_moe_norm@1.0",
+        axes={"n_tokens": 4, "hidden_size": 256},
+        dtypes={
+            "moe_out": "bfloat16",
+            "residual": "bfloat16",
+            "norm_weight": "bfloat16",
+            "x_q": "float8_e4m3fn",
+            "x_scale": "uint8",
+            "residual_out": "bfloat16",
+        },
+        attrs={"tp_size": 1},
         layout_variant_name="row_major",
     ),
     # Muse Spark's MoE front shrunk, a one-rank group
@@ -887,5 +963,23 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         dtypes={"gate_up": "bfloat16", "x_q": "float8_e4m3fn", "x_scale": "uint8"},
         attrs={},
         layout_variant_name="row_major",
+    ),
+    # MiniMax-M3's MoE block shrunk: 4 tokens choosing 4 of 8 routed experts, the shared one in the ninth slot, as
+    # vLLM holds them for aiter
+    PointSpec(
+        contract_id="minimax_m3_mxfp4_moe@1.0",
+        axes={"n_tokens": 4, "model_dim": 256, "n_routed": 8, "inter_dim": 256},
+        dtypes={
+            "hidden_states": "bfloat16",
+            "router_weight": "float32",
+            "correction_bias": "float32",
+            "w1": "float4_e2m1",
+            "w1_scale": "float8_e8m0",
+            "w2": "float4_e2m1",
+            "w2_scale": "float8_e8m0",
+            "out": "bfloat16",
+        },
+        attrs={"topk": 4},
+        layout_variant_name="shuffled_16x16",
     ),
 )

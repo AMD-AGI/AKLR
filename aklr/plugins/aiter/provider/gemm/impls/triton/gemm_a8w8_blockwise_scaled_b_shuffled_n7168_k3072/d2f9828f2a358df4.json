@@ -1,0 +1,302 @@
+{
+  "schema_version": 5,
+  "name": "gemm_a8w8_blockwise_scaled_b_shuffled_n7168_k3072",
+  "contract_id": "gemm_a8w8_blockwise_scaled@1.0",
+  "description": "fp8 gemm dequantized per block: a fp32 scale per 128 x 128 of b, per 1 x 128 of a, K-major or MN-major. operand_format is '<a>:<b>'; 'none:preshuffled' is aiter's 16 x 16 shuffle_weight b with a raw column-major a_scale. Set a_scale.is_row_major to pass a row-major a_scale with a shuffled b.",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 7168,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 3072,
+      "description": "Reduction length."
+    },
+    "scale_rows": {
+      "type": "const",
+      "value": 56,
+      "description": "Weight-scale rows."
+    },
+    "scale_columns": {
+      "type": "const",
+      "value": 24,
+      "description": "Scale columns."
+    }
+  },
+  "attrs": {
+    "scale_major_mode": "K",
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    },
+    "a_scale": {
+      "shape": [
+        "m",
+        "scale_columns"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -3,
+        "log2_hi": 0
+      },
+      "description": "Per 1 x 128 block of a."
+    },
+    "b_scale": {
+      "shape": [
+        "scale_rows",
+        "scale_columns"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -3,
+        "log2_hi": 0
+      },
+      "description": "Per 128 x 128 block of b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T, scaled."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 1
+      },
+      "accuracy": "passed",
+      "speedup": 1.726,
+      "microseconds": 5.36
+    },
+    {
+      "axes": {
+        "m": 2
+      },
+      "accuracy": "passed",
+      "speedup": 1.653,
+      "microseconds": 5.52
+    },
+    {
+      "axes": {
+        "m": 4
+      },
+      "accuracy": "passed",
+      "speedup": 2.083,
+      "microseconds": 5.46
+    },
+    {
+      "axes": {
+        "m": 7
+      },
+      "accuracy": "passed",
+      "speedup": 1.339,
+      "microseconds": 6.8
+    },
+    {
+      "axes": {
+        "m": 8
+      },
+      "accuracy": "passed",
+      "speedup": 1.619,
+      "microseconds": 5.68
+    },
+    {
+      "axes": {
+        "m": 14
+      },
+      "accuracy": "passed",
+      "speedup": 1.337,
+      "microseconds": 6.83
+    },
+    {
+      "axes": {
+        "m": 16
+      },
+      "accuracy": "passed",
+      "speedup": 1.424,
+      "microseconds": 6.35
+    },
+    {
+      "axes": {
+        "m": 21
+      },
+      "accuracy": "passed",
+      "speedup": 1.229,
+      "microseconds": 7.43
+    },
+    {
+      "axes": {
+        "m": 28
+      },
+      "accuracy": "passed",
+      "speedup": 1.207,
+      "microseconds": 7.65
+    },
+    {
+      "axes": {
+        "m": 32
+      },
+      "accuracy": "passed",
+      "speedup": 1.326,
+      "microseconds": 6.94
+    },
+    {
+      "axes": {
+        "m": 70
+      },
+      "accuracy": "passed",
+      "speedup": 1.316,
+      "microseconds": 11.9
+    },
+    {
+      "axes": {
+        "m": 77
+      },
+      "accuracy": "passed",
+      "speedup": 1.32,
+      "microseconds": 12.0
+    },
+    {
+      "axes": {
+        "m": 84
+      },
+      "accuracy": "passed",
+      "speedup": 1.342,
+      "microseconds": 11.9
+    },
+    {
+      "axes": {
+        "m": 91
+      },
+      "accuracy": "passed",
+      "speedup": 1.342,
+      "microseconds": 11.9
+    },
+    {
+      "axes": {
+        "m": 98
+      },
+      "accuracy": "passed",
+      "speedup": 1.351,
+      "microseconds": 11.9
+    },
+    {
+      "axes": {
+        "m": 105
+      },
+      "accuracy": "passed",
+      "speedup": 1.351,
+      "microseconds": 12.0
+    },
+    {
+      "axes": {
+        "m": 112
+      },
+      "accuracy": "passed",
+      "speedup": 1.312,
+      "microseconds": 12.4
+    },
+    {
+      "axes": {
+        "m": 119
+      },
+      "accuracy": "passed",
+      "speedup": 1.308,
+      "microseconds": 12.5
+    },
+    {
+      "axes": {
+        "m": 126
+      },
+      "accuracy": "passed",
+      "speedup": 1.301,
+      "microseconds": 12.6
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "b_shuffled": {
+        "layouts": {
+          "b": {
+            "kind": "preshuffle",
+            "tile": [16, 16]
+          },
+          "a_scale": {
+            "kind": "column_major"
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "arg",
+            "name": "operand_format",
+            "expected_value": "none:preshuffled"
+          },
+          {
+            "location": "tensor_attr",
+            "name": "a_scale.is_row_major",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bounded"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"Block-scaled fp8 GEMM, N = 7168, K = 3072, on gfx950: out (m x 7168, bf16) = (a * a_scale) @\n(b * b_scale).T. a is fp8 e4m3 (m, 3072) with one fp32 scale per 1 x 128, read column by column\n(group * m + row); b is aiter's 16 x 16 preshuffled fp8 weight (element (n, k) at n // 16 * 16K\n+ k // 16 * 256 + n % 16 * 16 + k % 16) with one fp32 scale per 128 x 128, row-major. fp8 values\nare widened exactly to a 16-bit type for the MFMAs; each K128 group's product is scaled in fp32\nby its activation and weight scales and accumulated in fp32.\n\nM up to 32: one program per 16 columns (32 columns with two row waves above 16 rows) and a row\ntile rounded up to a power of two. Four waves split the 24 K128 groups\n(contiguous or interleaved), issuing one or two groups' loads ahead of their MFMAs; the four\npartial sums are added through LDS and stored as bf16, rows past M masked.\n\nM above 32: one program per 64 x 64 tile, eight waves each taking every eighth K128 group; the\neight partial accumulators are summed in registers and the tile is stored as bf16 with rows past\nM masked on load and store.\"\"\"\n\nfrom typing import NamedTuple\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd.cdna4 import buffer_load, buffer_store, mfma\n\n\nclass _decode_m1_m32_Schedule(NamedTuple):\n    \"\"\"Tuning controls; total launch waves = group_waves * row_waves.\n\n    Consecutive ownership gives each group wave adjacent scale blocks;\n    otherwise waves interleave them. Issue width must divide blocks/owner.\n    Reduction row lanes control the exchange layout, not MFMA ownership.\n    Tile stripe changes only CTA traversal. Zero waves_per_eu is automatic.\n    \"\"\"\n\n    tile_columns: int = 16\n    group_waves: int = 4\n    row_waves: int = 1\n    tile_stripe: int = 1\n    consecutive_groups: bool = False\n    reduction_row_lanes: int = 4\n    waves_per_eu: int = 2\n    issue_width: int = 1\n\n\ndef _decode_m1_m32_schedule(m, bm):\n    if m == 1:\n        return _decode_m1_m32_Schedule(\n            tile_stripe=8,\n            consecutive_groups=True,\n            reduction_row_lanes=1,\n            waves_per_eu=0,\n            issue_width=2,\n        )\n    if m <= 4:\n        return _decode_m1_m32_Schedule(\n            tile_stripe=16,\n            consecutive_groups=True,\n            reduction_row_lanes=min(bm, 4),\n            waves_per_eu=0,\n        )\n    if m <= 16:\n        return _decode_m1_m32_Schedule()\n    return _decode_m1_m32_Schedule(\n        tile_columns=32, row_waves=2, reduction_row_lanes=2, waves_per_eu=4\n    )\n\n\n@gluon.jit\ndef _decode_m1_m32_axes(\n    G: gl.constexpr, R: gl.constexpr, C: gl.constexpr, L: gl.constexpr\n):\n    \"\"\"One-dimensional coordinates projected from a [group, row, col] layout.\"\"\"\n    g = gl.arange(0, G, gl.SliceLayout(1, gl.SliceLayout(2, L)))\n    r = gl.arange(0, R, gl.SliceLayout(0, gl.SliceLayout(2, L)))\n    c = gl.arange(0, C, gl.SliceLayout(0, gl.SliceLayout(1, L)))\n    return (g, r, c)\n\n\n@gluon.jit\ndef _decode_m1_m32_operand_axes(\n    BM: gl.constexpr,\n    BN: gl.constexpr,\n    BG: gl.constexpr,\n    WM: gl.constexpr,\n    DA: gl.constexpr,\n    DB: gl.constexpr,\n):\n    if BM == 1:\n        al: gl.constexpr = gl.to_linear_layout(DA, [BG, BM, 128])\n        bl: gl.constexpr = gl.to_linear_layout(DB, [BG, 128, BN])\n    elif WM > 1:\n        al: gl.constexpr = gl.SliceLayout(\n            3,\n            gl.BlockedLayout(\n                [1, 1, 16, 1], [1, 16, 4, 1], [BG, WM, 1, 1], [2, 3, 1, 0]\n            ),\n        )\n        bl: gl.constexpr = gl.SliceLayout(\n            3,\n            gl.BlockedLayout(\n                [1, 16, 1, 1], [1, 4, 16, 1], [BG, 1, 1, WM], [2, 1, 3, 0]\n            ),\n        )\n    else:\n        al: gl.constexpr = gl.BlockedLayout(\n            [1, 1, 16], [1, 16, 4], [BG, 1, 1], [2, 1, 0]\n        )\n        bl: gl.constexpr = gl.BlockedLayout(\n            [1, 16, 1], [1, 4, 16], [BG, 1, 1], [2, 1, 0]\n        )\n    a = _decode_m1_m32_axes(BG, BM, 128, al)\n    b = _decode_m1_m32_axes(BG, 128, BN, bl)\n    return (a, b)\n\n\n@gluon.jit\ndef _decode_m1_m32_operands(\n    x,\n    w,\n    col,\n    step: gl.constexpr,\n    A,\n    B,\n    M: gl.constexpr,\n    DA: gl.constexpr,\n    DB: gl.constexpr,\n):\n    ag, am, ak = A\n    bg, bk, bn = B\n    ga, gb = (ag + step, bg + step)\n    ao = am[None, :, None] * 3072 + ga[:, None, None] * 128 + ak[None, None, :]\n    if M > 16:\n        a = gl.amd.cdna4.buffer_load(x, ao, am[None, :, None] < M, other=0.0)\n    else:\n        a = gl.load(x + ao, am[None, :, None] < M, other=0.0)\n    if bn.shape[0] == 16:\n        bo = (\n            gb[:, None, None] * 2048\n            + bk[None, :, None] // 16 * 256\n            + bn[None, None, :] * 16\n            + bk[None, :, None] % 16\n        )\n        b = gl.amd.cdna4.buffer_load(w, bo)\n    else:\n        k = gb[:, None, None] * 128 + bk[None, :, None]\n        n = col + bn[None, None, :]\n        bo = n // 16 * 49152 + k // 16 * 256 + n % 16 * 16 + k % 16\n        b = gl.amd.cdna4.buffer_load(w, bo)\n    return (\n        gl.convert_layout(a, DA).to(gl.bfloat16),\n        gl.convert_layout(b, DB).to(gl.bfloat16),\n    )\n\n\n@gluon.jit\ndef _decode_m1_m32_scales(xs, ws, col, step: gl.constexpr, C, M: gl.constexpr):\n    cg, cm, cn = C\n    group = cg + step\n    sa = gl.load(\n        xs + cm[None, :, None] + group[:, None, None] * M,\n        cm[None, :, None] < M,\n        other=0.0,\n    )\n    if M <= 4:\n        sb = gl.load(ws + col // 128 * 24 + group)[:, None, None]\n    else:\n        sb = gl.load(ws + (col + cn[None, None, :]) // 128 * 24 + group[:, None, None])\n    return sa * sb\n\n\n@gluon.jit\ndef _decode_m1_m32_issue_blocks(\n    x,\n    xs,\n    w,\n    ws,\n    col,\n    step: gl.constexpr,\n    A,\n    B,\n    C,\n    zero,\n    total,\n    M: gl.constexpr,\n    DA: gl.constexpr,\n    DB: gl.constexpr,\n    STEP: gl.constexpr,\n    ISSUE: gl.constexpr,\n):\n    \"\"\"Load an issue batch, form independent block products, then scale/FMA.\n\n    Tuples are compile-time unrolled register values, not scratch buffers.\n    Single issue keeps the scale load after MFMA; wider batches load scales\n    alongside operands to overlap memory with the independent MFMAs.\n    \"\"\"\n    operands = ()\n    scales = ()\n    for i in gl.static_range(ISSUE):\n        a, b = _decode_m1_m32_operands(x, w, col, step + i * STEP, A, B, M, DA, DB)\n        operands += ((a, b),)\n        if ISSUE > 1:\n            scales += (_decode_m1_m32_scales(xs, ws, col, step + i * STEP, C, M),)\n    products = ()\n    for i in gl.static_range(ISSUE):\n        a, b = operands[i]\n        products += (gl.amd.cdna4.mfma(a, b, zero),)\n    if ISSUE == 1:\n        scales = (_decode_m1_m32_scales(xs, ws, col, step, C, M),)\n    for i in gl.static_range(ISSUE):\n        total = gl.fma(products[i], scales[i], total)\n    return total\n\n\n@gluon.jit\ndef _decode_m1_m32_reduce_store(\n    total, out, col, M: gl.constexpr, BM: gl.constexpr, S: gl.constexpr\n):\n    BG: gl.constexpr = S.group_waves\n    BN: gl.constexpr = S.tile_columns\n    waves: gl.constexpr = BG * S.row_waves\n    reduction_row_waves: gl.constexpr = min(waves, max(1, BM // S.reduction_row_lanes))\n    red: gl.constexpr = gl.BlockedLayout(\n        [BG, 1, 1],\n        [1, S.reduction_row_lanes, 64 // S.reduction_row_lanes],\n        [1, reduction_row_waves, waves // reduction_row_waves],\n        [2, 1, 0],\n    )\n    if BM == 1:\n        groups = gl.convert_layout(total, red)\n    else:\n        shared: gl.constexpr = gl.SwizzledSharedLayout(\n            1, 1, 1 if BM <= 4 else 16, [2, 1, 0]\n        )\n        smem = gl.allocate_shared_memory(gl.float32, [BG, BM, BN], shared, total)\n        groups = smem.load(red)\n    result = gl.sum(groups, 0)\n    ol: gl.constexpr = result.type.layout\n    m = gl.arange(0, BM, gl.SliceLayout(1, ol))\n    n = col + gl.arange(0, BN, gl.SliceLayout(0, ol))\n    gl.store(\n        out + m[:, None] * 7168 + n[None, :], result.to(gl.bfloat16), m[:, None] < M\n    )\n\n\n@gluon.jit\ndef _decode_m1_m32_project(\n    x, xs, w, ws, out, M: gl.constexpr, BM: gl.constexpr, S: gl.constexpr\n):\n    BN: gl.constexpr = S.tile_columns\n    BG: gl.constexpr = S.group_waves\n    WM: gl.constexpr = S.row_waves\n    ISSUE: gl.constexpr = S.issue_width\n    STEP: gl.constexpr = 1 if S.consecutive_groups else BG\n    gl.static_assert(BG > 0 and BG & BG - 1 == 0)\n    gl.static_assert((WM == 1 or WM == 2) and WM <= max(1, BM // 16))\n    gl.static_assert(S.reduction_row_lanes > 0 and 64 % S.reduction_row_lanes == 0)\n    gl.static_assert(ISSUE > 0)\n    gl.static_assert(24 % BG == 0 and 24 // BG % ISSUE == 0)\n    gl.static_assert(S.tile_stripe > 0)\n    gl.static_assert(7168 % BN == 0 and 7168 // BN % S.tile_stripe == 0)\n    gl.static_assert(BN >= 16 and BN <= 128 and (128 % BN == 0))\n    index_type: gl.constexpr = gl.uint32 if M > 16 else gl.int32\n    pid = gl.program_id(0).to(index_type)\n    if S.tile_stripe > 1:\n        pid = pid * (7168 // BN // S.tile_stripe) + gl.program_id(1).to(index_type)\n    col = pid * BN\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(4, [16, 16, 32], M != 16, [BG, WM, 1])\n    da: gl.constexpr = gl.DotOperandLayout(0, mma, 16)\n    db: gl.constexpr = gl.DotOperandLayout(1, mma, 16)\n    A, B = _decode_m1_m32_operand_axes(BM, BN, BG, WM, da, db)\n    ag, am, ak = A\n    bg, bk, bn = B\n    cg, cm, cn = _decode_m1_m32_axes(BG, BM, BN, mma)\n    if S.consecutive_groups:\n        ag, bg, cg = (ag * (24 // BG), bg * (24 // BG), cg * (24 // BG))\n    A, B, C = ((ag, am, ak), (bg, bk, bn), (cg, cm, cn))\n    if BN == 16:\n        w = w + col // 16 * 49152\n    zero = gl.zeros((BG, BM, BN), gl.float32, mma)\n    total = zero\n    for it in gl.static_range(0, 24 // BG, ISSUE):\n        total = _decode_m1_m32_issue_blocks(\n            x, xs, w, ws, col, it * STEP, A, B, C, zero, total, M, da, db, STEP, ISSUE\n        )\n    _decode_m1_m32_reduce_store(total, out, col, M, BM, S)\n\n\ndef block_fp8_linear_decode_m1_m32(\n    x: torch.Tensor,\n    x_scale: torch.Tensor,\n    weight: torch.Tensor,\n    weight_scale: torch.Tensor,\n    output_tensor: torch.Tensor,\n) -> torch.Tensor:\n    m, k = x.shape\n    assert 0 < m <= 32 and k == 3072 and (weight.shape == (7168, 3072))\n    assert x_scale.shape == (m, 24)\n    assert x_scale.stride() == (1, m)\n    output = output_tensor\n    bm = 1 << (m - 1).bit_length()\n    schedule = _decode_m1_m32_schedule(m, bm)\n    tiles = 7168 // schedule.tile_columns\n    grid = (\n        (schedule.tile_stripe, tiles // schedule.tile_stripe)\n        if schedule.tile_stripe > 1\n        else (tiles,)\n    )\n    _decode_m1_m32_project[grid](\n        x,\n        x_scale,\n        weight,\n        weight_scale,\n        output,\n        m,\n        bm,\n        schedule,\n        num_warps=schedule.group_waves * schedule.row_waves,\n        waves_per_eu=schedule.waves_per_eu,\n        enable_fp_fusion=False,\n    )\n    return output\n\n\n@gluon.jit\ndef _prefill_m33_m128_axes(\n    G: gl.constexpr, R: gl.constexpr, C: gl.constexpr, L: gl.constexpr\n):\n    g = gl.arange(0, G, gl.SliceLayout(1, gl.SliceLayout(2, L))).to(gl.uint32)\n    r = gl.arange(0, R, gl.SliceLayout(0, gl.SliceLayout(2, L))).to(gl.uint32)\n    c = gl.arange(0, C, gl.SliceLayout(0, gl.SliceLayout(1, L))).to(gl.uint32)\n    return (g, r, c)\n\n\n@gluon.jit\ndef _prefill_m33_m128_packed(k, n, K: gl.constexpr):\n    return n // 16 * (K * 16) + k // 16 * 256 + n % 16 * 16 + k % 16\n\n\n@gluon.jit\ndef _prefill_m33_m128_project(\n    X,\n    XS,\n    W,\n    WS,\n    Y,\n    M: gl.constexpr,\n    N: gl.constexpr,\n    K: gl.constexpr,\n    BM: gl.constexpr,\n    BN: gl.constexpr,\n    BG: gl.constexpr,\n    IM: gl.constexpr = 32,\n):\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(4, [IM, IM, 512 // IM], True, [BG, 1, 1])\n    al: gl.constexpr = gl.DotOperandLayout(0, mma, 16)\n    bl: gl.constexpr = gl.DotOperandLayout(1, mma, 16)\n    ac: gl.constexpr = gl.BlockedLayout([1, 1, 16], [1, 16, 4], [BG, 1, 1], [2, 1, 0])\n    ag, ar, ak = _prefill_m33_m128_axes(BG, BM, 128, ac)\n    bg, bk, bc = _prefill_m33_m128_axes(BG, 128, BN, bl)\n    cg, cr, _ = _prefill_m33_m128_axes(BG, BM, BN, mma)\n    tiles_m: gl.constexpr = gl.cdiv(M, BM)\n    tiles: gl.constexpr = tiles_m * (N // BN)\n    raw = gl.program_id(0).to(gl.uint32)\n    pid = raw % 8 * (tiles // 8) + raw // 8\n    pm, pn = (pid % tiles_m, pid // tiles_m)\n    am, cm, bn = (pm * BM + ar, pm * BM + cr, pn * BN + bc)\n    acc = gl.zeros((BG, BM, BN), gl.float32, mma)\n    for step in range(K // (128 * BG)):\n        ga, gb, gc = (ag + step * BG, bg + step * BG, cg + step * BG)\n        ao = am[None, :, None] * K + ga[:, None, None] * 128 + ak[None, None, :]\n        bo = _prefill_m33_m128_packed(\n            gb[:, None, None] * 128 + bk[None, :, None], bn[None, None, :], K\n        )\n        a = buffer_load(X, ao, am[None, :, None] < M, other=0.0)\n        b = buffer_load(W, bo)\n        part = mfma(\n            gl.convert_layout(a, al).to(gl.float16),\n            b.to(gl.float16),\n            gl.zeros((BG, BM, BN), gl.float32, mma),\n        )\n        sa = buffer_load(\n            XS,\n            cm[None, :, None] + gc[:, None, None] * M,\n            cm[None, :, None] < M,\n            other=0.0,\n        )\n        sb = buffer_load(WS, pn * BN // 128 * (K // 128) + gc)[:, None, None]\n        acc = gl.fma(part, sa * sb, acc)\n    ep: gl.constexpr = gl.BlockedLayout(\n        [1, 1, 4], [1, 256 // BN, BN // 4], [1, BG, 1], [2, 1, 0]\n    )\n    result = gl.sum(gl.convert_layout(acc, ep), 0)\n    out: gl.constexpr = gl.SliceLayout(0, ep)\n    rows = pm * BM + gl.arange(0, BM, gl.SliceLayout(1, out))\n    cols = pn * BN + gl.arange(0, BN, gl.SliceLayout(0, out))\n    buffer_store(\n        result.to(gl.bfloat16), Y, rows[:, None] * N + cols[None, :], rows[:, None] < M\n    )\n\n\ndef block_fp8_linear_prefill_m33_m128(\n    x: torch.Tensor,\n    x_scale: torch.Tensor,\n    weight: torch.Tensor,\n    weight_scale: torch.Tensor,\n    output_tensor: torch.Tensor,\n) -> torch.Tensor:\n    m, k = x.shape\n    n = 7168 if k == 3072 else weight.shape[0]\n    output = output_tensor\n    bg = 8 if k % 1024 == 0 else 4\n    _prefill_m33_m128_project[triton.cdiv(m, 64) * (n // 64),](\n        x,\n        x_scale,\n        weight,\n        weight_scale,\n        output,\n        m,\n        n,\n        k,\n        64,\n        64,\n        bg,\n        num_warps=bg,\n        enable_fp_fusion=False,\n    )\n    return output\n\n\ndef run(*, a, b, a_scale, b_scale, scale_major_mode, trans_b, operand_format, bias, out_dtype, out):\n    \"\"\"out = (a * a_scale) @ (b * b_scale).T in bf16. a_scale holds its (m, k / 128) values column\n    by column, as aiter's preshuffled GEMM reads them; it is passed on as the strided\n    (m, k / 128) view of those bytes. A one-row a or a_scale may carry any stride on its size-1\n    dim; both are restrided (no copy) to the canonical row-major / column-major strides. Up to\n    32 rows take the decode kernel, more rows the 64 x 64 tiled kernel.\"\"\"\n    m, k = a.shape\n    if a.is_contiguous():\n        a = a.as_strided((m, k), (k, 1))\n    x_scale = a_scale.view(k // 128, m).t()\n    if x_scale.t().is_contiguous():\n        x_scale = x_scale.as_strided((m, k // 128), (1, m))\n    if m <= 32:\n        block_fp8_linear_decode_m1_m32(a, x_scale, b, b_scale, output_tensor=out)\n    else:\n        block_fp8_linear_prefill_m33_m128(a, x_scale, b, b_scale, output_tensor=out)\n"
+      }
+    ]
+  }
+}
