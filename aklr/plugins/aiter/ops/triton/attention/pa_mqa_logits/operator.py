@@ -14,18 +14,22 @@ from aklr.plugins.aiter.ops.triton.attention.pa_mqa_logits.reference import Fp8P
 
 batch = Axis(name="batch", description="requests")
 next_n = Axis(name="next_n", description="queries sharing a request's page table")
-rows = Axis(name="rows", description="all query rows, batch times next_n")
+rows = Axis(name="rows", description="logits rows, at least batch times next_n")
 n_heads = Axis(name="n_heads", description="indexer heads")
 head_dim = Axis(name="head_dim", description="values per query head")
-n_pages = Axis(name="n_pages", description="pages of packed keys and scales")
+n_pages = Axis(name="n_pages", description="pages of keys and scales")
 page_size = Axis(name="page_size", description="tokens per page")
 kv_heads = Axis(name="kv_heads", description="shared key heads")
-key_bytes = Axis(name="key_bytes", description="bytes per key including its scale")
+key_bytes = Axis(name="key_bytes", description="bytes per key, its scale and any padding")
 max_blocks = Axis(name="max_blocks", description="pages per request")
-max_seq_len = Axis(name="max_seq_len", description="logits per query row")
+max_seq_len = Axis(name="max_seq_len", description="logits buffer width, at least max_model_len")
 safe_chunks = Axis(name="safe_chunks", description="entries of the variable-context schedule")
 n_ctas = Axis(name="n_ctas", description="workgroups of the persistent schedule")
 cta_fields = Axis(name="cta_fields", description="values per persistent workgroup")
+
+
+def _power_of_two(value: int) -> bool:
+    return value >= 1 and value == 1 << (int(value).bit_length() - 1)
 
 
 class _LogitsDefinition(Definition):
@@ -54,7 +58,7 @@ class Fp8PagedMqaLogits(Operator):
     name = "aiter.fp8_paged_mqa_logits@1"
     requires = {"aiter": ">=0.1.30"}
     definition = _LogitsDefinition(
-        description="Sum the per-head weighted ReLU of query-key products over preshuffled FP8 pages.",
+        description="Sum the per-head weighted ReLU of query-key products over paged FP8 keys.",
         inputs={
             "q_fp8": Tensor(
                 shape=(batch, next_n, n_heads, head_dim), dtypes=(torch.float8_e4m3fn,), description="queries"
@@ -62,7 +66,7 @@ class Fp8PagedMqaLogits(Operator):
             "kv_cache": Tensor(
                 shape=(n_pages, page_size, kv_heads, key_bytes),
                 dtypes=(torch.uint8,),
-                description="each page's FP8 keys in 16 by 16 tiles followed by one FP32 scale per key",
+                description="each page's FP8 keys, tiled if preshuffled, followed by one FP32 scale per key",
             ),
             "weights": Tensor(shape=(rows, n_heads), dtypes=(torch.float32,), description="head weights"),
             "out_logits": Tensor(
@@ -102,32 +106,54 @@ class Fp8PagedMqaLogits(Operator):
 
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
+        """The calls aiter gets right on gfx950: within its kernels' layouts, their limits of 2**20 elements
+        per tile and of local memory, the queries a preshuffled chunk can mask, and 32-bit offsets into the
+        queries, weights, lengths and page table. The tensors must also be contiguous on one device, as the
+        kernels here take their pointers alone, and the cache 16-byte aligned: aiter views its scales as
+        FP32, and the fingerprint knows no finer alignment.
+        """
         if (
             not super().supports(call)
-            or not call["Preshuffle"]
             or call["VarCtxSchedule"] is not None
             or call["PersistentSchedule"] is not None
         ):
             return False
-        q = call["q_fp8"]
+        q, cache, weights = call["q_fp8"], call["kv_cache"], call["weights"]
         requests, queries, heads, dim = q.shape
-        pages, block, shared, width = call["kv_cache"].shape
+        block, width = cache.shape[1], cache.shape[3]
         count, length = call["out_logits"].shape
+        chunk, splits = call["ChunkK"], call["SplitKV"]
+        tensors = [t for t in call.values() if isinstance(t, torch.Tensor)]
         return (
-            1 <= requests <= 65536
-            and queries in (1, 5)
-            and count == requests * queries
-            and 1 <= heads <= 128
-            and dim == 128
-            and 1 <= pages <= 2**31
+            (requests * queries >= 1 or splits is not None)
+            and (splits is None or splits >= 1)
+            and (call["WavePerEU"] is not None or splits is not None)
+            and count >= requests * queries
+            and _power_of_two(heads)
+            and _power_of_two(dim)
+            and 16 <= dim <= 1024
+            and 4096 <= heads * dim <= 2**20
             and block == call["KVBlockSize"]
-            and block in (16, 32, 64, 128, 256)
-            and (shared, width) == (1, 132)
-            and 1 <= length <= 2**20 + 4096
-            and length == call["kv_indices"].shape[1] * block == call["max_model_len"]
+            and block >= 1
+            and chunk is not None
+            and _power_of_two(chunk)
+            and (chunk % block == 0 or block % chunk == 0)
+            and width >= dim + 4
+            and block * width % 4 == 0
+            and call["max_model_len"] <= length
+            and (
+                (block % 16 == 0 or block == 8)
+                and chunk >= 128
+                and chunk * dim <= 2**21
+                and heads * chunk <= 2**21
+                and queries <= chunk + 2 - (block if chunk // 2 % block == 0 else 0)
+                if call["Preshuffle"]
+                else 4096 <= chunk * dim <= 2**17 and heads * chunk <= 2**20
+            )
+            and all(t.device == q.device and t.is_contiguous() for t in tensors)
+            and cache.data_ptr() % 16 == 0
             and all(
-                t.device == q.device and t.is_contiguous() and t.data_ptr() % 16 == 0
-                for t in call.values()
-                if isinstance(t, torch.Tensor)
+                t.numel() * t.element_size() < 2**31
+                for t in (q, weights, call["context_lens"], call["kv_indices"])
             )
         )

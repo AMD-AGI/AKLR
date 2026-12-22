@@ -11,7 +11,7 @@ from aklr.core.operator import FixedValue, Initializer, ScalarValue, Tensor, Ten
 
 def _packed_nope(shape: tuple[int, ...], generator: torch.Generator) -> torch.Tensor:
     rows = math.prod(shape[:-1])
-    distinct = min(rows, 251)
+    distinct = max(1, min(rows, 251))
     codes = torch.randn(distinct, 448, generator=generator).to(torch.float8_e4m3fn).view(torch.uint8)
     raw = torch.zeros(rows, 512, dtype=torch.uint8)
     # Repeat the payload without allocating a full-size floating-point copy of the pool.
@@ -25,7 +25,8 @@ def _packed_nope(shape: tuple[int, ...], generator: torch.Generator) -> torch.Te
 def _offsets(tokens: int, total: int, generator: torch.Generator) -> torch.Tensor:
     shares = torch.randn(tokens, generator=generator).clamp(-2, 2).exp().cumsum(0)
     ends = (shares / shares[-1:] * total).floor().to(torch.int32).clamp_max(total)
-    ends[-1] = total
+    if tokens:
+        ends[-1] = total
     return torch.cat((ends.new_zeros(1), ends))
 
 
@@ -49,7 +50,7 @@ class MlaSparsePrefillV4Initializer(Initializer):
                 elif name.startswith("kv_indices_"):
                     pool = name.removeprefix("kv_indices_")
                     inputs[name] = torch.randint(
-                        sizes[f"{pool}_rows"], shape, dtype=torch.int32, generator=generator
+                        max(1, sizes[f"{pool}_rows"]), shape, dtype=torch.int32, generator=generator
                     )
                 elif name.startswith("kv_indptr_"):
                     pool = name.removeprefix("kv_indptr_")

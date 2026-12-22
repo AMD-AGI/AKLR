@@ -9,7 +9,9 @@ from aklr.core.operator import FixedValue, Initializer, ScalarValue, TensorValue
 
 
 class Fp8PagedMqaLogitsInitializer(Initializer):
-    """Full page tables with one length per request and a separate weight per query and head."""
+    """Full page tables, each request as long as its table, the logits buffer and max_model_len allow, and a
+    separate weight per row and head.
+    """
 
     def generate(self, workload: Workload, seed: int) -> list[dict[str, Any]]:
         sizes = {k: v.size for k, v in workload.axes.items() if isinstance(v, FixedValue)}
@@ -19,7 +21,7 @@ class Fp8PagedMqaLogitsInitializer(Initializer):
         )
         generator = torch.Generator(device=torch.get_default_device()).manual_seed(seed)
         batch, queries, heads = sizes["batch"], sizes["next_n"], sizes["n_heads"]
-        pages, length = sizes["n_pages"], sizes["max_seq_len"]
+        pages, length, rows = sizes["n_pages"], sizes["max_seq_len"], sizes["rows"]
         inputs["q_fp8"] = torch.randn(batch, queries, heads, sizes["head_dim"], generator=generator).to(
             torch.float8_e4m3fn
         )
@@ -30,10 +32,15 @@ class Fp8PagedMqaLogitsInitializer(Initializer):
             generator=generator,
             dtype=torch.uint8,
         )
-        inputs["weights"] = torch.randn(batch * queries, heads, generator=generator)
-        inputs["out_logits"] = torch.full((batch * queries, length), -torch.inf, dtype=torch.float32)
-        inputs["context_lens"] = torch.full((batch,), length, dtype=torch.int32)
+        inputs["weights"] = torch.randn(rows, heads, generator=generator)
+        inputs["out_logits"] = torch.full((rows, length), -torch.inf, dtype=torch.float32)
+        capacity = sizes["max_blocks"] * sizes["page_size"]
+        context = max(0, min(capacity, length, inputs["max_model_len"]))
+        inputs["context_lens"] = torch.full((batch,), context, dtype=torch.int32)
         inputs["kv_indices"] = torch.randint(
-            pages, (batch, sizes["max_blocks"]), generator=generator, dtype=torch.int32
+            max(1, pages * sizes["kv_heads"]),
+            (batch, sizes["max_blocks"]),
+            generator=generator,
+            dtype=torch.int32,
         )
         return [inputs]

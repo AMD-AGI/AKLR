@@ -21,7 +21,7 @@ class MlaSparsePrefillV4Baseline(Baseline):
         kv_rope: torch.Tensor,
         kv_indices_extend: torch.Tensor,
         kv_indptr_extend: torch.Tensor,
-        attn_sink: torch.Tensor,
+        attn_sink: torch.Tensor | None,
         softmax_scale: float,
         out: torch.Tensor | None = None,
         num_kv_splits: int | None = None,

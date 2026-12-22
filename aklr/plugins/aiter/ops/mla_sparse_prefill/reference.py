@@ -14,7 +14,9 @@ def _decode_nope(raw: torch.Tensor) -> torch.Tensor:
 
 
 class MlaSparsePrefillV4Reference(Reference):
-    """Softmax over the two pools and the sink, with no value vector for the sink."""
+    """Softmax over the two pools and the sink if any, with no value vector for the sink. A token with no
+    rows and no sink gets zeros, as in aiter.
+    """
 
     criteria = {"out": {torch.bfloat16: BF16_TOLERANCE}}
 
@@ -30,7 +32,7 @@ class MlaSparsePrefillV4Reference(Reference):
         kv_rope: torch.Tensor,
         kv_indices_extend: torch.Tensor,
         kv_indptr_extend: torch.Tensor,
-        attn_sink: torch.Tensor,
+        attn_sink: torch.Tensor | None,
         softmax_scale: float,
         out: torch.Tensor | None = None,
         num_kv_splits: int | None = None,
@@ -41,7 +43,7 @@ class MlaSparsePrefillV4Reference(Reference):
             (kv_indptr_extend, kv_indices_extend, kv_nope.view(torch.uint8), kv_rope),
         )
         if out is None:
-            out = torch.empty_like(q_nope, dtype=torch.bfloat16)
+            out = torch.empty(q_nope.shape, dtype=torch.bfloat16, device=q_nope.device)
         # Decode just the rows used by this chunk, not the entire prefix cache.
         for start in range(0, len(query), 16):
             stop = min(start + 16, len(query))
@@ -58,7 +60,8 @@ class MlaSparsePrefillV4Reference(Reference):
             valid = torch.cat(masks, dim=1)
             logits = torch.bmm(query[start:stop], values.transpose(1, 2)) * softmax_scale
             logits.masked_fill_(~valid[:, None], -torch.inf)
-            sink = attn_sink.view(1, -1, 1).expand(stop - start, -1, -1)
-            probabilities = torch.cat((logits, sink), dim=-1).softmax(dim=-1)[..., :-1]
+            if attn_sink is not None:
+                logits = torch.cat((logits, attn_sink.view(1, -1, 1).expand(stop - start, -1, -1)), dim=-1)
+            probabilities = logits.softmax(dim=-1).nan_to_num_(0.0)[..., : values.shape[1]]
             out[start:stop] = torch.bmm(probabilities, values)
         return out
