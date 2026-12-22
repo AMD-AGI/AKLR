@@ -172,6 +172,8 @@ def second_look(row: dict) -> str:
     """What the author's answer says of a candidate that bears on how a kernel is written: `fixed` (the change was
     made for it), `answered` (not so: a rebuttal, or a defect left as it is, which only reading tells apart) or
     `unanswered`; '-' for any other candidate, which is dropped by a reason alone."""
+    if row["kind"] == "unmeasured-claim":
+        return "-"  # looked at when it was written: it lacks a measurement, not a reading
     if KERNEL_FILE not in (row.get("path") or "") and not HAZARDS & set(row.get("signals") or ()):
         return "-"
     text = answer(row)
@@ -968,12 +970,22 @@ def left_open(folder: Path) -> list[dict]:
 
 
 def unmeasured_claims(folder: Path, results: Path) -> list[dict]:
-    """The claims of an earlier window's GPU check that no GPU measured, as candidates. A refreshed page's are left
-    to `drift`: its change was taken back, so its numbers have drifted still."""
+    """The claims of an earlier window's GPU check that no GPU measured, as candidates, each with its script when it
+    has one (kept with that run's decisions, under `verify/`). A refreshed page's are left to `drift`: its change was
+    taken back, so its numbers have drifted still. What cannot be read is passed over: it may not stop a week."""
     try:
         checked = json.loads((results / "results.json").read_text(encoding="utf-8"))
         claims = json.loads((results / "manifest.json").read_text(encoding="utf-8"))["claims"]
-    except (OSError, ValueError, KeyError):
+        found = {ident: entry for ident, entry in checked["claims"].items() if isinstance(entry, dict)}
+        claims = [
+            claim
+            for claim in claims
+            if isinstance(claim, dict)
+            and isinstance(claim.get("id"), str)
+            and isinstance(claim.get("page"), str)
+            and isinstance(claim.get("test"), dict)
+        ]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return []
     pages = {row["id"]: row["page"] for row in read_tsv(folder / "drift.tsv")}
     refreshed = {
@@ -988,21 +1000,26 @@ def unmeasured_claims(folder: Path, results: Path) -> list[dict]:
     }
     rows = []
     for claim in claims:
-        found = (checked.get("claims") or {}).get(claim["id"]) or {}
+        result = found.get(claim["id"]) or {}
         under = str(claim["test"].get("under") or "").rstrip("/")
-        if found.get("cause") not in UNMEASURED or (claim["page"], under) in refreshed:
+        if result.get("cause") not in UNMEASURED or (claim["page"], under) in refreshed:
             continue
         about = f"{claim['page']} {under or claim['test'].get('file')}"
         told = {
-            key: claim[key] for key in ("page", "old", "new", "test", "expect", "old_expect") if key in claim
+            key: claim[key]
+            for key in ("page", "old", "new", "copies", "test", "expect", "old_expect")
+            if key in claim
         }
+        script = folder / "verify" / Path(str(claim["test"].get("file") or "-")).name
+        if script.is_file():
+            told["script"] = script.read_text(encoding="utf-8", errors="replace")
         row = candidate(
             "claim",
             "unmeasured-claim",
             checked.get("run_url") or "-",
             json.dumps(told, ensure_ascii=False, indent=1),
         )
-        why = f"{found['cause']}: {found.get('reason', '')}"
+        why = f"{result['cause']}: {result.get('reason', '')}"
         rows.append({**row, "about": about, "open": why, "carried": before.get(about, 0)})
     return rows
 

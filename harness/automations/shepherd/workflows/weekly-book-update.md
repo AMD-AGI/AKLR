@@ -193,6 +193,7 @@ post-steps:
         /tmp/gh-aw/agent/book-weekly/carried.jsonl
         /tmp/gh-aw/agent/book-weekly/open.jsonl
         /tmp/gh-aw/agent/book-weekly/verify/manifest.json
+        /tmp/gh-aw/agent/book-weekly/verify/*.py
       if-no-files-found: ignore
       retention-days: 90
   - name: Finish the window that changed nothing
@@ -539,7 +540,7 @@ The scripts have run. Under `/tmp/gh-aw/agent/book-weekly/` are:
 | `phase.json` | What this run is for: `phase`, `since`, `until`, `branch`, `pr`, `round`, `final`, `ready`, `reason`, and in `update` `check_run` |
 | `window.json` | `open`: each pull request merged in the window, read or, with why (`skip`), only listed: one that changed no kernel plugin, and the measurement bot's |
 | `prs.jsonl` | `open`: the candidates of the pull requests read, from `maintenance/book_weekly.py prs`, one JSON object a line: `id`, `source`, `kind`, `where`, `text`, `signals`, `state`, `pr`, `merged`, and `skip`, why it is not one to decide (empty when it is); a description's `section`, a review thread's `path`, a follow-up's `follows` |
-| `carried.jsonl` | `open`: what an earlier window left open, as candidates of the same form: `carried`, the windows so far, and `open`, what was missing. An `unmeasured-claim` is a claim no GPU measured, whose change was taken back |
+| `carried.jsonl` | `open`: what an earlier window left open, as candidates of the same form: `carried`, the windows so far, and `open`, what was missing. An `unmeasured-claim` is a claim no GPU measured, whose change was taken back: its text holds the claim and its script |
 | `todo.tsv` | `open`: the candidates to decide, one a line: `id`, `pr`, `kind`, `state`, `look` (Every candidate gets a decision), `answer`, the words its author answered with, and a one-line summary, of the question alone: it does not hold the answer |
 | `digest/<pr>.md`, `digest.md` | `open`: the same candidates with their texts, a review thread's with its author's answer, a file for each pull request; `digest.md` is all of them, the drifted case pages, and what was not read and why, counted |
 | `drift.txt` | `open`: `harness/scripts/kernel_book/book_case_kernels.py`'s report on `main`; its DRIFT lines name each Evidence line whose "speedup (µs)" pairs `main` no longer stores |

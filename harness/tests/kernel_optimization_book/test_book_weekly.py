@@ -527,11 +527,26 @@ def test_what_a_window_leaves_open_goes_to_the_next_ones_and_not_for_ever(tmp_pa
         assert f"Carried, window {window} of 3: measure: a ring of 4 against 2" in text
         assert "infrastructure: why" in text and '"page": "gemm/b.md"' in text and "gemm/c.md" not in text
         # the claim is written again and once more not measured: its windows go on counting
-        decide(folder, [no_test, (table[1]["id"], "changed", "gemm/b.md", "claim c2 again")])
+        assert decide(folder, [no_test, (table[1]["id"], "changed", "gemm/b.md", "claim c2 again")])[1] == []
         assert book_weekly.main(["decisions", str(folder), "--open", str(folder / "open.jsonl")]) == 0
         (results / "manifest.json").write_text(json.dumps({"claims": claims[1:]}))
         earlier = folder
     assert table == [] and "left open in 3 windows, still missing: measure: a ring of 4" in text
+    # a claim measured by a script takes it along: the run that wrote it is over
+    script = {"id": "c9", "page": "gemm/d.md", "new": "x", "test": {"kind": "script", "file": "c9.py"}}
+    (first / "verify").mkdir()
+    (first / "verify/c9.py").write_text("print('BOOK_VERIFY a race')\n")
+    # and a manifest the GPU check refused is passed over where it cannot be read, not a week that stops
+    (results / "manifest.json").write_text(
+        json.dumps({"claims": ["c1", {"id": "c2"}, {**script, "test": 3}, script]})
+    )
+    left = {"c9": {"status": "NOT_RUN", "cause": "run-failed", "reason": "exited 1"}, "c2": None}
+    (results / "results.json").write_text(json.dumps({"claims": left}))
+    (carried,) = book_weekly.unmeasured_claims(first, results)
+    assert json.loads(carried["text"])["script"] == "print('BOOK_VERIFY a race')\n"
+    assert book_weekly.second_look(carried) == "-"
+    (results / "results.json").write_text('{"claims": []}')
+    assert book_weekly.unmeasured_claims(first, results) == []
     # nothing kept of an earlier run, or of its GPU check, is no failure
     assert (
         book_weekly.main(["carry", str(tmp_path / "none"), "--results", str(tmp_path), "--out", str(folder)])
