@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en" data-lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GLM-5.2 FP8 · sglang · AKLR accuracy</title><style>
+:root { color-scheme:dark; --fg:#e6edf7; --muted:#8a97ad; --line:#1e2a40; --edge:#2b3d5c; --bg:#070b14; --panel:#0e1525; --panel2:#121b2e; --cyan:#22d3ee; --ok:#34d399; --warn:#fbbf24; --bad:#f87171; }
+* { box-sizing: border-box; }
+body { margin:0; min-height:100vh; font:14px/1.55 "Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif; color:var(--fg); background:radial-gradient(1200px 500px at 15% -10%,#123a5a55,transparent 60%) no-repeat,radial-gradient(900px 400px at 100% 0,#3b1d6a44,transparent 60%) no-repeat,var(--bg); }
+html[data-lang="en"] .page:not([data-page="en"]), html[data-lang="zh"] .page:not([data-page="zh"]) { display:none; }
+a { color:var(--cyan); text-decoration:none; } a:hover { text-decoration:underline; }
+header { max-width:1320px; margin:0 auto; padding:28px 32px 18px; border-bottom:1px solid var(--line); }
+header .top { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; }
+header h1 { margin:0 0 6px; font-size:26px; font-weight:650; letter-spacing:-.02em; background:linear-gradient(90deg,#fff,#9fb4d6); -webkit-background-clip:text; background-clip:text; color:transparent; }
+header .meta { color:var(--muted); font-size:13px; }
+header a { color:var(--cyan); }
+.lang-switch { display:flex; flex:none; border:1px solid var(--edge); border-radius:999px; padding:3px; }
+.lang-switch button { background:none; color:var(--muted); border:0; padding:3px 12px; border-radius:999px; font:inherit; font-size:12px; cursor:pointer; }
+.lang-switch button[aria-pressed="true"] { background:var(--cyan); color:#04111a; font-weight:700; }
+main { max-width:1320px; margin:0 auto; padding:24px 32px 48px; }
+main > p { color:#c4d0e3; }
+h2 { font-size:17px; margin:28px 0 12px; }
+h3 { font-size:15px; margin:18px 0 8px; }
+.card { background:linear-gradient(180deg,var(--panel2),var(--panel)); border:1px solid var(--line); border-radius:14px; padding:12px 16px; box-shadow:0 8px 24px #0006; }
+.chart { width:100%; height:auto; }
+.chart-title { font-size:14px; font-weight:600; fill:var(--fg); }
+.grid { stroke:var(--line); } .tick { font-size:11px; fill:var(--muted); }
+.axis { font-size:12px; fill:#c4d0e3; } .legend { font-size:12px; fill:#c4d0e3; }
+.chart [data-point-tooltip] { cursor:help; }
+.chart [data-point-tooltip]:focus { outline:2px solid var(--cyan); outline-offset:3px; }
+.chart [fill="white"] { fill:var(--panel); }
+.chart [stroke="#2563eb"] { stroke:#60a5fa; } .chart [fill="#2563eb"] { fill:#60a5fa; }
+.chart [stroke="#ea580c"] { stroke:#fb923c; } .chart [fill="#ea580c"] { fill:#fb923c; }
+.chart [stroke="#16a34a"] { stroke:#34d399; } .chart [fill="#16a34a"] { fill:#34d399; }
+.chart [stroke="#9333ea"] { stroke:#c084fc; } .chart [fill="#9333ea"] { fill:#c084fc; }
+.chart [stroke="#0891b2"] { stroke:#22d3ee; } .chart [fill="#0891b2"] { fill:#22d3ee; }
+.chart [stroke="#64748b"] { stroke:#cbd5e1; } .chart [fill="#64748b"] { fill:#cbd5e1; }
+.chart [stroke="#9ca3af"] { stroke:#7c8aa5; } .chart [fill="#9ca3af"] { fill:#7c8aa5; }
+.point-tooltip { position:fixed; z-index:10; max-width:min(420px,calc(100vw - 24px)); padding:10px 12px; border-radius:8px; background:var(--panel2); color:var(--fg); border:1px solid var(--edge); box-shadow:0 8px 24px #000a; font-size:12px; white-space:pre-line; overflow-wrap:anywhere; pointer-events:none; }
+table { border-collapse:collapse; width:100%; background:var(--panel); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+.card table { background:transparent; border:0; }
+table.compact { width:auto; min-width:640px; } table.compact th, table.compact td { padding:6px 16px; }
+th, td { padding:8px 12px; border-bottom:1px solid var(--line); text-align:left; font-variant-numeric:tabular-nums; }
+tr:last-child td { border-bottom:0; } tbody tr:hover td { background:#ffffff05; }
+th { background:#0a101c; color:var(--muted); font-weight:600; font-size:12px; letter-spacing:.02em; }
+.muted { color:var(--muted); } .good { color:var(--ok); font-weight:600; } .bad { color:var(--bad); font-weight:600; }
+tbody tr td.delta.good { background:#34d3991f; } tbody tr td.delta.bad { background:#f871711f; }
+.badge { display:inline-block; font-size:12px; padding:1px 8px; border-radius:999px; vertical-align:middle; border:1px solid transparent; }
+.badge.comparable { background:#34d3991a; border-color:#34d39955; color:#6ee7b7; } .badge.new-segment { background:#fbbf241a; border-color:#fbbf2455; color:#fcd34d; }
+.badge.new-arm { background:#818cf81f; border-color:#818cf866; color:#c7d2fe; }
+.badge.no-baseline { background:#94a3b81a; border-color:#94a3b855; color:#cbd5e1; }
+.badge.curve, .badge.curve-no-overlap { background:#818cf81f; border-color:#818cf866; color:#c7d2fe; }
+.warn { background:#fbbf2412; border:1px solid #fbbf2466; color:#fde68a; border-radius:10px; padding:10px 14px; }
+.warn li, .notes li { margin:2px 0; }
+code { font:12px "JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace; color:#c4d0e3; }
+dl { display:grid; grid-template-columns:fit-content(32%) 1fr; gap:4px 16px; margin:0; }
+dt { color:var(--muted); overflow-wrap:anywhere; } dd { margin:0; min-width:0; overflow-wrap:anywhere; }
+@media (max-width:760px) { header, main { padding-left:16px; padding-right:16px; } header h1 { font-size:21px; } }
+
+.dot { width:8px; height:8px; border-radius:50%; display:inline-block; flex:none; }
+.s-pass { background:var(--ok); } .s-fail { background:var(--warn); } .s-error { background:var(--bad); }
+.s-pending { background:#818cf8; } .s-na { background:#64748b; }
+.t-pass { color:var(--ok); } .t-fail { color:var(--warn); } .t-error { color:var(--bad); }
+.t-pending { color:#a5b4fc; } .t-na { color:var(--muted); }
+.chips { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+.chip { display:flex; align-items:center; gap:6px; border:1px solid var(--line); border-radius:999px; padding:3px 11px; font-size:12px; background:var(--panel); }
+.chip b { font-size:14px; }
+.m { display:flex; flex-direction:column; line-height:1.3; white-space:nowrap; } .m b { font-size:14px; }
+.fl { font-size:11px; color:var(--muted); }
+.verdict { white-space:nowrap; display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; }
+.legend-text { color:var(--muted); font-size:12px; display:flex; flex-direction:column; gap:3px; margin-top:10px; }
+.legend-text .r, .lg { display:flex; gap:14px; flex-wrap:wrap; align-items:center; }
+.legend-text .r span, .lg span { display:flex; align-items:center; gap:5px; }
+.lg { font-size:11px; color:var(--muted); margin:6px 0 8px; } .lg i { display:inline-block; }
+.tasks { display:grid; grid-auto-rows:268px; gap:12px; }
+.task { display:grid; grid-template-columns:160px minmax(0,1fr); gap:16px; align-items:stretch; padding:14px 16px; }
+.task .l { display:flex; flex-direction:column; gap:4px; min-width:0; }
+.task .l .name { font-weight:650; font-size:14px; }
+.task .l .big { font-size:28px; font-weight:700; line-height:1.1; margin-top:4px; }
+.task .c { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.pill { align-self:flex-start; white-space:nowrap; font-size:11px; border:1px solid var(--line); border-radius:999px; padding:0 7px; color:var(--muted); }
+.kv { display:grid; grid-template-columns:auto 1fr; gap:2px 12px; font-size:11.5px; margin-top:6px; }
+.kv dt { color:var(--muted); } .kv dd { margin:0; text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.hd { display:flex; justify-content:space-between; align-items:baseline; gap:8px; font-size:12px; }
+.ngrid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
+.nc { min-width:0; } .skipc { border:1px dashed var(--line); border-radius:8px; padding:6px 8px; }
+.trend svg text { fill:var(--muted); font-size:10px; font-family:inherit; }
+.range { display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); white-space:nowrap; }
+.range input { width:110px; accent-color:var(--cyan); } .range b { color:var(--fg); min-width:18px; text-align:right; }
+tr.row td:first-child a { font-weight:600; }
+@media (max-width:760px) { .tasks { grid-auto-rows:auto; } .task { grid-template-columns:1fr; } .ngrid { grid-template-columns:1fr; } }
+</style>
+<script>
+(function () {
+  var root = document.documentElement, titles = {"en": "GLM-5.2 FP8 · sglang · AKLR accuracy", "zh": "GLM-5.2 FP8 · sglang · AKLR 精度"};
+  function syncButtons() {
+    document.querySelectorAll("[data-set-lang]").forEach(function (button) {
+      button.setAttribute("aria-pressed", String(button.dataset.setLang === root.dataset.lang));
+    });
+  }
+  function set(lang, save) {
+    hidePoint();
+    root.dataset.lang = lang;
+    root.lang = lang === "zh" ? "zh-CN" : "en";
+    document.title = titles[lang];
+    syncButtons();
+    if (save) {
+      try { localStorage.setItem("agentx-lang", lang); } catch (e) {}
+      try {
+        var url = new URL(location.href);
+        url.searchParams.set("lang", lang);
+        history.replaceState(null, "", url);
+      } catch (e) {}
+    }
+  }
+  var asked = new URLSearchParams(location.search).get("lang"), saved = null;
+  try { saved = localStorage.getItem("agentx-lang"); } catch (e) {}
+  function valid(lang) { return lang === "en" || lang === "zh"; }
+  set(valid(asked) ? asked : valid(saved) ? saved : "en", false);
+  document.addEventListener("DOMContentLoaded", syncButtons);
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest("[data-set-lang]");
+    if (button && valid(button.dataset.setLang)) { set(button.dataset.setLang, true); }
+  });
+  var activePoint = null;
+  function hidePoint() {
+    var tooltip = document.getElementById("point-tooltip");
+    if (tooltip) { tooltip.hidden = true; }
+    activePoint = null;
+  }
+  function showPoint(point, x, y) {
+    var tooltip = document.getElementById("point-tooltip");
+    activePoint = point;
+    tooltip.textContent = point.dataset.pointTooltip;
+    tooltip.hidden = false;
+    var box = tooltip.getBoundingClientRect();
+    tooltip.style.left = Math.max(12, Math.min(x + 14, innerWidth - box.width - 12)) + "px";
+    tooltip.style.top = Math.max(12, y + box.height + 26 > innerHeight ? y - box.height - 14 : y + 14) + "px";
+  }
+  document.addEventListener("pointerover", function (event) {
+    var point = event.target.closest("[data-point-tooltip]");
+    if (point) { showPoint(point, event.clientX, event.clientY); }
+  });
+  document.addEventListener("pointermove", function (event) {
+    if (activePoint && event.target === activePoint) {
+      showPoint(activePoint, event.clientX, event.clientY);
+    }
+  });
+  document.addEventListener("pointerout", function (event) {
+    if (event.target === activePoint) { hidePoint(); }
+  });
+  document.addEventListener("focusin", function (event) {
+    var point = event.target.closest("[data-point-tooltip]");
+    if (point) {
+      var box = point.getBoundingClientRect();
+      showPoint(point, box.right, box.bottom);
+    }
+  });
+  document.addEventListener("focusout", function (event) {
+    if (event.target === activePoint) { hidePoint(); }
+  });
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape") { hidePoint(); }
+  });
+  window.addEventListener("scroll", hidePoint, true);
+  window.addEventListener("resize", hidePoint);
+})();
+</script><script type="application/json" id="accuracy-history">{"end": "2026-12-22", "history": [{"date": "2026-12-22", "at": "2026-12-22T04:13:05Z", "run_id": "50713452314", "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/50713452314", "status": "pass", "aklr_sha": "87c3223e5b05daa0765458373e2411e533b8e6e0", "image": "lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e", "reference_key": "06529de0b56c97a9604d757a3942a580a30e32958c06d30c250fc05f1d08614d", "reference_run": "50713452314", "gsm8k": {"score": 96.8916, "threshold": 95.9169, "status": "pass"}, "niah": {"8192": {"score": 100.0, "threshold": 98.0, "status": "pass"}, "32768": {"score": 100.0, "threshold": 98.0, "status": "pass"}, "131072": {"score": 100.0, "threshold": 98.0, "status": "pass"}}}], "lengths": ["8192", "32768", "131072"], "text": {"en": {"newRef": "new reference", "thr": "threshold", "miss": "not run", "error": "run failed", "na": "n/a", "missN": "{k} days not run", "todayErr": "latest run failed", "streak": "failing {k} runs in a row (since {d})", "allPass": "no failure in the last {n} days", "lastFail": "last failure: {d}"}, "zh": {"newRef": "新参考运行", "thr": "阈值", "miss": "未运行", "error": "运行失败", "na": "不适用", "missN": "{k} 天未运行", "todayErr": "最近一次运行失败", "streak": "连续 {k} 次未达标（自 {d} 起）", "allPass": "最近 {n} 天没有未达标", "lastFail": "上次未达标：{d}"}}}</script><script>
+(function () {
+  var data = JSON.parse(document.getElementById("accuracy-history").textContent);
+  var MIN = 5, MAX = 30, DEFAULT = 20;
+  function clamp(v) { v = Math.round(+v); return isNaN(v) ? DEFAULT : Math.max(MIN, Math.min(MAX, v)); }
+  var days = clamp(new URLSearchParams(location.search).get("days") || DEFAULT);
+  var byDate = {};
+  data.history.forEach(function (e) { byDate[e.date] = e; });
+  function dates(n) {
+    var end = Date.parse(data.end + "T00:00:00Z"), out = [];
+    for (var i = n - 1; i >= 0; i--) { out.push(new Date(end - i * 864e5).toISOString().slice(0, 10)); }
+    return out;
+  }
+  var first = data.history.length ? data.history[0].date : data.end;
+  function metric(e, key, date) {
+    if (!e) { return { st: date < first ? "none" : "miss" }; }
+    var m = key === "gsm8k" ? e.gsm8k : (e.niah || {})[key], ref = e.reference_run || e.reference_key;
+    if (!m || m.status === "error" || m.score == null && m.status !== "n/a") { return { st: "error", ref: ref }; }
+    if (m.status === "n/a") { return { st: "na", ref: ref }; }
+    return { st: m.status, v: m.score, thr: m.threshold, ref: ref };
+  }
+  var ORDER = ["miss", "none", "error", "fail", "pending", "pass", "na"];
+  function status(e, key, d) {
+    if (key !== "niah") { return metric(e, key, d).st; }
+    var all = data.lengths.map(function (n) { return metric(e, String(n), d).st; });
+    return ORDER.find(function (s) { return all.indexOf(s) >= 0; }) || "na";
+  }
+  function fmt(s, o) { return s.replace(/\{(\w+)\}/g, function (_, k) { return o[k]; }); }
+  function svg(key, lang, small, width) {
+    var ds = dates(days), pts = ds.map(function (d) { return metric(byDate[d], key, d); });
+    var w = Math.max(small ? 160 : 320, width || 0), h = small ? 150 : 196, n = ds.length;
+    var pad = { l: small ? 30 : 36, r: 6, t: small ? 6 : 16, b: small ? 12 : 14 };
+    var vals = [];
+    pts.forEach(function (p) { if (p.v != null) { vals.push(p.v); } if (p.thr != null) { vals.push(p.thr); } });
+    if (!vals.length) { vals = [0, 100]; }
+    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+    var span = Math.max(hi - lo, 1);
+    lo -= span * 0.25; hi = Math.min(100.3, hi + span * 0.2);
+    function X(i) { return pad.l + (n > 1 ? i * (w - pad.l - pad.r) / (n - 1) : 0); }
+    function Y(v) { return pad.t + (hi - v) / (hi - lo) * (h - pad.t - pad.b); }
+    var yb = h - pad.b + (small ? 7 : 6), o = '<svg viewBox="0 0 ' + w + " " + h + '" width="' + w + '" height="' + h + '" style="display:block;overflow:visible">';
+    [lo + (hi - lo) * 0.12, hi - (hi - lo) * 0.12].forEach(function (v) {
+      o += '<text x="' + (pad.l - 4) + '" y="' + (Y(v) + 3) + '" text-anchor="end">' + v.toFixed(1) + "</text>";
+    });
+    var current = null;
+    for (var i = n - 1; i >= 0; i--) { if (pts[i].ref) { current = pts[i].ref; break; } }
+    var start = 0;
+    while (start < n) {
+      var ref = pts[start].ref, end = start;
+      if (!ref || pts[start].thr == null) { start++; continue; }
+      while (end + 1 < n && (pts[end + 1].ref === ref || !pts[end + 1].ref)) { end++; }
+      var thr = null;
+      for (var j = start; j <= end; j++) { if (pts[j].ref === ref && pts[j].thr != null) { thr = pts[j].thr; } }
+      var x1 = X(start) - (start ? 0 : 0), x2 = end === n - 1 ? w - pad.r : X(end + 1);
+      if (thr != null) {
+        o += ref === current
+          ? '<line x1="' + x1 + '" x2="' + x2 + '" y1="' + Y(thr) + '" y2="' + Y(thr) + '" stroke="var(--bad)" stroke-width="1.5"/>'
+          : '<line x1="' + x1 + '" x2="' + x2 + '" y1="' + Y(thr) + '" y2="' + Y(thr) + '" stroke="var(--bad)" stroke-width="1.2" stroke-dasharray="4 3" opacity=".5"/>';
+      }
+      start = end + 1;
+    }
+    var last = null;
+    pts.forEach(function (p, i) {
+      if (!p.ref) { return; }
+      if (last !== null && p.ref !== last) {
+        o += '<line x1="' + X(i) + '" x2="' + X(i) + '" y1="' + (small ? pad.t : pad.t - 12) + '" y2="' + (h - pad.b) + '" stroke="var(--muted)" stroke-dasharray="3 3"/>';
+        if (!small) {
+          var label = data.text[lang].newRef + " " + ds[i].slice(5);
+          o += X(i) > w * 0.55
+            ? '<text x="' + (X(i) - 4) + '" y="' + (pad.t - 5) + '" text-anchor="end">' + label + "</text>"
+            : '<text x="' + (X(i) + 4) + '" y="' + (pad.t - 5) + '">' + label + "</text>";
+        }
+      }
+      last = p.ref;
+    });
+    var idx = [], solid = "", dash = "";
+    pts.forEach(function (p, i) { if (p.v != null) { idx.push(i); } });
+    idx.forEach(function (i, k) {
+      if (!k) { return; }
+      var j = idx[k - 1], seg = "M" + X(j).toFixed(1) + "," + Y(pts[j].v).toFixed(1) + "L" + X(i).toFixed(1) + "," + Y(pts[i].v).toFixed(1);
+      if (i - j === 1) { solid += seg; } else { dash += seg; }
+    });
+    o += '<path d="' + solid + '" fill="none" stroke="var(--muted)" stroke-width="1.2" opacity=".8"/>';
+    o += '<path d="' + dash + '" fill="none" stroke="var(--muted)" stroke-width="1.2" stroke-dasharray="3 3" opacity=".6"/>';
+    var T = data.text[lang], colors = { pass: "var(--ok)", fail: "var(--warn)", pending: "#818cf8" };
+    pts.forEach(function (p, i) {
+      if (p.st === "na" || p.st === "none") { return; }
+      var cx = X(i), lastPoint = i === n - 1;
+      var tip = ds[i] + " · " + (p.st === "miss" ? T.miss : p.st === "error" ? T.error : p.st === "na" ? T.na : p.v.toFixed(1) + (p.thr != null ? " (" + T.thr + " " + p.thr.toFixed(1) + ")" : ""));
+      var attr = ' tabindex="0" data-point-tooltip="' + tip.replace(/"/g, "&quot;") + '"';
+      if (p.st === "miss") { o += '<circle cx="' + cx + '" cy="' + yb + '" r="' + (small ? 2.4 : 3) + '" fill="none" stroke="var(--muted)" stroke-width="1.3"' + attr + "/>"; return; }
+      if (p.st === "error") {
+        var k = small ? 3 : 4;
+        o += '<g stroke="var(--bad)" stroke-width="2"' + attr + '><rect x="' + (cx - k) + '" y="' + (yb - k) + '" width="' + 2 * k + '" height="' + 2 * k + '" fill="transparent" stroke="none"/><line x1="' + (cx - k) + '" y1="' + (yb - k) + '" x2="' + (cx + k) + '" y2="' + (yb + k) + '"/><line x1="' + (cx - k) + '" y1="' + (yb + k) + '" x2="' + (cx + k) + '" y2="' + (yb - k) + '"/></g>';
+        return;
+      }
+      o += '<circle cx="' + cx + '" cy="' + Y(p.v) + '" r="' + (lastPoint ? (small ? 3.6 : 4.8) : (small ? 1.8 : 2.5)) + '" fill="' + (colors[p.st] || "var(--muted)") + '"' + (lastPoint ? ' stroke="var(--fg)" stroke-width="1.5"' : "") + attr + "/>";
+    });
+    if (!small) {
+      o += '<text x="' + pad.l + '" y="' + (h + 10) + '">' + ds[0] + '</text><text x="' + (w - pad.r) + '" y="' + (h + 10) + '" text-anchor="end">' + ds[n - 1] + "</text>";
+    }
+    return o + "</svg>";
+  }
+  function note(key, lang) {
+    var T = data.text[lang], ds = dates(days), st = ds.map(function (d) { return status(byDate[d], key, d); });
+    var runs = [], missing = 0;
+    st.forEach(function (s, i) { if (s === "miss") { missing++; } else if (s !== "none") { runs.push([s, i]); } });
+    var tail = missing ? " · " + fmt(T.missN, { k: missing }) : "";
+    if (st[st.length - 1] === "error") { return T.todayErr + tail; }
+    var k = 0;
+    for (var q = runs.length - 1; q >= 0 && runs[q][0] === "fail"; q--) { k++; }
+    if (k) { return fmt(T.streak, { k: k, d: ds[runs[runs.length - k][1]] }) + tail; }
+    var j = st.lastIndexOf("fail");
+    return (j < 0 ? fmt(T.allPass, { n: days }) : fmt(T.lastFail, { d: ds[j] })) + tail;
+  }
+  function draw() {
+    document.querySelectorAll("[data-trend]").forEach(function (el) {
+      if (!el.offsetParent) { return; }
+      el.innerHTML = svg(el.dataset.trend, el.dataset.lang, el.dataset.small === "1", el.clientWidth);
+    });
+    document.querySelectorAll("[data-trend-note]").forEach(function (el) {
+      el.textContent = note(el.dataset.trendNote, el.dataset.lang);
+    });
+    document.querySelectorAll("[data-days]").forEach(function (el) { el.textContent = days; });
+    document.querySelectorAll("[data-days-input]").forEach(function (el) { el.value = days; });
+    var ds = dates(days);
+    document.querySelectorAll("[data-window]").forEach(function (el) { el.textContent = ds[0] + " → " + ds[ds.length - 1]; });
+  }
+  document.addEventListener("input", function (event) {
+    if (!event.target.matches("[data-days-input]")) { return; }
+    days = clamp(event.target.value);
+    try { var url = new URL(location.href); url.searchParams.set("days", days); history.replaceState(null, "", url); } catch (e) {}
+    draw();
+  });
+  var resized = null;
+  window.addEventListener("resize", function () { clearTimeout(resized); resized = setTimeout(draw, 100); });
+  document.addEventListener("click", function (event) { if (event.target.closest("[data-set-lang]")) { setTimeout(draw, 0); } });
+  if (document.readyState === "loading") { document.addEventListener("DOMContentLoaded", draw); } else { draw(); }
+})();
+</script></head>
+<body>
+<div class="page" data-page="en" lang="en">
+<header><div class="top"><h1>AKLR accuracy · GLM-5.2 FP8 · mi355x · sglang</h1><div style="display:flex;gap:12px;align-items:center"><label class="range">range <input type="range" min="5" max="30" step="1" value="20" data-days-input><b data-days>20</b> days</label><div class="lang-switch" role="group" aria-label="Language"><button type="button" data-set-lang="en" aria-pressed="true">EN</button><button type="button" data-set-lang="zh" aria-pressed="false">中文</button></div></div></div>
+<div class="meta"><a href="../../../../../../index.html?lang=en">← AKLR accuracy</a> · <a href="https://github.com/AMD-AGI/AKLR/actions/runs/50713452314">run 50713452314</a> · 2026-12-22T04:13:05Z · aklr-50713452314-1-sweep-1-68b8476c48-6ttgd · AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/87c3223e5b05daa0765458373e2411e533b8e6e0"><code>87c3223e5b</code></a> · client SemiAnalysisAI/InferenceX <a href="https://github.com/SemiAnalysisAI/InferenceX/commit/8f29d8dc12329bb30a0300cd1c31f4e4cc2a19e4"><code>8f29d8dc12</code></a></div></header>
+<main>
+<div style="display:flex;align-items:center;gap:10px;margin-bottom:4px"><h2 style="margin:0">glm52-fp8/mi355x/sglang</h2><span class="verdict t-pass"><i class="dot s-pass"></i>pass</span></div>
+<div class="lg"><span><i style="width:12px;height:2px;background:var(--bad)"></i>threshold</span><span><i style="width:12px;border-top:2px dashed var(--bad);opacity:.6"></i>earlier reference threshold</span><span><i style="height:11px;border-left:1px dashed var(--muted)"></i>new reference run</span><span><i class="dot s-pass"></i>pass</span><span><i class="dot s-fail"></i>fail</span><span><i class="dot s-pending"></i>reference pending</span><span><i class="dot" style="border:1.3px solid var(--muted)"></i>not run</span><span class="t-error">×</span><span>run failed</span></div>
+<div class="tasks"><div class="card task"><div class="l"><span class="name">GSM8K</span><span class="pill">5-shot · 1319 · conc 48</span><span class="big t-pass">96.9</span><span class="verdict t-pass"><i class="dot s-pass"></i>pass</span><dl class="kv"><dt>threshold</dt><dd>95.9</dd><dt>baseline mean</dt><dd>96.9</dd><dt>noise σ</dt><dd>0.16</dd></dl></div><div class="c trend"><div class="hd"><b>score · last <span data-days>20</span> days</b><span class="fl" data-trend-note="gsm8k" data-lang="en"></span></div><div data-trend="gsm8k" data-lang="en"></div></div></div><div class="card task"><div class="l"><span class="name">NIAH</span><span class="pill">3 × 100 / length · conc 8/8/8</span><span class="big t-pass" style="font-size:24px">3 / 3</span><span class="verdict t-pass"><i class="dot s-pass"></i>pass</span></div><div class="c trend"><div class="ngrid"><div class="nc"><div class="hd"><b>8K</b><b class="t-pass">100.0</b></div><div class="fl" style="margin-bottom:4px">threshold 98.0 · baseline 100.0</div><div data-trend="8192" data-lang="en" data-small="1"></div></div><div class="nc"><div class="hd"><b>32K</b><b class="t-pass">100.0</b></div><div class="fl" style="margin-bottom:4px">threshold 98.0 · baseline 100.0</div><div data-trend="32768" data-lang="en" data-small="1"></div></div><div class="nc"><div class="hd"><b>128K</b><b class="t-pass">100.0</b></div><div class="fl" style="margin-bottom:4px">threshold 98.0 · baseline 100.0</div><div data-trend="131072" data-lang="en" data-small="1"></div></div></div><div class="hd" style="margin-top:6px"><span class="fl">score · last <span data-days>20</span> days · <span class="fl" data-trend-note="niah" data-lang="en"></span></span><span class="fl" data-window></span></div></div></div></div>
+<h2>Provenance</h2>
+<div class="card"><dl><dt>model id</dt><dd>glm52-fp8</dd><dt>target id</dt><dd>mi355x</dd><dt>framework</dt><dd>sglang</dd><dt>weights</dt><dd>zai-org/GLM-5.2-FP8 @ ba978f7d347eaf65d22f1a86833408afdb953541</dd><dt>planned image</dt><dd><code>lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e</code></dd><dt>verified image ID</dt><dd><code>sha256:540f395f30fe967ddb9601e5e88f7c094a851d5dc5da20d8ee8aea49863aa51a</code></dd><dt>recipe source</dt><dd><code>benchmarks/accuracy/recipes/GLM/mi355x/sglang/accuracy.glm52-fp8.json</code> · sha256 <code>1d702ce33b03</code></dd><dt>client</dt><dd>SemiAnalysisAI/InferenceX <a href="https://github.com/SemiAnalysisAI/InferenceX/commit/8f29d8dc12329bb30a0300cd1c31f4e4cc2a19e4"><code>8f29d8dc12</code></a></dd><dt>lm-eval</dt><dd>EleutherAI/lm-evaluation-harness <a href="https://github.com/EleutherAI/lm-evaluation-harness/commit/b315ef3b05176acc9732bb7fdec116abe1ecc476"><code>b315ef3b05</code></a> · lm_eval 0.4.9.2 · datasets 5.2.0 · transformers 5.19.0 · wonderwords 3.0.1 · nltk 3.10.4</dd><dt>baseline</dt><dd>reference run <a href="https://github.com/AMD-AGI/AKLR/actions/runs/50713452314">run 50713452314</a> · AKLR off · 3 repeats · 2026-12-22 · <code>sha256:d7a39c6a6326</code></dd><dt>rule</dt><dd><code>threshold = mean − max(3σ, GSM8K 1 / NIAH 2)</code> · GSM8K strict-match</dd><dt>concurrency</dt><dd>gsm8k 48 · niah 8/8/8</dd><dt>server packages</dt><dd>sglang 1.0.0 · torch 2.11.0+rocm10.0.0 · triton 3.8.0+git4cff872c.rocm10.0.0 · amd-aiter 0.1.29.dev156+g581579ab5.d20261201 · flydsl 0.4.2</dd><dt>AKLR</dt><dd><a href="https://github.com/AMD-AGI/AKLR/commit/87c3223e5b05daa0765458373e2411e533b8e6e0"><code>87c3223e5b</code></a></dd><dt>host</dt><dd>aklr-50713452314-1-sweep-1-68b8476c48-6ttgd · AMD Instinct MI355X</dd><dt>generated</dt><dd>2026-12-22T04:14:45Z</dd></dl></div>
+</main></div>
+<div class="page" data-page="zh" lang="zh-CN">
+<header><div class="top"><h1>AKLR 精度 · GLM-5.2 FP8 · mi355x · sglang</h1><div style="display:flex;gap:12px;align-items:center"><label class="range">时间范围 <input type="range" min="5" max="30" step="1" value="20" data-days-input><b data-days>20</b> 天</label><div class="lang-switch" role="group" aria-label="语言"><button type="button" data-set-lang="en" aria-pressed="false">EN</button><button type="button" data-set-lang="zh" aria-pressed="true">中文</button></div></div></div>
+<div class="meta"><a href="../../../../../../index.html?lang=zh">← AKLR 精度</a> · <a href="https://github.com/AMD-AGI/AKLR/actions/runs/50713452314">运行 50713452314</a> · 2026-12-22T04:13:05Z · aklr-50713452314-1-sweep-1-68b8476c48-6ttgd · AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/87c3223e5b05daa0765458373e2411e533b8e6e0"><code>87c3223e5b</code></a> · 客户端 SemiAnalysisAI/InferenceX <a href="https://github.com/SemiAnalysisAI/InferenceX/commit/8f29d8dc12329bb30a0300cd1c31f4e4cc2a19e4"><code>8f29d8dc12</code></a></div></header>
+<main>
+<div style="display:flex;align-items:center;gap:10px;margin-bottom:4px"><h2 style="margin:0">glm52-fp8/mi355x/sglang</h2><span class="verdict t-pass"><i class="dot s-pass"></i>达标</span></div>
+<div class="lg"><span><i style="width:12px;height:2px;background:var(--bad)"></i>阈值</span><span><i style="width:12px;border-top:2px dashed var(--bad);opacity:.6"></i>旧参考阈值</span><span><i style="height:11px;border-left:1px dashed var(--muted)"></i>新参考运行</span><span><i class="dot s-pass"></i>达标</span><span><i class="dot s-fail"></i>未达标</span><span><i class="dot s-pending"></i>待建参考运行</span><span><i class="dot" style="border:1.3px solid var(--muted)"></i>未运行</span><span class="t-error">×</span><span>运行失败</span></div>
+<div class="tasks"><div class="card task"><div class="l"><span class="name">GSM8K</span><span class="pill">5-shot · 1319 · conc 48</span><span class="big t-pass">96.9</span><span class="verdict t-pass"><i class="dot s-pass"></i>达标</span><dl class="kv"><dt>阈值</dt><dd>95.9</dd><dt>基准均值</dt><dd>96.9</dd><dt>实测波动 σ</dt><dd>0.16</dd></dl></div><div class="c trend"><div class="hd"><b>分数 · 最近 <span data-days>20</span> 天</b><span class="fl" data-trend-note="gsm8k" data-lang="zh"></span></div><div data-trend="gsm8k" data-lang="zh"></div></div></div><div class="card task"><div class="l"><span class="name">NIAH</span><span class="pill">3 × 100 / 档 · conc 8/8/8</span><span class="big t-pass" style="font-size:24px">3 / 3</span><span class="verdict t-pass"><i class="dot s-pass"></i>达标</span></div><div class="c trend"><div class="ngrid"><div class="nc"><div class="hd"><b>8K</b><b class="t-pass">100.0</b></div><div class="fl" style="margin-bottom:4px">阈值 98.0 · 基准 100.0</div><div data-trend="8192" data-lang="zh" data-small="1"></div></div><div class="nc"><div class="hd"><b>32K</b><b class="t-pass">100.0</b></div><div class="fl" style="margin-bottom:4px">阈值 98.0 · 基准 100.0</div><div data-trend="32768" data-lang="zh" data-small="1"></div></div><div class="nc"><div class="hd"><b>128K</b><b class="t-pass">100.0</b></div><div class="fl" style="margin-bottom:4px">阈值 98.0 · 基准 100.0</div><div data-trend="131072" data-lang="zh" data-small="1"></div></div></div><div class="hd" style="margin-top:6px"><span class="fl">分数 · 最近 <span data-days>20</span> 天 · <span class="fl" data-trend-note="niah" data-lang="zh"></span></span><span class="fl" data-window></span></div></div></div></div>
+<h2>来源信息</h2>
+<div class="card"><dl><dt>模型标识</dt><dd>glm52-fp8</dd><dt>测试目标标识</dt><dd>mi355x</dd><dt>框架</dt><dd>sglang</dd><dt>权重</dt><dd>zai-org/GLM-5.2-FP8 @ ba978f7d347eaf65d22f1a86833408afdb953541</dd><dt>计划镜像</dt><dd><code>lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e</code></dd><dt>已验证镜像 ID</dt><dd><code>sha256:540f395f30fe967ddb9601e5e88f7c094a851d5dc5da20d8ee8aea49863aa51a</code></dd><dt>recipe 来源</dt><dd><code>benchmarks/accuracy/recipes/GLM/mi355x/sglang/accuracy.glm52-fp8.json</code> · sha256 <code>1d702ce33b03</code></dd><dt>客户端</dt><dd>SemiAnalysisAI/InferenceX <a href="https://github.com/SemiAnalysisAI/InferenceX/commit/8f29d8dc12329bb30a0300cd1c31f4e4cc2a19e4"><code>8f29d8dc12</code></a></dd><dt>lm-eval</dt><dd>EleutherAI/lm-evaluation-harness <a href="https://github.com/EleutherAI/lm-evaluation-harness/commit/b315ef3b05176acc9732bb7fdec116abe1ecc476"><code>b315ef3b05</code></a> · lm_eval 0.4.9.2 · datasets 5.2.0 · transformers 5.19.0 · wonderwords 3.0.1 · nltk 3.10.4</dd><dt>基准</dt><dd>参考运行 <a href="https://github.com/AMD-AGI/AKLR/actions/runs/50713452314">运行 50713452314</a> · AKLR off · 3 次重复 · 2026-12-22 · <code>sha256:d7a39c6a6326</code></dd><dt>判定规则</dt><dd><code>threshold = mean − max(3σ, GSM8K 1 / NIAH 2)</code> · GSM8K strict-match</dd><dt>并发</dt><dd>gsm8k 48 · niah 8/8/8</dd><dt>服务端版本</dt><dd>sglang 1.0.0 · torch 2.11.0+rocm10.0.0 · triton 3.8.0+git4cff872c.rocm10.0.0 · amd-aiter 0.1.29.dev156+g581579ab5.d20261201 · flydsl 0.4.2</dd><dt>AKLR</dt><dd><a href="https://github.com/AMD-AGI/AKLR/commit/87c3223e5b05daa0765458373e2411e533b8e6e0"><code>87c3223e5b</code></a></dd><dt>主机</dt><dd>aklr-50713452314-1-sweep-1-68b8476c48-6ttgd · AMD Instinct MI355X</dd><dt>生成时间</dt><dd>2026-12-22T04:14:45Z</dd></dl></div>
+</main></div>
+<div id="point-tooltip" class="point-tooltip" role="tooltip" hidden></div>
+</body></html>
