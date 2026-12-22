@@ -124,6 +124,8 @@ def parse_campaign_inputs(inputs, request):
         reasons.append(f"payload has {name!r}, which is not one of {', '.join(SLUG_PAYLOAD_FIELDS)}")
     if len(set(slugs)) != len(slugs):
         reasons.append("targets names a target twice")
+    if "problem_set" in request and "model" not in request:  # no one wrote it, so it takes no default
+        reasons.append("a problem set's request names no model")
     model = payload.get("model", request.get("model", DEFAULT_MODEL))
     if not progress.is_text(model, MODEL_PATTERN):
         reasons.append(f"model {model!r} is not a name")
