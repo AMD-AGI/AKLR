@@ -286,6 +286,7 @@
       }
     ],
     "requires": {
+      "aiter": ">=0.1.29",
       "triton": ">=3.8"
     },
     "author": "zhaoan12-prc",
