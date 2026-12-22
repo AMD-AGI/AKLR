@@ -88,6 +88,37 @@ class MhcFusedPostPreBaseline(Baseline):
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
         from aiter.ops.mhc import mhc_fused_post_pre
 
+        # v0.1.30's fused HIP GEMM reads 24 rows even for the four-row hc_head.
+        # Use aiter's own post + pre decomposition only for this unsafe case.
+        # https://github.com/ROCm/aiter/blob/v0.1.30/csrc/kernels/mhc_kernels.cu#L2569
+        if sinkhorn_repeat == 0 and fn.shape[0] == 4:
+            from aiter.ops.mhc import mhc_post, mhc_pre
+
+            residual = torch.empty_like(residual_in, memory_format=torch.contiguous_format)
+            mhc_post(
+                residual,
+                layer_input,
+                residual_in,
+                post_layer_mix,
+                comb_res_mix,
+                res_preshuffle=res_preshuffle,
+            )
+            post, comb, folded = mhc_pre(
+                residual,
+                fn,
+                hc_scale,
+                hc_base,
+                rms_eps,
+                hc_pre_eps,
+                hc_sinkhorn_eps,
+                hc_post_mult_value,
+                sinkhorn_repeat,
+                norm_weight,
+                norm_eps,
+                w_preshuffle_bf16=int(w_preshuffle_bf16),
+            )
+            return post, comb, folded, residual
+
         # The public function has an extra force_fused argument before w_preshuffle_bf16.
         return mhc_fused_post_pre(
             layer_input,

@@ -17,6 +17,15 @@ _LOG_UNIFORM = {
 }
 
 
+def _pack_projection(fn: torch.Tensor) -> torch.Tensor:
+    """Interleave the BF16 high part and the rounded remainder, one K block at a time."""
+    block = 8  # mhc_shuffle_fn on gfx950
+    high = fn.bfloat16()
+    low = (fn - high.float()).bfloat16()
+    pairs = torch.stack((high.reshape(-1, block), low.reshape(-1, block)), dim=1)
+    return pairs.view(torch.int32).reshape(fn.shape)
+
+
 class MhcInitializer(Initializer):
     """Draw normal activations and biases, LeCun-normal projections and log-uniform mix weights."""
 
@@ -44,5 +53,8 @@ class MhcInitializer(Initializer):
                     draws = torch.randn(shape, generator=generator)
                     if name == "fn":
                         draws.div_(math.sqrt(sizes["projection_size"]))
-                    group[name] = draws.to(value.dtype)
+                    if name == "fn" and value.dtype == torch.int32:
+                        group[name] = _pack_projection(draws)
+                    else:
+                        group[name] = draws.to(value.dtype)
         return [group]

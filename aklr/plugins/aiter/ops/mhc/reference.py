@@ -13,10 +13,18 @@ from aklr.core.operator.criteria import BF16_TOLERANCE, FP32_TOLERANCE
 _MIX_TOLERANCE = ToleranceCriterion(atol=1e-2, rtol=1e-2)
 
 
+def _unpack_projection(fn: torch.Tensor) -> torch.Tensor:
+    block = 8  # mhc_shuffle_fn on gfx950
+    high, low = fn.contiguous().view(torch.bfloat16).reshape(-1, 2, block).unbind(1)
+    return (high.float() + low.float()).reshape(fn.shape)
+
+
 def _post(
     x: torch.Tensor, residual: torch.Tensor, post_layer_mix: torch.Tensor, comb_res_mix: torch.Tensor
 ) -> torch.Tensor:
-    post = x.float().unsqueeze(1) * post_layer_mix.reshape(*residual.shape[:2], 1)
+    post = x.float().reshape(residual.shape[0], 1, residual.shape[2]) * post_layer_mix.reshape(
+        *residual.shape[:2], 1
+    )
     return (post + comb_res_mix.mT @ residual.float()).to(residual.dtype)
 
 
@@ -46,21 +54,28 @@ class MhcPreReference(Reference):
         w_preshuffle_bf16: int = 0,
         res_preshuffle: bool = False,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        if w_preshuffle_bf16:
+            fn = _unpack_projection(fn)
         tokens, streams, _ = residual.shape
         flat = residual.float().flatten(1)
         rms = torch.rsqrt(flat.square().mean(dim=-1, keepdim=True) + rms_eps)
         logits = (flat @ fn.mT) * rms
-        sizes = (streams, streams, streams * streams)
-        pre, post, comb = logits.split(sizes, dim=-1)
-        pre_bias, post_bias, comb_bias = hc_base.split(sizes)
-        pre_mix = torch.sigmoid(pre * hc_scale[0] + pre_bias) + hc_pre_eps
-        post_mix = torch.sigmoid(post * hc_scale[1] + post_bias) * hc_post_mult_value
-        comb_mix = (comb * hc_scale[2] + comb_bias).reshape(tokens, streams, streams)
-        comb_mix = comb_mix.softmax(dim=-1) + hc_sinkhorn_eps
-        comb_mix = comb_mix / (comb_mix.sum(dim=-2, keepdim=True) + hc_sinkhorn_eps)
-        for _ in range(sinkhorn_repeat - 1):
-            comb_mix = comb_mix / (comb_mix.sum(dim=-1, keepdim=True) + hc_sinkhorn_eps)
+        pre_mix = torch.sigmoid(logits[:, :streams] * hc_scale[0] + hc_base[:streams]) + hc_pre_eps
+        if sinkhorn_repeat <= 0:
+            # HIP writes both mix buffers only for positive counts. AKLR zeros unused outputs.
+            post_mix = logits.new_zeros((tokens, streams))
+            comb_mix = logits.new_zeros((tokens, streams, streams))
+        else:
+            sizes = (streams, streams, streams * streams)
+            _, post, comb = logits.split(sizes, dim=-1)
+            _, post_bias, comb_bias = hc_base.split(sizes)
+            post_mix = torch.sigmoid(post * hc_scale[1] + post_bias) * hc_post_mult_value
+            comb_mix = (comb * hc_scale[2] + comb_bias).reshape(tokens, streams, streams)
+            comb_mix = comb_mix.softmax(dim=-1) + hc_sinkhorn_eps
             comb_mix = comb_mix / (comb_mix.sum(dim=-2, keepdim=True) + hc_sinkhorn_eps)
+            for _ in range(sinkhorn_repeat - 1):
+                comb_mix = comb_mix / (comb_mix.sum(dim=-1, keepdim=True) + hc_sinkhorn_eps)
+                comb_mix = comb_mix / (comb_mix.sum(dim=-2, keepdim=True) + hc_sinkhorn_eps)
         layer_input = (residual.float() * pre_mix.unsqueeze(-1)).sum(dim=1)
         if norm_weight is not None:
             mean_square = layer_input.square().mean(dim=-1, keepdim=True)
@@ -128,5 +143,6 @@ class MhcFusedPostPreReference(Reference):
             sinkhorn_repeat,
             norm_weight,
             norm_eps,
+            w_preshuffle_bf16=int(w_preshuffle_bf16),
         )
         return post, comb, folded, next_residual
