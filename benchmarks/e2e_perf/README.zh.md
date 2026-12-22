@@ -261,6 +261,10 @@ models:
 
 recipe、权重、workload、客户端或 GPU 后端的任何改动都会改变该组的 run key，下一次定时运行会重新测量它。
 
+每组的 SaFE pod 从 Crusoe 的共享 HF hub 缓存 `/mnt/hf_cache`（`module load hfc` 设为 `HF_HUB_CACHE` 的目录）读取权重和 recipe 用到的草稿模型，以 host path 只读挂载；仓库或草稿模型的 snapshot 缺失时 sweep 失败。在 Crusoe 登录节点上执行 `module load hfc` 后，`hfc <repo>` 申请缓存一个仓库，`hfc --status <repo>` 查看其状态。该缓存每个仓库只存一份，存有任一版本后对任何 revision 都报告就绪，所以 `e2e.yaml` 不固定 revision：sweep 加载缓存中的那一份。
+
+该缓存不写 `refs/`，而离线时 huggingface_hub 只能通过 `refs/main` 解析不带 revision 的仓库名：框架正是这样引用草稿模型的，即使 recipe 固定了草稿模型的 revision，SGLang 也按 `main` 读取它的 config。因此 e2e、mono 和 accuracy 的服务进程通过工作目录中的视图 `hf-hub/` 读取 hub：视图链接 hub 中的各项，并为没有 `refs/main`、只有一个 snapshot 的仓库补一个指向该 snapshot 的 `refs/main`。hub 本身保持只读。
+
 ## 4. 仓库设置
 
 1. 在 **Settings → Secrets and variables → Actions → Variables** 设置：

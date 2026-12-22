@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+import os
 
 from mono import plan, runtime
 
@@ -16,7 +17,8 @@ def test_each_side_runs_its_own_point_in_its_aklr_mode(tmp_path, monkeypatch, ca
     hub = tmp_path / "hub"
     snapshot = hub / "models--deepseek-ai--DeepSeek-V4-Pro-0813/snapshots" / REVISION
     snapshot.mkdir(parents=True)
-    hosts, served = [], []
+    monkeypatch.setenv("HF_HUB_CACHE", str(hub))
+    hosts, served, hubs = [], [], []
 
     def host_settings(args, serving):
         hosts.append(args.model_path)
@@ -24,6 +26,7 @@ def test_each_side_runs_its_own_point_in_its_aklr_mode(tmp_path, monkeypatch, ca
 
     def run_point(point, out, host):
         served.append((out.name, point["launch"]["env"]))
+        hubs.append(os.environ["HF_HUB_CACHE"])
         if (
             out.name == "baseline"
         ):  # its server dies loading, as SGLang's launcher ends itself when a rank fails
@@ -52,6 +55,10 @@ def test_each_side_runs_its_own_point_in_its_aklr_mode(tmp_path, monkeypatch, ca
 
     # the client tokenizes with the snapshot the server loads, the hub's only one, and the results record it
     assert hosts == [str(snapshot)]
+    # the servers read the hub through a view in the work directory whose refs/main names that snapshot
+    view = (tmp_path / "work").resolve() / "hf-hub"
+    assert hubs == [str(view)] * 2
+    assert (view / "models--deepseek-ai--DeepSeek-V4-Pro-0813/refs/main").read_text() == REVISION
     assert [side for side, _ in served] == ["baseline", "aklr"]
     (_, off), (_, on) = served
     assert (off["AKLR_DISABLE"], off["AKLR_SGLANG_PLUGIN"], off["SGLANG_PLUGINS"]) == (
