@@ -41,47 +41,6 @@ WINDOW, SWA_WIDTH = 128, 192  # a row's window index slots: the window + the blo
 # the checkpoint's draft stages are mtp.{stage}
 _CKPT_SHARED = re.compile(r"mtp\.(?P<i>\d+)\.ffn\.shared_experts\.(?P<w>w[123])\.(?P<kind>weight|scale)")
 
-# by file under sglang/ (``f(p)``: a parameter, ``"x"``: a literal); test_contract.py pins them
-SGLANG_READS = {
-    "kernels/plugin_kernels/amd/spec.py|srt/monokernels/spec.py": (
-        "DeviceLimits",
-        "Feature",
-        "MonoSpec",
-        "Requirements",
-    ),
-    "kernels/ops/layernorm/mhc.py": ("mhc_combine",),
-    "srt/environ.py": ("envs", "SGLANG_DSPARK_EMBED_IN_GRAPH"),
-    "srt/layers/logits_processor.py": (
-        "LogitsProcessorOutput",
-        "next_token_logits",
-        "hidden_states",
-    ),
-    # DeepseekV4ForCausalLMDSpark.forward, which the routed forward stands in for
-    "srt/models/deepseek_v4_dspark.py": (
-        "forward(input_ids)",
-        "forward(positions)",
-        "forward(forward_batch)",
-        "forward(input_embeds)",
-        "stages",
-        "forward_embed",
-        "hc_mult",
-        "hc_pre_from_prev_sublayer",
-        "sample_from_anchor",
-        '"dspark_n_routed_experts"',
-        '"dspark_num_experts_per_tok"',
-    ),
-    "srt/models/deepseek_v4.py": (
-        "wq_a",
-        "wkv",
-        "fuse_wqa_wkv",
-        "q_head_norm",
-        "n_local_heads",
-        "compress_ratio",
-    ),
-    "srt/runtime_context.py": ("get_parallel", "get_spec", '"tp_group"'),
-    "srt/speculative/dspark_components/dspark_config.py": ("dspark_gamma_from_num_draft_tokens",),
-}
-
 
 def _tokens_per_request(model) -> int:
     """A draft block's rows a request: gamma, or gamma + 1 without the anchor."""
@@ -249,55 +208,6 @@ import functools
 import logging
 
 logger = logging.getLogger(__name__)
-
-# by file under sglang/, as SGLANG_READS: what the Markov block's wiring reads
-MARKOV_SGLANG_READS = {
-    "srt/kernel_plugins/nvidia/binding.py": (
-        "megakernel_draft_sampler",
-        "built_megakernel",
-        '"_megakernel"',
-        # _InstalledMegakernel's fields and the built entries SGLang reads, which MarkovEntries stands in for
-        "binding",
-        "tensor_entry",
-        "prepare",
-        "widths",
-        "graph_variants",
-        "draft_loop",
-        "draft_extend",
-        "begin_draft_round",
-    ),
-    "srt/kernel_plugins/nvidia/dspark_binding.py": (
-        "factory(gamma)",
-        "factory(max_bs)",
-        "factory(greedy_draft)",
-        "factory(noise)",
-        "factory(draft_tokens)",
-        "factory(step_logits)",
-        "factory(step_temperatures)",
-        "step(model_hidden, anchor_tokens)",
-    ),
-    "srt/models/deepseek_v4_dspark.py": (
-        "DSparkV4MarkovHead",
-        "compute_base_logits",
-        "_use_fp32_lm_head",
-        "_opt_markov_w2_tp_shard",
-        "sample_from_anchor",
-        "markov_head",
-        "markov_w1",
-        "markov_w2",
-        "_tp_shard",
-        "_shard_group",
-        "org_vocab_start",
-        "org_vocab_end",
-        "lm_head",
-        "num_embeddings_per_partition",
-    ),
-    "srt/models/dspark.py": ("vocab_shard", "vocab_size"),
-    "srt/speculative/dspark_components/dspark_draft.py": ("DraftNoise", "key", "offset"),
-    "srt/speculative/dspark_components/dspark_draft_sampler.py": (
-        "input_ids.view(bs, self.query_token_num)[:, 0]",
-    ),
-}
 
 _MARKOV = "deepseek_v41_flash_markov_block"
 # the op's sequences a call at most (its contract's n_seqs)
