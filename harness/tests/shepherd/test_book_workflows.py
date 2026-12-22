@@ -21,8 +21,9 @@ def step(job, name):
     return found
 
 
-def run_step(job, name, tmp_path, gh="exit 1", env=(), **values):
-    """A step's script with its expressions filled in from `values`, by the last word of each, and `gh` a script."""
+def run_step(job, name, tmp_path, gh="exit 1", env=(), cwd=ROOT, **values):
+    """A step's script with its expressions filled in from `values`, by the last word of each, `gh` a script, and the
+    run's own folder, /tmp/gh-aw, one of the test's."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
     (bin_dir / "gh").write_text(f"#!/bin/bash\n{gh}\n")
@@ -46,8 +47,8 @@ def run_step(job, name, tmp_path, gh="exit 1", env=(), **values):
         "GITHUB_RUN_ID": "77",
     }
     done = subprocess.run(
-        ["bash", "-eo", "pipefail", "-c", fill(found["run"])],
-        cwd=ROOT,
+        ["bash", "-eo", "pipefail", "-c", fill(found["run"]).replace("/tmp/gh-aw", f"{tmp_path}/gh-aw")],
+        cwd=cwd,
         env=env,
         capture_output=True,
         text=True,
@@ -174,3 +175,193 @@ def test_an_opening_run_takes_up_what_the_last_one_and_its_own_gpu_check_left_op
     else:
         # a record that cannot be had is no reason to stop the week
         assert carried == [] and "could not be listed" in done.stdout
+
+
+BOOK = "harness/skills/kernel-optimization-book"
+VERIFY = "harness/automations/shepherd/scripts/book_verify.py"
+PAGE, OTHER = "gemm/tile.md", "gemm/other.md"
+LESSON = "Shared memory one stage reads and the next refills needs a barrier after the last read."
+QUOTE = "the stage now ends with a barrier after its last read"
+DECIDED = "learned: 1 candidates decided to change the book: "
+
+
+class Window:
+    """A repository with the book's tools and two pages, and a week's one candidate: what an opening run is given."""
+
+    def __init__(self, tmp_path):
+        self.tmp, self.repo, self.week = tmp_path, tmp_path / "repo", tmp_path / "week"
+        self.out = tmp_path / "gh-aw"
+        for folder in (
+            self.repo / BOOK / "gemm",
+            self.week,
+            self.out,
+            tmp_path / "decisions",
+            tmp_path / "claims",
+        ):
+            folder.mkdir(parents=True)
+        for path in (f"{BOOK}/maintenance/book_weekly.py", f"{BOOK}/maintenance/book_gaps.py", VERIFY):
+            (self.repo / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.repo / path).write_text((ROOT / path).read_text())
+        for page in (PAGE, OTHER):
+            (self.repo / BOOK / page).write_text(
+                f"# {page}\n\nA tile of sixteen rows takes one wave of its workgroup.\n"
+            )
+        (tmp_path / "claims/manifest.json").write_text('{"claims": []}')
+        self.git("init", "-q", "-b", "main")
+        self.base = self.commit()
+        self.git("update-ref", "refs/remotes/origin/main", self.base)
+
+    def git(self, *args):
+        command = ["git", "-C", str(self.repo), "-c", "user.name=a", "-c", "user.email=a@b", *args]
+        return subprocess.run(command, check=True, capture_output=True, text=True).stdout.strip()
+
+    def commit(self):
+        self.git("add", "-A")
+        self.git("commit", "-qm", "change")
+        return self.git("rev-parse", "HEAD")
+
+    def tool(self, *args):
+        command = ["python3", "-B", f"{BOOK}/maintenance/book_weekly.py", *map(str, args)]
+        return subprocess.run(command, cwd=self.repo, capture_output=True, text=True)
+
+    def decide(self, page=PAGE, written=LESSON):
+        """The agent's decision and the check of it, whose record the patch is held against."""
+        row = {
+            "source": "pr", "kind": "review-thread", "where": "u", "id": "abc", "pr": 1, "state": "accepted",
+            "signals": ["race"], "path": "aklr/plugins/x/impls/k.json",
+            "text": "The first stage reads shared memory that the next one refills.\n\nAuthor: Fixed in 0aca6bf45: "
+            f"{QUOTE} of that memory.",
+        }  # fmt: skip
+        (self.week / "prs.jsonl").write_text(json.dumps(row) + "\n")
+        assert self.tool("digest", self.week).returncode == 0
+        (self.week / "decisions.tsv").write_text(f"abc\tchanged\t{page}\ta barrier after the last read\n")
+        line = {"id": "abc", "status": "fixed", "quote": QUOTE, "written": written}
+        (self.week / "evidence.jsonl").write_text(json.dumps(line) + "\n")
+        return self.tool(
+            "decisions", self.week, "--base", self.base, "--taken", self.tmp / "decisions/taken.jsonl"
+        )
+
+    def patch(self, **pages):
+        """The agent's commit, as the patch the residue job applies to a checkout that has none of it."""
+        for page, text in {PAGE: pages.get("page"), OTHER: pages.get("other")}.items():
+            path = self.repo / BOOK / page
+            path.write_text(text(path.read_text()) if text else path.read_text())
+        self.commit()
+        (self.out / "aw-book.patch").write_text(self.git("format-patch", "-1", "--stdout", "HEAD"))
+        self.git("reset", "-q", "--hard", self.base)
+
+    def residue(self, body, phase="open", gh="exit 1"):
+        """The two steps of the residue job that read the change: it is applied, then each lesson is looked for."""
+        types = (
+            "create_pull_request" if phase == "open" else "push_to_pull_request_branch,update_pull_request"
+        )
+        (self.out / "agent_output.json").write_text(json.dumps({"items": [{"type": types, "body": body}]}))
+        env = {"GITHUB_SHA": self.base, "VERIFY": VERIFY}
+        for name in (
+            "Take nothing unconfirmed and no test into the pull request",
+            "Hold each lesson against the change",
+        ):
+            values = {"phase": phase, "output_types": types, "verify_run": 82}
+            done, _ = run_step(WEEKLY["residue"], name, self.tmp, gh, env, self.repo, **values)
+            if done.returncode:
+                break
+        return done
+
+
+@pytest.fixture
+def window(tmp_path):
+    return Window(tmp_path)
+
+
+def add(text):
+    return lambda page: f"{page}\n{text}\n"
+
+
+def test_a_lesson_the_patch_writes_is_counted_as_written(window):
+    decided = window.decide()
+    assert decided.returncode == 0, decided.stdout
+    window.patch(page=add(LESSON))
+    head = f"{DECIDED}1 written, 0 not written; 1 texts on 1 pages"
+    done = window.residue(f"## Learned\n\n{head}\n")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert head in (window.tmp / "summary").read_text()
+    # the body gives the count of what is written, and no other
+    done = window.residue("## Learned\n\n26 lessons changed the book\n")
+    assert done.returncode == 1 and "body does not hold this count" in done.stdout
+
+
+@pytest.mark.parametrize(
+    ("pages", "why"),
+    [
+        ({"other": add("A page of another op gains a sentence.")}, f"the change leaves {PAGE} as it was"),
+        ({"other": add(LESSON)}, f"the change leaves {PAGE} as it was"),
+        (
+            {"page": add("The workgroup takes the remaining columns of the output in the same pass.")},
+            "does not say",
+        ),
+        ({"page": lambda text: text.replace("sixteen", "thirty two")}, "does not say"),
+    ],
+)
+def test_a_patch_without_the_lesson_opens_no_pull_request(window, pages, why):
+    # the decision reads well, and the page is there: only the patch shows that nothing of it was written
+    assert window.decide().returncode == 0
+    window.patch(**pages)
+    done = window.residue(f"{DECIDED}1 written, 0 not written; 1 texts on 1 pages")
+    assert done.returncode == 1 and why in done.stdout
+    assert "0 written, 1 not written" in done.stdout
+
+
+def test_words_the_page_had_are_no_lesson_written(window):
+    had = "A tile of sixteen rows takes one wave of its workgroup."
+    window.decide(written=had)
+    window.patch(page=add("The workgroup takes the remaining columns of the output in the same pass."))
+    done = window.residue(f"{DECIDED}1 written")
+    assert done.returncode == 1 and "said it before" in done.stdout
+
+
+def test_a_page_that_is_not_there_is_refused_before_and_after_the_patch(window):
+    decided = window.decide(page="gemm/none.md")
+    assert decided.returncode == 1 and "gemm/none.md is no page of the book" in decided.stdout
+    window.patch(page=add(LESSON))
+    done = window.residue(f"{DECIDED}1 written")
+    assert done.returncode == 1 and "gemm/none.md is no page of the book" in done.stdout
+
+
+@pytest.mark.parametrize(
+    ("status", "page", "code", "count"),
+    [
+        ("PASS", add(LESSON), 0, "1 written, 0 rewritten, 0 taken back, 0 not written; 1 texts on 1 pages"),
+        ("NOT_RUN", None, 0, "0 written, 0 rewritten, 1 taken back, 0 not written; 0 texts on 0 pages"),
+        ("PASS", None, 1, "0 written, 0 rewritten, 0 taken back, 1 not written"),
+    ],
+)
+def test_an_update_counts_what_it_took_back_apart(window, status, page, code, count):
+    window.decide()
+    claims = [{"id": "c1", "page": PAGE, "new": LESSON, "candidates": ["abc"]}]
+    results = {"claims_run": 70, "claims": {"c1": {"status": status}}}
+    (window.tmp / "r").mkdir()
+    (window.tmp / "r/manifest.json").write_text(json.dumps({"claims": claims}))
+    (window.tmp / "r/results.json").write_text(json.dumps(results))
+    window.patch(
+        page=page or add("The workgroup takes the remaining columns of the output in the same pass.")
+    )
+    # the GPU check's results are run 82's, and the lessons are those of the run it names, 70
+    gh = f"""folder="${{@: -1}}"; mkdir -p "$folder"
+[[ $3 != 82 ]] || cp {window.tmp}/r/*.json "$folder"
+[[ $3 != 70 ]] || cp {window.tmp}/decisions/taken.jsonl "$folder" 2> /dev/null || true"""
+    done = window.residue(DECIDED + count, phase="update", gh=gh)
+    assert done.returncode == code and count in done.stdout, done.stdout + done.stderr
+
+
+def test_the_lessons_step_reads_the_tool_of_the_runs_commit():
+    run = step(WEEKLY["residue"], "Hold each lesson against the change")["run"]
+    assert 'git show "$GITHUB_SHA:$BOOK/maintenance/$name"' in run
+    names = [entry.get("name") for entry in WEEKLY["residue"]["steps"]]
+    assert names.index("Hold each lesson against the change") > names.index(
+        "Take nothing unconfirmed and no test into the pull request"
+    )
+    # nothing is written before both are over
+    assert (
+        "residue" in WEEKLY["safe_outputs"]["needs"]
+        and "needs.residue.result == 'success'" in WEEKLY["safe_outputs"]["if"]
+    )

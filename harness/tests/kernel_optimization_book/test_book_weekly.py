@@ -228,7 +228,7 @@ def test_every_candidate_is_decided_and_few_are_deferred_each_for_its_own_reason
     ]
     last = len(done) + len(pages) + 1  # the line after them
     report, wrong = decide(
-        tmp_path, [*done, *pages, (ids[0], "changed", "gemm/fold.md", "the wait is bounded")]
+        tmp_path, [*done, *pages, (ids[0], "changed", "gemm/small_m.md", "the wait is bounded")]
     )
     assert wrong == [] and report[0].startswith("candidates: 10, decided 10")
     # no page moved enough to refresh, and every one was taken: none is due any more
@@ -250,7 +250,12 @@ def test_every_candidate_is_decided_and_few_are_deferred_each_for_its_own_reason
     )
     _, wrong = decide(
         tmp_path,
-        [*done, *pages[1:], ("drift:a", "not-drifted", "-", "small"), (ids[0], "changed", "a.md", "x")],
+        [
+            *done,
+            *pages[1:],
+            ("drift:a", "not-drifted", "-", "small"),
+            (ids[0], "changed", "gemm/small_m.md", "x"),
+        ],
     )
     assert "line 16: drift:a is not-drifted: give the largest move it found, in %" in wrong
     late = [(ident, "deferred", "-", "not read one by one this round") for ident in ids[:3]]
@@ -274,9 +279,16 @@ def test_every_candidate_is_decided_and_few_are_deferred_each_for_its_own_reason
     )
 
 
-def claim(ident, page, under, copies=()):
+def claim(ident, page, under, copies=(), candidates=()):
     test = {"kind": "validate", "under": under, "where": {"m": 1}}
-    return {"id": ident, "page": page, "new": "x", "test": test, "copies": [{"page": p} for p in copies]}
+    return {
+        "id": ident,
+        "page": page,
+        "new": "x",
+        "test": test,
+        "copies": [{"page": p} for p in copies],
+        "candidates": list(candidates),
+    }
 
 
 def test_drifted_pages_are_refreshed_until_five_are_and_each_kernel_has_its_claim(tmp_path):
@@ -287,8 +299,10 @@ def test_drifted_pages_are_refreshed_until_five_are_and_each_kernel_has_its_clai
         sources = {f"k{n}": {"kernel": {"dir": f"k/{page}{n}"}} for n in (1, 2)}
         (cases / f"{page}.json").write_text(json.dumps({"sources": sources}))
     manifest = tmp_path / "manifest.json"
-    claims = [claim(f"c{page}", f"cases/{page}.md", f"k/{page}1") for page in "abcde"]
-    claims.append(claim("cb2", "gemm/other.md", "k/b2/", copies=["cases/b.md"]))  # on the page through a copy
+    claims = [claim(f"c{page}", f"cases/{page}.md", f"k/{page}1", (), [f"drift:{page}"]) for page in "abcde"]
+    claims.append(
+        claim("cb2", "gemm/other.md", "k/b2/", ["cases/b.md"], ["drift:b"])
+    )  # on the page through a copy
     manifest.write_text(json.dumps({"claims": claims}))
     refreshed = [(f"drift:{page}", "refreshed", f"k/{page}1", "claims below") for page in "acde"]
     lines = [*refreshed, ("drift:b", "refreshed", "k/b1, k/b2", "claims cb, cb2")]
@@ -297,9 +311,10 @@ def test_drifted_pages_are_refreshed_until_five_are_and_each_kernel_has_its_clai
     args = ["decisions", str(tmp_path), "--manifest", str(manifest), "--cases", str(cases)]
     assert book_weekly.main(args) == 0
 
-    # four refreshed and one left to take: the fifth is due
+    # four refreshed and one left to take: the fifth is due, and its claims are for a page nobody decided
     _, wrong = decide(tmp_path, refreshed, manifest, cases)
-    assert wrong == [
+    assert [line.split(":")[0] for line in wrong[:2]] == ["claim cb", "claim cb2"]
+    assert wrong[2:] == [
         "4 drifted pages refreshed, 5 due: take pages from the top of drift.tsv until 5 are refreshed or none is "
         "left; before them, drift:b, drift:f (2) have no decision"
     ]
@@ -334,8 +349,8 @@ KEPT = (
 )
 
 
-def thread(pr, question, reply, path=KERNEL, state="replied"):
-    return row(pr, "review-thread", f"{question}{book_weekly.ANSWER}{reply}", path=path, state=state)
+def thread(pr, question, reply, path=KERNEL, state="replied", **more):
+    return row(pr, "review-thread", f"{question}{book_weekly.ANSWER}{reply}", path=path, state=state, **more)
 
 
 def evidence(tmp_path, *lines):
@@ -420,7 +435,7 @@ def test_a_fix_or_a_rebuttal_is_not_dropped_by_a_category(tmp_path):
         "quote": "the stage now ends with a barrier after its last read",
     }
     evidence(tmp_path, fixed, rebuts, left)
-    taken = [(reused, "changed", "gemm/fold.md", "a barrier after the last read"), lines[2]]
+    taken = [(reused, "changed", "gemm/small_m.md", "a barrier after the last read"), lines[2]]
     _, wrong = decide(tmp_path, [*taken, (padded, "no-general-lesson", "-", "one tile's own padding rule")])
     assert wrong == [
         f"line 3: {padded}: no-general-lesson: its evidence gives no condition, no counter, no detect"
@@ -431,7 +446,7 @@ def test_a_fix_or_a_rebuttal_is_not_dropped_by_a_category(tmp_path):
     )
     assert wrong == []
     assert report[1] == (
-        "second look: 3 on how a kernel is written, 1 changed the book: fixed 1 (changed 1); "
+        "second look: 3 on how a kernel is written, 1 decided to change the book: fixed 1 (changed 1); "
         "refuted 1 (no-general-lesson 1); live 1 (serving-defect 1)"
     )
 
@@ -448,7 +463,7 @@ def test_a_window_whose_evidence_says_why_may_teach_nothing_new(tmp_path):
         {"id": ident, "status": "fixed", "quote": "ends with a barrier after its last read", **ABSTRACT},
     )
     report, wrong = decide(tmp_path, [(ident, "no-general-lesson", "-", "its storage is one kernel's own")])
-    assert wrong == [] and "0 changed the book" in report[1]
+    assert wrong == [] and "0 decided to change the book" in report[1]
 
 
 def test_what_the_book_says_already_is_quoted_from_the_page_before_the_change(tmp_path):
@@ -505,8 +520,8 @@ def test_what_a_window_leaves_open_goes_to_the_next_ones_and_not_for_ever(tmp_pa
     # its GPU check: a refreshed page (`drift` finds it again), a claim no GPU ran, one two GPUs measured and differ on
     claims = [
         claim("c1", "cases/a.md", "k/a"),
-        claim("c2", "gemm/b.md", "k/b"),
-        claim("c3", "gemm/c.md", "k/c"),
+        claim("c2", "gemm/small_m.md", "k/b"),
+        claim("c3", "gemm/correctness.md", "k/c"),
     ]
     (results / "manifest.json").write_text(json.dumps({"claims": claims}))
     causes = {"c1": "infrastructure", "c2": "infrastructure", "c3": "undecided"}
@@ -525,9 +540,16 @@ def test_what_a_window_leaves_open_goes_to_the_next_ones_and_not_for_ever(tmp_pa
             (False, "unmeasured-claim"),
         ]
         assert f"Carried, window {window} of 3: measure: a ring of 4 against 2" in text
-        assert "infrastructure: why" in text and '"page": "gemm/b.md"' in text and "gemm/c.md" not in text
+        assert (
+            "infrastructure: why" in text
+            and '"page": "gemm/small_m.md"' in text
+            and "gemm/correctness.md" not in text
+        )
         # the claim is written again and once more not measured: its windows go on counting
-        assert decide(folder, [no_test, (table[1]["id"], "changed", "gemm/b.md", "claim c2 again")])[1] == []
+        assert (
+            decide(folder, [no_test, (table[1]["id"], "changed", "gemm/small_m.md", "claim c2 again")])[1]
+            == []
+        )
         assert book_weekly.main(["decisions", str(folder), "--open", str(folder / "open.jsonl")]) == 0
         (results / "manifest.json").write_text(json.dumps({"claims": claims[1:]}))
         earlier = folder
@@ -553,3 +575,345 @@ def test_what_a_window_leaves_open_goes_to_the_next_ones_and_not_for_ever(tmp_pa
         == 0
     )
     assert (folder / "carried.jsonl").read_text() == ""
+
+
+def test_a_mark_is_no_word_of_a_quote(tmp_path):
+    (tmp_path / "gemm").mkdir()
+    (tmp_path / "gemm/tile.md").write_text(
+        "| a | b |\n|---|---|\nA barrier orders the last read of a slot.\n"
+    )
+    for empty in (
+        "| | | | | |",
+        "- - - - - -",
+        "** ** ** ** ** **",
+        "\u200b \u200b \u200b \u200b \u200b \u200b",
+        "a | | | | |",
+    ):
+        assert "does not say" in book_weekly.check_coverage(
+            f'it says "{empty}"', "gemm/tile.md", tmp_path, None
+        )
+        (ident,) = (entry["id"] for entry in week(tmp_path, [thread(1, *REUSED)])[1])
+        evidence(tmp_path, {"id": ident, "status": "fixed", "quote": empty})
+        _, wrong = decide(tmp_path, [(ident, "changed", "gemm/small_m.md", "a barrier after the last read")])
+        assert len(wrong) == 1 and "its quote is not 6 words or more" in wrong[0]
+    # nor is a part of one: `fold` is not `unfold`
+    assert not book_weekly.quotes(
+        "rrier orders the last read of a slot", "A barrier orders the last read of a slot"
+    )
+
+
+def test_a_short_answer_is_quoted_whole_and_shown_by_what_it_stands_on(tmp_path):
+    message = "fix: the stage ends with a barrier after its last read of the shared weights"
+    question = "The first stage reads the weights from LDS without a barrier before the next one."
+    fixed = thread(1, question, "Fixed in abc1234.", commits={"abc1234def": message})
+    asked = thread(2, question, "Done.")
+    text, table = week(tmp_path, [fixed, asked])
+    ids = [entry["id"] for entry in table]
+    # the digest shows the commit such an answer stands on, and that alone
+    assert (
+        f"The commit it names, `abc1234def`:\n\n> {message}" in text
+        and text.count("The commit it names") == 1
+    )
+
+    def wrong(n, **line):
+        evidence(tmp_path, {"id": ids[n], "status": "fixed", **line})
+        lines = [
+            (ids[n], "changed", "gemm/small_m.md", "a barrier"),
+            (ids[1 - n], "deferred", "-", "which commit it is"),
+        ]
+        return decide(tmp_path, lines)[1]
+
+    whole = {"quote": "Fixed in abc1234", "context": "ends with a barrier after its last read"}
+    assert (
+        wrong(0, **whole) == []
+        and wrong(1, quote="Done.", context="reads the weights from LDS without") == []
+    )
+    assert "quote all of it, 'Fixed in abc1234.'" in wrong(0, **{**whole, "quote": "Fixed in"})[0]
+    assert "quote all of it" in wrong(0, **{**whole, "quote": "| |"})[0]
+    # the question is not what says how it was fixed, when there is a commit that does
+    for context in (
+        "",
+        "| | | | | |",
+        "reads the weights from LDS without a barrier",
+        "ends with a fence after its last read",
+    ):
+        assert "is shown by what it stands on" in wrong(0, **{**whole, "context": context})[0]
+    # one of a small window may be deferred, and no more than that
+    late = [
+        (ident, "deferred", "-", f"the commit of thread {n} is not on main") for n, ident in enumerate(ids)
+    ]
+    evidence(tmp_path)
+    assert decide(tmp_path, late)[1] == ["2 of the 2 candidates are deferred: at most 20%"]
+
+
+def test_the_commits_an_answer_names_come_with_it(github):
+    github["pulls"] = [merged(7, "perf: a kernel", "a", path=KERNEL)]
+    root = {"id": 1, "body": "A race.", "path": KERNEL, "html_url": "u", "user": {"login": "r"}}
+    reply = {
+        "id": 2,
+        "in_reply_to_id": 1,
+        "body": "Fixed in abc1234.",
+        "user": {"login": "a"},
+        "created_at": "1",
+    }
+    github["comments"][7] = [root, reply]
+    commits = {
+        "abc1234" + "0" * 33: "fix: a barrier after the last read",
+        "fff1234" + "0" * 33: "perf: a tile",
+    }
+    github["commits"][7] = [{"sha": sha, "commit": {"message": message}} for sha, message in commits.items()]
+    rows, _ = book_weekly.collect_prs("2027-01-10", "2027-01-16", REPO, Path("."), None, under=UNDER)
+    (found,) = [row for row in rows if row["kind"] == "review-thread"]
+    assert (
+        found["commits"] == {"abc1234000": "fix: a barrier after the last read"}
+        and found["title"] == "perf: a kernel"
+    )
+
+
+@pytest.fixture
+def book(tmp_path):
+    """A repository whose book has two pages, and a function that commits a page's new text."""
+    root = tmp_path / "repo/book"
+    (root / "gemm").mkdir(parents=True)
+    git = git_repo(tmp_path / "repo")
+    filler = "A tile of sixteen rows takes one wave and reads its operand once from memory.\n"
+    (root / "gemm/tile.md").write_text(
+        f"# Tiles\n\n{filler}\nAn old rule says to drain every load\nbefore the barrier of a stage.\n"
+    )
+    (root / "gemm/other.md").write_text(f"# Other\n\n{filler}")
+    git("add", "-A")
+    git("commit", "-qm", "book")
+    base = git("rev-parse", "HEAD").strip()
+
+    def change(page, text):
+        (root / page).write_text(text((root / page).read_text()))
+        git("commit", "-qam", "change")
+
+    return root, base, change
+
+
+LESSON = "Shared memory one stage reads and the next refills needs a barrier after the last read."
+
+
+def test_a_lesson_is_counted_when_the_change_wrote_it(tmp_path, book):
+    root, base, change = book
+    row = {"id": "a", "decision": "changed", "page": "gemm/tile.md", "written": LESSON}
+
+    def held(**more):
+        report, wrong = book_weekly.written([{**row, **more}], root, base)
+        assert ("1 written, 0 not written" in report[0]) == (wrong == [])
+        return wrong[0].split(": ", 1)[1] if wrong else ""
+
+    # nothing of the page changed, and then only what has nothing to do with it
+    change("gemm/other.md", lambda text: text + LESSON + "\n")
+    assert held() == "the change leaves gemm/tile.md as it was"
+    change("gemm/tile.md", lambda text: text.replace("sixteen rows", "thirty two rows"))
+    assert held().startswith("gemm/tile.md does not say")
+    assert held(page="gemm/none.md") == "gemm/none.md is no page of the book"
+    assert held(page="../book/gemm/tile.md").endswith("is no page of the book")
+    assert held(written="").startswith("it names no words it wrote")
+    assert held(written="| | | | | | |").startswith("it names no words it wrote")
+    # a sentence the page had, wrapped anew and with its neighbour cut, is not one the change wrote
+    old = "An old rule says to drain every load before the barrier of a stage."
+    change(
+        "gemm/tile.md",
+        lambda text: text.replace("load\nbefore", "load before").replace(
+            "reads its operand once from memory.\n", ""
+        ),
+    )
+    assert "said it before: the change added 0 of its 14 words" in held(written=old)
+    assert "said it before" in held(written="takes one wave and An old rule says to drain")
+    # written, on lines of its own width
+    change(
+        "gemm/tile.md",
+        lambda text: (
+            text
+            + "\n- **Shared memory** one stage reads and the next\n  refills needs a barrier after the last read.\n"
+        ),
+    )
+    assert held() == ""
+    # and a sentence changed in part, by half of its words or more
+    change(
+        "gemm/tile.md",
+        lambda text: text.replace(
+            "before the barrier of a stage", "and then wait for the last read of the slot"
+        ),
+    )
+    assert held(written="drain every load and then wait for the last read") == ""
+
+
+def test_what_is_taken_back_is_told_from_what_is_written(tmp_path, book):
+    root, base, change = book
+    change("gemm/tile.md", lambda text: text + LESSON + "\n")
+    rows = [
+        {"id": "kept", "decision": "changed", "page": "gemm/tile.md", "written": LESSON},
+        {
+            "id": "gone",
+            "decision": "changed",
+            "page": "gemm/tile.md",
+            "written": "The split is faster from m 64 on by a tenth.",
+        },
+        {
+            "id": "anew",
+            "decision": "qualified",
+            "page": "gemm/other.md",
+            "written": "The fold ties at every size that was timed here.",
+        },
+    ]
+    change("gemm/other.md", lambda text: text + "The fold is slower at every size that was timed here.\n")
+    results = tmp_path / "results"
+    results.mkdir()
+    claims = [
+        {"id": "c1", "candidates": ["gone"]},
+        {"id": "c2", "candidates": ["anew"]},
+        {"id": "c3", "candidates": ["kept"]},
+    ]
+    (results / "manifest.json").write_text(json.dumps({"claims": claims}))
+
+    def held(gone="NOT_RUN", rewritten=None):
+        statuses = {"c1": {"status": gone}, "c2": {"status": "FAIL"}, "c3": {"status": "PASS"}}
+        (results / "results.json").write_text(json.dumps({"claims": statuses}))
+        return book_weekly.written(rows, root, base, results, rewritten)
+
+    report, wrong = held()
+    counts = "1 written, 0 rewritten, 2 taken back, 0 not written; 1 texts on 1 pages"
+    assert wrong == [] and report[0] == f"learned: 3 candidates decided to change the book: {counts}"
+    assert "- gone changed gemm/tile.md: taken back (c1 NOT_RUN)" in report
+    report, wrong = held(rewritten={"anew": "The fold is slower at every size that was timed here."})
+    assert (
+        wrong == [] and "1 written, 1 rewritten, 1 taken back, 0 not written; 2 texts on 2 pages" in report[0]
+    )
+    # a lesson whose claim passed, or that no claim names, is not the update's to drop
+    report, wrong = held(gone="PASS")
+    assert (
+        "1 taken back, 1 not written" in report[0]
+        and "no claim that names it failed, so it stays" in wrong[0]
+    )
+    filler = "A tile of sixteen rows takes one wave of its workgroup's storage."
+    change("gemm/other.md", lambda text: text + filler + "\n")
+    assert "is not that lesson" in held(rewritten={"anew": filler})[1][0]
+    assert held(rewritten={"anew": "The fold wins at every size that was timed here."})[1][0].startswith(
+        "anew (qualified"
+    )
+
+
+def test_what_a_candidate_wrote_is_about_it_and_not_about_another(tmp_path, book):
+    root, *_ = book
+    other = (
+        "The epilogue's exponent rounds a tie away from zero.",
+        "Fixed in abc1234: the cast to fp8 now rounds half to even.",
+    )
+    ids = [entry["id"] for entry in week(tmp_path, [thread(1, *REUSED), thread(2, *other)])[1]]
+
+    def wrong(first, second):
+        quote = {"status": "fixed", "quote": "ends with a barrier after its last read"}
+        rounds = {"status": "fixed", "quote": "the cast to fp8 now rounds half to even"}
+        evidence(
+            tmp_path, {"id": ids[0], **quote, "written": first}, {"id": ids[1], **rounds, "written": second}
+        )
+        lines = "".join(f"{ident}\tchanged\tgemm/tile.md\ta lesson\n" for ident in ids)
+        (tmp_path / "decisions.tsv").write_text(lines)
+        return book_weekly.check_decisions(tmp_path, book=root)[1]
+
+    rounding = "A cast to fp8 rounds a tie to even, not away from zero."
+    assert (
+        wrong("The next stage fills storage again only behind a barrier after the last read.", rounding) == []
+    )
+    crossed = wrong(rounding, rounding)
+    assert len(crossed) == 1 and crossed[0].startswith(f"{ids[0]} is changed: what it wrote is not about it")
+
+
+def test_a_claim_names_what_it_was_written_for(tmp_path):
+    rows = [row(1, "fix-commit", "fix: a"), row(2, "fix-commit", "fix: b")]
+    taken, left = (entry["id"] for entry in week(tmp_path, rows)[1])
+    lines = [
+        (taken, "changed", "gemm/small_m.md", "x"),
+        (left, "not-kernel-knowledge", "-", "a change to CI alone"),
+    ]
+    manifest = tmp_path / "manifest.json"
+
+    def wrong(page="gemm/small_m.md", **named):
+        manifest.write_text(json.dumps({"claims": [{**claim("c1", page, "k/a"), **named}]}))
+        return decide(tmp_path, lines, manifest)[1]
+
+    assert wrong(candidates=[taken]) == []
+    for none in ([], None, "x", [3]):
+        assert "names none of todo.tsv or drift.tsv" in wrong(candidates=none)[0]
+    assert "a claim is for what changes the book" in wrong(candidates=[taken, left])[0]
+    assert "a claim is for what changes the book" in wrong(candidates=["nobody"])[0]
+    assert "which the claim is not about" in wrong(page="gemm/correctness.md", candidates=[taken])[0]
+
+
+def unmeasured(folder, results, claims, scripts, run):
+    """An earlier window's run as its artifacts leave it: the claims, none measured, and their scripts."""
+    for path in (folder / "verify", results):
+        path.mkdir(parents=True, exist_ok=True)
+    for name, text in scripts.items():
+        (folder / "verify" / name).write_text(text)
+    failed = {"status": "NOT_RUN", "cause": "infrastructure", "reason": "no GPU"}
+    (results / "manifest.json").write_text(json.dumps({"claims": claims}))
+    (results / "results.json").write_text(
+        json.dumps({"run_url": f"https://x/runs/{run}", "claims": {claim["id"]: failed for claim in claims}})
+    )
+
+
+def scripted(ident, text, file, candidates=()):
+    test = {"kind": "script", "file": file}
+    return {"id": ident, "page": "gemm/small_m.md", "new": text, "test": test, "candidates": list(candidates)}
+
+
+def test_two_claims_that_open_alike_stay_two_and_age_apart(tmp_path):
+    alike = "The kernel gains from a pipeline over a group of interleaved tiles of one device. " * 6
+    folder = tmp_path / "week0"
+    claims = [scripted(f"c{n}", f"{alike}At m {n}.", f"c{n}.py") for n in (1, 2)]
+    unmeasured(folder, tmp_path / "r0", claims, {f"c{n}.py": f"print({n})\n" for n in (1, 2)}, 0)
+    assert (
+        book_weekly.main(
+            ["carry", str(folder), "--results", str(tmp_path / "r0"), "--out", str(tmp_path / "week1")]
+        )
+        == 0
+    )
+    _, table = week(tmp_path / "week1", [])
+    assert len({entry["id"] for entry in table}) == 2
+    # the first is written again and the second is not; a new one on the same page starts at one
+    claims = [scripted("c9", f"{alike}At m 1.", "other.py"), scripted("c1", f"{alike}At m 3.", "c1.py")]
+    unmeasured(
+        tmp_path / "week1", tmp_path / "r1", claims, {"other.py": "print(1)\n\n", "c1.py": "print(3)\n"}, 1
+    )
+    rows = book_weekly.carry(tmp_path / "week1", tmp_path / "r1")
+    assert [row["carried"] for row in rows] == [2, 1]
+
+
+@pytest.mark.parametrize("named", [True, False])
+def test_a_claim_written_again_ages_whatever_its_file_or_its_words_are_called(tmp_path, named):
+    earlier, about = tmp_path / "week0", set()
+    unmeasured(earlier, tmp_path / "r0", [scripted("c1", "x", "a.py")], {"a.py": "print(1)\n"}, 0)
+    for n in range(1, book_weekly.CARRIES + 2):
+        folder = tmp_path / f"week{n}"
+        results = tmp_path / f"r{n - 1}"
+        assert book_weekly.main(["carry", str(earlier), "--results", str(results), "--out", str(folder)]) == 0
+        ((carried),) = map(json.loads, (folder / "carried.jsonl").read_text().splitlines())
+        about.add(carried["about"])
+        assert carried["carried"] == n and bool(carried["skip"]) == (n > book_weekly.CARRIES)
+        # another file name every window, and, where the claim says what it comes from, another script and other words
+        script = f"print(1)\nprint({n})\n" if named else "print(1)\n"
+        again = scripted(f"c{n + 1}", f"words of window {n}", f"w{n}.py", [carried["id"]] if named else [])
+        unmeasured(folder, tmp_path / f"r{n}", [again], {f"w{n}.py": script}, n)
+        earlier = folder
+    assert len(about) == 1  # one claim in every window, by what does not change
+    assert week(folder, [])[1] == []  # past the last window it is listed, not decided
+
+
+def test_a_claim_taken_up_again_has_one_of_its_own(tmp_path):
+    unmeasured(tmp_path / "week0", tmp_path / "r0", [scripted("c1", "x", "a.py")], {"a.py": "print(1)\n"}, 0)
+    folder = tmp_path / "week1"
+    book_weekly.main(
+        ["carry", str(tmp_path / "week0"), "--results", str(tmp_path / "r0"), "--out", str(folder)]
+    )
+    (ident,) = (entry["id"] for entry in week(folder, [])[1])
+    manifest = tmp_path / "manifest.json"
+    line = [(ident, "changed", "gemm/small_m.md", "written again")]
+    manifest.write_text('{"claims": []}')
+    assert "changes the book only with a claim that names it" in decide(folder, line, manifest)[1][0]
+    manifest.write_text(json.dumps({"claims": [scripted("c1", "x", "b.py", [ident])]}))
+    assert decide(folder, line, manifest)[1] == []
