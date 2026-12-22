@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""python -m aklr evaluate: put kernels through tasks, write their results and reports, print the reports."""
+"""python -m aklr evaluate: put kernels through tasks, write their results and reports, print the reports.
+python -m aklr check: check what the plugins put the kernels into, whether or not there is a kernel.
+"""
 
 import argparse
+import sys
 from pathlib import Path
 
 import torch
@@ -12,6 +15,7 @@ from aklr.core.platform.device import arch
 from aklr.evaluation.report import report, write_results
 from aklr.evaluation.runner import evaluate, kernel_files
 from aklr.evaluation.tasks import TASKS
+from aklr.plugins.check import check
 
 
 def main() -> None:
@@ -39,7 +43,10 @@ def main() -> None:
     command.add_argument(
         "--out", type=Path, required=True, help="where <id>.results.json, <id>.report.txt go"
     )
+    commands.add_parser("check", help="check the plugins' contracts with their engines")
     args = parser.parse_args()
+    if args.command == "check":
+        sys.exit(_check())
     names = args.tasks.split(",")
     unknown = [name for name in names if name not in TASKS]
     if unknown:
@@ -55,6 +62,18 @@ def main() -> None:
     for results in evaluate(paths, tasks, devices, args.seed, args.repeats):
         write_results(results, args.out)
         print(report(results))  # noqa: T201 - the command prints its report to the terminal
+
+
+def _check() -> int:
+    """Prints each result; the process's exit code, 1 where a check failed."""
+    counts = {"pass": 0, "FAIL": 0, "not checked": 0}
+    for result in check():
+        verdict = {True: "pass", False: "FAIL", None: "not checked"}[result.passed]
+        counts[verdict] += 1
+        reason = f": {result.reason}" if result.reason else ""
+        print(f"{result.name}  {result.check}  {verdict}{reason}", flush=True)  # noqa: T201 - its report
+    print(", ".join(f"{count} {verdict}" for verdict, count in counts.items()))  # noqa: T201 - its report
+    return 1 if counts["FAIL"] else 0
 
 
 if __name__ == "__main__":
