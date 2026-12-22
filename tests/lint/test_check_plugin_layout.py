@@ -348,3 +348,10 @@ def test_the_modules_are_those_the_change_check_lets_a_pull_request_change():
     assert {pattern.removesuffix("/*/**") for pattern in allowed if pattern.endswith("/*/**")} == set(
         layout.MODULES
     )
+
+
+def test_a_declaration_is_found_by_the_name_its_file_imports_the_decorator_as():
+    source = (
+        'from aklr.plugins.sglang.layers import sgl_layer as serves\n@serves(target="a.B")\nclass Ours: ...'
+    )
+    assert layout.declarations(source, "sgl_layer") == [("Ours", "a.B")]

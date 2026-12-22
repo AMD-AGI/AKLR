@@ -90,9 +90,16 @@ MODULES = {
 
 
 def declaration_calls(tree: ast.Module, name: str) -> list[tuple[ast.ClassDef | None, ast.Call]]:
-    """Each call of a module's decorator or function in a file, at whatever depth, with the class it is
-    written above, None for a call that is no decorator.
+    """Each call of a module's decorator or function in a file, at whatever depth and by whatever name the
+    file imports it, with the class it is written above, None for a call that is no decorator.
     """
+    names = {name} | {
+        item.asname
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom)
+        for item in node.names
+        if item.name == name and item.asname
+    }
     above = {
         id(call): node
         for node in ast.walk(tree)
@@ -102,7 +109,7 @@ def declaration_calls(tree: ast.Module, name: str) -> list[tuple[ast.ClassDef | 
     return [
         (above.get(id(node)), node)
         for node in ast.walk(tree)
-        if isinstance(node, ast.Call) and getattr(node.func, "id", getattr(node.func, "attr", None)) == name
+        if isinstance(node, ast.Call) and getattr(node.func, "id", getattr(node.func, "attr", None)) in names
     ]
 
 

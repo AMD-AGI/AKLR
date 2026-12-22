@@ -575,3 +575,131 @@ criteria = {
     bound = SNRCriterion(min_db=20)
 '''
     assert not review_notes(table + documented, capsys)
+
+
+KERNEL_DECL = MODULES["sglang/kernels"][1]
+NEXT_DECL = KERNEL_DECL.replace("==1", "==2").replace("class Run", "class Run2").replace("run@1", "run@2")
+KERNEL_ROW = KERNEL_TABLE.splitlines()[-1]
+NEXT_TABLE = KERNEL_TABLE + "\n" + KERNEL_ROW.replace("run@1", "run@2")
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        {KERNEL_OP: f"{KERNEL_DECL}\n{NEXT_DECL}", SGL_LIST: NEXT_TABLE},
+        {
+            KERNEL_OP: f"{KERNEL_DECL}\n{NEXT_DECL}",
+            SGL_LIST: KERNEL_TABLE.replace("`sglang.run@1`", "`sglang.run@1`、`sglang.run@2`"),
+        },
+        {KERNEL_OP: KERNEL_DECL.replace('"sglang.run@1"', "NAME") + '\nNAME = "sglang.run@1"'},
+        {KERNEL_OP: KERNEL_DECL.replace('"sglang.run@1"', 'f"sglang.run@{VERSION}"')},
+        {KERNEL_OP: 'VERSION: str = "==1"\n' + KERNEL_DECL.replace('"==1"', "VERSION")},
+        {
+            KERNEL_OP: "from aklr.plugins.sglang.kernels import sgl_kernel as serves\n@serves"
+            + KERNEL_DECL[11:]
+        },
+        {KERNEL_OP: "from aklr.plugins.sglang import kernels\n@kernels." + KERNEL_DECL[1:]},
+        {SGL_LIST: KERNEL_TABLE.replace("ops/demo/`", "ops/demo`")},
+        {SGL_LIST: KERNEL_TABLE.replace("`kernels/ops/demo/`", "[`kernels/ops/demo/`](kernels/ops/demo/)")},
+        {SGL_LIST: KERNEL_TABLE.replace("| | `sglang.run", "| a \\| b | `sglang.run")},
+        {SGL_LIST: "\n".join("  " + line for line in KERNEL_TABLE.splitlines())},
+        {SGL_LIST: KERNEL_TABLE + "\n\n```\n" + KERNEL_TABLE.replace("demo", "example") + "\n```\n"},
+        {SGL_LIST: KERNEL_TABLE + "\n\n<!--\n" + KERNEL_TABLE.replace("demo", "example") + "\n-->\n"},
+        {
+            KERNEL_OP.with_name("baseline.py"): "class B:\n    def run(self, sgl_model):\n"
+            "        return sgl_model(1) + self.vllm_model(2)"
+        },
+        {
+            KERNEL_OP.with_name(
+                "baseline.py"
+            ): "def run():\n    from vllm.zoo import vllm_model\n    vllm_model(1)"
+        },
+    ],
+)
+def test_right_declarations_and_catalogs_however_written_are_no_finding(files):
+    assert not sources.run_checks({KERNEL_OP: KERNEL_DECL, SGL_LIST: KERNEL_TABLE} | files)
+
+
+def test_each_operator_served_under_one_name_is_in_the_catalog():
+    files = {KERNEL_OP: f"{KERNEL_DECL}\n{NEXT_DECL}", SGL_LIST: KERNEL_TABLE}
+    assert any("sglang.run@2" in error for error in sources.check_plugin_list(files))
+
+
+def test_only_an_operators_name_belongs_in_a_block_table():
+    helper = 'class Mode(Enum):\n    name = "fast"\nclass Layout:\n    name: str = "nd"\n'
+    assert not sources.check_plugin_list({VLLM_LIST: BLOCKS, MOE: helper + MOE_OP})
+
+
+def test_a_subclass_may_import_its_engine_class_from_a_module_that_hands_it_on():
+    assert not sources.check_declarations({VLLM_OP: "from vllm.layers import Act\n" + VLLM_DECL})
+    assert sources.check_declarations({VLLM_OP: "from vllm.layers import Other as Act\n" + VLLM_DECL})
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "from .shapes import baseline, impls",
+        "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from vllm import Config",
+        "if __name__ == '__main__':\n    import vllm",
+        "def run(x, compile=False):\n    return x if compile else -x",
+        "def f(x):\n    compile = x + 1\n    return compile",
+        "def eval(x):\n    return x\ndef run(x):\n    return eval(x)",
+        "import re\nimport torch\nre.compile('x')\ntorch.nn.ReLU().eval()",
+        "import torch\nadd = getattr(torch.ops.aten, name)",
+        "import torch\nops, n = torch.ops, 1\nops.aten.add(x)",
+    ],
+)
+def test_a_reference_that_computes_with_pytorch_is_no_finding(code):
+    shapes = REFERENCE.with_name("shapes.py")
+    assert not sources.check_reference_independence({REFERENCE: code, shapes: "def baseline(): ..."})
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "getattr(torch, 'ops').aiter.f(x)",
+        "getattr(getattr(torch, 'ops'), 'aiter').f(x)",
+        "getattr(torch.ops, 'aiter', None)",
+        "ops, n = torch.ops, 1\nops.aiter.f(x)",
+        "(ops := torch.ops).aiter.f(x)",
+        "if (ops := torch.ops):\n    ops.aiter.f(x)",
+        "f = eval\nf('x')",
+        "from typing import TYPE_CHECKING\nif not TYPE_CHECKING:\n    import vllm",
+    ],
+)
+def test_a_reference_reaches_no_other_code_through_another_name(code):
+    assert sources.check_reference_independence({REFERENCE: "import torch\n" + code})
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "from typing import TYPE_CHECKING\nif not TYPE_CHECKING:\n    pass\nelse:\n    import vllm",
+        "from typing import TYPE_CHECKING\nif TYPE_CHECKING and True:\n    import vllm",
+        "TYPE_CHECKING = False\nif TYPE_CHECKING:\n    import vllm",
+        "if __name__ == '__main__':\n    import vllm",
+        "import aklr",
+        "import importlib\nm = importlib.import_module(__package__ + '.reference')",
+        "def make(engine=False):\n    if engine:\n        import vllm\nx = make()",
+        "def make(x=1):\n    if x:\n        return 1\n    import vllm\nx = make()",
+        "def make():\n    import vllm\n    yield 1\nx = make()",
+        "def make():\n    import vllm\nclass A:\n    def run(self):\n        make()",
+    ],
+)
+def test_a_file_that_loads_without_an_engine_is_no_finding(code):
+    assert not sources.check_lazy_engine_imports({INITIALIZER: code})
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "def make():\n    import vllm\nx = make()",
+        "def inner():\n    import vllm\ndef outer():\n    return inner()\nouter()",
+        "from importlib import import_module as load\nload('vllm')",
+        "import importlib as il\nil.import_module('vllm')",
+        "import importlib\nimportlib.import_module(name='vllm')",
+        "import importlib\nimportlib.import_module('.layers', 'vllm')",
+    ],
+)
+def test_an_engine_a_file_loads_through_a_call_is_found(code):
+    assert sources.check_lazy_engine_imports({INITIALIZER: code})
