@@ -8,6 +8,7 @@ verdict by its row count for as long as the runner lives: every test here has a 
 every request of Ergo's tokenizer as one whose logits its sampler processes (Ergo's strict thinking); the
 admission routes tell apart the requests strict thinking cannot act on."""
 
+import logging
 import sys
 import types
 from types import SimpleNamespace
@@ -142,7 +143,13 @@ def ranks(monkeypatch):
     """One rank of TP8 whose collectives return its own answer, and the vLLM functions the route calls: its
     sample (``theirs``) and, past the op, its rejection kernel as greedy_verify launches it (``ours``), each
     answering two tokens a request of ``tokens``."""
-    calls = SimpleNamespace(theirs=0, ours=0, reason=None, tokens=(torch.ones(REQS, 7), torch.ones(REQS, 7)))
+    calls = SimpleNamespace(
+        theirs=0,
+        ours=0,
+        best=0,
+        reason=None,
+        tokens=(torch.ones(REQS, 7), torch.ones(REQS, 7)),
+    )
     tp = SimpleNamespace(
         world_size=TP,
         rank_in_group=0,
@@ -181,6 +188,7 @@ def ranks(monkeypatch):
             return calls.reason
 
         def __call__(self, logits, first_token):
+            calls.best += 1
             return torch.zeros(logits.shape[0], 2, 2)
 
     def theirs(*args):
@@ -268,3 +276,126 @@ def test_a_step_strict_thinking_or_another_processor_acts_on_is_vllms(ranks, cas
         vllms_add_request(r.sampler, slot, SimpleNamespace(penalized=False))
     assert SAMPLE(r, HIDDEN, BATCH, None) is FallbackReason.OUT_OF_CONTRACT
     assert (ranks.theirs, ranks.ours) == (0, 0)
+
+
+def test_nonfinite_hidden_dummy_defers_without_ban_and_recovers(ranks, caplog):
+    """Under d4a98e004, a non-finite dummy launched ergo_verify_best before _agrees
+    and permanently set verdicts[ROWS] = INACCURATE when torch.equal returned False.
+    With the guard, it defers without launching or banning and recovers once finite."""
+    ranks.tokens = (torch.ones(REQS, 7), torch.zeros(REQS, 7))
+    r = runner()
+    bad_hidden = HIDDEN.clone()
+    bad_hidden[0, 0] = float("nan")
+
+    with caplog.at_level(logging.INFO, logger=api.__name__):
+        first = SAMPLE(r, bad_hidden, BATCH, None)
+    assert first[0].sampled_token_ids is ranks.tokens[0]
+    assert (ranks.theirs, ranks.ours, ranks.best) == (1, 0, 0)
+    assert any(rec.levelno == logging.WARNING and "non-finite" in rec.message for rec in caplog.records)
+    assert not any("greedy verify served" in rec.message for rec in caplog.records)
+
+    # Next eager call carries finite inputs and matching tokens -> verifies, logs served, and serves.
+    ranks.tokens = (torch.ones(REQS, 7), torch.ones(REQS, 7))
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger=api.__name__):
+        second = SAMPLE(r, HIDDEN, BATCH, None)
+    assert second[0].sampled_token_ids is ranks.tokens[0]
+    assert (ranks.theirs, ranks.ours, ranks.best) == (2, 1, 1)
+    assert any(
+        rec.levelno == logging.WARNING and "greedy verify served" in rec.message for rec in caplog.records
+    )
+
+    SAMPLE(r, HIDDEN, BATCH, None)
+    assert (ranks.theirs, ranks.ours, ranks.best) == (2, 2, 2)
+
+
+def test_nonfinite_local_logits_dummy_defers_without_ban_and_recovers(ranks, caplog):
+    ranks.tokens = (torch.ones(REQS, 7), torch.zeros(REQS, 7))
+    r = runner()
+    logits_calls = {"n": 0}
+
+    def _compute(hidden):
+        logits_calls["n"] += 1
+        out = torch.zeros(hidden.shape[0], COLS)
+        if logits_calls["n"] == 1:
+            out[0, 3] = float("inf")
+        return out
+
+    r.model.compute_logits_local = _compute
+
+    with caplog.at_level(logging.INFO, logger=api.__name__):
+        SAMPLE(r, HIDDEN, BATCH, None)
+    assert (ranks.theirs, ranks.ours, ranks.best) == (1, 0, 0)
+    assert any(rec.levelno == logging.WARNING and "non-finite" in rec.message for rec in caplog.records)
+    assert not any("greedy verify served" in rec.message for rec in caplog.records)
+
+    ranks.tokens = (torch.ones(REQS, 7), torch.ones(REQS, 7))
+    SAMPLE(r, HIDDEN, BATCH, None)
+    assert (ranks.theirs, ranks.ours, ranks.best) == (2, 1, 1)
+    assert logits_calls["n"] == 2  # reused precomputed local logits inside _verify
+
+    SAMPLE(r, HIDDEN, BATCH, None)
+    assert (ranks.theirs, ranks.ours, ranks.best) == (2, 2, 2)
+
+
+def test_remote_rank_nonfinite_defers_uniformly_without_ban(ranks, monkeypatch, caplog):
+    monkeypatch.setattr(api.dist, "get_world_size", lambda group: 2)
+
+    def _gather_with_bad_peer(out, obj, group):
+        out[0] = obj
+        out[1] = False if isinstance(obj, bool) else obj
+
+    monkeypatch.setattr(api.dist, "all_gather_object", _gather_with_bad_peer)
+    r = runner()
+    logits_calls = {"n": 0}
+    r.model.compute_logits_local = lambda hidden: (
+        logits_calls.__setitem__("n", logits_calls["n"] + 1) or torch.zeros(hidden.shape[0], COLS)
+    )
+
+    with caplog.at_level(logging.INFO, logger=api.__name__):
+        SAMPLE(r, HIDDEN, BATCH, None)
+    assert logits_calls["n"] == 0
+    assert (ranks.theirs, ranks.ours, ranks.best) == (1, 0, 0)
+    assert any(rec.levelno == logging.WARNING and "some TP rank" in rec.message for rec in caplog.records)
+
+    # Once every rank reports finite inputs, admission runs and serves normally.
+    def _gather_all_ok(out, obj, group):
+        out[0] = obj
+        out[1] = obj
+
+    monkeypatch.setattr(api.dist, "all_gather_object", _gather_all_ok)
+    ranks.tokens = (torch.ones(REQS, 7), torch.ones(REQS, 7))
+    SAMPLE(r, HIDDEN, BATCH, None)
+    assert (ranks.theirs, ranks.ours, ranks.best) == (2, 1, 1)
+    SAMPLE(r, HIDDEN, BATCH, None)
+    assert (ranks.theirs, ranks.ours, ranks.best) == (2, 2, 2)
+
+
+def test_capture_not_warmed_warns_without_item(ranks, monkeypatch, caplog):
+    monkeypatch.setattr(api.torch.cuda, "is_current_stream_capturing", lambda: True)
+
+    def _forbid_item(self):
+        raise AssertionError("torch.Tensor.item() is forbidden inside CUDA graph capture")
+
+    monkeypatch.setattr(torch.Tensor, "item", _forbid_item)
+    r = runner()
+    with caplog.at_level(logging.INFO, logger=api.__name__):
+        out = SAMPLE(r, HIDDEN, BATCH, None)
+    assert out is FallbackReason.NOT_WARMED
+    assert (ranks.theirs, ranks.ours, ranks.best) == (0, 0, 0)
+    assert any(rec.levelno == logging.WARNING and "not_warmed" in rec.message for rec in caplog.records)
+
+
+def test_served_warning_not_logged_when_agrees_fails(ranks, caplog):
+    ranks.tokens = (torch.ones(REQS, 7), torch.zeros(REQS, 7))
+    r = runner()
+    with caplog.at_level(logging.INFO, logger=api.__name__):
+        SAMPLE(r, HIDDEN, BATCH, None)
+    assert any(rec.levelno == logging.WARNING and "inaccurate" in rec.message for rec in caplog.records)
+    assert not any("greedy verify served" in rec.message for rec in caplog.records)
+
+    # Permanent INACCURATE verdict: even after matching tokens return, _sample returns INACCURATE directly.
+    ranks.tokens = (torch.ones(REQS, 7), torch.ones(REQS, 7))
+    second = SAMPLE(r, HIDDEN, BATCH, None)
+    assert second is FallbackReason.INACCURATE
+    assert (ranks.theirs, ranks.ours, ranks.best) == (1, 1, 1)

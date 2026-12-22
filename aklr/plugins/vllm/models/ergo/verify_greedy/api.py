@@ -31,6 +31,8 @@ _ERGO_NIGHTLY = "0.35.0rc1.dev928"
 # a runner -> verify rows -> None where the ranks agreed, at that row count's first call, that the
 # sharded verify is vLLM's, else why the row count stays vLLM's; absent until that call
 _VERDICTS: weakref.WeakKeyDictionary[object, dict[int, FallbackReason | None]] = weakref.WeakKeyDictionary()
+# a runner -> (verify rows, tag) already warned once, to avoid repeated warning spam on dummy/capture steps
+_WARNED: weakref.WeakKeyDictionary[object, set[tuple[int, str]]] = weakref.WeakKeyDictionary()
 # a runner's request state -> slot -> (request id, its prompt's last token), as the runner admitted the
 # request
 _PROMPT_ENDS: weakref.WeakKeyDictionary[object, dict[int, tuple[str, int]]] = weakref.WeakKeyDictionary()
@@ -66,12 +68,21 @@ def _sample(self, hidden_states, input_batch, grammar_output):
     if n_rows not in verdicts:
         if torch.cuda.is_current_stream_capturing():
             # the first call is checked against vLLM's, which a capture must not record
+            _warn_once(
+                self,
+                n_rows,
+                "not_warmed",
+                "aklr Ergo greedy verify stays vLLM's at %d rows during capture: %s",
+                n_rows,
+                FallbackReason.NOT_WARMED.value,
+            )
             return FallbackReason.NOT_WARMED
-        declined, result = _first_call(self, hidden_states, input_batch, grammar_output)
-        verdicts[n_rows] = declined
-        if declined is not None and _tp().rank_in_group == 0:
-            # once a row count: the reason is the same on every rank
-            _LOGGER.warning("aklr Ergo greedy verify stays vLLM's at %d rows: %s", n_rows, declined.value)
+        declined, result, settled = _first_call(self, hidden_states, input_batch, grammar_output)
+        if settled:
+            verdicts[n_rows] = declined
+            if declined is not None and _tp().rank_in_group == 0:
+                # once a row count: the reason is the same on every rank
+                _LOGGER.warning("aklr Ergo greedy verify stays vLLM's at %d rows: %s", n_rows, declined.value)
         # vLLM's sample ran last: its tokens stand
         return result
     declined = verdicts[n_rows]
@@ -183,7 +194,7 @@ def _declined(runner, input_batch, grammar_output) -> FallbackReason | None:
     return None
 
 
-def _verify(runner, hidden_states, input_batch):
+def _verify(runner, hidden_states, input_batch, local=None):
     """The sharded verify of an all-greedy step: what vLLM's sample returns."""
     from vllm.v1.worker.gpu.input_batch import get_num_sampled_and_rejected
     from vllm.v1.worker.gpu.sample.output import SamplerOutput
@@ -196,7 +207,8 @@ def _verify(runner, hidden_states, input_batch):
         # Ergo's FP32 sharded Markov chain: its fail-stop, as the model state's sample logits polls it
         markov.poll_health()
     head = runner.model.lm_head
-    local = runner.model.compute_logits_local(hidden_states[input_batch.logits_indices])
+    if local is None:
+        local = runner.model.compute_logits_local(hidden_states[input_batch.logits_indices])
     best = _served(ergo_verify_best(local, first_token=head.shard_indices.org_vocab_start_index))
     n_rows = local.shape[0]
     # each row's (best, never-winning) pairs of every rank, in vocabulary order
@@ -356,25 +368,78 @@ def _served(result):
     return result
 
 
+def _warn_once(runner, n_rows: int, tag: str, message: str, *args) -> None:
+    if _tp().rank_in_group != 0:
+        return
+    seen = _WARNED.setdefault(runner, set())
+    key = (n_rows, tag)
+    if key not in seen:
+        seen.add(key)
+        _LOGGER.warning(message, *args)
+
+
+def _is_finite(tensor: torch.Tensor) -> bool:
+    return bool(torch.isfinite(tensor).all().item())
+
+
 def _first_call(runner, hidden_states, input_batch, grammar_output):
     """(Why this row count stays vLLM's, or None where every rank's dispatcher serves the best and, having
-    run the sharded verify and then vLLM's own sample on the same step, agrees on the tokens; vLLM's
-    result, which the step returns)."""
+    checked finite eager inputs/logits, run the sharded verify and then vLLM's own sample on the same step,
+    agrees on the tokens; vLLM's result, which the step returns; whether the verdict is settled).
+
+    Non-finite dummy warmup inputs or logits defer verification (``settled=False``) without launching
+    ``ergo_verify_best`` or permanently declining ``n_rows``, so a subsequent finite eager call recovers.
+    All-zero hidden states are allowed here (unlike linear-layer probes in ``draft_fc_shard.py``) because
+    they remain finite and do not trigger NaN false-rejection in ``torch.equal``."""
     tp = _tp()
     head = runner.model.lm_head
+    n_rows = int(input_batch.logits_indices.shape[0])
     shard = hidden_states.new_empty(
-        (int(input_batch.logits_indices.shape[0]), head.num_embeddings_per_partition),
+        (n_rows, head.num_embeddings_per_partition),
         dtype=runner.model.logits_processor.head_dtype or hidden_states.dtype,
     )
     reason = ergo_verify_best.fallback_reason(shard, first_token=head.shard_indices.org_vocab_start_index)
     declined = _first_reason(reason, tp.cpu_group)
-    if declined is None:
-        ours, ours_sampled, _ = _verify(runner, hidden_states, input_batch)
-        ours = (ours.sampled_token_ids, ours_sampled.clone())
+    if declined is not None:
+        result = original(_sample)(runner, hidden_states, input_batch, grammar_output)
+        return declined, result, True
+
+    selected = hidden_states[input_batch.logits_indices]
+    if not _all_ranks(_is_finite(selected), tp.cpu_group):
+        _warn_once(
+            runner,
+            n_rows,
+            "nonfinite_hidden",
+            "aklr Ergo greedy verify deferred at %d rows: eager hidden_states contain non-finite values on some TP rank",
+            n_rows,
+        )
+        result = original(_sample)(runner, hidden_states, input_batch, grammar_output)
+        return None, result, False
+
+    local = runner.model.compute_logits_local(selected)
+    if not _all_ranks(_is_finite(local), tp.cpu_group):
+        _warn_once(
+            runner,
+            n_rows,
+            "nonfinite_logits",
+            "aklr Ergo greedy verify deferred at %d rows: eager local logits contain non-finite values on some TP rank",
+            n_rows,
+        )
+        result = original(_sample)(runner, hidden_states, input_batch, grammar_output)
+        return None, result, False
+
+    ours, ours_sampled, _ = _verify(runner, hidden_states, input_batch, local=local)
+    ours = (ours.sampled_token_ids, ours_sampled.clone())
     result = original(_sample)(runner, hidden_states, input_batch, grammar_output)
-    if declined is None and not _all_ranks(_agrees(ours, result), tp.cpu_group):
-        declined = FallbackReason.INACCURATE
-    return declined, result
+    if not _all_ranks(_agrees(ours, result), tp.cpu_group):
+        return FallbackReason.INACCURATE, result, True
+    if tp.rank_in_group == 0:
+        # Mirror draft_fc_shard.py: confirm served status at WARNING level only after TP agreement passes.
+        _LOGGER.warning(
+            "aklr Ergo greedy verify served at %d rows: agrees with vLLM on every TP rank (finite eager check passed)",
+            n_rows,
+        )
+    return None, result, True
 
 
 def _agrees(ours, theirs) -> bool:
