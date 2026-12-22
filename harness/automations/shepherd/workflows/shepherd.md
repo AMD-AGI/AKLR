@@ -501,7 +501,7 @@ jobs:
               ...context.repo, name: `shepherd-request-${number}`, per_page: 100,
             });
             if (campaign && !records.length) core.setOutput("legacy_since", issue.created_at);
-            let observed;
+            let observed, handedOver = false;
             for (const artifact of records.sort((a, b) => b.created_at.localeCompare(a.created_at))) {
               if (artifact.expired || artifact.workflow_run?.head_branch !== "main") continue;
               const { data: run } = await github.rest.actions.getWorkflowRun({
@@ -512,6 +512,11 @@ jobs:
                   (run.display_title === `shepherd ${number}` || run.display_title.startsWith(`shepherd ${number} wake `))) {
                 core.setOutput("request_run", String(run.id));
                 observed = run.run_started_at;
+                // The pass that hands a set-problems request over to its campaigns leaves their launch to the next.
+                const { data: marks } = await github.rest.actions.listWorkflowRunArtifacts({
+                  ...context.repo, run_id: run.id, name: `shepherd-handover-${number}`, per_page: 1,
+                });
+                handedOver = marks.artifacts.some(item => !item.expired);
                 break;
               }
             }
@@ -542,7 +547,7 @@ jobs:
             core.setOutput('open_runs', JSON.stringify([...open]));
             if (!campaign) return;
             // A freshly adopted request can dispatch only on the pass after its first record.
-            if (!open.size && records.length === 1) changed = true;
+            if (!open.size && (records.length === 1 || handedOver)) changed = true;
             // Workload, allocation and kernel phase artifacts appear while execute is in progress.
             for (const run_id of open) {
               if (changed) break;
