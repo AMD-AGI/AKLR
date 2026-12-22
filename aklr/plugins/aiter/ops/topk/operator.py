@@ -89,7 +89,6 @@ def _lds_groups_exact(experts: int, groups: int, kept: int, picks: int) -> bool:
 
 
 class _Topk(Operator):
-    requires = {"aiter": ">=0.1.30"}
     initializer = TopkInitializer
 
     @classmethod
@@ -115,6 +114,7 @@ class BiasedGroupedTopk(_Topk):
     """Route by biased sigmoid scores within the best groups."""
 
     name = "aiter.biased_grouped_topk@1"
+    requires = {"aiter": ">=0.1.30"}
     definition = _TopkDefinition(
         description="Rank the experts of the kept groups by sigmoid score plus bias and weight them by"
         " unbiased score.",
@@ -166,6 +166,7 @@ class TopkGating(_Topk):
     """Route by biased scores in a single group without shared experts."""
 
     name = "aiter.topk_gating@1"
+    requires = {"aiter": ">=0.1.30"}
     definition = _TopkDefinition(
         description="Select experts in one group by score plus bias and write their ids and unbiased"
         " weights.",
