@@ -51,3 +51,21 @@ class GemmA8W8BlockscaleBaseline(_ScaledGemmBaseline):
         from aiter import gemm_a8w8_blockscale  # on use: AKLR also loads without aiter
 
         return gemm_a8w8_blockscale(XQ, WQ, x_scale, w_scale, dtype, isBpreshuffled, split_k)
+
+
+class GemmA8W8BpreshuffleBaseline(_ScaledGemmBaseline):
+    """aiter's gemm_a8w8_bpreshuffle (per-token/per-channel fp8 GEMM on preshuffled weights)."""
+
+    def run(
+        self,
+        XQ: torch.Tensor,
+        WQ: torch.Tensor,
+        x_scale: torch.Tensor,
+        w_scale: torch.Tensor,
+        bias: torch.Tensor | None = None,
+        dtype: torch.dtype = torch.bfloat16,
+        check: bool = False,
+    ) -> torch.Tensor:
+        from aiter import gemm_a8w8_bpreshuffle  # on use: AKLR also loads without aiter
+
+        return gemm_a8w8_bpreshuffle(XQ, WQ, x_scale, w_scale, bias, dtype, check)

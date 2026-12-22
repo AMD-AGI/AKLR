@@ -1,9 +1,7 @@
 {
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 7168 x 512: FlyDSL bf16 GEMM out = a @ b^T, one deterministic launch per call: each workgroup DMAs the whole of K for its tile into XOR-swizzled LDS up front, then its waves run MFMAs chunk by chunk as each chunk lands; from AKLR upstream's gemm_n7168_k512/862651698bc1ad5b",
-  "authors": [
-    "RuibinCheung"
-  ],
+  "authors": [],
   "arch": "gfx950",
   "workloads": [
     {

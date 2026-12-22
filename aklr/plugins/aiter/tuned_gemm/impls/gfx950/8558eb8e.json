@@ -1,9 +1,7 @@
 {
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 1024 x 4096: BF16 GEMM with FP32 accumulation for A[M, K] @ B[N, K].T; from AKLR upstream's gemm_n1024_k4096/8558eb8e9b001462",
-  "authors": [
-    "RuibinCheung"
-  ],
+  "authors": [],
   "arch": "gfx950",
   "workloads": [
     {

@@ -1,9 +1,7 @@
 {
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 6144 x 1536: FlyDSL bf16 GEMM out = a @ b^T: aiter's async-LDS FlyDSL HGEMM at split-K 1, so every output element is summed in one fixed order. Tile, K depth, stages and warp layout are tuned per m; others run the library; from AKLR upstream's gemm_n6144_k1536/d98f240e6ff6c6bb",
-  "authors": [
-    "RuibinCheung"
-  ],
+  "authors": [],
   "arch": "gfx950",
   "workloads": [
     {

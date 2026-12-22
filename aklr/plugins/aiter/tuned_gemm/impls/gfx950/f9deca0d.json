@@ -2,7 +2,7 @@
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 163840 x 256: FlyDSL bf16 GEMM out = a @ b^T, one launch per call: each workgroup splits K over its waves and sums their partials in LDS in a fixed order, so results are reproducible; from AKLR upstream's gemm_n163840_k256/f9deca0d6e5681b1 (created by KernelForge)",
   "authors": [
-    "RuibinCheung"
+    "KernelForge"
   ],
   "arch": "gfx950",
   "workloads": [

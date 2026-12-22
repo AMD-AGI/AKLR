@@ -1,9 +1,7 @@
 {
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 6144 x 3072: BF16 NT GEMM with a single-pass tiny-M path and native gfx950 MFMA; from AKLR upstream's gemm_n6144_k3072/99d0a4cc37d8d1d7",
-  "authors": [
-    "RuibinCheung"
-  ],
+  "authors": [],
   "arch": "gfx950",
   "workloads": [
     {

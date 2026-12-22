@@ -2,7 +2,7 @@
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 3584 x 7168: bf16 GEMM out = a @ b^T for small m in FlyDSL; at larger m the K splits of an N tile reduce their f32 partials among themselves in a fixed order, so the result is bitwise reproducible; from AKLR upstream's gemm_n3584_k7168/3aa375b9fd4d5048 (created by KernelForge)",
   "authors": [
-    "RuibinCheung"
+    "KernelForge"
   ],
   "arch": "gfx950",
   "workloads": [

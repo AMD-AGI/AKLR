@@ -1,9 +1,7 @@
 {
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 6144 x 6144: FlyDSL bf16 GEMM out = a @ b^T for small m: a one-launch strip kernel streaming B through an LDS DMA ring, or split K summed in fixed order by a second launch; from AKLR upstream's gemm_n6144_k6144/bf74e6e2b7edd005",
-  "authors": [
-    "RuibinCheung"
-  ],
+  "authors": [],
   "arch": "gfx950",
   "workloads": [
     {

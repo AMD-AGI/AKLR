@@ -2,7 +2,7 @@
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 20480 x 7168: bf16 GEMM family out = a @ b.T, M read at run time on every path; from AKLR upstream's gemm_n20480_k7168/9158e7fc88a634a0 (created by kyle-256)",
   "authors": [
-    "RuibinCheung"
+    "kyle-256"
   ],
   "arch": "gfx950",
   "workloads": [

@@ -1,9 +1,7 @@
 {
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 3584 x 512: FlyDSL BF16 GEMM ``out = a @ b.T``: aiter's single-launch FlyDSL HGEMM with a tile shape chosen from ``m``; from AKLR upstream's gemm_n3584_k512/61c2c7770b678dbf",
-  "authors": [
-    "RuibinCheung"
-  ],
+  "authors": [],
   "arch": "gfx950",
   "workloads": [
     {

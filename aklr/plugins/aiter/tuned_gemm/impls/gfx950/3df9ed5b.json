@@ -2,7 +2,7 @@
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 6288 x 7168: FlyDSL bf16 GEMM out = a @ b^T without atomics. Small m: one resident workgroup per CU owns a column strip, or two share it, each taking half of K and exchanging launch-tagged partials. Larger m: LDS-tiled MFMA GEMMs whose XCDs walk tiles in groups sharing L2; from AKLR upstream's gemm_n6288_k7168/3df9ed5b6b85a461 (created by KernelForge)",
   "authors": [
-    "RuibinCheung"
+    "KernelForge"
   ],
   "arch": "gfx950",
   "workloads": [

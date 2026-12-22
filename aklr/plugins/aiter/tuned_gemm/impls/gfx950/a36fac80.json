@@ -2,7 +2,7 @@
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 32 x 7168: bf16 gemm out = a @ b.T for a (32, 7168) weight at 1 to 16 rows of a, in one launch: one program per output element owns all of K; its 4 warps share each 2048-wide K step, accumulate in fp32 and the partials are reduced inside the program before a bf16 store. No workspace and no atomics, so every output is one fixed-order reduction; from AKLR upstream's gemm_n32_k7168/a36fac80e76d7da0 (created by chushic)",
   "authors": [
-    "RuibinCheung"
+    "chushic"
   ],
   "arch": "gfx950",
   "workloads": [

@@ -1,9 +1,7 @@
 {
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 6144 x 30720: bf16 GEMM ``out = a @ b.T`` for the fixed n and k: rows m in the split-K table run a FlyDSL split-K GEMM whose fp32 partials are rounded to their top 24 bits and packed, then folded in fixed order by a second FlyDSL kernel; every other m runs torch.matmul; from AKLR upstream's gemm_n6144_k30720/41e618d52ffa2b23",
-  "authors": [
-    "RuibinCheung"
-  ],
+  "authors": [],
   "arch": "gfx950",
   "workloads": [
     {

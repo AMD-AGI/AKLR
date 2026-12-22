@@ -1,9 +1,7 @@
 {
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 384 x 7168: BF16 GEMM A[M, K] @ B[N, K].T with FP32 accumulation: waves split a workgroup's K slice over one MFMA tile and fold their partials in fixed order; with S > 1, workgroups split K too and fold launch-tagged partials in split order. Shapes without a row in _SK_CONFIG run torch.matmul; from AKLR upstream's gemm_n384_k7168/a2682619b7a614a8",
-  "authors": [
-    "RuibinCheung"
-  ],
+  "authors": [],
   "arch": "gfx950",
   "workloads": [
     {

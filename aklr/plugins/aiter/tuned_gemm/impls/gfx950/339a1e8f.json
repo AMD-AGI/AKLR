@@ -1,9 +1,7 @@
 {
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 1024 x 7168: BF16 GEMM with FP32 accumulation for A[M, K] @ B[N, K].T: a GEMV with one output column per wave for the smallest M, else MFMA tiles whose waves split K and fold FP32 partials in fixed order; from AKLR upstream's gemm_n1024_k7168/339a1e8f35d37e20",
-  "authors": [
-    "RuibinCheung"
-  ],
+  "authors": [],
   "arch": "gfx950",
   "workloads": [
     {

@@ -1,9 +1,7 @@
 {
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 3584 x 512: FlyDSL bf16 GEMM out[m, _N] = a[m, _K] @ b[_N, _K]^T: A and B tiles stream into LDS by buffer-load DMA over a multi-stage pipeline, MFMA accumulates in fp32 in one fixed order, and C leaves through LDS or from registers. Tiles divide m and n exactly; m without a _CONFIGS row runs torch.matmul; from AKLR upstream's gemm_n3584_k512/ecae7e3c4af063b2",
-  "authors": [
-    "RuibinCheung"
-  ],
+  "authors": [],
   "arch": "gfx950",
   "workloads": [
     {

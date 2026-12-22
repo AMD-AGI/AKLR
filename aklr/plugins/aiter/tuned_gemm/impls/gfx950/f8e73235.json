@@ -1,9 +1,7 @@
 {
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in float32 for B of 896 x 7168: BF16 GEMM with an FP32 output for A[M, K] @ B[N, K].T at N 896, K 7168 (an MoE router) and a few rows: MFMA tiles of 4, 8 or 16 output columns over one or more M-blocks, whose waves split K and fold FP32 partials in fixed order. From 8 rows, four workgroups split K per tile and fold their partials in split order through a per-call workspace whose slots are tagged with the launch; from AKLR upstream's gemm_out_float32_n896_k7168/f8e7323548d62c66",
-  "authors": [
-    "RuibinCheung"
-  ],
+  "authors": [],
   "arch": "gfx950",
   "workloads": [
     {

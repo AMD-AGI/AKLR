@@ -2,7 +2,7 @@
   "operator": "aiter.gemm_a16w16@1",
   "description": "out = A @ B.T in bf16 for B of 5120 x 4096: BF16 x @ weight.T on CDNA4, with explicit LDS ownership; from AKLR upstream's gemm_n5120_k4096/8651c601b0922a79 (created by openai)",
   "authors": [
-    "RuibinCheung"
+    "openai"
   ],
   "arch": "gfx950",
   "workloads": [
