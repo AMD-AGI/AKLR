@@ -10,11 +10,7 @@ from aklr.core.operator.criteria import FP32_TOLERANCE
 
 
 def _leading_rows(rows: int, num_rows: torch.Tensor | None, num_rows_factor: int) -> int:
-    """How many of the rows are quantized: all, or the leading ones num_rows counts.
-
-    aiter documents num_rows as rows, for every output dtype. Its INT8 kernel counts groups instead and
-    leaves the other groups of those rows unwritten, so the baseline fails the check there.
-    """
+    """How many of the rows are quantized: all, or the leading ones num_rows counts."""
     return rows if num_rows is None else int(num_rows[0]) * num_rows_factor
 
 

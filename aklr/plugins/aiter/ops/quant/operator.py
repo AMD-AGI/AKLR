@@ -84,6 +84,9 @@ class PerGroupQuant(Operator):
         group = call["group_size"]
         if width % group != 0:
             return False
+        if call["quant_dtype"] == torch.int8 and call["num_rows"] is not None:
+            # For INT8 aiter counts num_rows in groups, not in rows as it documents.
+            return False
         if call["scale_type"] == torch.float32:
             return x.is_contiguous()
         if call["quant_dtype"] == torch.int8 or x.stride(1) != 1:
