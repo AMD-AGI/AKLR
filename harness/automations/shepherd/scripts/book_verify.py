@@ -37,8 +37,12 @@ holds for a list when it holds for every element; `op` is one of >=, <=, >, <, =
 
 A claim is PASS when both of its runs, each on a GPU of its own, completed and met every `expect`; FAIL when both
 completed and missed the same one; NOT_RUN otherwise: a run that failed, timed out, matched no workload or gave no
-finite value, an `expect` one met and the other missed, or a claim the time limit left unstarted. `results.json`
-also holds, for the evidence lines, the date, the platform the runs saw (the GPU, ROCm, torch, aiter, FlyDSL) and
+finite value, an `expect` one met and the other missed, or a claim the time limit left unstarted. Its `cause` tells
+these apart (CAUSES): only `undecided` was measured. The check's `outcome` is `measured` when a claim was; when none
+was, `infrastructure` if no two GPUs could be used, which says nothing of the claims and is tried again
+(book_week.py), else `unmeasured`: the tests' own failures, the same on a second try. Each GPU is tried before the
+first claim and after a run that failed on it, and one that does not work takes no more claims. `results.json` also
+holds the claims' `attempt` and `claims_run` as the hand-over's `phase.json` gives them, and, for the evidence lines, the date, the platform the runs saw (the GPU, ROCm, torch, aiter, FlyDSL) and
 how a validate claim was timed (`ruler`).
 """
 
@@ -82,6 +86,12 @@ VALIDATE_RULER = (
 TIE_BOUNDS = (1.0, 1.05)
 SCRIPT_LINE = "BOOK_VERIFY "
 STATUSES = ("PASS", "FAIL", "NOT_RUN")
+CAUSES = (
+    "infrastructure",  # its GPU, or every GPU, could not be used
+    "time-limit",  # left unstarted, or on one GPU alone, when the time was over
+    "run-failed",  # its own test failed, timed out or gave no value, on a GPU that works
+    "undecided",  # measured on two GPUs that disagree, or by a check that cannot tell the old text from the new
+)
 # What no line a weekly change adds to the book may hold: its tests are thrown away and its runs are this
 # repository's, so an evidence line gives the conditions and the numbers alone.
 FORBIDDEN = (
@@ -377,6 +387,31 @@ def judge(claim, runs):
     return "PASS", "both GPUs meet every expect"
 
 
+def cause(claim, runs, dead=False):
+    """Why a claim is NOT_RUN, one of CAUSES, or None when it is not; `dead`: no two GPUs were left to run it."""
+    if judge(claim, runs)[0] != "NOT_RUN":
+        return None
+    if any(run.get("infrastructure") for run in runs) or (dead and len(runs) < 2):
+        return "infrastructure"
+    if any(run.get("error") for run in runs):
+        return "run-failed"
+    if len(runs) < 2:
+        return "time-limit"
+    entries = [*claim["expect"], *(claim.get("old_expect") or [])]
+    values = [finite(selected(run["values"], entry)) for run in runs for entry in entries]
+    return "run-failed" if None in values else "undecided"
+
+
+def outcome(entries):
+    """What a check of these claims (results.json's) came to: `none`, `measured`, `infrastructure` or `unmeasured`."""
+    causes = [entry["cause"] for entry in entries]
+    if not causes:
+        return "none"
+    if any(why in (None, "undecided") for why in causes):
+        return "measured"
+    return "infrastructure" if "infrastructure" in causes else "unmeasured"
+
+
 def validate_values(report, under, where):
     """The bench records of a validate report under `under` whose workload matches `where`, as lists."""
     benches = [v for v in report.get("validators", []) if v.get("name") == "bench"]
@@ -496,7 +531,9 @@ def run_one(claim, gpu, folder, out, seconds):
                 raise ValueError(f"exited {done.returncode}")
             values = script_values(done.stdout)
     except (OSError, ValueError) as error:
-        return {**run, "error": str(error)}
+        # validate that stopped before its report says why on its last line; a missing file says nothing
+        said = done.stderr.strip().splitlines() if done.returncode else []
+        return {**run, "error": f"exited {done.returncode}: {said[-1][:300]}" if said else str(error)}
     return {**run, "values": values}
 
 
@@ -507,6 +544,7 @@ def parse_gpus(text):
     return [int(part) for part in text.split(",")]
 
 
+PROBE_SECONDS = 300
 PLATFORM_SCRIPT = """
 import importlib.metadata as m, json, torch
 def version(name):
@@ -514,23 +552,36 @@ def version(name):
         return m.version(name)
     except m.PackageNotFoundError:
         return None
-gpu = torch.cuda.is_available()
-print(json.dumps({"gpu": torch.cuda.get_device_name(0) if gpu else None,
-                  "arch": torch.cuda.get_device_properties(0).gcnArchName if gpu else None,
+assert torch.cuda.is_available(), "torch sees no GPU"
+assert torch.ones(1024, device="cuda").sum().item() == 1024, "the GPU adds wrong"
+print(json.dumps({"gpu": torch.cuda.get_device_name(0),
+                  "arch": torch.cuda.get_device_properties(0).gcnArchName,
                   "rocm": torch.version.hip, "torch": torch.__version__, "aiter": version("amd-aiter"),
                   "flydsl": version("flydsl"), "triton": version("triton")}))
 """
 
 
-def probe_platform():
-    """What the runs ran on, for the evidence lines: the GPU, ROCm, torch, aiter, FlyDSL and Triton."""
+def probe_platform(gpu):
+    """What the runs on a GPU run on, for the evidence lines: the GPU, ROCm, torch, aiter, FlyDSL and Triton; or, as
+    `error`, why the GPU cannot be used."""
+    env = {**os.environ, "HIP_VISIBLE_DEVICES": str(gpu)}
+    done = run_group([sys.executable, "-c", PLATFORM_SCRIPT], None, env, PROBE_SECONDS)
+    if done.returncode == 0:
+        with contextlib.suppress(ValueError, IndexError):
+            return json.loads(done.stdout.strip().splitlines()[-1])
+    if done.returncode is None:
+        return {"error": f"no answer in {PROBE_SECONDS} s"}
+    said = done.stderr.strip().splitlines() or [f"exited {done.returncode} and said nothing"]
+    return {"error": said[-1][:300]}
+
+
+def handed_on(folder):
+    """Which try of the claims this is and the run whose tests they are, as the hand-over's phase.json says."""
     try:
-        done = subprocess.run(
-            [sys.executable, "-c", PLATFORM_SCRIPT], capture_output=True, text=True, timeout=300
-        )
-        return json.loads(done.stdout.strip().splitlines()[-1])
-    except (subprocess.TimeoutExpired, ValueError, IndexError) as error:
-        return {"error": str(error)}
+        phase = json.loads((folder / "phase.json").read_text())
+    except (OSError, ValueError):
+        phase = {}
+    return {"attempt": phase.get("attempt") or 1, "claims_run": phase.get("claims_run")}
 
 
 def run(
@@ -543,17 +594,33 @@ def run(
     clock=time.monotonic,
     platform=probe_platform,
 ):
-    """Every claim on a pair of GPUs, two runs at once, until the time limit; returns and writes results.json."""
+    """Every claim on a pair of the GPUs that work, two runs at once, until the time limit; returns and writes
+    results.json."""
     out = Path(out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     claims = load_manifest(manifest_path)
     folder = (
         Path(manifest_path).resolve().parent
     )  # a script runs from its own folder: absolute, or it is found twice
-    pairs = [gpus[i : i + 2] for i in range(0, len(gpus) - 1, 2)]
-    if not pairs:
+    if len(gpus) < 2:
         raise ManifestError("two GPUs at least")
     deadline = clock() + minutes * 60
+    probed, broken = {}, {}
+
+    def works(gpu):
+        probed[gpu] = platform(gpu)
+        if probed[gpu].get("error"):
+            broken[gpu] = probed[gpu]["error"]
+        return gpu not in broken
+
+    probes = [threading.Thread(target=works, args=(gpu,)) for gpu in gpus]
+    for thread in probes:
+        thread.start()
+    for thread in probes:
+        thread.join()
+    usable = [gpu for gpu in gpus if gpu not in broken]
+    pairs = [usable[i : i + 2] for i in range(0, len(usable) - 1, 2)]
+    live = {tuple(pair) for pair in pairs}
     work = queue.Queue()
     for claim in claims:
         work.put(claim)
@@ -565,6 +632,8 @@ def run(
             result = runner(claim, gpu, folder, out, seconds)
         except Exception as error:  # noqa: BLE001 -- a run that raises is a run that failed, not a lost thread
             result = {"gpu": gpu, "error": f"{type(error).__name__}: {error}"}
+        if result.get("error") and not works(gpu):
+            result.update(infrastructure=True, error=f"{result['error']} (the GPU: {broken[gpu]})")
         with lock:
             runs[claim["id"]].append(result)
             write(final=False)
@@ -584,8 +653,10 @@ def run(
                 thread.start()
             for thread in threads:
                 thread.join()
+            if broken.keys() & set(pair):
+                live.discard(tuple(pair))
+                return
 
-    probed = platform()
     date = time.strftime("%Y-%m-%d", time.gmtime())
 
     def write(final):
@@ -594,19 +665,26 @@ def run(
             "date": date,
             "gpus": gpus,
             "minutes": minutes,
-            "platform": probed,
+            "platform": probed[usable[0]] if usable else {},
+            "broken": broken,
+            **handed_on(folder),
             "ruler": {"validate": VALIDATE_RULER},
             "claims": {},
             "complete": final,
         }
         for claim in claims:
             status, reason = judge(claim, runs[claim["id"]])
+            why = cause(claim, runs[claim["id"]], final and not live)
+            if why == "infrastructure" and not runs[claim["id"]]:
+                reason = "no two GPUs could be used: " + "; ".join(f"GPU {g}: {e}" for g, e in broken.items())
             results["claims"][claim["id"]] = {
                 "status": status,
+                "cause": why,
                 "reason": reason,
                 "runs": runs[claim["id"]],
                 "ties": ties(runs[claim["id"]]),
             }
+        results["outcome"] = outcome(results["claims"].values())
         (out / "results.json").write_text(json.dumps(results, indent=2))
         return results
 
@@ -851,7 +929,10 @@ def main(argv=None):
         counts = {status: 0 for status in STATUSES}
         for entry in results["claims"].values():
             counts[entry["status"]] += 1
-        print(json.dumps(counts))
+        print(json.dumps({**counts, "outcome": results["outcome"]}))
+        if results["outcome"] in ("infrastructure", "unmeasured"):
+            print(f"book_verify.py run: no claim was measured: {results['outcome']}", file=sys.stderr)
+            return 1
         return 0
     for problem in problems:
         print(problem)

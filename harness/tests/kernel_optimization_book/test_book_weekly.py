@@ -232,7 +232,7 @@ def test_every_candidate_is_decided_and_few_are_deferred_each_for_its_own_reason
     )
     assert wrong == [] and report[0].startswith("candidates: 10, decided 10")
     # no page moved enough to refresh, and every one was taken: none is due any more
-    assert report[1].startswith("drifted pages: 7, 5 due, 7 taken, 0 refreshed")
+    assert report[-1].startswith("drifted pages: 7, 5 due, 7 taken, 0 refreshed")
     assert book_weekly.main(["decisions", str(tmp_path)]) == 0
     # the same table with no pull request opened: its change to the book went nowhere
     assert book_weekly.main(["decisions", str(tmp_path), "--no-pull-request"]) == 1
@@ -293,7 +293,7 @@ def test_drifted_pages_are_refreshed_until_five_are_and_each_kernel_has_its_clai
     refreshed = [(f"drift:{page}", "refreshed", f"k/{page}1", "claims below") for page in "acde"]
     lines = [*refreshed, ("drift:b", "refreshed", "k/b1, k/b2", "claims cb, cb2")]
     report, wrong = decide(tmp_path, lines, manifest, cases)
-    assert wrong == [] and report[1].startswith("drifted pages: 6, 5 due, 5 taken, 5 refreshed")
+    assert wrong == [] and report[-1].startswith("drifted pages: 6, 5 due, 5 taken, 5 refreshed")
     args = ["decisions", str(tmp_path), "--manifest", str(manifest), "--cases", str(cases)]
     assert book_weekly.main(args) == 0
 
@@ -314,3 +314,227 @@ def test_drifted_pages_are_refreshed_until_five_are_and_each_kernel_has_its_clai
     assert decide(tmp_path, lines, manifest, cases)[1] == [
         "line 6: drift:f: no validate claim measures k/f2 on cases/f.md"
     ]
+
+
+KERNEL = "aklr/plugins/x/impls/flydsl/op/0.json"  # a kernel's own definition
+# Threads as the weekly run meets them: the reviewer's question does not hold the lesson, its author's answer does
+REUSED = (
+    "The first stage reads the weights from LDS without a barrier before the next stage fills that storage again.",
+    "Confirmed, and fixed in `b40d888fc`: the stage now ends with a barrier after its last read. A race detector "
+    "reports the old kernel and not the new one; validation passed with both.",
+)
+PADDED = (
+    "The matrix loads read rows of LDS this launch never wrote when fewer than 16 rows are live.",
+    "They do, and those rows reach only the output columns past the last row, which are not stored, so zeroing them "
+    "would add stores and change no result. No change here.",
+)
+KEPT = (
+    "The scale is applied after a sum that overflows for an accepted input.",
+    "Not changed in this pull request: main's kernel has the same source, and a fix belongs there.",
+)
+
+
+def thread(pr, question, reply, path=KERNEL, state="replied"):
+    return row(pr, "review-thread", f"{question}{book_weekly.ANSWER}{reply}", path=path, state=state)
+
+
+def evidence(tmp_path, *lines):
+    (tmp_path / "evidence.jsonl").write_text("".join(json.dumps(line) + "\n" for line in lines))
+
+
+ABSTRACT = {
+    "condition": "LDS one stage reads is filled again by the next",
+    "counter": "the next stage writes other bytes of it",
+    "detect": "a race detector; an accuracy check passes",
+}
+
+
+def test_all_an_author_answered_is_kept_and_the_last_word_is_the_state():
+    said = [{"user": {"login": who}, "body": body} for who, body in
+            (("a", "Not run yet."), ("b", "Fixed?"), ("a", "Fixed in 0aca6bf45: a barrier."), ("a", "Thanks."))]  # fmt: skip
+    assert book_weekly.reply_state("a", said) == (
+        "accepted",
+        "Not run yet.\n\nFixed in 0aca6bf45: a barrier.\n\nThanks.",
+    )
+    assert book_weekly.reply_state("c", said) == ("unanswered", "")
+
+
+def test_a_candidate_on_how_a_kernel_is_written_is_told_from_the_rest(tmp_path):
+    rows = [
+        thread(1, *REUSED),
+        thread(2, *PADDED),
+        thread(3, "The route lacks a test.", "Fixed in 0aca6bf45: added.", path="aklr/plugins/x/api.py"),
+        thread(3, "The epoch is a race between ranks.", "It is taken once.", path="aklr/plugins/x/api.py"),
+        row(4, "fix-commit", "fix: no LDS race between the two waves"),
+        row(4, "fix-commit", "fix: the exchange of two streams changes the default"),
+    ]
+    text, table = week(tmp_path, rows)
+    assert [entry["look"] for entry in table] == ["fixed", "answered", "-", "answered", "unanswered", "-"]
+    # the summary is the question's: how much was answered shows, and what was not is not taken for the whole
+    assert table[0]["answer"] == len(REUSED[1].split()) and "race detector" not in table[0]["summary"]
+    assert "(second look: fixed)" in text and "> Author: Confirmed, and fixed" in text
+    # a pull request's candidates are a file of their own
+    assert book_weekly.main(["digest", str(tmp_path)]) == 0
+    files = {path.name: path.read_text() for path in (tmp_path / "digest").iterdir()}
+    assert sorted(files) == ["1.md", "2.md", "3.md", "4.md"]
+    assert "race detector" in files["1.md"] and "race detector" not in files["2.md"]
+
+
+def test_a_fix_or_a_rebuttal_is_not_dropped_by_a_category(tmp_path):
+    rows = [thread(1, *REUSED), thread(2, *PADDED), thread(3, *KEPT)]
+    reused, padded, kept = (entry["id"] for entry in week(tmp_path, rows)[1])
+    lines = [
+        (ident, "serving-defect", "-", f"a defect of the kernel of pull request {n}")
+        for n, ident in enumerate((reused, padded, kept))
+    ]
+    # as the run that read one line of each wrote them
+    _, wrong = decide(tmp_path, lines)
+    assert len(wrong) == 3 and all("no line in evidence.jsonl" in line for line in wrong)
+    # a quote of the question is no sign that the answer was read, and the answer refuses the category
+    shown = {
+        "id": reused,
+        "status": "live",
+        "quote": "without a barrier before the next stage fills that storage",
+    }
+    left = {
+        "id": kept,
+        "status": "live",
+        "quote": "Not changed in this pull request: main's kernel has the same source",
+    }
+    rebuts = {"id": padded, "status": "refuted", "quote": "reach only the output columns past the last row"}
+    evidence(tmp_path, shown, rebuts, left)
+    _, wrong = decide(tmp_path, lines)
+    assert [line.split(": ", 2)[2].split(":")[0] for line in wrong] == [
+        "its quote is not 6 words or more in a row of its author's answer",
+        "its author's answer names a fix",
+        "serving-defect and refuted",
+    ]
+    # what is still live is not listed for a test in the pull request's body, nor passed off as another kind
+    evidence(tmp_path, left)
+    for other in ("no-general-lesson", "needs-claim-no-test", "repo-rule"):
+        _, wrong = decide(tmp_path, [(kept, other, "-", "measure: the scaled sum missing: a driver for it")])
+        assert any("and live: a defect still live is a serving-defect" in line for line in wrong)
+    fixed = {
+        "id": reused,
+        "status": "fixed",
+        "quote": "the stage now ends with a barrier after its last read",
+    }
+    evidence(tmp_path, fixed, rebuts, left)
+    taken = [(reused, "changed", "gemm/fold.md", "a barrier after the last read"), lines[2]]
+    _, wrong = decide(tmp_path, [*taken, (padded, "no-general-lesson", "-", "one tile's own padding rule")])
+    assert wrong == [
+        f"line 3: {padded}: no-general-lesson: its evidence gives no condition, no counter, no detect"
+    ]
+    evidence(tmp_path, fixed, {**rebuts, **ABSTRACT}, left)
+    report, wrong = decide(
+        tmp_path, [*taken, (padded, "no-general-lesson", "-", "one tile's own padding rule")]
+    )
+    assert wrong == []
+    assert report[1] == (
+        "second look: 3 on how a kernel is written, 1 changed the book: fixed 1 (changed 1); "
+        "refuted 1 (no-general-lesson 1); live 1 (serving-defect 1)"
+    )
+
+
+def test_a_window_whose_evidence_says_why_may_teach_nothing_new(tmp_path):
+    (ident,) = (entry["id"] for entry in week(tmp_path, [thread(1, *REUSED)])[1])
+    (tmp_path / "evidence.jsonl").write_text(f'{{"id": "{ident}", "quote": "a "b""}}\n["{ident}"]\n')
+    _, wrong = decide(tmp_path, [(ident, "no-general-lesson", "-", "its storage is one kernel's own")])
+    assert [line.split(":")[0] for line in wrong[:2]] == [
+        f"evidence.jsonl line {n} is no JSON object" for n in (1, 2)
+    ]
+    evidence(
+        tmp_path,
+        {"id": ident, "status": "fixed", "quote": "ends with a barrier after its last read", **ABSTRACT},
+    )
+    report, wrong = decide(tmp_path, [(ident, "no-general-lesson", "-", "its storage is one kernel's own")])
+    assert wrong == [] and "0 changed the book" in report[1]
+
+
+def test_what_the_book_says_already_is_quoted_from_the_page_before_the_change(tmp_path):
+    book = tmp_path / "repo/book"
+    (book / "gemm").mkdir(parents=True)
+    git = git_repo(tmp_path / "repo")
+    page = book / "gemm/fold.md"
+    page.write_text("**A leftover word** equal to\nthis launch's `tag` is taken as this call's partial.\n")
+    git("add", "-A")
+    git("commit", "-qm", "book")
+    page.write_text(page.read_text() + "A barrier orders the last read of a slot before its refill.\n")
+    (ident,) = (entry["id"] for entry in week(tmp_path, [row(1, "fix-commit", "fix: the tag is wider")])[1])
+
+    def wrong(reason, base="HEAD", where="gemm/fold.md"):
+        (tmp_path / "decisions.tsv").write_text(f"{ident}\talready-in-book\t{where}\t{reason}\n")
+        return book_weekly.check_decisions(tmp_path, book=book, base=base)[1]
+
+    assert wrong('it says "a leftover word equal to this launch\'s tag is taken"') == []
+    assert "quote gemm/fold.md's own words" in wrong("it covers leftover words equal to the tag")[0]
+    assert "does not say" in wrong('it says "a leftover word ... is taken as this call\'s partial"')[0]
+    assert "does not say" in wrong('it says "a leftover word equal"')[0]  # too few to be found by design
+    assert (
+        "is no page of the book"
+        in wrong('it says "a leftover word equal to this launch\'s tag"', where="a.md")[0]
+    )
+    # what this change adds was not there already
+    added = 'it says "a barrier orders the last read of a slot"'
+    assert "does not say" in wrong(added)[0] and wrong(added, base=None) == []
+
+
+def test_the_candidates_are_checked_before_the_drifted_pages_are_due(tmp_path):
+    _, table = week(tmp_path, [row(1, "fix-commit", "fix: a")], [drifted("a")])
+    line = f"{table[0]['id']}\tnot-kernel-knowledge\t-\ta change to CI alone\n"
+    (tmp_path / "decisions.tsv").write_text(line)
+    assert book_weekly.main(["decisions", str(tmp_path)]) == 1
+    assert book_weekly.main(["decisions", str(tmp_path), "--candidates-only"]) == 0
+
+
+def test_what_a_window_leaves_open_goes_to_the_next_ones_and_not_for_ever(tmp_path):
+    first, results = tmp_path / "first", tmp_path / "results"
+    results.mkdir()
+    rows = [row(1, "fix-commit", "fix: a ring of four"), row(2, "fix-commit", "fix: b")]
+    asked, other = (entry["id"] for entry in week(first, rows, [drifted("a")])[1])
+    no_test = (asked, "needs-claim-no-test", "-", "the ring of four is faster than two")
+    done = [
+        (other, "not-kernel-knowledge", "-", "a change to CI alone"),
+        ("drift:a", "refreshed", "k/a", "claim c1"),
+    ]
+    assert "its reason says `measure:" in decide(first, [no_test, *done])[1][0]
+    no_test = (*no_test[:3], "measure: a ring of 4 against 2 at m 64 missing: a driver that sets the ring")
+    decide(first, [no_test, *done])
+    assert book_weekly.main(["decisions", str(first), "--open", str(first / "open.jsonl")]) == 0
+
+    # its GPU check: a refreshed page (`drift` finds it again), a claim no GPU ran, one two GPUs measured and differ on
+    claims = [
+        claim("c1", "cases/a.md", "k/a"),
+        claim("c2", "gemm/b.md", "k/b"),
+        claim("c3", "gemm/c.md", "k/c"),
+    ]
+    (results / "manifest.json").write_text(json.dumps({"claims": claims}))
+    causes = {"c1": "infrastructure", "c2": "infrastructure", "c3": "undecided"}
+    checked = {cid: {"status": "NOT_RUN", "cause": cause, "reason": "why"} for cid, cause in causes.items()}
+    (results / "results.json").write_text(json.dumps({"run_url": "https://x/runs/9", "claims": checked}))
+
+    earlier = first
+    for window in range(1, book_weekly.CARRIES + 2):
+        folder = tmp_path / f"window{window}"
+        assert book_weekly.main(["carry", str(earlier), "--results", str(results), "--out", str(folder)]) == 0
+        text, table = week(folder, [])
+        if window > book_weekly.CARRIES:
+            break
+        assert [(entry["id"] == asked, entry["kind"]) for entry in table] == [
+            (True, "fix-commit"),
+            (False, "unmeasured-claim"),
+        ]
+        assert f"Carried, window {window} of 3: measure: a ring of 4 against 2" in text
+        assert "infrastructure: why" in text and '"page": "gemm/b.md"' in text and "gemm/c.md" not in text
+        # the claim is written again and once more not measured: its windows go on counting
+        decide(folder, [no_test, (table[1]["id"], "changed", "gemm/b.md", "claim c2 again")])
+        assert book_weekly.main(["decisions", str(folder), "--open", str(folder / "open.jsonl")]) == 0
+        (results / "manifest.json").write_text(json.dumps({"claims": claims[1:]}))
+        earlier = folder
+    assert table == [] and "left open in 3 windows, still missing: measure: a ring of 4" in text
+    # nothing kept of an earlier run, or of its GPU check, is no failure
+    assert (
+        book_weekly.main(["carry", str(tmp_path / "none"), "--results", str(tmp_path), "--out", str(folder)])
+        == 0
+    )
+    assert (folder / "carried.jsonl").read_text() == ""
