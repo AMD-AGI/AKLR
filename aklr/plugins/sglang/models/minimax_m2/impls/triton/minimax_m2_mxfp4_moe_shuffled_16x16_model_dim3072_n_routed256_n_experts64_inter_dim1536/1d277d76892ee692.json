@@ -161,8 +161,8 @@
         "expert_offset": 192
       },
       "accuracy": "passed",
-      "speedup": 1.21,
-      "microseconds": 89.7
+      "speedup": 1.236,
+      "microseconds": 87.7
     },
     {
       "axes": {
@@ -172,7 +172,7 @@
         "expert_offset": 192
       },
       "accuracy": "passed",
-      "speedup": 1.185,
+      "speedup": 1.179,
       "microseconds": 100.0
     }
   ],
