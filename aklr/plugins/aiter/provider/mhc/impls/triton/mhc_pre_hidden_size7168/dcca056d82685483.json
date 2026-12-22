@@ -1,0 +1,382 @@
+{
+  "schema_version": 5,
+  "name": "mhc_pre_hidden_size7168",
+  "contract_id": "mhc_pre@1.0",
+  "description": "Mix four residual streams into an optionally rms-normed layer input; derive the post mixes.",
+  "op_type": "mhc",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 7168,
+      "description": "Hidden size of one stream."
+    },
+    "projection_size": {
+      "type": "const",
+      "value": 28672,
+      "description": "Projection input: four streams."
+    }
+  },
+  "attrs": {
+    "has_norm_weight": false
+  },
+  "inputs": {
+    "residual": {
+      "shape": [
+        "n_tokens",
+        4,
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Four residual streams."
+    },
+    "proj_weight": {
+      "shape": [
+        24,
+        "projection_size"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 28672
+      },
+      "description": "Projects the flattened streams to 24 mix logits."
+    },
+    "mix_scale": {
+      "shape": [3],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": 0,
+        "log2_hi": 0
+      },
+      "description": "Scale of the pre, post and combination logits."
+    },
+    "mix_bias": {
+      "shape": [24],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Bias of the 24 mix logits."
+    },
+    "rms_eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to the mean square of the streams."
+    },
+    "pre_eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to each pre mix after its sigmoid."
+    },
+    "sinkhorn_eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added in each Sinkhorn normalization."
+    },
+    "post_multiplier": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Multiplies each post mix after its sigmoid."
+    },
+    "sinkhorn_iters": {
+      "shape": null,
+      "dtype": "int32",
+      "description": "Sinkhorn normalizations of the combination mix."
+    },
+    "norm_eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to the mean square of layer_input."
+    }
+  },
+  "outputs": {
+    "post_mix": {
+      "shape": [
+        "n_tokens",
+        4,
+        1
+      ],
+      "dtype": "float32",
+      "description": "Post mix of the next mHC post."
+    },
+    "comb_mix": {
+      "shape": [
+        "n_tokens",
+        4,
+        4
+      ],
+      "dtype": "float32",
+      "description": "Combination mix of the next mHC post."
+    },
+    "layer_input": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "The streams summed under the pre mix."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 1
+      },
+      "scalars": {
+        "rms_eps": 9.999999974752427e-07,
+        "pre_eps": 9.999999974752427e-07,
+        "sinkhorn_eps": 9.999999974752427e-07,
+        "post_multiplier": 2.0,
+        "sinkhorn_iters": 20,
+        "norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 2
+      },
+      "scalars": {
+        "rms_eps": 9.999999974752427e-07,
+        "pre_eps": 9.999999974752427e-07,
+        "sinkhorn_eps": 9.999999974752427e-07,
+        "post_multiplier": 2.0,
+        "sinkhorn_iters": 20,
+        "norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 4
+      },
+      "scalars": {
+        "rms_eps": 9.999999974752427e-07,
+        "pre_eps": 9.999999974752427e-07,
+        "sinkhorn_eps": 9.999999974752427e-07,
+        "post_multiplier": 2.0,
+        "sinkhorn_iters": 20,
+        "norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 7
+      },
+      "scalars": {
+        "rms_eps": 9.999999974752427e-07,
+        "pre_eps": 9.999999974752427e-07,
+        "sinkhorn_eps": 9.999999974752427e-07,
+        "post_multiplier": 2.0,
+        "sinkhorn_iters": 20,
+        "norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 8
+      },
+      "scalars": {
+        "rms_eps": 9.999999974752427e-07,
+        "pre_eps": 9.999999974752427e-07,
+        "sinkhorn_eps": 9.999999974752427e-07,
+        "post_multiplier": 2.0,
+        "sinkhorn_iters": 20,
+        "norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 14
+      },
+      "scalars": {
+        "rms_eps": 9.999999974752427e-07,
+        "pre_eps": 9.999999974752427e-07,
+        "sinkhorn_eps": 9.999999974752427e-07,
+        "post_multiplier": 2.0,
+        "sinkhorn_iters": 20,
+        "norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 16
+      },
+      "scalars": {
+        "rms_eps": 9.999999974752427e-07,
+        "pre_eps": 9.999999974752427e-07,
+        "sinkhorn_eps": 9.999999974752427e-07,
+        "post_multiplier": 2.0,
+        "sinkhorn_iters": 20,
+        "norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 21
+      },
+      "scalars": {
+        "rms_eps": 9.999999974752427e-07,
+        "pre_eps": 9.999999974752427e-07,
+        "sinkhorn_eps": 9.999999974752427e-07,
+        "post_multiplier": 2.0,
+        "sinkhorn_iters": 20,
+        "norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 28
+      },
+      "scalars": {
+        "rms_eps": 9.999999974752427e-07,
+        "pre_eps": 9.999999974752427e-07,
+        "sinkhorn_eps": 9.999999974752427e-07,
+        "post_multiplier": 2.0,
+        "sinkhorn_iters": 20,
+        "norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 32
+      },
+      "scalars": {
+        "rms_eps": 9.999999974752427e-07,
+        "pre_eps": 9.999999974752427e-07,
+        "sinkhorn_eps": 9.999999974752427e-07,
+        "post_multiplier": 2.0,
+        "sinkhorn_iters": 20,
+        "norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 35
+      },
+      "scalars": {
+        "rms_eps": 9.999999974752427e-07,
+        "pre_eps": 9.999999974752427e-07,
+        "sinkhorn_eps": 9.999999974752427e-07,
+        "post_multiplier": 2.0,
+        "sinkhorn_iters": 20,
+        "norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 42
+      },
+      "scalars": {
+        "rms_eps": 9.999999974752427e-07,
+        "pre_eps": 9.999999974752427e-07,
+        "sinkhorn_eps": 9.999999974752427e-07,
+        "post_multiplier": 2.0,
+        "sinkhorn_iters": 20,
+        "norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 49
+      },
+      "scalars": {
+        "rms_eps": 9.999999974752427e-07,
+        "pre_eps": 9.999999974752427e-07,
+        "sinkhorn_eps": 9.999999974752427e-07,
+        "post_multiplier": 2.0,
+        "sinkhorn_iters": 20,
+        "norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 56
+      },
+      "scalars": {
+        "rms_eps": 9.999999974752427e-07,
+        "pre_eps": 9.999999974752427e-07,
+        "sinkhorn_eps": 9.999999974752427e-07,
+        "post_multiplier": 2.0,
+        "sinkhorn_iters": 20,
+        "norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 64
+      },
+      "scalars": {
+        "rms_eps": 9.999999974752427e-07,
+        "pre_eps": 9.999999974752427e-07,
+        "sinkhorn_eps": 9.999999974752427e-07,
+        "post_multiplier": 2.0,
+        "sinkhorn_iters": 20,
+        "norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 112
+      },
+      "scalars": {
+        "rms_eps": 9.999999974752427e-07,
+        "pre_eps": 9.999999974752427e-07,
+        "sinkhorn_eps": 9.999999974752427e-07,
+        "post_multiplier": 2.0,
+        "sinkhorn_iters": 20,
+        "norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 128
+      },
+      "scalars": {
+        "rms_eps": 9.999999974752427e-07,
+        "pre_eps": 9.999999974752427e-07,
+        "sinkhorn_eps": 9.999999974752427e-07,
+        "post_multiplier": 2.0,
+        "sinkhorn_iters": 20,
+        "norm_eps": 9.999999974752427e-07
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bounded"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"mHC pre for four bf16 streams, no norm weight: from residual (T, 4, H) and the 24 x 4H projection, the post\nmix (T, 4, 1), the Sinkhorn combination mix (T, 4, 4) and layer_input (T, H) = sum_s pre_mix[s] * residual[s].\n\nGluon kernels for gfx950, two launches per call.\n\nProjection. Each token's flattened row (4H = 28672 values) is cut into 256-wide slices. A program owns one\nslice and writes, per token, the slice's partial dot products with the 24 projection rows and its partial mean\nsquare into an fp32 scratch of per-slice 16-float records (stripe 0: the 4 pre and 4 post rows and the mean\nsquare; stripe 1: the 16 combination rows). Up to 16 tokens, a program takes four projection rows, stages their\nslice in LDS with an async copy and reduces the products across lanes with DPP moves; above 16 tokens, a\nprogram takes 16 tokens and one stripe and uses fp32 16x16x4 MFMA over four warps, summing the warps through\nLDS. Every scratch value is written once before it is read; the scratch is allocated per call.\n\nFinish. One-warp programs: per token, one combination task and ceil(H / mix_block) mix tasks. Both sum the\nslice records in a fixed order and scale by rsqrt(mean square + rms_eps). The combination task forms the 16\nlogits (times mix_scale[2], plus mix_bias[8:]), holds them one per lane as a 4 x 4 matrix (a quad of lanes per\nrow; odd rows stored reversed so that DPP row mirrors add up columns) and runs Sinkhorn: a row softmax, + eps,\na column normalization, then sinkhorn_iters - 1 row and column normalizations, each dividing by the sum plus\neps. This pass uses the hardware reciprocal and carries eps / 4 in every element so that a four-lane sum\nalready includes eps, and records how far each reciprocal is from exact; if any lane is off by more than\n2^-23 (an overflowed exponent, a zero, subnormal or non-finite sum), the matrix is recomputed from the\nmax-subtracted softmax with exact division. A mix task recomputes the 8 pre and post logits (times mix_scale[0]\nor [1], plus mix_bias[:8]), takes their sigmoids, stores post_multiplier * sigmoid as post_mix (first mix tile\nonly), and writes its columns of layer_input as an fp32 fused multiply-add chain over the four streams\nweighted by sigmoid + pre_eps, rounded to bf16. The scalars are runtime arguments; the result does not depend\non scheduling, so a call gives the same bits every time.\n\"\"\"\n\nfrom typing import NamedTuple\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.language.core import extern, extern_elementwise\nfrom triton.language.core import range as loop_range\n\n\n# triton.next_power_of_2 is a module attribute SGLang rebinds to a plain function on import\n# (sglang.srt.utils.triton_utils), which a jit body cannot call; this one is the kernel's own.\n@gluon.constexpr_function\ndef _next_power_of_2(n):\n    return 1 << (n - 1).bit_length() if n > 1 else 1\n\n\n_K_SPLIT = gl.constexpr(256)\n_SIMD_CHANNELS = gl.constexpr(4)\n_MFMA_TOKENS = gl.constexpr(16)\n_LOG2E = gl.constexpr(1.4426950408889634)\n_M8_PROJECT_OCCUPANCY = 2\n\n\nclass _Config(NamedTuple):\n    splits: int\n    pitch: int\n    compact_rms: bool\n    mix_block: int\n    mix_vector: int\n    prefetch: bool\n    token_major: bool\n    tiny: bool\n    output_cache: str\n    matrix_cache: str\n    check_period: int\n\n\ndef _configuration(m: int, k: int):\n    assert k % _K_SPLIT.value == 0\n    splits = k // _K_SPLIT.value\n    tuned_simd = m in (8, 16)\n    pitch = (\n        512 if tuned_simd else _next_power_of_2(splits) * (2 if m == 32 else 1)\n    )\n    assert pitch >= splits\n    return _Config(\n        splits=splits,\n        pitch=pitch,\n        compact_rms=m <= 16,\n        mix_block=512 if m < 8 else 1024,\n        mix_vector=4 if m == 16 else 2,\n        prefetch=tuned_simd,\n        token_major=tuned_simd,\n        tiny=m < 8,\n        output_cache=\".wt\" if m in (8, 16, 32) else \"\",\n        matrix_cache=\".wt\" if m == 32 else \"\",\n        check_period=3 if m == 8 else 1,\n    )\n\n\n@extern\ndef _dpp(bits, ctrl, _semantic=None):\n    return extern_elementwise(\n        \"\",\n        \"\",\n        [0, bits, ctrl, 15, 15, True],\n        {\n            (gl.int32, gl.int32, gl.int32, gl.int32, gl.int32, gl.int1): (\n                \"llvm.amdgcn.update.dpp.i32\",\n                gl.int32,\n            )\n        },\n        is_pure=True,\n        _semantic=_semantic,\n    )\n\n\n@gluon.jit\ndef _shuffle(value, CTRL: gl.constexpr):\n    return _dpp(value.to(gl.int32, bitcast=True), CTRL).to(\n        gl.float32, bitcast=True\n    )\n\n\n@gluon.jit\ndef _indices3(\n    A: gl.constexpr, B: gl.constexpr, C: gl.constexpr, layout: gl.constexpr\n):\n    a = gl.arange(0, A, layout=gl.SliceLayout(1, gl.SliceLayout(2, layout)))\n    b = gl.arange(0, B, layout=gl.SliceLayout(0, gl.SliceLayout(2, layout)))\n    c = gl.arange(0, C, layout=gl.SliceLayout(0, gl.SliceLayout(1, layout)))\n    return (a[:, None, None], b[None, :, None], c[None, None, :])\n\n\n@gluon.jit\ndef _serpentine(index):\n    return index ^ (index >> 2 & 1) * 3\n\n\n@gluon.jit\ndef _reduce4(value, AXIS: gl.constexpr, MAX: gl.constexpr = False):\n    other = _shuffle(value, 78 if AXIS == 1 else 296)\n    pair = gl.maximum(value, other) if MAX else value + other\n    other = _shuffle(pair, 177 if AXIS == 1 else 321)\n    return gl.maximum(pair, other) if MAX else pair + other\n\n\n@gluon.jit\ndef _element(values, INDEX: gl.constexpr):\n    index = gl.full((1,), INDEX, gl.int32, values.type.layout)\n    return gl.sum(gl.gather(values, index, 0), 0)\n\n\n@gluon.jit\ndef _stripe_offset(token, stripe, split, lane, C: gl.constexpr):\n    return ((token * 2 + stripe) * C.pitch + split) * 16 + lane\n\n\n@gluon.jit\ndef _rms_offset(token, split, C: gl.constexpr):\n    if C.compact_rms:\n        return (token * 2 * C.pitch + split // 4) * 16 + 8 + split % 4\n    else:\n        return _stripe_offset(token, 0, split, 8, C)\n\n\n@gluon.jit\ndef _inverse_rms(partial, token, C: gl.constexpr, eps):\n    split = gl.arange(\n        0,\n        _next_power_of_2(C.splits),\n        layout=gl.BlockedLayout([2], [64], [1], [0]),\n    )\n    sq = gl.amd.cdna3.buffer_load(\n        partial, _rms_offset(token, split, C), split < C.splits, other=0\n    )\n    return gl.rsqrt(gl.sum(sq, 0) + eps)\n\n\n@gluon.jit\ndef _sum_partials(\n    partial, token, lanes, C: gl.constexpr, STRIPE: gl.constexpr = 0\n):\n    split_layout: gl.constexpr = gl.SliceLayout(1, lanes.type.layout.parent)\n    split = gl.arange(0, _next_power_of_2(C.splits), layout=split_layout)\n    offset = _stripe_offset(token, STRIPE, split[:, None], lanes[None, :], C)\n    values = gl.amd.cdna3.buffer_load(\n        partial, offset, split[:, None] < C.splits, other=0\n    )\n    return gl.sum(values, 0)\n\n\n@extern\ndef _ballot64(pred, _semantic=None):\n    return extern_elementwise(\n        \"\",\n        \"\",\n        [pred],\n        {(gl.int1,): (\"llvm.amdgcn.ballot.i64\", gl.int64)},\n        is_pure=True,\n        _semantic=_semantic,\n    )\n\n\n@extern\ndef _native_rcp(value, _semantic=None):\n    return extern_elementwise(\n        \"\",\n        \"\",\n        [value],\n        {(gl.float32,): (\"llvm.amdgcn.rcp.f32\", gl.float32)},\n        is_pure=True,\n        _semantic=_semantic,\n    )\n\n\n@gluon.jit\ndef _sinkhorn_step(\n    value, state, eps, AXIS: gl.constexpr, FAST: gl.constexpr\n):\n    denominator = _reduce4(state, AXIS)\n    if FAST:\n        reciprocal = _native_rcp(denominator)\n        error = gl.abs(gl.fma(-reciprocal, denominator, 1.0)).to(\n            gl.uint32, bitcast=True\n        )\n        state = gl.fma(value, reciprocal, eps * 0.25)\n        value *= reciprocal\n    else:\n        value /= denominator + eps\n        state, error = (value, 0)\n    return (value, state, error)\n\n\n@gluon.jit\ndef _sinkhorn_recurrence(\n    initial,\n    eps,\n    iters,\n    FAST: gl.constexpr,\n    CHECK_PERIOD: gl.constexpr,\n):\n    value, _, max_error = _sinkhorn_step(initial, initial, 0.0, 1, FAST)\n    value += eps\n    state = value + eps * 0.25 if FAST else value\n    value, state, error = _sinkhorn_step(value, state, eps, 0, FAST)\n    max_error = gl.maximum(max_error, error)\n    for iteration in loop_range(iters - 1):\n        value, state, row_error = _sinkhorn_step(value, state, eps, 1, FAST)\n        value, state, col_error = _sinkhorn_step(value, state, eps, 0, FAST)\n        round_error = gl.maximum(row_error, col_error)\n        max_error = gl.maximum(max_error, round_error)\n        if FAST and iteration % CHECK_PERIOD == 0:\n            value = gl.inline_asm_elementwise(\n                \"\", \"=v,0,v\", [value, max_error], dtype=gl.float32, is_pure=True, pack=1\n            )\n    return (value, max_error)\n\n\n@gluon.jit\ndef _sinkhorn(\n    logits, eps, iters, CHECK_PERIOD: gl.constexpr\n):\n    initial = gl.exp2((logits - _shuffle(logits, 0)) * _LOG2E)\n    value, error = _sinkhorn_recurrence(\n        initial, eps, iters, True, CHECK_PERIOD\n    )\n    if _element(_ballot64(error <= 872415232), 0) != -1:\n        stable_initial = gl.exp2(\n            (logits - _reduce4(logits, 1, MAX=True)) * _LOG2E\n        )\n        value, _ = _sinkhorn_recurrence(\n            stable_initial, eps, iters, False, CHECK_PERIOD\n        )\n    return value\n\n\n@gluon.jit\ndef _scalar_register(value):\n    bits = gl.inline_asm_elementwise(\n        \"\",\n        \"=v,0\",\n        [value.to(gl.int32, bitcast=True)],\n        dtype=gl.int32,\n        is_pure=True,\n        pack=1,\n    )\n    return bits.to(gl.float32, bitcast=True)\n\n\n@gluon.jit\ndef _k_quarters(value, LAYOUT: gl.constexpr):\n    R: gl.constexpr = value.shape[0]\n    T: gl.constexpr = value.shape[1]\n    value = gl.permute(gl.reshape(value, (R, T, 2, 2, 64)), (0, 1, 4, 3, 2))\n    low, high = gl.split(value)\n    q0, q1 = gl.split(low)\n    q2, q3 = gl.split(high)\n    return (\n        gl.convert_layout(q0, LAYOUT),\n        gl.convert_layout(q1, LAYOUT),\n        gl.convert_layout(q2, LAYOUT),\n        gl.convert_layout(q3, LAYOUT),\n    )\n\n\n@gluon.jit\ndef _simd_dot(weights, inputs, layout: gl.constexpr):\n    w = _k_quarters(weights[:, None, :], layout)\n    x = _k_quarters(inputs, layout)\n    d = w[0] * x[0]\n    for strip in gl.static_range(1, 4):\n        d = gl.fma(w[strip], x[strip], d)\n    d = gl.sum(gl.reshape(d, (d.shape[0], d.shape[1], 16, 4)), 3)\n    d = _scalar_register(d)\n    for shift in gl.static_range(3, -1, -1):\n        d = _scalar_register(d + _shuffle(d, 288 + (1 << shift)))\n    return d\n\n\n@gluon.jit\ndef _stage_weights(\n    fn, rows, cols, K: gl.constexpr, valid, PAD: gl.constexpr = False\n):\n    shape: gl.constexpr = (rows.shape[0], cols.shape[0])\n    shared_layout: gl.constexpr = (\n        gl.PaddedSharedLayout.with_identity_for([[cols.shape[0], 4]], shape, [1, 0])\n        if PAD\n        else gl.SwizzledSharedLayout(4, 1, 1, [1, 0])\n    )\n    smem = gl.allocate_shared_memory(gl.float32, shape, shared_layout)\n    gl.amd.cdna4.async_copy.buffer_load_to_shared(\n        smem,\n        fn,\n        rows[:, None] * K + cols[None, :],\n        valid,\n        other=0 if valid is not None else None,\n        cache_modifier=\".cg\",\n    )\n    gl.amd.cdna4.async_copy.commit_group()\n    return smem\n\n\n@gluon.jit\ndef _project_simd(\n    residual, fn, partial, M: gl.constexpr, K: gl.constexpr, C: gl.constexpr\n):\n    BN: gl.constexpr = _SIMD_CHANNELS\n    WAVES: gl.constexpr = gl.num_warps()\n    split, ng = (gl.program_id(0).to(gl.uint32), gl.program_id(1).to(gl.uint32))\n    TOKENS: gl.constexpr = _next_power_of_2(M)\n    layout: gl.constexpr = gl.BlockedLayout(\n        [1, 1, 4], [1, 4, 16], [1, WAVES, 1], [2, 0, 1]\n    )\n    wl: gl.constexpr = gl.BlockedLayout([1, 4], [1, 64], [WAVES, 1], [1, 0])\n    rows = ng * BN + gl.arange(0, BN, layout=gl.SliceLayout(1, wl))\n    cols = split * _K_SPLIT + gl.arange(\n        0, _K_SPLIT, layout=gl.SliceLayout(0, wl)\n    )\n    smem = _stage_weights(fn, rows, cols, K, None, M == 8)\n    _, t, k = _indices3(BN, TOKENS, _K_SPLIT, layout)\n    x = gl.amd.cdna3.buffer_load(\n        residual, t * K + split * _K_SPLIT + k, t < M, other=0\n    ).to(gl.float32)\n    gl.amd.cdna4.async_copy.wait_group(0)\n    w = smem.load(gl.SliceLayout(1, layout))\n    dot_lane = _simd_dot(w, x, layout)\n    dn, dt, dk = _indices3(BN, TOKENS, 16, dot_lane.type.layout)\n    stripe = gl.where(ng < 2, 0, 1)\n    lane = ng * BN + dn - stripe * 8\n    offset = _stripe_offset(dt, stripe, split, lane, C)\n    gl.amd.cdna3.buffer_store(\n        dot_lane,\n        partial,\n        gl.broadcast(offset, dk)[0],\n        (dt < M) & (dk == 0),\n        cache=\".wt\",\n    )\n    if ng == 0:\n        dl: gl.constexpr = gl.SliceLayout(2, layout)\n        token = gl.arange(0, TOKENS, layout=gl.SliceLayout(0, dl))\n        sq = gl.sum(gl.sum(x * x, 2), 0) * gl.div_rn(1.0, K * 1.0)\n        gl.amd.cdna3.buffer_store(\n            sq, partial, _rms_offset(token, split, C), token < M, cache=\".wt\"\n        )\n\n\n@gluon.jit\ndef _sum_mfma_waves(acc, WAVES: gl.constexpr, BM: gl.constexpr):\n    rl: gl.constexpr = gl.BlockedLayout(\n        [WAVES, 1, 1], [1, 4, 16], [1, WAVES, 1], [0, 2, 1]\n    )\n    exchange = gl.allocate_shared_memory(\n        gl.float32, (WAVES, BM, 16), gl.SwizzledSharedLayout(4, 1, 4, [2, 1, 0])\n    )\n    exchange.store(acc)\n    dot = gl.sum(exchange.load(rl), 0)\n    return dot\n\n\n@gluon.jit\ndef _project_mfma(\n    residual, fn, partial, M: gl.constexpr, K: gl.constexpr, C: gl.constexpr\n):\n    gl.static_assert(not C.compact_rms)\n    BM: gl.constexpr = _MFMA_TOKENS\n    WAVES: gl.constexpr = gl.num_warps()\n    WAVE_K: gl.constexpr = _K_SPLIT // WAVES\n    SPLIT_GROUP: gl.constexpr = 16\n    gl.static_assert(C.splits % SPLIT_GROUP == 0)\n    pid, tile_n = (gl.program_id(0).to(gl.uint32), gl.program_id(1).to(gl.uint32))\n    TILES_M: gl.constexpr = triton.cdiv(M, BM)\n    split = pid // (TILES_M * SPLIT_GROUP) * SPLIT_GROUP + pid % SPLIT_GROUP\n    tile_m = pid // SPLIT_GROUP % TILES_M\n    mfma: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 4], transposed=True, warps_per_cta=[WAVES, 1, 1]\n    )\n    al: gl.constexpr = gl.DotOperandLayout(0, mfma, 8)\n    bl: gl.constexpr = gl.DotOperandLayout(1, mfma, 8)\n    aw, am, ak = _indices3(WAVES, BM, WAVE_K, al)\n    am = tile_m * BM + am\n    a_k = split * _K_SPLIT + aw * WAVE_K + ak\n    wl: gl.constexpr = gl.BlockedLayout([1, 4], [1, 64], [WAVES, 1], [1, 0])\n    row = gl.arange(0, 16, layout=gl.SliceLayout(1, wl))\n    col = split * _K_SPLIT + gl.arange(\n        0, _K_SPLIT, layout=gl.SliceLayout(0, wl)\n    )\n    rows = gl.where(tile_n == 0, row, 8 + row)\n    smem = _stage_weights(\n        fn, rows, col, K, (tile_n != 0) | (row[:, None] < 8), True\n    )\n    a = gl.amd.cdna3.buffer_load(\n        residual, am * K + a_k, (am < M) | (M % BM == 0), other=0\n    ).to(gl.float32)\n    gl.amd.cdna4.async_copy.wait_group(0)\n    b = smem.reshape((16, WAVES, WAVE_K)).permute((1, 2, 0)).load(bl)\n    acc = gl.amd.cdna3.mfma(a, b, gl.zeros((WAVES, BM, 16), gl.float32, mfma))\n    if tile_n == 0:\n        sq = gl.convert_layout(gl.sum(a * a, 2), gl.SliceLayout(2, mfma)) * gl.div_rn(\n            1.0, K * 1.0\n        )\n        _, _, norm_n = _indices3(WAVES, BM, 16, mfma)\n        acc = gl.where(norm_n == 8, sq[:, :, None], acc)\n    dot = _sum_mfma_waves(acc, WAVES, BM)\n    smem._keep_alive()\n    ol: gl.constexpr = dot.type.layout\n    cm = tile_m * BM + gl.arange(0, BM, layout=gl.SliceLayout(1, ol))\n    cn = gl.arange(0, 16, layout=gl.SliceLayout(0, ol))\n    offset = _stripe_offset(cm[:, None], tile_n, split, cn[None, :], C)\n    gl.amd.cdna3.buffer_store(\n        dot, partial, offset, (cm[:, None] < M) | (M % BM == 0), cache=\".wt\"\n    )\n\n\n@gluon.jit\ndef _matrix_gate(\n    partial,\n    scale,\n    base,\n    comb,\n    token,\n    C: gl.constexpr,\n    rms_eps,\n    sinkhorn_eps,\n    iters,\n):\n    layout: gl.constexpr = gl.BlockedLayout(\n        [2 if C.tiny else 1, 1], [4, 16], [1, 1], [1, 0]\n    )\n    channel = _serpentine(gl.arange(0, 16, layout=gl.SliceLayout(0, layout)))\n    gate_scale = gl.load(scale + 2)\n    gate_base = gl.load(base + 8 + channel)\n    if C.tiny:\n        inv_rms = _inverse_rms(partial, token, C, rms_eps)\n    sums = _sum_partials(partial, token, channel, C, STRIPE=1)\n    if not C.tiny:\n        inv_rms = _inverse_rms(partial, token, C, rms_eps)\n    logits = sums * inv_rms * gate_scale + gate_base\n    lanes: gl.constexpr = gl.BlockedLayout([1], [64], [1], [0])\n    balanced = _sinkhorn(\n        gl.convert_layout(logits, lanes), sinkhorn_eps, iters, C.check_period\n    )\n    channel = _serpentine(gl.arange(0, 16, layout=lanes))\n    gl.amd.cdna3.buffer_store(\n        balanced, comb, token * 16 + channel, cache=C.matrix_cache\n    )\n\n\n@gluon.jit\ndef _sigmoid_gates(\n    partial, gate_scale, gate_base, token, C: gl.constexpr, rms_eps\n):\n    if C.compact_rms:\n        layout: gl.constexpr = gl.BlockedLayout([2, 1], [8, 8], [1, 1], [1, 0])\n        channel = gl.arange(0, 8, layout=gl.SliceLayout(0, layout))\n        inv_rms = _inverse_rms(partial, token, C, rms_eps)\n        sums = _sum_partials(partial, token, channel, C)\n    else:\n        layout: gl.constexpr = gl.BlockedLayout([1, 1], [4, 16], [1, 1], [1, 0])\n        index = gl.arange(0, 16, layout=gl.SliceLayout(0, layout))\n        sums = _sum_partials(partial, token, gl.minimum(index, 8), C)\n        inv_rms = gl.rsqrt(_element(sums, 8) + rms_eps)\n        channel = gl.minimum(index, 7)\n    logits = sums * inv_rms * gate_scale + gate_base\n    return 1.0 / (1.0 + gl.exp2(-logits * _LOG2E))\n\n\n@gluon.jit\ndef _residual_tile(\n    residual,\n    partial,\n    scale,\n    base,\n    output,\n    post,\n    token,\n    tile,\n    WIDTH: gl.constexpr,\n    C: gl.constexpr,\n    rms_eps,\n    pre_eps,\n    post_mult,\n):\n    layout: gl.constexpr = gl.BlockedLayout([C.mix_vector], [64], [1], [0])\n    col = tile * C.mix_block + gl.arange(0, C.mix_block, layout=layout)\n    valid = (col < WIDTH) | (WIDTH % C.mix_block == 0)\n    start = token * (4 * WIDTH) + col\n    parameter_layout: gl.constexpr = (\n        gl.BlockedLayout([2, 1], [8, 8], [1, 1], [1, 0])\n        if C.compact_rms\n        else gl.BlockedLayout([1, 1], [4, 16], [1, 1], [1, 0])\n    )\n    parameter_channel = gl.minimum(\n        gl.arange(\n            0, 8 if C.compact_rms else 16, layout=gl.SliceLayout(0, parameter_layout)\n        ),\n        7,\n    )\n    gate_scale = gl.load(scale + parameter_channel // 4)\n    gate_base = gl.load(base + parameter_channel)\n    if C.prefetch:\n        inputs = ()\n        for group in gl.static_range(4):\n            inputs += (\n                gl.amd.cdna3.buffer_load(\n                    residual, start + group * WIDTH, valid, other=0\n                ).to(gl.float32),\n            )\n    sigmoid = _sigmoid_gates(\n        partial, gate_scale, gate_base, token, C, rms_eps\n    )\n    channel = gl.arange(0, sigmoid.shape[0], layout=sigmoid.type.layout)\n    gl.amd.cdna3.buffer_store(\n        post_mult * sigmoid,\n        post,\n        token * 4 + channel - 4,\n        (channel >= 4) & (channel < 8) & (tile == 0),\n        cache=C.output_cache,\n    )\n    pre = sigmoid + pre_eps\n    for group in gl.static_range(4):\n        gate = _element(pre, group)\n        if C.prefetch:\n            x = inputs[group]\n        else:\n            x = gl.amd.cdna3.buffer_load(\n                residual, start + group * WIDTH, valid, other=0\n            ).to(gl.float32)\n        if group == 0:\n            y = x * gate\n        else:\n            y = gl.fma(x, gate, y)\n    gl.amd.cdna3.buffer_store(\n        y.to(gl.bfloat16), output, token * WIDTH + col, valid, cache=C.output_cache\n    )\n\n\n@gluon.jit(do_not_specialize=[\"iters\"])\ndef _finish(\n    residual,\n    partial,\n    scale,\n    base,\n    output,\n    post,\n    comb,\n    rms_eps,\n    pre_eps,\n    sinkhorn_eps,\n    post_mult,\n    iters,\n    WIDTH: gl.constexpr,\n    C: gl.constexpr,\n    M: gl.constexpr,\n):\n    TASKS: gl.constexpr = 1 + triton.cdiv(WIDTH, C.mix_block)\n    pid = gl.program_id(0).to(gl.uint32)\n    if C.token_major:\n        token, task = (pid // TASKS, pid % TASKS)\n    else:\n        token, task = (pid % M, pid // M)\n    if task == 0:\n        _matrix_gate(\n            partial, scale, base, comb, token, C, rms_eps, sinkhorn_eps, iters\n        )\n    else:\n        _residual_tile(\n            residual,\n            partial,\n            scale,\n            base,\n            output,\n            post,\n            token,\n            task - 1,\n            WIDTH,\n            C,\n            rms_eps,\n            pre_eps,\n            post_mult,\n        )\n\n\ndef run(\n    *,\n    residual,\n    proj_weight,\n    mix_scale,\n    mix_bias,\n    rms_eps,\n    pre_eps,\n    sinkhorn_eps,\n    post_multiplier,\n    sinkhorn_iters,\n    norm_weight,\n    norm_eps,\n    post_mix,\n    comb_mix,\n    layer_input,\n):\n    fn, scale, base = proj_weight, mix_scale, mix_bias\n    post, comb, output = post_mix, comb_mix, layer_input\n    m, _, width = residual.shape\n    k = 4 * width\n    config = _configuration(m, k)\n    partial = torch.empty(\n        (m * 32 * config.pitch,), dtype=torch.float32, device=residual.device\n    )\n    if m <= 16:\n        _project_simd[config.splits, 24 // _SIMD_CHANNELS.value](\n            residual,\n            fn,\n            partial,\n            m,\n            k,\n            config,\n            num_warps=max(1, _next_power_of_2(m) // 4),\n            enable_fp_fusion=True,\n            waves_per_eu=_M8_PROJECT_OCCUPANCY if m == 8 else 0,\n            llvm_fn_attrs=[[\"amdgpu-sched-strategy\", \"max-ilp\"]],\n        )\n    else:\n        grid = (config.splits * triton.cdiv(m, _MFMA_TOKENS.value), 2)\n        _project_mfma[grid](\n            residual,\n            fn,\n            partial,\n            m,\n            k,\n            config,\n            num_warps=4,\n            enable_fp_fusion=False,\n            llvm_fn_attrs=[[\"amdgpu-sched-strategy\", \"iterative-ilp\"]],\n        )\n    tiles = 1 + triton.cdiv(width, config.mix_block)\n    _finish[m * tiles,](\n        residual,\n        partial,\n        scale,\n        base,\n        output,\n        post,\n        comb,\n        float(rms_eps),\n        float(pre_eps),\n        float(sinkhorn_eps),\n        float(post_multiplier),\n        int(sinkhorn_iters),\n        width,\n        config,\n        m,\n        num_warps=1,\n        enable_fp_fusion=not config.tiny,\n        llvm_fn_attrs=[[\"amdgpu-sched-strategy\", \"max-ilp\"]],\n    )\n"
+      }
+    ]
+  }
+}
