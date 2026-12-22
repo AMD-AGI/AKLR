@@ -21,8 +21,11 @@ It reads traces; it serves, captures and measures nothing.
   window will do where the ranks run one shape (tensor parallel).
 - **fk_calls** (optional): `fk-calls/1` documents of a framework function whose arguments the op's dims do not
   show, `{"format": "fk-calls/1", "function": "<module>:<name>", "calls": [{"rows", "site", "args"}]}` with a tensor
-  argument as `{"shape", "dtype", "stride"}`, written by whatever records the calls (this repository has no
-  recorder). The MoE rule reads `select_experts` (either framework's: an argument by the last part of its name) at
+  argument as `{"shape", "dtype", "stride", "attrs"}` (`attrs`: the plain attributes set on it), written by
+  whatever records the calls ([`problem_setting/recorder`](../../scripts/problem_setting/recorder/sitecustomize.py)
+  does for a capture). How a weight is stored is a mark its owner sets on the tensor, which neither its strides nor a
+  trace shows: the MoE rule reads it from the calls of `fused_moe` and `aiter_dsv3_router_gemm`, and leaves the
+  layout to confirm where a document has no `attrs`. The MoE rule reads `select_experts` (either framework's: an argument by the last part of its name) at
   the MoE call's rows: the router's experts (`router_logits`), its score bias (`*correction_bias`) and its other
   scalar arguments, each checked against a schema's attr of the same name (`top_k` is `topk`). The routed experts a
   token (`topk`) are read from the kernel's top-k, which counts the shared experts fused into its slots (the expert
