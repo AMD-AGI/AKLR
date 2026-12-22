@@ -24,6 +24,7 @@ class MeasurementProfile:
     num_trials: int = Field(default=3, gt=0)
     graph_budget_ms: float = GRAPH_BUDGET_MILLISECONDS
     max_log_ratio: float = Field(default_factory=lambda: math.log(2))
+    is_repeat_checked: bool = False
 
     @property
     def digest(self) -> str:

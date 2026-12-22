@@ -1,0 +1,263 @@
+{
+  "schema_version": 5,
+  "name": "fused_moe_bf16_shuffled_16x16_model_dim2048_n_experts256_topk8_inter_dim512",
+  "contract_id": "fused_moe_bf16@1.0",
+  "description": "aiter's fused MoE on unquantized 16-bit experts (QuantType.No, SiLU), as sglang runs Qwen3.5-35B-A3B's: each token through its top-k experts, down(silu(gate(x)) * up(x)), weighted by its routing weight, summed. w1 keeps the gate rows before the up rows. The weights are sglang's own parameters, which it overwrites in place at an online weight update: a kernel reads them at every call.",
+  "op_type": "fused_moe_bf16",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens routed in this call."
+    },
+    "model_dim": {
+      "type": "const",
+      "value": 2048,
+      "description": "Hidden size."
+    },
+    "n_experts": {
+      "type": "const",
+      "value": 256,
+      "description": "Experts."
+    },
+    "topk": {
+      "type": "const",
+      "value": 8,
+      "description": "Experts per token."
+    },
+    "inter_dim": {
+      "type": "const",
+      "value": 512,
+      "description": "Expert intermediate size."
+    },
+    "gate_up_rows": {
+      "type": "const",
+      "value": 1024,
+      "description": "w1 rows: gate and up concatenated."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "hidden_states": {
+      "shape": [
+        "n_tokens",
+        "model_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Token activations."
+    },
+    "w1": {
+      "shape": [
+        "n_experts",
+        "gate_up_rows",
+        "model_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Gate-up projection per expert: gate rows, then up rows."
+    },
+    "w2": {
+      "shape": [
+        "n_experts",
+        "model_dim",
+        "inter_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Down projection per expert."
+    },
+    "topk_weights": {
+      "shape": [
+        "n_tokens",
+        "topk"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Routing weight of each chosen expert."
+    },
+    "topk_ids": {
+      "shape": [
+        "n_tokens",
+        "topk"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 255,
+        "distinct": true
+      },
+      "description": "Chosen experts per token, distinct within a row."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_tokens",
+        "model_dim"
+      ],
+      "dtype": "bfloat16",
+      "description": "Routing-weighted sum of the chosen experts' outputs."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 1
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 2
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 4
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 8
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 12
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 16
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 24
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 32
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 40
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 48
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 56
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 64
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 72
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 80
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 88
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 96
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 104
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 112
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 120
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 128
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "shuffled_16x16": {
+        "layouts": {
+          "w1": {
+            "kind": "preshuffle",
+            "tile": [16, 16]
+          },
+          "w2": {
+            "kind": "preshuffle",
+            "tile": [16, 16]
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "w1.is_shuffled",
+            "expected_value": true
+          },
+          {
+            "location": "tensor_attr",
+            "name": "w2.is_shuffled",
+            "expected_value": true
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.5.3"
+    },
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"Fused bf16 MoE (SiLU) for decode rows in FlyDSL, in three launches: each expert stage sorts the routes by\nexpert in LDS itself instead of waiting on a sort launch, in token order, so every workgroup cuts an expert's\nroutes into the same blocks; the last launch sums a token's routes in route order, which keeps the output\nbitwise repeatable. A route whose expert id is outside [0, n_experts) contributes nothing.\"\"\"\n\nimport functools\nimport math\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl._mlir import ir\nfrom flydsl._mlir.dialects import llvm, scf\nfrom flydsl.expr import const_expr, gpu, range_constexpr, rocdl\nfrom flydsl.expr.typing import T, as_ir_value\n\n_D = 2048\n_I = 512\n_E = 256\n_TOPK = 8\n_ALIGN = 256\n# Non-temporal cache policy (aux bit 1) for the weight loads: every weight byte is read once.\n_NT = 2\n\n\ndef _rsrc(addr, valid=None, nbytes=None):\n    \"\"\"Buffer resource at a raw device address. With `valid` false it has no records: its loads return zeros\n    and read no memory, so the prefetch past a workgroup's last unit costs no bandwidth. With `nbytes` a load\n    at or past that offset returns zeros and reads no memory.\"\"\"\n    ptr = fx.inttoptr(fx.PointerType.get(T.i8, fx.AddressSpace.Global), fx.Int64(addr))\n    nrec = None if valid is None else valid.select(fx.Int64(0xFFFFFFFF), fx.Int64(0))\n    if nbytes is not None:\n        nrec = fx.Int64(nbytes)\n    return rocdl.get_buffer_rsrc(rocdl.make_buffer_ptr(ptr, num_records_bytes=nrec))\n\n\ndef _ld4(rsrc, off, aux=None):\n    return fx.Vector(rocdl.raw_ptr_buffer_load(T.i32x4, rsrc, fx.Int32(off), fx.Int32(0), aux=aux))\n\n\ndef _ld1(rsrc, off):\n    return fx.Int32(rocdl.raw_ptr_buffer_load(T.i32, rsrc, fx.Int32(off), fx.Int32(0)))\n\n\ndef _st(rsrc, off, value):\n    rocdl.raw_ptr_buffer_store(as_ir_value(value), rsrc, as_ir_value(fx.Int32(off)), as_ir_value(fx.Int32(0)))\n\n\ndef _uniform(x):\n    return fx.Int32(rocdl.readfirstlane(T.i32, fx.Int32(x)))\n\n\ndef _lds(base, off):\n    ptr_ty = fx.PointerType.get(T.i8, fx.AddressSpace.Shared)\n    return fx.to_llvm_ptr(fx.inttoptr(ptr_ty, fx.Int64(base + off)))\n\n\ndef _lds_ld(base, off):\n    return fx.Int32(llvm.LoadOp(T.i32, _lds(base, off)).res)\n\n\ndef _lds_st(base, off, value):\n    llvm.StoreOp(as_ir_value(fx.Int32(value)), _lds(base, off))\n\n\ndef _lds_or(base, off, value):\n    llvm.AtomicRMWOp(\n        llvm.AtomicBinOp._or,\n        _lds(base, off),\n        as_ir_value(fx.Int32(value)),\n        llvm.AtomicOrdering.monotonic,\n        syncscope=\"workgroup\",\n    )\n\n\ndef _when(cond, body):\n    \"\"\"body() on the lanes where cond holds: a device branch, also inside a plain helper.\"\"\"\n    op = scf.IfOp(as_ir_value(cond), [], has_else=False)\n    with ir.InsertionPoint(op.then_block):\n        body()\n        scf.YieldOp([])\n\n\ndef _popc(x):\n    return fx.Int32(fx.ctpop(fx.Int32(x)))\n\n\ndef _bf8(v):\n    \"\"\"Packed bf16 pairs as the bf16 vector operand of an MFMA.\"\"\"\n    return llvm.BitcastOp(ir.VectorType.get([8], ir.BF16Type.get()), v).result\n\n\ndef _mfma(a, b, acc):\n    return fx.Vector(rocdl.mfma_f32_16x16x32_bf16(T.f32x4, [a, b, acc, 0, 0, 0]))\n\n\ndef _bf16_bits(x):\n    return fx.Int32(fx.BFloat16(x).bitcast(fx.Uint16))\n\n\ndef _pack_bf16x4(vals):\n    lo = _bf16_bits(vals[0]) | (_bf16_bits(vals[1]) << 16)\n    hi = _bf16_bits(vals[2]) | (_bf16_bits(vals[3]) << 16)\n    return fx.Vector.from_elements([lo, hi], fx.Int32)\n\n\ndef _silu_mul(g, u):\n    ep = fx.Float32(rocdl.exp2(T.f32, as_ir_value(g * fx.Float32(-math.log2(math.e)))))\n    sig = fx.Float32(rocdl.rcp(T.f32, fx.Float32(1.0) + ep))\n    return g * sig * u\n\n\ndef _wave_scan(v, lane):\n    \"\"\"Inclusive prefix sum over the 64 lanes of a wave.\"\"\"\n    for d in (1, 2, 4, 8, 16, 32):\n        y = fx.Int32(rocdl.ds_bpermute(T.i32, ((lane - d) & 63) * 4, v))\n        v = v + (lane >= d).select(y, fx.Int32(0))\n    return v\n\n\n# Routing LDS, in bytes: each expert's first sorted route, the per-wave totals of routes then of blocks (a\n# dword a wave), the table of blocks of at most 16 routes of one expert (expert | count << 16, first sorted\n# route), then the routes grouped by expert from _srow(R). The token bitmaps live in the reduction area.\n_WT = 4 * _E\n_TINFO = _WT + 2 * 64\n\n\ndef _srow(R):\n    \"\"\"Start of the sorted routes, past a table of R / 16 full blocks and a partial one per expert.\"\"\"\n    return _TINFO + 8 * (min(R, _E) + R // 16 + 1)\n\n\ndef _route_all(ids, lb, bm, tid, lane, wave, R, W):\n    \"\"\"Counting sort of the R routes by expert in LDS, stable in token order; returns the number of blocks.\n    Each expert has a bitmap of the tokens routed to it, set by atomic ORs, so a route's rank (the tokens\n    before it in the bitmap) is the same in every workgroup whatever order the ORs land in.\"\"\"\n    NT = 64 * W\n    P = (R + NT - 1) // NT\n    n = R // _TOPK\n    NWD = (n + 31) // 32\n    MAXB = (n + 15) // 16\n    EW = _E // 64\n    SROW = _srow(R)\n    got = []\n    for k in range_constexpr(P):\n        r = tid * P + k\n        ok = r < R\n        got.append((r, ok, _ld1(ids, ok.select(r, fx.Int32(0)) * 4)))\n    for i in range_constexpr((NWD * _E + NT - 1) // NT):\n        idx = tid + i * NT\n        if const_expr((i + 1) * NT <= NWD * _E):\n            _lds_st(bm, idx * 4, 0)\n        else:\n            _when(idx < NWD * _E, lambda idx=idx: _lds_st(bm, idx * 4, 0))\n    gpu.barrier()\n    items = []\n    for r, ok, v in got:\n        valid = ok & (v >= 0) & (v < _E)\n        e = valid.select(v, fx.Int32(0))\n        t = r >> int(math.log2(_TOPK))\n        word = ((t >> 5) * _E + e) * 4\n        _when(valid, lambda word=word, t=t: _lds_or(bm, word, fx.Int32(1) << (t & 31)))\n        items.append((r, valid, e, t))\n    gpu.barrier()\n    ex = tid & (_E - 1)\n    mine = tid < _E\n    c = _popc(_lds_ld(bm, ex * 4))\n    for w in range_constexpr(1, NWD):\n        c = c + _popc(_lds_ld(bm, (w * _E + ex) * 4))\n    f = (c + 15) >> 4\n    ic = _wave_scan(c, lane)\n    if_ = _wave_scan(f, lane)\n\n    def wave_totals():\n        _lds_st(lb, _WT + wave * 4, ic)\n        _lds_st(lb, _WT + 64 + wave * 4, if_)\n\n    _when(mine & (lane == 63), wave_totals)\n    gpu.barrier()\n    wc = [_lds_ld(lb, _WT + w * 4) for w in range_constexpr(EW)]\n    wf = [_lds_ld(lb, _WT + 64 + w * 4) for w in range_constexpr(EW)]\n    offc = ic - c\n    offf = if_ - f\n    for w in range_constexpr(EW):\n        offc = offc + (wave > w).select(wc[w], fx.Int32(0))\n        offf = offf + (wave > w).select(wf[w], fx.Int32(0))\n    total = _uniform(sum(wf))\n    _when(mine, lambda: _lds_st(lb, ex * 4, offc))\n    for j in range_constexpr(MAXB):\n        cj = c - 16 * j\n        cj = (cj < 16).select(cj, fx.Int32(16))\n        ent = _TINFO + (offf + j) * 8\n\n        def entry(ent=ent, cj=cj, j=j):\n            _lds_st(lb, ent, ex | (cj << 16))\n            _lds_st(lb, ent + 4, offc + 16 * j)\n\n        _when(mine & (f > j), entry)\n    gpu.barrier()\n    for r, valid, e, t in items:\n        tw = t >> 5\n        below = (fx.Int32(1) << (t & 31)) - 1\n        rank = fx.Int32(0)\n        for w in range_constexpr(NWD):\n            mask = (tw > w).select(fx.Int32(-1), (tw == w).select(below, fx.Int32(0)))\n            rank = rank + _popc(_lds_ld(bm, (w * _E + e) * 4) & mask)\n        dst = SROW + (_lds_ld(lb, e * 4) + rank) * 4\n        _when(valid, lambda dst=dst, r=r: _lds_st(lb, dst, r))\n    gpu.barrier()\n    return total\n\n\ndef _unit(lb, jj):\n    \"\"\"(expert, first sorted route, route count <= 16) of the jj-th block.\"\"\"\n    w0 = _uniform(_lds_ld(lb, _TINFO + jj * 8))\n    return w0 & 0xFFFF, _uniform(_lds_ld(lb, _TINFO + jj * 8 + 4)), w0 >> 16\n\n\n@functools.cache\ndef _stage_kernel(stage, R, W, TN, cap, PF):\n    \"\"\"Expert GEMM over units (block of routes, TN 16-column tiles), W waves splitting K, on at most `cap`\n    persistent workgroups: stage 1 stores bf16 silu(gate) * up, stage 2 a float32 row per route. With PF a\n    workgroup's next unit loads while the current one is reduced across waves.\"\"\"\n    if stage == 1:\n        K, N, NB = _D, 2 * _I, _I // (TN // 2 * 16)\n    else:\n        K, N, NB = _I, _D, _D // (TN * 16)\n    G = min(cap, min(R, _E) * NB)\n    NI = K // 32 // W\n    HT = TN // 2\n    KT = K // 32\n    assert NI * W * 32 == K and 64 * W >= _E and (stage == 2 or TN % 2 == 0)\n    SROW = _srow(R)\n    RED = (SROW + R * 4 + 15) // 16 * 16\n    LDS_BYTES = RED + W * TN * 64 * 16\n    assert W * TN * 64 * 16 >= 4 * _E * ((R // _TOPK + 31) // 32)\n\n    @fx.struct\n    class Smem:\n        raw: fx.Array[fx.Uint8, LDS_BYTES, 16]\n\n    @flyc.kernel(known_block_size=[64 * W, 1, 1])\n    def stage_k(A: fx.Int64, IDS: fx.Int64, WT: fx.Int64, OUT: fx.Int64):\n        tid = fx.Int32(gpu.thread_id(\"x\"))\n        lane = tid % 64\n        wave = _uniform(tid // 64)\n        bid = fx.Int32(gpu.block_id(\"x\"))\n        l16 = lane % 16\n        lg = lane // 16\n        lb = fx.Int32(fx.ptrtoint(fx.SharedAllocator().allocate(Smem).peek().raw.ptr))\n        total = _route_all(_rsrc(IDS), lb, lb + RED, tid, lane, wave, R, W)\n        nunits = total * NB\n        out = _rsrc(OUT)\n        it0 = wave * NI\n\n        def cols(cb):\n            if const_expr(stage == 1):\n                g0 = cb * (HT * 16)\n                return [g0 + 16 * t for t in range_constexpr(HT)] + [\n                    g0 + _I + 16 * t for t in range_constexpr(HT)\n                ]\n            return [cb * (TN * 16) + 16 * t for t in range_constexpr(TN)]\n\n        def w_off(e, n, i):\n            return e * (N * K * 2) + (n >> 4) * (KT * 1024) + (it0 + i) * 1024 + lane * 16\n\n        def a_off(route, i):\n            if const_expr(stage == 1):\n                return (route >> int(math.log2(_TOPK))) * (_D * 2) + (it0 + i) * 64 + lg * 16\n            return route * (_I * 2) + (it0 + i) * 64 + lg * 16\n\n        def route_at(off, c, r):\n            return _lds_ld(lb, SROW + (off + (r < c).select(r, c - 1)) * 4)\n\n        def reduce_store(accs, cb, r, route, c):\n            for t in range_constexpr(TN):\n                llvm.StoreOp(accs[t], _lds(lb, RED + ((wave * TN + t) * 64 + lane) * 16), alignment=16)\n            gpu.barrier()\n\n            def part(wv, t):\n                return fx.Vector(\n                    llvm.LoadOp(T.f32x4, _lds(lb, RED + ((wv * TN + t) * 64 + lane) * 16), alignment=16).res\n                )\n\n            if const_expr(stage == 1):\n                for pp in range_constexpr(HT):\n                    if wave == pp % W:\n                        g = [fx.Float32(0.0)] * 4\n                        uv = [fx.Float32(0.0)] * 4\n                        for wv in range_constexpr(W):\n                            gp = part(wv, pp)\n                            up = part(wv, pp + HT)\n                            g = [g[k] + gp[k] for k in range_constexpr(4)]\n                            uv = [uv[k] + up[k] for k in range_constexpr(4)]\n                        h = _pack_bf16x4([_silu_mul(g[k], uv[k]) for k in range_constexpr(4)])\n                        col = cb * (HT * 16) + 16 * pp + 4 * lg\n                        if r < c:\n                            _st(out, route * (_I * 2) + col * 2, h)\n            else:\n                for t in range_constexpr(TN):\n                    if wave == t % W:\n                        s = [fx.Float32(0.0)] * 4\n                        for wv in range_constexpr(W):\n                            pv = part(wv, t)\n                            s = [s[k] + pv[k] for k in range_constexpr(4)]\n                        col = cb * (TN * 16) + 16 * t + 4 * lg\n                        if r < c:\n                            _st(out, route * (_D * 4) + col * 4, fx.Vector.from_elements(s, fx.Float32))\n            gpu.barrier()\n\n        def load(u, valid):\n            \"\"\"The unit's operands: its NI x TN weight vectors, then its NI A vectors.\"\"\"\n            e, off, c = _unit(lb, u // NB)\n            if const_expr(valid is not None):\n                # with no unit left the table may hold no entry: keep the route read inside the sorted routes\n                off = valid.select(off, fx.Int32(0))\n                c = valid.select(c, fx.Int32(1))\n            ncol = cols(u % NB)\n            route = route_at(off, c, l16)\n            w = _rsrc(WT, valid)\n            a = _rsrc(A, valid)\n            bv = [_ld4(w, w_off(e, n, i), _NT) for i in range_constexpr(NI) for n in ncol]\n            av = [_ld4(a, a_off(route, i)) for i in range_constexpr(NI)]\n            return bv + av\n\n        def compute(vals):\n            accs = [fx.Vector.filled(4, 0.0, fx.Float32) for _ in range_constexpr(TN)]\n            for i in range_constexpr(NI):\n                b8 = _bf8(vals[NI * TN + i])\n                for t in range_constexpr(TN):\n                    accs[t] = _mfma(_bf8(vals[i * TN + t]), b8, accs[t])\n            return accs\n\n        def finish(u, accs):\n            _, off, c = _unit(lb, u // NB)\n            reduce_store(accs, u % NB, l16, route_at(off, c, l16), c)\n\n        if const_expr(PF):\n            ok0 = bid < nunits\n            for iu, state in range(bid, nunits, G, init=load(ok0.select(bid, fx.Int32(0)), ok0)):\n                u = fx.Int32(iu)\n                accs = compute(list(state))\n                rocdl.sched_barrier(0)\n                un = u + G\n                ok = un < nunits\n                nxt = load(ok.select(un, u), ok)\n                rocdl.sched_barrier(0)\n                finish(u, accs)\n                yield nxt\n        else:\n            for iu in range(bid, nunits, G):\n                u = fx.Int32(iu)\n                finish(u, compute(load(u, None)))\n\n    return stage_k, G\n\n\n@functools.cache\ndef _sum_kernel(n):\n    \"\"\"out[t] = bf16(sum over k, in order, of topk_weights[t, k] * Y[t * _TOPK + k] over the routes with an\n    expert), 4 columns a thread.\"\"\"\n\n    @flyc.kernel(known_block_size=[256, 1, 1])\n    def rsum(Y: fx.Int64, RW: fx.Int64, IDS: fx.Int64, OUT: fx.Int64):\n        tid = fx.Int32(gpu.thread_id(\"x\"))\n        bid = fx.Int32(gpu.block_id(\"x\"))\n        y = _rsrc(Y, nbytes=n * _TOPK * _D * 4)\n        rw = _rsrc(RW)\n        ids = _rsrc(IDS)\n        out = _rsrc(OUT)\n        i = bid * 256 + tid\n        if i < n * (_D // 4):\n            t = i // (_D // 4)\n            c4 = (i % (_D // 4)) * 4\n            es = [_ld1(ids, (t * _TOPK + k) * 4) for k in range_constexpr(_TOPK)]\n            # a route to no expert has no row in Y: its load is past the records (zeros) and its weight 0\n            oks = [(e >= 0) & (e < _E) for e in es]\n            rows = [\n                fx.Vector(\n                    rocdl.raw_ptr_buffer_load(\n                        T.f32x4,\n                        y,\n                        oks[k].select(\n                            fx.Int32(((t * _TOPK + k) * _D + c4) * 4), fx.Int32(n * _TOPK * _D * 4)\n                        ),\n                        fx.Int32(0),\n                    )\n                )\n                for k in range_constexpr(_TOPK)\n            ]\n            ws = [_ld1(rw, (t * _TOPK + k) * 4).bitcast(fx.Float32) for k in range_constexpr(_TOPK)]\n            s = [fx.Float32(0.0)] * 4\n            for k in range_constexpr(_TOPK):\n                wk = oks[k].select(ws[k], fx.Float32(0.0))\n                s = [s[j] + wk * rows[k][j] for j in range_constexpr(4)]\n            _st(out, (t * _D + c4) * 2, _pack_bf16x4(s))\n\n    return rsum\n\n\n# Per stage: (waves splitting K, 16-column tiles per unit, workgroup cap, next-unit prefetch).\n_STAGES = ((8, 2, 512, False), (4, 4, 1024, True))\n\n\n@functools.cache\ndef _plan(n):\n    R = n * _TOPK\n    (w1w, tn1, cap1, pf1), (w2w, tn2, cap2, pf2) = _STAGES\n    k1, g1 = _stage_kernel(1, R, w1w, tn1, cap1, pf1)\n    k2, g2 = _stage_kernel(2, R, w2w, tn2, cap2, pf2)\n    k3 = _sum_kernel(n)\n    g3 = (n * (_D // 4) + 255) // 256\n\n    @flyc.jit\n    def launch(\n        X: fx.Int64,\n        IDS: fx.Int64,\n        W1: fx.Int64,\n        W2: fx.Int64,\n        RW: fx.Int64,\n        OUT: fx.Int64,\n        A2: fx.Int64,\n        Y: fx.Int64,\n        stream: fx.Stream,\n    ):\n        k1(X, IDS, W1, A2).launch(grid=(g1, 1, 1), block=(64 * w1w, 1, 1), stream=stream)\n        k2(A2, IDS, W2, Y).launch(grid=(g2, 1, 1), block=(64 * w2w, 1, 1), stream=stream)\n        k3(Y, RW, IDS, OUT).launch(grid=(g3, 1, 1), block=(256, 1, 1), stream=stream)\n\n    a2_bytes = (R * _I * 2 + _ALIGN - 1) // _ALIGN * _ALIGN\n    y_bytes = R * _D * 4\n    return launch, a2_bytes, a2_bytes + y_bytes\n\n\ndef run(*, hidden_states, w1, w2, topk_weights, topk_ids, out_dtype, out):\n    n = hidden_states.shape[0]\n    launch, y_off, ws_bytes = _plan(n)\n    ws = torch.empty(ws_bytes, dtype=torch.uint8, device=hidden_states.device)\n    base = ws.data_ptr()\n    launch(\n        hidden_states.data_ptr(),\n        topk_ids.data_ptr(),\n        w1.data_ptr(),\n        w2.data_ptr(),\n        topk_weights.data_ptr(),\n        out.data_ptr(),\n        base,\n        base + y_off,\n        torch.cuda.current_stream(hidden_states.device).cuda_stream,\n    )\n"
+      }
+    ]
+  }
+}

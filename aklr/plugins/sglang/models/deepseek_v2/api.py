@@ -54,7 +54,7 @@ def deepseek_v2_fp8_moe(
 
 @sglang_route(
     "sglang.srt.models.deepseek_v2.DeepseekV2MoE.forward_normal",
-    versions=(">=0.5.23.dev20261120",),
+    versions=(">=0.5.23.dev20261120,<=1.0.0",),
 )
 def _moe_forward_normal(
     self,

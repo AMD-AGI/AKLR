@@ -44,7 +44,7 @@ def test_empty_validation_skips_every_validator(empty_repo):
     # command.main is called by aklr/__main__.py. Use its real filesystem output;
     # no bench classes, private imports, or internal replacements enter this test.
     output = empty_repo / "report"
-    options = ["--num-trials", "5", "--isolate", "fused_moe", "--isolate", "mla"]
+    options = ["--num-trials", "5", "--isolate", "fused_moe", "--isolate", "mla", "--check-repeat"]
     assert main(["--devices", "0", "--out", str(output), *options]) == 0
     assert _statuses(output) == [
         ("audit", "skipped"),

@@ -2,8 +2,9 @@
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
 """The Qwen3.5 attention route's choice of op, on stand-ins of sglang 1.0.0: decode on the decode
-ops, the prefill of fresh sequences on the prefill ops with the backend's sequence boundaries and
-longest sequence, and every other extend batch on sglang's own path."""
+ops of the backend's KV cache dtype, the prefill of fresh sequences on the prefill ops with the
+backend's sequence boundaries and longest sequence, and every other extend batch, and what no op
+serves on BF16 pools, on sglang's own path."""
 
 import enum
 import sys
@@ -131,9 +132,15 @@ def backend(monkeypatch):
         kv_cache_is_vectorized_5d=False,
         use_sliding_window_kv_pool=False,
         dcp_world_size=1,
+        # an FP8 checkpoint's pools; --kv-cache-dtype auto on an unquantized one holds them in BF16
+        kv_cache_dtype=torch.float8_e4m3fn,
         # the layer's K and V pools, as the backend's layer router reads them
         kv_layers=SimpleNamespace(read=lambda layer_id: SimpleNamespace(kv=lambda: ("keys", "values"))),
-        forward_metadata=SimpleNamespace(kv_indptr="kv_indptr", kv_indices="kv_indices"),
+        # a decode graph of requests up to 4096 tokens: 16 partitions of 256, of a 262144-token context's 1024
+        forward_metadata=SimpleNamespace(
+            kv_indptr="kv_indptr", kv_indices="kv_indices", decode_num_partitions=16
+        ),
+        max_num_partitions=1024,
         qo_indptr=torch.tensor([0, 3, 8, 0, 0], dtype=torch.int32),
     )
     model = {
@@ -172,10 +179,11 @@ def backend(monkeypatch):
 
 @pytest.fixture
 def ops(monkeypatch):
-    """The four attention ops, each taking every call."""
+    """The five attention ops, each taking every call."""
     made = {
         "gated_attention_decode_group_fp8_quant": Op((torch.zeros(ROWS, 8, 256), torch.zeros(ROWS, 16))),
         "gated_attention_decode": Op(torch.zeros(ROWS, 2048)),
+        "gated_attention_decode_bf16_cache": Op(torch.zeros(ROWS, 2048)),
         "gated_attention_prefill_group_fp8_quant": Op((torch.zeros(ROWS, 8, 256), torch.zeros(ROWS, 16))),
         "gated_attention_prefill": Op(torch.zeros(ROWS, 2048)),
     }
@@ -220,14 +228,97 @@ def test_fresh_sequences_prefill_on_the_prefill_ops(backend, ops, monkeypatch, f
         assert projected is ops[name].result
 
 
-def test_decode_stays_on_the_decode_ops(backend, ops, monkeypatch):
-    """Decode: the decode op, handed the backend's KV indices, the layer's KV pools and its softmax
-    scale."""
+@pytest.mark.parametrize(
+    ("kv_cache_dtype", "name"),
+    [
+        (torch.float8_e4m3fn, "gated_attention_decode"),
+        (torch.bfloat16, "gated_attention_decode_bf16_cache"),
+    ],
+    ids=["fp8_pools", "bf16_pools"],
+)
+def test_decode_stays_on_the_decode_ops(backend, ops, monkeypatch, kv_cache_dtype, name):
+    """Decode into an o_proj that takes BF16 rows: the decode op of the backend's KV cache dtype,
+    handed qkv_proj's output, the backend's KV indices, the batch's slots, the layer's KV pools
+    and its softmax scale; o_proj takes its rows."""
+    backend.kv_cache_dtype = kv_cache_dtype
     layer = layer_of(fp8_groups=False)
     assert forward(layer, batch_of(ForwardMode.DECODE)) == "o_proj output"
-    (call,) = ops["gated_attention_decode"].calls
-    assert call["kv_indices"] == "kv_indices" and "cu_seqlens" not in call
+    (call,) = ops[name].calls
+    assert all(not op.calls for n, op in ops.items() if n != name)
+    assert call["projected_qkv"] is layer.qkv_proj.output
+    assert (call["kv_indptr"], call["kv_indices"]) == ("kv_indptr", "kv_indices") and "cu_seqlens" not in call
+    assert torch.equal(call["cache_locations"], torch.arange(ROWS))
     assert (call["key_cache"], call["value_cache"], call["scale"]) == ("keys", "values", 0.05)
+    # the BF16-pool op alone takes the longest request sglang's launch is sized for
+    assert call.get("max_kv_len") == (4096 if kv_cache_dtype == torch.bfloat16 else None)
+    assert layer.o_proj.inputs == [ops[name].result]
+
+
+@pytest.mark.parametrize(
+    ("partitions", "context_partitions", "max_kv_len"),
+    [
+        (16, 1024, 4096),
+        (128, 1024, 32768),
+        (None, 1024, 262144),
+        (None, 512, 131072),
+        (None, 100, 32768),
+        ("absent", 16, 4096),
+    ],
+    ids=[
+        "p16_graph",
+        "p128_graph",
+        "pmax_graph",
+        "a_131072_token_context",
+        "a_context_without_buckets",
+        "metadata_without_the_field",
+    ],
+)
+def test_the_bf16_pool_decode_takes_the_longest_request_sglang_s_launch_serves(
+    backend, ops, monkeypatch, partitions, context_partitions, max_kv_len
+):
+    """sglang launches paged_attention_ragged with the partitions of its decode graph's bucket (the
+    longest request the graph serves / 256), or the context's without one: the op takes that longest
+    request, rounded up to a length its contract lists, and its Baseline launches as many."""
+    backend.kv_cache_dtype = torch.bfloat16
+    if partitions == "absent":
+        del backend.forward_metadata.decode_num_partitions
+    else:
+        backend.forward_metadata.decode_num_partitions = partitions
+    backend.max_num_partitions = context_partitions
+    assert forward(layer_of(fp8_groups=False), batch_of(ForwardMode.DECODE)) == "o_proj output"
+    (call,) = ops["gated_attention_decode_bf16_cache"].calls
+    assert call["max_kv_len"] == max_kv_len
+
+
+def test_the_bf16_pool_decode_of_a_context_past_the_contract_s_longest_stays_on_sglang(
+    backend, ops, monkeypatch
+):
+    """A context of more partitions than the op's longest request holds: sglang's own path, before any op
+    or projection runs."""
+    backend.kv_cache_dtype = torch.bfloat16
+    backend.forward_metadata.decode_num_partitions = None
+    backend.max_num_partitions = 2048
+    layer = layer_of(fp8_groups=False)
+    assert forward(layer, batch_of(ForwardMode.DECODE)) is FallbackReason.OUT_OF_CONTRACT
+    assert all(op.asked == 0 and not op.calls for op in ops.values())
+    assert not layer.qkv_proj.inputs
+
+
+@pytest.mark.parametrize(
+    ("mode", "fp8_groups"),
+    [(ForwardMode.EXTEND, False), (ForwardMode.EXTEND, True), (ForwardMode.DECODE, True)],
+    ids=["prefill", "prefill_fp8_o_proj", "decode_fp8_o_proj"],
+)
+def test_bf16_pools_have_an_op_for_the_decode_into_a_bf16_o_proj_only(
+    backend, ops, monkeypatch, mode, fp8_groups
+):
+    """On BF16 pools no op serves a prefill, nor a decode whose o_proj takes FP8 groups: sglang's
+    own path, before any op or projection runs."""
+    backend.kv_cache_dtype = torch.bfloat16
+    layer = layer_of(fp8_groups)
+    assert forward(layer, batch_of(mode)) is FallbackReason.OUT_OF_CONTRACT
+    assert all(op.asked == 0 and not op.calls for op in ops.values())
+    assert not layer.qkv_proj.inputs
 
 
 @pytest.mark.parametrize(

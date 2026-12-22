@@ -42,9 +42,12 @@ class BenchReport(ValidatorReport, name="bench"):
     evaluations: dict[str, dict[str, WorkloadSpec]] = Field(default_factory=dict)
     skipped_schemas: dict[str, str] = Field(default_factory=dict)
     soft_admissions: tuple[str, ...] = ()
+    min_speedup: float | None = None
 
     @classmethod
-    def from_verdicts(cls, verdicts: Sequence[SchemaVerdict], profile: MeasurementProfile) -> BenchReport:
+    def from_verdicts(
+        cls, verdicts: Sequence[SchemaVerdict], profile: MeasurementProfile, min_speedup: float | None = None
+    ) -> BenchReport:
         return cls.from_findings(
             [f for v in verdicts for f in v.findings],
             records=tuple(r for v in verdicts for r in v.records),
@@ -54,6 +57,7 @@ class BenchReport(ValidatorReport, name="bench"):
             evaluations={v.path: v.evaluations for v in verdicts if v.evaluations is not None},
             skipped_schemas={v.path: v.skipped for v in verdicts if v.skipped is not None},
             soft_admissions=tuple(v.path for v in verdicts if v.is_soft_admitted),
+            min_speedup=min_speedup,
         )
 
     def console_lines(self) -> list[str]:

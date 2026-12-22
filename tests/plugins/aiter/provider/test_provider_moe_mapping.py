@@ -8,7 +8,10 @@ mapping is in test_provider_moe."""
 import enum
 import importlib
 
+import pytest
 import torch
+
+from aklr.core.runtime.dispatch import FallbackReason
 
 moe = importlib.import_module("aklr.plugins.aiter.provider.fused_moe.selector")
 
@@ -19,7 +22,12 @@ class ActivationType(enum.Enum):
     Swiglu = 2
 
 
-FP8, FP4 = torch.float8_e4m3fn, torch.float4_e2m1fn_x2
+class QuantType(enum.Enum):
+    No = 0
+    per_1x32 = 1
+
+
+FP8, FP4, BF16 = torch.float8_e4m3fn, torch.float4_e2m1fn_x2, torch.bfloat16
 
 
 NONE_TAKEN = {
@@ -54,3 +62,58 @@ def test_the_callers_buffer_and_dtype_reach_the_op():
     assert call["out_dtype"] is torch.bfloat16
     # vLLM's 0.0 is no limit
     assert call["swiglu_limit"] is None
+
+
+def bf16_mapped(
+    activation=ActivationType.Silu, quant_type=QuantType.No, weights=BF16, hidden=BF16, **changed
+):
+    """``bf16_kwargs`` of a call on five tokens: fused_moe_bf16's keyword arguments, why aiter computes the
+    call, or ``None`` for a call that is not an unquantized SiLU one."""
+    w1 = (
+        torch.zeros(2, 16, 8, dtype=torch.uint8).view(FP4)
+        if weights is FP4
+        else torch.zeros(2, 16, 8, dtype=weights)
+    )
+    call = NONE_TAKEN | {"quant_type": quant_type} | changed
+    return moe.bf16_kwargs(torch.zeros(5, 8, dtype=hidden), w1, activation=activation, **call)
+
+
+def test_an_unquantized_silu_call_on_bf16_weights_is_fused_moe_bf16s():
+    out = torch.empty(5, 8, dtype=BF16)
+    call = bf16_mapped(output=out, dtype=BF16, swiglu_limit=0.0)
+    assert set(call) == {"out_dtype", "out"}
+    assert call["out"] is out
+    assert call["out_dtype"] is BF16
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"expert_mask": torch.ones(2, dtype=torch.int32)},
+        {"doweight_stage1": True},
+        {"w1_scale": torch.ones(2, 16, 1)},
+        {"w2_scale": torch.ones(2, 8, 1)},
+        {"num_local_tokens": torch.ones(1, dtype=torch.int32)},
+        {"swiglu_limit": 7.0},
+        {"beta": 1.0},
+        {"linear_beta": 1.0},
+        {"gate_mode": "interleave"},
+    ],
+    ids=lambda changed: next(iter(changed)),
+)
+def test_an_unquantized_silu_call_asking_for_more_goes_back_to_aiter(changed):
+    assert bf16_mapped(**changed) is FallbackReason.OUT_OF_CONTRACT
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        {"quant_type": QuantType.per_1x32, "weights": FP4},
+        {"activation": ActivationType.Swiglu},
+        {"weights": torch.float16},
+        {"hidden": torch.float16},
+    ],
+    ids=["mxfp4", "swiglu", "fp16_weights", "fp16_activations"],
+)
+def test_any_other_call_is_not_fused_moe_bf16s(call):
+    assert bf16_mapped(**call) is None

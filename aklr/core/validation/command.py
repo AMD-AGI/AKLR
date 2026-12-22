@@ -50,6 +50,11 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--out", type=Path, default=DEFAULT_REPORT_DIR)
     parser.add_argument("--num-trials", type=int, default=3, help="accuracy trials per workload")
     parser.add_argument(
+        "--check-repeat",
+        action="store_true",
+        help="bench: run the kernel twice more on copies of each trial's inputs; outputs that differ in a bit demote the workload",
+    )
+    parser.add_argument(
         "--isolate",
         action="append",
         default=[],
@@ -100,6 +105,7 @@ def main(argv: Sequence[str]) -> int:
                     isolate=args.isolate,
                     num_trials=args.num_trials,
                     timed=not args.no_timing,
+                    check_repeat=args.check_repeat,
                 )
             )
     except ValueError as error:

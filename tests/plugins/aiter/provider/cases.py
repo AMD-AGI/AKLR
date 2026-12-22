@@ -742,6 +742,21 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="a16w4_shuffled",
     ),
+    # Qwen3.5-35B-A3B's unquantized experts shrunk, the weights as sglang holds them for aiter
+    PointSpec(
+        contract_id="fused_moe_bf16@1.0",
+        axes={"n_tokens": 4, "model_dim": 256, "n_experts": 4, "topk": 2, "inter_dim": 128},
+        dtypes={
+            "hidden_states": "bfloat16",
+            "w1": "bfloat16",
+            "w2": "bfloat16",
+            "topk_weights": "float32",
+            "topk_ids": "int32",
+            "out": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="shuffled_16x16",
+    ),
     # GLM-5.2's absorbed MLA shrunk: its 192-wide position-free query part (a full and a
     # half fp8 group) and 64-wide RoPE part, four heads, a 128-wide latent
     PointSpec(

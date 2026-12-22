@@ -1,6 +1,6 @@
 # Created by OpenAI
 """GDN convolution, recurrent state update, gated RMSNorm and grouped FP8 output; the
-full-attention layers' gated decode attention over their FP8 KV cache."""
+full-attention layers' gated decode attention over their FP8 or BF16 KV cache."""
 
 from aklr.core.contract.op import OpContract
 from aklr.core.contract.semantics import (
@@ -10,6 +10,8 @@ from aklr.core.contract.semantics import (
     DType,
     FiniteDistribution,
     IntRangeDistribution,
+    PaddedSlotsDistribution,
+    PrefixCuSeqlensDistribution,
     SqnrBound,
     StridedRows,
     ToleranceBound,
@@ -28,11 +30,13 @@ from aklr.core.contract.spec import (
 )
 from aklr.plugins.sglang.models.qwen3_5.baseline import (
     GatedAttentionDecodeBaseline,
+    GatedAttentionDecodeBf16CacheBaseline,
     GatedAttentionDecodeGroupFp8QuantBaseline,
     GatedAttentionPrefillBaseline,
     GatedAttentionPrefillGroupFp8QuantBaseline,
     GdnDecodeBaseline,
     GdnDecodeGroupFp8QuantBaseline,
+    GdnDecodeSlicedBaseline,
     GdnPrefillBaseline,
     GdnPrefillCoreBaseline,
     GdnPrefillGroupFp8QuantBaseline,
@@ -46,6 +50,7 @@ from aklr.plugins.sglang.models.qwen3_5.baseline import (
 )
 from aklr.plugins.sglang.models.qwen3_5.reference import (
     ROTARY_DIM,
+    GatedAttentionBf16CacheReference,
     GatedAttentionGroupFp8QuantReference,
     GatedAttentionReference,
     GdnDecodeGroupFp8QuantReference,
@@ -65,6 +70,7 @@ from aklr.plugins.sglang.models.qwen3_5.reference import (
 __all__ = [
     "CONTRACTS",
     "GATED_ATTENTION_DECODE",
+    "GATED_ATTENTION_DECODE_BF16_CACHE",
     "GATED_ATTENTION_DECODE_GROUP_FP8_QUANT",
     "GATED_ATTENTION_PREFILL",
     "GATED_ATTENTION_PREFILL_GROUP_FP8_QUANT",
@@ -416,6 +422,46 @@ GDN_DECODE = OpContract(
     baseline=GdnDecodeBaseline(),
 )
 
+# How a call hands its input projections: row-major, or as sglang's BF16 input projection hands them
+# up to 64 rows, column slices of one packed GEMM's output, whose rows lie a packed row apart.
+_PROJECTION_LAYOUTS = LayoutVariantsSpec(
+    by_name={
+        "row_major": LayoutVariant(
+            detect_facts=(LayoutFact(location="arg", name="projection_storage", expected_value="row_major"),)
+        ),
+        "strided_rows": LayoutVariant(
+            layouts={"projected_qkvz": StridedRows(), "projected_ba": StridedRows()},
+            detect_facts=(
+                LayoutFact(location="arg", name="projection_storage", expected_value="strided_rows"),
+            ),
+        ),
+    }
+)
+
+# The same decode on the projections as sglang hands them, the packed GEMM's column slices too: the op
+# above takes contiguous copies of those, two launches a layer. Its heads go up to an unsharded
+# Qwen3.5-35B-A3B's (an RL rollout engine at TP1): 16 key heads, 32 value heads.
+GDN_DECODE_SLICED = OpContract(
+    contract_id="gdn_decode_sliced@1.0",
+    op_type="qwen3_5",
+    description=(
+        f"{_DECODE_TEXT}. The rows of projected_qkvz and of projected_ba may lie apart. Unindexed "
+        "state slots and all other inputs are preserved."
+    ),
+    axes={
+        **_DECODE_AXES,
+        "n_v_heads": axis("Value heads on this rank.", 1, 32),
+        "conv_dim": axis("Convolution channels.", 160, 8192),
+    },
+    constraints=tuple("n_k_heads <= 16" if c == "n_k_heads <= 4" else c for c in _DECODE_CONSTRAINTS),
+    inputs=_DECODE_INPUTS,
+    outputs={"normalized": _PREFILL.outputs["normalized"]},
+    layout_variants=_PROJECTION_LAYOUTS,
+    compare=CompareSpec(determinism="bitwise"),
+    reference=GdnDecodeReference(),
+    baseline=GdnDecodeSlicedBaseline(),
+)
+
 # Speculative verify of a draft chain: draft_tokens rows per request, the recurrence's state after
 # each draft token kept for sglang's commit, which scatters the accepted step's back after the call.
 _VERIFY_AXES = {
@@ -502,20 +548,6 @@ _VERIFY_TEXT = (
     "is rounded to BF16. Other inter_ssm steps and rows are left alone. The core is gated "
     "RMS-normalized with norm_weight and SiLU of the row's Z, then rounded to BF16"
 )
-_VERIFY_LAYOUTS = LayoutVariantsSpec(
-    by_name={
-        "row_major": LayoutVariant(
-            detect_facts=(LayoutFact(location="arg", name="projection_storage", expected_value="row_major"),)
-        ),
-        # up to 64 rows, sglang hands column slices of one packed projection's output
-        "strided_rows": LayoutVariant(
-            layouts={"projected_qkvz": StridedRows(), "projected_ba": StridedRows()},
-            detect_facts=(
-                LayoutFact(location="arg", name="projection_storage", expected_value="strided_rows"),
-            ),
-        ),
-    }
-)
 
 GDN_VERIFY_GROUP_FP8_QUANT = OpContract(
     contract_id="gdn_verify_group_fp8_quant@1.0",
@@ -529,7 +561,7 @@ GDN_VERIFY_GROUP_FP8_QUANT = OpContract(
     constraints=_VERIFY_CONSTRAINTS,
     inputs=_VERIFY_INPUTS,
     outputs={n: _PREFILL.outputs[n] for n in ("values", "scales")},
-    layout_variants=_VERIFY_LAYOUTS,
+    layout_variants=_PROJECTION_LAYOUTS,
     compare=CompareSpec(determinism="bitwise"),
     reference=GdnVerifyGroupFp8QuantReference(),
     baseline=GdnVerifyGroupFp8QuantBaseline(),
@@ -561,7 +593,7 @@ GDN_VERIFY_TOKEN_FP8_QUANT = OpContract(
             error_bounds=_PREFILL.outputs["scales"].error_bounds,
         ),
     },
-    layout_variants=_VERIFY_LAYOUTS,
+    layout_variants=_PROJECTION_LAYOUTS,
     compare=CompareSpec(determinism="bitwise"),
     reference=GdnVerifyTokenFp8QuantReference(),
     baseline=GdnVerifyTokenFp8QuantBaseline(),
@@ -576,7 +608,7 @@ GDN_VERIFY = OpContract(
     constraints=_VERIFY_CONSTRAINTS,
     inputs=_VERIFY_INPUTS,
     outputs={"normalized": _PREFILL.outputs["normalized"]},
-    layout_variants=_VERIFY_LAYOUTS,
+    layout_variants=_PROJECTION_LAYOUTS,
     compare=CompareSpec(determinism="bitwise"),
     reference=GdnVerifyReference(),
     baseline=GdnVerifyBaseline(),
@@ -744,7 +776,7 @@ GDN_REPLAY_VERIFY_TOKEN_FP8_QUANT = OpContract(
     constraints=_REPLAY_CONSTRAINTS,
     inputs=_REPLAY_INPUTS,
     outputs=GDN_VERIFY_TOKEN_FP8_QUANT.outputs,
-    layout_variants=_VERIFY_LAYOUTS,
+    layout_variants=_PROJECTION_LAYOUTS,
     compare=CompareSpec(determinism="bitwise"),
     reference=GdnReplayVerifyTokenFp8QuantReference(),
     baseline=GdnReplayVerifyTokenFp8QuantBaseline(),
@@ -1037,7 +1069,7 @@ _POOL_BYTES = 2**31
 # of RoPE's 2-4 magnitude may round one BF16 ulp (2**-6) away before its rotation, which moves a
 # cancelling rotated element near zero by up to 2**-6 * |cos| (cos and sin draw N(0, 1))
 _CACHE_BOUND = ToleranceBound(absolute_tolerance=2**-5, relative_tolerance=0.125 + 2**-3)
-_ATTENTION_TEXT = (
+_ATTENTION_TEMPLATE = (
     "Qwen3.5 full-attention decode on one rank, between qkv_proj and o_proj, one token "
     "per row. projected_qkv holds each query head's query then its output gate, then "
     "the KV heads' keys, then their values. Q and K are RMS-normalized per head with "
@@ -1045,13 +1077,14 @@ _ATTENTION_TEXT = (
     "RoPE, rounded to BF16, whose frequency f in [0, 32) reads positions[1] when "
     "f % 3 == 1 and f < 33, positions[2] when f % 3 == 2 and f < 30, else positions[0], "
     "in cos_sin_cache's row of 32 cosines then 32 sines. Each row writes its K and V, "
-    "cast to E4M3FN, at its cache_locations slot of key_cache and value_cache; rows "
+    "{stored}, at its cache_locations slot of key_cache and value_cache{unless}; rows "
     "sharing a slot leave one of their values there. Query head h then attends, through "
     "KV head h // (n_heads // n_kv_heads), the written slots "
     "kv_indices[kv_indptr[r]:kv_indptr[r + 1]] with scores q . k * scale; the "
     "softmax-weighted sum of their values is rounded to BF16, multiplied by sigmoid of "
     "the gate and rounded to BF16"
 )
+_ATTENTION_TEXT = _ATTENTION_TEMPLATE.format(stored="cast to E4M3FN", unless="")
 
 GATED_ATTENTION_DECODE_GROUP_FP8_QUANT = OpContract(
     contract_id="gated_attention_decode_group_fp8_quant@1.0",
@@ -1238,6 +1271,163 @@ GATED_ATTENTION_DECODE = OpContract(
     baseline=GatedAttentionDecodeBaseline(),
 )
 
+# The same decode on BF16 pools, as an engine holds them for an unquantized checkpoint at
+# --kv-cache-dtype auto (Qwen3.5-35B-A3B's RL rollout engines, unsharded): K and V go into the
+# pools in BF16 and are attended from there, and nothing is rounded to E4M3.
+#
+# The FP8 ops bound a pool by the 32-bit offsets their kernels address it with; this op does not.
+# A rollout engine's pool is its max_total_num_tokens 3914526 slots and the padding slot, of 2 KV
+# heads of 256: 2.0e9 elements, 4.0 GB, past the 2**31 bytes a signed 32-bit offset reaches and
+# 7% under the 2**32 of an unsigned one, which a larger pool passes. A kernel therefore addresses
+# a slot's row by a 64-bit pointer (the pool's base + int64 slot * the row's bytes), never by a
+# 32-bit byte or element offset from the pool's base.
+#
+# Slot 0 is that padding slot. sglang gives it to every padding row of a CUDA graph (five requests
+# in an eight-row graph: three rows at slot 0) and its store on these pools, the JIT store_cache,
+# skips it, so nothing a padding row computes reaches a pool. The op states it the same way: a row
+# at slot 0 writes nothing and slot 0 keeps its values, which a row may attend as any slot's. A
+# padding row's output is the same computation on the slots kv_indices lists for it (sglang
+# computes it so and drops it); the FP8-pool ops above, whose store writes every row, have no
+# such slot.
+#
+# sglang's keys are the Reference's but for a rare element one BF16 ulp away (2 of 868352 over
+# 78 of the draws below, at 0.015x this bound), and a plain-torch kernel's are its bits. The
+# bound leaves room for a kernel whose norm lands one BF16 ulp from the Reference's: 2**-7 of the
+# value before the rotation and again after it, and 2**-6 * |cos| on a rotated element that
+# cancels near zero, as the FP8 ops' bound. Keys rounded to E4M3 are 2.2-3.4x past it; unrotated,
+# sequentially sectioned or unnormalized keys 68x and more.
+_BF16_CACHE_KEY_BOUND = ToleranceBound(absolute_tolerance=2**-5, relative_tolerance=2**-6)
+GATED_ATTENTION_DECODE_BF16_CACHE = OpContract(
+    contract_id="gated_attention_decode_bf16_cache@1.0",
+    op_type="qwen3_5",
+    description=(
+        _ATTENTION_TEMPLATE.format(
+            stored="in BF16",
+            unless=(
+                ", but a row at slot 0 writes nothing (the pools' padding slot, which every padding "
+                "row of a CUDA graph names)"
+            ),
+        )
+        + ". A padding row attends its slots as any row does, and no row attends more than max_kv_len "
+        "slots. kv_indices may hold entries past kv_indptr's last offset, which no row attends. "
+        "Unwritten slots, slot 0 among them, and all other inputs are preserved."
+    ),
+    # the FP8-pool BF16 op bounds the cos/sin table by its kernels' 32-bit offsets into it; this op does not
+    axes={**GATED_ATTENTION_DECODE.axes, "n_positions": _FP8_ATTENTION.axes["n_positions"]},
+    attrs={
+        # sglang sizes paged_attention_ragged's launch by the longest request its decode graph serves,
+        # a partition per 256 tokens: a graph for requests up to 4096 tokens (16 partitions), one up to
+        # 32768 (128), one for the context (1024 at 262144), picked by the batch's host lengths. The
+        # call's graph is host metadata, so the route hands its longest request and the Baseline
+        # launches its partitions: a schema is measured against the launch sglang makes for its rows,
+        # and no row is longer than that launch covers.
+        "max_kv_len": attr(
+            "The most slots any row attends: the longest request of the decode graph that makes the "
+            "call (sglang's partition bucket, else its context length), rounded up to one of these.",
+            4096,
+            32768,
+            131072,
+            262144,
+            default=4096,
+            param_name="max_kv_len",
+        ),
+    },
+    constraints=(
+        "(qkv_dim - 2 * n_kv_heads * head_dim) % (2 * head_dim) == 0",
+        "n_heads >= 1",
+        "n_heads % n_kv_heads == 0",
+        "n_offsets == n_tokens + 1",
+        # every row attends at least one slot, and each row but a padding row writes its own slot
+        "n_kv_tokens >= n_tokens",
+        "n_slots >= n_tokens",
+        "n_positions >= 3",
+    ),
+    inputs={
+        **_FP8_ATTENTION.inputs,
+        # a graph's padding rows all name slot 0, the requests' rows a slot each: batches with padding
+        # rows are drawn beside full ones
+        "cache_locations": _tensor(
+            "Each row's KV pool slot; 0, the padding slot, on a padding row.",
+            ("n_tokens",),
+            _INT64,
+            distribution=PaddedSlotsDistribution(hi="n_slots - 1"),
+        ),
+        "key_cache": _tensor(
+            "This layer's key pool.",
+            ("n_slots", "n_kv_heads", "head_dim"),
+            _BF16,
+            mutable=True,
+            bound=_BF16_CACHE_KEY_BOUND,
+        ),
+        # A decode graph hands kv_indices as its buffer, max_running_requests x context_len entries
+        # (128 x 262144 and a row to spare, 33554560, in a rollout engine), of which kv_indptr
+        # addresses the requests' own slots: its last offset lies anywhere within the buffer. A
+        # kernel whose work follows the buffer's length and not that offset is tens of times slower
+        # there than on a buffer the rows fill (a rollout sweep: 4.3 -> 76 ms a decode step at 1
+        # request), so the rows are drawn at a rollout's lengths whatever the buffer's: requests that
+        # grow from 3K to 8K tokens, 3072 slots a row on average in the graph of requests up to 4096
+        # and 6144 in the graphs past it.
+        "kv_indptr": _tensor(
+            "Where each row's slots start in kv_indices, then where the last row's end.",
+            ("n_offsets",),
+            _INT32,
+            distribution=PrefixCuSeqlensDistribution(
+                min_seqlen=1,
+                max_seqlen="max_kv_len",
+                limit="n_kv_tokens",
+                drawn_seqlen="min(3 * max_kv_len // 4, 6144)",
+            ),
+        ),
+        # a row's V is projected_qkv's own BF16
+        "value_cache": _tensor(
+            "This layer's value pool.",
+            ("n_slots", "n_kv_heads", "head_dim"),
+            _BF16,
+            mutable=True,
+            bound=_EXACT,
+        ),
+    },
+    # sglang's own decode on BF16 pools (aiter's paged_attention_ragged told "auto") rounds nothing
+    # to E4M3. Against the Reference, on an MI355X with sglang 1.0.0, it comes to 49.4-52.6 dB on
+    # the small test Point (32 draws) and to 48.1-51.6 dB at Qwen3.5-35B-A3B's unsharded Points
+    # (16 query heads on 2 KV heads; 1, 8, 32 and 128 rows of 4096 slots each on average, 8 draws
+    # each, 2 of them in a pool of 3914527 slots; 1 and 4 rows of 32768 slots and 1 row of 131072,
+    # 8 draws), its worst row at 47.1 dB; its values are the Reference's bit for bit, its keys
+    # within one BF16 ulp, and no other slot changes. What it loses is its softmax weights'
+    # rounding to BF16: the Reference with those weights in BF16 comes to 48.2-52.6 dB, with them
+    # in FP16 to 55.5-63.0 dB, and a plain-torch FP32 kernel to 75.9 dB and up. The bound sits
+    # 3 dB under sglang's lowest draw, at GEMM_BF16_SNR's 45 dB, not the 6-7 dB of the FP8 ops:
+    # these rows feed the log-probs an RL trainer compares with its own, so a kernel may be little
+    # lossier than sglang is. What the FP8 ops round stays far under it (Q in E4M3 25.5-32.6 dB,
+    # softmax weights in E4M3 0.4-33.8 dB; K and V in E4M3 fail the pools' bounds), and kernels
+    # wrong on purpose (no gate, the gate without its sigmoid, no Q norm, sequential mRoPE
+    # sections, no RoPE, a 128**-0.5 scale) stay under 6 dB at those Points and under 12 dB on the
+    # small one.
+    #
+    # One thing the drawn inputs, the FP8 ops' but for the padding rows, show only in a small pool.
+    # kv_indices are drawn apart from cache_locations, so in a real pool few rows attend a slot the
+    # call writes (none in the draws of 1 and 8 rows): a kernel that attends before it writes fails
+    # only where one does (41 dB and under then). In a pool of 2 slots a row, where half of what a
+    # row attends the call writes, it is under 0 dB (8 draws at those row counts; the plain-torch
+    # kernel 75.8 dB and up): a schema that lists such a pool beside the real one checks that
+    # order, and with it that a padding row's slot 0, which the rows there attend, keeps its values.
+    # sglang there, on a decode graph's buffer of 33554560 entries with rows of 3072 or 6144 slots
+    # on average, padding rows in half the draws (1 to 128 rows, 171 draws): 51.9-57.8 dB, both
+    # pools the Reference's bit for bit, slot 0 as it was handed.
+    outputs={
+        "gated": TensorSpec(
+            description="Each query head's gated attention, the heads side by side: o_proj's input.",
+            shape=("n_tokens", "attention_width"),
+            dtype=_BF16,
+            error_bounds=SqnrBound(min_sqnr_db=45.0),
+        ),
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    compare=CompareSpec(determinism="bitwise"),
+    reference=GatedAttentionBf16CacheReference(),
+    baseline=GatedAttentionDecodeBf16CacheBaseline(),
+)
+
 # Prefill of fresh sequences (no cached prefix): each row attends its own sequence's rows up to
 # itself, whose keys and values it has just written, so cu_seqlens alone gives what it reads.
 _PREFILL_ATTENTION_TEXT = (
@@ -1375,6 +1565,7 @@ CONTRACTS = (
     GDN_PREFILL_SIGMOID_GATE,
     GDN_DECODE_GROUP_FP8_QUANT,
     GDN_DECODE,
+    GDN_DECODE_SLICED,
     GDN_VERIFY_GROUP_FP8_QUANT,
     GDN_VERIFY_TOKEN_FP8_QUANT,
     GDN_VERIFY,
@@ -1384,6 +1575,7 @@ CONTRACTS = (
     GDN_SIGMOID_NORM_TOKEN_FP8_QUANT,
     GATED_ATTENTION_DECODE_GROUP_FP8_QUANT,
     GATED_ATTENTION_DECODE,
+    GATED_ATTENTION_DECODE_BF16_CACHE,
     GATED_ATTENTION_PREFILL_GROUP_FP8_QUANT,
     GATED_ATTENTION_PREFILL,
 )

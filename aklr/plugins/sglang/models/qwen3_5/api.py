@@ -5,14 +5,16 @@ import torch
 
 from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason, api
-from aklr.plugins.sglang.hook import sglang_route
+from aklr.plugins.sglang.hook import MILES_BY_RELEASE, sglang_route
 from aklr.plugins.sglang.models.qwen3_5.contract import (
     GATED_ATTENTION_DECODE,
+    GATED_ATTENTION_DECODE_BF16_CACHE,
     GATED_ATTENTION_DECODE_GROUP_FP8_QUANT,
     GATED_ATTENTION_PREFILL,
     GATED_ATTENTION_PREFILL_GROUP_FP8_QUANT,
     GDN_DECODE,
     GDN_DECODE_GROUP_FP8_QUANT,
+    GDN_DECODE_SLICED,
     GDN_PREFILL,
     GDN_PREFILL_CORE,
     GDN_PREFILL_GROUP_FP8_QUANT,
@@ -28,9 +30,12 @@ from aklr.plugins.sglang.models.qwen3_5.reference import MROPE_SECTION, ROTARY_D
 
 # sglang's EAGLE draft chain the verify ops serve: 3 steps, one top token each
 _DRAFT_TOKENS = 4
+# tokens a partition of the aiter backend's paged decode covers: sglang's _AITER_PARTITION_SIZE_ROCM
+_DECODE_PARTITION_SIZE = 256
 
 __all__ = [
     "gated_attention_decode",
+    "gated_attention_decode_bf16_cache",
     "gated_attention_decode_group_fp8_quant",
     "gated_attention_prefill",
     "gated_attention_prefill_group_fp8_quant",
@@ -118,6 +123,23 @@ def gdn_decode(
     norm_weight,
     scale=128**-0.5,
     eps=1e-6,
+): ...
+
+
+@api(GDN_DECODE_SLICED)
+def gdn_decode_sliced(
+    projected_qkvz,
+    projected_ba,
+    conv_state,
+    delta_state,
+    cache_indices,
+    conv_weight,
+    a_log,
+    dt_bias,
+    norm_weight,
+    scale=128**-0.5,
+    eps=1e-6,
+    projection_storage="row_major",
 ): ...
 
 
@@ -290,6 +312,24 @@ def gated_attention_decode(
 ): ...
 
 
+@api(GATED_ATTENTION_DECODE_BF16_CACHE)
+def gated_attention_decode_bf16_cache(
+    projected_qkv,
+    q_norm_weight,
+    k_norm_weight,
+    positions,
+    cos_sin_cache,
+    cache_locations,
+    key_cache,
+    value_cache,
+    kv_indptr,
+    kv_indices,
+    eps=1e-6,
+    scale=256**-0.5,
+    max_kv_len=4096,
+): ...
+
+
 @api(GATED_ATTENTION_PREFILL_GROUP_FP8_QUANT)
 def gated_attention_prefill_group_fp8_quant(
     projected_qkv,
@@ -344,7 +384,9 @@ def gdn_prefill_sigmoid_gate(
 ): ...
 
 
-@sglang_route("sglang.srt.models.qwen3_5.Qwen3_5GatedDeltaNet.forward", versions=("1.0.0",))
+@sglang_route(
+    "sglang.srt.models.qwen3_5.Qwen3_5GatedDeltaNet.forward", versions=("1.0.0", MILES_BY_RELEASE["1.0.0"])
+)
 def _gdn_forward(self, hidden_states, forward_batch):
     # sglang relabels a decode under DP attention a one-token extend, the decode kept as
     # logical_forward_mode: such a batch stays on sglang
@@ -724,8 +766,9 @@ def _decode_unquantized(layer, hidden_states, hidden, forward_batch, backend):
 
 
 def _decode(layer, hidden_states, hidden, forward_batch, backend, *, fp8_groups=True):
-    """Graph capture too: sglang's projections, the FP8 op or else the BF16 op (the BF16 op
-    alone without ``fp8_groups``), then sglang's state tracking and out_proj."""
+    """Graph capture too: sglang's projections, the FP8 op or else the BF16 op (without
+    ``fp8_groups`` the sliced BF16 op or else the BF16 op), then sglang's state tracking
+    and out_proj."""
     metadata = backend.forward_metadata
     cache = backend.state_layer_cache(layer.attn.layer_id)
     # ReplaySSM keeps per-slot ring buffers that the ops do not update
@@ -734,20 +777,26 @@ def _decode(layer, hidden_states, hidden, forward_batch, backend, *, fp8_groups=
         return FallbackReason.OUT_OF_CONTRACT
     # padded graph rows hold sglang's -1 slot, whose state the ops leave alone
     arguments = _layer_inputs(layer, cache) | {"cache_indices": metadata.mamba_cache_indices}
-    reasons, projected = [], None
-    for op in (gdn_decode_group_fp8_quant, gdn_decode) if fp8_groups else (gdn_decode,):
-        reason = op.fallback_reason(**_projection_stand_ins(arguments, hidden), **arguments)
+    reasons, projections = [], None
+    ops = (gdn_decode_group_fp8_quant, gdn_decode) if fp8_groups else (gdn_decode_sliced, gdn_decode)
+    for op in ops:
+        storage = {}
+        if op is gdn_decode_sliced:
+            # up to 64 rows, sglang runs both BF16 projections as one GEMM and hands on column
+            # slices of its output: this op reads them as they are
+            packed = _packed_projections(layer, hidden.shape[0])
+            storage["projection_storage"] = "strided_rows" if packed else "row_major"
+        reason = op.fallback_reason(**_projection_stand_ins(arguments, hidden), **arguments, **storage)
         if reason is not None:
             reasons.append(reason)
             continue
-        if projected is None:
-            qkvz, ba = layer._forward_input_proj(hidden_states)
-            if not fp8_groups:
-                # up to 64 rows, sglang runs both BF16 projections as one GEMM and hands on
-                # column slices of its output; the ops read them row-major
-                qkvz, ba = qkvz.contiguous(), ba.contiguous()
-            projected = {"projected_qkvz": qkvz, "projected_ba": ba}
-        result = op(**projected, **arguments)
+        if projections is None:
+            projections = layer._forward_input_proj(hidden_states)
+        qkvz, ba = projections
+        if op is gdn_decode and not fp8_groups:
+            # the BF16 op reads those slices row-major
+            qkvz, ba = qkvz.contiguous(), ba.contiguous()
+        result = op(projected_qkvz=qkvz, projected_ba=ba, **arguments, **storage)
         if not isinstance(result, FallbackReason):
             break
         reasons.append(result)
@@ -760,7 +809,7 @@ def _decode(layer, hidden_states, hidden, forward_batch, backend, *, fp8_groups=
         arguments["cache_indices"],
         layer.attn.layer_id,
     )
-    if op is gdn_decode:
+    if op is not gdn_decode_group_fp8_quant:
         result = result.reshape(hidden.shape[0], -1)
     return layer.out_proj(result)[0]
 
@@ -952,7 +1001,7 @@ ONE_QUANT_ROUTE_ID = "qwen3_5_gdn_in_proj_one_quant@1.0"
 @sglang_route(
     # the method, Quark's per-token FP8 linear and apply_fp8_linear's ROCm path are the same code at 1.0.0
     "sglang.srt.models.qwen3_5.Qwen3_5GatedDeltaNet._forward_input_proj",
-    versions=("0.5.22", "0.5.23", "1.0.0"),
+    versions=("0.5.22", "0.5.23", "1.0.0", MILES_BY_RELEASE["1.0.0"]),
 )
 def _gdn_forward_input_proj(self, hidden_states):
     """sglang's own GDN input projections (prefill, and what the layer route leaves to sglang) with one
@@ -1090,12 +1139,16 @@ def _no_bias(size, dtype, device):
     return torch.zeros(size, dtype=dtype, device=device)
 
 
-@sglang_route("sglang.srt.models.qwen3_5.Qwen3_5AttentionDecoderLayer.self_attention", versions=("1.0.0",))
+@sglang_route(
+    "sglang.srt.models.qwen3_5.Qwen3_5AttentionDecoderLayer.self_attention",
+    versions=("1.0.0", MILES_BY_RELEASE["1.0.0"]),
+)
 def _attention_self_attention(self, positions, hidden_states, forward_batch):
     """Decode as HIP runs it (forward_prepare_fused_gate, the aiter backend's forward_decode,
     fused_sigmoid_mul), graph capture too, and the prefill of fresh sequences (its
     forward_extend without a prefix): sglang's qkv_proj, an op (_attention_op), then sglang's
-    o_proj on the FP8 op's values and scales or on the BF16 op's gated rows."""
+    o_proj on the FP8 op's values and scales or on the BF16 op's gated rows. The backend's KV
+    cache dtype chooses among the ops as it chooses among the backend's own branches."""
     from sglang.srt.model_executor.forward_batch_info import ForwardMode
     from sglang.srt.model_executor.forward_context import get_attn_backend
     from sglang.srt.models import qwen3_5 as model
@@ -1115,7 +1168,7 @@ def _attention_self_attention(self, positions, hidden_states, forward_batch):
         hidden_states = model._select_fused_ar_input_for_linear(hidden_states, self.qkv_proj)
     hidden = hidden_states[0] if isinstance(hidden_states, tuple) else hidden_states
     rows = hidden.shape[0]
-    op = _attention_op(self.o_proj, rows, decode)
+    op = _attention_op(self.o_proj, rows, decode, bf16_cache=backend.kv_cache_dtype == torch.bfloat16)
     if op is None:
         return FallbackReason.OUT_OF_CONTRACT
     # the layer's pools as the backend reads them, once a layer-wise host load-back brought them in
@@ -1134,6 +1187,11 @@ def _attention_self_attention(self, positions, hidden_states, forward_batch):
     if decode:
         metadata = backend.forward_metadata
         arguments |= {"kv_indptr": metadata.kv_indptr, "kv_indices": metadata.kv_indices}
+        if op is gated_attention_decode_bf16_cache:
+            max_kv_len = _longest_request(backend, metadata)
+            if max_kv_len is None:
+                return FallbackReason.OUT_OF_CONTRACT
+            arguments["max_kv_len"] = max_kv_len
     else:
         sequences = _fresh_sequences(forward_batch, rows)
         if sequences is None:
@@ -1150,10 +1208,22 @@ def _attention_self_attention(self, positions, hidden_states, forward_batch):
     result = op(projected_qkv=qkv, positions=positions.contiguous(), **arguments)
     if isinstance(result, FallbackReason):
         return result
-    if op in (gated_attention_decode, gated_attention_prefill):
+    if op in (gated_attention_decode, gated_attention_decode_bf16_cache, gated_attention_prefill):
         return self.o_proj(result)[0]
     values, scales = result
     return self.o_proj((values.view(rows, -1), scales))[0]
+
+
+def _longest_request(backend, metadata):
+    """The BF16-pool decode's max_kv_len for the launch sglang would make, or None past the op's
+    longest: sglang launches paged_attention_ragged with its decode graph's partitions (its
+    bucket's, the longest request the graph serves / 256; a graph capture and an eager decode both
+    leave them in the metadata) or, without buckets, the context's, and no request is longer than
+    its partitions cover. Host metadata: nothing is read off the device."""
+    partitions = getattr(metadata, "decode_num_partitions", None) or backend.max_num_partitions
+    longest = partitions * _DECODE_PARTITION_SIZE
+    lengths = GATED_ATTENTION_DECODE_BF16_CACHE.attrs["max_kv_len"].values
+    return min((length for length in lengths if length >= longest), default=None)
 
 
 def _fresh_sequences(forward_batch, rows):
@@ -1174,17 +1244,25 @@ def _fresh_sequences(forward_batch, rows):
     return len(lengths)
 
 
-def _attention_op(o_proj, rows, decode=True):
+def _attention_op(o_proj, rows, decode=True, *, bf16_cache=False):
     """The op whose output o_proj takes: the FP8 op where o_proj takes its FP8 groups
     (_takes_fp8_groups, and no row-wise FP8 copy for its small-M path, which only BF16
     inputs take); else the BF16 op where sglang hands o_proj the gated BF16 rows, that is
     where _fp8_tuple_input is false (an unquantized o_proj, for one); else None, as sglang
-    then quantizes the gated rows per token itself. The decode ops, else the prefill ones."""
+    then quantizes the gated rows per token itself. The decode ops, else the prefill ones.
+
+    Those ops read and write FP8 pools. On BF16 pools (``bf16_cache``: an unquantized
+    checkpoint at --kv-cache-dtype auto) the one op is the decode into an o_proj that takes
+    the gated BF16 rows; a prefill, or an o_proj that takes FP8 groups, has none."""
     from sglang.srt.models import qwen3_5 as model
 
     if _takes_fp8_groups(o_proj) and getattr(o_proj.weight, "_ptpc_weight", None) is None:
+        if bf16_cache:
+            return None
         return gated_attention_decode_group_fp8_quant if decode else gated_attention_prefill_group_fp8_quant
     if not model._fp8_tuple_input(o_proj, rows):
+        if bf16_cache:
+            return gated_attention_decode_bf16_cache if decode else None
         return gated_attention_decode if decode else gated_attention_prefill
     return None
 
