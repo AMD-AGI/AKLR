@@ -65,8 +65,8 @@
         "epsilon": 9.999999974752427e-07
       },
       "accuracy": "passed",
-      "speedup": 1.287,
-      "microseconds": 2.09
+      "speedup": 1.3,
+      "microseconds": 2.07
     },
     {
       "axes": {
@@ -76,8 +76,8 @@
         "epsilon": 9.999999974752427e-07
       },
       "accuracy": "passed",
-      "speedup": 1.338,
-      "microseconds": 1.96
+      "speedup": 1.353,
+      "microseconds": 1.98
     },
     {
       "axes": {
@@ -87,7 +87,7 @@
         "epsilon": 9.999999974752427e-07
       },
       "accuracy": "passed",
-      "speedup": 1.312,
+      "speedup": 1.306,
       "microseconds": 2.1
     }
   ],

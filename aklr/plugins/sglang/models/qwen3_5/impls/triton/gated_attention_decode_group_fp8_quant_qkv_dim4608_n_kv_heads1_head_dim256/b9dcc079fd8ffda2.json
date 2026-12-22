@@ -215,7 +215,7 @@
         "scale": 0.0625
       },
       "accuracy": "passed",
-      "speedup": 2.172,
+      "speedup": 2.153,
       "microseconds": 12.2
     },
     {
@@ -231,8 +231,8 @@
         "scale": 0.0625
       },
       "accuracy": "passed",
-      "speedup": 1.964,
-      "microseconds": 26.0
+      "speedup": 1.967,
+      "microseconds": 25.8
     },
     {
       "axes": {
@@ -247,8 +247,8 @@
         "scale": 0.0625
       },
       "accuracy": "passed",
-      "speedup": 1.244,
-      "microseconds": 68.0
+      "speedup": 1.257,
+      "microseconds": 67.4
     }
   ],
   "layout_variants": {

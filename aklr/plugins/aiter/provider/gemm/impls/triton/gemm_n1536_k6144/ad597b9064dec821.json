@@ -62,17 +62,26 @@
     {
       "axes": {
         "m": 1025
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.171,
+      "microseconds": 33.6
     },
     {
       "axes": {
         "m": 2048
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.073,
+      "microseconds": 49.6
     },
     {
       "axes": {
         "m": 4096
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.061,
+      "microseconds": 72.0
     }
   ],
   "layout_variants": {
