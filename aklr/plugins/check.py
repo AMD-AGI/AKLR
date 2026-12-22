@@ -1,23 +1,27 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
+import ast
 import contextlib
 import copy
+import copyreg
+import functools
 import importlib
 import inspect
-import itertools
 import json
-import sys
+import warnings
 from collections import OrderedDict
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from importlib.metadata import entry_points
 from importlib.util import find_spec
 from pathlib import Path
-from types import FrameType, FunctionType, MethodType, ModuleType
+from types import CodeType, FunctionType, ModuleType
 from typing import Any
 from unittest import mock
 
 import torch
+from torch._dynamo.exc import Unsupported
 from torch._subclasses.fake_tensor import (
     DataDependentOutputException,
     DynamicOutputShapeException,
@@ -25,11 +29,21 @@ from torch._subclasses.fake_tensor import (
 )
 
 from aklr.core.kernel import Kernel
-from aklr.core.operator import DistOperator, FixedValue, Operator, RangeValue, Tensor, Workload
+from aklr.core.operator import (
+    Criterion,
+    DistOperator,
+    FixedValue,
+    Operator,
+    RangeValue,
+    Reference,
+    Tensor,
+    Workload,
+)
 from aklr.core.platform.device import arch
 from aklr.core.platform.env import env_flag
 from aklr.core.platform.versions import unsatisfied_requirements
-from aklr.core.runtime import Choice, dispatch, torch_custom_op
+from aklr.core.runtime import Choice, dispatch
+from aklr.evaluation.processes import Processes
 from aklr.evaluation.tasks.base import outputs
 
 PLUGINS = Path(__file__).parent
@@ -43,7 +57,7 @@ class CheckResult:
     name: str  # the operator, the file that does not load, or the engine
     check: str  # definition, call, registration or takeover
     passed: bool | None  # None: not checked
-    reason: str = ""  # why it failed, or why it was not checked
+    reason: str = ""  # why it failed, why it was not checked, or what was left out
 
 
 class _NotCheckedError(Exception):
@@ -56,29 +70,25 @@ def check() -> Iterator[CheckResult]:
     for file in sorted(PLUGINS.rglob("operator.py")):
         name = ".".join(("aklr.plugins", *file.relative_to(PLUGINS).with_suffix("").parts))
         try:
-            module = importlib.import_module(name)
+            defined = _operators_defined_in(importlib.import_module(name))
         except Exception as e:  # noqa: BLE001 - whatever a plugin's file raises is the finding
             yield CheckResult(name=name, check="definition", passed=False, reason=_describe(e))
             continue
-        operators += _operators_defined_in(module)
+        result = _run_check(name, "definition", _check_names, file.parent, defined, operators)
+        if not result.passed:
+            yield result
+        operators += defined
 
     for operator in operators:
         yield _run_check(operator.name, "definition", _check_definition, operator)
     for operator in operators:
         yield _run_check(operator.name, "call", _check_call, operator)
-
-    registered = []
     for engine in ENGINES:
-        result = _run_check(engine, "registration", _register_plugin, engine)
-        yield result
-        if result.passed:
-            registered.append(engine)
+        yield from _check_engine(engine, [op for op in operators if _engine_of(op) == engine])
 
-    takeovers = _find_takeovers(registered, operators)
-    for operator in operators:
-        engine = operator.__module__.split(".")[2]  # aklr.plugins.<engine>
-        if engine in registered:
-            yield _run_check(operator.name, "takeover", _check_takeover, operator, takeovers.get(operator))
+
+def _engine_of(operator: type[Operator]) -> str:
+    return operator.__module__.split(".")[2]  # aklr.plugins.<engine>
 
 
 def _run_check(name: str, check_name: str, run: Callable[..., None], *args: Any) -> CheckResult:
@@ -86,6 +96,9 @@ def _run_check(name: str, check_name: str, run: Callable[..., None], *args: Any)
         run(*args)
     except _NotCheckedError as e:
         return CheckResult(name=name, check=check_name, passed=None, reason=str(e))
+    except torch.OutOfMemoryError as e:
+        reason = f"this GPU has too little memory: {_describe(e)}"
+        return CheckResult(name=name, check=check_name, passed=None, reason=reason)
     except Exception as e:  # noqa: BLE001 - whatever a plugin or an engine raises is the finding
         return CheckResult(name=name, check=check_name, passed=False, reason=_describe(e))
     return CheckResult(name=name, check=check_name, passed=True)
@@ -104,15 +117,63 @@ def _operators_defined_in(module: ModuleType) -> list[type[Operator]]:
         and issubclass(value, Operator)
         and value.__module__ == module.__name__
         and hasattr(value, "definition")
+        and hasattr(value, "name")
     ]
 
 
 # ---- definition: is the operator declared consistently? ----
 
 
+def _check_names(directory: Path, defined: list[type[Operator]], others: list[type[Operator]]) -> None:
+    """An operator's name is its own, and the workloads in its directory are of operators defined there.
+
+    Wrong:  workloads/a.json has "operator": "vllm.gelu@2", operator.py defines vllm.gelu@1
+    Why:    nothing ever runs that workload.
+    """
+    names = [operator.name for operator in defined]
+    taken = {operator.name for operator in others}
+    repeated = [name for name in names if name in taken or names.count(name) > 1]
+    if repeated:
+        raise ValueError(f"another operator is named {repeated[0]!r} too")
+    for file in sorted(directory.glob("workloads/*.json")):
+        for data in _workloads_in(file):
+            if data.get("operator") not in names:
+                named = data.get("operator")
+                raise ValueError(f"workloads/{file.name}: no operator here is named {named!r}")
+
+
 def _check_definition(operator: type[Operator]) -> None:
+    _check_signatures(operator)
     _check_input_order(operator)
     _check_criteria_names(operator)
+    _check_criteria_dtypes(operator)
+    _check_workload_files(operator)
+    _check_dispatcher_calls(operator)
+
+
+def _check_signatures(operator: type[Operator]) -> None:
+    """The baseline and the reference take the definition's inputs by name, the initializer a seed.
+
+    Wrong:  inputs = {"x": ..., "eps": ...}, def run(self, x)
+    Why:    Evaluation calls run(x=..., eps=...).
+    """
+    inputs = dict.fromkeys(operator.definition.inputs)
+    for owner in (operator.baseline, operator.reference):
+        try:
+            inspect.signature(owner.run).bind(*_self_argument(owner, "run"), **inputs)
+        except TypeError as e:
+            raise ValueError(f"{owner.__name__}.run: {e}") from None
+    initializer = operator.initializer
+    try:
+        inspect.signature(initializer.generate).bind(*_self_argument(initializer, "generate"), None, 0)
+    except TypeError as e:
+        raise ValueError(f"{initializer.__name__}.generate: {e}") from None
+
+
+def _self_argument(owner: type, method: str) -> tuple[None, ...]:
+    """What stands for self in a method's signature: nothing for a staticmethod or a classmethod."""
+    without_self = isinstance(inspect.getattr_static(owner, method), staticmethod | classmethod)
+    return () if without_self else (None,)
 
 
 def _check_input_order(operator: type[Operator]) -> None:
@@ -122,9 +183,7 @@ def _check_input_order(operator: type[Operator]) -> None:
     Why:    the custom op's signature would be f(norm_weight=None, q_weight), which Python refuses.
     """
     definition = operator.definition
-    returns_an_input = bool(definition.inputs.keys() & definition.outputs.keys())
-    has_optional_output = any(output.optional for output in definition.outputs.values())
-    if returns_an_input or has_optional_output:  # the runtime makes no custom op of these
+    if not _has_custom_op(operator):
         return
     first_optional = None
     for name, arg in definition.inputs.items():
@@ -132,6 +191,15 @@ def _check_input_order(operator: type[Operator]) -> None:
             first_optional = first_optional or name
         elif first_optional is not None:
             raise ValueError(f"required input {name!r} comes after optional input {first_optional!r}")
+
+
+def _has_custom_op(operator: type[Operator]) -> bool:
+    """Whether the runtime makes a torch custom op of the operator: not where it has an optional output, or
+    returns an input it writes.
+    """
+    definition = operator.definition
+    has_optional_output = any(output.optional for output in definition.outputs.values())
+    return not has_optional_output and not definition.inputs.keys() & definition.outputs.keys()
 
 
 def _check_criteria_names(operator: type[Operator]) -> None:
@@ -151,6 +219,89 @@ def _check_criteria_names(operator: type[Operator]) -> None:
         raise ValueError(f"criteria compare {sorted(compared)}, the mutable tensors are {sorted(mutable)}")
 
 
+def _check_criteria_dtypes(operator: type[Operator]) -> None:
+    """The reference has a criterion for every dtype a tensor may have. One that overrides check compares in
+    its own way.
+
+    Wrong:  out may be float16 or bfloat16, criteria = {"out": {torch.float16: ...}}
+    Why:    a kernel's bfloat16 result cannot be compared.
+    """
+    if operator.reference.check is not Reference.check:
+        return
+    definition = operator.definition
+    for name, arg in (definition.inputs | definition.outputs).items():
+        if not isinstance(arg, Tensor) or not arg.mutable:
+            continue
+        by_dtype = operator.reference.criteria[name]
+        for dtype in arg.dtypes:
+            if not isinstance(by_dtype.get(dtype), Criterion):
+                raise ValueError(f"criteria have none for {name!r} in {dtype}")
+
+
+def _check_workload_files(operator: type[Operator]) -> None:
+    """Every workload in workloads/ is one the definition allows."""
+    for file, data in _workload_files(operator, "workloads/*.json"):
+        _read_workload(operator, file, data)
+
+
+def _check_dispatcher_calls(operator: type[Operator]) -> None:
+    """The plugin passes a dispatcher every required input. Read from the source, so no engine is needed. A
+    call with *args is left to the takeover check.
+
+    Wrong:  inputs = {"x": ..., "eps": ...}, self._dispatch(x)
+    Why:    the call raises once the engine makes it.
+    """
+    for file in sorted(Path(inspect.getfile(operator)).parent.glob("*.py")):
+        source = file.read_text()
+        if "dispatcher" not in source:
+            continue
+        tree = ast.parse(source)
+        classes = [node for node in ast.walk(tree) if isinstance(node, ast.ClassDef)]
+        scopes: list[ast.Module | ast.ClassDef] = [tree, *classes]
+        for scope in scopes:
+            for call in _dispatcher_calls(scope, operator.__name__):
+                named = {keyword.arg: None for keyword in call.keywords if keyword.arg}
+                try:
+                    operator.definition.bind(tuple(call.args), named)
+                except TypeError as e:
+                    raise ValueError(f"{file.name}:{call.lineno}: {e}") from None
+
+
+def _dispatcher_calls(scope: ast.Module | ast.ClassDef, operator_name: str) -> list[ast.Call]:
+    """The calls in a file or a class of a dispatcher kept for the operator, as self._dispatch(x, eps), and of
+    one just made, as dispatcher(...)(x, eps).
+
+    Left out:  self._dispatch = dispatcher(Fp8, ...) in one branch, dispatcher(Mxfp4, ...) in another
+    Why:       which of the two a call reaches cannot be read from the source.
+    """
+    kept: dict[str, list[bool]] = {}  # for each place, whether each value put there is the dispatcher
+    for node in ast.walk(scope):
+        if isinstance(node, ast.Assign | ast.AnnAssign | ast.NamedExpr | ast.AugAssign) and node.value:
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            for target in targets:
+                kept.setdefault(ast.unparse(target), []).append(_makes_dispatcher(node.value, operator_name))
+        elif isinstance(node, ast.arg):  # a parameter of the name is another value
+            kept.setdefault(node.arg, []).append(False)
+    if isinstance(scope, ast.Module):  # self is another object in each class
+        kept = {place: made for place, made in kept.items() if place.isidentifier()}
+    return [
+        node
+        for node in ast.walk(scope)
+        if isinstance(node, ast.Call)
+        and (all(kept.get(ast.unparse(node.func), [False])) or _makes_dispatcher(node.func, operator_name))
+        and not any(isinstance(arg, ast.Starred) for arg in node.args)
+        and all(keyword.arg for keyword in node.keywords)
+    ]
+
+
+def _makes_dispatcher(value: ast.expr, operator_name: str) -> bool:
+    """Whether an expression is dispatcher(<the operator>, ...)."""
+    if not isinstance(value, ast.Call) or ast.unparse(value.func).rpartition(".")[2] != "dispatcher":
+        return False
+    operators = [*value.args[:1], *(keyword.value for keyword in value.keywords if keyword.arg == "operator")]
+    return [ast.unparse(each).rpartition(".")[2] for each in operators] == [operator_name]
+
+
 # ---- call: does the reference do what the definition says? ----
 
 
@@ -160,20 +311,45 @@ def _check_call(operator: type[Operator]) -> None:
     """
     for workload in _smallest_workloads(operator):
         with _gpu_or_fake_tensors():
-            try:
-                _check_reference(operator, _make_inputs(operator, workload))
-            except (DataDependentOutputException, DynamicOutputShapeException):
-                raise _NotCheckedError("it reads the values of a tensor, which needs a GPU") from None
+            with _fake_tensor_limits():
+                inputs = _make_inputs(operator, workload)
+            _check_reference(operator, inputs)
+
+
+@contextlib.contextmanager
+def _fake_tensor_limits() -> Iterator[None]:
+    """Without a GPU, code of an operator that raises may be right: a fake tensor has no values, and not all
+    that a real one can do. With one, what it raises is the finding.
+    """
+    try:
+        yield
+    except _NotCheckedError:
+        raise
+    except (DataDependentOutputException, DynamicOutputShapeException):
+        raise _NotCheckedError("it reads the values of a tensor, which needs a GPU") from None
+    except Exception as e:
+        if torch.cuda.is_available() or not isinstance(
+            e, RuntimeError | AssertionError | NotImplementedError
+        ):
+            raise
+        raise _NotCheckedError(
+            f"without a GPU, on tensors without values, it raises {_describe(e)}"
+        ) from None
 
 
 def _check_reference(operator: type[Operator], inputs: dict[str, Any]) -> None:
     read_only = [
         name
         for name, arg in operator.definition.inputs.items()
-        if isinstance(arg, Tensor) and not arg.mutable and inputs[name] is not None
+        if isinstance(arg, Tensor)
+        and not arg.mutable
+        and inputs[name] is not None
+        and not inputs[name].is_inference()  # one made in inference mode counts no writes
     ]
     versions = {name: inputs[name]._version for name in read_only}  # torch counts the writes to a tensor
-    returned = outputs(operator, operator.reference().run(**inputs))
+    with _fake_tensor_limits():
+        result = operator.reference().run(**inputs)
+    returned = outputs(operator, result)
     _check_read_only_inputs(inputs, versions)
     _check_returned_inputs(inputs, returned)
     _check_inferred_outputs(operator, inputs, returned)
@@ -210,13 +386,12 @@ def _check_inferred_outputs(
     Wrong:  infer_outputs says [tokens, 4], run returns [tokens, 5]
     Why:    torch.compile makes the code after the operator for [tokens, 4].
     """
-    try:
-        custom_op = torch_custom_op(operator, operator.reference().run, f"{operator.name}_check")
-    except NotImplementedError:  # it returns an input, which a custom op may not
+    if not _has_custom_op(operator):  # torch.compile never asks for its outputs
         return
-    if custom_op is None:  # torch.compile never asks for its outputs
-        return
-    for name, inferred in operator.infer_outputs(inputs).items():
+    all_inferred = operator.infer_outputs(inputs)
+    if list(all_inferred) != list(returned):
+        raise ValueError(f"infer_outputs gives {list(all_inferred)}, the definition has {list(returned)}")
+    for name, inferred in all_inferred.items():
         said, actual = (inferred.shape, inferred.dtype), (returned[name].shape, returned[name].dtype)
         if said != actual:
             raise ValueError(f"infer_outputs says {name!r} is {said}, the reference returns {actual}")
@@ -225,10 +400,18 @@ def _check_inferred_outputs(
 # ---- registration: does the engine accept the plugin? ----
 
 
-def _register_plugin(engine: str) -> None:
-    """Registers the plugin in this process, as the engine does when it starts."""
+def _import_engine(engine: str) -> None:
+    """An engine that does not load here says nothing about AKLR's plugin."""
     if find_spec(engine) is None:
         raise _NotCheckedError(f"{engine} is not installed")
+    try:
+        importlib.import_module(engine)
+    except Exception as e:  # noqa: BLE001 - the engine's own failure, whatever it is
+        raise _NotCheckedError(f"{engine} does not load here: {_describe(e)}") from None
+
+
+def _register_plugin(engine: str) -> None:
+    """Registers the plugin in this process, as the engine does when it starts."""
     if not (env_flag("AKLR_PLUGIN") and env_flag(f"AKLR_PLUGIN_{engine.upper()}")):
         raise _NotCheckedError(f"AKLR_PLUGIN or AKLR_PLUGIN_{engine.upper()} is 0")
     if engine == "aiter":
@@ -244,57 +427,174 @@ def _register_plugin(engine: str) -> None:
 def _register_aiter_provider() -> None:
     if find_spec("aiter.plugin") is None:
         raise _NotCheckedError("this aiter has no plugin interface, which 0.1.30 added")
+    if not entry_points(group="aiter.plugins", name="aklr"):
+        raise _NotCheckedError("aklr is not installed with pip, so aiter cannot find its provider")
     from aiter import plugin
 
     from aklr.plugins.aiter import enable_aiter_provider
 
     enable_aiter_provider("aklr check")
     if "aklr" not in [provider["name"] for provider in plugin.status()["providers"]]:
-        raise RuntimeError(
-            "aiter did not load AKLR's provider: install aklr with pip, so that aiter finds it"
-        )
+        raise RuntimeError("aiter did not load AKLR's provider")
 
 
 # ---- takeover: does the engine get the same result with AKLR in place? ----
 
 
+def _check_engine(engine: str, operators: list[type[Operator]]) -> Iterator[CheckResult]:
+    """Registers an engine's plugin, then checks what each operator takes over."""
+    process = _EngineProcess(engine)
+    try:
+        registration = process.registration()
+        yield registration
+        if registration.passed:
+            for operator in operators:
+                yield _check_operator_takeover(process, operator)
+    finally:
+        process.close()
+
+
+class _EngineProcess:
+    """A process with the engine's plugin registered. An engine may bring its process down with inputs it does
+    not expect; a new process then takes the next call. Without a GPU no engine code runs, so this process
+    does.
+    """
+
+    def __init__(self, engine: str) -> None:
+        self._engine = engine
+        self._processes: Processes | None = None
+
+    def registration(self) -> CheckResult:
+        """Loads the engine, then registers the plugin with it. A process that dies loading the engine is the
+        engine's failure, one that dies registering is the plugin's.
+        """
+        if torch.cuda.is_available() and find_spec(self._engine) is not None:
+            self._processes = Processes([0], distributed=False)
+        for step, passed_if_died in ((_import_engine, None), (_register_plugin, False)):
+            run = functools.partial(_run_check, self._engine, "registration", step, self._engine)
+            outcome = [run()] if self._processes is None else self._processes.call(run)
+            if isinstance(outcome, Exception):
+                self.close()
+                return CheckResult(
+                    name=self._engine, check="registration", passed=passed_if_died, reason=str(outcome)
+                )
+            result = outcome[0]
+            if not result.passed:
+                break
+        return result
+
+    def call(self, fn: Callable[[], Any]) -> Any:
+        """What fn returned. An exception where the process died."""
+        if not torch.cuda.is_available():
+            return fn()
+        if self._processes is None:
+            self.registration()
+        if self._processes is None:
+            return RuntimeError(f"{self._engine}'s plugin does not register again")
+        outcome = self._processes.call(fn)
+        if isinstance(outcome, Exception):
+            self.close()
+            return outcome
+        return outcome[0]
+
+    def close(self) -> None:
+        if self._processes is not None:
+            self._processes.close()
+            self._processes = None
+
+
+def _check_operator_takeover(process: _EngineProcess, operator: type[Operator]) -> CheckResult:
+    """The results of an operator's cases as one. A case whose process died says nothing about the plugin, as
+    the engine may die of the same inputs: it is left out, and named.
+    """
+    result = functools.partial(CheckResult, name=operator.name, check="takeover")
+    cases = process.call(functools.partial(_list_cases, operator))
+    if isinstance(cases, Exception):
+        return result(passed=None, reason=f"making its inputs: {cases}")
+    if isinstance(cases, CheckResult):
+        return cases
+    left_out = []
+    for number, change in cases:
+        case = functools.partial(
+            _run_check, operator.name, "takeover", _check_takeover, operator, number, change
+        )
+        outcome = process.call(case)
+        if isinstance(outcome, Exception):
+            left_out.append(f"{change or 'its workload'}: {outcome}")
+            if not change:
+                return result(passed=None, reason=left_out[-1])
+        elif not outcome.passed:
+            return outcome  # type: ignore[no-any-return]  # what _run_check returned in the process
+    return result(passed=True, reason=f"left out {'; '.join(left_out)}" if left_out else "")
+
+
+def _list_cases(operator: type[Operator]) -> list[tuple[int, str]] | CheckResult:
+    """The operator's cases: a workload's number, and the change to its inputs, "" for none."""
+    cases: list[tuple[int, str]] = []
+
+    def collect() -> None:
+        takeover = _find_takeover(operator)
+        for number, workload in enumerate(_smallest_workloads(operator)):
+            cases.append((number, ""))
+            if takeover.subclasses:
+                with _gpu_or_fake_tensors():
+                    inputs = _make_inputs(operator, workload)
+                cases.extend((number, change) for change in _changed_inputs(operator, inputs))
+
+    result = _run_check(operator.name, "takeover", collect)
+    return cases if result.passed else result
+
+
 @dataclass(frozen=True, kw_only=True)
 class _Takeover:
-    """What an operator takes over: a function of an engine, or a class, by a subclass of it."""
+    """What an operator takes over: a function of an engine, or classes, each by a subclass of it."""
 
-    requires: tuple[dict[str, str], ...]
-    subclass: type | None = None  # None for a function
+    subclasses: tuple[type, ...] = ()  # none for a function
 
 
-def _find_takeovers(engines: list[str], operators: list[type[Operator]]) -> dict[type[Operator], _Takeover]:
-    """What each operator takes over, from the declarations in the plugins of these engines."""
-    functions: list[tuple[str, str, type[Operator]]] = []  # engine, its versions, operator
-    classes: list[tuple[str, str, type]] = []  # engine, its versions, subclass
-    if "aiter" in engines:
+def _find_takeover(operator: type[Operator]) -> _Takeover:
+    """What the operator takes over in the engine installed, from the declarations in its plugin. Raises
+    _NotCheckedError where it cannot be checked here.
+    """
+    engine = _engine_of(operator)
+    functions, classes = _declarations(engine)
+    declared: list[tuple[type | None, str]] = [
+        (None, version) for served, version in functions if served is operator
+    ]
+    declared += [(subclass, version) for subclass, version in classes if _uses(subclass, operator)]
+    if not declared:
+        raise _NotCheckedError("no function or class of the engine is declared for it, as for a model's")
+    unsatisfied = {version: unsatisfied_requirements({engine: version}) for _, version in declared}
+    here = [taken for taken, version in declared if not unsatisfied[version]]
+    missed = unsatisfied_requirements(operator.requires)
+    if (
+        not here
+    ):  # a declaration for another version of the engine is not served, and one that is may be there
+        missed = [text for texts in unsatisfied.values() for text in texts] + missed
+    if missed:
+        raise _NotCheckedError("; ".join(dict.fromkeys(missed)))
+    if not torch.cuda.is_available():
+        raise _NotCheckedError("the engine's code needs a GPU")
+    return _Takeover(subclasses=tuple(taken for taken in here if taken is not None))
+
+
+def _declarations(engine: str) -> tuple[list[tuple[type[Operator], str]], list[tuple[type, str]]]:
+    """The operators an engine's plugin declares for functions, and the subclasses it declares for classes,
+    each with the engine's versions.
+    """
+    if engine == "aiter":
         from aklr.plugins import aiter as aiter_ops
 
-        functions += [("aiter", op.version, op.operator) for op in aiter_ops.declared()]
-    if "sglang" in engines:
-        from aklr.plugins.sglang import kernels as sglang_kernels
-        from aklr.plugins.sglang import layers as sglang_layers
+        return [(op.operator, op.version) for op in aiter_ops.declared()], []
+    if engine == "sglang":
+        from aklr.plugins.sglang import kernels, layers
 
-        functions += [("sglang", kernel.version, kernel.operator) for kernel in sglang_kernels.declared()]
-        classes += [("sglang", layer.version, layer.cls) for layer in sglang_layers.declared()]
-    if "vllm" in engines:
-        from aklr.plugins.vllm import custom_ops, pluggable_layers
+        functions = [(kernel.operator, kernel.version) for kernel in kernels.declared()]
+        return functions, [(layer.cls, layer.version) for layer in layers.declared()]
+    from aklr.plugins.vllm import custom_ops, pluggable_layers
 
-        classes += [("vllm", op.version, op.cls) for op in custom_ops.declared()]
-        classes += [("vllm", layer.version, layer.cls) for layer in pluggable_layers.declared()]
-
-    takeovers = {
-        operator: _Takeover(requires=({engine: version}, operator.requires))
-        for engine, version, operator in functions
-    }
-    for operator, (engine, version, subclass) in itertools.product(operators, classes):
-        if _uses(subclass, operator):
-            requires = ({engine: version}, operator.requires)
-            takeovers[operator] = _Takeover(requires=requires, subclass=subclass)
-    return takeovers
+    ops = [(op.cls, op.version) for op in custom_ops.declared()]
+    return [], ops + [(layer.cls, layer.version) for layer in pluggable_layers.declared()]
 
 
 def _uses(subclass: type, operator: type[Operator]) -> bool:
@@ -304,75 +604,91 @@ def _uses(subclass: type, operator: type[Operator]) -> bool:
     if subclass.__module__.rpartition(".")[0] != operator.__module__.rpartition(".")[0]:
         return False
     methods = [value for value in vars(subclass).values() if isinstance(value, FunctionType)]
-    return any(operator.__name__ in method.__code__.co_names for method in methods)
+    return any(operator.__name__ in _names_in(method.__code__) for method in methods)
 
 
-def _check_takeover(operator: type[Operator], takeover: _Takeover | None) -> None:
-    if takeover is None:
-        raise _NotCheckedError("it is part of a model, which only runs in a server")
-    unsatisfied = [text for requires in takeover.requires for text in unsatisfied_requirements(requires)]
-    if unsatisfied:
-        raise _NotCheckedError("; ".join(dict.fromkeys(unsatisfied)))
-    if not torch.cuda.is_available():
-        raise _NotCheckedError("the engine's code needs a GPU")
-    for workload in _smallest_workloads(operator):
-        with _gpu_or_fake_tensors():
-            inputs = _make_inputs(operator, workload)
-        if takeover.subclass is None:
-            _check_function(operator, inputs)
-        else:
-            _check_subclass(operator, takeover.subclass, inputs)
+def _names_in(code: CodeType) -> set[str]:
+    """The names a function's code uses, those in the functions inside it too."""
+    inner = [_names_in(const) for const in code.co_consts if isinstance(const, CodeType)]
+    return set(code.co_names).union(*inner)
+
+
+def _check_takeover(operator: type[Operator], number: int, change: str) -> None:
+    """One case: the operator's workload of this number, with this change to its inputs."""
+    takeover = _find_takeover(operator)
+    _watch_engine_methods(_engine_of(operator))
+    with _gpu_or_fake_tensors():
+        inputs = _make_inputs(operator, _smallest_workloads(operator)[number])
+    if takeover.subclasses:
+        _check_subclasses(operator, takeover.subclasses, inputs, change)
+    else:
+        _check_function(operator, inputs)
 
 
 def _check_function(operator: type[Operator], inputs: dict[str, Any]) -> None:
-    """The engine's function reaches AKLR, and returns the same structure with a kernel as without one.
-    The baseline calls that function, so it goes through AKLR here.
+    """The engine's function returns the same structure with a kernel as without one. The baseline calls
+    that function, so it goes through AKLR here.
 
     Wrong:  mla_decode_fwd returns (None, lse), with a kernel it returns lse
     Why:    the engine unpacks two values.
     """
     baseline = operator.baseline()
     with _without_kernel(operator):
-        expected = baseline.run(**copy.deepcopy(inputs))
+        try:
+            expected = baseline.run(**copy.deepcopy(inputs))
+        except Exception as e:  # noqa: BLE001 - the engine's own function, whatever it raises
+            raise _NotCheckedError(f"the baseline raises without AKLR's kernel: {_describe(e)}") from None
     with _reference_as_kernel(operator) as kernel_calls:
         returned = baseline.run(**copy.deepcopy(inputs))
-    _check_same_structure(returned, expected, "with a kernel")
     if not kernel_calls:
-        raise ValueError("the engine's function never reaches AKLR's kernel")
+        raise _NotCheckedError("the baseline's call does not come to AKLR")
+    _check_same_structure(returned, expected, "with a kernel")
+
+
+def _forms(operator: type[Operator], inputs: dict[str, Any]) -> range:
+    """The numbers of the forms a kernel may return its result in, for these inputs."""
+    return range(len(_returned_forms(operator, operator.reference().run(**copy.deepcopy(inputs)))))
 
 
 # ---- takeover of a class ----
 
+_watchers: list[Callable[[Any, tuple[Any, ...], dict[str, Any]], None]] = []  # told of each engine call
 
-@dataclass(frozen=True, kw_only=True)
-class _EngineCall:
-    """A call the engine makes of a method that AKLR's subclass overrides."""
 
-    subclass: type
-    method: str
-    layer: Any  # the object the method is called on
-    args: tuple[Any, ...]
-    kwargs: dict[str, Any]
+def _watch_engine_methods(engine: str) -> None:
+    """From now on _watchers are told of each call of a method that AKLR's subclasses override. Done before
+    any baseline runs, as a baseline may keep the method it first gets.
+    """
+    for subclass, _ in _declarations(engine)[1]:
+        for name in _overridden_methods(subclass):
+            _watch_method(_engine_class(subclass), name)
 
-    def run_engine(self, *, compiled: bool) -> Any:
-        """The engine's own method, even where the object is of AKLR's subclass."""
-        original = getattr(_engine_class(self.subclass), self.method)
-        return self._run(MethodType(original, self.layer), compiled)
 
-    def run_aklr(self, *, compiled: bool) -> Any:
-        """AKLR's method, on the same object where the engine built it of AKLR's subclass."""
-        layer = self.layer if isinstance(self.layer, self.subclass) else _build(self.subclass)
-        return self._run(getattr(layer, self.method), compiled)
+def _watch_method(engine_class: type, name: str) -> None:
+    owner = next(cls for cls in engine_class.__mro__ if name in vars(cls))
+    original = vars(owner)[name]
+    if hasattr(original, "_aklr_watched"):
+        return
 
-    def _run(self, method: Callable[..., Any], compiled: bool) -> Any:
-        args, kwargs = copy.deepcopy((self.args, self.kwargs))
-        if not compiled:
-            return method(*args, **kwargs)
-        torch.compiler.reset()
-        whole = torch.compile(
-            lambda *args, **kwargs: method(*args, **kwargs), backend=_check_shapes_backend, fullgraph=True
-        )
-        return whole(*args, **kwargs)
+    @functools.wraps(original)
+    def watched(*args: Any, **kwargs: Any) -> Any:
+        if _watchers:
+            _watchers[-1](watched, args, kwargs)
+        return original(*args, **kwargs)
+
+    watched._aklr_watched = True  # type: ignore[attr-defined]  # a mark of ours on a function
+    setattr(owner, name, watched)
+
+
+def _overridden_methods(subclass: type) -> list[str]:
+    """The engine's methods that AKLR's subclass overrides, without __init__ and the like."""
+    return [
+        name
+        for name, value in vars(subclass).items()
+        if isinstance(value, FunctionType)
+        and not name.startswith("__")
+        and isinstance(getattr(_engine_class(subclass), name, None), FunctionType)
+    ]
 
 
 def _engine_class(subclass: type) -> type:
@@ -380,46 +696,242 @@ def _engine_class(subclass: type) -> type:
     return subclass.__mro__[1]
 
 
-def _build(subclass: type) -> Any:
-    """An object of the subclass, for a baseline that builds the engine's own class."""
-    parameters = inspect.signature(_engine_class(subclass)).parameters.values()
-    if any(p.default is p.empty and p.kind not in (p.VAR_POSITIONAL, p.VAR_KEYWORD) for p in parameters):
-        raise _NotCheckedError(
-            f"building {subclass.__name__} takes arguments that the baseline does not give"
+@dataclass(frozen=True, kw_only=True)
+class _EngineCall:
+    """A call the engine makes of a method that AKLR's subclass overrides. Each run of it is on copies of the
+    object and the arguments, as a method may write into both.
+    """
+
+    subclass: type
+    method: str
+    layer: Any  # the object the method is called on, or what a baseline passes in its place
+    args: tuple[Any, ...]
+    kwargs: dict[str, Any]
+
+    @property
+    def on_engine_object(self) -> bool:
+        return isinstance(self.layer, _engine_class(self.subclass))
+
+    def arguments(self) -> dict[str, Any]:
+        """The arguments by the names of the method's parameters."""
+        signature = inspect.signature(getattr(_engine_class(self.subclass), self.method))
+        return dict(signature.bind(self.layer, *self.args, **self.kwargs).arguments)
+
+    def run_engine(self, *, compiled: bool) -> Any:
+        """The engine's own method, even where the object is of AKLR's subclass. What it raises is no finding
+        about the plugin.
+        """
+        layer, args, kwargs = self._copies()
+        original = getattr(_engine_class(self.subclass), self.method)
+        try:
+            return _run(lambda *args, **kwargs: original(layer, *args, **kwargs), args, kwargs, compiled)
+        except Exception as e:  # noqa: BLE001 - the engine's own failure, whatever it is
+            raise _NotCheckedError(f"the engine's own {self.method} raises {_describe(e)}") from None
+
+    def run_aklr(self, *, compiled: bool) -> Any:
+        """AKLR's method, on an object of its subclass in the state of the engine's."""
+        layer, args, kwargs = self._copies()
+        try:
+            ours = _as_subclass(self.subclass, layer)
+            return _run(getattr(ours, self.method), args, kwargs, compiled)
+        except AttributeError as e:
+            if self.on_engine_object:
+                raise
+            raise _NotCheckedError(f"the baseline builds no {self.subclass.__name__}: {e}") from None
+
+    def _copies(self) -> tuple[Any, tuple[Any, ...], dict[str, Any]]:
+        try:
+            with _copied_as_they_are():
+                return copy.deepcopy((self.layer, self.args, self.kwargs))
+        except (TypeError, RuntimeError) as e:
+            raise _NotCheckedError(f"the engine's object cannot be copied: {e}") from None
+
+
+@contextlib.contextmanager
+def _copied_as_they_are() -> Iterator[None]:
+    """Meanwhile a copy is of its original's class, and made without the class's __new__. vLLM's makes an
+    object of AKLR's subclass in the place of its own class, and its parameters' takes other arguments.
+    """
+
+    def new_object(cls: type, *args: Any) -> Any:
+        try:
+            return object.__new__(cls)
+        except TypeError:  # a tuple, a dict and the like
+            return cls.__new__(cls, *args)
+
+    def copy_parameter(parameter: torch.nn.Parameter, memo: dict[int, Any]) -> Any:
+        if id(parameter) not in memo:
+            data = parameter.detach().clone()
+            copied = torch.Tensor._make_subclass(type(parameter), data, parameter.requires_grad)
+            vars(copied).update(vars(parameter))
+            memo[id(parameter)] = copied
+        return memo[id(parameter)]
+
+    with (
+        mock.patch.object(copyreg, "__newobj__", new_object),
+        mock.patch.object(torch.nn.Parameter, "__deepcopy__", copy_parameter),
+    ):
+        yield
+
+
+def _run(method: Callable[..., Any], args: tuple[Any, ...], kwargs: dict[str, Any], compiled: bool) -> Any:
+    if not compiled:
+        return method(*args, **kwargs)
+    torch.compiler.reset()
+    whole = torch.compile(
+        lambda *args, **kwargs: method(*args, **kwargs), backend=_check_shapes_backend, fullgraph=True
+    )
+    return whole(*args, **kwargs)
+
+
+def _as_subclass(subclass: type, layer: Any) -> Any:
+    """An object of AKLR's subclass with the attributes of layer. The subclass's own __init__ runs, and in
+    place of the engine's, which takes a model's config, the attributes are put in.
+    """
+
+    def take_attributes(self: Any, *_: Any, **__: Any) -> None:
+        if isinstance(self, torch.nn.Module):
+            torch.nn.Module.__init__(self)
+        vars(self).update({} if layer is None else vars(layer))
+
+    ours: Any = object.__new__(subclass)
+    with mock.patch.object(_engine_class(subclass), "__init__", take_attributes):
+        try:
+            inspect.signature(ours.__init__).bind()
+        except TypeError as e:
+            raise _NotCheckedError(f"building {subclass.__name__}: {e}") from None
+        ours.__init__()
+    return ours
+
+
+class _BaselineError(_NotCheckedError):
+    """The baseline does not get to the engine's method."""
+
+
+def _at_engine_call(
+    operator: type[Operator],
+    subclass: type,
+    inputs: dict[str, Any],
+    examine: Callable[[_EngineCall], None],
+) -> bool:
+    """Runs the baseline, and has examine look at its first call of a method that the subclass overrides,
+    while the baseline is in it: what the engine has set up for the call is still there. False where the
+    baseline calls none.
+    """
+    methods = {getattr(_engine_class(subclass), name): name for name in _overridden_methods(subclass)}
+    raised: list[Exception] = []
+    reached = False
+
+    def on_call(function: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> None:
+        nonlocal reached
+        if function not in methods:
+            return
+        _watchers.clear()
+        reached = True
+        layer, *rest = args
+        call = _EngineCall(
+            subclass=subclass, method=methods[function], layer=layer, args=tuple(rest), kwargs=kwargs
         )
-    return subclass()
+        try:
+            examine(call)
+        except Exception as e:  # noqa: BLE001 - raised below, out of the baseline's reach
+            raised.append(e)
+
+    _watchers.append(on_call)
+    try:
+        with _without_kernel(operator), torch.no_grad():
+            operator.baseline().run(**copy.deepcopy(inputs))
+    except Exception as e:  # after the call, what the baseline does with the result is its own affair
+        if not reached:
+            raise _BaselineError(f"the baseline raises {_describe(e)}") from e
+    finally:
+        _watchers.clear()
+    if raised:
+        raise raised[0]
+    return reached
 
 
-def _check_subclass(operator: type[Operator], subclass: type, inputs: dict[str, Any]) -> None:
-    """AKLR's subclass can stand in for the engine's class, with a kernel, without one, and for calls the
+def _check_subclasses(
+    operator: type[Operator], subclasses: tuple[type, ...], inputs: dict[str, Any], change: str
+) -> None:
+    """Each subclass can stand in for the engine's class, with a kernel, without one, and for calls the
     operator does not support.
     """
-    call = _record_engine_call(operator, subclass, inputs)
-    if call is None:
-        raise _NotCheckedError(f"the baseline calls no method that {subclass.__name__} overrides")
-    _check_with_kernel(operator, call)
+    not_reached = []
+    for subclass in subclasses:
+        if change:
+            _check_changed_inputs(operator, subclass, inputs, change)
+        elif not _at_engine_call(
+            operator, subclass, inputs, functools.partial(_check_call_of, operator, inputs)
+        ):
+            not_reached.append(subclass.__name__)
+    if not_reached:
+        raise _NotCheckedError(f"the baseline calls no method that {', '.join(not_reached)} overrides")
+
+
+def _check_call_of(operator: type[Operator], inputs: dict[str, Any], call: _EngineCall) -> None:
     _check_fallback(operator, call, "without a kernel")
-    for change, changed_inputs in _unsupported_inputs(operator, inputs):
+    _check_with_kernel(operator, inputs, call)
+
+
+def _check_changed_inputs(
+    operator: type[Operator], subclass: type, inputs: dict[str, Any], change: str
+) -> None:
+    """As _check_call_of, for inputs with one change. Only where the engine may make such a call: its own
+    method runs on it, and a tensor that is None is optional to the operator or to the method.
+    """
+    changed_inputs = _changed_inputs(operator, inputs)[change]
+    before: dict[str, Any] = {}
+    _at_engine_call(operator, subclass, inputs, lambda call: before.update(call.arguments()))
+
+    def examine(call: _EngineCall) -> None:
         try:
-            unsupported_call = _record_engine_call(operator, subclass, changed_inputs)
-        except Exception:  # noqa: BLE001 - the engine refuses these inputs too, so it never passes them
-            continue
-        if unsupported_call is not None:
-            _check_fallback(operator, unsupported_call, change)
+            call.run_engine(compiled=False)
+        except Exception:  # noqa: BLE001 - the engine refuses these inputs, so it never passes them
+            return
+        name = next(name for name, value in changed_inputs.items() if value is not inputs[name])
+        is_none = changed_inputs[name] is None
+        if is_none and not operator.definition.inputs[name].optional and not _allows_none(call, before):
+            return
+        if not operator.supports(changed_inputs):
+            _check_fallback(operator, call, change)
+        else:
+            _check_call_of(operator, changed_inputs, call)
+
+    try:
+        _at_engine_call(operator, subclass, changed_inputs, examine)
+    except _BaselineError:  # the engine refuses these inputs
+        return
 
 
-def _check_with_kernel(operator: type[Operator], call: _EngineCall) -> None:
+def _allows_none(call: _EngineCall, before: dict[str, Any]) -> bool:
+    """Whether the arguments that are None now, and were not before, are ones the engine's method declares
+    optional, as in def forward(self, x, bias: torch.Tensor | None).
+    """
+    parameters = inspect.signature(getattr(_engine_class(call.subclass), call.method)).parameters
+    now_none = [
+        name for name, value in call.arguments().items() if value is None and before.get(name) is not None
+    ]
+    return bool(now_none) and all(
+        parameters[name].default is None or "None" in str(parameters[name].annotation) for name in now_none
+    )
+
+
+def _check_with_kernel(operator: type[Operator], inputs: dict[str, Any], call: _EngineCall) -> None:
     """With a kernel, the subclass returns the structure that the engine's class returns.
 
-    Wrong:  GateLinear returns (y, None), the subclass returns y
+    Wrong:  GateLinear returns (y, None), a kernel may return y, and the subclass passes it on
     Why:    the engine unpacks two values.
     """
     expected = call.run_engine(compiled=False)
-    with _reference_as_kernel(operator) as kernel_calls:
-        _check_same_structure(call.run_aklr(compiled=False), expected, "with a kernel")
-        if not kernel_calls:
-            raise ValueError(f"{call.subclass.__name__}.{call.method} never reaches AKLR's kernel")
-        _check_same_structure(call.run_aklr(compiled=True), expected, "with a kernel, compiled")
+    for form in _forms(operator, inputs):
+        with _reference_as_kernel(operator, form) as kernel_calls:
+            returned = call.run_aklr(compiled=False)
+        if not kernel_calls:  # AKLR's method may leave a call to the engine, as for a setting of this machine
+            raise _NotCheckedError(f"{call.subclass.__name__}.{call.method} leaves the call to the engine")
+        _check_same_structure(returned, expected, "with a kernel")
+    with _reference_as_kernel(operator):
+        _check_compiled(call, "with a kernel, compiled", same_numbers=False)
 
 
 def _check_fallback(operator: type[Operator], call: _EngineCall, case: str) -> None:
@@ -430,109 +942,121 @@ def _check_fallback(operator: type[Operator], call: _EngineCall, case: str) -> N
     Why:    torch.compile makes the code after the router for 4 columns.
     """
     with _without_kernel(operator):
-        _check_fallback_result(call, call.run_engine(compiled=False), case, compiled=False)
+        expected = call.run_engine(compiled=False)
         try:
-            expected = call.run_engine(compiled=True)
-        except Exception:  # noqa: BLE001 - the engine's own method does not compile, so there is no result
-            return
-        _check_fallback_result(call, expected, f"{case}, compiled", compiled=True)
+            returned = call.run_aklr(compiled=False)
+        except (_NotCheckedError, torch.OutOfMemoryError):
+            raise
+        except Exception as e:
+            raise ValueError(f"{case}: {_raises(call, e)}") from e
+        _check_same_result(call, returned, expected, case, compiled=False)
+        _check_compiled(call, f"{case}, compiled", same_numbers=True)
 
 
-def _check_fallback_result(call: _EngineCall, expected: Any, case: str, *, compiled: bool) -> None:
+def _check_compiled(call: _EngineCall, case: str, *, same_numbers: bool) -> None:
+    """Under torch.compile, AKLR's method returns what the engine's does. Where the engine's own does not
+    compile whole, AKLR's need not either, but what it tells torch.compile must still be right.
+    """
     try:
-        returned = call.run_aklr(compiled=compiled)
-    except _NotCheckedError:
+        expected = call.run_engine(compiled=True)
+        engine_compiles = True
+    except Exception:  # noqa: BLE001 - whatever torch.compile raises: the engine's method is not for it
+        engine_compiles = False
+    try:
+        returned = call.run_aklr(compiled=True)
+    except _CompiledShapeError as e:
+        raise ValueError(f"{case}: {e}") from e
+    except (_NotCheckedError, Unsupported):  # the engine lets torch.compile leave out what it does not take
+        return
+    except torch.OutOfMemoryError:
         raise
     except Exception as e:
-        raise ValueError(
-            f"{case}: the engine's class runs, {call.subclass.__name__} raises {_describe(e)}"
-        ) from e
+        if not engine_compiles:
+            return
+        raise ValueError(f"{case}: {_raises(call, e)}") from e
+    if not engine_compiles:
+        return
+    if same_numbers:
+        _check_same_result(call, returned, expected, case, compiled=True)
+    else:
+        _check_same_structure(returned, expected, case)
+
+
+def _raises(call: _EngineCall, error: Exception) -> str:
+    return f"the engine's class runs, {call.subclass.__name__} raises {_describe(error)}"
+
+
+def _check_same_result(call: _EngineCall, returned: Any, expected: Any, case: str, *, compiled: bool) -> None:
+    """The structures are the same, and the numbers. Where the numbers differ both run again: it is a finding
+    only where the engine's method agrees with itself each time, and AKLR's never agrees with it. Some
+    methods leave a part of their result unwritten.
+    """
     _check_same_structure(returned, expected, case)
-    if not _same_numbers(returned, expected):
+    if _same_numbers(returned, expected):
+        return
+    with _uninitialized_memory_filled():
+        ours, engines = [], []
+        for _ in range(3):
+            engines.append(call.run_engine(compiled=compiled))
+            ours.append(call.run_aklr(compiled=compiled))
+    if all(_same_numbers(engines[0], other) for other in engines[1:]) and not any(
+        _same_numbers(engines[0], other) for other in ours
+    ):
         raise ValueError(f"{case}: the result is not the engine's")
 
 
-def _record_engine_call(
-    operator: type[Operator], subclass: type, inputs: dict[str, Any]
-) -> _EngineCall | None:
-    """Runs the baseline, and records its first call of a method that the subclass overrides. None where it
-    calls none. A profiler sees the call, as a baseline may have kept the method since before.
-    """
-    engine_class = _engine_class(subclass)
-    overridden = {}  # the method's name, by the code of the engine's method
-    for name, value in vars(subclass).items():
-        code = getattr(getattr(engine_class, name, None), "__code__", None)
-        if isinstance(value, FunctionType) and not name.startswith("__") and code is not None:
-            overridden[code] = name
-    recorded: list[_EngineCall] = []
-
-    def record(frame: FrameType, event: str, _: Any) -> None:
-        if recorded or event != "call" or frame.f_code not in overridden:
-            return
-        names, varargs, keywords, values = inspect.getargvalues(frame)
-        layer, *args = (values[name] for name in names)
-        if not isinstance(layer, engine_class):
-            return
-        call = _EngineCall(
-            subclass=subclass,
-            method=overridden[frame.f_code],
-            layer=layer,
-            args=(*args, *(values[varargs] if varargs else ())),
-            kwargs=dict(values[keywords]) if keywords else {},
-        )
-        recorded.append(call)
-
-    previous = sys.getprofile()
-    with _without_kernel(operator):
-        sys.setprofile(record)
+@contextlib.contextmanager
+def _uninitialized_memory_filled() -> Iterator[None]:
+    """Meanwhile torch.empty gives NaN, not what the memory held: an unwritten part is the same each time."""
+    enabled = torch.are_deterministic_algorithms_enabled()
+    warn_only = torch.is_deterministic_algorithms_warn_only_enabled()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        torch.use_deterministic_algorithms(True, warn_only=True)
         try:
-            operator.baseline().run(**copy.deepcopy(inputs))
+            yield
         finally:
-            sys.setprofile(previous)
-    return recorded[0] if recorded else None
+            torch.use_deterministic_algorithms(enabled, warn_only=warn_only)
 
 
-def _unsupported_inputs(
-    operator: type[Operator], inputs: dict[str, Any]
-) -> Iterator[tuple[str, dict[str, Any]]]:
-    """Inputs the operator does not support, each with one input changed, and the change in words.
-
-    For example "bias = None", "x with one more axis", "num_fused_shared_experts = 1".
+def _changed_inputs(operator: type[Operator], inputs: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """The inputs with one of them changed, by the change in words: "bias = None" for a tensor, and for a
+    scalar a value the definition leaves out, "num_fused_shared_experts = 1".
     """
+    changed = {}
     for name, arg in operator.definition.inputs.items():
         value = inputs[name]
-        changes: dict[str, Any] = {}
+        values: list[Any] = []
         if isinstance(arg, Tensor):
-            if value is not None:
-                changes[f"{name} = None"] = None
-                changes[f"{name} with one more axis"] = value[None]
-                if value.is_floating_point():
-                    changes[f"{name} in float32"] = value.float()
-        elif not arg.values:  # it takes any value
-            continue
-        elif arg.type is bool:
-            changes[f"{name} = {not value}"] = not value
-        elif arg.type is int:
-            changes[f"{name} = {max(arg.values) + 1}"] = max(arg.values) + 1
-        elif arg.type is torch.dtype:
-            changes |= {f"{name} = {dtype}": dtype for dtype in (torch.bfloat16, torch.float32)}
-        for change, changed_value in changes.items():
-            changed_inputs = inputs | {name: changed_value}
-            if not operator.supports(changed_inputs):
-                yield change, changed_inputs
+            values = [] if value is None else [None]
+        elif arg.values and arg.type is bool:
+            values = [not value]
+        elif arg.values and arg.type is int:
+            values = [max(arg.values) + 1]
+        elif arg.values and arg.type is torch.dtype:
+            values = [torch.bfloat16, torch.float32]
+        for other in values:
+            if isinstance(arg, Tensor) or other not in arg.values:
+                changed[f"{name} = {other}"] = inputs | {name: other}
+    return changed
+
+
+class _CompiledShapeError(ValueError):
+    """An op of AKLR returned another shape or dtype than torch.compile was told."""
 
 
 def _check_shapes_backend(graph: torch.fx.GraphModule, _: list[Any]) -> Callable[..., Any]:
-    """A torch.compile backend that runs the graph as it is, and raises where an op returns another shape or
-    dtype than torch.compile was told. A real backend would go wrong there without a word.
+    """A torch.compile backend that runs the graph as it is, and raises where an op of AKLR returns another
+    shape or dtype than torch.compile was told. A real backend would go wrong there without a word.
     """
 
     class CheckedGraph(torch.fx.Interpreter):
         def run_node(self, n: torch.fx.Node) -> Any:
             returned = super().run_node(n)
             told = n.meta.get("example_value")
-            if n.op == "call_function" and told is not None and _structure(told) != _structure(returned):
-                raise ValueError(
+            ours = str(n.target).startswith("aklr.") and told is not None
+            if ours and _structure(told) != _structure(returned):
+                raise _CompiledShapeError(
                     f"torch.compile was told that {n.target} returns {_structure(told)},"
                     f" it returned {_structure(returned)}"
                 )
@@ -552,16 +1076,16 @@ def _without_kernel(operator: type[Operator]) -> Iterator[None]:
 
 
 @contextlib.contextmanager
-def _reference_as_kernel(operator: type[Operator]) -> Iterator[list[dict[str, Any]]]:
+def _reference_as_kernel(operator: type[Operator], form: int = 0) -> Iterator[list[dict[str, Any]]]:
     """Meanwhile the runtime picks the reference as the operator's kernel, so an operator without a kernel is
-    checked too. Gives the list of the calls that reach it.
+    checked too. form is which of _returned_forms it returns. Gives the list of the calls that reach it.
     """
     calls: list[dict[str, Any]] = []
 
     def run(*args: Any, **kwargs: Any) -> Any:
         call = operator.definition.bind(args, kwargs)
         calls.append(call)
-        return operator.reference().run(**call)
+        return _returned_forms(operator, operator.reference().run(**call))[form]
 
     kernel = Kernel(
         id="00000000",
@@ -595,6 +1119,20 @@ def _runtime_picks(operator: type[Operator], choice: Choice | None) -> Iterator[
         mock.patch.dict(dispatch._has_kernels, {operator: choice is not None}),
     ):
         yield
+
+
+def _returned_forms(operator: type[Operator], returned: Any) -> list[Any]:
+    """The forms in which a kernel may return this result. It may leave out the optional outputs at the end
+    that are None: (y, None), (y,) and y are all right. The first is the one given.
+    """
+    if not any(output.optional for output in operator.definition.outputs.values()):
+        return [returned]
+    values = tuple(outputs(operator, returned).values())
+    given = max((place for place, value in enumerate(values, 1) if value is not None), default=0)
+    if given == 0:
+        return [returned]
+    forms: list[Any] = [returned, *(values[:count] for count in range(len(values), given - 1, -1))]
+    return [*forms, values[0]] if given == 1 else forms
 
 
 # ---- comparing results ----
@@ -632,16 +1170,10 @@ def _smallest_workloads(operator: type[Operator]) -> list[Workload]:
     """
     if issubclass(operator, DistOperator):
         raise _NotCheckedError("it runs on several GPUs")
-    directory = Path(inspect.getfile(operator)).parent
     smallest: dict[str, Workload] = {}
-    for file in sorted([*directory.glob("workloads/*.json"), *directory.glob("impls/*/*.json")]):
-        for data in json.loads(file.read_text())["workloads"]:
-            if data["operator"] != operator.name:
-                continue
-            try:
-                workload = operator.workload_from_json(data)
-            except ValueError as e:
-                raise ValueError(f"{file.relative_to(directory)}: {e}") from e
+    for pattern in ("workloads/*.json", "impls/*/*.json"):
+        for file, data in _workload_files(operator, pattern):
+            workload = _read_workload(operator, file, data)
             dtypes_and_scalars = json.dumps(workload.to_json()["inputs"], sort_keys=True)
             known = smallest.get(dtypes_and_scalars)
             if known is None or _size(workload) < _size(known):
@@ -652,6 +1184,29 @@ def _smallest_workloads(operator: type[Operator]) -> list[Workload]:
     if not runnable:
         raise _NotCheckedError("its workloads use the fp8 format of another GPU")
     return runnable
+
+
+def _workload_files(operator: type[Operator], pattern: str) -> Iterator[tuple[Path, dict[str, Any]]]:
+    """The operator's workloads in the files of its directory that match the pattern, each with its file."""
+    for file in sorted(Path(inspect.getfile(operator)).parent.glob(pattern)):
+        for data in _workloads_in(file):
+            if data.get("operator") == operator.name:
+                yield file, data
+
+
+def _workloads_in(file: Path) -> list[dict[str, Any]]:
+    try:
+        workloads: list[dict[str, Any]] = json.loads(file.read_text())["workloads"]
+    except (json.JSONDecodeError, KeyError, TypeError) as e:
+        raise ValueError(f"{file.name} has no list of workloads: {_describe(e)}") from None
+    return workloads
+
+
+def _read_workload(operator: type[Operator], file: Path, data: dict[str, Any]) -> Workload:
+    try:
+        return operator.workload_from_json(data)
+    except ValueError as e:
+        raise ValueError(f"{file.name}: {e}") from e
 
 
 def _needs_another_gpu(dtypes_and_scalars: str) -> bool:
@@ -669,19 +1224,27 @@ def _size(workload: Workload) -> int:
 
 
 def _make_inputs(operator: type[Operator], workload: Workload) -> dict[str, Any]:
+    """The operator's inputs for a workload. An initializer may need its engine, in the version it is for, or
+    a library of the engine's.
+    """
     try:
         return operator.inputs_from_workload(workload, seed=0)[0]
     except ModuleNotFoundError as e:
-        if e.name is None or e.name.partition(".")[0] not in ENGINES:
+        if e.name is None or e.name.partition(".")[0] == "aklr":
             raise
         raise _NotCheckedError(f"making its inputs needs {e.name}, which is not installed") from None
+    except Exception:
+        missed = unsatisfied_requirements(operator.requires)
+        if missed and find_spec(_engine_of(operator)) is not None:
+            raise _NotCheckedError(f"making its inputs: {'; '.join(missed)}") from None
+        raise
 
 
 @contextlib.contextmanager
 def _gpu_or_fake_tensors() -> Iterator[None]:
     """Meanwhile new tensors are on the GPU. Without a GPU they are fake."""
     if not torch.cuda.is_available():
-        with FakeTensorMode():
+        with FakeTensorMode(allow_non_fake_inputs=True):  # a file's own constants are real tensors
             yield
         return
     previous = torch.get_default_device()
