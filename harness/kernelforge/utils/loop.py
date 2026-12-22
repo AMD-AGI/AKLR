@@ -21,9 +21,18 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from kernelforge.utils.agent_session import provider_of
-from kernelforge.utils.campaign import Campaign, OperatorInbox
+from kernelforge.utils.campaign import Campaign, OperatorInbox, write_atomic
 from kernelforge.utils.gpu import DEVICE_ENV, STOPPED_WAITING, GpuChoice, free_card
-from kernelforge.utils.timing import git, load_anchor, load_presentation, run_git, tree_of
+from kernelforge.utils.timing import (
+    ARM_RUNS,
+    MAX_PAIRS,
+    NULL_PAIRS,
+    git,
+    load_anchor,
+    load_presentation,
+    run_git,
+    tree_of,
+)
 
 ADAPTER = Path(__file__).resolve().with_name("driver_adapter.py")
 FELLOWS = {
@@ -36,6 +45,10 @@ FELLOWS = {
 ROUND_SEC = 9000
 NOISE_FLOOR_PCT = 2.0
 PAIRS = 3
+OPERATOR_PRIORITY = (
+    "[OPERATOR] Messages from the person running this campaign, the latest last: follow them over your own plan, "
+    "never over correctness, the program's rules or this loop's measurements."
+)
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
 
@@ -58,6 +71,8 @@ class LoopSettings:
     gpu_target: str = ""
     paired_keep: bool = False
     early_stop: bool = False
+    early_stop_window_hours: float = 3.0
+    early_stop_min_gain: float = 0.02
     skill_dirs: tuple[str, ...] = ()
     baseline_json: str = ""
     max_hours: float = 1.0
@@ -77,13 +92,25 @@ def _relative(workspace: Path, path: str) -> str:
         raise CampaignError(f"{path} is not inside the workspace {workspace}") from error
 
 
+def _skill_section(folder: str) -> str:
+    """A skill's SKILL.md, its front matter left out, under the folders its relative paths resolve against."""
+    root = Path(folder)
+    text = (root / "SKILL.md").read_text(encoding="utf-8", errors="replace")
+    if text.startswith("---"):
+        end = text.find("\n---", 3)
+        text = text[end + 4 :] if end != -1 else text
+    repository = next((parent for parent in root.parents if (parent / ".git").exists()), None)
+    where = f"base: `{root}`" + (f"; a path relative to its repository: `{repository}`" if repository else "")
+    return f"### {root.name}/SKILL.md ({where})\n\n{text.strip()}\n"
+
+
 def program_addendum(record: dict, *, paired: bool) -> str:
     """What every round's agent is told about this campaign, after the task's own program.md."""
     files = ", ".join(record["source_files"])
-    skills = "\n".join(f"- {Path(path) / 'SKILL.md'}" for path in record.get("skill_dirs") or [])
+    skills = "\n".join(_skill_section(path) for path in record.get("skill_dirs") or [])
     judged = (
-        "Each candidate is timed in pairs beside the kernel kept so far and is kept only when it is faster by more "
-        f"than {NOISE_FLOOR_PCT:g}%."
+        "Each candidate is timed in pairs beside the kernel kept so far, each pair in a random order, and is kept "
+        "only when the pairs show it faster, at 95% confidence, by more than two runs of the kept kernel differ."
         if paired
         else f"A candidate is kept only when it is faster than the kernel kept so far by more than {NOISE_FLOOR_PCT:g}%."
     )
@@ -100,9 +127,11 @@ def program_addendum(record: dict, *, paired: bool) -> str:
     knowledge = (
         f"""
 ## Knowledge
-Read these skills before your first edit and whenever a question comes up; each SKILL.md routes to its pages:
-{skills}
-"""
+Each skill's SKILL.md is below and applies to every round: follow it, and before you edit, read the pages it routes
+to for the direction you take; the pages are not inlined. A path it gives relative to its own folder resolves against
+its base, and a sibling skill it links as `../<name>/SKILL.md` is in the same parent folder.
+
+{skills}"""
         if skills
         else ""
     )
@@ -128,12 +157,49 @@ Write no recommendation for later rounds; the loop appends what it measured.
 """
 
 
+# What a tool call writes is no read: a Write's or an Edit's text, and the command that writes a round's lesson, whose
+# `Book: matched` lines name the pages the round says it used.
+WRITTEN = {"content", "new_string", "old_string", "new_source"}
+
+
+class ToolInputs:
+    """What the agent's tool calls were given (a Bash command, a Read's path), noted as the SDK's messages pass on to
+    the run's usage: the engine's agent keeps only the paths of Read, Grep and Glob."""
+
+    def __init__(self, usage):
+        self.usage = usage
+        self.texts: list[str] = []
+
+    def _note_texts(self, texts) -> None:
+        self.texts.extend(text for text in texts if isinstance(text, str) and "/lessons/iter_" not in text)
+
+    def add_from_message(self, message) -> bool:
+        content = getattr(message, "content", None)
+        for block in content if isinstance(content, list) else []:
+            given = getattr(block, "input", None)
+            if getattr(block, "name", None) and isinstance(given, dict):
+                texts = [
+                    value for key, value in given.items() if isinstance(value, str) and key not in WRITTEN
+                ]
+                self._note_texts(texts)
+        return self.usage.add_from_message(message)
+
+    def add_tool_inputs(self, inputs) -> None:
+        """Codex hands over its read-tool and executed-command inputs before its knowledge-base path filter."""
+        self._note_texts(inputs)
+
+    def __getattr__(self, name: str):
+        """The rest of the run's usage as it is: Codex adds each turn with ``add_usage``."""
+        return getattr(self.usage, name)
+
+
 class RoundAgent:
     """The engine's flat agent, given the round's card, the operator's messages and its lesson file first; what it
     leaves outside the kernel's files is undone before the engine commits and checks the round."""
 
-    def __init__(self, inner, campaign: Campaign, choice: GpuChoice):
+    def __init__(self, inner, campaign: Campaign, choice: GpuChoice, tools: ToolInputs | None = None):
         self.inner = inner
+        self.tools = tools
         self.campaign = campaign
         self.choice = choice
         self.inbox = OperatorInbox(campaign.workspace)
@@ -141,57 +207,103 @@ class RoundAgent:
         self.reads_this_call: list[str] = []
         self.no_candidate_status = ""
         self.last_rewrite_reason = ""
+        self.benches_seen = len(campaign.benches())
 
-    async def pick_card(self) -> bool:
+    async def pick_card(self, number: int = 0) -> bool:
         """Move to a free card of the pool when the current one is taken; False when ``.stop`` came while every
-        card was taken."""
+        card was taken. A wait for the pool and a move to another card are each recorded as an event."""
         current = os.environ.get(DEVICE_ENV, self.choice.gpu)
+
+        def waiting(taken: list[str]) -> None:
+            print(f"  [gpu] every card of the pool is taken: {taken}")
+            self.campaign.event("gpu_wait", iter=number, taken=taken)
+
         card = await free_card(
             self.choice,
             current,
-            on_wait=lambda taken: print(f"  [gpu] every card of the pool is taken: {taken}"),
+            on_wait=waiting,
             should_stop=lambda: (self.campaign.workspace / ".stop").exists(),
         )
         if card is None:
             return False
         if card and card != current:
             print(f"  [gpu] card {current} is taken; moving to card {card}")
+            self.campaign.event("gpu_switch", iter=number, previous=current, card=card)
             os.environ[DEVICE_ENV] = card
         return True
 
     async def __call__(self, kernel_path: str, history: str) -> str:
         number = self.loop.round_number(len(self.loop.results) + 1) if self.loop else 1
         self.reads_this_call, self.no_candidate_status, self.last_rewrite_reason = [], "", ""
-        if not await self.pick_card():
+        if self.tools:
+            self.tools.texts.clear()
+        if not await self.pick_card(number):
             self.no_candidate_status = STOPPED_WAITING
             return "stopped while every card of the pool was taken"
+        if self.loop and not self.loop.start_work():
+            self.no_candidate_status = STOPPED_WAITING
+            return "not enough time for a round after acquiring the card"
         for message in self.inbox.consume(number):
             self.campaign.event(
                 "operator_message_consumed", iter=number, name=message.name, text=message.text
             )
-        lines = [f"[OPERATOR] {text}" for text in reversed(self.inbox.active_guidance())]
+        guidance = [f"[OPERATOR] {text}" for text in reversed(self.inbox.active_guidance())]
+        lines = [OPERATOR_PRIORITY, *guidance] if guidance else []
+        timed = self.campaign.benches()[self.benches_seen :]
+        self.benches_seen += len(timed)
+        lines += [f"[TIMING] The last candidate: {entry['paired']}" for entry in timed if "paired" in entry]
+        if self.campaign.load().get("skill_dirs"):
+            recent = self.campaign.recent_skill_reads()
+            if recent:
+                lines.append(
+                    "[SKILLS] Skill files the recent rounds opened: "
+                    + "; ".join(f"iteration {it}: {', '.join(reads) or 'none'}" for it, reads in recent)
+                )
+        interrupted = self.campaign.state / f"interrupted_iter_{number:03d}.diff"
+        if interrupted.is_file():
+            lines.append(
+                f"[RESUME] This round was interrupted once before it was judged; the changes it had made are saved "
+                f"in {interrupted}: reapply them if they still serve."
+            )
         lines.append(
             f"[LESSON] This is round {number}; write its lesson to {self.campaign.lesson_path(number)}"
         )
         self.campaign.lessons.mkdir(parents=True, exist_ok=True)
         head = git(self.campaign.workspace, "rev-parse", "HEAD")
         anchor = self.campaign.anchor_file.read_bytes() if self.campaign.anchor_file.is_file() else None
+        noise_floor = (
+            self.campaign.noise_floor_file.read_bytes() if self.campaign.noise_floor_file.is_file() else None
+        )
         try:
             rationale = await self.inner(kernel_path, "\n".join([*lines, history]))
         finally:
-            self.reads_this_call = list(getattr(self.inner, "reads_this_call", []) or [])
+            self.reads_this_call = [
+                *(getattr(self.inner, "reads_this_call", []) or []),
+                *(self.tools.texts if self.tools else []),
+            ]
             self.no_candidate_status = str(getattr(self.inner, "no_candidate_status", "") or "")
             self.last_rewrite_reason = str(getattr(self.inner, "last_rewrite_reason", "") or "")
-        undone = confine_edits(self.campaign, head, anchor)
+            if self.tools:
+                self.campaign.note_spend(self.tools.usage.totals())
+        undone = confine_edits(self.campaign, head, anchor, noise_floor)
         if undone:
             print(f"  [scope] undid the edits outside the kernel's files: {', '.join(undone)}")
             self.campaign.event("out_of_scope_edits_undone", iter=number, paths=undone)
         return rationale
 
 
-def confine_edits(campaign: Campaign, head: str, anchor: bytes | None) -> list[str]:
+_UNSET = object()
+
+
+def confine_edits(
+    campaign: Campaign,
+    head: str,
+    anchor: bytes | None,
+    noise_floor: bytes | None | object = _UNSET,
+) -> list[str]:
     """Undo what a round's agent did beyond editing the kernel's files: commits it made, edits to any other file
-    (``driver.py``, ``program.md``, ``.gitignore`` among them) and the anchor rewritten. What it undid."""
+    (``driver.py``, ``program.md``, ``.gitignore`` among them), the anchor rewritten, and a rewritten or created noise
+    floor. What it undid."""
     workspace = campaign.workspace
     allowed = set(campaign.load()["source_files"])
     undone: list[str] = []
@@ -199,23 +311,34 @@ def confine_edits(campaign: Campaign, head: str, anchor: bytes | None) -> list[s
         run_git(workspace, "reset", "-q", "--soft", head, check=True)
         undone.append(f"commits past {head[:12]}")
     run_git(workspace, "reset", "-q", check=True)
-    status = git(workspace, "status", "--porcelain", "-z", "-uall", "--no-renames", strip=False)
-    for entry in filter(None, status.split("\0")):
-        code, path = entry[:2], entry[3:]
-        if path in allowed:
+    # Tracked files first: with .gitignore restored, the campaign's own files are ignored again, not the agent's.
+    for untracked in (False, True):
+        status = git(workspace, "status", "--porcelain", "-z", "-uall", "--no-renames", strip=False)
+        for entry in filter(None, status.split("\0")):
+            code, path = entry[:2], entry[3:]
+            if path in allowed or (code == "??") != untracked:
+                continue
+            if untracked:
+                (workspace / path).unlink(missing_ok=True)
+            else:
+                run_git(workspace, "checkout", "-q", head, "--", path, check=True)
+            undone.append(path)
+    snapshots = [(campaign.anchor_file, anchor)]
+    if noise_floor is not _UNSET:
+        snapshots.append((campaign.noise_floor_file, noise_floor))
+    for path, saved in snapshots:
+        exists = path.is_symlink() or path.exists()
+        if saved is None:
+            if exists:
+                path.unlink(missing_ok=True)
+                undone.append(path.relative_to(workspace).as_posix())
             continue
-        if code == "??":
-            (workspace / path).unlink(missing_ok=True)
-        else:
-            run_git(workspace, "checkout", "-q", head, "--", path, check=True)
-        undone.append(path)
-    now = campaign.anchor_file.read_bytes() if campaign.anchor_file.is_file() else None
-    if now != anchor:
-        if anchor is None:
-            campaign.anchor_file.unlink()
-        else:
-            campaign.anchor_file.write_bytes(anchor)
-        undone.append(campaign.anchor_file.relative_to(workspace).as_posix())
+        if path.is_symlink() or not path.is_file() or path.read_bytes() != saved:
+            if exists:
+                path.unlink(missing_ok=True)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(saved)
+            undone.append(path.relative_to(workspace).as_posix())
     return undone
 
 
@@ -261,10 +384,32 @@ def _anchor(settings: LoopSettings, campaign: Campaign, record: dict) -> None:
     }
 
 
+def _set_aside_interrupted(campaign: Campaign, best: str) -> None:
+    """Save the unjudged edits a lost session left (in the tree or in a candidate commit) beside the round that runs
+    again, as Hyperloom's KernelForge did (465168ca); the workspace goes back to ``best`` after."""
+    workspace = campaign.workspace
+    # Include new declared sources before the reset and clean. Do not capture unrelated scratch files.
+    sources = set(campaign.load().get("source_files", ()))
+    untracked = git(workspace, "ls-files", "--others", "-z", "--", *sorted(sources), strip=False)
+    added = sources.intersection(untracked.split("\0"))
+    if added:
+        git(workspace, "add", "-f", "--intent-to-add", "--", *sorted(added))
+    patch = git(workspace, "diff", "--binary", best, strip=False)
+    if not patch.strip():
+        return
+    number = len(campaign.rounds()) + 1
+    path = campaign.state / f"interrupted_iter_{number:03d}.diff"
+    write_atomic(path, patch)
+    files = [line for line in git(workspace, "diff", "--name-only", best).splitlines() if line]
+    campaign.event("interrupted_round_set_aside", iter=number, diff=str(path), files=files)
+    print(f"  [resume] round {number} was interrupted before it was judged; its changes are in {path}")
+
+
 def _back_to_best(campaign: Campaign) -> None:
     """A session that died mid-round left a candidate: put the workspace back at the kernel last kept."""
     workspace = campaign.workspace
     best = campaign.best().get("commit") or campaign.load()["base_commit"]
+    _set_aside_interrupted(campaign, best)
     run_git(workspace, "reset", "-q", "--hard", check=True)
     run_git(workspace, "clean", "-q", "-fd", check=True)
     if tree_of(workspace, "HEAD") != tree_of(workspace, best):
@@ -310,15 +455,19 @@ def _config(settings: LoopSettings, campaign: Campaign, record: dict):
 def _environment(settings: LoopSettings, campaign: Campaign, record: dict) -> None:
     """What the driver adapter reads, set before the engine is imported: its bench module reads its timeout then."""
     pairs = PAIRS if settings.paired_keep else 0
+    bench_timeout = settings.bench_timeout_sec
+    outer_timeout = (
+        bench_timeout * (2 * (NULL_PAIRS + MAX_PAIRS) + 1) if pairs else bench_timeout * ARM_RUNS
+    ) + 120
     os.environ.update(
         {
             "AKLR_FORGE_DRIVER": str(campaign.workspace / record["driver"]),
             "AKLR_FORGE_STATE": str(campaign.state),
             "AKLR_FORGE_PAIRS": str(pairs),
-            "AKLR_FORGE_TIMEOUT": str(settings.bench_timeout_sec),
+            "AKLR_FORGE_TIMEOUT": str(bench_timeout),
             "AKLR_FORGE_INCUMBENT": "",
             "AKLR_FORGE_INCUMBENT_MS": "",
-            "FORGE_BENCH_TIMEOUT_SEC": str(settings.bench_timeout_sec * (2 * pairs + 1) + 120),
+            "FORGE_BENCH_TIMEOUT_SEC": str(outer_timeout),
         }
     )
     if settings.gpu_target:
@@ -349,18 +498,22 @@ async def _run(settings: LoopSettings, campaign: Campaign, record: dict) -> dict
         max_iterations=10**9,
         max_time_hours=settings.max_hours,
         time_per_iteration_sec=ROUND_SEC,
-        noise_floor_pct=NOISE_FLOOR_PCT,
+        # Paired, the driver adapter judges a candidate: only one it kept reports a time under the kept kernel's.
+        noise_floor_pct=0.0 if settings.paired_keep else NOISE_FLOOR_PCT,
         git_branch=record["git_branch"],
         workspace_dir=str(workspace),
         decision_workspace=str(campaign.state),
         backend=record["kernel_backend"],
         fellow=fellow,
         warm_start=False,
+        # Every correct candidate is timed: a few changed lines can be a new tile table or launch geometry.
+        small_change_escalate_after=0,
         pmc_environment={"AKLR_FORGE_PROFILE_RUN": "1"},
     )
     usage = UsageAccumulator()
-    inner = make_agent_fn(config, _program(record, settings), fellow_name=fellow, usage=usage)
-    agent = RoundAgent(inner, campaign, settings.gpu)
+    tools = ToolInputs(usage)
+    inner = make_agent_fn(config, _program(record, settings), fellow_name=fellow, usage=tools)
+    agent = RoundAgent(inner, campaign, settings.gpu, tools)
     loop = AklrIterationLoop(
         iter_config,
         ExperimentTracker(config.experiments_dir),
@@ -376,6 +529,7 @@ async def _run(settings: LoopSettings, campaign: Campaign, record: dict) -> dict
     # The baseline is timed and profiled before the first round: on a free card of the pool too.
     await agent.pick_card()
     await loop.run(agent, usage=usage)
+    campaign.note_spend(usage.totals())
     reason = loop.stop_reason or loop.termination_reason or "ended"
     campaign.write_run_state(reason)
     best = campaign.best()
@@ -413,6 +567,8 @@ def run_campaign(settings: LoopSettings) -> dict:
         record["workspace"] = str(settings.workspace)
         if settings.skill_dirs or not settings.resume:
             record["skill_dirs"] = [str(Path(path).resolve()) for path in settings.skill_dirs]
+        if record["kernel_backend"] == "flydsl" and not record.get("skill_dirs"):
+            print("  [knowledge] no --skill-dir: the agent will not see the book's FlyDSL technique")
         _anchor(settings, campaign, record)
         record["sessions"].append(
             {

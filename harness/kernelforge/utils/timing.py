@@ -13,6 +13,8 @@ Standard library only: ``driver_adapter.py`` imports it from a bare ``python``.
 from __future__ import annotations
 
 import ctypes
+import functools
+import hashlib
 import json
 import math
 import os
@@ -206,11 +208,21 @@ def tree_of(workspace: Path, commit: str) -> str:
 
 def checkout_tree(workspace: Path, commit: str, root: Path) -> Path:
     """The files of ``commit`` in a directory of their own under ``root``, with the workspace's driver: what the
-    driver times there is that commit's kernel. Reused while the commit's tree is the same."""
+    driver times there is that commit's kernel. Reused while its files are still that commit's: the directory sits
+    in the workspace a round's agent works in, so one that changed is removed and refused (TimingError)."""
     tree = tree_of(workspace, commit)
     target = root / tree
-    if (target / "driver.py").is_file():
-        return target
+    if target.is_symlink() or (target.exists() and not target.is_dir()):
+        target.unlink()
+        raise TimingError(f"invalid checkout of {commit[:12]}: expected a directory")
+    if target.is_dir():
+        changed = _changed_files(workspace, tree, target)
+        if not changed:
+            return target
+        shutil.rmtree(target, ignore_errors=True)
+        raise TimingError(
+            f"the checkout of {commit[:12]} was changed after it was made: {', '.join(changed[:5])}"
+        )
     root.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=f"{tree[:12]}.", dir=root))
     archive = subprocess.run(
@@ -224,9 +236,71 @@ def checkout_tree(workspace: Path, commit: str, root: Path) -> Path:
     shutil.copyfile(workspace / "driver.py", staging / "driver.py")
     try:
         staging.rename(target)
-    except OSError:
+    except OSError as error:
         shutil.rmtree(staging, ignore_errors=True)
+        raise TimingError(f"could not install the checkout of {commit[:12]}: {error}") from error
     return target
+
+
+def _blob(data: bytes) -> str:
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def _changed_files(workspace: Path, tree: str, target: Path) -> list[str]:
+    """The files under ``target`` other than ``tree``'s and the workspace's driver: changed, missing or added. Python's
+    bytecode caches are removed instead: one put there would run in place of its source."""
+    want = {}
+    for entry in filter(None, git(workspace, "ls-tree", "-r", "-z", tree, strip=False).split("\0")):
+        meta, path = entry.split("\t", 1)
+        if meta.split()[1] == "blob":
+            want[path] = meta.split()[2]
+    want["driver.py"] = _blob((workspace / "driver.py").read_bytes())
+    have = {}
+    for folder, folders, files in os.walk(target):
+        if "__pycache__" in folders:
+            folders.remove("__pycache__")
+            cache = Path(folder, "__pycache__")
+            try:
+                if cache.is_symlink():
+                    cache.unlink()
+                else:
+                    shutil.rmtree(cache)
+            except OSError as error:
+                raise TimingError(f"could not remove the bytecode cache {cache}: {error}") from error
+        for name in [*files, *(name for name in folders if Path(folder, name).is_symlink())]:
+            path = Path(folder, name)
+            data = os.readlink(path).encode() if path.is_symlink() else path.read_bytes()
+            have[path.relative_to(target).as_posix()] = _blob(data)
+    return sorted(path for path in want.keys() | have.keys() if want.get(path) != have.get(path))
+
+
+def _failure_output(stdout_text: str, stderr_text: str, limit: int = 1500) -> str:
+    """The tail of a failed driver run, keeping stdout's findings before a bounded stderr tail."""
+    stdout = stdout_text.strip()
+    stderr = stderr_text.strip()
+    if not stderr:
+        return stdout[-limit:].strip()
+    if not stdout:
+        return stderr[-limit:].strip()
+    marker = "\n[stderr]\n"
+    findings = [line.strip() for line in stdout.splitlines() if line.strip().startswith("aklr_findings:")]
+    reserve = min(len(stderr), max(0, min(limit // 2, max(100, limit // 4))))
+    stdout_room = max(0, limit - reserve - len(marker))
+    if len(stdout) <= stdout_room:
+        out = stdout
+    elif findings and not all(line in stdout[-stdout_room:] for line in findings):
+        selected = " ".join(dict.fromkeys(findings))[:stdout_room]
+        rest = stdout_room - len(selected) - 1
+        out = selected + ("\n" + stdout[-rest:] if rest > 0 else "")
+    else:
+        out = stdout[-stdout_room:] if stdout_room else ""
+    out = out.strip()
+    room = limit - len(out) - len(marker)
+    if room > 0:
+        tail = stderr[-room:].strip()
+        if tail:
+            out = f"{out}{marker}{tail}".strip() if out else tail
+    return out
 
 
 def time_once(driver: Path, *, warmup: int, iters: int, timeout: float | None) -> dict[str, float]:
@@ -240,7 +314,7 @@ def time_once(driver: Path, *, warmup: int, iters: int, timeout: float | None) -
         case_times.pop(case, None)
     if completed.returncode or not case_times:
         why = "timed out" if completed.timed_out else f"exit {completed.returncode}"
-        tail = (completed.stdout[-1500:] + completed.stderr[-1500:]).strip()
+        tail = _failure_output(completed.stdout, completed.stderr)
         raise TimingError(f"{driver} gave no timing ({why}):\n{tail}")
     return case_times
 
@@ -275,3 +349,183 @@ def time_pairs(
                 left = remaining if left is None else min(left, remaining)
             runs.append(time_once(driver, warmup=warmup, iters=iters, timeout=left))
     return median_cases(runs_a), median_cases(runs_b)
+
+
+# Only rejection may stop a KEEP trial early. Test its lower bound once at the planned sample size.
+# NULL_PAIRS pairs measure noise. A failed driver run is retried, ARM_RUNS runs in all.
+MAX_PAIRS = 5
+NULL_PAIRS = 5
+MIN_MARGIN = 0.001
+PAIR_METHOD = "anchor-score-v1"
+ARM_RUNS = 3
+# One-sided 95% Student-t critical values by degrees of freedom (the first four keep the published table).
+_T95 = {1: 6.314, 2: 2.920, 3: 2.353, 4: 2.132}
+
+
+def _betacf(a: float, b: float, x: float) -> float:
+    """Continued fraction for the incomplete beta function."""
+    max_iterations, epsilon, tiny = 200, 3e-14, 1e-300
+    qab, qap, qam = a + b, a + 1.0, a - 1.0
+    c = 1.0
+    d = 1.0 - qab * x / qap
+    if abs(d) < tiny:
+        d = tiny
+    d = 1.0 / d
+    h = d
+    for m in range(1, max_iterations + 1):
+        m2 = 2 * m
+        aa = m * (b - m) * x / ((qam + m2) * (a + m2))
+        d = 1.0 + aa * d
+        if abs(d) < tiny:
+            d = tiny
+        c = 1.0 + aa / c
+        if abs(c) < tiny:
+            c = tiny
+        d = 1.0 / d
+        h *= d * c
+        aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2))
+        d = 1.0 + aa * d
+        if abs(d) < tiny:
+            d = tiny
+        c = 1.0 + aa / c
+        if abs(c) < tiny:
+            c = tiny
+        d = 1.0 / d
+        delta = d * c
+        h *= delta
+        if abs(delta - 1.0) < epsilon:
+            break
+    return h
+
+
+def _betai(a: float, b: float, x: float) -> float:
+    """Regularized incomplete beta function I_x(a, b)."""
+    if x <= 0.0:
+        return 0.0
+    if x >= 1.0:
+        return 1.0
+    beta = math.exp(
+        math.lgamma(a + b) - math.lgamma(a) - math.lgamma(b) + a * math.log(x) + b * math.log1p(-x)
+    )
+    if x < (a + 1.0) / (a + b + 2.0):
+        return beta * _betacf(a, b, x) / a
+    return 1.0 - beta * _betacf(b, a, 1.0 - x) / b
+
+
+@functools.lru_cache(maxsize=None)
+def _t95(degrees: int) -> float:
+    """The one-sided 95% Student-t critical value for the actual degrees of freedom."""
+    if degrees in _T95:
+        return _T95[degrees]
+    # Student-t CDF(t) = 1 - I_{df/(df+t^2)}(df/2, 1/2) / 2; solve CDF(t) = 0.95.
+    low, high = 0.0, 1.0
+    for _ in range(80):
+        middle = (low + high) / 2.0
+        if _betai(degrees / 2.0, 0.5, middle) < 0.1:
+            low = middle
+        else:
+            high = middle
+    x = (low + high) / 2.0
+    return math.sqrt(degrees * (1.0 / x - 1.0))
+
+
+def _bound(scores: list[float], sign: int) -> float:
+    """The one-sided 95% bound on the mean of ``scores``: the upper one with ``sign`` 1, the lower one with -1."""
+    spread = _t95(len(scores) - 1) * statistics.stdev(scores) / math.sqrt(len(scores))
+    return statistics.fmean(scores) + sign * spread
+
+
+def bounds(scores: list[float]) -> tuple[float, float]:
+    """The one-sided 95% lower and upper bounds on the mean of two or more pairs' scores."""
+    return _bound(scores, -1), _bound(scores, 1)
+
+
+def time_driver(
+    driver: Path, *, warmup: int, iters: int, timeout: float | None = None, deadline: float | None = None
+) -> dict[str, float]:
+    """``time_once``, in a fresh process again where it fails, ARM_RUNS runs in all; none starts past ``deadline``."""
+    failure = None
+    for run in range(1, ARM_RUNS + 1):
+        left = timeout if deadline is None else min(timeout, deadline - time.monotonic())
+        if left is not None and left <= 0:
+            raise TimingError(f"the timing ran past its deadline before timing {driver}")
+        try:
+            return time_once(driver, warmup=warmup, iters=iters, timeout=left)
+        except TimingError as error:
+            failure = error
+            print(f"kernelforge: run {run} of {ARM_RUNS}: {error}", file=sys.stderr)
+    raise TimingError(f"{failure}\n(failed in each of {ARM_RUNS} fresh processes)")
+
+
+def _arm(name: str, driver: Path, **run) -> dict[str, float]:
+    try:
+        return time_driver(driver, **run)
+    except TimingError as error:
+        raise TimingError(f"{name}: {error}") from error
+
+
+def _pair(first: Path, second: Path, rng, names=("the candidate", "the kept kernel"), *, anchor=None, **run):
+    """A run of each, in an order ``rng`` draws. Score both arms against the same campaign anchor and
+    divide their scores. Averaging the per-case ratios would change the weights whenever the incumbent changes.
+    A ratio above 1 means the first arm is faster."""
+    if rng.random() < 0.5:
+        a = _arm(names[0], first, **run)
+        b = _arm(names[1], second, **run)
+    else:
+        b = _arm(names[1], second, **run)
+        a = _arm(names[0], first, **run)
+    if set(a) != set(b):
+        raise TimingError(f"the two kernels timed different workloads: {sorted(set(a) ^ set(b))}")
+    if anchor is None:
+        if len(a) != 1:
+            raise TimingError("a multi-workload pair needs the campaign's anchor")
+        anchor = b
+    return a, b, mean_case_speedup(anchor, a) / mean_case_speedup(anchor, b)
+
+
+def null_floor(driver: Path, *, rng, **run) -> float:
+    """How far apart two runs of one kernel read: the upper bound of NULL_PAIRS pairs of it beside itself, less 1."""
+    pairs = [
+        _pair(driver, driver, rng, ("the kept kernel", "the kept kernel"), **run)[2]
+        for _ in range(NULL_PAIRS)
+    ]
+    return max(0.0, _bound(pairs, 1) - 1.0)
+
+
+def measure_pairs(first: Path, second: Path, *, pairs: int, rng, screen_margin: float | None = None, **run):
+    """Time a fixed number of pairs. With a screening margin, stop after the initial pairs only on a loss
+    and otherwise finish all planned pairs before testing for a win."""
+    runs_a, runs_b, scores = [], [], []
+    initial = max(pairs, 2)
+    planned = initial if screen_margin is None else max(initial, MAX_PAIRS)
+    for _ in range(planned):
+        a, b, score = _pair(first, second, rng, **run)
+        runs_a.append(a)
+        runs_b.append(b)
+        scores.append(score)
+        if screen_margin is not None and len(scores) == initial and statistics.fmean(scores) < screen_margin:
+            break
+    return runs_a, runs_b, scores
+
+
+def paired_keep(candidate: Path, incumbent: Path, *, pairs: int, floor: float, rng, **run) -> dict:
+    """Screen on the initial mean. A KEEP requires the lower bound at the final, preplanned sample size
+    to clear the margin, including the campaign's measured noise."""
+    margin = 1.0 + max(floor, MIN_MARGIN)
+    runs_c, runs_i, scores = measure_pairs(
+        candidate,
+        incumbent,
+        pairs=pairs,
+        screen_margin=margin,
+        rng=rng,
+        **run,
+    )
+    lower = _bound(scores, -1)
+    return {
+        "candidate": median_cases(runs_c),
+        "incumbent": median_cases(runs_i),
+        "scores": scores,
+        "lower": lower,
+        "required": margin,
+        "kept": len(scores) >= MAX_PAIRS and lower >= margin,
+    }
