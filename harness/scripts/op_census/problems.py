@@ -82,13 +82,47 @@ def concrete(g: dict, i: int) -> int | None:
     return int(v) if isinstance(v, str) and re.fullmatch(r"-?\d+", v) else None
 
 
-def major(g: dict, i: int) -> str | None:
-    """A 2-D input's layout by its strides: row_major, column_major, or None (no strides, or a dim of 1)."""
-    d, s = shape(g, i), (g.get("strides") or [])
-    s = s[i] if i < len(s) else None
-    if not d or len(d) != 2 or not s or len(s) != 2 or min(d) < 2:
+def stored(dims: list | None, strides: list | None) -> str | None:
+    """A tensor's layout by its strides: row_major, column_major (2-D), or None (no strides, or a dim of 1, whose
+    stride tells nothing)."""
+    if not dims or not strides or len(dims) != len(strides) or len(dims) < 2 or min(dims) < 2:
         return None
-    return "row_major" if list(s) == [d[1], 1] else "column_major" if list(s) == [1, d[0]] else None
+    if list(strides) == [math.prod(dims[i + 1 :]) for i in range(len(dims))]:
+        return "row_major"
+    return "column_major" if len(dims) == 2 and list(strides) == [1, dims[0]] else None
+
+
+def major(g: dict, i: int) -> str | None:
+    """The i-th input's layout by its strides (stored)."""
+    s = g.get("strides") or []
+    return stored(shape(g, i), s[i] if i < len(s) else None)
+
+
+def given(calls: dict, function: str, rows: int, dims: list[int]) -> list[dict]:
+    """The one tensor of `dims` each recorded call of `function` at `rows` was given (its calls that were given none,
+    or several, tell nothing of it)."""
+    out = []
+    for c in calls.get(function, {}).get(rows, []):
+        found = [v for v in c["args"].values() if isinstance(v, dict) and v.get("shape") == dims]
+        out += found if len(found) == 1 else []
+    return out
+
+
+def agreed(values: list):
+    """The one value all of them are, or None."""
+    return values[0] if values and all(v == values[0] for v in values) else None
+
+
+def weight_layout(docs: list[dict]) -> str | None:
+    """A weight's layout from its recorded arguments: strides alone do not tell a preshuffled weight from a plain one
+    (shuffling keeps them), the mark its owner sets on the tensor does. A record without attrs shows no mark."""
+    if not docs or any("attrs" not in d for d in docs):
+        return None
+    shuffled = agreed([d["attrs"].get("is_shuffled", False) for d in docs])
+    if shuffled is True:
+        return "preshuffle"
+    packed = agreed([stored(d["shape"], d.get("stride")) for d in docs]) == "row_major"
+    return "plain" if shuffled is False and packed else None
 
 
 def operand(role, io, names, values=None, dtype=None, layout=None, optional=False, evidence=True) -> dict:
@@ -126,6 +160,8 @@ def call(rows: str, operands: list[dict], steps=(), takes=()) -> dict:
 
 
 ALIASES = {"top_k": "topk"}  # a router argument's name -> the attr it is
+# the functions whose recorded calls show a MoE's weights as Python holds them (their marks, which no trace shows)
+EXPERTS, ROUTER_GEMM = "fused_moe", "aiter_dsv3_router_gemm"
 
 
 def routed_topk(kernel: int | None, called: set, shared: int | None) -> tuple[int | None, str]:
@@ -177,9 +213,16 @@ def router(calls: dict, rows: int, model_dim: int, experts: int, kernel_topk: in
     routed, bias = known.get("routed"), known.get("bias")
     shared = experts - routed if routed is not None and experts >= routed else None
     topk, why = routed_topk(kernel_topk, seen.get("attr:topk", set()), shared)
+    weight = given(calls, ROUTER_GEMM, rows, [routed, model_dim]) if routed is not None else []
     ops = [
         operand(
-            "router_weight", "in", ["routed", "model_dim"], [routed, model_dim], evidence=routed is not None
+            "router_weight",
+            "in",
+            ["routed", "model_dim"],
+            [routed, model_dim],
+            agreed([w.get("dtype") for w in weight]),
+            weight_layout(weight),
+            evidence=routed is not None,
         )
     ]
     if bias is None:  # not recorded, or recorded two ways: it may be there
@@ -194,8 +237,13 @@ def router(calls: dict, rows: int, model_dim: int, experts: int, kernel_topk: in
         two = sorted(k for k in disputed if not k.startswith("attr:"))
         note = f"select_experts calls at rows {rows} record {', '.join(two)} two ways" if two else ""
     attrs = {k.split(":", 1)[1]: v for k, v in known.items() if k.startswith("attr:") and k != "attr:topk"}
+    hidden = [h for c in at if (h := c["args"].get("hidden_states"))]
     return {
         "name": "routing",
+        "hidden": {
+            "dtype": agreed([h.get("dtype") for h in hidden]),
+            "layout": agreed([stored(h.get("shape"), h.get("stride")) for h in hidden]),
+        },
         "drop": {"topk_ids", "topk_weights"},
         "add": ops,
         "attrs": attrs | ({"topk": topk} if topk is not None else {}),
@@ -224,10 +272,11 @@ def moe(g: dict, calls: dict) -> dict | None:
     t, d = o
     types = g["types"]
     x_dtype = dtype(types, 1) if x == o else None
-    out = operand("out", "out", ["tokens", "model_dim"], o, dtype(types, 0))
-    x_op = operand("x", "in", ["tokens", "model_dim"], o, x_dtype)
-    w1_op = operand("w1", "in", ["experts", "gate_up", "model_dim"], w1, dtype(types, 2))
-    w2_op = operand("w2", "in", ["experts", "model_dim", "inter"], w2, dtype(types, 3))
+    held = [weight_layout(given(calls, EXPERTS, t, w)) for w in (w1, w2)]
+    out = operand("out", "out", ["tokens", "model_dim"], o, dtype(types, 0), major(g, 0))
+    x_op = operand("x", "in", ["tokens", "model_dim"], o, x_dtype, major(g, 1) if x == o else None)
+    w1_op = operand("w1", "in", ["experts", "gate_up", "model_dim"], w1, dtype(types, 2), held[0])
+    w2_op = operand("w2", "in", ["experts", "model_dim", "inter"], w2, dtype(types, 3), held[1])
     topk = concrete(g, 8)
     ops = [
         out,
@@ -239,11 +288,11 @@ def moe(g: dict, calls: dict) -> dict | None:
     ]
     later = [i for i in range(9, len(g["dims"] or [])) if shape(g, i)]
     act = [i for i in later if len(shape(g, i)) == 2 and shape(g, i)[0] == t][:1]
-    ops += [scale_of("x_scale", x_op, shape(g, i), dtype(types, i)) for i in act]
+    ops += [scale_of("x_scale", x_op, shape(g, i), dtype(types, i), major(g, i)) for i in act]
     weights = [i for i in later if len(shape(g, i)) == 3 and shape(g, i)[0] == w1[0]][:2]
     if len(weights) == 2:
         ops += [
-            scale_of(role, w, shape(g, i), dtype(types, i))
+            scale_of(role, w, shape(g, i), dtype(types, i), major(g, i))
             for role, w, i in zip(("w1_scale", "w2_scale"), (w1_op, w2_op), weights)
         ]
     elif g["op"] != "aiter::fmoe":
@@ -256,9 +305,17 @@ def moe(g: dict, calls: dict) -> dict | None:
     if routing["routed"] is not None:
         facts = {"rows": t, "k": d, "n": routing["routed"]}
         dtypes = {"dtype:a": ("hidden", "x"), "dtype:b": ("router_weight",)}
-        takes.append({"step": "routing", "family": "gemm", "facts": facts, "dtypes": dtypes})
+        takes.append(
+            {
+                "step": "routing",
+                "family": "gemm",
+                "facts": facts,
+                "dtypes": dtypes,
+                "weights": {"router_weight"},
+            }
+        )
     if x_dtype and QUANTIZED.match(x_dtype) and x_dtype != out["dtype"]:
-        hidden = operand("hidden", "in", ["tokens", "model_dim"], o)
+        hidden = operand("hidden", "in", ["tokens", "model_dim"], o, **routing["hidden"])
         steps.append({"name": "activation_quant", "drop": {"x", "x_scale"}, "add": [hidden], "attrs": {}})
         facts = {"rows": t, "hidden": d, "dtype:out": x_dtype} | (
             {"groups": shape(g, act[0])[1]} if act else {}
@@ -366,8 +423,10 @@ def group_quant(g: dict, calls: dict) -> dict | None:
     types = g["types"]
     scales = operand("scales", "out", ["rows", "groups"], [rows, groups], dtype(types, 2))
     scales["shapes"].append(scales["shapes"][0][::-1])
-    out = operand("out", "out", ["rows", "hidden"], o, dtype(types, 0))
-    return call("rows", [out, operand("x", "in", ["rows", "hidden"], o, dtype(types, 1)), scales])
+    out = operand("out", "out", ["rows", "hidden"], o, dtype(types, 0), major(g, 0))
+    # the input is a view a group a row: packed as the view is, it is packed as [rows, hidden]
+    view = "row_major" if major(g, 1) == "row_major" else None
+    return call("rows", [out, operand("x", "in", ["rows", "hidden"], o, dtype(types, 1), view), scales])
 
 
 def add_rmsnorm(g: dict, calls: dict) -> dict | None:
@@ -376,7 +435,10 @@ def add_rmsnorm(g: dict, calls: dict) -> dict | None:
     if not (o and len(o) == 2 and all(shape(g, i) == o for i in (1, 2, 3)) and shape(g, 4) == o[1:]):
         return None
     roles = (("out", "out"), ("input", "in"), ("residual_in", "in"), ("residual_out", "out"))
-    ops = [operand(r, io, ["rows", "hidden"], o, dtype(g["types"], i)) for i, (r, io) in enumerate(roles)]
+    ops = [
+        operand(r, io, ["rows", "hidden"], o, dtype(g["types"], i), major(g, i))
+        for i, (r, io) in enumerate(roles)
+    ]
     return call("rows", ops + [operand("weight", "in", ["hidden"], o[1:], dtype(g["types"], 4))])
 
 
@@ -390,10 +452,10 @@ def topk_transform(g: dict, calls: dict) -> dict | None:
         return None
     types = g["types"]
     ops = [
-        operand("score", "in", ["rows", "candidates"], score, dtype(types, 0)),
+        operand("score", "in", ["rows", "candidates"], score, dtype(types, 0), major(g, 0)),
         operand("lengths", "in", ["rows"], lengths, dtype(types, 1)),
-        operand("out", "out", ["rows", "topk"], out, dtype(types, 2)),
-        operand("page_table", "in", ["seqs", "slots"], table, dtype(types, 3)),
+        operand("out", "out", ["rows", "topk"], out, dtype(types, 2), major(g, 2)),
+        operand("page_table", "in", ["seqs", "slots"], table, dtype(types, 3), major(g, 3)),
         operand("cu_seqlens", "in", ["starts"], starts, dtype(types, 4)),
     ]
     if shape(g, 5):
@@ -719,6 +781,10 @@ def classify_group(g: dict, calls: dict, cover: list[dict], slots: list[str]) ->
             fixed = cands[0]["facts"].items() if len(cands) == 1 else ()
             e["takes"] = c["takes"]
             e["dtypes"] = {k: {json.loads(v) for v in vs} for k, vs in fixed if k.startswith("dtype:")}
+            # an operand of a step whose dtype a recorded call shows is not left for the candidate to fix
+            e["dtypes"] |= {
+                f"dtype:{o['role']}": {o["dtype"]} for s in c["steps"] for o in s["add"] if o["dtype"]
+            }
         if a["status"] == "hit":
             x = cands[0]
             have = coverage.measured(x["records"])
@@ -808,6 +874,23 @@ def step_of(e: dict, phase: str, m: dict, m_phase: str) -> str | None:
         return True
 
     return next((t["step"] for t in m["takes"] if fits(t)), None)
+
+
+def shown_by_parts(m: dict, m_phase: str, parts: list) -> dict[str, bool]:
+    """The dtypes the MoE call `m` leaves unverified that the launches of its steps show as its schema fixes them, each
+    with whether it is a weight's: one tensor at every row count, so shown for the problem's other calls too."""
+    out = {}
+    for e, phase, *_ in parts:
+        step = step_of(e, phase, m, m_phase)
+        for t in m.get("takes") or ():
+            if t["step"] != step:
+                continue
+            for f, roles in t["dtypes"].items():
+                for role in roles:
+                    want = m["unverified"].get(f"dtype:{role}")
+                    if want is not None and (e.get("facts") or {}).get(f) == want:
+                        out[f"dtype:{role}"] = role in t.get("weights", ())
+    return out
 
 
 def load_calls(dirs: list[str]) -> dict:
@@ -915,7 +998,14 @@ def problem(xs: list, parts: list) -> dict:
     loads = {json.dumps(w[1], sort_keys=True): w for x, *_ in xs for w in x.get("workloads") or ()}
     loads = [loads[w] for w in sorted(loads)]
     docs = {d for x, *_ in xs for d in (x.get("calls_doc") or "").split(", ") if d}
-    unverified = {k: v for x, *_ in reversed(xs) for k, v in (x.get("unverified") or {}).items()}
+    shown = [shown_by_parts(x, phase, parts) if x.get("unverified") else {} for x, phase, *_ in xs]
+    weights = {f for own in shown for f, weight in own.items() if weight}
+    unverified = {
+        k: v
+        for (x, *_), own in reversed(list(zip(xs, shown)))
+        for k, v in (x.get("unverified") or {}).items()
+        if k not in own and k not in weights
+    }
     p = {
         "status": e["status"],
         "family": e["family"],

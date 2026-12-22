@@ -11,7 +11,7 @@
 Rank 0's process wraps each function once its module is imported and keeps, for each row count (the first dim of the
 first tensor argument), its first calls once the armed file exists (a server's start runs dummy batches at row counts
 of its own), as an fk-calls/1 document <function>.<pid>.calls.json: every argument by name, a tensor's shape, dtype,
-strides and an integer tensor's range, a dataclass's or NamedTuple's fields beside it as `<argument>.<field>`, and
+strides, the plain attributes set on it and an integer tensor's range, a dataclass's or NamedTuple's fields beside it as `<argument>.<field>`, and
 the call's site. Only eager calls reach Python: a graph replay runs none, so serve without graphs.
 
 The image's own sitecustomize, which this one hides, runs after it.
@@ -40,6 +40,10 @@ def shape_doc(value):
             doc["stride"] = list(value.stride())
         if value.dtype in (torch.int16, torch.int32, torch.int64) and 0 < value.numel() <= 1 << 24:
             doc["min"], doc["max"] = int(value.min()), int(value.max())
+        # the marks its owner set on it (a weight stored preshuffled says so there, not in its strides)
+        doc["attrs"] = {
+            k: v for k, v in getattr(value, "__dict__", {}).items() if isinstance(v, (bool, int, float, str))
+        }
         return doc
     if isinstance(value, (tuple, list)):
         return [shape_doc(v) for v in value]

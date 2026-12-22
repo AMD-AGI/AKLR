@@ -82,7 +82,13 @@ FRAMEWORKS = {
         "profiler_env": "SGLANG_TORCH_PROFILER_DIR",
         "running": "sglang:num_running_reqs",
         "queued": "sglang:num_queue_reqs",
-        "calls": ["sglang.srt.layers.moe.topk:select_experts"],
+        # the router's arguments, and the weights the router's GEMM and the experts are given (op_census.problems reads
+        # each by its function's name): how a weight is stored is a mark on its tensor, which no trace shows
+        "calls": [
+            "sglang.srt.layers.moe.topk:select_experts",
+            "sglang.srt.layers.rocm_linear_utils:aiter_dsv3_router_gemm",
+            "aiter.fused_moe:fused_moe",
+        ],
     },
 }
 

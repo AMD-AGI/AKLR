@@ -12,6 +12,7 @@ strides and scalar values a profiler records; a shape pass is written in SGLang'
 from __future__ import annotations
 
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -546,3 +547,62 @@ def test_gemm_entry_points_are_read_by_their_signatures(tmp_path):
     ]
     fused = group("aiter::gemm_a16w16_activation", [[T, D], [R, D]], [BF16] * 2)
     assert [p["status"] for p in assess(fused, cover=cover)] == ["no_rule"]
+
+
+# FMOE's strides, every operand packed
+FMOE_STRIDES = [[D, 1], [D, 1], [G * D, D, 1], [D * I, I, 1], [1], [1], [1], [1], [], [4, 1], [8, 4, 1], [4, 1, 1]]
+
+
+def weights_calls(shuffled: bool | None, marks: bool = True) -> dict:
+    """The recorded calls of the router, of its GEMM and of the experts; `marks`: tensors recorded with the
+    attributes set on them (a shuffled weight says so there), None: the mark is not set."""
+
+    def tensor(dims, dtype, mark=None):
+        doc = {"shape": dims, "dtype": dtype, "stride": [math.prod(dims[i + 1 :]) for i in range(len(dims))]}
+        return doc | ({"attrs": {} if mark is None else {"is_shuffled": mark}} if marks else {})
+
+    def call(**args):
+        return {T: [{"rows": T, "args": args, "_doc": "x"}]}
+
+    (router,) = calls_of(router_calls("sglang"))["select_experts"][T]
+    router["args"]["hidden_states"] = tensor([T, D], BF16)
+    return {
+        "select_experts": {T: [router]},
+        problems.ROUTER_GEMM: call(hidden_states=tensor([T, D], BF16), weight=tensor([R, D], BF16)),
+        problems.EXPERTS: call(
+            x=tensor([T, D], BF16), w1=tensor([E, G, D], FP8, shuffled), w2=tensor([E, D, I], FP8, shuffled)
+        ),
+    }
+
+
+def unverified(*groups, calls, cover) -> dict:
+    (p,) = [p for p in assess(*groups, calls=calls, cover=cover) if p["family"] == "moe"]
+    return p["unverified"] if p["status"] == "add_rows" else {"status": p["status"]}
+
+
+def test_what_the_capture_shows_of_an_operand_is_not_left_to_confirm(tmp_path):
+    """A MoE's operands are shown by the op's strides, the router's recorded input, its GEMM's launch and the recorded
+    weights' marks. Strides alone never show a weight's layout: shuffling keeps them."""
+    cover = checkout(tmp_path)
+    packed = group(*FMOE[:3], FMOE_STRIDES, FMOE[4])
+    bare = unverified(packed, calls=weights_calls(None, marks=False) | {problems.ROUTER_GEMM: {}}, cover=cover)
+    weights = {"layout:router_weight": "plain", "layout:w1": "preshuffle", "layout:w2": "preshuffle"}
+    assert bare == weights | {"dtype:router_weight": BF16, "layout:w2_scale": "plain"}  # a dim of 1 shows nothing
+    router = group(*ROUTER, site="layers/moe/router.py")
+    calls = weights_calls(None, marks=False) | {problems.ROUTER_GEMM: {}}
+    assert "dtype:router_weight" not in unverified(packed, router, calls=calls, cover=cover)
+    assert unverified(packed, calls=weights_calls(True), cover=cover) == {"layout:w2_scale": "plain"}
+
+
+def test_a_weight_recorded_without_the_shuffled_mark_does_not_match_a_shuffled_schema(tmp_path):
+    cover = checkout(tmp_path)
+    packed = group(*FMOE[:3], FMOE_STRIDES, FMOE[4])
+    assert unverified(packed, calls=weights_calls(None), cover=cover) == {"status": "new_variant"}
+
+
+def test_an_operand_the_strides_show_transposed_is_not_taken_as_packed():
+    assert problems.stored([4, 8], [8, 1]) == "row_major"
+    assert problems.stored([4, 8], [1, 4]) == "column_major"
+    assert problems.stored([3, 4, 8], [32, 8, 1]) == "row_major"
+    assert problems.stored([3, 4, 8], [1, 3, 12]) is None
+    assert problems.stored([1, 8], [8, 1]) is None and problems.stored([4, 8], None) is None

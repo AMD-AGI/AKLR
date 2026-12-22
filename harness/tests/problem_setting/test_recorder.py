@@ -35,7 +35,9 @@ config = router.Config(top_k=2, correction_bias=torch.zeros(6))
 router.select_experts(torch.ones(5, 4), torch.ones(5, 6), config)  # the start's dummy batch, before the armed file
 pathlib.Path(os.environ["PS_CALLS_ARMED"]).touch()
 for rows in (3, 3, 3, 7):
-    router.select_experts(torch.ones(rows, 4), torch.ones(rows, 6), config)
+    hidden = torch.ones(rows, 4)
+    hidden.is_shuffled, hidden.owner = True, object()  # a mark its owner set, and an attribute that is no plain value
+    router.select_experts(hidden, torch.ones(rows, 6), config)
 """
 
 
@@ -54,5 +56,6 @@ def test_rank_0s_calls_after_the_armed_file_are_kept_by_rows_with_their_config_f
     assert {rows: len(c) for rows, c in calls.items()} == {3: 2, 7: 1}
     args = calls[7][0]["args"]
     assert args["hidden_states"]["shape"] == [7, 4] and args["router_logits"]["shape"] == [7, 6]
+    assert args["hidden_states"]["attrs"] == {"is_shuffled": True} and args["router_logits"]["attrs"] == {}
     assert args["config.top_k"] == 2 and args["config.correction_bias"]["dtype"] == "float32"
     assert calls[7][0]["site"][0].endswith(" <module>")
