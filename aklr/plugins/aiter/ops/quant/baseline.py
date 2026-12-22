@@ -23,12 +23,13 @@ class PerGroupQuantBaseline(Baseline):
     ) -> tuple[torch.Tensor, torch.Tensor]:
         from aiter.ops.quant import per_1x32_mx_quant_hip, per_group_quant_hip
 
-        if group_size == 32 and scale_type == torch.float8_e8m0fnu:
+        # per_1x32_mx_quant_hip pads the scales it shuffles, so only row-major ones go through it.
+        if group_size == 32 and scale_type == torch.float8_e8m0fnu and not transpose_scale:
             return per_1x32_mx_quant_hip(
                 x,
                 scale=scale,
                 quant_dtype=quant_dtype,
-                shuffle=transpose_scale,
+                shuffle=False,
                 num_rows=num_rows,
                 num_rows_factor=num_rows_factor,
                 scale_type=scale_type,
