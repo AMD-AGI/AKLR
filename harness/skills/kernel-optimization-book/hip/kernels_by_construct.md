@@ -154,7 +154,7 @@ floor: `SKILL.md` § Build and timing).
 | quant 32 | hidden 7168, 1792–16384 tokens; aiter's `per_1x32_mx_quant_hip` | lowest 1.073 (`../cases/group_quant_fp8_hip_and_gemm_epilogue_triton.md` E2) | the Triton grouped GEMM epilogue, another op; not compared |
 | logits | 10 sizes, batch 2–30; aiter's `deepgemm_fp8_paged_mqa_logits` | 0.948–0.962 at batch 2, 4, 8; 1.079–1.295 at the other seven (`../cases/fp8_paged_mqa_logits_32_heads.md` E1) | FlyDSL at batch 24–192 (1.499–4.82), separate runs (`../cases/fp8_paged_mqa_logits_32_heads.md` E1) |
 | verify 5 | 15 sizes, 6–20 requests; a copy of SGLang's HIP kernel | 1.128–1.393 (`../cases/kda_chain_verify_hip.md` E1) | FlyDSL for vLLM's form of the window, against Triton: another baseline (`../cases/kda_chain_verify_hip.md` E3) |
-| verify 8 | 23 sizes, 1–48 requests; SGLang 0.5.23's two launches | 1.651–3.526, not comparable with verify 5's (`../cases/kda_chain_verify_hip.md` E2, E4) | as verify 5 |
+| verify 8 | 23 sizes, 1–48 requests; SGLang's two launches | 1.651–3.526, not comparable with verify 5's (`../cases/kda_chain_verify_hip.md` E2, E4) | as verify 5 |
 | top-k | 15 sizes, 1–48 sequences; SGLang `fast_topk_transform_fused` | 1.004–1.048 at five, none under 1; 31.4 µs at 1 sequence (`../cases/topk_page_slots_radix_select.md` E2) | FlyDSL for another form of the op (1.847), not timed against it (`../cases/topk_page_slots_radix_select.md` E1) |
 | mHC | T 1–16; aiter's `mhc_fused_post_pre` | 1.243–1.258 (`../cases/mhc_fused_post_pre.md` E4) | FlyDSL 1.264–1.521 at T 1–16 (`../cases/mhc_fused_post_pre.md` E4) |
 
