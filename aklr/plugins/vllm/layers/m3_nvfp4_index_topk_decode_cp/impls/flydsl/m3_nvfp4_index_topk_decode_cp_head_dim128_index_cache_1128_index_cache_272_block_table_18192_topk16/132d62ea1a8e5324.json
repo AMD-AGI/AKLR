@@ -140,8 +140,8 @@
         "max_seq_len": 1048576
       },
       "accuracy": "passed",
-      "speedup": 2.214,
-      "microseconds": 7.78
+      "speedup": 2.183,
+      "microseconds": 7.85
     },
     {
       "axes": {
@@ -155,8 +155,8 @@
         "max_seq_len": 1048576
       },
       "accuracy": "passed",
-      "speedup": 1.956,
-      "microseconds": 8.82
+      "speedup": 1.921,
+      "microseconds": 8.88
     },
     {
       "axes": {
@@ -170,8 +170,8 @@
         "max_seq_len": 1048576
       },
       "accuracy": "passed",
-      "speedup": 1.359,
-      "microseconds": 13.9
+      "speedup": 1.32,
+      "microseconds": 14.1
     }
   ],
   "layout_variants": {
