@@ -26,7 +26,7 @@ on:
         description: The playbook whose campaign the run does.
         required: true
         type: choice
-        options: [optimize-and-deliver-kernels]
+        options: [optimize-and-deliver-kernels, set-problems]
       issue:
         description: The request's issue number.
         required: true
@@ -322,6 +322,177 @@ jobs:
         run: >-
           python3 -I harness/automations/shepherd/scripts/safe/ssh.py revoke
           --config harness/automations/shepherd/workflows/shared/safe-mcp.md
+  # set-problems (playbooks/set-problems.md): one capture of the accepted request's trusted point. problems-check
+  # holds the dispatch to that request (scripts/set_problems.py check-run) and resolves what the pod needs off the
+  # GPUs: the plan, the weights' manifest, the image's inspection. problems-capture serves the point on SaFE as the
+  # daily e2e's groups are (gpu_job.sh: the serving image, the HF hub cache and the workspace's storage read-only),
+  # captures, analyses and returns the run without its traces; problems-report comments on the issue.
+  problems-check:
+    if: github.ref == 'refs/heads/main' && github.actor == 'aklr-shepherd[bot]' && inputs.task == 'set-problems'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: read
+      actions: read
+    outputs:
+      image: ${{ steps.plan.outputs.image }}
+    steps:
+      - *checkout
+      - *setup-python
+      - *install-pyyaml
+      - name: Recover the accepted request
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.request_run_id }}
+          name: shepherd-request-${{ inputs.issue }}
+          path: ${{ runner.temp }}/request
+      - id: plan
+        name: Check the dispatch against the request; resolve its plan, weights and image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUTS_JSON: ${{ toJSON(inputs) }}
+        run: |
+          set -euo pipefail
+          out=$RUNNER_TEMP/set-problems
+          mkdir -p "$out"
+          printf '%s' "$INPUTS_JSON" > "$RUNNER_TEMP/inputs.json"
+          python3 -I harness/automations/shepherd/scripts/set_problems.py check-run --inputs "$RUNNER_TEMP/inputs.json" \
+            --request "$RUNNER_TEMP/request/request.json" --out "$out/plan.json"
+          (cd harness/scripts && python3 -m problem_setting manifest --plan "$out/plan.json" --out "$out/weights_manifest.json")
+          image=$(cd benchmarks && python3 -c 'import json, sys; from utils.image import run_image
+          print(run_image(json.load(open(sys.argv[1]))["point"]["framework"]["id"]))' "$out/plan.json")
+          (cd benchmarks && python3 -c 'import json, sys; from utils.image import registry_inspection
+          json.dump(registry_inspection(sys.argv[1]), open(sys.argv[2], "w"))' "$image" "$out/execution.json")
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: set-problems-inputs-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/set-problems/
+          if-no-files-found: error
+          retention-days: 30
+  problems-capture:
+    needs: [problems-check]
+    runs-on: aklr-safe
+    timeout-minutes: 420
+    permissions:
+      contents: read
+    outputs:
+      evidence: ${{ steps.upload.outputs.artifact-url }}
+    env:
+      IMAGE: ${{ needs.problems-check.outputs.image }}
+      SAFE_JOB_NAME: set-problems
+      AKLR_GPU_RUNNER: aklr-safe
+    steps:
+      - *checkout
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: set-problems-inputs-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/set-problems
+      - name: Hand the inputs to the pod
+        run: |
+          for name in plan weights_manifest execution; do
+            echo "PS_${name^^}=$(base64 -w0 "$RUNNER_TEMP/set-problems/$name.json")"
+          done >> "$GITHUB_ENV"
+      # The pod checks out this commit, installs AKLR into the point's serving image as the daily e2e does and
+      # captures; the weights are the point's revision under the hub cache or the workspace's storage, checked
+      # against the manifest by their content. Its reports return through its log: the run without its traces,
+      # each trace named by its size and digest in capture.json.
+      - name: Capture the point on SaFE
+        id: safe
+        working-directory: .
+        shell: bash .github/scripts/gpu_job.sh {0}
+        env:
+          SAFE_HOSTPATH: /mnt/hf_cache
+          SAFE_WORKSPACE_STORAGE: readonly
+          SAFE_WORKSPACE: crusoe-hyperloom-dev
+          SAFE_PENDING_MINUTES: 360
+          TIMEOUT_MINUTES: 300
+          SAFE_TIMEOUT_MINUTES: 360
+          SAFE_MEMORY: 1900Gi
+          # the trusted mounts the weights are looked for in, in order (weights.py); the pod mounts both
+          PS_WEIGHTS_ROOTS: hub:/mnt/hf_cache dir:/shared_nfs/models
+          PASS_ENV: GITHUB_RUN_ID GITHUB_SHA PS_PLAN PS_WEIGHTS_MANIFEST PS_EXECUTION PS_WEIGHTS_ROOTS
+        run: |
+          set -euo pipefail
+          w=$(mktemp -d)
+          for name in plan weights_manifest execution; do
+            var=PS_${name^^}
+            base64 -d <<< "${!var}" > "$w/$name.json"
+          done
+          read -r framework aiter < <(python3 -c 'import json, sys; p = json.load(open(sys.argv[1]))["point"]
+          print(p["framework"]["id"], p["aiter"])' "$w/plan.json")
+          git config --global --add safe.directory '*'
+          export AKLR_SOURCE_DIRTY=false AKLR_EXECUTION_FILE=$w/execution.json HF_HUB_CACHE=/mnt/hf_cache HF_HUB_OFFLINE=1
+          scripts/install_aklr.sh "$w/cache" "$framework" "$aiter" > "$REPORTS/install.log" 2>&1
+          set -a; . "$w/cache/aklr.env"; set +a
+          code=0
+          roots=()
+          for root in $PS_WEIGHTS_ROOTS; do roots+=(--weights-root "$root"); done
+          (cd harness/scripts && python3 -m problem_setting capture --plan "$w/plan.json" --out "$w/run" --work "$w/work" \
+            "${roots[@]}" --weights-manifest "$w/weights_manifest.json" --weights-check content) || code=$?
+          if [[ -f $w/run/capture.json && -d $w/run/timing/traces ]]; then
+            root=$(pwd -P)
+            (cd harness/scripts && python3 -m problem_setting analyse "$w/run" --aklr "$root") || { [[ $code != 0 ]] || code=1; }
+          fi
+          mkdir -p "$REPORTS/run"
+          (cd "$w/run" && find . -path '*/traces' -prune -o -type f -print0 | xargs -0r cp --parents -t "$REPORTS/run")
+          exit "$code"
+      - name: Delete the SaFE workload
+        if: always()
+        working-directory: .
+        run: bash .github/scripts/gpu_job.sh delete
+      - id: upload
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: set-problems-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/gpu-reports/
+          if-no-files-found: ignore
+          retention-days: 90
+  problems-report:
+    needs: [problems-check, problems-capture]
+    if: always() && needs.problems-check.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+      actions: read
+    steps:
+      - *checkout
+      - *setup-python
+      - *install-pyyaml
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        continue-on-error: true
+        with:
+          name: set-problems-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/reports
+      - name: Comment the problems, or why there are none, on the request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue }}
+          CAPTURE: ${{ needs.problems-capture.result }}
+          EVIDENCE: ${{ needs.problems-capture.outputs.evidence }}
+        run: |
+          set -euo pipefail
+          [[ $ISSUE =~ ^[1-9][0-9]*$ ]]
+          run_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+          run=$RUNNER_TEMP/reports/run
+          if [[ -f $run/result.json ]]; then
+            (cd harness/scripts && python3 -m problem_setting comment "$run" --out "$RUNNER_TEMP/comment.md" \
+              --link "run=$run_url" --link "gpu job=$run_url/attempts/$GITHUB_RUN_ATTEMPT" \
+              ${EVIDENCE:+--link "evidence=$EVIDENCE"})
+          else
+            why=$(cat "$RUNNER_TEMP/reports/NOT_RUN" "$RUNNER_TEMP/reports/FAILED" 2> /dev/null | head -c 2000 || true)
+            {
+              echo "### Set problems: no problems set"
+              echo
+              echo "The capture ended $CAPTURE before a result: ${why:-see the run}. [run]($run_url)${EVIDENCE:+, [evidence]($EVIDENCE)}"
+            } > "$RUNNER_TEMP/comment.md"
+          fi
+          gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/comment.md"
   cleanup:
     needs: [execute]
     if: >-
