@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
+import functools
+from types import SimpleNamespace
 from typing import Any
 
 import torch
@@ -9,8 +11,8 @@ from aklr.core.operator import Baseline
 
 
 class ChunkGatedDeltaRuleBaseline(Baseline):
-    """vLLM's ChunkGatedDeltaRule.forward_native, which ROCm runs by default: FLA's chunked Triton
-    kernels. It reads nothing of the object, so none is built: building one reads the model's config.
+    """vLLM's ChunkGatedDeltaRule.forward with the Triton backend: forward_native, FLA's chunked kernels. For
+    AITER's backend vLLM passes aiter_prefill_metadata, and the operator leaves the call to vLLM.
     """
 
     def run(
@@ -32,8 +34,8 @@ class ChunkGatedDeltaRuleBaseline(Baseline):
         # on use: AKLR also loads without vLLM
         from vllm.model_executor.layers.mamba.gdn.qwen_gdn_linear_attn import ChunkGatedDeltaRule
 
-        return ChunkGatedDeltaRule.forward_native(
-            None,
+        return ChunkGatedDeltaRule.forward(
+            _rule(),
             q=q,
             k=k,
             v=v,
@@ -56,3 +58,16 @@ class ChunkGatedDeltaRuleBaseline(Baseline):
         if inputs["output_final_state"]:
             written += inputs["initial_state"].numel() * 4  # float32
         return {"GB/s": (read + written) / ms / 1e6}
+
+
+@functools.cache
+def _rule() -> Any:
+    from vllm.config import VllmConfig, set_current_vllm_config
+    from vllm.model_executor.layers.mamba.gdn.qwen_gdn_linear_attn import ChunkGatedDeltaRule
+
+    config = VllmConfig(additional_config={"gdn_prefill_backend": "triton"})
+    config.model_config = SimpleNamespace(
+        hf_text_config=SimpleNamespace()
+    )  # read for head sizes: Triton takes any
+    with set_current_vllm_config(config):
+        return ChunkGatedDeltaRule()

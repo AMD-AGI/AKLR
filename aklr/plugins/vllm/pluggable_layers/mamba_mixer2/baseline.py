@@ -4,7 +4,9 @@
 import copy
 import statistics
 from collections.abc import Callable
+from types import SimpleNamespace
 from typing import Any
+from unittest import mock
 
 import torch
 
@@ -13,10 +15,8 @@ from aklr.core.operator.baseline import REPLAYS, WARMUP_CALLS
 
 
 class MambaMixer2DecodeBaseline(Baseline):
-    """Replay vLLM 0.35 MambaMixer2.conv_ssm_forward's two native decode calls.
-
-    The only consumed metadata for non-speculative decode is the state index column.
-    Invoke the selected Triton backend directly without installing a global SSU backend.
+    """vLLM's MambaMixer2.conv_ssm_forward on a step of non-speculative decode, with vLLM's default Triton
+    backend, which is put back after the call.
     """
 
     def run(
@@ -32,32 +32,65 @@ class MambaMixer2DecodeBaseline(Baseline):
         dt_bias: torch.Tensor,
         conv_bias: torch.Tensor | None = None,
     ) -> None:
-        from vllm.model_executor.layers.mamba.ops.causal_conv1d import causal_conv1d_update
-        from vllm.model_executor.layers.mamba.ops.mamba_ssm import selective_state_update
+        from vllm.config.mamba import MambaConfig
+        from vllm.forward_context import ForwardContext, override_forward_context
+        from vllm.model_executor.layers.mamba.mamba_mixer2 import (
+            Mamba2AttentionMetadata,
+            MambaMixer2,
+            is_conv_state_dim_first,
+        )
+        from vllm.model_executor.layers.mamba.ops import ssu_dispatch
 
         rows, hidden = output.shape
         _, heads, dim, size = ssm_state.shape
         channels = conv_weight.shape[0]
-        xbc, dt = projected_states[:, hidden:].split((channels, heads), dim=-1)
-        convolved = causal_conv1d_update(
-            xbc, conv_state, conv_weight, conv_bias, "silu", conv_state_indices=indices, max_query_len=1
-        )
         group_width = (channels - hidden) // 2
-        x, b, c = convolved.split((hidden, group_width, group_width), dim=-1)
-        selective_state_update(
-            ssm_state,
-            x.view(rows, heads, dim),
-            dt.unsqueeze(-1).expand(-1, -1, dim),
-            a[:, None, None].expand(-1, dim, size),
-            b.view(rows, -1, size),
-            c.view(rows, -1, size),
-            D=d[:, None].expand(-1, dim),
-            dt_bias=dt_bias[:, None].expand(-1, dim),
-            dt_softplus=True,
-            state_batch_indices=indices,
-            dst_state_batch_indices=indices,
-            out=output.view(rows, heads, dim),
+        config = MambaConfig()
+        layer = SimpleNamespace(
+            prefix="mixer",
+            kv_cache=(conv_state if is_conv_state_dim_first() else conv_state.transpose(1, 2), ssm_state),
+            cache_config=SimpleNamespace(),  # only checked for None
+            num_spec=0,
+            use_replayssm=False,
+            tp_size=1,
+            tped_intermediate_size=hidden,
+            tped_conv_size=channels,
+            tped_dt_size=heads,
+            num_heads=heads,
+            head_dim=dim,
+            ssm_state_size=size,
+            n_groups=group_width // size,
+            activation="silu",
+            is_blackwell=False,
+            mamba_config=config,
+            conv_weights=conv_weight,
+            conv1d=SimpleNamespace(bias=conv_bias),
+            A=a,
+            D=d,
+            dt_bias=dt_bias,
+            split_hidden_states_B_C_fn=lambda xbc: xbc.split((hidden, group_width, group_width), dim=-1),
         )
+        step = Mamba2AttentionMetadata(
+            num_prefills=0,
+            num_prefill_tokens=0,
+            num_decodes=rows,
+            num_decode_tokens=rows,
+            num_reqs=rows,
+            has_initial_states_p=None,
+            query_start_loc_p=None,
+            state_indices_tensor_p=None,
+            state_indices_tensor_d=indices,
+            query_start_loc_d=None,
+            num_accepted_tokens=None,
+            seq_lens=indices,  # only read for prefix caching
+        )
+        context = ForwardContext(no_compile_layers={}, attn_metadata={"mixer": step}, slot_mapping={})
+        backend = ssu_dispatch.TritonSSUBackend(config)
+        with (
+            mock.patch.object(ssu_dispatch, "_mamba_ssu_backend", backend),
+            override_forward_context(context),
+        ):
+            MambaMixer2.conv_ssm_forward(layer, projected_states, output)
 
     def profile(self, fn: Callable[..., Any], inputs: dict[str, Any]) -> Performance:
         """Restore every writable input before each graph replay, outside the measured interval."""

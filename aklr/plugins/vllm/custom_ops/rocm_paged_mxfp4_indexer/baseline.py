@@ -9,7 +9,9 @@ from aklr.core.operator import Baseline
 
 
 class Mxfp4IndexerBaseline(Baseline):
-    """Replay the dense ROCm indexer with vLLM's per-row metadata as in test_rocm_paged_mxfp4_indexer."""
+    """RocmSparseAttnIndexer.forward_hip on its dense path, with vLLM's per-row metadata as in
+    test_rocm_paged_mxfp4_indexer.
+    """
 
     def run(
         self,
@@ -26,8 +28,8 @@ class Mxfp4IndexerBaseline(Baseline):
         block_ends: torch.Tensor | None = None,
     ) -> None:
         from vllm.forward_context import ForwardContext, override_forward_context
+        from vllm.model_executor.layers.rocm_paged_mxfp4_indexer import RocmSparseAttnIndexer
         from vllm.v1.attention.backends.mla.rocm_paged_mxfp4_indexer import RocmMxfp4IndexerMetadata
-        from vllm.v1.attention.ops.rocm_paged_mxfp4_indexer import rocm_mxfp4_sparse_attn_indexer
         from vllm.v1.worker import workspace
 
         rows = q_values.shape[0]
@@ -47,21 +49,18 @@ class Mxfp4IndexerBaseline(Baseline):
         context = ForwardContext(no_compile_layers={}, attn_metadata={"indexer": metadata}, slot_mapping={})
         if not workspace.is_workspace_manager_initialized():
             workspace.init_workspace_manager(q_values.device)
+        layer = SimpleNamespace(
+            k_cache=SimpleNamespace(prefix="indexer", kv_cache=kv_cache),
+            skip_k_cache_insert=True,
+            topk_tokens=topk_indices.shape[1],
+            head_dim=128,
+            max_model_len=max_model_len,
+            topk_indices_buffer=topk_indices,
+            compress_ratio=compress_ratio,
+            candidate_blocks=candidate_blocks,
+            candidate_block_size=8 if candidate_blocks is not None else 0,
+            candidate_write=candidate_blocks is not None,
+        )
         with override_forward_context(context):
             # The dense path only reads hidden_states.shape[0].
-            rocm_mxfp4_sparse_attn_indexer(
-                weights,
-                "indexer",
-                kv_cache,
-                q_values,
-                q_scale,
-                weights,
-                topk_indices.shape[1],
-                128,
-                max_model_len,
-                topk_indices,
-                compress_ratio=compress_ratio,
-                candidate_blocks=candidate_blocks,
-                candidate_block_size=8 if candidate_blocks is not None else 0,
-                candidate_write=candidate_blocks is not None,
-            )
+            RocmSparseAttnIndexer.forward_hip(layer, weights, (q_values, q_scale), None, weights)

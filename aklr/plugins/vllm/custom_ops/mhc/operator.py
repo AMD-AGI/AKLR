@@ -84,6 +84,11 @@ class MHCPost(Operator):
     def supports(cls, call: dict[str, Any]) -> bool:
         return super().supports(call) and call["post_layer_mix"].shape[1:] == (4, 1)
 
+    @classmethod
+    def infer_outputs(cls, call: dict[str, Any]) -> dict[str, torch.Tensor]:
+        """The residual's shape and dtype, also of a call left to vLLM, as one in fp16 is."""
+        return {"out": torch.empty_like(call["residual"], device="meta")}
+
 
 mixes = Axis(name="mixes", description="pre, post and stream matrix logits")
 scales = Axis(name="scales", description="one scale per logit group")

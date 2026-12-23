@@ -2,6 +2,7 @@
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
 import functools
+from types import SimpleNamespace
 from typing import Any
 
 import torch
@@ -433,9 +434,7 @@ def _vllm_apply_rotary_emb(is_neox_style: bool, enable_fp32_compute: bool) -> tu
 
 
 class DeepseekScalingRotaryEmbeddingBaseline(Baseline):
-    """vLLM's DeepseekScalingRotaryEmbedding.forward_native, which its forward_hip calls too: the class's
-    forward_static, on the object's head_size, rotary_dim, cache and style.
-    """
+    """vLLM's DeepseekScalingRotaryEmbedding.forward_native, which its forward_hip calls too."""
 
     def run(
         self,
@@ -453,9 +452,14 @@ class DeepseekScalingRotaryEmbeddingBaseline(Baseline):
             DeepseekScalingRotaryEmbedding,
         )
 
-        return DeepseekScalingRotaryEmbedding.forward_static(
-            positions, query, key, head_size, rotary_dim, cos_sin_cache, is_neox_style, offsets
+        layer = SimpleNamespace(
+            head_size=head_size,
+            rotary_dim=rotary_dim,
+            cos_sin_cache=cos_sin_cache,
+            is_neox_style=is_neox_style,
+            forward_static=DeepseekScalingRotaryEmbedding.forward_static,
         )
+        return DeepseekScalingRotaryEmbedding.forward_native(layer, positions, query, key, offsets)
 
     def metrics(self, inputs: dict[str, Any], ms: float) -> dict[str, float]:
         """GB/s read and written: query and key, read and written, positions and offsets, and a cache row a

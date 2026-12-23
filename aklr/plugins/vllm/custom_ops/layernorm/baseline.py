@@ -78,8 +78,8 @@ class LayerNormBaseline(Baseline):
 
 
 class RMSNormGatedBaseline(Baseline):
-    """vLLM's RMSNormGated.forward_cuda, which forward_hip runs when vLLM enables the op by default on
-    ROCm for an unquantized model. A quantized model leaves it disabled and runs forward_native.
+    """vLLM's RMSNormGated.forward on a layer built with the op enabled, as for an unquantized model on ROCm:
+    forward_hip, FLA's Triton kernel. A quantized model leaves it disabled and runs forward_native.
     """
 
     def run(
@@ -94,14 +94,9 @@ class RMSNormGatedBaseline(Baseline):
     ) -> torch.Tensor:
         from vllm.model_executor.layers.layernorm import RMSNormGated  # on use: AKLR also loads without vLLM
 
-        layer = SimpleNamespace(
-            weight=weight,
-            eps=eps,
-            group_size=group_size,
-            norm_before_gate=norm_before_gate,
-            activation=activation,
-        )
-        return RMSNormGated.forward_cuda(layer, x, z)
+        layer = _rms_norm_gated(x.shape[-1], eps, group_size, norm_before_gate, activation)
+        layer.weight.data = weight
+        return RMSNormGated.forward(layer, x, z)
 
     def metrics(self, inputs: dict[str, Any], ms: float) -> dict[str, float]:
         """GB/s read and written: x, z when given, weight and out."""
@@ -154,3 +149,16 @@ def _default_vllm_config() -> Any:
     from vllm.config import VllmConfig  # on use: AKLR also loads without vLLM
 
     return VllmConfig()
+
+
+@functools.cache
+def _rms_norm_gated(
+    hidden_size: int, eps: float, group_size: int | None, norm_before_gate: bool, activation: str
+) -> Any:
+    from vllm.config import VllmConfig, set_current_vllm_config
+    from vllm.model_executor.layers.layernorm import RMSNormGated
+
+    config = VllmConfig()
+    config.compilation_config.enable_custom_op_by_default("rms_norm_gated")
+    with set_current_vllm_config(config):
+        return RMSNormGated(hidden_size, eps, group_size, norm_before_gate, activation=activation)
