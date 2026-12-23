@@ -1,7 +1,7 @@
 name: book-gpu-verify
 # The GPU check of the weekly book change (harness/automations/shepherd, weekly-book-update): no model. When a run of
 # weekly-book-update ends, the claims its agent wrote (book-verify: a manifest and its tests) run on a SaFE GPU node,
-# each on two GPUs, judged by harness/automations/shepherd/scripts/book_verify.py; the results go back to the next
+# each twice on the GPUs it needs, judged by harness/automations/shepherd/scripts/book_verify.py; the results go back to the next
 # run of weekly-book-update as the artifact book-verify-results, and a summary to the book pull request. A run that
 # verified nothing, after a run whose agent wrote no claim, uploads no results: weekly-book-update does not start again.
 # Results whose `outcome` is `infrastructure` (no GPU could be used) start no update either: weekly-book-update's timer
