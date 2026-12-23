@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
-"""run_track_b.py: the daily job end to end, planned first, on fakes/ (an SGLang server that sleeps and a Miles runner
+"""run_daily.py: the daily job end to end, planned first, on fakes/ (an SGLang server that sleeps and a Miles runner
 that only writes a log), what report.py publishes of it, and how a run's verdict follows from its parts."""
 
 import json
@@ -9,7 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from rl_e2e import plan, report, run_track_b
+from rl_e2e import plan, report, run_daily
 from rl_e2e.gates import verify_bench_contract, verify_target_served
 
 FAKES = Path(__file__).resolve().parent / "fakes"
@@ -65,9 +65,9 @@ def make_checkout(root: Path) -> Path:
 # ------------------------------------------------------------------ the daily job
 
 
-def run_daily(tmp_path: Path, patch: pytest.MonkeyPatch, log: str, *flags: str) -> SimpleNamespace:
+def daily_job(tmp_path: Path, patch: pytest.MonkeyPatch, log: str, *flags: str) -> SimpleNamespace:
     """The committed recipe's daily job on the fakes, its AKLR-on engines logging `log`."""
-    out, sweep_commands = tmp_path / "out", run_track_b.sweep_commands
+    out, sweep_commands = tmp_path / "out", run_daily.sweep_commands
 
     def on_a_free_port(command: dict) -> dict:
         with socket.socket() as probe:
@@ -76,16 +76,17 @@ def run_daily(tmp_path: Path, patch: pytest.MonkeyPatch, log: str, *flags: str) 
 
     def calibration(_path) -> dict:
         raw = json.loads((out / "sweep" / "sweep_raw.json").read_text())
-        points = dict.fromkeys(("decode_bs4", "decode_bs1", "prefill_s"), {"sigma_pair_pct": 4.0})
+        # a noise no timing of a loaded machine reaches: the fakes are equally fast, and the sweep must not say otherwise
+        points = dict.fromkeys(("decode_bs4", "decode_bs1", "prefill_s"), {"sigma_pair_pct": 50.0})
         return {"protocol_id": raw["protocol_id"], "floor_pct": 0.5, "points": points}
 
     (tmp_path / "miles_runner.sh").write_text(f"exec python3 {FAKES / 'miles_runner.py'}\n")
     (tmp_path / "aklr_lines.log").write_text(log)
-    patch.setattr(run_track_b, "MILES_RUNNER", tmp_path / "miles_runner.sh")
-    patch.setattr(run_track_b, "sweep_commands", lambda ctx: [on_a_free_port(c) for c in sweep_commands(ctx)])
-    patch.setattr(run_track_b.sweep_verdict, "load_calibration", calibration)
-    patch.setattr(run_track_b, "check_eval_sets", lambda *_: None)
-    patch.setattr(run_track_b.signal, "signal", lambda *_: None)  # pytest keeps its own handlers
+    patch.setattr(run_daily, "MILES_RUNNER", tmp_path / "miles_runner.sh")
+    patch.setattr(run_daily, "sweep_commands", lambda ctx: [on_a_free_port(c) for c in sweep_commands(ctx)])
+    patch.setattr(run_daily.sweep_verdict, "load_calibration", calibration)
+    patch.setattr(run_daily, "check_eval_sets", lambda *_: None)
+    patch.setattr(run_daily.signal, "signal", lambda *_: None)  # pytest keeps its own handlers
     patch.setenv("PYTHONPATH", str(FAKES))
     patch.setenv("RL_BENCH_SERVER_POLL_S", "0.05")
     patch.setenv("AKLR_STRAY", "1")  # the caller's own AKLR settings reach neither arm
@@ -98,17 +99,17 @@ def run_daily(tmp_path: Path, patch: pytest.MonkeyPatch, log: str, *flags: str) 
     )
     (planned,) = (tmp_path / "plan").rglob("plan.json")
     made = json.loads(planned.read_text())
-    code = run_track_b.main(
+    code = run_daily.main(
         ["--model-id", MODEL, "--out", str(out), "--local", str(tmp_path / "local"), "--eval-dir", "/eval", "--node", NODE,
          "--aklr-root", str(make_checkout(tmp_path / "aklr")), "--aklr-sha", SHA, "--aiter-mode", "stack", "--aiter-sha", AITER,
          "--plan", str(planned), "--image-digest", made["image"]["digest"], *flags])  # fmt: skip
-    summary = json.loads((out / "track_b_summary.json").read_text())
+    summary = json.loads((out / "daily_summary.json").read_text())
     return SimpleNamespace(code=code, summary=summary, out=out, plan=planned, run_key=made["run_key"])
 
 
 def publish(run: SimpleNamespace, section: Path) -> dict | None:
     """latest.json after `run` was published into the site's section."""
-    assert report.main(["track-b", "--run-dir", str(run.out), "--plan", str(run.plan), "--job", "42",
+    assert report.main(["daily", "--run-dir", str(run.out), "--plan", str(run.plan), "--job", "42",
                         "--run-url", "https://example.test/42", str(section)]) == 0  # fmt: skip
     latest = section / "rl_e2e" / "latest.json"
     return json.loads(latest.read_text()) if latest.is_file() else None
@@ -117,7 +118,7 @@ def publish(run: SimpleNamespace, section: Path) -> dict | None:
 @pytest.fixture(scope="module")
 def green(tmp_path_factory):
     with pytest.MonkeyPatch.context() as patch:
-        yield run_daily(tmp_path_factory.mktemp("green"), patch, engine_log(ALL))
+        yield daily_job(tmp_path_factory.mktemp("green"), patch, engine_log(ALL))
 
 
 def test_a_daily_run_that_holds_is_green(green):
@@ -126,16 +127,17 @@ def test_a_daily_run_that_holds_is_green(green):
     raw = json.loads(Path(summary["stages"]["sweep"]["raw"]).read_text())
     assert [(r["round"], r["gpu"]) for r in raw["rounds"]] == [(card, card) for card in range(8)]
     assert sum(r["order"][0] == "off" for r in raw["rounds"]) == 4
-    g3 = summary["stages"]["e2e"]["g3"]
+    pair_verdict = summary["stages"]["e2e"]["pair_verdict"]
     assert (
-        g3["reported_not_gated"]["common_legal_steady_steps"]["on"]["e2e_effective_tok_per_gpu_s"] == 1280.0
+        pair_verdict["reported_not_gated"]["common_legal_steady_steps"]["on"]["e2e_effective_tok_per_gpu_s"]
+        == 1280.0
     )
-    assert g3["checks"]["4_convergence_risk_screen"]["metrics"]["abs_diff"]["on"] == 0.007
-    assert summary["table_a"]["contracts"][0]["kernels"] == [SERVED_BY]
+    assert pair_verdict["checks"]["4_convergence_risk_screen"]["metrics"]["abs_diff"]["on"] == 0.007
+    assert summary["dispatch_table"]["contracts"][0]["kernels"] == [SERVED_BY]
 
 
 def test_the_two_arms_differ_in_aklr_alone(green):
-    off, on = (json.loads((green.out / f"env_track_b_aklr_{arm}.json").read_text()) for arm in ("off", "on"))
+    off, on = (json.loads((green.out / f"env_daily_aklr_{arm}.json").read_text()) for arm in ("off", "on"))
     differing = {k for k in off.keys() | on.keys() if off.get(k) != on.get(k)} - {"_"}
     assert differing == {"AKLR_ENABLE", "AKLR_SRC", "AKLR_TRACE", "AKLR_AITER_PLUGIN", "RUN_NAME", "EXTRA_MILES_ARGS",
                          "RL_EVAL_SCORES_FILE"}  # fmt: skip
@@ -147,21 +149,34 @@ def test_a_green_run_is_published_under_its_run_key_without_where_it_ran(green, 
     latest = publish(green, tmp_path / "rl")
     (group,) = latest["groups"].values()
     assert (group["run_key"], group["complete"], group["verdict"]) == (green.run_key, True, "PASS")
-    assert latest["last_green"]["track_b"]["aklr_sha"] == SHA
+    assert latest["last_green"]["daily"]["aklr_sha"] == SHA
     published = "".join(p.read_text() for p in (tmp_path / "rl").rglob("*") if p.is_file())
     assert NODE.rpartition("-")[0] in published
     for private in (NODE, str(green.out), str(green.out.parent / "local"), "10.0.0.1"):
         assert private not in published
 
 
+def test_a_plan_of_another_commit_is_refused(green):
+    args = SimpleNamespace(
+        plan=green.plan,
+        model_id=MODEL,
+        aklr_sha="d" * 40,
+        image_digest=None,
+        aiter_mode="stack",
+        aiter_sha=AITER,
+    )
+    with pytest.raises(run_daily.ConfigError, match="not this run's"):
+        run_daily.plan_of(args)
+
+
 def test_a_retest_that_breaks_its_mechanisms_is_red_and_not_published(tmp_path, monkeypatch):
     monkeypatch.setenv("FAKE_RIGHT_ON", "60")
     block = "[aklr op] pid=501 contract=qwen2_moe_router_experts@1.0 scenario=s point=n=1 result=served kernel=triton:s:0 reason=-"
     log = engine_log(ALL, epochs=25) + block  # and the last weight update was not counted
-    run = run_daily(tmp_path, monkeypatch, log, "--measured-dir", str(tmp_path))
+    run = daily_job(tmp_path, monkeypatch, log, "--measured-dir", str(tmp_path))
     assert (run.code, run.summary["verdict"], run.summary["publishable"]) == (1, "FAIL", False)
-    assert sorted(run.summary["stages"]["e2e"]["g3"]["failed_checks"]) == [
-        "10_r3_route_guard", "11_final_eval", "3_weight_epochs_and_no_traceback"]  # fmt: skip
+    assert sorted(run.summary["stages"]["e2e"]["pair_verdict"]["failed_checks"]) == [
+        "10_routing_replay_guard", "11_final_eval", "3_weight_epochs_and_no_traceback"]  # fmt: skip
     assert "e2e:3_weight_epochs_and_no_traceback" in run.summary["fingerprint"]["weight_update_errors"]
     assert (run.out / "triage_ticket.md").is_file()
     assert publish(run, tmp_path / "rl") is None
@@ -186,15 +201,15 @@ def test_what_the_engines_served_decides_a_run_whose_stages_hold(
     tmp_path, served, registered, state, verdict
 ):
     ctx = {"aiter_mode": "stack", "aklr_root": str(make_checkout(tmp_path))}
-    found = run_track_b.judge_served(engine_log(served), registered, ctx, weight_epochs=26)
+    found = run_daily.judge_served(engine_log(served), registered, ctx, weight_epochs=26)
     assert found["state"] == state and found["startup_guard"]["pass"]
-    assert run_track_b.decide(HOLD, found)[0] == verdict
+    assert run_daily.decide(HOLD, found)[0] == verdict
 
 
 def test_an_engine_guard_that_does_not_hold_fails_a_run_that_served_everything(tmp_path):
     ctx = {"aiter_mode": "stack", "aklr_root": str(make_checkout(tmp_path))}
-    found = run_track_b.judge_served(engine_log(ALL, epochs=25), REGISTERED, ctx, weight_epochs=26)
-    assert found["state"] == "SERVED" and run_track_b.decide(HOLD, found)[0] == "FAIL"
+    found = run_daily.judge_served(engine_log(ALL, epochs=25), REGISTERED, ctx, weight_epochs=26)
+    assert found["state"] == "SERVED" and run_daily.decide(HOLD, found)[0] == "FAIL"
 
 
 @pytest.mark.parametrize(
@@ -219,10 +234,10 @@ def test_only_a_regression_or_a_sweep_that_is_not_whole_fails_the_sweep(
                    for arm, speed in (("off", 1000.0), ("on", 1000.0 * ratio + card))]}]}
         for card in range(4)
     }  # fmt: skip
-    (tmp_path / "raw.json").write_text(json.dumps(run_track_b.merge_sweep_parts(parts, asked)))
+    (tmp_path / "raw.json").write_text(json.dumps(run_daily.merge_sweep_parts(parts, asked)))
     calibration = {"protocol_id": "p", "floor_pct": 0.5, "points": {"decode_bs4": {"sigma_pair_pct": 1.0}}}
-    monkeypatch.setattr(run_track_b.sweep_verdict, "load_calibration", lambda _: calibration)
-    stage = run_track_b.sweep_stage(
+    monkeypatch.setattr(run_daily.sweep_verdict, "load_calibration", lambda _: calibration)
+    stage = run_daily.sweep_stage(
         {"raw": tmp_path / "raw.json", "exit_codes": codes}, "", tmp_path, min_rounds=3
     )
     assert (stage["board"]["state"], stage["state"]) == (board, state)
@@ -233,7 +248,8 @@ def test_only_a_regression_or_a_sweep_that_is_not_whole_fails_the_sweep(
     [(-15, True, "INCOMPLETE"), (-15, False, "FAIL"), (-11, True, "FAIL"), (1, True, "FAIL")],
 )
 def test_a_killed_arm_is_a_cut_pair_only_where_the_job_was_told_to_stop(code, told, state):
-    pair = {"g3": {"state": "FAIL", "failed_checks": []}, "arms": {"off": {"rc": 0}, "on": {"rc": code}}}
-    assert (
-        run_track_b.e2e_stage(pair, {"signal": 15, "source": "SIGTERM"} if told else None)["state"] == state
-    )
+    pair = {
+        "pair_verdict": {"state": "FAIL", "failed_checks": []},
+        "arms": {"off": {"rc": 0}, "on": {"rc": code}},
+    }
+    assert run_daily.e2e_stage(pair, {"signal": 15, "source": "SIGTERM"} if told else None)["state"] == state

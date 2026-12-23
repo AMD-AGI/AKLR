@@ -2,16 +2,16 @@
 # SPDX-License-Identifier: MIT
 """The daily job on one 8-GPU node, inside the Miles image, as root.
 
-    run_track_b.py --plan <plan.json> --model-id <id> --out <results> --local <node-local root> ...
+    run_daily.py --plan <plan.json> --model-id <id> --out <results> --local <node-local root> ...
 
 The weights and the data are on the node's own disk: <local>/<model name>, <local>/datasets. Two stages:
 
     sweep      the calibrated rollout sweep, one round (an AKLR-off and an AKLR-on server, one after the other) on each
                card at once, judged by gates/sweep_verdict.py. A regression at any point turns the run red
-    e2e        the Fully-Async 4+4 pair, AKLR off then on, judged by gates/g3_verdict.py
+    e2e        the Fully-Async 4+4 pair, AKLR off then on, judged by gates/pair_verdict.py
 
 What the AKLR-on arm served is judged on its own op-level trace. The exit code is the verdict in
-<out>/track_b_summary.json (EXIT):
+<out>/daily_summary.json (EXIT):
 
     PASS                       both stages hold
     FAIL                       a stage failed, or an engine guard did
@@ -56,7 +56,7 @@ PORT_BASE = 31000
 SWEEP_TIMEOUT_S = 3000.0
 CONFIG = REPO / "recipes" / "rl_e2e.yaml"
 MILES_RUNNER = REPO / "runners" / "run_miles_grpo.sh"
-ON_ARM = "track_b_aklr_on"
+ON_ARM = "daily_aklr_on"
 STAGES = ("sweep", "e2e")
 
 
@@ -67,7 +67,7 @@ def group_of(config: dict, model_id: str) -> dict:
 
 
 def note(text: str) -> None:
-    print(f"=== [track_b] {text} ({utc_now()}) ===", flush=True)
+    print(f"=== [daily] {text} ({utc_now()}) ===", flush=True)
 
 
 def read_log(path: str | Path) -> str:
@@ -92,9 +92,9 @@ def sweep_commands(ctx: dict) -> list[dict]:
         on_arm += f",measured_dir={ctx['measured_dir']}"
     commands = []
     for card in range(CARDS):
-        work = Path(ctx["local"]) / "track_b_work" / f"sweep_gpu{card}"
+        work = Path(ctx["local"]) / "daily_work" / f"sweep_gpu{card}"
         part = out / f"part_gpu{card}.json"
-        cmd = [sys.executable, str(REPO / "runners" / "rollout_sweep_abba.py"), "--model-path", ctx["model_path"],
+        cmd = [sys.executable, str(REPO / "runners" / "rollout_sweep.py"), "--model-path", ctx["model_path"],
                "--work-dir", str(work), "--out", str(part), "--log-dir", str(out / f"sweep_logs_gpu{card}"),
                "--arm", "off:off", "--arm", on_arm, "--compare", "global:off:on",
                "--rounds", "1", "--first-round", str(card), "--gpu", str(card), "--port", str(PORT_BASE + card),
@@ -340,7 +340,7 @@ def run_pair(ctx: dict, recipe: dict) -> dict:
     """AKLR off, then on, started alike: what differs between the arms is AKLR."""
     arms = {}
     for arm in ("off", "on"):
-        name = f"track_b_aklr_{arm}"
+        name = f"daily_aklr_{arm}"
         info, extra = fixed_eval(
             ctx, recipe["eval"], Path(ctx["out"]) / "e2e", name, interval=recipe["steps"]
         )
@@ -353,36 +353,36 @@ def run_pair(ctx: dict, recipe: dict) -> dict:
 
 
 def judge_pair(ctx: dict, recipe: dict, arms: dict, *, stamp: str, sweep_verdict_path: str | None) -> dict:
-    """The two arms' logs as run JSONs, and the G3 verdict on them."""
+    """The two arms' logs as run JSONs, and the verdict on them."""
     steps, skip = recipe["steps"], recipe["skip_first"]
     out = Path(ctx["out"]) / "e2e"
-    ids = {arm: f"{stamp}_track_b_async_4p4_aklr_{arm}" for arm in arms}
+    ids = {arm: f"{stamp}_daily_async_4p4_aklr_{arm}" for arm in arms}
     parsed = {}
     for arm in arms:
         served = (f"AKLR {ctx['aklr_sha']} serving from {'AKLR_MEASURED_DIR' if ctx['measured_dir'] else 'the committed schemas'}"
                   if arm == "on" else "AKLR not discoverable")  # fmt: skip
         parsed[arm] = export_run(ctx, arms[arm], run_id=ids[arm], skip=skip, enable=arm == "on", out=out,
-                                 title=f"Track B Fully-Async 4+4, AKLR {arm} ({steps} steps, same node)",
-                                 notes=f"Daily Track B, AKLR {arm}: aiter mode {ctx['aiter_mode']}, training seed {ctx['seed']}; {served}.")  # fmt: skip
-    verdict_file, tail = out / "g3_e2e_ab.json", recipe["tail_window"]
-    scores = {arm: str(out / f"eval_scores_track_b_aklr_{arm}.jsonl") for arm in arms}
-    cmd = [sys.executable, str(REPO / "gates" / "g3_verdict.py"), "--logs", ctx["out"], "--out", str(out),
-           "--off-id", ids["off"], "--on-id", ids["on"], "--off-run-name", "track_b_aklr_off", "--on-run-name", ON_ARM,
+                                 title=f"Daily Fully-Async 4+4, AKLR {arm} ({steps} steps, same node)",
+                                 notes=f"Daily run, AKLR {arm}: aiter mode {ctx['aiter_mode']}, training seed {ctx['seed']}; {served}.")  # fmt: skip
+    verdict_file, tail = out / "pair_verdict.json", recipe["tail_window"]
+    scores = {arm: str(out / f"eval_scores_daily_aklr_{arm}.jsonl") for arm in arms}
+    cmd = [sys.executable, str(REPO / "gates" / "pair_verdict.py"), "--logs", ctx["out"], "--out", str(out),
+           "--off-id", ids["off"], "--on-id", ids["on"], "--off-run-name", "daily_aklr_off", "--on-run-name", ON_ARM,
            "--steps", str(steps), "--skip-first", str(skip), "--rc-off", str(arms["off"]["rc"]), "--rc-on", str(arms["on"]["rc"]),
            "--parse-rc-off", str(parsed["off"]), "--parse-rc-on", str(parsed["on"]),
            "--max-abs-diff", str(recipe["max_abs_diff"]), "--max-kl", str(recipe["max_kl"]),
            "--min-steady-steps", str(recipe["min_steady_steps"]), "--hbm-stat", recipe["hbm_stat"],
            "--max-rollout-hbm-delta-gib", str(recipe["max_rollout_hbm_delta_gib"]),
            "--expect-weight-epochs", str(steps + 1),  # the first sync, then one a step
-           "--expect-weight-update-equal", "--expect-r3-guard",
+           "--expect-weight-update-equal", "--expect-routing-replay-guard",
            "--eval-scores-off", scores["off"], "--eval-scores-on", scores["on"], "--eval-delta", str(recipe["eval"]["delta"]),
            "--eval-problems", str(read_json(REPO / recipe["eval"]["sets"])["problems"]),
            "--tail-window", str(tail["steps"]), "--tail-reward-delta", str(tail["reward_delta"]),
            "--tail-kl-loss-ratio", str(tail["kl_loss_ratio"]),
            *(("--sweep-verdict", sweep_verdict_path) if sweep_verdict_path else ()), "--out-json", str(verdict_file)]  # fmt: skip
-    with open(out / "g3_verdict.log", "w") as log:
+    with open(out / "pair_verdict.log", "w") as log:
         subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT)
-    return {"arms": arms, "run_ids": ids, "g3": written(verdict_file), "verdict_file": str(verdict_file),
+    return {"arms": arms, "run_ids": ids, "pair_verdict": written(verdict_file), "verdict_file": str(verdict_file),
             "run_json": {arm: str(out / f"{ids[arm]}.json") for arm in ids}}  # fmt: skip
 
 
@@ -404,7 +404,7 @@ def e2e_stage(pair: dict, termination: dict | None = None) -> dict:
     """The pair's state. A pair with an arm that a signal ended was cut short (INCOMPLETE) only where this process was
     told to stop too (`termination`). A crash, or a kill nobody accounts for (the kernel's out-of-memory killer
     sends one as well), is the run's own failure."""
-    g3, killed = pair["g3"], killed_arms(pair["arms"])
+    pair_verdict, killed = pair["pair_verdict"], killed_arms(pair["arms"])
     stage = {**pair, "state": FAIL}
     if killed:
         ended = ", ".join(
@@ -414,24 +414,24 @@ def e2e_stage(pair: dict, termination: dict | None = None) -> dict:
             return {**stage, "state": INCOMPLETE, "cut_short": killed, "termination": termination,
                     "why": f"the pair was cut short: {ended} ({termination['source']})"}  # fmt: skip
         return {**stage, "killed": killed, "why": f"{ended}, and the job was not told to stop"}
-    if g3 is None:
-        return {**stage, "why": "the G3 verdict was not written (g3_verdict.log)"}
-    if g3["state"] == "PASS":
-        return {**stage, "state": PASS, "why": f"G3 PASS ({g3['regime']})"}
-    if g3["state"] == "INSUFFICIENT_STEADY_STEPS":
+    if pair_verdict is None:
+        return {**stage, "why": "the pair's verdict was not written (pair_verdict.log)"}
+    if pair_verdict["state"] == "PASS":
+        return {**stage, "state": PASS, "why": f"the pair holds ({pair_verdict['regime']})"}
+    if pair_verdict["state"] == "INSUFFICIENT_STEADY_STEPS":
         return {
             **stage,
             "state": INCOMPLETE,
-            "why": "G3 INSUFFICIENT_STEADY_STEPS: too few steady steps in common",
+            "why": "INSUFFICIENT_STEADY_STEPS: too few steady steps in common",
         }
-    return {**stage, "why": f"G3 FAIL: {g3['failed_checks']}"}
+    return {**stage, "why": f"the pair failed {pair_verdict['failed_checks']}"}
 
 
 # ------------------------------------------------------------------ what the AKLR-on engines served
 
 
-def table_a(log: str) -> dict:
-    """Table A: what AKLR's dispatch decided in the engines' schedulers, each distinct call once a process, with how
+def dispatch_table(log: str) -> dict:
+    """The dispatch table: what AKLR's dispatch decided in the engines' schedulers, each distinct call once a process, with how
     many schedulers logged it. Not how often a kernel ran or what it cost."""
     text = verify_target_served.ANSI.sub("", log)
     processes = verify_target_served.read_processes(text)["processes"]
@@ -500,7 +500,7 @@ def judge_served(log: str, registered: list[dict] | None, ctx: dict, *, weight_e
         "served_by_every_scheduler": len(by_every),
         "startup_guard": {"pass": guard["verdict"] == "PASS", "errors": guard["errors"][:20]},
         "weight_epochs": guard.get("weight_epochs"),
-        "r3_guard": guard["r3_guard"],
+        "routing_replay_guard": guard["routing_replay_guard"],
         "expected_ops": expected,
     }
 
@@ -533,9 +533,9 @@ def gpu_util(log: str | Path | None, windows: dict[str, tuple[float, float]]) ->
     }
 
 
-def pair_metrics(g3: dict) -> list[dict]:
+def pair_metrics(pair_verdict: dict) -> list[dict]:
     """The numbers of a failed pair that are out of line, each with its limit."""
-    failed, checks, found = g3["failed_checks"], g3["checks"], []
+    failed, checks, found = pair_verdict["failed_checks"], pair_verdict["checks"], []
 
     def add(metric: str, limit, **by_step) -> None:
         found.append({"leg": "e2e", "metric": metric, "limit": limit, "by_step": by_step})
@@ -590,9 +590,9 @@ def fingerprint(stages: dict, served: dict, table: dict) -> dict:
         checks += [f"sweep:{problem}"[:300] for problem in board["problems"][:6]]
         metrics += [{"leg": "sweep", "metric": f"rollout tok/s at {alert['point']}", "limit": f"-MDE {alert['mde_pct']}%",
                      "by_step": {k: alert[k] for k in ("delta_pct", "ci_hi_pct")}} for alert in board["alerts"]]  # fmt: skip
-    if "e2e" in failed and e2e["g3"]:
-        checks += [f"e2e:{name}" for name in e2e["g3"]["failed_checks"]]
-        metrics += pair_metrics(e2e["g3"])
+    if "e2e" in failed and e2e["pair_verdict"]:
+        checks += [f"e2e:{name}" for name in e2e["pair_verdict"]["failed_checks"]]
+        metrics += pair_metrics(e2e["pair_verdict"])
         weights += [
             check
             for check in checks
@@ -729,7 +729,7 @@ def context(args: argparse.Namespace, group: dict, *, seed: int) -> dict:
         "measured_dir": args.measured_dir,
         "node": args.node,
         "image": args.image,
-        "same_node_group": f"track_b_{args.node}_{args.stamp}",
+        "same_node_group": f"daily_{args.node}_{args.stamp}",
         "cwd": args.cwd,
     }
 
@@ -748,7 +748,7 @@ def provenance(args: argparse.Namespace, group: dict, plan: dict, seed: int) -> 
 
 def run(args: argparse.Namespace) -> int:
     group = group_of(load_config(CONFIG), args.model_id)
-    recipe = group["track_b"]
+    recipe = group["daily"]
     plan = plan_of(args)
     seed = plan["run_key_parts"]["seed"] if plan else group["seed"]
     ctx = context(args, group, seed=seed)
@@ -760,12 +760,12 @@ def run(args: argparse.Namespace) -> int:
     stages: dict[str, dict] = {}
     windows: dict[str, list[int]] = {}
     summary = {
-        "track": "B", "run_id": f"{args.stamp}_track_b_{args.model_id}", "verdict": "RUNNING", "started": utc_now(),
+        "run_id": f"{args.stamp}_daily_{args.model_id}", "verdict": "RUNNING", "started": utc_now(),
         **provenance(args, group, plan, seed), "target": group["target"], "topology": group["topology"], "publish": publish,
         "measured_dir": args.measured_dir, "schemas": "AKLR_MEASURED_DIR" if args.measured_dir else "committed",
         "gpu_layout": f"sweep on {CARDS} cards, then Fully-Async 4+4 on {CARDS}", "stages": stages, "windows": windows,
     }  # fmt: skip
-    summary_path = write_json(out / "track_b_summary.json", summary)
+    summary_path = write_json(out / "daily_summary.json", summary)
     termination = stop_is_recorded()
 
     def ended(name: str, since: float) -> None:
@@ -785,7 +785,7 @@ def run(args: argparse.Namespace) -> int:
     windows.update(
         {f"e2e_{arm}": [arms[arm]["window"][k] for k in ("start_epoch", "end_epoch")] for arm in arms}
     )
-    # a sweep that is no measurement is not handed to G3 as a ruler
+    # a sweep that is no measurement is not handed to the pair's verdict
     valid = stages["sweep"].get("board", {}).get("state") not in (None, "INVALID")
     pair = judge_pair(ctx, recipe["e2e"], arms, stamp=args.stamp,
                       sweep_verdict_path=stages["sweep"]["verdict_file"] if valid else None)  # fmt: skip
@@ -796,7 +796,7 @@ def run(args: argparse.Namespace) -> int:
     served = judge_served(on_log, registered, ctx,
                           weight_epochs=None if killed_arms(arms) else recipe["e2e"]["steps"] + 1)  # fmt: skip
     served.update(guard_judged_on=ON_ARM, operators_judged_on=ON_ARM)
-    table = {**table_a(on_log), "from": ON_ARM}
+    table = {**dispatch_table(on_log), "from": ON_ARM}
     ended("e2e", since)
 
     verdict, reasons = decide(stages, served)
@@ -806,12 +806,12 @@ def run(args: argparse.Namespace) -> int:
         verdict=verdict, reasons=reasons, ended=utc_now(), wall_s=round(time.time() - started, 1),
         publishable=blocked is None, gain_card_blocked=publish and blocked is not None, gain_card_blocked_because=blocked,
         alerts=stages["sweep"].get("board", {}).get("alerts", []), served=served,
-        table_a=table, gpu_util=util, fingerprint=fingerprint(stages, served, table),
+        dispatch_table=table, gpu_util=util, fingerprint=fingerprint(stages, served, table),
     )  # fmt: skip
     write_json(summary_path, summary)
     if verdict != PASS:
         write_triage(summary, args, out)
-    print(json.dumps({"track_b": verdict, "reasons": reasons, "expected_operators": served["state"],
+    print(json.dumps({"daily": verdict, "reasons": reasons, "expected_operators": served["state"],
                       "gpu_util_pct": util.get("mean_pct_so_far"), "summary": str(summary_path)}))  # fmt: skip
     return EXIT[verdict]
 
@@ -850,7 +850,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return run(args)
     except (ValueError, OSError) as error:
-        print(f"run_track_b: {type(error).__name__}: {error}", file=sys.stderr)
+        print(f"run_daily: {type(error).__name__}: {error}", file=sys.stderr)
         return 64
 
 

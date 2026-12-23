@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Gate G1 (weight reload round trip): AKLR under online weight updates, as Miles's fully async rollouts do them.
+"""The weight-reload gate: AKLR under online weight updates, as Miles's fully async rollouts do them.
 
 For each arm (AKLR off, AKLR off a second time, AKLR on) one TP1 SGLang server is started, and this process, the
 trainer's stand-in on its own GPU, pushes the whole checkpoint to it four times over the path Miles uses
@@ -50,7 +50,7 @@ MIN_SHIFT = 0.05
 NUM_PROMPTS = 16
 INFLIGHT_TOKENS = 384
 PAUSE_AFTER_TOKENS = 64
-GROUP = "g1_weight_reload"
+GROUP = "weight_reload"
 BUCKET_BYTES = 2 << 30
 
 
@@ -291,7 +291,7 @@ def rescored(server: Server, prompt: list[int], flight: dict, at_pause: int) -> 
 
 
 def run_arm(args, arm: str, named, prompts) -> dict:
-    work = Path(args.work_dir) / f"g1_{arm}"
+    work = Path(args.work_dir) / f"weight_reload_{arm}"
     log = work / "server.log"
     server = Server(
         args.model_path,
@@ -417,7 +417,7 @@ def main() -> int:
     named = load_checkpoint(args.model_path)
     arms = {}
     for arm in ARMS:
-        print(f"[g1] arm {arm} ...", flush=True)
+        print(f"[weight_reload] arm {arm} ...", flush=True)
         arms[arm] = run_arm(args, arm, named, prompts)
     checks = verdict(arms)
     passed = all(c["pass"] for c in checks.values())
@@ -427,7 +427,7 @@ def main() -> int:
     write_json(
         args.out_json,
         {
-            "gate": "G1_weight_reload",
+            "gate": "weight_reload",
             "pass": passed,
             "checks": checks,
             "thresholds": {"max_diff": MAX_DIFF, "min_shift": MIN_SHIFT, "amplitudes": AMPLITUDES},
@@ -436,7 +436,11 @@ def main() -> int:
             "model_path": args.model_path,
         },
     )
-    print(json.dumps({"gate": "G1", "pass": passed, "checks": {k: v["pass"] for k, v in checks.items()}}))
+    print(
+        json.dumps(
+            {"gate": "weight_reload", "pass": passed, "checks": {k: v["pass"] for k, v in checks.items()}}
+        )
+    )
     return 0 if passed else 1
 
 

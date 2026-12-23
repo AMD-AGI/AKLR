@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""The verdict of gate G3 on a Fully-Async 4+4 pair (AKLR off, then on, one node), from the run JSONs under --out
-(profilers/parse_baseline_logs.py) and the runs' logs under --logs. run_track_b.py calls it in the job.
+"""The verdict on a Fully-Async 4+4 pair (AKLR off, then on, one node), from the run JSONs under --out
+(profilers/parse_baseline_logs.py) and the runs' logs under --logs. run_daily.py calls it in the job.
 
     PASS                       exit 0  every check holds
     FAIL                       exit 1  a check failed
@@ -15,9 +15,9 @@
   5    Steady state: at least --min-steady-steps steps that are steady in both arms (classify_arm).
   6    E2E tok/GPU/s on those steps is not more than MAX_E2E_REGRESSION_PCT below the AKLR-off arm.
   7    Rollout HBM is not more than --max-rollout-hbm-delta-gib above it (when the runs have memory samples).
-  8    Rollout net gain: reported. Only a regression ruler A found (--sweep-verdict) fails it.
+  8    Rollout net gain: reported. Only a regression the rollout sweep found (--sweep-verdict) fails it.
   9    --expect-weight-update-equal: every engine compared every tensor after the first sync, none was unequal.
-  10   --expect-r3-guard: no select_experts hooked and no whole MoE block served, so routing replay sees every token.
+  10   --expect-routing-replay-guard: no select_experts hooked and no whole MoE block served, so routing replay sees every token.
   11   --eval-scores-*: the fixed eval after the last step, problem by problem, within --eval-delta.
   12   --tail-window: the mean raw reward and KL loss of the last steps, within a tolerance.
 """
@@ -40,7 +40,7 @@ from utils.files import read_json, write_json
 from rl_e2e.gates import daily_checks
 from rl_e2e.gates.gate_common import read_evidence
 from rl_e2e.gates.sweep_verdict import GAIN, INCONCLUSIVE, REGRESSION
-from rl_e2e.gates.verify_target_served import r3_guard
+from rl_e2e.gates.verify_target_served import routing_replay_guard
 from rl_e2e.profilers.parse_baseline_logs import engine_health
 
 PASS, FAIL, INSUFFICIENT = "PASS", "FAIL", "INSUFFICIENT_STEADY_STEPS"
@@ -362,7 +362,7 @@ def rollout_hbm(runs: dict, *, stat: str, max_delta_gib: float) -> dict:
     return {"pass": ok, "status": PASS if ok else FAIL, **result, "on_minus_off_gib": delta}
 
 
-def ruler_a(path: str | Path | None) -> dict:
+def sweep_outcome(path: str | Path | None) -> dict:
     """What the calibrated one-card sweep concluded (gates/sweep_verdict.py)."""
     if path is None:
         return {"state": "NOT_PROVIDED"}
@@ -370,20 +370,20 @@ def ruler_a(path: str | Path | None) -> dict:
     states = {"pass": GAIN, "regression": REGRESSION, "inconclusive": INCONCLUSIVE}
     if outcome not in states:
         raise ValueError(
-            f"--sweep-verdict {path}: its outcome is {outcome!r}; a sweep that is not a measurement is no ruler"
+            f"--sweep-verdict {path}: its outcome is {outcome!r}; a sweep that is not a measurement judges nothing"
         )
     return {"state": states[outcome], "path": str(path)}
 
 
 def rollout_net_gain(regime: str | None, steady: dict, e2e: dict, sweep: dict) -> dict:
-    """Check 8. A step capped by training shows no rollout gain, so for a train_bound pair ruler A judges alone; any
+    """Check 8. A step capped by training shows no rollout gain, so for a train_bound pair the sweep judges alone; any
     other pair must show the gain too."""
     wait = {arm: found["rollout_wait_s"] for arm, found in steady.items()}
     confirmed = sweep["state"] == GAIN
     if regime == TRAIN_BOUND:
-        basis = "ruler A alone: both arms are train_bound, so the step time shows no rollout gain"
+        basis = "the sweep alone: both arms are train_bound, so the step time shows no rollout gain"
     else:
-        basis = "a gain needs ruler A's, E2E tok/GPU/s above the AKLR-off arm and the exposed rollout wait below it"
+        basis = "a gain needs the sweep's, E2E tok/GPU/s above the AKLR-off arm and the exposed rollout wait below it"
         confirmed = confirmed and (e2e.get("delta_pct") or 0) > 0 and wait["on"] < wait["off"]
     if regime is None or sweep["state"] == "NOT_PROVIDED":
         state = "NOT_JUDGED"
@@ -395,7 +395,7 @@ def rollout_net_gain(regime: str | None, steady: dict, e2e: dict, sweep: dict) -
         "pass": state != REGRESSION,
         "state": state,
         "basis": basis,
-        "ruler_a": sweep,
+        "sweep": sweep,
         "e2e_delta_pct": e2e.get("delta_pct"),
         "exposed_rollout_wait_s": wait,
     }
@@ -432,11 +432,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--logs", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True, help="where the run JSONs are")
-    parser.add_argument("--out-json", type=Path, default=None, help="default: <out>/g3_e2e_ab.json")
+    parser.add_argument("--out-json", type=Path, default=None, help="default: <out>/pair_verdict.json")
     parser.add_argument("--off-id", required=True, help="the off arm's run JSON is <out>/<id>.json")
     parser.add_argument("--on-id", required=True)
-    parser.add_argument("--off-run-name", default="g3_aklr_off", help="its log is <logs>/<name>.log")
-    parser.add_argument("--on-run-name", default="g3_aklr_on")
+    parser.add_argument("--off-run-name", default="aklr_off", help="its log is <logs>/<name>.log")
+    parser.add_argument("--on-run-name", default="aklr_on")
     parser.add_argument("--steps", type=int, required=True, help="the steps an arm was asked for")
     parser.add_argument("--skip-first", type=int, default=3)
     parser.add_argument("--rc-off", type=int, default=0, help="exit code of the off arm's run")
@@ -453,12 +453,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="p95: the level held; peak: one sample of a transient",
     )
     parser.add_argument("--max-rollout-hbm-delta-gib", type=float, default=4.0)
-    parser.add_argument(
-        "--sweep-verdict", type=Path, default=None, help="ruler A: gates/sweep_verdict.py's JSON"
-    )
+    parser.add_argument("--sweep-verdict", type=Path, default=None, help="gates/sweep_verdict.py's JSON")
     parser.add_argument("--expect-weight-epochs", type=int, default=None)
     parser.add_argument("--expect-weight-update-equal", action="store_true")
-    parser.add_argument("--expect-r3-guard", action="store_true")
+    parser.add_argument("--expect-routing-replay-guard", action="store_true")
     parser.add_argument("--eval-scores-off", type=Path, default=None)
     parser.add_argument("--eval-scores-on", type=Path, default=None)
     parser.add_argument("--eval-problems", type=int, default=None, help="the problems of the eval set")
@@ -517,12 +515,14 @@ def verdict(args: argparse.Namespace) -> dict:
     checks["7_rollout_peak_hbm"] = rollout_hbm(
         runs, stat=args.hbm_stat, max_delta_gib=args.max_rollout_hbm_delta_gib
     )
-    checks["8_rollout_net_gain"] = rollout_net_gain(state["regime"], steady, e2e, ruler_a(args.sweep_verdict))
+    checks["8_rollout_net_gain"] = rollout_net_gain(
+        state["regime"], steady, e2e, sweep_outcome(args.sweep_verdict)
+    )
     if args.expect_weight_update_equal:
         equal = {arm: daily_checks.weight_update_equal(text, ROLLOUT_ENGINES) for arm, text in texts.items()}
         checks["9_weight_update_equal"] = {"pass": all(e["pass"] for e in equal.values()), **equal}
-    if args.expect_r3_guard:
-        checks["10_r3_route_guard"] = r3_guard(texts["on"])
+    if args.expect_routing_replay_guard:
+        checks["10_routing_replay_guard"] = routing_replay_guard(texts["on"])
     if args.eval_scores_off or args.eval_scores_on:
         final = daily_checks.final_eval(
             {"off": args.eval_scores_off, "on": args.eval_scores_on},
@@ -548,7 +548,7 @@ def verdict(args: argparse.Namespace) -> dict:
     outcome = FAIL if failed else PASS if state["pass"] else INSUFFICIENT
     health = {arm: engine_health(text) for arm, text in texts.items()}
     return {
-        "gate": "G3_e2e_ab",
+        "gate": "pair_verdict",
         "state": outcome,
         "pass": outcome == PASS,
         "failed_checks": failed,
@@ -563,11 +563,11 @@ def verdict(args: argparse.Namespace) -> dict:
 def main() -> int:
     args = build_parser().parse_args()
     result = verdict(args)
-    write_json(args.out_json or args.out / "g3_e2e_ab.json", result)
+    write_json(args.out_json or args.out / "pair_verdict.json", result)
     print(
         json.dumps(
             {
-                "gate": "G3",
+                "gate": "pair_verdict",
                 "state": result["state"],
                 "regime": result["regime"],
                 "checks": {name: check["pass"] for name, check in result["checks"].items()},

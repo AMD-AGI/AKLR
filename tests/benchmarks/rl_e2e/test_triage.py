@@ -40,7 +40,6 @@ def test_a_red_line_names_the_commit_that_changed_the_served_kernel_and_not_one_
         "metrics_out_of_line": [{"leg": "e2e", "metric": "train_rollout_kl", "limit": {}, "by_step": {"on": 0.0004}}],
     }  # fmt: skip
     red = {
-        "track": "B",
         "verdict": "FAIL",
         "aiter_mode": "stack",
         "node": "mi355x",

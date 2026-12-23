@@ -29,8 +29,8 @@
       --_bad-ink: #b02a2a;
       /* series: the two arms, the five parts of a step */
       --s-off: #2a78d6;  --s-on: #eb6834;
-      --g1: #1baf7a; --g2: #eda100; --g3: #e87ba4; --g4: #008300; --g5: #a5a39b;
-      --g1-ink: #fff; --g2-ink: #0b0b0b; --g3-ink: #fff; --g4-ink: #fff; --g5-ink: #0b0b0b;
+      --series1: #1baf7a; --series2: #eda100; --series3: #e87ba4; --series4: #008300; --series5: #a5a39b;
+      --series1-ink: #fff; --series2-ink: #0b0b0b; --series3-ink: #fff; --series4-ink: #fff; --series5-ink: #0b0b0b;
     }
     @media (prefers-color-scheme: dark) {
       body {
@@ -51,8 +51,8 @@
         --_good-ink: #2fbf2f;
         --_bad-ink: #ee7b7b;
         --s-off: #3987e5;  --s-on: #d95926;
-        --g1: #199e70; --g2: #c98500; --g3: #d55181; --g4: #008300; --g5: #6b6a65;
-        --g1-ink: #fff; --g2-ink: #fff; --g3-ink: #fff; --g4-ink: #fff; --g5-ink: #fff;
+        --series1: #199e70; --series2: #c98500; --series3: #d55181; --series4: #008300; --series5: #6b6a65;
+        --series1-ink: #fff; --series2-ink: #fff; --series3-ink: #fff; --series4-ink: #fff; --series5-ink: #fff;
       }
     }
     * { box-sizing: border-box; }
@@ -104,7 +104,7 @@
     .card > header p, .cap { color: var(--_ink-3); font-size: 12px; }
     .cap { margin-top: 8px; max-width: 110ch; }
     .grid { display: grid; gap: 12px; margin-top: 12px; }
-    .g2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); }
+    .cols2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); }
     .gh { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
     .gk { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .gk .w2 { grid-column: span 2; }
@@ -334,7 +334,7 @@
     function tview(html) { return '<details class="tv"><summary>Table view</summary>' + html + '</details>'; }
 
     // ------------------------------------------------------------ data access
-    function tb() { return obj(DATA && DATA.track_b); }
+    function tb() { return obj(DATA && DATA.daily); }
     function tbRuns() { return arr(tb().runs); }
     function selectedRun() {
       var runs = tbRuns(), want = STATE.run || tb().latest, hit = null;
@@ -433,7 +433,7 @@
           if (p.verdict !== 'PASS' && bw >= 40) s += T(x(i), H - Bm + 28, p.verdict, 'tm t10', 'middle');
         }
         var id = tip(ns, {
-          t: p.run_id, s: day(p.date) + ' · daily Track B run (common steady steps)',
+          t: p.run_id, s: day(p.date) + ' · daily run (common steady steps)',
           rows: [{ c: 'var(--s-off)', l: 'OFF', v: fmt(off, 1) + ' tok/GPU/s' }, { c: 'var(--s-on)', l: 'ON', v: fmt(on, 1) + ' tok/GPU/s' },
                  { l: 'Δ ON vs OFF', v: pc(obj(p.delta_pct).e2e_tok_per_gpu_s) }, { l: 'step time OFF → ON', v: fmt(obj(p.step_time_s).off, 2) + ' → ' + fmt(obj(p.step_time_s).on, 2) + ' s' }],
           n: 'verdict ' + (p.verdict || 'n/a') + ' · regime ' + (p.regime || 'not known') + (p.node ? ' · ' + p.node : '') + (p.aklr_sha ? ' · AKLR ' + String(p.aklr_sha).slice(0, 9) : '')
@@ -467,9 +467,9 @@
           if (!isNum(v) || v <= 0) return;
           var x0 = x(acc), x1 = x(acc + v), wd = Math.max(0, x1 - x0 - 2), label = fmt(v, 1);
           acc += v;
-          var id = tip(ns, { t: sg[1], s: 'AKLR ' + a + ' · steady step', rows: [{ c: 'var(--g' + (k + 1) + ')', l: 'time', v: fmt(v, 2) + ' s' }, { l: 'share of the step', v: fmt(v / tot[a] * 100, 1) + '%' }] });
-          s += '<rect class="seg" tabindex="0" data-tip="' + id + '" x="' + r1(x0) + '" y="' + y0 + '" width="' + r1(wd) + '" height="' + bh + '" fill="var(--g' + (k + 1) + ')"/>';
-          if (wd >= tw(label) + 12) s += '<text x="' + r1(x0 + 6) + '" y="' + (y0 + bh / 2 + 4) + '" style="fill:var(--g' + (k + 1) + '-ink);pointer-events:none">' + label + '</text>';
+          var id = tip(ns, { t: sg[1], s: 'AKLR ' + a + ' · steady step', rows: [{ c: 'var(--series' + (k + 1) + ')', l: 'time', v: fmt(v, 2) + ' s' }, { l: 'share of the step', v: fmt(v / tot[a] * 100, 1) + '%' }] });
+          s += '<rect class="seg" tabindex="0" data-tip="' + id + '" x="' + r1(x0) + '" y="' + y0 + '" width="' + r1(wd) + '" height="' + bh + '" fill="var(--series' + (k + 1) + ')"/>';
+          if (wd >= tw(label) + 12) s += '<text x="' + r1(x0 + 6) + '" y="' + (y0 + bh / 2 + 4) + '" style="fill:var(--series' + (k + 1) + '-ink);pointer-events:none">' + label + '</text>';
         });
         s += '</g>' + T(end + 6, y0 + bh / 2 + 4, fmt(obj(arms[a]).step_time_s, 2) + ' s', 'tb');
       });
@@ -735,11 +735,11 @@
     function chart(id, fn) { CH[id] = fn; return '<div class="chart" data-chart="' + id + '"></div>'; }
     function runStrip(run) {
       var env = obj(run.env);
-      return '<div class="runstrip"><span>Track B run <b class="mono">' + esc(run.run_id) + '</b></span><span>' + esc(day(run.date)) + '</span>' + badge(run.verdict) +
+      return '<div class="runstrip"><span>Daily run <b class="mono">' + esc(run.run_id) + '</b></span><span>' + esc(day(run.date)) + '</span>' + badge(run.verdict) +
         '<span>AKLR ' + sha(env.aklr_sha) + '</span><span>node <b>' + txt(env.node) + '</b></span><span>' + txt(env.model || env.model_id) + ' · ' + txt(env.topology) + '</span>' +
         (isNum(run.wall_s) ? '<span>wall ' + dur(run.wall_s) + '</span>' : '') + (run.run_id === tb().latest ? tag('latest') : tag('not the latest', true)) + '</div>';
     }
-    function noRun() { return empty('No Track B run has been published yet.', 'A daily run appears here once it is published.'); }
+    function noRun() { return empty('No daily run has been published yet.', 'A daily run appears here once it is published.'); }
     function arrow(up) { return '<svg viewBox="0 0 10 10" aria-hidden="true"><path fill="currentColor" d="' + (up ? 'M5 1l4.5 8h-9z' : 'M5 9l4.5-8h-9z') + '"/></svg>'; }
     function delta(v, lowerIsBetter, words) {
       if (!isNum(v)) return '<span class="dl flat">Δ n/a</span>';
@@ -820,7 +820,7 @@
         td(light(expected != null, wePass)),
         td(!we && !names.length ? DASH : (expected != null ? 'expected ' + esc(expected) : 'no count was asked of this pair') +
           (we ? ' · last epoch ' + esc(g(we.last_epoch)) + ' · ' + (arr(we.engines_per_epoch).length ? esc(we.engines_per_epoch.join(' / ')) : '—') + ' engines an epoch' +
-                (expected == null ? sub('G3 check 3 (epochs logged, no traceback): ' + (we.pass === true ? 'PASS' : we.pass === false ? 'FAIL' : 'n/a')) : '') : '') +
+                (expected == null ? sub('epochs logged, no traceback: ' + (we.pass === true ? 'PASS' : we.pass === false ? 'FAIL' : 'n/a')) : '') : '') +
           (names.length ? '<div class="chips" style="margin-top:4px">' + names.map(function (name) {
             var sc = obj(scheds[name]), ok = engineOk(name);
             return '<span class="chip lv-' + (ok ? 'ok' : 'crit') + '">' + ico(ok ? 'ok' : 'crit') + '<span class="mono xs">' + esc(name) + '</span><span>' + esc(g(sc.logged)) + ' logged · last ' + esc(g(sc.last)) +
@@ -836,8 +836,8 @@
             (x.unequal_tensors ? '<b>' + esc(g(x.unequal_tensors)) + ' unequal tensor' + (x.unequal_tensors > 1 ? 's' : '') + '</b>' : esc(g(x.unequal_tensors)) + ' unequal tensors') + '</div>';
         }).join(''))]));
 
-      var r3 = m.r3_guard || obj(sv).r3_guard, routes = obj(obj(r3).moe_block_routes);
-      rows.push(tr([td('<b>R3 guard</b>' + sub('routing replay: select_experts stays sglang’s own, and no whole MoE block is served')),
+      var r3 = m.routing_replay_guard || obj(sv).routing_replay_guard, routes = obj(obj(r3).moe_block_routes);
+      rows.push(tr([td('<b>Routing-replay guard</b>' + sub('select_experts stays sglang’s own, and no whole MoE block is served')),
         td(light(!!r3, obj(r3).pass)),
         td(!r3 ? DASH : 'select_experts hooked: ' + (arr(r3.select_experts_hooked_in).length ? '<b>' + esc(r3.select_experts_hooked_in.join(', ')) + '</b>' : 'no') +
           ' · routed by AKLR: ' + (r3.select_experts_routed ? '<b>yes</b>' : 'no') +
@@ -922,7 +922,7 @@
       return card(title, (span.length === 2 ? 'steps ' + esc(span[0]) + '–' + esc(span[1]) : 'the last steps') + (isNum(tail.window) ? ' · a window of ' + tail.window : '') + ' · a tolerance on window means, never step against step',
         '<div class="chips" style="margin-bottom:10px">' + badge(tail.pass === true ? 'PASS' : tail.pass === false ? 'FAIL' : 'n/a', null, true) +
         (arr(tail.failed).length ? tag('failed: ' + tail.failed.join(', ')) : '') + (tail.why ? '<span class="sm mut wrap">' + esc(tail.why) + '</span>' : '') + '</div>' +
-        '<div class="grid g2" style="margin-top:0"><div><h4 style="margin-top:0">Raw reward by blocks of steps</h4>' + legendArms() +
+        '<div class="grid cols2" style="margin-top:0"><div><h4 style="margin-top:0">Raw reward by blocks of steps</h4>' + legendArms() +
           chart('curve', function (ns, w) { return curveChart(ns, w, curve, span); }) +
           tview(table(['Steps', '#OFF mean reward', '#ON mean reward', '#ON − OFF'], curve.map(function (b) {
             var st = arr(b.steps);
@@ -969,7 +969,7 @@
         return '<span title="' + esc(st.why || '') + '">' + badge(name + ' ' + (st.state || 'n/a'), lvOf(st.state)) + '</span>';
       }).join('');
       var verdictTile = kpi('Run verdict', '<div>' + badge(run.verdict, null, true) + '</div>' + list(run.reasons, run.verdict === 'PASS' ? 'No reason recorded: every gating stage passed.' : 'No reason recorded.') +
-        (e ? '<div class="sm mut">G3 state ' + esc(e.g3_state || 'n/a') + (arr(e.failed_checks).length ? ' · failed checks: ' + esc(e.failed_checks.join(', ')) : '') + '</div>' : '') +
+        (e ? '<div class="sm mut">pair verdict ' + esc(e.pair_state || 'n/a') + (arr(e.failed_checks).length ? ' · failed checks: ' + esc(e.failed_checks.join(', ')) : '') + '</div>' : '') +
         '<div class="chips">' + stages + '</div>');
       if (!e) {
         return out + '<div class="grid gk">' + verdictTile + gpuTile(run) + '</div><div class="grid">' +
@@ -989,10 +989,10 @@
 
       var segRows = SEGS.map(function (sg, k) {
         var a = obj(off.segments)[sg[0]], b = obj(on.segments)[sg[0]], both = isNum(a) && isNum(b);
-        return tr([td('<i class="sw" style="background:var(--g' + (k + 1) + ')"></i> ' + esc(sg[1])), num(fmt(a, 2)), num(fmt(b, 2)), num(both ? sgn(b - a) : '—'), num(both && a ? pc((b / a - 1) * 100, 1) : '—')]);
+        return tr([td('<i class="sw" style="background:var(--series' + (k + 1) + ')"></i> ' + esc(sg[1])), num(fmt(a, 2)), num(fmt(b, 2)), num(both ? sgn(b - a) : '—'), num(both && a ? pc((b / a - 1) * 100, 1) : '—')]);
       });
-      out += '<div class="grid g2">' + card('A steady step, part by part', 'mean over the common steady steps, seconds',
-        '<div class="legend">' + SEGS.map(function (sg, k) { return '<span><i class="sw" style="background:var(--g' + (k + 1) + ')"></i>' + esc(sg[1]) + '</span>'; }).join('') + '</div>' +
+      out += '<div class="grid cols2">' + card('A steady step, part by part', 'mean over the common steady steps, seconds',
+        '<div class="legend">' + SEGS.map(function (sg, k) { return '<span><i class="sw" style="background:var(--series' + (k + 1) + ')"></i>' + esc(sg[1]) + '</span>'; }).join('') + '</div>' +
         chart('seg', function (ns, w) { return segChart(ns, w, obj(e.arms)); }) +
         table(['Part', '#OFF s', '#ON s', '#Δ s', '#Δ %'], segRows, {
           foot: tr([td('step time'), num(fmt(off.step_time_s, 2)), num(fmt(on.step_time_s, 2)), num(isNum(off.step_time_s) && isNum(on.step_time_s) ? sgn(on.step_time_s - off.step_time_s) : '—'), num(pc(dp.step_time))])
@@ -1039,7 +1039,7 @@
         var max = 0;
         pre.forEach(function (p) { ['off', 'on'].forEach(function (a) { var v = obj(p.tok_s)[a]; if (isNum(v) && v > max) max = v; }); });
         var markKey = function (state) { return '<span><svg width="14" height="14">' + stateMark(state, 7, 7) + '</svg>' + esc(state) + '</span>'; };
-        out += '<div class="grid g2">' + card('Decode — Δ% ON vs OFF by batch size', 'paired difference of tok/s, percent',
+        out += '<div class="grid cols2">' + card('Decode — Δ% ON vs OFF by batch size', 'paired difference of tok/s, percent',
           '<div class="legend">' + ['GAIN_CONFIRMED', 'REGRESSION', 'INCONCLUSIVE', 'INVALID'].map(markKey).join('') +
           '<span><svg width="12" height="14"><path d="M6 1v12M2 1h8M2 13h8" stroke="var(--_ink-2)" stroke-width="1.5" fill="none"/></svg>95% CI</span>' +
           '<span><i class="sw" style="background:var(--_idle-bg);border:1px solid var(--_line)"></i>± MDE of the point</span></div>' +
@@ -1070,7 +1070,7 @@
       var keys = Object.keys(obj(l));
       return keys.length ? keys.map(function (k) { return '<span class="mono xs wrap">' + esc(k) + ' <b>' + esc(isNum(l[k]) ? String(Number(l[k].toPrecision(6))) : g(l[k])) + '</b></span>'; }).join('<br>') : DASH;
     }
-    function trackBHealth(run) {
+    function dailyHealth(run) {
       if (!run) return noRun();
       var e = run.e2e, sv = run.served, out = runStrip(run) + '<div class="grid gh">';
       if (!e) {
@@ -1098,14 +1098,14 @@
         '<div class="facts"><div><span>registered</span><b>' + esc(g(sv.registered)) + '</b></div><div><span>qualified</span><b>' + esc(g(sv.qualified)) + '</b></div>' +
         '<div><span>served by some scheduler</span><b>' + esc(g(sv.served_by_some_scheduler)) + ' / ' + esc(g(sv.qualified)) + '</b></div>' +
         '<div><span>served by every scheduler</span><b>' + esc(g(sv.served_by_every_scheduler)) + ' / ' + esc(g(sv.qualified)) + '</b></div>' +
-        '<div><span title="the start of the engines (hooks, provider) and, where the recipe asks, the weight epochs and the R3 guard">engine guard</span><b>' + (sv.startup_guard_pass === true ? badge('PASS') : sv.startup_guard_pass === false ? badge('FAIL') : badge('n/a', 'idle')) + '</b></div></div>' +
+        '<div><span title="the start of the engines (hooks, provider) and, where the recipe asks, the weight epochs and the routing-replay guard">engine guard</span><b>' + (sv.startup_guard_pass === true ? badge('PASS') : sv.startup_guard_pass === false ? badge('FAIL') : badge('n/a', 'idle')) + '</b></div></div>' +
         '<p class="cap">Guard judged on <span class="mono">' + txt(sv.guard_judged_on) + '</span>; operators judged on <span class="mono">' + txt(sv.operators_judged_on) + '</span>.</p>' +
         (arr(sv.problems).length ? '<div class="notice">' + ico('warn') + '<div><b>Problems</b>' + list(sv.problems) + '</div></div>' : '')) + '</div>';
       return out + '</div><div class="grid">' + safe('mechanisms', function () { return mechanismsCard(run); }) + '</div>' +
-        '<div class="grid g2">' + safe('eval after the last step', function () { return finalEvalCard(run); }) + safe('last steps', function () { return tailCard(run); }) + '</div>';
+        '<div class="grid cols2">' + safe('eval after the last step', function () { return finalEvalCard(run); }) + safe('last steps', function () { return tailCard(run); }) + '</div>';
     }
     function viewHealth(run) {
-      return '<h2 style="margin-top:0">Track B <small>numeric health of the selected run’s E2E pair — preliminary risk screening, not a convergence proof</small></h2>' + safe('Track B health', function () { return trackBHealth(run); });
+      return '<h2 style="margin-top:0">Daily run <small>numeric health of the selected run’s E2E pair — preliminary risk screening, not a convergence proof</small></h2>' + safe('daily run health', function () { return dailyHealth(run); });
     }
 
     // ------------------------------------------------------------ view 4: environment and operators
@@ -1123,10 +1123,10 @@
       if (!run) return out + '<div class="grid">' + noRun() + '</div>';
       out += '<h2>The selected run <small>its GPU utilization, and what AKLR’s dispatch decided</small></h2>' + runStrip(run) +
         '<div class="grid">' + safe('GPU utilization', function () { return gpuCard(run); }) + '</div>';
-      var a = run.table_a, timedSteps = arr(obj(obj(run.e2e).per_step).on).length;
-      out += '<div class="grid">' + card('Table A — what AKLR’s dispatch decided',
+      var a = run.dispatch_table, timedSteps = arr(obj(obj(run.e2e).per_step).on).length;
+      out += '<div class="grid">' + card('What AKLR’s dispatch decided',
         'each distinct call once — from AKLR_TRACE in the engines’ schedulers',
-        !a ? empty('No table A for this run.', 'No AKLR-on log traced at op level was published (table_a is null).') :
+        !a ? empty('No dispatch table for this run.', 'No AKLR-on log traced at op level was published (dispatch_table is null).') :
         '<p class="cap" style="margin:0 0 10px">A decision per distinct call (contract and point), counted once a process: it says <b>which kernel AKLR chose or why it fell back</b>. It is not a count of executions — a point listed once may have run a million times or hardly at all.</p>' +
         '<div class="facts" style="margin-bottom:10px"><div><span>from</span><b>the timed AKLR-on arm of the pair' + (timedSteps ? ' (' + timedSteps + ' steps)' : '') + '</b><span class="mono">' + txt(a.from) + '</span></div>' +
         '<div><span>schedulers</span><b>' + esc(g(a.schedulers)) + '</b></div>' +
@@ -1166,13 +1166,13 @@
     // ------------------------------------------------------------ the page
     function glance() {
       var runs = tbRuns(), latest = runs[runs.length - 1], green = tb().last_green;
-      return '<span>Track B ' + (latest ? badge(latest.verdict) + '<span class="mut">' + esc(day(latest.date)) + '</span>' : badge('no run', 'idle')) + '</span>' +
+      return '<span>Daily run ' + (latest ? badge(latest.verdict) + '<span class="mut">' + esc(day(latest.date)) + '</span>' : badge('no run', 'idle')) + '</span>' +
         '<span>last green ' + (green ? sha(green.aklr_sha) : DASH) + '</span>';
     }
     function invalidNotice() {
       var inv = arr(tb().invalid);
       if (!inv.length) return '';
-      return '<div class="notice" role="status">' + ico('warn') + '<div><b>' + inv.length + ' Track B run' + (inv.length > 1 ? 's are' : ' is') + ' on record and ' + (inv.length > 1 ? 'have' : 'has') + ' no gain card.</b> ' +
+      return '<div class="notice" role="status">' + ico('warn') + '<div><b>' + inv.length + ' daily run' + (inv.length > 1 ? 's are' : ' is') + ' on record and ' + (inv.length > 1 ? 'have' : 'has') + ' no gain card.</b> ' +
         'The timed AKLR-on arm did not show that it served the registered operators: ' + (inv.length > 1 ? 'they are' : 'it is') + ' not in the history.<ul>' +
         inv.map(function (r) {
           var sv = obj(r.served);
@@ -1231,7 +1231,7 @@
       $app.innerHTML =
         '<header class="top"><div><h1>AKLR-RL CI</h1><div class="proj">' + esc(DATA.project || '') + '</div></div><div class="glance">' + safe('summary', glance) + '</div></header>' +
         '<div class="bar"><div class="tabs" role="tablist" aria-label="Views">' + tabs + '</div>' +
-        '<label class="pick" title="Applies to every view but Runs">Track B run <select id="run-pick"' + (runs.length ? '' : ' disabled') + '>' +
+        '<label class="pick" title="Applies to every view but Runs">Daily run <select id="run-pick"' + (runs.length ? '' : ' disabled') + '>' +
         (options || '<option>no run published</option>') + '</select></label></div>' +
         (isNum(tb().runs_total) && tb().runs_total > runs.length ? '<div class="more">showing the newest ' + runs.length + ' of ' + esc(tb().runs_total) +
           ' runs; older runs are in the history and under results/rl_e2e/daily/</div>' : '') + safe('notice', invalidNotice) +

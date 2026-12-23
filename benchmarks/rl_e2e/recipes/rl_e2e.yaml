@@ -18,7 +18,7 @@ models:
     rollout_seed: 42                   # of the prompts' shuffle: every arm and every run takes them in one order
     max_response_len: 8192
 
-    track_b:
+    daily:
       # one round (an off and an on server, one after the other) on each of the eight cards
       sweep:
         min_rounds: 3

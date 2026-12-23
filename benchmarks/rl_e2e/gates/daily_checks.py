@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 """What the daily pair is held to beside its speed and its step-by-step health (checks 9, 11 and 12 of
-gates/g3_verdict.py), and which steps an eval delayed. None of it costs a steady step.
+gates/pair_verdict.py), and which steps an eval delayed. None of it costs a steady step.
 
 The two arms are two fully-async runs: the same prompts in the same order, not the same trajectories. Their eval and
 their last steps are therefore held to a tolerance on means, never compared step against step.

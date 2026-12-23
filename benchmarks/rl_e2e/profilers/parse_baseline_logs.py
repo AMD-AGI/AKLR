@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 """A Fully-Async Miles run as one run JSON: its log's per-step records, their means over the steps from --skip-first
-on, and the memory samples of its window (runners/mem_monitor.sh). run_track_b.py calls it once an arm;
-gates/g3_verdict.py and report.py read the file. A field the log does not carry is null.
+on, and the memory samples of its window (runners/mem_monitor.sh). run_daily.py calls it once an arm;
+gates/pair_verdict.py and report.py read the file. A field the log does not carry is null.
 
 `rollout_s` is the trainer's exposed wait for its batch and `queue_size` the groups left in the buffer after the step
 took its batch. Miles logs neither the tokens the engines generated in a step nor the time the producer stood

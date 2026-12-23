@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 """Publish an RL run into the `rl` section of AKLR's site.
 
-    python3 -m rl_e2e report track-b --run-dir <results> --plan <plan.json> <section>
+    python3 -m rl_e2e report daily --run-dir <results> --plan <plan.json> <section>
     python3 -m rl_e2e report manifest <section>      rebuild the page and its data from what the section holds
 
 <section> is rl/ in a checkout of site-data; .github/scripts/commit_site_data.sh gives it as the last argument.
@@ -26,7 +26,7 @@ from pathlib import Path
 
 from utils.files import read_json, utc_now, write_json
 
-from rl_e2e import run_track_b
+from rl_e2e import run_daily
 
 BENCH = Path(__file__).resolve().parent
 PAGE = BENCH / "site" / "index.html"
@@ -34,7 +34,7 @@ MANIFEST_VERSION = "1.1.0"
 LATEST_SCHEMA = "rl_e2e/latest/1"
 DAILY_SCHEMA = "rl_e2e/daily/1"
 # Runs the page carries whole; older ones stay in the history, in the ledger and in their own files.
-TRACK_B_RUNS_KEPT = 30
+RUNS_KEPT = 30
 VERDICTS = ("PASS", "FAIL", "INCOMPLETE", "INVALID_NO_TARGET_SERVED")
 NO_GAIN_CARD = "no_gain_card"
 SEGMENTS = ("rollout_wait_s", "actor_update_s", "ref_logprob_s", "weight_sync_s")
@@ -45,7 +45,7 @@ SANITIZE = (
     (re.compile(r"/mnt/[\w.\-]+/[\w.\-/]+"), "<node-local>"),
     (re.compile(r"/workspace/aklr\b"), "<aklr>"),
     (re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b"), "<ip>"),
-    # A node tag keeps its kind and loses its number, also inside an identifier (`track_b_<tag>_<date>`).
+    # A node tag keeps its kind and loses its number, also inside an identifier (`daily_<tag>_<date>`).
     (re.compile(r"(?<![A-Za-z0-9])(mi\d{3}x-[a-z]+)-\d{2,4}(?!\d)"), r"\1"),
 )
 
@@ -111,7 +111,7 @@ def gpu_util_log(run_dir: Path) -> Path | None:
 
 def final_gpu_util(log: Path | None, windows: dict) -> dict:
     """The job's utilization once its logger has ended: its closing line covers minutes the run itself did not see."""
-    util = run_track_b.gpu_util(str(log) if log else None, {name: tuple(w) for name, w in windows.items()})
+    util = run_daily.gpu_util(str(log) if log else None, {name: tuple(w) for name, w in windows.items()})
     match = re.search(r"mean GPU use ([\d.]+)% over \d+ min", util.get("logger_final_line") or "")
     util["job_mean_pct"] = float(match.group(1)) if match else util.get("mean_pct_so_far")
     return util
@@ -161,7 +161,7 @@ def health_lights(checks: dict) -> dict:
 def mechanisms(checks: dict) -> dict:
     """The RL mechanisms the pair was held to; None where its recipe did not ask."""
     epochs = checks.get("3_weight_epochs_and_no_traceback")
-    equal, guard = checks.get("9_weight_update_equal"), checks.get("10_r3_route_guard")
+    equal, guard = checks.get("9_weight_update_equal"), checks.get("10_routing_replay_guard")
     return {
         "weight_epochs": {
             "expected": epochs.get("expected_epochs"),
@@ -177,7 +177,7 @@ def mechanisms(checks: dict) -> dict:
         }
         if equal
         else None,
-        "r3_guard": pick(guard, "pass", "judged_on", "select_experts_hooked_in", "select_experts_routed", "moe_block_routes",
+        "routing_replay_guard": pick(guard, "pass", "judged_on", "select_experts_hooked_in", "select_experts_routed", "moe_block_routes",
                          "moe_block_routes_hooked", "moe_block_ops_served", "problems") if guard else None,
     }  # fmt: skip
 
@@ -190,11 +190,11 @@ def step_series(run: dict | None, classes: dict) -> list[dict]:
     ]
 
 
-def e2e_view(g3: dict | None, run_json: dict[str, dict | None]) -> dict | None:
-    """The pair's G3 verdict and its two run JSONs as the page shows them."""
-    if not g3:
+def e2e_view(pair_verdict: dict | None, run_json: dict[str, dict | None]) -> dict | None:
+    """The pair's verdict and its two run JSONs as the page shows them."""
+    if not pair_verdict:
         return None
-    checks, reported = g3.get("checks", {}), g3.get("reported_not_gated") or {}
+    checks, reported = pair_verdict.get("checks", {}), pair_verdict.get("reported_not_gated") or {}
     common = reported.get("common_legal_steady_steps") or {}
     arms = {arm: arm_kpi(common.get(arm)) for arm in ("off", "on")}
     off, on = arms["off"] or {}, arms["on"] or {}
@@ -204,9 +204,9 @@ def e2e_view(g3: dict | None, run_json: dict[str, dict | None]) -> dict | None:
     }
     final, tail = checks.get("11_final_eval"), checks.get("12_tail_window")
     return {
-        "g3_state": g3.get("state"),
-        "failed_checks": g3.get("failed_checks", []),
-        "regime": g3.get("regime"),
+        "pair_state": pair_verdict.get("state"),
+        "failed_checks": pair_verdict.get("failed_checks", []),
+        "regime": pair_verdict.get("regime"),
         "steady_steps": common.get("steps", []),
         "arms": arms,
         "delta_pct": {
@@ -230,7 +230,7 @@ def e2e_view(g3: dict | None, run_json: dict[str, dict | None]) -> dict | None:
         "screen_positioning": screen.get("positioning"),
         "screen_alarms": screen.get("alarms", []),
         "health": health_lights(checks),
-        "engine": g3.get("health"),
+        "engine": pair_verdict.get("health"),
         "per_step": {
             arm: step_series(run, steady[arm].get("classes") or {}) for arm, run in run_json.items()
         },
@@ -281,14 +281,14 @@ def served_view(summary: dict) -> dict | None:
     problems = ops.get("problems") or ([ops["problem"]] if ops.get("problem") else [])
     return {
         **pick(served, "state", "registered", "qualified", "served_by_some_scheduler", "served_by_every_scheduler",
-               "guard_judged_on", "operators_judged_on", "weight_epochs", "r3_guard"),
+               "guard_judged_on", "operators_judged_on", "weight_epochs", "routing_replay_guard"),
         "startup_guard_pass": (served.get("startup_guard") or {}).get("pass"),
         "problems": problems[:8],
     }  # fmt: skip
 
 
-def table_a_view(table: dict | None) -> dict | None:
-    """Table A: what AKLR's dispatch decided, each distinct call once."""
+def dispatch_table_view(table: dict | None) -> dict | None:
+    """The dispatch table: what AKLR's dispatch decided, each distinct call once."""
     if not table:
         return None
     ops = table.get("ops") or []
@@ -301,7 +301,7 @@ def table_a_view(table: dict | None) -> dict | None:
     }
 
 
-def track_b_entry(summary: dict, run_dir: Path) -> dict:
+def daily_entry(summary: dict, run_dir: Path) -> dict:
     """A daily run as one entry of the page's data (not sanitized)."""
     stages = summary.get("stages", {})
     e2e, sweep = stages.get("e2e") or {}, stages.get("sweep") or {}
@@ -325,13 +325,13 @@ def track_b_entry(summary: dict, run_dir: Path) -> dict:
         "env": pick(summary, "model_id", "model", "target", "topology", "aklr_sha", "bench_sha", "image", "image_digest",
                     "aiter_mode", "aiter_sha", "schemas", "node", "seed", "run_key", "gpu_layout",
                     "config_sha256"),
-        "e2e": e2e_view(e2e.get("g3"), runs),
+        "e2e": e2e_view(e2e.get("pair_verdict"), runs),
         "sweep": sweep_view(sweep, read_json(raw) if raw else None),
         "served": served_view(summary),
         "data_order": {arm: (record or {}).get("data_order") for arm, record in arms.items()},
         "arm_windows": {arm: (record or {}).get("window") for arm, record in arms.items()},
         **pick(e2e, "cut_short", "termination"),
-        "table_a": table_a_view(summary.get("table_a")),
+        "dispatch_table": dispatch_table_view(summary.get("dispatch_table")),
         "pair_eval": {
             arm: pick(record["fixed_eval"], "manifest", "sha256", "problems", "interval", "before_training", "settings", "scores")
             for arm, record in arms.items()
@@ -371,7 +371,7 @@ def copy_results(summary: dict, run_dir: Path, section: Path, tag: str, places) 
     sources = {
         f"sweeps/{tag}_sweep_off_vs_on_raw.json": located(run_dir, sweep.get("raw")),
         f"gates/{tag}_sweep_verdict.json": located(run_dir, sweep.get("verdict_file")),
-        f"gates/{tag}_g3_e2e_ab.json": located(run_dir, e2e.get("verdict_file")),
+        f"gates/{tag}_pair_verdict.json": located(run_dir, e2e.get("verdict_file")),
         **{
             f"runs/{e2e['run_ids'][arm]}.json": located(run_dir, recorded)
             for arm, recorded in (e2e.get("run_json") or {}).items()
@@ -380,18 +380,18 @@ def copy_results(summary: dict, run_dir: Path, section: Path, tag: str, places) 
     copied = [target for target, source in sources.items() if source and source.is_file()]
     for target in copied:
         write_json(section / target, sanitize(read_json(sources[target]), places))
-    slim = {k: v for k, v in summary.items() if k != "table_a"}
+    slim = {k: v for k, v in summary.items() if k != "dispatch_table"}
     write_json(section / f"gates/{tag}_summary.json", sanitize(slim, places))
     return sorted([*copied, f"gates/{tag}_summary.json"])
 
 
-def track_b(args: argparse.Namespace, section: Path) -> dict | None:
+def publish_daily(args: argparse.Namespace, section: Path) -> dict | None:
     """Publish a daily run; the run's record, or None where nothing of it may be published."""
     run_dir = Path(args.run_dir)
-    summary, plan = read_json(run_dir / "track_b_summary.json"), read_json(args.plan)
-    if summary.get("track") != "B" or summary.get("verdict") not in VERDICTS:
+    summary, plan = read_json(run_dir / "daily_summary.json"), read_json(args.plan)
+    if summary.get("verdict") not in VERDICTS:
         raise ValueError(
-            f"{run_dir}/track_b_summary.json is not a finished daily run (track {summary.get('track')}, verdict "
+            f"{run_dir}/daily_summary.json is not a finished daily run (verdict "
             f"{summary.get('verdict')}): nothing of it is published"
         )
     if problems := never_published(summary):
@@ -407,10 +407,10 @@ def track_b(args: argparse.Namespace, section: Path) -> dict | None:
 
     run_id, verdict = summary["run_id"], summary["verdict"]
     places = places_of(summary, run_dir.resolve())
-    tag = f"{run_id.split('_')[0]}_track_b"
+    tag = f"{run_id.split('_')[0]}_daily"
     log = gpu_util_log(run_dir)
     summary |= {"gpu_util": final_gpu_util(log, summary.get("windows") or {}), "job": args.job}
-    entry = track_b_entry(summary, run_dir) | {"files": copy_results(summary, run_dir, section, tag, places)}
+    entry = daily_entry(summary, run_dir) | {"files": copy_results(summary, run_dir, section, tag, places)}
     if log:
         shutil.copyfile(log, section / f"gates/{tag}_gpu_util.txt")
 
@@ -427,11 +427,11 @@ def track_b(args: argparse.Namespace, section: Path) -> dict | None:
         blocked = blocked or "the run says it is not publishable"
     if blocked:
         entry["gain_card_blocked_because"] = blocked
-        if (latest["last_green"].get("track_b") or {}).get("run_id") == run_id:
-            del latest["last_green"]["track_b"]
+        if (latest["last_green"].get("daily") or {}).get("run_id") == run_id:
+            del latest["last_green"]["daily"]
     else:
         stages = summary.get("stages", {})
-        latest["groups"][f"{summary['model_id']}/{summary['target']}/track_b"] = {
+        latest["groups"][f"{summary['model_id']}/{summary['target']}/daily"] = {
             "run_key": summary["run_key"],
             "run_key_parts": plan.get("run_key_parts"),
             # A red run is complete (measured again with nothing changed it is red again); one cut short is not.
@@ -444,7 +444,7 @@ def track_b(args: argparse.Namespace, section: Path) -> dict | None:
             "file": f"rl_e2e/daily/{run_id}.json",
         }
         if verdict == "PASS":
-            latest["last_green"]["track_b"] = {
+            latest["last_green"]["daily"] = {
                 "aklr_sha": summary.get("aklr_sha"),
                 "miles_image_digest": summary.get("image_digest"),
                 "run_id": run_id,
@@ -502,12 +502,12 @@ def build_manifest(section: Path) -> dict:
         "project": "AKLR-RL (Qwen3.5-35B-A3B + Miles + MI355X)",
         "health_thresholds": {"max_abs_diff": 0.010, "max_train_rollout_kl": 0.0005},
         "runs": [run_row(path) for path in sorted((section / "runs").glob("*.json"))],
-        "track_b": {
+        "daily": {
             "latest": daily[-1]["run_id"] if daily else None,
-            "last_green": latest.get("last_green", {}).get("track_b"),
+            "last_green": latest.get("last_green", {}).get("daily"),
             "groups": latest.get("groups", {}),
             "history": [history_point(e) for e in daily],
-            "runs": daily[-TRACK_B_RUNS_KEPT:],
+            "runs": daily[-RUNS_KEPT:],
             "runs_total": len(daily),
             "invalid": [
                 {
@@ -533,7 +533,7 @@ def render(section: Path, last_run: dict | None) -> None:
         f"window.RL_MANIFEST = {json.dumps(manifest, separators=(',', ':'))};\n"
     )
     shutil.copyfile(PAGE, section / "index.html")
-    groups = manifest["track_b"]["groups"]
+    groups = manifest["daily"]["groups"]
     counts: dict[str, int] = {}
     for group in groups.values():
         status = SITE_STATUS.get(group.get("verdict"), "failed")
@@ -561,8 +561,8 @@ def main(argv: list[str] | None = None) -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    daily = commands.add_parser("track-b", help="publish a daily run")
-    daily.add_argument("--run-dir", required=True, help="the run's results, with track_b_summary.json")
+    daily = commands.add_parser("daily", help="publish a daily run")
+    daily.add_argument("--run-dir", required=True, help="the run's results, with daily_summary.json")
     daily.add_argument("--plan", required=True, help="the plan.json the run was made from")
     daily.add_argument("--job", help="the job's id, for the record")
     rebuild = commands.add_parser("manifest", help="rebuild the page and its data")
@@ -578,7 +578,7 @@ def main(argv: list[str] | None = None) -> int:
                 return 0
             commit = None
         else:
-            published = track_b(args, section)
+            published = publish_daily(args, section)
             if published is None:
                 return 0
             commit = published.get("aklr_sha")

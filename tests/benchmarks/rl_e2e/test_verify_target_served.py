@@ -57,7 +57,7 @@ def test_the_engines_are_guarded(lines, said):
 
 
 def test_a_log_without_a_trace_does_not_pass_the_replay_guard():
-    assert not verify_target_served.r3_guard("\n".join(HOOKED))["pass"]
+    assert not verify_target_served.routing_replay_guard("\n".join(HOOKED))["pass"]
 
 
 KERNEL = "flydsl:dim4096:dddddddddddd"

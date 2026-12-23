@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
-"""gates/g3_verdict.py on made-up pairs: one case for each way a pair fails."""
+"""gates/pair_verdict.py on made-up pairs: one case for each way a pair fails."""
 
 import json
 
 import pytest
-from rl_e2e.gates import g3_verdict
+from rl_e2e.gates import pair_verdict
 
 NAN = float("nan")
 READY = {"rollout_s": 0.002, "queue_size": 3}  # the step waited for no rollout
@@ -38,10 +38,10 @@ def judge(tmp_path):
             memory = {} if hbm is None else {"rollout_p95_hbm_gib": hbm, "rollout_peak_hbm_gib": hbm}
             run = {"config": {}, "train_metrics": memory, "health_metrics": {}, "per_step": rows}
             (tmp_path / f"{name}.json").write_text(json.dumps(run))
-            (tmp_path / f"g3_aklr_{name}.log").write_text("\n".join([*ready, *logs[name]]) + "\n")
+            (tmp_path / f"aklr_{name}.log").write_text("\n".join([*ready, *logs[name]]) + "\n")
         argv = ["--logs", str(tmp_path), "--out", str(tmp_path), "--off-id", "off", "--on-id", "on", "--steps", "12",
                 "--expect-weight-epochs", "13", *flags]  # fmt: skip
-        return g3_verdict.verdict(g3_verdict.build_parser().parse_args(argv))
+        return pair_verdict.verdict(pair_verdict.build_parser().parse_args(argv))
 
     return call
 

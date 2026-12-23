@@ -9,7 +9,7 @@ Checks what an RL run on Miles (AMD Instinct MI355X) can break and serving check
 | Pull request | `AKLR-CI` | `ci:rl` beside `ci:gpu`, not a draft | the test jobs' own, plus one short pod when the diff calls for a gate |
 | Daily | `AKLR-rl-daily-ci` | schedule, or by hand to re-test one commit | one 8-GPU SaFE node, about 110 minutes |
 
-No check holds two forward passes of the whole model to the same log-probabilities bit for bit: SGLang's own BF16 forward of this model does not repeat (about 0.08 nat a token between two passes of one AKLR-off server). Bitwise repeatability is held one kernel at a time; G1 and G2 hold the AKLR-on server to what two AKLR-off servers differ by.
+No check holds two forward passes of the whole model to the same log-probabilities bit for bit: SGLang's own BF16 forward of this model does not repeat (about 0.08 nat a token between two passes of one AKLR-off server). Bitwise repeatability is held one kernel at a time; the weight-reload and routing-replay gates hold the AKLR-on server to what two AKLR-off servers differ by.
 
 ## 1. Pull requests
 
@@ -19,8 +19,8 @@ No check holds two forward passes of the whole model to the same log-probabiliti
 | --- | --- | --- |
 | `aklr validate --check-repeat` | always | each changed kernel gives the same bits when it runs again |
 | [`verify_bench_contract.py`](gates/verify_bench_contract.py) | the change has schemas to bench | each point the change adds or edits is timed, passed, not demoted and more than 5% faster |
-| G1, [`gate_g1_weight_reload.py`](gates/gate_g1_weight_reload.py) | the diff touches the weight epoch, the sglang hooks, or a package that holds copies derived from weights | scores move with perturbed weights and come back, over Miles's update path with a request in flight |
-| G2, [`gate_g2_routing_replay.py`](gates/gate_g2_routing_replay.py) and [`moe_routing_check.py`](gates/moe_routing_check.py) | the diff touches the fused MoE, its routing, or a BF16 fused_moe schema | the replayed experts are the ones that ran; the changed kernels are right on extreme routings |
+| Weight reload, [`gate_weight_reload.py`](gates/gate_weight_reload.py) | the diff touches the weight epoch, the sglang hooks, or a package that holds copies derived from weights | scores move with perturbed weights and come back, over Miles's update path with a request in flight |
+| Routing replay, [`gate_routing_replay.py`](gates/gate_routing_replay.py) and [`moe_routing_check.py`](gates/moe_routing_check.py) | the diff touches the fused MoE, its routing, or a BF16 fused_moe schema | the replayed experts are the ones that ran; the changed kernels are right on extreme routings |
 
 The selection rules are `PATH_RULES` and `CONTENT_RULES` in [`run_pr_rl_gates.py`](gates/run_pr_rl_gates.py). The gates serve the full Qwen3.5-35B-A3B on two cards. A kernel the pull request adds carries no measurement yet, so the gates' server does not serve it: `moe_routing_check.py` and the repeat check run it directly.
 
@@ -28,8 +28,8 @@ Every pod first runs the Miles drift tests (`tests/plugins/sglang/test_miles_com
 
 ## 2. The daily run
 
-1. **Sweep** ([`rollout_sweep_abba.py`](runners/rollout_sweep_abba.py)): on each card, an (off, on) pair of fresh servers, so a card's own speed cancels. Each decode and prefill point is `GAIN_CONFIRMED`, `REGRESSION` or `INCONCLUSIVE` against the A/A calibration ([`sweep_verdict.py`](gates/sweep_verdict.py)); a `REGRESSION` fails the run.
-2. **Pair** ([`g3_verdict.py`](gates/g3_verdict.py)): 25 steps with AKLR off, then on. It compares the steady steps' speed and memory, holds the logs to the RL mechanisms (weight epochs, Miles's weight-update check, the routing-replay guard) and the metrics to red lines, and scores MATH-500 (100 problems, greedy) after the last step.
+1. **Sweep** ([`rollout_sweep.py`](runners/rollout_sweep.py)): on each card, an (off, on) pair of fresh servers, so a card's own speed cancels. Each decode and prefill point is `GAIN_CONFIRMED`, `REGRESSION` or `INCONCLUSIVE` against the A/A calibration ([`sweep_verdict.py`](gates/sweep_verdict.py)); a `REGRESSION` fails the run.
+2. **Pair** ([`pair_verdict.py`](gates/pair_verdict.py)): 25 steps with AKLR off, then on. It compares the steady steps' speed and memory, holds the logs to the RL mechanisms (weight epochs, Miles's weight-update check, the routing-replay guard) and the metrics to red lines, and scores MATH-500 (100 problems, greedy) after the last step.
 
 The run is `PASS`, `FAIL`, `INCOMPLETE`, or `INVALID_NO_TARGET_SERVED` when the AKLR-on arm served nothing the recipe registers. A scheduled run is skipped while its run key (the commit, the image, AITER, the recipe, the weights, the data, the seed) is the published one.
 
@@ -55,7 +55,7 @@ python3 -m pytest -q tests/benchmarks/rl_e2e
 The Miles image is pinned in [`recipes/rl_e2e.yaml`](recipes/rl_e2e.yaml), not in `stack.json`: a change to `stack.json` re-measures every kernel. After a change of image, driver or card model, calibrate the sweep again with AKLR off in both arms:
 
 ```bash
-python3 benchmarks/rl_e2e/runners/rollout_sweep_abba.py --model-path <checkpoint> --work-dir <scratch> --out aa_raw.json \
+python3 benchmarks/rl_e2e/runners/rollout_sweep.py --model-path <checkpoint> --work-dir <scratch> --out aa_raw.json \
   --arm off_a:off --arm off_b:off --compare aa:off_a:off_b --rounds 8
 python3 benchmarks/rl_e2e/gates/sweep_verdict.py calibrate --raw aa_raw.json --out benchmarks/rl_e2e/recipes/sweep_mde_calibration.yaml
 ```
@@ -93,5 +93,5 @@ python3 -m rl_e2e eval-sets build --manifest rl_e2e/recipes/eval_sets/fixed_eval
 
 ## 5. Not here
 
-- Kernel profiles (Kineto) and the 50- and 100-step convergence runs stay in the RL team's private bench repository. The daily pair covers the first 25 steps: a drift that only shows later is not caught here.
+- Kernel profiles (Kineto) and 50- or 100-step convergence runs. The daily pair covers the first 25 steps: a drift that only shows later is not caught here.
 - TODO: a model too large for one 8-GPU node, cut to a few layers of the same shape. It comes with the first such model.

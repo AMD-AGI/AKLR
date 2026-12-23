@@ -108,8 +108,8 @@ jobs:
       aiter: ${{ steps.stack.outputs.aiter }}
       miles_image: ${{ steps.rl.outputs.miles_image }}
       rl_check_repeat: ${{ steps.rl.outputs.check_repeat }}
-      rl_run_g1: ${{ steps.rl.outputs.run_g1 }}
-      rl_run_g2_moe: ${{ steps.rl.outputs.run_g2_moe }}
+      rl_run_weight_reload: ${{ steps.rl.outputs.run_weight_reload }}
+      rl_run_routing_replay: ${{ steps.rl.outputs.run_routing_replay }}
     steps:
       - name: Report whether GPU jobs run
         run: |
@@ -227,7 +227,7 @@ jobs:
           [[ $image =~ ^[A-Za-z0-9._/:-]+@sha256:[0-9a-f]{64}$ ]] || image=
           echo "miles_image=$image" >> "$GITHUB_OUTPUT"
           if [[ $AKLR_RL_ENABLED != true ]]; then
-            printf '%s\n' check_repeat=false run_g1=false run_g2_moe=false >> "$GITHUB_OUTPUT"
+            printf '%s\n' check_repeat=false run_weight_reload=false run_routing_replay=false >> "$GITHUB_OUTPUT"
             echo '⏭️ No RL check: they run for a pull request that is not a draft, with ci:rl beside ci:gpu.' | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
@@ -241,8 +241,8 @@ jobs:
             --labels "$LABELS" --out "$RUNNER_TEMP/rl-gates-plan.json" > /dev/null
           plan=$RUNNER_TEMP/rl-gates-plan.json
           {
-            echo "🧪 RL checks: aklr validate --check-repeat $check_repeat; G1 $(jq -r .gates.g1.run "$plan");" \
-              "G2 $(jq -r .gates.g2.run "$plan"); moe_routing_check.py on $(jq '.gates.moe_routing_check.schemas | length' "$plan") schemas"
+            echo "🧪 RL checks: aklr validate --check-repeat $check_repeat; weight reload $(jq -r .gates.weight_reload.run "$plan");" \
+              "routing replay $(jq -r .gates.routing_replay.run "$plan"); moe_routing_check.py on $(jq '.gates.moe_routing_check.schemas | length' "$plan") schemas"
             jq -r '.gates | to_entries[] | .key as $gate | .value.why[] | "- \($gate): \(.)"' "$plan"
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
@@ -546,7 +546,8 @@ jobs:
           path: ${{ runner.temp }}/rl-bench-contract/
           if-no-files-found: ignore
 
-  # G1, G2 and moe_routing_check.py (benchmarks/rl_e2e/README.md), where the diff touches what they guard, in one pod.
+  # The weight-reload gate, the routing-replay gate and moe_routing_check.py (benchmarks/rl_e2e/README.md), where
+  # the diff touches what they guard, in one pod.
   # Always on SaFE, whose shared storage holds the checkpoint and the prompts. No secrets and no actions/cache: it
   # runs the pull request's code.
   #
@@ -554,7 +555,7 @@ jobs:
   # BF16 forward does not repeat. Bitwise repeatability is held one kernel at a time (aklr validate --check-repeat).
   rl-mechanism-gate:
     needs: code-lint
-    if: needs.code-lint.outputs.rl_run_g1 == 'true' || needs.code-lint.outputs.rl_run_g2_moe == 'true'
+    if: needs.code-lint.outputs.rl_run_weight_reload == 'true' || needs.code-lint.outputs.rl_run_routing_replay == 'true'
     runs-on: aklr-safe
     timeout-minutes: 240
     env:

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Ruler A: the offline rollout sweep of one TP1 SGLang server on one GPU, as paired rounds of fresh servers
+"""The offline rollout sweep of one TP1 SGLang server on one GPU, as paired rounds of fresh servers
 (gates/sweep_verdict.py reads the raw file this writes).
 
-    rollout_sweep_abba.py --model-path <ckpt> --work-dir <scratch> --out raw.json --arm off:off
+    rollout_sweep.py --model-path <ckpt> --work-dir <scratch> --out raw.json --arm off:off
         --arm on:on,aklr_src=DIR[,measured_dir=DIR][,aiter_mode=image|stack] --compare global:off:on
 
   rounds   a round starts each arm's server once, afresh, on the same GPU, in an order that alternates: A B, B A,
@@ -372,7 +372,7 @@ def main() -> int:
     corpus, corpus_sha = build_corpus(tokenizer, protocol)
     segment = {"first_round": args.first_round, "rounds": args.rounds, "started": utc_now(), "gpu": args.gpu}
     raw = {
-        "tool": "rollout_sweep_abba",
+        "tool": "rollout_sweep",
         "protocol": protocol,
         "corpus_sha256": corpus_sha,
         "protocol_id": protocol_id(protocol, corpus_sha),

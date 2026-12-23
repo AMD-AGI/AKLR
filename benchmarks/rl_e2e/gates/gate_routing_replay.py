@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Gate G2 (routing replay, R3): AKLR leaves the routing replay's records as SGLang makes them.
+"""The routing-replay gate: AKLR leaves the routing replay's records as SGLang makes them.
 
 With Miles's --use-rollout-routing-replay SGLang records each MoE layer's routed experts inside select_experts and
 returns them with the response, and the trainer replays them instead of routing again. A plugin that serves a MoE
@@ -132,7 +132,7 @@ def match(a, b) -> dict:
 
 
 def run_arm(args, arm: str, prompts, shape) -> dict:
-    work = Path(args.work_dir) / f"g2_{arm}"
+    work = Path(args.work_dir) / f"routing_replay_{arm}"
     log = work / "server.log"
     server = Server(
         args.model_path,
@@ -195,7 +195,7 @@ def main() -> int:
     write_json(
         args.out_json,
         {
-            "gate": "G2_routing_replay",
+            "gate": "routing_replay",
             "pass": passed,
             "checks": checks,
             "thresholds": {"min_match": MIN_MATCH, "slack": SLACK},
@@ -204,7 +204,11 @@ def main() -> int:
             "model_path": args.model_path,
         },
     )
-    print(json.dumps({"gate": "G2", "pass": passed, "checks": {k: v["pass"] for k, v in checks.items()}}))
+    print(
+        json.dumps(
+            {"gate": "routing_replay", "pass": passed, "checks": {k: v["pass"] for k, v in checks.items()}}
+        )
+    )
     return 0 if passed else 1
 
 

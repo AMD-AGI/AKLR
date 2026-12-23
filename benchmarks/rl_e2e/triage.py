@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 """Rank the commits since the last green daily run against what a red one shows, and write its ticket.
 
-run_track_b.py calls it for every run that is not PASS. A commit scores each class of path it touches once:
+run_daily.py calls it for every run that is not PASS. A commit scores each class of path it touches once:
 
     100  a path of what failed. An operator failure (a red line, a metric, an expected operator not served) names
          the kernels and contracts the AKLR-on arm served; a lifecycle failure (hooks, aiter provider, weight
@@ -104,7 +104,7 @@ def package_of(path: str) -> str:
 
 
 def failure_of(summary: dict) -> dict:
-    """What a run's fingerprint (run_track_b.fingerprint) says failed: its kinds, and what each names."""
+    """What a run's fingerprint (run_daily.fingerprint) says failed: its kinds, and what each names."""
     prints = summary["fingerprint"]
     lifecycle = [*prints["hook_errors"], *prints["provider_errors"], *prints["weight_update_errors"]]
     operator = bool(prints["metrics_out_of_line"] or prints["expected_ops_errors"])

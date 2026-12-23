@@ -107,7 +107,7 @@ def schedulers_of(processes: dict[int, dict]) -> dict[int, dict]:
     return {pid: process for pid, process in sorted(processes.items()) if "scheduler" in process["roles"]}
 
 
-def r3_guard(text: str) -> dict:
+def routing_replay_guard(text: str) -> dict:
     """The routing-replay guard on a run's log. sglang records each MoE layer's experts inside select_experts and
     the trainer replays them: no process may have hooked select_experts, and no scheduler may have served a whole
     MoE block.
@@ -278,7 +278,7 @@ def verify(
     aiter_mode: str,
     expect_weight_epochs: int | None = None,
 ) -> dict:
-    """The startup guard on a run's log: {verdict, errors, weight_epochs, r3_guard}. `expect_weight_epochs`: every
+    """The startup guard on a run's log: {verdict, errors, weight_epochs, routing_replay_guard}. `expect_weight_epochs`: every
     scheduler logged the epochs 1..N, each once and in rising order."""
     if aiter_mode not in ("image", "stack"):
         raise ValueError(f"aiter_mode {aiter_mode!r}: the engines were started on 'image' or 'stack'")
@@ -310,8 +310,8 @@ def verify(
                 "strictly_increasing": is_rising(logged),
             }
         result["weight_epochs"] = {"expected": expect_weight_epochs, "schedulers": counted}
-    result["r3_guard"] = r3_guard(log)
-    errors += [f"[R3 GUARD] {problem}" for problem in result["r3_guard"]["problems"]]
+    result["routing_replay_guard"] = routing_replay_guard(log)
+    errors += [f"[ROUTING REPLAY GUARD] {problem}" for problem in result["routing_replay_guard"]["problems"]]
     return {**result, "verdict": "FAIL" if errors else "PASS", "errors": errors}
 
 

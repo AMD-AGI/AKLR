@@ -6,7 +6,7 @@
         --latest <site-data's rl/rl_e2e/latest.json> --out <fresh dir>
 
 A group is a model of recipes/rl_e2e.yaml. One published under the same run key, and complete, is skipped: it takes
-no GPU. Writes <out>/manifest.json and a plan.json per planned group, which run_track_b.py and report.py take (--plan).
+no GPU. Writes <out>/manifest.json and a plan.json per planned group, which run_daily.py and report.py take (--plan).
 """
 
 from __future__ import annotations
@@ -55,13 +55,13 @@ def miles_image(config: dict) -> str:
 
 def resolve_recipe(model: dict) -> dict:
     """What a group runs, with the files it names read in. Its digest is the run key's recipe_sha."""
-    daily = model["track_b"]
+    daily = model["daily"]
     calibration = yaml.safe_load((REPO / daily["sweep"]["calibration"]).read_text())
     return {
         **{name: model[name] for name in ("name", "miles_model_key", "target", "topology", "max_response_len",
                                           "rollout_seed")},
         "miles_recipe": yaml.safe_load((REPO / model["recipe"]).read_text()),
-        "track_b": daily,
+        "daily": daily,
         # the noise the sweep is judged against, not when it was written
         "sweep_calibration": {"protocol_id": calibration["protocol_id"], "floor_pct": calibration["floor_pct"],
                               "sigma_pair_pct": {name: point.get("sigma_pair_pct")
@@ -101,7 +101,7 @@ def build(args: argparse.Namespace) -> dict:
             "dataset_sha": model["dataset"]["sha256"],
             "seed": model["seed"],
         }
-        key = f"{model_id}/{model['target']}/track_b"
+        key = f"{model_id}/{model['target']}/daily"
         group = {"key": key, "model": model_id, "target": model["target"], "run_key": run_key(**parts)}
         before = previous.get(key) or {}
         same = before.get("run_key") == group["run_key"]

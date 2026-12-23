@@ -7,12 +7,12 @@
                             --gpus 0,1 --work-dir DIR --aiter-mode stack
 
 ci.yaml's code-lint plans on a CPU (standard library only), its rl-mechanism-gate runs in the Miles image. The
-changed files are git's <base>...HEAD in --aklr-root. G1 is gate_g1_weight_reload.py, G2
-gate_g2_routing_replay.py; PATH_RULES and CONTENT_RULES select them, and moe_routing_check.py runs on each BF16
+changed files are git's <base>...HEAD in --aklr-root. PATH_RULES and CONTENT_RULES select
+gate_weight_reload.py and gate_routing_replay.py, and moe_routing_check.py runs on each BF16
 fused_moe schema that changed, or on every committed one when the provider's fused_moe code did. A pull request
 without `ci:rl` beside a GPU label gets none.
 
-The plan is {skipped, gates: {g1: {run, why}, g2: {run, why}, moe_routing_check: {run, schemas, why}}}; `why` says
+The plan is {skipped, gates: {weight_reload: {run, why}, routing_replay: {run, why}, moe_routing_check: {run, schemas, why}}}; `why` says
 what the diff matched, skipped or not. `run` runs each selected gate after the other, a failed one not stopping the
 next, and writes <out>/pr_rl_gates.json. Exit 1 when a gate failed.
 """
@@ -39,44 +39,48 @@ RL_LABEL = "ci:rl"
 GPU_LABELS = ("ci:gpu", "ci:gpu-direct")
 # the gates' own scripts; a test puts stand-ins here
 SCRIPTS = {
-    "g1": GATES / "gate_g1_weight_reload.py",
-    "g2": GATES / "gate_g2_routing_replay.py",
+    "weight_reload": GATES / "gate_weight_reload.py",
+    "routing_replay": GATES / "gate_routing_replay.py",
     "moe_routing_check": GATES / "moe_routing_check.py",
 }
-RESULTS = {"g1": "g1_weight_reload.json", "g2": "g2_routing_replay.json"}
+RESULTS = {"weight_reload": "weight_reload.json", "routing_replay": "routing_replay.json"}
 
 # (gate, rule, the paths it matches), relative to AKLR's root
 PATH_RULES: tuple[tuple[str, str, re.Pattern], ...] = (
-    ("g1", "weight_epoch", re.compile(r"aklr/plugins/sglang/weight_epoch\.py")),
-    # the version policy decides which routes are hooked in the Miles image: the weight epoch's (G1), and that
-    # select_experts is not (G2)
-    ("g1", "sglang_hook", re.compile(r"aklr/plugins/sglang/hook\.py")),
-    ("g2", "sglang_hook", re.compile(r"aklr/plugins/sglang/hook\.py")),
+    ("weight_reload", "weight_epoch", re.compile(r"aklr/plugins/sglang/weight_epoch\.py")),
+    # the version policy decides which routes are hooked in the Miles image: the weight epoch's (weight reload), and that
+    # select_experts is not (routing replay)
+    ("weight_reload", "sglang_hook", re.compile(r"aklr/plugins/sglang/hook\.py")),
+    ("routing_replay", "sglang_hook", re.compile(r"aklr/plugins/sglang/hook\.py")),
     # imports weight_epoch and the routes' modules: without that import no epoch is counted
-    ("g1", "sglang_plugin_init", re.compile(r"aklr/plugins/sglang/__init__\.py")),
+    ("weight_reload", "sglang_plugin_init", re.compile(r"aklr/plugins/sglang/__init__\.py")),
     # the package that holds copies derived from weights, which an online update would leave stale
-    ("g1", "derived_weight_copy", re.compile(r"aklr/plugins/sglang/layers/k3_fp8_linear/(?!impls/).+")),
+    (
+        "weight_reload",
+        "derived_weight_copy",
+        re.compile(r"aklr/plugins/sglang/layers/k3_fp8_linear/(?!impls/).+"),
+    ),
     # takes the experts sglang routed to an op, and computes on them
-    ("g2", "fused_moe_provider", re.compile(r"aklr/plugins/aiter/provider/fused_moe[^/]*/.+")),
+    ("routing_replay", "fused_moe_provider", re.compile(r"aklr/plugins/aiter/provider/fused_moe[^/]*/.+")),
     # experts picked by an AKLR kernel are what the replay would record
-    ("g2", "aiter_topk_provider", re.compile(r"aklr/plugins/aiter/provider/topk/.+")),
+    ("routing_replay", "aiter_topk_provider", re.compile(r"aklr/plugins/aiter/provider/topk/.+")),
     # keeps every MoE block route on sglang's own router while the replay is on
-    ("g2", "moe_blocks", re.compile(r"aklr/plugins/sglang/models/moe_blocks\.py")),
-    # the block routes G2 holds to "not served", and the route of select_experts
-    ("g2", "qwen2_moe_block", re.compile(r"aklr/plugins/sglang/models/qwen2_moe/.+")),
-    ("g2", "moe_topk", re.compile(r"aklr/plugins/sglang/layers/moe_topk/.+")),
+    ("routing_replay", "moe_blocks", re.compile(r"aklr/plugins/sglang/models/moe_blocks\.py")),
+    # the block routes the routing-replay gate holds to "not served", and the route of select_experts
+    ("routing_replay", "qwen2_moe_block", re.compile(r"aklr/plugins/sglang/models/qwen2_moe/.+")),
+    ("routing_replay", "moe_topk", re.compile(r"aklr/plugins/sglang/layers/moe_topk/.+")),
 )
 # (gate, rule, the files read, what their text names)
 CONTENT_RULES: tuple[tuple[str, str, re.Pattern, re.Pattern], ...] = (
     (
-        "g1",
+        "weight_reload",
         "weight_epoch_api",
         re.compile(r"aklr/.+\.py"),
         re.compile(r"\b(?:on_weight_epoch_change|weight_epoch|_derived_weight_cache_error|weight_loader)\b"),
     ),
-    # not the vLLM plugin's routers: G2 starts sglang servers
+    # not the vLLM plugin's routers: the routing-replay gate starts sglang servers
     (
-        "g2",
+        "routing_replay",
         "routing_replay_api",
         re.compile(r"aklr/plugins/sglang/.+\.py"),
         re.compile(r"select_experts|return_routed_experts|capture_routed_experts"),
@@ -130,7 +134,7 @@ def moe_schemas(root: Path, files: list[str]) -> tuple[list[str], list[str]]:
 
 
 def build_plan(root: Path, files: list[str], labels: list[str]) -> dict:
-    why: dict[str, list[str]] = {"g1": [], "g2": []}
+    why: dict[str, list[str]] = {"weight_reload": [], "routing_replay": []}
     for path in files:
         file = root / path
         text = file.read_text(errors="replace") if file.is_file() else ""  # deleted: its path alone
@@ -153,10 +157,12 @@ def build_plan(root: Path, files: list[str], labels: list[str]) -> dict:
 def write_outputs(plan: dict) -> None:
     """What ci.yaml's plan step gives the job rl-mechanism-gate."""
     gates = plan["gates"]
-    run_g2_moe = gates["g2"]["run"] or gates["moe_routing_check"]["run"]
+    run_routing_replay = gates["routing_replay"]["run"] or gates["moe_routing_check"]["run"]
     if path := os.environ.get("GITHUB_OUTPUT"):
         with open(path, "a") as output:
-            output.write(f"run_g1={json.dumps(gates['g1']['run'])}\nrun_g2_moe={json.dumps(run_g2_moe)}\n")
+            output.write(
+                f"run_weight_reload={json.dumps(gates['weight_reload']['run'])}\nrun_routing_replay={json.dumps(run_routing_replay)}\n"
+            )
 
 
 def gate_steps(plan: dict, args: argparse.Namespace) -> list[dict]:
@@ -164,13 +170,13 @@ def gate_steps(plan: dict, args: argparse.Namespace) -> list[dict]:
     gates, out = plan["gates"], args.out.resolve()
     server_gpu, sender_gpu = args.gpus.split(",")
     steps = []
-    for name in ("g1", "g2"):
+    for name in ("weight_reload", "routing_replay"):
         if not gates[name]["run"]:
             continue
         cmd = [sys.executable, str(SCRIPTS[name]), "--model-path", str(args.model_path), "--data", args.data,
                "--work-dir", str(args.work_dir / name), "--out-json", str(out / RESULTS[name]),
                "--aiter-mode", args.aiter_mode, "--server-gpu", server_gpu,
-               *(["--sender-gpu", sender_gpu] if name == "g1" else [])]  # fmt: skip
+               *(["--sender-gpu", sender_gpu] if name == "weight_reload" else [])]  # fmt: skip
         steps.append({"name": name, "cmd": cmd, "env": {}, "out": str(out / RESULTS[name])})
     for schema in gates["moe_routing_check"]["schemas"]:
         result = out / "moe_routing_check" / Path(schema).parent.name / Path(schema).name
@@ -221,7 +227,7 @@ def main(argv: list[str] | None = None) -> int:
         if name == "run":
             sub.add_argument("--model-path", type=Path, required=True, help="the checkpoint the gates serve")
             sub.add_argument("--data", required=True, help="a jsonl with a 'prompt' field (dapo-math-17k)")
-            sub.add_argument("--gpus", required=True, help="the servers' card, G1's weight sender's")
+            sub.add_argument("--gpus", required=True, help="the servers' card, the weight sender's")
             sub.add_argument("--work-dir", type=Path, required=True, help="server logs and AKLR's caches")
             sub.add_argument("--aiter-mode", required=True, choices=("image", "stack"))
     args = parser.parse_args(argv)

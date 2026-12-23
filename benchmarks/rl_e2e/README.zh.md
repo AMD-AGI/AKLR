@@ -9,7 +9,7 @@
 | PR | `AKLR-CI` | 非 draft，同时带 `ci:rl` 与 `ci:gpu` | 测试 job 自己的 pod；diff 命中门禁时再加一个短 pod |
 | 天级 | `AKLR-rl-daily-ci` | 定时，或手动复测一个 commit | 一台 8 卡 SaFE 节点，约 110 分钟 |
 
-没有任何检查要求整模型两次前向的 log-prob 逐 bit 一致：SGLang 自己的 BF16 前向就不可重复（同一个 AKLR 关的 server 前后两次，每 token 相差约 0.08 nat）。逐 bit 可重复按单个 kernel 检查；G1、G2 以两个 AKLR 关的 server 之间的差异为准绳。
+没有任何检查要求整模型两次前向的 log-prob 逐 bit 一致：SGLang 自己的 BF16 前向就不可重复（同一个 AKLR 关的 server 前后两次，每 token 相差约 0.08 nat）。逐 bit 可重复按单个 kernel 检查；权重热更新与 routing replay 两个门禁以两个 AKLR 关的 server 之间的差异为准绳。
 
 ## 1. PR
 
@@ -19,8 +19,8 @@
 | --- | --- | --- |
 | `aklr validate --check-repeat` | 总是 | 改动的每个 kernel 重复运行，输出逐 bit 相同 |
 | [`verify_bench_contract.py`](gates/verify_bench_contract.py) | 改动有需要 bench 的 schema | 新增或修改的每个工作点都已计时、通过、未降级，且快 5% 以上 |
-| G1，[`gate_g1_weight_reload.py`](gates/gate_g1_weight_reload.py) | diff 触及 weight epoch、sglang hook，或持有权重派生副本的包 | 带在途请求，沿 Miles 的更新路径热更新权重：得分随扰动变化，恢复权重后得分复原 |
-| G2，[`gate_g2_routing_replay.py`](gates/gate_g2_routing_replay.py) 与 [`moe_routing_check.py`](gates/moe_routing_check.py) | diff 触及 fused MoE、它的路由，或 BF16 fused_moe schema | 回放的专家就是实际运行的专家；改动的 kernel 在极端路由下结果正确 |
+| 权重热更新，[`gate_weight_reload.py`](gates/gate_weight_reload.py) | diff 触及 weight epoch、sglang hook，或持有权重派生副本的包 | 带在途请求，沿 Miles 的更新路径热更新权重：得分随扰动变化，恢复权重后得分复原 |
+| Routing replay，[`gate_routing_replay.py`](gates/gate_routing_replay.py) 与 [`moe_routing_check.py`](gates/moe_routing_check.py) | diff 触及 fused MoE、它的路由，或 BF16 fused_moe schema | 回放的专家就是实际运行的专家；改动的 kernel 在极端路由下结果正确 |
 
 选择规则是 [`run_pr_rl_gates.py`](gates/run_pr_rl_gates.py) 里的 `PATH_RULES` 与 `CONTENT_RULES`。门禁在两张卡上运行全尺寸 Qwen3.5-35B-A3B。PR 新增的 kernel 还没有实测值，门禁的 server 不会服务它：由 `moe_routing_check.py` 和重复性检查直接运行它。
 
@@ -28,8 +28,8 @@
 
 ## 2. 天级运行
 
-1. **Sweep**（[`rollout_sweep_abba.py`](runners/rollout_sweep_abba.py)）：每张卡上起一对（关、开）全新的 server，卡自身的快慢被抵消。每个 decode、prefill 工作点对照 A/A 标定判为 `GAIN_CONFIRMED`、`REGRESSION` 或 `INCONCLUSIVE`（[`sweep_verdict.py`](gates/sweep_verdict.py)）；出现 `REGRESSION` 即失败。
-2. **成对运行**（[`g3_verdict.py`](gates/g3_verdict.py)）：先关后开，各 25 步。比较稳态步的速度与显存；用日志检查 RL 机制（weight epoch、Miles 的权重更新校验、routing replay 守卫）；指标不得越过红线；最后一步之后跑 MATH-500（100 题，贪心）。
+1. **Sweep**（[`rollout_sweep.py`](runners/rollout_sweep.py)）：每张卡上起一对（关、开）全新的 server，卡自身的快慢被抵消。每个 decode、prefill 工作点对照 A/A 标定判为 `GAIN_CONFIRMED`、`REGRESSION` 或 `INCONCLUSIVE`（[`sweep_verdict.py`](gates/sweep_verdict.py)）；出现 `REGRESSION` 即失败。
+2. **成对运行**（[`pair_verdict.py`](gates/pair_verdict.py)）：先关后开，各 25 步。比较稳态步的速度与显存；用日志检查 RL 机制（weight epoch、Miles 的权重更新校验、routing replay 守卫）；指标不得越过红线；最后一步之后跑 MATH-500（100 题，贪心）。
 
 判定为 `PASS`、`FAIL`、`INCOMPLETE`，或 `INVALID_NO_TARGET_SERVED`（AKLR 开臂没有服务配方登记的任何算子）。run key（commit、镜像、AITER、配方、权重、数据、seed）与已发布的相同时，定时运行直接跳过。
 
@@ -55,7 +55,7 @@ python3 -m pytest -q tests/benchmarks/rl_e2e
 Miles 镜像钉在 [`recipes/rl_e2e.yaml`](recipes/rl_e2e.yaml)，不放在 `stack.json`：改 `stack.json` 会让所有 kernel 重测。换镜像、驱动或卡型号之后，两臂都关掉 AKLR，重新标定 sweep：
 
 ```bash
-python3 benchmarks/rl_e2e/runners/rollout_sweep_abba.py --model-path <checkpoint> --work-dir <临时目录> --out aa_raw.json \
+python3 benchmarks/rl_e2e/runners/rollout_sweep.py --model-path <checkpoint> --work-dir <临时目录> --out aa_raw.json \
   --arm off_a:off --arm off_b:off --compare aa:off_a:off_b --rounds 8
 python3 benchmarks/rl_e2e/gates/sweep_verdict.py calibrate --raw aa_raw.json --out benchmarks/rl_e2e/recipes/sweep_mde_calibration.yaml
 ```
@@ -93,5 +93,5 @@ python3 -m rl_e2e eval-sets build --manifest rl_e2e/recipes/eval_sets/fixed_eval
 
 ## 5. 不在这里的
 
-- kernel 级 profile（Kineto）与 50、100 步的收敛长跑保留在 RL 团队的私有 bench 仓。天级成对运行覆盖前 25 步，更晚才显露的漂移这里查不到。
+- kernel 级 profile（Kineto）与 50、100 步的收敛长跑。天级成对运行覆盖前 25 步，更晚才显露的漂移这里查不到。
 - TODO：单台 8 卡节点装不下的模型，按同构缩成几层来验证。引入第一个这样的模型时再接入。

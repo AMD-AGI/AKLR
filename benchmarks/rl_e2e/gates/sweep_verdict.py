@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""The verdict of ruler A: what the paired rounds of runners/rollout_sweep_abba.py say about two arms.
+"""The verdict of the rollout sweep: what the paired rounds of runners/rollout_sweep.py say about two arms.
 
     sweep_verdict.py calibrate --raw <A/A raw.json> --out recipes/sweep_mde_calibration.yaml [--set KEY=VALUE]
 

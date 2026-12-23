@@ -2,7 +2,7 @@
 # One Fully-Async 4+4 GRPO run (Miles, train_async.py) in the Miles image, on all eight cards of a node. Its Miles
 # arguments are recipes/qwen35_35b_4p4_async.yaml's and are changed there too.
 #
-# Called by run_track_b.py (runner_env), which sets:
+# Called by run_daily.py (runner_env), which sets:
 #   BENCH_ROOT LOCAL_ROOT RUN_LOG_DIR   benchmarks/rl_e2e; node-local weights, data and caches; the logs
 #   RUN_NAME NUM_ROLLOUT                the run's log is RUN_LOG_DIR/RUN_NAME.log
 #   SEED ROLLOUT_SEED MODEL_NAME MILES_MODEL_KEY MAX_RESP_LEN

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The GPU utilization of a job, a line a minute, as run_track_b.py and report.py read it:
+# The GPU utilization of a job, a line a minute, as run_daily.py and report.py read it:
 #
 #   <epoch> <mean %> <card %> ...        the mean of the cards, then each card
 #   mean GPU use X% over N min           once, when the job ends

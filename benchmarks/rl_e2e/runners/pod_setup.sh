@@ -103,7 +103,7 @@ import yaml
 
 model = yaml.safe_load(open(sys.argv[1]))["models"][sys.argv[2]]
 print(model["weights"]["repo"], model["weights"]["revision"], model["name"], model["dataset"]["sha256"],
-      model["track_b"]["e2e"]["eval"]["sets"])
+      model["daily"]["e2e"]["eval"]["sets"])
 PY
   ) || rl_die "the recipe does not read as a model $1" 2
   read -r RL_MODEL_REPO RL_MODEL_REV RL_MODEL_NAME RL_DATASET_SHA256 RL_PAIR_EVAL <<< "$line"

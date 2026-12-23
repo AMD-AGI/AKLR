@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""What the single-server RL gates (G1, G2) and the rollout sweep share: an arm's environment and server, and AKLR's
+"""What the single-server RL gates (gate_weight_reload.py, gate_routing_replay.py) and the rollout sweep share: an arm's environment and server, and AKLR's
 evidence in its log:
 
     aklr hooks N sglang functions on sglang <version>            (start-up, once per process)
@@ -7,7 +7,7 @@ evidence in its log:
     [aklr op] ... contract=<id> ... result=<served|fallback> ...                     (AKLR_TRACE)
     aklr weight epoch N (<where>): C callbacks, weight_loader on K of P parameters   (each weight update)
 
-Nothing here imports torch: G1's weight sender picks its own GPU before it does.
+Nothing here imports torch: gate_weight_reload.py's weight sender picks its own GPU before it does.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 
 # The routes of a whole MoE block, and sglang's router. sglang records each layer's routed experts inside
-# select_experts for the trainer's routing replay (R3): with it on, neither may be AKLR's.
+# select_experts for the trainer's routing replay: with it on, neither may be AKLR's.
 MOE_BLOCK_ROUTES = (
     "sglang.srt.models.qwen2_moe.Qwen2MoeSparseMoeBlock.forward",
     "sglang.srt.models.qwen2_moe.Qwen2MoeSparseMoeBlock._forward_router_experts",
