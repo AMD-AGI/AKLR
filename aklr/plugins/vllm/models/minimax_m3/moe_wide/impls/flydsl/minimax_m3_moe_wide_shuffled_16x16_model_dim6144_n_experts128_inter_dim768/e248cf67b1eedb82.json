@@ -1,0 +1,316 @@
+{
+  "schema_version": 5,
+  "name": "minimax_m3_moe_wide_shuffled_16x16_model_dim6144_n_experts128_inter_dim768",
+  "contract_id": "minimax_m3_moe_wide@1.0",
+  "description": "out = bf16(routed_scaling_factor * moe + shared), this rank's MoE block before its all-reduce. Routes: logits = hidden_states @ router_weight.T in float32; each row's topk experts by sigmoid(logits) + correction_bias (ties to the lower expert), weighted sigmoid(logits) over their sum. moe each row through its experts (w1's gate rows then up rows, the clamped SwiGLU gate * sigmoid(1.702 gate) * (up + 1), w2), weighted after the down projection and summed: MXFP4 experts on activations a kernel may round to MXFP4 as aiter's a4w4 MoE does past 256 rows. shared the MXFP8 shared expert through the same SwiGLU on the same rows (vLLM's reads x_q and x_scale, their MXFP8 copy), its intermediate size the routed experts'.",
+  "op_type": "moe_wide",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows of the step, past vLLM's decode glue's 256 (its AITER_MAX_ROWS) and to its SP prefill's 1024."
+    },
+    "model_dim": {
+      "type": "const",
+      "value": 6144,
+      "description": "Hidden size."
+    },
+    "n_experts": {
+      "type": "const",
+      "value": 128,
+      "description": "Routed experts on this rank."
+    },
+    "inter_dim": {
+      "type": "const",
+      "value": 768,
+      "description": "Expert intermediate size on this rank."
+    },
+    "gate_up_rows": {
+      "type": "const",
+      "value": 1536,
+      "description": "w1 rows: gate and up concatenated."
+    },
+    "model_blocks": {
+      "type": "const",
+      "value": 192,
+      "description": "w1 scale columns."
+    },
+    "inter_blocks": {
+      "type": "const",
+      "value": 24,
+      "description": "w2 scale columns."
+    }
+  },
+  "attrs": {
+    "topk": 4
+  },
+  "inputs": {
+    "hidden_states": {
+      "shape": [
+        "n_tokens",
+        "model_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The post-attention norm's rows: the router's and the routed experts' input."
+    },
+    "x_q": {
+      "shape": [
+        "n_tokens",
+        "model_dim"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "hidden_states rounded to MXFP8, e4m3 codes, as the norm writes them beside the rows (a 1 x 32 block's scale 2 ** ceil(log2(amax / 448))): vLLM's shared expert's input (``shared_prequant``)."
+    },
+    "x_scale": {
+      "shape": [
+        "n_tokens",
+        "model_blocks"
+      ],
+      "dtype": "float8_e8m0",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -8,
+        "log2_hi": -6
+      },
+      "description": "x_q's e8m0 scale per 1 x 32 block."
+    },
+    "router_weight": {
+      "shape": [
+        "n_experts",
+        "model_dim"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 6144
+      },
+      "description": "The router, float32 as vLLM holds it."
+    },
+    "correction_bias": {
+      "shape": [
+        "n_experts"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The router's score-correction bias, added for the selection only."
+    },
+    "w1": {
+      "shape": [
+        "n_experts",
+        "gate_up_rows",
+        "model_dim"
+      ],
+      "dtype": "float4_e2m1",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Gate-up projection per expert: gate rows, then up rows."
+    },
+    "w2": {
+      "shape": [
+        "n_experts",
+        "model_dim",
+        "inter_dim"
+      ],
+      "dtype": "float4_e2m1",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Down projection per expert."
+    },
+    "w1_scale": {
+      "shape": [
+        "n_experts",
+        "gate_up_rows",
+        "model_blocks"
+      ],
+      "dtype": "float8_e8m0",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -9,
+        "log2_hi": -3
+      },
+      "description": "Per 1 x 32 block of w1."
+    },
+    "w2_scale": {
+      "shape": [
+        "n_experts",
+        "model_dim",
+        "inter_blocks"
+      ],
+      "dtype": "float8_e8m0",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -10,
+        "log2_hi": -4
+      },
+      "description": "Per 1 x 32 block of w2."
+    },
+    "shared_w1": {
+      "shape": [
+        "gate_up_rows",
+        "model_dim"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The shared expert's gate-up projection, e4m3 codes: gate rows, then up rows."
+    },
+    "shared_w1_scale": {
+      "shape": [
+        "gate_up_rows",
+        "model_blocks"
+      ],
+      "dtype": "float8_e8m0",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -8,
+        "log2_hi": -2
+      },
+      "description": "Per 1 x 32 block of shared_w1, row-major as vLLM keeps it for its shared GEMMs; drawn 2x the routed experts' (an e4m3 code about a third of an e2m1 one), so that the clamp binds about as often."
+    },
+    "shared_w2": {
+      "shape": [
+        "model_dim",
+        "inter_dim"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The shared expert's down projection, e4m3 codes."
+    },
+    "shared_w2_scale": {
+      "shape": [
+        "model_dim",
+        "inter_blocks"
+      ],
+      "dtype": "float8_e8m0",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -8,
+        "log2_hi": -2
+      },
+      "description": "Per 1 x 32 block of shared_w2, row-major; drawn 4x the routed experts', so that the shared rows are about as large as the routed sum."
+    },
+    "routed_scaling_factor": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "The routed experts' scale (MiniMax-M3's 2), on their weighted sum, not the shared rows."
+    },
+    "swiglu_limit": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Clamped SwiGLU bound: gate at most this, up within +/- this."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_tokens",
+        "model_dim"
+      ],
+      "dtype": "bfloat16",
+      "description": "This rank's partial of the MoE block: the routed experts' weighted sum times the routed scale, plus the shared expert's rows; vLLM all-reduces it after."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 384
+      },
+      "scalars": {
+        "routed_scaling_factor": 2.0,
+        "swiglu_limit": 7.0
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "shuffled_16x16": {
+        "layouts": {
+          "w1": {
+            "kind": "preshuffle",
+            "tile": [16, 16]
+          },
+          "w2": {
+            "kind": "preshuffle",
+            "tile": [16, 16]
+          },
+          "w1_scale": {
+            "kind": "e8m0_scales",
+            "block_size": 32,
+            "pad_to": [256, 8],
+            "shuffled": true
+          },
+          "w2_scale": {
+            "kind": "e8m0_scales",
+            "block_size": 32,
+            "pad_to": [256, 8],
+            "shuffled": true
+          },
+          "shared_w1": {
+            "kind": "preshuffle",
+            "tile": [16, 16]
+          },
+          "shared_w2": {
+            "kind": "preshuffle",
+            "tile": [16, 16]
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "w1.is_shuffled",
+            "expected_value": true
+          },
+          {
+            "location": "tensor_attr",
+            "name": "w2.is_shuffled",
+            "expected_value": true
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bounded"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.5.3",
+      "aiter": ">=0.1.30",
+      "triton": ">=3.8.0"
+    },
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "front.py",
+        "content": "\"\"\"front: the router's fp32 logits of MiniMax-M3.1's moe_wide op (the MoE block at 257-1024 rows, c48's 384) in one\nFlyDSL launch for gfx950, the partials of x @ W^T by K segment; route_swiglu.py sums them in segment order and picks\nthe top 4 (the route, in the launch of the shared expert's SwiGLU). In place of vLLM 0.35's five launches at these\nwidths with the route's (the bf16 -> fp32 copy of x, hipBLASLt's fp32 GEMM and its split-K epilogue, AITER's biased\ntop-k, and the bf16 scaling of the routed output by routed_scaling_factor).\n\n- Exact fp32 logits on the matrix cores: x is bf16; W (fp32) splits exactly into three bf16 parts hi + mid + lo (hi and\n  mid truncated, lo the rest, at most 8 bits); each part's products with x are exact in fp32, so three\n  v_mfma_f32_16x16x32_bf16 a K-step accumulate the fp32 GEMM's products in another order (an error of 2**-25.7 of\n  sum |x w| against float64, an fp32 matmul's 2**-24.8; on a layer's real router weights at 257, 384 and 1024 rows the\n  picks equal an fp32 matmul's).\n- The partials, workgroup (mt, ks): m-tile mt (BM = 48 rows, ceil(M / 48) of them) x K segment ks (KC = 256, 24 of\n  them). x's 48 x 256 tile to LDS (rows past M read as zeros); wave w takes experts 32w .. 32w + 31, its W slice\n  straight to registers, split in registers; per K-step, per row tile, per column tile: the three parts' MFMAs, hi,\n  mid, lo (_chain_step). The partial P[ks] [48, 128] fp32 goes to the partials buffer, read by the next launch.\n- The partials: [KS, ceil(M / 48) * 48, 128] fp32 (4.7 MB at 384 rows), allocated by the call, so that no two calls\n  in flight share a buffer.\n\nThe router front unit, second version (x's loads and the first K-step's W loads issued together, each K-step's W\nloads one step ahead, the partials stored without write-through; the same MFMA chain, so the same logits); its\nsecond launch, the route, is in route_swiglu.py.\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom aiter.ops.flydsl.kernels import buffer_ops\nfrom flydsl.compiler.kernel_function import CompilationContext\nfrom flydsl.expr import range_constexpr\nfrom flydsl.expr.typing import T\nfrom flydsl.expr.typing import Vector as Vec\n\nE, D = 128, 6144\nBM = 48  # rows an m-tile: 3 MFMA row tiles\nRT = BM // 16\nKC = 256  # K a segment\nKS = D // KC  # 24 segments an m-tile\nKSTEPS = KC // 32  # MFMA K-steps a segment\nNW = 4  # waves a workgroup: wave w takes experts 32w .. 32w + 31\nCT = E // 16 // NW  # 16-column tiles a wave\nNTHR = 64 * NW\nPIECES = KC * 2 // 16  # 16-byte pieces of an x row in a segment\n\n\ndef _bits(x):\n    return fx.Float32(x).bitcast(fx.Int32)\n\n\ndef _f32(x):\n    return fx.Int32(x).bitcast(fx.Float32)\n\n\ndef _split3(w):\n    \"\"\"fp32 -> (hi, mid, lo) bf16 bit patterns (16-bit ints) with w == hi + mid + lo exactly: hi and mid truncated,\n    lo the remainder rounded (it has at most 8 significant bits, so the rounding is exact).\"\"\"\n    hi = _bits(w) & fx.Int32(-65536)\n    r = fx.Float32(w) - _f32(hi)\n    mid = _bits(r) & fx.Int32(-65536)\n    lo = _bits(r - _f32(mid))\n    lo = (lo + 0x7FFF + ((lo >> 16) & 1)) & fx.Int32(-65536)  # RNE to bf16 (exact here)\n    return hi >> 16, mid >> 16, lo >> 16\n\n\ndef _pack_bf16x8(halves):\n    \"\"\"Eight 16-bit bf16 patterns -> the 4-dword operand of v_mfma_f32_16x16x32_bf16.\"\"\"\n    return Vec.from_elements([(halves[2 * i] & 0xFFFF) | (halves[2 * i + 1] << 16) for i in range(4)], fx.Int32)\n\n\ndef _mfma(a4, b4, acc):\n    a = Vec(a4).bitcast(fx.BFloat16)\n    b = Vec(b4).bitcast(fx.BFloat16)\n    return Vec(fx.rocdl.mfma_f32_16x16x32_bf16(Vec.make_type(4, fx.Float32), [a, b, acc, 0, 0, 0]))\n\n\n@functools.cache\ndef _launchers():\n    @fx.struct\n    class Shared:\n        x: fx.Array[fx.Int32, BM * PIECES * 4, 16]  # x's 48 x 256 bf16 block, 16-byte pieces XOR-swizzled by row\n\n    @flyc.kernel(name=\"minimax_m3_moe_wide_front_partials\", known_block_size=[NTHR, 1, 1])\n    def partials(\n        arg_x: fx.Int64,  # hidden_states [M, 6144] bf16\n        arg_w: fx.Int64,  # gate weight [128, 6144] fp32\n        arg_part: fx.Int64,  # partials [KS, MTILES * BM, 128] fp32\n        i32_m: fx.Int32,\n    ):\n        smem = fx.SharedAllocator().allocate(Shared).peek()\n        tid = fx.Int32(fx.thread_idx.x)\n        lane = tid & 63\n        wv = fx.Int32(fx.rocdl.readfirstlane(T.i32, (tid >> 6).ir_value()))\n        pid = fx.Int32(fx.block_idx.x)\n        mt, ks = pid // KS, pid % KS\n        r16, g = lane & 15, lane >> 4\n        m64 = i32_m.to(fx.Int64)\n        x_rs = buffer_ops.create_buffer_resource_from_addr(arg_x, num_records_bytes=m64 * (D * 2))\n        w_rs = buffer_ops.create_buffer_resource_from_addr(arg_w, num_records_bytes=fx.Int64(E * D * 4))\n        rows_all = (i32_m + (BM - 1)) // BM * BM  # the partials' rows (whole m-tiles)\n        p_rs = buffer_ops.create_buffer_resource_from_addr(\n            arg_part, num_records_bytes=rows_all.to(fx.Int64) * (KS * E * 4)\n        )\n        x_lds = fx.logical_divide(\n            fx.make_view(fx.recast_iter(fx.Int32, smem.x.ptr), fx.make_layout(BM * PIECES * 4, 1)),\n            fx.make_layout(4, 1),\n        )\n        atom = fx.make_copy_atom(fx.UniversalCopy128b(), fx.Int32)\n\n        # ---- phase 1's pieces ----\n        def _x_load(row_lo, nrows, seg):\n            \"\"\"The loads of x rows mt*BM + row_lo .. + nrows - 1, K segment seg (rows past M read as zeros), all\n            issued before any is waited for.\"\"\"\n            out = []\n            for j in range_constexpr(nrows * PIECES // NTHR):\n                q = tid + j * NTHR\n                row, c = row_lo + q // PIECES, q % PIECES\n                v = buffer_ops.buffer_load(\n                    x_rs, ((mt * BM + row) * (D * 2) + seg * KC * 2 + c * 16) >> 2, vec_width=4, dtype=fx.Int32\n                )\n                out.append((row, c, v))\n            return out\n\n        def _x_to_lds(loaded):\n            \"\"\"The loaded x pieces to LDS at their m-tile rows, XOR-swizzled by row.\"\"\"\n            for row, c, v in loaded:\n                r = fx.make_rmem_tensor(fx.make_layout(4, 1), fx.Int32)\n                r.store(Vec(v))\n                fx.copy(atom, r, fx.slice(x_lds, (None, row * PIECES + (c ^ (row & 7)))))\n\n        def _w_load(seg, kstep):\n            \"\"\"This wave's W words at K-step kstep of segment seg (8 fp32 a lane a column tile), as loads in flight.\"\"\"\n            kk = seg * KC + kstep * 32 + g * 8  # this lane's 8 K of the step\n            out = []\n            for ct in range_constexpr(CT):\n                expert = (wv * CT + ct) * 16 + r16\n                lo4 = Vec(buffer_ops.buffer_load(w_rs, expert * D + kk, vec_width=4, dtype=fx.Int32))  # dword index\n                hi4 = Vec(buffer_ops.buffer_load(w_rs, expert * D + kk + 4, vec_width=4, dtype=fx.Int32))\n                out.append((lo4, hi4))\n            return out\n\n        def _w_parts(words):\n            \"\"\"B operands of this wave's column tiles from their W words: the three bf16 parts.\"\"\"\n            parts = [[], [], []]\n            for ct in range_constexpr(CT):\n                lo4, hi4 = words[ct]\n                h, m_, l_ = [], [], []\n                for e in range_constexpr(8):\n                    a, b, c = _split3(_f32(lo4[e] if e < 4 else hi4[e - 4]))\n                    h.append(a)\n                    m_.append(b)\n                    l_.append(c)\n                parts[0].append(_pack_bf16x8(h))\n                parts[1].append(_pack_bf16x8(m_))\n                parts[2].append(_pack_bf16x8(l_))\n            return parts\n\n        def _a_frag(rt, kstep):\n            row = rt * 16 + r16\n            piece = row * PIECES + (kstep * 32 + g * 8) * 2 // 16\n            ra = fx.make_rmem_tensor(fx.make_layout(4, 1), fx.Int32)\n            fx.copy(atom, fx.slice(x_lds, (None, (piece & ~7) | ((piece & 7) ^ (row & 7)))), ra)\n            return ra.load()\n\n        def _chain_step(acc_rt, a4, parts):\n            \"\"\"One K-step of one row tile: per column tile the parts hi, mid, lo in turn. Every element's chain is\n            K-steps in order, three parts a step.\"\"\"\n            out = []\n            for ct in range_constexpr(CT):\n                a = acc_rt[ct]\n                for p in range_constexpr(3):\n                    a = _mfma(a4, parts[p][ct], a)\n                out.append(a)\n            return out\n\n        zero = fx.Float32(0.0)\n\n        def _zeros():\n            return [Vec.from_elements([zero] * 4, fx.Float32) for _ in range(CT)]\n\n        # segment ks of the m-tile's 48 rows: x's loads and the first K-step's W loads in flight together, then x to\n        # LDS; each K-step's W loads go out before the step before them computes (one step ahead)\n        x_loaded = _x_load(0, BM, ks)\n        w_next = _w_load(ks, 0)\n        _x_to_lds(x_loaded)\n        fx.gpu.barrier()\n        acc = [_zeros() for _ in range(RT)]\n        for kstep in range_constexpr(KSTEPS):\n            words = w_next\n            if kstep + 1 < KSTEPS:\n                w_next = _w_load(ks, kstep + 1)\n            parts = _w_parts(words)\n            for rt in range_constexpr(RT):\n                acc[rt] = _chain_step(acc[rt], _a_frag(rt, kstep), parts)\n        # acc[rt][ct][i]: row rt*16 + g*4 + i of the m-tile, expert (wv*CT + ct)*16 + r16\n        for rt in range_constexpr(RT):\n            for ct in range_constexpr(CT):\n                for i in range_constexpr(4):\n                    row = mt * BM + rt * 16 + g * 4 + i\n                    off = (ks * rows_all + row) * E + (wv * CT + ct) * 16 + r16\n                    # no write-through: the kernel boundary orders launch 2's reads after these stores\n                    buffer_ops.buffer_store(_bits(acc[rt][ct][i]), p_rs, off)\n\n    @flyc.jit\n    def launch_partials(\n        arg_x: fx.Int64, arg_w: fx.Int64, arg_part: fx.Int64, i32_m: fx.Int32, i32_grid: fx.Int32, stream: fx.Stream\n    ):\n        partials(arg_x, arg_w, arg_part, i32_m).launch(grid=(i32_grid, 1, 1), block=(NTHR, 1, 1), stream=stream)\n\n    return launch_partials\n\n\ndef _compiled(exe, *args):\n    cf = getattr(exe, \"_cf\", None)\n    if cf is None:\n        with CompilationContext.compile_hints({}):\n            exe._cf = flyc.compile(exe, *args)\n    else:\n        cf(*args)\n\n\ndef front_partials(hidden_states, router_weight):\n    \"\"\"The router's partial logits of hidden_states [M, 6144] bf16 (M 257-1024 in the moe_wide op; any M works) with\n    router_weight [128, 6144] fp32, one launch on the current stream: returns the partials [KS, rows, 128] fp32 and\n    rows (M rounded up to whole m-tiles), which the route sums in segment order. A width's first call must be outside\n    a graph capture (the JIT).\"\"\"\n    m = hidden_states.shape[0]\n    mtiles = -(-m // BM)\n    # every element is written by the launch, rows past M included (they read zeros)\n    part = torch.empty((KS, mtiles * BM, E), dtype=torch.float32, device=hidden_states.device)\n    _compiled(\n        _launchers(),\n        hidden_states.data_ptr(),\n        router_weight.data_ptr(),\n        part.data_ptr(),\n        m,\n        mtiles * KS,\n        torch.cuda.current_stream(),\n    )\n    return part, mtiles * BM\n"
+      },
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"MiniMax-M3's MoE block past vLLM's decode glue (minimax_m3_moe_wide@1.0) at 384 rows, every rounding vLLM 0.35's\nbut the order of the shared gate-up's fp32 sums: the router in a FlyDSL launch and a Triton one it shares with the\nshared expert's SwiGLU and the rows' MXFP4 copy, the shared and the routed experts on aiter's kernels, and the shared\nexpert's rows the routed down projection's starting value, so no add and no routed scale of their own.\n\n1. ``front_partials`` (the router front unit, second version, front.py): the router's fp32 partial logits by K\n   segment, one launch, its loads issued ahead.\n2. ``gate_up_gemm``: the shared expert's gate-up on the norm's MXFP8 copy of the rows (bf16), aiter's preshuffled\n   MXFP8 GEMM on its tuned table's 192-row line (GATE_UP_KERNEL).\n3. ``route_and_swiglu`` (route_swiglu.py), one launch of three independent parts: the route (the partials summed in\n   segment order, the biased top 4, the weights renormalized and times the routed scale: front.py's second launch,\n   bit for bit), vLLM's SwiGLU with its MXFP8 quant on the gate-up rows (its Triton kernel's body, unchanged), and\n   the rows' MXFP4 copy for the routed experts by aiter's rule (each row once, row-major scales; aiter's\n   quant-sort makes the same bytes once a route).\n4. the shared down GEMM, written into ``out`` (aiter's ``out=`` form of the GEMM: its own kernel, not routed).\n5. ``routed_into``: the routed experts as vLLM's call of aiter's fused_moe runs them (MXFP4 experts, ``per_1x32``,\n   the clamped SwiGLU on separate gate and up rows), on the rows' MXFP4 copy: aiter's fused_moe_prepare_stage2\n   (its sort, its MXFP4 passthrough's sort of the copy's scales, stage 1), then its stage 2 into ``out``: the\n   atomic epilogue adds each route's weighted rows (the routed scale in the weights) into what ``out`` holds, the\n   shared rows.\n\nThe activations round as vLLM's do (routed a4w4, shared MXFP8); what moves is the order of the shared gate-up's fp32\nsums (its K splits) and where the shared rows enter the bf16 atomic sum of the routes (first, where vLLM adds them\nafter it). Launches: 9 a layer (vLLM: 14).\"\"\"\n\nimport torch\nfrom aiter import ActivationType, QuantType, dtypes, gemm_a8w8_blockscale_bpreshuffle\nfrom aiter.fused_moe import fused_moe_prepare_stage2, stage2_uses_route_reduce\nfrom aiter.ops.flydsl.mxscale_preshuffle_kernels import run_gemm_a8w8_mxfp8_gfx950\n\nfrom .front import front_partials\nfrom .route_swiglu import route_and_swiglu\n\n# MiniMax-M3's SwiGLU (vLLM's swiglu_alpha, swiglu_beta), its shared expert's as its routed experts'\n_ALPHA, _BETA = 1.702, 1.0\n# rows a program of the SwiGLU with its MXFP8 quant: vLLM's MiniMaxM3MLP runs 16 (_SWIGLU_QUANT_BLOCK_M); a row's\n# 1 x 32 blocks are its own whatever the program, so 64 writes the same bytes in a quarter of the programs\n_SWIGLU_BLOCK_M = 64\n\n\n# the shared expert's gate-up on aiter's tuned table's 192-row line (mxpsh 64 x 64 x 256, K in 3 splits summed in the\n# kernel: 432 workgroups at 384 rows) in place of the 512-row line aiter picks at 384 rows (bmm 128 x 64 x 128, K in 2\n# splits, 144 workgroups): the same MXFP8 operands and one bf16 rounding of an fp32 sum.\n# Risk: fp32 accumulation order differs from vLLM's; accuracy is judged by the contract's SQNR bound.\nGATE_UP_KERNEL = \"flydsl_mxpsh_64x64x256_F8_F8_B16_w4_x4_sk3_fsk_pf\"\n\n\ndef gate_up_gemm(x_q, x_scale, w, w_scale):\n    \"\"\"The shared gate-up [M, 2 I] bf16 of x_q [M, H] e4m3 / x_scale [M, H / 32] e8m0 and w [2 I, H] e4m3\n    (16, 16)-preshuffled / w_scale [2 I, H / 32] e8m0, on GATE_UP_KERNEL.\"\"\"\n    m = x_q.shape[0]\n    e8m0 = dtypes.fp8_e8m0\n    gate_up = torch.empty((m, w.shape[0]), dtype=dtypes.bf16, device=x_q.device)\n    run_gemm_a8w8_mxfp8_gfx950(x_q, w, x_scale.view(e8m0), w_scale.view(e8m0), gate_up, GATE_UP_KERNEL)\n    return gate_up\n\n\ndef routed_into(x_fp4, x_fp4_scale, w1, w2, w1_scale, w2_scale, topk_ids, topk_weights, swiglu_limit, out):\n    \"\"\"``out`` += the rows' routed experts weighted by topk_weights (the routed scale in them) and summed, on aiter's\n    fused_moe a4w4 as vLLM calls it.\n\n    aiter zeroes the buffer its accumulating stage 2 adds into (the sort zeroes fused_moe's own, and\n    fused_moe_run_stage2 a caller's ``out``); here stage 2 runs into ``out`` as it stands, as fused_moe_run_stage2's\n    own-buffer branch runs it. A stage 2 that writes the routes' rows and reduces them (aiter's \"reduce\" epilogue)\n    would overwrite ``out``: refused.\n\n    In: x_fp4 [M, H / 2] uint8 / x_fp4_scale [M, H / 32] uint8 E8M0, the rows' MXFP4 copy (route_and_swiglu's, the\n    bytes aiter's quant-sort makes; aiter's passthrough sorts the scales); w1 [E, 2 I, H] / w2 [E, H, I] MXFP4\n    (16, 16)-preshuffled with their shuffled E8M0 scales, as vLLM's aiter MoE holds them; topk_ids int32 /\n    topk_weights fp32 [M, topk].\"\"\"\n    inputs = fused_moe_prepare_stage2(\n        x_fp4.view(dtypes.fp4x2),\n        w1,\n        w2,\n        topk_weights,\n        topk_ids,\n        activation=ActivationType.Swiglu,\n        quant_type=QuantType.per_1x32,\n        w1_scale=w1_scale,\n        w2_scale=w2_scale,\n        a1_scale=x_fp4_scale.view(dtypes.fp8_e8m0),\n        dtype=dtypes.bf16,\n        swiglu_limit=swiglu_limit,\n        gate_mode=\"separated\",\n    )\n    stage2 = inputs._stage2\n    if stage2_uses_route_reduce(stage2):\n        raise NotImplementedError(\n            f\"aiter's stage 2 here writes the routes' rows, it does not add them: {stage2}\"\n        )\n    stage_w1, stage_w2, sorted_ids, sorted_expert_ids, num_valid_ids, _, topk = inputs._args\n    stage2(\n        inputs.a2,\n        stage_w1,\n        stage_w2,\n        sorted_ids,\n        sorted_expert_ids,\n        num_valid_ids,\n        out,\n        topk,\n        a2_scale=inputs.a2_scale,\n        **inputs._kwargs,\n    )\n\n\ndef run(\n    *,\n    hidden_states,\n    x_q,\n    x_scale,\n    router_weight,\n    correction_bias,\n    w1,\n    w2,\n    w1_scale,\n    w2_scale,\n    shared_w1,\n    shared_w1_scale,\n    shared_w2,\n    shared_w2_scale,\n    routed_scaling_factor,\n    swiglu_limit,\n    topk,\n    out,\n):\n    # front_partials allocates its partials in the call; a width's first call outside a graph capture, which\n    # vLLM's warmup before each capture is (the launches' first call JITs them, the Triton one the same).\n    rows = hidden_states.shape[0]\n    limit = float(swiglu_limit)\n    e8m0 = dtypes.fp8_e8m0\n    part, part_rows = front_partials(hidden_states, router_weight)\n    gate_up = gate_up_gemm(x_q, x_scale, shared_w1, shared_w1_scale)\n    topk_ids = torch.empty((rows, topk), dtype=torch.int32, device=hidden_states.device)\n    topk_weights = torch.empty((rows, topk), dtype=torch.float32, device=hidden_states.device)\n    act_q, act_scale, x_fp4, x_fp4_scale = route_and_swiglu(\n        part,\n        part_rows,\n        correction_bias,\n        routed_scaling_factor,\n        topk_ids,\n        topk_weights,\n        gate_up,\n        _ALPHA,\n        _BETA,\n        limit,\n        _SWIGLU_BLOCK_M,\n        hidden_states,\n    )\n    gemm_a8w8_blockscale_bpreshuffle(\n        act_q, shared_w2, act_scale.view(e8m0), shared_w2_scale.view(e8m0), dtype=dtypes.bf16, out=out\n    )\n    routed_into(x_fp4, x_fp4_scale, w1, w2, w1_scale, w2_scale, topk_ids, topk_weights, limit, out)\n"
+      },
+      {
+        "path": "route_swiglu.py",
+        "content": "# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: Copyright contributors to the vLLM project\n#\n# Copyright (c) 2026, Advanced Micro Devices, Inc. All rights reserved.\n#\n# The SwiGLU-MXFP8 programs adapted from vLLM (https://github.com/vllm-project/vllm)\n# Source: vllm/models/minimax_m3/amd/ops/swiglu_oai.py (vLLM 0.35.0, _swiglu_oai_quant_kernel,\n# swiglu_oai_quantize_mxfp8)\n# Modified by Advanced Micro Devices, Inc. for the AKLR project.\n# Modified for aklr/plugins/vllm/models/minimax_m3/moe_wide (minimax_m3_moe_wide@1.0): the kernel's body unchanged, its\n# two-dimensional program id read from a one-dimensional grid it shares with the router's route programs; Triton\n# imported directly, the MXFP8 dtypes and block size of vllm/model_executor/layers/quantization/utils/mxfp8_utils.py\n# written here\n\"\"\"Three independent pieces of MiniMax-M3's MoE block at 257-1024 rows in one launch, each program one of them:\n\n- the route (front.py's second launch, as it was in FlyDSL): each row's logits summed from front.py's 24 partials in\n  segment order, the sigmoid 1 / (1 + 2 ** (-logit log2 e)), the correction bias for the pick, the top 4 (the lower\n  id on a tie), their unbiased sigmoids renormalized and times the routed scale, into topk_ids int32 / topk_weights\n  fp32 [M, 4];\n- the shared expert's SwiGLU with its MXFP8 quant, vLLM 0.35's kernel as it serves it (MiniMaxM3MLP.forward with\n  ``fuse_act_quant_mxfp8``): the clamped SwiGLU-OAI in fp32 on the split gate-up rows, each 1 x 32\n  block's E8M0 scale 2 ** ceil(log2(amax / 448)), the e4m3 codes;\n- the rows' MXFP4 copy for the routed experts, aiter's rounding (the one its fused_mx_quant_moe_sort_kernel applies\n  before stage 1, each row once here where it does each route's): a 1 x 32 block's E8M0 scale ceil_pow2(amax / 6),\n  the e2m1 codes by v_cvt_scalef32_pk_fp4_f32, row-major, which aiter's MXFP4 passthrough only sorts the scales of.\n\nNone reads what another writes: the route needs the partials, the SwiGLU the gate-up GEMM's rows, the copy the rows,\nall there before the launch. Every operation of the route and the SwiGLU is the one it had alone (the same fp32 adds\nin the same order, the same precise division, the same exp2 and log2), and the copy's are aiter's quant's (the same\nE8M0 bit arithmetic, the same conversion instruction on the same operands), so the launch changes no bit of what\nthe three write.\"\"\"\n\nimport torch\nimport triton\nimport triton.language as tl\n\nMXFP8_VALUE_DTYPE = torch.float8_e4m3fn\nMXFP8_SCALE_DTYPE = torch.uint8\nMXFP8_BLOCK_SIZE = 32\nROUTE_ROWS = 4  # rows a route program\nXQ_ROWS, XQ_COLS = 16, 256  # the rows' MXFP4 quant: a program's tile\n\n\n@triton.jit\ndef _route_swiglu_kernel(\n    part_ptr,\n    bias_ptr,\n    ids_ptr,\n    wts_ptr,\n    rows_all,\n    scale,\n    n_route,\n    n_xq,\n    x_ptr,\n    xq_ptr,\n    xs_ptr,\n    g_ptr,\n    aq_ptr,\n    as_ptr,\n    M,\n    n_inter,\n    stride_gm,\n    stride_gn,\n    stride_qm,\n    stride_qn,\n    stride_sm,\n    stride_sk,\n    alpha,\n    beta,\n    limit,\n    KS: tl.constexpr,\n    E: tl.constexpr,\n    TOPK: tl.constexpr,\n    BLOCK_R: tl.constexpr,\n    HAS_LIMIT: tl.constexpr,\n    BLOCK_M: tl.constexpr,\n    FP8_MAX: tl.constexpr,\n    TINY: tl.constexpr,\n    H: tl.constexpr,\n    XQ_ROWS: tl.constexpr,\n    XQ_COLS: tl.constexpr,\n):\n    pid = tl.program_id(0)\n    if pid < n_route:\n        # the route of rows pid * BLOCK_R .. + BLOCK_R - 1\n        rows = pid * BLOCK_R + tl.arange(0, BLOCK_R)\n        cols = tl.arange(0, E)\n        r_mask = rows < M\n        logit = tl.zeros([BLOCK_R, E], dtype=tl.float32)\n        for j in tl.static_range(KS):  # segment order: the logits' bits are fixed by it\n            logit = logit + tl.load(\n                part_ptr + (j * rows_all + rows[:, None]) * E + cols[None, :], mask=r_mask[:, None], other=0.0\n            )\n        sig = 1.0 / (1.0 + tl.exp2(logit * -1.4426950408889634))\n        sig = tl.where(sig == sig, sig, 0.0)  # NaN scores 0, as AITER's '>' scan\n        val = sig + tl.load(bias_ptr + cols)[None, :]\n        k_cols = tl.arange(0, TOPK)\n        ids = tl.zeros([BLOCK_R, TOPK], dtype=tl.int32)\n        wsel = tl.zeros([BLOCK_R, TOPK], dtype=tl.float32)\n        total = tl.zeros([BLOCK_R], dtype=tl.float32)\n        for k in tl.static_range(TOPK):\n            pick = tl.argmax(val, axis=1, tie_break_left=True)  # the lower id on a tie\n            hit = cols[None, :] == pick[:, None]\n            w = tl.max(tl.where(hit, sig, float(\"-inf\")), axis=1)\n            val = tl.where(hit, float(\"-inf\"), val)\n            ids = tl.where(k_cols[None, :] == k, pick[:, None], ids)\n            wsel = tl.where(k_cols[None, :] == k, w[:, None], wsel)\n            total = total + w  # w0 + w1 + w2 + w3, in that order\n        total = scale / tl.where(total > 1e-20, total, 1e-20)\n        out = rows[:, None] * TOPK + k_cols[None, :]\n        tl.store(ids_ptr + out, ids, mask=r_mask[:, None])\n        tl.store(wts_ptr + out, wsel * total[:, None], mask=r_mask[:, None])\n    elif pid < n_route + n_xq:\n        # the rows' MXFP4 quant as aiter's fused_mx_quant_moe_sort_kernel does it on gfx950 (fp4_f32_to_e8m0_scale,\n        # NV ROUND_UP: ceil_pow2(amax / 6) from amax >= 1e-10; v_cvt_scalef32_pk_fp4_f32 with that scale), each row\n        # once: codes [M, H / 2] (element 2j the low nibble of byte j), E8M0 bytes row-major [M, H / 32]\n        xq_pid = pid - n_route\n        xq_rows = (xq_pid // (H // XQ_COLS)) * XQ_ROWS + tl.arange(0, XQ_ROWS)\n        xq_cols = (xq_pid % (H // XQ_COLS)) * XQ_COLS + tl.arange(0, XQ_COLS)\n        xq_mask = xq_rows < M\n        xv = tl.load(x_ptr + xq_rows[:, None] * H + xq_cols[None, :], mask=xq_mask[:, None], other=0.0).to(tl.float32)\n        xq_groups = tl.reshape(xv, [XQ_ROWS, XQ_COLS // 32, 32])\n        xq_amax = tl.maximum(tl.max(tl.abs(xq_groups), axis=2), 1e-10)  # aiter's kAmaxFloor\n        xq_u = (xq_amax * 0.16666666666666666).to(tl.uint32, bitcast=True)  # xq_amax * (1 / 6), 0x3E2AAAAB\n        xq_e8m0 = tl.minimum(((xq_u & 0x7FFFFFFF) + 0x7FFFFF) >> 23, 0xFF)  # e8m0_ceil_exponent\n        xq_dq = (xq_e8m0 << 23).to(tl.float32, bitcast=True)\n        xq_lo, xq_hi = tl.split(tl.reshape(xq_groups, [XQ_ROWS, XQ_COLS // 32, 16, 2]))\n        xq_dq_b = tl.broadcast_to(tl.reshape(xq_dq, [XQ_ROWS, XQ_COLS // 32, 1]), [XQ_ROWS, XQ_COLS // 32, 16])\n        xq_packed = tl.inline_asm_elementwise(\n            \"v_cvt_scalef32_pk_fp4_f32 $0, $1, $2, $3\",\n            \"=v,v,v,v\",\n            [xq_lo, xq_hi, xq_dq_b],\n            dtype=tl.int32,\n            is_pure=True,\n            pack=1,\n        )\n        xq_codes = tl.reshape((xq_packed & 0xFF).to(tl.uint8), [XQ_ROWS, XQ_COLS // 2])\n        xq_bytes = (xq_pid % (H // XQ_COLS)) * (XQ_COLS // 2) + tl.arange(0, XQ_COLS // 2)\n        tl.store(xq_ptr + xq_rows[:, None] * (H // 2) + xq_bytes[None, :], xq_codes, mask=xq_mask[:, None])\n        xq_scale_cols = (xq_pid % (H // XQ_COLS)) * (XQ_COLS // 32) + tl.arange(0, XQ_COLS // 32)\n        tl.store(\n            xs_ptr + xq_rows[:, None] * (H // 32) + xq_scale_cols[None, :], xq_e8m0.to(tl.uint8), mask=xq_mask[:, None]\n        )\n    else:\n        # vLLM's _swiglu_oai_quant_kernel, its program (pid_m, pid_b) of the grid (cdiv(M, BLOCK_M), n_inter // 32)\n        pid_m = (pid - n_route - n_xq) // (n_inter // 32)\n        pid_b = (pid - n_route - n_xq) % (n_inter // 32)  # which 32-element block along I\n        offs_m = pid_m * BLOCK_M + tl.arange(0, BLOCK_M)\n        offs_c = pid_b * 32 + tl.arange(0, 32)\n        m_mask = offs_m < M\n        gate = tl.load(\n            g_ptr + offs_m[:, None] * stride_gm + offs_c[None, :] * stride_gn,\n            mask=m_mask[:, None],\n            other=0.0,\n        ).to(tl.float32)\n        up = tl.load(\n            g_ptr + offs_m[:, None] * stride_gm + (n_inter + offs_c)[None, :] * stride_gn,\n            mask=m_mask[:, None],\n            other=0.0,\n        ).to(tl.float32)\n        if HAS_LIMIT:\n            gate = tl.minimum(gate, limit)\n            up = tl.minimum(tl.maximum(up, -limit), limit)\n        act = gate * tl.sigmoid(alpha * gate) * (up + beta)  # [BLOCK_M, 32] fp32\n        amax = tl.maximum(tl.max(tl.abs(act), axis=1), TINY)  # [BLOCK_M]\n        sb = tl.minimum(tl.maximum(tl.ceil(tl.log2(amax / FP8_MAX)) + 127.0, 0.0), 254.0)\n        # Computing the E8M0 byte-0 divisor (2^-127) can flush to zero on CDNA.\n        # Use its finite reciprocal so all-zero blocks do not produce 0/0.\n        rescale = tl.exp2(127.0 - sb)\n        aq = (act * rescale[:, None]).to(aq_ptr.dtype.element_ty)\n        tl.store(\n            aq_ptr + offs_m[:, None] * stride_qm + offs_c[None, :] * stride_qn,\n            aq,\n            mask=m_mask[:, None],\n        )\n        tl.store(as_ptr + offs_m * stride_sm + pid_b * stride_sk, sb.to(tl.uint8), mask=m_mask)\n\n\ndef route_and_swiglu(\n    part,\n    rows_all,\n    correction_bias,\n    routed_scaling_factor,\n    topk_ids,\n    topk_weights,\n    gate_up,\n    alpha,\n    beta,\n    limit,\n    block_m,\n    hidden_states,\n):\n    \"\"\"One launch: the route of the rows from front_partials' buffer ``part`` [24, rows_all, 128] fp32 and the\n    correction bias [128] fp32 into topk_ids [M, 4] int32 / topk_weights [M, 4] fp32 (renormalized, times\n    routed_scaling_factor); and vLLM's SwiGLU-OAI with its MXFP8 quant of gate_up [M, 2 I] bf16 (gate then up), as\n    swiglu_oai_quantize_mxfp8(gate_up, alpha, beta, limit, block_m) returns it: (act_q [M, I] e4m3, act_scale\n    [M, I / 32] uint8 E8M0).\"\"\"\n    two_i = gate_up.shape[-1]\n    n_inter = two_i // 2\n    assert n_inter % MXFP8_BLOCK_SIZE == 0, (\n        f\"fused swiglu+quant needs I % {MXFP8_BLOCK_SIZE} == 0, got I={n_inter}\"\n    )\n    g1 = gate_up.reshape(-1, two_i).contiguous()\n    M = g1.shape[0]\n    aq = torch.empty((M, n_inter), dtype=MXFP8_VALUE_DTYPE, device=g1.device)\n    asc = torch.empty(\n        (M, n_inter // MXFP8_BLOCK_SIZE), dtype=MXFP8_SCALE_DTYPE, device=g1.device\n    )\n    n_route = triton.cdiv(M, ROUTE_ROWS)\n    h = hidden_states.shape[-1]\n    xq = torch.empty((M, h // 2), dtype=torch.uint8, device=g1.device)\n    xs = torch.empty((M, h // 32), dtype=torch.uint8, device=g1.device)\n    n_xq = triton.cdiv(M, XQ_ROWS) * (h // XQ_COLS)\n    grid = (n_route + n_xq + triton.cdiv(M, block_m) * (n_inter // MXFP8_BLOCK_SIZE),)\n    _route_swiglu_kernel[grid](\n        part,\n        correction_bias,\n        topk_ids,\n        topk_weights,\n        rows_all,\n        float(routed_scaling_factor),\n        n_route,\n        n_xq,\n        hidden_states,\n        xq,\n        xs,\n        g1,\n        aq,\n        asc,\n        M,\n        n_inter,\n        g1.stride(0),\n        g1.stride(1),\n        aq.stride(0),\n        aq.stride(1),\n        asc.stride(0),\n        asc.stride(1),\n        float(alpha),\n        float(beta),\n        0.0 if limit is None else float(limit),\n        KS=part.shape[0],\n        E=part.shape[-1],\n        TOPK=topk_ids.shape[1],\n        BLOCK_R=ROUTE_ROWS,\n        HAS_LIMIT=limit is not None,\n        BLOCK_M=block_m,\n        FP8_MAX=float(torch.finfo(MXFP8_VALUE_DTYPE).max),\n        TINY=float(torch.finfo(torch.float32).tiny),\n        H=h,\n        XQ_ROWS=XQ_ROWS,\n        XQ_COLS=XQ_COLS,\n        num_warps=4,\n    )\n    return aq, asc, xq, xs\n"
+      }
+    ]
+  }
+}

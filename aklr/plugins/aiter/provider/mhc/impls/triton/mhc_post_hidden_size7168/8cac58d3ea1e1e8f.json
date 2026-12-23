@@ -1,0 +1,196 @@
+{
+  "schema_version": 5,
+  "name": "mhc_post_hidden_size7168",
+  "contract_id": "mhc_post@1.0",
+  "description": "Mix four residual streams and a layer output into four new streams.",
+  "op_type": "mhc",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 7168,
+      "description": "Hidden size of one stream."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "x": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The layer's output."
+    },
+    "residual": {
+      "shape": [
+        "n_tokens",
+        4,
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Four residual streams."
+    },
+    "post_mix": {
+      "shape": [
+        "n_tokens",
+        4,
+        1
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": "-3.32",
+        "log2_hi": "-0.15"
+      },
+      "description": "Weight of x in each new stream."
+    },
+    "comb_mix": {
+      "shape": [
+        "n_tokens",
+        4,
+        4
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -4,
+        "log2_hi": 0
+      },
+      "description": "Weight of old stream i in new stream j, at [i, j]."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_tokens",
+        4,
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "The new streams."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 1
+      },
+      "accuracy": "passed",
+      "speedup": 1.082,
+      "microseconds": 2.19
+    },
+    {
+      "axes": {
+        "n_tokens": 2
+      },
+      "accuracy": "passed",
+      "speedup": 1.12,
+      "microseconds": 2.11
+    },
+    {
+      "axes": {
+        "n_tokens": 4
+      },
+      "accuracy": "passed",
+      "speedup": 1.115,
+      "microseconds": 2.16
+    },
+    {
+      "axes": {
+        "n_tokens": 7
+      },
+      "accuracy": "passed",
+      "speedup": 1.086,
+      "microseconds": 2.25
+    },
+    {
+      "axes": {
+        "n_tokens": 8
+      },
+      "accuracy": "passed",
+      "speedup": 1.111,
+      "microseconds": 2.21
+    },
+    {
+      "axes": {
+        "n_tokens": 14
+      },
+      "accuracy": "passed",
+      "speedup": 1.07,
+      "microseconds": 2.34
+    },
+    {
+      "axes": {
+        "n_tokens": 16
+      },
+      "accuracy": "passed",
+      "speedup": 1.087,
+      "microseconds": 2.33
+    },
+    {
+      "axes": {
+        "n_tokens": 21
+      },
+      "accuracy": "passed",
+      "speedup": 1.082,
+      "microseconds": 2.39
+    },
+    {
+      "axes": {
+        "n_tokens": 28
+      },
+      "accuracy": "passed",
+      "speedup": 1.087,
+      "microseconds": 2.47
+    },
+    {
+      "axes": {
+        "n_tokens": 32
+      },
+      "accuracy": "passed",
+      "speedup": 1.104,
+      "microseconds": 2.49
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bounded"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"mHC post for bf16 streams: out[t, j] = x[t] * post_mix[t, j] + sum_i comb_mix[t, i, j] * residual[t, i].\n\nGluon kernels for gfx950, one launch per call. Every output element is one fp32 fused multiply-add chain\n(residual stream 0 times its weight, then x, then streams 1 to 3), rounded to bf16 to nearest even; no element\ndepends on another, so there is no reduction, no scratch, and a call gives the same bits every time. Inputs\nare row-major and contiguous; post_mix may be (T, 4, 1) or (T, 4).\n\nToken counts without an entry in _TILES (1, 4, 7 and 14 rows) use _decode: a one-warp program owns one token\nand a 32-column (one token) or 64-column slice; its lanes are split into four groups, one per output stream,\neach loading x and the four residual streams of the slice and that stream's five weights. The other counts use\n_post, configured by _TILES: a program covers `columns` columns of `tokens` tokens (one warp per token). Without\n`early_store` its lanes are again split by output stream; with it each lane loads its inputs once and produces\nthe four output streams one after another, storing each as soon as it is summed. `group` makes consecutive\nprograms walk the columns of one token group first, and at 32 tokens neighbouring programs are spread over\ndifferent columns; `cache` is the load cache policy; `issue`, `x_first` and `priority` only order the loads or\nraise the wave priority while the sums are stored. Slices of 64 columns store through pairs of global_store_short\nwith write-through bits; 32- and 128-column slices through buffer stores.\n\"\"\"\n\nfrom typing import NamedTuple\n\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd.cdna4 import buffer_load, buffer_store\n\n\n@gluon.jit\ndef _weights(ptr, COUNT: gl.constexpr):\n    values = ()\n    for s in gl.static_range(COUNT):\n        values += (gl.load(ptr + s),)\n    return values\n\n\n@gluon.jit\ndef _source(ptr, offset, NATIVE: gl.constexpr, CACHE: gl.constexpr):\n    if NATIVE:\n        return gl.load(ptr + offset, cache_modifier=CACHE).to(gl.float32)\n    return buffer_load(ptr, offset, cache=CACHE).to(gl.float32)\n\n\n@gluon.jit\ndef _priority(LEVEL: gl.constexpr):\n    instruction: gl.constexpr = (\n        \"s_setprio 2\\ns_mov_b32 $0, 0\" if LEVEL else \"s_setprio 0\\ns_mov_b32 $0, 0\"\n    )\n    gl.inline_asm_elementwise(\n        instruction, \"=s\", (), dtype=gl.uint32, is_pure=False, pack=1\n    )\n\n\n@gluon.jit\ndef _decode(X, R, P, C, Y, M: gl.constexpr, H: gl.constexpr):\n    COLS: gl.constexpr = 32 if M == 1 else 64\n    layout: gl.constexpr = gl.BlockedLayout([1], [64], [1], [0])\n    i = gl.arange(0, 4 * COLS, layout=layout).to(gl.uint32)\n    pid = gl.program_id(0).to(gl.uint32)\n    token = pid % M\n    col = pid // M * COLS + i % COLS\n    stream = i // COLS\n    base = token * (4 * H) + col\n    coeff = token * 16 + stream\n    p = gl.load(P + token * 4 + stream)\n    c0 = gl.load(C + coeff)\n    c1 = gl.load(C + coeff + 4)\n    c2 = gl.load(C + coeff + 8)\n    c3 = gl.load(C + coeff + 12)\n    if M == 4:\n        gl.inline_asm_elementwise(\n            \"\", \"=s,~{memory}\", (), dtype=gl.int32, is_pure=False, pack=1\n        )\n    CACHE: gl.constexpr = \".cg\" if M == 1 else \"\"\n    r0 = _source(R, base, M == 1, CACHE)\n    if M == 4:\n        gl.inline_asm_elementwise(\n            \"\", \"=s,~{memory}\", (), dtype=gl.int32, is_pure=False, pack=1\n        )\n    x = _source(X, token * H + col, M == 1, CACHE)\n    if M == 4:\n        gl.inline_asm_elementwise(\n            \"\", \"=s,~{memory}\", (), dtype=gl.int32, is_pure=False, pack=1\n        )\n    r1 = _source(R, base + H, M == 1, CACHE)\n    r2 = _source(R, base + 2 * H, M == 1, CACHE)\n    r3 = _source(R, base + 3 * H, M == 1, CACHE)\n    acc = r0 * c0\n    acc = gl.fma(x, p, acc)\n    acc = gl.fma(r1, c1, acc)\n    acc = gl.fma(r2, c2, acc)\n    acc = gl.fma(r3, c3, acc)\n    result = acc.to(gl.bfloat16, fp_downcast_rounding=\"rtne\")\n    offset = base + stream * H\n    if M == 1:\n        buffer_store(result, Y, offset, cache=\".wt\")\n    else:\n        gl.inline_asm_elementwise(\n            \"global_store_short $2, $1, $4 sc0 sc1;\\nglobal_store_short_d16_hi $3, $1, $5 sc0 sc1;\",\n            \"=v,v,v,v,s,s\",\n            (result, offset * 2, Y.to(gl.uint64)),\n            dtype=gl.bfloat16,\n            is_pure=False,\n            pack=2,\n        )\n\n\n@gluon.jit\ndef _post(\n    X,\n    C,\n    R,\n    P,\n    Y,\n    M: gl.constexpr,\n    H: gl.constexpr,\n    COLS: gl.constexpr,\n    TOKENS: gl.constexpr,\n    GROUP: gl.constexpr,\n    CACHE: gl.constexpr,\n    ISSUE: gl.constexpr,\n    X_FIRST: gl.constexpr,\n    PRIORITY: gl.constexpr,\n    EARLY: gl.constexpr,\n):\n    gl.static_assert(M % TOKENS == 0 and H % (COLS * GROUP) == 0)\n    gl.static_assert(not EARLY or COLS > 64)\n    PASSES: gl.constexpr = 4 if EARLY else 1\n    layout: gl.constexpr = gl.BlockedLayout([COLS // 64], [64], [TOKENS], [0])\n    i = gl.arange(0, 4 // PASSES * TOKENS * COLS, layout=layout).to(gl.uint32)\n    pid = gl.program_id(0).to(gl.uint32)\n    tile = pid // (GROUP * (M // TOKENS)) * GROUP + pid % GROUP\n    if M == 32:\n        gl.static_assert(H // COLS % (M // TOKENS) == 0)\n        tile = tile ^ pid // GROUP % (M // TOKENS)\n    token = pid // GROUP % (M // TOKENS) * TOKENS + i // COLS % TOKENS\n    col = tile * COLS + i % COLS\n    stream = 0 if EARLY else i // (TOKENS * COLS)\n    base = token * (4 * H) + col\n    coeff = token * 16 + stream\n    if EARLY:\n        p = _weights(P + token * 4 + stream, PASSES)\n    c0 = _weights(C + coeff, PASSES)\n    c1 = _weights(C + coeff + 4, PASSES)\n    c2 = _weights(C + coeff + 8, PASSES)\n    c3 = _weights(C + coeff + 12, PASSES)\n    if not EARLY:\n        p = _weights(P + token * 4 + stream, PASSES)\n    if ISSUE:\n        gl.inline_asm_elementwise(\n            \"\", \"=s,~{memory}\", (), dtype=gl.int32, is_pure=False, pack=1\n        )\n    if X_FIRST:\n        x = _source(X, token * H + col, EARLY, CACHE)\n    r0 = _source(R, base, EARLY, CACHE)\n    if not X_FIRST:\n        x = _source(X, token * H + col, EARLY, CACHE)\n    r1 = _source(R, base + H, EARLY, CACHE)\n    r2 = _source(R, base + 2 * H, EARLY, CACHE)\n    r3 = _source(R, base + 3 * H, EARLY, CACHE)\n    if PRIORITY:\n        _priority(2)\n    for s in gl.static_range(PASSES):\n        acc = r0 * c0[s]\n        acc = gl.fma(x, p[s], acc)\n        acc = gl.fma(r1, c1[s], acc)\n        acc = gl.fma(r2, c2[s], acc)\n        acc = gl.fma(r3, c3[s], acc)\n        result = acc.to(gl.bfloat16, fp_downcast_rounding=\"rtne\")\n        offset = base + (stream + s) * H\n        if COLS > 64:\n            buffer_store(result, Y, offset, cache=\".wt\")\n        else:\n            gl.inline_asm_elementwise(\n                \"global_store_short $2, $1, $4 sc0 sc1;\\nglobal_store_short_d16_hi $3, $1, $5 sc0 sc1;\",\n                \"=v,v,v,v,s,s\",\n                (result, offset * 2, Y.to(gl.uint64)),\n                dtype=gl.bfloat16,\n                is_pure=False,\n                pack=2,\n            )\n        if s + 1 < PASSES:\n            x, r0, r1, r2, r3 = gl.inline_asm_elementwise(\n                \"\",\n                \"=v,=v,=v,=v,=v,0,1,2,3,4,~{memory}\",\n                (x, r0, r1, r2, r3),\n                dtype=(gl.float32, gl.float32, gl.float32, gl.float32, gl.float32),\n                is_pure=False,\n                pack=1,\n            )\n    if PRIORITY:\n        _priority(0)\n\n\nclass _Tile(NamedTuple):\n    columns: int\n    tokens: int\n    group: int = 1\n    cache: str = \"\"\n    issue: bool = True\n    x_first: bool = False\n    priority: bool = False\n    early_store: bool = False\n\n\n_TILES = {\n    2: _Tile(64, 1, issue=False),\n    8: _Tile(64, 4, cache=\".cg\", priority=True),\n    16: _Tile(64, 4, group=112, cache=\".cg\", x_first=True),\n    21: _Tile(128, 1, cache=\".cg\", x_first=True, priority=True, early_store=True),\n    28: _Tile(128, 4, cache=\".cg\", x_first=True, priority=True, early_store=True),\n    32: _Tile(128, 4, cache=\".cg\", x_first=True, priority=True, early_store=True),\n}\n_CODEGEN = [\n    [\"target-features\", \"-kernarg-preload\"],\n    [\"amdgpu-sched-strategy\", \"max-ilp\"],\n]\n\n\ndef run(*, x, residual, post_mix, comb_mix, out_dtype, out):\n    m, h = x.shape\n    tile = _TILES.get(m)\n    if tile is None:\n        _decode[(m * (h // (32 if m == 1 else 64)),)](\n            x,\n            residual,\n            post_mix,\n            comb_mix,\n            out,\n            m,\n            h,\n            num_warps=1,\n            enable_fp_fusion=False,\n            llvm_fn_attrs=_CODEGEN,\n        )\n    else:\n        _post[(m // tile.tokens * (h // tile.columns),)](\n            x,\n            comb_mix,\n            residual,\n            post_mix,\n            out,\n            m,\n            h,\n            *tile,\n            num_warps=tile.tokens,\n            enable_fp_fusion=False,\n            llvm_fn_attrs=_CODEGEN,\n        )\n"
+      }
+    ]
+  }
+}

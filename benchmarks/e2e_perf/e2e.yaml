@@ -69,6 +69,19 @@ models:
           gpu_arch: gfx950
           gpu_count: 8
         frameworks: [vllm, sglang]
+  minimaxm31flash-fp4:
+    display_name: MiniMax-M3.1-Flash MXFP4
+    family: MiniMax
+    weights:
+      repo: amd/MiniMax-M3.1-Flash-Quark-MXFP4
+    concurrency: [1, 2, 8, 16, 48]
+    targets:
+      mi355x:
+        hardware:
+          gpu_name_pattern: '\bMI355X\b'
+          gpu_arch: gfx950
+          gpu_count: 8
+        frameworks: [vllm]
   dsv41flash-fp4-tp4:
     display_name: DeepSeek-V4.1-Flash MXFP4
     family: DeepSeek

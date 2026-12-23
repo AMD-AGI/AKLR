@@ -1,3 +1,5 @@
 {
-  "dsa_topk_transform_topk2048": ["glm52-fp8/tp8-mi355x-agentx-c10"]
+  "dsa_topk_transform_topk2048": ["glm52-fp8/tp8-mi355x-agentx-c10"],
+  "minimax_m3_moe_wide_shuffled_16x16_model_dim6144_n_experts128_inter_dim768": ["minimax_m3/tp4-mi355x-daily-routes"],
+  "minimax_m3_routed_shared_moe_shuffled_16x16_model_dim6144_n_experts128_topk4_inter_dim768": ["minimax_m3/tp4-mi355x-daily-routes"]
 }

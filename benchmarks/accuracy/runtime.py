@@ -16,7 +16,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from utils.files import begin_attempt, read_json, snapshot, utc_now, write_json
+from utils.files import begin_attempt, hub_view, read_json, snapshot, utc_now, write_json
 from utils.identity import REPO_ROOT, observed_hardware, server_packages, source_dirty
 from utils.image import execution_identity, validate_hardware
 from utils.inferencex import FetchError, fetch
@@ -320,6 +320,8 @@ def main(argv: list[str] | None = None) -> int:
         # The server and the client's tokenizer both read the one snapshot; the results record its revision.
         model_path = snapshot(plan["weights"], Path(args.hub))
         run["weights"] = {**plan["weights"], "revision": model_path.name}
+        # The servers inherit it: a draft model named without a revision resolves offline through the view.
+        os.environ["HF_HUB_CACHE"] = str(hub_view(Path(args.hub), work / "hf-hub"))
         rebuild_stale_reference(plan, results, model_path.name)
         client = plan["client"]["inferencex"]
         inferencex = (

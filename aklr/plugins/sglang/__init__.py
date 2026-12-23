@@ -54,10 +54,7 @@ def _register() -> None:
         # and of aiter's mHC pre, post and fused post + pre
         importlib.import_module(f"{__name__}.aiter_mhc")
         # declares its steps around SGLang's speculative decoding, which capture-only mode leaves to SGLang
-        from aklr.plugins.sglang.speculative import (  # noqa: F401
-            dsa_replay_width,
-            dspark_verify_logits,
-            dsv41_glue,
-        )
+        # (DSpark's are speculative/dspark's, an op package's api module above)
+        from aklr.plugins.sglang.speculative import dsa_replay_width  # noqa: F401
     if layer_routes or capture_only:
         hook.install()

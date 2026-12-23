@@ -1,0 +1,356 @@
+{
+  "schema_version": 5,
+  "name": "kimi_k3_attn_res_rows5_hidden_size7168_n_bank_rows8",
+  "contract_id": "kimi_k3_attn_res@1.0",
+  "description": "p = prefix, or bf16(prefix + addend) with an addend, then stored back to prefix; rows = bank[:, :n_valid_rows] and p; each row r scores (r . (score_norm_weight * score_proj_weight)) * rsqrt(mean(r**2) + score_eps); the softmax of the scores weights the rows into mix; out = mix * rsqrt(mean(mix**2) + norm_eps) * norm_weight with a norm_weight, else mix; the means over the hidden axis. With write_bank, bank[:, n_valid_rows] = p. Bank rows from n_valid_rows on, but the one written, are unwritten memory in vLLM: a kernel reads none of them.",
+  "op_type": "attn_res",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 7168,
+      "description": "Width of the residual stream."
+    },
+    "n_bank_rows": {
+      "type": "const",
+      "value": 8,
+      "description": "Rows the bank holds per token."
+    }
+  },
+  "attrs": {
+    "n_valid_rows": 5,
+    "write_bank": false,
+    "has_addend": true,
+    "has_norm": true
+  },
+  "inputs": {
+    "prefix": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The running prefix: this block's layer outputs so far; p is stored back to it with an addend."
+    },
+    "addend": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The pending layer output, not yet in the prefix."
+    },
+    "bank": {
+      "shape": [
+        "n_tokens",
+        "n_bank_rows",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each token's bank: the embedding, then the sum of each block of layers' outputs."
+    },
+    "score_norm_weight": {
+      "shape": [
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The score's RMSNorm weight."
+    },
+    "score_proj_weight": {
+      "shape": [
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 7168
+      },
+      "description": "The score projection's weight (its one output row)."
+    },
+    "norm_weight": {
+      "shape": [
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The layer norm's weight, scaling each normalized column."
+    },
+    "score_eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to the mean square of each scored row."
+    },
+    "norm_eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to the mean square of the mix; read with a norm_weight only."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "The normalized mix scaled by norm_weight, or the mix without one."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 130
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 135
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 140
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 145
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 150
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 155
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 160
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 165
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 170
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 175
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 180
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 185
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 190
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 195
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 200
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 205
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 210
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 215
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 220
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 225
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 230
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 235
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 240
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"Kimi-K3's attention residual in Gluon for gfx950: one program per token.\n\nA program loads the token's prefix row; with an addend it forms p = bf16(prefix + addend) and stores p back to\nthe prefix, and with write_bank it stores p as bank row n_valid_rows. It then loads the token's n_valid_rows bank\nrows into one register tile of BV (a power of two) rows by the hidden width padded to a power of two, puts p in\nrow n_valid_rows, and reduces every row over the hidden axis twice: its dot with the score weight (score_norm_weight\ntimes score_proj_weight, multiplied in float32) and its sum of squares. Row r scores dot_r * rsqrt(sum_sq_r / hidden\n+ score_eps); the softmax over rows 0..n_valid_rows (padding rows at -inf, so weight 0) weights the tile into the\nfloat32 mix, whose RMS norm with norm_eps, scaled by norm_weight, is stored to out in bf16. A tile of up to four rows\nruns on four warps, one of eight rows on eight.\n\nSquares of bf16 values from about 2**57 up sum past float32's range. When a tile's (or the mix's) sum of squares\ncomes out infinite, its mean squares are taken again on rows scaled down by 2**-shift, shift = max(frexp exponent of\nthe row's largest |value|, 0), with eps scaled by 2**(-2 * shift) and the rsqrt by 2**-shift (the dot of the score,\nor the mix itself, takes that factor first); every scaling is by an exact power of two, as two normal float32\nfactors.\"\"\"\n\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n\n@gluon.jit\ndef _down_factors(amax):\n    \"\"\"2**-shift for shift = max(frexp exponent of amax, 0), as two normal float32 factors lo, hi.\"\"\"\n    shift = gl.maximum(((amax.to(gl.int32, bitcast=True) >> 23) & 0xFF) - 126, 0)\n    half = shift >> 1\n    lo = ((127 - half) << 23).to(gl.float32, bitcast=True)\n    hi = ((127 - (shift - half)) << 23).to(gl.float32, bitcast=True)\n    return lo, hi\n\n\n@gluon.jit\ndef _attn_res_kernel(\n    Prefix,\n    Addend,\n    Bank,\n    ScoreNormWeight,\n    ScoreProjWeight,\n    NormWeight,\n    Out,\n    score_eps,\n    norm_eps,\n    H: gl.constexpr,\n    SP: gl.constexpr,\n    SA: gl.constexpr,\n    SB0: gl.constexpr,\n    SB1: gl.constexpr,\n    SO: gl.constexpr,\n    NV: gl.constexpr,\n    ADD: gl.constexpr,\n    WRITE: gl.constexpr,\n    BH: gl.constexpr,\n    BV: gl.constexpr,\n    NW: gl.constexpr,\n):\n    token = gl.program_id(0)\n    layout: gl.constexpr = gl.BlockedLayout([1, 8], [1, 64], [1, NW], [1, 0])\n    rows = gl.arange(0, BV, layout=gl.SliceLayout(1, layout))\n    channels = gl.arange(0, BH, layout=gl.SliceLayout(0, layout))\n    valid = channels < H\n\n    p = gl.load(Prefix + token * SP + channels, valid, 0).to(gl.float32)\n    if ADD:\n        addend = gl.load(Addend + token * SA + channels, valid, 0).to(gl.float32)\n        p = (p + addend).to(Prefix.dtype.element_ty).to(gl.float32)\n        gl.store(Prefix + token * SP + channels, p, valid)\n    if WRITE:\n        gl.store(Bank + token * SB0 + NV * SB1 + channels, p, valid)\n\n    values = gl.load(\n        Bank + token * SB0 + rows[:, None] * SB1 + channels[None, :],\n        (rows[:, None] < NV) & valid[None, :],\n        0,\n    ).to(gl.float32)\n    values = gl.where(rows[:, None] == NV, p[None, :], values)\n    score_weight = gl.load(ScoreNormWeight + channels, valid, 0).to(gl.float32) * gl.load(\n        ScoreProjWeight + channels, valid, 0\n    ).to(gl.float32)\n    inv_width = gl.div_rn(1.0, 1.0 * H)\n    dot = gl.sum(values * score_weight[None, :], 1)\n    square = gl.sum(values * values, 1)\n    if gl.max(square, 0) < float(\"inf\"):\n        scores = dot * gl.rsqrt(square * inv_width + score_eps)\n    else:\n        lo, hi = _down_factors(gl.max(gl.abs(values), 1))\n        scaled = values * lo[:, None] * hi[:, None]\n        scores = (dot * lo * hi) * gl.rsqrt(\n            gl.sum(scaled * scaled, 1) * inv_width + score_eps * lo * lo * hi * hi\n        )\n    scores = gl.where(rows <= NV, scores, -float(\"inf\"))\n    exponentials = gl.exp(scores - gl.max(scores, 0))\n    weights = exponentials * gl.div_rn(1.0, gl.sum(exponentials, 0))\n    mixed = gl.sum(weights[:, None] * values, 0)\n\n    norm_weight = gl.load(NormWeight + channels, valid, 0).to(gl.float32)\n    square = gl.sum(mixed * mixed, 0)\n    if square < float(\"inf\"):\n        scale = gl.rsqrt(square * inv_width + norm_eps)\n    else:\n        lo, hi = _down_factors(gl.max(gl.abs(mixed), 0))\n        mixed = mixed * lo * hi\n        scale = gl.rsqrt(gl.sum(mixed * mixed, 0) * inv_width + norm_eps * lo * lo * hi * hi)\n    gl.store(Out + token * SO + channels, mixed * scale * norm_weight, valid)\n\n\ndef run(\n    *,\n    prefix,\n    bank,\n    score_norm_weight,\n    score_proj_weight,\n    n_valid_rows,\n    write_bank,\n    addend,\n    norm_weight,\n    score_eps,\n    norm_eps,\n    out_dtype,\n    out,\n):\n    \"\"\"out, and p into the prefix with an addend and into the bank with write_bank, written in place.\"\"\"\n    n_tokens, hidden = prefix.shape\n    assert 1 <= n_valid_rows and norm_weight is not None and bank.numel() < 2**31\n    has_addend = addend is not None\n    num_warps = 8 if n_valid_rows >= 4 else 4\n    _attn_res_kernel[(n_tokens,)](\n        prefix,\n        addend if has_addend else prefix,\n        bank,\n        score_norm_weight,\n        score_proj_weight,\n        norm_weight,\n        out,\n        score_eps,\n        norm_eps,\n        hidden,\n        prefix.stride(0),\n        addend.stride(0) if has_addend else 0,\n        bank.stride(0),\n        bank.stride(1),\n        out.stride(0),\n        n_valid_rows,\n        has_addend,\n        write_bank,\n        triton.next_power_of_2(hidden),\n        triton.next_power_of_2(n_valid_rows + 1),\n        num_warps,\n        num_warps=num_warps,\n        waves_per_eu=2,\n    )\n"
+      }
+    ]
+  }
+}

@@ -212,7 +212,7 @@
         "k_norm_eps": 9.999999974752427e-07
       },
       "accuracy": "passed",
-      "speedup": 4.431,
+      "speedup": 4.359,
       "microseconds": 9.25
     },
     {
@@ -225,8 +225,8 @@
         "k_norm_eps": 9.999999974752427e-07
       },
       "accuracy": "passed",
-      "speedup": 4.278,
-      "microseconds": 10.5
+      "speedup": 4.156,
+      "microseconds": 10.6
     }
   ],
   "layout_variants": {

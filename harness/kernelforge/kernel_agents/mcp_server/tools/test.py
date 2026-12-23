@@ -18,6 +18,25 @@ from kernel_agents.pipeline.driver_contract import parse_kf_result
 _DEFAULT_TEST_TIMEOUT = int(os.environ.get("FORGE_TEST_TIMEOUT_SEC", "120"))
 
 
+def driver_output_tail(stdout_text: str, stderr_text: str, limit: int = 1500) -> str:
+    """The end of a driver run kept for a failure: the stdout tail first, where the driver prints its findings and
+    numbers, and a bounded stderr tail after it — a long stream of warnings on stderr cannot push the findings out."""
+    stdout = stdout_text.strip()
+    stderr = stderr_text.strip()
+    if not stderr:
+        return stdout[-limit:].strip()
+    marker = "\n[stderr]\n"
+    reserve = min(len(stderr), max(0, min(limit // 2, max(100, limit // 4))))
+    stdout_room = max(0, limit - reserve - len(marker))
+    out = stdout[-stdout_room:].strip() if stdout_room else ""
+    room = limit - len(out) - len(marker)
+    if room > 0:
+        tail = stderr[-room:].strip()
+        if tail:
+            out = f"{out}{marker}{tail}".strip()
+    return out
+
+
 async def test_correctness(
     driver_script: str,
     driver_args: list[str] | None = None,
@@ -70,7 +89,7 @@ async def test_correctness(
         return {
             "passed": False,
             "message": f"DRIVER CRASHED (exit {proc.returncode})",
-            "output": full_output[-2000:],
+            "output": driver_output_tail(stdout_text, stderr_text, 2000),
         }
 
     # Parse SNR
@@ -119,5 +138,5 @@ async def test_correctness(
     # is dead weight against the next turn's input budget. Keep on FAIL so
     # the agent can inspect warnings / numerical context.
     if not passed:
-        result["output"] = full_output[-1500:]
+        result["output"] = driver_output_tail(stdout_text, stderr_text)
     return result
