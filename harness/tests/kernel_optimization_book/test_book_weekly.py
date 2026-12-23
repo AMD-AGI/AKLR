@@ -57,6 +57,42 @@ def test_a_window_reads_the_pull_requests_merged_into_main_alone(github):
     assert args[args.index("--limit") + 1] == str(book_weekly.PR_LIMIT)
 
 
+@pytest.mark.parametrize(
+    "failure", ["HTTP 504: Gateway Timeout", "GraphQL: Something went wrong while executing your query"]
+)
+def test_large_window_recovers_the_same_file_scope_after_a_timeout(github, monkeypatch, failure):
+    def small_only(*args):
+        calls.append(args)
+        if "files" in args[-1].split(","):
+            raise subprocess.CalledProcessError(1, args, stderr=failure)
+        return [
+            {k: v for k, v in merged(n, "fix: fused GEMM", "ann").items() if k != "files"} for n in (2, 3, 4)
+        ]
+
+    calls, seen = [], []
+    monkeypatch.setattr(book_weekly, "gh_json", small_only)
+    monkeypatch.setattr(book_weekly, "follow_ups", lambda _, at, files, n: seen.append((n, files)) or [])
+    github["files"].update({2: [{"filename": "aklr/plugins/a.py"}], 3: [{"filename": "docs/a.md"}]})
+    rows, read = book_weekly.collect_prs("2027-01-10", "2027-01-16", REPO, Path("."), None, under=UNDER)
+    assert len(calls) == 2 and calls[0][:-1] == calls[1][:-1]
+    assert [r["pr"] for r in read if not r["skip"]] == [2]
+    assert seen == [(2, ["aklr/plugins/a.py"])]
+    assert all(f"repos/o/r/pulls/{n}/files?per_page=100" in github["paged"] for n in (2, 3, 4))
+
+
+def test_failed_window_does_not_retry_with_fewer_fields_for_auth_errors(github, monkeypatch):
+    calls = []
+
+    def refused(*args):
+        calls.append(args)
+        raise subprocess.CalledProcessError(1, args, stderr="HTTP 403: Forbidden")
+
+    monkeypatch.setattr(book_weekly, "gh_json", refused)
+    with pytest.raises(subprocess.CalledProcessError):
+        book_weekly.collect_prs("2027-01-10", "2027-01-16", REPO, Path("."), None)
+    assert len(calls) == 1
+
+
 def test_a_pull_request_gh_lists_from_outside_the_window_is_left_out(github, tmp_path, capsys):
     github["pulls"] += [
         merged(1, "feat: before", "ann", "## Tradeoffs\n\nA.\n", at="2027-01-09T23:59:59Z"),
@@ -1162,3 +1198,22 @@ def test_a_lesson_may_come_from_the_commit_a_short_answer_names(tmp_path, book):
 
     assert wrong("A stage ends with a barrier after its last read of shared weights.") == []
     assert "is not about it" in wrong("The epilogue rounds an exponent's tie to even, not away from zero.")[0]
+
+
+def test_interrupted_gpu_snapshot_carries_only_unfinished_lessons(tmp_path):
+    opening, results = tmp_path / "opening", tmp_path / "results"
+    opening.mkdir()
+    results.mkdir()
+    (opening / "decisions.tsv").write_text("")
+    claims = [claim(cid, f"gemm/{cid}.md", f"k/{cid}") for cid in ("c1", "c2", "c3", "c4")]
+    (results / "manifest.json").write_text(json.dumps({"claims": claims}))
+    progress = {
+        "c1": {"status": "PASS", "cause": None},
+        "c2": {"status": "NOT_RUN", "cause": "incomplete", "reason": "partial report: 1 of 2 runs recorded"},
+        "c3": {"status": "NOT_RUN", "cause": "undecided"},
+        "c4": {"status": "NOT_RUN", "cause": "incomplete", "reason": "partial report: 0 of 2 runs recorded"},
+    }
+    (results / "results.json").write_text(json.dumps({"complete": False, "claims": progress}))
+    pending = book_weekly.unmeasured_claims(opening, results)
+    assert [json.loads(row["text"])["page"] for row in pending] == ["gemm/c2.md", "gemm/c4.md"]
+    assert all(row["open"].startswith("incomplete:") for row in pending)

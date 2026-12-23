@@ -3,8 +3,10 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -715,3 +717,473 @@ def test_the_gpus_left_of_two_pairs_go_on_as_one(bv, tmp_path):
     assert {gpu for name, gpu in ran if results["claims"][name]["status"] == "PASS"} == {1, 2}
     # what passed keeps the machine it passed on, though the GPU asked first stopped later
     assert results["outcome"] == "measured" and results["platform"] == {"gpu": "card 0", "rocm": "10.0"}
+
+
+def distributed_claim():
+    return claim(
+        test={"kind": "validate", "under": "aklr/plugins/fixture"},
+        expect=[{"value": "speedup", "op": ">=", "bound": 1.05}],
+    )
+
+
+def test_grouped_validation_sees_every_rank_twice_and_keeps_the_pair_workers_separate(
+    bv, tmp_path, monkeypatch
+):
+    path = write_manifest(tmp_path / "v", [claim("small"), distributed_claim()], ["small"])
+    monkeypatch.setattr(bv, "validation_ranks", lambda under: 8)
+    monkeypatch.setattr(bv, "REPO_ROOT", tmp_path)
+    schema = Path("aklr/plugins/fixture/impls/hip/example/kernel.json")
+    (tmp_path / schema).parent.mkdir(parents=True)
+    (tmp_path / schema).write_text(
+        json.dumps({"kernel": {"sources": ["kernel"]}, "workloads": [{"axes": {}}]})
+    )
+    launches = []
+    expected = [7, 0, 3, 5, 2, 6, 4, 1]
+
+    def launch(command, cwd, env, seconds):
+        devices = [int(value) for value in env["HIP_VISIBLE_DEVICES"].split(",")]
+        launches.append(devices)
+        if "validate" in command:
+            folder = Path(command[command.index("--out") + 1])
+            folder.mkdir()
+            row = {
+                "schema_path": schema.as_posix(),
+                "comparison": {"speedup": 1.2, "candidate_ms": [1], "opponent_ms": [1.2]},
+            }
+            report = {"validators": [{"name": "bench", "records": [row]}]}
+            (folder / "report.json").write_text(json.dumps(report))
+        return subprocess.CompletedProcess(command, 0, 'BOOK_VERIFY {"values": {"ratio": 1.1}}', "")
+
+    monkeypatch.setattr(bv, "run_group", launch)
+    out = tmp_path / "out"
+    results = bv.run(path, out, expected, 10, 1, platform=lambda gpu: {})
+    assert launches[2:] == [expected, expected]
+    assert len(launches) == 4 and all(len(devices) == 1 for devices in launches[:2])
+    assert launches[0] != launches[1]
+    entry = results["claims"]["c1"]
+    assert entry["status"] == results["claims"]["small"]["status"] == "PASS"
+    assert "same" in entry["reason"] and "8" in entry["reason"]
+    assert [r["gpus"] for r in entry["runs"]] == [expected, expected]
+    assert len(list(out.glob("c1.*.log"))) == len(list(out.glob("c1.*.validation"))) == 2
+
+
+def test_too_few_devices_never_starts_partial_groups_or_blocks_single_gpu_checks(bv, tmp_path, monkeypatch):
+    path = write_manifest(tmp_path / "v", [distributed_claim(), claim("small")], ["small"])
+    monkeypatch.setattr(bv, "validation_ranks", lambda under: 8)
+    ran = []
+
+    def runner(c, gpu, *_):
+        ran.append(c["id"])
+        return {"gpu": gpu, "values": {"ratio": 1.1}}
+
+    results = bv.run(
+        path,
+        tmp_path / "out",
+        list(range(8)),
+        10,
+        1,
+        runner=runner,
+        platform=lambda gpu: {"error": "offline"} if gpu == 4 else {},
+    )
+    entry = results["claims"]["c1"]
+    assert (entry["status"], entry["cause"], entry["runs"]) == ("NOT_RUN", "infrastructure", [])
+    assert "8" in entry["reason"] and "7" in entry["reason"]
+    assert ran == ["small", "small"] and results["claims"]["small"]["status"] == "PASS"
+
+
+def test_unfinished_snapshots_do_not_report_a_timeout_before_the_deadline(bv, tmp_path, monkeypatch):
+    path = write_manifest(tmp_path / "v", [distributed_claim()], [])
+    monkeypatch.setattr(bv, "validation_ranks", lambda _: 8)
+    out = tmp_path / "out"
+    snapshots = []
+
+    def runner(*_):
+        snapshots.append(json.loads((out / "results.json").read_text()))
+        return {"values": {"speedup": [1.2]}}
+
+    after = bv.run(path, out, list(range(8)), 10, 1, runner=runner, platform=lambda gpu: {})
+    assert len(snapshots) == 2
+    for n, snapshot in enumerate(snapshots):
+        entry = snapshot["claims"]["c1"]
+        assert not snapshot["complete"] and len(entry["runs"]) == n
+        assert entry["cause"] == "incomplete" and "time limit" not in entry["reason"]
+        assert f"{n} of 2" in entry["reason"]
+    assert after["complete"] and after["claims"]["c1"]["status"] == "PASS"
+    assert after["claims"]["c1"]["cause"] is None
+
+
+def test_group_repetitions_share_one_deadline(bv, tmp_path, monkeypatch):
+    path = write_manifest(tmp_path / "v", [distributed_claim()], [])
+    monkeypatch.setattr(bv, "validation_ranks", lambda under: 8)
+    now = [0]
+
+    def runner(c, group, *_):
+        now[0] += 100
+        return {"values": {"speedup": [1.2]}}
+
+    entry = bv.run(
+        path,
+        tmp_path / "out",
+        list(range(8)),
+        2,
+        2,
+        runner=runner,
+        clock=lambda: now[0],
+        platform=lambda gpu: {},
+    )["claims"]["c1"]
+    assert len(entry["runs"]) == 1
+    assert (entry["status"], entry["cause"]) == ("NOT_RUN", "time-limit")
+
+
+def test_group_width_comes_from_every_contract_and_unknown_width_never_falls_back_to_one(
+    bv, tmp_path, monkeypatch
+):
+    root = tmp_path / "aklr/plugins/fixture"
+    schemas = root / "impls/hip/example"
+    schemas.mkdir(parents=True)
+    (root / "notes.json").write_text("{}")
+    for n in (1, 4):
+        data = {"attrs": {"peers": n}, "workloads": [{"axes": {"rows": 3}}]}
+        (schemas / f"{n}.json").write_text(json.dumps(data))
+    contract = SimpleNamespace(
+        point_from_json=lambda data, axes: data["attrs"], ranks_at=lambda point: point["peers"]
+    )
+    registry = SimpleNamespace(for_schema_json=lambda data: contract)
+    module = SimpleNamespace(ContractRegistry=SimpleNamespace(default=lambda: registry))
+    monkeypatch.setitem(sys.modules, "aklr.core.contract.registry", module)
+    monkeypatch.setattr(bv, "REPO_ROOT", tmp_path)
+    path = write_manifest(tmp_path / "v", [distributed_claim()], [])
+    devices = []
+
+    def runner(c, group, *_):
+        devices.append(group.devices)
+        return {"values": {"speedup": [1.2]}}
+
+    def run():
+        return bv.run(path, tmp_path / "out", list(range(8)), 10, 1, runner=runner, platform=lambda _: {})[
+            "claims"
+        ]["c1"]
+
+    entry = run()
+    assert entry["status"] == "PASS" and "disjoint groups" in entry["reason"]
+    assert devices == [(0, 1, 2, 3), (4, 5, 6, 7)]
+    (schemas / "4.json").write_text("{}")
+    blocked = run()
+    assert (blocked["status"], blocked["cause"], blocked["runs"]) == ("NOT_RUN", "run-failed", [])
+    assert len(devices) == 2
+
+
+def test_midrun_device_fault_stops_a_same_group_repeat(bv, tmp_path, monkeypatch):
+    path = write_manifest(tmp_path / "v", [distributed_claim(), claim("small")], ["small"])
+    monkeypatch.setattr(bv, "validation_ranks", lambda _: 8)
+    launched = []
+
+    def runner(c, device, *_):
+        if c["id"] == "c1":
+            launched.append(device)
+            return {"error": "collective failed"}
+        return {"gpu": device, "values": {"ratio": 1.1}}
+
+    results = bv.run(
+        path,
+        tmp_path / "out",
+        list(range(8)),
+        10,
+        1,
+        runner=runner,
+        platform=lambda g: {"error": "offline"} if launched and g == 2 else {},
+    )
+    entry = results["claims"]["c1"]
+    assert len(launched) == 1 and entry["cause"] == "infrastructure"
+    assert "GPU 2" in entry["reason"] and entry["status"] == "NOT_RUN"
+    assert results["claims"]["small"]["status"] == "PASS"
+
+
+def test_single_gpu_results_survive_a_failed_group_and_probes_run_together(bv, tmp_path, monkeypatch):
+    path = write_manifest(tmp_path / "v", [distributed_claim(), claim("small")], ["small"])
+    monkeypatch.setattr(bv, "validation_ranks", lambda _: 8)
+    launched = []
+    probes = threading.Barrier(8, timeout=3)
+
+    def probe(gpu):
+        if launched:
+            probes.wait()
+        return {}
+
+    def runner(c, devices, folder, out, seconds):
+        if c["id"] == "small":
+            return {"gpu": devices, "values": {"ratio": 1.2}}
+        launched.append(json.loads((out / "results.json").read_text())["claims"]["small"]["status"])
+        return {"error": "collective timed out"}
+
+    result = bv.run(path, tmp_path / "out", list(range(8)), 10, 1, runner=runner, platform=probe)
+    assert launched == ["PASS"] and probes.n_waiting == 0
+    entry = result["claims"]["c1"]
+    assert (entry["status"], entry["cause"], entry["reason"]) == (
+        "NOT_RUN",
+        "run-failed",
+        "collective timed out",
+    )
+    assert result["claims"]["small"]["status"] == "PASS"
+
+
+def test_script_can_request_a_full_group_without_overriding_contracts(bv, tmp_path):
+    spec = {"kind": "script", "file": "c1.py", "ranks": 8}
+    path = write_manifest(tmp_path / "v", [claim(test=spec)])
+    assert bv.check_test(spec, path.parent) == []
+    for bad in (0, -1, True, "8", 1.5):
+        assert bv.check_test(dict(spec, ranks=bad), path.parent)
+    script = path.parent / "c1.py"
+    script.write_text(
+        'import os,json\nprint("BOOK_VERIFY "+json.dumps({"values":{"ratio":len(os.environ["HIP_VISIBLE_DEVICES"].split(","))}}))\n'
+    )
+    result = bv.run(path, tmp_path / "out", list(range(8)), 10, 1, platform=lambda _: {})
+    assert [r["values"]["ratio"] for r in result["claims"]["c1"]["runs"]] == [8, 8]
+
+
+def test_a_validate_failure_names_the_resource_shortage_not_the_footer(bv, tmp_path, monkeypatch):
+    done = subprocess.CompletedProcess(
+        [],
+        3,
+        "",
+        "bench: platform_fault "
+        + "x" * 400
+        + ": cannot supply 8 resources for task a1\nbench: workloads: 8, demoted: 0",
+    )
+    monkeypatch.setattr(bv, "run_group", lambda *_: done)
+    result = bv.run_one(distributed_claim(), 0, tmp_path, tmp_path, 60)
+    assert "cannot supply 8 resources" in result["error"]
+
+
+def test_failed_cleanup_quarantines_the_group_instead_of_polluting_the_next_claim(bv, tmp_path, monkeypatch):
+    specs = [claim(i, test={"kind": "script", "file": f"{i}.py", "ranks": 8}) for i in ("c1", "c2")]
+    path = write_manifest(tmp_path / "v", specs, ["c1", "c2"])
+    calls = []
+
+    class Stuck:
+        pid = 123
+        stdout = stderr = SimpleNamespace(close=lambda: None)
+
+        def communicate(self, timeout):
+            calls.append(timeout)
+            raise subprocess.TimeoutExpired([], timeout, output=b"started", stderr=b"rank 3 stalled")
+
+        def wait(self, timeout):
+            return 0
+
+    monkeypatch.setattr(bv.subprocess, "Popen", lambda *args, **kwargs: Stuck())
+    monkeypatch.setattr(bv.os, "killpg", lambda *args: None)
+    result = bv.run(path, tmp_path / "out", list(range(8)), 30, 1, platform=lambda g: {})
+    assert calls == [60, 60]
+    assert (tmp_path / "out/c1.group1.log").read_text() == "started\n--- stderr\nrank 3 stalled"
+    assert result["claims"]["c1"]["cause"] == "infrastructure"
+    assert result["claims"]["c2"]["runs"] == []
+    assert result["claims"]["c2"]["cause"] == "infrastructure"
+    assert len(result["broken"]) == 8
+
+
+def test_deadline_does_not_turn_a_short_probe_into_an_outage(bv, tmp_path):
+    path = write_manifest(tmp_path / "v", [claim(test={"kind": "script", "file": "c1.py", "ranks": 8})])
+    now = [0]
+
+    def runner(*args):
+        now[0] = 599.4
+        return {"error": "no result in 599 s"}
+
+    def platform(gpu):
+        return {"error": "probe had no time"} if now[0] else {}
+
+    result = bv.run(
+        path, tmp_path / "out", list(range(8)), 10, 30, runner=runner, platform=platform, clock=lambda: now[0]
+    )
+    assert result["broken"] == {}
+    assert result["claims"]["c1"]["cause"] == "run-failed"
+
+
+@pytest.mark.parametrize(
+    "gap",
+    [
+        "unmeasured",
+        "absent",
+        "duplicate",
+        "wrong-file",
+        "extra-duplicate",
+        "extra-file",
+        "aborted",
+        "not-declared",
+        "changed-coverage",
+    ],
+)
+def test_partial_measurement_cannot_certify_a_multi_size_claim(bv, tmp_path, monkeypatch, gap):
+    monkeypatch.setattr(bv, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(bv, "validation_ranks", lambda _: 4)
+    c = distributed_claim()
+    c["test"]["where"] = {"rows": [1, 2]}
+    folder = tmp_path / c["test"]["under"] / "impls/hip/example"
+    folder.mkdir(parents=True)
+
+    def schema(name, sizes):
+        path = folder / name
+        data = {"kernel": {"sources": ["kernel"]}, "workloads": [{"axes": {"rows": n}} for n in sizes]}
+        path.write_text(json.dumps(data))
+        return path.relative_to(tmp_path).as_posix()
+
+    a = schema("a.json", [1, 2, 3] if gap != "not-declared" else [1, 3])
+    b = schema("b.json", [1])
+    other = schema("other-arch.json", [1])
+
+    def row(s, n):
+        return {
+            "schema_path": s,
+            "workload": {"axes": {"rows": n}},
+            "comparison": {"speedup": 1.2, "candidate_ms": [1], "opponent_ms": [1.2]},
+        }
+
+    def run(complete):
+        def launch(command, *_):
+            records = [row(a, 1), row(a, 2), row(b, 1), dict(row(a, 3), comparison=None)]
+            if not complete:
+                if gap == "unmeasured":
+                    records[1]["comparison"] = None
+                if gap in {"absent", "not-declared"}:
+                    records.pop(1)
+                if gap == "duplicate":
+                    records[1] = row(a, 1)
+                if gap == "wrong-file":
+                    records[2] = row(other, 1)
+                if gap == "extra-duplicate":
+                    records.append(row(a, 1))
+                if gap == "extra-file":
+                    records.append(row(other, 1))
+                if gap == "aborted":
+                    records[1]["comparison"] = None
+            bench = {"name": "bench", "records": records, "skipped_schemas": {other: "unsupported device"}}
+            out = Path(command[command.index("--out") + 1])
+            out.mkdir()
+            if not complete and gap == "changed-coverage" and "group2" in out.name:
+                # Same axes on a different implementation. Each run is complete on its own.
+                records[2] = row(other, 1)
+                bench["skipped_schemas"] = {b: "unsupported device"}
+            code = 0
+            if not complete and gap == "aborted":
+                code = 3
+                bench.update(
+                    status="aborted",
+                    findings=[
+                        {"code": "platform_fault", "schema_path": a, "workload": {"axes": {"rows": 2}}}
+                    ],
+                )
+            (out / "report.json").write_text(json.dumps({"validators": [bench]}))
+            return subprocess.CompletedProcess(command, code, "", "")
+
+        monkeypatch.setattr(bv, "run_group", launch)
+        path = write_manifest(tmp_path / "v", [c], [])
+        return bv.run(path, tmp_path / str(complete), list(range(8)), 5, 1, platform=lambda _: {})["claims"][
+            "c1"
+        ]
+
+    failed = run(False)
+    assert (failed["status"], failed["cause"]) == ("NOT_RUN", "run-failed")
+    if gap != "not-declared":
+        good = run(True)
+        assert good["status"] == "PASS"
+        assert [r["skipped_schemas"] for r in good["runs"]] == [{other: "unsupported device"}] * 2
+
+
+@pytest.mark.parametrize("audit_failed", [False, True])
+@pytest.mark.parametrize("missing_selected", [False, True])
+def test_fault_outside_claim_preserves_the_selected_result(
+    bv, tmp_path, monkeypatch, audit_failed, missing_selected
+):
+    monkeypatch.setattr(bv, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(bv, "validation_ranks", lambda _: 4)
+    c = distributed_claim()
+    c["test"]["where"] = {"rows": 1}
+    schema = Path(c["test"]["under"]) / "impls/hip/example/a.json"
+    (tmp_path / schema.parent).mkdir(parents=True)
+    small = {"axes": {"rows": 1}}
+    large = {"axes": {"rows": 1024}}
+    (tmp_path / schema).write_text(
+        json.dumps({"kernel": {"sources": ["kernel"]}, "workloads": [small, large]})
+    )
+
+    def launch(command, *_):
+        records = [
+            {
+                "schema_path": schema.as_posix(),
+                "workload": small,
+                "comparison": {"speedup": 1.2, "candidate_ms": [1], "opponent_ms": [1.2]},
+            },
+            {"schema_path": schema.as_posix(), "workload": large, "comparison": None},
+        ]
+        finding = {"code": "platform_fault", "schema_path": schema.as_posix(), "workload": large}
+        bench = {"name": "bench", "status": "aborted", "findings": [finding], "records": records}
+        if missing_selected:
+            records[0]["comparison"] = None
+            bench["status"] = "failed"
+            bench["findings"].append(
+                {"code": "numeric_mismatch", "workload": small, "schema_path": schema.as_posix()}
+            )
+        audit = {"name": "audit", "status": "failed" if audit_failed else "passed"}
+        out = Path(command[command.index("--out") + 1])
+        out.mkdir()
+        (out / "report.json").write_text(json.dumps({"validators": [audit, bench]}))
+        return subprocess.CompletedProcess(
+            command, 1 if audit_failed or missing_selected else 3, "", "platform_fault rows=1024"
+        )
+
+    monkeypatch.setattr(bv, "run_group", launch)
+    path = write_manifest(tmp_path / "v", [c], [])
+    entry = bv.run(path, tmp_path / "out", list(range(8)), 5, 1, platform=lambda _: {})["claims"]["c1"]
+    if missing_selected:
+        assert entry["status"] == "NOT_RUN"
+        assert "no measurement" in entry["reason"] and "1024" not in entry["reason"]
+    else:
+        assert entry["status"] == "PASS"
+        assert [r["values"]["workload"] for r in entry["runs"]] == [[small["axes"]]] * 2
+
+
+def test_another_operator_must_match_its_declared_axes_before_we_ignore_its_fault(bv):
+    finding = {"code": "platform_fault", "schema_path": "other.json", "workload": {"axes": {"cols": 2}}}
+    bench = {"name": "bench", "status": "aborted", "findings": [finding]}
+    decl = {"workloads": [{"axes": {"cols": 2}}]}
+    bv.check_validation_exit([bench], 3, {"rows": 1}, [("other.json", decl)])
+    for path, data in [
+        ("wrong.json", decl),
+        ("other.json", {"workloads": [{"axes": {"cols": 2, "rows": 1}}]}),
+    ]:
+        with pytest.raises(ValueError, match="validation aborted"):
+            bv.check_validation_exit([bench], 3, {"rows": 1}, [(path, data)])
+
+
+@pytest.mark.parametrize(
+    "code,validators",
+    [
+        (-9, []),
+        (3, []),
+        (3, [{"name": "bench", "status": "aborted"}]),
+        (
+            1,
+            [
+                {
+                    "name": "bench",
+                    "status": "aborted",
+                    "findings": [{"code": "platform_fault", "workload": None}],
+                }
+            ],
+        ),
+        (
+            3,
+            [
+                {
+                    "name": "bench",
+                    "status": "aborted",
+                    "findings": [{"code": "platform_fault", "workload": {"axes": {"cols": 2}}}],
+                }
+            ],
+        ),
+    ],
+)
+def test_unexplained_abort_is_not_an_excluded_size(bv, code, validators):
+    with pytest.raises(ValueError, match="validation aborted"):
+        bv.check_validation_exit(validators, code, {"rows": [1, 2]})
