@@ -21,7 +21,8 @@ class Glm53EmbedBaseline(VllmBaseline, DistBaseline):
     server makes its own, with the communicators a server's has.
     """
 
-    compiled = False  # DeepseekV32Model, GLM-5.3's on AMD GPUs, is not compiled
+    # [model-eager]: vllm.models.deepseek_v32.amd.model.DeepseekV32Model
+    compiled = False
     group: Any = None  # vLLM's GroupCoordinator of the ranks
     layer: Any = None  # the VocabParallelEmbedding, built at the first call: its sizes are the call's
 

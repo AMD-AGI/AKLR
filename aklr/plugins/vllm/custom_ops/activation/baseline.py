@@ -14,7 +14,8 @@ class SiluAndMulBaseline(VllmBaseline):
     settings builds it: forward_native compiled by torch.compile, which vLLM's forward calls.
     """
 
-    compiled = False  # vLLM compiles it itself
+    # [self-compiled]: vllm.model_executor.layers.activation.SiluAndMul
+    compiled = False
 
     def run(self, x: torch.Tensor) -> torch.Tensor:
         activation, forward = _vllm_silu_and_mul()

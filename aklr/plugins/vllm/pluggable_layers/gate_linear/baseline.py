@@ -16,7 +16,8 @@ class GateLinearBaseline(VllmBaseline):
     weight given: which of its GEMMs vLLM runs is the layer's to pick, by the GPU and the dtypes.
     """
 
-    compiled = False  # one GEMM: nothing to fuse
+    # [single-op]: torch.mm
+    compiled = False
 
     def run(
         self,

@@ -82,7 +82,8 @@ class Glm53LayerBaseline(VllmBaseline, DistBaseline):
     - A layer that selects writes its top-k into a tensor of the call's own, which the call returns.
     """
 
-    compiled = False  # DeepseekV32Model, GLM-5.3's on AMD GPUs, is not compiled
+    # [model-eager]: vllm.models.deepseek_v32.amd.model.DeepseekV32Model
+    compiled = False
     group: Any = None  # vLLM's GroupCoordinator of the ranks
     stream: torch.cuda.Stream | None = None  # the one every graph of this process is captured on
     undo: Any = None  # what teardown undoes, a contextlib.ExitStack

@@ -100,7 +100,8 @@ class _Glm53MoEBaseline(VllmBaseline):
 class Glm53MoEFp8Baseline(_Glm53MoEBaseline):
     """Of fp8 weights, on a GPU whose fp8 is e4m3fnuz."""
 
-    compiled = False  # DeepseekV32Model, GLM-5.3's on AMD GPUs, is not compiled
+    # [model-eager]: vllm.models.deepseek_v32.amd.model.DeepseekV32Model
+    compiled = False
     weights = "fp8"
 
     def run(
@@ -136,7 +137,8 @@ class Glm53MoEFp8Baseline(_Glm53MoEBaseline):
 class Glm53MoEMxfp4Baseline(_Glm53MoEBaseline):
     """Of MXFP4 weights with MXFP4 inputs, on gfx950."""
 
-    compiled = False  # DeepseekV32Model, GLM-5.3's on AMD GPUs, is not compiled
+    # [model-eager]: vllm.models.deepseek_v32.amd.model.DeepseekV32Model
+    compiled = False
     weights = "mxfp4"
 
     def run(

@@ -12,14 +12,36 @@ from aklr.core.operator import Baseline
 # of 8 it runs op by op without a word.
 _RECOMPILE_LIMIT = 64
 
+# Why a server does or does not compile a class; the first that applies, read down: a single op is not
+# fused in a compiled model either. By the code: the value of compiled, what the path after the code may
+# start with, and what it names. Lint reads the table from here.
+COMPILED_REASONS = {
+    "opaque-op": (
+        False,
+        ("torch.ops.vllm.",),
+        "the op it runs in or calls, which hides it from torch.compile",
+    ),
+    "self-compiled": (False, ("vllm.",), "the class or function that vLLM compiles itself"),
+    "native-kernel": (False, ("vllm.",), "the function that launches a kernel of vLLM's or AITER's"),
+    "single-op": (False, ("vllm.", "torch."), "the one function that computes: there is nothing to fuse"),
+    "model-compiled": (True, ("vllm.",), "a language model that uses it and is compiled by default"),
+    "model-eager": (
+        False,
+        ("vllm.",),
+        "the model or vision encoder that uses it: none is compiled by default",
+    ),
+}
+
 
 class VllmBaseline(Baseline):
     """The baseline of an operator that takes over a class of vLLM's.
 
-    compiled says how a server runs the class. True: a language model that uses it is compiled by
-    torch.compile, which fuses the torch ops of its forward_native. False: they run one by one, or vLLM
-    compiles the class itself, or it calls a kernel torch.compile does not look into. Each baseline writes it
-    out, and beside it the model or the reason: lint checks that it is there, the reviewer that it is right.
+    compiled says how a server runs the class. True: torch.compile fuses its torch ops, as part of a model.
+    False: it changes nothing of what the class runs. Each baseline writes it out, and above it why, as
+    COMPILED_REASONS has it: lint checks the form, the reviewer that it is right.
+
+        # [model-compiled]: vllm.model_executor.models.qwen3.Qwen3Model
+        compiled = True
     """
 
     compiled: ClassVar[bool]
