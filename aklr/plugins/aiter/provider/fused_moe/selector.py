@@ -99,7 +99,7 @@ def _select_fused_moe(args, kwargs):
         or w2_global_scale is not None
     ):
         return None
-    a4w4 = _situv2_a4w4_kwargs(
+    op, arguments = _op_and_kwargs(
         hidden_states,
         w1,
         expert_mask,
@@ -116,60 +116,59 @@ def _select_fused_moe(args, kwargs):
         gate_mode,
         output,
     )
-    if isinstance(a4w4, FallbackReason):
+    if isinstance(arguments, FallbackReason):
         return None
-    if a4w4 is not None:
-        return offer(
-            situv2_a4w4_moe.serving(hidden_states, w1, w2, topk_weight, topk_ids, **a4w4), _run_fused_moe
-        )
-    bf16 = _bf16_kwargs(
-        hidden_states,
-        w1,
-        expert_mask,
-        activation,
-        quant_type,
-        doweight_stage1,
-        w1_scale,
-        w2_scale,
-        num_local_tokens,
-        dtype,
-        swiglu_limit,
-        beta,
-        linear_beta,
-        gate_mode,
-        output,
-    )
-    if isinstance(bf16, FallbackReason):
-        return None
-    if bf16 is not None:
-        return offer(
-            fused_moe_bf16.serving(hidden_states, w1, w2, topk_weight, topk_ids, **bf16), _run_fused_moe
-        )
-    call = _op_kwargs(
-        hidden_states,
-        w1,
-        expert_mask,
-        activation,
-        quant_type,
-        doweight_stage1,
-        w1_scale,
-        w2_scale,
-        num_local_tokens,
-        dtype,
-        swiglu_limit,
-        beta,
-        linear_beta,
-        gate_mode,
-        output,
-    )
-    if isinstance(call, FallbackReason):
-        return None
-    return offer(fused_moe.serving(hidden_states, w1, w2, topk_weight, topk_ids, **call), _run_fused_moe)
+    return offer(op.serving(hidden_states, w1, w2, topk_weight, topk_ids, **arguments), _run_fused_moe)
+
+
+def _op_and_kwargs(
+    hidden_states,
+    w1,
+    expert_mask,
+    activation,
+    quant_type,
+    doweight_stage1,
+    w1_scale,
+    w2_scale,
+    num_local_tokens,
+    dtype,
+    swiglu_limit,
+    beta,
+    linear_beta,
+    gate_mode,
+    output,
+):
+    """The op of AKLR's that computes the call, and its keyword arguments after the five tensors, or why aiter
+    computes it."""
+    from aiter import ActivationType, QuantType
+
+    call = {
+        "expert_mask": expert_mask,
+        # aiter's custom-op schema carries its enums as their values
+        "activation": ActivationType(activation),
+        "quant_type": QuantType(quant_type),
+        "doweight_stage1": doweight_stage1,
+        "w1_scale": w1_scale,
+        "w2_scale": w2_scale,
+        "num_local_tokens": num_local_tokens,
+        "dtype": dtype,
+        "swiglu_limit": swiglu_limit,
+        "beta": beta,
+        "linear_beta": linear_beta,
+        "gate_mode": gate_mode,
+        "output": output,
+    }
+    for op, kwargs_of in ((situv2_a4w4_moe, _situv2_a4w4_kwargs), (fused_moe_bf16, _bf16_kwargs)):
+        arguments = kwargs_of(hidden_states, w1, **call)
+        if arguments is not None:
+            return op, arguments
+    return fused_moe, op_kwargs(hidden_states, w1, **call)
 
 
 def _situv2_a4w4_kwargs(
     hidden_states,
     w1,
+    *,
     expert_mask,
     activation,
     quant_type,
@@ -190,7 +189,6 @@ def _situv2_a4w4_kwargs(
     from aiter import ActivationType, QuantType, dtypes
 
     # aiter's enums are pybind11's: each lookup is a new object, equal by value only
-    activation, quant_type = ActivationType(activation), QuantType(quant_type)
     if (
         activation != ActivationType.Situv2
         or quant_type != QuantType.per_1x32
@@ -224,85 +222,7 @@ def _situv2_a4w4_kwargs(
     }
 
 
-def _op_kwargs(
-    hidden_states,
-    w1,
-    expert_mask,
-    activation,
-    quant_type,
-    doweight_stage1,
-    w1_scale,
-    w2_scale,
-    num_local_tokens,
-    dtype,
-    swiglu_limit,
-    beta,
-    linear_beta,
-    gate_mode,
-    output,
-):
-    """``op_kwargs`` of the call: aiter's custom-op schema carries its enums as their values."""
-    from aiter import ActivationType, QuantType
-
-    return op_kwargs(
-        hidden_states,
-        w1,
-        expert_mask=expert_mask,
-        activation=ActivationType(activation),
-        quant_type=QuantType(quant_type),
-        doweight_stage1=doweight_stage1,
-        w1_scale=w1_scale,
-        w2_scale=w2_scale,
-        num_local_tokens=num_local_tokens,
-        dtype=dtype,
-        swiglu_limit=swiglu_limit,
-        beta=beta,
-        linear_beta=linear_beta,
-        gate_mode=gate_mode,
-        output=output,
-    )
-
-
 def _bf16_kwargs(
-    hidden_states,
-    w1,
-    expert_mask,
-    activation,
-    quant_type,
-    doweight_stage1,
-    w1_scale,
-    w2_scale,
-    num_local_tokens,
-    dtype,
-    swiglu_limit,
-    beta,
-    linear_beta,
-    gate_mode,
-    output,
-):
-    """``bf16_kwargs`` of the call: aiter's custom-op schema carries its enums as their values."""
-    from aiter import ActivationType, QuantType
-
-    return bf16_kwargs(
-        hidden_states,
-        w1,
-        expert_mask=expert_mask,
-        activation=ActivationType(activation),
-        quant_type=QuantType(quant_type),
-        doweight_stage1=doweight_stage1,
-        w1_scale=w1_scale,
-        w2_scale=w2_scale,
-        num_local_tokens=num_local_tokens,
-        dtype=dtype,
-        swiglu_limit=swiglu_limit,
-        beta=beta,
-        linear_beta=linear_beta,
-        gate_mode=gate_mode,
-        output=output,
-    )
-
-
-def bf16_kwargs(
     hidden_states,
     w1,
     *,
@@ -320,9 +240,9 @@ def bf16_kwargs(
     gate_mode,
     output,
 ):
-    """``fused_moe_bf16``'s keyword arguments, after its five tensors, for a call aiter computes on
-    unquantized bf16 experts under SiLU, as sglang runs Qwen3.5-35B-A3B's; why AKLR declines such a call;
-    or ``None`` for any other call. ``activation`` and ``quant_type`` are aiter's enums."""
+    """``fused_moe_bf16``'s keyword arguments, after its five tensors, for a call aiter computes on unquantized
+    bf16 experts under SiLU, as sglang runs Qwen3.5-35B-A3B's; why AKLR declines such a call; or ``None`` for any
+    other call."""
     if (
         attr_value(activation) != "silu"
         or attr_value(quant_type) != "no"
@@ -330,8 +250,7 @@ def bf16_kwargs(
         or w1.dtype != torch.bfloat16
     ):
         return None
-    # every expert on this rank, weighted after stage 2, nothing quantized, gate rows before up rows, no clamp
-    # (vLLM's 0.0 is no limit)
+    # every expert on this rank, weighted after stage 2, no limit (vLLM's 0.0), gate rows before up rows
     if (
         expert_mask is not None
         or doweight_stage1
@@ -402,45 +321,7 @@ def _run_fused_moe(
 ):
     # first, so that no failure below leaves it registered
     _drop_presort()
-    a4w4 = _situv2_a4w4_kwargs(
-        hidden_states,
-        w1,
-        expert_mask,
-        activation,
-        quant_type,
-        doweight_stage1,
-        w1_scale,
-        w2_scale,
-        num_local_tokens,
-        dtype,
-        swiglu_limit,
-        beta,
-        linear_beta,
-        gate_mode,
-        output,
-    )
-    if a4w4 is not None:
-        return served(situv2_a4w4_moe(hidden_states, w1, w2, topk_weight, topk_ids, **served(a4w4)))
-    bf16 = _bf16_kwargs(
-        hidden_states,
-        w1,
-        expert_mask,
-        activation,
-        quant_type,
-        doweight_stage1,
-        w1_scale,
-        w2_scale,
-        num_local_tokens,
-        dtype,
-        swiglu_limit,
-        beta,
-        linear_beta,
-        gate_mode,
-        output,
-    )
-    if bf16 is not None:
-        return served(fused_moe_bf16(hidden_states, w1, w2, topk_weight, topk_ids, **served(bf16)))
-    call = _op_kwargs(
+    op, arguments = _op_and_kwargs(
         hidden_states,
         w1,
         expert_mask,
@@ -458,7 +339,7 @@ def _run_fused_moe(
         output,
     )
     # [M, model_dim], in output when given
-    return served(fused_moe(hidden_states, w1, w2, topk_weight, topk_ids, **served(call)))
+    return served(op(hidden_states, w1, w2, topk_weight, topk_ids, **served(arguments)))
 
 
 def op_kwargs(

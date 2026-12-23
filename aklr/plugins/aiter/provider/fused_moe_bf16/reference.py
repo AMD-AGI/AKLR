@@ -20,9 +20,8 @@ class FusedMoeBf16Reference(OpReference):
         for expert in ids.unique().tolist():
             routed = ids == expert
             tokens = routed.nonzero(as_tuple=True)[0]  # topk_ids rows are distinct
-            gate, up = (x[tokens] @ w1[expert].float().mT).chunk(
-                2, dim=-1
-            )  # w1 stores [gate | up] along its rows
+            # w1 stores the gate rows, then the up rows
+            gate, up = (x[tokens] @ w1[expert].float().mT).chunk(2, dim=-1)
             gated = (F.silu(gate) * up).to(hidden_states.dtype).float()
             out[routed] = gated @ w2[expert].float().mT
         out = out * topk_weights.float().unsqueeze(-1)

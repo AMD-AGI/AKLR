@@ -23,7 +23,7 @@ from typing import Any
 
 from aklr.plugins.aiter.provider._base import NAME, SELECTORS, declining, is_declining, ready
 
-__all__ = ["NAME", "Provider", "declining", "disable", "enable", "provider", "status"]
+__all__ = ["NAME", "Provider", "declining", "disable", "enable", "is_enabled", "provider"]
 
 _LOGGER = logging.getLogger("aklr.plugins.aiter")
 
@@ -76,13 +76,11 @@ def disable(source: str = "AKLR") -> bool:
     return True
 
 
-def status() -> Mapping[str, Any] | None:
-    """aiter's own account of its plugin interface (``aiter.plugin.status()``): the providers it asks, in order
-    (``enabled``), its ``kill_switch``, where its configuration came from (``config_source``, ``default-deny``
-    until something configures it) and, per op it routes, the providers eligible for it (``routed_ops``);
-    ``None`` when this aiter has no plugin interface."""
+def is_enabled() -> bool:
+    """Whether aiter asks AKLR for the ops it routes: AKLR among its enabled providers, its kill switch off."""
     try:
         from aiter import plugin
     except ImportError:
-        return None
-    return plugin.status()
+        return False
+    status = plugin.status()
+    return NAME in status["enabled"] and not status["kill_switch"]
