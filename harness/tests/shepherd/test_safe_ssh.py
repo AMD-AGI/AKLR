@@ -122,8 +122,12 @@ def test_book_keeps_partial_results_across_disconnect_and_revoke_failure(
         yield pod, "gpu"
         raise ssh.SafeRequestError("revoke failed")
 
+    checkpoint = b'{"complete":false,"claims":{"done":{"status":"PASS"}}}'
+
     def download(remote, local):
-        content = b'{"complete":false,"claims":{"done":{"status":"PASS"}}}'
+        saved = tmp_path / "book-verify-results/results.json"
+        assert json.loads(saved.read_text())["claims"]["done"]["status"] == "PASS"
+        content = json.dumps({"complete": exit_code == 0, "claims": {"done": {"status": "PASS"}}}).encode()
         with tarfile.open(local, "w:gz") as archive:
             member = tarfile.TarInfo("results.json")
             member.size = len(content)
@@ -135,14 +139,14 @@ def test_book_keeps_partial_results_across_disconnect_and_revoke_failure(
         monkeypatch,
         (0, b"launched\n", b""),
         (1, b"", b"gateway restart"),
-        (0, b"running\n", b""),
+        (0, b"running\n" + checkpoint, b""),
         (0, f"ended {exit_code}\n".encode(), b""),
     )
     with pytest.raises(ssh.SafeRequestError, match="revoke failed"):
         book.main()
 
     result = json.loads((tmp_path / "book-verify-results/results.json").read_text())
-    assert result["claims"]["done"]["status"] == "PASS" and not result["complete"]
+    assert result["claims"]["done"]["status"] == "PASS" and result["complete"] == (exit_code == 0)
     assert (result["pr"], result["round"]) == (13, 2)
 
 

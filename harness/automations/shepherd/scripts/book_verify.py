@@ -545,7 +545,7 @@ def script_values(stdout):
 
 
 class UnconfirmedShutdown(RuntimeError):
-    """The process group was killed before the executor finished shutting down its independent ranks."""
+    """The verifier cannot guarantee that every rank has released its devices."""
 
 
 def run_group(command, cwd, env, seconds):
@@ -561,19 +561,26 @@ def run_group(command, cwd, env, seconds):
         text=True,
         start_new_session=True,
     )
+
+    def signal_group(sig):
+        try:
+            os.killpg(process.pid, sig)
+        except ProcessLookupError:
+            pass
+        except OSError as error:
+            raise UnconfirmedShutdown(f"could not signal the process group: {error}") from error
+
     try:
         stdout, stderr = process.communicate(timeout=seconds)
         return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
     except subprocess.TimeoutExpired:
         # validate handles TERM by shutting down its ranks, which start their own sessions.
-        with contextlib.suppress(ProcessLookupError):
-            os.killpg(process.pid, signal.SIGTERM)
+        signal_group(signal.SIGTERM)
         try:
             # The eight-rank executor may wait up to 5 + 2 seconds per rank during shutdown.
             stdout, stderr = process.communicate(timeout=60)
         except subprocess.TimeoutExpired as stalled:
-            with contextlib.suppress(ProcessLookupError):
-                os.killpg(process.pid, signal.SIGKILL)
+            signal_group(signal.SIGKILL)
             # A detached rank may still hold the pipes open. Never wait on that rank for EOF.
             process.stdout.close()
             process.stderr.close()
@@ -582,6 +589,8 @@ def run_group(command, cwd, env, seconds):
             raise UnconfirmedShutdown(
                 "shutdown unconfirmed after 60 s, devices withheld from further checks"
             ) from stalled
+        # EOF does not mean the group is gone. A child can ignore TERM and redirect both pipes.
+        signal_group(signal.SIGKILL)
         return subprocess.CompletedProcess(command, None, stdout, stderr)
 
 
@@ -647,11 +656,8 @@ def run_one(claim, gpu, folder, out, seconds):
         raise
     log.write_text(done.stdout + "\n--- stderr\n" + done.stderr)
     if done.returncode is None:
-        return {
-            "gpu": gpu,
-            "seconds": round(time.monotonic() - started),
-            "error": f"no result in {seconds} s",
-        }
+        # Detached ranks need not share the process group or its pipes. A device probe cannot rule them out.
+        raise UnconfirmedShutdown(f"no result in {seconds} s, devices withheld from further checks")
     run = {"gpu": gpu, "seconds": round(time.monotonic() - started)}
     try:
         if test["kind"] == "validate":
@@ -791,7 +797,10 @@ def run(
         except Exception as error:  # noqa: BLE001 -- never guess one rank or lose unrelated claims
             blocked[claim["id"]] = ("run-failed", f"cannot determine validation ranks: {error}")
             continue
-        if ranks > 1:
+        if ranks > len(gpus):
+            # A retry gets the same allocation. Only a loss within that allocation is transient.
+            blocked[claim["id"]] = ("run-failed", f"test needs {ranks} GPUs, configured pool has {len(gpus)}")
+        elif ranks > 1:
             grouped.append((claim, ranks))
         else:
             work.put(claim)
@@ -864,7 +873,7 @@ def run(
     date = time.strftime("%Y-%m-%d", time.gmtime())
 
     def write(final):
-        """results.json as it stands: after every run, so a job stopped from outside keeps what had finished."""
+        """results.json as it stands: after each run, ready for the runner's next poll."""
         results = {
             "date": date,
             "gpus": gpus,

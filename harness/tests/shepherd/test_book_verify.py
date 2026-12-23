@@ -459,7 +459,9 @@ def test_a_run_that_outlives_its_time_takes_what_it_started_with_it(bv, tmp_path
     script = tmp_path / "slow.py"
     script.write_text(
         "import subprocess, sys, time\n"
-        f"child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+        "child = subprocess.Popen([sys.executable, '-c', "
+        "'import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(10)'], "
+        "stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n"
         f"open({str(pid_file)!r}, 'w').write(str(child.pid))\n"
         "time.sleep(60)\n"
     )
@@ -739,3 +741,6 @@ def test_multi_gpu_claims_run_twice_at_full_width(bv, tmp_path, monkeypatch):
     assert entries["tp8"]["status"] == entries["tp4"]["status"] == "PASS"
     assert [r["gpus"] for r in entries["tp8"]["runs"]] == [gpus, gpus]
     assert [r["gpus"] for r in entries["tp4"]["runs"]] == [gpus[:4], gpus[4:]]
+    small = bv.run(path, tmp_path / "small", gpus[:2], 10, 1, runner=runner, platform=lambda _: {})
+    assert small["outcome"] == "unmeasured"
+    assert all(c["cause"] == "run-failed" and not c["runs"] for c in small["claims"].values())
