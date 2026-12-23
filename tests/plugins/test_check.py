@@ -15,7 +15,7 @@ from types import SimpleNamespace
 import pytest
 import torch
 
-from aklr.core.operator import Axis, Definition, Scalar, Tensor
+from aklr.core.operator import Axis, Definition, Tensor
 from aklr.core.runtime import dispatch, dispatcher
 from aklr.evaluation.processes import Processes
 from aklr.plugins import check
@@ -207,6 +207,54 @@ def test_a_fallback_leaves_out_the_optional_inputs_as_the_operator_does(operator
     )
     with pytest.raises(ValueError, match=error) if error else contextlib.nullcontext():
         check._check_fallback_defaults(operator)
+
+
+@pytest.mark.parametrize(
+    ("body", "right"),
+    [
+        ("return Engines.forward_hip(None, a, b)", True),
+        ("return helper(a, b)", True),
+        ("forward = Engines.forward_hip; return forward(None, a, b)", True),
+        ("return Engines.forward_static(a, b)", False),
+        ("return a + b  # as forward_hip", False),
+    ],
+)
+def test_a_baseline_that_does_not_call_the_method_taken_over_fails(operator, body, right):
+    """As vLLM's DeepseekScalingRotaryEmbedding: forward_native is taken over, forward_static was timed."""
+    directory = Path(inspect.getfile(operator)).parent
+    (directory / "layer.py").write_text(
+        f"""@vllm_custom_op(target="vllm.layers.Engines", version="==1")
+class Ours(Engines):
+    def __init__(self):
+        self._dispatch = dispatcher(operator.{operator.__name__}, fallback=super().forward_hip)
+
+    def forward_hip(self, a, b):
+        return self._dispatch(a, b)
+"""
+    )
+    baseline = directory / "timed.py"
+    baseline.write_text(
+        f"""def helper(a, b):
+    return Engines.forward_hip(None, a, b)
+
+class {operator.baseline.__name__}(Baseline):
+    def run(self, a, b, negate=False):
+        {body}
+"""
+    )
+    with contextlib.nullcontext() if right else pytest.raises(ValueError, match="calls none of forward_hip"):
+        check._check_baseline_method(operator, baseline)
+
+
+def test_an_operator_no_class_serves_needs_no_method_in_its_baseline(operator):
+    check._check_baseline_method(operator, Path(inspect.getfile(operator)))
+
+
+def test_without_gpu_no_engine_is_loaded(monkeypatch):
+    monkeypatch.setattr(check, "PLUGINS", Path("/nowhere"))
+    monkeypatch.setattr(check, "_check_engine", lambda engine, operators: iter([engine]))
+    assert list(check.check()) == []
+    assert list(check.check(gpu=True)) == list(check.ENGINES)
 
 
 def test_a_static_run_takes_no_self(operator, monkeypatch):
@@ -507,63 +555,6 @@ def test_a_copy_is_of_its_originals_class_and_keeps_shared_tensors_shared():
 
 def die() -> None:
     os._exit(1)
-
-
-@pytest.fixture
-def with_mode(with_workload, monkeypatch):
-    """The made-up operator with a mode: y = a + b, or a - b. Its workload is of plus."""
-    definition = with_workload.definition
-    mode = Scalar(type=str, values=("plus", "minus"), description="+ or -", optional=True, default="plus")
-    widened = dataclasses.replace(definition, inputs=definition.inputs | {"mode": mode})
-    monkeypatch.setattr(with_workload, "definition", widened)
-    data = workload(4)
-    data["inputs"]["mode"] = {"scalar": "plus"}
-    file = Path(inspect.getfile(with_workload)).parent / "workloads" / "made_up.json"
-    file.write_text(json.dumps({"description": "", "workloads": [data]}))
-    monkeypatch.setattr(with_workload.reference, "run", in_mode)
-    monkeypatch.setattr(with_workload.baseline, "run", in_mode)
-    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
-    monkeypatch.setattr(check, "_gpu_or_fake_tensors", contextlib.nullcontext)
-    monkeypatch.setattr(check, "_needs_another_gpu", lambda inputs: False)
-    return with_workload
-
-
-def in_mode(self, a, b, negate=False, mode="plus"):
-    return a + b if mode == "plus" else a - b
-
-
-def test_a_baseline_that_ignores_a_choice_fails(with_mode, monkeypatch):
-    """As vLLM's GroupedTopk with AITER on, which scores by sigmoid also where softmax is asked for."""
-    check._check_baseline_choices(with_mode)
-    monkeypatch.setattr(with_mode.baseline, "run", lambda self, a, b, negate=False, mode="plus": a + b)
-    with pytest.raises(ValueError, match="mode = 'minus': the baseline's y"):
-        check._check_baseline_choices(with_mode)
-
-
-def test_a_choice_the_operator_does_not_support_is_left_out(with_mode, monkeypatch):
-    monkeypatch.setattr(with_mode.baseline, "run", lambda self, a, b, negate=False, mode="plus": a + b)
-    monkeypatch.setattr(with_mode, "supports", lambda call: call["mode"] == "plus")
-    check._check_baseline_choices(with_mode)
-
-
-def test_a_choice_the_engine_refuses_is_no_finding(with_mode, monkeypatch):
-    def run(self, a, b, negate=False, mode="plus"):
-        if mode == "minus":
-            raise ValueError("not with these sizes")
-        return a + b
-
-    monkeypatch.setattr(with_mode.baseline, "run", run)
-    check._check_baseline_choices(with_mode)
-
-
-def test_a_baseline_wrong_on_the_workload_itself_is_left_to_evaluation(with_mode, monkeypatch):
-    monkeypatch.setattr(with_mode.baseline, "run", lambda self, a, b, negate=False, mode="plus": a * 9)
-    with pytest.raises(check._NotCheckedError, match="its workload"):
-        check._check_baseline_choices(with_mode)
-
-
-def test_a_choice_is_an_input_whose_values_are_listed_by_name(with_mode):
-    assert check._choices(with_mode) == {"mode": ("plus", "minus")}
 
 
 @needs_gpu

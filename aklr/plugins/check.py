@@ -45,7 +45,6 @@ from aklr.core.platform.env import env_flag
 from aklr.core.platform.versions import unsatisfied_requirements
 from aklr.core.runtime import Choice, dispatch
 from aklr.evaluation.processes import Processes
-from aklr.evaluation.tasks import base
 from aklr.evaluation.tasks.base import outputs
 
 PLUGINS = Path(__file__).parent
@@ -57,7 +56,7 @@ class CheckResult:
     """The result of one check."""
 
     name: str  # the operator, the file that does not load, or the engine
-    check: str  # definition, call, registration, takeover or baseline
+    check: str  # definition, call, registration or takeover
     passed: bool | None  # None: not checked
     reason: str = ""  # why it failed, why it was not checked, or what was left out
 
@@ -66,8 +65,10 @@ class _NotCheckedError(Exception):
     """The check cannot be made on this machine. The message says why."""
 
 
-def check() -> Iterator[CheckResult]:
-    """Checks every plugin, whether or not its operators have kernels. Yields each result once it is known."""
+def check(*, gpu: bool = False) -> Iterator[CheckResult]:
+    """Checks every plugin, whether or not its operators have kernels. Yields each result once it is known.
+    With gpu the engines run as well: registration and takeover. Without it no engine is loaded.
+    """
     operators: list[type[Operator]] = []
     for file in sorted(PLUGINS.rglob("operator.py")):
         name = ".".join(("aklr.plugins", *file.relative_to(PLUGINS).with_suffix("").parts))
@@ -85,7 +86,7 @@ def check() -> Iterator[CheckResult]:
         yield _run_check(operator.name, "definition", _check_definition, operator)
     for operator in operators:
         yield _run_check(operator.name, "call", _check_call, operator)
-    for engine in ENGINES:
+    for engine in ENGINES if gpu else ():
         yield from _check_engine(engine, [op for op in operators if _engine_of(op) == engine])
 
 
@@ -152,6 +153,7 @@ def _check_definition(operator: type[Operator]) -> None:
     _check_workload_files(operator)
     _check_dispatcher_calls(operator)
     _check_fallback_defaults(operator)
+    _check_baseline_method(operator, Path(inspect.getfile(operator.baseline)))
 
 
 def _check_signatures(operator: type[Operator]) -> None:
@@ -351,6 +353,50 @@ def _wrong_default(operator: type[Operator], parameters: ast.arguments) -> str:
     return ""
 
 
+def _check_baseline_method(operator: type[Operator], baseline_file: Path) -> None:
+    """The baseline calls a method that the operator's subclass takes over. Read from the source, the
+    functions of the file that the baseline uses included.
+
+    Wrong:  the subclass overrides forward_native, the baseline calls forward_static
+    Why:    what is timed may leave out a part of what the kernel replaces, and vLLM may change one alone.
+    """
+    methods = _methods_taken_over(operator)
+    tree = ast.parse(baseline_file.read_text())
+    defined = {node.name: node for node in tree.body if isinstance(node, ast.ClassDef | ast.FunctionDef)}
+    unread, used = [operator.baseline.__name__], set()
+    while unread:
+        node = defined.pop(unread.pop(), None)
+        for part in ast.walk(node) if node else ():
+            if isinstance(part, ast.Name):
+                unread.append(part.id)
+            elif isinstance(part, ast.Attribute):  # a call, or the method taken for one
+                used.add(part.attr)
+    if methods and not methods & used:
+        names = ", ".join(sorted(methods))
+        raise ValueError(f"{operator.baseline.__name__} calls none of {names}, which the plugin takes over")
+
+
+def _methods_taken_over(operator: type[Operator]) -> set[str]:
+    """The engine's methods overridden by the subclasses that name the operator: those declared for a target,
+    in the operator's directory.
+    """
+    methods = set()
+    for file in sorted(Path(inspect.getfile(operator)).parent.glob("*.py")):
+        for node in ast.parse(file.read_text()).body:
+            if not isinstance(node, ast.ClassDef) or not any(map(_names_target, node.decorator_list)):
+                continue
+            names = {part.attr for part in ast.walk(node) if isinstance(part, ast.Attribute)}
+            names |= {part.id for part in ast.walk(node) if isinstance(part, ast.Name)}
+            if operator.__name__ in names:
+                methods |= {part.name for part in node.body if isinstance(part, ast.FunctionDef)}
+    return {name for name in methods if not name.startswith("__")}
+
+
+def _names_target(decorator: ast.expr) -> bool:
+    """Whether a decorator declares a class for one of the engine's, as vllm_custom_op(target=...)."""
+    return isinstance(decorator, ast.Call) and any(word.arg == "target" for word in decorator.keywords)
+
+
 def _makes_dispatcher(value: ast.expr, operator_name: str) -> bool:
     """Whether an expression is dispatcher(<the operator>, ...)."""
     if not isinstance(value, ast.Call) or ast.unparse(value.func).rpartition(".")[2] != "dispatcher":
@@ -507,8 +553,6 @@ def _check_engine(engine: str, operators: list[type[Operator]]) -> Iterator[Chec
         if registration.passed:
             for operator in operators:
                 yield _check_operator_takeover(process, operator)
-                if _choices(operator):
-                    yield _check_operator_baseline(process, operator)
     finally:
         process.close()
 
@@ -1131,80 +1175,6 @@ def _check_shapes_backend(graph: torch.fx.GraphModule, _: list[Any]) -> Callable
             return returned
 
     return CheckedGraph(graph).run
-
-
-# ---- baseline: does it compute what the call asks for? ----
-
-
-def _check_operator_baseline(process: _EngineProcess, operator: type[Operator]) -> CheckResult:
-    check = functools.partial(_run_check, operator.name, "baseline", _check_baseline_choices, operator)
-    outcome = process.call(check)
-    if isinstance(outcome, Exception):  # the engine may die of these inputs
-        return CheckResult(name=operator.name, check="baseline", passed=None, reason=str(outcome))
-    return outcome  # type: ignore[no-any-return]  # what _run_check returned in the process
-
-
-def _check_baseline_choices(operator: type[Operator]) -> None:
-    """The baseline follows a choice the definition gives by name, as the reference does.
-
-    Wrong:  scoring_func may be "sigmoid" or "softmax", and the baseline turns on an engine setting under
-            which the engine scores by sigmoid whatever it is told
-    Why:    a kernel is timed against another computation, and a baseline that is wrong waives the speedup a
-            kernel must reach.
-    """
-    if not torch.cuda.is_available():
-        raise _NotCheckedError("the engine's code needs a GPU")
-    missed = unsatisfied_requirements(operator.requires)
-    if missed:
-        raise _NotCheckedError("; ".join(missed))
-    for workload in _smallest_workloads(operator):
-        with _gpu_or_fake_tensors():
-            inputs = _make_inputs(operator, workload)
-            failures = _baseline_failures(operator, inputs)
-            if failures:  # wrong whatever the choice: Evaluation reports it for each kernel
-                raise _NotCheckedError(f"on its workload as it is, {failures}")
-            for change, changed in _other_choices(operator, inputs):
-                try:
-                    failures = _baseline_failures(operator, changed)
-                except _BaselineError:  # the engine refuses the choice with these sizes
-                    continue
-                if failures:
-                    raise ValueError(f"{change}: {failures}")
-
-
-def _other_choices(operator: type[Operator], inputs: dict[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]:
-    """The inputs with one choice made otherwise, where the operator supports it, with the change in words."""
-    for name, values in _choices(operator).items():
-        for other in values:
-            changed = inputs | {name: other}
-            if other != inputs[name] and operator.supports(changed):
-                yield f"{name} = {other!r}", changed
-
-
-def _choices(operator: type[Operator]) -> dict[str, tuple[str, ...]]:
-    """The inputs whose values the definition lists by name, such as a scoring function. A number may go with
-    the tensors' shapes, which would have to change with it.
-    """
-    return {
-        name: arg.values
-        for name, arg in operator.definition.inputs.items()
-        if isinstance(arg, Scalar) and arg.type is str and len(arg.values) > 1
-    }
-
-
-def _baseline_failures(operator: type[Operator], inputs: dict[str, Any]) -> str:
-    """What is wrong with the baseline's result by the reference's criteria, "" for nothing."""
-    reference = operator.reference()
-    expected = base.call(operator, reference.run, inputs)
-    try:
-        with _without_kernel(operator), torch.no_grad():
-            actual = base.call(operator, operator.baseline().run, inputs)
-    except torch.OutOfMemoryError:
-        raise
-    except Exception as e:
-        raise _BaselineError(f"the baseline raises {_describe(e)}") from e
-    failures = reference.check(actual, expected).failures
-    return "; ".join(f"the baseline's {name}: {failure}" for name, failure in failures.items())
 
 
 # ---- the reference in the place of a kernel ----

@@ -4,7 +4,8 @@
 """AKLR's commands:
 
 python -m aklr evaluate: put kernels through tasks, write their results and reports, print the reports.
-python -m aklr check: check that the plugins keep to their contracts, whether or not they have kernels.
+python -m aklr check: check that the plugins keep to their contracts, whether or not they have kernels. With
+--gpu also inside the engines installed.
 """
 
 import argparse
@@ -25,12 +26,17 @@ def main() -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     evaluate_parser = commands.add_parser("evaluate", help="put kernels through tasks, write their results")
     _add_evaluate_arguments(evaluate_parser)
-    commands.add_parser("check", help="check that the plugins keep to their contracts")
+    check_parser = commands.add_parser("check", help="check that the plugins keep to their contracts")
+    check_parser.add_argument(
+        "--gpu", action="store_true", help="also run the engines installed, with AKLR's plugins in place"
+    )
 
     args = parser.parse_args()
     if args.command == "evaluate":
         return _evaluate(args, evaluate_parser)
-    return _check()
+    if args.gpu and not torch.cuda.is_available():
+        check_parser.error("no GPU, which --gpu needs")
+    return _check(gpu=args.gpu)
 
 
 # ---- evaluate ----
@@ -85,14 +91,14 @@ def _evaluate(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
 # ---- check ----
 
 
-def _check() -> int:
+def _check(*, gpu: bool) -> int:
     """1 if a check failed. One that cannot be made on this machine is no failure."""
     # not at the top: each process that evaluate starts imports this file, and has no use for it
     from aklr.plugins.check import check
 
     verdicts = {True: "pass", False: "FAIL", None: "not checked"}
     counts = dict.fromkeys(verdicts.values(), 0)
-    for result in check():
+    for result in check(gpu=gpu):
         verdict = verdicts[result.passed]
         counts[verdict] += 1
         reason = f": {result.reason}" if result.reason else ""

@@ -87,6 +87,10 @@ python3 .github/scripts/failed_tasks.py <目录>
 
 第二步读取第一步写在 `<目录>` 里的结果。有 kernel 没有通过时，它报错，并列出是哪些 kernel，以及没有通过的原因。
 
+同一个 job 里还运行 `python3 -m aklr check`，检查插件的接入规范，算子没有 kernel 也检查。它只读源码、用没有数据的张量运行 Reference，不加载引擎。
+
+`python3 -m aklr check --gpu` 再加上需要运行引擎的检查：插件能否注册，接管后引擎得到的结果是否不变。它要在引擎的镜像里、有 GPU 的机器上运行。CI 里还没有，现在手动运行。kernel 和 Baseline 的结果对不对由评测检查，`check` 不重复。
+
 ### 4.2 tests（未实现）
 
 tests 测框架，见 [../tests/README.md](../tests/README.md)。每个 PR 都运行，在有 GPU 的机器上运行，镜像是 `stack.json` 的 `aiter_image`。tests 要在 GPU 上运行，是因为框架选择 kernel 和评测 kernel 都要用到真实的 GPU。在没有 GPU 的机器上，这部分测试会被跳过，就测不到了。
