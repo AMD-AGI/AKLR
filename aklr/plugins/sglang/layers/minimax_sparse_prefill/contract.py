@@ -68,9 +68,7 @@ MINIMAX_SPARSE_PREFILL = OpContract(
         "softmax over them of q . k * k_scale * sm_scale, weights applied to v * v_scale (fp8 keys and values "
         "decoded as they are, then scaled). A row that attends no key outputs 0. A list holds its valid "
         "entries first, distinct, in any order (as sglang's indexer top-k hands them over), then -1. Each "
-        "request holds at least one row. A kernel may allocate scratch that grows with req_to_token's width: "
-        "the kernels that pack the context into 16-bit keys and values take 0.54 GB a request at sglang's "
-        "1048580-position table."
+        "request holds at least one row."
     ),
     op_type="minimax_sparse_prefill",
     axes={
@@ -102,8 +100,6 @@ MINIMAX_SPARSE_PREFILL = OpContract(
         "batch <= n_rows",
         "batch <= n_reqs",
         "n_q_heads % n_kv_heads == 0",
-        # the pools' offsets fit 32 bits, as the kernels' buffer loads address them
-        "n_slots * n_kv_heads * head_dim <= 2147483647",
     ),
     inputs={
         "q": TensorSpec(
@@ -182,6 +178,16 @@ MINIMAX_SPARSE_PREFILL = OpContract(
             dtype=DType.FLOAT32,
             interval=_POSITIVE_FLOAT32,
             default=1.0,
+        ),
+        "context_tokens": ScalarSpec(
+            description=(
+                "The tokens of the batch's contexts, each request's seq_lens rounded up to whole 128-token "
+                "blocks, or more: what the caller knows of seq_lens on the host. Scratch that holds the "
+                "contexts is sized by it, or by req_to_token's width where that is less."
+            ),
+            dtype=DType.INT32,
+            interval=(128, 2**31 - 1),
+            default=2**21,
         ),
     },
     outputs={

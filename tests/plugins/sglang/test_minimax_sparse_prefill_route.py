@@ -132,6 +132,45 @@ def test_a_fresh_batch_no_kernel_serves_fresh_goes_to_the_op_as_any_batch(monkey
     assert output.shape == (ROWS, HEADS, DIM)
 
 
+def test_the_gluon_prefill_hands_over_the_tokens_of_its_contexts_in_whole_blocks(monkeypatch):
+    op = Op()
+    monkeypatch.setattr(api, "minimax_sparse_prefill", op)
+
+    gluon(op, seq_lens_cpu=torch.tensor([129, 5], dtype=torch.int32))
+
+    assert op.calls[0]["context_tokens"] == 256 + 128
+
+
+def test_contexts_past_sglangs_scratch_stay_on_sglang(monkeypatch):
+    op = Op()
+    monkeypatch.setattr(api, "minimax_sparse_prefill", op)
+
+    assert gluon(op, seq_lens_cpu=torch.tensor([2**21, 1]))[0] is FallbackReason.OUT_OF_CONTRACT
+    assert op.calls == []
+
+
+def test_the_triton_prefill_bounds_its_contexts_by_a_narrow_table_alone(monkeypatch):
+    op = Op()
+    monkeypatch.setattr(api, "minimax_sparse_prefill", op)
+
+    triton(op)
+    wide = torch.zeros(1, dtype=torch.int32).expand(REQS, 1048580)
+
+    assert op.calls[0]["context_tokens"] == BATCH * 128
+    assert triton(op, req_to_token=wide)[0] is FallbackReason.OUT_OF_CONTRACT
+    assert len(op.calls) == 1
+
+
+@pytest.mark.parametrize("prefill", [gluon, triton])
+def test_a_call_whose_scratch_does_not_fit_goes_back_to_sglang(monkeypatch, prefill):
+    def out_of_memory(**_):
+        raise torch.OutOfMemoryError
+
+    monkeypatch.setattr(api, "minimax_sparse_prefill", out_of_memory)
+
+    assert isinstance(prefill(None)[0], FallbackReason)
+
+
 def test_the_triton_prefill_has_no_host_lengths_to_say_a_batch_is_fresh(monkeypatch):
     op = Op()
     monkeypatch.setattr(api, "minimax_sparse_prefill", op)

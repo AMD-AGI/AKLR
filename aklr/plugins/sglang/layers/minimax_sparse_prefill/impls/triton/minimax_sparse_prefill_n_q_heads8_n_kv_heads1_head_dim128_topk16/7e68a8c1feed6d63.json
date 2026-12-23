@@ -1,0 +1,397 @@
+{
+  "schema_version": 5,
+  "name": "minimax_sparse_prefill_n_q_heads8_n_kv_heads1_head_dim128_topk16",
+  "contract_id": "minimax_sparse_prefill@1.0",
+  "description": "MiniMax-M3's block-sparse prefill attention (sglang's minimax_sparse_prefill after its indexer): request b's new rows are rows cu_seqlens[b] .. cu_seqlens[b + 1] - 1; row j of them is the token at position prefix_lens[b] + j of its context of seq_lens[b] tokens, whose token at position p is KV pool slot req_to_token[slot_ids[b], p]. Query head h reads KV head g = h // (n_q_heads / n_kv_heads), and attends, of the context, the keys at positions up to its own that lie in a 128-token block (positions 128 * e .. 128 * e + 127) named by an entry e >= 0 of its row's list topk_idx[g, row]: softmax over them of q . k * k_scale * sm_scale, weights applied to v * v_scale (fp8 keys and values decoded as they are, then scaled). A row that attends no key outputs 0. A list holds its valid entries first, distinct, in any order (as sglang's indexer top-k hands them over), then -1. Each request holds at least one row.",
+  "op_type": "minimax_sparse_prefill",
+  "axes": {
+    "n_rows": {
+      "type": "var",
+      "description": "New query rows of every request, request after request."
+    },
+    "batch": {
+      "type": "var",
+      "description": "Requests."
+    },
+    "n_offsets": {
+      "type": "var",
+      "description": "Offsets in cu_seqlens: batch + 1."
+    },
+    "n_q_heads": {
+      "type": "const",
+      "value": 8,
+      "description": "Query heads on this rank."
+    },
+    "n_kv_heads": {
+      "type": "const",
+      "value": 1,
+      "description": "KV heads on this rank."
+    },
+    "head_dim": {
+      "type": "const",
+      "value": 128,
+      "description": "Dims of a query, key and value head."
+    },
+    "topk": {
+      "type": "const",
+      "value": 16,
+      "description": "Entries of a row's block list."
+    },
+    "n_slots": {
+      "type": "var",
+      "description": "Slots of the KV pool."
+    },
+    "n_reqs": {
+      "type": "var",
+      "description": "Rows of req_to_token: the request pool."
+    },
+    "max_context": {
+      "type": "var",
+      "description": "Positions a request row of req_to_token holds."
+    }
+  },
+  "attrs": {
+    "fresh": false
+  },
+  "inputs": {
+    "q": {
+      "shape": [
+        "n_rows",
+        "n_q_heads",
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each new row's query, per query head."
+    },
+    "k_cache": {
+      "shape": [
+        "n_slots",
+        "n_kv_heads",
+        "head_dim"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This layer's key pool, a key per slot and KV head, the new rows' included."
+    },
+    "v_cache": {
+      "shape": [
+        "n_slots",
+        "n_kv_heads",
+        "head_dim"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This layer's value pool, as the key pool."
+    },
+    "req_to_token": {
+      "shape": [
+        "n_reqs",
+        "max_context"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "sparse_prefill_batch",
+        "field": "req_to_token",
+        "requests": "batch",
+        "rows": "n_rows",
+        "context": "max_context",
+        "kv_slots": "n_slots",
+        "slots": "n_reqs",
+        "block": 128,
+        "fresh": false
+      },
+      "description": "Each request row's pool slot per position (pages of 64 slots, as drawn)."
+    },
+    "slot_ids": {
+      "shape": [
+        "batch"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "sparse_prefill_batch",
+        "field": "slot_ids",
+        "requests": "batch",
+        "rows": "n_rows",
+        "context": "max_context",
+        "kv_slots": "n_slots",
+        "slots": "n_reqs",
+        "block": 128,
+        "fresh": false
+      },
+      "description": "Each request's row of req_to_token, distinct."
+    },
+    "topk_idx": {
+      "shape": [
+        "n_kv_heads",
+        "n_rows",
+        "topk"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "sparse_prefill_batch",
+        "field": "topk_idx",
+        "requests": "batch",
+        "rows": "n_rows",
+        "context": "max_context",
+        "kv_slots": "n_slots",
+        "slots": "n_reqs",
+        "block": 128,
+        "fresh": false
+      },
+      "description": "Each row's list of key blocks per KV head: valid entries first, distinct, in any order, then -1. Drawn as an indexer picks them: every block up to the row's own when they fit, else its own, the first and the one before its own, then the best by a score, shuffled."
+    },
+    "cu_seqlens": {
+      "shape": [
+        "n_offsets"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "sparse_prefill_batch",
+        "field": "cu_seqlens",
+        "requests": "batch",
+        "rows": "n_rows",
+        "context": "max_context",
+        "kv_slots": "n_slots",
+        "slots": "n_reqs",
+        "block": 128,
+        "fresh": false
+      },
+      "description": "Where each request's rows start, then n_rows; rising."
+    },
+    "seq_lens": {
+      "shape": [
+        "batch"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "sparse_prefill_batch",
+        "field": "seq_lens",
+        "requests": "batch",
+        "rows": "n_rows",
+        "context": "max_context",
+        "kv_slots": "n_slots",
+        "slots": "n_reqs",
+        "block": 128,
+        "fresh": false
+      },
+      "description": "Each request's context: its prefix, then its new rows."
+    },
+    "prefix_lens": {
+      "shape": [
+        "batch"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "sparse_prefill_batch",
+        "field": "prefix_lens",
+        "requests": "batch",
+        "rows": "n_rows",
+        "context": "max_context",
+        "kv_slots": "n_slots",
+        "slots": "n_reqs",
+        "block": 128,
+        "fresh": false
+      },
+      "description": "Each request's tokens cached before this prefill: 0 in a fresh batch; drawn 0 but for the last request's otherwise."
+    },
+    "sm_scale": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Multiplies every score."
+    },
+    "k_scale": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "The key pool's dequantization scale."
+    },
+    "v_scale": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "The value pool's dequantization scale."
+    },
+    "context_tokens": {
+      "shape": null,
+      "dtype": "int32",
+      "description": "The tokens of the batch's contexts, each request's seq_lens rounded up to whole 128-token blocks, or more: what the caller knows of seq_lens on the host. Scratch that holds the contexts is sized by it, or by req_to_token's width where that is less."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_rows",
+        "n_q_heads",
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "description": "Each row's attention output per query head."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_rows": 991,
+        "batch": 1,
+        "n_offsets": 2,
+        "n_slots": 262144,
+        "n_reqs": 32,
+        "max_context": 32768
+      },
+      "scalars": {
+        "sm_scale": 0.0883883461356163,
+        "k_scale": 1.0,
+        "v_scale": 1.0,
+        "context_tokens": 1280
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 1024,
+        "batch": 1,
+        "n_offsets": 2,
+        "n_slots": 262144,
+        "n_reqs": 32,
+        "max_context": 32768
+      },
+      "scalars": {
+        "sm_scale": 0.0883883461356163,
+        "k_scale": 1.0,
+        "v_scale": 1.0,
+        "context_tokens": 1408
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 2048,
+        "batch": 1,
+        "n_offsets": 2,
+        "n_slots": 262144,
+        "n_reqs": 32,
+        "max_context": 32768
+      },
+      "scalars": {
+        "sm_scale": 0.0883883461356163,
+        "k_scale": 1.0,
+        "v_scale": 1.0,
+        "context_tokens": 2688
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 2051,
+        "batch": 1,
+        "n_offsets": 2,
+        "n_slots": 262144,
+        "n_reqs": 32,
+        "max_context": 32768
+      },
+      "scalars": {
+        "sm_scale": 0.0883883461356163,
+        "k_scale": 1.0,
+        "v_scale": 1.0,
+        "context_tokens": 2688
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 7237,
+        "batch": 1,
+        "n_offsets": 2,
+        "n_slots": 262144,
+        "n_reqs": 32,
+        "max_context": 32768
+      },
+      "scalars": {
+        "sm_scale": 0.0883883461356163,
+        "k_scale": 1.0,
+        "v_scale": 1.0,
+        "context_tokens": 9088
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 8192,
+        "batch": 1,
+        "n_offsets": 2,
+        "n_slots": 262144,
+        "n_reqs": 32,
+        "max_context": 32768
+      },
+      "scalars": {
+        "sm_scale": 0.0883883461356163,
+        "k_scale": 1.0,
+        "v_scale": 1.0,
+        "context_tokens": 10368
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 10240,
+        "batch": 1,
+        "n_offsets": 2,
+        "n_slots": 262144,
+        "n_reqs": 32,
+        "max_context": 32768
+      },
+      "scalars": {
+        "sm_scale": 0.0883883461356163,
+        "k_scale": 1.0,
+        "v_scale": 1.0,
+        "context_tokens": 12928
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 16384,
+        "batch": 1,
+        "n_offsets": 2,
+        "n_slots": 262144,
+        "n_reqs": 32,
+        "max_context": 32768
+      },
+      "scalars": {
+        "sm_scale": 0.0883883461356163,
+        "k_scale": 1.0,
+        "v_scale": 1.0,
+        "context_tokens": 20608
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"MiniMax-M3 block-sparse prefill of one request (8 query heads on 1 KV head, head_dim 128, 16 blocks of 128\nkeys a row), on gfx950: a prepare launch packs the request's context into bf16 keys and fp16 values in MFMA\nfragment order and merges the block lists of each group of 2 (up to 2048 rows) or 4 rows, counting a block once\nper row naming it; the attend launch runs each group over its merged blocks, causally, inactive rows at zero\nweight. Scratch: the packed keys and values, 512 bytes a token of context_tokens (whole 128-token blocks), and the\nmerged lists.\n\nPairs use a comparison-based union; four-query groups use a wave-local\nsort and segmented scan. Occurrence ranks preserve repeated selections.\nInactive rows use zero probabilities and unit rescaling for in-place PV.\n\nPorted from artemis (OpenAI-Partners) ba940659,\nsrc/kernel_packs/gfx950/minimax_m3/mxfp8/tp8_ep1/sparse_prefill/prefill_m7237_batch1.py (sha256 99baf17dc30a17e7),\nits kernels unchanged; the entry is AKLR's run(), writing out.\n\"\"\"\n\nimport torch\nimport triton\nimport triton.experimental.gluon as gluon\nimport triton.experimental.gluon.language as gl\nfrom triton.experimental.gluon.language.amd import AMDMFMALayout\nfrom triton.experimental.gluon.language.amd.cdna4 import mfma\n\n\n@gluon.jit\ndef _sum_int(a, b):\n    return a + b\n\n\n@gluon.jit\ndef _fragment_offset(k, n, ROWS: gl.constexpr):\n    \"\"\"128x128 tile, stored in the native eight-element RHS fragments.\"\"\"\n    chunk: gl.constexpr = 512 // ROWS\n    return (\n        (k // chunk) * (chunk * 128)\n        + (n // ROWS) * 512\n        + (k % chunk // 8) * (ROWS * 8)\n        + (n % ROWS) * 8\n        + k % 8\n    )\n\n\n@gluon.jit\ndef _pack_kv(\n    keys, values, table, requests, lengths, packed_keys, packed_values, table_stride, max_context,\n    K_S: gl.constexpr, K_D: gl.constexpr, V_S: gl.constexpr, V_D: gl.constexpr,\n    PACK_PROGS: gl.constexpr, ROWS: gl.constexpr, PREP_WARPS: gl.constexpr,\n):\n    part = gl.program_id(0)\n    layout: gl.constexpr = gl.BlockedLayout([1, 4], [4, 16], [PREP_WARPS, 1], [1, 0])\n    tokens = gl.arange(0, 8, layout=gl.SliceLayout(1, layout))\n    dims = gl.arange(0, 128, layout=gl.SliceLayout(0, layout))\n    length = gl.minimum(gl.load(lengths), max_context)\n    request = gl.load(requests).to(gl.int64)\n    end = gl.cdiv(length, 128) * 128\n    for begin in range(part * 8, end, PACK_PROGS * 8):\n        position = begin + tokens\n        slots = gl.load(table + request * table_stride + position, position < length, other=0)\n        live = position < length\n        # The pool is 16-byte aligned and a token's values are contiguous. Said here: the pool's pointers are not\n        # specialized on, as that key also holds whether the pool exceeds 2 GiB, which is no part of the Point.\n        key = gl.load(\n            gl.max_contiguous(gl.multiple_of(keys + slots[:, None].to(gl.int64) * K_S + dims[None, :] * K_D, [1, 16]), [1, 16]),\n            live[:, None], other=0.0,\n        ).to(gl.bfloat16)\n        value = gl.load(\n            gl.max_contiguous(gl.multiple_of(values + slots[:, None].to(gl.int64) * V_S + dims[None, :] * V_D, [1, 16]), [1, 16]),\n            live[:, None], other=0.0,\n        ).to(gl.float16)\n        tile = (position[:, None] // 128) * 16384\n        gl.store(\n            packed_keys + tile + _fragment_offset(dims[None, :], position[:, None] % 128, ROWS),\n            key,\n        )\n        gl.store(\n            packed_values + tile + _fragment_offset(position[:, None] % 128, dims[None, :], ROWS),\n            value,\n        )\n\n\n@gluon.jit\ndef _segmented_bits(key_a, bits_a, key_b, bits_b):\n    # The sorted keys make equal-tag segments contiguous.\n    return key_b, gl.where(key_a == key_b, bits_a | bits_b, bits_b)\n\n\n@gluon.jit\ndef _sort_selection_keys(values, positions, LOG_SIZE: gl.constexpr):\n    for stage in gl.static_range(1, LOG_SIZE + 1):\n        for step in gl.static_range(stage - 1, -1, -1):\n            partner = gl.gather(values, positions ^ (1 << step), 0)\n            take_minimum = ((positions & (1 << stage)) == 0) == ((positions & (1 << step)) == 0)\n            values = gl.where((values > partner) == take_minimum, partner, values)\n    return values\n\n\n@gluon.jit(do_not_specialize=[\"keys\", \"values\", \"table\", \"table_stride\", \"max_context\"])\ndef _prepare(\n    keys, values, table, requests, lengths, prefixes, cu_q, cu_blocks, topk,\n    packed_keys, packed_values, schedule, counts, table_stride, max_context,\n    K_S: gl.constexpr, K_D: gl.constexpr, V_S: gl.constexpr, V_D: gl.constexpr,\n    TOTAL: gl.constexpr, TOPK_Q: gl.constexpr, TOPK_T: gl.constexpr,\n    PACK_PROGS: gl.constexpr, GROUP: gl.constexpr, PREP_WARPS: gl.constexpr,\n):\n    if gl.program_id(0) < PACK_PROGS:\n        _pack_kv(\n            keys, values, table, requests, lengths, packed_keys, packed_values,\n            table_stride, max_context, K_S, K_D, V_S, V_D,\n            PACK_PROGS, GROUP * 8, PREP_WARPS,\n        )\n    else:\n        group = gl.program_id(0) - PACK_PROGS\n        first = group * GROUP\n        local = first - gl.load(cu_q)\n        base = gl.load(cu_blocks) + local\n        length = gl.minimum(gl.load(lengths), max_context)\n        prefix = gl.load(prefixes)\n        if GROUP == 2:\n            layout: gl.constexpr = gl.BlockedLayout([1, 2], [8, 8], [PREP_WARPS, 1], [1, 0])\n            scan_layout: gl.constexpr = gl.BlockedLayout([1], [64], [PREP_WARPS], [0])\n            i = gl.arange(0, 16, layout=gl.SliceLayout(1, layout))\n            j = gl.arange(0, 16, layout=gl.SliceLayout(0, layout))\n            a = gl.load(topk + base * TOPK_Q + i * TOPK_T)\n            b = gl.load(topk + (base + 1) * TOPK_Q + j * TOPK_T, first + 1 < TOTAL, other=-1)\n            aj = gl.convert_layout(a, gl.SliceLayout(0, layout))\n            bi = gl.convert_layout(b, gl.SliceLayout(1, layout))\n            rank_a = gl.sum(((a[:, None] == aj[None, :]) & (i[:, None] > j[None, :])).to(gl.int32), 1)\n            rank_b = gl.sum(((bi[:, None] == b[None, :]) & (i[:, None] > j[None, :])).to(gl.int32), 1)\n            rank_bj = gl.convert_layout(rank_b, gl.SliceLayout(0, layout))\n            valid_a = (a >= 0) & (a * 128 < gl.minimum(length, prefix + local + 1))\n            valid_b = (b >= 0) & (b * 128 < gl.minimum(length, prefix + local + 2)) & (first + 1 < TOTAL)\n            match = (\n                (a[:, None] == b[None, :])\n                & (rank_a[:, None] == rank_bj[None, :])\n                & valid_a[:, None] & valid_b[None, :]\n            )\n            matched_a = gl.sum(match.to(gl.int32), 1) > 0\n            matched_b = gl.sum(match.to(gl.int32), 0) > 0\n            keep_b = valid_b & ~matched_b\n            offset_a = gl.associative_scan(gl.convert_layout(valid_a.to(gl.int32), scan_layout), 0, _sum_int) - 1\n            offset_b = gl.associative_scan(gl.convert_layout(keep_b.to(gl.int32), scan_layout), 0, _sum_int) - 1\n            offset_a = gl.convert_layout(offset_a, gl.SliceLayout(1, layout))\n            offset_b = gl.convert_layout(offset_b, gl.SliceLayout(0, layout))\n            count_a = gl.sum(valid_a.to(gl.int32), 0)\n            count_b = gl.sum(keep_b.to(gl.int32), 0)\n            gl.store(schedule + group * 32 + offset_a, a * 4 + 1 + matched_a.to(gl.int32) * 2, valid_a)\n            gl.store(schedule + group * 32 + count_a + offset_b, b * 4 + 2, keep_b)\n            gl.store(counts + group, count_a + count_b)\n        else:\n            layout: gl.constexpr = gl.BlockedLayout([1], [64], [PREP_WARPS], [0])\n            positions = gl.arange(0, GROUP * 16, layout=layout)\n            queries = positions // 16\n            blocks = gl.load(topk + (base + queries) * TOPK_Q + (positions % 16) * TOPK_T,\n                             first + queries < TOTAL, other=-1)\n            ends = gl.minimum(length, prefix + local + queries + 1)\n            valid = (blocks >= 0) & (blocks < gl.cdiv(ends, 128)) & (first + queries < TOTAL)\n            occurrence = gl.full((GROUP * 16,), 0, gl.int32, layout)\n            for other in gl.static_range(1, 16):\n                other_positions = positions ^ other\n                other_blocks = gl.gather(blocks, other_positions, 0)\n                occurrence += ((blocks == other_blocks) & (positions > other_positions)).to(gl.int32)\n            ranked = gl.where(valid, blocks * (GROUP * 16) + occurrence * GROUP + queries, 2147483647)\n            # Equal block/rank tags are shared exactly once per participating\n            # query, so OR-reducing their query bits preserves multiplicity.\n            ranked = _sort_selection_keys(ranked, positions, 6)\n            tags = ranked // GROUP\n            bits = gl.where(ranked != 2147483647, 1 << (ranked % GROUP), 0)\n            _, combined_bits = gl.associative_scan((tags, bits), 0, _segmented_bits)\n            following = gl.gather(tags, gl.minimum(positions + 1, GROUP * 16 - 1), 0)\n            keep = (ranked != 2147483647) & ((tags != following) | (positions == GROUP * 16 - 1))\n            offsets = gl.associative_scan(keep.to(gl.int32), 0, _sum_int) - 1\n            gl.store(schedule + group * (GROUP * 16) + offsets,\n                     (tags // 16) * (1 << GROUP) + combined_bits, keep)\n            gl.store(counts + group, gl.sum(keep.to(gl.int32), 0))\n\n\n@gluon.jit(do_not_specialize=[\"max_context\"])\ndef _attend(\n    query, keys, values, lengths, prefixes, cu_q, schedule, counts, output,\n    scale, key_scale, value_scale, max_context,\n    Q_M: gl.constexpr, Q_H: gl.constexpr, Q_D: gl.constexpr,\n    TOTAL: gl.constexpr, GROUP: gl.constexpr,\n):\n    ROWS: gl.constexpr = GROUP * 8\n    group = gl.program_id(0)\n    first = group * GROUP\n    local = first - gl.load(cu_q)\n    length = gl.minimum(gl.load(lengths), max_context)\n    prefix = gl.load(prefixes)\n    first_end = gl.minimum(length, prefix + local + 1)\n    load_layout: gl.constexpr = gl.BlockedLayout([1, 4], [4, 16], [4, 1], [1, 0])\n    mma_layout: gl.constexpr = AMDMFMALayout(4, [ROWS, ROWS, 512 // ROWS], True, [1, 4])\n    lhs_layout: gl.constexpr = gl.DotOperandLayout(0, mma_layout, 8)\n    rhs_layout: gl.constexpr = gl.DotOperandLayout(1, mma_layout, 8)\n    read_layout: gl.constexpr = gl.BlockedLayout([8, 1], [64 // ROWS, ROWS], [1, 4], [1, 0])\n    heads = gl.arange(0, ROWS, layout=gl.SliceLayout(1, load_layout))\n    dims = gl.arange(0, 128, layout=gl.SliceLayout(0, load_layout))\n    qrow = first + heads // 8\n    q = gl.load(\n        query + qrow[:, None] * Q_M + (heads[:, None] % 8) * Q_H + dims[None, :] * Q_D,\n        qrow[:, None] < TOTAL, other=0.0,\n    )\n    q_mma = gl.convert_layout(q, lhs_layout)\n    row_layout: gl.constexpr = gl.SliceLayout(1, mma_layout)\n    rows = gl.arange(0, ROWS, layout=row_layout)\n    ends = gl.minimum(length, prefix + local + rows // 8 + 1)\n    maximum = gl.full((ROWS,), -float(\"inf\"), gl.float32, row_layout)\n    if GROUP == 2:\n        partial_layout: gl.constexpr = gl.DistributedLinearLayout(\n            [[0, 0, 0, 1], [0, 0, 0, 2], [0, 1, 0, 0]],\n            [[1, 0, 0, 0], [2, 0, 0, 0], [4, 0, 0, 0], [8, 0, 0, 0], [0, 0, 0, 4], [0, 0, 0, 8]],\n            [[0, 0, 1, 0], [0, 0, 2, 0]], [], [16, 2, 4, 16],\n        )\n        denom_layout: gl.constexpr = gl.DistributedLinearLayout(\n            [], [[1, 0], [2, 0], [4, 0], [8, 0], [0, 0], [0, 0]],\n            [[0, 1], [0, 2]], [], [16, 4],\n        )\n    else:\n        partial_layout: gl.constexpr = gl.DistributedLinearLayout(\n            [[0, 0, 1], [0, 0, 2], [0, 0, 8], [0, 0, 16]],\n            [[1, 0, 0], [2, 0, 0], [4, 0, 0], [8, 0, 0], [16, 0, 0], [0, 0, 4]],\n            [[0, 1, 0], [0, 2, 0]], [], [32, 4, 32],\n        )\n        denom_layout: gl.constexpr = gl.SliceLayout(2, partial_layout)\n    denominator = gl.full((ROWS, 4), 0.0, gl.float32, denom_layout)\n    accumulator = gl.full((ROWS, 128), 0.0, gl.float32, mma_layout)\n    rk = gl.arange(0, 128, layout=gl.SliceLayout(1, read_layout))\n    rn = gl.arange(0, 128, layout=gl.SliceLayout(0, read_layout))\n    fragment = gl.max_contiguous(\n        gl.multiple_of(_fragment_offset(rk[:, None], rn[None, :], ROWS), [8, 1]), [8, 1],\n    )\n    score_tokens = gl.arange(0, 128, layout=gl.SliceLayout(0, mma_layout))\n    # Separate storage lets the probability-exchange barrier also protect\n    # the previous iteration's maximum reads, and vice versa.\n    if GROUP == 4:\n        maximum_buffer = gl.allocate_shared_memory(\n            gl.float32, (ROWS, 4), gl.SwizzledSharedLayout(1, 1, 1, [0, 1]),\n        )\n    probability_buffer = gl.allocate_shared_memory(\n        gl.float16, (ROWS, 128), gl.SwizzledSharedLayout(8, 2, 8, [1, 0]),\n    )\n    count = gl.load(counts + group)\n    for selection in range(count):\n        selected = gl.load(schedule + group * (GROUP * 16) + selection)\n        block = selected >> GROUP\n        bits = selected & ((1 << GROUP) - 1)\n        active = ((bits >> (rows // 8)) & 1) != 0\n        tile = block.to(gl.int64) * 16384\n        k = gl.load(keys + tile + fragment)\n        scores = mfma(q_mma, gl.convert_layout(k, rhs_layout),\n                      gl.full((ROWS, 128), 0.0, gl.float32, mma_layout))\n        scores = scores * (scale * key_scale)\n        v = gl.load(values + tile + fragment)\n        live = block * 128 + score_tokens[None, :] < ends[:, None]\n        partial = (block + 1) * 128 > first_end\n        if partial:\n            scores = gl.where(live, scores, -float(\"inf\"))\n        if GROUP == 4:\n            # Gather two maxima per lane; one wave-local shuffle completes\n            # the reduction and broadcasts the result to both lane halves.\n            local_scores = gl.convert_layout(gl.reshape(scores, (32, 4, 32)), partial_layout)\n            wave_maximum = gl.max(local_scores, 2)\n            max_gather_layout: gl.constexpr = gl.BlockedLayout([1, 2], [32, 2], [4, 1], [0, 1])\n            maximum_buffer.store(wave_maximum)\n            gathered_maximum = maximum_buffer.load(max_gather_layout)\n            tile_maximum = gl.convert_layout(gl.max(gathered_maximum, 1), row_layout)\n            next_maximum = gl.maximum(maximum, tile_maximum)\n        else:\n            next_maximum = gl.maximum(maximum, gl.max(scores, 1))\n        probabilities = gl.exp2((scores - next_maximum[:, None]) * 1.4426950408889634)\n        alpha = gl.exp2((maximum - next_maximum) * 1.4426950408889634)\n        # Inactive rows leave the numerator and denominator unchanged.\n        if bits != (1 << GROUP) - 1:\n            alpha = gl.where(active, alpha, 1.0)\n            probabilities = gl.where(active[:, None], probabilities, 0.0)\n        p_values = probabilities\n        if partial:\n            p_values = gl.where(live, probabilities, 0.0)\n        probability_buffer.store(p_values.to(gl.float16))\n        p_mma = probability_buffer.load(lhs_layout)\n        updated = mfma(p_mma, gl.convert_layout(v, rhs_layout), accumulator * alpha[:, None])\n        if GROUP == 2:\n            p_partial = gl.convert_layout(gl.reshape(probabilities, (16, 2, 4, 16)), partial_layout)\n            partial_sum = gl.convert_layout(gl.sum(gl.sum(p_partial, 3), 1), denom_layout)\n        else:\n            p_partial = gl.convert_layout(gl.reshape(probabilities, (32, 4, 32)), partial_layout)\n            partial_sum = gl.sum(p_partial, 2)\n        alpha_partial = gl.convert_layout(alpha, gl.SliceLayout(1, denom_layout))\n        next_denominator = denominator * alpha_partial[:, None] + partial_sum\n        accumulator = updated\n        denominator = next_denominator\n        maximum = gl.where(active, next_maximum, maximum)\n    denominator = gl.convert_layout(gl.sum(denominator, 1), row_layout)\n    # Share one division across all 128 output dimensions of a row.\n    normalization = value_scale / denominator\n    result = gl.where(denominator[:, None] > 0,\n                      accumulator * normalization[:, None], 0.0)\n    out_d = gl.arange(0, 128, layout=gl.SliceLayout(0, mma_layout))\n    out_rows = first + rows // 8\n    gl.store(\n        output + (out_rows[:, None] * 8 + rows[:, None] % 8) * 128 + out_d[None, :],\n        result.to(gl.bfloat16), out_rows[:, None] < TOTAL,\n    )\n\n\ndef _row_major(shape):\n    \"\"\"The strides of a dense tensor of this shape: torch leaves those of an axis of size 1 open, and a\n    compile-time constant has to follow from the Point alone.\"\"\"\n    strides = [1]\n    for size in reversed(shape[1:]):\n        strides.insert(0, strides[0] * size)\n    return tuple(strides)\n\n\ndef run(\n    *, q, k_cache, v_cache, req_to_token, slot_ids, topk_idx, cu_seqlens, seq_lens, prefix_lens,\n    sm_scale, k_scale, v_scale, context_tokens, fresh, out,\n):\n    total = q.shape[0]\n    max_context = req_to_token.shape[1]\n    group_size = 2 if total <= 2048 else 4\n    groups = triton.cdiv(total, group_size)\n    prepare_warps = 1\n    # context_tokens bounds the request's context, which only the device knows here\n    context = triton.cdiv(min(context_tokens, max_context), 128) * 128\n    packed_keys = torch.empty((context, 128), dtype=torch.bfloat16, device=q.device)\n    packed_values = torch.empty((context, 128), dtype=torch.float16, device=q.device)\n    schedule = torch.empty((groups, group_size * 16), dtype=torch.int32, device=q.device)\n    counts = torch.empty((groups,), dtype=torch.int32, device=q.device)\n    pack_programs = min(1024, triton.cdiv(total, 8))\n    _prepare[(groups + pack_programs,)](\n        k_cache, v_cache, req_to_token, slot_ids, seq_lens, prefix_lens,\n        cu_seqlens, cu_seqlens, topk_idx, packed_keys, packed_values, schedule, counts,\n        req_to_token.stride(0), max_context, _row_major(k_cache.shape)[0], 1, _row_major(v_cache.shape)[0], 1,\n        total, topk_idx.shape[2], 1, pack_programs, group_size, prepare_warps,\n        num_warps=prepare_warps,\n    )\n    _attend[(groups,)](\n        q, packed_keys, packed_values, seq_lens, prefix_lens,\n        cu_seqlens, schedule, counts, out,\n        sm_scale, k_scale, v_scale, max_context,\n        *_row_major(q.shape), total, group_size, num_warps=4,\n    )\n"
+      }
+    ]
+  }
+}

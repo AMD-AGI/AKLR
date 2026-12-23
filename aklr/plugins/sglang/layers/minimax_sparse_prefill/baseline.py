@@ -41,7 +41,7 @@ def _host_lengths(cu_seqlens, seq_lens):
 class MinimaxSparsePrefillBaseline(OpBaseline):
     def baseline(
         self, *, q, k_cache, v_cache, req_to_token, slot_ids, topk_idx, cu_seqlens, seq_lens, prefix_lens,
-        sm_scale, k_scale=1.0, v_scale=1.0, fresh=False, out=None,
+        sm_scale, k_scale=1.0, v_scale=1.0, context_tokens=None, fresh=False, out=None,
     ):  # fmt: skip
         """minimax_sparse_prefill's step 3 on gfx950, as it calls the Gluon prefill and its Triton fallback."""
         from sglang.kernels.ops.attention.minimax_sparse.prefill.gluon_prefill import (
