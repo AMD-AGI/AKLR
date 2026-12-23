@@ -61,6 +61,8 @@ right on any state, so no check fails either.
   (just before the flush *(field, E8)*, or subtract a copies-only arm on a summing timer). Faster in place while the
   baseline is not means history-dependent work (Gluon GDN decode against sglang 0.5.22 at 32–192 rows: 1.19–1.29×
   against 0.982–0.990× at 128–192 rows *(field, E9)*).
+- An op whose result is written over its input times other work on every repeated call: the ids it wrote become the next
+  call's candidates. Give it an output of its own and let the caller copy.
 - **Compare each shape's throughput with the ceiling** (`../gemm/measurement.md` §7). A reading above
   the peak means the work was not done.
 - **Read the source; timing is not enough** (a per-shape switch can turn the machinery off at the timed shapes). Search
@@ -77,6 +79,8 @@ right on any state, so no check fails either.
   expects and no two calls that share it overlap
   ([fused_moe_shuffled_16x16.md](../cases/fused_moe_shuffled_16x16.md), Counter-signals; `../gemm/wait_free_fold.md`
   § Cost and risk); otherwise allocate it in the call and cache only the compiled launch.
+- A baseline cache keyed by a tensor's address keeps the tensors it was made of, scales included: a freed address is
+  reused and returns another weight's copy.
 - In a tuning run, time candidates on inputs that change between calls, and reject a candidate whose source keeps
   argument-derived data, whatever its score.
 - For an op that updates its state in place, quote the speedup timed with the state refreshed (form 3).
