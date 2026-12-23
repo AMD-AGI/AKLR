@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
+import pytest
 import torch
 
 from aklr.core.contract.semantics import DType, SparsePrefillBatchDistribution
@@ -80,6 +81,22 @@ def test_contains_the_draw_and_rejects_repeated_requests():
         assert SparsePrefillBatchDistribution(field=field, **PARAMS).contains(tensor, DType.INT32)
     repeated = torch.tensor([1, 1, 2])
     assert not SparsePrefillBatchDistribution(field="slot_ids", **PARAMS).contains(repeated, DType.INT64)
+
+
+@pytest.mark.parametrize(
+    ("row", "valid"),
+    [
+        ([3, 0, 1, -1, -1, -1], True),
+        ([-1] * TOPK, True),
+        ([0, 0, 1, -1, -1, -1], False),
+        ([0, -1, 1, -1, -1, -1], False),
+        ([16, 0, -1, -1, -1, -1], False),
+    ],
+    ids=["valid", "none", "repeated", "after_a_-1", "past_the_context"],
+)
+def test_a_block_list_holds_distinct_blocks_of_the_context_then_minus_ones(row, valid):
+    distribution = SparsePrefillBatchDistribution(field="topk_idx", **PARAMS)
+    assert distribution.contains(torch.tensor([[row]], dtype=torch.int32), DType.INT32) is valid
 
 
 def test_the_draw_is_built_on_the_host_whatever_the_default_device():

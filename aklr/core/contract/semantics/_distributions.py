@@ -1038,11 +1038,12 @@ class SparsePrefillBatchDistribution(Distribution):
         return out.to(torch_dtypes(dtype)[0]).to("cpu" if generator is None else generator.device)
 
     def contains(self, tensor, dtype):
-        """Values in the pools' ranges; the requests' rows distinct, the offsets rising to ``rows``."""
+        """Values in the pools' ranges; the requests' rows distinct, the offsets rising to ``rows``, a row's
+        blocks distinct and before its -1s."""
         if self.field == "cu_seqlens":
             return bool((tensor[0] == 0) & (tensor[-1] == self.rows) & (tensor.diff() > 0).all())
         if self.field == "topk_idx":
-            return bool(((tensor >= -1) & (tensor < -(-self.context // self.block))).all())
+            return BlockTopkDistribution(hi=(self.context - 1) // self.block).contains(tensor, dtype)
         lo, hi = {
             "slot_ids": (0, self.slots - 1),
             "seq_lens": (1, self.context),
