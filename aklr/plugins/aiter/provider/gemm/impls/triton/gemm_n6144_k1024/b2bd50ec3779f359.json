@@ -64,16 +64,16 @@
         "m": 32
       },
       "accuracy": "passed",
-      "speedup": 1.116,
-      "microseconds": 4.41
+      "speedup": 1.083,
+      "microseconds": 4.51
     },
     {
       "axes": {
         "m": 64
       },
       "accuracy": "passed",
-      "speedup": 1.082,
-      "microseconds": 5.47
+      "speedup": 1.095,
+      "microseconds": 5.46
     }
   ],
   "layout_variants": {
