@@ -9,7 +9,7 @@ gens: [gfx950]
 triton: 3.8.0
 basis: "measured N=1 for the speedups, one run per kernel; the rest is read from the kernels' source"
 measured:
-  - {metric: "speedup over what SGLang runs for the step on aiter (its tuned bf16 GEMM, then its fused q and KV RMS norm), one run per kernel", value: "1.062–1.158 over 22 sizes (8.63–13.0 µs up to 64 tokens, 17.2–17.4 at 128, 22.0–22.7 at 256)", gpu: MI355X, workload: "bf16 weight 2624 × 6144, 14 token counts from 1 to 256 over 18 kernels", date: "2026-12"}
+  - {metric: "speedup over what SGLang runs for the step on aiter (its tuned bf16 GEMM, then its fused q and KV RMS norm), one run per kernel", value: "1.062 at 1 token and 1.093–1.123 at 12–56 (8.63–10.8 µs, the timer of E4 and E5); 1.078–1.158 at the other 16 sizes (10.8–13.0 µs up to 64 tokens, 17.2–17.4 at 128, 22.0–22.7 at 256, E1's timer)", gpu: MI355X, workload: "bf16 weight 2624 × 6144, 14 token counts from 1 to 256 over 18 kernels", date: "2026-12"}
   - {metric: "speedup over what SGLang runs for the step on aiter (per-1 × 128 quantization, the preshuffled fp8 GEMM, the fused norm, the quantization of q), one run", value: "2.34–2.503 at 1–16 tokens but 4.485 at 2; 2.167–2.204 at 18–32; 1.284–1.305 at 36–64; 1.743–1.75 at 68–80", gpu: MI355X, workload: "fp8 weight 2624 × 6144 in the 16 × 16 shuffled layout with 128 × 128 block scales, 33 token counts from 1 to 80, one kernel", date: "2026-12"}
 ---
 
@@ -43,14 +43,17 @@ and the launch that adds them in fixed order rounds, normalizes and stores. Rela
 ## Counter-signals
 
 - **bf16 saves no launch against the baseline's two calls.** Every kernel stores fp32 partials and normalizes in a
-  second launch; bf16 reads 1.062–1.158 *(field, E1, E4, E5)*, fp8 1.284–2.503 (four calls against two launches, three above
+  second launch; bf16 reads 1.062–1.158 on two timers *(field, E1, E4, E5)*, fp8 1.284–2.503 (four calls against two launches, three above
   64 tokens) *(field, E2, E3)*. A reduce launch costs 1.73–2.32 µs, 23–45% of a split-K call at M = 1
   ([patterns/launch_floor_small_m](../patterns/launch_floor_small_m.md), cause 4): this family pays it at every size.
   Untried: the norm in the GEMM's launch, folded by the last split ([gemm/wait_free_fold](../gemm/wait_free_fold.md);
   a separate merge took 0.03–0.65 of such a fold's costliest form in toys, [triton/authoring](../triton/authoring.md)
   §7; `../patterns/ops_in_one_launch.md`); split count: [triton/gemm/small_m_gemm](../triton/gemm/small_m_gemm.md) §6.
-- **bf16 weakest: 1.062 at 1 token** *(field, E5)*, then 1.078 at 16 (the other kernel there 1.158) *(field, E1)*; the
-  12–56-token kernel's 1.07 at 40 and 1.071 at 48 read 1.114 and 1.108 on the tracer of E4 *(field, E1, E4)*. No cause is visible in the source.
+- **bf16 sizes do not rank across timers.** 1 token *(field, E5)* and the 12–56-token kernel *(field, E4)* were read on a
+  tracer that signals only the timed kernels, the other 16 kernels on E1's timer, which read the 1-token kernel at 11.0 µs
+  against 8.63: the 1.062 there names no weakest size. On E1's timer alone the lowest were 1.07 at 40 and 1.071 at 48,
+  the 12–56-token kernel's (1.114 and 1.108 in E4), then 1.078 at 16 (the other kernel there 1.158) *(field, E1, E4)*. No
+  cause is visible in the source.
 - **fp8 36–64 tokens: 1.284–1.305** *(field, E3)*. The 64-row producer computes and stores all 64 rows whatever the
   count; the times are flat per band (10.6–10.7 µs at 18–32, 14.8–15.1 at 36–64, 18.4–18.5 at 68–80 on 128 padded rows),
   so 36 tokens pays for 64 (read from source and the measured times; not timed).
@@ -93,19 +96,20 @@ of its own had little to give ([cases/rmsnorm_triton_hidden6144](rmsnorm_triton_
 both quantization passes go, the input's codes living only in producer registers up to 64 tokens and q's formed in
 the finish ([triton/numerics](../triton/numerics.md) §2).
 
-**The family by size,** speedup and time, one run per kernel *(field, E1, E2, E3, E4, E5)*, fp8 at 36–80 tokens from E3; each kernel has its own copies of a
+**The family by size,** speedup and time, one run per kernel *(field, E1, E2, E3, E4, E5)*: bf16 at 1 token from E5 and at 12–56 from E4, fp8 at
+36–80 from E3, on the tracer; the other rows on the older timer of E1 and E2, so compare rows of one timer only. Each kernel has its own copies of a
 function name; "× w" is waves a program.
 
 | Tokens (bf16 weight) | Speedup | µs | Launch 1: the projection | Launch 2: the finish | Kernel |
 |---|---|---|---|---|---|
-| 1 | 1.062 | 8.63 | `_project_async`, 984 × 1: 164 tiles of 16 columns × 6 splits, 128-K panels, 5 LDS stages | `_finish`, (1, 3) × 4: q, KV, RoPE key | 1-token |
+| 1 (E5) | 1.062 | 8.63 | `_project_async`, 984 × 1: 164 tiles of 16 columns × 6 splits, 128-K panels, 5 LDS stages | `_finish`, (1, 3) × 4: q, KV, RoPE key | 1-token |
 | 2 | 1.144 | 11.1 | `_project_split_k`, 984 × 1, 16 columns, 256-K blocks | `_finish_compact`, 4 × 4: a q program a token, one KV and one RoPE program for both tokens | — |
 | 2 | 1.147 | 10.9 | `_project_private`, 246 × 4 | `_finish`, (2, 3) × 4 | — |
 | 4 | 1.149 | 10.8 | `_project_async`, 246 × 4: 64 columns, 128-K panels, 4 stages, `PRELOAD_A`, `WAVE_B` | `_finish`, (4, 3) × 4 | — |
 | 4 | 1.156 | 10.8 | `_project_async`, 984 × 1, `DEPTH` 5 | `_finish`, (4, 2) × 8 | — |
 | 8 | 1.124 | 11.3 | `_project_private_weights`, 246 × 4: 41 tiles of 64 columns × 6 splits, 16-row tile, 4 weight stages | `_finish`, (8, 3) × 4 | 8-token |
 | 8 | 1.128 | 10.9 | `_project_async_small`, 984 × 1 | `_finish_two`, 16 × 8 | — |
-| 12, 24, 40, 48, 56 | 1.093, 1.123, 1.114, 1.108, 1.106 | 9.74, 9.66, 10.1, 10.4, 10.8 | `_project`, 246 × 4: 64-row × 64-column tiles × 6 splits, 64-K steps, 4 stages | `_normalize_regular`, (tokens, 3) × 4: two q programs, one KV + RoPE | 12–56-token |
+| 12, 24, 40, 48, 56 (E4) | 1.093, 1.123, 1.114, 1.108, 1.106 | 9.74, 9.66, 10.1, 10.4, 10.8 | `_project`, 246 × 4: 64-row × 64-column tiles × 6 splits, 64-K steps, 4 stages | `_normalize_regular`, (tokens, 3) × 4: two q programs, one KV + RoPE | 12–56-token |
 | 16 | 1.078 | 12.0 | `_project_async`, 984 × 1 | `_finish`, 32 × 8 | — |
 | 16 | 1.158 | 11.2 | `_project_async`, 246 × 4: 64 columns, 128-K panels, 3 stages | `_finish`, (16, 3) × 4 | — |
 | 32 | 1.111 | 12.0 | `_project_pipelined`, 246 × 4: 32-row × 64-column tiles, 64-K steps | `_finish`, 64 × 4 | — |
@@ -275,7 +279,7 @@ group-major ([triton/numerics](../triton/numerics.md) §2):
 
 ## Result
 
-One run per kernel, per size in § Mechanism. bf16 1.062–1.158 over 22 sizes *(field, E1, E4, E5)*; fp8 by band 2.34–2.503 (1–16, with 4.485 at 2),
+One run per kernel, per size in § Mechanism. bf16 1.062–1.158 over 22 sizes on two timers *(field, E1, E4, E5)*; fp8 by band 2.34–2.503 (1–16, with 4.485 at 2),
 2.167–2.204 (18–32) *(field, E2)*, 1.284–1.305 (36–64), 1.743–1.75 (68–80) *(field, E3)*. E3 was read
 after the baseline's framework moved to SGLang 1.0.0, on a tracer that signals only the timed kernels: a move from E2 is
 the timer's and the baseline's as much as the kernel's. E2's 1–32-token sizes read 9.02–10.7 µs, at or near the floor of

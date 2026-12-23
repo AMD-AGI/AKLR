@@ -229,10 +229,11 @@ almost right.
      long K. Use random exponents and gate on the right kernel's own SNR against the dequantized reference.
 - Applying the row scale after the fp32 dot is safe for a normed activation, since a partial sum past fp32's range needs
   |hidden| near 1e38; an op whose input is not normed has no such bound.
-- For unscaled FP8 codes the bound to check is K · max|x| · max|w|: the sum overflows before the reference only when the
-  true output is within the scale factor of float32's limit.
-- A correct E4M3 group quantizer can read only 24.6 dB (20·log10 17), on a group of equal values just above a binade
-  start: an SNR bound above that fails valid inputs.
+- For unscaled FP8 codes the bound to check is K · max|x| · max|w|, w dequantized, against float32's limit times the
+  smallest scale: the sum overflows before the reference only when the true output is within the scale factor of that limit.
+- A correct E4M3 group quantizer with power-of-two scales (MXFP8) can read only 24.6 dB (20·log10 17), on a group of equal
+  values just above a binade start: an SNR bound above that fails valid inputs. A scale of amax / 448 puts such a group on
+  the code 448.
 
 ## Related
 `../flydsl/debug-flydsl-kernel.md` · `mainloop.md` · `datapath.md` ·

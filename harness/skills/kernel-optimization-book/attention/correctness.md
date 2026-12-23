@@ -154,8 +154,8 @@ must already be divided by c.
 ## 11. Padding rows, empty batches and pitches
 - Check a row's padding index before any load its other fields index: with a state index of −1 the replay cursor is −1
   too, and `write_pos[replay]` reads before the buffer.
-- Graph padding rows all carry slot 0, so several of them write its bytes at once: write nothing for slot 0, and gate
-  with two padding rows on it.
+- SGLang's graph padding rows all carry KV slot 0, so several of them write its bytes at once: write nothing for slot 0,
+  and gate with two padding rows on it.
 - With `n_seqs = 0` the one-element `query_start_loc` still reaches a load of the second boundary, `qsl[s0 + 1]`: guard
   the load, not only the use of its value.
 - A ring indexed by request-slot id needs rows for every addressable slot, not for the batch: one request in the last

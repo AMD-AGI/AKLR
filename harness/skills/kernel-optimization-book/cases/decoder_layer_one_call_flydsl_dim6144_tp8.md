@@ -9,7 +9,7 @@ gens: [gfx950]
 flydsl: 0.3.2
 basis: "measured N=1 for the speedups, one run per kernel; the rest is read from the kernels' source"
 measured:
-  - {metric: "speedup over what SGLang runs for the layer on aiter and its custom all-reduce, one run per kernel", value: "MoE layer given its top-k: 2.565–3.483 at 1–2 rows, 2.208–2.865 at 3–4, 1.83–2.507 at 5–8 (48.6–102.0 µs); MoE layer selecting its top-k: 3.142–3.239, 2.589–2.861, 2.094–2.399 (67.4–124.0 µs), and 2.867–3.126 at 1 row and 2.07–2.566 at 4 rows with 100032 and 500032 slots (71.1–133.0 µs); dense layer selecting its top-k: 3.069–3.169, 2.434–2.709, 1.915–2.262 (62.3–101.0 µs), and 2.817–3.102 and 1.926–2.356 (64.1–118.0 µs)", gpu: MI355X, workload: "8 ranks, model dim 6144, 8 heads a rank, top-2048, 256 routed experts of intermediate dim 256 and a shared one or a dense MLP of intermediate dim 1536, an fp8 or a bf16 KV pool of 4096 slots, 1–8 rows; with the index also 1 and 4 rows at 100032 and 500032 slots", date: "2026-12"}
+  - {metric: "speedup over what SGLang runs for the layer on aiter and its custom all-reduce, one run per kernel", value: "MoE layer given its top-k, fp8 pool, over SGLang 1.0.0: 2.565–2.838 at 1–2 rows, 2.208–2.271 at 3–4, 1.83–2.141 at 5–8 (48.6–102.0 µs); the rest over SGLang 0.5.23: the same layer, bf16 pool: 3.448–3.483, 2.766–2.865, 2.089–2.507 (48.7–102.0 µs); MoE layer selecting its top-k: 3.142–3.239, 2.589–2.861, 2.094–2.399 (67.4–124.0 µs), and 2.867–3.126 at 1 row and 2.07–2.566 at 4 rows with 100032 and 500032 slots (71.1–133.0 µs); dense layer selecting its top-k: 3.069–3.169, 2.434–2.709, 1.915–2.262 (62.3–101.0 µs), and 2.817–3.102 and 1.926–2.356 (64.1–118.0 µs)", gpu: MI355X, workload: "8 ranks, model dim 6144, 8 heads a rank, top-2048, 256 routed experts of intermediate dim 256 and a shared one or a dense MLP of intermediate dim 1536, an fp8 or a bf16 KV pool of 4096 slots, 1–8 rows; with the index also 1 and 4 rows at 100032 and 500032 slots", date: "2026-12"}
   - {metric: "speedup over what SGLang runs for the op on aiter and its custom all-reduce or all-gather, one run per kernel", value: "LM head 1.431–1.521 (52.3–58.8 µs); NextN entry 3.353 at 1 row falling to 2.257 at 8 (18.0–27.5 µs); embedding 1.503–1.69 (11.2–12.1 µs)", gpu: MI355X, workload: "8 ranks, model dim 6144, 19360 vocabulary rows a rank of 154880, 1–8 rows", date: "2026-12"}
 ---
 
@@ -42,7 +42,7 @@ through launch-tagged mailboxes.
 - **Operands.** `hidden_states`, `out` bf16 (rows × 6144); top-k int32 (rows × 2048); KV pool (slots × 576) E4M3
   without scales, or bf16; fp8 weights in aiter's 16 × 16 shuffled layout with fp32 128 × 128 block scales (experts
   257 × 512 × 6144 and 257 × 6144 × 256); index-K cache pages of 8448 bytes; head and entry weights bf16 row-major.
-- **Baseline.** SGLang 0.5.23's `DeepseekV2DecoderLayer` on aiter with its DSA backend, replayed call for call: for
+- **Baseline.** SGLang 0.5.23's `DeepseekV2DecoderLayer` (1.0.0's in E2) on aiter with its DSA backend, replayed call for call: for
   a MoE layer given its top-k, fourteen operator calls and a cast (norms, fp8 linears, fused q absorb + RoPE + KV
   write, tilelang sparse attention, `rocm_absorb_v_bmm`, two fused all-reduce + RMSNorm, router, `biased_grouped_topk`,
   `fused_moe`); with the index plus SGLang's fused indexer (four launches by the baseline's
@@ -67,8 +67,9 @@ through launch-tagged mailboxes.
   at 1 row *(field, E1)*. Both times are flat in the rows. Read, not timed:
   the head reads this rank's 19360 × 6144 bf16 weight, 237,895,680 B a call, and adds to the GEMM only the gather
   and the fp32 cast; the embedding copies at most 8 rows, leaving a launch and two rounds of stores and polls.
-- **The speedup falls with the rows and with the keys a row scores**: 2.565–3.483 at 1 and 2 rows, 1.83–2.129 at
-  8; with the index, 4 rows 1.926–2.105 at 500032 slots against 2.434–2.679 at 4096 *(field, E1, E2)*. Nothing measured between 4096 and 100032 slots or at 5–8 rows with long key lists.
+- **The speedup falls with the rows and with the keys a row scores**: over SGLang 0.5.23 3.069–3.483 at 1 and 2 rows,
+  1.915–2.129 at 8; with the index, 4 rows 1.926–2.105 at 500032 slots against 2.434–2.679 at 4096 *(field, E1)*; the fp8
+  MoE layer given its top-k over 1.0.0 2.565–2.838 and 1.83 *(field, E2)*. Nothing measured between 4096 and 100032 slots or at 5–8 rows with long key lists.
 - **The launch needs all 256 CUs on all 8 GPUs.** A workgroup's LDS is 87,360 B, 121,168 B with the index, more
   than half of a CU's 160 KiB (`../hardware/gfx950/memory_and_sync.md` §4.1). A launch whose waits rest on every
   workgroup being resident hangs on a stream limited to part of the CUs or beside a kernel holding CUs
@@ -253,9 +254,10 @@ an IEEE-rounded division.
 
 ## Result
 
-Measured speedups over the baseline of § Applies when, per size *(field, E1, E2)*: 1.83–3.483 for the three
-layer forms at 48.6–133.0 µs, 2.257–3.353 for the NextN entry. E2, on SGLang 1.0.0 and another tracer, read the fp8 MoE layer given its top-k
-within 2% of E1's times *(field, E1, E2)*: its lower speedups are the baseline's.
+Measured speedups per size over SGLang 0.5.23 *(field, E1)*: 1.915–3.483 for the three layer forms at 48.7–133.0 µs,
+2.257–3.353 for the NextN entry. Over SGLang 1.0.0, on another tracer, the fp8 MoE layer given its top-k alone: 1.83–2.838,
+within 2% of E1's times *(field, E1, E2)*, so its lower speedups are the baseline's. The other kernels have no value
+here over 1.0.0: time both sides before carrying E1's there.
 
 An empty kernel reads 1.69 µs replayed back to back in a CUDA graph
 ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md) E6;

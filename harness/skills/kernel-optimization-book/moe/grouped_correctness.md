@@ -165,8 +165,8 @@ of the contraction when the table lacks a reachable split.
   ranking slack accumulate.
 - Exact ties (zero hidden states, equal biases) must keep the reference's traversal order; a check that accepts any
   distinct experts there passes a wrong router.
-- Keep the baseline's order in the routing weight, `own * (scale / total)`: it returns inf only for a scale near the
-  float32 maximum, and normalizing first rounds differently.
+- Keep the baseline's order in the routing weight, `own * (scale / total)`: it returns inf only where `scale / total`
+  overflows (a scale near the float32 maximum, or a vanishing sum), and normalizing first rounds differently.
 - A scan sized for the largest token count needs a capacity check in `run` that raises: with a widened contract it reads
   offsets nothing wrote.
 - A path that reads LDS filled by only one gather route needs a gate on a pool past the 2 GiB buffer-load limit, where

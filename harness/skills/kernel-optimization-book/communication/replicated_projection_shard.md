@@ -88,8 +88,8 @@ The dense GEMM itself is in `../gemm/INDEX.md`; EP's dispatch and combine in `ep
   `hipIpcOpenMemHandle` then fails.
 - Every wait on a peer gives up after the framework's own step timeout, records itself and sets the group's FAILED word,
   which the server checks after every step.
-- The health word set past the deadline leaves the outputs potentially invalid: after every step the ranks vote on it
-  and all raise at the same step.
+- The health word set past the deadline leaves the outputs potentially invalid: read it after every step, let the ranks
+  vote on it every few steps and all raise at the same step. A failure is then seen up to that many steps late.
 - A timed-out wait still returns normally from `run`, since a captured step cannot read the device back; a direct caller
   without that watcher gets no failure signal and must read the word itself.
 - aiter's last-dimension gather divides a row into 16-byte packs and does not check the remainder: use it only for rows
