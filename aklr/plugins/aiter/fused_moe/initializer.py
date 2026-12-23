@@ -6,7 +6,7 @@ from typing import Any
 import torch
 
 from aklr.core.operator import FixedValue, Initializer, ScalarValue, Tensor, TensorValue, Workload
-from aklr.plugins.aiter.fused_moe.layout import SWIGLU, flat_scales
+from aklr.plugins.aiter.fused_moe.reference import Activation, flat_scales
 
 
 def _scales(
@@ -54,7 +54,7 @@ class FusedMoEInitializer(Initializer):
                 call[name] = weight
             elif name in ("w1_scale", "w2_scale"):
                 fan_in = width if name == "w1_scale" else dims["inter_bytes"] * 2
-                shift = 2 if name == "w1_scale" and call["activation"] == SWIGLU else 0
+                shift = 2 if name == "w1_scale" and call["activation"] == Activation.SWIGLU else 0
                 call[name] = _scales(shape, fan_in, shift, flat, value.dtype, gen)
             elif name == "topk_ids":
                 scores = torch.rand(dims["n_tokens"], total, generator=gen)
