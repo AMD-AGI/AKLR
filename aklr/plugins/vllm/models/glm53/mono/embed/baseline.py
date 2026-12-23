@@ -12,17 +12,14 @@ import torch.distributed as dist
 
 from aklr.core.operator import DistBaseline
 from aklr.core.operator.baseline import REPLAYS, ROTATING_BUFFER_MB, WARMUP_CALLS, Performance
-from aklr.plugins.vllm.vllm_baseline import VllmBaseline
 
 
-class Glm53EmbedBaseline(VllmBaseline, DistBaseline):
+class Glm53EmbedBaseline(DistBaseline):
     """vLLM's embed_tokens: a VocabParallelEmbedding as a server of several ranks builds it, its forward run
     on this rank's rows of the table, which ends in its TP group's all_reduce. setup makes the group as a
     server makes its own, with the communicators a server's has.
     """
 
-    # [model-eager]: vllm.models.deepseek_v32.amd.model.DeepseekV32Model
-    compiled = False
     group: Any = None  # vLLM's GroupCoordinator of the ranks
     layer: Any = None  # the VocabParallelEmbedding, built at the first call: its sizes are the call's
 
