@@ -46,7 +46,8 @@ _WEIGHT = TensorSpec(
 _EPSILON = ScalarSpec(
     description="Added to the mean square.",
     dtype=DType.FLOAT32,
-    interval=(2.0**-149, DTYPE_TRAITS["float32"].largest_finite_value),
+    # a subnormal epsilon flushes to 0 in sglang's kernels: a row of zeros comes out nan
+    interval=(2.0**-126, DTYPE_TRAITS["float32"].largest_finite_value),
     default=1e-6,
 )
 
