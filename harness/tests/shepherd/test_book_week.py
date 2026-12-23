@@ -33,7 +33,7 @@ def book_week(monkeypatch):
                     }
                 )
                 + "\n"
-                for run in {module.FINISHED: finished, module.RESULTS: checks}[name]
+                for run in {module.FINISHED: finished, module.RESULTS: checks, "book-verify": []}[name]
             )
         if command[:2] == ("run", "view"):
             (run,) = [run for run in finished if str(run["run"]) == command[2]]
