@@ -1,0 +1,1441 @@
+{
+  "operator": "sglang.qwen38_hyper_connection@1",
+  "description": "The junction of two blocks of Qwen3.8-Flash-Next (hidden size 2560, 4 residual streams side by side in a row of 10240, low rank 320, bf16) for 1 to 640 tokens, in FlyDSL. Two launches: the streams written back with the block's output and multiplied by the down projection and the next write-back's weight, split along the columns, each stream's norm factor taken out of the product; then the parts added up by the launch's first workgroups, for which the others wait while their weights load, and the up projection with the mix. A workgroup that has waited too long does the first ones' work for its own tokens, so none depends on another to have been started. The normalized streams are not written to memory. The count of tokens is an argument of the launches; the sizes of the workgroups are chosen by it.",
+  "authors": [
+    "xiaobochen-amd"
+  ],
+  "arch": "gfx950",
+  "workloads": [
+    {
+      "operator": "sglang.qwen38_hyper_connection@1",
+      "axes": {
+        "m": {
+          "fixed": 1
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "h": {
+          "fixed": 4
+        },
+        "s": {
+          "fixed": 10240
+        },
+        "r": {
+          "fixed": 320
+        }
+      },
+      "inputs": {
+        "block_output": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "down_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "up_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "sglang.qwen38_hyper_connection@1",
+      "axes": {
+        "m": {
+          "fixed": 2
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "h": {
+          "fixed": 4
+        },
+        "s": {
+          "fixed": 10240
+        },
+        "r": {
+          "fixed": 320
+        }
+      },
+      "inputs": {
+        "block_output": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "down_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "up_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "sglang.qwen38_hyper_connection@1",
+      "axes": {
+        "m": {
+          "fixed": 4
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "h": {
+          "fixed": 4
+        },
+        "s": {
+          "fixed": 10240
+        },
+        "r": {
+          "fixed": 320
+        }
+      },
+      "inputs": {
+        "block_output": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "down_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "up_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "sglang.qwen38_hyper_connection@1",
+      "axes": {
+        "m": {
+          "fixed": 8
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "h": {
+          "fixed": 4
+        },
+        "s": {
+          "fixed": 10240
+        },
+        "r": {
+          "fixed": 320
+        }
+      },
+      "inputs": {
+        "block_output": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "down_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "up_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "sglang.qwen38_hyper_connection@1",
+      "axes": {
+        "m": {
+          "fixed": 12
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "h": {
+          "fixed": 4
+        },
+        "s": {
+          "fixed": 10240
+        },
+        "r": {
+          "fixed": 320
+        }
+      },
+      "inputs": {
+        "block_output": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "down_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "up_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "sglang.qwen38_hyper_connection@1",
+      "axes": {
+        "m": {
+          "fixed": 16
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "h": {
+          "fixed": 4
+        },
+        "s": {
+          "fixed": 10240
+        },
+        "r": {
+          "fixed": 320
+        }
+      },
+      "inputs": {
+        "block_output": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "down_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "up_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "sglang.qwen38_hyper_connection@1",
+      "axes": {
+        "m": {
+          "fixed": 20
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "h": {
+          "fixed": 4
+        },
+        "s": {
+          "fixed": 10240
+        },
+        "r": {
+          "fixed": 320
+        }
+      },
+      "inputs": {
+        "block_output": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "down_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "up_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "sglang.qwen38_hyper_connection@1",
+      "axes": {
+        "m": {
+          "fixed": 24
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "h": {
+          "fixed": 4
+        },
+        "s": {
+          "fixed": 10240
+        },
+        "r": {
+          "fixed": 320
+        }
+      },
+      "inputs": {
+        "block_output": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "down_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "up_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "sglang.qwen38_hyper_connection@1",
+      "axes": {
+        "m": {
+          "fixed": 28
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "h": {
+          "fixed": 4
+        },
+        "s": {
+          "fixed": 10240
+        },
+        "r": {
+          "fixed": 320
+        }
+      },
+      "inputs": {
+        "block_output": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "down_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "up_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "sglang.qwen38_hyper_connection@1",
+      "axes": {
+        "m": {
+          "fixed": 32
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "h": {
+          "fixed": 4
+        },
+        "s": {
+          "fixed": 10240
+        },
+        "r": {
+          "fixed": 320
+        }
+      },
+      "inputs": {
+        "block_output": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "down_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "up_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "sglang.qwen38_hyper_connection@1",
+      "axes": {
+        "m": {
+          "fixed": 48
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "h": {
+          "fixed": 4
+        },
+        "s": {
+          "fixed": 10240
+        },
+        "r": {
+          "fixed": 320
+        }
+      },
+      "inputs": {
+        "block_output": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "down_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "up_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "sglang.qwen38_hyper_connection@1",
+      "axes": {
+        "m": {
+          "fixed": 64
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "h": {
+          "fixed": 4
+        },
+        "s": {
+          "fixed": 10240
+        },
+        "r": {
+          "fixed": 320
+        }
+      },
+      "inputs": {
+        "block_output": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "down_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "up_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "sglang.qwen38_hyper_connection@1",
+      "axes": {
+        "m": {
+          "fixed": 128
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "h": {
+          "fixed": 4
+        },
+        "s": {
+          "fixed": 10240
+        },
+        "r": {
+          "fixed": 320
+        }
+      },
+      "inputs": {
+        "block_output": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "down_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "up_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "sglang.qwen38_hyper_connection@1",
+      "axes": {
+        "m": {
+          "fixed": 192
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "h": {
+          "fixed": 4
+        },
+        "s": {
+          "fixed": 10240
+        },
+        "r": {
+          "fixed": 320
+        }
+      },
+      "inputs": {
+        "block_output": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "down_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "up_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "sglang.qwen38_hyper_connection@1",
+      "axes": {
+        "m": {
+          "fixed": 256
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "h": {
+          "fixed": 4
+        },
+        "s": {
+          "fixed": 10240
+        },
+        "r": {
+          "fixed": 320
+        }
+      },
+      "inputs": {
+        "block_output": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "down_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "up_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "sglang.qwen38_hyper_connection@1",
+      "axes": {
+        "m": {
+          "fixed": 512
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "h": {
+          "fixed": 4
+        },
+        "s": {
+          "fixed": 10240
+        },
+        "r": {
+          "fixed": 320
+        }
+      },
+      "inputs": {
+        "block_output": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "down_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "up_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "sglang.qwen38_hyper_connection@1",
+      "axes": {
+        "m": {
+          "range": [
+            1,
+            16
+          ]
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "h": {
+          "fixed": 4
+        },
+        "s": {
+          "fixed": 10240
+        },
+        "r": {
+          "fixed": 320
+        }
+      },
+      "inputs": {
+        "block_output": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "down_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "up_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/m_1_16.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_hyper_connection@1",
+      "axes": {
+        "m": {
+          "range": [
+            17,
+            32
+          ]
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "h": {
+          "fixed": 4
+        },
+        "s": {
+          "fixed": 10240
+        },
+        "r": {
+          "fixed": 320
+        }
+      },
+      "inputs": {
+        "block_output": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "down_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "up_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/m_17_32.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_hyper_connection@1",
+      "axes": {
+        "m": {
+          "range": [
+            33,
+            64
+          ]
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "h": {
+          "fixed": 4
+        },
+        "s": {
+          "fixed": 10240
+        },
+        "r": {
+          "fixed": 320
+        }
+      },
+      "inputs": {
+        "block_output": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "down_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "up_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/m_33_64.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_hyper_connection@1",
+      "axes": {
+        "m": {
+          "range": [
+            65,
+            128
+          ]
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "h": {
+          "fixed": 4
+        },
+        "s": {
+          "fixed": 10240
+        },
+        "r": {
+          "fixed": 320
+        }
+      },
+      "inputs": {
+        "block_output": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "down_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "up_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/m_65_128.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_hyper_connection@1",
+      "axes": {
+        "m": {
+          "range": [
+            129,
+            256
+          ]
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "h": {
+          "fixed": 4
+        },
+        "s": {
+          "fixed": 10240
+        },
+        "r": {
+          "fixed": 320
+        }
+      },
+      "inputs": {
+        "block_output": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "down_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "up_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/m_129_256.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_hyper_connection@1",
+      "axes": {
+        "m": {
+          "range": [
+            257,
+            512
+          ]
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "h": {
+          "fixed": 4
+        },
+        "s": {
+          "fixed": 10240
+        },
+        "r": {
+          "fixed": 320
+        }
+      },
+      "inputs": {
+        "block_output": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "down_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "up_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/m_257_512.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_hyper_connection@1",
+      "axes": {
+        "m": {
+          "range": [
+            513,
+            640
+          ]
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "h": {
+          "fixed": 4
+        },
+        "s": {
+          "fixed": 10240
+        },
+        "r": {
+          "fixed": 320
+        }
+      },
+      "inputs": {
+        "block_output": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "down_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "up_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/m_513_640.json"
+      ]
+    }
+  ],
+  "language": "flydsl",
+  "requires": {
+    "flydsl": ">=0.5.1"
+  },
+  "entry": "kernel.py::run",
+  "sources": {
+    "device.py": "\"\"\"What the two kernels are written in: buffer loads and stores by byte offsets from raw addresses, bf16 pairs, the bf16\nMFMA of a 16 x 16 tile, and the hardware's rsq, rcp and exp2.\"\"\"\n\nimport flydsl.expr as fx\nfrom flydsl._mlir import ir\nfrom flydsl._mlir.dialects import llvm\nfrom flydsl.expr import math as fmath\nfrom flydsl.expr import rocdl\nfrom flydsl.expr.typing import T\n\nLOG2E = 1.4426950408889634\nBUFFER_FLAGS = (7 << 12) | (4 << 15)  # gfx9's format bits, which the raw instructions only need to be nonzero\nSHARED = 16  # sc1: what one workgroup writes and another of the same launch reads, wherever on the GPU the two run\n\n\ndef buffer(address):\n    \"\"\"The descriptor of an address, without a bound.\"\"\"\n    pointer = fx.to_llvm_ptr(fx.inttoptr(fx.PointerType.get(T.i8, fx.AddressSpace.Generic, 1), fx.Int64(address)))\n    return rocdl.make_buffer_rsrc(\n        ir.Type.parse(\"!llvm.ptr<8>\"),\n        pointer,\n        fx.Int16(0).ir_value(),\n        fx.Int64(0xFFFFFFFF).ir_value(),\n        fx.Int32(BUFFER_FLAGS).ir_value(),\n    )\n\n\ndef _loaded(kind, source, byte, cache):\n    return rocdl.raw_ptr_buffer_load(\n        kind, source, fx.Int32(byte).ir_value(), fx.Int32(0).ir_value(), aux=ir.IntegerAttr.get(T.i32, cache)\n    )\n\n\ndef load(source, byte, words, dtype=fx.Int32, cache=0):\n    \"\"\"words values of 4 bytes at a byte offset of a buffer, as a list.\"\"\"\n    if words == 1:\n        return [dtype(_loaded(dtype.ir_type, source, byte, cache))]\n    value = fx.Vector(_loaded(T.vec(words, dtype.ir_type), source, byte, cache))\n    return [dtype(value[i]) for i in range(words)]\n\n\ndef load_bf16(source, byte):\n    \"\"\"The bf16 at a byte offset of a buffer, in float32.\"\"\"\n    return fx.BFloat16(_loaded(T.bf16, source, byte, 0)).to(fx.Float32)\n\n\ndef store(target, byte, value, cache=0):\n    rocdl.raw_ptr_buffer_store(\n        value.ir_value(),\n        target,\n        fx.Int32(byte).ir_value(),\n        fx.Int32(0).ir_value(),\n        aux=ir.IntegerAttr.get(T.i32, cache),\n    )\n\n\ndef issued(*values):\n    \"\"\"The loads before here go out before anything after here: LLVM would sink one to its first use, where every\n    wait of the ones before it comes first. The values are worked out by then too, and their loads' registers free.\"\"\"\n    constraints = \",\".join([\"v\"] * len(values) + [\"~{memory}\"])\n    llvm.inline_asm(None, [value.ir_value() for value in values], \"\", constraints, has_side_effects=True)\n\n\ndef peek(pointer, count, dtype):\n    \"\"\"A vector of count values at a pointer to LDS.\"\"\"\n    return fx.Vector(fx.ptr_load(pointer, result_type=fx.Vector.make_type(count, dtype)))\n\n\ndef vector(values, dtype):\n    return fx.Vector.from_elements(values, dtype)\n\n\ndef splat(value, count):\n    return vector([value] * count, fx.Float32)\n\n\ndef unpack(word):\n    \"\"\"The two bf16 of a word, in float32: a vector, which the packed float32 instructions take whole.\"\"\"\n    return vector([(word << 16).bitcast(fx.Float32), (word & fx.Int32(-65536)).bitcast(fx.Float32)], fx.Float32)\n\n\ndef pack(pair):\n    \"\"\"A vector of two float32 rounded to bf16, in a word.\"\"\"\n    return pair.to(fx.BFloat16).bitcast(fx.Int32)[0]\n\n\ndef fma(a, b, c):\n    return fx.Vector(fmath.fma(a, b, c))\n\n\ndef squares(word, total):\n    \"\"\"total plus the squares of the two bf16 of a word.\"\"\"\n    pair = vector([word], fx.Int32).bitcast(fx.BFloat16).ir_value()\n    arguments = [pair, pair, total.ir_value(), fx.Boolean(False).ir_value()]\n    return fx.Float32(llvm.call_intrinsic(T.f32, \"llvm.amdgcn.fdot2.f32.bf16\", arguments, [], []))\n\n\ndef operand(words):\n    \"\"\"The 8 bf16 of 4 words as an operand of mfma.\"\"\"\n    return vector(words, fx.Int32).bitcast(fx.BFloat16)\n\n\ndef mfma(a, b, c):\n    \"\"\"c + a @ b.T of a 16 x 16 tile over 32 columns: lane l holds columns 8 * (l // 16) .. + 7 of row l % 16 of a\n    and of b, and of c the rows 4 * (l // 16) .. + 3 (a's) of column l % 16 (b's).\"\"\"\n    return fx.Vector(\n        rocdl.mfma_f32_16x16x32_bf16(T.vec(4, T.f32), [a.ir_value(), b.ir_value(), c.ir_value(), 0, 0, 0])\n    )\n\n\ndef _hardware(name, x):\n    return fx.Float32(llvm.call_intrinsic(T.f32, f\"llvm.amdgcn.{name}.f32\", [fx.Float32(x).ir_value()], [], []))\n\n\ndef rsq(x):\n    return _hardware(\"rsq\", x)\n\n\ndef sigmoid(x):\n    return _hardware(\"rcp\", fx.Float32(1.0) + _hardware(\"exp2\", x * fx.Float32(-LOG2E)))\n\n\ndef of_wave(value):\n    \"\"\"An int32 that is the same in every lane of a wave, told to be: a buffer picked by it needs no loop.\"\"\"\n    return fx.Int32(rocdl.readfirstlane(T.i32, value.ir_value()))\n\n\ndef any_lane(flag):\n    \"\"\"Whether a flag is set in any lane of a wave: the same in all of them.\"\"\"\n    return fx.Int64(llvm.call_intrinsic(T.i64, \"llvm.amdgcn.ballot.i64\", [flag.ir_value()], [], [])) != 0\n\n\ndef sum_of_8(value):\n    \"\"\"The sum of a float32 over each 8 lanes beside each other.\"\"\"\n\n    def moved(bits, control, banks=0xF, old=None):\n        old = bits if old is None else old\n        return fx.Int32(rocdl.update_dpp(T.i32, old.ir_value(), bits.ir_value(), control, 0xF, banks, False))\n\n    for control in (0xB1, 0x4E):  # the lane ^ 1 and ^ 2\n        value = value + moved(value.bitcast(fx.Int32), control).bitcast(fx.Float32)\n    bits = value.bitcast(fx.Int32)  # and ^ 4: 4 on for half of the lanes, 4 back for the others\n    return value + moved(bits, 0x104, 0x5, moved(bits, 0x114, 0xA)).bitcast(fx.Float32)\n",
+    "kernel.py": "\"\"\"The junction of two blocks of Qwen3.8-Flash-Next for up to some hundreds of tokens, on gfx950, in two launches.\n\nThe first writes the streams back and multiplies them, normalized but for each stream's factor, by the down projection and\nthe next write-back's weight: a workgroup has a part of the columns and some of the outputs. The second's first workgroups\nadd the parts up into the low-rank operand of the up projection; the others wait for it, their weights loading, and mix.\nOne that has waited too long adds up what it needs itself, so none depends on another to have been started.\n\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl.expr import gpu, range_constexpr\nfrom flydsl.expr.typing import Int64, Stream\n\nfrom .device import (\n    SHARED,\n    any_lane,\n    buffer,\n    fma,\n    issued,\n    load,\n    load_bf16,\n    mfma,\n    of_wave,\n    operand,\n    pack,\n    peek,\n    rsq,\n    sigmoid,\n    splat,\n    squares,\n    store,\n    sum_of_8,\n    unpack,\n    vector,\n)\n\nHIDDEN, STREAMS, RANK = 2560, 4, 320\nWIDTH = STREAMS * HIDDEN\nSTEP = 32  # columns of an mfma\nTILES = RANK // 16 + 1  # of 16 outputs: the down projection's, then one that holds the logits\nLOW_ROW = RANK + 16  # bf16 of a row of the low-rank operand, the 4 streams' factors after its 320\nABSENT = 0x7F817F81  # of the low-rank operand before it is written: a signaling NaN, which no arithmetic gives\nPOLLS = 32  # that a workgroup waits for: some times as many as it takes when the first run\nPAD = 16  # bf16 more than a row's in LDS: no two lanes of a read are then on one bank\n\n\n@functools.cache\ndef _shared_sums(rows, columns):\n    @fx.struct\n    class Shared:\n        x: fx.Array[fx.BFloat16, rows * (columns + PAD), 16]\n        squares: fx.Array[fx.Float32, rows * (columns // 64), 16]\n\n    return Shared\n\n\n@functools.cache\ndef build_sums(row_tiles: int, groups: int, parts: int, waves: int):\n    \"\"\"A workgroup: 16 * row_tiles tokens, one of `groups` of the outputs' tiles, one of `parts` of the columns.\"\"\"\n    rows, columns, lanes, pitch = 16 * row_tiles, WIDTH // parts, 64 * waves, WIDTH // parts + PAD\n    steps, eights, runs = columns // STEP, columns // 8, columns // 64\n    group_tiles = -(-TILES // groups)\n    wave_tiles = -(-group_tiles // waves)\n\n    @flyc.kernel(name=f\"qwen38_hc_sums_{row_tiles}_{groups}_{parts}_{waves}\", known_block_size=[lanes, 1, 1])\n    def sums(\n        block_output: Int64,\n        residual: Int64,\n        logits: Int64,\n        norm_weight: Int64,\n        down_weight: Int64,\n        inject_weight: Int64,\n        new_residual: Int64,\n        partial: Int64,\n        square: Int64,\n        low: Int64,\n        m: fx.Int32,\n    ):\n        part, group, first_row = (fx.Int32(each) for each in (gpu.block_idx.x, gpu.block_idx.y, gpu.block_idx.z * rows))\n        stream, first = part // (parts // STREAMS), part * columns\n        thread = fx.Int32(gpu.thread_idx.x)\n        lane, wave = thread % 64, of_wave(thread // 64)\n        column, quarter = lane % 16, lane // 16\n        shared = fx.SharedAllocator().allocate(_shared_sums(rows, columns)).peek()\n        x_rows, square_runs = shared.x.ptr, shared.squares.ptr\n        blocks, residuals, norms, gates = (buffer(each) for each in (block_output, residual, norm_weight, logits))\n\n        # 8 columns of a token a lane, as often as it takes\n        loaded = []\n        for turn in range_constexpr(-(-rows * eights // lanes)):\n            local, slot = (turn * lanes + thread) // eights, (turn * lanes + thread) % eights * 8\n            row = fx.min(first_row + local, m - 1)\n            loaded.append((\n                local,\n                slot,\n                load(gates, (row * STREAMS + stream) * 4, 1, fx.Float32)[0],\n                load(norms, (first + slot) * 2, 4),\n                load(residuals, (row * WIDTH + first + slot) * 2, 4),\n                load(blocks, (row * HIDDEN + first - stream * HIDDEN + slot) * 2, 4),\n            ))\n        # the weights after them: a wave's loads come back in order, and it works on the others first\n        tiles = [group * group_tiles + wave * wave_tiles + t for t in range(wave_tiles)]\n        w = []\n        for t in range_constexpr(wave_tiles):\n            is_down = tiles[t] < TILES - 1\n            weight = buffer(is_down.select(down_weight + fx.Int64(tiles[t] * (16 * WIDTH * 2)), inject_weight))\n            at = is_down.select(column, fx.min(column, STREAMS - 1)) * WIDTH + first + quarter * 8\n            w.append([load(weight, (at + i * STEP) * 2, 4) for i in range(steps)])\n        issued()\n\n        # the streams written back, and into LDS times 1 + the norm's weight\n        for turn in range_constexpr(len(loaded)):\n            local, slot, logit, norm, old, block = loaded[turn]\n            gate, total = splat(fx.Float32(2.0) * sigmoid(logit), 2), fx.Float32(0.0)\n            new, x = [], []\n            for j in range_constexpr(4):\n                word = pack(fma(unpack(block[j]), gate, unpack(old[j])))\n                total = squares(word, total)\n                new.append(word)\n                x.append(pack(fma(unpack(word), unpack(norm[j]), unpack(word))))\n            total = sum_of_8(total)\n            if local < rows:\n                fx.ptr_store(operand(x), x_rows + local * pitch + slot)\n                if lane % 8 == 0:\n                    fx.ptr_store(total, square_runs + local * runs + slot // 64)\n                if (group == 0) & (first_row + local < m):\n                    at = (first_row + local) * WIDTH + first + slot\n                    store(buffer(new_residual), at * 2, vector(new, fx.Int32))\n        gpu.barrier()\n\n        acc = [[splat(fx.Float32(0.0), 4) for _ in range(row_tiles)] for _ in range(wave_tiles)]\n        for i in range_constexpr(steps):\n            for n in range_constexpr(row_tiles):\n                x = peek(x_rows + (n * 16 + column) * pitch + i * STEP + quarter * 8, 8, fx.BFloat16)\n                for t in range_constexpr(wave_tiles):\n                    acc[t][n] = mfma(operand(w[t][i]), x, acc[t][n])\n        for t in range_constexpr(wave_tiles):\n            for n in range_constexpr(row_tiles):\n                if (tiles[t] < fx.min((group + 1) * group_tiles, TILES)) & (first_row + n * 16 + column < m):\n                    at = ((first_row // 16 + n) * TILES + tiles[t]) * parts + part\n                    store(buffer(partial), at * 1024 + lane * 16, acc[t][n])\n        if (group == 0) & (thread < rows) & (first_row + thread < m):\n            total = fx.Float32(0.0)\n            for u in range_constexpr(runs):\n                total = total + fx.ptr_load(square_runs + thread * runs + u)\n            store(buffer(square), ((first_row + thread) * parts + part) * 4, total)\n        # the next launch's workgroups wait for these rows to be written\n        if group == groups - 1:\n            words = rows * (LOW_ROW // 8)\n            for turn in range_constexpr(-(-words // (parts * lanes))):\n                at = fx.min((turn * parts + part) * lanes + thread, words - 1) + first_row * (LOW_ROW // 8)\n                if at < m * (LOW_ROW // 8):\n                    store(buffer(low), at * 16, vector([fx.Int32(ABSENT)] * 4, fx.Int32))\n\n    @flyc.jit\n    def launch(\n        block_output: Int64,\n        residual: Int64,\n        logits: Int64,\n        norm_weight: Int64,\n        down_weight: Int64,\n        inject_weight: Int64,\n        new_residual: Int64,\n        partial: Int64,\n        square: Int64,\n        low: Int64,\n        m: fx.Int32,\n        row_groups: fx.Int32,\n        stream: Stream,\n    ):\n        sums(\n            block_output,\n            residual,\n            logits,\n            norm_weight,\n            down_weight,\n            inject_weight,\n            new_residual,\n            partial,\n            square,\n            low,\n            m,\n        ).launch(grid=(parts, groups, row_groups), block=(lanes, 1, 1), stream=stream)\n\n    return launch\n\n\n@functools.cache\ndef _shared_mix(rows, columns):\n    @fx.struct\n    class Shared:\n        low: fx.Array[fx.BFloat16, rows * LOW_ROW, 16]\n        x: fx.Array[fx.BFloat16, rows * (STREAMS * columns + PAD), 16]\n\n    return Shared\n\n\ndef _missing(rows):\n    \"\"\"Whether any word of the low-rank operand's rows is not written yet.\"\"\"\n    found = fx.Boolean(False)\n    for words in rows:\n        for word in words:\n            found = found | (word == ABSENT)\n    return found\n\n\n@functools.cache\ndef build_mix(row_tiles: int, waves: int, parts: int):\n    \"\"\"The first `folds` workgroups add the parts up, each 16 outputs of 16 tokens. One of the others mixes 16 * row_tiles\n    tokens and 4 * waves hidden columns of the four streams. It waits for the first, which a GPU starts before it; after\n    POLLS looks it does their work for its own tokens, which writes the same.\"\"\"\n    rows, columns, lanes, pitch = 16 * row_tiles, 4 * waves, 64 * waves, STREAMS * 4 * waves + PAD\n    steps, per_stream = RANK // STEP, parts // STREAMS\n    x_eights, low_eights = STREAMS * columns // 8, RANK // 8 + 1\n\n    @flyc.kernel(name=f\"qwen38_hc_mix_{row_tiles}_{waves}_{parts}\", known_block_size=[lanes, 1, 1])\n    def mix(\n        partial: Int64,\n        square: Int64,\n        low: Int64,\n        new_residual: Int64,\n        norm_weight: Int64,\n        up_weight: Int64,\n        mixed: Int64,\n        next_logits: Int64,\n        m: fx.Int32,\n        eps: fx.Float32,\n        folds: fx.Int32,\n    ):\n        group, thread, lows = fx.Int32(gpu.block_idx.x), fx.Int32(gpu.thread_idx.x), buffer(low)\n\n        def add_up(tile, at_once):\n            \"\"\"16 outputs of 16 tokens, in one wave: the parts loaded at once, or one by one in few registers.\"\"\"\n            row, output = tile // TILES * 16 + thread % 16, tile % TILES * 16 + thread % 64 // 16 * 4\n            if row < m:\n\n                def part(p):\n                    sums = load(buffer(partial), (tile * parts + p) * 1024 + thread % 64 * 16, 4, fx.Float32)\n                    return vector(sums, fx.Float32), load(buffer(square), (row * parts + p) * 4, 1, fx.Float32)[0]\n\n                loaded = [part(p) for p in range(parts if at_once else 0)]\n                issued()\n                total, factors = splat(fx.Float32(0.0), 4), []\n                for s in range_constexpr(STREAMS):\n                    of_stream, of_squares = splat(fx.Float32(0.0), 4), fx.Float32(0.0)\n                    for p in range_constexpr(s * per_stream, (s + 1) * per_stream):\n                        sums, of_part = loaded[p] if at_once else part(p)\n                        of_stream, of_squares = of_stream + sums, of_squares + of_part\n                        if not at_once:\n                            issued(of_stream, of_squares)\n                    factors.append(rsq(of_squares * fx.Float32(1.0 / HIDDEN) + eps))\n                    total = fma(splat(factors[s] * fx.Float32(1.0 / STREAMS), 4), of_stream, total)\n                if output < RANK:\n                    out = vector([total[e] * sigmoid(total[e]) for e in range(4)], fx.Float32).to(fx.BFloat16)\n                    store(lows, (row * LOW_ROW + output) * 2, out.bitcast(fx.Int32), cache=SHARED)\n                if output == RANK:\n                    store(buffer(next_logits), row * 16, total)\n                if output == RANK + 4:  # past the operand's row: the streams' factors\n                    store(lows, (row * LOW_ROW + RANK) * 2, vector(factors, fx.Float32), cache=SHARED)\n\n        if group >= folds:\n            tile = group - folds\n            lane, wave = thread % 64, of_wave(thread // 64)\n            column, quarter = lane % 16, lane // 16\n            first_hidden, first_row = tile % (HIDDEN // columns) * columns, tile // (HIDDEN // columns) * rows\n            hidden = first_hidden + wave * 4\n            shared = fx.SharedAllocator().allocate(_shared_mix(rows, columns)).peek()\n            low_rows, x_rows = shared.low.ptr, shared.x.ptr\n            # a wave's 16 rows of the weight are 4 hidden columns of each stream: a lane then has the four gates of one\n            weight = buffer(up_weight)\n            at = (column % STREAMS * HIDDEN + hidden + column // STREAMS) * RANK + quarter * 8\n            w = [load(weight, (at + i * STEP) * 2, 4) for i in range(steps)]\n            norm = [load_bf16(buffer(norm_weight), (s * HIDDEN + hidden + quarter) * 2) for s in range(STREAMS)]\n            x = []\n            for turn in range_constexpr(-(-rows * x_eights // lanes)):\n                at = fx.min(turn * lanes + thread, rows * x_eights - 1)\n                local, slot = at // x_eights, at % x_eights * 8\n                source = fx.min(first_row + local, m - 1) * WIDTH + slot // columns * HIDDEN + first_hidden + slot % columns\n                x.append((local * pitch + slot, load(buffer(new_residual), source * 2, 4)))\n            issued()\n            for turn in range_constexpr(len(x)):\n                fx.ptr_store(operand(x[turn][1]), x_rows + x[turn][0])\n\n            sources, places = [], []\n            for turn in range_constexpr(-(-rows * low_eights // lanes)):\n                at = fx.min(turn * lanes + thread, rows * low_eights - 1)\n                local, slot = at // low_eights, at % low_eights * 8\n                sources.append((fx.min(first_row + local, m - 1) * LOW_ROW + slot) * 2)\n                places.append(local * LOW_ROW + slot)\n            words, looks = [[fx.Int32(ABSENT)] * 4 for _ in sources], fx.Int32(0)\n            while any_lane(_missing(words)):  # a wave leaves whole: each lane adds up what others wait for\n                if looks >= POLLS:\n                    add_up(first_row // 16 * TILES + looks % (row_tiles * TILES), at_once=False)\n                issued()  # else the loop's loads would be taken for ones that never change\n                words, looks = [load(lows, source, 4, cache=SHARED) for source in sources], looks + 1\n            for turn in range_constexpr(len(places)):\n                fx.ptr_store(operand(words[turn]), low_rows + places[turn])\n            gpu.barrier()\n\n            acc = [splat(fx.Float32(0.0), 4) for _ in range(row_tiles)]\n            for i in range_constexpr(steps):\n                for n in range_constexpr(row_tiles):\n                    at = (n * 16 + column) * LOW_ROW + i * STEP + quarter * 8\n                    acc[n] = mfma(operand(w[i]), peek(low_rows + at, 8, fx.BFloat16), acc[n])\n            for n in range_constexpr(row_tiles):\n                factors = peek(low_rows + (n * 16 + column) * LOW_ROW + RANK, 8, fx.BFloat16).bitcast(fx.Float32)\n                total = fx.Float32(0.0)\n                for s in range_constexpr(STREAMS):\n                    at = (n * 16 + column) * pitch + s * columns + wave * 4 + quarter\n                    value = fx.BFloat16(fx.ptr_load(x_rows + at)).to(fx.Float32)\n                    normed = (value * factors[s] * (fx.Float32(1.0) + norm[s])).to(fx.BFloat16).to(fx.Float32)\n                    total = total + normed * sigmoid(fx.Float32(acc[n][s]))\n                row = first_row + n * 16 + column\n                if row < m:\n                    mean = (total * fx.Float32(1.0 / STREAMS)).to(fx.BFloat16)\n                    store(buffer(mixed), (row * HIDDEN + hidden + quarter) * 2, mean)\n        else:\n            if thread < 64:\n                add_up(group, at_once=True)\n\n    @flyc.jit\n    def launch(\n        partial: Int64,\n        square: Int64,\n        low: Int64,\n        new_residual: Int64,\n        norm_weight: Int64,\n        up_weight: Int64,\n        mixed: Int64,\n        next_logits: Int64,\n        m: fx.Int32,\n        eps: fx.Float32,\n        folds: fx.Int32,\n        groups: fx.Int32,\n        stream: Stream,\n    ):\n        mix(\n            partial, square, low, new_residual, norm_weight, up_weight, mixed, next_logits, m, eps, folds\n        ).launch(grid=(groups, 1, 1), block=(lanes, 1, 1), stream=stream)\n\n    return launch\n\n\n_handles = {}\n\n\ndef _launch(built, stream, *arguments) -> None:\n    \"\"\"Launches; the first time on a device it compiles, which launches too.\"\"\"\n    key = (built, stream.device_index)\n    if key not in _handles:\n        _handles[key] = flyc.compile(built, *arguments, stream)\n    else:\n        _handles[key](*arguments, stream)\n\n\n# for up to so many tokens: build_sums' arguments, then build_mix's but for the parts\nPLANS = (\n    (16, (1, 6, 40, 4), (1, 4)),\n    (32, (2, 6, 40, 4), (2, 4)),\n    (48, (3, 6, 40, 4), (3, 4)),\n    (64, (2, 3, 40, 8), (2, 8)),\n    (96, (3, 3, 40, 8), (3, 8)),\n    (128, (2, 3, 20, 8), (5, 8)),\n    (192, (3, 3, 20, 8), (5, 8)),\n    (256, (4, 3, 20, 8), (6, 8)),\n    (320, (5, 2, 32, 6), (8, 8)),\n    (512, (4, 1, 32, 8), (4, 8)),\n    (640, (5, 1, 32, 8), (5, 8)),\n)\n\n\ndef run(block_output, residual, inject_logits, norm_weight, eps, down_weight, up_weight, inject_weight):\n    m, device = residual.shape[0], residual.device\n    _, sums_plan, mix_plan = next(plan for plan in PLANS if m <= plan[0])\n    parts, tiles = sums_plan[2], -(-m // 16)\n    mixed, new_residual = torch.empty_like(block_output), torch.empty_like(residual)\n    next_logits = torch.empty_like(inject_logits)\n    partial = torch.empty((tiles * TILES, parts, 256), dtype=torch.float32, device=device)\n    square = torch.empty((m, parts), dtype=torch.float32, device=device)\n    low = torch.empty((m, LOW_ROW), dtype=torch.bfloat16, device=device)\n    stream = torch.cuda.current_stream(device)\n    inputs = (block_output, residual, inject_logits, norm_weight, down_weight, inject_weight)\n    outputs = (new_residual, partial, square, low)\n    pointers = [each.data_ptr() for each in inputs + outputs]\n    _launch(build_sums(*sums_plan), stream, *pointers, m, -(-tiles // sums_plan[0]))\n    folds, mixes = tiles * TILES, -(-tiles // mix_plan[0]) * (HIDDEN // (4 * mix_plan[1]))\n    inputs = (partial, square, low, new_residual, norm_weight, up_weight, mixed, next_logits)\n    pointers = [each.data_ptr() for each in inputs]\n    _launch(build_mix(*mix_plan, parts), stream, *pointers, m, eps, folds, folds + mixes)\n    return mixed, new_residual, next_logits\n"
+  }
+}

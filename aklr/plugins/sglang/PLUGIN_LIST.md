@@ -37,6 +37,8 @@
 | `GlmMoeDsaForCausalLM` | GLM-5.2、GLM-5.3 | `models/glm53/` |
 | `Qwen3MoeForCausalLM` | Qwen3-Coder-480B | `models/qwen3_coder/` |
 | `MiniMaxM2ForCausalLM` | MiniMax-M2 | `models/minimax_m2/` |
+| `Qwen4ExpForConditionalGeneration` | Qwen3.8-Flash-Next | `models/qwen38_flash_next/` |
+| `Qwen4ExpForCausalLMMTP` | Qwen3.8-Flash-Next 的草稿模型 | `models/qwen38_flash_next/` |
 
 `models/glm53/` 里已有的块：
 
@@ -57,6 +59,21 @@
 |---|---|---|
 | MoE，权重是 FP8 | `sglang.minimax_m2_moe_fp8@1` | `models/minimax_m2/moe/` |
 | MoE，权重是 MXFP4 | `sglang.minimax_m2_moe_mxfp4@1` | `models/minimax_m2/moe/` |
+
+`models/qwen38_flash_next/` 里已有的块：
+
+| 块 | 算子 | 算子目录 |
+|---|---|---|
+| MoE，权重是 MXFP4 | `sglang.qwen38_moe_mxfp4@1` | `models/qwen38_flash_next/moe/` |
+| 块与块之间的残差（mHC） | `sglang.qwen38_hyper_connection@1` | `models/qwen38_flash_next/hyper_connection/` |
+| GDN，verify | `sglang.qwen38_gdn_verify@1` | `models/qwen38_flash_next/gdn/` |
+| GDN，prefill | `sglang.qwen38_gdn_prefill@1` | `models/qwen38_flash_next/gdn/` |
+| QSA，算 q、k、v，verify | `sglang.qwen38_qsa_prepare@1` | `models/qwen38_flash_next/qsa/prepare/` |
+| QSA，算 q、k、v，prefill | `sglang.qwen38_qsa_prepare_prefill@1` | `models/qwen38_flash_next/qsa/prepare/` |
+| QSA，选 token，verify | `sglang.qwen38_qsa_select_verify@1` | `models/qwen38_flash_next/qsa/select_verify/` |
+| QSA，选 token，prefill | `sglang.qwen38_qsa_select_prefill@1` | `models/qwen38_flash_next/qsa/select_prefill/` |
+| QSA，attention，verify | `sglang.qwen38_qsa_attend_verify@1` | `models/qwen38_flash_next/qsa/attend_verify/` |
+| QSA，attention，prefill | `sglang.qwen38_qsa_attend_prefill@1` | `models/qwen38_flash_next/qsa/attend_prefill/` |
 
 ## 4 `monokernels/`
 

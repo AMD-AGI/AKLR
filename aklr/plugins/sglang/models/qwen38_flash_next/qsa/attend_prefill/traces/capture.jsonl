@@ -1,0 +1,4 @@
+{"steps": "batches as sglang 1.0.0 captures its prefill graphs with: one request, no prefix, every token at position 0, of 3 of the graphs' sizes", "noise": 0.6, "kept": 0.7, "scores": [[5, 2.5], [600, 2.5]]}
+[[2048, 2048, 1]]
+[[4096, 4096, 1]]
+[[16384, 16384, 1]]

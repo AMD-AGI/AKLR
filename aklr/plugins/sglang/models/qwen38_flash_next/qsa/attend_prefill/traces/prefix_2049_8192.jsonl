@@ -1,0 +1,5 @@
+{"model": "amd/Qwen3.8-Flash-Next-Quark-MXFP4-AttnFP8-PLEFP8", "steps": "4 of the 1024 prefills of 2049 to 8192 rows, a request with a cached prefix among them in recordings of agentic coding sessions served by sglang 1.0.0 on MI355X (agentx24, agentx48, agentx80, 2026-12-22): ordered by the tokens read, split into 4 parts of equal count, each part's median, one of those that are the same", "pool": 3826944, "noise": 0.6, "kept": 0.7, "scores": [[5, 2.5], [600, 2.5]]}
+[[2496, 50752]]
+[[3497, 143209]]
+[[4572, 109788], [374, 34550]]
+[[6988, 49548]]

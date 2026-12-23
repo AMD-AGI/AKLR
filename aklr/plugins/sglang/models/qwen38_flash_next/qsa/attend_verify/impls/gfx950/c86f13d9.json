@@ -1,0 +1,4232 @@
+{
+  "operator": "sglang.qwen38_qsa_attend_verify@1",
+  "description": "The attention of a Qwen3.8-Flash-Next verify step's rows over their selected blocks, its gate and its output projection, for 4 to 512 rows and an FP8 or bf16 KV cache, in three launches: the attention in splits of a row's tokens, keys and values read where they are in the KV cache, a request's rows on one XCD; a row's splits merged, gated and quantized to FP8; the FP8 GEMM.",
+  "authors": [
+    "ChengYao-amd"
+  ],
+  "arch": "gfx950",
+  "workloads": [
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 4
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/fp8_m_4.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 8
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/fp8_m_8.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 12
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/fp8_m_12.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 16
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/fp8_m_16.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 20
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/fp8_m_20.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 24
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/fp8_m_24.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 28
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/fp8_m_28.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 32
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/fp8_m_32.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 40
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/fp8_m_40.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 48
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/fp8_m_48.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 56
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/fp8_m_56.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 64
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/fp8_m_64.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 80
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/fp8_m_80.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 96
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/fp8_m_96.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 128
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/fp8_m_128.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 160
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/fp8_m_160.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 176
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/fp8_m_176.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 192
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/fp8_m_192.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 256
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/fp8_m_256.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 352
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/fp8_m_352.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 384
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/fp8_m_384.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 512
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/fp8_m_512.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "range": [
+            4,
+            32
+          ]
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/fp8_m_4_32.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "range": [
+            33,
+            64
+          ]
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/fp8_m_33_64.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "range": [
+            65,
+            128
+          ]
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/fp8_m_65_128.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "range": [
+            129,
+            256
+          ]
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/fp8_m_129_256.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "range": [
+            257,
+            512
+          ]
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/fp8_m_257_512.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 4
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/bf16_m_4.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 8
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/bf16_m_8.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 12
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/bf16_m_12.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 16
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/bf16_m_16.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 20
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/bf16_m_20.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 24
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/bf16_m_24.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 28
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/bf16_m_28.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 32
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/bf16_m_32.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 40
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/bf16_m_40.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 48
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/bf16_m_48.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 56
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/bf16_m_56.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 64
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/bf16_m_64.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "range": [
+            4,
+            32
+          ]
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/bf16_m_4_32.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "range": [
+            33,
+            64
+          ]
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/bf16_m_33_64.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "range": [
+            65,
+            128
+          ]
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/bf16_m_65_128.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "range": [
+            129,
+            256
+          ]
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/bf16_m_129_256.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_attend_verify@1",
+      "axes": {
+        "m": {
+          "range": [
+            257,
+            512
+          ]
+        },
+        "h": {
+          "fixed": 24
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "d": {
+          "fixed": 256
+        },
+        "topk": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "req_to_token": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_requests": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "sequence_lengths": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "scaling": {
+          "scalar": 0.0625
+        },
+        "compress_ratio": {
+          "scalar": 4
+        }
+      },
+      "traces": [
+        "traces/bf16_m_257_512.json"
+      ]
+    }
+  ],
+  "language": "flydsl",
+  "requires": {
+    "flydsl": ">=0.5.1"
+  },
+  "entry": "kernel.py::run",
+  "sources": {
+    "attention.py": "\"\"\"The attention of the rows of a verify step straight from the KV pool. A row's block b names the tokens 4b to 4b + 3 of\nits request's context, and the row also attends those of its last, incomplete block; each is read from its slot, so nothing\nis expanded, copied or packed first.\n\nA workgroup has one split of a row's tokens for one KV head. It maps the split's tokens to slots in LDS, each wave those of\nits own tiles, so a wave's first loads are issued before the workgroup's barrier. Its 4 waves then take tiles of 16 tokens\nin turn, each with a running softmax of its own: Q K^T on the 16x16x32 MFMA with the tokens on M (FP8 rows made bf16 in\nregisters) and the 12 query heads on N; the accumulator is P^T as the 16x16x16 MFMA takes its B, so P stays in registers;\nV goes through a tile of LDS that is read back transposed. Of FP8 keys and values, half the registers, a wave takes two\ntiles a trip, each one's loads issued about a tile of compute ahead; of bf16 ones a tile, the next one's loads issued\nbefore it. A split's maximum, sum and normalized output go to the launch that merges them, in the splits' order: a result\nis the same each time.\n\"\"\"\n\nimport functools\nimport inspect\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nfrom flydsl._mlir.dialects import llvm as _llvm\nfrom flydsl.compiler.kernel_function import CompilationContext\nfrom flydsl.compiler.protocol import dsl_size_of\nfrom flydsl.expr import const_expr, gpu, range_constexpr, rocdl\nfrom flydsl.expr.typing import T\n\nHEAD_DIM = 256\nWAVE = 64\nNUM_WAVES = 4\nXCDS = 8\nBLOCK_THREADS = WAVE * NUM_WAVES\nTILE_TOKENS = 16\n# a split covers whole rounds of the four waves' 16-token tiles\nSPLIT_TOKEN_ALIGN = NUM_WAVES * TILE_TOKENS\n# [32 chunks of 8 bf16 dims][16 tokens][16 B]\nV_TILE_BYTES = (HEAD_DIM // 8) * TILE_TOKENS * 16\n# f32 row stride of a head in the epilogue merge: 16 floats of padding put the 16 B stores of heads s and s + 1\n# 16 banks apart (a 256-float stride sends all 12 heads to the same 4 banks)\nMERGE_STRIDE = HEAD_DIM + 16\n\n\ndef _round_up(x, align):\n    return (x + align - 1) // align * align\n\n\ndef _gptr(base, elem_ty, align):\n    return fx.inttoptr(fx.PointerType.get(elem_ty.ir_type, fx.AddressSpace.Global, align), base)\n\n\ndef compiled(launch):\n    \"\"\"The launch compiled once: called itself it is traced again every time. 0 stands for each argument.\"\"\"\n    return flyc.compile(launch, *[0] * len(inspect.signature(launch.func).parameters), compile_only=True)\n\n\ndef _place(workgroup, rows, together, kv_heads, splits):\n    \"\"\"The row, KV head and split a workgroup has. The hardware deals workgroups out to the XCDs in turn. A request's rows\n    attend mostly the same tokens, so the rows together (4, or 1 where their count is no multiple of it) of a KV head and\n    split go to one XCD one after another, whose L2 then has the tokens once.\"\"\"\n    sets = rows // together\n    first = workgroup // (XCDS * together) * XCDS\n    left = sets * kv_heads * splits - first\n    dealt = (left < XCDS).select(left, fx.Int32(XCDS))  # the last turn may have fewer\n    at = workgroup % (XCDS * together)\n    which = first + at % dealt\n    return which % sets * together + at // dealt, which // sets % kv_heads, which // sets // kv_heads\n\n\n@functools.cache\ndef build_attention(group, n_entries, ratio, kv_fp8, per_split):\n    \"\"\"The launch for query heads a KV head, blocks a row, tokens a block, the KV cache's dtype and tokens a split.\"\"\"\n    G = group\n    # expanded list: ratio positions per entry, then ratio - 1 tail positions\n    n_tokens = n_entries * ratio + (ratio - 1)\n    slot_cap = _round_up(n_tokens, SPLIT_TOKEN_ALIGN)\n    # a split maps only its own positions: tiles never read a slot past the split\n    prologue_iters = -(-min(slot_cap, per_split) // BLOCK_THREADS)\n\n    slot_off = 0\n    # every prologue pass stores its 256 slots unconditionally\n    v_off = _round_up(prologue_iters * BLOCK_THREADS * 4, 16)\n    # the epilogue reuses the V tiles for the [wave][head][dim] f32 merge\n    merge_bytes = NUM_WAVES * G * MERGE_STRIDE * 4\n    v_region = max(NUM_WAVES * V_TILE_BYTES, merge_bytes)\n    q_off = v_off + v_region\n    m_off = q_off + 16 * HEAD_DIM * 2\n    l_off = m_off + NUM_WAVES * 16 * 4\n    hi_off = l_off + NUM_WAVES * 16 * 4\n    # each head's merged max and sum, computed once for the merge\n    hmax_off = hi_off + NUM_WAVES * 4\n    hsum_off = hmax_off + 16 * 4\n    total_bytes = _round_up(hsum_off + 16 * 4, 16)\n\n    @fx.struct\n    class SharedStorage:\n        buf: fx.Array[fx.Int32, total_bytes // 4, 16]\n\n    @flyc.kernel(known_block_size=(BLOCK_THREADS, 1, 1))\n    def qsa_attention(\n        q_ptr: fx.Int64,\n        k_ptr: fx.Int64,\n        v_ptr: fx.Int64,\n        r2t_ptr: fx.Int64,\n        req_ptr: fx.Int64,\n        idx_ptr: fx.Int64,\n        len_ptr: fx.Int64,\n        weights_ptr: fx.Int64,\n        partials_ptr: fx.Int64,\n        num_rows: fx.Int32,\n        rows_together: fx.Int32,\n        num_kv_heads: fx.Int32,\n        num_splits: fx.Int32,\n        tokens_per_split: fx.Int32,\n        r2t_stride: fx.Int32,\n        scale2: fx.Float32,\n    ):\n        tid = fx.Int32(gpu.thread_id(\"x\"))\n        warp = tid // WAVE\n        lane = tid % WAVE\n        g = lane // 16\n        s = lane % 16\n        row, kvh, split = _place(fx.Int32(gpu.block_id(\"x\")), num_rows, rows_together, num_kv_heads, num_splits)\n\n        q = _gptr(q_ptr, fx.BFloat16, 16)\n        kv_elem = fx.Int8 if kv_fp8 else fx.BFloat16\n        k_cache = _gptr(k_ptr, kv_elem, 16)\n        v_cache = _gptr(v_ptr, kv_elem, 16)\n        r2t = _gptr(r2t_ptr, fx.Int32, 4)\n        idx = _gptr(idx_ptr, fx.Int32, 4)\n        v8_bf16 = fx.Vector.make_type(8, fx.BFloat16)\n        # every K/V load is 16 bytes a lane: 8 bf16 dims, or 16 fp8 dims (two MFMA steps' worth)\n        per_load = 16 if kv_fp8 else 8\n        n_loads = HEAD_DIM // (4 * per_load)\n        v_kv = fx.Vector.make_type(per_load, kv_elem)\n\n        def _kv_load_raw(cache, elem_off):\n            return fx.ptr_load(fx.add_offset(cache, elem_off), result_type=v_kv)\n\n        unit_scale = fx.Float32(1.0)\n\n        def _pin(values):\n            # an empty side-effecting asm that reads `values`: what computes them is ordered before it\n            ops = [v.ir_value() if hasattr(v, \"ir_value\") else v for v in values]\n            _llvm.inline_asm(None, ops, \"\", \",\".join([\"v\"] * len(ops)), has_side_effects=True)\n\n        def _fp8_to_bf16(raw, half):\n            # the pool has no scales: an fp8 row is a plain conversion to bf16; 8 of the 16 loaded values\n            words = fx.Vector(raw).bitcast(fx.Int32)\n            halves = []\n            for w in range_constexpr(2 * half, 2 * half + 2):\n                for hi_half in (False, True):\n                    pair = fx.Vector(\n                        rocdl.cvt_scalef32_pk_bf16_fp8(\n                            T.vec(2, T.bf16), words[w].ir_value(), unit_scale.ir_value(), hi_half\n                        )\n                    )\n                    halves += [pair[0], pair[1]]\n            return fx.Vector.from_elements(halves, dtype=fx.BFloat16)\n\n        def _operand(raws, step):\n            \"\"\"The bf16 x 8 of MFMA step (or V chunk pair half) `step` from the loaded vectors.\"\"\"\n            if const_expr(kv_fp8):\n                return _fp8_to_bf16(raws[step // 2], step % 2)\n            return fx.Vector(raws[step])\n\n        def _k_dim(step):\n            # lane (g, s)'s first dim of MFMA step `step`: the same for its K and Q operands\n            if const_expr(kv_fp8):\n                return 64 * (step // 2) + 16 * g + 8 * (step % 2)\n            return 32 * step + 8 * g\n\n        def _k_unit(step):\n            # _k_dim(step) // 8: the 16 B unit of a Q row\n            if const_expr(kv_fp8):\n                return 8 * (step // 2) + 2 * g + (step % 2)\n            return 4 * step + g\n\n        lds = fx.SharedAllocator().allocate(SharedStorage).peek()\n        lds_base = fx.recast_iter(fx.Uint8, lds.buf.ptr)\n\n        def _lds_ptr(byte_off, elem_ty):\n            p = fx.add_offset(lds_base, fx.make_int_tuple(byte_off))\n            ptr_ty = fx.PointerType.get(elem_ty.ir_type, fx.AddressSpace.Shared, dsl_size_of(elem_ty))\n            return fx.recast_iter(ptr_ty, p)\n\n        def _lds_load(byte_off, elem_ty):\n            return fx.ptr_load(_lds_ptr(byte_off, elem_ty))\n\n        def _lds_load_vec(byte_off, elem_ty, n):\n            return fx.ptr_load(_lds_ptr(byte_off, elem_ty), result_type=fx.Vector.make_type(n, elem_ty))\n\n        def _lds_store(byte_off, elem_ty, value):\n            fx.ptr_store(value, _lds_ptr(byte_off, elem_ty))\n\n        # ---- prologue: the split's expanded positions -> pool slots (-1: none), in LDS ----\n        zero_i32 = fx.Int32(0)\n        split_start = split * tokens_per_split\n        idx_row = fx.Int64(row) * fx.Int64(n_entries)\n        # the row's request and length (scalar loads) issue first and together: left to the scheduler, the\n        # request's load waited for the length's, a second round trip ahead of the slot lookups\n        req = fx.ptr_load(fx.add_offset(_gptr(req_ptr, fx.Int32, 4), row))\n        seq_len = fx.ptr_load(fx.add_offset(_gptr(len_ptr, fx.Int32, 4), row))\n        rocdl.sched_barrier(0)\n        # Q and the split's block indices need neither the row's request nor its length: they issue next, so\n        # their latency overlaps the request and length loads\n        hq = num_kv_heads * G\n        q_row = tid // 16\n        q_col = (tid % 16) * 16\n        q_src = (row * hq + kvh * G + (q_row < G).select(q_row, zero_i32)) * HEAD_DIM\n        q_vals = [\n            fx.ptr_load(fx.add_offset(q, q_src + q_col + 8 * half), result_type=v8_bf16)\n            for half in range_constexpr(2)\n        ]\n\n        def _local(j):\n            # wave w maps the positions of its own tiles (tile 4t + w is its trip t): lane (g, s) of pass j\n            # takes position 16 * (16j + 4g + w) + s, so every slot a wave reads back is one it wrote\n            return j * BLOCK_THREADS + g * 64 + warp * TILE_TOKENS + s\n\n        blocks = []\n        for j in range_constexpr(prologue_iters):\n            local = _local(j)\n            tok = split_start + local\n            in_range = (local < tokens_per_split) & (tok < n_tokens)\n            entry = (tok < n_entries * ratio).select(tok // ratio, zero_i32)\n            blocks.append(fx.ptr_load(fx.add_offset(idx, idx_row + fx.Int64(in_range.select(entry, zero_i32)))))\n        rocdl.sched_barrier(0)\n        r2t_row = fx.Int64(req) * fx.Int64(r2t_stride)\n        tail_start = (seq_len // ratio) * ratio\n        hi = zero_i32\n        for j in range_constexpr(prologue_iters):\n            local = _local(j)\n            tok = split_start + local\n            in_range = (local < tokens_per_split) & (tok < n_tokens)\n            in_blocks = tok < n_entries * ratio\n            block = blocks[j]\n            tail_pos = tail_start + (tok - n_entries * ratio)\n            pos = in_blocks.select(block * ratio + tok % ratio, tail_pos)\n            ok = in_range & (in_blocks.select(block, zero_i32) >= 0)\n            valid = ok & (pos >= 0) & (pos < seq_len)\n            safe_pos = fx.Int64(valid.select(pos, zero_i32))\n            slot = fx.ptr_load(fx.add_offset(r2t, r2t_row + safe_pos))\n            slot = valid.select(slot, fx.Int32(-1))\n            _lds_store(slot_off + local * 4, fx.Int32, slot)\n            # tiles run up to the last valid token: holes anywhere are fine\n            hi = fx.max(hi, valid.select(local + 1, zero_i32))\n\n        slot_stride = fx.Int64(num_kv_heads) * fx.Int64(HEAD_DIM)\n        kv_head_off = fx.Int64(kvh) * fx.Int64(HEAD_DIM)\n\n        def _row_base(slot):\n            return fx.Int64((slot >= 0).select(slot, zero_i32)) * slot_stride + kv_head_off\n\n        def _issue(row_base):\n            # lane (g, s) reads token s: K dims 32 * step + 8g, V chunks 4i + g; K first, V second\n            k_raw = [\n                _kv_load_raw(k_cache, row_base + _k_dim(per_load // 8 * i)) for i in range_constexpr(n_loads)\n            ]\n            v_raw = [\n                _kv_load_raw(v_cache, row_base + per_load * (4 * i + g)) for i in range_constexpr(n_loads)\n            ]\n            return k_raw + v_raw\n\n        def _tile_tok(trip):\n            return (warp + trip * NUM_WAVES) * TILE_TOKENS\n\n        # the wave's first tile (and, of two a trip, the second one's rows) come from slots this wave wrote:\n        # their loads issue before the cross-wave tile count and barrier. A wave with fewer tiles loads rows\n        # it never consumes (slot -1 reads row 0).\n        slot_a0 = _lds_load(slot_off + (_tile_tok(0) + s) * 4, fx.Int32)\n        init_raw = _issue(_row_base(slot_a0))\n        if const_expr(kv_fp8):\n            slot_b0 = _lds_load(slot_off + (_tile_tok(1) + s) * 4, fx.Int32)\n            base_b0 = _row_base(slot_b0)\n        rocdl.sched_barrier(0)\n        for sh in (32, 16, 8, 4, 2, 1):\n            hi = fx.max(hi, hi.shuffle_xor(sh, WAVE))\n\n        # ---- Q in LDS as [16 heads][256] bf16, the QK B operand; heads >= G alias head 0 ----\n        for half in range_constexpr(2):\n            # 16 B unit u of head row r sits at unit u ^ r: the QK reads, 16 rows apart, spread over the banks\n            q_unit = (tid % 16) * 2 + half\n            _lds_store(\n                q_off + q_row * (HEAD_DIM * 2) + (q_unit ^ q_row) * 16,\n                fx.BFloat16,\n                q_vals[half],\n            )\n        if lane == 0:\n            _lds_store(hi_off + warp * 4, fx.Int32, hi)\n        gpu.barrier()\n        hi_w = _lds_load_vec(hi_off, fx.Int32, NUM_WAVES)\n        hi = fx.max(fx.max(hi_w[0], hi_w[1]), fx.max(hi_w[2], hi_w[3]))\n        num_tiles = (hi + (TILE_TOKENS - 1)) // TILE_TOKENS\n\n        wave_v_off = v_off + warp * V_TILE_BYTES\n        # ds_read_b64_tr_b16 source for O^T rows 16m..16m+15: lane (g, s) reads token 4g + s//4,\n        # dims 16m + 4 * (s % 4) .. +4\n        v_read_off = wave_v_off + ((s % 4) // 2) * 256 + (4 * g + s // 4) * 16 + (s % 2) * 8\n        neg_inf = fx.Float32(float(\"-inf\"))\n        zero_f = fx.Float32(0.0)\n        zero_v8 = fx.Vector.filled(8, 0.0, fx.BFloat16)\n        n_iters = (num_tiles - warp + (NUM_WAVES - 1)) // NUM_WAVES\n\n        def _v_t_read(m):\n            v_op = rocdl.ds_read_tr16_b64(\n                fx.Vector.make_type(4, fx.BFloat16),\n                fx.to_llvm_ptr(_lds_ptr(v_read_off + m * 512, fx.BFloat16)),\n            ).result\n            return fx.Vector(v_op).bitcast(fx.Int16)\n\n        def _softmax_pv(acc, tile_tok, m_old, l_old, o_acc, batch_reads=False):\n            # online softmax of one tile's scores (P^T in the PV B layout), then O^T += V^T P^T\n            tok_slots = _lds_load_vec(slot_off + (tile_tok + 4 * g) * 4, fx.Int32, 4)\n            if const_expr(batch_reads):\n                # all 16 V^T reads issue together, ahead of the softmax: one LDS wait for the tile, not 16\n                v_ops = [_v_t_read(m) for m in range_constexpr(16)]\n                rocdl.sched_barrier(0)\n            # raw q . k: the scale (sm_scale * log2(e), an argument) multiplies differences of scores, never a\n            # score, so no product passes float32 that q . k does not\n            scores = [(tok_slots[v] >= 0).select(acc[v], neg_inf) for v in range_constexpr(4)]\n            tile_max = fx.maxnumf(fx.maxnumf(scores[0], scores[1]), fx.maxnumf(scores[2], scores[3]))\n            tile_max = fx.maxnumf(tile_max, tile_max.shuffle_xor(16, WAVE))\n            tile_max = fx.maxnumf(tile_max, tile_max.shuffle_xor(32, WAVE))\n            m_new = fx.maxnumf(m_old, tile_max)\n            m_safe = (m_new > neg_inf).select(m_new, zero_f)\n            alpha = fx.exp2((m_old - m_safe) * scale2, fastmath=\"fast\")\n            probs = [fx.exp2((scores[v] - m_safe) * scale2, fastmath=\"fast\") for v in range_constexpr(4)]\n            l_new = l_old * alpha + ((probs[0] + probs[1]) + (probs[2] + probs[3]))\n            p_op = fx.Vector.from_elements(probs, dtype=fx.Float32).to(fx.BFloat16).bitcast(fx.Int16)\n            new_o = []\n            for m in range_constexpr(16):\n                v_op = v_ops[m] if const_expr(batch_reads) else _v_t_read(m)\n                new_o.append(\n                    fx.Vector(\n                        rocdl.mfma_f32_16x16x16bf16_1k(T.f32x4, [v_op, p_op, o_acc[m] * alpha, 0, 0, 0])\n                    )\n                )\n            return m_new, l_new, new_o\n\n        def _q_operand(step):\n            return _lds_load_vec(q_off + s * (HEAD_DIM * 2) + (_k_unit(step) ^ s) * 16, fx.BFloat16, 8)\n\n        def _qk(k_raw, q_regs=None):\n            # two accumulator chains (even / odd steps) halve the dependent MFMA latency\n            accs = [fx.Vector.filled(4, 0.0, fx.Float32) for _ in range_constexpr(2)]\n            for step in range_constexpr(HEAD_DIM // 32):\n                q_op = _q_operand(step) if q_regs is None else q_regs[step]\n                accs[step % 2] = fx.Vector(\n                    rocdl.mfma_f32_16x16x32_bf16(\n                        T.f32x4, [_operand(k_raw, step), q_op, accs[step % 2], 0, 0, 0]\n                    )\n                )\n            return accs[0] + accs[1]\n\n        def _store_v(v_rows):\n            for c in range_constexpr(HEAD_DIM // 32):\n                # load i covers chunks (8-dim groups) per_load // 8 * (4i + g) + half\n                i, half = c // (per_load // 8), c % (per_load // 8)\n                chunk = per_load // 8 * (4 * i + g) + half\n                _lds_store(wave_v_off + chunk * 256 + s * 16, fx.BFloat16, v_rows(c))\n\n        o_init = [fx.Vector.filled(4, 0.0, fx.Float32) for _ in range_constexpr(16)]\n        if const_expr(kv_fp8):\n            # two tiles a trip, ping-pong registers: tile 2j+1 loads first thing in trip j, tile 2j+2 into\n            # tile 2j's registers once those are consumed, so no loaded value is copied at the back edge and\n            # each load has about a tile of compute to land; an odd last tile runs in a 0/1-trip tail loop.\n            # Trip numbers past the wave's last clamp to it (a cache-hot reload nobody consumes).\n            last_it = fx.max(n_iters - 1, zero_i32)\n            zero_raw = fx.Vector.filled(per_load, 0, kv_elem)\n            # one workgroup a CU leaves the VGPRs to hold Q's operands for the whole loop\n            q_regs = [_q_operand(step) for step in range_constexpr(HEAD_DIM // 32)]\n\n            def _slot_at(trip):\n                # the pool slot of lane (g, s)'s token s in this wave's trip `trip`, clamped to the last\n                trip = (trip < last_it).select(trip, last_it)\n                return _lds_load(slot_off + (_tile_tok(trip) + s) * 4, fx.Int32)\n\n            def _qk_store_v(raw, slot_mine):\n                # a row read for an invalid token may hold any bits; 0 * NaN would poison P.V: zero the raw\n                # fp8 V (0x00 converts to bf16 +0)\n                my_valid = slot_mine >= 0\n                v_raw = [my_valid.select(fx.Vector(v), zero_raw) for v in raw[n_loads:]]\n                acc = _qk(raw[:n_loads], q_regs)\n                _store_v(lambda c: _operand(v_raw, c))\n                return acc\n\n            n_pairs = n_iters // 2\n            st_kv = 18\n            st_slot = st_kv + 2 * n_loads\n            # slot_b0 is unclamped: it is used only when the wave has a second tile\n            init = [neg_inf, zero_f] + o_init + init_raw + [slot_a0, slot_b0, base_b0]\n            for jj, state in range(fx.Int32(0), n_pairs, fx.Int32(1), init=init):\n                m_old = state[0]\n                l_old = state[1]\n                o_acc = [fx.Vector(state[2 + m]) for m in range_constexpr(16)]\n                a_raw = [state[st_kv + i] for i in range_constexpr(2 * n_loads)]\n                slot_a = fx.Int32(state[st_slot])\n                slot_b = fx.Int32(state[st_slot + 1])\n                base_b = fx.Int64(state[st_slot + 2])\n                b_raw = _issue(base_b)\n                rocdl.sched_barrier(0)\n                t_a = fx.Int32(jj) * 2\n                slot_a2 = _slot_at(t_a + 2)\n                slot_b2 = _slot_at(t_a + 3)\n                base_a2 = _row_base(slot_a2)\n                base_b2 = _row_base(slot_b2)\n                acc = _qk_store_v(a_raw, slot_a)\n                rocdl.sched_barrier(0)\n                a2_raw = _issue(base_a2)\n                rocdl.sched_barrier(0)\n                m_mid, l_mid, o_mid = _softmax_pv(acc, _tile_tok(t_a), m_old, l_old, o_acc, True)\n                # tile 2j's P.V retires here, before tile 2j+1's QK: its V^T registers are free for tile 2j+1's\n                _pin(o_mid + [m_mid, l_mid])\n                # tile 2j+1 waits for its loads only after tile 2j is done\n                rocdl.sched_barrier(0)\n                acc = _qk_store_v(b_raw, slot_b)\n                m_new, l_new, new_o = _softmax_pv(acc, _tile_tok(t_a + 1), m_mid, l_mid, o_mid, True)\n                results = yield [m_new, l_new] + new_o + a2_raw + [slot_a2, slot_b2, base_b2]\n            tail_raw = [results[st_kv + i] for i in range_constexpr(2 * n_loads)]\n            tail_slot = fx.Int32(results[st_slot])\n            tail_init = [results[0], results[1]] + [results[2 + m] for m in range_constexpr(16)]\n            for _t, tstate in range(fx.Int32(0), n_iters - 2 * n_pairs, fx.Int32(1), init=tail_init):\n                acc = _qk_store_v(tail_raw, tail_slot)\n                o_acc = [fx.Vector(tstate[2 + m]) for m in range_constexpr(16)]\n                m_new, l_new, new_o = _softmax_pv(acc, _tile_tok(last_it), tstate[0], tstate[1], o_acc, True)\n                tail_results = yield [m_new, l_new] + new_o\n            m_w = tail_results[0]\n            l_w = tail_results[1]\n            o_w = [fx.Vector(tail_results[2 + m]) for m in range_constexpr(16)]\n        else:\n\n            def _tile_row_base(tile_tok):\n                slot = _lds_load(slot_off + (tile_tok + s) * 4, fx.Int32)\n                return _row_base(slot)\n\n            def _one_tile(it_i32, k_cur, v_cur, m_old, l_old, o_acc):\n                tile_tok = _tile_tok(it_i32)\n                acc = _qk(k_cur)\n                # a row read for an invalid token may hold any bits; 0 * NaN would poison P.V\n                my_valid = _lds_load(slot_off + (tile_tok + s) * 4, fx.Int32) >= 0\n                _store_v(lambda c: my_valid.select(_operand(v_cur, c), zero_v8))\n                return _softmax_pv(acc, tile_tok, m_old, l_old, o_acc)\n\n            # software pipeline: tile i+1's loads are in flight while tile i computes; the last tile runs in a\n            # 0/1-trip loop of its own that loads nothing (a load nobody consumes would hold the wave at its end)\n            init = [neg_inf, zero_f] + o_init + init_raw\n            for it, state in range(fx.Int32(0), fx.max(n_iters - 1, zero_i32), fx.Int32(1), init=init):\n                o_acc = [fx.Vector(state[2 + m]) for m in range_constexpr(16)]\n                k_cur = [state[18 + i] for i in range_constexpr(n_loads)]\n                v_cur = [state[18 + n_loads + i] for i in range_constexpr(n_loads)]\n                it_i32 = fx.Int32(it)\n                prefetched = _issue(_tile_row_base(_tile_tok(it_i32 + 1)))\n                m_new, l_new, new_o = _one_tile(it_i32, k_cur, v_cur, state[0], state[1], o_acc)\n                results = yield [m_new, l_new] + new_o + prefetched\n            last_raw = [results[18 + i] for i in range_constexpr(2 * n_loads)]\n            last_init = [results[0], results[1]] + [results[2 + m] for m in range_constexpr(16)]\n            last_it = fx.max(n_iters - 1, zero_i32)\n            for _t, lstate in range(zero_i32, n_iters - last_it, fx.Int32(1), init=last_init):\n                o_acc = [fx.Vector(lstate[2 + m]) for m in range_constexpr(16)]\n                m_new, l_new, new_o = _one_tile(\n                    last_it, last_raw[:n_loads], last_raw[n_loads:], lstate[0], lstate[1], o_acc\n                )\n                last_results = yield [m_new, l_new] + new_o\n            m_w = last_results[0]\n            l_w = last_results[1]\n            o_w = [fx.Vector(last_results[2 + m]) for m in range_constexpr(16)]\n\n        # ---- epilogue: merge the four waves, then store ----\n        def _max4(xs):\n            return fx.maxnumf(fx.maxnumf(xs[0], xs[1]), fx.maxnumf(xs[2], xs[3]))\n\n        def _per_wave(base_off, head):\n            return [_lds_load(base_off + (w * 16 + head) * 4, fx.Float32) for w in range_constexpr(NUM_WAVES)]\n\n        l_w = l_w + l_w.shuffle_xor(16, WAVE)\n        l_w = l_w + l_w.shuffle_xor(32, WAVE)\n        if g == 0:\n            _lds_store(m_off + (warp * 16 + s) * 4, fx.Float32, m_w)\n            _lds_store(l_off + (warp * 16 + s) * 4, fx.Float32, l_w)\n        # also retires every wave's V-tile reads before the merge reuses the region\n        gpu.barrier()\n        hm_s = _per_wave(m_off, s)\n        m_max = _max4(hm_s)\n        m_max_safe = (m_max > neg_inf).select(m_max, zero_f)\n        own_scale = fx.exp2((m_w - m_max_safe) * scale2, fastmath=\"fast\")\n        if s < G:\n            for m in range_constexpr(16):\n                _lds_store(\n                    v_off + ((warp * G + s) * MERGE_STRIDE + 16 * m + 4 * g) * 4,\n                    fx.Float32,\n                    o_w[m] * own_scale,\n                )\n        if tid < G:\n            # head s = tid: its sum over the waves, once rather than by every thread of the merge\n            hl_s = _per_wave(l_off, s)\n            s_sum = zero_f\n            for w in range_constexpr(NUM_WAVES):\n                s_sum = s_sum + hl_s[w] * fx.exp2((hm_s[w] - m_max_safe) * scale2, fastmath=\"fast\")\n            _lds_store(hmax_off + s * 4, fx.Float32, m_max)\n            _lds_store(hsum_off + s * 4, fx.Float32, s_sum)\n        gpu.barrier()\n\n        # thread (wave hg, lane) merges dims 4 * lane .. +4 of heads hg, hg + 4, ...: 16 B LDS reads and stores\n        d4 = lane * 4\n        weights = _gptr(weights_ptr, fx.Float32, 8)\n        partials = _gptr(partials_ptr, fx.Float32, 16)\n        for k in range_constexpr(G // NUM_WAVES):\n            h = warp + NUM_WAVES * k\n            h_sum = _lds_load(hsum_off + h * 4, fx.Float32)\n            o_sum = fx.Vector.filled(4, 0.0, fx.Float32)\n            for w in range_constexpr(NUM_WAVES):\n                o_sum = o_sum + fx.Vector(\n                    _lds_load_vec(v_off + ((w * G + h) * MERGE_STRIDE + d4) * 4, fx.Float32, 4)\n                )\n            o_val = fx.Vector.from_elements(\n                [(h_sum > zero_f).select(o_sum[i] / h_sum, zero_f) for i in range_constexpr(4)],\n                dtype=fx.Float32,\n            )\n            part = ((row * num_kv_heads + kvh) * G + h) * num_splits + split\n            fx.ptr_store(o_val, fx.add_offset(partials, fx.Int64(part) * HEAD_DIM + d4))\n            if lane == 0:\n                pair = fx.Vector.from_elements(\n                    [_lds_load(hmax_off + h * 4, fx.Float32), h_sum], dtype=fx.Float32\n                )\n                fx.ptr_store(pair, fx.add_offset(weights, part * 2))\n\n    @flyc.jit\n    def launch(\n        q_ptr: fx.Int64,\n        k_ptr: fx.Int64,\n        v_ptr: fx.Int64,\n        r2t_ptr: fx.Int64,\n        req_ptr: fx.Int64,\n        idx_ptr: fx.Int64,\n        len_ptr: fx.Int64,\n        weights_ptr: fx.Int64,\n        partials_ptr: fx.Int64,\n        num_rows: fx.Int32,\n        rows_together: fx.Int32,\n        num_kv_heads: fx.Int32,\n        num_splits: fx.Int32,\n        tokens_per_split: fx.Int32,\n        r2t_stride: fx.Int32,\n        scale2: fx.Float32,\n        stream: fx.Stream,\n    ):\n        with CompilationContext.compile_hints({\"fastmath\": \"contract\"}):\n            qsa_attention(\n                q_ptr,\n                k_ptr,\n                v_ptr,\n                r2t_ptr,\n                req_ptr,\n                idx_ptr,\n                len_ptr,\n                weights_ptr,\n                partials_ptr,\n                num_rows,\n                rows_together,\n                num_kv_heads,\n                num_splits,\n                tokens_per_split,\n                r2t_stride,\n                scale2,\n            ).launch(grid=(num_rows * num_kv_heads * num_splits, 1, 1), block=(BLOCK_THREADS, 1, 1), stream=stream)\n\n    return compiled(launch)\n",
+    "finish.py": "\"\"\"The splits of a row's attention merged, gated and quantized: a workgroup a row, which has the row's largest magnitude\nand so its FP8 scale. The merged attention and its product with the gate are rounded to bf16, as sglang writes them.\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nfrom flydsl.expr import gpu, range_constexpr, rocdl\nfrom flydsl.expr.typing import T\n\nfrom .attention import HEAD_DIM, WAVE, _gptr, compiled\n\nWAVES = 8\nFP8_MAX = 448.0\nSMALLEST = 1e-10  # a row of zeros has it for its largest magnitude\n\n\n@fx.struct\nclass _Highest:\n    of_wave: fx.Array[fx.Float32, WAVES, 16]\n\n\ndef _over_wave(op, v):\n    for bit in range_constexpr(6):\n        v = op(v, v.shuffle_xor(1 << bit, WAVE))\n    return v\n\n\ndef _raw(v):\n    return v.ir_value() if hasattr(v, \"ir_value\") else v\n\n\n@functools.cache\ndef build_finish(heads, splits):\n    @flyc.kernel(name=f\"qsa_finish_{splits}\", known_block_size=(WAVES * WAVE, 1, 1))\n    def finish(\n        weights_ptr: fx.Int64,\n        partials_ptr: fx.Int64,\n        gate_ptr: fx.Int64,\n        values_ptr: fx.Int64,\n        scales_ptr: fx.Int64,\n        gate_row: fx.Int32,\n        gate_head: fx.Int32,\n        scale2: fx.Float32,\n    ):\n        thread = fx.Int32(gpu.thread_id(\"x\"))\n        lane, wave = thread % WAVE, thread // WAVE\n        row = fx.Int32(gpu.block_id(\"x\"))\n        weights = _gptr(weights_ptr, fx.Float32, 8)\n        partials = _gptr(partials_ptr, fx.Float32, 16)\n        gates = _gptr(gate_ptr, fx.BFloat16, 8)\n        mine = [wave + WAVES * i for i in range(heads // WAVES)]\n        vector4 = fx.Vector.make_type(4, fx.Float32)\n\n        pairs, parts, gate = [], [], []\n        for head in mine:\n            first = (row * heads + head) * splits\n            at = first + (lane < splits).select(lane, fx.Int32(0))\n            pairs.append(fx.ptr_load(fx.add_offset(weights, at * 2), result_type=fx.Vector.make_type(2, fx.Float32)))\n            at = fx.Int64(first) * HEAD_DIM + fx.Int64(lane * 4)\n            parts.append(\n                [\n                    fx.ptr_load(fx.add_offset(partials, at + split * HEAD_DIM), result_type=vector4)\n                    for split in range_constexpr(splits)\n                ]\n            )\n            at = row * gate_row + head * gate_head + lane * 4\n            gate.append(fx.ptr_load(fx.add_offset(gates, at), result_type=fx.Vector.make_type(4, fx.BFloat16)))\n        rocdl.sched_barrier(0)\n\n        gated = []\n        highest = fx.Float32(0.0)\n        lowest = fx.Float32(float(\"-inf\"))\n        for i in range_constexpr(len(mine)):\n            pair = fx.Vector(pairs[i])\n            maximum = (lane < splits).select(pair[0], lowest)\n            top = _over_wave(fx.maxnumf, maximum)\n            top = (top > lowest).select(top, fx.Float32(0.0))  # a row that attends nothing\n            weight = (lane < splits).select(pair[1], fx.Float32(0.0)) * fx.exp2((maximum - top) * scale2)\n            total = _over_wave(lambda a, b: a + b, weight)\n            merged = [fx.Float32(0.0) for _ in range(4)]\n            for split in range_constexpr(splits):\n                its = fx.Float32(rocdl.readlane(T.f32, _raw(weight), split))\n                part = fx.Vector(parts[i][split])\n                merged = [merged[e] + its * part[e] for e in range(4)]\n            open_ = fx.Vector(gate[i]).to(fx.Float32)\n            for e in range_constexpr(4):\n                value = (total > 0.0).select(merged[e] / total, fx.Float32(0.0)).to(fx.BFloat16).to(fx.Float32)\n                value = value * (1.0 / (1.0 + fx.exp(-open_[e])))\n                value = value.to(fx.BFloat16).to(fx.Float32)\n                gated.append(value)\n                highest = fx.maxnumf(highest, fx.absf(value))\n        lds = fx.SharedAllocator().allocate(_Highest).peek()\n        highest = _over_wave(fx.maxnumf, highest)\n        lds.of_wave[wave] = highest\n        gpu.barrier()\n        for w in range_constexpr(WAVES):\n            highest = fx.maxnumf(highest, lds.of_wave[w])\n        scale = fx.maxnumf(highest, fx.Float32(SMALLEST)) / FP8_MAX\n        inverse = 1.0 / scale\n        values = _gptr(values_ptr, fx.Int32, 4)\n        for i in range_constexpr(len(mine)):\n            four = [gated[4 * i + e] * inverse for e in range(4)]\n            word = rocdl.cvt_pk_fp8_f32(T.i32, _raw(four[0]), _raw(four[1]), _raw(fx.Int32(0)), 0)\n            word = rocdl.cvt_pk_fp8_f32(T.i32, _raw(four[2]), _raw(four[3]), _raw(word), 1)\n            at = (row * heads + mine[i]) * (HEAD_DIM // 4) + lane\n            fx.ptr_store(fx.Int32(word), fx.add_offset(values, at))\n        if thread == 0:\n            fx.ptr_store(scale, fx.add_offset(_gptr(scales_ptr, fx.Float32, 4), row))\n\n    @flyc.jit\n    def launch(\n        weights_ptr: fx.Int64,\n        partials_ptr: fx.Int64,\n        gate_ptr: fx.Int64,\n        values_ptr: fx.Int64,\n        scales_ptr: fx.Int64,\n        gate_row: fx.Int32,\n        gate_head: fx.Int32,\n        scale2: fx.Float32,\n        rows: fx.Int32,\n        stream: fx.Stream,\n    ):\n        # no fast math: it would take the roundings to bf16 and back for nothing and leave them out\n        finish(\n            weights_ptr, partials_ptr, gate_ptr, values_ptr, scales_ptr, gate_row, gate_head, scale2\n        ).launch(grid=(rows, 1, 1), block=(WAVES * WAVE, 1, 1), stream=stream)\n\n    return compiled(launch)\n",
+    "fp8_gemm.py": "\"\"\"An FP8 GEMM with a scale a row and a scale a column on weights in aiter's (16, 16) shuffle, bf16 out. A workgroup has a\ntile of rows and columns and walks K a step at a time. A step's rows go to LDS by DMA, where its 4 waves read them; a wave\nhas a quarter of the columns and loads their weights to registers; both are issued while the step before is computed.\"\"\"\n\nimport functools\nimport inspect\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl._mlir import ir\nfrom flydsl._mlir.dialects import llvm\nfrom flydsl._mlir.dialects import rocdl as rocdl_d\nfrom flydsl.expr import const_expr, gpu, range_constexpr, rocdl\nfrom flydsl.expr.typing import T\n\nWAVES = 4\nTHREADS = WAVES * 64\nXCDS = 8\nAHEAD = 2  # tiles of 16 rows read from LDS before their MFMA\n\n\ndef _raw(v):\n    return fx.arith.unwrap(v.ir_value() if hasattr(v, \"ir_value\") else v)\n\n\ndef _buffer(address, count):\n    \"\"\"The bounds-checked buffer of count bytes at an address: a load past it reads 0, a store past it is dropped.\"\"\"\n    pointer = fx.inttoptr(fx.PointerType.get(T.i8, fx.AddressSpace.Global), address)\n    return _raw(rocdl.get_buffer_rsrc(rocdl.make_buffer_ptr(pointer, num_records_bytes=count)))\n\n\ndef _load(kind, buffer, offset):\n    none = ir.IntegerAttr.get(T.i32, 0)\n    return rocdl_d.RawPtrBufferLoadOp(kind, buffer, _raw(fx.Int32(offset)), fx.arith.constant(0), aux=none).result\n\n\ndef _store(value, buffer, offset):\n    none = ir.IntegerAttr.get(T.i32, 0)\n    rocdl_d.RawPtrBufferStoreOp(_raw(value), buffer, _raw(offset), fx.arith.constant(0), aux=none)\n\n\ndef _to_lds(buffer, offset, address):\n    \"\"\"16 bytes a lane from a buffer to LDS, from the wave's address on.\"\"\"\n    pointer = llvm.IntToPtrOp(ir.Type.parse(\"!llvm.ptr<3>\"), _raw(address)).result\n    zero = fx.arith.constant(0)\n    rocdl_d.raw_ptr_buffer_load_async_lds(buffer, pointer, fx.arith.constant(16), _raw(offset), zero, zero)\n\n\ndef _mfma(a, b, acc):\n    return rocdl.mfma_scale_f32_16x16x128_f8f6f4(T.f32x4, [a, b, acc, 0, 0, 0, 127, 0, 127])\n\n\ndef _pair(a, b):\n    \"\"\"Two loads of 16 bytes as the 32 bytes of 128 values an MFMA takes.\"\"\"\n    return fx.Vector(a).shuffle(fx.Vector(b), list(range(8))).ir_value()\n\n\ndef _tile_of(workgroup, grid_m, grid_n):\n    \"\"\"The tile's place along the rows and the columns. The hardware deals workgroups out to the XCDs in turn; one after\n    another, those of an XCD take 8 rows of tiles column by column, so tiles of the same weights are in its L2 together.\"\"\"\n    count, xcd = grid_m * grid_n, workgroup % XCDS\n    more = count % XCDS\n    mine = xcd * (count // XCDS) + (xcd < more).select(xcd, more) + workgroup // XCDS\n    first, left = mine // (8 * grid_n) * 8, mine % (8 * grid_n)\n    high = (grid_m - first < 8).select(grid_m - first, fx.Int32(8))\n    return first + left % high, left // high\n\n\n@functools.cache\ndef _build(k, tile_m, tile_n, width, head_dim):\n    step = 128 if tile_n > 128 else 256  # of K; the shorter keeps a wave to half the registers, for two workgroups a CU\n    steps, chunks = k // step, range(step // 64)\n    row_tiles, column_tiles = tile_m // 16, tile_n // 16 // WAVES\n    stage_bytes = tile_m * step\n\n    @fx.struct\n    class Rows:\n        words: fx.Array[fx.Int32, 2 * stage_bytes // 4, 16]\n\n    @flyc.kernel(name=f\"fp8_gemm_{k}_{tile_m}x{tile_n}\", known_block_size=(THREADS, 1, 1))\n    def gemm(\n        a_ptr: fx.Int64,\n        b_ptr: fx.Int64,\n        a_scale_ptr: fx.Int64,\n        b_scale_ptr: fx.Int64,\n        out_ptr: fx.Int64,\n        rows: fx.Int32,\n        columns: fx.Int32,\n        first_columns: fx.Int32,\n        second_ptr: fx.Int64,\n        second_scale_ptr: fx.Int64,\n    ):\n        thread = fx.Int32(gpu.thread_id(\"x\"))\n        lane, wave = thread % 64, thread // 64\n        grid_m, grid_n = (rows + tile_m - 1) // tile_m, (columns + tile_n - 1) // tile_n\n        row_tile, column_tile = _tile_of(fx.Int32(gpu.block_id(\"x\")), grid_m, grid_n)\n        first_row, first_column = row_tile * tile_m, column_tile * tile_n\n        wave_column = wave * (tile_n // WAVES)\n        second = first_column >= first_columns\n        column = first_column - second.select(first_columns, fx.Int32(0)) + wave_column  # of its weight\n        its_columns = second.select(columns - first_columns, first_columns)\n        a, a_scale = _buffer(a_ptr, fx.Int64(rows) * k), _buffer(a_scale_ptr, rows * 4)\n        b = _buffer(second.select(second_ptr, b_ptr), fx.Int64(its_columns) * k)\n        b_scale = _buffer(second.select(second_scale_ptr, b_scale_ptr), its_columns * 4)\n\n        four, shared = fx.Vector.make_type(4, fx.Int32), fx.PointerType.get(T.i32, fx.AddressSpace.Shared, 16)\n        lds = fx.Int32(fx.ptrtoint(fx.SharedAllocator().allocate(Rows).peek().words.ptr))\n        wave_bytes = fx.Int32(rocdl.readfirstlane(T.i32, _raw(wave * 1024)))\n        start = column_tile // 7 % steps  # tiles of other weights read other channels of the memory\n\n        def swizzled(at, row):\n            \"\"\"Where byte at of a step's row is in LDS: lanes that read together, 16 rows, read different banks.\"\"\"\n            return at ^ (row % (step // 16) * 16)\n\n        def load(s):\n            \"\"\"Issues step s's rows, to LDS, and its weights: the 32 bytes a lane of each 16 columns and 128 of K.\"\"\"\n            at = start + s\n            first_k = (at >= steps).select(at - steps, at) * step\n            for place in range_constexpr(0, stage_bytes, THREADS * 16):\n                at = place + thread * 16\n                row = at // step\n                offset = (first_row + row) * k + first_k + swizzled(at % step, row)\n                _to_lds(a, offset, lds + s % 2 * stage_bytes + place + wave_bytes)\n            rocdl.asyncmark()\n            at = column * k + first_k * 16 + lane * 16\n            its = [[_load(T.i32x4, b, at + n * (16 * k) + c * 1024) for c in chunks] for n in range(column_tiles)]\n            return [[_pair(*of_n[c : c + 2]) for of_n in its] for c in chunks[::2]]\n\n        lane_at = [swizzled(c * 64 + lane // 16 * 16, lane % 16) + lane % 16 * step for c in chunks]\n        order = [(c, r) for c in chunks[::2] for r in range(row_tiles)]\n        weights = load(0)\n        accs = [[fx.Vector.filled(4, 0.0, fx.Float32).ir_value() for _ in range(column_tiles)] for _ in range(row_tiles)]\n        rocdl.wait_asyncmark(0)\n        gpu.barrier()\n        for s in range_constexpr(steps):\n            if const_expr(s + 1 < steps):\n                after = load(s + 1)\n            else:  # the scales, so that the end waits for no load\n                by_row = [_load(T.f32x4, a_scale, (first_row + r * 16 + lane // 16 * 4) * 4) for r in range(row_tiles)]\n                at = (column + lane % 16) * 4\n                by_column = [fx.Float32(_load(T.f32, b_scale, at + n * 64)) for n in range(column_tiles)]\n            rocdl.sched_barrier(0)\n            tiles = []\n            for i in range_constexpr(len(order) + AHEAD):\n                if const_expr(i < len(order)):\n                    c, r = order[i]\n                    at = [lds + s % 2 * stage_bytes + r * (16 * step) + lane_at[c + half] for half in range(2)]\n                    tiles.append(_pair(*[fx.ptr_load(fx.inttoptr(shared, half), result_type=four) for half in at]))\n                if const_expr(i >= AHEAD):\n                    c, r = order[i - AHEAD]\n                    for n in range_constexpr(column_tiles):\n                        accs[r][n] = _mfma(tiles[i - AHEAD], weights[c // 2][n], accs[r][n])\n            if const_expr(s + 1 < steps):\n                rocdl.wait_asyncmark(0)\n                gpu.barrier()\n                weights = after\n\n        # Without a head_dim out is one matrix. Else gates and queries take turns in the first weight's outputs, a head each,\n        # and have a matrix each of width columns, one after the other; the last has the rest.\n        matrix, to, its_width = fx.Int32(0), first_column, fx.Int32(width)\n        if const_expr(head_dim):\n            of_a_head, head = first_column < 2 * width, first_column // head_dim\n            matrix = of_a_head.select((head + 1) % 2, fx.Int32(2))\n            to = of_a_head.select(head // 2 * head_dim + first_column % head_dim, first_column - 2 * width)\n            its_width = of_a_head.select(its_width, columns - 2 * width)\n        out = _buffer(out_ptr + fx.Int64(matrix) * rows * (width * 2), fx.Int64(rows) * its_width * 2)\n\n        def store():\n            for r in range_constexpr(row_tiles):\n                for n in range_constexpr(column_tiles):\n                    values = fx.Vector(accs[r][n]) * fx.Vector(by_row[r]) * by_column[n]\n                    for e in range_constexpr(4):\n                        row = first_row + r * 16 + lane // 16 * 4 + e\n                        at = row * its_width + to + wave_column + n * 16 + lane % 16\n                        _store(values[e].to(fx.BFloat16), out, at * 2)\n\n        if first_column + wave_column < columns:  # of the last tile a wave may have none\n            store()\n\n    @flyc.jit\n    def launch(\n        a_ptr: fx.Int64,\n        b_ptr: fx.Int64,\n        a_scale_ptr: fx.Int64,\n        b_scale_ptr: fx.Int64,\n        out_ptr: fx.Int64,\n        rows: fx.Int32,\n        columns: fx.Int32,\n        first_columns: fx.Int32,\n        second_ptr: fx.Int64,\n        second_scale_ptr: fx.Int64,\n        stream: fx.Stream,\n    ):\n        workgroups = ((rows + tile_m - 1) // tile_m) * ((columns + tile_n - 1) // tile_n)\n        gemm(\n            a_ptr, b_ptr, a_scale_ptr, b_scale_ptr, out_ptr, rows, columns, first_columns, second_ptr, second_scale_ptr,\n            value_attrs={\"rocdl.waves_per_eu\": 2},\n        ).launch(grid=(workgroups, 1, 1), block=(THREADS, 1, 1), stream=stream)  # fmt: skip\n\n    return flyc.compile(launch, *[0] * len(inspect.signature(launch.func).parameters), compile_only=True)\n\n\ndef fp8_gemm(a, a_scale, weights, weight_scales, out, width, tile, head_dim=0):\n    \"\"\"(a a_scale) (weights weight_scales)^T of one weight or two, in tiles of rows (multiples of 16; of 32 with more than\n    128 columns) and columns: into out [m, width], or, with the size of a head, into out one after the other the gates\n    [m, width], the queries [m, width] and what else the weights give [m, the rest].\"\"\"\n    launch = _build(a.shape[1], *tile, width, head_dim)\n    launch(\n        a.data_ptr(),\n        weights[0].data_ptr(),\n        a_scale.data_ptr(),\n        weight_scales[0].data_ptr(),\n        out.data_ptr(),\n        a.shape[0],\n        sum(len(weight) for weight in weights),\n        len(weights[0]),\n        weights[-1].data_ptr(),\n        weight_scales[-1].data_ptr(),\n        fx.Stream(torch.cuda.current_stream()),\n    )\n",
+    "kernel.py": "\"\"\"The attention of a verify step's rows over the blocks selected for them, its gate and its output projection in three\nlaunches: the attention in splits of a row's tokens, straight from the KV pool; a row's splits merged, gated and\nquantized; the FP8 GEMM.\"\"\"\n\nimport flydsl.expr as fx\nimport torch\n\nfrom .attention import HEAD_DIM, SPLIT_TOKEN_ALIGN, build_attention\nfrom .finish import build_finish\nfrom .fp8_gemm import fp8_gemm\nfrom .strip_gemm import build_gemm\n\nLOG2E = 1.4426950408889634\nMOST_SPLITS = 17\n\n\ndef _split(rows, kv_heads, tokens, cus):\n    \"\"\"Tokens a split, and splits, of a row and KV head: the least time by a rule fitted to measurements of 4 to 512 rows on\n    MI355X. A round has a workgroup a CU and takes the time of a split's tokens and of 150 more; merging a split takes\n    that of 12.\"\"\"\n\n    def tokens_each(splits):\n        return -(-tokens // (splits * SPLIT_TOKEN_ALIGN)) * SPLIT_TOKEN_ALIGN\n\n    def time(splits):\n        return -(-rows * kv_heads * splits // cus) * (tokens_each(splits) + 150) + 12 * splits\n\n    each = tokens_each(min(range(1, MOST_SPLITS + 1), key=time))\n    return each, -(-tokens // each)\n\n\ndef run(\n    query,\n    gate,\n    key_cache,\n    value_cache,\n    req_to_token,\n    row_requests,\n    blocks,\n    positions,\n    sequence_lengths,\n    o_proj_weight,\n    o_proj_weight_scale,\n    scaling,\n    compress_ratio,\n):\n    device = query.device\n    (rows, heads, _), kv_heads, (columns, k) = query.shape, key_cache.shape[1], o_proj_weight.shape\n    out = torch.empty((rows, columns), dtype=query.dtype, device=device)\n    if rows == 0:\n        return out\n    entries = blocks.shape[1]\n    tokens = entries * compress_ratio + compress_ratio - 1\n    cus = torch.cuda.get_device_properties(device).multi_processor_count\n    split_tokens, splits = _split(rows, kv_heads, tokens, cus)\n    weights = torch.empty((rows, heads, splits, 2), dtype=torch.float32, device=device)\n    partials = torch.empty((rows, heads, splits, HEAD_DIM), dtype=torch.float32, device=device)\n    values = torch.empty((rows, k), dtype=torch.float8_e4m3fn, device=device)\n    scales = torch.empty((rows,), dtype=torch.float32, device=device)\n    stream = fx.Stream(torch.cuda.current_stream(device))\n    fp8 = key_cache.dtype == torch.float8_e4m3fn\n    build_attention(heads // kv_heads, entries, compress_ratio, fp8, split_tokens)(\n        query.data_ptr(),\n        key_cache.data_ptr(),\n        value_cache.data_ptr(),\n        req_to_token.data_ptr(),\n        row_requests.data_ptr(),\n        blocks.data_ptr(),\n        sequence_lengths.data_ptr(),\n        weights.data_ptr(),\n        partials.data_ptr(),\n        rows,\n        4 if rows % 4 == 0 else 1,\n        kv_heads,\n        splits,\n        split_tokens,\n        req_to_token.stride(0),\n        scaling * LOG2E,\n        stream,\n    )\n    build_finish(heads, splits)(\n        weights.data_ptr(),\n        partials.data_ptr(),\n        gate.data_ptr(),\n        values.data_ptr(),\n        scales.data_ptr(),\n        gate.stride(0),\n        gate.stride(1),\n        scaling * LOG2E,\n        rows,\n        stream,\n    )\n    if rows <= 32:\n        build_gemm(k, -(-rows // 16))(\n            values.data_ptr(),\n            o_proj_weight.data_ptr(),\n            scales.data_ptr(),\n            o_proj_weight_scale.data_ptr(),\n            out.data_ptr(),\n            rows,\n            columns,\n            stream,\n        )\n    else:\n        tile_rows = 16 if rows <= 64 else 32 if rows <= 192 else 48 if rows <= 256 else 96\n        fp8_gemm(values, scales, (o_proj_weight,), (o_proj_weight_scale,), out, columns, (tile_rows, 64))\n    return out\n",
+    "strip_gemm.py": "\"\"\"An FP8 GEMM of up to 32 rows on a weight in aiter's (16, 16) shuffle, bf16 out: a workgroup has 16 output columns and\nall of K, a wave a slice of K, whose weights it loads at once, 1 KB of neighbours a load. The waves' sums are added in LDS\nin a fixed order and scaled by the row's and the column's scale.\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nfrom flydsl._mlir import ir\nfrom flydsl.expr import gpu, range_constexpr, rocdl\nfrom flydsl.expr.typing import T\n\nfrom .attention import WAVE, _gptr, compiled\n\nTILE = 16\nWAVES = 12\nCHUNK = 64  # of K, what a wave's load has: 16 bytes for each of 16 rows a lane\n\n\ndef _mfma(a, b, acc):\n    return rocdl.mfma_scale_f32_16x16x128_f8f6f4(T.f32x4, [a, b, acc, 0, 0, 0, 127, 0, 127])\n\n\ndef _pair(a, b):\n    \"\"\"Two loads of 16 bytes as the 32 bytes of 128 values an MFMA takes.\"\"\"\n    return fx.Vector(a).shuffle(fx.Vector(b), list(range(8))).ir_value()\n\n\n@functools.cache\ndef build_gemm(k, row_tiles):\n    \"\"\"The launch for K and rows / 16.\"\"\"\n    chunks = k // CHUNK // WAVES\n    out_words = row_tiles * TILE * TILE  # of a wave's sums\n\n    @fx.struct\n    class Sums:\n        words: fx.Array[fx.Float32, WAVES * out_words, 16]\n\n    @flyc.kernel(name=f\"fp8_gemm_k{k}_{row_tiles}\", known_block_size=(WAVES * WAVE, 1, 1))\n    def gemm(\n        a_ptr: fx.Int64,\n        b_ptr: fx.Int64,\n        a_scale_ptr: fx.Int64,\n        b_scale_ptr: fx.Int64,\n        out_ptr: fx.Int64,\n        rows: fx.Int32,\n        columns: fx.Int32,\n    ):\n        thread = fx.Int32(gpu.thread_id(\"x\"))\n        lane, wave = thread % WAVE, thread // WAVE\n        tile = fx.Int32(gpu.block_id(\"x\"))\n        a, b = _gptr(a_ptr, fx.Int32, 16), _gptr(b_ptr, fx.Int32, 16)\n        four = fx.Vector.make_type(4, fx.Int32)\n        first = wave * (chunks * CHUNK)\n\n        weights = []\n        for c in range_constexpr(chunks):\n            at = tile * (TILE * k) + first * TILE + c * (CHUNK * TILE) + lane * 16\n            weights.append(fx.ptr_load(fx.add_offset(b, at // 4), result_type=four))\n        inputs = []\n        for t in range_constexpr(row_tiles):\n            row = t * TILE + lane % TILE\n            there = row < rows\n            at = there.select(row, fx.Int32(0)) * k + first + (lane // TILE) * 16\n            its = []\n            for c in range_constexpr(chunks):\n                value = fx.Vector(fx.ptr_load(fx.add_offset(a, (at + c * CHUNK) // 4), result_type=four))\n                its.append(there.select(value, fx.Vector.filled(4, 0, fx.Int32)))\n            inputs.append(its)\n        # the scales now, so that the end waits for no load: thread e % threads has output e of the tile\n        threads = WAVES * WAVE\n        each = -(-out_words // threads)\n        scales, places = [], []\n        a_scale, b_scale = _gptr(a_scale_ptr, fx.Float32, 4), _gptr(b_scale_ptr, fx.Float32, 4)\n        for i in range_constexpr(each):\n            e = thread + i * threads\n            row = e // 256 * TILE + (e % WAVE) // TILE * 4 + (e // WAVE) % 4\n            column = tile * TILE + e % TILE\n            there = (e < out_words) & (row < rows)\n            by_row = fx.ptr_load(fx.add_offset(a_scale, there.select(row, fx.Int32(0))))\n            scales.append(by_row * fx.ptr_load(fx.add_offset(b_scale, column)))\n            places.append((there, row * columns + column))\n        rocdl.sched_barrier(0)\n\n        sums = fx.SharedAllocator().allocate(Sums).peek().words\n        for t in range_constexpr(row_tiles):\n            accs = [fx.Vector.filled(4, 0.0, fx.Float32).ir_value() for _ in range(2)]\n            for c in range_constexpr(0, chunks, 2):\n                a, b = _pair(inputs[t][c], inputs[t][c + 1]), _pair(weights[c], weights[c + 1])\n                accs[c // 2 % 2] = _mfma(a, b, accs[c // 2 % 2])\n            acc = fx.Vector(accs[0]) + fx.Vector(accs[1])\n            for r in range_constexpr(4):\n                sums[wave * out_words + (t * 4 + r) * WAVE + lane] = acc[r]\n        gpu.barrier()\n        out = _gptr(out_ptr, fx.BFloat16, 2)\n        for i in range_constexpr(each):\n            there, place = places[i]\n            if there:\n                e = thread + i * threads\n                total = fx.Float32(0.0)\n                for w in range_constexpr(WAVES):\n                    total = total + sums[w * out_words + e]\n                fx.ptr_store((total * scales[i]).to(fx.BFloat16), fx.add_offset(out, place))\n\n    @flyc.jit\n    def launch(\n        a_ptr: fx.Int64,\n        b_ptr: fx.Int64,\n        a_scale_ptr: fx.Int64,\n        b_scale_ptr: fx.Int64,\n        out_ptr: fx.Int64,\n        rows: fx.Int32,\n        columns: fx.Int32,\n        stream: fx.Stream,\n    ):\n        gemm(a_ptr, b_ptr, a_scale_ptr, b_scale_ptr, out_ptr, rows, columns).launch(\n            grid=(columns // TILE, 1, 1), block=(WAVES * WAVE, 1, 1), stream=stream\n        )\n\n    return compiled(launch)\n"
+  }
+}

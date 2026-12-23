@@ -1,0 +1,528 @@
+{
+  "operator": "sglang.qwen38_hyper_connection@1",
+  "description": "The junction of two blocks of Qwen3.8-Flash-Next (hidden size 2560, 4 residual streams side by side in a row of 10240, low rank 320, bf16) for 641 to 16384 tokens, in Triton and Gluon. Three launches: the streams written back with the block's output while they are multiplied by the down projection and the next write-back's weight, split along the columns; the parts added up, each stream's by its norm factor, and the up projection's weight repacked; the up projection with the mix, which normalizes the streams as it reads them. The normalized streams are not written to memory. The count of tokens is an argument of the launches.",
+  "authors": [
+    "YaoCheng"
+  ],
+  "arch": "gfx950",
+  "workloads": [
+    {
+      "operator": "sglang.qwen38_hyper_connection@1",
+      "axes": {
+        "m": {
+          "fixed": 1024
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "h": {
+          "fixed": 4
+        },
+        "s": {
+          "fixed": 10240
+        },
+        "r": {
+          "fixed": 320
+        }
+      },
+      "inputs": {
+        "block_output": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "down_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "up_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "sglang.qwen38_hyper_connection@1",
+      "axes": {
+        "m": {
+          "fixed": 4096
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "h": {
+          "fixed": 4
+        },
+        "s": {
+          "fixed": 10240
+        },
+        "r": {
+          "fixed": 320
+        }
+      },
+      "inputs": {
+        "block_output": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "down_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "up_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "sglang.qwen38_hyper_connection@1",
+      "axes": {
+        "m": {
+          "fixed": 16384
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "h": {
+          "fixed": 4
+        },
+        "s": {
+          "fixed": 10240
+        },
+        "r": {
+          "fixed": 320
+        }
+      },
+      "inputs": {
+        "block_output": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "down_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "up_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "sglang.qwen38_hyper_connection@1",
+      "axes": {
+        "m": {
+          "range": [
+            641,
+            1024
+          ]
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "h": {
+          "fixed": 4
+        },
+        "s": {
+          "fixed": 10240
+        },
+        "r": {
+          "fixed": 320
+        }
+      },
+      "inputs": {
+        "block_output": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "down_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "up_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/m_641_1024.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_hyper_connection@1",
+      "axes": {
+        "m": {
+          "range": [
+            1025,
+            2048
+          ]
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "h": {
+          "fixed": 4
+        },
+        "s": {
+          "fixed": 10240
+        },
+        "r": {
+          "fixed": 320
+        }
+      },
+      "inputs": {
+        "block_output": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "down_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "up_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/m_1025_2048.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_hyper_connection@1",
+      "axes": {
+        "m": {
+          "range": [
+            2049,
+            4096
+          ]
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "h": {
+          "fixed": 4
+        },
+        "s": {
+          "fixed": 10240
+        },
+        "r": {
+          "fixed": 320
+        }
+      },
+      "inputs": {
+        "block_output": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "down_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "up_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/m_2049_4096.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_hyper_connection@1",
+      "axes": {
+        "m": {
+          "range": [
+            4097,
+            8192
+          ]
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "h": {
+          "fixed": 4
+        },
+        "s": {
+          "fixed": 10240
+        },
+        "r": {
+          "fixed": 320
+        }
+      },
+      "inputs": {
+        "block_output": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "down_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "up_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/m_4097_8192.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_hyper_connection@1",
+      "axes": {
+        "m": {
+          "range": [
+            8193,
+            16384
+          ]
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "h": {
+          "fixed": 4
+        },
+        "s": {
+          "fixed": 10240
+        },
+        "r": {
+          "fixed": 320
+        }
+      },
+      "inputs": {
+        "block_output": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_logits": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "down_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "up_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "inject_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/m_8193_16384.json"
+      ]
+    }
+  ],
+  "language": "triton",
+  "requires": {
+    "triton": ">=3.8"
+  },
+  "entry": "kernel.py::run",
+  "sources": {
+    "kernel.py": "\"\"\"The junction of two blocks of Qwen3.8-Flash-Next for thousands of tokens, in bf16 on gfx950, in three launches.\"\"\"\n\nimport math\n\nimport torch\nimport triton\nimport triton.language as tl\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n_HC = 4\n_LOG2E = tl.constexpr(math.log2(math.e))\n_cdna4 = gl.amd.cdna4\n_async = gl.amd.cdna4.async_copy\n\n\n@gluon.jit\ndef _xa(xv, L: gl.constexpr):\n    \"\"\"The x slot as the A operand of layout L.\"\"\"\n    return _async.load_shared_relaxed(xv, gl.DotOperandLayout(operand_index=0, parent=L, k_width=8))\n\n\n@gluon.jit\ndef _mmb(a, wv, acc, L: gl.constexpr):\n    \"\"\"acc += a @ weight slot [N, BK] (read as [BK, N]).\"\"\"\n    b = _async.load_shared_relaxed(\n        wv.permute((1, 0)), gl.DotOperandLayout(operand_index=1, parent=L, k_width=8)\n    )\n    return _cdna4.mfma(a, b, acc)\n\n\n@gluon.jit\ndef _at(off, c, V: gl.constexpr):\n    \"\"\"Copy offsets moved by a chunk's element offset c (a multiple of BK): runs of V elements stay aligned.\"\"\"\n    return gl.max_contiguous(gl.multiple_of(off + c, [1, V]), [1, V])\n\n\n@gluon.jit\ndef _refill_w(w0s, w1s, wis, slot, WD, WI, w0off, w1off, wioff, c):\n    \"\"\"The weight slots from the chunk at element offset c.\"\"\"\n    _async.buffer_load_to_shared(w0s.index(slot), WD, _at(w0off, c, 8))\n    _async.buffer_load_to_shared(w1s.index(slot), WD, _at(w1off, c, 8))\n    _async.buffer_load_to_shared(wis.index(slot), WI, _at(wioff, c, 2))\n    _async.commit_group()\n\n\n@gluon.jit\ndef _swz(rows, cols, SL: gl.constexpr):\n    \"\"\"Element offsets [rows, cols] for copying a slot through an unswizzled view read as\n    SwizzledSharedLayout(8, 2, SL): LDS chunk j of row r holds chunk j ^ (r // 2) % SL.\"\"\"\n    chunk = gl.expand_dims(cols // 8, 0) ^ gl.expand_dims((rows // 2) % SL, 1)\n    return chunk * 8 + gl.expand_dims(cols % 8, 0)\n\n\n@gluon.jit\ndef _fetch(R, Y, NW, off, yoff, kc, c, live):\n    \"\"\"A chunk's residual and block output [BM, BK] and norm weight [BK].\"\"\"\n    r = _cdna4.buffer_load(R, _at(off, c, 8), mask=live)\n    y = _cdna4.buffer_load(Y, _at(yoff, c, 8), mask=live)\n    w = _cdna4.buffer_load(NW, gl.max_contiguous(gl.multiple_of(kc + c, 8), 8))\n    return r, y, w\n\n\n@gluon.jit\ndef _write_back(RO, xs, r, y, w, g, sq, off, c, live, BM: gl.constexpr, BK: gl.constexpr):\n    \"\"\"The chunk written back, squared, and in LDS times 1 + the norm's weight.\"\"\"\n    combined = gl.fma(y.to(gl.float32), g, r.to(gl.float32)).to(gl.bfloat16)\n    _cdna4.buffer_store(combined, RO, _at(off, c, 8), mask=live)\n    f = combined.to(gl.float32)\n    xs.store((f * gl.expand_dims(1.0 + w.to(gl.float32), 0)).to(gl.bfloat16))\n    return sq + gl.sum(gl.reshape(f * f, [BM, BK // 8, 8]), axis=2)\n\n\n@gluon.jit(do_not_specialize=(\"M\",))\ndef _down(\n    R, Y, LG, NW, WD, WI, RO, P, SQ, M,\n    K: gl.constexpr, HC: gl.constexpr, NP: gl.constexpr, BM: gl.constexpr, BK: gl.constexpr, BN0: gl.constexpr,\n    BN1: gl.constexpr, SPLIT: gl.constexpr,\n):  # fmt: skip\n    \"\"\"BM rows of the streams R written back with the block's output Y, and multiplied by w_down and w_inject, over one of\n    the SPLIT parts of the columns, which is of one stream. A part's FP32 sums go to P and its sum of squares to SQ.\"\"\"\n    BNI: gl.constexpr = 16\n    HS: gl.constexpr = K // HC\n    STEPS: gl.constexpr = K // BK // SPLIT\n    gl.static_assert(SPLIT % HC == 0 and STEPS % 2 == 0 and BK == 64)\n    # the programs of an XCD, whose ids are equal mod 8, take row tiles beside each other of one part: they share its weights\n    xcd = gl.program_id(0) % 8\n    mt = gl.cdiv(M, BM)\n    total = mt * SPLIT\n    lid = xcd * (total // 8) + gl.minimum(xcd, total % 8) + gl.program_id(0) // 8\n    part = lid // mt\n    row0 = (lid - part * mt) * BM\n    left = M - row0\n    L0: gl.constexpr = gl.amd.AMDMFMALayout(version=4, instr_shape=[16, 16, 32], transposed=True,\n                                            warps_per_cta=[2, 4])  # fmt: skip\n    L2: gl.constexpr = gl.amd.AMDMFMALayout(version=4, instr_shape=[16, 16, 32], transposed=True,\n                                            warps_per_cta=[8, 1])  # fmt: skip\n    cp: gl.constexpr = gl.BlockedLayout([1, 8], [8, 8], [8, 1], [1, 0])\n    cpi: gl.constexpr = gl.BlockedLayout([1, 2], [2, 32], [8, 1], [1, 0])\n    cq: gl.constexpr = gl.SliceLayout(2, gl.BlockedLayout([1, 1, 8], [8, 8, 1], [8, 1, 1], [2, 1, 0]))\n    sh: gl.constexpr = gl.SwizzledSharedLayout(8, 2, 8, [1, 0])\n    plain: gl.constexpr = gl.SwizzledSharedLayout(1, 1, 1, [1, 0])\n    xs0 = gl.allocate_shared_memory(R.dtype.element_ty, [BM, BK], sh)\n    xs1 = gl.allocate_shared_memory(R.dtype.element_ty, [BM, BK], sh)\n    w0sr = gl.allocate_shared_memory(WD.dtype.element_ty, [2, BN0, BK], sh)\n    w1sr = gl.allocate_shared_memory(WD.dtype.element_ty, [2, BN1, BK], sh)\n    wisr = gl.allocate_shared_memory(WI.dtype.element_ty, [2, BNI, BK], sh)\n    w0s = w0sr._reinterpret(WD.dtype.element_ty, [2, BN0, BK], plain)\n    w1s = w1sr._reinterpret(WD.dtype.element_ty, [2, BN1, BK], plain)\n    wis = wisr._reinterpret(WI.dtype.element_ty, [2, BNI, BK], plain)\n\n    kc = gl.arange(0, BK, gl.SliceLayout(0, cp))\n    xr = gl.arange(0, BM, gl.SliceLayout(1, cp))\n    live = gl.expand_dims(xr < left, 1)\n    off = gl.expand_dims(xr * K, 1) + gl.expand_dims(kc, 0)\n    w0r = gl.arange(0, BN0, gl.SliceLayout(1, cp))\n    w0off = gl.expand_dims(w0r * K, 1) + _swz(w0r, kc, BK // 8)\n    w1r = gl.arange(0, BN1, gl.SliceLayout(1, cp))\n    w1off = gl.expand_dims((BN0 + w1r) * K, 1) + _swz(w1r, kc, BK // 8)\n    wir = gl.arange(0, BNI, gl.SliceLayout(1, cpi))\n    wioff = gl.expand_dims(wir * K, 1) + _swz(wir, gl.arange(0, BK, gl.SliceLayout(0, cpi)), BK // 8)\n    wioff = gl.where(gl.expand_dims(wir < HC, 1), wioff, 0x40000000)\n    R += row0.to(gl.int64) * K\n    RO += row0.to(gl.int64) * K\n    Y += row0.to(gl.int64) * HS\n    LG += row0 * HC\n    k0 = part * (STEPS * BK)\n    s = part // (SPLIT // HC)\n    yoff = gl.expand_dims(xr * HS, 1) + gl.expand_dims(kc, 0) - s * HS\n    logit = _cdna4.buffer_load(LG, xr * HC + s, mask=xr < left)\n    g = gl.expand_dims(2.0 / (1.0 + gl.exp2(logit * -_LOG2E)), 1)\n\n    acc0 = gl.zeros([BM, BN0], gl.float32, L0)\n    acc1 = gl.zeros([BM, BN1], gl.float32, L0)\n    acc2 = gl.zeros([BM, BNI], gl.float32, L2)\n    sq = gl.zeros([BM, BK // 8], gl.float32, cq)\n    r0, y0, n0 = _fetch(R, Y, NW, off, yoff, kc, k0, live)\n    r1, y1, n1 = _fetch(R, Y, NW, off, yoff, kc, k0 + BK, live)\n    _refill_w(w0s, w1s, wis, 0, WD, WI, w0off, w1off, wioff, k0)\n    r2, y2, n2 = _fetch(R, Y, NW, off, yoff, kc, k0 + 2 * BK, live)\n    sq = _write_back(RO, xs0, r0, y0, n0, g, sq, off, k0, live, BM, BK)\n    # two chunks of columns a turn: one in slot 0 is multiplied while the next goes to slot 1, and the other way round.\n    # The chunks' streams are loaded three ahead, their weights one; past the last the first is loaded again, for nothing\n    for kb in range(STEPS // 2):\n        k = k0 + kb * (2 * BK)\n        more = kb < STEPS // 2 - 1\n        _async.wait_group(0)\n        gl.barrier()\n        _refill_w(w0s, w1s, wis, 1, WD, WI, w0off, w1off, wioff, k + BK)\n        a = _xa(xs0, L0)\n        acc0 = _mmb(a, w0sr.index(0), acc0, L0)\n        sq = _write_back(RO, xs1, r1, y1, n1, g, sq, off, k + BK, live, BM, BK)\n        acc1 = _mmb(a, w1sr.index(0), acc1, L0)\n        acc2 = _mmb(_xa(xs0, L2), wisr.index(0), acc2, L2)\n        r1, y1, n1 = _fetch(R, Y, NW, off, yoff, kc, gl.where(more, k + 3 * BK, k0), live)\n        _async.wait_group(0)\n        gl.barrier()\n        if more:\n            _refill_w(w0s, w1s, wis, 0, WD, WI, w0off, w1off, wioff, k + 2 * BK)\n        a = _xa(xs1, L0)\n        acc0 = _mmb(a, w0sr.index(1), acc0, L0)\n        if more:\n            sq = _write_back(RO, xs0, r2, y2, n2, g, sq, off, k + 2 * BK, live, BM, BK)\n        acc1 = _mmb(a, w1sr.index(1), acc1, L0)\n        acc2 = _mmb(_xa(xs1, L2), wisr.index(1), acc2, L2)\n        r2, y2, n2 = _fetch(R, Y, NW, off, yoff, kc, gl.where(kb < STEPS // 2 - 2, k + 4 * BK, k0), live)\n\n    gl.barrier()\n    P += (part * M + row0).to(gl.int64) * NP\n    r = gl.arange(0, BM, gl.SliceLayout(1, L0))\n    rows = gl.expand_dims(r * NP, 1)\n    there = gl.expand_dims(r < left, 1)\n    c = gl.arange(0, BN0, gl.SliceLayout(0, L0))\n    _cdna4.buffer_store(acc0, P, rows + gl.expand_dims(c, 0), mask=there)\n    c = BN0 + gl.arange(0, BN1, gl.SliceLayout(0, L0))\n    _cdna4.buffer_store(acc1, P, rows + gl.expand_dims(c, 0), mask=there)\n    r = gl.arange(0, BM, gl.SliceLayout(1, L2))\n    c = gl.arange(0, BNI, gl.SliceLayout(0, L2))\n    at = gl.expand_dims(r * NP, 1) + gl.expand_dims(BN0 + BN1 + c, 0)\n    _cdna4.buffer_store(acc2, P, at, mask=gl.expand_dims(r < left, 1) & gl.expand_dims(c < HC, 0))\n    r = gl.arange(0, BM, gl.SliceLayout(1, cq))\n    _cdna4.buffer_store(gl.sum(sq, axis=1), SQ, (row0 + r) * SPLIT + part, mask=r < left)\n\n\n@triton.jit\ndef _repack_w(\n    WU, WB, b, R: tl.constexpr, HS: tl.constexpr, HC: tl.constexpr, BH: tl.constexpr, TBK: tl.constexpr\n):\n    \"\"\"Block b = h * (R // TBK) + ks of w_up as ``_upw`` copies it: [HC * BH tile columns][TBK] contiguous.\"\"\"\n    BN: tl.constexpr = HC * BH\n    KS: tl.constexpr = R // TBK\n    h = b // KS\n    ks = b % KS\n    n = tl.arange(0, BN)\n    kk = tl.arange(0, TBK)\n    v = tl.load(WU + ((n // BH) * HS + h * BH + n % BH)[:, None] * R + (ks * TBK + kk)[None, :])\n    tl.store(WB + b * (BN * TBK) + n[:, None] * TBK + kk[None, :], v)\n\n\n@triton.jit(do_not_specialize=(\"M\", \"NR\", \"eps\"))\ndef _reduce(\n    P, SQ, T, LG, RS, M, WU, WB, NR, eps, R: tl.constexpr, HC: tl.constexpr, NP: tl.constexpr, PARTS: tl.constexpr,\n    BLOCK: tl.constexpr, TBM: tl.constexpr, TBK: tl.constexpr, HS: tl.constexpr, BH: tl.constexpr,\n):  # fmt: skip\n    \"\"\"A stream's parts summed in order and times its rstd, the streams' sums added up: t and the next logits. Programs from\n    NR on repack w_up into contiguous [BN, TBK] step blocks for ``_upw``.\"\"\"\n    tl.static_assert(R % TBK == 0)\n    pid = tl.program_id(0)\n    if pid >= NR:\n        _repack_w(WU, WB, pid - NR, R, HS, HC, BH, TBK)\n    else:\n        i = pid * BLOCK + tl.arange(0, BLOCK)\n        row = i // (R + HC)\n        col = i % (R + HC)\n        live = row < M\n        v = tl.zeros((BLOCK,), dtype=tl.float32)\n        for s in tl.static_range(HC):\n            acc = tl.zeros((BLOCK,), dtype=tl.float32)\n            square = tl.zeros((BLOCK,), dtype=tl.float32)\n            for p in tl.static_range(s * (PARTS // HC), (s + 1) * (PARTS // HC)):\n                acc += tl.load(P + (p * M + row).to(tl.int64) * NP + col, mask=live, other=0.0)\n                square += tl.load(SQ + row * PARTS + p, mask=live, other=0.0)\n            rstd = tl.rsqrt(square / HS + eps)\n            v += acc * rstd\n            tl.store(RS + row * HC + s, rstd, mask=live & (col == s))\n        v = v * (1.0 / HC)\n        is_t = col < R\n        toff = (\n            ((row // TBM) * (R // TBK) + col // TBK).to(tl.int64) * (TBM * TBK)\n            + (row % TBM) * TBK\n            + col % TBK\n        )\n        tl.store(T + toff, (v / (1.0 + tl.exp(-v))).to(tl.bfloat16), mask=live & is_t)\n        tl.store(LG + row * HC + (col - R), v, mask=live & (col >= R))\n\n\n@gluon.constexpr_function\ndef _a_layout(bm, bk, warps):\n    lanes_k = min(64, bk // 8)\n    return gl.BlockedLayout([1, 8], [64 // lanes_k, lanes_k], [warps, 1], [1, 0])\n\n\n@gluon.constexpr_function\ndef _b_layout(bk, bn, warps):\n    lanes_k = min(64, bk // 8)\n    return gl.BlockedLayout([8, 1], [lanes_k, 64 // lanes_k], [1, warps], [0, 1])\n\n\n@gluon.constexpr_function\ndef _x_layout(hc, bh, warps):\n    lanes_h = min(64, bh // 8)\n    return gl.BlockedLayout([1, hc, 8], [64 // lanes_h, 1, lanes_h], [warps, 1, 1], [2, 1, 0])\n\n\n@gluon.jit\ndef _mix_chunk(g, O, xv, rs, w1, left, oo, HC: gl.constexpr, CR: gl.constexpr, BH: gl.constexpr,\n               x_l: gl.constexpr):  # fmt: skip\n    \"\"\"out rows [CR] of one chunk: g [CR, HC * BH] bf16 gate rows, xv their streams [CR, HC, BH] (in x_l), rs [CR, HC]\n    what they are normalized by, w1 [HC, BH] 1 + the norm's weight.\"\"\"\n    normed = (xv.to(gl.float32) * gl.expand_dims(rs, 2) * gl.expand_dims(w1, 0)).to(gl.bfloat16)\n    gate = gl.convert_layout(gl.reshape(g, [CR, HC, BH]), x_l).to(gl.float32)\n    den = 1.0 + gl.exp2(gate * -_LOG2E)\n    rcp = gl.inline_asm_elementwise(\n        \"v_rcp_f32 $0, $1\\n s_nop 1\", \"=v,v\", [den], dtype=gl.float32, is_pure=True, pack=1\n    )\n    mixed = gl.sum(normed.to(gl.float32) * rcp, axis=1) * (1.0 / HC)\n    o_l: gl.constexpr = gl.SliceLayout(1, x_l)\n    orow = gl.arange(0, CR, gl.SliceLayout(1, o_l))\n    _cdna4.buffer_store(mixed.to(gl.bfloat16), O, oo, mask=gl.expand_dims(orow < left, 1), cache=\".cs\")\n\n\n@gluon.jit\ndef _x_chunk(X, RS, xoffs, rsoffs, r3, er, left):\n    xo = gl.max_contiguous(gl.multiple_of(gl.where(r3 < left, xoffs, 0x40000000), [1, 1, 8]), [1, 1, 8])\n    return _cdna4.buffer_load(X, xo), _cdna4.buffer_load(RS, rsoffs, mask=gl.expand_dims(er < left, 1))\n\n\n@gluon.jit(do_not_specialize=(\"M\",))\ndef _upw(\n    T, W, X, RS, NW, O, M,\n    R: gl.constexpr, HS: gl.constexpr, HC: gl.constexpr,\n    BM: gl.constexpr, BH: gl.constexpr, BK: gl.constexpr, STAGES: gl.constexpr,\n    WARPS_M: gl.constexpr, WARPS_N: gl.constexpr, UBH: gl.constexpr,\n):  # fmt: skip\n    \"\"\"Up GEMM on a BM x (HC * BH) tile, BH = 2 * UBH: each K step gathers two side-by-side w_up repack blocks\n    (UBH columns of each stream) into one (stream, BH) ordered LDS slot. The mix epilogue runs on four row\n    chunks split off the accumulator by register, the next chunk's x loaded before this chunk's math.\"\"\"\n    pid = gl.program_id(0)\n    H_TILES: gl.constexpr = HS // BH\n    PER_XCD: gl.constexpr = H_TILES // 8\n    gl.static_assert(PER_XCD * 8 == H_TILES)\n    local = pid // 8\n    h_tile = (pid % 8) * PER_XCD + local % PER_XCD\n    m_tile = local // PER_XCD\n    BN: gl.constexpr = HC * BH\n    UBN: gl.constexpr = HC * UBH\n    WARPS: gl.constexpr = WARPS_M * WARPS_N\n    STEPS: gl.constexpr = R // BK\n    K: gl.constexpr = HC * HS\n    mfma: gl.constexpr = gl.amd.AMDMFMALayout(version=4, instr_shape=[16, 16, 32], transposed=True,\n                                              warps_per_cta=[WARPS_M, WARPS_N])  # fmt: skip\n    dot_a: gl.constexpr = gl.DotOperandLayout(operand_index=0, parent=mfma, k_width=8)\n    dot_b: gl.constexpr = gl.DotOperandLayout(operand_index=1, parent=mfma, k_width=8)\n    SL: gl.constexpr = BK // 8\n    gl.static_assert(SL == 4 or SL == 8)\n    sw: gl.constexpr = gl.SwizzledSharedLayout(8, 2, SL, [1, 0])\n    plain: gl.constexpr = gl.SwizzledSharedLayout(1, 1, 1, [1, 0])\n    a_l: gl.constexpr = _a_layout(BM, BK, WARPS)\n    bt_l: gl.constexpr = _a_layout(BN, BK, WARPS)\n    sar = gl.allocate_shared_memory(T.dtype.element_ty, [STAGES, BM, BK], sw)\n    sbr = gl.allocate_shared_memory(W.dtype.element_ty, [STAGES, BN, BK], sw)\n    sa = sar._reinterpret(T.dtype.element_ty, [STAGES, BM, BK], plain)\n    sb = sbr._reinterpret(W.dtype.element_ty, [STAGES, BN, BK], plain)\n\n    row0 = m_tile * BM\n    left = M - row0\n    T += row0.to(gl.int64) * R\n    X += row0.to(gl.int64) * K\n    O += row0.to(gl.int64) * HS\n    RS += row0 * HC\n    ar = gl.arange(0, BM, gl.SliceLayout(1, a_l))\n    TSTEP: gl.constexpr = BM * BK\n    aoff = gl.expand_dims(ar * BK, 1) + _swz(ar, gl.arange(0, BK, gl.SliceLayout(0, a_l)), SL)\n    amask = gl.expand_dims(ar < left, 1)  # t's rows past M (its last tile's padding) are never written\n    TB: gl.constexpr = STEPS * BK * UBN\n    W += (h_tile * (BH // UBH)) * TB\n    bn = gl.arange(0, BN, gl.SliceLayout(1, bt_l))\n    src = ((bn % BH) // UBH) * TB + ((bn // BH) * UBH + bn % UBH) * BK\n    boff = gl.expand_dims(src, 1) + _swz(bn, gl.arange(0, BK, gl.SliceLayout(0, bt_l)), SL)\n    WSTEP: gl.constexpr = BK * UBN\n    for s in gl.static_range(STAGES - 1):\n        _async.buffer_load_to_shared(sa.index(s), T, _at(aoff, s * TSTEP, 8), mask=amask)\n        _async.buffer_load_to_shared(sb.index(s), W, _at(boff, s * WSTEP, 8))\n        _async.commit_group()\n\n    x_l: gl.constexpr = _x_layout(HC, BH, WARPS)\n    CR: gl.constexpr = (64 // min(64, BH // 8)) * WARPS\n    gl.static_assert(BM == 4 * CR)\n    er = gl.arange(0, CR, gl.SliceLayout(1, gl.SliceLayout(2, x_l)))\n    es = gl.arange(0, HC, gl.SliceLayout(0, gl.SliceLayout(2, x_l)))\n    eh = h_tile * BH + gl.arange(0, BH, gl.SliceLayout(0, gl.SliceLayout(1, x_l)))\n    r3 = gl.expand_dims(gl.expand_dims(er, 1), 2)\n    xoffs = r3 * K + gl.expand_dims(gl.expand_dims(es * HS, 0), 2) + gl.expand_dims(gl.expand_dims(eh, 0), 1)\n\n    s_l: gl.constexpr = gl.SliceLayout(2, x_l)\n    rsoffs = gl.expand_dims(gl.arange(0, CR, gl.SliceLayout(1, s_l)) * HC, 1) + gl.expand_dims(gl.arange(0, HC, gl.SliceLayout(0, s_l)), 0)\n    n_l: gl.constexpr = gl.SliceLayout(0, x_l)\n    ns = gl.arange(0, HC, gl.SliceLayout(1, n_l))\n    nh = h_tile * BH + gl.arange(0, BH, gl.SliceLayout(0, n_l))\n    w1 = 1.0 + _cdna4.buffer_load(NW, gl.expand_dims(ns * HS, 1) + gl.expand_dims(nh, 0)).to(gl.float32)\n    acc = gl.zeros([BM, BN], gl.float32, mfma)\n    for k in gl.static_range(STEPS):\n        if STEPS - 1 - k < STAGES - 2:\n            _async.wait_group(STEPS - 1 - k)\n        else:\n            _async.wait_group(STAGES - 2)\n        gl.barrier()\n        a = _async.load_shared_relaxed(sar.index(k % STAGES), dot_a)\n        b = _async.load_shared_relaxed(sbr.index(k % STAGES).permute((1, 0)), dot_b)\n        j = k + STAGES - 1\n        if j < STEPS:\n            _async.buffer_load_to_shared(sa.index(j % STAGES), T, _at(aoff, j * TSTEP, 8), mask=amask)\n            _async.buffer_load_to_shared(sb.index(j % STAGES), W, _at(boff, j * WSTEP, 8))\n            _async.commit_group()\n        if k == STEPS - 1:\n            x0, rs0 = _x_chunk(X, RS, xoffs, rsoffs, r3, er, left)\n        acc = _cdna4.mfma(a, b, acc)\n\n    gl.barrier()\n    # rows c * CR .. of the tile are the accumulator's register repetition c\n    g = gl.permute(gl.reshape(acc.to(gl.bfloat16), [2, 2, CR, BN]), [2, 3, 1, 0])\n    ga, gb = gl.split(g)  # high bit of c: chunks (0, 1) and (2, 3)\n    g0, g1 = gl.split(ga)  # low bit of c\n    g2, g3 = gl.split(gb)\n    o_l: gl.constexpr = gl.SliceLayout(1, x_l)\n    orow = gl.arange(0, CR, gl.SliceLayout(1, o_l))\n    ocol = h_tile * BH + gl.arange(0, BH, gl.SliceLayout(0, o_l))\n    oo = gl.expand_dims(orow * HS, 1) + gl.expand_dims(ocol, 0)\n    x1, rs1 = _x_chunk(X + CR * K, RS + CR * HC, xoffs, rsoffs, r3, er, left - CR)\n    _mix_chunk(g0, O, x0, rs0, w1, left, oo, HC, CR, BH, x_l)\n    x2, rs2 = _x_chunk(X + 2 * CR * K, RS + 2 * CR * HC, xoffs, rsoffs, r3, er, left - 2 * CR)\n    _mix_chunk(g1, O + CR * HS, x1, rs1, w1, left - CR, oo, HC, CR, BH, x_l)\n    x3, rs3 = _x_chunk(X + 3 * CR * K, RS + 3 * CR * HC, xoffs, rsoffs, r3, er, left - 3 * CR)\n    _mix_chunk(g2, O + 2 * CR * HS, x2, rs2, w1, left - 2 * CR, oo, HC, CR, BH, x_l)\n    _mix_chunk(g3, O + 3 * CR * HS, x3, rs3, w1, left - 3 * CR, oo, HC, CR, BH, x_l)\n\n\n_DOWN = dict(BM=128, BK=64, BN0=256, BN1=64, num_warps=8, llvm_fn_attrs=\"amdgpu-agpr-alloc=64\")\n_UP = dict(BM=128, BH=32, BK=32)  # t tiles [BM][BK] and w_up repack blocks [HC * BH][BK]\n# AGPRs capped: under LLVM's default even VGPR/AGPR split the accumulator is shuttled between the two\n_UPW = dict(BM=128, BH=64, BK=32, STAGES=3, WARPS_M=2, WARPS_N=2, waves_per_eu=2, num_warps=4,\n            llvm_fn_attrs=\"amdgpu-agpr-alloc=64\")  # fmt: skip\n_BLOCK = 1024\n\n\n# the most rows, and the parts of the columns for up to them: more parts keep the GPU busy, and are more to add up\n_SPLITS = ((2048, 16), (4096, 8), (16384, 4))\n\n\ndef run(block_output, residual, inject_logits, norm_weight, eps, down_weight, up_weight, inject_weight):\n    m, k = residual.shape\n    rank, hidden, device = down_weight.shape[0], k // _HC, residual.device\n    parts, outputs = next(split for most, split in _SPLITS if m <= most), rank + _HC\n    mixed, new_residual = torch.empty_like(block_output), torch.empty_like(residual)\n    next_logits = torch.empty_like(inject_logits)\n    sums = torch.empty((parts, m, outputs), dtype=torch.float32, device=device)\n    squares = torch.empty((m, parts), dtype=torch.float32, device=device)\n    _down[(-(-m // _DOWN[\"BM\"]) * parts,)](\n        residual, block_output, inject_logits, norm_weight, down_weight, inject_weight, new_residual, sums, squares, m,\n        K=k, HC=_HC, NP=outputs, SPLIT=parts, **_DOWN,\n    )  # fmt: skip\n    t = torch.empty((-(-m // _UP[\"BM\"]) * _UP[\"BM\"], rank), dtype=torch.bfloat16, device=device)\n    rstd = torch.empty((m, _HC), dtype=torch.float32, device=device)\n    packed = torch.empty_like(up_weight)\n    programs = -(-m * outputs // _BLOCK)\n    _reduce[(programs + (hidden // _UP[\"BH\"]) * (rank // _UP[\"BK\"]),)](\n        sums, squares, t, next_logits, rstd, m, up_weight, packed, programs, eps, R=rank, HC=_HC, NP=outputs, PARTS=parts,\n        BLOCK=_BLOCK, TBM=_UP[\"BM\"], TBK=_UP[\"BK\"], HS=hidden, BH=_UP[\"BH\"], num_warps=4,\n    )  # fmt: skip\n    _upw[(-(-m // _UPW[\"BM\"]) * (hidden // _UPW[\"BH\"]),)](\n        t, packed, new_residual, rstd, norm_weight, mixed, m, R=rank, HS=hidden, HC=_HC, UBH=_UP[\"BH\"], **_UPW\n    )\n    return mixed, new_residual, next_logits\n"
+  }
+}
