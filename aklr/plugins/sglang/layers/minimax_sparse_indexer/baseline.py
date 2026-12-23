@@ -10,6 +10,9 @@ from aklr.core.contract.baseline import OpBaseline
 
 __all__ = ["MinimaxDecodeIndexTopkBaseline", "MinimaxPrefillIndexTopkBaseline"]
 
+# the last prefill call's offsets and its longest request's new tokens
+_HOST = {}
+
 _INDEX = dict(
     sink=None,
     v_cache=None,
@@ -21,6 +24,21 @@ _INDEX = dict(
     disable_index_value=True,
     page_size=1,
 )
+
+
+def _longest_request(cu_seqlens):
+    """The most new tokens of a request. The backend has it on the host before the step, so no timed call copies
+    it: it is read when a call brings offsets the call before did not (another tensor, or the same one written
+    since, where torch counts its writes), which a timed call, repeating the inputs of the call that warmed it,
+    does not. A CUDA graph capture cannot read it."""
+    import torch
+
+    version = None if cu_seqlens.is_inference() else cu_seqlens._version
+    if _HOST.get("offsets") is not cu_seqlens or _HOST["version"] != version:
+        if torch.cuda.is_current_stream_capturing():
+            raise RuntimeError("the batch's longest request is read before a CUDA graph capture, not in it")
+        _HOST.update(offsets=cu_seqlens, version=version, longest=int(cu_seqlens.diff().max()))
+    return _HOST["longest"]
 
 
 class MinimaxDecodeIndexTopkBaseline(OpBaseline):
@@ -48,18 +66,12 @@ class MinimaxDecodeIndexTopkBaseline(OpBaseline):
 class MinimaxPrefillIndexTopkBaseline(OpBaseline):
     def baseline(self, *, q, k_cache, req_to_token, slot_ids, cu_seqlens, seq_lens, prefix_lens, out):
         """flash_prefill_with_topk_index with sglang's sizes: max_seqlen_k the table's width, max_seqlen_q the
-        longest request's new tokens. Read from cu_seqlens outside a CUDA graph; in one, where nothing is read
-        back, the longest request of the batch the contract draws (its tokens split evenly)."""
-        import torch
+        longest request's new tokens."""
         from sglang.kernels.ops.attention.minimax_sparse.prefill.flash_with_topk_idx import (
             flash_prefill_with_topk_index,
         )
 
-        tokens, batch = q.shape[0], slot_ids.shape[0]
-        if torch.cuda.is_current_stream_capturing():
-            max_q = -(-tokens // batch)
-        else:
-            max_q = int(cu_seqlens.diff().max())
+        tokens, max_q = q.shape[0], _longest_request(cu_seqlens)
         _, topk_idx = flash_prefill_with_topk_index(
             q=q,
             k_cache=k_cache,
