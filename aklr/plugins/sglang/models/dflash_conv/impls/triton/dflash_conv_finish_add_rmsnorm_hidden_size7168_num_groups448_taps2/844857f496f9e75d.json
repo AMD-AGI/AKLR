@@ -1,0 +1,163 @@
+{
+  "schema_version": 5,
+  "name": "dflash_conv_finish_add_rmsnorm_hidden_size7168_num_groups448_taps2",
+  "contract_id": "dflash_conv_finish_add_rmsnorm@1.0",
+  "description": "DFlash2 draft grouped convolution side 1 (output): conv[t] = sum_j (base1[j] + d1[t, j, g]) * x[t-j] in FP32 with tap 1's product rounded and tap 0's fused into the sum, rounded to bf16; s = conv.float() + residual.float(); residual_out = bf16(s); out = RMSNorm(s, weight, eps) using the FP32 s (not the rounded residual_out), rounded to bf16.",
+  "op_type": "dflash_conv",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Draft rows: batch * block_size (K3.1 recipe, 5..240 in steps of 5)."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 7168,
+      "description": "Draft hidden size, K3.1 DFlash2 7168."
+    },
+    "num_groups": {
+      "type": "const",
+      "value": 448,
+      "description": "Convolution groups, K3.1 7168/16 = 448."
+    },
+    "taps": {
+      "type": "const",
+      "value": 2,
+      "description": "Convolution taps, K3.1 2."
+    },
+    "coeff_cols": {
+      "type": "const",
+      "value": 1792,
+      "description": "Projection columns: 2 * taps * num_groups."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "x": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Sublayer input rows [n_tokens, hidden_size] bf16."
+    },
+    "d1": {
+      "shape": [
+        "n_tokens",
+        "taps",
+        "num_groups"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Side-1 deltas [n_tokens, taps, num_groups] bf16 from prepare."
+    },
+    "base1": {
+      "shape": [
+        "taps",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "One side of the base kernel [taps, hidden_size] bf16."
+    },
+    "residual": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Residual rows [n_tokens, hidden_size] bf16."
+    },
+    "weight": {
+      "shape": [
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -1,
+        "log2_hi": 0.58
+      },
+      "description": "RMSNorm weight [hidden_size] bf16."
+    },
+    "eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "RMSNorm epsilon, K3.1 draft 1e-5."
+    },
+    "block_size": {
+      "shape": null,
+      "dtype": "int32",
+      "description": "Draft block size, K3.1 5."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "RMSNorm output bf16 [n_tokens, hidden_size]."
+    },
+    "residual_out": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "Residual after conv + residual bf16."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 5
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06,
+        "block_size": 5
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bounded"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.7"
+    },
+    "author": "inference6",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# SPDX-License-Identifier: MIT\n# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.\n\"\"\"DFlash2 draft grouped convolution side 1 with residual add and RMSNorm for K3.1 (448 groups of 16).\n\nSGLang's committed dflash_grouped_conv requires power-of-two num_groups; this kernel pads the group axis to\nnext_power_of_2(448)=512 with a mask and keeps the FP32 sums over the real 7168 columns, matching the reference's\nproducts/sums and single bf16 round for the convolution and the FP32 residual/norm path.\n\"\"\"\n\nimport torch\nimport triton\nimport triton.language as tl\n\n\n@triton.jit\ndef _conv_finish_add_rmsnorm_kernel(\n    X, D1, BASE, R, W, Y, RO,\n    block_size, eps, d1_stride_t, d1_stride_j,\n    H: tl.constexpr, G: tl.constexpr, GP: tl.constexpr, GS: tl.constexpr, TAPS: tl.constexpr,\n):\n    t = tl.program_id(0)\n    g = tl.arange(0, GP)\n    gm = g < G\n    c = g[:, None] * GS + tl.arange(0, GS)[None, :]\n    pos = t % block_size\n    for j in tl.static_range(TAPS):\n        d = tl.load(D1 + t * d1_stride_t + j * d1_stride_j + g, mask=gm, other=0.0).to(tl.float32)\n        coef = tl.load(BASE + j * H + c, mask=gm[:, None], other=0.0).to(tl.float32) + d[:, None]\n        x = tl.load(X + (t - j) * H + c, mask=(pos >= j) & gm[:, None], other=0.0)\n        x = x.to(tl.float32)\n        if j == 0:\n            coef0 = coef\n            x0 = x\n        else:\n            # Two taps. SGLang's compiled _grouped_conv adds their products in one add and fuses tap 0's multiply\n            # into it; written out, with contraction off at the launch, so no compiler picks tap 1's.\n            acc = tl.math.fma(coef0, x0, coef * x)\n    s = acc.to(tl.bfloat16).to(tl.float32) + tl.load(R + t * H + c, mask=gm[:, None], other=0.0).to(tl.float32)\n    tl.store(RO + t * H + c, s.to(RO.dtype.element_ty), mask=gm[:, None])\n    rstd = tl.rsqrt(tl.sum(tl.sum(s * s, axis=1), axis=0) / H + eps)\n    w = tl.load(W + c, mask=gm[:, None], other=0.0).to(tl.float32)\n    tl.store(Y + t * H + c, (s * rstd * w).to(Y.dtype.element_ty), mask=gm[:, None])\n\n\ndef conv_finish_add_rmsnorm(x, d1, base1, residual, weight, eps, *, block_size, out=None, residual_out=None):\n    m, h = x.shape\n    num_groups, group_size, taps = 448, 16, 2\n    assert h == 7168 and d1.shape == (m, taps, num_groups) and d1.dtype == torch.bfloat16\n    assert base1.shape == (taps, h) and residual.shape == (m, h) and weight.shape == (h,)\n    if out is None:\n        out = x.new_empty(x.shape)\n    if residual_out is None:\n        residual_out = x.new_empty(x.shape)\n    gp = triton.next_power_of_2(num_groups)\n    _conv_finish_add_rmsnorm_kernel[(m,)](\n        x, d1, base1, residual, weight, out, residual_out,\n        block_size, eps, d1.stride(0), d1.stride(1),\n        H=h, G=num_groups, GP=gp, GS=group_size, TAPS=taps,\n        num_warps=8,\n        enable_fp_fusion=False,\n    )\n    return out, residual_out\n\n\ndef run(*, x, d1, base1, residual, weight, eps, block_size, out, residual_out):\n    conv_finish_add_rmsnorm(x, d1, base1, residual, weight, eps, block_size=block_size, out=out, residual_out=residual_out)\n"
+      }
+    ]
+  }
+}
