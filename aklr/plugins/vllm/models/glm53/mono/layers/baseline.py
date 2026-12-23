@@ -31,6 +31,7 @@ from aklr.plugins.vllm.models.glm53.mono.layers.reference import (
     ROUTED,
     ROUTED_SCALE,
 )
+from aklr.plugins.vllm.vllm_baseline import VllmBaseline
 
 # The settings of the servers the operators are defined for. vLLM reads them from the environment.
 SETTINGS = {"VLLM_ROCM_USE_AITER": "1", "VLLM_ROCM_USE_AITER_FUSION_SHARED_EXPERTS": "1"}
@@ -61,7 +62,7 @@ class _Built:
     nothing: dict[int, torch.Tensor]  # by rows: the zeros run hands the layer in place of an MLP output
 
 
-class Glm53LayerBaseline(DistBaseline):
+class Glm53LayerBaseline(VllmBaseline, DistBaseline):
     """vLLM 0.35.0's own DeepseekV32DecoderLayer, run as a server of several ranks runs it in a decode
     step. The kind is read off the inputs: an indexer where there is an index cache, experts where there
     are theirs, else the dense MLP.
@@ -81,6 +82,7 @@ class Glm53LayerBaseline(DistBaseline):
     - A layer that selects writes its top-k into a tensor of the call's own, which the call returns.
     """
 
+    compiled = False  # DeepseekV32Model, GLM-5.3's on AMD GPUs, is not compiled
     group: Any = None  # vLLM's GroupCoordinator of the ranks
     stream: torch.cuda.Stream | None = None  # the one every graph of this process is captured on
     undo: Any = None  # what teardown undoes, a contextlib.ExitStack

@@ -12,8 +12,9 @@ from typing import Any
 
 import torch
 
-from aklr.core.operator import Baseline, Performance
+from aklr.core.operator import Performance
 from aklr.core.operator.baseline import REPLAYS, WARMUP_CALLS
+from aklr.plugins.vllm.vllm_baseline import VllmBaseline
 
 # the settings of the servers the operator is defined for, which vLLM reads from the environment
 SETTINGS = {"VLLM_ROCM_USE_AITER": "1", "VLLM_ROCM_USE_AITER_FUSION_SHARED_EXPERTS": "1"}
@@ -21,7 +22,7 @@ MAX_TOKENS = 16384  # of a call: vLLM sizes the buffers of a layer by a server's
 ROTATED_EXPERTS = 256  # a timing's calls route to this many experts in all, so none finds its weights cached
 
 
-class _Glm53MoEBaseline(Baseline):
+class _Glm53MoEBaseline(VllmBaseline):
     """The forward of vLLM's DeepseekV2MoE, of a layer built as a GLM-5.3 server builds it on one of its
     GPUs, holding the weights given: aiter's grouped top-k and fused MoE, as vLLM calls them. A subclass
     is of one format of the experts' weights.
@@ -99,6 +100,7 @@ class _Glm53MoEBaseline(Baseline):
 class Glm53MoEFp8Baseline(_Glm53MoEBaseline):
     """Of fp8 weights, on a GPU whose fp8 is e4m3fnuz."""
 
+    compiled = False  # DeepseekV32Model, GLM-5.3's on AMD GPUs, is not compiled
     weights = "fp8"
 
     def run(
@@ -134,6 +136,7 @@ class Glm53MoEFp8Baseline(_Glm53MoEBaseline):
 class Glm53MoEMxfp4Baseline(_Glm53MoEBaseline):
     """Of MXFP4 weights with MXFP4 inputs, on gfx950."""
 
+    compiled = False  # DeepseekV32Model, GLM-5.3's on AMD GPUs, is not compiled
     weights = "mxfp4"
 
     def run(

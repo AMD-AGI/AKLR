@@ -14,7 +14,7 @@ _RECOMPILE_LIMIT = 64
 
 
 class VllmBaseline(Baseline):
-    """The baseline of an operator that takes over a CustomOp of vLLM's.
+    """The baseline of an operator that takes over a class of vLLM's.
 
     compiled says how a server runs the class. True: a language model that uses it is compiled by
     torch.compile, which fuses the torch ops of its forward_native. False: they run one by one, or vLLM
