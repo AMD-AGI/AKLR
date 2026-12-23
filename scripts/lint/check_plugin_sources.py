@@ -1032,17 +1032,17 @@ def _check_unit_imports(path: Path, tree: ast.Module, own: Path | None, units: s
     ]
 
 
-# ---- vLLM's CustomOps: does a baseline say how a server runs the class? ----
+# ---- vLLM's classes: does a baseline say how a server runs the class? ----
 
-_CUSTOM_OPS = PLUGINS / "vllm/custom_ops"
-_MARKED_BASELINE = "VllmBaseline"  # of aklr/plugins/vllm/vllm_baseline.py: reads the mark
+_VLLM = PLUGINS / "vllm"
+_MARKED_BASELINE = "VllmBaseline"  # of vllm_baseline.py there: reads the mark
 
 
 def check_compiled_marks(files: dict[Path, str]) -> list[str]:
-    """Every baseline of a vLLM CustomOp says whether a server compiles the class, and why."""
+    """Every baseline of vLLM's plugin says whether a server compiles the class, and why."""
     errors = []
     for path, tree in _parse(files).items():
-        if path.name == "baseline.py" and path.is_relative_to(_CUSTOM_OPS):
+        if path.name == "baseline.py" and path.is_relative_to(_VLLM):
             classes = {node.name: node for node in tree.body if isinstance(node, ast.ClassDef)}
             for cls in classes.values():
                 if not cls.name.startswith("_") and cls.name.endswith("Baseline"):
@@ -1065,7 +1065,7 @@ def _check_compiled_mark(
                 compiled = False  # one torch op: nothing to fuse
     """
     where = f"{path}:{cls.lineno}: {cls.name}"
-    see = f"see {_CUSTOM_OPS}/README.md, step 2"
+    see = f"see {_VLLM}/vllm_baseline.py"
     chain, bases = _chain_in_file(cls, classes)
     if _MARKED_BASELINE not in bases:
         return [f"{where} inherits no {_MARKED_BASELINE}, which runs vLLM's class as a server does: {see}"]

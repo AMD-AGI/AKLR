@@ -743,6 +743,13 @@ def test_a_vllm_baseline_says_how_a_server_runs_it_and_why(code, message):
     assert message in error
 
 
-def test_only_vllm_custom_ops_say_how_a_server_runs_them():
+@pytest.mark.parametrize("module", ["custom_ops", "pluggable_layers", "models/glm53/layers"])
+def test_every_vllm_baseline_says_how_a_server_runs_it(module):
+    code = "class ActBaseline(Baseline):\n    pass\n"
+    (error,) = sources.check_compiled_marks({PLUGINS / "vllm" / module / "act/baseline.py": code})
+    assert "inherits no VllmBaseline" in error
+
+
+def test_an_sglang_baseline_does_not_say_how_a_server_runs_it():
     code = "class ActBaseline(Baseline):\n    pass\n"
     assert not sources.check_compiled_marks({PLUGINS / "sglang/layers/act/baseline.py": code})
