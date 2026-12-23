@@ -317,7 +317,10 @@
         "local_blocks": 1,
         "max_seq_len": 1048576,
         "eps": 9.999999974752427e-07
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.353,
+      "microseconds": 9.5
     },
     {
       "axes": {
@@ -332,7 +335,10 @@
         "local_blocks": 1,
         "max_seq_len": 1048576,
         "eps": 9.999999974752427e-07
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.396,
+      "microseconds": 9.63
     }
   ],
   "layout_variants": {
