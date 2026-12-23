@@ -31,7 +31,7 @@ def test_only_a_complete_result_under_the_same_run_key_is_not_measured_again(
     tmp_path, published, flags, status
 ):
     first = group(tmp_path / "first")
-    latest = {"schema": plan.LATEST_SCHEMA, "groups": {first["key"]: {"run_key": first["run_key"], "complete": True, **published}}}  # fmt: skip
+    latest = {"schema": plan.SCHEMA, "groups": {first["key"]: {"run_key": first["run_key"], "complete": True, **published}}}  # fmt: skip
     (tmp_path / "latest.json").write_text(json.dumps(latest))
     assert first["status"] == "planned"
     assert group(tmp_path / "again", "--latest", str(tmp_path / "latest.json"), *flags)["status"] == status

@@ -3,10 +3,10 @@
 """Plan the groups the daily RL run measures, on a CPU, before a GPU is asked for (as benchmarks/e2e_perf/plan.py).
 
     python3 -m rl_e2e plan --commit <AKLR sha> --aiter-mode stack --aiter-sha <stack.json's aiter> \\
-        --latest <site-data's rl/rl_e2e/latest.json> --out <fresh dir>
+        --latest <site-data's rl/latest.json> --out <fresh dir>
 
 A group is a model of recipes/rl_e2e.yaml. One published under the same run key, and complete, is skipped: it takes
-no GPU. Writes <out>/manifest.json and a plan.json per planned group, which run_daily.py and report.py take (--plan).
+no GPU. Writes <out>/manifest.json, which report.py takes, and a plan.json per planned group for run_daily.py.
 """
 
 from __future__ import annotations
@@ -18,13 +18,18 @@ import sys
 from pathlib import Path
 
 import yaml
+from agentx.utils import target_path
 from utils.files import read_json, sha256_json, utc_now, write_json
 from utils.gh import ALLOWLIST_FILE, ConfigError, check_manual_trigger
 from utils.image import pinned_image
+from utils.site import group_key
 
 REPO = Path(__file__).resolve().parent
-SCHEMA = "rl_e2e/plan/1"
-LATEST_SCHEMA = "rl_e2e/latest/1"
+CONFIG = REPO / "recipes" / "rl_e2e.yaml"
+# Of the plan, of a run's results.json and of latest.json.
+SCHEMA = 1
+# What serves the rollouts: the framework of a group's key, model/target/framework.
+FRAMEWORK = "sglang"
 
 
 def run_key(*, aklr_sha: str, gpu_runner: str, miles_image_digest: str, aiter_mode: str, aiter_sha: str,
@@ -42,6 +47,13 @@ def load_config(path: str | Path) -> dict:
     if not isinstance(config, dict) or config.get("schema") != "rl_e2e/1":
         raise ConfigError(f"{path}: not an rl_e2e/1 config")
     return config
+
+
+def configured_groups() -> list[str]:
+    """The keys of the configured groups, in page order."""
+    return [
+        group_key(name, model["target"], FRAMEWORK) for name, model in load_config(CONFIG)["models"].items()
+    ]
 
 
 def miles_image(config: dict) -> str:
@@ -75,11 +87,11 @@ def published(latest: Path | None) -> dict:
     if latest is None or not latest.is_file() or not latest.read_text().strip():
         return {}
     data = read_json(latest)
-    return data["groups"] if data.get("schema") == LATEST_SCHEMA else {}
+    return data["groups"] if data.get("schema") == SCHEMA else {}
 
 
 def build(args: argparse.Namespace) -> dict:
-    config = load_config(REPO / "recipes" / "rl_e2e.yaml")
+    config = load_config(CONFIG)
     image = miles_image(config)
     digest = image.rsplit("@", 1)[1]
     previous = published(args.latest)
@@ -101,8 +113,8 @@ def build(args: argparse.Namespace) -> dict:
             "dataset_sha": model["dataset"]["sha256"],
             "seed": model["seed"],
         }
-        key = f"{model_id}/{model['target']}/daily"
-        group = {"key": key, "model": model_id, "target": model["target"], "run_key": run_key(**parts)}
+        key = group_key(model_id, model["target"], FRAMEWORK)
+        group = {"key": key, "model": model_id, "name": model["name"], "target": model["target"], "run_key": run_key(**parts)}  # fmt: skip
         before = previous.get(key) or {}
         same = before.get("run_key") == group["run_key"]
         if same and before.get("complete") is True and not args.force:
@@ -112,8 +124,9 @@ def build(args: argparse.Namespace) -> dict:
                "the published result is not complete" if same else "the run key changed")  # fmt: skip
         plan = {**head, "key": key, "model_id": model_id, "target": model["target"], "run_key": group["run_key"],
                 "run_key_parts": parts, "recipe": recipe, "image": {"run": image, "digest": digest}}  # fmt: skip
-        write_json(out / key / "plan.json", plan)
-        groups.append({**group, "status": "planned", "why": why, "plan": f"{key}/plan.json"})
+        path = target_path(model_id, model["target"], FRAMEWORK) / "plan.json"
+        write_json(out / path, plan)
+        groups.append({**group, "status": "planned", "why": why, "plan": path.as_posix()})
     manifest = {**head, "aklr_sha": args.commit, "groups": groups}
     write_json(out / "manifest.json", manifest)
     return manifest

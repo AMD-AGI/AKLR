@@ -424,7 +424,8 @@ def e2e_stage(pair: dict, termination: dict | None = None) -> dict:
             "state": INCOMPLETE,
             "why": "INSUFFICIENT_STEADY_STEPS: too few steady steps in common",
         }
-    return {**stage, "why": f"the pair failed {pair_verdict['failed_checks']}"}
+    failed = (name.partition("_")[2].replace("_", " ") for name in pair_verdict["failed_checks"])
+    return {**stage, "why": f"the pair failed: {', '.join(failed)}"}
 
 
 # ------------------------------------------------------------------ what the AKLR-on engines served
@@ -648,10 +649,8 @@ def decide(stages: dict, served: dict) -> tuple[str, list[str]]:
     return (INCOMPLETE, unfinished) if unfinished else (PASS, [])
 
 
-def gain_card_blocked_because(verdict: str, served: dict, publish: bool) -> str | None:
-    """Why a run is not published as "AKLR on against off" (None: it may be). A red run may: it is shown red."""
-    if not publish:
-        return "a re-test of one commit (or a run on schemas that are not committed) is never published"
+def gain_card_blocked_because(verdict: str, served: dict) -> str | None:
+    """Why a run's page states no "AKLR on against off" (None: it does). A red run's may: it is shown red."""
     if verdict == INVALID_NO_TARGET:
         return INVALID_NO_TARGET
     if served["state"] == "NOT_JUDGED":
@@ -735,8 +734,7 @@ def context(args: argparse.Namespace, group: dict, *, seed: int) -> dict:
 
 
 def provenance(args: argparse.Namespace, group: dict, plan: dict, seed: int) -> dict:
-    """What a run was made of and where, for its summary. report.py finds the files it names under a copy of `out_dir`
-    and takes the places out of what it publishes."""
+    """What a run was made of and where, for its summary. report.py takes the places out of what the site shows."""
     return {
         "run_key": plan.get("run_key"), "model_id": args.model_id, "model": group["name"], "seed": seed,
         "aklr_sha": args.aklr_sha, "bench_sha": args.bench_sha, "image": args.image, "image_digest": args.image_digest,
@@ -800,11 +798,10 @@ def run(args: argparse.Namespace) -> int:
     ended("e2e", since)
 
     verdict, reasons = decide(stages, served)
-    blocked = gain_card_blocked_because(verdict, served, publish)
     util = gpu_util(args.gpu_util_log, windows)
     summary.update(
         verdict=verdict, reasons=reasons, ended=utc_now(), wall_s=round(time.time() - started, 1),
-        publishable=blocked is None, gain_card_blocked=publish and blocked is not None, gain_card_blocked_because=blocked,
+        gain_card_blocked_because=gain_card_blocked_because(verdict, served),
         alerts=stages["sweep"].get("board", {}).get("alerts", []), served=served,
         dispatch_table=table, gpu_util=util, fingerprint=fingerprint(stages, served, table),
     )  # fmt: skip

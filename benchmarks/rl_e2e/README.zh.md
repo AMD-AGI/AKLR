@@ -37,11 +37,11 @@
 
 **手动运行**：`main` 上 [`allowlist.yaml`](../allowlist.yaml) 里的 reviewer 从 `main` 启动[该 workflow](https://github.com/AMD-AGI/AKLR/actions/workflows/rl-daily-ci.yaml)。它测 `ref` 指定的 commit，不发布。`eval_before_train` 让每臂在训练前也跑一次 Eval。kernel 还没有实测值的 commit，用 `measured_dir` 指向它在共享盘上的 validation 产出（`report.json` 与 `schemas/`），AKLR 开臂从那里取 schema。
 
-**发布**：`main` 上的定时运行写入 site-data 的 `rl/`，红的按红的发布。路径、地址和节点编号先去掉（[`report.py`](report.py) 的 `SANITIZE`）。
+**发布**：与[站点](https://amd-agi.github.io/AKLR/)的其他栏目相同。[`report.py`](report.py) 渲染本次运行的页面，手动运行也有（artifact `rl-daily-site`）；[`publish.py`](publish.py) 把 `main` 上定时运行的页面合并到 site-data 的 `rl/`，红的按红的发布，并保留历史状态。路径、地址和节点编号先去掉（`report.py` 的 `SANITIZE`）。
 
 ## 3. 命令
 
-CPU 上在 `benchmarks/` 下运行：`python3 -m rl_e2e {plan,report,eval-sets} --help`。GPU 节点上在 Miles 镜像里按路径启动脚本；[`pod_setup.sh`](runners/pod_setup.sh) 准备节点，完整命令见各 workflow。
+CPU 上在 `benchmarks/` 下运行：`python3 -m rl_e2e {plan,report,publish,rerender,eval-sets} --help`。GPU 节点上在 Miles 镜像里按路径启动脚本；[`pod_setup.sh`](runners/pod_setup.sh) 准备节点，完整命令见各 workflow。
 
 ```bash
 # 一个 diff 会选中哪些门禁；不运行任何东西

@@ -131,13 +131,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if ! gh api -H 'Accept: application/vnd.github.raw+json' \
-            "repos/$GITHUB_REPOSITORY/contents/rl/rl_e2e/latest.json?ref=site-data" \
+            "repos/$GITHUB_REPOSITORY/contents/rl/latest.json?ref=site-data" \
             > "$RUNNER_TEMP/latest.json" 2> "$RUNNER_TEMP/latest.err"; then
             grep -q 'HTTP 404' "$RUNNER_TEMP/latest.err" || { cat "$RUNNER_TEMP/latest.err" >&2; exit 1; }
             : > "$RUNNER_TEMP/latest.json"
           fi
           green=
-          [[ ! -s $RUNNER_TEMP/latest.json ]] || green=$(jq -r '.last_green.daily.aklr_sha // ""' "$RUNNER_TEMP/latest.json")
+          [[ ! -s $RUNNER_TEMP/latest.json ]] || green=$(jq -r '[.groups[].last_green // empty][0] // ""' "$RUNNER_TEMP/latest.json")
           [[ $green =~ ^[0-9a-f]{40}$ ]] || green=
           echo "last_green=$green" >> "$GITHUB_OUTPUT"
       - name: Plan the daily group
@@ -291,13 +291,52 @@ jobs:
           path: ${{ runner.temp }}/gpu-reports/rl/
           if-no-files-found: ignore
 
-  # The rl-e2e-bot environment holds the bot App key and deploys only from main; site.yaml then deploys site-data.
-  publish:
+  report:
     needs: [plan, run]
     if: >-
-      ${{ !cancelled() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' &&
-          vars.AKLR_RL_E2E_BOT_LOGIN != '' && needs.plan.outputs.attempt == github.run_attempt &&
-          contains(fromJSON('["success", "failure"]'), needs.run.result) }}
+      ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.skipped != 'true' &&
+          needs.plan.outputs.attempt == github.run_attempt }}
+    outputs:
+      site_ready: ${{ steps.site_artifact.outcome == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Install PyYAML
+        run: python -m pip install pyyaml==6.0.3
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: rl-daily-plan
+          path: ${{ runner.temp }}/plan
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        # No matching artifact is not an error; a failed download must not publish its groups as failed.
+        with:
+          pattern: rl-daily-results-*
+          path: ${{ runner.temp }}/results
+      - name: Render the measured groups and the index
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 -m rl_e2e report --plan "$RUNNER_TEMP/plan/manifest.json" \
+            --results "$RUNNER_TEMP/results" --out "$RUNNER_TEMP/site" --run-url "$RUN_URL"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: site_artifact
+        with:
+          name: rl-daily-site
+          path: ${{ runner.temp }}/site/
+
+  # Every result on the site comes from main's scheduled runs: a manual run only uploads rl-daily-site.
+  # The rl-e2e-bot environment holds the bot App key and deploys only from main; site.yaml then deploys site-data.
+  publish:
+    needs: report
+    if: >-
+      ${{ !cancelled() && needs.report.outputs.site_ready == 'true' && github.event_name == 'schedule' &&
+          github.ref == 'refs/heads/main' && vars.AKLR_RL_E2E_BOT_LOGIN != '' }}
     runs-on: ubuntu-latest
     environment: rl-e2e-bot
     timeout-minutes: 15
@@ -320,12 +359,8 @@ jobs:
         run: python -m pip install pyyaml==6.0.3
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: rl-daily-plan
-          path: ${{ runner.temp }}/plan
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          pattern: rl-daily-results-*
-          path: ${{ runner.temp }}/results
+          name: rl-daily-site
+          path: ${{ runner.temp }}/site
       - name: Mint the bot token
         id: token
         uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
@@ -333,27 +368,13 @@ jobs:
           app-id: ${{ secrets.AKLR_RL_E2E_BOT_APP_ID }}
           private-key: ${{ secrets.AKLR_RL_E2E_BOT_PRIVATE_KEY }}
           permission-contents: write
-      - name: Publish the measured groups to site-data/rl
+      - name: Replace this run's groups in site-data/rl
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
           BOT_LOGIN: ${{ vars.AKLR_RL_E2E_BOT_LOGIN }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          published=0
-          while read -r model plan; do
-            results=$RUNNER_TEMP/results/rl-daily-results-$model
-            if [[ ! -f $results/daily_summary.json ]]; then
-              echo "::warning::$model: the run left no summary; nothing of it is published"
-              continue
-            fi
-            if [[ $(jq -r .verdict "$results/daily_summary.json") == RUNNING ]]; then
-              echo "::warning::$model: the run was cut short before its verdict; nothing of it is published"
-              continue
-            fi
-            bash ../.github/scripts/commit_site_data.sh rl \
-              "rl: publish run $GITHUB_RUN_ID of ${GITHUB_SHA::12} ($model)" \
-              python3 -m rl_e2e report daily --run-dir "$results" --plan "$RUNNER_TEMP/plan/$plan" \
-              --job "$GITHUB_RUN_ID" --run-url "$RUN_URL"
-            published=$((published + 1))
-          done < <(jq -r '.groups[] | select(.status == "planned") | "\(.model) \(.plan)"' "$RUNNER_TEMP/plan/manifest.json")
-          echo "Published $published group(s)"
+          bash ../.github/scripts/commit_site_data.sh rl \
+            "rl: publish run $GITHUB_RUN_ID of ${GITHUB_SHA::12}" \
+            python3 -m rl_e2e publish --site "$RUNNER_TEMP/site" --run-id "$GITHUB_RUN_ID" \
+            --run-url "$RUN_URL" --commit "$GITHUB_SHA" --ref "$GITHUB_REF" --event "$GITHUB_EVENT_NAME" --section

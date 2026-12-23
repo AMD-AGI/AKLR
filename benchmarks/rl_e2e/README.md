@@ -37,11 +37,11 @@ A run that is not `PASS` puts a ticket in the job summary ([`triage.py`](triage.
 
 **By hand**: a reviewer in `main`'s [`allowlist.yaml`](../allowlist.yaml) starts [the workflow](https://github.com/AMD-AGI/AKLR/actions/workflows/rl-daily-ci.yaml) from `main`. It tests the commit `ref` and publishes nothing. `eval_before_train` also scores each arm before training. For a commit whose kernels carry no measurement yet, `measured_dir` names its validation run on the shared storage (`report.json` and `schemas/`), and the AKLR-on arm serves from that.
 
-**Publishing**: the scheduled run of `main` writes site-data's `rl/`, a red run as red. Paths, addresses and node numbers are taken out first (`SANITIZE` in [`report.py`](report.py)).
+**Publishing**: as the other sections of the [site](https://amd-agi.github.io/AKLR/). [`report.py`](report.py) renders the run's pages, a manual run's too (the artifact `rl-daily-site`); [`publish.py`](publish.py) merges those of `main`'s scheduled run into site-data's `rl/`, a red run as red, and keeps the past states. Paths, addresses and node numbers are taken out first (`SANITIZE` in `report.py`).
 
 ## 3. Commands
 
-On a CPU, from `benchmarks/`: `python3 -m rl_e2e {plan,report,eval-sets} --help`. On a GPU node the scripts are started by path in the Miles image; [`pod_setup.sh`](runners/pod_setup.sh) prepares the node, and the workflows show the full commands.
+On a CPU, from `benchmarks/`: `python3 -m rl_e2e {plan,report,publish,rerender,eval-sets} --help`. On a GPU node the scripts are started by path in the Miles image; [`pod_setup.sh`](runners/pod_setup.sh) prepares the node, and the workflows show the full commands.
 
 ```bash
 # which gates a diff selects; nothing runs

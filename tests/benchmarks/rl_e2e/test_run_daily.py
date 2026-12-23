@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 """run_daily.py: the daily job end to end, planned first, on fakes/ (an SGLang server that sleeps and a Miles runner
-that only writes a log), what report.py publishes of it, and how a run's verdict follows from its parts."""
+that only writes a log), what the site shows of it, and how a run's verdict follows from its parts."""
 
 import json
+import shutil
 import socket
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from rl_e2e import plan, report, run_daily
+from rl_e2e import plan, publish, report, run_daily
 from rl_e2e.gates import verify_bench_contract, verify_target_served
 
 FAKES = Path(__file__).resolve().parent / "fakes"
@@ -107,12 +108,14 @@ def daily_job(tmp_path: Path, patch: pytest.MonkeyPatch, log: str, *flags: str) 
     return SimpleNamespace(code=code, summary=summary, out=out, plan=planned, run_key=made["run_key"])
 
 
-def publish(run: SimpleNamespace, section: Path) -> dict | None:
-    """latest.json after `run` was published into the site's section."""
-    assert report.main(["daily", "--run-dir", str(run.out), "--plan", str(run.plan), "--job", "42",
-                        "--run-url", "https://example.test/42", str(section)]) == 0  # fmt: skip
-    latest = section / "rl_e2e" / "latest.json"
-    return json.loads(latest.read_text()) if latest.is_file() else None
+def site_of(run: SimpleNamespace, tmp_path: Path, **changed) -> Path:
+    """The run's report site, as the workflow's report job makes it, with fields of its summary changed."""
+    results = shutil.copytree(run.out, tmp_path / "results" / report.RESULTS_DIR.format(MODEL))
+    (results / "daily_summary.json").write_text(json.dumps(run.summary | changed))
+    report.build(
+        run.plan.parents[6] / "manifest.json", tmp_path / "results", tmp_path / "site", "https://run"
+    )
+    return tmp_path / "site"
 
 
 @pytest.fixture(scope="module")
@@ -146,14 +149,47 @@ def test_the_two_arms_differ_in_aklr_alone(green):
 
 
 def test_a_green_run_is_published_under_its_run_key_without_where_it_ran(green, tmp_path):
-    latest = publish(green, tmp_path / "rl")
-    (group,) = latest["groups"].values()
-    assert (group["run_key"], group["complete"], group["verdict"]) == (green.run_key, True, "PASS")
-    assert latest["last_green"]["daily"]["aklr_sha"] == SHA
+    source = {
+        "run_id": "42",
+        "run_url": "https://run",
+        "commit": SHA,
+        "ref": "refs/heads/main",
+        "event": "schedule",
+    }
+    (group,) = publish.merge(site_of(green, tmp_path), tmp_path / "rl", source)["groups"].values()
+    assert (group["run_key"], group["complete"], group["status"]) == (green.run_key, True, "ok")
+    assert (group["tok_off"], group["tok_ratio"], group["last_green"]) == (1280.0, 1.0, SHA)
     published = "".join(p.read_text() for p in (tmp_path / "rl").rglob("*") if p.is_file())
-    assert NODE.rpartition("-")[0] in published
+    assert SERVED_BY in published
     for private in (NODE, str(green.out), str(green.out.parent / "local"), "10.0.0.1"):
         assert private not in published
+
+
+def test_a_run_that_served_nothing_keeps_the_published_numbers_and_a_red_one_replaces_them(green, tmp_path):
+    nothing = {"verdict": "INVALID_NO_TARGET_SERVED", "gain_card_blocked_because": "INVALID_NO_TARGET_SERVED"}
+    shown = {}
+    for run_id, changed in (("1", {}), ("2", nothing), ("3", {"verdict": "FAIL", "aklr_sha": "d" * 40})):
+        site = site_of(green, tmp_path / run_id, **changed)
+        source = {"run_id": run_id, "run_url": "https://run", "commit": run_id * 40}
+        latest = publish.merge(site, tmp_path / "rl", source, descends=lambda *_: False)
+        (shown[run_id],) = latest["groups"].values()
+    assert (shown["2"]["status"], shown["2"]["tok_ratio"]) == ("ok", 1.0)
+    assert shown["2"]["last_attempt"]["status"] == "not-served"
+    assert (shown["3"]["status"], shown["3"]["aklr_sha"], shown["3"]["last_green"]) == (
+        "failed",
+        "d" * 40,
+        SHA,
+    )
+    assert publish.rerender_main([str(tmp_path / "rl")]) == 0
+    (group,) = json.loads((tmp_path / "rl" / "latest.json").read_text())["groups"].values()
+    assert group["last_green"] == SHA
+    assert sorted(p.name for p in (tmp_path / "rl" / "history").iterdir()) == ["1", "2"]
+
+
+def test_results_measured_for_another_run_key_are_not_shown(green, tmp_path):
+    (row,) = json.loads((site_of(green, tmp_path, run_key="0" * 64) / "manifest.json").read_text())["groups"]
+    assert (row["status"], row["complete"], row["report"]) == ("failed", False, False)
+    assert "another run key" in row["error"]
 
 
 def test_a_plan_of_another_commit_is_refused(green):
@@ -174,12 +210,13 @@ def test_a_retest_that_breaks_its_mechanisms_is_red_and_not_published(tmp_path, 
     block = "[aklr op] pid=501 contract=qwen2_moe_router_experts@1.0 scenario=s point=n=1 result=served kernel=triton:s:0 reason=-"
     log = engine_log(ALL, epochs=25) + block  # and the last weight update was not counted
     run = daily_job(tmp_path, monkeypatch, log, "--measured-dir", str(tmp_path))
-    assert (run.code, run.summary["verdict"], run.summary["publishable"]) == (1, "FAIL", False)
+    assert (run.code, run.summary["verdict"], run.summary["publish"]) == (1, "FAIL", False)
     assert sorted(run.summary["stages"]["e2e"]["pair_verdict"]["failed_checks"]) == [
         "10_routing_replay_guard", "11_final_eval", "3_weight_epochs_and_no_traceback"]  # fmt: skip
     assert "e2e:3_weight_epochs_and_no_traceback" in run.summary["fingerprint"]["weight_update_errors"]
     assert (run.out / "triage_ticket.md").is_file()
-    assert publish(run, tmp_path / "rl") is None
+    with pytest.raises(run_daily.ConfigError, match="never published"):
+        publish.merge(site_of(run, tmp_path), tmp_path / "rl", {"run_id": "42"})
 
 
 # ------------------------------------------------------------------ the verdict

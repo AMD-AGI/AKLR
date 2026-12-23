@@ -174,7 +174,7 @@ jobs:
         run: |
           bash ../.github/scripts/commit_site_data.sh rl \
             "rl: re-render with main $(git rev-parse --short=12 HEAD) (run $GITHUB_RUN_ID)" \
-            python3 -m rl_e2e report manifest
+            python3 -m rl_e2e rerender
 
   kernels:
     if: >-
