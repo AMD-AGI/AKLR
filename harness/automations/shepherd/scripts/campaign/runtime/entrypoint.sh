@@ -14,6 +14,8 @@ eval "$values"
 set +a
 export ANTHROPIC_CUSTOM_HEADERS="Ocp-Apim-Subscription-Key: $ANTHROPIC_API_KEY"
 export ANTHROPIC_SMALL_FAST_MODEL=$MODEL ANTHROPIC_DEFAULT_HAIKU_MODEL=$MODEL
+# A command that names no model runs on the campaign's too, not on a default of Claude Code's or of KernelForge's
+export ANTHROPIC_MODEL=$MODEL KERNEL_AGENTS_MODEL=$MODEL
 
 cd "$CAMPAIGN_WORK_DIR" || exit 1
 : > "$CAMPAIGN_WORK_DIR/run/campaign.log"

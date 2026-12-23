@@ -38,7 +38,8 @@ to `schemas.json` or to an op's `trace.py` re-benches the schemas it affects.
 - `<model>/<run>.jsonl.xz`: a trace (`xzcat` to read), named in `schemas.json` by its path without the suffix. Its first line is the
   server's settings, then a line per forward step: each request's `[q, kv]`, its query rows and the keys its last row
   attends. A step is a prefill, a decode or both: under speculative decoding a verify is `draft_tokens` rows, and an op's
-  `trace.py` tells its calls apart by `q`.
+  `trace.py` tells its calls apart by `q`. A routes trace records a MoE's calls instead: a line per call, each row's
+  top-k experts as the server's router chose them.
 - `schemas.json`: the traces each schema uses.
 
 ## Traces
@@ -46,3 +47,4 @@ to `schemas.json` or to an op's `trace.py` re-benches the schemas it affects.
 | Trace | Run |
 | --- | --- |
 | `glm52-fp8/tp8-mi355x-agentx-c10` | AgentX at concurrency 10 for 0.26 h: `zai-org/GLM-5.2-FP8`, TP8 on 8x MI355X, SGLang 0.5.19, EAGLE with 6 draft tokens. 26,714 steps, 26,160 of them decode verifies. |
+| `minimax_m3/tp4-mi355x-daily-routes` | A routes trace of the daily e2e's MiniMax-M3.1-Flash server: `amd/MiniMax-M3.1-Flash-Quark-MXFP4`, TP4 on 4x MI355X, vLLM 0.35.0, DSpark with 7 draft tokens at synthetic acceptance (8 rows a request), concurrency 1-48, 2026-12-13. Every decode MoE call's routes were recorded; 60 calls of 1,140 (57 layers x 20 steps) a width, seeded, at 8, 16, 64, 72, 80, 120, 128, 136 and 384 rows: 540 calls. |

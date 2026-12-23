@@ -189,19 +189,3 @@ def unshuffle_moe_expert(m, e):
     gu, gus = unshuffle16(m["w13"][e]), s_un(m["w13_scale"][e])
     dn, dns = unshuffle16(m["w2"][e]), s_un(m["w2_scale"][e])
     return gu[:I], gu[IP : IP + I], dn[:, : I // 2], gus[:I, :], gus[IP : IP + I, :], dns[:, : I // 32]
-
-
-FP8_MAX = 448.0
-
-
-def quantize_rows(weight: torch.Tensor, chunk: int = 16384):
-    """e4m3 copy of a bf16 [N, K] weight with one fp32 scale per row (|row|max / 448): the FP8 draft head."""
-    n, k = weight.shape
-    q = torch.empty((n, k), dtype=torch.float8_e4m3fn, device=weight.device)
-    s = torch.empty((n,), dtype=torch.float32, device=weight.device)
-    for i in range(0, n, chunk):
-        w = weight[i : i + chunk].float()
-        scale = w.abs().amax(dim=1).clamp_min(1e-12) / FP8_MAX
-        q[i : i + chunk] = (w / scale[:, None]).clamp(-FP8_MAX, FP8_MAX).to(torch.float8_e4m3fn)
-        s[i : i + chunk] = scale
-    return q, s

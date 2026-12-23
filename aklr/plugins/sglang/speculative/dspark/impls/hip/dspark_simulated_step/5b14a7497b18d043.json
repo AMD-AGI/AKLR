@@ -42,7 +42,10 @@
       "scalars": {
         "simulated_correct_len": 3,
         "simulated_bonus_seed": 12345
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.846,
+      "microseconds": 2.17
     }
   ],
   "layout_variants": {

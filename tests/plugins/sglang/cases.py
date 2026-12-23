@@ -2406,6 +2406,14 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # an MXFP8 dense linear as sglang runs it on gfx950: bf16 rows, the fp8 weight and its e8m0 bytes
+    PointSpec(
+        contract_id="mxfp8_bf16_linear@1.0",
+        axes={"m": 4, "n": 32, "k": 128},
+        dtypes={"x": "bfloat16", "weight": "float8_e4m3fn", "weight_scale": "float8_e8m0", "out": "bfloat16"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     # Kimi-K3's KDA chain verify on sglang 0.5.23's Triton backend shrunk: two heads (12 at TP8), chains of 3
     # tokens (8), a ring of 4 rows (16), the convolution input and beta column slices of sglang's projections;
     # then the softplus gate on one head, a window line more than requests. No padding request is drawn, as
@@ -2537,7 +2545,7 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
-    # Qwen3.8-Flash-Next's launches shrunk: a target verify's four kinds, the MTP draft and its FP8 lm_head
+    # Qwen3.8-Flash-Next's launches shrunk: a target verify's four kinds and the MTP draft
     _qwen38(
         "qwen38_verify_entry@1.0",
         {**_Q38_ROWS, **_Q38_MODEL, **_Q38_GDN, **_Q38_STATE, "vocab": 64, "ngram_rows": 64},
@@ -2563,7 +2571,6 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         {"n_requests": 1, "n_tokens": 4, **_Q38_MODEL, **_Q38_QSA, "n_req_slots": 2, **_Q38_KV, "vocab": 64},
         {"ring": 4},
     ),
-    _qwen38("qwen38_draft_head@1.0", {"n_tokens": 4, "model_dim": 256, "vocab": 64}, {}, "row_major"),
     # SGLang's native MXFP8 MoE (fused_moe_mxfp8_native) shrunk: MiniMax-M3's top 4, here of 8 experts, the
     # scales as the e8m0 values SGLang holds as bytes
     PointSpec(

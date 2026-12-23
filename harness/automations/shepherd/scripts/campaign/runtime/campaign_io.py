@@ -206,10 +206,44 @@ def restore_checkpoint(archive_path, parent, start, backend, forge_task):
     return root
 
 
+def draft_schema(source_path, source_text, rows):
+    """The schema of `rows` ({axes, scalars}) alone with the variant and kernel of the schema at `source_path`:
+    its path (AKLR names a file by its rows and kernel) and its canonical text. The source file stays as it is, with
+    its measurements: rows added to it would rename it and drop them."""
+    from aklr.core.contract.registry import ContractRegistry
+
+    parsed = json.loads(source_text)
+    contract = ContractRegistry.default().for_schema_json(parsed)
+    point = contract.point_from_json(parsed, rows[0]["axes"])
+    kernel = parsed["kernel"]
+    base = contract.narrow(point, workloads=parsed["workloads"], kernel=kernel)
+    workloads = [
+        base.workload_for(contract.point_from_json(parsed, row["axes"]), row.get("scalars") or {}).model_dump(
+            mode="json"
+        )
+        for row in rows
+    ]
+    schema = contract.narrow(point, workloads=workloads, kernel=kernel)
+    op = PurePosixPath(source_path).parents[3]  # <op>/impls/<language>/<name>/<uuid>.json
+    return str(op / schema.relative_path()), schema.schema_text()
+
+
+def read_target_schema(target, read):
+    """The text of a target's schema, `read` giving a file of the baseline by its path. A draft's schema is on no
+    commit yet: it is made of its rows and the schema they are drafted from, the same wherever it is made, and must
+    be the one the target names."""
+    draft = target.get("draft")
+    if draft is None:
+        return read(target["schema"])
+    path, text = draft_schema(draft["from"], read(draft["from"]), draft["rows"])
+    if path != target["schema"]:
+        raise ValueError(f"the draft's rows make {path}, not {target['schema']}")
+    return text
+
+
 def write_target_schema(spec, clone, output_dir):
     target, output_dir = spec["target"], Path(output_dir)
-    source = Path(clone) / target["schema"]
-    schema = json.loads(source.read_text())
+    schema = json.loads(read_target_schema(target, lambda path: (Path(clone) / path).read_text()))
     points = target.get("points")
     if spec["mode"] == "reoptimize":
         sources = schema["kernel"]["sources"]
@@ -389,7 +423,9 @@ def compare_original(spec, summary, clone, start, forge_task):
     sys.path.insert(0, str(Path(forge_task).parent))
     from forge_task import schema, workspace
 
-    original = json.loads(read_git(clone, "show", f"{start}:{spec['target']['schema']}"))
+    original = json.loads(
+        read_target_schema(spec["target"], lambda path: read_git(clone, "show", f"{start}:{path}"))
+    )
     delivered = schema.load(Path(clone) / summary["schema_path"])
     points = {axes_key(point["axes"]): point for point in summary["points"]}
     if {axes_key(workload.axes) for workload in delivered.workloads} != points.keys():
@@ -477,7 +513,8 @@ def summarize_validation(spec, report_dir, clone, base, forge_task=None):
     if not isinstance(base, str) or not SHA_PATTERN.fullmatch(base):
         raise ValueError("base is not a full lowercase commit sha")
     delivered_dir = (target_path.parents[3] / "impls" / spec["backend"] / target_path.parent.name).as_posix()
-    workloads = json.loads(read_git(clone, "show", f"{base}:{target_schema_path}"))["workloads"]
+    source = read_target_schema(spec["target"], lambda path: read_git(clone, "show", f"{base}:{path}"))
+    workloads = json.loads(source)["workloads"]
     changed = read_git(clone, "diff", "--name-only", "--diff-filter=d", base, "HEAD", "--", delivered_dir)
     delivered = [
         path

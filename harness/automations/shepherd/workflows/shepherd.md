@@ -76,7 +76,16 @@ environment:
 runs-on: aklr-shepherd
 timeout-minutes: 55
 
-model: ${{ vars.SHEPHERD_LLM_MODEL }}
+# a set-problems request's passes run on a model of their own (check_request, Choose the model)
+model: ${{ needs.check_request.outputs.model || vars.SHEPHERD_LLM_MODEL }}
+# gh-aw v1.2.2 and its firewall know no price for it and would count its credits by an estimate: Anthropic's list
+# price per token, https://platform.claude.com/docs/en/about-claude/pricing (2026-12-22)
+models:
+  providers:
+    anthropic:
+      models:
+        claude-opus-5.6:
+          cost: {input: "4e-06", output: "2e-05", cache_read: "2e-07", cache_write: "5e-06"}
 
 sandbox:
   agent:
@@ -114,6 +123,18 @@ tools:
     trusted-users: ["aklr-shepherd[bot]"]
 
 steps:
+  - name: Plan a set-problems request from the issue's words
+    if: inputs.item_number != ''
+    continue-on-error: true
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ISSUE: ${{ inputs.item_number }}
+    run: |
+      python -m pip install -q pyyaml==6.0.3
+      mkdir -p /tmp/gh-aw/agent
+      gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" --jq '{title, body}' > "$RUNNER_TEMP/words.json"
+      python3 -I harness/automations/shepherd/scripts/set_problems.py record --issue "$ISSUE" \
+        --words "$RUNNER_TEMP/words.json" --out /tmp/gh-aw/agent/set-problems-record.json
   - name: Restore the accepted campaign request
     if: needs.check_request.outputs.request_run != ''
     uses: actions/download-artifact@v8.0.2
@@ -151,6 +172,13 @@ steps:
         if $run == "" then {running:$issue,resume:null}
         else {running:null,resume:{issue:$issue,run_id:$run,attempt:($attempt|tonumber)}} end
       ' > "$out/shepherd-wake.json"
+      if jq -e '.playbook == "set-problems"' /tmp/gh-aw/cache-memory/request.json > /dev/null 2>&1; then
+        python -m pip install -q pyyaml==6.0.3
+        python3 -I harness/automations/shepherd/scripts/set_problems.py collect \
+          --request /tmp/gh-aw/cache-memory/request.json --out "$out/shepherd-campaigns/progress.json" \
+          --handover /tmp/gh-aw/cache-memory/request.json
+        exit
+      fi
       python3 -I harness/automations/shepherd/scripts/campaign/manager.py collect-results \
         --playbook harness/automations/shepherd/playbooks/optimize-and-deliver-kernels.md \
         --out "$out/shepherd-campaigns" --open-runs "$OPEN_RUNS"
@@ -314,8 +342,20 @@ safe-outputs:
         ref: ${{ github.sha }}
         persist-credentials: false
         path: shepherd-plan
-        sparse-checkout: harness/automations/shepherd
+        sparse-checkout: |
+          harness/automations/shepherd
+          harness/scripts/problem_setting
+          benchmarks/e2e_perf
+          benchmarks/utils
+    - uses: actions/setup-python@v7.1.0
+      if: steps.validate_request.outputs.record == 'true'
+      with:
+        python-version: '3.12'
+    - name: Install PyYAML for the set-problems registry
+      if: steps.validate_request.outputs.record == 'true'
+      run: python -m pip install -q pyyaml==6.0.3
     - name: Check accepted targets and reserve the whole batch
+      id: check_plan
       if: steps.validate_request.outputs.record == 'true'
       env:
         ISSUE: ${{ inputs.item_number || inputs.running_issue }}
@@ -324,7 +364,9 @@ safe-outputs:
         REQUEST_RUN: ${{ needs.check_request.outputs.request_run }}
         SOURCE_SHA256: ${{ needs.check_request.outputs.source }}
         RELABELED: ${{ steps.validate_request.outputs.relabeled }}
+        ASKS_PROBLEMS: ${{ needs.check_request.outputs.asks_problems }}
         AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
+        GH_TOKEN: ${{ github.token }}
       run: |
         mv "$GITHUB_WORKSPACE/shepherd-plan" "$RUNNER_TEMP/shepherd-plan"
         python3 -I "$RUNNER_TEMP/shepherd-plan/harness/automations/shepherd/scripts/campaign/manager.py" check-plan
@@ -336,6 +378,15 @@ safe-outputs:
         path: ${{ runner.temp }}/proposed/request.json
         if-no-files-found: error
         overwrite: true
+    # The pass after the one that hands a set-problems request over to its campaigns launches them (check_request).
+    - name: Mark a request whose campaigns are to be launched
+      if: steps.check_plan.outputs.handed_over == 'true'
+      uses: actions/upload-artifact@v7.0.2
+      with:
+        name: shepherd-handover-${{ inputs.item_number || inputs.running_issue }}
+        path: ${{ runner.temp }}/proposed/request.json
+        if-no-files-found: error
+        retention-days: 7
   add-comment:
     footer: false
     max: 1
@@ -390,6 +441,10 @@ safe-outputs:
     allowed: ["ci:gpu"]
 
 jobs:
+  # it reads the agent's output on the agent's model, which without this need would be an empty value
+  detection:
+    needs: [check_request]
+    timeout-minutes: 20
   check_request:
     needs: [pre_activation]
     if: >-
@@ -408,6 +463,8 @@ jobs:
       delivery_limit: ${{ vars.SHEPHERD_MAX_OPEN_PRS }}
       stale: ${{ steps.request.outputs.stale }}
       open_runs: ${{ steps.request.outputs.open_runs }}
+      model: ${{ steps.model.outputs.model }}
+      asks_problems: ${{ steps.request.outputs.asks_problems }}
     steps:
       - name: Check the request of the run
         id: request
@@ -435,6 +492,10 @@ jobs:
               return core.setOutput('stale', 'true');
             }
             if (!campaign) {
+              // A new request asks for problems in its own words (playbooks/set-problems.md); an accepted one is read below.
+              const words = `${issue.title}\n${issue.body ?? ""}`;
+              const asks = /\bset(?:ting)?[- ](?:the |its |our )?(?:hot[- ])?(?:kernel )?problems\b|\b(?:find|list|identify) (?:the |its |our )?(?:hot )?kernel problems\b|\bproblem[- ]setting\b|\bwhich (?:of (?:its|the) )?(?:hot )?kernels\b[^.?!\n]*\btake on\b|\bhot kernels\b[^.?!\n]*\bproblems\b|出题|题单/i;
+              core.setOutput("asks_problems", String(asks.test(words)));
               const source = JSON.stringify([issue.title, issue.body ?? ""]);
               core.setOutput("source", require("node:crypto").createHash("sha256").update(source).digest("hex"));
             }
@@ -442,7 +503,7 @@ jobs:
               ...context.repo, name: `shepherd-request-${number}`, per_page: 100,
             });
             if (campaign && !records.length) core.setOutput("legacy_since", issue.created_at);
-            let observed;
+            let observed, handedOver = false;
             for (const artifact of records.sort((a, b) => b.created_at.localeCompare(a.created_at))) {
               if (artifact.expired || artifact.workflow_run?.head_branch !== "main") continue;
               const { data: run } = await github.rest.actions.getWorkflowRun({
@@ -453,6 +514,11 @@ jobs:
                   (run.display_title === `shepherd ${number}` || run.display_title.startsWith(`shepherd ${number} wake `))) {
                 core.setOutput("request_run", String(run.id));
                 observed = run.run_started_at;
+                // The pass that hands a set-problems request over to its campaigns leaves their launch to the next.
+                const { data: marks } = await github.rest.actions.listWorkflowRunArtifacts({
+                  ...context.repo, run_id: run.id, name: `shepherd-handover-${number}`, per_page: 1,
+                });
+                handedOver = marks.artifacts.some(item => !item.expired);
                 break;
               }
             }
@@ -483,7 +549,7 @@ jobs:
             core.setOutput('open_runs', JSON.stringify([...open]));
             if (!campaign) return;
             // A freshly adopted request can dispatch only on the pass after its first record.
-            if (!open.size && records.length === 1) changed = true;
+            if (!open.size && (records.length === 1 || handedOver)) changed = true;
             // Workload, allocation and kernel phase artifacts appear while execute is in progress.
             for (const run_id of open) {
               if (changed) break;
@@ -504,6 +570,31 @@ jobs:
             }
             if (!changed) return core.setOutput('stale', 'true');
             core.setOutput('campaign', String(number));
+      - name: Read the accepted request
+        if: steps.request.outputs.request_run != '' && steps.request.outputs.stale != 'true'
+        uses: actions/download-artifact@v8.0.2
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.request.outputs.request_run }}
+          name: shepherd-request-${{ inputs.running_issue || inputs.item_number }}
+          path: ${{ runner.temp }}/accepted
+      # A set-problems request, and the campaign its problems become, run on this model unless the repository names
+      # another for them. Every other request keeps SHEPHERD_LLM_MODEL: no model here.
+      - name: Choose the model
+        id: model
+        if: steps.request.outputs.stale != 'true'
+        env:
+          PROBLEMS_MODEL: ${{ vars.SHEPHERD_PROBLEMS_LLM_MODEL || 'Claude-Opus-5.6' }}
+          ASKS: ${{ steps.request.outputs.asks_problems }}
+          ACCEPTED: ${{ runner.temp }}/accepted/request.json
+        run: |
+          problems=$ASKS
+          if [[ -f $ACCEPTED ]] && jq -e '.playbook == "set-problems" or has("problem_set")' "$ACCEPTED" > /dev/null; then
+            problems=true
+          fi
+          [[ $problems == true ]] || { echo "No set-problems request: the shepherd's own model."; exit 0; }
+          echo "model=$PROBLEMS_MODEL" >> "$GITHUB_OUTPUT"
+          echo "::notice::A set-problems request: its passes run on $PROBLEMS_MODEL."
   route_request:
     needs: [pre_activation]
     if: >-
@@ -645,8 +736,13 @@ name in this issue's working notes.
 | Playbook | The request asks | Not this | Page |
 |---|---|---|---|
 | `optimize-and-deliver-kernels` | to make AKLR kernels, ops, schemas or a model's kernels faster, to write kernels for schemas that have none, or to keep optimizing until a speedup or a budget is reached: "make Kimi-K3's GEMMs 20% faster", "bring `bmm_n128_k512` to its roofline", "optimize 32 random kernels" | a question about a kernel, a review of a kernel's pull request, a fix to a kernel's bug or test: ordinary tasks | `harness/automations/shepherd/playbooks/optimize-and-deliver-kernels.md` |
+| `set-problems` | to find which kernels of one model's serving point AKLR should take on, its hot kernels and their problems, whatever else it wishes for them: "set problems for <model> on SGLang, MI355X TP8, 8K in / 1K out at concurrency 16", "出题" | making named kernels faster or writing them, with no problems to find first: `optimize-and-deliver-kernels` | `harness/automations/shepherd/playbooks/set-problems.md` |
 | `diagnose-stops` | why a shepherd request stopped, or why a run of the shepherd or a campaign failed | a failing test or CI job that is not the shepherd's: an ordinary task | none: `diagnose-stops` is a workflow of its own |
 | `ordinary-task` | anything else a member asks of the repository | | `harness/automations/shepherd/playbooks/ordinary-task.md` |
+
+Kernel campaigns take GPUs for hours: route to `optimize-and-deliver-kernels` only a request that plainly asks for
+kernels to be written or made faster. One that asks for problems is `set-problems` even if it also wishes for faster
+kernels, and one that leaves it unclear is not kernel work.
 
 Read the selected page in full. For kernel work, follow its routing or continuation pass.
 Only a continuation may launch pods. Check open Shepherd drafts against the repository limit
