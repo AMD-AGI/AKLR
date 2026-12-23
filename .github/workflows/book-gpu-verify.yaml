@@ -121,7 +121,8 @@ jobs:
     permissions:
       contents: read
       actions: read
-      issues: read
+      # GitHub checks even the skipped set-problems reporter. The GPU job itself requests only read access.
+      issues: write
     uses: ./.github/workflows/run-on-safe.yml
     secrets:
       SHEPHERD_SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}

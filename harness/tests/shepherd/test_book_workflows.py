@@ -88,6 +88,21 @@ def test_a_recheck_hands_on_the_same_claims_as_the_next_attempt(tmp_path):
         assert step(WEEKLY["gate"], name)["if"] == "steps.phase.outputs.phase == 'recheck'"
 
 
+def test_book_gpu_call_allows_the_nested_jobs_but_keeps_gpu_execution_read_only():
+    # GitHub checks every job of the called workflow before it evaluates a job's condition.
+    caller = CHECK["gpu"]
+    called = yaml.safe_load((ROOT / caller["uses"]).read_text())["jobs"]
+    levels = {"none": 0, "read": 1, "write": 2}
+    for name, job in called.items():
+        for scope, access in job["permissions"].items():
+            allowed = caller["permissions"].get(scope, "none")
+            assert levels[access] <= levels[allowed], (name, scope, access, allowed)
+            if access == "write":
+                assert (name, scope) == ("problems-report", "issues")
+    assert caller["with"]["task"] == "book-verify"
+    assert "inputs.task == 'set-problems'" in called["problems-report"]["if"]
+
+
 def test_the_gpu_check_takes_the_pull_request_of_the_claims_branch(tmp_path):
     bundle(tmp_path, branch="book-weekly/a_b")
     head = "a" * 40
