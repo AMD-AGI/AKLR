@@ -1241,9 +1241,3 @@ class MtpDraftReference(_LayersReference):
         h, ssq, states = _layers(call, nudge(h), ssq, ("qsa",), L, last=True)
         hidden = final_mix(h, ssq, call["final_hc_norm"], call["final_hc_down"], call["final_hc_up"])
         return {"h_out": h.to(torch.bfloat16), "hidden": hidden.to(torch.bfloat16), **states}
-
-
-class DraftHeadReference(OpReference):
-    def reference(self, *, hidden, weight, scale, **_):
-        """hidden times each FP8 row dequantized at its scale, in float32."""
-        return {"logits": hidden.float() @ (weight.float() * scale[:, None]).T}
