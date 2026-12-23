@@ -1,15 +1,13 @@
 # SPDX-License-Identifier: MIT
-"""Shared helpers of the single-server RL gates (G1 weight reload, G2 routing replay).
-
-A gate starts one TP1 SGLang server per arm (AKLR off, AKLR on) with the flags Miles gives its rollout
-engines, drives it over HTTP, and reads AKLR's evidence from the server log:
+"""What the single-server RL gates (G1, G2) and the rollout sweep share: an arm's environment and server, and AKLR's
+evidence in its log:
 
     aklr hooks N sglang functions on sglang <version>            (start-up, once per process)
     [aklr plugin] ... target=<hooked fn> ... result=<served|fallback> reason=<...>   (AKLR_TRACE)
     [aklr op] ... contract=<id> ... result=<served|fallback> ...                     (AKLR_TRACE)
     aklr weight epoch N (<where>): C callbacks, weight_loader on K of P parameters   (each weight update)
 
-Nothing here imports torch: the weight sender of G1 picks its own GPU before it does.
+Nothing here imports torch: G1's weight sender picks its own GPU before it does.
 """
 
 from __future__ import annotations
@@ -23,6 +21,13 @@ import sys
 import time
 from pathlib import Path
 
+# The routes of a whole MoE block, and sglang's router. sglang records each layer's routed experts inside
+# select_experts for the trainer's routing replay (R3): with it on, neither may be AKLR's.
+MOE_BLOCK_ROUTES = (
+    "sglang.srt.models.qwen2_moe.Qwen2MoeSparseMoeBlock.forward",
+    "sglang.srt.models.qwen2_moe.Qwen2MoeSparseMoeBlock._forward_router_experts",
+)
+SELECT_EXPERTS = "sglang.srt.layers.moe.topk.select_experts"
 HOOKS = re.compile(r"aklr hooks (\d+) sglang functions on sglang (\S+?)(?:;|\s|$)")
 PLUGIN = re.compile(
     r"\[aklr plugin\] pid=(\d+) framework=sglang target=(\S+) route=(\S+) result=(\w+) reason=(\S+)"
@@ -36,12 +41,9 @@ EPOCH = re.compile(
 FAILURE = re.compile(
     r"Traceback \(most recent call last\)|CUDA out of memory|HIP out of memory|Segmentation fault"
 )
-# A warning SGLang logs with a traceback and carries on from: its tracebacks are counted apart from the failures.
-TOLERATED = {
-    # with --skip-server-warmup (as Miles starts its engines) the server posts /freeze_gc to itself from a thread
-    # that races uvicorn's bind; when it wins, the connection is refused and the processes' GC is left unfrozen
-    "post-warmup freeze_gc failed": "SGLang's own /freeze_gc call lost the race with its server's socket bind",
-}
+# Warnings SGLang logs with a traceback and carries on from, counted apart from the failures. This one: the server
+# posts /freeze_gc to itself from a thread that races its own socket's bind, and may lose.
+TOLERATED = ("post-warmup freeze_gc failed",)
 RECORD = re.compile(r"\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d")
 ACTOR = re.compile(r"\((\w+ pid=\d+)\)")
 
@@ -68,25 +70,17 @@ def count_failures(text: str) -> tuple[int, dict[str, int]]:
     return failures, {m: n for m, n in tolerated.items() if n}
 
 
-AITER_PLUGIN = {"image": None, "stack": "1", "capture": "capture"}
-
-
 def aklr_env(
     enable: bool,
     work_dir: Path,
     *,
-    disable: str = "",
-    export: bool = True,
+    aiter_mode: str = "image",
     trace: str = "all",
     measured_dir: str = "",
-    aiter_mode: str = "image",
 ) -> dict[str, str]:
-    """The environment of one arm. Off: the image's own plugins only, so an installed AKLR is not loaded.
-    On: AKLR's plugin with its routes (SGLANG_PLUGINS alone hooks nothing), traced and exported unless told
-    otherwise (a timing arm is neither: trace="" and export=False).
-
-    measured_dir is AKLR_MEASURED_DIR (validate's schemas/ of L1a's run); aiter_mode is what gates/verify_target_served.py
-    --aiter-mode is told: image leaves AKLR_AITER_PLUGIN unset, stack sets 1, capture sets capture."""
+    """The environment of one arm. Off: the image's own plugins only, so an installed AKLR is not loaded. On:
+    AKLR's plugin with its routes (SGLANG_PLUGINS alone hooks nothing), as a provider of the stack AITER under
+    aiter_mode `stack`; measured_dir is AKLR_MEASURED_DIR."""
     env = {
         "SGLANG_USE_AITER": "1",
         # sglang's online MXFP4 conversion of the GDN projections drops weight_loader (sglang#56410)
@@ -94,15 +88,11 @@ def aklr_env(
         "FLA_TILELANG": "0",
         "PYTHONUNBUFFERED": "1",
     }
-    # SGLANG_PLUGINS_BASE: the plugins the image ships, loaded in both arms (as runners/run_miles_grpo.sh does), so
-    # that an AKLR-on arm is the AKLR-off arm plus AKLR and a comparison of the two measures AKLR alone. Unset, it
-    # is the Miles image's own plugin in both.
+    # the image's own plugins, in both arms: a comparison of the two then measures AKLR alone
     base = os.environ.get("SGLANG_PLUGINS_BASE", "") or "sgl_amd_mono"
     if not enable:
         env["SGLANG_PLUGINS"] = base
         return env
-    if aiter_mode not in AITER_PLUGIN:
-        raise ValueError(f"aiter_mode {aiter_mode!r}: expected one of {sorted(AITER_PLUGIN)}")
     cache = work_dir / "aklr_cache"
     env.update(
         SGLANG_PLUGINS=f"{base},aklr",
@@ -113,21 +103,16 @@ def aklr_env(
     )
     if trace:
         env["AKLR_TRACE"] = trace
-    if export:
-        env.update(AKLR_EXPORT="1", AKLR_EXPORT_DIR=str(work_dir / "aklr_export"))
-    if disable:
-        env["AKLR_DISABLE"] = disable
     if measured_dir:
         env["AKLR_MEASURED_DIR"] = str(measured_dir)
-    if AITER_PLUGIN[aiter_mode]:
-        env["AKLR_AITER_PLUGIN"] = AITER_PLUGIN[aiter_mode]
+    if aiter_mode == "stack":
+        env["AKLR_AITER_PLUGIN"] = "1"
     return env
 
 
 def holds_aklr(entry: str) -> bool:
-    """Whether a PYTHONPATH entry is an AKLR checkout, or a directory of nothing but AKLR's dist-info (its entry
-    points). A site directory that holds other packages beside that dist-info (a stack AITER installed with
-    pip --target) is not: dropping it from one arm would change that arm's AITER."""
+    """Whether a PYTHONPATH entry is an AKLR checkout, or a directory of nothing but AKLR's dist-info. A site
+    directory with other packages beside it is not: dropping it from one arm would change that arm's AITER."""
     path = Path(entry)
     if (path / "aklr" / "__init__.py").exists():
         return True
@@ -140,10 +125,8 @@ def holds_aklr(entry: str) -> bool:
 
 def arm_environ(env: dict[str, str], inherited: dict[str, str] | None = None) -> dict[str, str]:
     """The whole environment of an arm's server: the caller's, less everything that would switch AKLR on or
-    steer it, then the arm's own. An arm is what its env says and nothing the caller happened to export: an
-    AKLR_AITER_PLUGIN=1 left in the caller's shell would make an AKLR-off arm on the stack AITER a provider.
-    An arm without AKLR_SGLANG_PLUGIN also loses the PYTHONPATH entries that hold AKLR (its checkout, its
-    dist-info), so that neither sglang's nor aiter's plugin discovery can find it."""
+    steer it, then the arm's own. An arm without AKLR also loses the PYTHONPATH entries that hold it, so that
+    neither sglang's nor aiter's plugin discovery finds it."""
     inherited = dict(os.environ if inherited is None else inherited)
     full = {k: v for k, v in inherited.items() if not k.startswith("AKLR_") and k != "SGLANG_PLUGINS"}
     if env.get("AKLR_SGLANG_PLUGIN") != "1" and "PYTHONPATH" not in env:
@@ -159,7 +142,7 @@ def arm_environ(env: dict[str, str], inherited: dict[str, str] | None = None) ->
 class Server:
     """One TP1 SGLang server on one GPU, as Miles starts a rollout engine."""
 
-    # how often start-up is polled, and the pause after a stop; the tests shorten it
+    # how often start-up is polled, and the pause after a stop
     poll_s = float(os.environ.get("RL_BENCH_SERVER_POLL_S", "5"))
 
     def __init__(
@@ -223,8 +206,16 @@ class Server:
             raise RuntimeError(f"/{endpoint} -> {response.status_code}: {response.text[:2000]}")
         return response.json() if response.content else None
 
-    def generate(self, payload: dict, timeout: float = 1800.0):
-        return self.post("generate", payload, timeout=timeout)
+    def generate(self, payload: dict) -> dict:
+        return self.post("generate", payload)
+
+    def flush_cache(self) -> None:
+        """Drop the prefix cache: what it holds is of an earlier round's weights, or skips the work asked for."""
+        import requests
+
+        response = requests.post(f"{self.url}/flush_cache?timeout=60", timeout=180)
+        if response.status_code != 200:
+            raise RuntimeError(f"/flush_cache -> {response.status_code}: {response.text[:500]}")
 
     def stop(self) -> None:
         if self.proc.poll() is None:
@@ -247,20 +238,11 @@ def read_evidence(log: Path) -> dict:
     for _pid, target, _route, result, reason in PLUGIN.findall(text):
         routes.setdefault(target, {}).setdefault(result, set()).add(reason)
     ops: dict[str, dict[str, set]] = {}
-    kernels: dict[str, set] = {}
-    for _pid, contract, _scenario, _point, result, kernel, reason in OP.findall(text):
+    for _pid, contract, _scenario, _point, result, _kernel, reason in OP.findall(text):
         ops.setdefault(contract, {}).setdefault(result, set()).add(reason)
-        if result == "served":
-            kernels.setdefault(contract, set()).add(kernel)
     epochs = [
-        {
-            "epoch": int(e),
-            "source": source,
-            "callbacks": int(c),
-            "with_weight_loader": int(k),
-            "parameters": int(p),
-        }
-        for e, source, c, k, p in EPOCH.findall(text)
+        {"epoch": int(epoch), "callbacks": int(callbacks), "with_weight_loader": int(loaders)}
+        for epoch, _source, callbacks, loaders, _parameters in EPOCH.findall(text)
     ]
     outside = re.search(
         r"aklr hooks \d+ sglang functions on sglang \S+; not (.*?), outside their version policy", text
@@ -274,30 +256,22 @@ def read_evidence(log: Path) -> dict:
         "op_trace": {c: {r: sorted(v) for r, v in d.items()} for c, d in sorted(ops.items())},
         "routes_served": sorted(t for t, d in routes.items() if "served" in d),
         "ops_served": sorted(c for c, d in ops.items() if "served" in d),
-        "kernels_served": {c: sorted(k) for c, k in sorted(kernels.items())},
         "weight_epochs": epochs,
         "failure_lines": failures,
         "tolerated_warnings": tolerated,
     }
 
 
-def load_prompts(data: str, tokenizer, count: int, *, key: str = "prompt") -> list[list[int]]:
+def load_prompts(data: str, tokenizer, count: int) -> list[list[int]]:
     """The first ``count`` prompts of a jsonl dataset as chat-templated token ids."""
     prompts = []
     with open(data) as rows:
         for line in rows:
             if len(prompts) == count:
                 break
-            row = json.loads(line)
-            value = row[key]
+            value = json.loads(line)["prompt"]
             messages = value if isinstance(value, list) else [{"role": "user", "content": str(value)}]
             prompts.append(tokenizer.apply_chat_template(messages, tokenize=True, add_generation_prompt=True))
     if len(prompts) < count:
         raise ValueError(f"{data} has {len(prompts)} prompts, {count} wanted")
     return [list(getattr(ids, "input_ids", ids)) for ids in prompts]
-
-
-def write_json(path: str | Path, payload: dict) -> None:
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")

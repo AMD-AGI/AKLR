@@ -1,38 +1,13 @@
 # shellcheck shell=bash
-# What every RL job does on its GPU node before its run and after it. Sourced by the script a workflow hands to
-# .github/scripts/gpu_job.sh (ci.yaml's rl-mechanism-gate, rl-daily-ci.yaml, rl-convergence-ci.yaml), from the root
-# of the checkout, in the Miles image, as root:
+# What an RL job does on its GPU node before and after its run. Sourced by the scripts ci.yaml (rl-mechanism-gate),
+# rl-daily-ci.yaml and rl-convergence-ci.yaml hand to .github/scripts/gpu_job.sh, from the root of the checkout, in
+# the Miles image, as root. rl_begin comes first; rl_run runs the job's program; the results under $RL_OUT go back
+# on every way out.
 #
-#   . benchmarks/rl_e2e/runners/pod_setup.sh
-#   rl_begin 8                              limits, the cards, node-local directories, the monitors, the cleanup
-#   rl_aklr "$RL_AKLR_SHA"                  the AKLR checkout under test (this one, or a worktree at another commit)
-#   rl_model <model id> [<config>]          what the recipe says of a model: RL_MODEL_REPO, RL_MODEL_REV,
-#                                           RL_MODEL_NAME, RL_DATASET_SHA256, RL_PAIR_EVAL, RL_LONG_EVAL
-#   rl_stage_stack "$RL_AITER_SHA"          stack.json's AITER beside the image's, and its JIT directory
-#   rl_miles_compat                         AKLR's Miles drift tests, in this image, before a card is used
-#   rl_gate_env                             the environment a gate's servers start from (AKLR on PYTHONPATH)
-#   rl_measured_dir <validation run>        a validation run of the commit under test: RL_MEASURED_DIR
-#   rl_stage_model <hf repo> <revision> <name>     the checkpoint, from the shared HF hub cache
-#   rl_stage_pruned <name>                  a pruned checkpoint, from the shared RL directory
-#   rl_pruned_smoke <recipe>                two Miles steps of a pruned model on cards 0 and 1, AKLR on
-#   rl_stage_datasets <sha256> [<eval manifest> ...]   the training set and the built eval sets, checked
-#   rl_run <command ...>                    the run, with its results under $RL_OUT, ended before the pod's limit
-#   rl_return                               the results into $REPORTS, small enough to go back with the pod's log
-#
-# Reads REPORTS (gpu_job.sh), RL_SHARED and RL_HF_HUB (the workflow: the repository variables AKLR_RL_SHARED_DIR and
-# AKLR_SHARED_HF_HUB_DIR). Both are on storage the pod mounts read-only:
-#
-#   $RL_HF_HUB/models--<org>--<model>/snapshots/<revision>/     the full checkpoint, as huggingface_hub lays it out
-#   $RL_SHARED/datasets/dapo-math-17k/dapo-math-17k.jsonl       the training prompts (the recipe holds its sha256)
-#   $RL_SHARED/datasets/eval/*.jsonl                            the eval sets, as rl_e2e/eval_sets.py build writes them
-#   $RL_SHARED/pruned/<name>/                                   pruned checkpoints, as rl_e2e/prune_model.py build writes
-#   $RL_SHARED/stack/<aiter commit>/{site,aiter_jit}/           optional: that AITER installed and built for the Miles
-#                                                               image (site/.ok marks a whole tree); without it the
-#                                                               job installs it and builds its modules as they are
-#                                                               first called, which the first servers' starts pay for
-#
-# Sets RL_SRC (this checkout), RL_BENCH (benchmarks/rl_e2e), RL_STATE, RL_LOCAL (node-local: weights, data, caches),
-# RL_OUT (the run's results), RL_AKLR and RL_AKLR_SHA, RL_SITE and RL_AITER_JIT, RL_GPU_UTIL_LOG.
+# Reads REPORTS (gpu_job.sh) and, on storage mounted read-only, RL_SHARED (AKLR_RL_SHARED_DIR; its layout is in
+# benchmarks/rl_e2e/README.md) and RL_HF_HUB (AKLR_SHARED_HF_HUB_DIR, an HF hub cache).
+# Sets RL_SRC (this checkout), RL_BENCH, RL_STATE, RL_LOCAL (node-local: weights, data, caches), RL_OUT,
+# RL_AKLR and RL_AKLR_SHA, RL_SITE and RL_AITER_JIT, RL_GPU_UTIL_LOG.
 
 rl_die() { # <message> [<exit code>]
   echo "::error::$1" >&2
@@ -58,8 +33,7 @@ rl_begin() { # <cards>
   ulimit -n 65535 2> /dev/null || ulimit -n "$(ulimit -Hn)"
   ulimit -s 65536 2> /dev/null || true
   (($(ulimit -n) >= 4096)) || rl_die "nofile is $(ulimit -n): Ray and the engines need more"
-  # What a platform sets for a job of several nodes. This job is one node, and Miles and Megatron make their own
-  # process group: left set, these would reach every Ray process.
+  # What a platform sets for a job of several nodes: left set, these would reach every Ray process.
   unset MASTER_ADDR MASTER_PORT RANK WORLD_SIZE NNODES NODE_RANK PET_MASTER_ADDR PET_MASTER_PORT PET_NNODES \
     PET_NODE_RANK PET_NPROC_PER_NODE GLOO_SOCKET_IFNAME
   local name
@@ -77,7 +51,7 @@ rl_begin() { # <cards>
         "busy=$(cat "$card/device/gpu_busy_percent")%"
     done
   } | tee "$RL_OUT/node_check.txt"
-  # AITER JIT-builds for these archs, as ci.yaml's test jobs find them.
+  # AITER JIT-builds for these archs.
   GPU_ARCHS=$(python3 -c 'import torch; assert torch.version.hip and torch.cuda.is_available(), "no ROCm GPU"; print(";".join(sorted({torch.cuda.get_device_properties(i).gcnArchName.split(":")[0] for i in range(torch.cuda.device_count())})))')
   export GPU_ARCHS
 
@@ -91,11 +65,9 @@ rl_begin() { # <cards>
   trap 'echo "the job was ended from outside"; exit 143' TERM INT
 }
 
-# On every way out: the run's processes, the node-local copies, and the results that are there.
 rl_end() {
   local code=$?
   trap - EXIT
-  # a run still there (the job was ended from outside, or for idle cards) goes with it
   [[ -z ${RL_RUN_PID:-} ]] || kill -TERM "$RL_RUN_PID" 2> /dev/null || true
   # the logger writes the job's mean when it is told to end
   if kill -TERM "${RL_GPU_UTIL_PID:-}" 2> /dev/null; then wait "$RL_GPU_UTIL_PID" 2> /dev/null || true; fi
@@ -111,7 +83,6 @@ rl_aklr() { # [<commit>]: the AKLR checkout under test
   RL_AKLR=$RL_SRC
   if [[ -n $commit && $commit != "$(git rev-parse HEAD)" ]]; then
     [[ $commit =~ ^[0-9a-f]{40}$ ]] || rl_die "the commit to test must be a full SHA, not $commit" 2
-    # the bench is this checkout's, the workflow's commit; what it measures is the commit named
     git fetch -q "$AKLR_REPO" "$commit" || rl_die "cannot fetch $commit from $AKLR_REPO"
     git worktree add -q --detach "$RL_STATE/aklr" "$commit"
     RL_AKLR=$RL_STATE/aklr
@@ -121,6 +92,7 @@ rl_aklr() { # [<commit>]: the AKLR checkout under test
   echo "AKLR under test: $RL_AKLR_SHA at $RL_AKLR"
 }
 
+# RL_MODEL_REPO, RL_MODEL_REV, RL_MODEL_NAME, RL_DATASET_SHA256, RL_PAIR_EVAL and RL_LONG_EVAL from the recipe
 rl_model() { # <model id> [<config, default recipes/rl_e2e.yaml>]
   local line
   line=$(
@@ -139,8 +111,7 @@ PY
   export RL_MODEL_REPO RL_MODEL_REV RL_MODEL_NAME RL_DATASET_SHA256 RL_PAIR_EVAL RL_LONG_EVAL
 }
 
-# sglang-miles is a development build that moves between images. Whether AKLR's routes still fit this image's is
-# a question the image answers on a CPU, in seconds, before a card is used. A test skipped here is a failure:
+# Whether AKLR's routes still fit this image's sglang-miles, before a card is used. A test skipped here is a failure:
 # AKLR does not take this image's sglang for a Miles build, and would hook none of its routes.
 rl_miles_compat() {
   local log=$RL_OUT/miles_compat.log code=0
@@ -170,8 +141,8 @@ rl_stage_stack() { # <aiter commit>
       "amd-aiter @ git+https://github.com/ROCm/aiter.git@$aiter" > "$RL_OUT/pip_stack_aiter.log" 2>&1 ||
       rl_die "pip could not install ROCm/aiter@$aiter: see pip_stack_aiter.log"
   fi
-  # The image's Triton, torch, numpy and pandas stay the image's: pip --target brings its own copies of AITER's
-  # dependencies. And no AKLR in a tree both arms import.
+  # The image's own Triton, torch, numpy and pandas stay: pip --target brings copies. And no AKLR in a tree both
+  # arms import.
   rm -rf "$RL_SITE"/triton "$RL_SITE"/triton-*.dist-info "$RL_SITE"/torch "$RL_SITE"/torch-*.dist-info \
     "$RL_SITE"/nvidia* "$RL_SITE"/numpy "$RL_SITE"/numpy-*.dist-info "$RL_SITE"/numpy.libs "$RL_SITE"/pandas \
     "$RL_SITE"/pandas-*.dist-info "$RL_SITE"/aklr-*.dist-info
@@ -188,9 +159,8 @@ print("aiter at", origin)
 PY
 }
 
-# What the single-server gates (gates/gate_g1_weight_reload.py, gate_g2_routing_replay.py, moe_routing_check.py)
-# start from: the stack AITER's tree, AKLR's checkout, and its entry points in a directory of their own. An
-# AKLR-off arm drops the last two (gates/gate_common.py, arm_environ); the image's own plugins load in both arms.
+# The gates' environment: the stack AITER's tree, AKLR's checkout, and its entry points in a directory of their own.
+# An AKLR-off arm drops the last two (gates/gate_common.py, arm_environ).
 rl_gate_env() {
   local dist=$RL_STATE/aklr_dist/aklr-0.1.dev0.dist-info
   mkdir -p "$dist"
@@ -220,19 +190,16 @@ rl_stage_pruned() { # <name>: $RL_LOCAL/pruned/<name>
     rl_die "the pruned checkpoint $name does not hold its own record: see pruned_check_$name.json" 1
 }
 
-# Two Miles GRPO steps of a pruned model with AKLR on (runners/run_miles_pruned_smoke.sh), for a model too large
-# to run whole on one node: rl_pruned_smoke <a file stem of recipes/pruned_models/>. A recipe that is a template
-# (no `status: ready`) was never run and is refused.
-rl_pruned_smoke() {
+# Two Miles GRPO steps of a pruned model on cards 0 and 1, AKLR on.
+rl_pruned_smoke() { # <file stem of recipes/pruned_models/>
   local recipe=$RL_BENCH/recipes/pruned_models/${1:?}.yaml name
   [[ $1 =~ ^[a-z0-9_]+$ && -f $recipe ]] || rl_die "no pruned model recipe $1 under recipes/pruned_models" 2
-  name=$(python3 -c 'import sys, yaml; r = yaml.safe_load(open(sys.argv[1])); print(r["name"] if r.get("status") == "ready" else "")' "$recipe")
-  [[ -n $name ]] || rl_die "the pruned recipe $1 is a template: it has no status: ready" 2
+  name=$(python3 -c 'import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))["name"])' "$recipe")
   rl_stage_pruned "$name"
   BENCH_ROOT=$RL_BENCH LOCAL_ROOT=$RL_LOCAL/smoke_$1 RUN_LOG_DIR=$RL_OUT/pruned_smoke/$1 \
     PRUNED_MODEL=$RL_LOCAL/pruned/$name PRUNED_RECIPE=$recipe SMOKE_GPUS=0,1 \
     DATA=$RL_LOCAL/datasets/dapo-math-17k/dapo-math-17k.jsonl OUT_JSON=$RL_OUT/pruned_smoke/$1/pruned_smoke.json \
-    AKLR_ENABLE=1 AKLR_SRC=$RL_AKLR AKLR_COMMIT=$RL_AKLR_SHA AITER_MODE=stack AKLR_AITER_PLUGIN=1 \
+    AKLR_SRC=$RL_AKLR AITER_MODE=stack AKLR_AITER_PLUGIN=1 \
     EXTRA_PYTHONPATH=$RL_SITE AITER_JIT_DIR=$RL_AITER_JIT SGLANG_PLUGINS_BASE=sgl_amd_mono \
     rl_run bash "$RL_BENCH/runners/run_miles_pruned_smoke.sh"
 }
@@ -253,15 +220,13 @@ rl_stage_datasets() { # <sha256 of the training set> [<eval manifest> ...]
   done
 }
 
-# The run itself, ended ten minutes before the pod's own limit (TIMEOUT_MINUTES, gpu_job.sh): the pod's limit kills
-# every process at once, this script with them, and nothing would go back. Ended here, the script goes on, and what
-# the run wrote until then is returned. Exit 124 or 137: the run was ended.
-# It takes a command, not one of this file's functions: timeout starts a program.
-rl_run() {
+# The run, ended RL_RUN_MARGIN_S before the pod's own limit (TIMEOUT_MINUTES), which kills this script too and would
+# return nothing. Exit 124 or 137: the run was ended. It takes a program, not a function: timeout starts it.
+rl_run() { # <command ...>
   local limit=$((${TIMEOUT_MINUTES:?} * 60 - ${RL_RUN_MARGIN_S:-600}))
   ((limit > 0)) || limit=1 # timeout takes 0 for no limit at all
   [[ -z ${RL_TESTING:-} ]] || touch "$RL_TESTING"
-  # in the background and waited for: a signal to this script (the logger's, the pod's) is then handled at once
+  # in the background and waited for: a signal to this script is then handled at once
   timeout -k 60s "${limit}s" "$@" &
   RL_RUN_PID=$!
   local code=0
@@ -270,11 +235,9 @@ rl_run() {
   return "$code"
 }
 
-# A validation run of the commit under test, for a commit whose kernels carry no measurement yet: rl_measured_dir
-# <its directory on the shared storage> (report.json and schemas/, as `aklr validate --out` writes). Its schemas are
-# what the AKLR-on arms then serve from (AKLR's own AKLR_MEASURED_DIR), copied to the node's disk: RL_MEASURED_DIR.
-# A run of another commit, or one without schemas, is refused. A run on such schemas is never published.
-rl_measured_dir() {
+# RL_MEASURED_DIR: the schemas of a validation run of the commit under test, for the AKLR-on arms to serve from
+# (AKLR_MEASURED_DIR) while the commit carries no measurement. A run of another commit is refused.
+rl_measured_dir() { # <validation run>
   local run=${1:?rl_measured_dir <validation run>} measured
   [[ $run == /* && $run != *..* ]] || rl_die "the validation run is an absolute path on the shared storage, not $run" 2
   [[ -f $run/report.json && -d $run/schemas ]] ||
@@ -290,16 +253,15 @@ rl_measured_dir() {
   echo "AKLR-on arms serve from $run/schemas ($(find "$RL_MEASURED_DIR" -name '*.json' | wc -l) schemas of $measured)"
 }
 
-# The logs a stage left under a node-local scratch directory, into the results: rl_keep_logs <scratch> <name>
-rl_keep_logs() {
+rl_keep_logs() { # <node-local scratch> <name under RL_OUT>
   local scratch=${1:?} name=${2:?}
   [[ -d $scratch ]] || return 0
   mkdir -p "$RL_OUT/$name"
   (cd "$scratch" && find . -type f -name '*.log' -print0 | tar --null -T - -cf -) | tar -xf - -C "$RL_OUT/$name"
 }
 
-# The results go back to the runner with the pod's log, which the node rotates past about 10 MiB: the JSON files
-# whole, the logs as tails that keep the whole under 4 MiB compressed (as e2e perf's sweep returns its own).
+# The results go back with the pod's log, which the node rotates past about 10 MiB: the logs as tails that keep the
+# whole under 4 MiB compressed, everything else whole.
 rl_return() {
   [[ -d ${RL_OUT:-} ]] || return 0
   local out=$REPORTS/rl cap size

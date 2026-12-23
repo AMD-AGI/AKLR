@@ -1,19 +1,9 @@
 name: AKLR-rl-convergence-ci
 
-# L4, the long convergence run of the RL CI (benchmarks/rl_e2e): Qwen3.5-35B-A3B on Miles, Fully-Async 4+4, one arm,
-# 50 or 100 steps on one 8-GPU SaFE node, with the fixed eval (MATH-500, 100 problems, greedy) before training and
-# every 25 steps, judged by the rules P1 to P5 of rl_e2e/convergence_verdict.py against the golden AKLR-off
-# baselines of its band (one model, image, AITER, step count, eval set, seed order and data).
-#
-# By hand only, by an allowlisted reviewer from main: before a release, before a change of precision or of the
-# MoE core. It is not on a schedule: 50 steps take a node for about 90 minutes, and the daily run
-# (rl-daily-ci.yaml) covers the first 25 steps, where the baseline makes most of its gain.
-#
-#   arm off   a golden baseline: it joins its band (three are needed before a candidate is held to their spread)
-#   arm on    a candidate: the AKLR commit `ref` names, held to the band
-#
-# A run of a commit on main publishes to site-data's rl/convergence/ (the baselines' store with it); a run of
-# another commit is judged in the job summary and publishes nothing.
+# L4, the long convergence run (benchmarks/rl_e2e/README.md): one arm for 50 or 100 steps on one 8-GPU SaFE node,
+# judged by rl_e2e/convergence_verdict.py against the golden AKLR-off baselines of its band. By hand only, before a
+# release or a change of precision or of the MoE core. A run of a commit on main publishes to site-data's
+# rl/convergence/; a run of another commit is judged in the job summary alone.
 on:
   workflow_dispatch:
     inputs:
@@ -181,7 +171,6 @@ jobs:
           {
             echo "IMAGE=$(jq -er '.image.run' "$plan")"
             echo "RL_PLAN=$(base64 -w0 "$plan")"
-            # the recipe at this run's length and on its eval set, as the plan derived it
             echo "RL_CONFIG=$(base64 -w0 "$RUNNER_TEMP/plan/rl_e2e.yaml")"
           } >> "$GITHUB_ENV"
       - name: Run the long run on one SaFE node
@@ -193,10 +182,8 @@ jobs:
           SAFE_JOB_NAME: rl-convergence-${{ matrix.model }}
           SAFE_WORKSPACE: crusoe-hyperloom-cicd
           SAFE_WORKSPACE_STORAGE: readonly
-          # A SaFE workload has three hours at most. 50 steps took 89 minutes on 2026-12-21; 100 steps with their
-          # five evals took just under three hours on 2026-12-22, and a 100-step run that does not fit is ended
-          # five minutes before the pod's limit and comes back incomplete. TIMEOUT_MINUTES limits the pod's run,
-          # SAFE_TIMEOUT_MINUTES the workload.
+          # A SaFE workload has three hours at most. 50 steps take about 90 minutes, 100 just under three hours: one
+          # that does not fit is ended RL_RUN_MARGIN_S before the pod's limit and comes back incomplete.
           TIMEOUT_MINUTES: ${{ inputs.steps == '100' && '175' || '150' }}
           SAFE_TIMEOUT_MINUTES: ${{ inputs.steps == '100' && '180' || '170' }}
           RL_RUN_MARGIN_S: 300
@@ -244,8 +231,7 @@ jobs:
           path: ${{ runner.temp }}/gpu-reports/rl/
           if-no-files-found: ignore
 
-  # The verdict of every run, published or not: the run against the golden baselines site-data holds for its
-  # band, by the rules P1 to P5. Read-only: a baseline joins its band in the publish job alone.
+  # The verdict of every run, published or not. Read-only: a baseline joins its band in the publish job alone.
   verdict:
     needs: [plan, run]
     if: >-
@@ -271,7 +257,7 @@ jobs:
           pattern: rl-convergence-results-*
           path: ${{ runner.temp }}/results
       - name: Read the golden baselines
-        # A missing file or branch means no baseline yet; any other error fails the verdict.
+        # 404 means no baseline yet; any other error fails the verdict.
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -310,7 +296,7 @@ jobs:
               echo "## L4 verdict: $(jq -r '.state // "not judged"' "$verdict" 2> /dev/null || echo 'not judged')"
               [[ ! -f $verdict ]] || jq -r '"- priority \(.priority), baselines \(.baselines.label), final eval \(.eval.final_accuracy), reward tail \(.reward.tail_mean), time to target \(.time_to_target.state)", (.why[] | "- \(.)")' "$verdict"
             } >> "$GITHUB_STEP_SUMMARY"
-            # 0 PASS, 4 BASELINE_CALIBRATING, 3 NEEDS_RECHECK (a warning: the run is run again), 1 FAIL, 2 not judged
+            # 0 PASS, 4 BASELINE_CALIBRATING, 3 NEEDS_RECHECK, 1 FAIL, 2 not judged
             case $judged in
               0 | 4) ;;
               3) echo "::warning::NEEDS_RECHECK: run this candidate once more with another seed and recheck_of set to this run's id" ;;
@@ -320,10 +306,8 @@ jobs:
           [[ -n ${record:-} ]] || { echo "::error::the run left no record to judge"; exit 1; }
           exit "$code"
 
-  # Publishes a run of a commit on main: the run with its verdict under site-data's rl/convergence/, a golden
-  # baseline into its band there, and the run's group in rl/rl_e2e/latest.json. The verdict is made again inside
-  # the commit, against the store as that commit finds it. The rl-e2e-bot environment holds the bot App key and
-  # deploys only from main; site.yaml then deploys site-data to Pages.
+  # The verdict is made again inside the commit, against the baselines as that commit finds them. The rl-e2e-bot
+  # environment holds the bot App key and deploys only from main; site.yaml then deploys site-data.
   publish:
     needs: [plan, run]
     if: >-

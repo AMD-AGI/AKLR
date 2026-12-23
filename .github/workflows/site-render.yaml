@@ -138,8 +138,6 @@ jobs:
             "mono: re-render with main $(git rev-parse --short=12 HEAD) (run $GITHUB_RUN_ID)" \
             python3 -m mono rerender
 
-  # The RL section's page and its data, rebuilt from the results the section holds. Skipped until the RL bot is
-  # set up; a section that holds no result yet is left as it is.
   rl:
     if: >-
       github.ref == 'refs/heads/main' &&

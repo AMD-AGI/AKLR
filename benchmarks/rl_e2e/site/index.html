@@ -5,86 +5,58 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AKLR-RL CI dashboard</title>
   <style>
-    /* One file, no network: the data is window.RL_MANIFEST (data.js), the charts are inline SVG.
-       Every colour is a custom property with a fallback, so a host page can override the public ones
-       (--page --surface --surface-2 --line --ink --ink-2 --ink-3 --accent --lv-*[-bg] --font --mono --r). */
+    /* One file, no network: the data is window.RL_MANIFEST (data.js), the charts are inline SVG. */
     :root { color-scheme: light dark; }
-    :root[data-theme="light"] { color-scheme: light; }
-    :root[data-theme="dark"] { color-scheme: dark; }
     body {
-      --_page: var(--page, #f6f6f3);
-      --_surface: var(--surface, #fcfcfb);
-      --_surface-2: var(--surface-2, #f0efeb);
-      --_line: var(--line, #e1e0d9);
-      --_axis: var(--line-strong, #c3c2b7);
-      --_ink: var(--ink, #141413);
-      --_ink-2: var(--ink-2, #52514e);
-      --_ink-3: var(--ink-3, #75736d);
-      --_accent: var(--accent, #256abf);
-      --_ok: var(--lv-ok, #0ca30c);        --_ok-bg: var(--lv-ok-bg, #e2f3e0);
-      --_info: var(--lv-info, #6250d6);    --_info-bg: var(--lv-info-bg, #ebe8fb);
-      --_warn: var(--lv-warn, #fab219);    --_warn-bg: var(--lv-warn-bg, #fdf0cf);
-      --_crit: var(--lv-crit, #d03b3b);    --_crit-bg: var(--lv-crit-bg, #fbe4e2);
-      --_idle: var(--lv-idle, #898781);    --_idle-bg: var(--lv-idle-bg, #ecebe6);
-      --_font: var(--font, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
-      --_mono: var(--mono, ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, "Liberation Mono", monospace);
-      --_r: var(--r, 8px);
-      --_good-ink: var(--delta-good, #006300);
-      --_bad-ink: var(--delta-bad, #b02a2a);
-      /* series: the two arms (categorical slots 1, 2), the five parts of a step (slots 3-6 + the "other" gray),
-         the golden baselines (one hue, ordered). Validated per mode against the chart surface. */
+      --_page: #f6f6f3;
+      --_surface: #fcfcfb;
+      --_surface-2: #f0efeb;
+      --_line: #e1e0d9;
+      --_axis: #c3c2b7;
+      --_ink: #141413;
+      --_ink-2: #52514e;
+      --_ink-3: #75736d;
+      --_accent: #256abf;
+      --_ok: #0ca30c;        --_ok-bg: #e2f3e0;
+      --_info: #6250d6;    --_info-bg: #ebe8fb;
+      --_warn: #fab219;    --_warn-bg: #fdf0cf;
+      --_crit: #d03b3b;    --_crit-bg: #fbe4e2;
+      --_idle: #898781;    --_idle-bg: #ecebe6;
+      --_font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --_mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, "Liberation Mono", monospace;
+      --_r: 8px;
+      --_good-ink: #006300;
+      --_bad-ink: #b02a2a;
+      /* series: the two arms, the five parts of a step, the golden baselines (one hue, ordered) */
       --s-off: #2a78d6;  --s-on: #eb6834;
       --g1: #1baf7a; --g2: #eda100; --g3: #e87ba4; --g4: #008300; --g5: #a5a39b;
       --g1-ink: #fff; --g2-ink: #0b0b0b; --g3-ink: #fff; --g4-ink: #fff; --g5-ink: #0b0b0b;
       --b1: #86b6ef; --b2: #5598e7; --b3: #2a78d6; --b4: #1c5cab; --b5: #104281;
     }
     @media (prefers-color-scheme: dark) {
-      :root:not([data-theme="light"]) body {
-        --_page: var(--page, #0d0d0d);
-        --_surface: var(--surface, #1a1a19);
-        --_surface-2: var(--surface-2, #242422);
-        --_line: var(--line, #2c2c2a);
-        --_axis: var(--line-strong, #44443f);
-        --_ink: var(--ink, #f0efec);
-        --_ink-2: var(--ink-2, #c3c2b7);
-        --_ink-3: var(--ink-3, #9a988f);
-        --_accent: var(--accent, #6da7ec);
-        --_ok: var(--lv-ok, #0ca30c);        --_ok-bg: var(--lv-ok-bg, #14301a);
-        --_info: var(--lv-info, #9085e9);    --_info-bg: var(--lv-info-bg, #27223f);
-        --_warn: var(--lv-warn, #fab219);    --_warn-bg: var(--lv-warn-bg, #3a2e0c);
-        --_crit: var(--lv-crit, #d03b3b);    --_crit-bg: var(--lv-crit-bg, #3a1818);
-        --_idle: var(--lv-idle, #898781);    --_idle-bg: var(--lv-idle-bg, #2b2b29);
-        --_good-ink: var(--delta-good, #2fbf2f);
-        --_bad-ink: var(--delta-bad, #ee7b7b);
+      body {
+        --_page: #0d0d0d;
+        --_surface: #1a1a19;
+        --_surface-2: #242422;
+        --_line: #2c2c2a;
+        --_axis: #44443f;
+        --_ink: #f0efec;
+        --_ink-2: #c3c2b7;
+        --_ink-3: #9a988f;
+        --_accent: #6da7ec;
+        --_ok: #0ca30c;        --_ok-bg: #14301a;
+        --_info: #9085e9;    --_info-bg: #27223f;
+        --_warn: #fab219;    --_warn-bg: #3a2e0c;
+        --_crit: #d03b3b;    --_crit-bg: #3a1818;
+        --_idle: #898781;    --_idle-bg: #2b2b29;
+        --_good-ink: #2fbf2f;
+        --_bad-ink: #ee7b7b;
         --s-off: #3987e5;  --s-on: #d95926;
         --g1: #199e70; --g2: #c98500; --g3: #d55181; --g4: #008300; --g5: #6b6a65;
         --g1-ink: #fff; --g2-ink: #fff; --g3-ink: #fff; --g4-ink: #fff; --g5-ink: #fff;
         --b1: #184f95; --b2: #256abf; --b3: #3987e5; --b4: #6da7ec; --b5: #b7d3f6;
       }
     }
-    :root[data-theme="dark"] body {
-      --_page: var(--page, #0d0d0d);
-      --_surface: var(--surface, #1a1a19);
-      --_surface-2: var(--surface-2, #242422);
-      --_line: var(--line, #2c2c2a);
-      --_axis: var(--line-strong, #44443f);
-      --_ink: var(--ink, #f0efec);
-      --_ink-2: var(--ink-2, #c3c2b7);
-      --_ink-3: var(--ink-3, #9a988f);
-      --_accent: var(--accent, #6da7ec);
-      --_ok: var(--lv-ok, #0ca30c);        --_ok-bg: var(--lv-ok-bg, #14301a);
-      --_info: var(--lv-info, #9085e9);    --_info-bg: var(--lv-info-bg, #27223f);
-      --_warn: var(--lv-warn, #fab219);    --_warn-bg: var(--lv-warn-bg, #3a2e0c);
-      --_crit: var(--lv-crit, #d03b3b);    --_crit-bg: var(--lv-crit-bg, #3a1818);
-      --_idle: var(--lv-idle, #898781);    --_idle-bg: var(--lv-idle-bg, #2b2b29);
-      --_good-ink: var(--delta-good, #2fbf2f);
-      --_bad-ink: var(--delta-bad, #ee7b7b);
-      --s-off: #3987e5;  --s-on: #d95926;
-      --g1: #199e70; --g2: #c98500; --g3: #d55181; --g4: #008300; --g5: #6b6a65;
-      --g1-ink: #fff; --g2-ink: #fff; --g3-ink: #fff; --g4-ink: #fff; --g5-ink: #fff;
-      --b1: #184f95; --b2: #256abf; --b3: #3987e5; --b4: #6da7ec; --b5: #b7d3f6;
-    }
-
     * { box-sizing: border-box; }
     html { -webkit-text-size-adjust: 100%; }
     body { margin: 0; background: var(--_page); color: var(--_ink); font: 13px/1.45 var(--_font); }
@@ -139,7 +111,6 @@
     .g3 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); }
     .gk { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .gk .w2 { grid-column: span 2; }
-    .span2 { grid-column: 1 / -1; }
     .runstrip { display: flex; gap: 4px 16px; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--_ink-2);
                 background: var(--_surface); border: 1px solid var(--_line); border-radius: var(--_r); padding: 7px 12px; }
     .runstrip b { color: var(--_ink); font-weight: 600; }
@@ -213,8 +184,6 @@
     details.tv { margin-top: 8px; font-size: 12px; }
     details > summary { cursor: pointer; color: var(--_ink-2); font-size: 12px; width: fit-content; }
     details.tv .scroll { margin-top: 6px; max-height: 300px; overflow: auto; border: 1px solid var(--_line); border-radius: 6px; }
-    .kv { display: grid; grid-template-columns: max-content 1fr; gap: 2px 14px; font-size: 12px; }
-    .kv dt { color: var(--_ink-3); } .kv dd { margin: 0; font-variant-numeric: tabular-nums; }
     .facts { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 12px; }
     .facts div { display: flex; flex-direction: column; }
     .facts div > span { color: var(--_ink-3); font-size: 11px; } .facts b { font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -257,11 +226,7 @@
     #tip .tl { color: var(--_ink-2); flex: 1; } #tip .tv { font-weight: 650; font-variant-numeric: tabular-nums; margin-left: 12px; white-space: nowrap; }
     #tip .tn { color: var(--_ink-3); font-size: 11px; margin-top: 4px; overflow-wrap: anywhere; }
 
-    /* Track A lights, L4 cards, tables A / B */
-    table.lights th { vertical-align: top; white-space: normal; min-width: 118px; max-width: 190px; }
-    table.lights th .lg { display: block; font-family: var(--_mono); font-size: 11px; color: var(--_ink); overflow-wrap: anywhere; }
-    table.lights th .sub { display: block; font-weight: 400; color: var(--_ink-3); font-size: 10.5px; overflow-wrap: anywhere; }
-    table.lights td .sub { margin-top: 2px; }
+    /* L4 cards, tables A / B */
     .l4 { display: flex; flex-direction: column; gap: 8px; }
     .l4 .hd { display: flex; gap: 6px 8px; flex-wrap: wrap; align-items: center; }
     .l4 ul { margin: 0; padding-left: 16px; font-size: 12px; color: var(--_ink-2); }
@@ -295,7 +260,7 @@
   (function () {
     'use strict';
 
-    var DATA = null;
+    var DATA = window.RL_MANIFEST;
     var STATE = { tab: 'e2e', run: null, phase: '', mode: '' };
     var TABS = [['e2e', 'E2E'], ['sweep', 'Rollout sweep'], ['health', 'Health & convergence'], ['env', 'Environment & operators'], ['runs', 'Runs']];
     var SEGS = [['rollout_wait_s', 'rollout wait'], ['actor_update_s', 'actor update'], ['ref_logprob_s', 'ref logprob'],
@@ -343,18 +308,14 @@
     }
     function txt(v) { return v == null || v === '' ? DASH : esc(v); }
 
-    // one mapping from a state's name to its level, used everywhere
+    // one mapping from a state's name to its level, used everywhere; a name it does not have is idle
     var LV = {
-      PASS: 'ok', SERVED: 'ok', GAIN_CONFIRMED: 'ok', CAPTURED: 'ok', MEASURED: 'ok', REACHED: 'ok', CONFIRMED: 'ok', served: 'ok', pass: 'ok',
-      FAIL: 'crit', ERROR: 'crit', REGRESSION: 'crit', NO_TARGET_SERVED: 'crit', fail: 'crit',
-      INCOMPLETE: 'warn', ALARM: 'warn', NEEDS_RECHECK: 'warn', TIMEOUT: 'warn', PARTIAL: 'warn', INVALID: 'warn', INVALID_NO_TARGET_SERVED: 'warn',
-      UNREGISTERED_SERVED: 'warn', NOTHING_QUALIFIED: 'warn', NEEDS_TOPUP: 'warn', INSUFFICIENT_STEADY_STEPS: 'warn', TARGET_NOT_REACHED: 'warn',
-      warn: 'warn', NOT_CAPTURED: 'warn', NO_ENGINE: 'warn', STEP_NOT_REACHED: 'warn', START_FAILED: 'warn', NO_TRACE: 'warn', NO_GPU_KERNELS: 'warn', NO_STEADY_STEP: 'warn', NOT_JUDGED: 'warn', NO_MEM_DATA: 'warn',
-      BASELINE_CALIBRATING: 'info',
-      INCONCLUSIVE: 'idle', NOT_LOGGED: 'idle', NOT_INSTRUMENTED: 'idle', SKIPPED: 'idle', NOTHING_REGISTERED: 'idle', NOT_JUDGED: 'idle',
-      NO_TARGET: 'idle', fallback: 'idle',
-      // the eval after the last step (a tolerance, not an equality), and a table B that was not asked for
-      WITHIN_TOLERANCE: 'ok', BETTER: 'ok', WORSE: 'crit', NOT_RUN: 'idle'
+      PASS: 'ok', SERVED: 'ok', GAIN_CONFIRMED: 'ok', CAPTURED: 'ok', MEASURED: 'ok', REACHED: 'ok', WITHIN_TOLERANCE: 'ok', BETTER: 'ok', served: 'ok', pass: 'ok',
+      FAIL: 'crit', REGRESSION: 'crit', NO_TARGET_SERVED: 'crit', WORSE: 'crit', fail: 'crit',
+      INCOMPLETE: 'warn', ALARM: 'warn', NEEDS_RECHECK: 'warn', PARTIAL: 'warn', INVALID: 'warn', INVALID_NO_TARGET_SERVED: 'warn',
+      UNREGISTERED_SERVED: 'warn', NOTHING_QUALIFIED: 'warn', INSUFFICIENT_STEADY_STEPS: 'warn', TARGET_NOT_REACHED: 'warn',
+      NOT_CAPTURED: 'warn', NO_ENGINE: 'warn', STEP_NOT_REACHED: 'warn', START_FAILED: 'warn', NO_TRACE: 'warn', NO_GPU_KERNELS: 'warn', NO_STEADY_STEP: 'warn', NO_MEM_DATA: 'warn',
+      BASELINE_CALIBRATING: 'info'
     };
     function lvOf(s) { return LV[s] || 'idle'; }
     var ICONS = {
@@ -458,7 +419,6 @@
     function noData(w, h, msg) { return svgOpen(w, h, msg) + T(w / 2, h / 2, msg, 'tm', 'middle') + '</svg>'; }
 
     // ------------------------------------------------------------ charts
-    // History: E2E tok/GPU/s of both arms, run by run.
     function histChart(ns, w, pts, selId) {
       var n = pts.length, H = 272, L = 54, R = 74, Tp = 14, Bm = 44;
       var vals = [];
@@ -475,8 +435,7 @@
         for (var i = 1; i < n; i++) {
           var v0 = obj(pts[i - 1].e2e_tok_per_gpu_s)[a], v1 = obj(pts[i].e2e_tok_per_gpu_s)[a];
           if (!isNum(v0) || !isNum(v1)) continue;
-          var dim = pts[i - 1].source === 'g3_pair' || pts[i].source === 'g3_pair';
-          s += '<line class="ln c-' + a + (dim ? ' dim' : '') + '" x1="' + r1(x(i - 1)) + '" y1="' + r1(y(v0)) + '" x2="' + r1(x(i)) + '" y2="' + r1(y(v1)) + '"/>';
+          s += '<line class="ln c-' + a + '" x1="' + r1(x(i - 1)) + '" y1="' + r1(y(v0)) + '" x2="' + r1(x(i)) + '" y2="' + r1(y(v1)) + '"/>';
         }
       });
       var ends = [];
@@ -486,7 +445,7 @@
           var v = obj(p.e2e_tok_per_gpu_s)[a];
           if (!isNum(v)) return;
           last = i;
-          s += p.source === 'g3_pair' ? mark('diamond', x(i), y(v), 5, 'hollow c-' + a) : mark('circle', x(i), y(v), 4.5, 'ring f-' + a);
+          s += mark('circle', x(i), y(v), 4.5, 'ring f-' + a);
         });
         if (last >= 0) ends.push({ a: a, i: last, v: obj(pts[last].e2e_tok_per_gpu_s)[a], y: y(obj(pts[last].e2e_tok_per_gpu_s)[a]) + 4 });
       });
@@ -496,25 +455,23 @@
       }
       ends.forEach(function (e) { s += T(x(e.i) + 10, e.y, (e.a === 'off' ? 'OFF ' : 'ON ') + fmt(e.v, 0), 'tb'); });
       pts.forEach(function (p, i) {
-        var off = obj(p.e2e_tok_per_gpu_s).off, on = obj(p.e2e_tok_per_gpu_s).on, g3 = p.source === 'g3_pair';
+        var off = obj(p.e2e_tok_per_gpu_s).off, on = obj(p.e2e_tok_per_gpu_s).on;
         if (i % every === 0 || p.run_id === selId) {
           s += T(x(i), H - Bm + 15, day(p.date).slice(5), p.run_id === selId ? 'tb' : '', 'middle');
-          var under = g3 ? 'G3 pair' : p.verdict && p.verdict !== 'PASS' ? p.verdict : '';
-          if (under && bw >= 40) s += T(x(i), H - Bm + 28, under, 'tm t10', 'middle');
+          if (p.verdict !== 'PASS' && bw >= 40) s += T(x(i), H - Bm + 28, p.verdict, 'tm t10', 'middle');
         }
         var id = tip(ns, {
-          t: p.run_id, s: day(p.date) + ' · ' + (g3 ? 'earlier G3 gate pair (each arm’s own window)' : 'daily Track B run (common steady steps)'),
+          t: p.run_id, s: day(p.date) + ' · daily Track B run (common steady steps)',
           rows: [{ c: 'var(--s-off)', l: 'OFF', v: fmt(off, 1) + ' tok/GPU/s' }, { c: 'var(--s-on)', l: 'ON', v: fmt(on, 1) + ' tok/GPU/s' },
                  { l: 'Δ ON vs OFF', v: pc(obj(p.delta_pct).e2e_tok_per_gpu_s) }, { l: 'step time OFF → ON', v: fmt(obj(p.step_time_s).off, 2) + ' → ' + fmt(obj(p.step_time_s).on, 2) + ' s' }],
           n: 'verdict ' + (p.verdict || 'n/a') + ' · regime ' + (p.regime || 'not known') + (p.node ? ' · ' + p.node : '') + (p.aklr_sha ? ' · AKLR ' + String(p.aklr_sha).slice(0, 9) : '')
         });
-        s += '<g class="xb" tabindex="0" data-tip="' + id + '"' + (g3 ? '' : ' data-run="' + esc(p.run_id) + '"') + '><rect class="hit wash" x="' + r1(x(i) - bw / 2) + '" y="' + Tp +
+        s += '<g class="xb" tabindex="0" data-tip="' + id + '" data-run="' + esc(p.run_id) + '"><rect class="hit wash" x="' + r1(x(i) - bw / 2) + '" y="' + Tp +
              '" width="' + r1(bw) + '" height="' + (H - Tp - 4) + '"/><line class="cross" x1="' + r1(x(i)) + '" x2="' + r1(x(i)) + '" y1="' + Tp + '" y2="' + (H - Bm) + '"/></g>';
       });
       return s + '</svg>';
     }
 
-    // The five parts of a steady step, one bar an arm, on one axis of seconds.
     function segChart(ns, w, arms) {
       var L = 44, R = 70, bh = 24, gap = 14, Tp = 6, H = Tp + 2 * bh + gap + 28, pw = Math.max(80, w - L - R);
       var tot = { off: 0, on: 0 };
@@ -547,7 +504,7 @@
       return s + '</svg>';
     }
 
-    // Step time of every step of the pair; the axis is the steady steps', cold-start steps are faint and clipped to it.
+    // Step time by step; the axis is the steady steps', cold-start steps are faint and clipped to it.
     function stepChart(ns, w, per) {
       var off = arr(per.off), on = arr(per.on), steps = {};
       off.concat(on).forEach(function (row) { if (isNum(row.step)) steps[row.step] = true; });
@@ -614,7 +571,6 @@
       return s + '</svg>';
     }
 
-    // Sweep, decode points: the paired difference with its interval, against the least difference the run could see.
     var STATE_MARK = { GAIN_CONFIRMED: ['up', 'm-ok'], REGRESSION: ['down', 'm-crit'], INCONCLUSIVE: ['circle', 'hollow m-idle'], INVALID: ['x', 'm-warn'] };
     var STATE_SHORT = { GAIN_CONFIRMED: 'GAIN', REGRESSION: 'REGRESSION', INCONCLUSIVE: 'INCONCL.', INVALID: 'INVALID' };
     function stateMark(state, x, y) {
@@ -656,7 +612,6 @@
       return s + '</svg>';
     }
 
-    // Sweep, prefill points: each arm's median tok/s as a bar.
     function prefillChart(ns, w, p, max) {
       var L = 44, R = 96, bh = 14, gap = 6, H = 2 * bh + gap + 8, pw = Math.max(60, w - L - R);
       if (!(max > 0)) return noData(w, H, 'No tok/s for this point.');
@@ -674,7 +629,6 @@
       return s + '</svg>';
     }
 
-    // L4: where a run's value sits against its band's lines.
     function bandStrip(ns, w, name, b, digits) {
       b = obj(b);
       var marks = [b.severe_line, b.pass_line, b.mean].filter(isNum);
@@ -709,7 +663,7 @@
       return s + '<rect class="hit" tabindex="0" data-tip="' + id + '" x="0" y="0" width="' + w + '" height="' + H + '"/></svg>';
     }
 
-    // L4: one line a baseline, on one hue ordered from the first baseline to the latest.
+    // One line a baseline, on one hue ordered from the first baseline to the latest.
     var OVER_DASH = ['7 5', '2 5', '12 4 2 4'];
     var RAMP = { 1: [3], 2: [2, 4], 3: [1, 3, 5], 4: [1, 2, 4, 5], 5: [1, 2, 3, 4, 5] };
     function rampOf(n) { var pick = RAMP[n]; return function (i) { return 'var(--b' + (pick ? pick[i] : 3) + ')'; }; }
@@ -728,7 +682,7 @@
         s += '<path class="ln" style="stroke:' + sr.color + '"' + (sr.dash ? ' stroke-dasharray="' + sr.dash + '"' : '') + ' d="' + path(sr.points.map(function (p) { return [x(p[0]), isNum(p[1]) ? y(p[1]) : null]; })) + '"/>';
         if (opts.dots) sr.points.forEach(function (p) { if (isNum(p[1])) s += '<circle cx="' + r1(x(p[0])) + '" cy="' + r1(y(p[1])) + '" r="4" class="ring" style="fill:' + sr.color + '"/>'; });
       });
-      // direct labels at the end of the lines that ask for one; labels that end at the same step are spread apart
+      // labels that end at the same step are spread apart
       var ends = [];
       series.forEach(function (sr) {
         if (!sr.end) return;
@@ -765,7 +719,7 @@
       return s + '</svg>';
     }
 
-    // The daily pair: the mean raw reward of every block of steps, both arms; the last window (what is compared) is shaded.
+    // Mean raw reward by blocks of steps; the last window, the one that is compared, is shaded.
     function curveChart(ns, w, curve, win) {
       var pts = arr(curve).filter(function (b) { return arr(b.steps).length === 2 && isNum(b.steps[0]) && isNum(b.steps[1]); }), vals = [];
       pts.forEach(function (b) { ['off', 'on'].forEach(function (a) { if (isNum(b[a])) vals.push(b[a]); }); });
@@ -852,7 +806,7 @@
         '<span>AKLR ' + sha(env.aklr_sha) + '</span><span>node <b>' + txt(env.node) + '</b></span><span>' + txt(env.model || env.model_id) + ' · ' + txt(env.topology) + '</span>' +
         (isNum(run.wall_s) ? '<span>wall ' + dur(run.wall_s) + '</span>' : '') + (run.run_id === tb().latest ? tag('latest') : tag('not the latest', true)) + '</div>';
     }
-    function noRun() { return empty('No Track B run has been published yet.', 'A daily run appears here after rl_e2e/report.py track-b has published it.'); }
+    function noRun() { return empty('No Track B run has been published yet.', 'A daily run appears here once it is published.'); }
     function arrow(up) { return '<svg viewBox="0 0 10 10" aria-hidden="true"><path fill="currentColor" d="' + (up ? 'M5 1l4.5 8h-9z' : 'M5 9l4.5-8h-9z') + '"/></svg>'; }
     function delta(v, lowerIsBetter, words) {
       if (!isNum(v)) return '<span class="dl flat">Δ n/a</span>';
@@ -887,7 +841,7 @@
         '<div class="chips">' + badge(ok ? 'at or above the 50% line' : 'below the 50% line', lv) + '</div>' +
         '<div class="sm mut">' + (isNum(u.minutes) ? fmt(u.minutes, 0) + ' min logged' : 'minutes not recorded') + (isNum(u.cards) ? ' · ' + u.cards + ' cards' : '') + ' · by stage in Environment</div>');
     }
-    var STAGE_ORDER = ['sweep', 'aa', 'e2e', 'e2e_off', 'e2e_on', 'evidence'];
+    var STAGE_ORDER = ['sweep', 'e2e', 'e2e_off', 'e2e_on', 'evidence'];
     function gpuCard(run) {
       var u = obj(run.gpu_util), by = obj(u.by_stage), v = u.job_mean_pct;
       var keys = STAGE_ORDER.filter(function (k) { return k in by; }).concat(Object.keys(by).filter(function (k) { return STAGE_ORDER.indexOf(k) < 0; }));
@@ -901,41 +855,19 @@
         }), { none: 'No per-stage utilization was recorded for this run.' }) +
         (u.logger_final_line ? '<p class="cap">Logger’s closing line: <span class="mono wrap">' + esc(u.logger_final_line) + '</span></p>' : ''));
     }
-    function fixedEvalCard(fe) {
-      var scores = obj(fe.scores), ids = Object.keys(scores).sort(function (a, b) { return Number(a) - Number(b); }), rows = [], settings = obj(fe.settings);
-      ids.forEach(function (id) {
-        var k = Number(id), when = id !== '' && isNum(k) ? (k === 0 ? 'before training' : 'after ' + (k + 1) + ' steps') : 'rollout ' + id;
-        var sets = obj(scores[id]), names = Object.keys(sets).sort(), n = 0, correct = 0;
-        names.forEach(function (name, j) {
-          var sc = obj(sets[name]);
-          if (isNum(sc.n)) n += sc.n;
-          if (isNum(sc.correct)) correct += sc.correct;
-          rows.push(tr([td(j ? '' : '<b style="font-weight:600">' + esc(when) + '</b><span class="sub">rollout id ' + esc(id) + '</span>'), td('<span class="mono">' + esc(name) + '</span>'),
-                        num(fmt(sc.correct, 0) + ' / ' + fmt(sc.n, 0) + (sc.no_reward ? '<span class="sub">' + esc(sc.no_reward) + ' without a reward</span>' : '')), num(fmt(sc.accuracy, 4))]));
-        });
-        if (names.length > 1 && n) rows.push(tr([td(''), td('all sets'), num('<b>' + fmt(correct, 0) + ' / ' + fmt(n, 0) + '</b>'), num('<b>' + fmt(correct / n, 4) + '</b>')]));
-      });
-      return card('Fixed eval of the evidence run', txt(fe.manifest) + (isNum(fe.problems) ? ' · ' + fe.problems + ' problems' : '') + (isNum(fe.interval) ? ' · every ' + fe.interval + ' steps' : ''),
-        table(['Eval point', 'Dataset', '#Correct / n', '#Accuracy'], rows, { none: 'The evidence run recorded no eval score.' }) +
-        '<p class="cap">Greedy, one sample a problem, on the AKLR-on engines: the evidence run’s own short eval. Rollout id 0 is before training; id k is after k + 1 steps. ' +
-        'It is a few steps of one arm, not a convergence verdict (L4 is).</p>' +
-        (Object.keys(settings).length ? '<p class="cap">Settings: ' + Object.keys(settings).sort().map(function (k) { return '<span class="mono xs">' + esc(k) + ' ' + esc(isNum(settings[k]) ? String(settings[k]) : g(settings[k])) + '</span>'; }).join(' · ') + '</p>' : ''));
-    }
     function legendArms(extra) {
       return '<div class="legend"><span><i class="key off"></i>AKLR OFF</span><span><i class="key on"></i>AKLR ON</span>' + (extra || '') + '</div>';
     }
 
 
-    // ------------------------------------------------------------ the daily pair: mechanisms, the eval after the last step, the last steps
+    // ------------------------------------------------------------ the daily pair's checks
     var ARMS = [['off', 'OFF'], ['on', 'ON']];
     function armKey(a) { return '<i class="key ' + a[0] + '"></i> ' + a[1]; }
     function sub(html) { return '<span class="sub">' + html + '</span>'; }
     function mechanismsCard(run) {
-      var e = obj(run.e2e), sv = run.served, recorded = !!e.mechanisms, m = obj(e.mechanisms), rows = [];
-      // a light: PASS / FAIL where the pair was held to the mechanism, "not asked" where its recipe did not ask,
-      // "not recorded" for a run published before the pair carried these checks
+      var sv = run.served, m = obj(obj(run.e2e).mechanisms), rows = [];
       var light = function (asked, pass) {
-        return !asked ? badge(recorded ? 'not asked' : 'not recorded', 'idle') : pass === true ? badge('PASS') : pass === false ? badge('FAIL') : badge('n/a', 'idle');
+        return !asked ? badge('not asked', 'idle') : pass === true ? badge('PASS') : pass === false ? badge('FAIL') : badge('n/a', 'idle');
       };
       rows.push(tr([td('<b>Expected operators</b>' + sub('what the timed AKLR-on arm served, by its own op trace')),
         td(sv ? badge(sv.state || 'n/a') : badge('not judged', 'idle')),
@@ -986,14 +918,14 @@
           }).join('') + (arr(r3.problems).length ? list(r3.problems) : ''))]));
       return card('Mechanisms of the pair — lights', 'read from the pair’s own logs · none of them costs a steady step',
         table(['Mechanism', 'Light', 'What the logs show'], rows) +
-        '<p class="cap">“not asked”: the run’s recipe did not hold the pair to it. “not recorded”: the run was published before the daily pair carried these checks.</p>');
+        '<p class="cap">“not asked”: the run’s recipe did not hold the pair to it.</p>');
     }
     function finalEvalCard(run) {
       var e = obj(run.e2e), fe = e.final_eval, pe = obj(run.pair_eval), info = obj(pe.on || pe.off), settings = obj(info.settings);
       var title = 'Eval after the last step — AKLR on against off, problem by problem';
       if (!fe) {
         return card(title, '', empty('No eval after the last step for this run.',
-          'The pair carries none (final_eval is not in the manifest): a run published before the daily pair was evaluated, or a recipe with the eval off.'));
+          'The run’s recipe has the eval off.'));
       }
       var arms = obj(fe.arms), p = fe.paired, pp = obj(p), ci95 = arr(pp.ci95), delayed = obj(e.eval_delayed_steps), evals = obj(e.evals);
       var tile = function (a) {
@@ -1029,7 +961,7 @@
                tr([td('ON right'), num(esc(g(pp.both_right)) + sub('both right')), num(esc(g(pp.on_only)) + sub('ON only'))]),
                tr([td('ON wrong'), num(esc(g(pp.off_only)) + sub('OFF only')), num(esc(g(pp.neither)) + sub('neither'))])])
            : '<div class="notice' + (fe.pass === false ? ' crit' : '') + '" style="margin:0 0 8px">' + ico(fe.pass === false ? 'crit' : 'warn') + '<div><b>The arms were not compared.</b> ' + esc(fe.why || 'No reason recorded.') +
-             '<br>The eval after the last step is part of the daily pair: without it the pair does not pass.</div></div>') +
+             '<br>Without this eval the pair does not pass.</div></div>') +
         (p && fe.why ? '<p class="cap wrap">' + esc(fe.why) + '</p>' : '') +
         '<p class="cap">Two fully-async runs share their prompts, not their trajectories, so the arms are held to a tolerance: the pair fails only when ON is worse by more than the tolerance <b>and</b> the whole 95% interval lies below zero.</p>' +
         '<p class="cap">Evals in each arm’s log — ' + ARMS.map(when).join(' · ') + '. Steps delayed by an eval (taken out of the steady steps): ' + (late.length ? esc(late.join(' · ')) : 'none') + '.' +
@@ -1040,7 +972,7 @@
       var title = 'Convergence of the pair — reward and KL loss of the last steps';
       if (!tail) {
         return card(title, '', empty('No last-steps comparison for this run.',
-          'The pair carries none (tail_window is not in the manifest): a run published before the daily pair compared its last steps, or a recipe without a tail window.'));
+          'The run’s recipe has no tail window.'));
       }
       var mt = obj(tail.metrics), rw = obj(mt.reward), span = arr(tail.steps), curve = arr(tail.curve);
       var pm = function (mean, se) { return isNum(mean) ? esc(g(mean)) + (isNum(se) ? ' ± ' + esc(g(2 * se)) : '') : '—'; };
@@ -1088,20 +1020,13 @@
 
     // ------------------------------------------------------------ view 1: E2E
     function viewE2E(run) {
-      var hist = arr(tb().history).map(function (p, i) { return { p: p, i: i }; })
-        .sort(function (a, b) { return day(a.p.date) < day(b.p.date) ? -1 : day(a.p.date) > day(b.p.date) ? 1 : a.i - b.i; }).map(function (o) { return o.p; });
-      var shown = hist.slice(-40);
-      var g3n = shown.filter(function (p) { return p.source === 'g3_pair'; }).length;
-      var histCard = card('History — E2E tok/GPU/s', esc(shown.length) + ' of ' + esc(hist.length) + ' points, by date',
+      var hist = arr(tb().history), shown = hist.slice(-40);
+      var histCard = card('History — E2E tok/GPU/s', esc(shown.length) + ' of ' + esc(hist.length) + ' runs, by date',
         !hist.length ? empty('No history yet.', 'The line starts with the first published daily run.') :
-        legendArms('<span><svg width="12" height="12"><circle cx="6" cy="6" r="4.5" class="ink3"/></svg>daily Track B run</span>' +
-          '<span><svg width="12" height="12"><path d="M6 1l5 5-5 5-5-5z" fill="none" stroke="var(--_ink-3)" stroke-width="2"/></svg>earlier G3 gate pair</span>') +
-        chart('hist', function (ns, w) { return histChart(ns, w, shown, run ? run.run_id : null); }) +
-        '<p class="cap">Round markers are daily Track B runs: both arms over their common steady steps. ' +
-        (g3n ? 'Diamonds (' + g3n + ') are earlier same-node pairs of the gate G3: their numbers are each arm’s own gate window, not common steady steps, so the faint line into them is a guide only. ' : '') +
-        'The regime of a point, when known, is in its tooltip. Click a daily point to select that run; the shaded column is the selected run.</p>' +
-        tview(table(['Date', 'Run', 'Source', 'Verdict', 'Regime', '#OFF tok/GPU/s', '#ON tok/GPU/s', '#Δ %'], shown.map(function (p) {
-          return tr([td(esc(day(p.date)), 'nw'), td('<span class="mono wrap">' + esc(p.run_id) + '</span>'), td(esc(p.source)), td(p.verdict ? badge(p.verdict) : DASH), td(txt(p.regime)),
+        legendArms() + chart('hist', function (ns, w) { return histChart(ns, w, shown, run ? run.run_id : null); }) +
+        '<p class="cap">Both arms over their common steady steps. Click a point to select that run; the shaded column is the selected run.</p>' +
+        tview(table(['Date', 'Run', 'Verdict', 'Regime', '#OFF tok/GPU/s', '#ON tok/GPU/s', '#Δ %'], shown.map(function (p) {
+          return tr([td(esc(day(p.date)), 'nw'), td('<span class="mono wrap">' + esc(p.run_id) + '</span>'), td(badge(p.verdict)), td(txt(p.regime)),
                      num(fmt(obj(p.e2e_tok_per_gpu_s).off, 1)), num(fmt(obj(p.e2e_tok_per_gpu_s).on, 1)), num(pc(obj(p.delta_pct).e2e_tok_per_gpu_s))], run && p.run_id === run.run_id ? 'sel' : '');
         }))));
       if (!run) return noRun() + '<div class="grid">' + histCard + '</div>';
@@ -1117,20 +1042,14 @@
         return out + '<div class="grid gk">' + verdictTile + gpuTile(run) + '</div><div class="grid">' +
           empty('This run has no E2E result.', 'Its off / on pair did not reach a verdict (e2e is null in the manifest); the stage states above say where it stopped.') + histCard + '</div>';
       }
-      var off = obj(obj(e.arms).off), on = obj(obj(e.arms).on), dp = obj(e.delta_pct), ra = obj(e.rollout_active), gain = obj(e.rollout_net_gain);
+      var off = obj(obj(e.arms).off), on = obj(obj(e.arms).on), dp = obj(e.delta_pct), gain = obj(e.rollout_net_gain);
       var regime = REGIME[e.regime];
-      var raMeasured = ra.status === 'MEASURED';
-      var raDelta = isNum(ra.on) && isNum(ra.off) && ra.off ? (ra.on / ra.off - 1) * 100 : null;
       out += '<div class="grid gk">' + verdictTile +
         kpi('Steady step time', armPair(off.step_time_s, on.step_time_s, 's', 2) + delta(dp.step_time, true, ['slower', 'faster'])) +
         kpi('E2E tok/GPU/s', armPair(off.e2e_tok_per_gpu_s, on.e2e_tok_per_gpu_s, '', 1) + delta(dp.e2e_tok_per_gpu_s, false, ['higher', 'lower'])) +
         kpi('Rollout wait in a steady step', armPair(obj(off.segments).rollout_wait_s, obj(on.segments).rollout_wait_s, 's', 2) + delta(dp.rollout_wait, true, ['longer', 'shorter'])) +
-        kpi('Rollout Active tok/GPU/s', raMeasured ?
-            armPair(ra.off, ra.on, '', 1) + delta(raDelta, false, ['higher', 'lower']) + '<div class="chips">' + badge('MEASURED') + (gain.state ? tag('net gain ' + gain.state) : '') + '</div>' +
-            (gain.basis ? '<div class="sm mut wrap">' + esc(gain.basis) + '</div>' : '') :
-            '<div class="chips">' + badge(ra.status || 'n/a', ra.status === 'INVALID' ? 'warn' : 'idle', true) + tag('degraded', true) + '</div>' +
-            '<div class="sm">No value: the rollout-active throughput was not ' + (ra.status === 'INVALID' ? 'valid' : 'measured') + ' for this run, so the rollout net gain is judged on a degraded basis' +
-            (gain.state ? ' (' + esc(gain.state) + ')' : '') + '.</div>' + (gain.basis ? '<div class="sm mut wrap">' + esc(gain.basis) + '</div>' : ''), raMeasured ? 'w2' : 'w2 degraded') +
+        kpi('Rollout net gain', '<div class="chips">' + badge(gain.state || 'n/a', 'idle', true) + '</div>' +
+            (gain.basis ? '<div class="sm mut wrap">' + esc(gain.basis) + '</div>' : ''), 'w2') +
         kpi('Bottleneck mode', '<div>' + (regime ? badge(regime[0], regime[1], true) : badge('not known', 'idle', true)) + '</div><div class="sm">' +
             esc(regime ? regime[2] : 'The regime of this pair was not determined.') + '</div><div class="sm mut">Common steady steps: ' +
             (arr(e.steady_steps).length ? esc(e.steady_steps.join(', ')) + ' (' + e.steady_steps.length + ')' : 'none') + '</div>') + gpuTile(run) + '</div>';
@@ -1209,26 +1128,6 @@
                        num(fmt(p.noise_ratio, 2)), td(txt(p.why))]);
           }), { none: 'The sweep recorded no point.' })) + '</div>';
       }
-      var aa = run.aa;
-      if (aa) {
-        var rec = aa.update_recommended;
-        out += '<div class="grid">' + card('Out-of-sample A/A — is the committed noise calibration still right?', 'AKLR off against AKLR off, the same protocol',
-          '<div class="facts"><div><span>stage</span><b>' + badge(aa.state || 'n/a') + '</b></div><div><span>rounds</span><b>' + (aa.rounds == null ? '—' : esc(aa.rounds)) + '</b></div>' +
-          '<div><span>wall</span><b>' + dur(aa.wall_s) + '</b></div><div><span>calibration update</span><b>' + (rec ? badge('update recommended', 'warn') : rec === false ? badge('not needed', 'ok') : badge('n/a', 'idle')) + '</b></div>' +
-          '<div><span>false positives under the committed σ</span><b>' + (arr(aa.false_positives_under_committed).length ? esc(aa.false_positives_under_committed.map(function (fp) {
-            var f = obj(fp); return typeof fp === 'string' ? fp : (f.point || '?') + ' ' + (f.state || '?') + ' (' + (f.candidate || '?') + ' vs ' + (f.reference || '?') + ')';
-          }).join(', ')) : 'none') + '</b></div></div>' +
-          (arr(aa.reasons).length ? '<div class="sm" style="margin:8px 0 2px"><b>Why</b>' + list(aa.reasons) + '</div>' : '<div style="height:8px"></div>') +
-          table(['Point', '#Committed σ %', '#New σ %', '#New / committed', '95% band of the ratio', 'Within band', '#Bias %', '95% CI of the bias', 'CI holds zero', '#Max |pair| %', '#Pairs new / committed'],
-            arr(aa.points).map(function (p) {
-              var band = arr(p.band_95), bci = arr(p.new_bias_ci95_pct);
-              var yes = function (v, okText, badText) { return v === true ? badge(okText, 'ok') : v === false ? badge(badText, 'warn') : DASH; };
-              return tr([td('<span class="mono">' + esc(p.name) + '</span>', 'nw'), num(fmt(p.committed_sigma_pct, 3)), num(fmt(p.new_sigma_pct, 3)), num(fmt(p.ratio_new_over_committed, 3)),
-                         td(band.length === 2 ? '[' + fmt(band[0], 3) + ', ' + fmt(band[1], 3) + ']' : '—', 'num'), td(yes(p.within_band, 'within', 'outside')), num(sgn(p.new_bias_pct, 3)),
-                         td(ci(bci[0], bci[1]), 'num'), td(yes(p.new_bias_ci_holds_zero, 'holds zero', 'excludes zero')), num(fmt(p.new_max_abs_pair_pct, 2)),
-                         num((p.new_n_pairs == null ? '—' : esc(p.new_n_pairs)) + ' / ' + (p.committed_n_pairs == null ? '—' : esc(p.committed_n_pairs)))]);
-            }), { none: 'The A/A run recorded no point.' })) + '</div>';
-      }
       return out;
     }
 
@@ -1237,39 +1136,6 @@
     function limits(l) {
       var keys = Object.keys(obj(l));
       return keys.length ? keys.map(function (k) { return '<span class="mono xs wrap">' + esc(k) + ' <b>' + esc(isNum(l[k]) ? String(Number(l[k].toPrecision(6))) : g(l[k])) + '</b></span>'; }).join('<br>') : DASH;
-    }
-    function trackA() {
-      var hist = arr(obj(DATA.track_a).history).map(function (a, i) { return { a: a, i: i }; })
-        .sort(function (x, y) { return day(x.a.date) > day(y.a.date) ? -1 : day(x.a.date) < day(y.a.date) ? 1 : y.i - x.i; }).map(function (o) { return o.a; });
-      if (!hist.length) return empty('No Track A summary yet.', 'results/gates/*track_a*summary*.json feed these lights.');
-      var top = hist.slice(0, 5), rest = hist.slice(5), cols = [], seen = {};
-      top.forEach(function (a) {
-        arr(a.legs).forEach(function (leg) { if (!seen[leg.name]) { seen[leg.name] = leg; cols.push(leg.name); } });
-      });
-      var body = '<div class="scroll"><table class="lights"><thead><tr><th>Date</th><th>Verdict</th><th>Run</th>' + cols.map(function (name) {
-        var leg = seen[name];
-        return '<th><span class="lg">' + esc(name) + '</span><span class="sub">' + txt(leg.kind) + ' · ' + txt(leg.model) + '</span></th>';
-      }).join('') + '</tr></thead><tbody>' + top.map(function (a) {
-        var by = {};
-        arr(a.legs).forEach(function (leg) { by[leg.name] = leg; });
-        return tr([td('<b>' + esc(day(a.date)) + '</b>', 'nw'), td(badge(a.verdict || 'n/a') + (a.partial ? '<span class="sub">' + tag('partial', true, 'not every leg was run') + '</span>' : '')),
-          td('<span class="mono wrap">' + esc(a.run_id) + '</span><span class="sub">' + txt(a.gpu_layout) + ' · ' + txt(a.node) + ' · AKLR ' + sha(a.aklr_sha) + ' · AITER ' + txt(a.aiter_mode) + '</span>')].concat(cols.map(function (name) {
-            var leg = by[name], ref = seen[name];
-            if (!leg) return td('<span class="mut xs">not in this run</span>');
-            var why = leg.why == null ? '' : String(leg.why);
-            return '<td' + (why ? ' title="' + esc(why) + '"' : '') + '>' + badge(leg.state || 'n/a') + (leg.gating === false ? ' ' + tag('non-gating', true, 'reported, not part of the verdict') : '') +
-              (leg.kind !== ref.kind || leg.model !== ref.model ? '<span class="sub">' + txt(leg.kind) + ' · ' + txt(leg.model) + '</span>' : '') +
-              (isNum(leg.wall_s) ? '<span class="sub">' + dur(leg.wall_s) + '</span>' : '') +
-              (why && leg.state !== 'PASS' ? '<span class="why" title="' + esc(why) + '">' + esc(why.length > 96 ? why.slice(0, 95) + '…' : why) + '</span>' : '') + '</td>';
-          })));
-      }).join('') + '</tbody></table></div><p class="cap">One row a Track A run, one light a leg; the column head gives the leg’s kind and model. A dashed “non-gating” leg is reported and is not part of the verdict; ' +
-        '“partial” marks a summary in which not every leg was run. Under a light that is not green: why, where the summary says (the full text is in the cell’s tooltip).</p>';
-      if (rest.length) {
-        body += '<details class="tv"><summary>' + rest.length + ' older Track A run' + (rest.length > 1 ? 's' : '') + '</summary>' + table(['Date', 'Run', 'Verdict', 'Partial', 'Failed legs'], rest.map(function (a) {
-          return tr([td(esc(day(a.date)), 'nw'), td('<span class="mono wrap">' + esc(a.run_id) + '</span>'), td(badge(a.verdict || 'n/a')), td(a.partial ? 'partial' : 'full'), td(txt(arr(a.failed_legs).join(', ')))]);
-        })) + '</details>';
-      }
-      return card('Track A — mechanism lights', 'newest first · one light a leg', body);
     }
     function trackBHealth(run) {
       if (!run) return noRun();
@@ -1288,7 +1154,6 @@
                        td(badge(m.status || 'n/a')), num(esc(g(m.off))), num(esc(g(m.on))), num(extra), td(limits(m.limits))]);
           }), { none: 'No health metric was recorded.' }) +
           (arr(e.screen_alarms).length ? '<div class="notice">' + ico('warn') + '<div><b>Screen alarms</b>' + list(e.screen_alarms) + '</div></div>' : '') +
-          (arr(e.not_logged).length ? '<p class="cap">Not logged by this trainer: ' + esc(e.not_logged.join(', ')) + '.</p>' : '') +
           '<p class="cap"><b>What this screen is.</b> ' + esc(e.screen_positioning || 'Preliminary risk screening; it is not a convergence proof (L4 is).') + '</p>' +
           (Object.keys(eng).length ? '<h4>Engines (tracked, not gated)</h4>' + table(['', '#OFF', '#ON'], ['engines_ready', 'engine_startup_s', 'freeze_gc_failed_count'].filter(function (k) { return k in eng; }).map(function (k) {
             return tr([td('<span class="mono">' + esc(k) + '</span>'), num(esc(g(obj(eng[k]).off))), num(esc(g(obj(eng[k]).on)))]);
@@ -1302,8 +1167,7 @@
         '<div><span>served by every scheduler</span><b>' + esc(g(sv.served_by_every_scheduler)) + ' / ' + esc(g(sv.qualified)) + '</b></div>' +
         '<div><span title="the start of the engines (hooks, provider) and, where the recipe asks, the weight epochs and the R3 guard">engine guard</span><b>' + (sv.startup_guard_pass === true ? badge('PASS') : sv.startup_guard_pass === false ? badge('FAIL') : badge('n/a', 'idle')) + '</b></div></div>' +
         '<p class="cap">Guard judged on <span class="mono">' + txt(sv.guard_judged_on) + '</span>; operators judged on <span class="mono">' + txt(sv.operators_judged_on) + '</span>.</p>' +
-        (arr(sv.problems).length ? '<div class="notice">' + ico('warn') + '<div><b>Problems</b>' + list(sv.problems) + '</div></div>' : '')) +
-        (run.fixed_eval ? safe('fixed eval', function () { return fixedEvalCard(obj(run.fixed_eval)); }) : '') + '</div>';
+        (arr(sv.problems).length ? '<div class="notice">' + ico('warn') + '<div><b>Problems</b>' + list(sv.problems) + '</div></div>' : '')) + '</div>';
       return out + '</div><div class="grid">' + safe('mechanisms', function () { return mechanismsCard(run); }) + '</div>' +
         '<div class="grid g2">' + safe('eval after the last step', function () { return finalEvalCard(run); }) + safe('last steps', function () { return tailCard(run); }) + '</div>';
     }
@@ -1339,7 +1203,7 @@
       var legend = '<div class="legend">' + bases.map(function (r, k) { return '<span><svg width="16" height="8"><path d="M1 4h14" stroke="' + col(k) + '" stroke-width="2" stroke-linecap="round"/></svg>' + esc(name(r)) + '</span>'; }).join('') + '</div>';
       var evalSeries = bases.map(function (r, k) { return { name: name(r), color: col(k), points: arr(r.eval_points).map(function (p) { return [p.step, p.accuracy]; }) }; });
       var rewardSeries = bases.map(function (r, k) { return { name: name(r), color: col(k), points: arr(r.reward_by_step).map(function (v, st) { return [st, v]; }) }; });
-      // the newest three runs judged against this band that are not its baselines: their reward, dashed, over the baselines'
+      // the newest three runs judged against this band that are not its baselines, dashed
       var baseIds = {};
       bases.forEach(function (r) { baseIds[r.run_id] = true; });
       var over = arr(obj(DATA.convergence).verdicts).map(function (v, k) { return { v: v, k: k }; })
@@ -1383,11 +1247,10 @@
       var verdicts = arr(conv.verdicts).map(function (v, i) { return { v: v, i: i }; })
         .sort(function (a, b) { return day(a.v.date) > day(b.v.date) ? -1 : day(a.v.date) < day(b.v.date) ? 1 : b.i - a.i; }).map(function (o) { return o.v; });
       var top = verdicts.slice(0, 6), rest = verdicts.slice(6);
-      return '<h2 style="margin-top:0">Track A <small>mechanism: does each leg of the stack still work?</small></h2>' + safe('Track A', trackA) +
-        '<h2>Track B <small>numeric health of the selected run’s E2E pair — preliminary risk screening, not a convergence proof</small></h2>' + safe('Track B health', function () { return trackBHealth(run); }) +
+      return '<h2 style="margin-top:0">Track B <small>numeric health of the selected run’s E2E pair — preliminary risk screening, not a convergence proof</small></h2>' + safe('Track B health', function () { return trackBHealth(run); }) +
         '<h2>L4 convergence <small>one long run against the golden AKLR-off baselines · states: ' + esc(arr(conv.states).join(' / ') || 'PASS / BASELINE_CALIBRATING / NEEDS_RECHECK / FAIL') + '</small></h2>' +
         safe('L4 verdicts', function () {
-          if (!verdicts.length) return empty('No L4 verdict yet.', 'rl_e2e/report.py convergence publishes one for each long run.');
+          if (!verdicts.length) return empty('No L4 verdict yet.', 'Each published long run has one.');
           return '<p class="cap" style="margin:0 0 8px">Band strips, where a band exists: the lines are the mean of the baselines, pass = mean − T and severe = mean − 1.5 T (T = max(2 sd, Δbiz)). ' +
             'Left of severe fails (P3), between the two is re-checked once (P5), at or right of pass passes (P4). Dots are the baselines, the diamond is the run. ' +
             'Time-to-Target-Score is reported beside the state and never decides it.</p>' +
@@ -1401,7 +1264,7 @@
         '<h2>Golden baselines <small>a band is one model, image, AITER, recipe, eval set and step count</small></h2>' +
         safe('L4 bands', function () {
           var bands = arr(conv.bands);
-          if (!bands.length) return empty('No band yet.', 'The first AKLR-off run judged with --role baseline --register starts one.');
+          if (!bands.length) return empty('No band yet.', 'The first golden AKLR-off run starts one.');
           return '<div class="grid" style="margin-top:0">' + bands.map(bandCard).join('') + '</div>';
         });
     }
@@ -1415,14 +1278,13 @@
                      td(badge(r.verdict || 'n/a')), td(sha(r.aklr_sha)), td(dig(r.image_digest)), td(r.aiter_mode || r.aiter_sha ? txt(r.aiter_mode) + ' / ' + sha(r.aiter_sha) : DASH), td(txt(r.node), 'nw'), td(sha(r.run_key, 14)), num(txt(r.seed))],
                     run && r.track === 'B' && r.run_id === run.run_id ? 'sel' : '');
       };
-      var out = card('Environment ledger', esc(ledger.length) + ' runs of Track A, Track B and L4, newest first',
+      var out = card('Environment ledger', esc(ledger.length) + ' daily (B) and long (L4) runs, newest first',
         table(ledgerHead, ledger.slice(0, 30).map(ledgerRow), { none: 'The ledger is empty.' }) +
         (ledger.length > 30 ? '<details class="tv"><summary>' + (ledger.length - 30) + ' older runs</summary>' + table(ledgerHead, ledger.slice(30).map(ledgerRow)) + '</details>' : ''));
       if (!run) return out + '<div class="grid">' + noRun() + '</div>';
       out += '<h2>The selected run <small>its GPU utilization, then two operator tables that answer two different questions</small></h2>' + runStrip(run) +
         '<div class="grid">' + safe('GPU utilization', function () { return gpuCard(run); }) + '</div>';
       var a = run.table_a, b = run.table_b;
-      // where table A comes from: the timed AKLR-on arm of the pair (its own op-level trace), or an evidence run asked for beside it
       var timedSteps = arr(obj(obj(run.e2e).per_step).on).length;
       var aFrom = !a ? null : a.from === 'track_b_aklr_on' ? ['the timed AKLR-on arm of the pair' + (timedSteps ? ' (' + timedSteps + ' steps)' : ''), 'its own op-level trace: the arm that is measured is the arm that is shown']
         : /_evidence$/.test(a.from || '') ? ['the evidence run', 'a short AKLR-on run traced in full beside the pair, not the timed arm']
@@ -1452,12 +1314,9 @@
       out += '<div class="grid">' + card('<span class="letter">B</span>Table B — what the GPU actually ran',
         'one short Kineto window — calls and share of GPU kernel time by kernel symbol',
         !b ? empty('No table B for this run.', 'No profiler window was published (table_b is null).') :
-        // the daily job has no evidence run: table B is made on request, and its absence is not a failure of the run
         notRun ? '<div class="chips" style="margin-bottom:10px">' + badge('NOT_RUN', 'idle', true) + tag('low-frequency, on request', true) + '</div>' +
-          empty('Table B is low-frequency: it is made on request, not by the daily job.',
-                'This run had no evidence stage, so no profiler window was opened. Nothing failed, and nothing of the verdict depends on it.') +
-          (b.note ? '<p class="cap">The run’s note: <span class="mono wrap">' + esc(b.note) + '</span></p>' : '') +
-          '<p class="cap">What AKLR’s dispatch decided in this run is in table A' + (aFrom ? ', from ' + esc(aFrom[0]) : '') + '. Table B (one Kineto window on one engine of a short traced run) answers another question — where GPU kernel time went — and is taken once a week at most.</p>' :
+          empty('Table B is made on request, not by the daily job.',
+                'This run had no evidence stage (stages=sweep,e2e,evidence). Nothing failed, and nothing of the verdict depends on it.') :
         '<p class="cap" style="margin:0 0 10px">A sample of one engine over a few scheduler steps: it says <b>where GPU kernel time went</b>, by symbol. It is not a statement about dispatch — a symbol here does not say AKLR chose it, and an operator missing here may simply not have run inside the window; table A records the decisions.</p>' +
         '<div class="chips" style="margin-bottom:10px">' + badge(b.status || 'n/a', null, true) + (captured ? '' : tag('not captured', true)) + (captured && b.steady === false ? tag('cold-start sample, not a steady step (' + (b.window_step_class || 'unclassed') + ')', true) : captured && b.steady ? tag('steady step (' + (b.window_step_class || '') + ')', false) : '') + '</div>' +
         (captured ? '' : '<div class="notice" style="margin:0 0 10px">' + ico('warn') + '<div><b>The profiler window was not captured: ' + esc(b.status || 'no status') + '.</b> ' +
@@ -1503,10 +1362,8 @@
     // ------------------------------------------------------------ the page
     function glance() {
       var runs = tbRuns(), latest = runs[runs.length - 1], green = tb().last_green;
-      var ta = arr(obj(DATA.track_a).history).slice().sort(function (a, b) { return day(a.date) < day(b.date) ? -1 : day(a.date) > day(b.date) ? 1 : 0; }).pop();
       var l4 = arr(obj(DATA.convergence).verdicts).slice().sort(function (a, b) { return day(a.date) < day(b.date) ? -1 : day(a.date) > day(b.date) ? 1 : 0; }).pop();
-      return '<span>Track A ' + (ta ? badge(ta.verdict || 'n/a') + '<span class="mut">' + esc(day(ta.date)) + '</span>' : badge('no run', 'idle')) + '</span>' +
-        '<span>Track B ' + (latest ? badge(latest.verdict) + '<span class="mut">' + esc(day(latest.date)) + '</span>' : badge('no run', 'idle')) + '</span>' +
+      return '<span>Track B ' + (latest ? badge(latest.verdict) + '<span class="mut">' + esc(day(latest.date)) + '</span>' : badge('no run', 'idle')) + '</span>' +
         '<span>last green ' + (green ? sha(green.aklr_sha) : DASH) + '</span>' +
         '<span>L4 ' + (l4 ? badge(l4.state) + '<span class="mut">' + esc(l4.baselines_label || '') + ' · ' + esc(day(l4.date)) + '</span>' : badge('no run', 'idle')) + '</span>';
     }
@@ -1514,7 +1371,7 @@
       var inv = arr(tb().invalid);
       if (!inv.length) return '';
       return '<div class="notice" role="status">' + ico('warn') + '<div><b>' + inv.length + ' Track B run' + (inv.length > 1 ? 's are' : ' is') + ' on record and ' + (inv.length > 1 ? 'have' : 'has') + ' no gain card.</b> ' +
-        'A gain card needs the timed AKLR-on arm itself to show that it served the registered operators. An arm that served none of them (INVALID_NO_TARGET_SERVED), or that carries no op-level trace of its own (NOT_JUDGED), is not one: nothing is published for ' + (inv.length > 1 ? 'them' : 'it') + ', and ' + (inv.length > 1 ? 'they are' : 'it is') + ' not in the history.<ul>' +
+        'The timed AKLR-on arm did not show that it served the registered operators: ' + (inv.length > 1 ? 'they are' : 'it is') + ' not in the history.<ul>' +
         inv.map(function (r) {
           var sv = obj(r.served);
           return '<li>' + (r.date ? esc(day(r.date)) + ' · ' : '') + '<span class="mono wrap">' + esc(r.run_id) + '</span> · AKLR ' + sha(obj(r.env).aklr_sha) + ' · run verdict ' + esc(r.verdict || '?') + (r.blocked_because ? ' · no gain card: ' + esc(r.blocked_because) : '') + (sv.state ? ' · timed arm: ' + esc(sv.state) + ' (' + esc(g(sv.served_by_some_scheduler)) + ' of ' + esc(g(sv.qualified)) + ' served)' : '') + (r.file ? ' · <span class="mono">results/' + esc(r.file) + '</span>' : '') +
@@ -1554,11 +1411,9 @@
     }
     function render(focusId) {
       hideTip();
-      if (!DATA) DATA = window.RL_MANIFEST || null;
       if (!DATA || typeof DATA !== 'object') {
         $app.innerHTML = '<div class="top"><div><h1>AKLR-RL CI</h1></div></div><div class="notice idle" role="alert">' + ico('idle') +
-          '<div><b>No data to show.</b> Neither <code>window.RL_MANIFEST</code> (from <code>data.js</code> beside this page) nor the host’s <code>data/manifest.json</code> is available. ' +
-          'Run <code>python3 rl_e2e/report.py manifest</code> in the repository to write <code>docs/data.js</code>, then reload this page.</div></div>';
+          '<div><b>No data to show.</b> <code>data.js</code> beside this page did not load; <code>python3 -m rl_e2e report manifest</code> writes it.</div></div>';
         return;
       }
       CH = {}; TIPS = {};
@@ -1574,13 +1429,13 @@
       $app.innerHTML =
         '<header class="top"><div><h1>AKLR-RL CI</h1><div class="proj">' + esc(DATA.project || '') + '</div></div><div class="glance">' + safe('summary', glance) + '</div></header>' +
         '<div class="bar"><div class="tabs" role="tablist" aria-label="Views">' + tabs + '</div>' +
-        '<label class="pick" title="Applies to E2E, Rollout sweep, the Track B part of Health, and Environment &amp; operators">Track B run <select id="run-pick"' + (runs.length ? '' : ' disabled') + '>' +
+        '<label class="pick" title="Applies to every view but Runs">Track B run <select id="run-pick"' + (runs.length ? '' : ' disabled') + '>' +
         (options || '<option>no run published</option>') + '</select></label></div>' +
         (isNum(tb().runs_total) && tb().runs_total > runs.length ? '<div class="more">showing the newest ' + runs.length + ' of ' + esc(tb().runs_total) +
           ' runs; older runs are in the history and under results/rl_e2e/daily/</div>' : '') + safe('notice', invalidNotice) +
         '<main class="panel" id="panel" role="tabpanel" aria-labelledby="tab-' + STATE.tab + '">' + panel() + '</main>' +
         '<footer><span>generated ' + esc(DATA.generated_at || 'n/a') + '</span><span>manifest schema ' + esc(DATA.schema_version || 'n/a') + '</span>' +
-        '<span>data: window.RL_MANIFEST from data.js (rl_e2e/report.py manifest)</span><span>Local / internal preview only — do not enable public GitHub Pages</span></footer>';
+        '</footer>';
       mountCharts();
       if (typeof focusId === 'string') { var el = document.getElementById(focusId); if (el) el.focus(); }
     }
@@ -1658,12 +1513,8 @@
     var resizeTimer = 0;
     window.addEventListener('resize', function () { clearTimeout(resizeTimer); resizeTimer = setTimeout(function () { hideTip(); mountCharts(); }, 120); });
 
-    // ------------------------------------------------------------ start: the data is data.js, beside the page
-    function start() {
-      readHash();
-      render();
-    }
-    start();
+    readHash();
+    render();
   })();
   </script>
 </body>

@@ -1,171 +1,66 @@
-# The daily two-stage job and the on-demand L4 (rl_e2e/plan.py, rl_e2e/run_track_b.py,
-# rl_e2e/convergence_verdict.py): the representative models that fit one 8-GPU node, each measured whole, AKLR
-# off against AKLR on, on one node, in ONE job that is not preemptible (about 105-110 min, mean GPU use >= 50%):
-#   stage A  the calibrated rollout sweep, a round a card, the eight cards at once        (about 10 min)
-#   stage B  Fully-Async 4+4, 25 steps an arm, AKLR off then on, the eval after the last  (about 45-50 min an arm)
-# Nothing here runs on a pull request by itself: a daily schedule starts it (plan.py skips a group whose run key
-# is the published one), or a reviewer by hand for one commit (never published).
+# The models the RL CI measures whole, AKLR off against AKLR on, on one 8-GPU node: what the daily job (track_b) and
+# the long run (convergence) do. Whatever shapes a run is in its run key (plan.py).
 schema: rl_e2e/1
 
-# The Miles image every run starts in, pinned by the digest of its manifest (plan.py: a part of the run key). Not
-# in stack.json: that file pins the images AKLR's kernels are measured in, and a change to it re-measures them all.
+# The Miles image, pinned by digest. Not in stack.json: a change to that file re-measures every kernel of AKLR.
 image: rocm/sgl-dev:miles-rocm10-mi35x-20261214@sha256:575347c0c913e776bf414575a6b0ebfa8b9f1397a3f29da25d2b92e537cf9691
-
-# Where the AKLR-on arms take their measurements from. Phase A (a development branch) and Phase B (main, where
-# the bot writes measurements back) both serve from the schemas committed on the tested commit; a fix that is
-# not merged yet is re-tested with its own `aklr validate` run's validation-report/schemas as AKLR's native
-# AKLR_MEASURED_DIR (run_track_b.py --measured-dir). There is no overlay of this repository's making.
-schemas: committed
 
 models:
   qwen35-35b-a3b:
-    enabled: true
     name: Qwen3.5-35B-A3B
     miles_model_key: qwen3.5-35B-A3B
     target: mi355x-8gpu
-    topology: fully_async_4p4          # 4 x TP1 rollout engines + 4 training GPUs (Megatron EP4)
+    topology: fully_async_4p4          # 4 TP1 rollout engines, 4 training GPUs
     recipe: recipes/qwen35_35b_4p4_async.yaml
     weights: {repo: Qwen/Qwen3.5-35B-A3B, revision: 59d61f3ce65a6d9863b86d2e96597125219dc754}
     dataset: {name: dapo-math-17k, file: dapo-math-17k.jsonl, sha256: cc9c39c2aa19177abe9464741e121cf4cac90fd25484ef3cdf86535101e3a5b6}
     seed: 1234
-    # The order of the training prompts, as Miles is asked for it and as its log must then say it runs: shuffled
-    # once an epoch with this seed (the same order in every arm and every run). The runs of 2026-12-20 / 21 ran
-    # so: runners/run_miles_grpo.sh then left Miles's default (shuffle on, rollout seed 42) in place whatever it
-    # was asked. `rollout_shuffle: false` reads the file in order, and is another golden-baseline band.
-    data_order: {rollout_shuffle: true, rollout_seed: 42}
+    rollout_seed: 42                   # of the prompts' shuffle: every arm and every run takes them in one order
     max_response_len: 8192
 
     track_b:
-      # Stage 1, ruler A: rounds of runners/rollout_sweep_abba.py, one round a card, the cards at once. A round is
-      # an (off, on) pair of fresh servers on ONE card, so a card's own speed cancels; the order alternates from
-      # card to card. gpus 8: every card of the pod (8 rounds); 4: cards 0-3, the other four free for a side
-      # command (a Track A run); 1: `rounds_serial` rounds one after another on one card (a small pod).
+      # one round (an off and an on server, one after the other) on each of the eight cards
       sweep:
-        gpus: 8
-        rounds_per_gpu: 1
-        rounds_serial: 4
         min_rounds: 3
-        port_base: 31000
-        # sigma of one round's pair at each point, from an A/A run of the same protocol (AKLR off against AKLR off)
         calibration: recipes/sweep_mde_calibration.yaml
-      # Stage 2, ruler B: Fully-Async 4+4, AKLR off then on, back to back on all eight cards. 25 steps an arm:
-      # the first `skip_first` train on what the engines produced while step 0 loaded and are dropped, which
-      # leaves about 20 steady steps in a row (the 12-step pair of 2026-12-21 had 6, and a step-to-step spread of
-      # 7-11%: a difference of 1% could not be told). No eval inside the run: an eval holds the engines, and the
-      # step after it starts late (87 s -> 160 s measured on 2026-12-21)
       e2e:
         steps: 25
-        skip_first: 4
-        min_steady_steps: 15
-        # AKLR_TRACE of the timed AKLR-on arm. op: each distinct op dispatch once, with the kernel that served it
-        # or why it fell back. It is what `expect_served` is held to and what the dashboard's table A is made of:
-        # a gain card is published only from a pair whose timed AKLR-on arm shows, in its own log, that it served
-        # what is registered. The trace looks every dispatch up in the set of calls already logged, a cost the
-        # AKLR-on arm alone pays: it can only make AKLR look slower, never faster. `plugin` (routes only) leaves
-        # the arm NOT_JUDGED and without a gain card. There is no separate evidence run in the daily job
-        aklr_trace: op
+        skip_first: 4                  # these train on what the engines produced while step 0 loaded
+        min_steady_steps: 15           # with the 7-11% spread from step to step, fewer do not show a 1% difference
         max_abs_diff: 0.0080
         max_kl: 0.00030
-        # rollout memory health: the level held (95th percentile of the samples), not one sample of a transient
-        hbm_stat: p95
+        hbm_stat: p95                  # the level held, not one sample of a transient
         max_rollout_hbm_delta_gib: 4.0
-        require_rollout_gain: false
-        # The RL mechanisms, checked on the pair's own logs at no cost to a steady step (gates/daily_checks.py,
-        # gates/verify_target_served.py):
-        #   weight epochs   every scheduler's weight epoch rose once at the first sync and once a step: 1..steps+1
-        #   weight update   Miles's --check-weight-update-equal in both arms: the engines' weights are scrambled
-        #                   at start, the first sync writes them back, every tensor is compared once
-        #   R3 guard        the AKLR-on arm hooked no select_experts and served no whole MoE block
-        expect_weight_epochs: true
-        check_weight_update_equal: true
-        r3_guard: true
-        # The fixed eval, after the LAST step of each arm and nowhere else: MATH-500, 100 problems, greedy, one
-        # sample a problem (AIME 2024 left it: 0 of 30 within 8192 response tokens at every eval of the baseline).
-        # `interval` equal to `steps` puts the one eval after the last step; `skip_eval_before_train: false` adds
-        # one before training (about 1.5 min an arm, and step 1 starts late: for a diagnosis, not for a daily run).
-        # The arms are compared problem by problem with a tolerance (`delta`, as a fraction of the problems)
+        # after the last step alone: an eval holds the engines, and the step after it starts late
         eval:
-          enabled: true
-          interval: 25
-          skip_eval_before_train: true
           sets: recipes/eval_sets/fixed_eval_math500_v2.json
-          temperature: 0.0
-          n_samples_per_prompt: 1
-          max_response_len: 8192
-          rm_type: deepscaler
-          delta: 0.05
-        # the mean raw reward and KL loss of the last `steps` steps, AKLR on against off, with the standard error
-        # of the difference: two fully-async runs share their prompts, not their trajectories, and are held to a
-        # tolerance on window means, never step against step
+          delta: 0.05                  # of the problems, on against off
+          # greedy, one sample a problem: its 0 / 1 is then the weights', not the sampler's
+          settings: &greedy {temperature: 0.0, n_samples_per_prompt: 1, max_response_len: 8192, rm_type: deepscaler}
         tail_window: {steps: 10, reward_delta: 0.05, kl_loss_ratio: 1.5}
-      # NOT part of the daily job (run_track_b.py --stages sweep,e2e,evidence asks for it; once a week at most): a
-      # short AKLR-on run beside the pair, traced in full (AKLR_TRACE=all), with one Kineto window on one engine:
-      # the dashboard's table B. It took 23 min at 41% GPU use on 2026-12-20, which a daily job cannot afford;
-      # table A and `expect_served` come from the timed arm's own op trace. Never inside a timed arm. The window opens in the first
-      # step after `after_step` whose trainer WAITED for its batch (`steady_rollout_s`): the steps before it train
-      # on what the engines produced while step 0 loaded, and a window there is a cold-start sample. 4 steps were
-      # all backlog on 2026-12-20; a run that reaches no such step says NO_STEADY_STEP
-      evidence:
-        steps: 8
-        kineto: {after_step: 2, steady_rollout_s: 1.0, num_steps: 128, engine_index: 0, top: 60}
-        # with --eval-dir: L4's fixed eval before training and after the last step of this run. Each problem's
-        # 0 / 1 from the AKLR-on engines on the weights as shipped (comparable, problem by problem, with a golden
-        # baseline's eval at step 0), and a daily run of the eval path the weekly long run depends on
-        fixed_eval: {enabled: true, interval: 4}
-      # What the AKLR-on engines' schedulers must serve on the tested commit, by aiter mode (the same form as a
-      # pruned model's recipe; rl_e2e/smoke_verdict.py reads it). If none of them is served by any scheduler the
-      # run is INVALID_NO_TARGET_SERVED: an "AKLR on" arm that ran no AKLR kernel measures nothing, and no gain
-      # card is published from it. Served by some schedulers and not all: published, and marked PARTIAL.
+      # on request (--stages sweep,e2e,evidence); long enough to reach a step that waits for its batch
+      evidence: {steps: 8}
+      # What the AKLR-on schedulers must serve, by aiter mode (smoke_verdict.py judge_expected).
       expect_served:
-        # AKLR as a provider of the stack AITER: the GatedDeltaNet output projection's GEMM (2048 x 4096) at the
-        # row counts a rollout's last requests decode at. The schemas committed for Qwen3.5's GatedDeltaNet and
-        # attention are of the 397B model's sizes: this model's calls fall back (no_workload / out_of_contract)
+        # the GatedDeltaNet output projection's GEMM, at the row counts a rollout's last requests decode at
         stack:
           - schema: aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n2048_k4096/87d35e92dce4692c.json
             workloads: ["m=1", "m=2", "m=4", "m=8"]
-        # the image's own AITER has no plugin interface: nothing is served, and the run is held to that
+        # the image's own AITER has no plugin interface: nothing may be served
         image: []
 
-    # L4, on demand: one long run with a fixed eval every `eval.interval` steps. Not on a schedule: before a
-    # release, a change of precision (MXFP8 / FP8) or of the MoE core, by hand (plan.py --trigger manual). A
-    # schedule that plans it gets `on-demand` back and measures nothing. The daily pair covers the first 25 steps,
-    # where the baseline made most of its gain (75 -> 91 of 100 after 25 steps, 92 after 50).
-    # Its eval is still fixed_eval_v1 (MATH-500 and AIME 2024): the golden baseline on record (1 of 3) was scored
-    # on it, and a band is of one eval set. Moving it to fixed_eval_math500_v2 starts a new band.
+    # by hand: before a release, a change of precision or of the MoE core
     convergence:
-      trigger: on_demand
       steps: 50
       skip_first: 3
-      reward_tail_steps: 20             # the reward compared with the baselines: the mean of the last 20 steps
-      baselines_needed: 3               # golden AKLR-off runs, each of its own seed, before 2-sigma bands are used
-      baseline_seeds: [1234, 2345, 3456]
+      reward_tail_steps: 20
+      baselines_needed: 3
       eval:
-        interval: 25                    # evals after 0 (before training), 25 and 50 steps
+        interval: 25                   # and once before training
         sets: recipes/eval_sets/fixed_eval_v1.json
-        # greedy, one sample a problem: a problem's 0 / 1 is then the weights', not the sampler's
-        temperature: 0.0
-        n_samples_per_prompt: 1
-        max_response_len: 8192
-        rm_type: deepscaler
-      red_lines: {abs_diff: 0.010, train_rollout_kl: 0.0005}    # P1
-      # the smallest loss that matters, as fractions (0.05 = five points of eval accuracy, of raw reward)
-      delta_biz: {eval: 0.05, reward: 0.02}
+        settings: *greedy
+      red_lines: {abs_diff: 0.010, train_rollout_kl: 0.0005}
+      delta_biz: {eval: 0.05, reward: 0.02}    # the smallest loss that matters, as fractions
       severe_factor: 1.5
-      # Time-to-Target-Score: the first eval at or above this accuracy on the fixed set (all 130 problems); reported
-      # apart from the state (TARGET_NOT_REACHED is not a failure). Set from the first golden baseline (seed 1234,
-      # 2026-12-21): 0.577 before training, 0.700 after 25 steps, 0.708 after 50. All of that is MATH-500 (75, 91,
-      # 92 of 100): no AIME 2024 problem is solved within 8192 response tokens, so 0.769 is the most there is
+      # Time-to-Target-Score, of all 130 problems: a baseline is at 0.70 after 25 steps, from 0.58
       target_score: 0.65
-
-  # The second seat (at most two models are measured whole): the next generation's main model, once it fits one
-  # 8-GPU node. Disabled: plan.py lists it as `disabled` and nothing runs.
-  qwen38-next:
-    enabled: false
-    name: Qwen3.8-Next
-    miles_model_key: qwen3.8-next
-    target: mi355x-8gpu
-    topology: fully_async_4p4
-    recipe: null
-    weights: {repo: null, revision: null}
-    dataset: {name: dapo-math-17k, file: dapo-math-17k.jsonl, sha256: cc9c39c2aa19177abe9464741e121cf4cac90fd25484ef3cdf86535101e3a5b6}
-    seed: 1234

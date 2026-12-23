@@ -135,9 +135,8 @@ class Deployment:
     RESOURCES = dict(
         replica=1, gpu="8", cpu="96", memory="512Gi", sharedMemory="64Gi", ephemeralStorage="300Gi"
     )
-    # SAFE_GPU: the whole node, or a slice of its cards where the workspace admits one.
     SLICES = ("2", "4", "8")
-    # An amount a job names outright, in place of the node's or the slice's share: variable, resource, form.
+    # variable, resource, form, the form in words
     AMOUNTS = (
         ("SAFE_CPU", "cpu", r"[1-9][0-9]*", "a whole number of CPUs"),
         ("SAFE_MEMORY", "memory", r"[1-9][0-9]*(Gi|Ti)", "a whole number of Gi or Ti"),
@@ -156,12 +155,8 @@ class Deployment:
 
     @classmethod
     def resources(cls, env):
-        """The pod's resources: RESOURCES, a whole 8-GPU node, unless the job says otherwise. SAFE_GPU 2 or 4 asks
-        for that many cards with their share of the node's CPUs, memory and shared memory (a short job that needs
-        no whole node, where the workspace admits a slice); unset or empty is the whole node, as before. SAFE_CPU,
-        SAFE_MEMORY, SAFE_SHARED_MEMORY and SAFE_EPHEMERAL_STORAGE each name one amount outright: the weights and
-        host-side tables of a large model outgrow the default memory (e2e perf's), a trainer beside its rollout
-        engines the default CPUs and shared memory."""
+        """RESOURCES, a whole node, unless the job says otherwise: SAFE_GPU 2 or 4 takes that many cards with their
+        share of the CPUs and memory, and each of AMOUNTS' variables names one amount outright."""
         gpu = env.get("SAFE_GPU") or cls.RESOURCES["gpu"]
         if gpu not in cls.SLICES:
             raise ValueError(f"SAFE_GPU must be one of {', '.join(cls.SLICES)}, not {gpu!r}")
