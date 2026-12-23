@@ -58,7 +58,7 @@ def run_step(job, name, tmp_path, gh="exit 1", env=(), cwd=ROOT, **values):
 
 def bundle(tmp_path, claims=CLAIMS, **phase):
     folder = tmp_path / "book-verify"
-    folder.mkdir()
+    folder.mkdir(exist_ok=True)
     (folder / "manifest.json").write_text(json.dumps(claims))
     (folder / "phase.json").write_text(json.dumps({"phase": "open", "round": 1, **phase}))
     return folder
@@ -110,6 +110,13 @@ def test_the_gpu_check_takes_the_pull_request_of_the_claims_branch(tmp_path):
     done, out = run_step(CHECK["plan"], "Decide what to run", tmp_path, gh=gh, temp=tmp_path)
     assert done.returncode == 0, done.stderr
     assert out == {"claims": "2", "pr": "7", "head": head, "round": "1"}
+    # A retry belongs to a particular draft. Reusing the branch for another PR must not run the old claims.
+    bundle(tmp_path, branch="book-weekly/a_b", pr=8, attempt=2)
+    done, out = run_step(CHECK["plan"], "Decide what to run", tmp_path, gh=gh, temp=tmp_path)
+    assert (done.returncode, out) == (0, {"claims": "none"})
+    bundle(tmp_path, branch="book-weekly/a_b", pr=7, attempt=2)
+    done, out = run_step(CHECK["plan"], "Decide what to run", tmp_path, gh=gh, temp=tmp_path)
+    assert (done.returncode, out["pr"], out["claims"]) == (0, "7", "2")
     # its pull request was not opened: an older draft's is not taken for it
     done, out = run_step(CHECK["plan"], "Decide what to run", tmp_path, gh="exit 0", temp=tmp_path)
     assert (done.returncode, out) == (0, {"claims": "none"})

@@ -19,6 +19,7 @@ A run that book-gpu-verify started is an update of the open book pull request: i
 check (`--results`, the artifact book-verify-results) and its round. The round after the last one GPU check may run
 (`MAX_ROUNDS`) is final: its agent writes no new claim.
 
+A GPU check rejected at startup can use the same bounded retries if its original draft can be verified.
 A GPU check that measured nothing because no GPU could be used (its `outcome` is `infrastructure`) says nothing of
 the claims: no agent runs, the pull request stays a draft, and the timer hands the same claims on again (`recheck`),
 `MAX_ATTEMPTS` times in all. The last one's update takes back what was not measured. A pull request is made ready
@@ -192,6 +193,72 @@ def stuck(pull, until):
     )
 
 
+def rejected_check(pull):
+    """A startup failure leaves no results, even from the fallback job. Recover only a proven hand-off.
+
+    Use the latest claims on main and the originating run's PR creation receipt. A branch name alone
+    can identify an earlier draft closed unmerged and reopened as a different pull request.
+    """
+    runs = kept_runs("book-verify")
+    if not runs:
+        return None
+    newest = runs[0]
+    phase = read_artifact(newest, "book-verify", "phase.json")
+    source = phase.get("claims_run")
+    if not (
+        phase.get("phase") == "open"
+        and phase.get("branch") == pull["headRefName"]
+        and phase.get("pr") in (None, pull["number"])
+        and is_count(source)
+        and source in runs
+        and is_count(phase.get("round"))
+        and is_count(phase.get("attempt"))
+        and phase["attempt"] <= MAX_ATTEMPTS
+    ):
+        return None
+
+    # A retry still points back to the opening run. Both must be successful weekly runs on main.
+    for run in sorted({source, newest}):
+        sent = json.loads(run_gh("api", f"repos/{{owner}}/{{repo}}/actions/runs/{run}"))
+        if (
+            sent["path"] != ".github/workflows/weekly-book-update.lock.yml"
+            or sent["head_branch"] != "main"
+            or sent["conclusion"] != "success"
+            or sent["updated_at"] < pull["createdAt"]
+        ):
+            return None
+
+    # Do not race a check, repeat an explicit cancellation or rely on a lack of artifacts alone.
+    checks = json.loads(
+        run_gh(
+            "api", "repos/{owner}/{repo}/actions/workflows/book-gpu-verify.yaml/runs?branch=main&per_page=100"
+        )
+    )["workflow_runs"]
+    if not checks or any(not check["conclusion"] for check in checks):
+        return None
+    latest = checks[0]
+    if (
+        latest["event"] != "workflow_run"
+        or latest["conclusion"] != "startup_failure"
+        or latest["created_at"] < sent["updated_at"]
+    ):
+        return None
+    with tempfile.TemporaryDirectory() as folder:
+        try:
+            run_gh("run", "download", str(source), "-n", "safe-outputs-items", "-D", folder)
+            items = (Path(folder) / "safe-output-items.jsonl").read_text().splitlines()
+        except (subprocess.CalledProcessError, FileNotFoundError):
+            return None  # an expired or missing receipt cannot establish ownership
+    if any(
+        item.get("type") == "create_pull_request"
+        and item.get("status") == "success"
+        and item.get("number") == pull["number"]
+        for item in (json.loads(line) for line in items if line.strip())
+    ):
+        return phase
+    return None
+
+
 def waiting(pull):
     """What the timer does while a book pull request is open: hand its claims on again, or nothing."""
     named = f"#{pull['number']} ({pull['headRefName']})"
@@ -199,7 +266,22 @@ def waiting(pull):
     if not pull["isDraft"]:
         return {**off, "reason": f"{named} is open: its review first"}
     results = last_check(pull["number"])
-    if results and attempts_left(results):
+    retryable = results is None or attempts_left(results)
+    rejected = rejected_check(pull) if retryable else None
+    if (
+        rejected
+        and results
+        and (
+            results["claims_run"] != rejected["claims_run"]
+            or results.get("attempt", 1) >= rejected["attempt"]
+        )
+    ):
+        rejected = None
+    if rejected and rejected["attempt"] == MAX_ATTEMPTS:
+        return {**off, "reason": f"{named}: the last GPU check failed to start, no attempts left"}
+    if rejected or (results and retryable):
+        reason = "failed to start" if rejected else "could use no GPU"
+        results = rejected or results
         since, end = window(pull)
         attempt = results.get("attempt", 1) + 1
         return {
@@ -211,7 +293,7 @@ def waiting(pull):
             "round": results["round"],
             "attempt": attempt,
             "claims_run": results["claims_run"],
-            "reason": f"the last GPU check of {named} could use no GPU: its claims go to one again, "
+            "reason": f"the last GPU check of {named} {reason}: its claims go to one again, "
             f"{attempt} of {MAX_ATTEMPTS}",
         }
     found = (
