@@ -79,12 +79,13 @@ vLLM 调用的 aiter 函数不在这里，由 AKLR 的 aiter plugin 接管，见
 
 ## 4 工作方式
 
-vLLM 启动时，通过入口点 `vllm.general_plugins`，在每个进程里、创建模型之前，调用 `aklr.plugins.vllm:register`。`register` 依次做四件事：
+vLLM 启动时，通过入口点 `vllm.general_plugins`，在每个进程里、创建模型之前，调用 `aklr.plugins.vllm:register`。`register` 依次做五件事：
 
 1. 启用 aiter plugin。
 2. 登记 `custom_ops/` 的子类。
 3. 登记 `pluggable_layers/` 的子类。
 4. 登记 `models/` 的模型类。
+5. 把“编译后的代码里有哪些 AKLR 自定义算子”加入 vLLM 编译缓存的 key。vLLM 读缓存时不核对计算图，不加的话，增加 kernel 之后仍会加载旧的图，用不上新 kernel。vLLM 没有为此提供入口，这里在 `vllm.envs.environment_variables` 里增加一项，是第 3 节原则 1 的唯一例外。
 
 登记时的检查不通过，`register` 就报错。vLLM 不捕获 `register` 里的错误，所以这时 vLLM 启动失败。
 
@@ -92,7 +93,7 @@ vLLM 启动时，通过入口点 `vllm.general_plugins`，在每个进程里、�
 
 core 的两个接口在这种情况下的行为不同：
 
-- `dispatcher`，`custom_ops/`、`pluggable_layers/` 和 `models/` 里的块用的是它。编译器追踪模型时，“选 kernel，选不到就运行原来的方法”这个动作作为一个 torch 自定义算子交给编译器。编译器不展开它，所以每次调用仍然会选 kernel。被编译的模型也能使用 AKLR。有两个例外：有可选输出的算子，在被编译的模型里不接管；把写入过的输入原样返回的算子，不能使用 `dispatcher`。
+- `dispatcher`，`custom_ops/`、`pluggable_layers/` 和 `models/` 里的块用的是它。编译器追踪模型时，“选 kernel，选不到就运行原来的方法”这个动作作为一个 torch 自定义算子交给编译器。编译器不展开它，所以每次调用仍然会选 kernel。被编译的模型也能使用 AKLR。算子在本机没有可用的 kernel 时，编译器直接追踪原来的方法，融合不受影响。有两个例外：有可选输出的算子，在被编译的模型里不接管；把写入过的输入原样返回的算子，不能使用 `dispatcher`。
 - `select`，aiter plugin 和整步的块用的是它。它只回答“选哪个 kernel”。编译器追踪到它时，它返回 `None`，AKLR 不接管。所以 aiter 的函数在被编译的模型里要能使用 AKLR，需要 aiter 自己把这个函数包装成 torch 自定义算子。aiter 包装了哪些函数，由 aiter 的版本决定，AKLR 不需要修改。
 
 vLLM 0.35.0 在 ROCm 上使用默认配置时，重点模型的主模型都不会被编译；有两个草稿模型会被编译，见 [PLUGIN_LIST.md](PLUGIN_LIST.md) 第 2.3 节。这个结论是逐个检查模型类得出的，没有启动服务验证。

@@ -34,6 +34,7 @@ _has_kernels: dict[type[Operator], bool] = {}  # whether the operator has a kern
 _choices: OrderedDict[tuple[type[Operator], tuple[Any, ...]], Choice | None] = OrderedDict()
 _runs: dict[str, Callable[..., Any]] = {}  # a kernel's function, by its code hash
 _dispatcher_count = itertools.count()  # numbers dispatcher's custom ops
+_dispatchers: list[tuple[type[Operator], str]] = []  # whose compiled code may be a custom op, and its name
 
 
 def select(operator: type[Operator], args: tuple[Any, ...], kwargs: Mapping[str, Any]) -> Choice | None:
@@ -43,10 +44,7 @@ def select(operator: type[Operator], args: tuple[Any, ...], kwargs: Mapping[str,
     if torch.compiler.is_compiling():  # no pick is to be fixed in compiled code
         return None
     call = operator.definition.bind(args, kwargs)
-    if operator not in _has_kernels:
-        gpus = [torch.device("cuda", index) for index in range(torch.cuda.device_count())]
-        _has_kernels[operator] = any(_table(operator, gpu) for gpu in gpus)
-    if not _has_kernels[operator]:  # before the call is looked at: an engine asks at every call
+    if not _has_kernel(operator):  # before the call is looked at: an engine asks at every call
         return None
     key = (operator, operator.fingerprint(call))
     if key in _choices:
@@ -65,7 +63,9 @@ def select(operator: type[Operator], args: tuple[Any, ...], kwargs: Mapping[str,
 def dispatcher(operator: type[Operator], fallback: Callable[..., Any]) -> Callable[..., Any]:
     """The operator's function: the kernel select picks for a call, else fallback.
 
-    Under torch.compile it is a torch custom op, so the pick is made at each call and not compiled in.
+    Under torch.compile it is a torch custom op, so the pick is made at each call and not compiled in. The
+    compiler fuses nothing across a custom op, so an operator without a kernel here is its fallback, traced
+    as the engine's own code is.
     """
 
     def plain(*args: Any, **kwargs: Any) -> Any:
@@ -73,14 +73,36 @@ def dispatcher(operator: type[Operator], fallback: Callable[..., Any]) -> Callab
         return (fallback if choice is None else choice.run)(*args, **kwargs)
 
     # a custom op of its own name: torch keeps one to a name, and each dispatcher has its own fallback
-    op = torch_custom_op(operator, plain, f"{operator.name}_dispatcher{next(_dispatcher_count)}")
+    name = f"{operator.name}_dispatcher{next(_dispatcher_count)}"
+    op = torch_custom_op(operator, plain, name)
     if op is None:  # compiled code then runs the fallback
         return plain
+    _dispatchers.append((operator, name))
 
     def function(*args: Any, **kwargs: Any) -> Any:
-        return (op if torch.compiler.is_compiling() else plain)(*args, **kwargs)
+        if not torch.compiler.is_compiling():
+            return plain(*args, **kwargs)
+        return (op if _has_kernel(operator) else fallback)(*args, **kwargs)
 
     return function
+
+
+@torch.compiler.assume_constant_result  # type: ignore[untyped-decorator]  # torch's decorator has no types
+def _has_kernel(operator: type[Operator]) -> bool:
+    """Whether the operator has a kernel to pick on any GPU here. Read once a process; the compiler runs it
+    and keeps the answer.
+    """
+    if operator not in _has_kernels:
+        gpus = [torch.device("cuda", index) for index in range(torch.cuda.device_count())]
+        _has_kernels[operator] = any(_table(operator, gpu) for gpu in gpus)
+    return _has_kernels[operator]
+
+
+def custom_ops_in_compiled_code() -> list[str]:
+    """The names of the custom ops the dispatchers made so far are in compiled code: those of operators with
+    a kernel here. For an engine that keeps compiled code on disk: it is of other code once this changes.
+    """
+    return [name for operator, name in _dispatchers if _has_kernel(operator)]
 
 
 def torch_custom_op(operator: type[Operator], fn: Callable[..., Any], name: str) -> Callable[..., Any] | None:

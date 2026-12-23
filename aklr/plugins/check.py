@@ -1105,7 +1105,10 @@ def _reference_as_kernel(operator: type[Operator], form: int = 0) -> Iterator[li
 
 @contextlib.contextmanager
 def _runtime_picks(operator: type[Operator], choice: Choice | None) -> Iterator[None]:
-    """Meanwhile the runtime picks this for the calls the operator supports. Its tables are put back after."""
+    """Meanwhile the runtime picks this for the calls the operator supports. Its tables are put back after.
+    None is a miss of an operator that has kernels for other calls: without any, compiled code would not
+    call the dispatcher's custom op, and what it infers would go unchecked.
+    """
     choose = dispatch._choose
 
     def choose_ours(asked: type[Operator], call: dict[str, Any], device: torch.device) -> Choice | None:
@@ -1116,7 +1119,7 @@ def _runtime_picks(operator: type[Operator], choice: Choice | None) -> Iterator[
     with (
         mock.patch.object(dispatch, "_choose", choose_ours),
         mock.patch.object(dispatch, "_choices", OrderedDict()),
-        mock.patch.dict(dispatch._has_kernels, {operator: choice is not None}),
+        mock.patch.dict(dispatch._has_kernels, {operator: True}),
     ):
         yield
 

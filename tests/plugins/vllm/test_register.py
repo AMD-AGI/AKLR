@@ -36,6 +36,22 @@ def test_register_registers_what_the_three_ways_declare_and_again_changes_nothin
     assert op_registry_oot == ops and ModelRegistry.models == architectures and logged == lines * 2
 
 
+def test_vllms_compile_cache_key_changes_with_aklrs_custom_ops_in_compiled_code(without_aiter, monkeypatch):
+    from vllm import envs
+
+    from aklr.core.runtime import dispatch
+
+    monkeypatch.setattr(envs, "environment_variables", dict(envs.environment_variables))
+    before = envs.compile_factors()
+    plugin.register()
+    monkeypatch.setattr(dispatch, "_dispatchers", [("operator", "op_dispatcher0")])
+    monkeypatch.setattr(dispatch, "_has_kernels", {"operator": False})
+    without_kernel = envs.compile_factors()
+    monkeypatch.setattr(dispatch, "_has_kernels", {"operator": True})
+    with_kernel = envs.compile_factors()
+    assert before != without_kernel != with_kernel
+
+
 def test_with_the_vllm_switch_off_register_leaves_vllm_as_it_is(without_aiter, monkeypatch, logged):
     from vllm import ModelRegistry
     from vllm.model_executor.custom_op import op_registry_oot

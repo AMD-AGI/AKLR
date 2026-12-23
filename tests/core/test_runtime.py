@@ -13,7 +13,7 @@ import torch
 
 from aklr.core.kernel.result import REQUIRED_TASKS
 from aklr.core.operator import Operator
-from aklr.core.runtime import dispatch, dispatcher, select
+from aklr.core.runtime import custom_ops_in_compiled_code, dispatch, dispatcher, select
 from tests.fake_op.kernels import (
     add,
     another_arch,
@@ -233,6 +233,45 @@ def test_two_apis_of_an_operator_each_fall_back_to_their_own_in_compiled_code(op
     assert torch.equal(compiled(a, b), torch.full_like(a, 11.0))
     a, b = call(4)
     assert torch.equal(compiled(a, b), (a + b) * 2)
+
+
+def _call_targets(function, *args):
+    """What the graph torch.compile traces of function calls."""
+    targets = []
+
+    def backend(graph, _):
+        targets.extend(str(node.target) for node in graph.graph.nodes if node.op.startswith("call"))
+        return graph.forward
+
+    torch.compile(lambda *a: function(*a), backend=backend, fullgraph=True)(*args)
+    return targets
+
+
+def test_without_a_kernel_compiled_code_is_the_fallbacks_own(operator):
+    function = dispatcher(operator, fallback=lambda a, b, negate=False: torch.sigmoid(a) * b)
+    targets = _call_targets(function, *call(4))
+    assert any("sigmoid" in target for target in targets)  # there for the compiler to fuse
+    assert not any("aklr" in target for target in targets)
+
+
+def test_with_a_kernel_for_other_calls_compiled_code_calls_the_custom_op(operator):
+    add(operator, "000000a1", [workload(4)], speedups=[2.0])
+    function = dispatcher(operator, fallback=lambda a, b, negate=False: torch.sigmoid(a) * b)
+    (target,) = _call_targets(function, *call(5))
+    assert target.startswith("aklr.")
+
+
+@pytest.mark.parametrize("has_kernel", [False, True])
+def test_the_custom_ops_in_compiled_code_are_those_of_operators_with_a_kernel(
+    operator, monkeypatch, has_kernel
+):
+    if has_kernel:
+        add(operator, "000000a1", [workload(4)], speedups=[2.0])
+    monkeypatch.setattr(dispatch, "_dispatchers", [])
+    for _ in range(2):
+        dispatcher(operator, fallback=lambda a, b, negate=False: a)
+    names = custom_ops_in_compiled_code()
+    assert len(set(names)) == len(names) == (2 if has_kernel else 0)
 
 
 def test_past_the_most_choices_kept_the_one_longest_unused_is_dropped(operator, monkeypatch):
