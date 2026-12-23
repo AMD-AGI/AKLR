@@ -1,0 +1,380 @@
+name: AKLR-rl-daily-ci
+
+# The daily RL run (benchmarks/rl_e2e/README.md): the rollout sweep, then the 25-step AKLR off / on pair, as one job
+# on one 8-GPU SaFE node. A scheduled run skips a group whose run key is the published one, and publishes to
+# site-data's rl/, red runs as red. A manual run re-tests one commit (`ref`) and never publishes.
+on:
+  schedule:
+    # GitHub reads no repository variable here: schedule-gate asks AKLR_RL_DAILY_SCHEDULE_CRON whether this hour runs.
+    - cron: '17 * * * *'
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: The commit to re-test (a SHA, a branch or a tag of this repository); empty is this run's commit
+        type: string
+        default: ''
+      eval_before_train:
+        description: Also evaluate each arm before training (a diagnosis; about 1.5 minutes an arm)
+        type: boolean
+        default: false
+      measured_dir:
+        description: A validation run of the commit (report.json and schemas/) on the shared storage, to serve from
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  # A group holds one pending run: neither an hourly tick nor a manual run off main, which plan refuses, may
+  # replace a queued manual run.
+  group: >-
+    ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' &&
+        format('rl-daily-refused-{0}', github.run_id) ||
+        github.event_name == 'schedule' && 'rl-daily-schedule' ||
+        'rl-daily' }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+    working-directory: benchmarks
+
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  AKLR_GPU_PRIORITY: medium
+
+jobs:
+  schedule-gate:
+    if: github.event_name == 'schedule' && vars.AKLR_RL_DAILY_SCHEDULE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      due: ${{ steps.cron.outputs.due }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - id: cron
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCHEDULE_CRON: ${{ vars.AKLR_RL_DAILY_SCHEDULE_CRON }}
+          SCHEDULE_DEFAULT: '17 16 * * *'
+          SCHEDULE_TICK_MINUTE: '17'
+        run: |
+          SCHEDULE_AT=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
+          export SCHEDULE_AT
+          python3 .github/scripts/schedule_due.py
+        working-directory: .
+
+  plan:
+    needs: schedule-gate
+    if: >-
+      always() && !cancelled() && !failure() &&
+      (github.event_name != 'schedule' ||
+       (vars.AKLR_RL_DAILY_SCHEDULE_ENABLED == 'true' && needs.schedule-gate.outputs.due == 'true'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.resolve.outputs.matrix }}
+      skipped: ${{ steps.resolve.outputs.skipped }}
+      aklr_sha: ${{ steps.commit.outputs.aklr_sha }}
+      aiter_sha: ${{ steps.commit.outputs.aiter_sha }}
+      last_green: ${{ steps.published.outputs.last_green }}
+      # "Re-run failed jobs" reuses this plan without its checks; later jobs need this attempt's plan.
+      attempt: ${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Install PyYAML
+        run: python -m pip install pyyaml==6.0.3
+      - name: Read main's allowlist
+        # Authorize against main, not the checked-out copy an older commit can carry.
+        if: github.event_name != 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/$GITHUB_REPOSITORY/contents/benchmarks/allowlist.yaml?ref=main" > "$RUNNER_TEMP/allowlist.yaml"
+      - name: Resolve the commit to measure
+        id: commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ inputs.ref }}
+          MEASURED_DIR: ${{ inputs.measured_dir }}
+        run: |
+          [[ -z $MEASURED_DIR || ( $MEASURED_DIR =~ ^/[A-Za-z0-9._/-]+$ && $MEASURED_DIR != *..* ) ]] ||
+            { echo "::error::measured_dir is an absolute path on the shared storage"; exit 1; }
+          sha=$GITHUB_SHA
+          if [[ -n $REF ]]; then
+            [[ $REF =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] || { echo "::error::ref is not a commit, a branch or a tag"; exit 1; }
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$REF" --jq .sha)
+          fi
+          [[ $sha =~ ^[0-9a-f]{40}$ ]] || { echo "::error::ref did not resolve to a commit"; exit 1; }
+          {
+            echo "aklr_sha=$sha"
+            echo "aiter_sha=$(jq -er '.aiter | select(test("^[0-9a-f]{40}$"))' ../stack.json)"
+          } >> "$GITHUB_OUTPUT"
+      - name: Read the published run keys and the last green commit
+        # 404 means nothing is published yet; any other error fails the plan.
+        id: published
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/$GITHUB_REPOSITORY/contents/rl/latest.json?ref=site-data" \
+            > "$RUNNER_TEMP/latest.json" 2> "$RUNNER_TEMP/latest.err"; then
+            grep -q 'HTTP 404' "$RUNNER_TEMP/latest.err" || { cat "$RUNNER_TEMP/latest.err" >&2; exit 1; }
+            : > "$RUNNER_TEMP/latest.json"
+          fi
+          green=
+          [[ ! -s $RUNNER_TEMP/latest.json ]] || green=$(jq -r '[.groups[].last_green // empty][0] // ""' "$RUNNER_TEMP/latest.json")
+          [[ $green =~ ^[0-9a-f]{40}$ ]] || green=
+          echo "last_green=$green" >> "$GITHUB_OUTPUT"
+      - name: Plan the daily group
+        id: resolve
+        env:
+          AKLR_SHA: ${{ steps.commit.outputs.aklr_sha }}
+          AITER_SHA: ${{ steps.commit.outputs.aiter_sha }}
+          MANUAL_ACTOR: ${{ github.event_name == 'workflow_dispatch' && github.triggering_actor || '' }}
+        run: |
+          flags=()
+          [[ -z $MANUAL_ACTOR ]] ||
+            flags+=(--force --manual-actor "$MANUAL_ACTOR" --manual-ref "$GITHUB_REF" --allowlist "$RUNNER_TEMP/allowlist.yaml")
+          python3 -m rl_e2e plan --commit "$AKLR_SHA" --gpu-runner aklr-safe \
+            --aiter-mode stack --aiter-sha "$AITER_SHA" --latest "$RUNNER_TEMP/latest.json" "${flags[@]}" --out "$RUNNER_TEMP/plan"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: steps.resolve.outputs.skipped != 'true'
+        with:
+          name: rl-daily-plan
+          path: ${{ runner.temp }}/plan/
+
+  run:
+    name: run (${{ matrix.model }}, ${{ matrix.target }})
+    needs: plan
+    # A status function: a manual run skips schedule-gate, and that skip would skip this.
+    if: >-
+      ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.skipped != 'true' &&
+          needs.plan.outputs.attempt == github.run_attempt }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: aklr-safe
+    # The wait for a node, then the run on it.
+    timeout-minutes: 720
+    env:
+      RL_MODEL_ID: ${{ matrix.model }}
+      RL_SHARED: ${{ vars.AKLR_RL_SHARED_DIR }}
+      RL_HF_HUB: ${{ vars.AKLR_SHARED_HF_HUB_DIR }}
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: rl-daily-plan
+          path: ${{ runner.temp }}/plan
+      - name: Hand the group to its SaFE workload
+        env:
+          PLAN: ${{ matrix.plan }}
+        run: |
+          : "${RL_SHARED:?set the repository variable AKLR_RL_SHARED_DIR to the RL directory under /shared_nfs}"
+          : "${RL_HF_HUB:?set the repository variable AKLR_SHARED_HF_HUB_DIR to the HF hub cache under /shared_nfs}"
+          plan=$RUNNER_TEMP/plan/$PLAN
+          {
+            echo "IMAGE=$(jq -er '.image.run' "$plan")"
+            echo "RL_PLAN=$(base64 -w0 "$plan")"
+          } >> "$GITHUB_ENV"
+      # The bench is this workflow's commit; the AKLR under test is a worktree beside it. Nothing is installed into
+      # the Miles image: AKLR and the stack AITER are on PYTHONPATH.
+      - name: Run the sweep, then the 25-step pair, on one SaFE node
+        id: safe
+        working-directory: .
+        shell: bash .github/scripts/gpu_job.sh {0}
+        env:
+          AKLR_GPU_RUNNER: aklr-safe
+          SAFE_JOB_NAME: rl-daily-${{ matrix.model }}
+          SAFE_WORKSPACE: crusoe-hyperloom-cicd
+          SAFE_WORKSPACE_STORAGE: readonly
+          # A SaFE workload has three hours at most. The run takes about 110 minutes.
+          TIMEOUT_MINUTES: 165
+          SAFE_TIMEOUT_MINUTES: 180
+          # Four rollout engines and a four-rank trainer with its Ray object store.
+          SAFE_CPU: 192
+          SAFE_MEMORY: 1536Gi
+          SAFE_SHARED_MEMORY: 256Gi
+          SAFE_EPHEMERAL_STORAGE: 400Gi
+          PASS_ENV: >-
+            GITHUB_RUN_ID IMAGE RL_SHARED RL_HF_HUB RL_PLAN RL_MODEL_ID RL_AKLR_SHA RL_AITER_SHA
+            RL_LAST_GREEN RL_RETEST RL_EVAL_BEFORE_TRAIN RL_MEASURED
+          RL_MEASURED: ${{ inputs.measured_dir || '' }}
+          RL_AKLR_SHA: ${{ needs.plan.outputs.aklr_sha }}
+          RL_AITER_SHA: ${{ needs.plan.outputs.aiter_sha }}
+          RL_LAST_GREEN: ${{ needs.plan.outputs.last_green }}
+          RL_RETEST: ${{ github.event_name != 'schedule' }}
+          RL_EVAL_BEFORE_TRAIN: ${{ inputs.eval_before_train || false }}
+        run: |
+          set -euo pipefail
+          . benchmarks/rl_e2e/runners/pod_setup.sh
+          rl_begin 8
+          rl_aklr "$RL_AKLR_SHA"
+          rl_model "$RL_MODEL_ID"
+          rl_stage_stack "$RL_AITER_SHA"
+          rl_miles_compat
+          rl_stage_model "$RL_MODEL_REPO" "$RL_MODEL_REV" "$RL_MODEL_NAME"
+          rl_stage_datasets "$RL_DATASET_SHA256" "$RL_PAIR_EVAL"
+          base64 -d <<< "$RL_PLAN" > "$RL_STATE/plan.json"
+          flags=()
+          [[ $RL_RETEST != true ]] || flags+=(--no-publish)
+          [[ $RL_EVAL_BEFORE_TRAIN != true ]] || flags+=(--eval-before-train)
+          [[ -z $RL_LAST_GREEN ]] || flags+=(--last-green "$RL_LAST_GREEN")
+          if [[ -n $RL_MEASURED ]]; then
+            rl_measured_dir "$RL_MEASURED"
+            flags+=(--measured-dir "$RL_MEASURED_DIR")
+          fi
+          cd /root/miles
+          # Exit code: 0 PASS, 1 FAIL, 3 INCOMPLETE, 5 INVALID_NO_TARGET_SERVED.
+          rl_run python3 "$RL_BENCH/run_daily.py" --plan "$RL_STATE/plan.json" --model-id "$RL_MODEL_ID" \
+            --out "$RL_OUT" --local "$RL_LOCAL" --aklr-root "$RL_AKLR" --aklr-sha "$RL_AKLR_SHA" \
+            --aiter-mode stack --aiter-sha "$RL_AITER_SHA" --site "$RL_SITE" --aiter-jit-dir "$RL_AITER_JIT" \
+            --image "$IMAGE" --image-digest "${IMAGE##*@}" --bench-sha "$(git -C "$RL_SRC" rev-parse HEAD)" \
+            --node mi355x-safe --gpu-util-log "$RL_GPU_UTIL_LOG" --eval-dir "$RL_LOCAL/datasets/eval" \
+            --cwd /root/miles --stamp "$(date -u +%Y%m%d)r$GITHUB_RUN_ID" "${flags[@]}"
+      - name: Delete the SaFE workload
+        if: always()
+        working-directory: .
+        env:
+          AKLR_GPU_RUNNER: aklr-safe
+          SAFE_JOB_NAME: rl-daily-${{ matrix.model }}
+        run: bash .github/scripts/gpu_job.sh delete
+      - name: Summarize the run
+        if: always()
+        working-directory: .
+        run: |
+          results=$RUNNER_TEMP/gpu-reports/rl
+          summary=$results/daily_summary.json
+          {
+            if [[ -f $summary ]]; then
+              echo "## RL daily run: $(jq -r .verdict "$summary") ($(jq -r '.aklr_sha[:12]' "$summary"))"
+              echo
+              echo '| Stage | State | Why |'
+              echo '| --- | --- | --- |'
+              jq -r '.stages | to_entries[] | "| \(.key) | \(.value.state) | \(.value.why // "" | tostring | .[:200]) |"' "$summary"
+              jq -r '.reasons // [] | .[] | "- \(.)"' "$summary"
+              tail -n 1 "$results/gpu_util_job.log" 2> /dev/null || true
+              if [[ -f $results/triage_ticket.md ]]; then
+                echo
+                cat "$results/triage_ticket.md"
+              fi
+            else
+              echo '## RL daily run: no summary came back'
+              echo
+              echo 'The job ended before the run wrote its summary (see the job log, and the logs in the artifact).'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: rl-daily-results-${{ matrix.model }}
+          path: ${{ runner.temp }}/gpu-reports/rl/
+          if-no-files-found: ignore
+
+  report:
+    needs: [plan, run]
+    if: >-
+      ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.skipped != 'true' &&
+          needs.plan.outputs.attempt == github.run_attempt }}
+    outputs:
+      site_ready: ${{ steps.site_artifact.outcome == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Install PyYAML
+        run: python -m pip install pyyaml==6.0.3
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: rl-daily-plan
+          path: ${{ runner.temp }}/plan
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        # No matching artifact is not an error; a failed download must not publish its groups as failed.
+        with:
+          pattern: rl-daily-results-*
+          path: ${{ runner.temp }}/results
+      - name: Render the measured groups and the index
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 -m rl_e2e report --plan "$RUNNER_TEMP/plan/manifest.json" \
+            --results "$RUNNER_TEMP/results" --out "$RUNNER_TEMP/site" --run-url "$RUN_URL"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: site_artifact
+        with:
+          name: rl-daily-site
+          path: ${{ runner.temp }}/site/
+
+  # Every result on the site comes from main's scheduled runs: a manual run only uploads rl-daily-site.
+  # The rl-e2e-bot environment holds the bot App key and deploys only from main; site.yaml then deploys site-data.
+  publish:
+    needs: report
+    if: >-
+      ${{ !cancelled() && needs.report.outputs.site_ready == 'true' && github.event_name == 'schedule' &&
+          github.ref == 'refs/heads/main' && vars.AKLR_RL_E2E_BOT_LOGIN != '' }}
+    runs-on: ubuntu-latest
+    environment: rl-e2e-bot
+    timeout-minutes: 15
+    # Writes use the App token, not GITHUB_TOKEN. No concurrency group: a group keeps one pending job and would
+    # cancel a queued publish; commit_site_data.sh rebuilds on the new tip when its push is rejected.
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check that this run measured a commit on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Install PyYAML
+        run: python -m pip install pyyaml==6.0.3
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: rl-daily-site
+          path: ${{ runner.temp }}/site
+      - name: Mint the bot token
+        id: token
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        with:
+          app-id: ${{ secrets.AKLR_RL_E2E_BOT_APP_ID }}
+          private-key: ${{ secrets.AKLR_RL_E2E_BOT_PRIVATE_KEY }}
+          permission-contents: write
+      - name: Replace this run's groups in site-data/rl
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          BOT_LOGIN: ${{ vars.AKLR_RL_E2E_BOT_LOGIN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          bash ../.github/scripts/commit_site_data.sh rl \
+            "rl: publish run $GITHUB_RUN_ID of ${GITHUB_SHA::12}" \
+            python3 -m rl_e2e publish --site "$RUNNER_TEMP/site" --run-id "$GITHUB_RUN_ID" \
+            --run-url "$RUN_URL" --commit "$GITHUB_SHA" --ref "$GITHUB_REF" --event "$GITHUB_EVENT_NAME" --section

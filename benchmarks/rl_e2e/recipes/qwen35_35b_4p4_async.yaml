@@ -1,0 +1,63 @@
+# The Miles arguments every Fully-Async 4+4 run of this model shares, as data: runners/run_miles_grpo.sh passes
+# exactly these (tests/benchmarks/rl_e2e/test_plan.py holds the two together). This file, not the script, is in
+# the run key (plan.py): a change here is a new measurement.
+train_script: train_async.py
+miles_args:
+  # the topology: 4 training GPUs (EP4) and 4 TP1 rollout engines
+  --actor-num-nodes: 1
+  --actor-num-gpus-per-node: 4
+  --tensor-model-parallel-size: 1
+  --sequence-parallel: true
+  --pipeline-model-parallel-size: 1
+  --context-parallel-size: 1
+  --expert-model-parallel-size: 4
+  --expert-tensor-parallel-size: 1
+  --moe-token-dispatcher-type: alltoall
+  --rollout-num-gpus: 4
+  --rollout-num-gpus-per-engine: 1
+  --fully-async: true
+  --pause-generation-mode: in_place
+  # the rollout
+  --input-key: prompt
+  --label-key: label
+  --apply-chat-template: true
+  --rm-type: deepscaler
+  --rollout-temperature: 1.0
+  --rollout-shuffle: true
+  --rollout-batch-size: 16
+  --n-samples-per-prompt: 8
+  --global-batch-size: 128
+  --balance-data: true
+  --use-rollout-routing-replay: true
+  --sglang-mem-fraction-static: 0.85
+  --sglang-max-running-requests: 128
+  --sglang-disable-shared-experts-fusion: true
+  # the trainer
+  --recompute-granularity: full
+  --recompute-method: uniform
+  --recompute-num-layers: 1
+  --use-dynamic-batch-size: true
+  --max-tokens-per-gpu: 16384
+  --log-probs-backend: torch
+  --log-probs-chunk-size: 4096
+  --advantage-estimator: grpo
+  --use-kl-loss: true
+  --kl-loss-coef: 0.001
+  --kl-loss-type: low_var_kl
+  --entropy-coef: 0.0
+  --eps-clip: 0.2
+  --eps-clip-high: 0.28
+  --optimizer: adam
+  --use-distributed-optimizer: true
+  --lr: 1.0e-6
+  --lr-decay-style: constant
+  --weight-decay: 0.1
+  --adam-beta1: 0.9
+  --adam-beta2: 0.98
+  --clip-grad: 1.0
+  --attention-dropout: 0.0
+  --hidden-dropout: 0.0
+  --accumulate-allreduce-grads-in-fp32: true
+  --attention-softmax-in-fp32: true
+  --attention-backend: flash
+  --check-weight-update-skip-list: visual

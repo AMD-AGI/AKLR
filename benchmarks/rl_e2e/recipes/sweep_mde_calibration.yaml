@@ -1,0 +1,51 @@
+# Written by `gates/sweep_verdict.py calibrate` from an A/A run: calibrate again, do not edit.
+protocol_id: ac07f8552b7a0b60
+protocol:
+  ctx_tokens: 3072
+  decode_bs:
+  - 32
+  - 16
+  - 8
+  - 4
+  - 1
+  estimator: min_wall
+  min_window_s: 2.0
+  n1: 128
+  n2: 768
+  prefill:
+  - name: prefill_4k
+    prompt_tokens: 4096
+    requests: 64
+  - name: prefill_8k
+    prompt_tokens: 8192
+    requests: 32
+  reps: 2
+  routing_replay: true
+  temperature: 1.0
+  warmup_passes: 1
+corpus_sha256: 99e4f85744721dee761a1af535ed1a58f988c89bb54cb7c749fbf3b4e09200b5
+floor_pct: 0.5
+source:
+  model: Qwen3.5-35B-A3B
+  rounds: 8
+  calibrated_at: '2026-12-21T14:43:25Z'
+  image: rocm/sgl-dev:miles-rocm10-mi35x-20261214
+  gpu: AMD Instinct MI355X, the eight cards of one node at once, one round a card
+  driver: amdgpu 6.16.13, IFWI 00974524
+  aiter: stack AITER 1bba3f6f on PYTHONPATH, AKLR off in both arms, SGLANG_PLUGINS=sgl_amd_mono
+  sglang: 1.0.1.dev99+gafce681fd
+points:
+  decode_bs32:
+    sigma_pair_pct: 1.5374
+  decode_bs16:
+    sigma_pair_pct: 1.5389
+  decode_bs8:
+    sigma_pair_pct: 1.2256
+  decode_bs4:
+    sigma_pair_pct: 1.4393
+  decode_bs1:
+    sigma_pair_pct: 0.3987
+  prefill_4k:
+    sigma_pair_pct: 0.7694
+  prefill_8k:
+    sigma_pair_pct: 0.8748
