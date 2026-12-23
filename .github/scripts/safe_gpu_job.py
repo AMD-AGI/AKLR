@@ -135,6 +135,15 @@ class Deployment:
     RESOURCES = dict(
         replica=1, gpu="8", cpu="96", memory="512Gi", sharedMemory="64Gi", ephemeralStorage="300Gi"
     )
+    # SAFE_GPU: the whole node, or a slice of its cards where the workspace admits one.
+    SLICES = ("2", "4", "8")
+    # An amount a job names outright, in place of the node's or the slice's share: variable, resource, form.
+    AMOUNTS = (
+        ("SAFE_CPU", "cpu", r"[1-9][0-9]*", "a whole number of CPUs"),
+        ("SAFE_MEMORY", "memory", r"[1-9][0-9]*(Gi|Ti)", "a whole number of Gi or Ti"),
+        ("SAFE_SHARED_MEMORY", "sharedMemory", r"[1-9][0-9]*(Gi|Ti)", "a whole number of Gi or Ti"),
+        ("SAFE_EPHEMERAL_STORAGE", "ephemeralStorage", r"[1-9][0-9]*(Gi|Ti)", "a whole number of Gi or Ti"),
+    )
 
     def __init__(self):
         env = os.environ
@@ -144,6 +153,34 @@ class Deployment:
         fetch = ["curl", "-fsSL", "--retry", "3", "--proto", "=https", "--proto-redir", "=https"]
         certs = subprocess.check_output([*fetch, *self.CA_URLS], text=True)
         self.http = build_opener(HTTPSHandler(context=ssl.create_default_context(cadata=certs)))
+
+    @classmethod
+    def resources(cls, env):
+        """The pod's resources: RESOURCES, a whole 8-GPU node, unless the job says otherwise. SAFE_GPU 2 or 4 asks
+        for that many cards with their share of the node's CPUs, memory and shared memory (a short job that needs
+        no whole node, where the workspace admits a slice); unset or empty is the whole node, as before. SAFE_CPU,
+        SAFE_MEMORY, SAFE_SHARED_MEMORY and SAFE_EPHEMERAL_STORAGE each name one amount outright: the weights and
+        host-side tables of a large model outgrow the default memory (e2e perf's), a trainer beside its rollout
+        engines the default CPUs and shared memory."""
+        gpu = env.get("SAFE_GPU") or cls.RESOURCES["gpu"]
+        if gpu not in cls.SLICES:
+            raise ValueError(f"SAFE_GPU must be one of {', '.join(cls.SLICES)}, not {gpu!r}")
+
+        def share(amount):
+            number, unit = re.fullmatch(r"([0-9]+)([A-Za-z]*)", amount).groups()
+            return f"{max(1, int(number) * int(gpu) // int(cls.RESOURCES['gpu']))}{unit}"
+
+        resources = dict(cls.RESOURCES, gpu=gpu)
+        for name in ("cpu", "memory", "sharedMemory"):
+            resources[name] = share(cls.RESOURCES[name])
+        for variable, name, form, what in cls.AMOUNTS:
+            amount = env.get(variable)
+            if not amount:
+                continue
+            if not re.fullmatch(form, amount):
+                raise ValueError(f"{variable} must be {what}, not {amount!r}")
+            resources[name] = amount
+        return resources
 
     def api(self, method, suffix="", payload=None, allow=()):
         request = Request(self.URL + suffix, method=method, data=payload and json.dumps(payload).encode())
@@ -182,10 +219,7 @@ class Deployment:
         limit = env.get("SAFE_TIMEOUT_MINUTES", "480")
         if not limit.isdigit() or int(limit) <= 0:
             raise ValueError(f"SAFE_TIMEOUT_MINUTES must be a positive number of minutes, not {limit!r}")
-        # The weights and host-side tables of a large model outgrow the default, e.g. e2e perf's.
-        memory = env.get("SAFE_MEMORY", self.RESOURCES["memory"])
-        if not re.fullmatch(r"[1-9][0-9]*(Gi|Ti)", memory):
-            raise ValueError(f"SAFE_MEMORY must be a whole number of Gi or Ti, not {memory!r}")
+        resources = self.resources(env)
         # SAFE_WORKSPACE, a workspace people develop in: the job asks as they do, at the default priority and with no
         # exemption from the low-use stop, and waits in its queue for at most SAFE_PENDING_MINUTES.
         workspace = env.get("SAFE_WORKSPACE", self.WORKSPACE)
@@ -201,7 +235,7 @@ class Deployment:
             displayName=self.name,
             workspaceId=workspace,
             groupVersionKind={"kind": "Deployment", "version": "v1"},
-            resources=[dict(self.RESOURCES, memory=memory)],
+            resources=[resources],
             images=[env["IMAGE"]],
             useWorkspaceStorage=storage != "off",
             workspaceStorageReadOnly=storage == "readonly",
@@ -217,7 +251,7 @@ class Deployment:
                 AKLR_REPO=f"{env['GITHUB_SERVER_URL']}/{env['GITHUB_REPOSITORY']}",
                 AKLR_COMMIT=env["GITHUB_SHA"],
                 AKLR_SCRIPT=base64.b64encode(script.encode()).decode(),
-                # The pod has RESOURCES' 96 CPUs, SGLang binds each GPU to its share of the node's.
+                # The pod has its resources' CPUs, SGLang binds each GPU to its share of the node's.
                 SGLANG_SET_CPU_AFFINITY="0",
             ),
         )
@@ -234,7 +268,10 @@ class Deployment:
                 break
             time.sleep(2)
         priority = env["AKLR_GPU_PRIORITY"] if own else "default"
-        print(f"🚀 Workload {self.name} in {workspace}, {env['IMAGE']} at {priority} priority")
+        print(
+            f"🚀 Workload {self.name} in {workspace}, {env['IMAGE']} at {priority} priority, "
+            f"{resources['gpu']} GPUs, {resources['cpu']} CPUs, {resources['memory']}"
+        )
 
     def delete(self):
         # Twice: SaFE does not see a workload for the first moments after it accepts one, and

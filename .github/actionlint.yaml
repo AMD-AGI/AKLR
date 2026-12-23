@@ -2,3 +2,6 @@ self-hosted-runner:
   labels:
     - aklr-crystal-build
     - aklr-crystal-submit
+    # CI's GPU backends: SaFE workloads submitted from the runner, and Docker on a GPU host
+    - aklr-safe
+    - aklr-gpu

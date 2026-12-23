@@ -21,6 +21,13 @@ env:
     ${{ github.event_name == 'pull_request' && vars.AKLR_BOT_LOGIN != '' &&
     github.event.sender.login == vars.AKLR_BOT_LOGIN && github.event.pull_request.user.login == vars.AKLR_BOT_LOGIN &&
     github.head_ref == 'aklr-perf/main' && github.event.pull_request.head.repo.full_name == github.repository }}
+  # The RL checks of a pull request: one that is not a draft and carries ci:rl beside a GPU label. Any other pull
+  # request, a push and a manual run get none of them and run as before.
+  AKLR_RL_ENABLED: >-
+    ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft &&
+        contains(github.event.pull_request.labels.*.name, 'ci:rl') &&
+        (contains(github.event.pull_request.labels.*.name, 'ci:gpu') ||
+         contains(github.event.pull_request.labels.*.name, 'ci:gpu-direct')) }}
   # The one "still current" rule, run by main's own code: a measurement taken at commit
   # argv[1] stands iff the working tree differs from it only in what the bench
   # re-measures nothing for (all but aklr/core's code and stack.json, ValidationScope.path_kind).
@@ -100,6 +107,10 @@ jobs:
       vllm_image: ${{ steps.stack.outputs.vllm_image }}
       aiter_image: ${{ steps.stack.outputs.aiter_image }}
       aiter: ${{ steps.stack.outputs.aiter }}
+      miles_image: ${{ steps.rl.outputs.miles_image }}
+      rl_check_repeat: ${{ steps.rl.outputs.check_repeat }}
+      rl_run_g1: ${{ steps.rl.outputs.run_g1 }}
+      rl_run_g2_moe: ${{ steps.rl.outputs.run_g2_moe }}
     steps:
       - name: Report whether GPU jobs run
         run: |
@@ -198,6 +209,49 @@ jobs:
             [[ ! -f $AUDIT_REPORT_DIR/report.md ]] || cat "$AUDIT_REPORT_DIR/report.md" >> "$GITHUB_STEP_SUMMARY"
             exit "$code"
           fi
+      # Every commit, no GPU. The drift tests proper read sglang-miles itself and are skipped where it is not
+      # installed, as here: what runs here holds the checks they are made of. They run whole in the job
+      # miles-cpu-compat below, and at the start of every RL pod before it uses a card.
+      - name: Run the Miles drift tests as far as a CPU runner can
+        run: |
+          python -m pip install -r requirements/test.txt
+          python -m pytest -q -p no:cacheprovider -rs tests/plugins/sglang/test_miles_compat.py | tee "$RUNNER_TEMP/miles-compat.log"
+          skipped=$(grep -c '^SKIPPED' "$RUNNER_TEMP/miles-compat.log" || true)
+          [[ $skipped == 0 ]] ||
+            echo "::notice::$skipped kinds of Miles drift test need sglang-miles and were skipped here; the job miles-cpu-compat runs them whole where AKLR_MILES_CPU_RUNNER names a runner that holds the Miles image"
+      # Which RL checks this run adds, from the pull request's labels and its diff against the validation base
+      # (benchmarks/rl_e2e/gates/run_pr_rl_gates.py): the repeat check of `aklr validate`, G1, G2 with
+      # moe_routing_check.py. All false without ci:rl and a GPU label, for a draft, a push and a manual run.
+      - name: Plan the RL checks (ci:rl with ci:gpu, not a draft)
+        id: rl
+        env:
+          BASE: ${{ steps.lint.outputs.validation_base }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          # The Miles image, where the recipe pins one by digest. A recipe that does not is an RL job's failure, not
+          # this run's: a pull request without the RL labels is not held to the RL recipe.
+          image=$(sed -n 's/^image: *//p' benchmarks/rl_e2e/recipes/rl_e2e.yaml 2> /dev/null || true)
+          [[ $image =~ ^[A-Za-z0-9._/:-]+@sha256:[0-9a-f]{64}$ ]] || image=
+          echo "miles_image=$image" >> "$GITHUB_OUTPUT"
+          if [[ $AKLR_RL_ENABLED != true ]]; then
+            printf '%s\n' check_repeat=false run_g1=false run_g2_moe=false >> "$GITHUB_OUTPUT"
+            echo '⏭️ No RL check: they run for a pull request that is not a draft, with ci:rl beside ci:gpu.' | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          [[ -n $image ]] ||
+            { echo "::error::benchmarks/rl_e2e/recipes/rl_e2e.yaml pins no Miles image by digest"; exit 1; }
+          # Only with a base: a full validation benches every schema, and the repeat check would not fit its time.
+          check_repeat=false
+          [[ -z $BASE ]] || check_repeat=true
+          echo "check_repeat=$check_repeat" >> "$GITHUB_OUTPUT"
+          python3 benchmarks/rl_e2e/gates/run_pr_rl_gates.py plan --base "${BASE:-HEAD^1}" --aklr-root . \
+            --labels "$LABELS" --out "$RUNNER_TEMP/rl-gates-plan.json" > /dev/null
+          plan=$RUNNER_TEMP/rl-gates-plan.json
+          {
+            echo "🧪 RL checks: aklr validate --check-repeat $check_repeat; G1 $(jq -r .gates.g1.run "$plan");" \
+              "G2 $(jq -r .gates.g2.run "$plan"); moe_routing_check.py on $(jq '.gates.moe_routing_check.schemas | length' "$plan") schemas"
+            jq -r '.gates | to_entries[] | .key as $gate | .value.why[] | "- \($gate): \(.)"' "$plan"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
   # aiter-test: aklr/plugins/aiter timed against the baseline AITER, in aiter_image; beside it sglang-test and
   # vllm-test. No secrets and no actions/cache: they run the PR's code and kernels.
@@ -224,10 +278,11 @@ jobs:
         name: Run unit tests (${{ env.TESTS }}) and validation on a GPU node
         shell: bash .github/scripts/gpu_job.sh {0}
         env:
-          PASS_ENV: GITHUB_JOB TESTS VALIDATE BASE MEASURED_BY_BOT AKLR_BASELINE_AITER PLUGINS
+          PASS_ENV: GITHUB_JOB TESTS VALIDATE BASE MEASURED_BY_BOT AKLR_BASELINE_AITER PLUGINS RL_CHECK_REPEAT
           VALIDATE: ${{ needs.code-lint.outputs.has_bench_paths }}
           BASE: ${{ needs.code-lint.outputs.validation_base }}
           MEASURED_BY_BOT: ${{ needs.code-lint.outputs.measured_by_bot }}
+          RL_CHECK_REPEAT: ${{ needs.code-lint.outputs.rl_check_repeat }}
         run: |
           set -euo pipefail
           state=$(mktemp -d)
@@ -306,6 +361,12 @@ jobs:
           # The exit code is the conclusion; report.md's first line says which failure.
           flags=(${BASE:+--base "$BASE"})
           [[ ${MEASURED_BY_BOT:-} != true ]] || flags+=(--allow-measured-edits)
+          # An RL pull request (ci:rl): each kernel the change touches runs twice more on every trial's inputs and
+          # must give the same bits. With a base only (a full validation has no time for it), and not in vllm-test:
+          # no RL engine serves on vLLM.
+          if [[ ${RL_CHECK_REPEAT:-} == true && -n ${BASE:-} && $GITHUB_JOB != vllm-test ]]; then
+            flags+=(--check-repeat)
+          fi
           if [[ -n ${AKLR_BASELINE_AITER:-} ]]; then
             echo '::group::Validate aklr/plugins/aiter'
             python3 -m aklr validate "${flags[@]}" --under aklr/plugins/aiter --out "$reports/validation-report"
@@ -421,8 +482,177 @@ jobs:
       - *upload_report
       - *upload_check
 
+  # miles-cpu-compat: AKLR's Miles drift tests whole, every commit, on a CPU, in the Miles image: whether the
+  # sglang-miles functions AKLR's routes hook still take what the routes were audited on (17 tests, under a minute).
+  # They import sglang-miles, which only that image holds (about 69 GB), so the job needs a self-hosted CPU runner
+  # that keeps the image: the repository variable AKLR_MILES_CPU_RUNNER is its label. Without it the job is skipped
+  # and the drift tests run whole only in the RL pods. A test skipped here fails the job: the image's sglang would
+  # not be a Miles build AKLR knows. No GPU, no secret; a fork's pull request reads no variable and skips it.
+  miles-cpu-compat:
+    needs: code-lint
+    if: vars.AKLR_MILES_CPU_RUNNER != '' && needs.code-lint.outputs.miles_image != ''
+    runs-on: ${{ vars.AKLR_MILES_CPU_RUNNER }}
+    timeout-minutes: 30
+    container:
+      image: ${{ needs.code-lint.outputs.miles_image }} # zizmor: ignore[unpinned-images] the recipe pins it by digest, and code-lint passes on nothing else
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Run the Miles drift tests in the Miles image
+        run: |
+          python3 -m pytest --version > /dev/null 2>&1 || python3 -m pip install -q pytest
+          code=0
+          PYTHONPATH=$PWD python3 -m pytest -q -p no:cacheprovider -rs tests/plugins/sglang/test_miles_compat.py | tee miles-compat.log || code=$?
+          [[ $code == 0 ]] || { echo "::error::AKLR's Miles drift tests failed in the Miles image"; exit "$code"; }
+          ! grep -q '^SKIPPED' miles-compat.log ||
+            { echo "::error::a Miles drift test was skipped: the image's sglang is not a Miles build AKLR knows"; exit 1; }
+
+  # An RL pull request's proof of speed, on a CPU: every point the change adds or edits is more than 5% faster in
+  # the validation reports of aiter-test and sglang-test, whatever threshold its record was admitted at
+  # (benchmarks/rl_e2e/gates/verify_bench_contract.py). Each report is held to the schemas under its job's own
+  # directory. It reads the reports as data and runs main-side code on a CPU: no GPU, no secret.
+  rl-bench-contract:
+    needs: [code-lint, aiter-test, sglang-test]
+    if: >-
+      !cancelled() && needs.code-lint.outputs.rl_check_repeat == 'true' &&
+      needs.code-lint.outputs.has_bench_paths == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      # Every attempt's reports: "Re-run failed jobs" leaves a job that passed with the report of its own attempt.
+      # A test job can fail before it validates: no report, and the gate says which is missing.
+      - name: Download the validation reports of aiter-test and sglang-test
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: validation-report-*-test-*
+          path: ${{ runner.temp }}/validation-reports
+      - name: Hold each report to the change (ratio above 1.05 at every point it adds or edits)
+        env:
+          BASE: ${{ needs.code-lint.outputs.validation_base }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          code=0
+          for job in aiter sglang; do
+            echo "### rl-bench-contract: aklr/plugins/$job" >> "$GITHUB_STEP_SUMMARY"
+            # the job's newest report; both commits are stated below, so a report of another commit does not pass
+            report=$(find "$RUNNER_TEMP/validation-reports" -path "*/validation-report-$job-test-*/report.json" 2> /dev/null | sort -V | tail -n 1)
+            python3 benchmarks/rl_e2e/gates/verify_bench_contract.py --repo . \
+              --report "$(dirname "${report:-$RUNNER_TEMP/no-report-of-$job-test/report.json}")" --under "aklr/plugins/$job" \
+              --expect-tested "$GITHUB_SHA" --expect-base "$BASE" --pr-head "$PR_HEAD" \
+              --out-json "$RUNNER_TEMP/rl-bench-contract/$job.json" | tee -a "$GITHUB_STEP_SUMMARY" || code=1
+          done
+          exit "$code"
+      - name: Upload the gate's results (rl-bench-contract-<attempt>)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: rl-bench-contract-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/rl-bench-contract/
+          if-no-files-found: ignore
+
+  # The RL mechanism gates of a pull request with ci:rl beside a GPU label, when its diff touches what they guard
+  # (benchmarks/rl_e2e/gates/run_pr_rl_gates.py selects them, code-lint's plan step says which): G1, the weight
+  # reload round trip with a request in flight; G2, the routing replay on three servers; moe_routing_check.py on
+  # each BF16 fused_moe schema the change touches. One pod in the Miles image, on the pruned four-layer
+  # Qwen3.5-35B-A3B, about 5 to 10 minutes of GPU time. On SaFE whatever the test jobs' backend: the checkpoint and
+  # the prompts are on its shared storage. No secrets and no actions/cache: it runs the pull request's code.
+  #
+  # No gate here, and none in the daily run, holds two forward passes of a whole model to the same
+  # log-probabilities bit for bit. SGLang's own BF16 forward of Qwen3.5-35B-A3B does not repeat: one prompt scored
+  # twice on one AKLR-off server differs by about 0.08 nat a token, and about 75% of its (token, layer) cells route
+  # to the same experts. Such a gate would fail the image against itself. Bitwise repeatability is held where it
+  # can be, one kernel at a time: `aklr validate --check-repeat` in aiter-test and sglang-test. G1 and G2 hold the
+  # AKLR-on server to what two AKLR-off servers differ by.
+  rl-mechanism-gate:
+    needs: code-lint
+    if: needs.code-lint.outputs.rl_run_g1 == 'true' || needs.code-lint.outputs.rl_run_g2_moe == 'true'
+    runs-on: aklr-safe
+    timeout-minutes: 240
+    env:
+      TIMEOUT_MINUTES: 90
+      IMAGE: ${{ needs.code-lint.outputs.miles_image }}
+      # The pruned checkpoint the gates serve: recipes/pruned_models/qwen35_35b_a3b_4layer.yaml's name, under
+      # <AKLR_RL_SHARED_DIR>/pruned/.
+      RL_PRUNED: Qwen3.5-35B-A3B-4layer
+      # For every step, the workload's deletion too: with ci:gpu-direct the workflow's backend is the local runner.
+      AKLR_GPU_RUNNER: aklr-safe
+      RL_SHARED: ${{ vars.AKLR_RL_SHARED_DIR }}
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check where the pruned checkpoint and the prompts are
+        run: |
+          # A pull request from a fork reads no repository variable: the RL gates run from a branch of this repository.
+          : "${RL_SHARED:?set the repository variable AKLR_RL_SHARED_DIR to the RL directory under /shared_nfs}"
+      - name: Run the selected RL gates on a GPU node
+        id: gates
+        shell: bash .github/scripts/gpu_job.sh {0}
+        env:
+          SAFE_WORKSPACE: crusoe-hyperloom-cicd
+          SAFE_WORKSPACE_STORAGE: readonly
+          # 2 where the workspace admits a slice of a node; unset, the whole node, of which the gates use two cards.
+          SAFE_GPU: ${{ vars.AKLR_RL_GATE_GPUS }}
+          SAFE_TIMEOUT_MINUTES: 120
+          PASS_ENV: BASE RL_LABELS RL_AITER_SHA RL_PRUNED RL_SHARED
+          BASE: ${{ needs.code-lint.outputs.validation_base }}
+          RL_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          RL_AITER_SHA: ${{ needs.code-lint.outputs.aiter }}
+        run: |
+          set -euo pipefail
+          . benchmarks/rl_e2e/runners/pod_setup.sh
+          rl_begin 2
+          rl_aklr "$(git rev-parse HEAD)"
+          rl_stage_stack "$RL_AITER_SHA"
+          rl_miles_compat
+          rl_stage_pruned "$RL_PRUNED"
+          rl_model qwen35-35b-a3b
+          rl_stage_datasets "$RL_DATASET_SHA256"
+          rl_gate_env
+          code=0
+          rl_run python3 "$RL_BENCH/gates/run_pr_rl_gates.py" run --base "$BASE" --aklr-root "$RL_AKLR" \
+            --labels "$RL_LABELS" --out "$RL_OUT/gates" --model-path "$RL_LOCAL/pruned/$RL_PRUNED" \
+            --data "$RL_LOCAL/datasets/dapo-math-17k/dapo-math-17k.jsonl" --gpus 0,1 \
+            --work-dir "$RL_LOCAL/gates_work" --aiter-mode stack || code=$?
+          rl_keep_logs "$RL_LOCAL/gates_work" gates/work
+          exit "$code"
+      - *finish_gpu_tests
+      - name: Summarize the gates
+        if: always()
+        run: |
+          result=$RUNNER_TEMP/gpu-reports/rl/gates/pr_rl_gates.json
+          if [[ -f $result ]]; then
+            {
+              echo "### RL mechanism gates: $(jq -r 'if .pass then "PASS" else "FAIL" end' "$result")"
+              jq -r '.gates[] | "- \(.name): exit \(.rc) after \(.wall_s) s"' "$result"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo '### RL mechanism gates: no result came back (see the job log)' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload the gates' results (rl-mechanism-gate-<attempt>)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: rl-mechanism-gate-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/gpu-reports/rl/
+          if-no-files-found: warn
+
   coverage-report:
-    needs: [code-lint, aiter-test, sglang-test, vllm-test]
+    needs: [code-lint, aiter-test, sglang-test, vllm-test, miles-cpu-compat, rl-bench-contract, rl-mechanism-gate]
     # The required check: always runs, since a skipped job would satisfy one on its own.
     if: always()
     runs-on: ubuntu-latest
@@ -508,11 +738,28 @@ jobs:
           LINT: ${{ needs.code-lint.result }}
           GPU_ENABLED: ${{ needs.code-lint.outputs.gpu_enabled }}
           GPU_RESULTS: ${{ needs.aiter-test.result }} ${{ needs.sglang-test.result }} ${{ needs.vllm-test.result }}
+          # skipped for every pull request without ci:rl, and where the diff selects no gate
+          RL_RESULTS: ${{ needs.rl-bench-contract.result }} ${{ needs.rl-mechanism-gate.result }}
+          # skipped where no runner holds the Miles image (AKLR_MILES_CPU_RUNNER)
+          MILES_COMPAT: ${{ needs.miles-cpu-compat.result }}
+          # A draft with the RL labels ran none of the RL checks, and marking it ready starts no run: this run must
+          # not stand as the pull request's green one.
+          RL_ON_A_DRAFT: >-
+            ${{ github.event_name == 'pull_request' && github.event.pull_request.draft &&
+                contains(github.event.pull_request.labels.*.name, 'ci:rl') &&
+                (contains(github.event.pull_request.labels.*.name, 'ci:gpu') ||
+                 contains(github.event.pull_request.labels.*.name, 'ci:gpu-direct')) }}
         run: |
           [[ $LINT == success ]] || { echo '::error::code-lint did not succeed'; exit 1; }
+          [[ $MILES_COMPAT == success || $MILES_COMPAT == skipped ]] ||
+            { echo "::error::miles-cpu-compat: $MILES_COMPAT"; exit 1; }
+          [[ $RL_ON_A_DRAFT != true ]] ||
+            { echo '::error::ci:rl on a draft: the RL checks did not run. Mark the pull request ready, then push or add the label again.'; exit 1; }
           [[ $GPU_ENABLED == true ]] || exit 0
           [[ $GPU_RESULTS == 'success success success' ]] ||
             { echo "::error::aiter-test, sglang-test, vllm-test: $GPU_RESULTS"; exit 1; }
+          [[ $RL_RESULTS =~ ^(success|skipped)\ (success|skipped)$ ]] ||
+            { echo "::error::rl-bench-contract, rl-mechanism-gate: $RL_RESULTS"; exit 1; }
 
   # Publishes a main push run's measurements through one rolling bot PR, aklr-perf/main
   # -> main; no GPU, never runs PR code. The artifact is untrusted: only measured-field

@@ -1,0 +1,385 @@
+name: AKLR-rl-convergence-ci
+
+# L4, the long convergence run of the RL CI (benchmarks/rl_e2e): Qwen3.5-35B-A3B on Miles, Fully-Async 4+4, one arm,
+# 50 or 100 steps on one 8-GPU SaFE node, with the fixed eval (MATH-500, 100 problems, greedy) before training and
+# every 25 steps, judged by the rules P1 to P5 of rl_e2e/convergence_verdict.py against the golden AKLR-off
+# baselines of its band (one model, image, AITER, step count, eval set, seed order and data).
+#
+# By hand only, by an allowlisted reviewer from main: before a release, before a change of precision or of the
+# MoE core. It is not on a schedule: 50 steps take a node for about 90 minutes, and the daily run
+# (rl-daily-ci.yaml) covers the first 25 steps, where the baseline makes most of its gain.
+#
+#   arm off   a golden baseline: it joins its band (three are needed before a candidate is held to their spread)
+#   arm on    a candidate: the AKLR commit `ref` names, held to the band
+#
+# A run of a commit on main publishes to site-data's rl/convergence/ (the baselines' store with it); a run of
+# another commit is judged in the job summary and publishes nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: The commit to run (a SHA, a branch or a tag of this repository); empty is this run's commit
+        type: string
+        default: ''
+      arm:
+        description: on, a candidate with AKLR; off, a golden baseline without it
+        type: choice
+        options:
+          - 'on'
+          - 'off'
+        default: 'on'
+      steps:
+        description: Training steps
+        type: choice
+        options:
+          - '50'
+          - '100'
+        default: '50'
+      seed:
+        description: Training seed (the golden baselines of a band are of 1234, 2345, 3456)
+        type: string
+        default: '1234'
+      eval_set:
+        description: The fixed eval's manifest (benchmarks/rl_e2e/recipes/eval_sets)
+        type: choice
+        options:
+          - fixed_eval_math500_v2
+          - fixed_eval_v1
+        default: fixed_eval_math500_v2
+      recheck_of:
+        description: The run id of the published NEEDS_RECHECK run this one re-runs (with another seed); else empty
+        type: string
+        default: ''
+      publish:
+        description: Publish the run and its verdict to the site (only a commit on main is published)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  # One long run at a time; a manual run off main, which the plan job refuses, must not replace a queued one.
+  group: >-
+    ${{ github.ref != 'refs/heads/main' && format('rl-convergence-refused-{0}', github.run_id) || 'rl-convergence' }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+    working-directory: benchmarks
+
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  AKLR_GPU_PRIORITY: medium
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.resolve.outputs.matrix }}
+      skipped: ${{ steps.resolve.outputs.skipped }}
+      aklr_sha: ${{ steps.commit.outputs.aklr_sha }}
+      aiter_sha: ${{ steps.commit.outputs.aiter_sha }}
+      on_main: ${{ steps.commit.outputs.on_main }}
+      # "Re-run failed jobs" reuses this plan without its checks; later jobs need this attempt's plan.
+      attempt: ${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Install PyYAML
+        run: python -m pip install pyyaml==6.0.3
+      - name: Read main's allowlist
+        # Authorize against main, not the checked-out copy an older commit can carry.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/$GITHUB_REPOSITORY/contents/benchmarks/allowlist.yaml?ref=main" > "$RUNNER_TEMP/allowlist.yaml"
+      - name: Resolve the commit to run
+        id: commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ inputs.ref }}
+        run: |
+          sha=$GITHUB_SHA
+          if [[ -n $REF ]]; then
+            [[ $REF =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] || { echo "::error::ref is not a commit, a branch or a tag"; exit 1; }
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$REF" --jq .sha)
+          fi
+          [[ $sha =~ ^[0-9a-f]{40}$ ]] || { echo "::error::ref did not resolve to a commit"; exit 1; }
+          on_main=false
+          ! git merge-base --is-ancestor "$sha" origin/main 2> /dev/null || on_main=true
+          {
+            echo "aklr_sha=$sha"
+            echo "aiter_sha=$(jq -er '.aiter | select(test("^[0-9a-f]{40}$"))' ../stack.json)"
+            echo "on_main=$on_main"
+          } >> "$GITHUB_OUTPUT"
+      - name: Plan the long run
+        id: resolve
+        env:
+          AKLR_SHA: ${{ steps.commit.outputs.aklr_sha }}
+          AITER_SHA: ${{ steps.commit.outputs.aiter_sha }}
+          ARM: ${{ inputs.arm }}
+          STEPS: ${{ inputs.steps }}
+          SEED: ${{ inputs.seed }}
+          EVAL_SET: ${{ inputs.eval_set }}
+          MANUAL_ACTOR: ${{ github.triggering_actor }}
+        run: |
+          [[ $SEED =~ ^[0-9]{1,9}$ ]] || { echo "::error::seed is a whole number"; exit 1; }
+          python3 -m rl_e2e plan --track convergence --arm "$ARM" --seed "$SEED" --steps "$STEPS" \
+            --eval-set "$EVAL_SET" --commit "$AKLR_SHA" --gpu-runner aklr-safe --aiter-mode stack \
+            --aiter-sha "$AITER_SHA" --trigger manual --force --manual-actor "$MANUAL_ACTOR" \
+            --manual-ref "$GITHUB_REF" --allowlist "$RUNNER_TEMP/allowlist.yaml" --out "$RUNNER_TEMP/plan"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: steps.resolve.outputs.skipped != 'true'
+        with:
+          name: rl-convergence-plan
+          path: ${{ runner.temp }}/plan/
+
+  run:
+    name: run (${{ matrix.model }}, AKLR ${{ matrix.arm }})
+    needs: plan
+    if: needs.plan.outputs.skipped != 'true' && needs.plan.outputs.attempt == github.run_attempt
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: aklr-safe
+    # The wait for a node, then the run on it.
+    timeout-minutes: 900
+    env:
+      RL_MODEL_ID: ${{ matrix.model }}
+      RL_ARM: ${{ matrix.arm }}
+      RL_SHARED: ${{ vars.AKLR_RL_SHARED_DIR }}
+      RL_HF_HUB: ${{ vars.AKLR_SHARED_HF_HUB_DIR }}
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: rl-convergence-plan
+          path: ${{ runner.temp }}/plan
+      - name: Hand the run to its SaFE workload
+        env:
+          PLAN: ${{ matrix.plan }}
+        run: |
+          : "${RL_SHARED:?set the repository variable AKLR_RL_SHARED_DIR to the RL directory under /shared_nfs}"
+          : "${RL_HF_HUB:?set the repository variable AKLR_SHARED_HF_HUB_DIR to the HF hub cache under /shared_nfs}"
+          plan=$RUNNER_TEMP/plan/$PLAN
+          {
+            echo "IMAGE=$(jq -er '.image.run' "$plan")"
+            echo "RL_PLAN=$(base64 -w0 "$plan")"
+            # the recipe at this run's length and on its eval set, as the plan derived it
+            echo "RL_CONFIG=$(base64 -w0 "$RUNNER_TEMP/plan/rl_e2e.yaml")"
+          } >> "$GITHUB_ENV"
+      - name: Run the long run on one SaFE node
+        id: safe
+        working-directory: .
+        shell: bash .github/scripts/gpu_job.sh {0}
+        env:
+          AKLR_GPU_RUNNER: aklr-safe
+          SAFE_JOB_NAME: rl-convergence-${{ matrix.model }}
+          SAFE_WORKSPACE: crusoe-hyperloom-cicd
+          SAFE_WORKSPACE_STORAGE: readonly
+          # A SaFE workload has three hours at most. 50 steps took 89 minutes on 2026-12-21; 100 steps with their
+          # five evals took just under three hours on 2026-12-22, and a 100-step run that does not fit is ended
+          # five minutes before the pod's limit and comes back incomplete. TIMEOUT_MINUTES limits the pod's run,
+          # SAFE_TIMEOUT_MINUTES the workload.
+          TIMEOUT_MINUTES: ${{ inputs.steps == '100' && '175' || '150' }}
+          SAFE_TIMEOUT_MINUTES: ${{ inputs.steps == '100' && '180' || '170' }}
+          RL_RUN_MARGIN_S: 300
+          SAFE_CPU: 192
+          SAFE_MEMORY: 1536Gi
+          SAFE_SHARED_MEMORY: 256Gi
+          SAFE_EPHEMERAL_STORAGE: 400Gi
+          PASS_ENV: >-
+            GITHUB_RUN_ID IMAGE RL_SHARED RL_HF_HUB RL_PLAN RL_CONFIG RL_MODEL_ID RL_ARM RL_SEED RL_AKLR_SHA
+            RL_AITER_SHA RL_RUN_MARGIN_S
+          RL_SEED: ${{ inputs.seed }}
+          RL_AKLR_SHA: ${{ needs.plan.outputs.aklr_sha }}
+          RL_AITER_SHA: ${{ needs.plan.outputs.aiter_sha }}
+        run: |
+          set -euo pipefail
+          . benchmarks/rl_e2e/runners/pod_setup.sh
+          rl_begin 8
+          rl_aklr "$RL_AKLR_SHA"
+          base64 -d <<< "$RL_CONFIG" > "$RL_STATE/rl_e2e.yaml"
+          base64 -d <<< "$RL_PLAN" > "$RL_STATE/plan.json"
+          rl_model "$RL_MODEL_ID" "$RL_STATE/rl_e2e.yaml"
+          rl_stage_stack "$RL_AITER_SHA"
+          rl_miles_compat
+          rl_stage_model "$RL_MODEL_REPO" "$RL_MODEL_REV" "$RL_MODEL_NAME"
+          rl_stage_datasets "$RL_DATASET_SHA256" "$RL_LONG_EVAL"
+          cd /root/miles
+          rl_run python3 "$RL_BENCH/run_track_b.py" convergence --arm "$RL_ARM" --seed "$RL_SEED" \
+            --config "$RL_STATE/rl_e2e.yaml" --plan "$RL_STATE/plan.json" --model-id "$RL_MODEL_ID" \
+            --out "$RL_OUT" --local "$RL_LOCAL" --aklr-root "$RL_AKLR" --aklr-sha "$RL_AKLR_SHA" \
+            --aiter-mode stack --aiter-sha "$RL_AITER_SHA" --site "$RL_SITE" --aiter-jit-dir "$RL_AITER_JIT" \
+            --image "$IMAGE" --image-digest "${IMAGE##*@}" --bench-sha "$(git -C "$RL_SRC" rev-parse HEAD)" \
+            --node mi355x-safe --gpu-util-log "$RL_GPU_UTIL_LOG" --eval-dir "$RL_LOCAL/datasets/eval" \
+            --cwd /root/miles --stamp "$(date -u +%Y%m%d)r$GITHUB_RUN_ID"
+      - name: Delete the SaFE workload
+        if: always()
+        working-directory: .
+        env:
+          AKLR_GPU_RUNNER: aklr-safe
+          SAFE_JOB_NAME: rl-convergence-${{ matrix.model }}
+        run: bash .github/scripts/gpu_job.sh delete
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: rl-convergence-results-${{ matrix.model }}
+          path: ${{ runner.temp }}/gpu-reports/rl/
+          if-no-files-found: ignore
+
+  # The verdict of every run, published or not: the run against the golden baselines site-data holds for its
+  # band, by the rules P1 to P5. Read-only: a baseline joins its band in the publish job alone.
+  verdict:
+    needs: [plan, run]
+    if: >-
+      ${{ !cancelled() && needs.plan.outputs.attempt == github.run_attempt &&
+          contains(fromJSON('["success", "failure"]'), needs.run.result) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Install PyYAML
+        run: python -m pip install pyyaml==6.0.3
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: rl-convergence-plan
+          path: ${{ runner.temp }}/plan
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: rl-convergence-results-*
+          path: ${{ runner.temp }}/results
+      - name: Read the golden baselines
+        # A missing file or branch means no baseline yet; any other error fails the verdict.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/$GITHUB_REPOSITORY/contents/rl/convergence/baselines.json?ref=site-data" \
+            > "$RUNNER_TEMP/baselines.json" 2> "$RUNNER_TEMP/baselines.err"; then
+            grep -q 'HTTP 404' "$RUNNER_TEMP/baselines.err" || { cat "$RUNNER_TEMP/baselines.err" >&2; exit 1; }
+            rm -f "$RUNNER_TEMP/baselines.json"
+          fi
+      - name: Read the verdict this run is the re-run of
+        # A NEEDS_RECHECK run is run once more, with another seed; a second borderline result fails (P5).
+        if: inputs.recheck_of != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RECHECK_OF: ${{ inputs.recheck_of }}
+        run: |
+          [[ $RECHECK_OF =~ ^[a-z0-9_.-]+$ ]] || { echo "::error::recheck_of is a run id"; exit 1; }
+          gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/$GITHUB_REPOSITORY/contents/rl/convergence/$RECHECK_OF.json?ref=site-data" |
+            jq -e .verdict > "$RUNNER_TEMP/recheck_of_verdict.json"
+      - name: Judge the run (P1 to P5)
+        env:
+          ROLE: ${{ inputs.arm == 'off' && 'baseline' || 'candidate' }}
+          RECHECK_OF: ${{ inputs.recheck_of }}
+        run: |
+          shopt -s nullglob
+          code=0
+          recheck=()
+          [[ -z $RECHECK_OF ]] || recheck=(--recheck-of "$RUNNER_TEMP/recheck_of_verdict.json")
+          for record in "$RUNNER_TEMP"/results/*/l4/convergence_run.json; do
+            verdict=$(dirname "$record")/verdict.json
+            judged=0
+            python3 -m rl_e2e verdict judge --record "$record" --config "$RUNNER_TEMP/plan/rl_e2e.yaml" \
+              --baselines "$RUNNER_TEMP/baselines.json" --role "$ROLE" "${recheck[@]}" --out-json "$verdict" || judged=$?
+            {
+              echo "## L4 verdict: $(jq -r '.state // "not judged"' "$verdict" 2> /dev/null || echo 'not judged')"
+              [[ ! -f $verdict ]] || jq -r '"- priority \(.priority), baselines \(.baselines.label), final eval \(.eval.final_accuracy), reward tail \(.reward.tail_mean), time to target \(.time_to_target.state)", (.why[] | "- \(.)")' "$verdict"
+            } >> "$GITHUB_STEP_SUMMARY"
+            # 0 PASS, 4 BASELINE_CALIBRATING, 3 NEEDS_RECHECK (a warning: the run is run again), 1 FAIL, 2 not judged
+            case $judged in
+              0 | 4) ;;
+              3) echo "::warning::NEEDS_RECHECK: run this candidate once more with another seed and recheck_of set to this run's id" ;;
+              *) code=1 ;;
+            esac
+          done
+          [[ -n ${record:-} ]] || { echo "::error::the run left no record to judge"; exit 1; }
+          exit "$code"
+
+  # Publishes a run of a commit on main: the run with its verdict under site-data's rl/convergence/, a golden
+  # baseline into its band there, and the run's group in rl/rl_e2e/latest.json. The verdict is made again inside
+  # the commit, against the store as that commit finds it. The rl-e2e-bot environment holds the bot App key and
+  # deploys only from main; site.yaml then deploys site-data to Pages.
+  publish:
+    needs: [plan, run]
+    if: >-
+      ${{ !cancelled() && inputs.publish && github.ref == 'refs/heads/main' &&
+          needs.plan.outputs.on_main == 'true' && vars.AKLR_RL_E2E_BOT_LOGIN != '' &&
+          needs.plan.outputs.attempt == github.run_attempt && needs.run.result == 'success' }}
+    runs-on: ubuntu-latest
+    environment: rl-e2e-bot
+    timeout-minutes: 15
+    # Writes use the App token, not GITHUB_TOKEN.
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Install PyYAML
+        run: python -m pip install pyyaml==6.0.3
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: rl-convergence-plan
+          path: ${{ runner.temp }}/plan
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: rl-convergence-results-*
+          path: ${{ runner.temp }}/results
+      - name: Mint the bot token
+        id: token
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        with:
+          app-id: ${{ secrets.AKLR_RL_E2E_BOT_APP_ID }}
+          private-key: ${{ secrets.AKLR_RL_E2E_BOT_PRIVATE_KEY }}
+          permission-contents: write
+      - name: Publish the run to site-data/rl
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          BOT_LOGIN: ${{ vars.AKLR_RL_E2E_BOT_LOGIN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ARM: ${{ inputs.arm }}
+          RECHECK_OF: ${{ inputs.recheck_of }}
+        run: |
+          judge=(--judge --role candidate)
+          [[ $ARM != off ]] || judge=(--judge --role baseline --register)
+          [[ -z $RECHECK_OF ]] || judge+=(--recheck-of "$RECHECK_OF")
+          while read -r model plan; do
+            results=$RUNNER_TEMP/results/rl-convergence-results-$model/l4
+            if [[ ! -f $results/convergence_run.json ]]; then
+              echo "::warning::$model: the run left no record; nothing of it is published"
+              continue
+            fi
+            bash ../.github/scripts/commit_site_data.sh rl \
+              "rl: publish long run $GITHUB_RUN_ID of ${GITHUB_SHA::12} ($model, AKLR $ARM)" \
+              python3 -m rl_e2e report convergence "${judge[@]}" --config "$RUNNER_TEMP/plan/rl_e2e.yaml" \
+              --record "$results/convergence_run.json" --verdict "$results/verdict.json" \
+              --plan "$RUNNER_TEMP/plan/$plan" --job "$GITHUB_RUN_ID" --run-url "$RUN_URL"
+          done < <(jq -r '.groups[] | select(.status == "planned") | "\(.model) \(.plan)"' "$RUNNER_TEMP/plan/manifest.json")

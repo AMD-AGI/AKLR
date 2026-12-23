@@ -77,6 +77,13 @@ SaFE workloads carry a priority; `aklr-gpu` has none:
 | Push to `main` | high: its run takes the published measurements |
 | Manual run | Choose in the `gpu_priority` dropdown; defaults to medium |
 
+A PR that touches the RL path (Miles rollout engines: the weight epoch, the sglang hooks, the
+fused MoE and its routing) adds `ci:rl` beside `ci:gpu` once it is no longer a draft. `ci:rl` alone
+starts nothing. With both, `aiter-test` and `sglang-test` also check that each changed kernel
+repeats bit for bit (`aklr validate --check-repeat`), `rl-bench-contract` holds each changed point
+to a gain above 5%, and `rl-mechanism-gate` runs the RL gates the diff calls for on SaFE
+([benchmarks/rl_e2e/README.md](benchmarks/rl_e2e/README.md)). A PR without `ci:rl` runs as before.
+
 `ci:priority-high` alone starts no GPU job. It stays on the PR, so every later push runs at high
 too: remove it once the urgent run is done.
 It also raises the e2e perf run of a PR with `ci:e2e-perf-mi355x`, which always runs on SaFE, to
