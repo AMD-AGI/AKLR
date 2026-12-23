@@ -98,9 +98,11 @@ class Workload:
 
 
 def _encode(value: Any) -> Any:
-    """A value as JSON holds it: a dtype's or an enum's name."""
+    """A value as JSON holds it: a dtype's or an enum's name, a tuple as a list."""
     if isinstance(value, torch.dtype):
         return str(value).removeprefix("torch.")
     if isinstance(value, enum.Enum):
         return value.name
+    if isinstance(value, tuple):
+        return list(value)
     return value

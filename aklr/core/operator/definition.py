@@ -29,7 +29,7 @@ class Tensor:
 
 @dataclass(frozen=True, kw_only=True)
 class Scalar:
-    """A single non-tensor input: an int, float, bool, str, torch.dtype or enum."""
+    """A single non-tensor input: an int, float, bool, str, torch.dtype, enum or tuple of numbers."""
 
     type: type
     values: tuple = ()  # empty: any value
