@@ -36,7 +36,7 @@ custom_ops/activation/    对应 vllm/model_executor/layers/activation.py
 **第 2 步：写算子，以及它的 Reference、Baseline、Initializer。** 写法见 [../../../core/README.md](../../../core/README.md) 第 2 节。这里有三点要注意：
 
 - 算子的输入，要包括计算用到的全部东西：被接管的方法的参数，以及计算时从对象上读取的权重和配置。
-- Baseline 调用 vLLM 原来的方法。vLLM 在 AMD GPU 上默认运行哪个实现，Baseline 就调用哪个。
+- Baseline 调用 vLLM 原来的方法。服务打开 AITER（`VLLM_ROCM_USE_AITER=1`）时运行哪个实现，Baseline 就调用哪个，在 `run` 里自己设置，结束时还原，写法见 [`glm53/layers/mlp/baseline.py`](../models/glm53/layers/mlp/baseline.py)。
 - `operator.py`、`baseline.py` 等文件不在文件开头 import `vllm`，需要时写在函数里面。在没有安装 vLLM 的环境里，这些文件也会被 import，例如在 SGLang 的镜像里评测全部 kernel 时。所以子类不能写在 `operator.py` 里，要单独放在 `custom_op.py` 里。
 
 ```python
@@ -92,8 +92,8 @@ plugin 加载时检查每个子类。下面任何一项不满足就报错，vLLM
 
 这些框架不检查，由 review 检查：
 
-1. 重写的方法里只有一句：调用 `dispatcher`。前后不加别的代码。
-2. 传给算子的只能是这个方法的参数，或者对象上原样的属性，包括它包含的 module 上的属性，例如 `self.gate.weight`。不能先加工再传。
+1. 普通调用直接使用 `dispatcher`。依赖运行时状态的方法可以先提取本次调用的参数并判断支持范围，再分发一次。需要保留 vLLM 原有的图捕获边界，或 dispatcher 的图算子无法表达返回值与可写输入的别名关系时，使用 `select`，未命中和编译时走原方法。回退必须在首次写入或通信之前决定。
+2. 输入可以来自原方法参数、对象属性（如 `self.gate.weight`）、当前 ForwardContext 或共享缓冲区。只提取必要的张量、视图和标量，保留存储关系，避免数值计算、复制和设备同步。运行时依赖必须显式建模，离线评测能从输入恢复原生调用并验证状态写回。
 3. 重写的方法要整个接管，算子负责这个方法里的全部步骤。只替换其中某一步的，不用这种接管方式。
 4. 不修改构造和权重加载。`__init__` 里只多创建一个 `dispatcher`。
 5. 重写哪个方法，由这个算子自己决定。原则是：vLLM 在 AMD GPU 上默认运行哪个实现，就重写哪个。见 4.2。

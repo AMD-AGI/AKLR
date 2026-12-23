@@ -4,6 +4,7 @@
 import functools
 import os
 import tempfile
+from contextlib import ExitStack
 from typing import Any
 
 import torch
@@ -24,9 +25,19 @@ class GateLinearBaseline(Baseline):
         out_dtype: torch.dtype,
         return_bias: bool,
     ) -> Any:
-        layer, forward = _vllm_gate_linear(weight.shape, weight.dtype, out_dtype, return_bias)
-        layer.weight.data = weight  # the layer is one for every call of its shape, the weight a call's own
-        return forward(layer, x)
+        # on use: AKLR also loads without vLLM
+        from vllm._aiter_ops import rocm_aiter_ops
+        from vllm.utils.system_utils import set_env_var
+
+        # vLLM caches what it reads: restore the environment, then refresh the cache
+        with ExitStack() as stack:
+            stack.callback(rocm_aiter_ops.refresh_env_variables)
+            stack.enter_context(set_env_var("VLLM_ROCM_USE_AITER", "1"))
+            rocm_aiter_ops.refresh_env_variables()
+            layer, forward = _vllm_gate_linear(weight.shape, weight.dtype, out_dtype, return_bias)
+            # the layer is one for every call of its shape, the weight a call's own
+            layer.weight.data = weight
+            return forward(layer, x)
 
     def metrics(self, inputs: dict[str, Any], ms: float) -> dict[str, float]:
         m, k = inputs["x"].shape

@@ -5,6 +5,7 @@ import copy
 import math
 import statistics
 from collections.abc import Callable
+from contextlib import ExitStack
 from typing import Any
 
 import torch
@@ -26,10 +27,20 @@ class Glm53EmbedBaseline(DistBaseline):
     @classmethod
     def setup(cls) -> None:
         # on use: AKLR also loads without vLLM
-        from vllm.distributed.parallel_state import init_model_parallel_group
+        from vllm._aiter_ops import rocm_aiter_ops
+        from vllm.utils.system_utils import set_env_var
 
-        ranks = list(range(dist.get_world_size()))
-        cls.group = init_model_parallel_group([ranks], torch.cuda.current_device(), "nccl", group_name="tp")
+        # vLLM caches what it reads: restore the environment, then refresh the cache
+        with ExitStack() as stack:
+            stack.callback(rocm_aiter_ops.refresh_env_variables)
+            stack.enter_context(set_env_var("VLLM_ROCM_USE_AITER", "1"))
+            rocm_aiter_ops.refresh_env_variables()
+            from vllm.distributed.parallel_state import init_model_parallel_group
+
+            ranks = list(range(dist.get_world_size()))
+            cls.group = init_model_parallel_group(
+                [ranks], torch.cuda.current_device(), "nccl", group_name="tp"
+            )
 
     @classmethod
     def teardown(cls) -> None:
@@ -37,19 +48,28 @@ class Glm53EmbedBaseline(DistBaseline):
         cls.group = cls.layer = None
 
     def run(self, input_ids: torch.Tensor, embed_weight: torch.Tensor) -> torch.Tensor:
-        cls = type(self)
-        if cls.layer is None:
-            from vllm.model_executor.layers.vocab_parallel_embedding import VocabParallelEmbedding
+        # on use: AKLR also loads without vLLM
+        from vllm._aiter_ops import rocm_aiter_ops
+        from vllm.utils.system_utils import set_env_var
 
-            vocab_rows, d_model = embed_weight.shape
-            cls.layer = VocabParallelEmbedding(
-                dist.get_world_size() * vocab_rows,
-                d_model,
-                params_dtype=embed_weight.dtype,
-                parallel_group=cls.group,
-            )
-        cls.layer.weight.data = embed_weight  # the layer's own table is this call's, not copied
-        return cls.layer(input_ids)
+        # vLLM caches what it reads: restore the environment, then refresh the cache
+        with ExitStack() as stack:
+            stack.callback(rocm_aiter_ops.refresh_env_variables)
+            stack.enter_context(set_env_var("VLLM_ROCM_USE_AITER", "1"))
+            rocm_aiter_ops.refresh_env_variables()
+            cls = type(self)
+            if cls.layer is None:
+                from vllm.model_executor.layers.vocab_parallel_embedding import VocabParallelEmbedding
+
+                vocab_rows, d_model = embed_weight.shape
+                cls.layer = VocabParallelEmbedding(
+                    dist.get_world_size() * vocab_rows,
+                    d_model,
+                    params_dtype=embed_weight.dtype,
+                    parallel_group=cls.group,
+                )
+            cls.layer.weight.data = embed_weight  # the layer's own table is this call's, not copied
+            return cls.layer(input_ids)
 
     def profile(self, fn: Callable[..., Any], inputs: dict[str, Any]) -> Performance:
         """As DistBaseline's, but the graph is captured as a server captures its own, inside its group's

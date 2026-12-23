@@ -7,6 +7,7 @@ import os
 import statistics
 import tempfile
 from collections.abc import Callable
+from contextlib import ExitStack
 from types import SimpleNamespace
 from typing import Any
 
@@ -42,21 +43,31 @@ class _Glm53MoEBaseline(Baseline):
         """vLLM's forward on the layer of these sizes. held is the experts' tensors by vLLM's names for
         them: w13_weight and w2_weight, and their scales.
         """
-        layer, forward = _vllm_moe(
-            self.weights,
-            gate_weight.shape,
-            held["w13_weight"].shape[0],
-            held["w13_weight"].shape[1] // 2,
-            top_k,
-            routed_scaling_factor,
-        )
-        # the layer is one for every call of its sizes, the weights a call's own
-        experts = layer.experts.routed_experts
-        layer.gate.weight.data = gate_weight
-        layer.gate.e_score_correction_bias.data = e_score_correction_bias
-        for name, tensor in held.items():
-            getattr(experts, name).data = tensor
-        return forward(layer, hidden_states, already_sequence_parallel)
+        # on use: AKLR also loads without vLLM
+        from vllm._aiter_ops import rocm_aiter_ops
+        from vllm.utils.system_utils import set_env_var
+
+        # vLLM caches what it reads: restore the environment, then refresh the cache
+        with ExitStack() as stack:
+            stack.callback(rocm_aiter_ops.refresh_env_variables)
+            for name, value in SETTINGS.items():
+                stack.enter_context(set_env_var(name, value))
+            rocm_aiter_ops.refresh_env_variables()
+            layer, forward = _vllm_moe(
+                self.weights,
+                gate_weight.shape,
+                held["w13_weight"].shape[0],
+                held["w13_weight"].shape[1] // 2,
+                top_k,
+                routed_scaling_factor,
+            )
+            # the layer is one for every call of its sizes, the weights a call's own
+            experts = layer.experts.routed_experts
+            layer.gate.weight.data = gate_weight
+            layer.gate.e_score_correction_bias.data = e_score_correction_bias
+            for name, tensor in held.items():
+                getattr(experts, name).data = tensor
+            return forward(layer, hidden_states, already_sequence_parallel)
 
     def profile(self, fn: Callable[..., Any], inputs: dict[str, Any]) -> Performance:
         """As Baseline's, with two differences. The copies share the experts' weights, which are too large
@@ -226,13 +237,10 @@ def _vllm_moe(
     forward that runs vLLM's own code of the class on it, also where AKLR's plugin has vLLM build its
     subclass. weights is the experts' format, a key of QUANTIZATION.
 
-    vLLM reads its settings while the layer is built and at each call. So SETTINGS are set for the process,
-    and the config is a default one but for the tokens of a call. vLLM also asks which GPU of the model's
-    the process is: where there is no group, one of a single GPU is set up.
+    It is built under the caller's SETTINGS, and a config that is a default one but for the tokens of a call.
+    vLLM asks which GPU of the model's the process is: where there is no group, one of a single GPU is set up.
     """
-    os.environ.update(SETTINGS)
     # on use: AKLR also loads without vLLM
-    from vllm._aiter_ops import rocm_aiter_ops
     from vllm.config import VllmConfig, set_current_vllm_config
     from vllm.distributed import parallel_state
     from vllm.forward_context import set_forward_context
@@ -242,7 +250,6 @@ def _vllm_moe(
     from vllm.platforms import current_platform
     from vllm.v1.worker import workspace
 
-    rocm_aiter_ops.refresh_env_variables()  # vLLM read the settings when it was imported
     routed, hidden = gate_shape
     config = SimpleNamespace(  # what the layer reads of GLM-5.3's config.json
         hidden_size=hidden,
