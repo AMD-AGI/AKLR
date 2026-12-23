@@ -154,7 +154,6 @@ class Server:
         gpu: int = 0,
         port: int = 30099,
         routing_replay: bool = False,
-        extra_args: tuple[str, ...] = (),
     ) -> None:
         self.url, self.log = f"http://127.0.0.1:{port}", Path(log)
         self.log.parent.mkdir(parents=True, exist_ok=True)
@@ -169,7 +168,6 @@ class Server:
             "--host", "127.0.0.1",
             "--port", str(port),
             *(("--enable-return-routed-experts",) if routing_replay else ()),
-            *extra_args,
         ]  # fmt: skip
         full_env = {**arm_environ(env), "HIP_VISIBLE_DEVICES": str(gpu), "CUDA_VISIBLE_DEVICES": str(gpu)}
         self._out = self.log.open("w")

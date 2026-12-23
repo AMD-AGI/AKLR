@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 """What the tests of plan.py and run_track_b.py share: plans, engine logs, an AKLR checkout's registered schema, and
-the two commands on tests/benchmarks/rl_e2e/fakes: an SGLang server that sleeps as a decode batch would, and a
+the daily job on tests/benchmarks/rl_e2e/fakes: an SGLang server that sleeps as a decode batch would, and a
 stand-in for the Miles runner that leaves the logs of the G3 pair of 2026-12-16."""
 
 from __future__ import annotations
 
 import json
+import random
 import socket
 from pathlib import Path
 
@@ -61,8 +62,8 @@ def engine_log(served: dict[int, tuple[int, ...]], *, provider: bool = True) -> 
 
 
 def free_ports() -> int:
-    """A port base whose next eight ports are free now."""
-    for base in range(33000, 60000, 97):
+    """A port base whose next eight ports are free now, a random one: another test run on this machine looks too."""
+    for base in random.sample(range(33000, 60000, 97), 270):
         try:
             for port in range(base, base + 8):
                 with socket.socket() as probe:
@@ -77,12 +78,11 @@ def free_ports() -> int:
 SWEEP_ARGS = ["--tokenizer", "none", "--n1", "20", "--n2", "120", "--decode-bs", "4,1", "--ctx-tokens", "64",
               "--prefill", "prefill_s:2048:8", "--min-window-s", "0.04"]  # fmt: skip
 POINTS = ("decode_bs4", "decode_bs1", "prefill_s")
-PROBLEMS = {"math500_100": 20}
 
 
 def stand_ins(tmp_path: Path, patch, *, on_log: str = "", scores: dict | None = None) -> list[str]:
     """The world of a job on the stand-ins, in this process: the arguments that name it. The recipe is the committed
-    one with the pair (and the long run) at the 12 steps of the fixture's logs and a made-up eval of 20 problems;
+    one with the pair at the 12 steps of the fixture's logs and a made-up eval of 20 problems;
     `scores` are an arm's 0 / 1 by problem ({"off": [...], "on": [...]}), 15 of 20 right where it names none."""
     args = rollout_sweep_abba.build_parser().parse_args(
         ["--model-path", "m", "--work-dir", "w", "--out", "o", "--arm", "a", "--compare", "c", "--rounds", "1", *SWEEP_ARGS])  # fmt: skip
@@ -107,14 +107,10 @@ def stand_ins(tmp_path: Path, patch, *, on_log: str = "", scores: dict | None = 
     (tmp_path / "manifest.json").write_text(json.dumps(manifest))
 
     config = yaml.safe_load(yaml.safe_dump(RECIPE))
-    daily, long_run = (config["models"][MODEL][track] for track in ("track_b", "convergence"))
+    daily = config["models"][MODEL]["track_b"]
     daily["sweep"]["calibration"] = str(tmp_path / "calibration.yaml")
     daily["e2e"].update(steps=12, skip_first=3, min_steady_steps=6)
-    daily["evidence"]["steps"] = 4
-    long_run.update(steps=12)
-    long_run["eval"]["interval"] = 12
-    for section in (daily["e2e"], long_run):
-        section["eval"]["sets"] = str(tmp_path / "manifest.json")
+    daily["e2e"]["eval"]["sets"] = str(tmp_path / "manifest.json")
     (tmp_path / "rl_e2e.yaml").write_text(yaml.safe_dump(config))
 
     # the head of a Miles log: its dump of the arguments it took
@@ -127,15 +123,15 @@ def stand_ins(tmp_path: Path, patch, *, on_log: str = "", scores: dict | None = 
     for arm, window in (("off", "1797410956,1797412560"), ("on", "1797412580,1797414207")):
         right = (scores or {}).get(arm, [1] * 15 + [0] * 5)
         (tmp_path / f"scores_{arm}.json").write_text(json.dumps({"math500_100": right}))
-        for name in (f"track_b_aklr_{arm}", f"l4_aklr_{arm}_seed1234"):
-            patch.setenv(f"STUB_WINDOW_{name}", window)
-            patch.setenv(f"STUB_EVAL_SCORES_{name}", str(tmp_path / f"scores_{arm}.json"))
+        patch.setenv(f"STUB_WINDOW_track_b_aklr_{arm}", window)
+        patch.setenv(f"STUB_EVAL_SCORES_track_b_aklr_{arm}", str(tmp_path / f"scores_{arm}.json"))
         patch.setenv(f"STUB_LOG_{arm.upper()}", str(tmp_path / f"{arm}.log"))
     for name, value in (("PYTHONPATH", str(HERE / "fakes")), ("RL_BENCH_SERVER_POLL_S", "0.05"),
                         ("FAKE_MS_PER_STEP", "1.0"), ("FAKE_PREFILL_TOK_S", "20000")):  # fmt: skip
         patch.setenv(name, value)
 
     commands = run_track_b.sweep_commands
+    patch.setattr(run_track_b, "CONFIG", tmp_path / "rl_e2e.yaml")
     patch.setattr(run_track_b, "PORT_BASE", free_ports())
     patch.setattr(run_track_b, "MILES_RUNNER", HERE / "fakes" / "miles_runner_stub.sh")
     patch.setattr(
@@ -144,6 +140,6 @@ def stand_ins(tmp_path: Path, patch, *, on_log: str = "", scores: dict | None = 
         lambda ctx: [{**c, "cmd": c["cmd"] + SWEEP_ARGS} for c in commands(ctx)],
     )
     patch.setattr(run_track_b.signal, "signal", lambda *_: None)  # pytest keeps its own handlers
-    return ["--config", str(tmp_path / "rl_e2e.yaml"), "--model-id", MODEL, "--out", str(out), "--local", str(tmp_path / "local"),
+    return ["--model-id", MODEL, "--out", str(out), "--local", str(tmp_path / "local"),
             "--aklr-sha", SHA, "--aiter-mode", "stack", "--aiter-sha", AITER, "--image-digest", RECIPE["image"].rsplit("@", 1)[1],
             "--eval-dir", str(questions.parent), "--stamp", "20261220", "--node", "mi355x-test"]  # fmt: skip

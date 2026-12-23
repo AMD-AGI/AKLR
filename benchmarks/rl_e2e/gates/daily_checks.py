@@ -8,13 +8,14 @@ their last steps are therefore held to a tolerance on means, never compared step
 
 from __future__ import annotations
 
+import json
 import math
+import random
 import re
 import statistics
 from datetime import datetime
 from pathlib import Path
 
-from rl_e2e.convergence_verdict import bootstrap_ci, mcnemar_exact, read_scores
 from rl_e2e.gates.verify_target_served import ANSI
 
 REQUESTED = "--check-weight-update-equal"  # in the command line the runner logs
@@ -26,6 +27,64 @@ EVAL_END = re.compile(STAMP + r".*metrics\.py:\d+ - eval (\d+): \{")
 WITHIN, WORSE, BETTER, NOT_RUN = "WITHIN_TOLERANCE", "WORSE", "BETTER", "NOT_RUN"
 BOOTSTRAP = {"draws": 10000, "seed": 20261222}
 CURVE_STEPS = 5  # the steps of one point of the reward curve
+
+
+def bootstrap_ci(diffs: list[float], *, draws: int, seed: int, level: float = 0.95) -> dict:
+    """The percentile bootstrap interval of the mean of paired differences, one a problem."""
+    n = len(diffs)
+    if n == 0:
+        raise ValueError("no paired problem to bootstrap")
+    rng = random.Random(seed)
+    means = sorted(sum(diffs[rng.randrange(n)] for _ in range(n)) / n for _ in range(draws))
+    lo = means[max(int(math.floor((1 - level) / 2 * draws)), 0)]
+    hi = means[min(int(math.ceil((1 + level) / 2 * draws)) - 1, draws - 1)]
+    return {"mean": sum(diffs) / n, "lo": lo, "hi": hi, "n": n, "draws": draws, "level": level}
+
+
+def mcnemar_exact(gained: int, lost: int) -> float:
+    """The exact two-sided McNemar p-value of the problems only one of the two runs got right."""
+    n = gained + lost
+    if n == 0:
+        return 1.0
+    tail = sum(math.comb(n, i) for i in range(min(gained, lost) + 1)) / 2**n
+    return min(1.0, 2 * tail)
+
+
+def read_scores(path: str | Path) -> list[dict]:
+    """The eval points of a score file (runners/eval_scores_hook.py), in the order they were run.
+
+    Miles logs the eval before training under rollout id 0, and the eval after step k under id k - 1: the first
+    pass under id 0 is 0 steps, any other pass is id + 1."""
+    points: list[dict] = []
+    current: dict[int, dict] = {}
+    for line in Path(path).read_text().splitlines():
+        row = json.loads(line)
+        rollout, dataset, index = int(row["rollout_id"]), row["dataset"], int(row["index"])
+        point = current.get(rollout)
+        if point is None or index in point["samples"].get(dataset, {}):
+            steps = 0 if rollout == 0 and point is None else rollout + 1
+            point = current[rollout] = {"rollout_id": rollout, "steps_trained": steps, "samples": {},
+                                        "no_reward": 0, "truncated": 0}  # fmt: skip
+            points.append(point)
+        point["samples"].setdefault(dataset, {})[index] = int(bool(row["reward"]))
+        point["no_reward"] += row["reward"] is None
+        point["truncated"] += bool(row.get("truncated"))
+        point["at"] = row.get("at")
+    for point in points:
+        samples = point.pop("samples")
+        per_problem = {name: [right[i] for i in sorted(right)] for name, right in sorted(samples.items())}
+        flat = [v for values in per_problem.values() for v in values]
+        point.update(
+            per_problem=per_problem,
+            problems=len(flat),
+            correct=sum(flat),
+            accuracy=sum(flat) / len(flat),
+            by_dataset={
+                name: {"n": len(v), "correct": sum(v), "accuracy": sum(v) / len(v)}
+                for name, v in per_problem.items()
+            },
+        )
+    return points
 
 
 def weight_update_equal(log_text: str, engines: int) -> dict:

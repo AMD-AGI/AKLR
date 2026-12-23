@@ -8,17 +8,11 @@ run_windows.jsonl and, through the real hook, the eval's scores. The test says w
     STUB_WEIGHT_EPOCHS             the epochs every scheduler logs ("1,2,3"; default 1..NUM_ROLLOUT + 1)
     STUB_MOE_BLOCK=served          every scheduler serves a whole MoE block
     STUB_WINDOW_<RUN_NAME>         "start,end" epochs of the run's window (default: now)
-    STUB_HANG=1                    the run never ends by itself
-
-The run named *_evidence starts the fake sglang server as its engine and logs its steps one at a time: steps 1 and 2
-find their batch ready, the last one waits for it and lasts long enough for a window to be opened in it.
 """
 
 import json
 import os
 import re
-import socket
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -32,9 +26,6 @@ source = env["STUB_LOG_ON" if env["AKLR_ENABLE"] == "1" else "STUB_LOG_OFF"]
 lines = [line for line in Path(source).read_text().splitlines() if "aklr weight epoch " not in line]
 schedulers = list(dict.fromkeys(re.findall(r"role=scheduler pid=(\d+)", "\n".join(lines))))
 head = [f"CMD: python3 train_async.py --num-rollout {steps} {' '.join(extra)}"]
-if env.get("STUB_HANG"):
-    log.write_text("\n".join(head + lines) + "\n")
-    time.sleep(600)
 
 tail = []
 if "--check-weight-update-equal" in extra:
@@ -58,31 +49,7 @@ for minute, rollout in enumerate(evals, 40):
              f"(RolloutExecutor pid=7) [2026-12-16 09:{minute}:59.000 rollout_executor] metrics.py:58 - eval {rollout}: {{}}"]  # fmt: skip
 
 
-def evidence_steps(write) -> None:
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        port = probe.getsockname()[1]
-    engine = subprocess.Popen(
-        [sys.executable, "-m", "sglang.launch_server", "--model-path", "/no/model", "--port", str(port)],
-        env={**env, "PYTHONPATH": str(Path(__file__).resolve().parent)}, stdout=subprocess.DEVNULL)  # fmt: skip
-    write(f"python3 -m sglang.launch_server --model-path /no/model --host 127.0.0.1 --port {port}")
-    for step in range(steps):
-        wait = 0.002 if 0 < step <= 2 else 30.0
-        write(f"(RolloutManager pid=7) [2026-12-20 10:00:{step:02d}.000 rollout_executor] metrics.py:120 - perf {step}: "
-              f"{{'perf/rollout_time': {wait}}}")  # fmt: skip
-        time.sleep(6 if step == steps - 1 else 0.1)
-        write(f"(MegatronTrainRayActor pid=9) [2026-12-20 10:00:{step:02d}.500 actor] perf.py:64 - perf {step}: "
-              "{'perf/step_time': 1.0}")  # fmt: skip
-    engine.terminate()
-    engine.wait()
-
-
-if name.endswith("_evidence"):
-    with open(log, "w") as opened:
-        print("\n".join(head + [line for line in lines if " - perf " not in line]), file=opened, flush=True)
-        evidence_steps(lambda line: print(line, file=opened, flush=True))
-else:
-    log.write_text("\n".join(head + lines + tail) + "\n")
+log.write_text("\n".join(head + lines + tail) + "\n")
 
 scores = env.get(f"STUB_EVAL_SCORES_{name}", env.get("STUB_EVAL_SCORES"))
 if evals and scores:

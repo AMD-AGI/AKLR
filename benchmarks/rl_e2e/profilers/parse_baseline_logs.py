@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 """A Fully-Async Miles run as one run JSON: its log's per-step records, their means over the steps from --skip-first
 on, and the memory samples of its window (runners/mem_monitor.sh). run_track_b.py calls it once an arm;
-gates/g3_verdict.py, convergence_verdict.py and report.py read the file. A field the log does not carry is null.
+gates/g3_verdict.py and report.py read the file. A field the log does not carry is null.
 
 `rollout_s` is the trainer's exposed wait for its batch and `queue_size` the groups left in the buffer after the step
 took its batch. Miles logs neither the tokens the engines generated in a step nor the time the producer stood
@@ -148,11 +148,9 @@ def build_run_json(records: list[dict], args: argparse.Namespace) -> dict:
         "run_id": args.run_id,
         "title": args.title,
         "created_at": utc_now(),
-        "mode": args.mode,
-        "phase": args.phase,
         "status": args.status,
         "same_node_group": args.same_node_group,
-        "environment": {"node_tag": args.node_tag, "whitelist_verified": args.whitelist_verified},
+        "environment": {"node_tag": args.node_tag},
         "versions": {
             "image": args.image,
             "aiter_commit": args.aiter_commit,
@@ -206,12 +204,9 @@ def main() -> int:
     record = parser.add_argument_group("written into the run JSON as given")
     record.add_argument("--run-id", required=True)
     record.add_argument("--title", default="")
-    record.add_argument("--mode", default="async")
-    record.add_argument("--phase", default="")
     record.add_argument("--status", default="pass", choices=("pass", "fail"))
     record.add_argument("--same-node-group", default=None)
     record.add_argument("--node-tag", default=None)
-    record.add_argument("--whitelist-verified", action="store_true")
     record.add_argument("--image", default=None)
     record.add_argument("--aiter-commit", default=None)
     record.add_argument("--aklr-enabled", action="store_true")

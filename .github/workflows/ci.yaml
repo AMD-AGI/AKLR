@@ -546,9 +546,9 @@ jobs:
           path: ${{ runner.temp }}/rl-bench-contract/
           if-no-files-found: ignore
 
-  # G1, G2 and moe_routing_check.py (benchmarks/rl_e2e/README.md), where the diff touches what they guard, in one pod
-  # on the pruned four-layer model. Always on SaFE, whose shared storage holds the checkpoint and the prompts. No
-  # secrets and no actions/cache: it runs the pull request's code.
+  # G1, G2 and moe_routing_check.py (benchmarks/rl_e2e/README.md), where the diff touches what they guard, in one pod.
+  # Always on SaFE, whose shared storage holds the checkpoint and the prompts. No secrets and no actions/cache: it
+  # runs the pull request's code.
   #
   # No RL check holds two forward passes of a whole model to the same log-probabilities bit for bit: SGLang's own
   # BF16 forward does not repeat. Bitwise repeatability is held one kernel at a time (aklr validate --check-repeat).
@@ -560,21 +560,21 @@ jobs:
     env:
       TIMEOUT_MINUTES: 90
       IMAGE: ${{ needs.code-lint.outputs.miles_image }}
-      # recipes/pruned_models/qwen35_35b_a3b_4layer.yaml's name
-      RL_PRUNED: Qwen3.5-35B-A3B-4layer
       # For the workload's deletion too: with ci:gpu-direct the workflow's backend is the local runner.
       AKLR_GPU_RUNNER: aklr-safe
       RL_SHARED: ${{ vars.AKLR_RL_SHARED_DIR }}
+      RL_HF_HUB: ${{ vars.AKLR_SHARED_HF_HUB_DIR }}
     steps:
       - name: Checkout source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Check where the pruned checkpoint and the prompts are
+      - name: Check where the checkpoint and the prompts are
         run: |
           # A fork's pull request reads no repository variable.
           : "${RL_SHARED:?set the repository variable AKLR_RL_SHARED_DIR to the RL directory under /shared_nfs}"
+          : "${RL_HF_HUB:?set the repository variable AKLR_SHARED_HF_HUB_DIR to the HF hub cache under /shared_nfs}"
       - name: Run the selected RL gates on a GPU node
         id: gates
         shell: bash .github/scripts/gpu_job.sh {0}
@@ -584,7 +584,7 @@ jobs:
           # 2 where the workspace admits a slice of a node; unset, the whole node.
           SAFE_GPU: ${{ vars.AKLR_RL_GATE_GPUS }}
           SAFE_TIMEOUT_MINUTES: 120
-          PASS_ENV: BASE RL_LABELS RL_AITER_SHA RL_PRUNED RL_SHARED
+          PASS_ENV: BASE RL_LABELS RL_AITER_SHA RL_SHARED RL_HF_HUB
           BASE: ${{ needs.code-lint.outputs.validation_base }}
           RL_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
           RL_AITER_SHA: ${{ needs.code-lint.outputs.aiter }}
@@ -595,13 +595,13 @@ jobs:
           rl_aklr "$(git rev-parse HEAD)"
           rl_stage_stack "$RL_AITER_SHA"
           rl_miles_compat
-          rl_stage_pruned "$RL_PRUNED"
           rl_model qwen35-35b-a3b
+          rl_stage_model "$RL_MODEL_REPO" "$RL_MODEL_REV" "$RL_MODEL_NAME"
           rl_stage_datasets "$RL_DATASET_SHA256"
           rl_gate_env
           code=0
           rl_run python3 "$RL_BENCH/gates/run_pr_rl_gates.py" run --base "$BASE" --aklr-root "$RL_AKLR" \
-            --labels "$RL_LABELS" --out "$RL_OUT/gates" --model-path "$RL_LOCAL/pruned/$RL_PRUNED" \
+            --labels "$RL_LABELS" --out "$RL_OUT/gates" --model-path "$RL_LOCAL/$RL_MODEL_NAME" \
             --data "$RL_LOCAL/datasets/dapo-math-17k/dapo-math-17k.jsonl" --gpus 0,1 \
             --work-dir "$RL_LOCAL/gates_work" --aiter-mode stack || code=$?
           rl_keep_logs "$RL_LOCAL/gates_work" gates/work

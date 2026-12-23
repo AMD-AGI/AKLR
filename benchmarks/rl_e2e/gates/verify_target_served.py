@@ -7,17 +7,19 @@ actor prefix is missing behind a progress bar), and counts only after that pid's
 
     aklr applied M/N sglang hooks on sglang <version>; role=<role> pid=<pid> targets=<target>,...
 
-`verify` is the startup guard of the daily run and of the pruned smoke. With AKLR on: as many schedulers as engines,
-every process hooked all it registered and every required route, and the scheduler's `aklr aiter_provider status`
-line says aiter asks AKLR (aiter_mode `stack`) or no process logged one (`image`). With AKLR off: no line of AKLR.
-`judge_target` answers for one point: whether a scheduler's `[aklr op]` lines show it served by its own kernel.
+`verify` is the guard on an AKLR-on arm's engines: as many schedulers as engines, every process hooked all it
+registered and every required route, the scheduler's `aklr aiter_provider status` line says aiter asks AKLR
+(aiter_mode `stack`) or no process logged one (`image`), and the routing-replay guard holds.
+`judge_expected` holds the schedulers' `[aklr op]` lines to what the recipe registers.
 """
 
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
-from rl_e2e.gates.gate_common import EPOCH, HOOKS, MOE_BLOCK_ROUTES, OP, PLUGIN, SELECT_EXPERTS
+from rl_e2e.gates.gate_common import EPOCH, MOE_BLOCK_ROUTES, OP, PLUGIN, SELECT_EXPERTS
+from rl_e2e.gates.verify_bench_contract import impls_directory, kernel_hash, parse_schema, workload_key
 
 APPLIED = re.compile(
     r"aklr applied (?P<applied>\d+)/(?P<registered>\d+) sglang hooks on sglang (?P<version>\S+); "
@@ -51,6 +53,7 @@ REQUIRED_ROUTES = (
     "sglang.srt.models.qwen3_5.Qwen3_5AttentionDecoderLayer.self_attention",
     *MOE_BLOCK_ROUTES,
 )
+MIN_SPEEDUP = 1.05  # AKLR_MIN_SPEEDUP's default
 # the ops that serve a whole MoE block, router included (aklr/plugins/sglang/models/qwen2_moe/contract.py)
 MOE_BLOCK_CONTRACTS = re.compile(r"^(qwen2_moe_\w*router\w*|qwen2_moe_mxfp4_moe)@")
 
@@ -217,19 +220,6 @@ def judge_target(target: dict, lines: list[tuple]) -> dict:
     }
 
 
-def leak_errors(log: str) -> list[str]:
-    """The lines of AKLR in the log of a run without it."""
-    text = ANSI.sub("", log)
-    leaks = {
-        "aklr applied lines": len(APPLIED.findall(text)),
-        "hooked functions": max((int(n) for n, _ in HOOKS.findall(text)), default=0),
-        "[aklr plugin] lines": len(PLUGIN.findall(text)),
-        "[aklr op] lines": len(OP.findall(text)),
-        "providers asking AKLR": sum("aklr" in p["enabled"].split(",") for p in PROVIDER.finditer(text)),
-    }
-    return [f"AKLR is off and the log has {n} {what}" for what, n in leaks.items() if n]
-
-
 def hook_errors(label: str, process: dict) -> list[str]:
     """Every process loads the same plugin, so each confirms all it registered, by name."""
     errors = []
@@ -284,21 +274,15 @@ def is_rising(numbers: list[int]) -> bool:
 def verify(
     log: str,
     *,
-    aklr_enabled: bool,
     expected_engines: int,
     aiter_mode: str,
     expect_weight_epochs: int | None = None,
-    expect_r3_guard: bool = False,
 ) -> dict:
     """The startup guard on a run's log: {verdict, errors, weight_epochs, r3_guard}. `expect_weight_epochs`: every
-    scheduler logged the epochs 1..N, each once and in rising order. `expect_r3_guard`: r3_guard passes too."""
+    scheduler logged the epochs 1..N, each once and in rising order."""
     if aiter_mode not in ("image", "stack"):
         raise ValueError(f"aiter_mode {aiter_mode!r}: the engines were started on 'image' or 'stack'")
-    result: dict = {"gate": "verify_target_served", "aklr_enabled": aklr_enabled}
-    if not aklr_enabled:
-        errors = leak_errors(log)
-        return {**result, "verdict": "FAIL" if errors else "PASS", "errors": errors}
-
+    result: dict = {}
     read = read_processes(log)
     errors = [*read["fatal"], *(f"a line without role and pid: {line}" for line in read["malformed"])]
     for pid, process in sorted(read["processes"].items()):
@@ -326,7 +310,106 @@ def verify(
                 "strictly_increasing": is_rising(logged),
             }
         result["weight_epochs"] = {"expected": expect_weight_epochs, "schedulers": counted}
-    if expect_r3_guard:
-        result["r3_guard"] = r3_guard(log)
-        errors += [f"[R3 GUARD] {problem}" for problem in result["r3_guard"]["problems"]]
+    result["r3_guard"] = r3_guard(log)
+    errors += [f"[R3 GUARD] {problem}" for problem in result["r3_guard"]["problems"]]
     return {**result, "verdict": "FAIL" if errors else "PASS", "errors": errors}
+
+
+# ------------------------------------------------------------------ what the recipe registers
+
+
+def expected_targets(aklr_root: str, registered: list[dict]) -> list[dict]:
+    """The recipe's registrations as targets: each named workload as its schema file has it (the scenario is the
+    schema's name, the point its axes), and whether the checkout qualifies it."""
+    root, targets = Path(aklr_root), []
+    for entry in registered:
+        path = entry["schema"]
+        if (schema := parse_schema((root / path).read_text())) is None:
+            raise ValueError(f"{path} holds no kernel")
+        # a kernel is built once and traced under the name of the first schema it was built for: any that holds it
+        own, refs = kernel_hash(schema["kernel"]), []
+        for other in [root / path, *sorted((root / impls_directory(path)).glob("*/*/*.json"))]:
+            held = parse_schema(other.read_text())
+            if held is not None and kernel_hash(held["kernel"]) == own:
+                refs.append(f"{held['kernel']['language']}:{held['name']}:{own[:12]}")
+        workloads = {workload_key(w["axes"]): w for w in schema["workloads"]}
+        for key in entry["workloads"]:
+            if key not in workloads:
+                raise ValueError(f"{path} has no workload {key}")
+            workload = workloads[key]
+            sizes = {
+                name: workload["axes"][name] if axis["type"] == "var" else axis["value"]
+                for name, axis in schema["axes"].items()
+            }
+            speedup = workload.get("speedup")
+            targets.append(
+                {
+                    "schema_path": path,
+                    "workload_key": key,
+                    "contract_id": schema["contract_id"],
+                    "scenario": schema["name"],
+                    "point": workload_key(sizes),
+                    "kernel_refs": list(dict.fromkeys(refs)),
+                    "qualified": workload.get("accuracy") == "passed" and (speedup or 0) >= MIN_SPEEDUP,
+                    "speedup": speedup,
+                }
+            )
+    return targets
+
+
+def judge_expected(
+    log: str, registered: list[dict] | None, *, aklr_root: str | None, aiter_mode: str
+) -> dict:
+    """What the schedulers served against the recipe's registrations for this aiter mode (`expect_served`): a schema
+    file of the AKLR checkout and workloads of it. Those the checkout qualifies (accuracy passed, speedup at least
+    MIN_SPEEDUP: what dispatch serves) must each be served by that file's kernel in every scheduler, and nothing of a
+    contract that is not registered. An empty list says that nothing is served, and is held to it."""
+    schedulers = schedulers_of(read_processes(log)["processes"])
+    check: dict = {"pass": False, "aiter_mode": aiter_mode, "schedulers": sorted(schedulers)}
+    if registered is None:
+        return {**check, "problem": f"the recipe registers nothing for aiter mode {aiter_mode!r} "
+                                    "(expect_served): what the scheduler must serve was never decided"}  # fmt: skip
+    if not schedulers:
+        return {**check, "problem": "no scheduler confirmed its hooks: there is no process to look in"}
+    try:
+        targets = expected_targets(aklr_root, registered) if registered else []
+    except (OSError, ValueError, KeyError) as e:
+        return {
+            **check,
+            "problem": f"the registrations do not read against the checkout: {type(e).__name__}: {e}",
+        }
+    judged, problems = [], []
+    for target in targets:
+        answers = {
+            f"scheduler pid={pid}": judge_target(target, process["ops"])
+            for pid, process in schedulers.items()
+        }
+        missed = {label: answer for label, answer in answers.items() if answer["state"] != "served"}
+        judged.append({**target, "schedulers": answers, "served": not missed})
+        if target["qualified"]:
+            problems += [
+                f"[{label}] {target['contract_id']} {target['point']} by {target['kernel_refs'][0]}: "
+                f"{answer['state']} ({answer['detail']})"
+                for label, answer in missed.items()
+            ]
+    qualified = [target for target in judged if target["qualified"]]
+    if targets and not qualified:
+        problems.append("none of the registered workloads is qualified in the checkout (accuracy passed, speedup "
+                        f"at least {MIN_SPEEDUP}): nothing is left to verify, and the registration must be renewed")  # fmt: skip
+    served_contracts = sorted(
+        {line[1] for process in schedulers.values() for line in process["ops"] if line[4] == "served"}
+    )
+    unregistered = sorted(set(served_contracts) - {target["contract_id"] for target in targets})
+    if unregistered:
+        problems.append(f"the scheduler served {unregistered}, which the recipe does not register for aiter mode "
+                        f"{aiter_mode!r}: register what is served, so that it is held to it")  # fmt: skip
+    return {
+        **check,
+        "pass": not problems,
+        "problems": problems,
+        "registered": len(targets),
+        "qualified": len(qualified),
+        "qualified_and_served": sum(target["served"] for target in qualified),
+        "served_contracts": served_contracts,
+        "targets": judged,
+    }

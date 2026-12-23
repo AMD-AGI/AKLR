@@ -1,17 +1,16 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""The fixed eval sets of the daily pair and of the long runs, built from their public sources and held to a digest.
+"""The fixed eval set of the daily pair, built from its public source and held to a digest.
 
-    eval_sets.py build --manifest <manifest.json> --math500 <test.jsonl> [--aime <aime-2024.jsonl>] --out <dir>
+    eval_sets.py build --manifest <manifest.json> --math500 <test.jsonl> --out <dir>
     eval_sets.py check --manifest <manifest.json> --dir <dir>
 
-Runs are compared problem by problem, so they must be asked the same problems, in the same words and order. A
+The arms are compared problem by problem, so they must be asked the same problems, in the same words and order. A
 manifest (recipes/eval_sets/) names the problems and the sha256 of each built file; the text is not kept in this
 repository.
 
-  math500_100  the 100 problems of HuggingFaceH4/MATH-500 whose sha256(unique_id) sorts first, in the wording of
-               the training set (dapo-math-17k), so that the answer comes boxed
-  aime2024     zhuzilin/aime-2024 as it ships
+math500_100 is the 100 problems of HuggingFaceH4/MATH-500 whose sha256(unique_id) sorts first, in the wording of the
+training set (dapo-math-17k), so that the answer comes boxed.
 
 Standard library only: a pod runs `check` by the file's path, before anything is on PYTHONPATH.
 """
@@ -50,18 +49,12 @@ def set_digest(sets: list[dict]) -> str:
     return hashlib.sha256(body.encode()).hexdigest()
 
 
-def build(manifest: dict, math500: Path, aime: Path | None, out: Path) -> None:
+def build(manifest: dict, math500: Path, out: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
     for entry in manifest["sets"]:
-        target = out / entry["file"]
-        if entry["name"] == "math500_100":
-            if sha256_file(math500) != entry["source"]["sha256"]:
-                raise ValueError(f"{math500}: not the MATH-500 file the manifest was selected from")
-            target.write_text("\n".join(math500_lines(read_jsonl(math500), entry["ids"])) + "\n")
-        elif aime is None:
-            raise ValueError(f"the manifest has {entry['name']}: --aime is needed")
-        else:
-            target.write_bytes(aime.read_bytes())
+        if sha256_file(math500) != entry["source"]["sha256"]:
+            raise ValueError(f"{math500}: not the MATH-500 file the manifest was selected from")
+        (out / entry["file"]).write_text("\n".join(math500_lines(read_jsonl(math500), entry["ids"])) + "\n")
     if problems := check(manifest, out):
         raise ValueError("; ".join(problems))
 
@@ -93,7 +86,6 @@ def main(argv: list[str] | None = None) -> int:
     sub = commands.add_parser("build", help="write the sets' files from the sources, held to the manifest")
     sub.add_argument("--manifest", required=True, type=Path)
     sub.add_argument("--math500", required=True, type=Path)
-    sub.add_argument("--aime", type=Path, help="needed when the manifest has aime2024")
     sub.add_argument("--out", required=True, type=Path)
     sub = commands.add_parser("check", help="whether a directory's files are the manifest's sets")
     sub.add_argument("--manifest", required=True, type=Path)
@@ -102,7 +94,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         manifest = json.loads(args.manifest.read_text())
         if args.command == "build":
-            build(manifest, args.math500, args.aime, args.out)
+            build(manifest, args.math500, args.out)
             problems = []
         else:
             problems = check(manifest, args.dir)

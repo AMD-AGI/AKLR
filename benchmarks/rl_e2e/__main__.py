@@ -9,9 +9,7 @@ import sys
 COMMANDS = {
     "plan": "rl_e2e.plan",
     "report": "rl_e2e.report",
-    "verdict": "rl_e2e.convergence_verdict",
     "eval-sets": "rl_e2e.eval_sets",
-    "prune": "rl_e2e.prune_model",
 }
 
 

@@ -166,11 +166,9 @@ def test_the_run_starts_every_selected_gate_and_fails_with_any(pull_request, tmp
     monkeypatch.setattr(cli, "SCRIPTS", scripts)
     monkeypatch.setenv("STAND_IN_LOG", str(tmp_path / "calls"))
     monkeypatch.setenv("STAND_IN_FAIL", f"/{failing}.py")
-    recipe = {"runtime": {"engine_args": ["--max-mamba-cache-size", "1119"]}}
-    model = tree(tmp_path / "pruned", {"pruned_model.json": json.dumps({"recipe": recipe})})
     out, work = tmp_path / "out", tmp_path / "work"
     code = cli.main(["run", "--base", "main", "--aklr-root", str(pull_request), "--labels", json.dumps(RL), "--out", str(out),
-                     "--model-path", str(model), "--data", "/d.jsonl", "--gpus", "2,5", "--work-dir", str(work),
+                     "--model-path", "/model", "--data", "/d.jsonl", "--gpus", "2,5", "--work-dir", str(work),
                      "--aiter-mode", "stack"])  # fmt: skip
     record = json.loads((out / "pr_rl_gates.json").read_text())
     assert (code, record["pass"]) == ((0, True) if failing == "none" else (1, False))
@@ -182,21 +180,19 @@ def test_the_run_starts_every_selected_gate_and_fails_with_any(pull_request, tmp
     for call, gate, name in ((g1, gate_g1_weight_reload, "g1"), (g2, gate_g2_routing_replay, "g2")):
         monkeypatch.setattr(sys, "argv", call["argv"])
         args = gate.parse_args()
-        assert (args.model_path, args.data, args.work_dir) == (str(model), "/d.jsonl", str(work / name))
+        assert (args.model_path, args.data, args.work_dir) == ("/model", "/d.jsonl", str(work / name))
         assert (args.server_gpu, args.aiter_mode, args.out_json) == (
             "2",
             "stack",
             str(out / cli.RESULTS[name]),
         )
-        assert args.server_arg == ["--max-mamba-cache-size", "1119"]
     assert g1["argv"][g1["argv"].index("--sender-gpu") + 1] == "5"
     assert moe["gpu"] == "2" and moe["argv"][1] == str(pull_request / BF16_SCHEMA)
 
 
 def test_a_run_with_nothing_selected_passes(pull_request, tmp_path):
-    model = tree(tmp_path / "m", {"pruned_model.json": '{"recipe": {"runtime": {"engine_args": []}}}'})
     argv = ["run", "--base", "main", "--aklr-root", str(pull_request), "--labels", "[]", "--out", str(tmp_path / "out"),
-            "--model-path", str(model), "--data", "/d", "--gpus", "0,1", "--work-dir", "/w", "--aiter-mode", "stack"]  # fmt: skip
+            "--model-path", "/m", "--data", "/d", "--gpus", "0,1", "--work-dir", "/w", "--aiter-mode", "stack"]  # fmt: skip
     assert cli.main(argv) == 0
     assert json.loads((tmp_path / "out" / "pr_rl_gates.json").read_text())["gates"] == []
 

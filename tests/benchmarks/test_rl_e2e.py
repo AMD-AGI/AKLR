@@ -63,7 +63,7 @@ def test_every_command_has_a_main_and_an_unknown_one_is_refused(capsys):
 
 
 @pytest.mark.parametrize(
-    "path", ["run_track_b.py", "eval_sets.py", "prune_model.py", "gates/run_pr_rl_gates.py", "gates/verify_bench_contract.py"]
+    "path", ["run_track_b.py", "eval_sets.py", "gates/run_pr_rl_gates.py", "gates/verify_bench_contract.py"]
 )  # fmt: skip
 def test_a_module_started_by_its_path_finds_the_package(path, tmp_path):
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
@@ -104,30 +104,6 @@ def test_a_manual_run_needs_an_allowlisted_reviewer_and_main(tmp_path, actor, re
     manual = ["--allowlist", str(allowlist), "--manual-actor", actor, "--manual-ref", ref]
     assert planner.main(plan_args(tmp_path / "plan", *manual)) == code
     assert (tmp_path / "plan").exists() == (code == 0)
-
-
-def test_a_long_run_at_another_length_and_eval_set_has_its_own_recipe_and_key(tmp_path):
-    long_run = ["--track", "convergence", "--arm", "off", "--seed", "1234"]
-    asked = [*long_run, "--steps", "100", "--eval-set", "fixed_eval_math500_v2"]
-    assert planner.main(plan_args(tmp_path / "recipe", *long_run)) == 0
-    assert planner.main(plan_args(tmp_path / "asked", *asked)) == 0
-    section = yaml.safe_load((tmp_path / "asked" / "rl_e2e.yaml").read_text())["models"][MODEL]["convergence"]
-    assert section["steps"] == 100
-    assert section["eval"]["sets"] == "recipes/eval_sets/fixed_eval_math500_v2.json"
-    assert planned(tmp_path / "recipe")["run_key"] != planned(tmp_path / "asked")["run_key"]
-
-
-@pytest.mark.parametrize(
-    ("flags", "said"),
-    [
-        (["--track", "track_b", "--steps", "3"], "a long run's"),
-        (["--track", "convergence", "--eval-set", "../rl_e2e"], "not a manifest of recipes/eval_sets"),
-        (["--track", "convergence", "--steps", "0"], "at least one step"),
-    ],
-)
-def test_an_override_that_is_not_a_long_runs_is_refused(tmp_path, capsys, flags, said):
-    assert planner.main(plan_args(tmp_path / "plan", *flags)) == 1
-    assert said in capsys.readouterr().err
 
 
 # ------------------------------------------------------------------ the site
@@ -286,7 +262,7 @@ def test_the_gpu_logger_writes_the_use_and_ends_an_idle_job(tmp_path, busy, said
 
 def pod_steps():
     """The steps a workflow hands to a GPU node with the RL setup: (name, workflow, job, step)."""
-    for name in ("ci.yaml", "rl-daily-ci.yaml", "rl-convergence-ci.yaml"):
+    for name in ("ci.yaml", "rl-daily-ci.yaml"):
         loaded = workflow(name)
         for job_id, job in loaded["jobs"].items():
             for step in job.get("steps") or ():

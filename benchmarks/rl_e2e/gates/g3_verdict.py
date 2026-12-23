@@ -50,7 +50,7 @@ ROLLOUT_BOUND, TRAIN_BOUND, READY = "rollout_bound", "train_bound", "steady_batc
 LEGAL = (ROLLOUT_BOUND, TRAIN_BOUND, READY)
 POSITIONING = (
     "preliminary risk screening: it catches a shifted policy distribution, a broken gradient or degenerate "
-    "generation within the steps run; it does not prove that a 50-100 step run converges as before (L4 does)"
+    "generation within the steps run; it does not prove that a 50-100 step run converges as before"
 )
 
 NUM_GPUS, ROLLOUT_ENGINES = 8, 4

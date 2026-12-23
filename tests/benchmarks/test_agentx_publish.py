@@ -191,7 +191,6 @@ def test_the_site_workflow_deploys_only_after_main_runs():
             "AKLR-e2e-perf-ci",
             "AKLR-mono-ci",
             "AKLR-rl-daily-ci",
-            "AKLR-rl-convergence-ci",
             "AKLR-site-render",
             "AKLR-crystal-site-data",
         ],
@@ -202,7 +201,6 @@ def test_the_site_workflow_deploys_only_after_main_runs():
     assert workflow("e2e-perf-ci.yaml")["name"] == "AKLR-e2e-perf-ci"
     assert workflow("mono-ci.yaml")["name"] == "AKLR-mono-ci"
     assert workflow("rl-daily-ci.yaml")["name"] == "AKLR-rl-daily-ci"
-    assert workflow("rl-convergence-ci.yaml")["name"] == "AKLR-rl-convergence-ci"
     assert workflow("ci.yaml")["name"] == "AKLR-CI"
     assert workflow("site-render.yaml")["name"] == "AKLR-site-render"
     build, deploy = site["jobs"]["build"], site["jobs"]["deploy"]

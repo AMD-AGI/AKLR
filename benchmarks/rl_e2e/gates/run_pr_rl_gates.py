@@ -163,8 +163,6 @@ def gate_steps(plan: dict, args: argparse.Namespace) -> list[dict]:
     """Each selected gate's command, in the order they run: {name, cmd, env, out}."""
     gates, out = plan["gates"], args.out.resolve()
     server_gpu, sender_gpu = args.gpus.split(",")
-    # the servers' arguments are the pruned checkpoint's recipe's
-    engine_args = read_json(args.model_path / "pruned_model.json")["recipe"]["runtime"]["engine_args"]
     steps = []
     for name in ("g1", "g2"):
         if not gates[name]["run"]:
@@ -172,8 +170,7 @@ def gate_steps(plan: dict, args: argparse.Namespace) -> list[dict]:
         cmd = [sys.executable, str(SCRIPTS[name]), "--model-path", str(args.model_path), "--data", args.data,
                "--work-dir", str(args.work_dir / name), "--out-json", str(out / RESULTS[name]),
                "--aiter-mode", args.aiter_mode, "--server-gpu", server_gpu,
-               *(["--sender-gpu", sender_gpu] if name == "g1" else []),
-               *(f"--server-arg={arg}" for arg in engine_args)]  # fmt: skip
+               *(["--sender-gpu", sender_gpu] if name == "g1" else [])]  # fmt: skip
         steps.append({"name": name, "cmd": cmd, "env": {}, "out": str(out / RESULTS[name])})
     for schema in gates["moe_routing_check"]["schemas"]:
         result = out / "moe_routing_check" / Path(schema).parent.name / Path(schema).name
@@ -222,7 +219,7 @@ def main(argv: list[str] | None = None) -> int:
             "--out", type=Path, required=True, help="plan: the file; run: the results' directory"
         )
         if name == "run":
-            sub.add_argument("--model-path", type=Path, required=True, help="a pruned checkpoint")
+            sub.add_argument("--model-path", type=Path, required=True, help="the checkpoint the gates serve")
             sub.add_argument("--data", required=True, help="a jsonl with a 'prompt' field (dapo-math-17k)")
             sub.add_argument("--gpus", required=True, help="the servers' card, G1's weight sender's")
             sub.add_argument("--work-dir", type=Path, required=True, help="server logs and AKLR's caches")

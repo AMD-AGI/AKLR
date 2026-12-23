@@ -1,21 +1,19 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""The daily job (`run`) and the long run (`convergence`), on one 8-GPU node, inside the Miles image, as root.
+"""The daily job on one 8-GPU node, inside the Miles image, as root.
 
-    run_track_b.py run --stages sweep,e2e[,evidence] --model-id <id> --out <results> --local <node-local root> ...
-    run_track_b.py convergence --arm on|off --seed 1234 ... (the same places)
+    run_track_b.py --plan <plan.json> --model-id <id> --out <results> --local <node-local root> ...
 
-The weights and the data are on the node's own disk: <local>/<model name>, <local>/datasets. `run` has these stages:
+The weights and the data are on the node's own disk: <local>/<model name>, <local>/datasets. Two stages:
 
     sweep      the calibrated rollout sweep, one round (an AKLR-off and an AKLR-on server, one after the other) on each
                card at once, judged by gates/sweep_verdict.py. A regression at any point turns the run red
     e2e        the Fully-Async 4+4 pair, AKLR off then on, judged by gates/g3_verdict.py
-    evidence   on request: a short AKLR-on run traced in full, with a Kineto window on one engine. It gates nothing
 
-What the AKLR-on arm served is judged on its own op-level trace, never on another run's. The exit code is the verdict
-in <out>/track_b_summary.json (EXIT):
+What the AKLR-on arm served is judged on its own op-level trace. The exit code is the verdict in
+<out>/track_b_summary.json (EXIT):
 
-    PASS                       every stage holds
+    PASS                       both stages hold
     FAIL                       a stage failed, or an engine guard did
     INVALID_NO_TARGET_SERVED   the AKLR-on arm served none of what the recipe registers: it is no AKLR arm
     INCOMPLETE                 nothing failed, and the pair was cut short, has too few steady steps or was not judged
@@ -45,11 +43,10 @@ from utils.files import read_json, utc_now, write_json
 from utils.gh import ConfigError
 from utils.server import stop
 
-from rl_e2e import convergence_verdict, eval_sets, smoke_verdict, triage
-from rl_e2e.gates import g3_verdict, sweep_verdict, verify_target_served
+from rl_e2e import eval_sets, triage
+from rl_e2e.gates import sweep_verdict, verify_target_served
 from rl_e2e.gates.gate_common import PLUGIN
 from rl_e2e.plan import load_config
-from rl_e2e.profilers import parse_baseline_logs
 
 PASS, FAIL, INVALID_NO_TARGET, INCOMPLETE = "PASS", "FAIL", "INVALID_NO_TARGET_SERVED", "INCOMPLETE"
 EXIT = {PASS: 0, FAIL: 1, INCOMPLETE: 3, INVALID_NO_TARGET: 5}
@@ -57,8 +54,10 @@ CARDS = 8
 ENGINES = 4
 PORT_BASE = 31000
 SWEEP_TIMEOUT_S = 3000.0
+CONFIG = REPO / "recipes" / "rl_e2e.yaml"
 MILES_RUNNER = REPO / "runners" / "run_miles_grpo.sh"
-ON_ARM, EVIDENCE_RUN = "track_b_aklr_on", "track_b_aklr_on_evidence"
+ON_ARM = "track_b_aklr_on"
+STAGES = ("sweep", "e2e")
 
 
 def group_of(config: dict, model_id: str) -> dict:
@@ -210,7 +209,7 @@ def sweep_stage(result: dict, calibration_path: str | Path, out: Path, *, min_ro
 # ------------------------------------------------------------------ one Miles run
 
 
-def runner_env(ctx: dict, *, name: str, enable: bool, steps: int, trace: str = "op", extra: dict) -> dict:
+def runner_env(ctx: dict, *, name: str, enable: bool, steps: int, extra: dict) -> dict:
     """What runners/run_miles_grpo.sh is told of one run. What steers AKLR is told to an AKLR-on run alone."""
     site = [ctx["site"]] if ctx["site"] else []
     env = {
@@ -224,7 +223,7 @@ def runner_env(ctx: dict, *, name: str, enable: bool, steps: int, trace: str = "
     if ctx["aiter_jit_dir"]:
         env["AITER_JIT_DIR"] = ctx["aiter_jit_dir"]
     if enable:
-        env.update(AKLR_SRC=ctx["aklr_root"], AKLR_TRACE=trace)
+        env.update(AKLR_SRC=ctx["aklr_root"], AKLR_TRACE="op")
         if ctx["aiter_mode"] == "stack":
             env["AKLR_AITER_PLUGIN"] = "1"
         if ctx["measured_dir"]:
@@ -251,9 +250,7 @@ def run_arm(ctx: dict, env: dict) -> dict:
             "log": str(Path(ctx["out"]) / f"{name}.log")}  # fmt: skip
 
 
-def fixed_eval(
-    ctx: dict, recipe: dict, out: Path, name: str, *, interval: int, before_training: bool
-) -> tuple[dict, dict]:
+def fixed_eval(ctx: dict, recipe: dict, out: Path, name: str, *, interval: int) -> tuple[dict, dict]:
     """A run's fixed eval every `interval` steps: (what is on record of it, what the runner is told). Every set is
     scored with the training's own reward model."""
     manifest, settings = read_json(REPO / recipe["sets"]), recipe["settings"]
@@ -265,11 +262,11 @@ def fixed_eval(
         "datasets": [{"name": entry["name"], "path": str(Path(ctx["eval_dir"]) / entry["file"]), "rm_type": settings["rm_type"]}
                      for entry in manifest["sets"]]}}, sort_keys=False))  # fmt: skip
     info = {"manifest": manifest["name"], "sha256": manifest["sha256"], "problems": manifest["problems"], "interval": interval,
-            "before_training": before_training, "datasets": [entry["name"] for entry in manifest["sets"]],
+            "before_training": ctx["eval_before_train"], "datasets": [entry["name"] for entry in manifest["sets"]],
             "settings": settings, "scores_file": str(scores)}  # fmt: skip
     miles_args = (f"--eval-interval {interval} --eval-config {config} "
                   "--custom-eval-rollout-log-function-path eval_scores_hook.log_eval_scores")  # fmt: skip
-    if not before_training:
+    if not ctx["eval_before_train"]:
         miles_args += " --skip-eval-before-train"
     return info, {"EXTRA_MILES_ARGS": miles_args, "RL_EVAL_SCORES_FILE": str(scores)}
 
@@ -306,13 +303,13 @@ def data_order_of(ctx: dict, log: str) -> dict:
     return {"requested": requested, "effective": effective, "match": effective == requested}
 
 
-def export_run(ctx: dict, arm: dict, *, run_id: str, title: str, phase: str, skip: int, enable: bool, notes: str,
+def export_run(ctx: dict, arm: dict, *, run_id: str, title: str, skip: int, enable: bool, notes: str,
                out: Path) -> int:  # fmt: skip
     """The run's log as a run JSON (profilers/parse_baseline_logs.py). Its exit code."""
     out.mkdir(parents=True, exist_ok=True)
     target = out / f"{run_id}.json"
-    cmd = [sys.executable, str(REPO / "profilers" / "parse_baseline_logs.py"), "--log", arm["log"], "--mode", "async",
-           "--skip-first", str(skip), "--phase", phase, "--seed", str(ctx["seed"]), "--run-id", run_id, "--title", title,
+    cmd = [sys.executable, str(REPO / "profilers" / "parse_baseline_logs.py"), "--log", arm["log"],
+           "--skip-first", str(skip), "--seed", str(ctx["seed"]), "--run-id", run_id, "--title", title,
            "--same-node-group", ctx["same_node_group"], "--node-tag", ctx["node"],
            "--max-response-len", str(ctx["max_response_len"]), "--status", "pass" if arm["rc"] == 0 else "fail",
            "--notes", notes, "--start-epoch", str(arm["window"]["start_epoch"]),
@@ -344,8 +341,9 @@ def run_pair(ctx: dict, recipe: dict) -> dict:
     arms = {}
     for arm in ("off", "on"):
         name = f"track_b_aklr_{arm}"
-        info, extra = fixed_eval(ctx, recipe["eval"], Path(ctx["out"]) / "e2e", name, interval=recipe["steps"],
-                                 before_training=ctx["eval_before_train"])  # fmt: skip
+        info, extra = fixed_eval(
+            ctx, recipe["eval"], Path(ctx["out"]) / "e2e", name, interval=recipe["steps"]
+        )
         extra["EXTRA_MILES_ARGS"] += " --check-weight-update-equal"
         arms[arm] = run_arm(
             ctx, runner_env(ctx, name=name, enable=arm == "on", steps=recipe["steps"], extra=extra)
@@ -363,7 +361,7 @@ def judge_pair(ctx: dict, recipe: dict, arms: dict, *, stamp: str, sweep_verdict
     for arm in arms:
         served = (f"AKLR {ctx['aklr_sha']} serving from {'AKLR_MEASURED_DIR' if ctx['measured_dir'] else 'the committed schemas'}"
                   if arm == "on" else "AKLR not discoverable")  # fmt: skip
-        parsed[arm] = export_run(ctx, arms[arm], run_id=ids[arm], phase="track_b", skip=skip, enable=arm == "on", out=out,
+        parsed[arm] = export_run(ctx, arms[arm], run_id=ids[arm], skip=skip, enable=arm == "on", out=out,
                                  title=f"Track B Fully-Async 4+4, AKLR {arm} ({steps} steps, same node)",
                                  notes=f"Daily Track B, AKLR {arm}: aiter mode {ctx['aiter_mode']}, training seed {ctx['seed']}; {served}.")  # fmt: skip
     verdict_file, tail = out / "g3_e2e_ab.json", recipe["tail_window"]
@@ -434,7 +432,7 @@ def e2e_stage(pair: dict, termination: dict | None = None) -> dict:
 
 def table_a(log: str) -> dict:
     """Table A: what AKLR's dispatch decided in the engines' schedulers, each distinct call once a process, with how
-    many schedulers logged it. Not how often a kernel ran or what it cost (table B)."""
+    many schedulers logged it. Not how often a kernel ran or what it cost."""
     text = verify_target_served.ANSI.sub("", log)
     processes = verify_target_served.read_processes(text)["processes"]
     schedulers = {pid: process for pid, process in processes.items() if "scheduler" in process["roles"]}
@@ -467,15 +465,14 @@ def table_a(log: str) -> dict:
     }  # fmt: skip
 
 
-def judge_served(guard_log: str, ops_log: str, registered: list[dict] | None, ctx: dict, *,
-                 weight_epochs: int | None = None, r3: bool = False) -> dict:  # fmt: skip
-    """An AKLR-on run's engines against what the recipe registers for this aiter mode, by the run's op-level trace, and
-    the engine guard: every scheduler confirmed its hooks and, when asked, logged the weight epochs 1..N
-    (`weight_epochs`) and served no whole MoE block under the routing replay (`r3`)."""
-    guard = verify_target_served.verify(guard_log, aklr_enabled=True, expected_engines=ENGINES, aiter_mode=ctx["aiter_mode"],
-                                        expect_weight_epochs=weight_epochs, expect_r3_guard=r3)  # fmt: skip
-    expected = smoke_verdict.judge_expected(
-        ops_log, registered, aklr_root=ctx["aklr_root"], aiter_mode=ctx["aiter_mode"]
+def judge_served(log: str, registered: list[dict] | None, ctx: dict, *, weight_epochs: int | None) -> dict:
+    """The AKLR-on arm's engines against what the recipe registers for this aiter mode, by the arm's op-level trace, and
+    the engine guard: every scheduler confirmed its hooks, logged the weight epochs 1..N (`weight_epochs`; None: not
+    asked) and served no whole MoE block under the routing replay."""
+    guard = verify_target_served.verify(log, expected_engines=ENGINES, aiter_mode=ctx["aiter_mode"],
+                                        expect_weight_epochs=weight_epochs)  # fmt: skip
+    expected = verify_target_served.judge_expected(
+        log, registered, aklr_root=ctx["aklr_root"], aiter_mode=ctx["aiter_mode"]
     )
     targets = expected.get("targets") or []
     qualified = [t for t in targets if t["qualified"]]
@@ -503,55 +500,9 @@ def judge_served(guard_log: str, ops_log: str, registered: list[dict] | None, ct
         "served_by_every_scheduler": len(by_every),
         "startup_guard": {"pass": guard["verdict"] == "PASS", "errors": guard["errors"][:20]},
         "weight_epochs": guard.get("weight_epochs"),
-        "r3_guard": guard.get("r3_guard"),
+        "r3_guard": guard["r3_guard"],
         "expected_ops": expected,
     }
-
-
-# ------------------------------------------------------------------ the evidence run
-
-
-def table_b_of(kineto: dict, log_path: str | Path, skip: int) -> dict:
-    """The profiler window's table with the class G3 gives the step it opened in: outside a legal steady step it is a
-    cold-start diagnostic, not the steady state."""
-    if kineto["status"] != "CAPTURED":
-        return {**kineto, "steady": None, "sample": None}
-    step = kineto["window_in_step"]
-    rows = {row["step"]: row for row in parse_baseline_logs.parse_miles_log(Path(log_path))}
-    per_step = [{"step": n, "step_time_s": row.get("perf/step_time"), "rollout_s": row.get("perf/rollout_time"),
-                 "queue_size": row.get("rollout/fully_async/queue_size")} for n, row in rows.items()]  # fmt: skip
-    found = g3_verdict.classify_arm(per_step, skip=skip)["classes"].get(str(step))
-    steady = found in g3_verdict.LEGAL
-    return {**kineto, "steady": steady, "sample": "steady_state" if steady else "cold_start_diagnostic",
-            "window_step_class": found, "window_step_rollout_wait_s": rows.get(step, {}).get("perf/rollout_time")}  # fmt: skip
-
-
-def run_evidence(ctx: dict, recipe: dict) -> tuple[dict, dict]:
-    """A short AKLR-on run traced in full with a Kineto window on one engine: (its stage, table B)."""
-    out = Path(ctx["out"]) / "evidence"
-    out.mkdir()
-    ended, window = out / "run_ended", out / "kineto_window.json"
-    with open(out / "kineto_window.log", "w") as log:
-        watcher = subprocess.Popen(
-            [sys.executable, str(REPO / "runners" / "kineto_window.py"), "--log", str(Path(ctx["out"]) / f"{EVIDENCE_RUN}.log"),
-             "--trace-dir", str(Path(ctx["local"]) / "track_b_kineto"), "--summary-out", str(window), "--stop-file", str(ended)],
-            stdout=log, stderr=subprocess.STDOUT)  # fmt: skip
-    arm = run_arm(
-        ctx,
-        runner_env(
-            ctx, name=EVIDENCE_RUN, enable=True, steps=recipe["evidence"]["steps"], trace="all", extra={}
-        ),
-    )
-    ended.touch()
-    watcher.wait()
-    kineto = written(window) or {
-        "status": "NOT_CAPTURED",
-        "error": "the watcher wrote no summary (kineto_window.log)",
-    }
-    table = table_b_of(kineto, arm["log"], recipe["e2e"]["skip_first"])
-    captured = arm["rc"] == 0 and table["status"] == "CAPTURED"
-    return {"state": PASS if captured and table["steady"] else "NOT_STEADY" if captured else "NOT_CAPTURED", "arm": arm,
-            "why": f"run rc={arm['rc']}, Kineto {table['status']}, {table['sample'] or 'no sample'}"}, table  # fmt: skip
 
 
 # ------------------------------------------------------------------ the verdict
@@ -632,7 +583,7 @@ def pair_metrics(g3: dict) -> list[dict]:
 def fingerprint(stages: dict, served: dict, table: dict) -> dict:
     """What failed, in the terms triage.py ranks commits by."""
     sweep, e2e = stages["sweep"], stages["e2e"]
-    failed = {name for name in ("sweep", "e2e") if stages[name]["state"] != PASS}
+    failed = {name for name in STAGES if stages[name]["state"] != PASS}
     checks, metrics, weights, hooks, provider = [], [], [], [], []
     if "sweep" in failed:
         board = sweep.get("board") or {"alerts": [], "problems": [sweep["why"]]}
@@ -677,13 +628,12 @@ def fingerprint(stages: dict, served: dict, table: dict) -> dict:
     }  # fmt: skip
 
 
-def decide(stages: dict, served: dict, stages_wanted: list[str]) -> tuple[str, list[str]]:
+def decide(stages: dict, served: dict) -> tuple[str, list[str]]:
     """The run's verdict and why: the first of INVALID_NO_TARGET_SERVED, FAIL, INCOMPLETE that applies, else PASS."""
     if served["state"] == "NO_TARGET_SERVED":
         return INVALID_NO_TARGET, [f"the AKLR-on arm's schedulers served none of the {served['qualified']} registered "
                                    "operators the checkout qualifies: the arm ran no AKLR kernel that was expected"]  # fmt: skip
-    gating = [name for name in stages_wanted if name != "evidence"]
-    failed = [f"{name}: {stages[name]['why']}" for name in gating if stages[name]["state"] == FAIL]
+    failed = [f"{name}: {stages[name]['why']}" for name in STAGES if stages[name]["state"] == FAIL]
     if served["state"] in ("NOTHING_QUALIFIED", "UNREGISTERED_SERVED"):
         failed.append(f"expected operators: {served['state']} ({served['expected_ops']['problems'][:2]})")
     if not served["startup_guard"]["pass"]:
@@ -692,7 +642,7 @@ def decide(stages: dict, served: dict, stages_wanted: list[str]) -> tuple[str, l
         )
     if failed:
         return FAIL, failed
-    unfinished = [f"{name}: {stages[name]['why']}" for name in gating if stages[name]["state"] != PASS]
+    unfinished = [f"{name}: {stages[name]['why']}" for name in STAGES if stages[name]["state"] != PASS]
     if served["state"] == "NOT_JUDGED":
         unfinished.append(f"expected operators: NOT_JUDGED: {served['expected_ops']['problem']}")
     return (INCOMPLETE, unfinished) if unfinished else (PASS, [])
@@ -727,7 +677,7 @@ def write_triage(summary: dict, args: argparse.Namespace, out: Path) -> None:
     (out / "triage_ticket.md").write_text(ticket)
 
 
-# ------------------------------------------------------------------ the two commands
+# ------------------------------------------------------------------ the job
 
 
 def stop_is_recorded() -> dict:
@@ -742,14 +692,14 @@ def stop_is_recorded() -> dict:
     return termination
 
 
-def plan_of(args: argparse.Namespace, *, track: str, said: dict) -> dict:
+def plan_of(args: argparse.Namespace) -> dict:
     """The plan a run was started from, held to the run; empty without --plan. A plan of another group, or made of other
     inputs, is refused: published under its key, the run would make a later plan skip what was never measured."""
     if not args.plan:
         return {}
     plan = read_json(args.plan)
-    expected = {"track": track, "model_id": args.model_id, "miles_image_digest": args.image_digest,
-                "aiter_mode": args.aiter_mode, "aiter_sha": args.aiter_sha, **said}  # fmt: skip
+    expected = {"model_id": args.model_id, "aklr_sha": args.aklr_sha, "miles_image_digest": args.image_digest,
+                "aiter_mode": args.aiter_mode, "aiter_sha": args.aiter_sha}  # fmt: skip
     planned = {**plan, **plan["run_key_parts"]}
     problems = [f"{name}: the plan has {planned[name]!r}, this run {value!r}" for name, value in expected.items() if planned[name] != value]  # fmt: skip
     if problems:
@@ -757,7 +707,7 @@ def plan_of(args: argparse.Namespace, *, track: str, said: dict) -> dict:
     return plan
 
 
-def context(args: argparse.Namespace, group: dict, *, seed: int, kind: str) -> dict:
+def context(args: argparse.Namespace, group: dict, *, seed: int) -> dict:
     """What the stages of a job share."""
     return {
         "out": args.out,
@@ -769,6 +719,7 @@ def context(args: argparse.Namespace, group: dict, *, seed: int, kind: str) -> d
         "seed": seed,
         "rollout_seed": group["rollout_seed"],
         "eval_dir": args.eval_dir,
+        "eval_before_train": args.eval_before_train,
         "site": args.site,
         "aiter_jit_dir": args.aiter_jit_dir,
         "aiter_mode": args.aiter_mode,
@@ -778,7 +729,7 @@ def context(args: argparse.Namespace, group: dict, *, seed: int, kind: str) -> d
         "measured_dir": args.measured_dir,
         "node": args.node,
         "image": args.image,
-        "same_node_group": f"{kind}_{args.node}_{args.stamp}",
+        "same_node_group": f"track_b_{args.node}_{args.stamp}",
         "cwd": args.cwd,
     }
 
@@ -790,17 +741,17 @@ def provenance(args: argparse.Namespace, group: dict, plan: dict, seed: int) -> 
         "run_key": plan.get("run_key"), "model_id": args.model_id, "model": group["name"], "seed": seed,
         "aklr_sha": args.aklr_sha, "bench_sha": args.bench_sha, "image": args.image, "image_digest": args.image_digest,
         "aiter_mode": args.aiter_mode, "aiter_sha": args.aiter_sha, "node": args.node,
-        "config": args.config, "config_sha256": hashlib.sha256(Path(args.config).read_bytes()).hexdigest(),
+        "config": str(CONFIG), "config_sha256": hashlib.sha256(CONFIG.read_bytes()).hexdigest(),
         "out_dir": str(Path(args.out).resolve()), "local_dir": str(Path(args.local).resolve()), "aklr_root": args.aklr_root,
     }  # fmt: skip
 
 
 def run(args: argparse.Namespace) -> int:
-    group = group_of(load_config(args.config), args.model_id)
-    recipe, stages_wanted = group["track_b"], args.stages.split(",")
-    plan = plan_of(args, track="track_b", said={"aklr_sha": args.aklr_sha})
+    group = group_of(load_config(CONFIG), args.model_id)
+    recipe = group["track_b"]
+    plan = plan_of(args)
     seed = plan["run_key_parts"]["seed"] if plan else group["seed"]
-    ctx = {**context(args, group, seed=seed, kind="track_b"), "eval_before_train": args.eval_before_train}
+    ctx = context(args, group, seed=seed)
     check_eval_sets(ctx, recipe["e2e"]["eval"])
     out, started = Path(args.out), time.time()
     out.mkdir(parents=True, exist_ok=True)
@@ -842,33 +793,20 @@ def run(args: argparse.Namespace) -> int:
     on_log = read_log(arms["on"]["log"])
     registered = recipe["expect_served"].get(args.aiter_mode)
     # an arm that a signal ended did not live to make all its weight epochs: that is not held against the engines
-    served = judge_served(on_log, on_log, registered, ctx, r3=True,
+    served = judge_served(on_log, registered, ctx,
                           weight_epochs=None if killed_arms(arms) else recipe["e2e"]["steps"] + 1)  # fmt: skip
     served.update(guard_judged_on=ON_ARM, operators_judged_on=ON_ARM)
-    table, table_b, evidence_served = {**table_a(on_log), "from": ON_ARM}, None, None
+    table = {**table_a(on_log), "from": ON_ARM}
     ended("e2e", since)
 
-    if "evidence" in stages_wanted:
-        since = time.time()
-        note("evidence: a short AKLR-on run traced in full, with a Kineto window")
-        stages["evidence"], table_b = run_evidence(ctx, recipe)
-        ended("evidence", since)
-        log = read_log(stages["evidence"]["arm"]["log"])
-        full = table_a(log)
-        if full["ops"]:
-            table = {**full, "from": EVIDENCE_RUN}
-        judged = judge_served(log, log, registered, ctx)
-        evidence_served = {k: judged[k] for k in ("state", "registered", "qualified", "served_by_some_scheduler",
-                                                  "served_by_every_scheduler")}  # fmt: skip
-
-    verdict, reasons = decide(stages, served, stages_wanted)
+    verdict, reasons = decide(stages, served)
     blocked = gain_card_blocked_because(verdict, served, publish)
     util = gpu_util(args.gpu_util_log, windows)
     summary.update(
         verdict=verdict, reasons=reasons, ended=utc_now(), wall_s=round(time.time() - started, 1),
         publishable=blocked is None, gain_card_blocked=publish and blocked is not None, gain_card_blocked_because=blocked,
-        alerts=stages["sweep"].get("board", {}).get("alerts", []), served=served, evidence_served=evidence_served,
-        table_a=table, table_b=table_b, gpu_util=util, fingerprint=fingerprint(stages, served, table),
+        alerts=stages["sweep"].get("board", {}).get("alerts", []), served=served,
+        table_a=table, gpu_util=util, fingerprint=fingerprint(stages, served, table),
     )  # fmt: skip
     write_json(summary_path, summary)
     if verdict != PASS:
@@ -878,98 +816,39 @@ def run(args: argparse.Namespace) -> int:
     return EXIT[verdict]
 
 
-def convergence(args: argparse.Namespace) -> int:
-    """One long run with the fixed eval before training and every `eval.interval` steps, and the record of it that
-    convergence_verdict.py judges."""
-    group = group_of(load_config(args.config), args.model_id)
-    recipe, enable = group["convergence"], args.arm == "on"
-    # an AKLR-off run's key holds no commit
-    said = {"arm": args.arm, "seed": args.seed} | ({"aklr_sha": args.aklr_sha} if enable else {})
-    plan = plan_of(args, track="convergence", said=said)
-    ctx = context(args, group, seed=args.seed, kind="l4")
-    check_eval_sets(ctx, recipe["eval"])
-    out, steps = Path(args.out), recipe["steps"]
-    name = f"l4_aklr_{args.arm}_seed{args.seed}"
-    run_id = f"{args.stamp}_l4_long{steps}_async_4p4_aklr_{args.arm}_seed{args.seed}"
-    info, extra = fixed_eval(
-        ctx, recipe["eval"], out, name, interval=recipe["eval"]["interval"], before_training=True
-    )
-    stop_is_recorded()
-    note(f"{name}: {steps} steps, eval every {info['interval']} on {info['problems']} problems")
-    arm = run_arm(ctx, runner_env(ctx, name=name, enable=enable, steps=steps, extra=extra))
-    parse_rc = export_run(ctx, arm, run_id=run_id, phase="l4_convergence", skip=recipe["skip_first"], enable=enable, out=out / "l4",
-                          title=f"L4 Fully-Async 4+4, AKLR {args.arm} ({steps} steps, seed {args.seed})",
-                          notes=f"L4 convergence run, fixed eval {info['manifest']} every {info['interval']} steps; "
-                                f"aiter mode {args.aiter_mode}.")  # fmt: skip
-    record = {
-        "run_id": run_id, "arm": args.arm, "steps_wanted": steps, **provenance(args, group, plan, args.seed),
-        "aklr_sha": args.aklr_sha if enable else None,
-        # what a golden baseline's band is of (convergence_verdict.py BAND_INPUTS), by content
-        "inputs": {
-            "model_weights_rev": group["weights"]["revision"],
-            "dataset_sha256": group["dataset"]["sha256"],
-            "miles_recipe_sha256": hashlib.sha256((REPO / group["recipe"]).read_bytes()).hexdigest(),
-            **{k: arm["data_order"]["effective"][k] for k in ("rollout_shuffle", "rollout_seed")},
-        },
-        "rc": arm["rc"], "parse_rc": parse_rc, "wall_s": arm["wall_s"], "window": arm["window"], "log": arm["log"],
-        "eval": {**info, "scores": eval_summary(info["scores_file"])}, "run_json": str(out / "l4" / f"{run_id}.json"),
-        # counted on the whole log here: what goes back from the node is its tail
-        "log_scan": convergence_verdict.scan_log(read_log(arm["log"])),
-        "gpu_util": gpu_util(args.gpu_util_log, {"run": [arm["window"][k] for k in ("start_epoch", "end_epoch")]}),
-        "ended": utc_now(),
-    }  # fmt: skip
-    write_json(out / "l4" / "convergence_run.json", record)
-    print(
-        json.dumps(
-            {"convergence_run": run_id, "rc": arm["rc"], "parse_rc": parse_rc, "wall_s": arm["wall_s"]}
-        )
-    )
-    return 0 if arm["rc"] == 0 and parse_rc == 0 else 1
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    commands = parser.add_subparsers(dest="command", required=True)
-    daily = commands.add_parser("run", help="the daily job")
-    long_run = commands.add_parser("convergence", help="one long run with the fixed eval")
-    for sub in (daily, long_run):
-        sub.add_argument("--config", default=str(REPO / "recipes" / "rl_e2e.yaml"))
-        sub.add_argument("--plan", help="plan.py's plan.json of this group: its run key goes into the result")
-        sub.add_argument("--model-id", required=True, help="a model of the config")
-        sub.add_argument("--out", required=True, help="the results: a fresh directory")
-        sub.add_argument("--local", required=True, help="the node-local root: weights, datasets, scratch")
-        sub.add_argument("--eval-dir", required=True, help="the fixed eval sets' files (eval_sets.py)")
-        sub.add_argument("--aklr-root", required=True, help="the AKLR checkout under test")
-        sub.add_argument("--aklr-sha", required=True, help="its commit")
-        sub.add_argument("--measured-dir", default="", help="AKLR_MEASURED_DIR of the AKLR-on arms: a validation run's "
-                         "schemas, for a commit whose kernels carry no measurement (default: the committed ones)")  # fmt: skip
-        sub.add_argument("--aiter-mode", required=True, choices=("image", "stack"))
-        sub.add_argument("--aiter-sha", help="the AITER commit the engines run")
-        sub.add_argument("--site", help="the stack AITER's site directory, on the PYTHONPATH of both arms")
-        sub.add_argument("--aiter-jit-dir", help="the stack AITER's JIT directory")
-        sub.add_argument("--image")
-        sub.add_argument("--image-digest")
-        sub.add_argument("--bench-sha", help="this repository's commit")
-        sub.add_argument("--node", default="mi355x-node", help="a name for the node")
-        sub.add_argument("--gpu-util-log", help="gpu_util_log.sh's log of the job")
-        sub.add_argument("--cwd", help="where the Miles runner starts")
-        sub.add_argument(
-            "--stamp", default=time.strftime("%Y%m%d", time.gmtime()), help="the run ids' prefix"
-        )
-    daily.add_argument("--stages", default="sweep,e2e", choices=("sweep,e2e", "sweep,e2e,evidence"))
-    daily.add_argument(
+    parser.add_argument("--plan", help="plan.py's plan.json of this group: its run key goes into the result")
+    parser.add_argument("--model-id", required=True, help="a model of the config")
+    parser.add_argument("--out", required=True, help="the results: a fresh directory")
+    parser.add_argument("--local", required=True, help="the node-local root: weights, datasets, scratch")
+    parser.add_argument("--eval-dir", required=True, help="the fixed eval sets' files (eval_sets.py)")
+    parser.add_argument("--aklr-root", required=True, help="the AKLR checkout under test")
+    parser.add_argument("--aklr-sha", required=True, help="its commit")
+    parser.add_argument("--measured-dir", default="", help="AKLR_MEASURED_DIR of the AKLR-on arms: a validation run's "
+                     "schemas, for a commit whose kernels carry no measurement (default: the committed ones)")  # fmt: skip
+    parser.add_argument("--aiter-mode", required=True, choices=("image", "stack"))
+    parser.add_argument("--aiter-sha", help="the AITER commit the engines run")
+    parser.add_argument("--site", help="the stack AITER's site directory, on the PYTHONPATH of both arms")
+    parser.add_argument("--aiter-jit-dir", help="the stack AITER's JIT directory")
+    parser.add_argument("--image")
+    parser.add_argument("--image-digest")
+    parser.add_argument("--bench-sha", help="this repository's commit")
+    parser.add_argument("--node", default="mi355x-node", help="a name for the node")
+    parser.add_argument("--gpu-util-log", help="gpu_util_log.sh's log of the job")
+    parser.add_argument("--cwd", help="where the Miles runner starts")
+    parser.add_argument("--stamp", default=time.strftime("%Y%m%d", time.gmtime()), help="the run ids' prefix")
+    parser.add_argument(
         "--last-green", help="the commit of the last green run: where the ticket's range starts"
     )
-    daily.add_argument("--no-publish", action="store_true", help="a re-test of one commit: never published")
-    daily.add_argument("--eval-before-train", action="store_true", help="evaluate each arm before training too: a "
+    parser.add_argument("--no-publish", action="store_true", help="a re-test of one commit: never published")
+    parser.add_argument("--eval-before-train", action="store_true", help="evaluate each arm before training too: a "
                        "diagnosis, never published")  # fmt: skip
-    long_run.add_argument("--arm", required=True, choices=("off", "on"))
-    long_run.add_argument("--seed", type=int, required=True)
     args = parser.parse_args(argv)
     try:
-        return run(args) if args.command == "run" else convergence(args)
+        return run(args)
     except (ValueError, OSError) as error:
         print(f"run_track_b: {type(error).__name__}: {error}", file=sys.stderr)
         return 64

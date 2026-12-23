@@ -1,5 +1,5 @@
-# The models the RL CI measures whole, AKLR off against AKLR on, on one 8-GPU node: what the daily job (track_b) and
-# the long run (convergence) do. Whatever shapes a run is in its run key (plan.py).
+# The models the daily RL run measures whole, AKLR off against AKLR on, on one 8-GPU node. Whatever shapes a run is in
+# its run key (plan.py).
 schema: rl_e2e/1
 
 # The Miles image, pinned by digest. Not in stack.json: a change to that file re-measures every kernel of AKLR.
@@ -36,11 +36,9 @@ models:
           sets: recipes/eval_sets/fixed_eval_math500_v2.json
           delta: 0.05                  # of the problems, on against off
           # greedy, one sample a problem: its 0 / 1 is then the weights', not the sampler's
-          settings: &greedy {temperature: 0.0, n_samples_per_prompt: 1, max_response_len: 8192, rm_type: deepscaler}
+          settings: {temperature: 0.0, n_samples_per_prompt: 1, max_response_len: 8192, rm_type: deepscaler}
         tail_window: {steps: 10, reward_delta: 0.05, kl_loss_ratio: 1.5}
-      # on request (--stages sweep,e2e,evidence); long enough to reach a step that waits for its batch
-      evidence: {steps: 8}
-      # What the AKLR-on schedulers must serve, by aiter mode (smoke_verdict.py judge_expected).
+      # What the AKLR-on schedulers must serve, by aiter mode (verify_target_served.py judge_expected).
       expect_served:
         # the GatedDeltaNet output projection's GEMM, at the row counts a rollout's last requests decode at
         stack:
@@ -48,19 +46,3 @@ models:
             workloads: ["m=1", "m=2", "m=4", "m=8"]
         # the image's own AITER has no plugin interface: nothing may be served
         image: []
-
-    # by hand: before a release, a change of precision or of the MoE core
-    convergence:
-      steps: 50
-      skip_first: 3
-      reward_tail_steps: 20
-      baselines_needed: 3
-      eval:
-        interval: 25                   # and once before training
-        sets: recipes/eval_sets/fixed_eval_v1.json
-        settings: *greedy
-      red_lines: {abs_diff: 0.010, train_rollout_kl: 0.0005}
-      delta_biz: {eval: 0.05, reward: 0.02}    # the smallest loss that matters, as fractions
-      severe_factor: 1.5
-      # Time-to-Target-Score, of all 130 problems: a baseline is at 0.70 after 25 steps, from 0.58
-      target_score: 0.65

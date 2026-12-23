@@ -196,12 +196,10 @@ def test_without_a_green_run_the_range_is_the_day_before_the_failed_commit(histo
     assert "24 hours before the failed commit" in (tmp_path / "triage_ticket.md").read_text()
 
 
-@pytest.mark.parametrize("failed_legs", [["sweep"], ["e2e"]])
-def test_the_retest_command_is_a_manual_run_the_daily_workflow_takes(failed_legs):
+def test_the_retest_command_is_a_manual_run_the_daily_workflow_takes():
     # YAML 1.1 reads the bare key `on` as the boolean.
     inputs = yaml.safe_load(DAILY_WORKFLOW.read_text())[True]["workflow_dispatch"]["inputs"]
-    command = triage.dispatch_command(failed_legs, "c" * 40)
+    command = triage.dispatch_command("c" * 40)
     given = dict(re.findall(r"-f (\w+)=(\S+)", command))
     assert command.startswith("gh workflow run rl-daily-ci.yaml ") and " --ref main " in command
     assert set(given) <= set(inputs) and given["ref"] == "c" * 40
-    assert given["stages"] in inputs["stages"]["options"]

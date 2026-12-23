@@ -1,6 +1,6 @@
 # shellcheck shell=bash
-# What an RL job does on its GPU node before and after its run. Sourced by the scripts ci.yaml (rl-mechanism-gate),
-# rl-daily-ci.yaml and rl-convergence-ci.yaml hand to .github/scripts/gpu_job.sh, from the root of the checkout, in
+# What an RL job does on its GPU node before and after its run. Sourced by the scripts ci.yaml (rl-mechanism-gate)
+# and rl-daily-ci.yaml hand to .github/scripts/gpu_job.sh, from the root of the checkout, in
 # the Miles image, as root. rl_begin comes first; rl_run runs the job's program; the results under $RL_OUT go back
 # on every way out.
 #
@@ -92,23 +92,22 @@ rl_aklr() { # [<commit>]: the AKLR checkout under test
   echo "AKLR under test: $RL_AKLR_SHA at $RL_AKLR"
 }
 
-# RL_MODEL_REPO, RL_MODEL_REV, RL_MODEL_NAME, RL_DATASET_SHA256, RL_PAIR_EVAL and RL_LONG_EVAL from the recipe
-rl_model() { # <model id> [<config, default recipes/rl_e2e.yaml>]
+# RL_MODEL_REPO, RL_MODEL_REV, RL_MODEL_NAME, RL_DATASET_SHA256 and RL_PAIR_EVAL from the recipe
+rl_model() { # <model id>
   local line
   line=$(
-    python3 - "${2:-$RL_BENCH/recipes/rl_e2e.yaml}" "${1:?rl_model <model id>}" << 'PY'
+    python3 - "$RL_BENCH/recipes/rl_e2e.yaml" "${1:?rl_model <model id>}" << 'PY'
 import sys
 
 import yaml
 
 model = yaml.safe_load(open(sys.argv[1]))["models"][sys.argv[2]]
-pair = (model["track_b"]["e2e"].get("eval") or {}).get("sets") or "-"
-print(model["weights"]["repo"], model["weights"]["revision"], model["name"], model["dataset"]["sha256"], pair,
-      model["convergence"]["eval"]["sets"])
+print(model["weights"]["repo"], model["weights"]["revision"], model["name"], model["dataset"]["sha256"],
+      model["track_b"]["e2e"]["eval"]["sets"])
 PY
   ) || rl_die "the recipe does not read as a model $1" 2
-  read -r RL_MODEL_REPO RL_MODEL_REV RL_MODEL_NAME RL_DATASET_SHA256 RL_PAIR_EVAL RL_LONG_EVAL <<< "$line"
-  export RL_MODEL_REPO RL_MODEL_REV RL_MODEL_NAME RL_DATASET_SHA256 RL_PAIR_EVAL RL_LONG_EVAL
+  read -r RL_MODEL_REPO RL_MODEL_REV RL_MODEL_NAME RL_DATASET_SHA256 RL_PAIR_EVAL <<< "$line"
+  export RL_MODEL_REPO RL_MODEL_REV RL_MODEL_NAME RL_DATASET_SHA256 RL_PAIR_EVAL
 }
 
 # Whether AKLR's routes still fit this image's sglang-miles, before a card is used. A test skipped here is a failure:
@@ -176,32 +175,6 @@ rl_stage_model() { # <hf repo> <revision> <name>: $RL_LOCAL/<name>
   snapshot=$RL_HF_HUB/models--${repo//\//--}/snapshots/$revision
   [[ -d $snapshot ]] || rl_die "no snapshot $snapshot: prefill the shared HF hub cache with $repo at $revision"
   bash "$RL_BENCH/runners/copy_weights_nvme.sh" "$snapshot" "$RL_LOCAL/$name" 16 || rl_die "the weights were not copied"
-}
-
-rl_stage_pruned() { # <name>: $RL_LOCAL/pruned/<name>
-  local name=${1:?} source
-  source=$RL_SHARED/pruned/$name
-  [[ -f $source/pruned_model.json ]] ||
-    rl_die "no pruned checkpoint $source: build it with rl_e2e/prune_model.py build (benchmarks/rl_e2e/README.md)"
-  mkdir -p "$RL_LOCAL/pruned"
-  bash "$RL_BENCH/runners/copy_weights_nvme.sh" "$source" "$RL_LOCAL/pruned/$name" 16 ||
-    rl_die "the pruned checkpoint was not copied"
-  python3 "$RL_BENCH/prune_model.py" check --model "$RL_LOCAL/pruned/$name" > "$RL_OUT/pruned_check_$name.json" ||
-    rl_die "the pruned checkpoint $name does not hold its own record: see pruned_check_$name.json" 1
-}
-
-# Two Miles GRPO steps of a pruned model on cards 0 and 1, AKLR on.
-rl_pruned_smoke() { # <file stem of recipes/pruned_models/>
-  local recipe=$RL_BENCH/recipes/pruned_models/${1:?}.yaml name
-  [[ $1 =~ ^[a-z0-9_]+$ && -f $recipe ]] || rl_die "no pruned model recipe $1 under recipes/pruned_models" 2
-  name=$(python3 -c 'import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))["name"])' "$recipe")
-  rl_stage_pruned "$name"
-  BENCH_ROOT=$RL_BENCH LOCAL_ROOT=$RL_LOCAL/smoke_$1 RUN_LOG_DIR=$RL_OUT/pruned_smoke/$1 \
-    PRUNED_MODEL=$RL_LOCAL/pruned/$name PRUNED_RECIPE=$recipe SMOKE_GPUS=0,1 \
-    DATA=$RL_LOCAL/datasets/dapo-math-17k/dapo-math-17k.jsonl OUT_JSON=$RL_OUT/pruned_smoke/$1/pruned_smoke.json \
-    AKLR_SRC=$RL_AKLR AITER_MODE=stack AKLR_AITER_PLUGIN=1 \
-    EXTRA_PYTHONPATH=$RL_SITE AITER_JIT_DIR=$RL_AITER_JIT SGLANG_PLUGINS_BASE=sgl_amd_mono \
-    rl_run bash "$RL_BENCH/runners/run_miles_pruned_smoke.sh"
 }
 
 rl_stage_datasets() { # <sha256 of the training set> [<eval manifest> ...]

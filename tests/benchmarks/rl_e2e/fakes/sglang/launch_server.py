@@ -22,20 +22,6 @@ import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-KERNELS = [("Cijk_Ailk_Bljk_BBS_BH_Bias_HA_S_SAV_UserArgs_MT16x16x16", 40.0), ("fused_moe_bf16_kernel", 30.0),
-           ("gdn_decode_kernel", 20.0)] * 10  # fmt: skip
-
-
-def write_trace(profile: dict) -> None:
-    """A chrome trace as SGLang's profiler leaves one in output_dir when its window closes."""
-    events = [{"ph": "X", "cat": "cpu_op", "name": "aten::linear", "ts": 990, "dur": 5, "pid": 1, "tid": 1}]
-    events += [{"ph": "X", "cat": "kernel", "name": name, "ts": 1000 + 50 * i, "dur": dur, "pid": 0, "tid": 7,
-                "args": {"correlation": i}} for i, (name, dur) in enumerate(KERNELS)]  # fmt: skip
-    os.makedirs(profile["output_dir"], exist_ok=True)
-    name = f"{profile.get('profile_prefix', 'profile')}-{int(time.time() * 1000)}-TP-0.trace.json"
-    with open(os.path.join(profile["output_dir"], name), "w") as trace:
-        json.dump({"traceEvents": events}, trace)
-
 
 def main() -> int:
     parser = argparse.ArgumentParser()
@@ -78,8 +64,6 @@ def main() -> int:
 
         def do_POST(self):
             payload = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))) or b"{}")
-            if self.path.startswith("/start_profile"):
-                write_trace(payload)
             if not self.path.startswith("/generate"):
                 return self.reply(200, {})
             if env.get("FAKE_FAIL") == "generate":

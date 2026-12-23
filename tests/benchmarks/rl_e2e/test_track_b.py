@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 """The planner (plan.py), and the rules of run_track_b.py on made-up inputs: the sweep's merge and board, what the
-AKLR-on engines served, the verdict and its fingerprint, the eval hook, the profiler window. The whole job is
-test_daily_25step.py's."""
+AKLR-on engines served, the verdict and its fingerprint, the eval hook. The whole job is test_daily_25step.py's."""
 
 from __future__ import annotations
 
@@ -18,7 +17,7 @@ import pytest
 import yaml
 from rl_e2e import plan as planner
 from rl_e2e import run_track_b as tb
-from rl_e2e.runners import eval_scores_hook, freeze_gc_watch, kineto_window
+from rl_e2e.runners import eval_scores_hook, freeze_gc_watch
 
 from tests.benchmarks.rl_e2e.track_b_runs import (
     ALL,
@@ -76,7 +75,7 @@ def test_a_published_run_that_is_not_complete_is_measured_again_and_a_red_one_is
 
 
 @pytest.mark.parametrize("change", [("--commit", "0" * 40), ("--gpu-runner", "aklr-gpu"), ("--aiter-mode", "image"),
-                                    ("--aiter-sha", "b" * 40), ("--seed", "4321")])  # fmt: skip
+                                    ("--aiter-sha", "b" * 40)])  # fmt: skip
 def test_a_change_in_a_stated_part_measures_the_group_again(tmp_path, change):
     first = make_plan(tmp_path / "first")
     again = make_plan(tmp_path / "again", *publish(tmp_path, first), *change)
@@ -111,35 +110,10 @@ def test_the_run_key_with_a_part_left_out_is_refused():
         planner.run_key(**parts | {"model_weights_rev": None})
 
 
-def test_a_long_runs_key_holds_what_it_runs_and_not_what_its_verdict_tolerates(tmp_path, recipes):
-    def key(name: str, *flags: str) -> str:
-        return make_plan(tmp_path / name, "--track", "convergence", *flags)["run_key"]
-
-    first = key("first")
-    long_run = lambda c: c["models"][MODEL]["convergence"]  # noqa: E731
-    recipes("rl_e2e.yaml", lambda c: long_run(c).update(target_score=0.9, baselines_needed=5))
-    assert key("tolerance") == first
-    recipes("rl_e2e.yaml", lambda c: long_run(c)["eval"].update(interval=10))
-    assert key("interval") != first
-
-
-def test_a_golden_baselines_key_holds_no_commit_and_a_candidates_does(tmp_path):
-    def key(name: str, arm: str, commit: str) -> str:
-        return make_plan(tmp_path / name, "--track", "convergence", "--arm", arm, "--commit", commit)[
-            "run_key"
-        ]
-
-    assert key("off_1", "off", "1" * 40) == key("off_2", "off", "2" * 40)
-    assert key("on_1", "on", "1" * 40) != key("on_2", "on", "2" * 40)
-
-
-@pytest.mark.parametrize(("flags", "said"), [(("--track", "convergence", "--trigger", "schedule"), "by hand alone"),
-                                             (("--out", "{first}"), "plan already exists")])  # fmt: skip
-def test_a_plan_that_must_not_be_made_is_refused(tmp_path, capsys, flags, said):
+def test_a_plan_is_not_written_over_another(tmp_path, capsys):
     make_plan(tmp_path / "first")
-    argv = ["--commit", "c", "--aiter-mode", "stack", "--aiter-sha", "a", "--out", str(tmp_path / "second")]
-    assert planner.main([*argv, *(flag.format(first=tmp_path / "first") for flag in flags)]) == 1
-    assert said in capsys.readouterr().err
+    argv = ["--commit", "c", "--aiter-mode", "stack", "--aiter-sha", "a", "--out", str(tmp_path / "first")]
+    assert planner.main(argv) == 1 and "plan already exists" in capsys.readouterr().err
 
 
 def test_the_miles_recipe_records_the_arguments_the_runner_passes():
@@ -235,12 +209,12 @@ def test_a_sweep_that_is_not_whole_is_no_measurement(tmp_path, broken):
 # ------------------------------------------------------------------ what the AKLR-on engines served
 
 
-def served_of(checkout: str, log: str, *, registered=REGISTERED, mode: str = "stack", **asked) -> dict:
-    return tb.judge_served(log, log, registered, {"aiter_mode": mode, "aklr_root": checkout}, **asked)
+def served_of(checkout: str, log: str, *, registered=REGISTERED, mode: str = "stack") -> dict:
+    ctx = {"aiter_mode": mode, "aklr_root": checkout}
+    return tb.judge_served(log, registered, ctx, weight_epochs=None)
 
 
 HOLD = {"sweep": {"state": tb.PASS, "why": ""}, "e2e": {"state": tb.PASS, "why": ""}}
-DAILY = ["sweep", "e2e"]
 
 
 @pytest.mark.parametrize(
@@ -257,7 +231,7 @@ DAILY = ["sweep", "e2e"]
 def test_what_the_engines_served_decides_a_run_whose_stages_hold(checkout, served, asked, state, verdict):
     found = served_of(checkout, engine_log(served), **asked)
     assert found["state"] == state and found["startup_guard"] == {"pass": True, "errors": []}
-    decided, reasons = tb.decide(HOLD, found, DAILY)
+    decided, reasons = tb.decide(HOLD, found)
     assert decided == verdict and bool(reasons) == (verdict != tb.PASS)
 
 
@@ -265,13 +239,13 @@ def test_registrations_the_checkout_no_longer_qualifies_fail_the_run(checkout):
     (schema,) = Path(checkout).rglob("*.json")
     schema.write_text(schema.read_text().replace('"passed"', '"failed"'))
     found = served_of(checkout, engine_log(ALL))
-    assert found["state"] == "NOTHING_QUALIFIED" and tb.decide(HOLD, found, DAILY)[0] == tb.FAIL
+    assert found["state"] == "NOTHING_QUALIFIED" and tb.decide(HOLD, found)[0] == tb.FAIL
 
 
 def test_an_engine_guard_that_does_not_hold_fails_a_run_that_served_everything(checkout):
     found = served_of(checkout, engine_log(ALL, provider=False))
     assert found["state"] == "SERVED" and not found["startup_guard"]["pass"]
-    verdict, (reason,) = tb.decide(HOLD, found, DAILY)
+    verdict, (reason,) = tb.decide(HOLD, found)
     assert verdict == tb.FAIL and "engine guard" in reason
     prints = tb.fingerprint({**HOLD, "e2e": {**HOLD["e2e"], "g3": None}}, found, tb.table_a(""))
     assert len(prints["provider_errors"]) == 4 and not prints["hook_errors"]
@@ -306,16 +280,14 @@ SERVED = {
         (tb.FAIL, tb.INCOMPLETE, tb.FAIL),
     ],
 )
-def test_a_failed_stage_comes_before_an_unfinished_one_and_the_evidence_run_gates_nothing(
-    sweep, e2e, verdict
-):
-    stages = {"sweep": {"state": sweep, "why": "w"}, "e2e": {"state": e2e, "why": "w"}, "evidence": {"state": "NOT_CAPTURED", "why": "w"}}  # fmt: skip
-    assert tb.decide(stages, SERVED, [*DAILY, "evidence"])[0] == verdict
+def test_a_failed_stage_comes_before_an_unfinished_one(sweep, e2e, verdict):
+    stages = {"sweep": {"state": sweep, "why": "w"}, "e2e": {"state": e2e, "why": "w"}}
+    assert tb.decide(stages, SERVED)[0] == verdict
 
 
 def test_an_arm_that_served_nothing_registered_makes_a_red_run_invalid(checkout):
     stages = {**HOLD, "sweep": {"state": tb.FAIL, "why": "REGRESSION"}}
-    assert tb.decide(stages, served_of(checkout, engine_log({})), DAILY)[0] == tb.INVALID_NO_TARGET
+    assert tb.decide(stages, served_of(checkout, engine_log({})))[0] == tb.INVALID_NO_TARGET
 
 
 @pytest.mark.parametrize(
@@ -409,7 +381,7 @@ def test_the_eval_hook_writes_every_samples_score_and_never_stops_the_run(tmp_pa
     monkeypatch.setenv("RL_EVAL_SCORES_FILE", str(path))
     samples = [SimpleNamespace(index=i, response_length=50 + i) for i in range(4)]
     data = {
-        "aime2024": {
+        "other_set": {
             "rewards": [1, 0, None, True],
             "truncated": [False, True, False, False],
             "samples": samples,
@@ -421,7 +393,7 @@ def test_the_eval_hook_writes_every_samples_score_and_never_stops_the_run(tmp_pa
     assert [(r["index"], r["problem"], r["reward"], r["truncated"]) for r in rows] == [
         (0, 0, 1, False), (1, 0, 0, True), (2, 1, None, False), (3, 1, 1, False)]  # fmt: skip
     assert tb.eval_summary(path) == {
-        "24": {"aime2024": {"n": 4, "correct": 2, "no_reward": 1, "accuracy": 0.5}}
+        "24": {"other_set": {"n": 4, "correct": 2, "no_reward": 1, "accuracy": 0.5}}
     }
     monkeypatch.setenv("RL_EVAL_SCORES_FILE", str(tmp_path))
     assert eval_scores_hook.log_eval_scores(25, args, data, {}) is False
@@ -443,37 +415,21 @@ def test_the_data_order_on_record_is_the_one_miles_took(said, match):
 
 @pytest.mark.parametrize(
     "change",
-    [("--seed", "2345", "--track", "convergence"), ("--commit", "d" * 40), ("--aiter-sha", "b" * 40)],
+    [("--commit", "d" * 40), ("--aiter-sha", "b" * 40)],
 )
 def test_a_plan_of_another_run_is_refused(tmp_path, change):
-    args = SimpleNamespace(plan=None, model_id=MODEL, aiter_mode="stack", aiter_sha="a" * 40,
+    args = SimpleNamespace(plan=None, model_id=MODEL, aklr_sha="c" * 40, aiter_mode="stack", aiter_sha="a" * 40,
                            image_digest=make_plan(tmp_path / "own")["made"]["image"]["digest"])  # fmt: skip
-    assert tb.plan_of(args, track="track_b", said={}) == {}
+    assert tb.plan_of(args) == {}
     args.plan = next((tmp_path / "own").rglob("plan.json"))
-    assert tb.plan_of(args, track="track_b", said={"aklr_sha": "c" * 40})["run_key_parts"]["seed"] == 1234
+    assert tb.plan_of(args)["run_key_parts"]["seed"] == 1234
     make_plan(tmp_path / "other", *change)
     args.plan = next((tmp_path / "other").rglob("plan.json"))
     with pytest.raises(tb.ConfigError, match="not this run's"):
-        tb.plan_of(args, track="track_b", said={"aklr_sha": "c" * 40})
+        tb.plan_of(args)
 
 
 # ------------------------------------------------------------------ the engines of a run in flight
-
-
-def step_lines(waits: dict[int, float], *, queue: int | None = None, running: bool = False) -> str:
-    """Train steps with the wait for each one's batch; `running`: the last one has not ended."""
-    lines = []
-    for step, wait in waits.items():
-        head = f"[2026-12-20 10:{step:02d}:00.000 rollout_executor]"
-        lines.append(f"(x pid=7) {head} metrics.py:120 - perf {step}: {{'perf/rollout_time': {wait}}}")
-        if queue is not None:
-            lines.append(
-                f"(x pid=7) {head} log_utils.py:60 - rollout {step}: {{'rollout/fully_async/queue_size': {queue}}}"
-            )
-        lines.append(
-            f"(y pid=9) [2026-12-20 10:{step:02d}:30.000 actor] perf.py:64 - perf {step}: {{'perf/step_time': 90.0}}"
-        )
-    return "\n".join(lines[:-1] if running else lines) + "\n"
 
 
 def test_the_engines_are_read_from_miless_launch_lines():
@@ -513,49 +469,3 @@ def test_an_engines_gc_is_frozen_once_it_is_ready(tmp_path, monkeypatch):
         server.shutdown()
     assert asked == ["/health", "/health", "/freeze_gc"]
     assert json.loads((tmp_path / "gc.jsonl").read_text())["freeze_gc_status"] == 200
-
-
-@pytest.mark.parametrize(
-    ("waits", "running", "steady"),
-    [
-        ({0: 98.0, 1: 0.002, 2: 0.002, 3: 31.0}, True, True),
-        (
-            {0: 98.0, 1: 0.002, 2: 0.002, 3: 31.0},
-            False,
-            False,
-        ),  # its batch is trained on: the next may be a backlog
-        ({0: 98.0, 1: 0.002, 2: 0.002, 3: 0.002}, True, False),
-        ({0: 98.0, 1: 31.0}, True, False),  # still within the cold start
-    ],
-)
-def test_the_profiler_window_opens_in_a_step_that_waited_for_its_batch(waits, running, steady):
-    assert kineto_window.steady_now(step_lines(waits, running=running)) is steady
-
-
-def test_a_run_that_reached_no_steady_step_has_no_window_and_says_so(tmp_path):
-    (tmp_path / "run.log").write_text(
-        "sglang.launch_server --host 127.0.0.1 --port 1\n" + step_lines({0: 98.0, 1: 0.002, 2: 0.002})
-    )
-    (tmp_path / "ended").touch()
-    flags = {"--log": "run.log", "--trace-dir": "traces", "--summary-out": "k.json", "--stop-file": "ended"}
-    assert kineto_window.main([x for flag, name in flags.items() for x in (flag, str(tmp_path / name))]) == 1
-    summary = json.loads((tmp_path / "k.json").read_text())
-    assert (summary["status"], summary["steps_that_waited"]) == ("NO_STEADY_STEP", [0])
-
-
-@pytest.mark.parametrize(
-    ("waits", "queue", "sample"),
-    [
-        ({0: 98.0, 1: 0.002, 2: 0.002, 3: 0.002}, 6, "cold_start_diagnostic"),
-        ({0: 98.0, 1: 0.002, 2: 0.002, 3: 31.0}, None, "steady_state"),
-        (
-            {0: 98.0} | dict.fromkeys(range(1, 8), 0.002),
-            16,
-            "steady_state",
-        ),  # the buffer is full: train-bound
-    ],
-)
-def test_a_window_is_a_steady_sample_only_in_a_step_g3_calls_steady(tmp_path, waits, queue, sample):
-    (tmp_path / "run.log").write_text(step_lines(waits, queue=queue))
-    table = tb.table_b_of({"status": "CAPTURED", "window_in_step": 3}, tmp_path / "run.log", 3)
-    assert (table["sample"], table["steady"]) == (sample, sample == "steady_state")

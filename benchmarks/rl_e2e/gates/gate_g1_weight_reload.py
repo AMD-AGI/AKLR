@@ -67,9 +67,6 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--aiter-mode", required=True, choices=("image", "stack"), help="the AKLR arm's AITER"
     )
-    parser.add_argument(
-        "--server-arg", action="append", default=[], metavar="ARG", help="of every arm's sglang.launch_server"
-    )
     return parser.parse_args()
 
 
@@ -301,7 +298,6 @@ def run_arm(args, arm: str, named, prompts) -> dict:
         log,
         aklr_env(arm == "on", work, aiter_mode=args.aiter_mode),
         gpu=args.server_gpu,
-        extra_args=tuple(args.server_arg),
     )
     result: dict = {"arm": arm, "log": str(log), "rounds": []}
     try:

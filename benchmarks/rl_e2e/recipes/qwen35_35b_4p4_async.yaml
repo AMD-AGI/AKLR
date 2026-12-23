@@ -1,7 +1,6 @@
 # The Miles arguments every Fully-Async 4+4 run of this model shares, as data: runners/run_miles_grpo.sh passes
 # exactly these (tests/benchmarks/rl_e2e/test_track_b.py holds the two together). This file, not the script, is in
-# the run key (plan.py) and in a golden baseline's band (run_track_b.py run_inputs): a change here is a new
-# measurement and a new band.
+# the run key (plan.py): a change here is a new measurement.
 train_script: train_async.py
 miles_args:
   # the topology: 4 training GPUs (EP4) and 4 TP1 rollout engines

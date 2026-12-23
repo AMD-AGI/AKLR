@@ -1,16 +1,11 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
-"""run_track_b.py's two commands end to end on the stand-ins (track_b_runs.py): the daily job, planned and run, one
-that fails, one with the evidence run, and the long run. A pair is shortened to the 12 steps of its recorded logs."""
+"""run_track_b.py end to end on the stand-ins (track_b_runs.py): the daily job, planned and run, one that fails, and a
+re-test. A pair is shortened to the 12 steps of its recorded logs."""
 
 from __future__ import annotations
 
 import json
-import os
-import signal
-import subprocess
-import sys
-import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -22,11 +17,8 @@ from tests.benchmarks.rl_e2e.track_b_runs import (
     ALL,
     GEMM_KERNEL,
     GEMM_SCHEMA,
-    HERE,
     KERNEL_REF,
     PIDS,
-    PROBLEMS,
-    ROOT,
     engine_log,
     make_plan,
     stand_ins,
@@ -62,9 +54,9 @@ def daily(tmp_path_factory):
     checkout = tmp_path / "aklr"
     with pytest.MonkeyPatch.context() as patch:
         args = stand_ins(tmp_path, patch, on_log=engine_log(ALL))
-        plan = make_plan(tmp_path / "plan", "--trigger", "schedule")
+        plan = make_plan(tmp_path / "plan")
         (tmp_path / "gpu_util.log").write_text("1797411000 60.0 60 60\n1797413000 70.0 70 70\n")
-        rc = tb.main(["run", *args, "--aklr-root", str(make_checkout(checkout)), "--stages", "sweep,e2e", "--plan",
+        rc = tb.main([*args, "--aklr-root", str(make_checkout(checkout)), "--plan",
                       str(tmp_path / "plan" / plan["plan"]), "--gpu-util-log", str(tmp_path / "gpu_util.log")])  # fmt: skip
     summary = json.loads((tmp_path / "out" / "track_b_summary.json").read_text())
     return SimpleNamespace(rc=rc, summary=summary, out=tmp_path / "out", plan=plan)
@@ -79,7 +71,7 @@ def test_the_daily_job_passes_and_is_a_gain_card_under_its_plans_key(daily):
         "e2e": tb.PASS,
     }
     assert summary["windows"]["sweep"][1] <= summary["windows"]["e2e"][0]
-    assert summary["served"]["state"] == "SERVED" and summary["table_b"] is None
+    assert summary["served"]["state"] == "SERVED"
     assert (summary["table_a"]["from"], summary["table_a"]["contracts"][0]["kernels"]) == (
         "track_b_aklr_on",
         [KERNEL_REF],
@@ -157,7 +149,7 @@ def test_a_pair_that_breaks_its_mechanisms_and_evaluates_worse_is_red_with_a_tic
         "STUB_WEIGHT_EPOCHS", ",".join(str(n) for n in range(1, 13))
     )  # the last sync is missing
     monkeypatch.setenv("STUB_MOE_BLOCK", "served")
-    assert tb.main(["run", *args, "--aklr-root", checkout]) == 1
+    assert tb.main([*args, "--aklr-root", checkout]) == 1
     summary = json.loads((tmp_path / "out" / "track_b_summary.json").read_text())
     failed = ["3_weight_epochs_and_no_traceback", "10_r3_route_guard", "11_final_eval"]
     assert summary["verdict"] == tb.FAIL and sorted(
@@ -176,12 +168,13 @@ def test_a_pair_that_breaks_its_mechanisms_and_evaluates_worse_is_red_with_a_tic
     )  # the checkout has no history
 
 
-def test_a_retest_with_the_evidence_run_gives_table_b_and_is_not_published(tmp_path, monkeypatch, checkout):
+def test_a_retest_serves_its_measured_schemas_and_is_not_published(tmp_path, monkeypatch, checkout):
     args = stand_ins(tmp_path, monkeypatch, on_log=engine_log(ALL))
     measured = tmp_path / "schemas"
     measured.mkdir()
-    assert tb.main(["run", *args, "--aklr-root", checkout, "--stages", "sweep,e2e,evidence", "--measured-dir", str(measured),
-                    "--eval-before-train"]) == 0  # fmt: skip
+    assert (
+        tb.main([*args, "--aklr-root", checkout, "--measured-dir", str(measured), "--eval-before-train"]) == 0
+    )
     out = tmp_path / "out"
     summary = json.loads((out / "track_b_summary.json").read_text())
     assert (summary["publish"], summary["publishable"], summary["schemas"]) == (
@@ -192,21 +185,6 @@ def test_a_retest_with_the_evidence_run_gives_table_b_and_is_not_published(tmp_p
     assert told(out, "track_b_aklr_on")["AKLR_MEASURED_DIR"] == str(measured)
     assert "AKLR_MEASURED_DIR" not in told(out, "track_b_aklr_off")
     assert sorted(summary["stages"]["e2e"]["arms"]["off"]["fixed_eval"]["scores"]) == ["0", "11"]
-    assert (
-        told(out, tb.EVIDENCE_RUN)["AKLR_TRACE"] == "all"
-        and summary["stages"]["evidence"]["state"] == tb.PASS
-    )
-    table = summary["table_b"]
-    assert (table["status"], table["window_in_step"], table["window_step_class"]) == (
-        "CAPTURED",
-        3,
-        "rollout_bound",
-    )
-    assert [(k["symbol"][:8], k["calls"], k["gpu_ms"], k["share_pct"]) for k in table["kernels"]] == [
-        ("Cijk_Ail", 10, 0.4, 44.44), ("fused_mo", 10, 0.3, 33.33), ("gdn_deco", 10, 0.2, 22.22)]  # fmt: skip
-    # the timed arm is judged on its own trace; the evidence run's engines are reported beside
-    assert summary["served"]["operators_judged_on"] == "track_b_aklr_on"
-    assert summary["evidence_served"]["state"] == "SERVED" and summary["table_a"]["from"] == tb.EVIDENCE_RUN
 
 
 def test_a_job_whose_eval_sets_are_not_the_recipes_is_refused_before_anything_runs(
@@ -214,49 +192,6 @@ def test_a_job_whose_eval_sets_are_not_the_recipes_is_refused_before_anything_ru
 ):
     args = stand_ins(tmp_path, monkeypatch)
     (tmp_path / "eval" / "math500_100.jsonl").write_text("{}\n")
-    assert tb.main(["run", *args, "--aklr-root", "/a"]) == 64
+    assert tb.main([*args, "--aklr-root", "/a"]) == 64
     assert "does not hold fixed_eval_test" in capsys.readouterr().err
     assert not (tmp_path / "local").exists() and not (tmp_path / "out" / "track_b_summary.json").exists()
-
-
-@pytest.mark.parametrize("arm", ARMS)
-def test_a_long_run_leaves_the_record_its_verdict_is_made_of(tmp_path, monkeypatch, checkout, arm):
-    args = stand_ins(tmp_path, monkeypatch, on_log=engine_log(ALL))
-    plan = make_plan(tmp_path / "plan", "--track", "convergence", "--arm", arm, "--seed", "1234")
-    assert tb.main(["convergence", *args, "--aklr-root", checkout, "--arm", arm, "--seed", "1234",
-                    "--plan", str(tmp_path / "plan" / plan["plan"])]) == 0  # fmt: skip
-    record = json.loads((tmp_path / "out" / "l4" / "convergence_run.json").read_text())
-    assert (record["run_key"], record["arm"], record["steps_wanted"], record["rc"]) == (
-        plan["run_key"],
-        arm,
-        12,
-        0,
-    )
-    assert record["aklr_sha"] == ("c" * 40 if arm == "on" else None)
-    assert record["inputs"]["model_weights_rev"] == plan["made"]["run_key_parts"]["model_weights_rev"]
-    assert record["inputs"]["dataset_sha256"] == plan["made"]["run_key_parts"]["dataset_sha"]
-    assert (record["inputs"]["rollout_shuffle"], record["inputs"]["rollout_seed"]) == (True, 42)
-    assert record["eval"]["scores"].keys() == {"0", "11"} and record["eval"]["problems"] == sum(
-        PROBLEMS.values()
-    )
-    assert record["log_scan"] == {"oom_lines": 0, "not_finite_metrics": 0}
-    assert len(json.loads(Path(record["run_json"]).read_text())["per_step"]) == 12
-    assert told(tmp_path / "out", f"l4_aklr_{arm}_seed1234")["AKLR_ENABLE"] == ("1" if arm == "on" else "0")
-
-
-def test_a_long_run_ended_by_the_jobs_limit_still_leaves_its_record(tmp_path, monkeypatch, checkout):
-    args = stand_ins(tmp_path, monkeypatch)
-    monkeypatch.setenv("STUB_HANG", "1")
-    start = ("import sys; sys.path.insert(0, sys.argv[1]); from pathlib import Path; from rl_e2e import run_track_b as tb;"
-             "tb.MILES_RUNNER = Path(sys.argv[2]); sys.exit(tb.main(sys.argv[3:]))")  # fmt: skip
-    job = subprocess.Popen(
-        [sys.executable, "-c", start, str(ROOT.parent), str(HERE / "fakes" / "miles_runner_stub.sh"), "convergence", *args,
-         "--aklr-root", checkout, "--arm", "off", "--seed", "1234"], start_new_session=True)  # fmt: skip
-    log = tmp_path / "out" / "l4_aklr_off_seed1234.log"
-    deadline = time.time() + 60
-    while not (log.is_file() and "perf 11" in log.read_text()) and time.time() < deadline:
-        time.sleep(0.1)
-    os.killpg(job.pid, signal.SIGTERM)  # as `timeout` ends a command: the whole group
-    assert job.wait(timeout=60) == 1
-    record = json.loads((tmp_path / "out" / "l4" / "convergence_run.json").read_text())
-    assert record["rc"] == -signal.SIGTERM and Path(record["run_json"]).is_file()

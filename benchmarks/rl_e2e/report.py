@@ -2,7 +2,6 @@
 """Publish an RL run into the `rl` section of AKLR's site.
 
     python3 -m rl_e2e report track-b --run-dir <results> --plan <plan.json> <section>
-    python3 -m rl_e2e report convergence --judge --record <run.json> --verdict <out.json> --plan <plan.json> <section>
     python3 -m rl_e2e report manifest <section>      rebuild the page and its data from what the section holds
 
 <section> is rl/ in a checkout of site-data; .github/scripts/commit_site_data.sh gives it as the last argument.
@@ -27,14 +26,13 @@ from pathlib import Path
 
 from utils.files import read_json, utc_now, write_json
 
-from rl_e2e import convergence_verdict, run_track_b
+from rl_e2e import run_track_b
 
 BENCH = Path(__file__).resolve().parent
 PAGE = BENCH / "site" / "index.html"
 MANIFEST_VERSION = "1.1.0"
 LATEST_SCHEMA = "rl_e2e/latest/1"
 DAILY_SCHEMA = "rl_e2e/daily/1"
-CONVERGENCE_SCHEMA = "rl_e2e/convergence/1"
 # Runs the page carries whole; older ones stay in the history, in the ledger and in their own files.
 TRACK_B_RUNS_KEPT = 30
 VERDICTS = ("PASS", "FAIL", "INCOMPLETE", "INVALID_NO_TARGET_SERVED")
@@ -59,8 +57,6 @@ SITE_STATUS = {
     "FAIL": "failed",
     "INCOMPLETE": "partial",
     "INVALID_NO_TARGET_SERVED": "not-served",
-    "BASELINE_CALIBRATING": "informational",
-    "NEEDS_RECHECK": "partial",
 }
 
 
@@ -288,7 +284,6 @@ def served_view(summary: dict) -> dict | None:
                "guard_judged_on", "operators_judged_on", "weight_epochs", "r3_guard"),
         "startup_guard_pass": (served.get("startup_guard") or {}).get("pass"),
         "problems": problems[:8],
-        "evidence_run": summary.get("evidence_served"),
     }  # fmt: skip
 
 
@@ -304,21 +299,6 @@ def table_a_view(table: dict | None) -> dict | None:
         "ops_total": len(ops),
         "routes": (table.get("routes") or [])[:60],
     }
-
-
-def table_b_view(table: dict | None) -> dict:
-    """Table B: what the GPU ran in one profiler window."""
-    if not table:
-        return {
-            "status": "NOT_RUN",
-            "sample": None,
-            "steady": None,
-            "note": "table B is low-frequency: run_track_b.py --stages sweep,e2e,evidence makes it",
-        }
-    return pick(table, "status", "error", "engine_index", "after_step", "window_in_step", "num_steps", "steady", "sample",
-                "window_step_class", "window_step_rollout_wait_s", "gpu_kernel_events", "distinct_symbols", "gpu_kernel_ms",
-                "window_span_ms", "gpu_busy_pct_of_span", "categories", "kernels", "kernels_listed", "share_pct_listed",
-                "trace_mb")  # fmt: skip
 
 
 def track_b_entry(summary: dict, run_dir: Path) -> dict:
@@ -343,7 +323,7 @@ def track_b_entry(summary: dict, run_dir: Path) -> dict:
         ),
         "stages": {name: pick(stage, "state", "why", "wall_s") for name, stage in stages.items()},
         "env": pick(summary, "model_id", "model", "target", "topology", "aklr_sha", "bench_sha", "image", "image_digest",
-                    "aiter_mode", "aiter_sha", "schemas", "node", "whitelist_verified", "seed", "run_key", "gpu_layout",
+                    "aiter_mode", "aiter_sha", "schemas", "node", "seed", "run_key", "gpu_layout",
                     "config_sha256"),
         "e2e": e2e_view(e2e.get("g3"), runs),
         "sweep": sweep_view(sweep, read_json(raw) if raw else None),
@@ -352,7 +332,6 @@ def track_b_entry(summary: dict, run_dir: Path) -> dict:
         "arm_windows": {arm: (record or {}).get("window") for arm, record in arms.items()},
         **pick(e2e, "cut_short", "termination"),
         "table_a": table_a_view(summary.get("table_a")),
-        "table_b": table_b_view(summary.get("table_b")),
         "pair_eval": {
             arm: pick(record["fixed_eval"], "manifest", "sha256", "problems", "interval", "before_training", "settings", "scores")
             for arm, record in arms.items()
@@ -393,7 +372,6 @@ def copy_results(summary: dict, run_dir: Path, section: Path, tag: str, places) 
         f"sweeps/{tag}_sweep_off_vs_on_raw.json": located(run_dir, sweep.get("raw")),
         f"gates/{tag}_sweep_verdict.json": located(run_dir, sweep.get("verdict_file")),
         f"gates/{tag}_g3_e2e_ab.json": located(run_dir, e2e.get("verdict_file")),
-        f"gates/{tag}_kineto_window.json": run_dir / "evidence" / "kineto_window.json",
         **{
             f"runs/{e2e['run_ids'][arm]}.json": located(run_dir, recorded)
             for arm, recorded in (e2e.get("run_json") or {}).items()
@@ -402,7 +380,7 @@ def copy_results(summary: dict, run_dir: Path, section: Path, tag: str, places) 
     copied = [target for target, source in sources.items() if source and source.is_file()]
     for target in copied:
         write_json(section / target, sanitize(read_json(sources[target]), places))
-    slim = {k: v for k, v in summary.items() if k not in ("table_a", "table_b")}
+    slim = {k: v for k, v in summary.items() if k != "table_a"}
     write_json(section / f"gates/{tag}_summary.json", sanitize(slim, places))
     return sorted([*copied, f"gates/{tag}_summary.json"])
 
@@ -424,8 +402,8 @@ def track_b(args: argparse.Namespace, section: Path) -> dict | None:
             f"--plan's run key {plan['run_key'][:12]} is not the run's {str(summary.get('run_key'))[:12]}: "
             "a run is published under the key of the plan it was made from"
         )
-    if plan["track"] != "track_b" or plan["model_id"] != summary["model_id"]:
-        raise ValueError("--plan is of another track or model than the run")
+    if plan["model_id"] != summary["model_id"]:
+        raise ValueError("--plan is of another model than the run")
 
     run_id, verdict = summary["run_id"], summary["verdict"]
     places = places_of(summary, run_dir.resolve())
@@ -483,76 +461,6 @@ def track_b(args: argparse.Namespace, section: Path) -> dict | None:
     return summary
 
 
-def convergence(args: argparse.Namespace, section: Path) -> dict:
-    """Judge a long run against the section's golden baselines and publish it with its verdict; the run's record."""
-    record, plan = read_json(args.record), read_json(args.plan)
-    run_id = record["run_id"]
-    if (
-        plan["track"] != "convergence"
-        or (plan["model_id"], plan["arm"]) != (record["model_id"], record["arm"])
-        or plan["run_key_parts"].get("seed") != record["seed"]
-    ):
-        raise ValueError("--plan is of another track, model, arm or seed than the run")
-    if plan["run_key"] != record["run_key"]:
-        raise ValueError(
-            f"--plan's run key {plan['run_key'][:12]} is not the run's {str(record['run_key'])[:12]}"
-        )
-
-    previous = None
-    if args.recheck_of:
-        asked = section / "convergence" / f"{args.recheck_of}.json"
-        if not re.fullmatch(r"[a-z0-9_.-]+", args.recheck_of) or not asked.is_file():
-            raise ValueError(f"--recheck-of {args.recheck_of}: no such published long run")
-        previous = read_json(asked)["verdict"]
-    verdict = convergence_verdict.judge_record(
-        Path(args.record),
-        config=args.config,
-        baselines=section / "convergence" / "baselines.json",
-        role=args.role,
-        register_run=args.register,
-        previous=previous,
-    )
-    write_json(args.verdict, verdict)
-
-    run_dir = Path(args.record).resolve().parents[1]
-    places = places_of(record, run_dir)
-    run_json = located(run_dir, record.get("run_json"))
-    if run_json:
-        write_json(section / "runs" / f"{run_id}.json", sanitize(read_json(run_json), places))
-    window, log = record.get("window") or {}, gpu_util_log(run_dir)
-    util = final_gpu_util(log, {"run": (window.get("start_epoch", 0), window.get("end_epoch", 0))})
-    file = f"convergence/{run_id}.json"
-    entry = {
-        "schema": CONVERGENCE_SCHEMA,
-        "date": (record.get("ended") or "")[:10],
-        "job": args.job,
-        "steps": record.get("steps_wanted"),
-        **pick(record, "run_id", "arm", "seed", "wall_s"),
-        "env": pick(record, "model_id", "model", "aklr_sha", "bench_sha", "image", "image_digest", "aiter_mode", "aiter_sha",
-                    "node", "whitelist_verified", "run_key"),
-        "gpu_util": pick(util, "job_mean_pct", "minutes", "by_stage", "logger_final_line"),
-        "eval_sets": pick(record.get("eval"), "manifest", "sha256", "problems", "interval", "settings"),
-        "verdict": verdict,
-    }  # fmt: skip
-    write_json(section / file, sanitize(entry, places))
-    if log:
-        shutil.copyfile(log, section / "convergence" / f"{run_id}_gpu_util.txt")
-    latest = read_latest(section)
-    latest["groups"][f"{record['model_id']}/{plan['target']}/convergence/{record['arm']}"] = {
-        "run_key": record["run_key"],
-        "run_key_parts": plan["run_key_parts"],
-        "complete": record.get("rc") == 0 and verdict["priority"] != "P1",
-        "verdict": verdict["state"],
-        "run_id": run_id,
-        "aklr_sha": record.get("aklr_sha"),
-        "published_at": utc_now(),
-        "file": file,
-    }
-    write_latest(section, latest, places)
-    print(json.dumps({"published": True, "run_id": run_id, "state": verdict["state"], "file": file}))
-    return record
-
-
 # ------------------------------------------------------------------ the page's data
 
 
@@ -562,7 +470,7 @@ def run_row(path: Path) -> dict:
     step, health = data["step_time_breakdown"], data["health_metrics"]
     return {
         "file": f"runs/{path.name}",
-        **pick(data, "run_id", "title", "created_at", "mode", "phase", "status"),
+        **pick(data, "run_id", "title", "created_at", "status"),
         "node_tag": data["environment"].get("node_tag"),
         **pick(data["versions"], "aklr_enabled", "aklr_commit"),
         **pick(step, "global_step_time_mean_s", "e2e_effective_tok_per_gpu_s"),
@@ -582,66 +490,12 @@ def history_point(entry: dict) -> dict:
     }
 
 
-def baseline_row(run: dict) -> dict:
-    return {
-        **pick(
-            run, "run_id", "seed", "node", "reward_tail_mean", "abs_diff_mean", "kl_mean", "step_time_mean_s"
-        ),
-        "eval_final_accuracy": run["eval_final"]["accuracy"],
-        "eval_points": [{"step": p["steps_trained"], "accuracy": p["accuracy"]} for p in run["eval_points"]],
-        "reward_by_step": [None if v is None else round(v, 4) for v in run["reward_by_step"]],
-    }
-
-
-def verdict_row(entry: dict) -> dict:
-    v = entry["verdict"]
-    return {
-        "file": f"convergence/{entry['run_id']}.json",
-        **pick(entry, "run_id", "date", "arm", "seed", "steps", "wall_s"),
-        **pick(entry["env"], "node", "aklr_sha"),
-        **pick(v, "role", "state", "priority", "why", "comparison", "time_to_target", "health"),
-        "gpu_util_pct": entry["gpu_util"]["job_mean_pct"],
-        "baselines_label": v["baselines"]["label"],
-        "band": v["baselines"]["band"],
-        "band_lines": v["band"],
-        "is_recheck": v["recheck"]["is_recheck"],
-        "eval_final_accuracy": v["eval"]["final_accuracy"],
-        "reward_tail_mean": v["reward"]["tail_mean"],
-        "reward_by_step": v["reward"]["by_step"],
-    }
-
-
-def convergence_data(section: Path) -> dict:
-    store = convergence_verdict.load_store(section / "convergence" / "baselines.json")
-    entries = [
-        read_json(p) for p in sorted((section / "convergence").glob("*.json")) if p.name != "baselines.json"
-    ]
-    return {
-        "states": ["PASS", "BASELINE_CALIBRATING", "NEEDS_RECHECK", "FAIL"],
-        "bands": [
-            {
-                "band": band,
-                **pick(body["key"], "model_id", "steps", "image_digest", "eval_sets_sha256"),
-                "needed": body["needed"],
-                "count": len(body["runs"]),
-                "baselines": [baseline_row(run) for run in body["runs"]],
-            }
-            for band, body in store["bands"].items()
-        ],
-        "verdicts": [verdict_row(entry) for entry in entries],
-    }
-
-
 def build_manifest(section: Path) -> dict:
     daily = [read_json(p) for p in (section / "rl_e2e" / "daily").glob("*.json")]
     daily.sort(key=lambda e: (e.get("started") or "", e["run_id"]))
     invalid = [read_json(p) for p in sorted((section / "rl_e2e" / NO_GAIN_CARD).glob("*.json"))]
-    latest, long_runs = read_latest(section), convergence_data(section)
-    ledger = [{**pick(e, "run_id", "date", "verdict"), "track": "B", **e["env"]} for e in daily]
-    ledger += [
-        {**pick(v, "run_id", "date", "node", "aklr_sha", "seed"), "track": "L4", "verdict": v["state"]}
-        for v in long_runs["verdicts"]
-    ]
+    latest = read_latest(section)
+    ledger = [{**pick(e, "run_id", "date", "verdict"), **e["env"]} for e in daily]
     return {
         "schema_version": MANIFEST_VERSION,
         "generated_at": utc_now(),
@@ -664,7 +518,6 @@ def build_manifest(section: Path) -> dict:
                 for e in invalid
             ],
         },
-        "convergence": long_runs,
         "env_ledger": sorted(ledger, key=lambda r: (r.get("date") or "", r["run_id"])),
     }
 
@@ -710,35 +563,22 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     daily = commands.add_parser("track-b", help="publish a daily run")
     daily.add_argument("--run-dir", required=True, help="the run's results, with track_b_summary.json")
-    long_run = commands.add_parser("convergence", help="judge and publish a long run")
-    long_run.add_argument("--record", required=True, help="the run's convergence_run.json")
-    long_run.add_argument("--verdict", required=True, help="where its verdict is written")
-    long_run.add_argument(
-        "--judge", action="store_true", required=True, help="against the section's baselines"
-    )
-    long_run.add_argument("--role", choices=("candidate", "baseline"), default="candidate")
-    long_run.add_argument("--register", action="store_true", help="a baseline: it joins its band")
-    long_run.add_argument("--config", required=True, help="the recipe the run was made from")
-    long_run.add_argument(
-        "--recheck-of", help="the run id of the published NEEDS_RECHECK run this one re-runs"
-    )
-    for sub in (daily, long_run):
-        sub.add_argument("--plan", required=True, help="the plan.json the run was made from")
-        sub.add_argument("--job", help="the job's id, for the record")
+    daily.add_argument("--plan", required=True, help="the plan.json the run was made from")
+    daily.add_argument("--job", help="the job's id, for the record")
     rebuild = commands.add_parser("manifest", help="rebuild the page and its data")
-    for sub in (daily, long_run, rebuild):
+    for sub in (daily, rebuild):
         sub.add_argument("--run-url", help="the workflow run that publishes, for the site's home page")
         sub.add_argument("section", type=Path, help="rl/ in a checkout of site-data")
     args = parser.parse_args(argv)
     section = args.section
     try:
         if args.command == "manifest":
-            if not any((section / name).exists() for name in ("rl_e2e", "convergence")):
+            if not (section / "rl_e2e").exists():
                 print(f"{section} holds no result; nothing to re-render")
                 return 0
             commit = None
         else:
-            published = (track_b if args.command == "track-b" else convergence)(args, section)
+            published = track_b(args, section)
             if published is None:
                 return 0
             commit = published.get("aklr_sha")

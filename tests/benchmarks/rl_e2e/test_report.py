@@ -30,8 +30,7 @@ def steady(step_s: float, tok_s: float) -> dict:
 
 def run_json(arm: str) -> dict:
     return {
-        "run_id": f"20261222_{arm}", "title": f"AKLR {arm}", "created_at": "2026-12-22T09:38:00Z", "mode": "async",
-        "phase": "track_b", "status": "pass", "same_node_group": "track_b_mi355x-whitelist-123_20261222",
+        "run_id": f"20261222_{arm}", "title": f"AKLR {arm}", "created_at": "2026-12-22T09:38:00Z", "status": "pass", "same_node_group": "track_b_mi355x-whitelist-123_20261222",
         "environment": {"node_tag": "mi355x-whitelist-123"}, "versions": {"aklr_enabled": arm == "on", "aklr_commit": None},
         "step_time_breakdown": {"global_step_time_mean_s": 95.0, "e2e_effective_tok_per_gpu_s": 1290.0},
         "health_metrics": {"abs_diff_mean": 0.006, "train_rollout_kl_mean": 0.0002, "gate_pass": True},
@@ -91,7 +90,6 @@ def publish(tmp_path):
             "1030 60.0 60 60\n2000 70.0 70 70\nmean GPU use 66.5% over 111 min\n"
         )
         planned = {
-            "track": "track_b",
             "model_id": made["model_id"],
             "run_key": made["run_key"],
             "run_key_parts": {"seed": 1},
@@ -144,7 +142,6 @@ def test_the_page_gets_the_pair_the_sweep_and_the_jobs_utilization(publish):
     assert e2e["mechanisms"]["weight_epochs"]["expected"] == 26 and e2e["mechanisms"]["r3_guard"] is None
     assert [(p["name"], p["kind"], p["tok_s"]) for p in sweep["points"]] == [
         ("decode_bs8", "decode", {"off": 104.0, "on": 208.0}), ("prefill_4k", "prefill", {"off": None, "on": None})]  # fmt: skip
-    assert entry["table_b"]["status"] == "NOT_RUN"
     assert (
         entry["gpu_util"]["job_mean_pct"] == 66.5
         and entry["gpu_util"]["by_stage"]["sweep"]["mean_pct"] == 60.0
@@ -191,7 +188,7 @@ def test_a_retest_or_a_run_on_uncommitted_schemas_writes_nothing(publish, change
         ({"verdict": "RUNNING"}, {}, "not a finished daily run"),
         ({"track": "A"}, {}, "not a finished daily run"),
         ({}, {"run_key": "x" * 64}, "is not the run's"),
-        ({}, {"model_id": "other"}, "another track or model"),
+        ({}, {"model_id": "other"}, "another model"),
     ],
 )
 def test_an_unfinished_run_or_one_of_another_plan_is_refused(publish, capsys, change, plan, said):
@@ -231,70 +228,6 @@ def test_no_path_address_or_node_number_is_published(publish):
 def test_a_node_tag_keeps_its_kind_and_a_target_its_name():
     dirty = ["mi355x-safe-0456", "track_b_mi355x-whitelist-123_20261222", "mi355x-8gpu"]
     assert report.sanitize(dirty) == ["mi355x-safe", "track_b_mi355x-whitelist_20261222", "mi355x-8gpu"]
-
-
-# ------------------------------------------------------------------ a long run
-
-
-@pytest.fixture
-def long_run(tmp_path, monkeypatch):
-    """Publish a long run whose verdict is given: the rules themselves are test_convergence_verdict.py's."""
-    section, out = tmp_path / "rl", tmp_path / "out"
-    (out / "l4").mkdir(parents=True)
-    (out / "gpu_util_job.log").write_text("1030 60.0 60 60\nmean GPU use 55.5% over 90 min\n")
-    asked = []
-
-    def call(
-        *flags: str,
-        state: str = "BASELINE_CALIBRATING",
-        priority: str = "P2",
-        seed: int = 1234,
-        planned_seed: int = 1234,
-    ) -> int:
-        verdict = {"state": state, "priority": priority, "role": "baseline", "why": [], "comparison": None, "band": None,
-                   "baselines": {"label": "1/3", "band": "b"}, "recheck": {"is_recheck": False}, "time_to_target": {},
-                   "eval": {"final_accuracy": 0.7}, "reward": {"tail_mean": 0.5, "by_step": [0.5]}, "health": {}}  # fmt: skip
-        monkeypatch.setattr(
-            report.convergence_verdict, "judge_record", lambda *_, **how: asked.append(how) or verdict
-        )
-        record = {"run_id": f"l4_seed{seed}", "arm": "off", "seed": seed, "rc": 0, "model_id": "qwen35-35b-a3b", "run_key": "w",
-                  "run_json": f"{NODE_OUT}/l4/run.json", "out_dir": NODE_OUT, "log": f"{NODE_OUT}/run.log"}  # fmt: skip
-        plan = {"track": "convergence", "model_id": "qwen35-35b-a3b", "arm": "off", "target": "mi355x-8gpu", "run_key": "w",
-                "run_key_parts": {"seed": planned_seed}}  # fmt: skip
-        (out / "l4" / "convergence_run.json").write_text(json.dumps(record))
-        (out / "l4" / "run.json").write_text(json.dumps(run_json("off")))
-        (tmp_path / "plan.json").write_text(json.dumps(plan))
-        return report.main(["convergence", "--judge", "--role", "baseline", "--config", "recipe.yaml", *flags,
-                            "--record", str(out / "l4" / "convergence_run.json"), "--verdict", str(out / "verdict.json"),
-                            "--plan", str(tmp_path / "plan.json"), str(section)])  # fmt: skip
-
-    return SimpleNamespace(run=call, section=section, asked=asked)
-
-
-@pytest.mark.parametrize(
-    ("state", "priority", "complete"), [("BASELINE_CALIBRATING", "P2", True), ("FAIL", "P1", False)]
-)
-def test_a_long_run_is_published_with_its_verdict_under_its_plans_key(long_run, state, priority, complete):
-    assert long_run.run("--register", state=state, priority=priority) == 0
-    manifest = json.loads((long_run.section / "manifest.json").read_text())
-    (card,) = manifest["convergence"]["verdicts"]
-    assert (card["state"], card["baselines_label"], card["gpu_util_pct"]) == (state, "1/3", 55.5)
-    group = manifest["track_b"]["groups"]["qwen35-35b-a3b/mi355x-8gpu/convergence/off"]
-    assert (group["run_key"], group["verdict"], group["complete"]) == ("w", state, complete)
-    assert [(row["run_id"], row["track"]) for row in manifest["env_ledger"]] == [("l4_seed1234", "L4")]
-    assert "/shared_nfs" not in (long_run.section / "convergence" / "l4_seed1234.json").read_text()
-
-
-def test_a_recheck_is_judged_against_the_verdict_that_was_published(long_run, capsys):
-    long_run.run(state="NEEDS_RECHECK", priority="P5")
-    assert long_run.run("--recheck-of", "l4_seed1234", seed=2345, planned_seed=2345) == 0
-    assert long_run.asked[-1]["previous"]["state"] == "NEEDS_RECHECK"
-    assert long_run.run("--recheck-of", "no_such_run") == 2
-    assert "no such published long run" in capsys.readouterr().err
-
-
-def test_a_long_run_of_another_plan_is_refused(long_run):
-    assert long_run.run(planned_seed=1) == 2 and not long_run.section.exists()
 
 
 # ------------------------------------------------------------------ the page

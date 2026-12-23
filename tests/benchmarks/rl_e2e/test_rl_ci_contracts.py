@@ -284,13 +284,16 @@ def run_log(*more: str, schedulers: tuple[int, ...] = PIDS) -> str:
     return "\n".join([*lines, *more])
 
 
+TRACED = "[aklr op] pid=4101 contract=gemm@1.0 scenario=- point=- result=fallback kernel=- reason=x"
+
+
 def guard(log: str, **options) -> dict:
-    asked = {"aklr_enabled": True, "expected_engines": 4, "aiter_mode": "image"}
+    asked = {"expected_engines": 4, "aiter_mode": "image"}
     return served_gate.verify(log, **{**asked, **options})
 
 
 def test_a_run_whose_engines_all_hooked_passes():
-    result = guard(run_log())
+    result = guard(run_log(TRACED))
     assert (result["verdict"], result["errors"]) == ("PASS", [])
 
 
@@ -328,9 +331,9 @@ def test_an_engine_that_is_missing_or_did_not_hook_everything_fails(log, said):
 )
 def test_on_the_stack_aiter_every_scheduler_says_aiter_asks_aklr(fields):
     asking = [provider(pid) for pid in PIDS[1:]]
-    assert guard(run_log(provider(PIDS[0]), *asking), aiter_mode="stack")["verdict"] == "PASS"
+    assert guard(run_log(TRACED, provider(PIDS[0]), *asking), aiter_mode="stack")["verdict"] == "PASS"
     first = [] if fields is None else [provider(PIDS[0], **fields)]
-    (error,) = guard(run_log(*first, *asking), aiter_mode="stack")["errors"]
+    (error,) = guard(run_log(TRACED, *first, *asking), aiter_mode="stack")["errors"]
     assert error.startswith(f"[scheduler pid={PIDS[0]}] [AITER PROVIDER UNCONFIRMED]")
 
 
@@ -348,18 +351,11 @@ def test_on_the_images_aiter_no_process_was_started_as_a_provider():
 def test_every_scheduler_counted_each_weight_update_once(logged, said):
     others = [epoch(pid, n) for pid in PIDS[1:] for n in (1, 2, 3)]
     stray = [epoch(999, 3)]  # of a process that confirmed nothing
-    result = guard(run_log(*stray, *others, *(epoch(PIDS[0], n) for n in logged)), expect_weight_epochs=3)
+    result = guard(
+        run_log(TRACED, *stray, *others, *(epoch(PIDS[0], n) for n in logged)), expect_weight_epochs=3
+    )
     assert (said or "") in "\n".join(result["errors"]) and (result["verdict"] == "FAIL") is (said is not None)
     assert result["weight_epochs"]["schedulers"][f"scheduler pid={PIDS[0]}"]["logged"] == len(logged)
-
-
-def test_a_run_without_aklr_has_no_line_of_it():
-    assert guard(ACTOR + "INFO Loaded plugin sgl_amd_mono", aklr_enabled=False)["verdict"] == "PASS"
-    result = guard(run_log(op(PIDS[0])), aklr_enabled=False)
-    assert result["errors"] == [
-        "AKLR is off and the log has 12 aklr applied lines",
-        "AKLR is off and the log has 1 [aklr op] lines",
-    ]
 
 
 # ------------------------------------------------------------------ the routing replay's guard
@@ -377,7 +373,7 @@ NOT_BLOCK = tuple(route for route in ROUTES if route not in gate_common.MOE_BLOC
     ("log", "judged_on", "said"),
     [
         (run_log(plugin(BLOCK, "fallback")), "route", None),
-        (run_log("[aklr op] pid=4101 contract=gemm@1.0 scenario=- point=- result=fallback kernel=- reason=x"), "op", None),
+        (run_log(TRACED), "op", None),
         (run_log(plugin(BLOCK, "served")), "route", "the block's router is skipped"),
         (run_log("[aklr op] pid=4101 contract=qwen2_moe_router_experts@1.0 scenario=s point=n=1 result=served "
                  "kernel=triton:s:0 reason=-"), "op", "a whole MoE block was served"),
@@ -394,7 +390,7 @@ def test_the_replay_guard_needs_a_log_that_would_show_a_served_block(log, judged
     result = served_gate.r3_guard(log)
     assert (result["judged_on"], result["pass"]) == (judged_on, said is None)
     assert (said or "") in "\n".join(result["problems"])
-    checked = guard(log, expect_r3_guard=True)
+    checked = guard(log)
     assert checked["r3_guard"] == result
     assert any(error.startswith("[R3 GUARD]") for error in checked["errors"]) is (said is not None)
 

@@ -219,10 +219,9 @@ def rank(failure: dict, commits: list[dict], git: Git | None, failed_sha: str) -
     }
 
 
-def dispatch_command(failed_legs: list[str], sha: str) -> str:
-    """The daily workflow by hand on one commit; a failed pair with the traced evidence run beside it."""
-    stages = "sweep,e2e,evidence" if "e2e" in failed_legs else "sweep,e2e"
-    return f"gh workflow run rl-daily-ci.yaml --repo AMD-AGI/AKLR --ref main -f ref={sha} -f stages={stages}"
+def dispatch_command(sha: str) -> str:
+    """The daily workflow by hand on one commit."""
+    return f"gh workflow run rl-daily-ci.yaml --repo AMD-AGI/AKLR --ref main -f ref={sha}"
 
 
 def ticket(summary: dict, failure: dict, ranking: dict, *, last_green: str, failed: str) -> str:
@@ -295,7 +294,7 @@ def ticket(summary: dict, failure: dict, ranking: dict, *, last_green: str, fail
         "the tested branch yet is served from its own validation run (`-f measured_dir=...`).",
         "",
         "```bash",
-        *(dispatch_command(failure["failed_legs"], sha) for sha in retest[:4]),
+        *(dispatch_command(sha) for sha in retest[:4]),
         "```",
     ]
     return "\n".join(lines) + "\n"

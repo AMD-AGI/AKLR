@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -94,13 +95,45 @@ def test_the_final_eval_pairs_the_arms_problem_by_problem(tmp_path):
         (None, "no eval scores of the AKLR-on arm"),
         ({"rollout_id": 11}, "after 12 steps"),
         ({"problems": 99}, "99 problems"),
-        ({"dataset": "aime"}, "same problems"),
+        ({"dataset": "other"}, "same problems"),
     ],
 )
 def test_an_eval_that_is_not_the_whole_one_after_the_last_step_is_not_run(tmp_path, change, why):
     on = tmp_path / "absent" if change is None else scores(tmp_path / "on", 90, **change)
     result = final_eval(scores(tmp_path / "off", 90), on)
     assert (result["state"], result["pass"]) == ("NOT_RUN", False) and why in result["why"]
+
+
+def test_mcnemar_is_the_exact_binomial_test_of_the_problems_that_differ():
+    assert daily_checks.mcnemar_exact(5, 5) == 1.0
+    assert daily_checks.mcnemar_exact(0, 5) == pytest.approx(2 * 0.5**5)
+    assert (
+        daily_checks.mcnemar_exact(1, 9)
+        == daily_checks.mcnemar_exact(9, 1)
+        == pytest.approx(2 * (1 + 10) / 2**10)
+    )
+
+
+def test_the_bootstrap_interval_is_seeded_and_as_wide_as_the_normal_one():
+    diffs = [0.0] * 100 + [-1.0] * 20 + [1.0] * 10
+    found = daily_checks.bootstrap_ci(diffs, draws=2000, seed=1)
+    assert found == daily_checks.bootstrap_ci(diffs, draws=2000, seed=1)
+    sd = math.sqrt(sum((d + 10 / 130) ** 2 for d in diffs) / 130)
+    assert found["mean"] == pytest.approx(-10 / 130)
+    assert found["hi"] - found["lo"] == pytest.approx(2 * 1.96 * sd / math.sqrt(130), rel=0.15)
+
+
+def test_an_eval_under_rollout_k_is_after_k_plus_one_steps_but_for_the_one_before_training(tmp_path):
+    path = tmp_path / "scores.jsonl"
+    evals = ((0, [0, 1]), (0, [1, 1]), (24, [1, None]))
+    path.write_text("".join(json.dumps({"rollout_id": rollout, "dataset": "a", "index": i, "reward": reward}) + "\n"
+                            for rollout, rewards in evals for i, reward in enumerate(rewards)))  # fmt: skip
+    points = daily_checks.read_scores(path)
+    assert [(p["steps_trained"], p["correct"], p["no_reward"]) for p in points] == [
+        (0, 1, 0),
+        (1, 2, 0),
+        (25, 1, 1),
+    ]
 
 
 def tail_window(off: list[float], on: list[float], kl_off: float = 9e-4, kl_on: float = 9e-4) -> dict:
