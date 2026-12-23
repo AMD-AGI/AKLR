@@ -10,8 +10,8 @@ Every "how much faster" of AKLR is the daily 8k1k row's AKLR-on against its AKLR
 environment, one server for every concurrency of the model's e2e.yaml row. The lane InferenceX runs the model on
 is the source: `configs/<vendor>-master.yaml` (image, model, search space) and
 `benchmarks/single_node/srt-slurm-recipes/<srt-recipe-dir>/<file>[:<selector>]` (base arguments and environment, and
-the `override_*` and `zip_override_*` variants of per-point values), at the InferenceX commit e2e.yaml pins as its
-client, or at the commit that has the lane. An agentic lane or a fixed-sequence one with 8k1k points will do.
+the `override_*` and `zip_override_*` variants of per-point values), at the InferenceX commit benchmarks/inferencex.yaml
+pins, or at the commit that has the lane. An agentic lane or a fixed-sequence one with 8k1k points will do.
 
 ```bash
 cd benchmarks

@@ -585,7 +585,9 @@ def hub_gaps(hub: str | None, repo: str, revision: str, agentx: bool) -> list[st
 
 def add_arguments(p) -> None:
     p.add_argument(
-        "--inferencex", required=True, help="InferenceX's inferencex-e2e directory, at e2e.yaml's client"
+        "--inferencex",
+        required=True,
+        help="InferenceX's inferencex-e2e directory, at benchmarks/inferencex.yaml's commit",
     )
     p.add_argument("--lane", required=True, help="the lane's id in configs/<vendor>-master.yaml")
     p.add_argument("--conc", default="1,2,8,16,48", help="the daily concurrencies (e2e.yaml's for the model)")

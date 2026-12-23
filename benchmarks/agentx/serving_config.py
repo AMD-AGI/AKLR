@@ -12,6 +12,8 @@ from pathlib import Path
 from utils import image as ci_image
 from utils.files import sha256_json
 from utils.image import pinned_image
+from utils.inferencex import PIN
+from utils.inferencex import client as inferencex_client
 
 from agentx.model_config import RECIPE_SOURCE_KINDS
 from agentx.utils import SCHEMA
@@ -21,7 +23,8 @@ SOURCE_KINDS = RECIPE_SOURCE_KINDS
 # The one agentx.yaml recipe_source key a recipe's source repeats beside kind.
 SOURCE_LOCATORS = {"inferencex": "config_key", "cookbook": "url"}
 RECIPE_SCHEMA = Path(__file__).resolve().parent / "recipes/serving.schema.json"
-# Shared by every recipe and fixed by maintainers in RECIPE_SCHEMA's $defs; plan copies them in.
+# Shared by every recipe and fixed by maintainers, the client in benchmarks/inferencex.yaml and the trace in
+# RECIPE_SCHEMA's $defs; plan copies them in.
 TEMPLATE_TOP = ("client", "trace")
 # The framework's CI image, pinned by digest in stack.json; plan copies it in.
 CI_TOP = ("image",)
@@ -48,7 +51,6 @@ RUN_FIELDS = ("selection", "plan_id")
 SHA1 = re.compile(r"[0-9a-f]{40}")
 # exp_name, and the arm inside it, names a result directory, so it must stay a single safe path component.
 EXP_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
-GITHUB_REPO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 
 
 class RecipeError(ValueError):
@@ -208,32 +210,28 @@ def _check_source(source: dict, configured: dict) -> None:
 
 
 def template(path: Path | None = None) -> dict:
-    """The client and trace every recipe runs with, fixed in the recipe schema's $defs."""
+    """The client every recipe runs with, from benchmarks/inferencex.yaml, and the trace, fixed in the recipe
+    schema's $defs."""
     path = Path(path or RECIPE_SCHEMA)
     defs = json.loads(path.read_text(encoding="utf-8")).get("$defs") or {}
-    fixed = {key: (defs.get(key) or {}).get("const") for key in TEMPLATE_TOP}
-    client, trace = fixed["client"], fixed["trace"]
-    _expect(
-        isinstance(client, dict)
-        and isinstance(client.get("repo"), str)
-        and GITHUB_REPO.fullmatch(client["repo"])
-        and SHA1.fullmatch(str(client.get("sha"))),
-        f"{path.name} $defs.client.const needs an owner/name repo and a 40-character sha",
-    )
+    _expect("client" not in defs, f"{path.name} must not pin a client; {PIN.name} does")
+    trace = (defs.get("trace") or {}).get("const")
     _expect(
         isinstance(trace, dict)
         and all(isinstance(trace.get(key), str) and trace[key] for key in ("loader", "repo"))
         and SHA1.fullmatch(str(trace.get("revision"))),
         f"{path.name} $defs.trace.const needs loader, repo and a pinned revision",
     )
-    return fixed
+    return {"client": inferencex_client(), "trace": trace}
 
 
 def check_recipe(recipe: dict, definition: dict) -> None:
     """Validate a recipe file against the schema 4 contract and agentx.yaml."""
     _expect(isinstance(recipe, dict) and recipe.get("schema") == SCHEMA, f"recipe schema must be {SCHEMA}")
     leaked = [key for key in TEMPLATE_TOP if key in recipe]
-    _expect(not leaked, f"recipe contains fields fixed in {RECIPE_SCHEMA.name}: {leaked}")
+    _expect(
+        not leaked, f"recipe contains fields plan adds from {PIN.name} and {RECIPE_SCHEMA.name}: {leaked}"
+    )
     leaked = [key for key in CI_TOP if key in recipe]
     _expect(not leaked, f"recipe contains fields plan reads from {ci_image.STACK.name}: {leaked}")
     leaked = [key for key in AGENTX_TOP if key in recipe]

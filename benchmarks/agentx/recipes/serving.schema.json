@@ -2,12 +2,8 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "https://github.com/AMD-AGI/AKLR/benchmarks/agentx/recipes/serving.schema.json",
  "title": "AgentX recipe serving.json (schema 4)",
- "description": "Written by the recipe module to recipes/<family>/<target-id>/<framework>/serving.<model-id>.json and reviewed in a PR. model, target, framework, weights and hardware come from agentx.yaml, and every point's client_env.FRAMEWORK must equal that framework; plan pins the framework's CI image from stack.json (sglang_image for sglang, vllm_image for vllm) as image.run; client and trace are fixed in $defs below and updated by maintainers; plan adds them, arms, advisory env, devices, per-point trace, hashes and the sealed selection. None of those fields may appear here.",
+ "description": "Written by the recipe module to recipes/<family>/<target-id>/<framework>/serving.<model-id>.json and reviewed in a PR. model, target, framework, weights and hardware come from agentx.yaml, and every point's client_env.FRAMEWORK must equal that framework; plan pins the framework's CI image from stack.json (sglang_image for sglang, vllm_image for vllm) as image.run; trace is fixed in $defs below and client is the InferenceX checkout benchmarks/inferencex.yaml pins, both updated by maintainers (sweep installs the agentx-harness version that checkout's configs/agentx-harness-versions.yaml lists for the run's MODEL_PREFIX; kimik3 and dsv4, which InferenceX retired before that list existed, stay on ~=1.0.15); plan adds them, arms, advisory env, devices, per-point trace, hashes and the sealed selection. None of those fields may appear here.",
  "$defs": {
-  "client": {
-   "description": "InferenceX checkout providing the AgentX client and trace loaders (inferencex-e2e), shared by every recipe. Maintainers bump it; plan copies it into every run. Sweep installs the agentx-harness version listed in configs/agentx-harness-versions.yaml for the run's MODEL_PREFIX; kimik3 and dsv4, which InferenceX retired before that list existed, stay on ~=1.0.15.",
-   "const": {"repo": "SemiAnalysisAI/InferenceX", "sha": "70180aff51c676a7cdd7c7b00459c6c71ae98ca6"}
-  },
   "trace": {
    "description": "Agent trace dataset replayed at every point of every recipe. Maintainers bump it; plan copies it into each point and sets client_env.WEKA_LOADER_OVERRIDE to loader.",
    "const": {"loader": "semianalysis_cc_traces_weka_062126", "repo": "semianalysisai/cc-traces-weka-062126", "revision": "23f152f6f0f9399a85901b89a6458def0ef16729"}

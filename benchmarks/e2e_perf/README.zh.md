@@ -189,12 +189,9 @@ python3 -m e2e_perf report \
 
 ### 3.1 e2e.yaml 字段说明
 
-当前配置（节选）：
+客户端是 [`benchmarks/inferencex.yaml`](../inferencex.yaml) 为所有基准测试固定的 InferenceX commit 中的 `infx.bench_serving`。当前配置（节选）：
 
 ```yaml
-client:
-  repo: SemiAnalysisAI/InferenceX
-  sha: 70180aff51c676a7cdd7c7b00459c6c71ae98ca6
 workloads:
   - id: 8k1k
     isl: 8192
@@ -224,7 +221,6 @@ models:
 
 | 字段 | 说明 |
 | --- | --- |
-| `client.repo` / `client.sha` | 用作客户端的 InferenceX `infx.bench_serving` 所在仓库及固定 commit |
 | `workloads[].id` | workload ID，互不相同，规则与模型 ID 相同 |
 | `workloads[].isl` / `osl` | 随机输入、输出长度（token），正整数 |
 | `workloads[].random_range_ratio` | 传给客户端的 `--random-range-ratio` |

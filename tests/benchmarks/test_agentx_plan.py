@@ -321,8 +321,12 @@ INVALID_RECIPES = {
     "plan-owned fields: ['arms']": lambda r: r.update(arms={"tp8": {}}),
     "plan-owned fields: ['trace']": lambda r: r["points"][0].update(trace={}),
     "unknown fields: ['recipe_fingerprint']": lambda r: r["points"][0].update(recipe_fingerprint="f"),
-    "fixed in serving.schema.json: ['client']": lambda r: r.update(client=sc.template()["client"]),
-    "fixed in serving.schema.json: ['trace']": lambda r: r.update(trace=sc.template()["trace"]),
+    "plan adds from inferencex.yaml and serving.schema.json: ['client']": lambda r: r.update(
+        client=sc.template()["client"]
+    ),
+    "plan adds from inferencex.yaml and serving.schema.json: ['trace']": lambda r: r.update(
+        trace=sc.template()["trace"]
+    ),
     "plan-owned keys": lambda r: r["points"][0]["client_env"].update(WEKA_LOADER_OVERRIDE="x"),
     "plan-owned keys: ['GPU_COUNT']": lambda r: r["points"][0]["client_env"].update(GPU_COUNT="8"),
     "must not set devices": lambda r: r["points"][0]["launch"]["env"].update(HIP_VISIBLE_DEVICES="0"),
@@ -366,14 +370,12 @@ def test_invalid_recipes_are_rejected(case, message, mutate):
 @pytest.mark.parametrize(
     ("message", "mutate"),
     [
-        ("40-character sha", lambda d: d["client"]["const"].update(sha="main")),
-        ("owner/name repo", lambda d: d["client"]["const"].update(repo="https://evil.invalid/x")),
         ("pinned revision", lambda d: d["trace"]["const"].update(revision="main")),
         ("needs loader", lambda d: d.pop("trace")),
     ],
-    ids=["client-sha", "client-repo", "trace-revision", "no-trace"],
+    ids=["trace-revision", "no-trace"],
 )
-def test_client_and_trace_come_from_the_schema(case, message, mutate):
+def test_the_trace_comes_from_the_schema(case, message, mutate):
     broken = json.loads(sc.RECIPE_SCHEMA.read_text())
     mutate(broken["$defs"])
     path = case.root / "serving.schema.json"
