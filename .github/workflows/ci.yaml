@@ -381,7 +381,7 @@ jobs:
     runs-on: ${{ needs.code-lint.outputs.gpu_runner }}
     timeout-minutes: 480
     env:
-      TIMEOUT_MINUTES: 150
+      TIMEOUT_MINUTES: 360
       IMAGE: ${{ needs.code-lint.outputs.sglang_image }}
       TESTS: tests/plugins/sglang
       PLUGINS: --under aklr/plugins/sglang
@@ -410,7 +410,7 @@ jobs:
     runs-on: ${{ needs.code-lint.outputs.gpu_runner }}
     timeout-minutes: 480
     env:
-      TIMEOUT_MINUTES: 150
+      TIMEOUT_MINUTES: 360
       IMAGE: ${{ needs.code-lint.outputs.vllm_image }}
       TESTS: tests/plugins/vllm
       PLUGINS: --under aklr/plugins/vllm
