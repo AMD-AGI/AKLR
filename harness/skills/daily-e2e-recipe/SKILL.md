@@ -14,10 +14,10 @@ the `override_*` and `zip_override_*` variants of per-point values), at the Infe
 client, or at the commit that has the lane. An agentic lane or a fixed-sequence one with 8k1k points will do.
 
 ```bash
-cd harness/scripts
-python3 -m fuse_kernel daily-recipe --inferencex <inferencex-e2e> --lane <lane id> --family <F> \
+cd benchmarks
+python3 -m recipe_gen daily-recipe --inferencex <inferencex-e2e> --lane <lane id> --family <F> \
   --display-name "<name>" --hub <HF hub holding the model> \
-  --out ../../benchmarks/e2e_perf/recipes/<F>/<target>/<framework>/serving.<model>.json
+  --out e2e_perf/recipes/<F>/<target>/<framework>/serving.<model>.json
 ```
 
 `<inferencex-e2e>` is the `inferencex-e2e` directory of a checkout, clean at the commit the notes then name (the tool
@@ -80,11 +80,11 @@ and environment and the client's environment of each), and `agentx.yaml` registe
 from. The same lane is the source, so the same command writes it:
 
 ```bash
-cd harness/scripts
-python3 -m fuse_kernel daily-recipe --inferencex <inferencex-e2e> --lane <lane id> --family <F> \
+cd benchmarks
+python3 -m recipe_gen daily-recipe --inferencex <inferencex-e2e> --lane <lane id> --family <F> \
   --agentx-points '1,4@kv=dram,24@dcp=4' --revision <weights commit> --model-id <id> --display-name "<name>" \
   --precision <agentx.yaml's> --aiter stack \
-  --agentx-out ../../benchmarks/agentx/recipes/<F>/<target>/<framework>/serving.<model>.json
+  --agentx-out agentx/recipes/<F>/<target>/<framework>/serving.<model>.json
 ```
 
 `--agentx-out` goes with `--agentx-points`; with `--out` as well one run writes both recipes, and either may be given

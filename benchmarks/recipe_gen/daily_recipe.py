@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""A model's daily e2e recipe from an InferenceX lane: ``fuse_kernel daily-recipe``.
+"""A model's daily e2e recipe from an InferenceX lane: ``recipe_gen daily-recipe``.
 
 The daily e2e (``benchmarks/e2e_perf``) serves each model by one recipe, ``recipes/<family>/<target>/<framework>/
 serving.<model>.json``, one server for every concurrency of e2e.yaml, AKLR off then on. A model that is not in it yet
@@ -50,8 +50,8 @@ DAILY_SEQUENCE = (8192, 1024)
 IMAGES = {"vllm": "vllm_image", "sglang": "sglang_image"}
 # e2e_perf's and AgentX's model_config.validate_id; "all" selects every model there
 MODEL_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
-# the checkout this file is in: <root>/harness/scripts/fuse_kernel/daily_recipe.py
-DEFAULT_AKLR_ROOT = Path(__file__).resolve().parents[3]
+# the checkout this file is in: <root>/benchmarks/recipe_gen/daily_recipe.py
+DEFAULT_AKLR_ROOT = Path(__file__).resolve().parents[2]
 # a lane that offloads KV (a vLLM connector, an SGLang host cache) keeps the prefix cache it is built on
 KEEPS_RADIX = ("enable-hierarchical-cache", "mamba-radix-cache-strategy")
 # the flag that turns the framework's own monokernel on, which the daily e2e leaves off: a point is ordinary decode

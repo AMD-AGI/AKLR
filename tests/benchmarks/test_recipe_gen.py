@@ -1,21 +1,15 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
-"""An AgentX recipe point from an InferenceX lane's point (``fuse_kernel daily-recipe --agentx-points``), with a
+"""An AgentX recipe point from an InferenceX lane's point (``recipe_gen daily-recipe --agentx-points``), with a
 stand-in for InferenceX's planner. CPU only."""
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
-ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "harness/scripts"))
-sys.path.insert(1, str(ROOT / "benchmarks"))
-from agentx import serving_config  # noqa: E402
-from fuse_kernel import agentx_recipe  # noqa: E402
+from agentx import serving_config
+from recipe_gen import agentx_recipe
 
 
 def point(kv: str, benchmark_env: dict) -> dict:
@@ -38,7 +32,6 @@ def point(kv: str, benchmark_env: dict) -> dict:
 
 
 def test_plan_owned_keys_are_left_to_plan():
-    assert agentx_recipe.PLAN_OWNED == serving_config.RUN_CLIENT_ENV
     made = point("none", {"WEKA_LOADER_OVERRIDE": "x"})
     assert not set(serving_config.RUN_CLIENT_ENV) & set(made["client_env"])
     assert made["gpus"] == 4

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""AgentX points of an InferenceX lane as a recipe and a registry block: ``fuse_kernel daily-recipe --agentx-points``.
+"""AgentX points of an InferenceX lane as a recipe and a registry block: ``recipe_gen daily-recipe --agentx-points``.
 
 AgentX (``benchmarks/agentx``) measures a model at the points its InferenceX lane publishes, each at its own
 concurrency, on the server InferenceX's recipe launches for that point, with the AgentX client's environment. Its
@@ -31,6 +31,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import yaml
+from agentx.serving_config import RUN_CLIENT_ENV
 
 from . import daily_recipe as dr
 
@@ -62,9 +63,6 @@ POINT_ENVIRONMENT = (
     "PRECISION",
     "FRAMEWORK",
 )
-# the client environment AgentX's plan sets (benchmarks/agentx/serving_config.py RUN_CLIENT_ENV), which a recipe must not;
-# InferenceX's binding writes GPU_COUNT into the recipe's benchmark.env
-PLAN_OWNED = ("WEKA_LOADER_OVERRIDE", "GPU_COUNT")
 # the KV offload modes AgentX's recipes take (InferenceX's lanes also offload to nvme and dram-nvme)
 KV_OFFLOADING = ("none", "dram")
 TARGET = "mi355x"
@@ -133,7 +131,7 @@ def point(infx: SimpleNamespace, entry: dict, row: dict, args) -> dict:
         **{
             k: str(v)
             for k, v in recipe.get("benchmark", {}).get("env", {}).items()
-            if k != "ENABLE_AGENTX_POWER" and k not in PLAN_OWNED
+            if k != "ENABLE_AGENTX_POWER" and k not in RUN_CLIENT_ENV
         },
         **CLIENT,
         **{k: environment[k] for k in POINT_ENVIRONMENT if k in environment},
