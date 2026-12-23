@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-from collections.abc import Callable
 from typing import Any
 
 import torch
@@ -24,34 +23,9 @@ from vllm.model_executor.layers.activation import (
     SwigluStepAndMul,
 )
 
-from aklr.core.operator import Operator
-from aklr.core.runtime import dispatcher, select
+from aklr.core.runtime import dispatcher
 from aklr.plugins.vllm.custom_ops import vllm_custom_op
 from aklr.plugins.vllm.custom_ops.activation import operator
-
-
-def _precision_sensitive_dispatch(
-    op: type[Operator], original: Callable[[torch.Tensor], torch.Tensor]
-) -> Callable[..., torch.Tensor]:
-    """Keep the original tensor expression visible to the compiler on a miss.
-
-    An opaque torch custom op executes the eager fallback even inside a compiled
-    model. This changes threshold decisions and intermediate rounding on ROCm.
-    select returns None during tracing, so the backend sees the upstream math.
-    """
-
-    def dispatch(x: torch.Tensor, *held: Any) -> torch.Tensor:
-        args = (x, *held)
-        choice = select(op, args, {})
-        if choice is None:
-            return original(x)
-        result = choice.run(*args)
-        # Evaluation accepts a singleton tuple for one output. vLLM consumes the tensor.
-        if isinstance(result, tuple):
-            (result,) = result
-        return result
-
-    return dispatch
 
 
 @vllm_custom_op(target="vllm.model_executor.layers.activation.SiluAndMul", version="==0.35.0")
@@ -135,7 +109,10 @@ class AklrXIELU(XIELU):  # type: ignore[misc]  # vLLM is optional
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        self._dispatch = _precision_sensitive_dispatch(operator.XIELU, super().forward)
+        self._dispatch = dispatcher(
+            operator.XIELU,
+            fallback=lambda x, alpha_p, alpha_n, beta, eps: XIELU.forward(self, x),
+        )
 
     def forward(self, input: torch.Tensor) -> torch.Tensor:  # noqa: A002 - vLLM's parameter name
         if self._xielu_cuda_obj is not None:
@@ -149,7 +126,9 @@ class AklrFatreluAndMul(FatreluAndMul):  # type: ignore[misc]  # vLLM's class, n
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        self._dispatch = _precision_sensitive_dispatch(operator.FatreluAndMul, super().forward)
+        self._dispatch = dispatcher(
+            operator.FatreluAndMul, fallback=lambda x, threshold: FatreluAndMul.forward(self, x)
+        )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return self._dispatch(x, self.threshold)

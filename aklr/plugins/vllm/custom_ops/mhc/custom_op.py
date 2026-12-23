@@ -6,7 +6,7 @@ from typing import Any
 import torch
 from vllm.model_executor.layers import mhc
 
-from aklr.core.runtime import dispatcher, select
+from aklr.core.runtime import dispatcher
 from aklr.plugins.vllm.custom_ops import vllm_custom_op
 from aklr.plugins.vllm.custom_ops.mhc import operator
 
@@ -94,15 +94,7 @@ class AklrMHCPreDelayedOp(mhc.MHCPreDelayedOp):  # type: ignore[misc]  # vLLM is
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        native = super().forward_hip
-
-        def dispatch(*inputs: Any) -> Any:
-            # Without a previous sublayer the first returned tensor aliases residual.
-            # A torch custom op cannot return this alias, even on a dispatcher miss.
-            choice = select(operator.MHCPreDelayed, inputs, {})
-            return (native if choice is None else choice.run)(*inputs)
-
-        self._dispatch = dispatch
+        self._dispatch = dispatcher(operator.MHCPreDelayed, fallback=super().forward_hip)
 
     def forward_hip(
         self,

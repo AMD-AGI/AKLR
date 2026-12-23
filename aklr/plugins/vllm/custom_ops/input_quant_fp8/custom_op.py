@@ -6,30 +6,23 @@ from typing import Any
 import torch
 from vllm.model_executor.layers.quantization.input_quant_fp8 import QuantFP8
 
-from aklr.core.runtime import select
+from aklr.core.runtime import dispatcher
 from aklr.plugins.vllm.custom_ops import vllm_custom_op
 from aklr.plugins.vllm.custom_ops.input_quant_fp8 import operator
 
 
 @vllm_custom_op(target="vllm.model_executor.layers.quantization.input_quant_fp8.QuantFP8", version="==0.35.0")
 class AklrQuantFP8(QuantFP8):  # type: ignore[misc]  # vLLM's class, not installed where lint runs
-    """vLLM's QuantFP8 with its forward served by AKLR: the kernel picked for a call, else vLLM's own.
-
-    It picks with select, not dispatcher: a static object's forward returns its scale argument itself,
-    which a torch custom op may not return. Compiled code then runs vLLM's own forward.
-    """
+    """vLLM's QuantFP8 with its forward served by AKLR: the kernel picked for a call, else vLLM's own."""
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
 
-        def dispatch(*call: Any) -> Any:
-            choice = select(operator.QuantFP8, call, {})
-            if choice is not None:
-                return choice.run(*call)
+        def native(*call: Any) -> Any:
             x, *_settings, use_triton, scale, scale_ub = call
             return QuantFP8.forward(self, x, scale, scale_ub, use_triton)
 
-        self._dispatch = dispatch
+        self._dispatch = dispatcher(operator.QuantFP8, fallback=native)
 
     def forward(
         self,
