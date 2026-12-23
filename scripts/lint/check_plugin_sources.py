@@ -53,6 +53,7 @@ def check(files: dict[Path, str]) -> list[str]:
         *check_reference_independence(files),
         *check_lazy_engine_imports(files),
         *check_unit_boundaries(files),
+        *check_fallbacks(files),
     ]
 
 
@@ -1029,6 +1030,61 @@ def _check_unit_imports(path: Path, tree: ast.Module, own: Path | None, units: s
         f"{path}:{line}: {name} is code of {unit}/, and {rule}: see {layout.RULES}, section 5"
         for (line, unit), name in sorted(names.items(), key=lambda item: (item[0][0], str(item[0][1])))
     ]
+
+
+# ---- fallbacks: do they read the call as torch.compile passes it? ----
+
+
+def check_fallbacks(files: dict[Path, str]) -> list[str]:
+    """A dispatcher's fallback does not read its *args from the end.
+
+    Wrong:  def native(*call): x, *_held, scale = call
+    Right:  def native(x, static, scale=None)
+    Why:    under torch.compile the dispatcher is a torch custom op, and torch leaves out the arguments at
+            the end that equal their defaults: what comes last is then another argument.
+    """
+    errors = []
+    for path, tree in _parse(files).items():
+        functions = [node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)]
+        for call in ast.walk(tree):
+            fallback = _fallback_of(call, functions)
+            args = fallback.args.vararg if fallback else None
+            if fallback and args and _reads_from_the_end(fallback, args.arg):
+                errors.append(
+                    f"{path}:{fallback.lineno}: the fallback reads *{args.arg} from the end, where"
+                    " torch.compile leaves out those that equal their defaults: name the parameters,"
+                    " the optional ones with the operator's defaults"
+                )
+    return errors
+
+
+def _fallback_of(call: ast.AST, functions: list[ast.FunctionDef]) -> ast.FunctionDef | ast.Lambda | None:
+    """The function that dispatcher(operator, fallback) falls back to, where the file writes it out: a lambda,
+    or the function of the name that is defined last before the call.
+    """
+    if not isinstance(call, ast.Call) or _last_part(ast.unparse(call.func)) != "dispatcher":
+        return None
+    given = [*call.args[1:2], *(keyword.value for keyword in call.keywords if keyword.arg == "fallback")]
+    if given and isinstance(given[0], ast.Lambda):
+        return given[0]
+    name = ast.unparse(given[0]) if given else ""
+    before = [function for function in functions if function.name == name and function.lineno < call.lineno]
+    return max(before, key=lambda function: function.lineno, default=None)
+
+
+def _reads_from_the_end(function: ast.FunctionDef | ast.Lambda, args: str) -> bool:
+    """Whether a function takes its *args apart from the end: x, *_, last = args, or args[-1]."""
+    for node in ast.walk(function):
+        if isinstance(node, ast.Assign) and ast.unparse(node.value) == args:
+            for target in node.targets:
+                names = target.elts if isinstance(target, ast.Tuple | ast.List) else []
+                if any(isinstance(name, ast.Starred) for name in names[:-1]):
+                    return True
+        elif isinstance(node, ast.Subscript) and ast.unparse(node.value) == args:
+            ends = [node.slice.lower, node.slice.upper] if isinstance(node.slice, ast.Slice) else [node.slice]
+            if any(isinstance(end, ast.UnaryOp) and isinstance(end.op, ast.USub) for end in ends):
+                return True
+    return False
 
 
 # ---- units: which operator or model is a file of? ----

@@ -5,6 +5,7 @@
 
 import contextlib
 import copy
+import dataclasses
 import inspect
 import json
 import os
@@ -14,7 +15,7 @@ from types import SimpleNamespace
 import pytest
 import torch
 
-from aklr.core.operator import Axis, Definition, Tensor
+from aklr.core.operator import Axis, Definition, Scalar, Tensor
 from aklr.core.runtime import dispatch, dispatcher
 from aklr.evaluation.processes import Processes
 from aklr.plugins import check
@@ -183,6 +184,31 @@ def test_a_dispatchers_calls_are_judged_only_where_the_source_tells_which_it_is(
         check._check_dispatcher_calls(operator)
 
 
+@pytest.mark.parametrize(
+    ("fallback", "error"),
+    [
+        ("lambda a, b, negate=False: a", None),
+        ("lambda a, b, *held: a", None),
+        ("super().forward", None),  # the engine's: not in the source
+        ("lambda a, b, negate: a", "'negate' has no default"),
+        ("lambda a, b, negate=True: a", "'negate' is True by default"),
+        ("native", "'negate' has no default"),
+    ],
+)
+def test_a_fallback_leaves_out_the_optional_inputs_as_the_operator_does(operator, fallback, error):
+    (Path(inspect.getfile(operator)).parent / "layer.py").write_text(
+        f"""class Ours(Engines):
+    def __init__(self):
+        def native(a, b, negate):
+            return a
+
+        self._dispatch = dispatcher(operator.{operator.__name__}, fallback={fallback})
+"""
+    )
+    with pytest.raises(ValueError, match=error) if error else contextlib.nullcontext():
+        check._check_fallback_defaults(operator)
+
+
 def test_a_static_run_takes_no_self(operator, monkeypatch):
     monkeypatch.setattr(operator.reference, "run", staticmethod(lambda a, b, negate=False: a + b))
     check._check_signatures(operator)
@@ -285,6 +311,7 @@ class SubclassCheck:
 
     def __init__(self, operator, monkeypatch):
         self.operator, self.monkeypatch = operator, monkeypatch
+        self.dtype = torch.float32
 
     def error(self, forward, engine=Engines, layer=None, init=None, change="") -> str:
         """What is wrong with a subclass with this forward, "" for nothing."""
@@ -295,7 +322,8 @@ class SubclassCheck:
         layer = engine() if layer is None else layer
         run = lambda self, a, b, negate=False: engine.forward(layer, a, b, negate=negate)  # noqa: E731 - as a method
         self.monkeypatch.setattr(self.operator.baseline, "run", run)
-        group = {"a": torch.ones(2, 3), "b": torch.ones(2, 3), "negate": False}
+        ones = torch.ones(2, 3, dtype=self.dtype)
+        group = {"a": ones, "b": ones.clone(), "negate": False}
         try:
             check._check_subclasses(self.operator, (cls,), group, change)
         except ValueError as e:
@@ -334,6 +362,41 @@ def test_none_for_an_argument_the_engine_declares_optional_fails_where_infer_out
     forward = lambda self, a, b, *, negate: choose(a, b, negate)  # noqa: E731 - as a method
     assert "b = None, compiled" in subclass.error(forward, change="b = None")
     assert subclass.error(forward, change="a = None") == ""  # the engine does not take that
+
+
+def in_bf16(operator, monkeypatch) -> None:
+    """Has the made-up operator take and return bfloat16 alone."""
+    definition = operator.definition
+    inputs = {
+        name: dataclasses.replace(arg, dtypes=(torch.bfloat16,)) if isinstance(arg, Tensor) else arg
+        for name, arg in definition.inputs.items()
+    }
+    outputs = {"y": dataclasses.replace(definition.outputs["y"], dtypes=(torch.bfloat16,))}
+    narrowed = dataclasses.replace(definition, inputs=inputs, outputs=outputs)
+    monkeypatch.setattr(operator, "definition", narrowed)
+
+
+def test_a_dtype_left_to_the_engine_fails_where_infer_outputs_gives_the_operators(
+    operator, subclass, monkeypatch
+):
+    """As vLLM's DeepseekScalingRotaryEmbedding: float16 is the engine's, and bfloat16 was inferred."""
+    in_bf16(operator, monkeypatch)
+    subclass.dtype = torch.bfloat16
+    choose = dispatcher(operator, fallback=lambda a, b, negate=False: Engines().forward(a, b, negate=negate))
+    forward = lambda self, a, b, *, negate: choose(a, b, negate)  # noqa: E731 - as a method
+    change = "bfloat16 as float16"
+    assert f"{change}, compiled" in subclass.error(forward, change=change)
+    monkeypatch.setattr(operator, "infer_outputs", lambda call: {"y": call["a"].to("meta")})
+    assert subclass.error(forward, change=change) == ""
+
+
+def test_only_a_dtype_the_operator_does_not_take_is_a_change(operator, monkeypatch):
+    group = {"a": torch.ones(2, 3), "b": torch.ones(2, 3), "negate": False}
+    assert "bfloat16 as float16" not in check._changed_inputs(operator, group)
+    in_bf16(operator, monkeypatch)
+    group |= {"a": group["a"].bfloat16(), "b": group["b"].bfloat16()}
+    changed = check._changed_inputs(operator, group)["bfloat16 as float16"]
+    assert changed["a"].dtype == changed["b"].dtype == torch.float16
 
 
 def test_a_subclass_that_leaves_the_call_to_the_engine_is_not_checked_with_a_kernel(subclass):
@@ -444,6 +507,63 @@ def test_a_copy_is_of_its_originals_class_and_keeps_shared_tensors_shared():
 
 def die() -> None:
     os._exit(1)
+
+
+@pytest.fixture
+def with_mode(with_workload, monkeypatch):
+    """The made-up operator with a mode: y = a + b, or a - b. Its workload is of plus."""
+    definition = with_workload.definition
+    mode = Scalar(type=str, values=("plus", "minus"), description="+ or -", optional=True, default="plus")
+    widened = dataclasses.replace(definition, inputs=definition.inputs | {"mode": mode})
+    monkeypatch.setattr(with_workload, "definition", widened)
+    data = workload(4)
+    data["inputs"]["mode"] = {"scalar": "plus"}
+    file = Path(inspect.getfile(with_workload)).parent / "workloads" / "made_up.json"
+    file.write_text(json.dumps({"description": "", "workloads": [data]}))
+    monkeypatch.setattr(with_workload.reference, "run", in_mode)
+    monkeypatch.setattr(with_workload.baseline, "run", in_mode)
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(check, "_gpu_or_fake_tensors", contextlib.nullcontext)
+    monkeypatch.setattr(check, "_needs_another_gpu", lambda inputs: False)
+    return with_workload
+
+
+def in_mode(self, a, b, negate=False, mode="plus"):
+    return a + b if mode == "plus" else a - b
+
+
+def test_a_baseline_that_ignores_a_choice_fails(with_mode, monkeypatch):
+    """As vLLM's GroupedTopk with AITER on, which scores by sigmoid also where softmax is asked for."""
+    check._check_baseline_choices(with_mode)
+    monkeypatch.setattr(with_mode.baseline, "run", lambda self, a, b, negate=False, mode="plus": a + b)
+    with pytest.raises(ValueError, match="mode = 'minus': the baseline's y"):
+        check._check_baseline_choices(with_mode)
+
+
+def test_a_choice_the_operator_does_not_support_is_left_out(with_mode, monkeypatch):
+    monkeypatch.setattr(with_mode.baseline, "run", lambda self, a, b, negate=False, mode="plus": a + b)
+    monkeypatch.setattr(with_mode, "supports", lambda call: call["mode"] == "plus")
+    check._check_baseline_choices(with_mode)
+
+
+def test_a_choice_the_engine_refuses_is_no_finding(with_mode, monkeypatch):
+    def run(self, a, b, negate=False, mode="plus"):
+        if mode == "minus":
+            raise ValueError("not with these sizes")
+        return a + b
+
+    monkeypatch.setattr(with_mode.baseline, "run", run)
+    check._check_baseline_choices(with_mode)
+
+
+def test_a_baseline_wrong_on_the_workload_itself_is_left_to_evaluation(with_mode, monkeypatch):
+    monkeypatch.setattr(with_mode.baseline, "run", lambda self, a, b, negate=False, mode="plus": a * 9)
+    with pytest.raises(check._NotCheckedError, match="its workload"):
+        check._check_baseline_choices(with_mode)
+
+
+def test_a_choice_is_an_input_whose_values_are_listed_by_name(with_mode):
+    assert check._choices(with_mode) == {"mode": ("plus", "minus")}
 
 
 @needs_gpu

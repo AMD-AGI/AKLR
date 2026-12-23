@@ -36,6 +36,7 @@ from aklr.core.operator import (
     Operator,
     RangeValue,
     Reference,
+    Scalar,
     Tensor,
     Workload,
 )
@@ -44,6 +45,7 @@ from aklr.core.platform.env import env_flag
 from aklr.core.platform.versions import unsatisfied_requirements
 from aklr.core.runtime import Choice, dispatch
 from aklr.evaluation.processes import Processes
+from aklr.evaluation.tasks import base
 from aklr.evaluation.tasks.base import outputs
 
 PLUGINS = Path(__file__).parent
@@ -55,7 +57,7 @@ class CheckResult:
     """The result of one check."""
 
     name: str  # the operator, the file that does not load, or the engine
-    check: str  # definition, call, registration or takeover
+    check: str  # definition, call, registration, takeover or baseline
     passed: bool | None  # None: not checked
     reason: str = ""  # why it failed, why it was not checked, or what was left out
 
@@ -149,6 +151,7 @@ def _check_definition(operator: type[Operator]) -> None:
     _check_criteria_dtypes(operator)
     _check_workload_files(operator)
     _check_dispatcher_calls(operator)
+    _check_fallback_defaults(operator)
 
 
 def _check_signatures(operator: type[Operator]) -> None:
@@ -292,6 +295,60 @@ def _dispatcher_calls(scope: ast.Module | ast.ClassDef, operator_name: str) -> l
         and not any(isinstance(arg, ast.Starred) for arg in node.args)
         and all(keyword.arg for keyword in node.keywords)
     ]
+
+
+def _check_fallback_defaults(operator: type[Operator]) -> None:
+    """A dispatcher's fallback leaves out each optional input at the value the operator does. Read from the
+    source: a fallback that is not a lambda or a function of the file is left to the takeover check.
+
+    Wrong:  inputs = {"x": ..., "scale": optional}, fallback=lambda x, scale: ...
+    Right:  fallback=lambda x, scale=None: ...
+    Why:    torch.compile leaves out the arguments at the end that equal their defaults.
+    """
+    if not _has_custom_op(operator):
+        return
+    for file in sorted(Path(inspect.getfile(operator)).parent.glob("*.py")):
+        source = file.read_text()
+        if "dispatcher" not in source:
+            continue
+        tree = ast.parse(source)
+        functions = [node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)]
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and _makes_dispatcher(node, operator.__name__):
+                fallback = _written_fallback(node, functions)
+                error = _wrong_default(operator, fallback.args) if fallback else ""
+                if error:
+                    raise ValueError(f"{file.name}:{node.lineno}: the fallback's {error}")
+
+
+def _written_fallback(
+    made: ast.Call, functions: list[ast.FunctionDef]
+) -> ast.FunctionDef | ast.Lambda | None:
+    """The fallback of dispatcher(operator, fallback): a lambda, or the function of the name that is defined
+    last before it. None where the file does not write it out.
+    """
+    given = [*made.args[1:2], *(keyword.value for keyword in made.keywords if keyword.arg == "fallback")]
+    if given and isinstance(given[0], ast.Lambda):
+        return given[0]
+    name = ast.unparse(given[0]) if given else ""
+    before = [function for function in functions if function.name == name and function.lineno < made.lineno]
+    return max(before, key=lambda function: function.lineno, default=None)
+
+
+def _wrong_default(operator: type[Operator], parameters: ast.arguments) -> str:
+    """The first parameter that does not stand for its optional input when left out, and why; "" for none."""
+    names = [parameter.arg for parameter in (*parameters.posonlyargs, *parameters.args)]
+    without_default = len(names) - len(parameters.defaults)
+    for place, (name, arg) in enumerate(zip(names, operator.definition.inputs.values(), strict=False)):
+        if not arg.optional:
+            continue
+        expected = arg.default if isinstance(arg, Scalar) else None
+        if place < without_default:
+            return f"{name!r} has no default, the operator leaves it out at {expected!r}"
+        default = parameters.defaults[place - without_default]
+        if isinstance(default, ast.Constant) and default.value != expected:
+            return f"{name!r} is {default.value!r} by default, the operator leaves it out at {expected!r}"
+    return ""
 
 
 def _makes_dispatcher(value: ast.expr, operator_name: str) -> bool:
@@ -450,6 +507,8 @@ def _check_engine(engine: str, operators: list[type[Operator]]) -> Iterator[Chec
         if registration.passed:
             for operator in operators:
                 yield _check_operator_takeover(process, operator)
+                if _choices(operator):
+                    yield _check_operator_baseline(process, operator)
     finally:
         process.close()
 
@@ -805,7 +864,7 @@ def _as_subclass(subclass: type, layer: Any) -> Any:
 
 
 class _BaselineError(_NotCheckedError):
-    """The baseline does not get to the engine's method."""
+    """The baseline raises, before it gets to the engine's method or in it."""
 
 
 def _at_engine_call(
@@ -1021,7 +1080,8 @@ def _uninitialized_memory_filled() -> Iterator[None]:
 
 def _changed_inputs(operator: type[Operator], inputs: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """The inputs with one of them changed, by the change in words: "bias = None" for a tensor, and for a
-    scalar a value the definition leaves out, "num_fused_shared_experts = 1".
+    scalar a value the definition leaves out, "num_fused_shared_experts = 1". And with every bfloat16 tensor
+    in float16, where the definition leaves that out: a server may run a model in either.
     """
     changed = {}
     for name, arg in operator.definition.inputs.items():
@@ -1038,6 +1098,14 @@ def _changed_inputs(operator: type[Operator], inputs: dict[str, Any]) -> dict[st
         for other in values:
             if isinstance(arg, Tensor) or other not in arg.values:
                 changed[f"{name} = {other}"] = inputs | {name: other}
+    halves = {
+        name: value.to(torch.float16)
+        for name, value in inputs.items()
+        if isinstance(value, torch.Tensor) and value.dtype == torch.bfloat16
+    }
+    dtypes = [arg.dtypes for name, arg in operator.definition.inputs.items() if name in halves]  # type: ignore[union-attr]  # those of tensors
+    if any(torch.float16 not in allowed for allowed in dtypes):
+        changed["bfloat16 as float16"] = inputs | halves
     return changed
 
 
@@ -1063,6 +1131,80 @@ def _check_shapes_backend(graph: torch.fx.GraphModule, _: list[Any]) -> Callable
             return returned
 
     return CheckedGraph(graph).run
+
+
+# ---- baseline: does it compute what the call asks for? ----
+
+
+def _check_operator_baseline(process: _EngineProcess, operator: type[Operator]) -> CheckResult:
+    check = functools.partial(_run_check, operator.name, "baseline", _check_baseline_choices, operator)
+    outcome = process.call(check)
+    if isinstance(outcome, Exception):  # the engine may die of these inputs
+        return CheckResult(name=operator.name, check="baseline", passed=None, reason=str(outcome))
+    return outcome  # type: ignore[no-any-return]  # what _run_check returned in the process
+
+
+def _check_baseline_choices(operator: type[Operator]) -> None:
+    """The baseline follows a choice the definition gives by name, as the reference does.
+
+    Wrong:  scoring_func may be "sigmoid" or "softmax", and the baseline turns on an engine setting under
+            which the engine scores by sigmoid whatever it is told
+    Why:    a kernel is timed against another computation, and a baseline that is wrong waives the speedup a
+            kernel must reach.
+    """
+    if not torch.cuda.is_available():
+        raise _NotCheckedError("the engine's code needs a GPU")
+    missed = unsatisfied_requirements(operator.requires)
+    if missed:
+        raise _NotCheckedError("; ".join(missed))
+    for workload in _smallest_workloads(operator):
+        with _gpu_or_fake_tensors():
+            inputs = _make_inputs(operator, workload)
+            failures = _baseline_failures(operator, inputs)
+            if failures:  # wrong whatever the choice: Evaluation reports it for each kernel
+                raise _NotCheckedError(f"on its workload as it is, {failures}")
+            for change, changed in _other_choices(operator, inputs):
+                try:
+                    failures = _baseline_failures(operator, changed)
+                except _BaselineError:  # the engine refuses the choice with these sizes
+                    continue
+                if failures:
+                    raise ValueError(f"{change}: {failures}")
+
+
+def _other_choices(operator: type[Operator], inputs: dict[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]:
+    """The inputs with one choice made otherwise, where the operator supports it, with the change in words."""
+    for name, values in _choices(operator).items():
+        for other in values:
+            changed = inputs | {name: other}
+            if other != inputs[name] and operator.supports(changed):
+                yield f"{name} = {other!r}", changed
+
+
+def _choices(operator: type[Operator]) -> dict[str, tuple[str, ...]]:
+    """The inputs whose values the definition lists by name, such as a scoring function. A number may go with
+    the tensors' shapes, which would have to change with it.
+    """
+    return {
+        name: arg.values
+        for name, arg in operator.definition.inputs.items()
+        if isinstance(arg, Scalar) and arg.type is str and len(arg.values) > 1
+    }
+
+
+def _baseline_failures(operator: type[Operator], inputs: dict[str, Any]) -> str:
+    """What is wrong with the baseline's result by the reference's criteria, "" for nothing."""
+    reference = operator.reference()
+    expected = base.call(operator, reference.run, inputs)
+    try:
+        with _without_kernel(operator), torch.no_grad():
+            actual = base.call(operator, operator.baseline().run, inputs)
+    except torch.OutOfMemoryError:
+        raise
+    except Exception as e:
+        raise _BaselineError(f"the baseline raises {_describe(e)}") from e
+    failures = reference.check(actual, expected).failures
+    return "; ".join(f"the baseline's {name}: {failure}" for name, failure in failures.items())
 
 
 # ---- the reference in the place of a kernel ----

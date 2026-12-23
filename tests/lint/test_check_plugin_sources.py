@@ -550,6 +550,50 @@ def test_a_subclass_may_name_its_engine_class_through_an_import(base):
     assert not sources.check_declarations({VLLM_OP: code})
 
 
+def layer_with(fallback: str) -> dict[Path, str]:
+    """A layer whose dispatcher has this fallback: a lambda, or the parameters and body of a function."""
+    if fallback.startswith("lambda"):
+        code = f"run = dispatcher(operator.Act, fallback={fallback})\n"
+    else:
+        parameters, _, body = fallback.partition(": ")
+        code = f"def native({parameters}):\n    {body}\nrun = dispatcher(operator.Act, fallback=native)\n"
+    return {VLLM_OP: code}
+
+
+@pytest.mark.parametrize(
+    "fallback",
+    [
+        # as vLLM's QuantFP8 had it: a compiled call came with 9 of its 13 arguments
+        "*call: x, *_held, scale, scale_ub = call",
+        "*call: return forward(call[0], call[-1])",
+        "x, *held: return forward(x, *held[-2:])",
+        "lambda *call: forward(*call[:-1])",
+    ],
+)
+def test_a_fallback_that_counts_its_arguments_from_the_end_fails(fallback):
+    (error,) = sources.check_fallbacks(layer_with(fallback))
+    assert "from the end" in error
+
+
+@pytest.mark.parametrize(
+    "fallback",
+    [
+        "x, scale=None: return forward(x, scale)",
+        "*call: x, scale, *_held = call",
+        "*call: return forward(*call[:3])",
+        "x, *held: return forward(x)[-1]",
+        "lambda x, *held: forward(x)",
+    ],
+)
+def test_a_fallback_that_counts_its_arguments_from_the_front_is_right(fallback):
+    assert not sources.check_fallbacks(layer_with(fallback))
+
+
+def test_a_function_that_is_no_fallback_may_count_from_the_end():
+    code = "def dispatch(*call):\n    x, *_held, scale = call\n    return select(op, call, {})\n"
+    assert not sources.check_fallbacks({VLLM_OP: code})
+
+
 def review_notes(source: str, capsys: pytest.CaptureFixture[str]) -> str:
     assert not sources.check_reference_independence({REFERENCE: source})
     return capsys.readouterr().err
