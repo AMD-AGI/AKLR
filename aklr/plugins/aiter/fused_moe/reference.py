@@ -1,29 +1,56 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
+from enum import IntEnum
 from typing import Any
 
 import torch
 
 from aklr.core.operator import Correctness, Reference, SNRCriterion
 from aklr.core.operator.criteria import FP4_SNR
-from aklr.plugins.aiter.fused_moe.layout import (
-    RELU2,
-    SILU,
-    SITUV2,
-    SWIGLU,
-    SWIGLU_BF16_ROWS,
-    SWIGLU_LIMIT,
-    flat_scales,
-    unshuffle_scale,
-    unshuffle_weight,
-)
+
+
+class Activation(IntEnum):
+    """The activations served, by the integers aiter passes for them."""
+
+    SILU = 0
+    SWIGLU = 2
+    SITUV2 = 3
+    RELU2 = 5
+
+
+SWIGLU_BF16_ROWS = 256
+SWIGLU_LIMIT = 7.0
 
 _MAGNITUDES = (0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0)
 _OUTPUT_DTYPES = (torch.bfloat16, torch.float16)
 # SiTUv2's two activation formats have tighter error bounds than generic MXFP4 MoE.
 _SITU_A4 = SNRCriterion(min_db=25)
 _SITU_A8 = SNRCriterion(min_db=20)
+
+
+def flat_scales(activation: int, gate_mode: str) -> bool:
+    """The 64-byte tiles use one scale matrix spanning all local experts."""
+    return activation == Activation.SITUV2 or gate_mode == "interleave"
+
+
+def unshuffle_weight(packed: torch.Tensor, flat: bool, gate_up: bool) -> torch.Tensor:
+    """Restore an expert's rows of packed pairs, gate rows before up rows."""
+    data = packed.view(torch.uint8)
+    rows, cols = data.shape
+    if gate_up:
+        return data.view(rows // 32, 2, cols // 64, 4, 16, 16).permute(1, 0, 4, 2, 3, 5).reshape(rows, cols)
+    tile = 64 if flat else 32
+    return data.view(rows // 16, cols // tile, tile // 16, 16, 16).permute(0, 3, 1, 2, 4).reshape(rows, cols)
+
+
+def unshuffle_scale(scales: torch.Tensor, gate_up: bool) -> torch.Tensor:
+    """Restore an expert's E8M0 bytes, including the padded columns."""
+    data = scales.view(torch.uint8)
+    rows, cols = data.shape
+    tiles = data.view(rows // 32, cols // 8, 4, 16, 2, 2)
+    order = (5, 0, 3, 1, 4, 2) if gate_up else (0, 5, 3, 1, 4, 2)
+    return tiles.permute(order).reshape(rows, cols)
 
 
 def _weight(
@@ -67,17 +94,17 @@ def _round_blocks(x: torch.Tensor, bits: int, grid: torch.Tensor) -> torch.Tenso
 
 
 def _activate(projected: torch.Tensor, call: dict[str, Any]) -> torch.Tensor:
-    if call["activation"] == RELU2:
+    if call["activation"] == Activation.RELU2:
         return torch.relu(projected).square()
     gate, up = projected.chunk(2, dim=-1)
     limit = call["swiglu_limit"]
-    if call["activation"] == SWIGLU:
+    if call["activation"] == Activation.SWIGLU:
         limit = limit or SWIGLU_LIMIT
     if limit:
         gate, up = gate.clamp(max=limit), up.clamp(-limit, limit)
-    if call["activation"] == SILU:
+    if call["activation"] == Activation.SILU:
         return torch.nn.functional.silu(gate) * up
-    if call["activation"] == SWIGLU:
+    if call["activation"] == Activation.SWIGLU:
         return gate * torch.sigmoid(1.702 * gate) * (up + 1)
     beta, linear_beta = call["beta"], call["linear_beta"]
     gate = beta * torch.tanh(gate / beta) * torch.sigmoid(gate)
@@ -85,11 +112,11 @@ def _activate(projected: torch.Tensor, call: dict[str, Any]) -> torch.Tensor:
 
 
 def _activation_bits(call: dict[str, Any]) -> int:
-    if call["activation"] == SITUV2:
+    if call["activation"] == Activation.SITUV2:
         return 8 if call["gate_mode"] == "interleave" else 4
-    if call["gate_mode"] == "interleave" or call["activation"] == RELU2:
+    if call["gate_mode"] == "interleave" or call["activation"] == Activation.RELU2:
         return 16
-    if call["activation"] == SWIGLU and call["hidden_states"].shape[0] < SWIGLU_BF16_ROWS:
+    if call["activation"] == Activation.SWIGLU and call["hidden_states"].shape[0] < SWIGLU_BF16_ROWS:
         return 16
     return 4
 
@@ -101,7 +128,7 @@ class FusedMoEReference(Reference):
 
     def check(self, actual: dict[str, Any], expected: dict[str, Any]) -> Correctness:
         criterion = FP4_SNR
-        if expected["activation"] == SITUV2:
+        if expected["activation"] == Activation.SITUV2:
             criterion = _SITU_A8 if _activation_bits(expected) == 8 else _SITU_A4
         self.criteria = {"output": dict.fromkeys(_OUTPUT_DTYPES, criterion)}
         return super().check(actual, expected)

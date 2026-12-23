@@ -12,8 +12,9 @@ from aklr.core.operator import Axis, Definition, Operator, Scalar, Tensor
 from aklr.plugins.aiter import aiter_op
 from aklr.plugins.aiter.fused_moe.baseline import FusedMoEBaseline
 from aklr.plugins.aiter.fused_moe.initializer import FusedMoEInitializer
-from aklr.plugins.aiter.fused_moe.layout import PER_1X32, RELU2, SILU, SITUV2, SWIGLU, SWIGLU_BF16_ROWS
-from aklr.plugins.aiter.fused_moe.reference import FusedMoEReference
+from aklr.plugins.aiter.fused_moe.reference import SWIGLU_BF16_ROWS, Activation, FusedMoEReference
+
+PER_1X32 = 3
 
 n_tokens = Axis(name="n_tokens", description="token rows")
 model_dim = Axis(name="model_dim", description="hidden size")
@@ -50,7 +51,10 @@ _UNUSED = (
     "w2_global_scale",
 )
 # The activation dtypes on whose paths aiter writes an FP16 output right, by activation.
-_FP16_OUTPUT = {SILU: (torch.float4_e2m1fn_x2, torch.float8_e4m3fn), SWIGLU: (torch.float4_e2m1fn_x2,)}
+_FP16_OUTPUT = {
+    Activation.SILU: (torch.float4_e2m1fn_x2, torch.float8_e4m3fn),
+    Activation.SWIGLU: (torch.float4_e2m1fn_x2,),
+}
 # aiter keeps a route's top-k slot in an int32's top byte; past 128 slots only its SwiGLU port is right.
 _SLOTS = 128
 
@@ -102,7 +106,7 @@ def _weights_first(call: dict[str, Any]) -> bool:
     experts, routes = call["w1"].shape[0], call["topk_ids"].shape[1]
     inter = call["w2"].shape[2] * 2
     return (
-        call["activation"] == SILU
+        call["activation"] == Activation.SILU
         and call["gate_mode"] == "separated"
         and call["swiglu_limit"] in (None, math.inf)
         and inter % 256 == 0
@@ -117,7 +121,7 @@ def _shape_matches(call: dict[str, Any]) -> bool:
     routes = call["topk_ids"].shape[1]
     mask = call["expert_mask"]
     local = call["num_local_tokens"]
-    projections = 1 if call["activation"] == RELU2 else 2
+    projections = 1 if call["activation"] == Activation.RELU2 else 2
     return (
         tokens >= 1
         and experts >= 1
@@ -136,10 +140,10 @@ def _shape_matches(call: dict[str, Any]) -> bool:
 def _activation_matches(call: dict[str, Any]) -> bool:
     activation, mode = call["activation"], call["gate_mode"]
     limit = call["swiglu_limit"]
-    if activation == SITUV2:
+    if activation == Activation.SITUV2:
         if limit is not None or call["beta"] is None or call["linear_beta"] is None:
             return False
-    elif activation != RELU2 and not (limit is None or limit > 0):
+    elif activation != Activation.RELU2 and not (limit is None or limit > 0):
         return False
 
     from aiter.fused_moe import resolve_activation_dtype
@@ -159,27 +163,29 @@ def _activation_matches(call: dict[str, Any]) -> bool:
     if call["dtype"] is not None and quantized not in _FP16_OUTPUT.get(activation, ()):
         return False
     # aiter runs a BF16 SwiGLU off a multiple of 256 on a port that keeps every slot but takes no mask.
-    port = activation == SWIGLU and quantized == torch.bfloat16 and call["w2"].shape[2] % 128 != 0
+    port = activation == Activation.SWIGLU and quantized == torch.bfloat16 and call["w2"].shape[2] % 128 != 0
     if call["topk_ids"].shape[1] > _SLOTS and not port:
         return False
     if port and call["expert_mask"] is not None:
         return False
     # aiter reads one is_shuffled mark as both, except on the paths of ReLU², doweight and the port.
     if not all(getattr(call[name], "is_shuffled", False) for name in ("w1", "w2")) and (
-        activation == RELU2 or call["doweight_stage1"] or port
+        activation == Activation.RELU2 or call["doweight_stage1"] or port
     ):
         return False
-    if activation == SITUV2:
+    if activation == Activation.SITUV2:
         if mode == "interleave":
             return quantized == torch.float8_e4m3fn
         return quantized == torch.float4_e2m1fn_x2 and call["expert_mask"] is None
     if x.shape[1] % 256:
         return False
-    if activation == RELU2:
+    if activation == Activation.RELU2:
         return mode == "separated"
     if mode == "interleave":
         return quantized == torch.float8_e4m3fn
-    return activation == SILU or (quantized == torch.float4_e2m1fn_x2) == (x.shape[0] >= SWIGLU_BF16_ROWS)
+    return activation == Activation.SILU or (
+        (quantized == torch.float4_e2m1fn_x2) == (x.shape[0] >= SWIGLU_BF16_ROWS)
+    )
 
 
 @aiter_op(target="fused_moe", op_version=2, version=">=0.1.30", path="aiter/fused_moe.py")
@@ -205,10 +211,10 @@ class FusedMoE(Operator):
             ),
             "activation": Scalar(
                 type=int,
-                values=(SILU, SWIGLU, SITUV2, RELU2),
+                values=tuple(Activation),
                 description="activation",
                 optional=True,
-                default=SILU,
+                default=Activation.SILU.value,  # an int: a workload's JSON holds an enum by its name
             ),
             "quant_type": Scalar(
                 type=int, values=(PER_1X32,), description="weight quantization", optional=True, default=0
