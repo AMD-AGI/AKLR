@@ -703,3 +703,46 @@ def test_a_file_that_loads_without_an_engine_is_no_finding(code):
 )
 def test_an_engine_a_file_loads_through_a_call_is_found(code):
     assert sources.check_lazy_engine_imports({INITIALIZER: code})
+
+
+BASELINE = PLUGINS / "vllm/custom_ops/act/baseline.py"
+RUNS = "    def run(self, x):\n        return self.as_served(forward)(x)\n"
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        f"class ActBaseline(VllmBaseline):\n    compiled = True  # Qwen3Model\n{RUNS}",
+        "class ActBaseline(VllmBaseline):\n    compiled = False  # one torch op\n",
+        "class ActBaseline(VllmBaseline, DistBaseline):\n    compiled = False  # one torch op\n",
+        f"class _Base(VllmBaseline):\n{RUNS}class ActBaseline(_Base):\n    compiled = True  # Qwen3Model\n",
+    ],
+)
+def test_a_vllm_baseline_that_says_how_a_server_runs_it_is_no_finding(code):
+    assert not sources.check_compiled_marks({BASELINE: code})
+
+
+@pytest.mark.parametrize(
+    ("code", "message"),
+    [
+        ("class ActBaseline(Baseline):\n    compiled = False  # one torch op\n", "inherits no VllmBaseline"),
+        (f"class ActBaseline(VllmBaseline):\n{RUNS}", "does not write out compiled"),
+        (f"class ActBaseline(VllmBaseline):\n    compiled = FUSED  # Qwen3Model\n{RUNS}", "write out"),
+        (f"class ActBaseline(VllmBaseline):\n    compiled = True\n{RUNS}", "the model that is compiled"),
+        ("class ActBaseline(VllmBaseline):\n    compiled = False\n", "why nothing is compiled"),
+        ("class ActBaseline(VllmBaseline):\n    compiled = True  # Qwen3Model\n", "without self.as_served"),
+        (
+            "class ABaseline(VllmBaseline):\n    compiled = False  # one torch op\n"
+            "class BBaseline(ABaseline):\n    pass\n",
+            "BBaseline does not write out compiled",
+        ),
+    ],
+)
+def test_a_vllm_baseline_says_how_a_server_runs_it_and_why(code, message):
+    (error,) = sources.check_compiled_marks({BASELINE: code})
+    assert message in error
+
+
+def test_only_vllm_custom_ops_say_how_a_server_runs_them():
+    code = "class ActBaseline(Baseline):\n    pass\n"
+    assert not sources.check_compiled_marks({PLUGINS / "sglang/layers/act/baseline.py": code})

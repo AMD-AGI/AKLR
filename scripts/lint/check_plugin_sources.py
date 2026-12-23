@@ -53,6 +53,7 @@ def check(files: dict[Path, str]) -> list[str]:
         *check_reference_independence(files),
         *check_lazy_engine_imports(files),
         *check_unit_boundaries(files),
+        *check_compiled_marks(files),
     ]
 
 
@@ -1029,6 +1030,74 @@ def _check_unit_imports(path: Path, tree: ast.Module, own: Path | None, units: s
         f"{path}:{line}: {name} is code of {unit}/, and {rule}: see {layout.RULES}, section 5"
         for (line, unit), name in sorted(names.items(), key=lambda item: (item[0][0], str(item[0][1])))
     ]
+
+
+# ---- vLLM's CustomOps: does a baseline say how a server runs the class? ----
+
+_CUSTOM_OPS = PLUGINS / "vllm/custom_ops"
+_MARKED_BASELINE = "VllmBaseline"  # of aklr/plugins/vllm/vllm_baseline.py: reads the mark
+
+
+def check_compiled_marks(files: dict[Path, str]) -> list[str]:
+    """Every baseline of a vLLM CustomOp says whether a server compiles the class, and why."""
+    errors = []
+    for path, tree in _parse(files).items():
+        if path.name == "baseline.py" and path.is_relative_to(_CUSTOM_OPS):
+            classes = {node.name: node for node in tree.body if isinstance(node, ast.ClassDef)}
+            for cls in classes.values():
+                if not cls.name.startswith("_") and cls.name.endswith("Baseline"):
+                    errors += _check_compiled_mark(path, files[path].splitlines(), cls, classes)
+    return errors
+
+
+def _check_compiled_mark(
+    path: Path, lines: list[str], cls: ast.ClassDef, classes: dict[str, ast.ClassDef]
+) -> list[str]:
+    """A baseline writes compiled out in its own class with the reason beside it, and what it writes has an
+    effect. A class whose name starts with _ is a base of others, which each write their own.
+
+    Wrong:  class FooBaseline(Baseline): ...
+    Wrong:  class FooBaseline(VllmBaseline):
+                compiled = True
+    Right:  class FooBaseline(VllmBaseline):
+                compiled = True  # Qwen3Model
+    Right:  class FooBaseline(VllmBaseline):
+                compiled = False  # one torch op: nothing to fuse
+    """
+    where = f"{path}:{cls.lineno}: {cls.name}"
+    see = f"see {_CUSTOM_OPS}/README.md, step 2"
+    chain, bases = _chain_in_file(cls, classes)
+    if _MARKED_BASELINE not in bases:
+        return [f"{where} inherits no {_MARKED_BASELINE}, which runs vLLM's class as a server does: {see}"]
+    values = [value for value in _values_in_class(cls, "compiled") if isinstance(value, ast.Constant)]
+    if len(values) != 1 or not isinstance(values[0].value, bool):
+        return [f"{where} does not write out compiled = True or compiled = False: {see}"]
+    (value,) = values
+    if not lines[value.lineno - 1].partition("#")[2].strip():
+        reason = "the model that is compiled" if value.value else "why nothing is compiled"
+        return [f"{path}:{value.lineno}: write {reason} in a comment beside compiled: {see}"]
+    calls_as_served = any(
+        isinstance(node, ast.Attribute) and node.attr == "as_served"
+        for link in chain
+        for node in ast.walk(link)
+    )
+    if value.value and not calls_as_served:
+        return [f"{where} is marked compiled and runs vLLM's function without self.as_served: {see}"]
+    return []
+
+
+def _chain_in_file(
+    cls: ast.ClassDef, classes: dict[str, ast.ClassDef]
+) -> tuple[list[ast.ClassDef], set[str]]:
+    """A class and those of its file it inherits, and the names of all the bases they have."""
+    chain, bases = [cls], set()
+    for link in chain:  # grows as bases are found
+        for base in link.bases:
+            name = _last_part(ast.unparse(base))
+            if name in classes and name not in bases:
+                chain.append(classes[name])
+            bases.add(name)
+    return chain, bases
 
 
 # ---- units: which operator or model is a file of? ----

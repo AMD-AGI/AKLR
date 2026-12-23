@@ -33,10 +33,16 @@ custom_ops/activation/    对应 vllm/model_executor/layers/activation.py
 
 新增算子不需要修改这个目录以外的任何文件。
 
-**第 2 步：写算子，以及它的 Reference、Baseline、Initializer。** 写法见 [../../../core/README.md](../../../core/README.md) 第 2 节。这里有三点要注意：
+**第 2 步：写算子，以及它的 Reference、Baseline、Initializer。** 写法见 [../../../core/README.md](../../../core/README.md) 第 2 节。这里有四点要注意：
 
 - 算子的输入，要包括计算用到的全部东西：被接管的方法的参数，以及计算时从对象上读取的权重和配置。
 - Baseline 调用 vLLM 原来的方法。vLLM 在 AMD GPU 上默认运行哪个实现，Baseline 就调用哪个。
+- Baseline 的执行方式也要和服务里一样。它继承 [../vllm_baseline.py](../vllm_baseline.py) 的 `VllmBaseline`，写明 `compiled`，并在同一行注释里写依据，写法见 [activation/baseline.py](activation/baseline.py)。
+  - 先查用到这个类的语言模型。模型类带有 `@support_torch_compile` 时，vLLM 默认用 `torch.compile` 编译它，相邻的几个 op 会融合成一个 kernel；不带时，op 逐个执行。
+  - 由几个 torch op 组成，并且有语言模型会编译它：写 `compiled = True`，注释写模型类的名字，再用 `self.as_served(...)` 调用 vLLM 的方法。漏写的话，Baseline 比服务里慢，kernel 的加速比会虚高。
+  - 只有一个 op、调用现成的 kernel、vLLM 自己已经编译了它、只有视觉编码器用它，或者用它的模型都不编译：写 `compiled = False`，注释写是哪一种。
+  - 写了 `True`，还要检查 Reference。vLLM 的测试多数是和逐个执行的 `forward_native` 比，没有测编译后的结果。先保留官方的计算公式，要求完全相等的判据换成官方的容差。实测编译后的结果仍超出容差时，才改成用 float32 计算、最后舍入一次，并在 docstring 里写明官方测试没有覆盖编译后的结果。
+  - lint 检查有没有写标记和依据，不能判断写得对不对。对不对由 reviewer 确认。
 - `operator.py`、`baseline.py` 等文件不在文件开头 import `vllm`，需要时写在函数里面。在没有安装 vLLM 的环境里，这些文件也会被 import，例如在 SGLang 的镜像里评测全部 kernel 时。所以子类不能写在 `operator.py` 里，要单独放在 `custom_op.py` 里。
 
 ```python
