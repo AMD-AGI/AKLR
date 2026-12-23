@@ -624,7 +624,7 @@ The scripts have run. Under `/tmp/gh-aw/agent/book-weekly/` are:
 | `drift.tsv` | `open`: the drifted case pages, one a line, those to take first first: `id` (`drift:` and the page's name), `page`, `stack` (`new` when `main` wrote the values of a kernel definition the page is taken from after `stack.json` last changed, `old` when of none, `-` when its mapping resolves to none), the Evidence `lines` and `pairs` that drifted, `kernels` (definitions written since the stack, of the page's entries), the day one was last `changed`, the drift's `fingerprint`, and `reviewed`: `not-drifted` when a run found nothing to refresh on the same drift, taken last |
 | `drift_stored/<name>.txt` | `open`: `book_case_kernels.py --stored <page>` for each drifted page, by its name: what `main` stores today for each kernel the page maps |
 | `budget.txt` | `maintenance/book_budget.py`'s report: the book's size by folder and the pages over a cap |
-| `results/manifest.json`, `results/results.json` | `update`: the claims the GPU check ran, and per claim its status (`PASS`, `FAIL`, `NOT_RUN`), why, a `NOT_RUN` claim's `cause`, each run's GPU and values (a validate run's `workload` beside them) and the sizes the two GPUs put on both sides of 1.0 or 1.05 (`ties`); `results/*.log` the runs' output |
+| `results/manifest.json`, `results/results.json` | `update`: the claims the GPU check ran, and per claim its status (`PASS`, `FAIL`, `NOT_RUN`), why, a `NOT_RUN` claim's `cause`, each run's GPU or GPU group and values (a validate run's `workload` beside them) and the sizes the two runs put on both sides of 1.0 or 1.05 (`ties`); `results/*.log` the runs' output |
 | `body.md` | `update`: the pull request's body as it is now |
 | `corrections.tsv` | `update`: the opening run's corrections table, which follows the texts you leave |
 | `opening/taken.jsonl` | `update`: each candidate the opening run decided to change the book, with its page and the words it wrote there |
@@ -725,12 +725,12 @@ with `--candidates-only` (Before the pull request) prints no problem.
    on today's stack (`new`) first and the most drifted pairs first, taking the next page for each one whose kernels
    all moved less than the rule below, until five are refreshed or none is left.
    Where `main`'s value for a case page's kernel is 8% or more from the page's, the new number is a claim (Claims a
-   GPU must confirm), measured on two GPUs before it stays. The new number is what `main` keeps for the kernel now,
+   GPU must confirm), measured twice before it stays. The new number is what `main` keeps for the kernel now,
    since the GPUs time `main` as it is, not a run inside the window: `drift_stored/<page>.txt` (`python3
    harness/scripts/kernel_book/book_case_kernels.py --stored <page>`) gives it per kernel the page maps; a value
    `main` stored before `stack.json` last changed (`drift.tsv`'s `kernels` lists the definitions written since) is of
    another stack than the GPUs run: leave that kernel until `main` measures it again. A move
-   under 8%, twice the 4% a check allows at each end, is one two GPUs cannot tell from the old number, and one within
+   under 8%, twice the 4% a check allows at each end, is one two runs cannot tell from the old number, and one within
    the spread of the window's own runs of that kernel is noise: a kernel whose numbers all moved less is left, and so
    is a size whose kernel time is under twice an empty kernel's on either ruler, or near that line
    (`pitfalls/profiled_timer_floor.md`): it keeps its number and its line even in a kernel a refresh takes whole,
@@ -830,7 +830,7 @@ before the pull request is ready. A statement that source or the ISA settles (`b
 public line, or says what this repository's source does and cites nothing (`CONTRIBUTING.md`), and needs no GPU; a
 line moved to another page unchanged, or a sentence shortened with its numbers unchanged, is no new claim. For each such
 change write a claim, and when it needs one a test, into `/tmp/gh-aw/agent/book-weekly/verify/`; book-gpu-verify runs
-them on a GPU node of a development workspace, each on two GPUs, once this run has ended.
+them on a GPU node of a development workspace, each twice on the GPUs it needs, once this run has ended.
 
 In `open` the claims are this run's output, not an option: a refreshed kernel and every number the change states
 anew go to the GPUs this week, or not into the book. `python3 -I harness/automations/shepherd/scripts/book_verify.py
@@ -850,7 +850,7 @@ and no script will tell you that it is missing.
 | `page` | The page, from the book's folder (`gemm/small_m.md`) |
 | `old`, `new` | The text before and after your change, each a run of the page's text as it is at `<base>` and in your commit (`old` empty when you added it) |
 | `copies` | Every other place your change states the same thing, each `{"page", "old", "new"}`: the statement on another page, an index row, a title, the evidence line it rests on. The claim stands or falls with all of them |
-| `test` | `{"kind": "validate", "under": "<a folder under aklr/plugins/, from the repository's root>", "where": {"<axis>": <n or [n, ...]>}}`: the bench of `python -m aklr validate`, the ruler CI times with, gives `speedup`, `candidate_ms` and `opponent_ms` over the matching workloads; or `{"kind": "script", "file": "c1.py"}`: a script beside the manifest |
+| `test` | `{"kind": "validate", "under": "<a folder under aklr/plugins/, from the repository's root>", "where": {"<axis>": <n or [n, ...]>}}`: the bench of `python -m aklr validate`, the ruler CI times with, gives `speedup`, `candidate_ms` and `opponent_ms` over the matching workloads; or `{"kind": "script", "file": "c1.py"}`: a script beside the manifest. For a multi-GPU script set `"ranks": 8` (use the required count, default 1). Validate uses the contract. |
 | `expect` | What the values must show: `[{"value": "speedup", "op": "range", "bound": [1.13, 1.35]}]`. `range` is for a stated number or range: the values must span it, each end within 4% (the claim's `tolerance`, beside `expect`, at most 0.1). Otherwise `op` is one of `>=`, `<=`, `>`, `<`, `==`, `within` (`bound` `[low, high]`); a list holds when every value holds |
 | `old_expect` | When the numbers of `old` and `new` differ, a number added included, what the `old` numbers would show, in the same form; a qualifier that keeps a number checks it at a size the old text covered and the new does not. A claim that meets its `old_expect` too is not confirmed: the check could not tell the old text from the new |
 
@@ -882,15 +882,24 @@ values into its evidence lines, and a change taken back adds its old words again
 
 Start with `git checkout -q -f ${{ needs.gate.outputs.branch }}`: the checkout is `main`, and `-f` drops what you
 changed before it. `corrections.tsv` is the opening run's table, handed on with the claims; push only when the checks
-of Before the pull request pass. The GPU check ran this pull request's claims on two GPUs each; `results/results.json`
+of Before the pull request pass. The GPU check ran this pull request's claims twice each when resources allowed; `results/results.json`
 says, per claim, its status and each run's values, and `date`, `platform` and `ruler` when, on what and how the runs
 measured; `phase.json`'s `check_run` is the GPU check's run.
 
+Keep existing evidence counts. For new evidence use `runs[].gpus` to specify the actual device grouping, e.g.
+"N=2 serial runs on the same 8 GPUs" or "N=2 serial runs on disjoint groups of 4 GPUs". Reserve "N=2 GPUs"
+for two single-GPU runs on different devices.
+
+For each validate claim, check both runs' `values.schema_path`, `values.workload` and `skipped_schemas` when
+present. A timing belongs only to the measured implementation at that size. If a different implementation with
+the same shape was skipped, never cite its performance from these runs. Narrow the wording to the measured
+implementation or take back an unsupported assertion. For older reports, use only the identities the evidence establishes.
+
 | Status | Do |
 |---|---|
-| `PASS` | Keep the change and its copies. Numbers taken from a run on `main` stay as you wrote them, and that run's evidence line ends with what confirmed them: two GPUs, the month of `date` (`YYYY-MM`), the GPU, the versions `platform` gives for the page's language and its baseline, within the claim's tolerance at the sizes checked. A change no run on `main` measured gives the GPUs' values in an evidence line of its own: in its brackets the month of `date`, the GPU, the versions, N=2 GPUs and how it was timed (a validate claim's `ruler`, a script's from the script; never a command or a tool's name), then the numbers; no `check:`, no script and no run. A size whose values on the two GPUs fall on both sides of a bound the statement uses (1.0, 1.05, "faster") is a tie, and so is a gap under 2% on both (`CONTRIBUTING.md`): a claim's `ties` lists those of 1.0 and 1.05 alone. Write what the results hold and nothing more: no accuracy, correctness or number of runs they do not show. A number the GPUs did not measure keeps its own evidence line. Mark the claim "GPU-checked" in the body, with each run's values, an earlier round's included, and `check_run` |
+| `PASS` | Keep the change and its copies. Numbers taken from a run on `main` stay as you wrote them, and that run's evidence line ends with what confirmed them: the two runs and their devices, the month of `date` (`YYYY-MM`), the GPU, the versions `platform` gives for the page's language and its baseline, within the claim's tolerance at the sizes checked. A change no run on `main` measured gives the GPUs' values in an evidence line of its own: in its brackets the month of `date`, the GPU, the versions, the run count and device grouping and how it was timed (a validate claim's `ruler`, a script's from the script; never a command or a tool's name), then the numbers; no `check:`, no script and no run. A size whose values from the two runs fall on both sides of a bound the statement uses (1.0, 1.05, "faster") is a tie, and so is a gap under 2% on both (`CONTRIBUTING.md`): a claim's `ties` lists those of 1.0 and 1.05 alone. Write what the results hold and nothing more: no accuracy, correctness or number of runs they do not show. A number the GPUs did not measure keeps its own evidence line. Mark the claim "GPU-checked" in the body, with each run's values, an earlier round's included, and `check_run` |
 | `FAIL` | Take the change and its copies back to `old`, or rewrite them to what the GPUs measured, in an evidence line of its own as for `PASS`: no claim's `new` text stays, not even inside a longer line |
-| `NOT_RUN` | Take the change and its copies back to `old`; when both GPUs measured it and only disagreed (`cause` `undecided`), you may rewrite them to what both measured, as for `FAIL`. A claim of any other `cause` was not measured, which says nothing for or against it: list it in the body under "Not measured", its page, what its test measures and its `cause`; the next window takes it up |
+| `NOT_RUN` | Take the change and its copies back to `old`; when both runs measured it and only disagreed (`cause` `undecided`), you may rewrite them to what both measured, as for `FAIL`. A claim of any other `cause` was not measured, which says nothing for or against it: list it in the body under "Not measured", its page, what its test measures and its `cause`; the next window takes it up |
 
 A page that taking a change back leaves over its cut is cut elsewhere on the same page, and a change it leaves over
 the budget elsewhere in the book; the corrections table follows the texts you leave. In `update` write a manifest only

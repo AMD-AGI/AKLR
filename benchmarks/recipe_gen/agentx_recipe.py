@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""AgentX points of an InferenceX lane as a recipe and a registry block: ``fuse_kernel daily-recipe --agentx-points``.
+"""AgentX points of an InferenceX lane as a recipe and a registry block: ``recipe_gen daily-recipe --agentx-points``.
 
 AgentX (``benchmarks/agentx``) measures a model at the points its InferenceX lane publishes, each at its own
 concurrency, on the server InferenceX's recipe launches for that point, with the AgentX client's environment. Its
@@ -31,6 +31,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import yaml
+from agentx.serving_config import RUN_CLIENT_ENV
 
 from . import daily_recipe as dr
 
@@ -57,12 +58,13 @@ POINT_ENVIRONMENT = (
     "PCP_SIZE",
     "DP_ATTENTION",
     "KV_OFFLOADING",
-    "TOTAL_CPU_DRAM_GB",
     "MODEL",
     "MODEL_PREFIX",
     "PRECISION",
     "FRAMEWORK",
 )
+# the KV offload modes AgentX's recipes take (InferenceX's lanes also offload to nvme and dram-nvme)
+KV_OFFLOADING = ("none", "dram")
 TARGET = "mi355x"
 RUNNER_LABEL = "conductor-mi355x"
 
@@ -92,6 +94,12 @@ def spec_identity(spec: dict, row: dict) -> tuple[str, str]:
 
 def point(infx: SimpleNamespace, entry: dict, row: dict, args) -> dict:
     framework = entry["framework"]
+    mode = row.get("kv-offloading", "none")
+    if mode not in KV_OFFLOADING:
+        raise SystemExit(
+            f"daily-recipe: c{row['conc']} of {dr.arm_name(row)} offloads KV to {mode}; AgentX recipes take "
+            f"{' or '.join(KV_OFFLOADING)} only"
+        )
     _, recipe = infx.variant(row)
     environment = infx.environment(row)
     verify = {**environment, "EVAL_ONLY": "true"} if args.real_acceptance else environment
@@ -123,20 +131,19 @@ def point(infx: SimpleNamespace, entry: dict, row: dict, args) -> dict:
         **{
             k: str(v)
             for k, v in recipe.get("benchmark", {}).get("env", {}).items()
-            if k != "ENABLE_AGENTX_POWER"
+            if k != "ENABLE_AGENTX_POWER" and k not in RUN_CLIENT_ENV
         },
         **CLIENT,
         **{k: environment[k] for k in POINT_ENVIRONMENT if k in environment},
         "SPEC_ALGORITHM": algorithm,
         "SPEC_DRAFT_MODEL": draft,
     }
-    # a point's DRAM share is the generator's in some InferenceX versions and the recipe's own in others
-    if "TOTAL_CPU_DRAM_GB" not in client:
-        if row.get("kv-offloading", "none") != "none":
-            raise SystemExit(
-                f"daily-recipe: InferenceX gives no DRAM share to c{row['conc']} of {dr.arm_name(row)} (TOTAL_CPU_DRAM_GB)"
-            )
-        client["TOTAL_CPU_DRAM_GB"] = "0"
+    # a DRAM point's host pool is the recipe's own, in its benchmark.env; some lanes declare none
+    if mode == "dram" and not client.get("KV_OFFLOAD_DRAM_SIZE"):
+        raise SystemExit(
+            f"daily-recipe: InferenceX's recipe declares no host pool (KV_OFFLOAD_DRAM_SIZE) for c{row['conc']} of "
+            f"{dr.arm_name(row)}; leave the point out and add it to the AgentX recipe by hand"
+        )
     if environment.get("KV_OFFLOAD_BACKEND_METADATA"):
         client["KV_OFFLOAD_BACKEND_METADATA"] = environment["KV_OFFLOAD_BACKEND_METADATA"]
         client["KV_OFFLOAD_BACKEND"] = row["kv-offload-backend"]["name"]
@@ -231,6 +238,6 @@ def run(args) -> int:
     print("points:")
     for p in recipe["points"]:
         print(
-            f"  - {p['arm']} c{p['conc']}: {p['gpus']} GPUs, TOTAL_CPU_DRAM_GB {p['client_env']['TOTAL_CPU_DRAM_GB']}"
+            f"  - {p['arm']} c{p['conc']}: {p['gpus']} GPUs, KV_OFFLOAD_DRAM_SIZE {p['client_env'].get('KV_OFFLOAD_DRAM_SIZE', '-')}"
         )
     return 0
