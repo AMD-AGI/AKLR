@@ -84,8 +84,8 @@
         "epsilon": 9.999999974752427e-07
       },
       "accuracy": "passed",
-      "speedup": 1.082,
-      "microseconds": 2.66
+      "speedup": 1.08,
+      "microseconds": 2.71
     },
     {
       "axes": {
@@ -96,7 +96,7 @@
       },
       "accuracy": "passed",
       "speedup": 1.099,
-      "microseconds": 2.66
+      "microseconds": 2.67
     },
     {
       "axes": {
@@ -107,7 +107,7 @@
       },
       "accuracy": "passed",
       "speedup": 1.12,
-      "microseconds": 2.72
+      "microseconds": 2.74
     },
     {
       "axes": {
@@ -117,8 +117,8 @@
         "epsilon": 9.999999974752427e-07
       },
       "accuracy": "passed",
-      "speedup": 1.144,
-      "microseconds": 2.79
+      "speedup": 1.131,
+      "microseconds": 2.81
     },
     {
       "axes": {
@@ -128,8 +128,8 @@
         "epsilon": 9.999999974752427e-07
       },
       "accuracy": "passed",
-      "speedup": 1.15,
-      "microseconds": 2.95
+      "speedup": 1.144,
+      "microseconds": 3.0
     },
     {
       "axes": {
@@ -140,7 +140,7 @@
       },
       "accuracy": "passed",
       "speedup": 1.111,
-      "microseconds": 3.56
+      "microseconds": 3.58
     },
     {
       "axes": {
@@ -150,7 +150,7 @@
         "epsilon": 9.999999974752427e-07
       },
       "accuracy": "passed",
-      "speedup": 1.019,
+      "speedup": 1.047,
       "microseconds": 5.84
     },
     {
@@ -161,8 +161,8 @@
         "epsilon": 9.999999974752427e-07
       },
       "accuracy": "passed",
-      "speedup": 1.065,
-      "microseconds": 16.5
+      "speedup": 1.076,
+      "microseconds": 16.6
     },
     {
       "axes": {
@@ -172,7 +172,7 @@
         "epsilon": 9.999999974752427e-07
       },
       "accuracy": "passed",
-      "speedup": 1.054,
+      "speedup": 1.064,
       "microseconds": 30.1
     },
     {
@@ -183,8 +183,8 @@
         "epsilon": 9.999999974752427e-07
       },
       "accuracy": "passed",
-      "speedup": 1.053,
-      "microseconds": 56.9
+      "speedup": 1.062,
+      "microseconds": 57.0
     }
   ],
   "layout_variants": {
