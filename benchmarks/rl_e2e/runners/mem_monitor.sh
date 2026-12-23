@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Sample the cards' memory and use and the host's memory from sysfs (no GPU context) while a process lives.
-# profilers/parse_baseline_logs.py reads the file, each run's samples by its window.
+# gates/miles_log.py reads the file, each run's samples by its window.
 # Usage: mem_monitor.sh <out_csv> <watch_pid> <interval_sec>
 set -u
 

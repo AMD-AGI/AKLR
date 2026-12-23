@@ -3,9 +3,11 @@
 """The offline rollout sweep of one TP1 SGLang server on one GPU, as paired rounds of fresh servers
 (gates/sweep_verdict.py reads the raw file this writes).
 
-    rollout_sweep.py --model-path <ckpt> --work-dir <scratch> --out raw.json --arm off:off
-        --arm on:on,aklr_src=DIR[,measured_dir=DIR][,aiter_mode=image|stack] --compare global:off:on
+    rollout_sweep.py --model-path <ckpt> --work-dir <scratch> --out raw.json --rounds N
+        --arm off:off --arm on:on,aklr_src=DIR[,measured_dir=DIR]
 
+  arms     the first is the reference. An on arm serves from its checkout's schemas, or from measured_dir
+           (AKLR_MEASURED_DIR). The servers are not traced.
   rounds   a round starts each arm's server once, afresh, on the same GPU, in an order that alternates: A B, B A,
            B A, A B. Two servers of the same code differ and the node drifts; the paired differences of the rounds
            are the sample.
@@ -16,9 +18,8 @@
   value    of the measured passes (after one warm-up pass), the shortest of each wall time: a stall from outside the
            server only ever adds time, and to one pass.
 
-An on arm serves from its checkout's schemas, or from measured_dir (AKLR_MEASURED_DIR). The servers are not traced.
-Exit 1 when a server failed or a point was not validly measured; the raw file says which. The defaults are the
-protocol recipes/sweep_mde_calibration.yaml was measured with: a change of them needs a new calibration.
+A server that failed and a point that was not validly measured are in the raw file, which is then no measurement. The
+defaults are the protocol recipes/sweep_mde_calibration.yaml was measured with: a change of them needs a new calibration.
 """
 
 from __future__ import annotations
@@ -39,46 +40,41 @@ from pathlib import Path
 BENCHMARKS = Path(__file__).resolve().parents[2]
 if str(BENCHMARKS) not in sys.path:  # started by its path, as in a pod: benchmarks/ holds the packages
     sys.path.insert(0, str(BENCHMARKS))
-from utils.files import utc_now, write_json
+from utils.files import write_json
 
 from rl_e2e.gates.gate_common import Server, aklr_env, holds_aklr, read_evidence
 from rl_e2e.gates.sweep_verdict import point_names, protocol_id
 
+AKLR_SITE = Path(__file__).resolve().parent / "aklr_site"  # AKLR's entry points: it is not installed
 FILLER = (
     "Let us verify the intermediate algebraic steps carefully. "
     "Consider the recurrence relation a_{n+1} = 3 a_n - 2 a_{n-1} + n^2 with initial conditions a_0 = 1, a_1 = 4. "
     "By characteristic polynomial (r - 1)(r - 2) = 0, the homogeneous solution is c_1 + c_2 2^n. "
 )
 SUBJECTS = (
-    "a triangle inscribed in a circle", "the roots of a cubic polynomial", "a sequence of partial sums",
-    "the number of lattice paths", "a system of two congruences", "the area under a parabola",
-    "an arrangement of coloured beads", "the digits of a large power", "a random walk on a line",
-    "the divisors of a factorial", "a tiling of a rectangle", "the expected value of a game",
-)  # fmt: skip
+    "a triangle inscribed in a circle",
+    "the roots of a cubic polynomial",
+    "a sequence of partial sums",
+    "the number of lattice paths",
+    "a system of two congruences",
+    "the area under a parabola",
+    "an arrangement of coloured beads",
+    "the digits of a large power",
+    "a random walk on a line",
+    "the divisors of a factorial",
+    "a tiling of a rectangle",
+    "the expected value of a game",
+)
 
 
 def parse_arm(text: str) -> dict:
     name, _, rest = text.partition(":")
     kind, *options = rest.split(",")
     given = dict(option.partition("=")[::2] for option in options)
-    arm = {
-        "name": name,
-        "enable": kind == "on",
-        "aklr_src": "",
-        "measured_dir": "",
-        "aiter_mode": "image",
-    } | given
-    if (
-        not name
-        or kind not in ("off", "on")
-        or len(arm) != 5  # an option of another name
-        or arm["aiter_mode"] not in ("image", "stack")
-        or bool(arm["aklr_src"]) != arm["enable"]
-        or (given and not arm["enable"])
-    ):
-        raise ValueError(
-            f"--arm {text!r}: expected NAME:off or NAME:on,aklr_src=DIR[,measured_dir=DIR][,aiter_mode=image|stack]"
-        )
+    arm = {"name": name, "enable": kind == "on", "aklr_src": "", "measured_dir": "", **given}
+    is_known = kind in ("off", "on") and given.keys() <= {"aklr_src", "measured_dir"}
+    if not name or not is_known or arm["enable"] != bool(arm["aklr_src"]) or (given and not arm["enable"]):
+        raise ValueError(f"--arm {text!r}: expected NAME:off or NAME:on,aklr_src=DIR[,measured_dir=DIR]")
     return arm
 
 
@@ -122,8 +118,10 @@ def http_post(url: str, payload: dict, timeout: float) -> bytes:
         return response.read()
 
 
-COUNTS = {name: re.compile(rb'"%s"\s*:\s*(\d+)' % name.encode()) for name in
-          ("prompt_tokens", "completion_tokens", "cached_tokens")}  # fmt: skip
+COUNTS = {
+    name: re.compile(rb'"%s"\s*:\s*(\d+)' % name.encode())
+    for name in ("prompt_tokens", "completion_tokens", "cached_tokens")
+}
 
 
 def token_counts(body: bytes) -> dict:
@@ -213,25 +211,11 @@ def launch_values(passes: list[dict], protocol: dict) -> tuple[dict, dict]:
 
 def arm_env(arm: dict, args: argparse.Namespace, work: Path) -> dict[str, str]:
     """The arm's own variables. PYTHONPATH is built, not inherited: the --site entries, then for an AKLR arm its
-    checkout and a dist-info with AKLR's entry points, then what of the caller's PYTHONPATH holds no AKLR."""
-    env = aklr_env(
-        arm["enable"],
-        work,
-        trace="",
-        measured_dir=arm["measured_dir"],
-        aiter_mode=arm["aiter_mode"],
-    )
+    checkout and AKLR's entry points, then what of the caller's PYTHONPATH holds no AKLR."""
+    env = aklr_env(arm["enable"], work, trace="", measured_dir=arm["measured_dir"])
     path = list(args.site)
     if arm["enable"]:
-        site = Path(args.work_dir) / "aklr_site"
-        info = site / "aklr-0.1.dev0.dist-info"
-        info.mkdir(parents=True, exist_ok=True)
-        (info / "METADATA").write_text("Metadata-Version: 2.1\nName: aklr\nVersion: 0.1.dev0\n")
-        (info / "entry_points.txt").write_text(
-            "[sglang.srt.plugins]\naklr = aklr.plugins.sglang:register\n\n"
-            "[aiter.plugins]\naklr = aklr.plugins.aiter.provider:provider\n"
-        )
-        path += [arm["aklr_src"], str(site)]
+        path += [arm["aklr_src"], str(AKLR_SITE)]
     path += [e for e in os.environ.get("PYTHONPATH", "").split(os.pathsep) if e and not holds_aklr(e)]
     env["PYTHONPATH"] = os.pathsep.join(dict.fromkeys(path))
     return env
@@ -279,7 +263,7 @@ def measure(arm: dict, args: argparse.Namespace, corpus: dict, protocol: dict, l
     evidence = read_evidence(log)
     if evidence["failure_lines"]:
         raise RuntimeError(f"the server's log has {evidence['failure_lines']} failure lines; see {log}")
-    if not arm["enable"] and evidence["hook_lines"]:
+    if not arm["enable"] and evidence["hooks"] is not None:
         raise RuntimeError("the AKLR-off arm's server logged `aklr hooks`: it is no control arm")
     if arm["enable"] and not evidence["hooks"]:
         raise RuntimeError("the AKLR-on arm's server hooked nothing")
@@ -293,9 +277,8 @@ def measure(arm: dict, args: argparse.Namespace, corpus: dict, protocol: dict, l
     }
 
 
-def launch(arm: dict, args: argparse.Namespace, corpus: dict, protocol: dict, tag: str) -> dict:
-    log, started = Path(args.log_dir) / f"{tag}.server.log", time.time()
-    record = {"arm": arm["name"], "log": str(log), "started_at": started}
+def launch(arm: dict, args: argparse.Namespace, corpus: dict, protocol: dict, log: Path) -> dict:
+    record, started = {"arm": arm["name"], "log": str(log)}, time.time()
     try:
         record |= {"ok": True, **measure(arm, args, corpus, protocol, log)}
     except Exception as error:  # a server that failed is a result: the verdict reads it from the raw file
@@ -308,16 +291,17 @@ def build_parser() -> argparse.ArgumentParser:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("--model-path", required=True, help="the checkpoint, on a node-local disk")
-    parser.add_argument("--work-dir", required=True, help="scratch: AKLR caches and the dist-info site")
-    parser.add_argument("--out", required=True, help="the raw measurements (json)")
-    parser.add_argument("--log-dir", default=None, help="server logs (default: sweep_logs beside --out)")
+    parser.add_argument("--work-dir", required=True, help="scratch: AKLR's caches")
+    parser.add_argument(
+        "--out", required=True, type=Path, help="the raw measurements; the server logs go beside it"
+    )
     parser.add_argument(
         "--arm", action="append", required=True, help="NAME:off | NAME:on,key=value,... (two)"
     )
-    parser.add_argument("--compare", required=True, help="ROLE:REFERENCE:CANDIDATE, ROLE global or aa")
     parser.add_argument("--rounds", type=int, required=True)
-    parser.add_argument("--first-round", type=int, default=0,
-                        help="cards that each run rounds of one sweep number them apart: the order alternates from card to card")  # fmt: skip
+    parser.add_argument(
+        "--first-round", type=int, default=0, help="where the count starts, for cards that share one sweep"
+    )
     parser.add_argument("--gpu", type=int, default=0)
     parser.add_argument("--port", type=int, default=31000)
     parser.add_argument("--site", action="append", default=[], help="PYTHONPATH entry of every arm, first")
@@ -330,8 +314,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--prefill", default="prefill_4k:4096:64,prefill_8k:8192:32", help="NAME:PROMPT_TOKENS:REQUESTS,..."
     )
     protocol.add_argument("--min-window-s", type=float, default=2.0)
-    protocol.add_argument("--tokenizer", default="model", choices=("model", "none"),
-                          help="none: made-up token ids, for the tests' server")  # fmt: skip
+    protocol.add_argument(
+        "--tokenizer", default="model", choices=("model", "none"), help="none: made-up token ids"
+    )
     return parser
 
 
@@ -354,15 +339,12 @@ def protocol_of(args: argparse.Namespace) -> dict:
     }
 
 
-def main() -> int:
+def main() -> None:
     parser = build_parser()
     args = parser.parse_args()
-    out = Path(args.out)
-    args.log_dir = args.log_dir or str(out.parent / "sweep_logs")
-    arms = {a["name"]: a for a in map(parse_arm, args.arm)}
-    role, reference, candidate = args.compare.split(":")
-    if len(args.arm) != 2 or {reference, candidate} != set(arms) or role not in ("global", "aa"):
-        parser.error("two --arm, and --compare global:REFERENCE:CANDIDATE or aa:... of the two")
+    arms = {arm["name"]: arm for arm in map(parse_arm, args.arm)}
+    if len(args.arm) != 2 or len(arms) != 2:
+        parser.error("two --arm of two names, the reference first")
     protocol = protocol_of(args)
     tokenizer = None
     if args.tokenizer == "model":
@@ -370,39 +352,32 @@ def main() -> int:
 
         tokenizer = AutoTokenizer.from_pretrained(args.model_path, trust_remote_code=True)
     corpus, corpus_sha = build_corpus(tokenizer, protocol)
-    segment = {"first_round": args.first_round, "rounds": args.rounds, "started": utc_now(), "gpu": args.gpu}
+    asked = range(args.first_round, args.first_round + args.rounds)
     raw = {
-        "tool": "rollout_sweep",
         "protocol": protocol,
         "corpus_sha256": corpus_sha,
         "protocol_id": protocol_id(protocol, corpus_sha),
         "model": Path(args.model_path).name,
         "arms": arms,
-        "comparisons": [{"role": role, "reference": reference, "candidate": candidate}],
+        "asked": list(asked),  # a call that is cut short leaves fewer rounds than this
         "rounds": [],
-        "segments": [segment],  # what was asked for: a call that is cut short leaves fewer rounds than this
     }
 
     def terminated(signum, _frame):  # the server under way is stopped on the way out
         raise SystemExit(128 + signum)
 
     signal.signal(signal.SIGTERM, terminated)
-    sound = True
-    for index in range(args.first_round, args.first_round + args.rounds):
-        order = round_order(list(arms), index)
+    for index in asked:
         launches = []
-        raw["rounds"].append({"round": index, "order": order, "launches": launches})
-        for position, name in enumerate(order):
-            record = launch(arms[name], args, corpus, protocol, f"r{index:02d}_p{position}_{name}")
+        raw["rounds"].append({"round": index, "launches": launches})
+        for position, name in enumerate(round_order(list(arms), index)):
+            log = args.out.with_suffix("") / f"r{index:02d}_p{position}_{name}.server.log"
+            record = launch(arms[name], args, corpus, protocol, log)
             launches.append(record)
-            sound = sound and record["ok"] and not record["invalid_points"]
-            write_json(out, raw)
-            print(f"[sweep] round {index} {name}: "
-                  + json.dumps({k: v for k, v in record.items() if k != "passes"}), flush=True)  # fmt: skip
-    segment["ended"] = utc_now()
-    write_json(out, raw)
-    return 0 if sound else 1
+            write_json(args.out, raw)
+            shown = json.dumps({k: v for k, v in record.items() if k != "passes"})
+            print(f"[sweep] round {index} {name}: {shown}", flush=True)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

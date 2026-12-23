@@ -9,22 +9,22 @@ Checks what an RL run on Miles (AMD Instinct MI355X) can break and serving check
 | Pull request | `AKLR-CI` | `ci:rl` beside `ci:gpu`, not a draft | the test jobs' own, plus one short pod when the diff calls for a gate |
 | Daily | `AKLR-rl-daily-ci` | schedule, or by hand to re-test one commit | one 8-GPU SaFE node, about 110 minutes |
 
-No check holds two forward passes of the whole model to the same log-probabilities bit for bit: SGLang's own BF16 forward of this model does not repeat (about 0.08 nat a token between two passes of one AKLR-off server). Bitwise repeatability is held one kernel at a time; the weight-reload and routing-replay gates hold the AKLR-on server to what two AKLR-off servers differ by.
+No check holds two forward passes of the whole model to the same log-probabilities bit for bit: SGLang's own BF16 forward of this model does not repeat (about 0.08 nat a token between two passes of one AKLR-off server). Bitwise repeatability is held one kernel at a time; the weight-reload and routing-replay gates let the AKLR-on server differ from an AKLR-off one by no more than two AKLR-off servers differ from each other.
 
 ## 1. Pull requests
 
-`code-lint` plans the checks from the labels and the diff and writes the plan to the job summary. `coverage-report`, the required check, fails when one of them fails.
+`code-lint` plans the checks from the labels and the diff and writes what it selected, and why, to the job summary. `coverage-report`, the required check, fails when one of them fails.
 
 | Check | Runs when | What it holds |
 | --- | --- | --- |
-| `aklr validate --check-repeat` | always | each changed kernel gives the same bits when it runs again |
-| [`verify_bench_contract.py`](gates/verify_bench_contract.py) | the change has schemas to bench | each point the change adds or edits is timed, passed, not demoted and more than 5% faster |
+| `aklr validate --check-repeat` | the change has schemas to bench | each changed kernel of the aiter and sglang plugins gives the same bits when it runs again |
+| [`verify_bench_contract.py`](gates/verify_bench_contract.py) | the same | each point the change adds or edits there is timed, passed, not demoted and more than 5% faster |
 | Weight reload, [`gate_weight_reload.py`](gates/gate_weight_reload.py) | the diff touches the weight epoch, the sglang hooks, or a package that holds copies derived from weights | scores move with perturbed weights and come back, over Miles's update path with a request in flight |
 | Routing replay, [`gate_routing_replay.py`](gates/gate_routing_replay.py) and [`moe_routing_check.py`](gates/moe_routing_check.py) | the diff touches the fused MoE, its routing, or a BF16 fused_moe schema | the replayed experts are the ones that ran; the changed kernels are right on extreme routings |
 
-The selection rules are `PATH_RULES` and `CONTENT_RULES` in [`run_pr_rl_gates.py`](gates/run_pr_rl_gates.py). The gates serve the full Qwen3.5-35B-A3B on two cards. A kernel the pull request adds carries no measurement yet, so the gates' server does not serve it: `moe_routing_check.py` and the repeat check run it directly.
+The selection rules are `PATHS` and `TEXTS` in [`run_pr_rl_gates.py`](gates/run_pr_rl_gates.py). The gates serve the full Qwen3.5-35B-A3B on two cards. A kernel the pull request adds carries no measurement yet, so the gates' server does not serve it: `moe_routing_check.py` and the repeat check run it directly.
 
-Every pod first runs the Miles drift tests (`tests/plugins/sglang/test_miles_compat.py`) in the Miles image. The job `miles-cpu-compat` runs them for every commit where a runner holds that image.
+Every RL pod first runs the Miles drift tests (`tests/plugins/sglang/test_miles_compat.py`) in the Miles image. The job `miles-cpu-compat` runs them for every commit where a runner holds that image.
 
 ## 2. The daily run
 
@@ -35,7 +35,7 @@ The run is `PASS`, `FAIL`, `INCOMPLETE`, or `INVALID_NO_TARGET_SERVED` when the 
 
 A run that is not `PASS` puts a ticket in the job summary ([`triage.py`](triage.py)): the commits since the last green run, ranked against what failed, and the command that re-tests one. `AKLR_DISABLE=<contract id>` stops one operator at once.
 
-**By hand**: a reviewer in `main`'s [`allowlist.yaml`](../allowlist.yaml) starts [the workflow](https://github.com/AMD-AGI/AKLR/actions/workflows/rl-daily-ci.yaml) from `main`. It tests the commit `ref` and publishes nothing. `eval_before_train` also scores each arm before training. For a commit whose kernels carry no measurement yet, `measured_dir` names its validation run on the shared storage (`report.json` and `schemas/`), and the AKLR-on arm serves from that.
+**By hand**: a reviewer in `main`'s [`allowlist.yaml`](../allowlist.yaml) starts [the workflow](https://github.com/AMD-AGI/AKLR/actions/workflows/rl-daily-ci.yaml) from `main`. The run tests the commit `ref` with `main`'s bench, recipe, image and AITER, and publishes nothing. `eval_before_train` also scores each arm before training. For a commit whose kernels carry no measurement yet, `measured_dir` names its validation run on the shared storage (`report.json` and `schemas/`), and the AKLR-on arm serves from that.
 
 **Publishing**: as the other sections of the [site](https://amd-agi.github.io/AKLR/). [`report.py`](report.py) renders the run's pages, a manual run's too (the artifact `rl-daily-site`); [`publish.py`](publish.py) merges those of `main`'s scheduled run into site-data's `rl/`, a red run as red, and keeps the past states. Paths, addresses and node numbers are taken out first (`SANITIZE` in `report.py`).
 
@@ -45,19 +45,23 @@ On a CPU, from `benchmarks/`: `python3 -m rl_e2e {plan,report,publish,rerender,e
 
 ```bash
 # which gates a diff selects; nothing runs
-python3 benchmarks/rl_e2e/gates/run_pr_rl_gates.py plan --base origin/main --aklr-root . \
-  --labels '["ci:rl", "ci:gpu"]' --out rl-gates-plan.json
+python3 benchmarks/rl_e2e/gates/run_pr_rl_gates.py plan --base origin/main --aklr-root .
 
 # the tests, on a CPU
 python3 -m pytest -q tests/benchmarks/rl_e2e
 ```
 
-The Miles image is pinned in [`recipes/rl_e2e.yaml`](recipes/rl_e2e.yaml), not in `stack.json`: a change to `stack.json` re-measures every kernel. After a change of image, driver or card model, calibrate the sweep again with AKLR off in both arms:
+The Miles image is pinned in [`recipes/rl_e2e.yaml`](recipes/rl_e2e.yaml), not in `stack.json`: a change to `stack.json` re-measures every kernel. After a change of image, driver or card model, calibrate the sweep again as the daily run measures it, on the eight cards at once with `stack.json`'s AITER (`--site`: a tree that `pip install --target` made in the Miles image), and with AKLR off in both arms:
 
 ```bash
-python3 benchmarks/rl_e2e/runners/rollout_sweep.py --model-path <checkpoint> --work-dir <scratch> --out aa_raw.json \
-  --arm off_a:off --arm off_b:off --compare aa:off_a:off_b --rounds 8
-python3 benchmarks/rl_e2e/gates/sweep_verdict.py calibrate --raw aa_raw.json --out benchmarks/rl_e2e/recipes/sweep_mde_calibration.yaml
+for card in {0..7}; do
+  AITER_JIT_DIR=<scratch>/jit$card python3 benchmarks/rl_e2e/runners/rollout_sweep.py --model-path <checkpoint> \
+    --work-dir <scratch>/$card --out aa/gpu$card.json --site <AITER tree> --arm off_a:off --arm off_b:off \
+    --rounds 1 --first-round $card --gpu $card --port $((31000 + card)) &
+done
+wait
+python3 benchmarks/rl_e2e/gates/sweep_verdict.py calibrate --raw aa/gpu*.json \
+  --out benchmarks/rl_e2e/recipes/sweep_mde_calibration.yaml --set image=... --set aiter=... --set gpu=... --set driver=...
 ```
 
 ## 4. Repository settings
@@ -87,7 +91,7 @@ stack/<stack.json's aiter>/{site,aiter_jit}/  optional: that AITER installed for
 ```
 
 ```bash
-python3 -m rl_e2e eval-sets build --manifest rl_e2e/recipes/eval_sets/fixed_eval_math500_v2.json \
+python3 -m rl_e2e eval-sets build --manifest rl_e2e/recipes/eval_math500_100.json \
   --math500 <MATH-500 test.jsonl> --out <shared>/datasets/eval
 ```
 

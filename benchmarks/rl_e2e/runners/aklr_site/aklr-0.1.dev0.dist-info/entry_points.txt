@@ -1,0 +1,5 @@
+[sglang.srt.plugins]
+aklr = aklr.plugins.sglang:register
+
+[aiter.plugins]
+aklr = aklr.plugins.aiter.provider:provider

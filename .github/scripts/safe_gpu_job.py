@@ -135,14 +135,13 @@ class Deployment:
     RESOURCES = dict(
         replica=1, gpu="8", cpu="96", memory="512Gi", sharedMemory="64Gi", ephemeralStorage="300Gi"
     )
-    SLICES = ("2", "4", "8")
-    # variable, resource, form, the form in words
-    AMOUNTS = (
-        ("SAFE_CPU", "cpu", r"[1-9][0-9]*", "a whole number of CPUs"),
-        ("SAFE_MEMORY", "memory", r"[1-9][0-9]*(Gi|Ti)", "a whole number of Gi or Ti"),
-        ("SAFE_SHARED_MEMORY", "sharedMemory", r"[1-9][0-9]*(Gi|Ti)", "a whole number of Gi or Ti"),
-        ("SAFE_EPHEMERAL_STORAGE", "ephemeralStorage", r"[1-9][0-9]*(Gi|Ti)", "a whole number of Gi or Ti"),
-    )
+    # by variable, the resource a job may name an amount of
+    AMOUNTS = {
+        "SAFE_CPU": "cpu",
+        "SAFE_MEMORY": "memory",
+        "SAFE_SHARED_MEMORY": "sharedMemory",
+        "SAFE_EPHEMERAL_STORAGE": "ephemeralStorage",
+    }
 
     def __init__(self):
         env = os.environ
@@ -156,25 +155,22 @@ class Deployment:
     @classmethod
     def resources(cls, env):
         """RESOURCES, a whole node, unless the job says otherwise: SAFE_GPU 2 or 4 takes that many cards with their
-        share of the CPUs and memory, and each of AMOUNTS' variables names one amount outright."""
-        gpu = env.get("SAFE_GPU") or cls.RESOURCES["gpu"]
-        if gpu not in cls.SLICES:
-            raise ValueError(f"SAFE_GPU must be one of {', '.join(cls.SLICES)}, not {gpu!r}")
-
-        def share(amount):
-            number, unit = re.fullmatch(r"([0-9]+)([A-Za-z]*)", amount).groups()
-            return f"{max(1, int(number) * int(gpu) // int(cls.RESOURCES['gpu']))}{unit}"
-
+        share of the CPUs and memory, and AMOUNTS' variables name an amount outright."""
+        gpu = env.get("SAFE_GPU") or "8"
+        if gpu not in ("2", "4", "8"):
+            raise ValueError(f"SAFE_GPU must be 2, 4 or 8, not {gpu!r}")
         resources = dict(cls.RESOURCES, gpu=gpu)
         for name in ("cpu", "memory", "sharedMemory"):
-            resources[name] = share(cls.RESOURCES[name])
-        for variable, name, form, what in cls.AMOUNTS:
-            amount = env.get(variable)
-            if not amount:
-                continue
-            if not re.fullmatch(form, amount):
-                raise ValueError(f"{variable} must be {what}, not {amount!r}")
-            resources[name] = amount
+            number, unit = re.fullmatch(r"(\d+)(\w*)", resources[name]).groups()
+            resources[name] = f"{int(number) * int(gpu) // 8}{unit}"
+        for variable, name in cls.AMOUNTS.items():
+            if amount := env.get(variable):
+                unit = "" if name == "cpu" else "(Gi|Ti)"
+                if not re.fullmatch(rf"[1-9]\d*{unit}", amount):
+                    raise ValueError(
+                        f"{variable} must be a whole number{unit and ' of Gi or Ti'}, not {amount!r}"
+                    )
+                resources[name] = amount
         return resources
 
     def api(self, method, suffix="", payload=None, allow=()):

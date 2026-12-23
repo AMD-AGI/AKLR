@@ -1,79 +1,79 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
-"""gates/pair_verdict.py on made-up pairs: one case for each way a pair fails."""
+"""gates/pair_verdict.py on made-up pairs held to the committed recipe: one case for each way a pair fails. How a
+mechanism fails in an engine's log is in test_engine_log.py."""
 
 import json
+from pathlib import Path
 
 import pytest
-from rl_e2e.gates import pair_verdict
+from rl_e2e import plan
+from rl_e2e.gates import miles_log, pair_verdict
+
+from tests.benchmarks.rl_e2e import engine_lines
 
 NAN = float("nan")
+RECIPE = plan.load_config()["models"]["qwen35-35b-a3b"]["daily"]["e2e"]
+STEPS = RECIPE["steps"]
 READY = {"rollout_s": 0.002, "queue_size": 3}  # the step waited for no rollout
-FASTER = {"step_time_s": 90.0, "rollout_s": 25.0}
+OFF, ON = "\n".join(engine_lines.OFF), "\n".join(engine_lines.on(STEPS + 1))
+EVAL = "[2026-12-22 10:00:00.1 rollout_executor] metrics.py:58 - eval 9: {'eval/d': 0.9}"
 
 
-def arm(steps: int = 12, each=lambda n: {}, **every) -> list[dict]:
+def steps(ran: int = STEPS, each=lambda n: {}, **every) -> list[dict]:
     """A run's steps: `every` overrides a field on all of them, `each(n)` on step n."""
-    row = {"step_time_s": 95.0, "rollout_s": 30.0, "actor_s": 47.0, "ref_logprob_s": 11.0, "weight_sync_s": 3.8,
-           "abs_diff": 0.0068, "train_rollout_kl": 0.00024, "grad_norm": 0.07, "raw_reward": 0.06, "queue_size": 0,
-           "mean_response_len": 8000.0, "num_training_samples": 128, "truncated_ratio": 0.93}  # fmt: skip
-    return [{"step": n, **row, **every, **each(n)} for n in range(steps)]
-
-
-def aklr_lines(epochs: int = 13) -> list[str]:
-    hooks = [f"(CommandActor pid={e}) aklr hooks 8 sglang functions on sglang 1.0.1" for e in range(4)]
-    return [*hooks, "[aklr plugin] pid=20 framework=sglang target=x.forward route=gdn result=fallback reason=x",
-            *(f"(CommandActor pid={e}) aklr weight epoch {n} (end_weight_update): 0 callbacks, weight_loader on 7 of 9 parameters"
-              for n in range(1, epochs + 1) for e in range(4))]  # fmt: skip
+    row = {
+        **dict.fromkeys(miles_log.STEP_FIELDS, 1.0),
+        "step_time_s": 95.0,
+        "rollout_s": 30.0,
+        "abs_diff": 0.0068,
+        "train_rollout_kl": 0.00024,
+        "grad_norm": 0.07,
+        "raw_reward": 0.3,
+        "mean_response_len": 8000.0,
+        "num_training_samples": 128,
+        "queue_size": 0,
+    }
+    return [{"step": n, **row, **every, **each(n)} for n in range(ran)]
 
 
 @pytest.fixture
 def judge(tmp_path):
-    def call(
-        off: list[dict], on: list[dict], *flags: str, off_log=(), on_log=None, off_hbm=None, on_hbm=None
-    ) -> dict:
-        ready = [f"(CommandActor pid={e}) [2026-01-01 00:02:00] INFO: Uvicorn running on http://10.0.0.1:2000{e}" for e in range(4)]  # fmt: skip
-        logs = {"off": off_log, "on": aklr_lines() if on_log is None else on_log}
-        for name, rows, hbm in (("off", off, off_hbm), ("on", on, on_hbm)):
-            memory = {} if hbm is None else {"rollout_p95_hbm_gib": hbm, "rollout_peak_hbm_gib": hbm}
-            run = {"config": {}, "train_metrics": memory, "health_metrics": {}, "per_step": rows}
-            (tmp_path / f"{name}.json").write_text(json.dumps(run))
-            (tmp_path / f"aklr_{name}.log").write_text("\n".join([*ready, *logs[name]]) + "\n")
-        argv = ["--logs", str(tmp_path), "--out", str(tmp_path), "--off-id", "off", "--on-id", "on", "--steps", "12",
-                "--expect-weight-epochs", "13", *flags]  # fmt: skip
-        return pair_verdict.verdict(pair_verdict.build_parser().parse_args(argv))
+    """The verdict on a pair of equal arms, but for the AKLR-off arm's steps and what `on` overrides of the other."""
+    scores = tmp_path / "scores.jsonl"
+    rows = ({"rollout_id": STEPS - 1, "dataset": "d", "index": i, "reward": i < 90} for i in range(100))
+    scores.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    arm = {"rc": 0, "steps": steps(), "memory_gib": 200.0, "scores_file": scores}
+
+    def call(off: list[dict] = arm["steps"], **on) -> dict:
+        arms = {"off": arm | {"log": OFF, "steps": off}, "on": arm | {"log": ON} | on}
+        return pair_verdict.judge(arms, RECIPE, eval_problems=100)
 
     return call
 
 
 def test_two_equal_arms_pass(judge):
-    result = judge(arm(), arm())
-    assert (result["state"], result["regime"], result["failed_checks"]) == ("PASS", "rollout_bound", [])
+    result = judge()
+    assert (result["state"], result["failed_checks"]) == ("PASS", [])
+    assert result["steady"]["steps"] == list(range(RECIPE["skip_first"], STEPS))
+    assert result["steady"]["on"]["tok_per_gpu_s"] == round(128 * 8000 / (95.0 * 8), 1)
 
 
 @pytest.mark.parametrize(
-    ("change", "failed"),
+    ("failed", "on"),
     [
-        ({"on": arm(13)}, "1_both_runs_finished"),
-        ({"on_log": aklr_lines()[4:]}, "2_aklr_hooked_and_traced"),
-        ({"off_log": aklr_lines()[:1]}, "2_aklr_hooked_and_traced"),
-        ({"on_log": aklr_lines()[:-1]}, "3_weight_epochs_and_no_traceback"),  # one engine is an epoch short
-        ({"off_log": ["Traceback (most recent call last):"]}, "3_weight_epochs_and_no_traceback"),
-        ({"on": arm(step_time_s=98.5)}, "6_e2e_no_regression"),
-        ({"off_hbm": 200.0, "on_hbm": 204.1}, "7_rollout_peak_hbm"),
-    ],
-    ids=[
-        "a step too many",
-        "no hooks",
-        "the off arm hooked",
-        "an epoch lost",
-        "a traceback",
-        "slower",
-        "more memory",
+        ("runs_finished", {"rc": 1}),
+        ("runs_finished", {"steps": steps(STEPS + 1)}),
+        ("weight_epochs", {"log": ON + "\nCUDA out of memory"}),
+        ("e2e_no_regression", {"steps": steps(step_time_s=98.5)}),
+        ("rollout_memory", {"memory_gib": 204.1}),
+        ("rollout_memory", {"memory_gib": None}),
+        ("final_eval", {"scores_file": Path("none")}),
+        ("tail_window", {"steps": steps(raw_reward=0.2)}),
     ],
 )
-def test_each_way_a_pair_fails(judge, change, failed):
-    assert judge(**{"off": arm(), "on": arm()} | change)["failed_checks"] == [failed]
+def test_each_way_a_pair_fails(judge, failed, on):
+    assert judge(**on)["failed_checks"] == [failed]
 
 
 @pytest.mark.parametrize(
@@ -91,34 +91,37 @@ def test_each_way_a_pair_fails(judge, change, failed):
     ],
 )
 def test_the_screen_holds_each_metric_to_its_bounds(judge, name, off, on, status):
-    screen = judge(arm(**{name: off}), arm(**{name: on}))["checks"]["4_convergence_risk_screen"]
+    screen = judge(steps(**{name: off}), steps=steps(**{name: on}))["checks"]["convergence_screen"]
     assert (screen["metrics"][name]["status"], screen["pass"]) == (status, status != "FAIL")
 
 
-def test_a_kl_that_rises_and_a_gradient_that_spikes_once_fail_though_their_means_are_fine(judge):
-    rising = arm(each=lambda n: {"train_rollout_kl": 0.00015 if n >= 7 else 0.0001})
-    spike = arm(each=lambda n: {"grad_norm": 10.0} if n == 1 else {})
-    assert judge(arm(), rising)["checks"]["4_convergence_risk_screen"]["failed"] == ["train_rollout_kl"]
-    assert judge(arm(), spike)["checks"]["4_convergence_risk_screen"]["failed"] == ["grad_norm"]
-
-
-def test_steps_trained_on_the_cold_starts_backlog_are_not_steady(judge):
-    result = judge(arm(each=lambda n: READY if 1 <= n <= 8 else {}), arm())
-    assert (result["state"], result["pass"]) == ("INSUFFICIENT_STEADY_STEPS", False)
-    assert result["checks"]["5_steady_state"]["common_legal_steady_steps"] == [9, 10, 11]
+@pytest.mark.parametrize(
+    ("metric", "value"),
+    [
+        ("train_rollout_kl", lambda n: 0.00015 if n >= 7 else 0.0001),  # it rises
+        ("grad_norm", lambda n: 10.0 if n == 1 else 0.07),  # a spike before the window
+    ],
+)
+def test_a_metric_whose_mean_is_fine_fails_on_its_course(judge, metric, value):
+    metrics = judge(steps=steps(each=lambda n: {metric: value(n)}))["checks"]["convergence_screen"]["metrics"]
+    assert [name for name, found in metrics.items() if found["status"] == "FAIL"] == [metric]
 
 
 @pytest.mark.parametrize(
-    ("on", "outcome", "state"),
+    ("each", "full", "steady"),
     [
-        (FASTER, "pass", "GAIN_CONFIRMED"),
-        ({}, "pass", "NOT_CONFIRMED"),  # the sweep alone is not enough: the pair must show it too
-        (FASTER, "inconclusive", "NOT_CONFIRMED"),
-        (FASTER, "regression", "REGRESSION"),
+        (lambda n: READY if 1 <= n <= 10 else {}, 0, range(11, STEPS)),  # the cold start's backlog
+        (lambda n: READY if n == 10 else {}, 0, range(4, STEPS)),  # ready after the engines were waited for
+        (lambda n: {"rollout_s": 0.002}, 16, range(4, STEPS)),  # the engines out-produce the trainer
+        (lambda n: {"rollout_s": None}, 0, ()),  # nothing says which steps waited
     ],
 )
-def test_the_rollout_gain_is_the_sweeps_and_only_its_regression_fails(judge, tmp_path, on, outcome, state):
-    (tmp_path / "sweep.json").write_text(json.dumps({"outcome": outcome}))
-    result = judge(arm(), arm(**on), "--sweep-verdict", str(tmp_path / "sweep.json"))
-    assert result["checks"]["8_rollout_net_gain"]["state"] == state
-    assert result["failed_checks"] == (["8_rollout_net_gain"] if state == "REGRESSION" else [])
+def test_which_steps_are_steady(judge, each, full, steady):
+    result = judge(steps(queue_size=full, each=each))
+    assert result["steady"]["steps"] == list(steady)
+    is_comparable = len(steady) >= RECIPE["min_steady_steps"]
+    assert result["state"] == ("PASS" if is_comparable else "INSUFFICIENT_STEADY_STEPS")
+
+
+def test_the_step_after_an_eval_is_not_steady(judge):
+    assert 10 not in judge(log=f"{ON}\n{EVAL}")["steady"]["steps"]

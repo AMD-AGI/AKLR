@@ -83,8 +83,6 @@ jobs:
     outputs:
       matrix: ${{ steps.resolve.outputs.matrix }}
       skipped: ${{ steps.resolve.outputs.skipped }}
-      aklr_sha: ${{ steps.commit.outputs.aklr_sha }}
-      aiter_sha: ${{ steps.commit.outputs.aiter_sha }}
       last_green: ${{ steps.published.outputs.last_green }}
       # "Re-run failed jobs" reuses this plan without its checks; later jobs need this attempt's plan.
       attempt: ${{ github.run_attempt }}
@@ -112,7 +110,7 @@ jobs:
           REF: ${{ inputs.ref }}
           MEASURED_DIR: ${{ inputs.measured_dir }}
         run: |
-          [[ -z $MEASURED_DIR || ( $MEASURED_DIR =~ ^/[A-Za-z0-9._/-]+$ && $MEASURED_DIR != *..* ) ]] ||
+          [[ -z $MEASURED_DIR || ( $MEASURED_DIR == /* && $MEASURED_DIR != *..* ) ]] ||
             { echo "::error::measured_dir is an absolute path on the shared storage"; exit 1; }
           sha=$GITHUB_SHA
           if [[ -n $REF ]]; then
@@ -120,10 +118,8 @@ jobs:
             sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$REF" --jq .sha)
           fi
           [[ $sha =~ ^[0-9a-f]{40}$ ]] || { echo "::error::ref did not resolve to a commit"; exit 1; }
-          {
-            echo "aklr_sha=$sha"
-            echo "aiter_sha=$(jq -er '.aiter | select(test("^[0-9a-f]{40}$"))' ../stack.json)"
-          } >> "$GITHUB_OUTPUT"
+          aiter=$(jq -er '.aiter | select(test("^[0-9a-f]{40}$"))' ../stack.json)
+          printf '%s\n' "aklr_sha=$sha" "aiter_sha=$aiter" >> "$GITHUB_OUTPUT"
       - name: Read the published run keys and the last green commit
         # 404 means nothing is published yet; any other error fails the plan.
         id: published
@@ -150,8 +146,8 @@ jobs:
           flags=()
           [[ -z $MANUAL_ACTOR ]] ||
             flags+=(--force --manual-actor "$MANUAL_ACTOR" --manual-ref "$GITHUB_REF" --allowlist "$RUNNER_TEMP/allowlist.yaml")
-          python3 -m rl_e2e plan --commit "$AKLR_SHA" --gpu-runner aklr-safe \
-            --aiter-mode stack --aiter-sha "$AITER_SHA" --latest "$RUNNER_TEMP/latest.json" "${flags[@]}" --out "$RUNNER_TEMP/plan"
+          python3 -m rl_e2e plan --commit "$AKLR_SHA" --aiter-sha "$AITER_SHA" \
+            --latest "$RUNNER_TEMP/latest.json" "${flags[@]}" --out "$RUNNER_TEMP/plan"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: steps.resolve.outputs.skipped != 'true'
         with:
@@ -168,8 +164,7 @@ jobs:
     strategy:
       fail-fast: false
       max-parallel: 1
-      matrix:
-        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: aklr-safe
     # The wait for a node, then the run on it.
     timeout-minutes: 720
@@ -194,19 +189,19 @@ jobs:
           : "${RL_HF_HUB:?set the repository variable AKLR_SHARED_HF_HUB_DIR to the HF hub cache under /shared_nfs}"
           plan=$RUNNER_TEMP/plan/$PLAN
           {
-            echo "IMAGE=$(jq -er '.image.run' "$plan")"
+            echo "IMAGE=$(jq -er .image "$plan")"
+            echo "RL_AKLR_SHA=$(jq -er .aklr_sha "$plan")"
+            echo "RL_AITER_SHA=$(jq -er .aiter_sha "$plan")"
             echo "RL_PLAN=$(base64 -w0 "$plan")"
           } >> "$GITHUB_ENV"
       # The bench is this workflow's commit; the AKLR under test is a worktree beside it. Nothing is installed into
       # the Miles image: AKLR and the stack AITER are on PYTHONPATH.
       - name: Run the sweep, then the 25-step pair, on one SaFE node
-        id: safe
         working-directory: .
         shell: bash .github/scripts/gpu_job.sh {0}
         env:
           AKLR_GPU_RUNNER: aklr-safe
           SAFE_JOB_NAME: rl-daily-${{ matrix.model }}
-          SAFE_WORKSPACE: crusoe-hyperloom-cicd
           SAFE_WORKSPACE_STORAGE: readonly
           # A SaFE workload has three hours at most. The run takes about 110 minutes.
           TIMEOUT_MINUTES: 165
@@ -217,19 +212,17 @@ jobs:
           SAFE_SHARED_MEMORY: 256Gi
           SAFE_EPHEMERAL_STORAGE: 400Gi
           PASS_ENV: >-
-            GITHUB_RUN_ID IMAGE RL_SHARED RL_HF_HUB RL_PLAN RL_MODEL_ID RL_AKLR_SHA RL_AITER_SHA
-            RL_LAST_GREEN RL_RETEST RL_EVAL_BEFORE_TRAIN RL_MEASURED
-          RL_MEASURED: ${{ inputs.measured_dir || '' }}
-          RL_AKLR_SHA: ${{ needs.plan.outputs.aklr_sha }}
-          RL_AITER_SHA: ${{ needs.plan.outputs.aiter_sha }}
+            RL_SHARED RL_HF_HUB RL_PLAN RL_MODEL_ID RL_AKLR_SHA RL_AITER_SHA RL_LAST_GREEN RL_MEASURED
+            RL_EVAL_BEFORE_TRAIN
           RL_LAST_GREEN: ${{ needs.plan.outputs.last_green }}
-          RL_RETEST: ${{ github.event_name != 'schedule' }}
-          RL_EVAL_BEFORE_TRAIN: ${{ inputs.eval_before_train || false }}
+          RL_MEASURED: ${{ inputs.measured_dir }}
+          RL_EVAL_BEFORE_TRAIN: ${{ inputs.eval_before_train }}
         run: |
           set -euo pipefail
           . benchmarks/rl_e2e/runners/pod_setup.sh
           rl_begin 8
           rl_aklr "$RL_AKLR_SHA"
+          [[ -z $RL_MEASURED ]] || rl_measured_dir "$RL_MEASURED"
           rl_model "$RL_MODEL_ID"
           rl_stage_stack "$RL_AITER_SHA"
           rl_miles_compat
@@ -237,21 +230,12 @@ jobs:
           rl_stage_datasets "$RL_DATASET_SHA256" "$RL_PAIR_EVAL"
           base64 -d <<< "$RL_PLAN" > "$RL_STATE/plan.json"
           flags=()
-          [[ $RL_RETEST != true ]] || flags+=(--no-publish)
           [[ $RL_EVAL_BEFORE_TRAIN != true ]] || flags+=(--eval-before-train)
-          [[ -z $RL_LAST_GREEN ]] || flags+=(--last-green "$RL_LAST_GREEN")
-          if [[ -n $RL_MEASURED ]]; then
-            rl_measured_dir "$RL_MEASURED"
-            flags+=(--measured-dir "$RL_MEASURED_DIR")
-          fi
-          cd /root/miles
+          cd /root/miles # not the checkout: its aklr/ would be on the path of the AKLR-off servers
           # Exit code: 0 PASS, 1 FAIL, 3 INCOMPLETE, 5 INVALID_NO_TARGET_SERVED.
-          rl_run python3 "$RL_BENCH/run_daily.py" --plan "$RL_STATE/plan.json" --model-id "$RL_MODEL_ID" \
-            --out "$RL_OUT" --local "$RL_LOCAL" --aklr-root "$RL_AKLR" --aklr-sha "$RL_AKLR_SHA" \
-            --aiter-mode stack --aiter-sha "$RL_AITER_SHA" --site "$RL_SITE" --aiter-jit-dir "$RL_AITER_JIT" \
-            --image "$IMAGE" --image-digest "${IMAGE##*@}" --bench-sha "$(git -C "$RL_SRC" rev-parse HEAD)" \
-            --node mi355x-safe --gpu-util-log "$RL_GPU_UTIL_LOG" --eval-dir "$RL_LOCAL/datasets/eval" \
-            --cwd /root/miles --stamp "$(date -u +%Y%m%d)r$GITHUB_RUN_ID" "${flags[@]}"
+          rl_run python3 "$RL_BENCH/run_daily.py" --plan "$RL_STATE/plan.json" --out "$RL_OUT" --local "$RL_LOCAL" \
+            --aklr-root "$RL_AKLR" --site "$RL_SITE" --aiter-jit-dir "$RL_AITER_JIT" \
+            --measured-dir "${RL_MEASURED_DIR:-}" --last-green "$RL_LAST_GREEN" "${flags[@]}"
       - name: Delete the SaFE workload
         if: always()
         working-directory: .

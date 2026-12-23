@@ -64,9 +64,6 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--out-json", required=True)
     parser.add_argument("--server-gpu", required=True)
     parser.add_argument("--sender-gpu", required=True)
-    parser.add_argument(
-        "--aiter-mode", required=True, choices=("image", "stack"), help="the AKLR arm's AITER"
-    )
     return parser.parse_args()
 
 
@@ -293,12 +290,7 @@ def rescored(server: Server, prompt: list[int], flight: dict, at_pause: int) -> 
 def run_arm(args, arm: str, named, prompts) -> dict:
     work = Path(args.work_dir) / f"weight_reload_{arm}"
     log = work / "server.log"
-    server = Server(
-        args.model_path,
-        log,
-        aklr_env(arm == "on", work, aiter_mode=args.aiter_mode),
-        gpu=args.server_gpu,
-    )
+    server = Server(args.model_path, log, aklr_env(arm == "on", work), gpu=args.server_gpu)
     result: dict = {"arm": arm, "log": str(log), "rounds": []}
     try:
         result["startup_seconds"] = round(server.wait_ready(), 1)
@@ -355,7 +347,7 @@ def verdict(arms: dict) -> dict:
         "1_no_error_hooks_and_weight_loader",
         not any(u["failed_calls"] for u in updates)
         and evidence["failure_lines"] == 0
-        and evidence["hooks"] > 0
+        and evidence["hooks"]
         and [e["epoch"] for e in epochs] == [1, 2, 3, 4]
         and len(loaders) == 1
         and loaders[0] > 0,

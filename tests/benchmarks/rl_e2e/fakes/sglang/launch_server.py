@@ -38,12 +38,11 @@ class Handler(BaseHTTPRequestHandler):
         prompt, new = len(payload["input_ids"]), payload["sampling_params"]["max_new_tokens"]
         time.sleep(prompt * 5e-5 + new * 1e-3)
         experts = "A" * (64 * (prompt + new)) if payload.get("return_routed_experts") else None
-        self.reply({"text": "", "meta_info": {"routed_experts": experts, "prompt_tokens": prompt,
-                                              "completion_tokens": new, "cached_tokens": 0}})  # fmt: skip
+        counts = {"prompt_tokens": prompt, "completion_tokens": new, "cached_tokens": 0}
+        self.reply({"text": "", "meta_info": {"routed_experts": experts, **counts}})
 
 
 if os.environ.get("AKLR_SGLANG_PLUGIN") == "1":
-    print(f"aklr hooks 8 sglang functions on sglang 1.0.1\naklr applied 9/9 sglang hooks on sglang 1.0.1; "
-          f"role=scheduler pid={os.getpid()} targets=fake", flush=True)  # fmt: skip
+    print("aklr hooks 8 sglang functions on sglang 1.0.1", flush=True)
 ThreadingHTTPServer.daemon_threads, ThreadingHTTPServer.request_queue_size = True, 256
 ThreadingHTTPServer(("127.0.0.1", args.port), Handler).serve_forever()

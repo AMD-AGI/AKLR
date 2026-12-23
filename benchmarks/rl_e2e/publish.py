@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
-"""Merge one run's report site into site-data's rl/ section, as mono and e2e do (utils.site.merge_groups): a red run
-is shown red, and a run without a measurement is noted beside the results it did not replace.
+"""Merge one scheduled run's report site into site-data's rl/ section, as mono and e2e do (utils.site.merge_groups): a
+red run is shown red, and a run without a measurement is noted beside the results it did not replace.
 
 The section's previous state, without the runs/ archive, is kept under history/<its run id>/ (utils.history),
 re-rendered like the latest one. `rerender` rebuilds that section's pages, and those of its past states, from the
@@ -51,9 +51,9 @@ def finish(section: Path, latest: dict, before: dict, last_run: dict | None, hom
 def merge(
     site: Path, section: Path, source: dict, *, descends: Callable[[str, str], bool] = git_descends
 ) -> dict:
-    """Merge the run's groups and rebuild the index. A re-test of one commit is refused."""
-    if retests := [row["key"] for row in read_json(site / "manifest.json")["groups"] if not row["publish"]]:
-        raise ConfigError(f"a re-test is never published: {', '.join(retests)}")
+    """Merge the run's groups and rebuild the index. A run started by hand is a re-test, and refused."""
+    if source["event"] != "schedule":
+        raise ConfigError(f"only a scheduled run is published, not one of {source['event']}")
     before = groups_of(section)
     latest, previous = merge_groups(
         site,
@@ -106,13 +106,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--ref", required=True)
     parser.add_argument("--event", required=True)
     args = parser.parse_args(argv)
-    source = {
-        "run_id": args.run_id,
-        "run_url": args.run_url,
-        "commit": args.commit,
-        "ref": args.ref,
-        "event": args.event,
-    }
+    source = {name: getattr(args, name) for name in ("run_id", "run_url", "commit", "ref", "event")}
     try:
         latest = merge(args.site, args.section, source)
     except (ConfigError, ValueError, OSError, KeyError) as error:
