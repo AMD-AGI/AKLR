@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 420" width="720" height="420" font-family="system-ui, sans-serif" font-size="12" fill="#666666">
+<rect width="720" height="420" fill="#ffffff"/>
+<path d="M64 364.0H696" stroke="#b8b8b8"/>
+<text x="56" y="368.0" text-anchor="end">0</text>
+<path d="M64 311.3H696" stroke="#e8e8e8"/>
+<text x="56" y="315.3" text-anchor="end">50</text>
+<path d="M64 258.7H696" stroke="#e8e8e8"/>
+<text x="56" y="262.7" text-anchor="end">100</text>
+<path d="M64 206.0H696" stroke="#e8e8e8"/>
+<text x="56" y="210.0" text-anchor="end">150</text>
+<path d="M64 153.3H696" stroke="#e8e8e8"/>
+<text x="56" y="157.3" text-anchor="end">200</text>
+<path d="M64 100.7H696" stroke="#e8e8e8"/>
+<text x="56" y="104.7" text-anchor="end">250</text>
+<path d="M64 48.0H696" stroke="#e8e8e8"/>
+<text x="56" y="52.0" text-anchor="end">300</text>
+<text x="64.0" y="382" text-anchor="middle">0</text>
+<text x="169.3" y="382" text-anchor="middle">50</text>
+<text x="274.7" y="382" text-anchor="middle">100</text>
+<text x="380.0" y="382" text-anchor="middle">150</text>
+<text x="485.3" y="382" text-anchor="middle">200</text>
+<text x="590.7" y="382" text-anchor="middle">250</text>
+<text x="696.0" y="382" text-anchor="middle">300</text>
+<text x="380.0" y="408" text-anchor="middle">P90 interactivity (tok/s/user)</text>
+<text transform="translate(16 206.0) rotate(-90)" text-anchor="middle">Total throughput (ktok/s/GPU)</text>
+<path d="M64 22h20" stroke="#f47230" stroke-width="2"/><circle cx="74" cy="22" r="4" fill="#f47230"/>
+<text x="90" y="26" fill="#191919">SGLang 1.0.0</text>
+<path d="M194 22h20" stroke="#257de0" stroke-width="2"/><circle cx="204" cy="22" r="4" fill="#257de0"/>
+<text x="220" y="26" fill="#191919">SGLang 1.0.0 + AKLR</text>
+<text x="696" y="26" text-anchor="end">number at a point: concurrent sessions</text>
+<path d="M431.1 350.4L404.8 350.2L388.3 344.5L329.0 324.4L219.9 283.5L184.0 247.6L133.2 210.5L101.0 176.2" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="431.1" cy="350.4" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<text x="439.1" y="343.4">1</text>
+<circle cx="404.8" cy="350.2" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<text x="412.8" y="343.2">2</text>
+<circle cx="388.3" cy="344.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<text x="396.3" y="337.5">4</text>
+<circle cx="329.0" cy="324.4" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<text x="337.0" y="317.4">8</text>
+<circle cx="219.9" cy="283.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<text x="227.9" y="276.5">16</text>
+<circle cx="184.0" cy="247.6" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<text x="192.0" y="240.6">24</text>
+<circle cx="133.2" cy="210.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<text x="141.2" y="203.5">48</text>
+<circle cx="101.0" cy="176.2" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<text x="109.0" y="169.2">80</text>
+<path d="M662.7 346.6L628.5 343.0L546.5 337.5L509.7 321.0L392.6 268.4L345.8 223.3L239.5 151.9L155.9 72.6" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="662.7" cy="346.6" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="670.7" y="339.6">1</text>
+<circle cx="628.5" cy="343.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="636.5" y="336.0">2</text>
+<circle cx="546.5" cy="337.5" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="554.5" y="330.5">4</text>
+<circle cx="509.7" cy="321.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="517.7" y="314.0">8</text>
+<circle cx="392.6" cy="268.4" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="400.6" y="261.4">16</text>
+<circle cx="345.8" cy="223.3" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="353.8" y="216.3">24</text>
+<circle cx="239.5" cy="151.9" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="247.5" y="144.9">48</text>
+<circle cx="155.9" cy="72.6" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="163.9" y="65.6">80</text>
+</svg>
