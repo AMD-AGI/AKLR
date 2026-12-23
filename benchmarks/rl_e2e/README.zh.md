@@ -49,7 +49,7 @@ python3 benchmarks/rl_e2e/gates/run_pr_rl_gates.py plan --base origin/main --akl
   --labels '["ci:rl", "ci:gpu"]' --out rl-gates-plan.json
 
 # 测试，只用 CPU
-python3 -m pytest -q tests/benchmarks/rl_e2e tests/benchmarks/test_rl_e2e.py
+python3 -m pytest -q tests/benchmarks/rl_e2e
 ```
 
 Miles 镜像钉在 [`recipes/rl_e2e.yaml`](recipes/rl_e2e.yaml)，不放在 `stack.json`：改 `stack.json` 会让所有 kernel 重测。换镜像、驱动或卡型号之后，两臂都关掉 AKLR，重新标定 sweep：

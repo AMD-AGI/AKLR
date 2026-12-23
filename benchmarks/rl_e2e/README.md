@@ -49,7 +49,7 @@ python3 benchmarks/rl_e2e/gates/run_pr_rl_gates.py plan --base origin/main --akl
   --labels '["ci:rl", "ci:gpu"]' --out rl-gates-plan.json
 
 # the tests, on a CPU
-python3 -m pytest -q tests/benchmarks/rl_e2e tests/benchmarks/test_rl_e2e.py
+python3 -m pytest -q tests/benchmarks/rl_e2e
 ```
 
 The Miles image is pinned in [`recipes/rl_e2e.yaml`](recipes/rl_e2e.yaml), not in `stack.json`: a change to `stack.json` re-measures every kernel. After a change of image, driver or card model, calibrate the sweep again with AKLR off in both arms:
