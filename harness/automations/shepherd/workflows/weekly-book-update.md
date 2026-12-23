@@ -8,7 +8,9 @@ description: >-
   claim and a throwaway test for each change only a GPU can confirm, and opens one draft pull request, labeled
   book-weekly, that changes the book's pages and their kernel mappings alone. book-gpu-verify runs the claims on a
   GPU node of a development workspace; when it ends, this workflow starts again on the pull request, keeps what the
-  GPUs confirmed, takes back or rewrites the rest, and makes it ready for review. A person reviews and merges it.
+  GPUs confirmed, takes back or rewrites the rest, and makes it ready for review. When no GPU could be used, the timer
+  hands the same claims on again, three times in all, and a pull request nothing was measured for stays a draft. A
+  person reviews and merges it.
 
 on:
   schedule:
@@ -48,7 +50,15 @@ runs-on: aklr-shepherd
 timeout-minutes: 180
 max-turns: 600
 max-ai-credits: 5000
-model: Claude-Opus-5.5
+model: Claude-Opus-5.6
+# gh-aw v1.2.2 and its firewall know no price for it and would count its credits by an estimate: Anthropic's list
+# price per token, https://platform.claude.com/docs/en/about-claude/pricing (2026-12-22)
+models:
+  providers:
+    anthropic:
+      models:
+        claude-opus-5.6:
+          cost: {input: "4e-06", output: "2e-05", cache_read: "2e-07", cache_write: "5e-06"}
 
 concurrency:
   job-discriminator: ${{ github.run_id }}
@@ -91,6 +101,9 @@ steps:
         gh run download "$VERIFY_RUN" -n book-verify-results -D "$STATE_DIR/results"
         [[ ! -f $STATE_DIR/results/corrections.tsv ]] || mv "$STATE_DIR/results/corrections.tsv" "$STATE_DIR/"
         gh pr view "$(jq -r .pr "$STATE_DIR/phase.json")" --json body --jq .body > "$STATE_DIR/body.md"
+        # what the opening run decided and wrote, by candidate: the update says what of it is still written
+        opening=$(jq -r '.claims_run // empty' "$STATE_DIR/results/results.json")
+        [[ -z $opening ]] || gh run download "$opening" -n book-weekly-decisions -D "$STATE_DIR/opening"
       else
         since=$(jq -r .since "$STATE_DIR/phase.json")
         until=$(jq -r .until "$STATE_DIR/phase.json")
@@ -100,13 +113,35 @@ steps:
         # that did not run to its end
         python3 "$KERNEL_BOOK/book_case_kernels.py" > "$STATE_DIR/drift.txt" || [[ $? == 1 ]]
         # the drifted pages the last opening run on main found nothing to refresh on: the same drift is taken last.
-        # An optional record: when it cannot be listed or downloaded, every page is taken in its order.
-        earlier=$(gh api "repos/$GH_REPO/actions/artifacts?name=book-weekly-decisions" --jq \
-          '[.artifacts[] | select((.expired | not) and .workflow_run.head_branch == "main")][0].workflow_run.id // empty') ||
-          { echo "::warning::The last opening run's decisions could not be listed: no page is taken last"; earlier=; }
+        # An optional record: when it cannot be listed or downloaded, every page is taken in its order, and nothing
+        # that run left open is taken up.
+        # That run is one that ended in success: the artifact is there before the pull request is, and a run that failed
+        # after it opened none, so what it decided was not done and what it took up is still to do.
+        runs=$(gh api "repos/$GH_REPO/actions/artifacts?name=book-weekly-decisions" --jq \
+          '[.artifacts[] | select((.expired | not) and .workflow_run.head_branch == "main")][:10][].workflow_run.id') ||
+          { echo "::warning::The last opening run's decisions could not be listed: nothing of it is taken up"; runs=; }
+        earlier=
+        for run in $runs; do
+          [[ $(gh run view "$run" --json conclusion --jq .conclusion) == success ]] || continue
+          earlier=$run; break
+        done
         if [[ -n $earlier ]] && ! gh run download "$earlier" -n book-weekly-decisions -D "$STATE_DIR/earlier"; then
-          echo "::warning::The decisions of run $earlier could not be downloaded: no page is taken last"
-          rm -rf "$STATE_DIR/earlier"
+          echo "::warning::The decisions of run $earlier could not be downloaded: nothing of it is taken up"
+          rm -rf "$STATE_DIR/earlier"; earlier=
+        fi
+        # what that run left open, and the claims its last GPU check did not measure
+        : > "$STATE_DIR/carried.jsonl"
+        if [[ -n $earlier ]]; then
+          checks=$(gh api "repos/$GH_REPO/actions/artifacts?name=book-verify-results" --jq \
+            '[.artifacts[] | select((.expired | not) and .workflow_run.head_branch == "main")][:5][].workflow_run.id') ||
+            { echo "::warning::The GPU checks could not be listed: no unmeasured claim is taken up"; checks=; }
+          for check in $checks; do
+            rm -rf "$STATE_DIR/earlier/results"
+            gh run download "$check" -n book-verify-results -D "$STATE_DIR/earlier/results" || continue
+            [[ $(jq -r .claims_run "$STATE_DIR/earlier/results/results.json") != "$earlier" ]] || break
+            rm -rf "$STATE_DIR/earlier/results"
+          done
+          python3 "$TOOLS/book_weekly.py" carry "$STATE_DIR/earlier" --results "$STATE_DIR/earlier/results" --out "$STATE_DIR"
         fi
         python3 "$TOOLS/book_weekly.py" drift "$STATE_DIR/drift.txt" --repo-dir . --cases "$KERNEL_BOOK/cases" \
           --stack stack.json --reviewed "$STATE_DIR/earlier" --out "$STATE_DIR"
@@ -117,7 +152,7 @@ steps:
         done
         python3 "$TOOLS/book_weekly.py" digest "$STATE_DIR"
         # what the agent is handed to decide, for the check after it
-        echo "handed=$(cat "$STATE_DIR/todo.tsv" "$STATE_DIR/drift.tsv" | sha256sum | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+        echo "handed=$(cat "$STATE_DIR"/{todo.tsv,drift.tsv,prs.jsonl,carried.jsonl} | sha256sum | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
       fi
       python3 "$TOOLS/book_budget.py" > "$STATE_DIR/budget.txt"
       chmod -R a+rwX "$STATE_DIR"
@@ -145,8 +180,8 @@ post-steps:
     run: |
       # an agent that reports its task incomplete fails the run in the incomplete job
       ! grep -qw report_incomplete <<< "$TYPES" || exit 0
-      if [[ $(cat "$STATE_DIR/todo.tsv" "$STATE_DIR/drift.tsv" | sha256sum | cut -d ' ' -f 1) != "$HANDED" ]]; then
-        echo "::error::todo.tsv or drift.tsv is not what the hand-over wrote."
+      if [[ $(cat "$STATE_DIR"/{todo.tsv,drift.tsv,prs.jsonl,carried.jsonl} | sha256sum | cut -d ' ' -f 1) != "$HANDED" ]]; then
+        echo "::error::todo.tsv, drift.tsv, prs.jsonl or carried.jsonl is not what the hand-over wrote."
         exit 1
       fi
       # the tool as the run's commit has it, not the agent's checkout, which it may have changed
@@ -156,9 +191,12 @@ post-steps:
       # a run that opened no pull request changed nothing by its decisions
       opened=()
       grep -qw create_pull_request <<< "$TYPES" || opened=(--no-pull-request)
-      # a refreshed page names its kernel folders, and each has a claim on that page
+      # a refreshed page names its kernel folders, and each has a claim on that page; what the book says already is
+      # read at the run's commit; what is left open goes to the next window
       python3 "$tools/book_weekly.py" decisions "$STATE_DIR" "${opened[@]}" \
-        --manifest "$STATE_DIR/verify/manifest.json" --cases "$KERNEL_BOOK/cases"
+        --manifest "$STATE_DIR/verify/manifest.json" --cases "$KERNEL_BOOK/cases" \
+        --book "$(dirname "$TOOLS")" --base "$GITHUB_SHA" --open "$STATE_DIR/open.jsonl" \
+        --taken "$STATE_DIR/taken.jsonl" | tee -a "$GITHUB_STEP_SUMMARY"
   - name: Keep the decisions
     if: >-
       needs.gate.outputs.phase == 'open' &&
@@ -170,7 +208,20 @@ post-steps:
         /tmp/gh-aw/agent/book-weekly/todo.tsv
         /tmp/gh-aw/agent/book-weekly/drift.tsv
         /tmp/gh-aw/agent/book-weekly/decisions.tsv
+        /tmp/gh-aw/agent/book-weekly/evidence.jsonl
+        /tmp/gh-aw/agent/book-weekly/carried.jsonl
+        /tmp/gh-aw/agent/book-weekly/open.jsonl
+        /tmp/gh-aw/agent/book-weekly/taken.jsonl
         /tmp/gh-aw/agent/book-weekly/verify/manifest.json
+        /tmp/gh-aw/agent/book-weekly/verify/*.py
+      if-no-files-found: ignore
+      retention-days: 90
+  - name: Keep what the update wrote anew
+    if: needs.gate.outputs.phase == 'update'
+    uses: actions/upload-artifact@v7.0.2
+    with:
+      name: book-weekly-rewritten
+      path: /tmp/gh-aw/agent/book-weekly/rewritten.jsonl
       if-no-files-found: ignore
       retention-days: 90
   - name: Finish the window that changed nothing
@@ -207,7 +258,9 @@ post-steps:
       # An opening run hands on its phase even with no claim: the check that follows makes its pull request ready.
       [[ $phase != open || -f $verify/manifest.json ]] || echo '{"claims": []}' > "$verify/manifest.json"
       if [[ -f $verify/manifest.json && $(jq -r .final <<< "$PHASE_JSON") != true ]]; then
-        jq '{phase, round, pr}' <<< "$PHASE_JSON" > "$verify/phase.json"
+        # the GPU check finds the pull request by its branch, and a second try finds the tests by this run
+        jq --argjson run "$GITHUB_RUN_ID" '{phase, round, pr, branch, attempt: 1, claims_run: $run}' \
+          <<< "$PHASE_JSON" > "$verify/phase.json"
         # the corrections table goes with the claims, for the update that follows
         [[ ! -f $STATE_DIR/corrections.tsv ]] || cp "$STATE_DIR/corrections.tsv" "$verify/"
         echo "upload=true" >> "$GITHUB_OUTPUT"
@@ -324,9 +377,23 @@ jobs:
         with:
           name: book-verify
           path: ${{ runner.temp }}/claims
+      - name: Take what the opening run says it wrote
+        if: needs.gate.outputs.phase == 'open' && contains(needs.agent.outputs.output_types, 'create_pull_request')
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: book-weekly-decisions
+          path: ${{ runner.temp }}/decisions
+      - name: Take what the update wrote anew
+        if: needs.gate.outputs.phase == 'update'
+        continue-on-error: true
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: book-weekly-rewritten
+          path: ${{ runner.temp }}/rewritten
       - name: Write only what this phase writes
         env:
           PHASE: ${{ needs.gate.outputs.phase }}
+          READY: ${{ needs.gate.outputs.ready }}
           TYPES: ${{ needs.agent.outputs.output_types }}
         run: |
           # an update that opens a pull request opens a second one; a push or a ready needs one that is open; an agent
@@ -334,6 +401,9 @@ jobs:
           if grep -qw report_incomplete <<< "$TYPES"; then
             wrong=(create_pull_request push_to_pull_request_branch update_pull_request mark_pull_request_as_ready_for_review)
             why="the agent reported its task incomplete"
+          elif [[ $PHASE == update && $READY != true ]]; then
+            wrong=(create_pull_request mark_pull_request_as_ready_for_review)
+            why="no GPU measured a claim of this pull request, so it stays a draft"
           elif [[ $PHASE == update ]]; then
             wrong=(create_pull_request)
           else
@@ -370,6 +440,42 @@ jobs:
             python3 -I "$VERIFY" residue --manifest "$RUNNER_TEMP/results/manifest.json" \
               --results "$RUNNER_TEMP/results/results.json" --base "$base"
           fi
+          echo "$base" > "$RUNNER_TEMP/base"
+      - name: Hold each lesson against the change
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PHASE: ${{ needs.gate.outputs.phase }}
+          TYPES: ${{ needs.agent.outputs.output_types }}
+          BOOK: harness/skills/kernel-optimization-book
+        run: |
+          # the change is applied here, so what a candidate is said to have changed is read from the change: its page,
+          # and the words it wrote there, which the change added
+          after=()
+          if [[ $PHASE == update ]]; then
+            opening=$(jq -r '.claims_run // empty' "$RUNNER_TEMP/results/results.json")
+            if [[ -z $opening ]]; then
+              echo "::warning::The GPU check names no opening run: what it wrote cannot be held against the change."
+              exit 0
+            fi
+            gh run download "$opening" -n book-weekly-decisions -D "$RUNNER_TEMP/decisions"
+            after=(--results "$RUNNER_TEMP/results")
+            [[ ! -f $RUNNER_TEMP/rewritten/rewritten.jsonl ]] || after+=(--rewritten "$RUNNER_TEMP/rewritten/rewritten.jsonl")
+          elif [[ ! -f $RUNNER_TEMP/decisions/taken.jsonl ]]; then
+            ! grep -qw create_pull_request <<< "$TYPES" ||
+              { echo "::error::The opening run left no record of what it wrote."; exit 1; }
+            exit 0
+          fi
+          # the tool as the run's commit has it: a pull request's branch may be older
+          tools=$RUNNER_TEMP/book-weekly-tools
+          mkdir -p "$tools"
+          for name in book_weekly.py book_gaps.py; do git show "$GITHUB_SHA:$BOOK/maintenance/$name" > "$tools/$name"; done
+          # and the body the agent gives counts what is written, not what was decided, nor what was before an update
+          python3 "$tools/book_weekly.py" written "$RUNNER_TEMP/decisions/taken.jsonl" --book "$BOOK" \
+            --base "$(cat "$RUNNER_TEMP/base")" --agent-output /tmp/gh-aw/agent_output.json "${after[@]}" \
+            > "$RUNNER_TEMP/learned.txt" ||
+            { cat "$RUNNER_TEMP/learned.txt"; echo "::error::The pull request counts a lesson its change does not have."; exit 1; }
+          tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/learned.txt"
   push_refused:
     needs: [agent, detection, safe_outputs]
     if: >-
@@ -410,6 +516,7 @@ jobs:
       pr: ${{ steps.phase.outputs.pr }}
       round: ${{ steps.phase.outputs.round }}
       final: ${{ steps.phase.outputs.final }}
+      ready: ${{ steps.phase.outputs.ready }}
     env:
       PYTHONDONTWRITEBYTECODE: '1'
       BOOK_WEEK: harness/automations/shepherd/scripts/book_week.py
@@ -447,8 +554,35 @@ jobs:
           {
             echo "decided=$decided"
             jq -r '"phase=\(.phase)", "since=\(.since // "")", "until=\(.until // "")", "branch=\(.branch // "")",
-              "pr=\(.pr // "")", "round=\(.round // "")", "final=\(.final // false)"' <<< "$decided"
+              "pr=\(.pr // "")", "round=\(.round // "")", "final=\(.final // false)", "ready=\(.ready // false)",
+              "claims_run=\(.claims_run // "")"' <<< "$decided"
           } >> "$GITHUB_OUTPUT"
+      # The GPU check could use no GPU: the same claims go to it again, with no agent. When this run ends in success,
+      # book-gpu-verify starts on the artifact it leaves, as after an opening run. Steps, not a job: gh-aw makes the
+      # agent wait for every job that does not wait for it, and a skipped one would skip the agent.
+      - name: Take the claims no GPU ran
+        if: steps.phase.outputs.phase == 'recheck'
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: book-verify
+          path: ${{ runner.temp }}/book-verify
+          run-id: ${{ steps.phase.outputs.claims_run }}
+          github-token: ${{ github.token }}
+      - name: Count the attempt
+        if: steps.phase.outputs.phase == 'recheck'
+        env:
+          PHASE_JSON: ${{ steps.phase.outputs.decided }}
+        run: |
+          jq --argjson now "$PHASE_JSON" '. + ($now | {pr, branch, round, attempt, claims_run})' \
+            "$RUNNER_TEMP/book-verify/phase.json" > "$RUNNER_TEMP/phase.json"
+          mv "$RUNNER_TEMP/phase.json" "$RUNNER_TEMP/book-verify/phase.json"
+      - name: Hand them to the GPU check again
+        if: steps.phase.outputs.phase == 'recheck'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: book-verify
+          path: ${{ runner.temp }}/book-verify/
+          retention-days: 90
 ---
 
 # Weekly book change
@@ -462,7 +596,7 @@ A script decided what the run is for before you started:
 - Window: `${{ needs.gate.outputs.since }}` to `${{ needs.gate.outputs.until }}`, both days included, in UTC
 - Branch: `${{ needs.gate.outputs.branch }}`
 - The pull request: `${{ needs.gate.outputs.pr }}` (empty when `open`); round `${{ needs.gate.outputs.round }}`,
-  final `${{ needs.gate.outputs.final }}`
+  final `${{ needs.gate.outputs.final }}`, ready `${{ needs.gate.outputs.ready }}`
 
 How a page is written, what a page may say and how evidence is kept are in the book's `CONTRIBUTING.md`; what
 each tool under `maintenance/` does is in its docstring. Read `CONTRIBUTING.md` before you change anything. This
@@ -480,18 +614,20 @@ The scripts have run. Under `/tmp/gh-aw/agent/book-weekly/` are:
 
 | File | Holds |
 |---|---|
-| `phase.json` | What this run is for: `phase`, `since`, `until`, `branch`, `pr`, `round`, `final`, `reason`, and in `update` `check_run` |
+| `phase.json` | What this run is for: `phase`, `since`, `until`, `branch`, `pr`, `round`, `final`, `ready`, `reason`, and in `update` `check_run` |
 | `window.json` | `open`: each pull request merged in the window, read or, with why (`skip`), only listed: one that changed no kernel plugin, and the measurement bot's |
 | `prs.jsonl` | `open`: the candidates of the pull requests read, from `maintenance/book_weekly.py prs`, one JSON object a line: `id`, `source`, `kind`, `where`, `text`, `signals`, `state`, `pr`, `merged`, and `skip`, why it is not one to decide (empty when it is); a description's `section`, a review thread's `path`, a follow-up's `follows` |
-| `todo.tsv` | `open`: the candidates to decide, one a line: `id`, `pr`, `kind`, `state`, a one-line summary |
-| `digest.md` | `open`: the same candidates by pull request, each with its text; the drifted case pages; what was not read and why, counted |
+| `carried.jsonl` | `open`: what an earlier window left open, as candidates of the same form: `carried`, the windows so far, and `open`, what was missing. An `unmeasured-claim` is a claim no GPU measured, whose change was taken back: its text holds the claim and its script |
+| `todo.tsv` | `open`: the candidates to decide, one a line: `id`, `pr`, `kind`, `state`, `look` (Every candidate gets a decision), `answer`, the words its author answered with, and a one-line summary, of the question alone: it does not hold the answer |
+| `digest/<pr>.md`, `digest.md` | `open`: the same candidates with their texts, a review thread's with its author's answer, a file for each pull request; `digest.md` is all of them, the drifted case pages, and what was not read and why, counted |
 | `drift.txt` | `open`: `harness/scripts/kernel_book/book_case_kernels.py`'s report on `main`; its DRIFT lines name each Evidence line whose "speedup (µs)" pairs `main` no longer stores |
 | `drift.tsv` | `open`: the drifted case pages, one a line, those to take first first: `id` (`drift:` and the page's name), `page`, `stack` (`new` when `main` wrote the values of a kernel definition the page is taken from after `stack.json` last changed, `old` when of none, `-` when its mapping resolves to none), the Evidence `lines` and `pairs` that drifted, `kernels` (definitions written since the stack, of the page's entries), the day one was last `changed`, the drift's `fingerprint`, and `reviewed`: `not-drifted` when a run found nothing to refresh on the same drift, taken last |
 | `drift_stored/<name>.txt` | `open`: `book_case_kernels.py --stored <page>` for each drifted page, by its name: what `main` stores today for each kernel the page maps |
 | `budget.txt` | `maintenance/book_budget.py`'s report: the book's size by folder and the pages over a cap |
-| `results/manifest.json`, `results/results.json` | `update`: the claims the GPU check ran, and per claim its status (`PASS`, `FAIL`, `NOT_RUN`), why, each run's GPU and values (a validate run's `workload` beside them) and the sizes the two GPUs put on both sides of 1.0 or 1.05 (`ties`); `results/*.log` the runs' output |
+| `results/manifest.json`, `results/results.json` | `update`: the claims the GPU check ran, and per claim its status (`PASS`, `FAIL`, `NOT_RUN`), why, a `NOT_RUN` claim's `cause`, each run's GPU and values (a validate run's `workload` beside them) and the sizes the two GPUs put on both sides of 1.0 or 1.05 (`ties`); `results/*.log` the runs' output |
 | `body.md` | `update`: the pull request's body as it is now |
 | `corrections.tsv` | `update`: the opening run's corrections table, which follows the texts you leave |
+| `opening/taken.jsonl` | `update`: each candidate the opening run decided to change the book, with its page and the words it wrote there |
 | `verify/` | Empty: where you write this run's claims and tests (Claims a GPU must confirm) |
 
 Work from those candidates and drifted pages, and decide each of them (Every candidate gets a decision); do not
@@ -502,26 +638,62 @@ safe output, below. No GPU is here: a claim runs on one after this run ends.
 
 ## Every candidate gets a decision
 
-The candidates are the run's work: read each one of `todo.tsv`, a pull request's together in `digest.md`, with the
-page it bears on, and change the book by what it teaches. Write a line for each into
+The candidates are the run's work: read each one of `todo.tsv` whole, a pull request at a time in `digest/<pr>.md`,
+with the page it bears on, and change the book by what it teaches. Write a line for each into
 `/tmp/gh-aw/agent/book-weekly/decisions.tsv`, tab-separated, `<id> <decision> <page or -> <reason>`, the decision
 one of:
 
 | Decision | For a candidate that |
 |---|---|
-| `changed` | the book now says, on the page named |
+| `changed` | the book now says, on the page named, in the words its evidence gives (`written`) |
 | `corrected`, `qualified` | is a line of the corrections table (Before the pull request), on the page named |
-| `already-in-book` | a page says already: the page, and in the reason the line |
+| `already-in-book` | a page says already: the page, and in the reason its own words, six or more in a row, in "double quotes". The words say what the candidate teaches, not a rule beside it |
+| `no-general-lesson` | bears on how a kernel is written, and whose condition holds for one kernel's own code alone |
 | `not-kernel-knowledge` | is about process, tests, CI or review, not how a kernel is written or measured |
 | `repo-rule` | is one of this repository's own rules, listed in the body (Not in the book) |
-| `serving-defect` | is the defect of a kernel serving today, left out (Not in the book) |
-| `needs-claim-no-test` | a GPU must confirm and no test can be written for, listed in the body |
+| `serving-defect` | is a defect a kernel serving today still has, left out (Not in the book). One its pull request fixed, or its author refuted, is none |
+| `needs-claim-no-test` | a GPU must confirm and no test can be written for, listed in the body. Its reason says `measure: <the comparison and its sizes> missing: <what a test lacks>`; the next window takes it up |
 | `deferred` | is none of these yet: the reason says what is missing to decide it |
 
-At most one candidate in five is deferred. Every decision that leaves the book as it is (`not-kernel-knowledge`,
-`repo-rule`, `serving-defect`, `needs-claim-no-test`, `cannot-check-alone`, `deferred`) gives a reason of its own, of
-four words or more, at most three lines sharing one: "not read", "no time", "next window" or one sentence copied onto
-many is none. A drifted page you take (Order of the work, 4) has its line too,
+At most one candidate in five is deferred (one, in a window of fewer than five). Every decision that leaves the book as it is (`no-general-lesson`,
+`not-kernel-knowledge`, `repo-rule`, `serving-defect`, `needs-claim-no-test`, `cannot-check-alone`, `deferred`) gives a
+reason of its own, of four words or more, at most three lines sharing one: "not read", "no time", "next window" or one
+sentence copied onto many is none.
+
+**The second look.** A candidate whose `look` is not `-` is on a kernel's own definition or names a hazard inside one,
+and a category is no reason to drop it. The lesson is seldom in the reviewer's question: it is in the author's
+answer, a fix and how it was shown to work, or a rebuttal and what makes the case harmless.
+`look` says what a script saw in the answer: `fixed`, `answered` (a rebuttal, or a defect left as it is: only reading
+tells) or `unanswered`. For each of them, decided any way but `deferred`, and for every other candidate that changes
+the book (`id` and `written` are enough there), write one JSON object on a line of
+`/tmp/gh-aw/agent/book-weekly/evidence.jsonl`:
+
+| Field | What it is |
+|---|---|
+| `id` | the candidate |
+| `status` | `fixed`: the pull request, or a commit it names, changed the kernel for it; `refuted`: the author showed that it goes wrong nowhere, or not for the reason given; `live`: a kernel serving today still has it, however far its inputs are from served ones; `no-defect`: a cost, a choice, a file's place |
+| `quote` | six words or more in a row of the author's answer that show the status; of the candidate's own text when it has no answer. A shorter answer ("Fixed in abc1234.") is quoted whole |
+| `context` | beside a short answer: six words or more of the commit it names, which the digest shows below it, or else of the question |
+| `written` | for a candidate that changes the book: its own words on the page, six or more in a row, as your commit has them: the sentence that is its lesson, not another candidate's. `changed`: a statement no page made before. `corrected`, `qualified`: from the new text of its line of `corrections.tsv` |
+| `removed` | in place of `written`, for a `retract` line, whose new text is empty: six words or more of the old one |
+| `condition` | when it goes wrong, or why it does not, as someone writing another kernel can meet it, naming no kernel |
+| `counter` | the nearest case the condition does not cover: where the same code is right, or where the rebuttal stops holding |
+| `detect` | what shows it (a disassembly, a race detector, an input), and what passed without showing it |
+
+`condition`, `counter` and `detect` are needed for `already-in-book` and `no-general-lesson`: write them
+before you choose. A condition another kernel can meet is a lesson, and one the quoted words do not state is not in the
+book. A `fixed` or `refuted` candidate goes into the book when its condition is general and no page states it: a
+fix as the condition with its counter-example and what detects it, a rebuttal as the condition that makes the case
+harmless and where it stops. It is most often `basis: source-semantics`, and needs no GPU; a number it states does. One sentence on the page that covers it is a whole change,
+and there is no number of them to reach: a window may end with none when its evidence says why. `serving-defect` is for
+`live` alone; a `live` candidate is that, `already-in-book`, or a change that states its condition alone (Not in the
+book). `evidence.jsonl` stays with the run, and what it says of a `live` candidate is written nowhere else.
+
+A decision is not a change. `book_weekly.py written` (Before the pull request) holds each candidate you say changed the
+book against your commit; its first line, as it stands, is the count the body gives. A script after this run does the
+same with your patch, and refuses a lesson it does not find or a body with another count.
+
+A drifted page you take (Order of the work, 4) has its line in `decisions.tsv` too,
 its id from `drift.tsv`, decided:
 
 - `refreshed`, with the kernel folders it refreshed in the page column, comma-separated, each measured by a validate
@@ -539,6 +711,10 @@ When a file this phase needs is missing or plainly wrong, call `report_incomplet
 nothing.
 
 ## Order of the work
+
+Learning from the window (1 to 3), the old pages (4 and 5) and the claims are three pieces of work, each checked and
+reported apart; none stands in for another. Finish the first before you open a drifted page: `book_weekly.py decisions`
+with `--candidates-only` (Before the pull request) prints no problem.
 
 1. **Decide every candidate**, a pull request at a time (Every candidate gets a decision). What one teaches goes on
    the page that covers its op, shape or tool, in the fewest words that hold it.
@@ -670,6 +846,7 @@ and no script will tell you that it is missing.
 | Field | What it is |
 |---|---|
 | `id` | `c1`, `c2`, ...: lower case, digits and `-` |
+| `candidates` | What it was written for: ids of `todo.tsv` or `drift.tsv`, each decided to change the book, on a page the claim is about. A claim for an `unmeasured-claim` you take up names that id, so that its windows go on counting |
 | `page` | The page, from the book's folder (`gemm/small_m.md`) |
 | `old`, `new` | The text before and after your change, each a run of the page's text as it is at `<base>` and in your commit (`old` empty when you added it) |
 | `copies` | Every other place your change states the same thing, each `{"page", "old", "new"}`: the statement on another page, an index row, a title, the evidence line it rests on. The claim stands or falls with all of them |
@@ -713,16 +890,26 @@ measured; `phase.json`'s `check_run` is the GPU check's run.
 |---|---|
 | `PASS` | Keep the change and its copies. Numbers taken from a run on `main` stay as you wrote them, and that run's evidence line ends with what confirmed them: two GPUs, the month of `date` (`YYYY-MM`), the GPU, the versions `platform` gives for the page's language and its baseline, within the claim's tolerance at the sizes checked. A change no run on `main` measured gives the GPUs' values in an evidence line of its own: in its brackets the month of `date`, the GPU, the versions, N=2 GPUs and how it was timed (a validate claim's `ruler`, a script's from the script; never a command or a tool's name), then the numbers; no `check:`, no script and no run. A size whose values on the two GPUs fall on both sides of a bound the statement uses (1.0, 1.05, "faster") is a tie, and so is a gap under 2% on both (`CONTRIBUTING.md`): a claim's `ties` lists those of 1.0 and 1.05 alone. Write what the results hold and nothing more: no accuracy, correctness or number of runs they do not show. A number the GPUs did not measure keeps its own evidence line. Mark the claim "GPU-checked" in the body, with each run's values, an earlier round's included, and `check_run` |
 | `FAIL` | Take the change and its copies back to `old`, or rewrite them to what the GPUs measured, in an evidence line of its own as for `PASS`: no claim's `new` text stays, not even inside a longer line |
-| `NOT_RUN` | Take the change and its copies back to `old`; when the two GPUs ran and only disagreed, you may rewrite them to what both measured, as for `FAIL` |
+| `NOT_RUN` | Take the change and its copies back to `old`; when both GPUs measured it and only disagreed (`cause` `undecided`), you may rewrite them to what both measured, as for `FAIL`. A claim of any other `cause` was not measured, which says nothing for or against it: list it in the body under "Not measured", its page, what its test measures and its `cause`; the next window takes it up |
 
 A page that taking a change back leaves over its cut is cut elsewhere on the same page, and a change it leaves over
 the budget elsewhere in the book; the corrections table follows the texts you leave. In `update` write a manifest only
 for a new claim; with none, write no manifest and skip `book_verify.py check`.
 
 A rewrite that states something the GPUs did not measure is a new claim: write it as above while `final` is false;
-when `final` is true take it back instead. When this run writes no new claim, the pull request is made ready
-(How you write). A script after this run checks the result: a pull request still holding the `new` text of a
-claim that did not pass is not made ready, and the run fails.
+when `final` is true take it back instead. When this run writes no new claim and `ready` is true, the pull request is
+made ready (How you write). When `ready` is false no GPU measured any of its claims: take them back, push, say so at the
+top of the body, and leave it a draft for a person. A script after this run checks the result: a pull request still
+holding the `new` text of a claim that did not pass is not made ready, nor is one whose `ready` is false, and the run
+fails.
+
+What the opening run learned stays, but for what a claim that did not pass takes with it: `opening/taken.jsonl` has the
+words of each lesson. For one you write anew, put its `id` and the new words (`written`) on a line of
+`/tmp/gh-aw/agent/book-weekly/rewritten.jsonl`. Then run `harness/skills/kernel-optimization-book/maintenance/book_weekly.py
+written /tmp/gh-aw/agent/book-weekly/opening/taken.jsonl --base <base> --results /tmp/gh-aw/agent/book-weekly/results`
+(with `--rewritten` and that file, when there is one) on your commit: it must print no `WRITTEN:` line, and its first
+line, what is still written, rewritten and taken back, replaces the count in the body, which lists under "Learned" only
+what is still in the book. When a claim did not pass, an update without a new body (`update_pull_request`) is refused. A lesson no failed claim names is not yours to take back.
 
 ## Before the pull request
 
@@ -731,9 +918,13 @@ open the pull request only when all of them pass. `<base>` is `git merge-base HE
 branch started from:
 
 - `harness/skills/kernel-optimization-book/maintenance/book_weekly.py decisions /tmp/gh-aw/agent/book-weekly
-  --manifest /tmp/gh-aw/agent/book-weekly/verify/manifest.json --cases harness/scripts/kernel_book/cases`: every
-  candidate decided, at most one in five deferred, each decision that leaves the book with its own reason, drifted
-  pages taken until five are refreshed, and each refreshed kernel folder with its claim.
+  --manifest /tmp/gh-aw/agent/book-weekly/verify/manifest.json --cases harness/scripts/kernel_book/cases --base
+  <base>`: every candidate decided, at most one in five deferred, each decision that leaves the book with its own
+  reason, each second look with its evidence, each `already-in-book` with words its page holds at `<base>`, drifted
+  pages taken until five are refreshed, and each refreshed kernel folder with its claim. `--candidates-only` leaves the
+  drifted pages out. With `--taken /tmp/gh-aw/agent/book-weekly/taken.jsonl` it also writes what the next one reads:
+- `harness/skills/kernel-optimization-book/maintenance/book_weekly.py written /tmp/gh-aw/agent/book-weekly/taken.jsonl
+  --base <base>`, after your commit: every lesson you count is in the change.
 - `python3 -I harness/automations/shepherd/scripts/book_verify.py unclaimed --manifest
   /tmp/gh-aw/agent/book-weekly/verify/manifest.json --base <base>`: no measured number added that no claim states.
 - `harness/skills/kernel-optimization-book/maintenance/book_budget.py --check <base> --corrections
@@ -765,20 +956,21 @@ is cut at its first apostrophe.
 | `open` | `create_pull_request` | `branch`, `title`, `body`, after `git checkout -q -b ${{ needs.gate.outputs.branch }}` and your commit. The workflow opens it as a draft and labels it `book-weekly` |
 | `update` | `push_to_pull_request_branch` | `branch` (the pull request's head) and `message`, after your commit on that branch, checked out first (The update). It appends; it cannot force-push |
 | `update` | `update_pull_request` | `body`, all of it |
-| `update`, no new claim | `mark_pull_request_as_ready_for_review` | `pull_request_number` and `reason`: one line, what the GPUs confirmed and what was taken back |
+| `update`, no new claim, `ready` true | `mark_pull_request_as_ready_for_review` | `pull_request_number` and `reason`: one line, what the GPUs confirmed and what was taken back |
 
 - **Title:** `docs(harness): kernel optimization book: the window <since> to <until>`.
-- **Body:** what was changed and why, by kind, each with its source; the pages and the prose words removed and
-  added (`book_budget.py`'s numbers); the claims and, after the update, each one's status, values and the GPU
-  check's run; then, each under its own heading, the claims you could not test, the repository rules, the count of
-  each decision as `book_weekly.py decisions` prints it, every deferred candidate, one a line, with its source and
-  its reason, and the drifted pages taken and how many are left.
+- **Body:** three headings first. "Learned": the first line `book_weekly.py written` prints, as it stands; each lesson
+  that is on a page, with its source; and the second look's counts as `book_weekly.py decisions` prints them. "Old pages": what was refreshed, corrected or cut and why, each with
+  its source, the drifted pages taken and how many are left, and the pages and prose words removed and added
+  (`book_budget.py`'s numbers). "GPU checks": the claims and, after the update, each one's status, values and the GPU
+  check's run. Then, each under its own heading, the claims you could not test, the repository rules, the count of
+  each decision, and every deferred candidate, one a line, with its source and its reason.
 
 No commit trailer and no line in the body credits a model or a tool. An opening run decides every candidate before
 it ends: when its decisions change the book it opens its pull request; when they leave the book as it is, or there
 was nothing to decide, it ends with `noop` and one line that says why. A script after it refuses one whose table
 fails `book_weekly.py decisions`, or whose decisions changed the book with no pull request. An update never ends
-with `noop`: it makes the pull request ready.
+with `noop`: it makes the pull request ready, or, when `ready` is false, writes its body.
 
 A pull request that changes a file other than the book's pages (`SKILL.md`, `profile.md` and the topic
 folders), the case pages' mappings to kernels (`harness/scripts/kernel_book/cases/*.json`) and the measured
