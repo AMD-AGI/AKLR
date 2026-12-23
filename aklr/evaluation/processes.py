@@ -121,7 +121,7 @@ def _serve(
     import torch
 
     torch.cuda.set_device(device)
-    with torch.device("cuda", device):
+    with torch.device("cuda", device), torch.no_grad():
         try:
             if member is not None:
                 rank, size, port = member
