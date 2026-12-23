@@ -34,7 +34,9 @@ class MinimaxSparseDecodeReference(OpReference):
         )
         attended = (positions >= 0) & (positions < lengths)
         requests = req_pool_indices.long()[:, None, None]
-        slots = torch.where(attended, req_to_token[requests, positions.clamp(min=0)].long(), 0)
+        # the table may hold only part of the last block: positions it does not hold are not attended
+        held = positions.clamp(min=0, max=req_to_token.shape[1] - 1)
+        slots = torch.where(attended, req_to_token[requests, held].long(), 0)
         heads = torch.arange(n_kv_heads, device=q.device)[None, :, None]
         output = torch.zeros(q.shape, dtype=torch.float32, device=q.device)
         for start in range(0, n_rows, _ROWS_A_STEP):

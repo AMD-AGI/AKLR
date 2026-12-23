@@ -1,0 +1,189 @@
+{
+  "schema_version": 5,
+  "name": "minimax_sparse_decode_n_q_heads8_n_kv_heads1_head_dim128_topk16",
+  "contract_id": "minimax_sparse_decode@1.0",
+  "description": "sglang's MiniMax-M3 sparse decode attention (flash_decode_with_gqa_share_sparse): query row r reads its request's row req_to_token[req_pool_indices[r]]. KV head g's top-k entries for the row, topk_indices[g, r], name KV blocks: block b names positions block_size*b .. block_size*b + block_size - 1, of which those below the row's visible length, min(seq_lens[r], max_context), are read from KV pool slot req_to_token[req, p], once per time the block is named; -1 names none. A row's named blocks come first, distinct and in any order. Each query head h attends with KV head h // (n_q_heads / n_kv_heads): softmax over the attended tokens of q . k * head_dim ** -0.5, weights applied to their v; the pool's values are read as they are (fp8 unscaled). A row that attends no token outputs 0.",
+  "op_type": "minimax_sparse_decode",
+  "axes": {
+    "n_rows": {
+      "type": "var",
+      "description": "Query rows: one decode token each, padding rows included."
+    },
+    "n_q_heads": {
+      "type": "const",
+      "value": 8,
+      "description": "Query heads on this rank."
+    },
+    "n_kv_heads": {
+      "type": "const",
+      "value": 1,
+      "description": "KV heads on this rank."
+    },
+    "head_dim": {
+      "type": "const",
+      "value": 128,
+      "description": "Dims of a query, key and value head."
+    },
+    "topk": {
+      "type": "const",
+      "value": 16,
+      "description": "Entries of a row's top-k list, per KV head."
+    },
+    "n_slots": {
+      "type": "var",
+      "description": "Slots of the KV pool."
+    },
+    "n_reqs": {
+      "type": "var",
+      "description": "Rows of req_to_token: the request pool."
+    },
+    "max_context": {
+      "type": "var",
+      "description": "Positions a request row of req_to_token holds."
+    }
+  },
+  "attrs": {
+    "block_size": 128
+  },
+  "inputs": {
+    "q": {
+      "shape": [
+        "n_rows",
+        "n_q_heads",
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each row's query, per query head."
+    },
+    "k_cache": {
+      "shape": [
+        "n_slots",
+        "n_kv_heads",
+        "head_dim"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This layer's key pool, a key per slot and KV head; fp8 holds no scale."
+    },
+    "v_cache": {
+      "shape": [
+        "n_slots",
+        "n_kv_heads",
+        "head_dim"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This layer's value pool, as the key pool."
+    },
+    "req_to_token": {
+      "shape": [
+        "n_reqs",
+        "max_context"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_slots - 1",
+        "distinct": false
+      },
+      "description": "Each request's pool slot per logical position."
+    },
+    "req_pool_indices": {
+      "shape": [
+        "n_rows"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_reqs - 1",
+        "distinct": false
+      },
+      "description": "Each row's request: its row of req_to_token (sglang's slot_ids)."
+    },
+    "topk_indices": {
+      "shape": [
+        "n_kv_heads",
+        "n_rows",
+        "topk"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "block_topk",
+        "hi": "(max_context - 1) // block_size"
+      },
+      "description": "Each KV head's selected blocks of each row's context, as sglang's decode radix top-k leaves them: distinct blocks first, in any order, then -1. Drawn as long contexts': distinct blocks of the context's lower half, which the long lengths drawn make valid, every fourth row fewer of them; every 64th row, drawn short, block 0 alone, or none for a length of 0."
+    },
+    "seq_lens": {
+      "shape": [
+        "n_rows"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "visible_length",
+        "hi": "max_context"
+      },
+      "description": "Each row's visible length: its query's position + 1. Drawn as long contexts', the upper half of max_context, but every 64th row short (0 to 7)."
+    }
+  },
+  "outputs": {
+    "output": {
+      "shape": [
+        "n_rows",
+        "n_q_heads",
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "description": "Each row's attention output per query head."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_rows": 4,
+        "n_slots": 262144,
+        "n_reqs": 256,
+        "max_context": 65536
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "artemis",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"MiniMax-M3 sparse decode attention (bf16 query, fp8 e4m3 KV pool, 128-token KV blocks, scale head_dim ** -0.5) in Gluon for gfx950, 2 or 4 rows of 8 query heads sharing one KV head, a 16-block top-k: one single-wave program per value band and split of the top-k, QK on 16x16x32 and PV on 16x16x16 MFMA from fp8 keys and values, records packed partial numerators and softmax statistics; a panel kernel merges them per row and head.\n\nEach top-k entry is taken on its own: a negative entry or a block past the row's length adds nothing, so the entries may come in any order; a row that attends nothing outputs 0. `run` writes the caller's `output`; scratch is allocated per call and nothing is kept across calls.\n\nsource: artemis ba940659 src/kernel_packs/gfx950/minimax_m3/mxfp8/tp8_ep8/sparse_decode/decode_m4.py\n\"\"\"\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd import AMDMFMALayout\nfrom triton.experimental.gluon.language.amd.cdna4 import buffer_load, buffer_store, mfma\n\n\n_QK = gl.constexpr(AMDMFMALayout(4, [16, 16, 32], True, [1, 1]))\n_PV = gl.constexpr(AMDMFMALayout(4, [16, 16, 16], True, [1, 1]))\n_LOAD = gl.constexpr(gl.BlockedLayout([1, 32], [16, 4], [1, 1], [0, 1]))\n\n\n@gluon.jit\ndef _swizzle(x):\n    return x.reshape(x.shape[0], 4, 4, 8).permute(0, 2, 1, 3).reshape(x.shape)\n\n\n@gluon.jit\ndef _prob_value(p, v, D: gl.constexpr, PV: gl.constexpr, INNER: gl.constexpr):\n    if INNER == 32:\n        p = p.reshape(16, 2, 4, 4).permute(0, 2, 1, 3).reshape(16, 32)\n    op = gl.convert_layout(p.to(gl.float16), gl.DotOperandLayout(0, PV, INNER // 4))\n    return mfma(op, v, gl.full((16, D), 0., gl.float32, PV))\n\n\n@gluon.jit\ndef _attention(q, K, V, table, start, second, length, band,\n               KS: gl.constexpr, VS: gl.constexpr,\n               D: gl.constexpr, N: gl.constexpr, SCALE: gl.constexpr,\n               FULL: gl.constexpr = False):\n    d = gl.arange(0, 128, layout=gl.SliceLayout(0, _LOAD))\n    inner: gl.constexpr = N\n    pv: gl.constexpr = AMDMFMALayout(4, [16, 16, inner], True, [1, 1])\n    vo_layout: gl.constexpr = gl.BlockedLayout([inner // 4, D // 16], [4, 16], [1, 1], [1, 0])\n    col = gl.arange(0, D, layout=gl.SliceLayout(0, vo_layout))\n    token = gl.arange(0, N, layout=gl.SliceLayout(1, _LOAD))\n    if N == 16:\n        pos = start + token\n    else:\n        pos = gl.where(token < 16, start, second) + token % 16\n    if not FULL:\n        pos = gl.minimum(pos, length - 1)\n    # A pool of 2**24 slots or more needs offsets of more than 32 bits.\n    slots = gl.load(table + pos).to(gl.int64)\n    krow = slots * KS\n    vbase = krow if KS == VS else slots * VS\n    if inner == 32:\n        vbase = vbase.reshape(2, 4, 4).permute(1, 0, 2).reshape(32)\n    vrow = gl.convert_layout(vbase, gl.SliceLayout(1, vo_layout))\n    ko = krow[:, None] + d[None, :]\n    vrow = gl.multiple_of(vrow, VS & -VS) if VS > 0 else vrow\n    vo = vrow[:, None] + (band * D + col)[None, :]\n    # The pool is 16-byte aligned and a token's values are contiguous. Said here: the pool's pointers are not\n    # specialized on, as that key also holds whether the pool exceeds 2 GiB, which is no part of the Point.\n    k = gl.load(gl.max_contiguous(gl.multiple_of(K + ko, [1, 16]), [1, 16]))\n    v = gl.load(gl.max_contiguous(gl.multiple_of(V + vo, [1, 16]), [1, 16]))\n    k = gl.convert_layout(_swizzle(k).T, gl.DotOperandLayout(1, _QK, 8))\n    v = v.reshape(N, 16, D // 16).permute(0, 2, 1).reshape(N, D)\n    v = gl.convert_layout(v, gl.DotOperandLayout(1, pv, inner // 4)).to(gl.float16)\n    dot = mfma(q, k.to(gl.bfloat16), gl.full((16, N), 0., gl.float32, _QK))\n    token = gl.arange(0, N, layout=gl.SliceLayout(0, _QK))\n    if FULL:\n        valid = gl.full((N,), True, gl.int1, gl.SliceLayout(0, _QK))\n    elif N == 16:\n        valid = start + token < length\n    else:\n        valid = gl.where(token < 16, start, second) + token % 16 < length\n    # Use a shared scale on ordinary tiles so that the merge is a plain sum.\n    # A mass within [1/64, 128] also bounds the largest FP16 partial by\n    # 128 * max_abs_e4m3fn, below the FP16 overflow threshold.\n    shift = gl.full((16,), 4., gl.float32, gl.SliceLayout(1, _QK))\n    p = gl.where(valid[None, :], gl.exp2(gl.fma(dot, SCALE, -4.)), 0.)\n    mass = gl.sum(p, 1)\n    num = _prob_value(p, v, D, pv, inner)\n    distance = mass.to(gl.uint32, bitcast=True) - 0x3c800000\n    vote = gl.inline_asm_elementwise(\"v_cmp_lt_u32_e64 $0, $2, $1\", \"=s,v,s\",\n                                     [distance, 0x43000000 - 0x3c800000], gl.int64, True, 1)\n    lane0 = gl.full((1,), 0, gl.int32, gl.constexpr(vote.type.layout))\n    if gl.sum(gl.gather(vote, lane0, 0), 0) != 0:\n        logits = gl.where(valid[None, :], dot * SCALE, -float(\"inf\"))\n        shift = gl.max(logits, 1)\n        p = gl.exp2(logits - shift[:, None])\n        mass = gl.sum(p, 1)\n        num = _prob_value(p, v, D, pv, inner)\n    return gl.convert_layout(num, _PV), shift, mass\n\n\n@gluon.jit\ndef _record(band, split, head, field, H: gl.constexpr, PARTS: gl.constexpr,\n            FIELDS: gl.constexpr, STRIPE: gl.constexpr):\n    panel = band * (PARTS // STRIPE) + split // STRIPE\n    return ((panel * FIELDS + field) * H + head) * STRIPE + split % STRIPE\n\n\n@gluon.jit\ndef _panels(Partial, Out, B: gl.constexpr, H: gl.constexpr, D: gl.constexpr,\n            VSCALE: gl.constexpr, STRIPE: gl.constexpr, C: gl.constexpr):\n    pid = gl.program_id(0).to(gl.uint32)\n    pid = (pid % 8) * (B * H * (16 // C)) + pid // 8\n    tiles: gl.constexpr = D // C\n    quartets: gl.constexpr = C // 4\n    groups: gl.constexpr = 16 // quartets\n    depth: gl.constexpr = 4 * C\n    mma: gl.constexpr = AMDMFMALayout(4, [16, 16, min(depth, 32)], True, [1, 1])\n    fields: gl.constexpr = D // 4 + 1\n    plane = pid // (H * tiles)\n    head = pid // tiles % H\n    tile = pid % tiles\n    linear: gl.constexpr = gl.BlockedLayout([1], [64], [1], [0])\n    r = gl.arange(0, 64, layout=linear)\n    row: gl.constexpr = gl.BlockedLayout([1, C], [16, 4], [1, 1], [0, 1])\n    n = gl.arange(0, 16, layout=gl.SliceLayout(1, row))\n    k = gl.arange(0, depth, layout=gl.SliceLayout(0, row))\n    split = (n % groups * C)[:, None] + (k // 4)[None, :]\n    field = (tile * quartets + n // groups)[:, None]\n    record = _record(plane, split, head, field, H, 64, fields, STRIPE)\n    values = buffer_load(Partial.to(gl.pointer_type(gl.float16)), record * 4 + (k % 4)[None, :])\n    stat = buffer_load(Partial, _record(plane, r, head, fields - 1, H, 64, fields, STRIPE))\n    peak = stat.to(gl.uint32).to(gl.float32, bitcast=True)\n    mass = (stat >> 32).to(gl.uint32).to(gl.float32, bitcast=True)\n    # Start the unweighted numerator as soon as its memory operation returns,\n    # independent of the metadata and its exceptional-scale vote.\n    selector = ((n % 4)[:, None] == (k % 4)[None, :]).to(gl.float16)\n    if depth > 32:\n        operand = values.reshape(16, 4, 2, 8).permute(0, 2, 1, 3).reshape(16, 64)\n    else:\n        operand = values\n    a = gl.convert_layout(selector, gl.DotOperandLayout(0, mma, min(depth, 32) // 4))\n    b = gl.convert_layout(operand.T, gl.DotOperandLayout(1, mma, min(depth, 32) // 4))\n    y = mfma(a, b, gl.full((16, 16), 0., gl.float32, mma))\n    ol: gl.constexpr = gl.BlockedLayout([1, 1], [16, 4], [1, 1], [0, 1])\n    panel_sums = gl.convert_layout(gl.sum(y.reshape(16, quartets, groups), 2), ol)\n    member = gl.arange(0, 16, layout=gl.SliceLayout(1, ol))\n    quartet = gl.arange(0, quartets, layout=gl.SliceLayout(0, ol))\n    channel = tile * C + member[:, None] + quartet[None, :] * 4\n    den = gl.sum(mass, 0)\n    vote = gl.inline_asm_elementwise(\"v_cmp_neq_f32_e64 $0, 4.0, $1\", \"=s,v\",\n                                     [peak], gl.int64, True, 1)\n    first = gl.full((1,), 0, gl.int32, linear)\n    dst = Out + (plane // (128 // D) * H + head) * 128 + plane % (128 // D) * D\n    if gl.sum(gl.gather(vote, first, 0), 0) != 0:\n        peak = gl.where(mass > 0., peak, -float(\"inf\"))\n        highest = gl.max(peak, 0)\n        highest = gl.where(highest == -float(\"inf\"), 0., highest)\n        w = gl.exp2(peak - highest)\n        layout: gl.constexpr = gl.BlockedLayout([1, 4], [16, 4], [1, 1], [1, 0])\n        x = gl.convert_layout(values.reshape(quartets, groups, C, 4).permute(1, 2, 0, 3).reshape(64, C), layout)\n        weight = gl.convert_layout(w, gl.SliceLayout(1, layout))\n        sums = gl.sum(x.to(gl.float32) * weight[:, None], 0)\n        ch = tile * C + gl.arange(0, C, layout=gl.SliceLayout(0, layout))\n        corrected_den = gl.sum(mass * w, 0)\n        gl.store(dst + ch % 16 * (D // 16) + ch // 16, sums * gl.where(corrected_den > 0., VSCALE / corrected_den, 0.))\n    else:\n        inv = gl.inline_asm_elementwise(\"v_rcp_f32 $0, $1\", \"=v,v\", [den], gl.float32, True, 1)\n        norm = gl.where(den > 0., VSCALE * inv, 0.)\n        gl.store(dst + channel % 16 * (D // 16) + channel // 16, panel_sums * norm, member[:, None] < 4)\n\n\n@gluon.jit\ndef _metadata(L, R, T, l, r, i, j):\n    if L.dtype.element_ty == gl.int64:\n        length, req, block, partner = gl.inline_asm_elementwise(\n            \"s_load_dwordx2 $0, $4, $7\\n\\t\"\n            \"s_load_dwordx2 $1, $5, $8\\n\\t\"\n            \"s_load_dword $2, $6, $9\\n\\t\"\n            \"s_load_dword $3, $6, $10\\n\\t\"\n            \"s_waitcnt lgkmcnt(0)\", \"=&s,=&s,=&s,=&s,s,s,s,s,s,s,s\",\n            [L.to(gl.uint64), R.to(gl.uint64), T.to(gl.uint64),\n             l * 8, r * 8, i.to(gl.uint32) * 4, j.to(gl.uint32) * 4],\n            (gl.int64, gl.int64, gl.int32, gl.int32), False, 1)\n    else:\n        length, req = gl.load(L + l), gl.load(R + r)\n        block, partner = gl.load(T + i), gl.load(T + j)\n    return length, req, block, partner\n\n\n@gluon.jit(do_not_specialize=[\"K\", \"V\", \"Table\", \"table_stride\", \"max_context\"])\ndef _produce(Q, K, V, Table, L, R, Top, Partial, table_stride, max_context,\n             B: gl.constexpr, QS: gl.constexpr, KS: gl.constexpr, VS: gl.constexpr,\n             IS: gl.constexpr, LS: gl.constexpr, RS: gl.constexpr,\n             D: gl.constexpr, SCALE: gl.constexpr,\n             STRIPE: gl.constexpr):\n    # Each split pairs two sixteen-token fragments eight list entries apart.\n    # Distribute value bands across XCDs, keeping each band local for merge.\n    pid = gl.program_id(0).to(gl.uint32)\n    plane = pid % 8\n    split = pid // 8\n    split = split ^ plane\n    bands: gl.constexpr = 128 // D\n    b = plane // bands\n    dv = plane % bands\n    h = gl.arange(0, 16, layout=gl.SliceLayout(1, _LOAD)) % 8\n    d = gl.arange(0, 128, layout=gl.SliceLayout(0, _LOAD))\n    qbase = Q + b * QS[0]\n    if B == 1:\n        q = gl.load(qbase + h[:, None] * QS[1] + d[None, :])\n    else:\n        q = buffer_load(qbase, h[:, None] * QS[1] + d[None, :])\n    q = gl.convert_layout(_swizzle(q), gl.DotOperandLayout(0, _QK, 8))\n    index = b * IS[1] + split // 8\n    length, req, block, partner = _metadata(L, R, Top, b * LS, b * RS, index, index + 8)\n    # A request indexes the table's rows, which can lie more than 32 bits apart.\n    table = Table + req.to(gl.int64) * table_stride\n    if L.dtype.element_ty == gl.int64:\n        upper = (length >> 32).to(gl.int32)\n        length = gl.where(upper == 0, gl.minimum(length.to(gl.uint32), max_context.to(gl.uint32)).to(gl.int32),\n                          gl.where(upper < 0, 0, max_context)).to(gl.int32)\n    else:\n        length = gl.minimum(gl.maximum(length, 0), max_context)\n    offset = (split % 8).to(gl.int32) * 16\n    limit = ((max_context.to(gl.uint32) + 127) // 128).to(gl.uint32)\n    a = gl.minimum(block.to(gl.uint32), limit).to(gl.int32) * 128 + offset\n    c = gl.minimum(partner.to(gl.uint32), limit).to(gl.int32) * 128 + offset\n    if gl.maximum(a, c) + 15 < length:\n        num, peak, mass = _attention(q, K, V, table, a, c, length, dv,\n                                     KS[0], VS[0], D, 32, SCALE, True)\n    elif (a + 15 < length) & (c >= length):\n        num, peak, mass = _attention(q, K, V, table, a, a, length, dv,\n                                     KS[0], VS[0], D, 16, SCALE, True)\n    elif gl.maximum(a, c) < length:\n        num, peak, mass = _attention(q, K, V, table, a, c, length, dv,\n                                     KS[0], VS[0], D, 32, SCALE)\n    elif gl.minimum(a, c) < length:\n        first = gl.minimum(a, c)\n        num, peak, mass = _attention(q, K, V, table, first, first, length, dv,\n                                     KS[0], VS[0], D, 16, SCALE)\n    else:\n        num = gl.full((16, D), 0., gl.float32, _PV)\n        peak = gl.full((16,), 4., gl.float32, gl.SliceLayout(1, _QK))\n        mass = gl.full((16,), 0., gl.float32, gl.SliceLayout(1, _QK))\n\n    store_layout: gl.constexpr = gl.BlockedLayout([1, 4], [16, 4], [1, 1], [0, 1])\n    h = gl.arange(0, 16, layout=gl.SliceLayout(1, store_layout))\n    d = gl.arange(0, D, layout=gl.SliceLayout(0, store_layout))\n    fields: gl.constexpr = D // 4 + 1\n    rec = _record(plane, split, h[:, None], (d // 4)[None, :], 8, 64, fields, STRIPE)\n    stat = _record(plane, split, h, fields - 1, 8, 64, fields, STRIPE)\n    partial = gl.convert_layout(num.to(gl.float16), store_layout)\n    bits = peak.to(gl.uint32, bitcast=True).to(gl.uint64) | (mass.to(gl.uint32, bitcast=True).to(gl.uint64) << 32)\n    bits = gl.convert_layout(bits.to(gl.int64, bitcast=True), gl.SliceLayout(1, store_layout))\n    ptr = Partial.to(gl.pointer_type(gl.float16))\n    ix = rec * 4 + (d % 4)[None, :]\n    if B <= 2:\n        # The duplicated upper eight MFMA rows can issue the header store\n        # alongside the numerator quartets.\n        packed_layout: gl.constexpr = gl.BlockedLayout([1, 1], [16, 4], [1, 1], [0, 1])\n        hr = gl.arange(0, 16, layout=gl.SliceLayout(1, packed_layout))\n        field = gl.arange(0, D // 4, layout=gl.SliceLayout(0, packed_layout))\n        h16 = partial.to(gl.uint16, bitcast=True).reshape(16, D // 4, 2, 2)\n        lo, hi = gl.split(h16)\n        lo32, hi32 = gl.split(lo.to(gl.uint32) | (hi.to(gl.uint32) << 16))\n        word = gl.convert_layout(lo32.to(gl.uint64) | (hi32.to(gl.uint64) << 32), packed_layout)\n        hdr = gl.convert_layout(bits, gl.SliceLayout(1, packed_layout))\n        addr = _record(plane, split, hr[:, None] % 8,\n                       gl.where(hr[:, None] < 8, field[None, :], fields - 1), 8, 64, fields, STRIPE)\n        packed = gl.where(hr[:, None] < 8, word.to(gl.int64, bitcast=True), hdr[:, None])\n        buffer_store(packed, Partial, addr, (hr[:, None] < 8) | (field[None, :] == 0))\n    else:\n        buffer_store(partial, ptr, ix, h[:, None] < 8)\n        buffer_store(bits, Partial, stat, h < 8)\n\n\ndef _row_major(shape):\n    \"\"\"The strides of a dense tensor of this shape: torch leaves those of an axis of size 1 open, and a\n    compile-time constant has to follow from the Point alone.\"\"\"\n    strides = [1]\n    for size in reversed(shape[1:]):\n        strides.insert(0, strides[0] * size)\n    return tuple(strides)\n\n\ndef minimax_sparse_decode_gluon(\n    q: torch.Tensor, sink: torch.Tensor | None, k_cache: torch.Tensor,\n    v_cache: torch.Tensor, req_to_token: torch.Tensor, seq_lens: torch.Tensor,\n    slot_ids: torch.Tensor, block_size: int, topk_idx: torch.Tensor,\n    sm_scale: float | None = None, use_tma: bool = True,\n    q_scale: float | None = None, k_scale: float | None = None,\n    v_scale: float | None = None,\n    out_buffer: torch.Tensor | None = None,\n) -> torch.Tensor:\n    batch, heads, dim = q.shape\n    kvheads = k_cache.shape[1]\n    width = topk_idx.shape[2]\n    splits = triton.cdiv(width, 2) * 8\n    assert width == 16 and heads == 8 and kvheads == 1\n    assert sink is None and block_size == dim == 128 and batch in (1, 2, 4)\n    channels = 16 if batch == 1 else 32 if batch == 2 else 64\n    bands = dim // channels\n    stripe = 2 if batch == 1 else 4\n    scale = dim**-0.5 if sm_scale is None else sm_scale\n    scale *= 1.0 if q_scale is None else q_scale\n    scale *= 1.0 if k_scale is None else k_scale\n    out = out_buffer\n    partial = torch.empty((batch * bands, splits, channels // 4 + 1, heads),\n                          device=q.device, dtype=torch.int64)\n    _produce[(batch * bands * splits,)](\n        q, k_cache, v_cache, req_to_token, seq_lens, slot_ids, topk_idx, partial,\n        req_to_token.stride(0), req_to_token.shape[1],\n        batch, _row_major(q.shape), _row_major(k_cache.shape), _row_major(v_cache.shape),\n        _row_major(topk_idx.shape), 1, 1, channels, scale * 1.4426950408889634,\n        stripe, num_warps=1, waves_per_eu=2)\n    merge_channels = 4 if batch == 1 else 8 if batch == 2 else 16\n    _panels[(batch * heads * (128 // merge_channels),)](\n        partial, out, batch, heads, channels, 1. if v_scale is None else v_scale,\n        stripe, merge_channels, num_warps=1)\n    return out\n\n\ndef run(*, q, k_cache, v_cache, req_to_token, req_pool_indices, topk_indices, seq_lens, block_size, output):\n    minimax_sparse_decode_gluon(\n        q, None, k_cache, v_cache, req_to_token, seq_lens, req_pool_indices, block_size, topk_indices,\n        out_buffer=output,\n    )\n"
+      }
+    ]
+  }
+}
