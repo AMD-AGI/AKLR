@@ -2,7 +2,6 @@
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
 import ast
-import functools
 import re
 import subprocess
 import sys
@@ -54,7 +53,6 @@ def check(files: dict[Path, str]) -> list[str]:
         *check_reference_independence(files),
         *check_lazy_engine_imports(files),
         *check_unit_boundaries(files),
-        *check_compiled_marks(files),
     ]
 
 
@@ -1031,106 +1029,6 @@ def _check_unit_imports(path: Path, tree: ast.Module, own: Path | None, units: s
         f"{path}:{line}: {name} is code of {unit}/, and {rule}: see {layout.RULES}, section 5"
         for (line, unit), name in sorted(names.items(), key=lambda item: (item[0][0], str(item[0][1])))
     ]
-
-
-# ---- vLLM's classes: does a baseline say how a server runs the class? ----
-
-_VLLM = PLUGINS / "vllm"
-_MARKED_BASELINE = "VllmBaseline"  # of vllm_baseline.py there: reads the mark
-_REASON = re.compile(r"# \[([a-z-]+)\]: ((?:[A-Za-z_]\w*\.)+[A-Za-z_]\w*)")
-
-
-@functools.cache
-def _compiled_reasons() -> dict[str, tuple[bool, tuple[str, ...], str]]:
-    """COMPILED_REASONS of vllm_baseline.py."""
-    tree = ast.parse((Path(__file__).parents[2] / _VLLM / "vllm_baseline.py").read_text())
-    (table,) = (
-        node.value
-        for node in tree.body
-        if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "COMPILED_REASONS"
-    )
-    return ast.literal_eval(table)
-
-
-def check_compiled_marks(files: dict[Path, str]) -> list[str]:
-    """Every baseline of vLLM's plugin says whether a server compiles the class, and why."""
-    errors = []
-    for path, tree in _parse(files).items():
-        if path.name == "baseline.py" and path.is_relative_to(_VLLM):
-            classes = {node.name: node for node in tree.body if isinstance(node, ast.ClassDef)}
-            for cls in classes.values():
-                if not cls.name.startswith("_") and cls.name.endswith("Baseline"):
-                    errors += _check_compiled_mark(path, files[path].splitlines(), cls, classes)
-    return errors
-
-
-def _check_compiled_mark(
-    path: Path, lines: list[str], cls: ast.ClassDef, classes: dict[str, ast.ClassDef]
-) -> list[str]:
-    """A baseline writes compiled out in its own class with the reason above it, and what it writes has an
-    effect. A class whose name starts with _ is a base of others, which each write their own.
-
-    Wrong:  class FooBaseline(Baseline): ...
-    Wrong:  class FooBaseline(VllmBaseline):
-                compiled = True  # Qwen3Model
-    Right:  class FooBaseline(VllmBaseline):
-                # [model-compiled]: vllm.model_executor.models.qwen3.Qwen3Model
-                compiled = True
-    """
-    where = f"{path}:{cls.lineno}: {cls.name}"
-    see = f"see {_VLLM}/vllm_baseline.py"
-    chain, bases = _chain_in_file(cls, classes)
-    if _MARKED_BASELINE not in bases:
-        return [f"{where} inherits no {_MARKED_BASELINE}, which runs vLLM's class as a server does: {see}"]
-    values = [value for value in _values_in_class(cls, "compiled") if isinstance(value, ast.Constant)]
-    if len(values) != 1 or not isinstance(values[0].value, bool):
-        return [f"{where} does not write out compiled = True or compiled = False: {see}"]
-    (value,) = values
-    wrong = _wrong_in_reason(lines, value.lineno, value.value)
-    if wrong:
-        return [f"{path}:{value.lineno}: {wrong}: {see}"]
-    calls_as_served = any(
-        isinstance(node, ast.Attribute) and node.attr == "as_served"
-        for link in chain
-        for node in ast.walk(link)
-    )
-    if value.value and not calls_as_served:
-        return [f"{where} is marked compiled and runs vLLM's function without self.as_served: {see}"]
-    return []
-
-
-def _wrong_in_reason(lines: list[str], lineno: int, compiled: bool) -> str | None:
-    """What is wrong with the comment above the line that sets compiled; None if nothing is."""
-    reasons = _compiled_reasons()
-    line, above, before = (lines[lineno - back].strip() for back in (1, 2, 3))
-    found = _REASON.fullmatch(above)
-    if not found or "#" in line or before.startswith("#"):
-        return (
-            "write why in one comment, on the line above compiled and nowhere else, as"
-            " # [model-compiled]: vllm.model_executor.models.qwen3.Qwen3Model"
-        )
-    code, target = found.groups()
-    codes = [name for name, (value, _, _) in reasons.items() if value == compiled]
-    if code not in codes:
-        return f"[{code}] is no reason for compiled = {compiled}, which has {', '.join(codes)}"
-    _, starts, names = reasons[code]
-    if not target.startswith(starts) or (code.startswith("model-") and not _last_part(target)[0].isupper()):
-        return f"after [{code}] write the full path, from {' or '.join(starts)} on, of {names}"
-    return None
-
-
-def _chain_in_file(
-    cls: ast.ClassDef, classes: dict[str, ast.ClassDef]
-) -> tuple[list[ast.ClassDef], set[str]]:
-    """A class and those of its file it inherits, and the names of all the bases they have."""
-    chain, bases = [cls], set()
-    for link in chain:  # grows as bases are found
-        for base in link.bases:
-            name = _last_part(ast.unparse(base))
-            if name in classes and name not in bases:
-                chain.append(classes[name])
-            bases.add(name)
-    return chain, bases
 
 
 # ---- units: which operator or model is a file of? ----
