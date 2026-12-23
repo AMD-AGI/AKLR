@@ -1,0 +1,397 @@
+{
+  "description": "DeepSeek-V4 sparse prefill, sparse_prefill_mxfp8_n_heads128/83df556b020ad3f9 (GEAK; AKLR port by Codex).",
+  "workloads": [
+    {
+      "operator": "aiter.mla_sparse_prefill_v4@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 344
+        },
+        "prefix_rows": {
+          "fixed": 162436
+        },
+        "extend_rows": {
+          "fixed": 2699
+        },
+        "prefix_nnz": {
+          "fixed": 220160
+        },
+        "extend_nnz": {
+          "fixed": 44032
+        },
+        "n_offsets": {
+          "fixed": 345
+        },
+        "n_heads": {
+          "fixed": 128
+        },
+        "head_dim": {
+          "fixed": 512
+        },
+        "rope_dim": {
+          "fixed": 64
+        }
+      },
+      "inputs": {
+        "q_nope": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "q_rope": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "unified_kv_nope": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "unified_kv_rope": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "kv_indices_prefix": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "kv_indptr_prefix": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "kv_nope": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "kv_rope": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "kv_indices_extend": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "kv_indptr_extend": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "attn_sink": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "out": {
+          "tensor": null
+        },
+        "softmax_scale": {
+          "scalar": 0.04419417306780815
+        },
+        "num_kv_splits": {
+          "scalar": null
+        }
+      }
+    },
+    {
+      "operator": "aiter.mla_sparse_prefill_v4@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 344
+        },
+        "prefix_rows": {
+          "fixed": 4927942
+        },
+        "extend_rows": {
+          "fixed": 2699
+        },
+        "prefix_nnz": {
+          "fixed": 396288
+        },
+        "extend_nnz": {
+          "fixed": 44032
+        },
+        "n_offsets": {
+          "fixed": 345
+        },
+        "n_heads": {
+          "fixed": 128
+        },
+        "head_dim": {
+          "fixed": 512
+        },
+        "rope_dim": {
+          "fixed": 64
+        }
+      },
+      "inputs": {
+        "q_nope": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "q_rope": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "unified_kv_nope": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "unified_kv_rope": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "kv_indices_prefix": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "kv_indptr_prefix": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "kv_nope": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "kv_rope": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "kv_indices_extend": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "kv_indptr_extend": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "attn_sink": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "out": {
+          "tensor": null
+        },
+        "softmax_scale": {
+          "scalar": 0.04419417306780815
+        },
+        "num_kv_splits": {
+          "scalar": null
+        }
+      }
+    },
+    {
+      "operator": "aiter.mla_sparse_prefill_v4@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 2048
+        },
+        "prefix_rows": {
+          "fixed": 162436
+        },
+        "extend_rows": {
+          "fixed": 16384
+        },
+        "prefix_nnz": {
+          "fixed": 524288
+        },
+        "extend_nnz": {
+          "fixed": 262144
+        },
+        "n_offsets": {
+          "fixed": 2049
+        },
+        "n_heads": {
+          "fixed": 128
+        },
+        "head_dim": {
+          "fixed": 512
+        },
+        "rope_dim": {
+          "fixed": 64
+        }
+      },
+      "inputs": {
+        "q_nope": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "q_rope": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "unified_kv_nope": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "unified_kv_rope": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "kv_indices_prefix": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "kv_indptr_prefix": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "kv_nope": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "kv_rope": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "kv_indices_extend": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "kv_indptr_extend": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "attn_sink": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "out": {
+          "tensor": null
+        },
+        "softmax_scale": {
+          "scalar": 0.04419417306780815
+        },
+        "num_kv_splits": {
+          "scalar": null
+        }
+      }
+    },
+    {
+      "operator": "aiter.mla_sparse_prefill_v4@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 2048
+        },
+        "prefix_rows": {
+          "fixed": 4927942
+        },
+        "extend_rows": {
+          "fixed": 16384
+        },
+        "prefix_nnz": {
+          "fixed": 2359296
+        },
+        "extend_nnz": {
+          "fixed": 262144
+        },
+        "n_offsets": {
+          "fixed": 2049
+        },
+        "n_heads": {
+          "fixed": 128
+        },
+        "head_dim": {
+          "fixed": 512
+        },
+        "rope_dim": {
+          "fixed": 64
+        }
+      },
+      "inputs": {
+        "q_nope": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "q_rope": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "unified_kv_nope": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "unified_kv_rope": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "kv_indices_prefix": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "kv_indptr_prefix": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "kv_nope": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "kv_rope": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "kv_indices_extend": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "kv_indptr_extend": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "attn_sink": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "out": {
+          "tensor": null
+        },
+        "softmax_scale": {
+          "scalar": 0.04419417306780815
+        },
+        "num_kv_splits": {
+          "scalar": null
+        }
+      }
+    }
+  ]
+}
