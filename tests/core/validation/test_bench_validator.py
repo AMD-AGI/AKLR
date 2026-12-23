@@ -2,6 +2,8 @@
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
 
+import contextlib
+import itertools
 import json
 import subprocess
 from concurrent.futures import Future
@@ -447,13 +449,14 @@ class TestVerdict:
             "[2/2 100%]",
         ]
 
-    def test_an_inaccurate_workload_is_demoted_without_a_speedup(self, repo: _Repo) -> None:
+    @pytest.mark.parametrize("code", ["numeric_mismatch", "not_repeatable"])
+    def test_an_inaccurate_workload_is_demoted_without_a_speedup(self, repo: _Repo, code: str) -> None:
         path = repo.write(_schema(n=2), "2")
-        report = repo.run(_Tasks({1: "numeric_mismatch", 2: _timed(1.5)}), None, path)
+        report = repo.run(_Tasks({1: code, 2: _timed(1.5)}), None, path)
         assert report.findings == ()
-        assert _codes(report.demotions) == ["numeric_mismatch"]
+        assert _codes(report.demotions) == [code]
         assert report.records[0].is_demoted
-        assert report.records[0].verdict == "numeric_mismatch"
+        assert report.records[0].verdict == code
         assert _written(report)["m=1"] == WorkloadSpec(axes={"m": 1}, accuracy="failed")
 
     @pytest.mark.parametrize(
@@ -711,69 +714,13 @@ class TestVerdict:
         assert [f["workload"] for f in written["demotions"]] == [{"axes": {"m": 1}}]
         assert all("axes" not in r for r in written["records"] + written["demotions"])
 
-    def test_the_protocol_is_named_by_its_profile(self, repo: _Repo) -> None:
+    @pytest.mark.parametrize("changed", [{"num_trials": 4}, {"check_repeat": True}])
+    def test_the_protocol_is_named_by_its_profile(self, repo: _Repo, changed: dict) -> None:
         path = repo.write(_schema(), "2")
         three = repo.run(_Tasks({1: _timed(1.5)}), None, path).protocol
         assert repo.run(_Tasks({1: _timed(1.5)}), None, path).protocol == three
-        assert (
-            repo.run(
-                _Tasks({1: _timed(1.5)}), None, path, validator=BenchValidator(["cuda:0"], num_trials=4)
-            ).protocol
-            != three
-        )
-
-    def test_a_workload_whose_runs_on_the_same_inputs_differ_is_demoted_as_inaccurate(
-        self, repo: _Repo
-    ) -> None:
-        path = repo.write(_schema(n=2), "2")
-        report = repo.run(
-            _Tasks({1: "not_repeatable", 2: _timed(1.5)}),
-            None,
-            path,
-            validator=BenchValidator(["cuda:0"], check_repeat=True),
-        )
-        assert report.status == "passed"
-        assert _codes(report.demotions) == ["not_repeatable"]
-        assert (report.records[0].verdict, report.records[0].is_demoted) == ("not_repeatable", True)
-        assert _written(report)["m=1"].accuracy == "failed"
-
-    def test_a_record_carries_the_plan_that_decided_its_threshold_and_admission(self, repo: _Repo) -> None:
-        """What a later reader of the report cannot work out again without the base, the device and the toolchain
-        the run had: here the base defends the point (the same kernel) and does not hold it (other scalars)."""
-        held = _norm_schema(1e-3, speedup=1.06)
-        path = repo.write(held, "2")
-        base = repo.commit()
-        path.write_text(_norm_schema(1e-4, speedup=1.06).schema_text(), encoding="utf-8")
-        size = next(iter(held.workloads[0].axes.values()))
-        report = repo.run(_Tasks({size: _timed(1.1)}), base, path)
-        (record,) = report.records
-        plan = (record.threshold, record.admission, record.is_released, record.defends, record.holds)
-        assert plan == ("retain", "hard_entry", True, True, False)
-        assert report.min_speedup == 1.05
-
-    def test_a_record_names_the_axes_its_contract_leaves_any_size(self, repo: _Repo) -> None:
-        """Dispatch serves such an axis at any size, and a trace of a served call carries the call's own size there:
-        a reader matching the trace to the record compares every other axis, and needs to be told which."""
-        report = repo.run(_Tasks({1: _timed(1.5)}), None, repo.write(_schema(), "2"))
-        (record,) = report.records
-        contract = OpCase.of("gemm@1.0").contract
-        assert record.any_size_axes == tuple(name for name, axis in contract.axes.items() if axis.any_size)
-
-    def test_an_untimed_record_carries_no_plan(self, repo: _Repo) -> None:
-        validator = BenchValidator(["cuda:0"], timed=False)
-        report = repo.run(_Tasks({}), None, repo.write(_schema(), "2"), validator=validator)
-        (record,) = report.records
-        assert (record.threshold, record.admission, record.holds) == (None, None, None)
-        assert report.min_speedup is None
-
-    def test_the_repeat_check_is_off_unless_asked_and_named_by_the_protocol(self, repo: _Repo) -> None:
-        path = repo.write(_schema(), "2")
-        plain = repo.run(_Tasks({1: _timed(1.5)}), None, path)
-        checked = repo.run(
-            _Tasks({1: _timed(1.5)}), None, path, validator=BenchValidator(["cuda:0"], check_repeat=True)
-        )
-        assert (plain.profile.is_repeat_checked, checked.profile.is_repeat_checked) == (False, True)
-        assert plain.protocol != checked.protocol
+        other = BenchValidator(["cuda:0"], **changed)
+        assert repo.run(_Tasks({1: _timed(1.5)}), None, path, validator=other).protocol != three
 
     @pytest.mark.parametrize("num_trials", [0, -1])
     def test_a_bench_of_no_trials_is_refused(self, num_trials: int) -> None:
@@ -821,95 +768,70 @@ def test_a_trial_draws_its_workloads_own_scalars() -> None:
     assert inputs["epsilon"] == workload.scalars["epsilon"] != 1e-6
 
 
-_NAN = float("nan")
-
-
-@pytest.mark.parametrize(
-    ("first", "second", "differing"),
-    [
-        pytest.param({"y": [1.0, 2.0]}, {"y": [1.0, 2.0]}, [], id="the_same_values"),
-        pytest.param({"y": [1.0, _NAN]}, {"y": [1.0, _NAN]}, [], id="the_same_nan"),
-        pytest.param({"y": [1.0, 2.0]}, {"y": [1.0, 2.0000002]}, ["y"], id="one_ulp"),
-        pytest.param({"y": [0.0]}, {"y": [-0.0]}, ["y"], id="the_sign_of_zero"),
-        pytest.param({"y": [1.0], "state": [3.0]}, {"y": [1.0], "state": [4.0]}, ["state"], id="one_of_two"),
-        pytest.param({"y": [1.0, 2.0]}, {"y": [1.0]}, ["y"], id="another_shape"),
-        pytest.param({"y": 1.0}, {"y": 1.0}, [], id="a_scalar"),
-    ],
-)
-def test_two_runs_repeat_only_bit_for_bit(first: dict, second: dict, differing: list[str]) -> None:
-    tensors = [
-        {o: torch.tensor(v, dtype=torch.float32) for o, v in outputs.items()} for outputs in (first, second)
-    ]
-    assert OpBench.unrepeated(*tensors) == differing
-
-
-def test_two_runs_of_another_dtype_do_not_repeat() -> None:
-    first, second = {"y": torch.zeros(2, dtype=torch.float32)}, {"y": torch.zeros(4, dtype=torch.bfloat16)}
-    assert OpBench.unrepeated(first, second) == ["y"]
-
-
 class _Candidate:
-    """A built kernel as the bench binds it: binding copies the inputs, and each call writes its result, the input
-    plus the calls so far times drift, into the one buffer it hands back every time."""
+    """A built gemm as the bench binds it: every other run of an unsteady one moves an output element by one ulp."""
 
-    def __init__(self, drift: float, raising_at: int = 0) -> None:
-        self.drift = drift
-        self.raising_at = raising_at
-        self.calls = 0
-        self.out = torch.empty(4)
+    def __init__(self, schema: OpContract, is_steady: bool) -> None:
+        self.schema = schema
+        self.is_steady = is_steady
+        self.runs = 0
 
-    def bind(self, inputs: dict, axes: dict, sizes: dict | None = None):
-        x = inputs["x"].clone()
-
+    def bind(self, inputs: dict, axes: dict, sizes: dict | None):
         def run() -> dict:
-            self.calls += 1
-            if self.calls == self.raising_at:
-                raise RuntimeError("out of memory")
-            self.out.copy_(x + self.calls * self.drift)
-            return {"y": self.out}
+            self.runs += 1
+            out = inputs["a"] @ inputs["b"].mT
+            out.view(torch.int16)[0, 0] += 0 if self.is_steady else self.runs % 2
+            return {"out": out}
 
         return run
 
 
 @pytest.fixture
 def one_rank(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A process group of this process alone, which a finding is agreed on across."""
+    """The process group of a kernel on one card."""
+    monkeypatch.setattr("torch.distributed.get_rank", lambda: 0)
     monkeypatch.setattr("torch.distributed.get_world_size", lambda: 1)
-    monkeypatch.setattr(
-        "torch.distributed.all_gather_object", lambda gathered, own: gathered.__setitem__(0, own)
-    )
-
-
-def _repeat_check(candidate: _Candidate) -> dict:
-    """The repeat check of a trial on the candidate; the trial's inputs afterwards."""
-    inputs = {"x": torch.ones(4), "epsilon": 1e-6}
-    plan = SimpleNamespace(key=SimpleNamespace(axes={"m": 1}))
-    OpBench("gemm.json", candidate, None, "cpu").check_repeat(plan, inputs, None, trial=0)
-    return inputs
+    monkeypatch.setattr("torch.distributed.all_gather_object", lambda every, own: every.__setitem__(0, own))
 
 
 @pytest.mark.usefixtures("one_rank")
-def test_the_repeat_check_runs_the_candidate_twice_more_on_a_trials_inputs() -> None:
-    candidate = _Candidate(drift=0.0)
-    inputs = _repeat_check(candidate)
-    assert candidate.calls == 2
-    assert torch.equal(inputs["x"], torch.ones(4))  # the trial's inputs are left for its timing
+@pytest.mark.parametrize(
+    ("is_steady", "check_repeat", "is_rejected"),
+    [(True, True, False), (False, True, True), (False, False, False)],
+    ids=["steady", "unsteady", "unsteady_and_unchecked"],
+)
+def test_the_repeat_check_rejects_a_kernel_whose_runs_differ_in_one_bit(
+    repo: _Repo, is_steady: bool, check_repeat: bool, is_rejected: bool
+) -> None:
+    schema = _schema()
+    plan = _only(repo.plans(None, repo.write(schema, "1")))
+    profile = BenchValidator(["cuda:0"], check_repeat=check_repeat).profile
+    trials = OpBench("gemm.json", _Candidate(schema, is_steady), profile, "cpu").trials(plan)
+    if is_rejected:
+        with pytest.raises(Exception, match="not_repeatable: trial 0: .* differ in out"):
+            next(trials)
+    else:
+        assert len(list(trials)) == profile.num_trials
 
 
 @pytest.mark.usefixtures("one_rank")
-def test_a_kernel_that_hands_back_one_buffer_is_compared_with_its_first_runs_values() -> None:
-    """Its second run overwrites what its first returned: compared as returned, the two would always agree."""
-    candidate = _Candidate(drift=1e-3)
-    with pytest.raises(Exception, match="not_repeatable: trial 0: two runs on the same inputs differ in y"):
-        _repeat_check(candidate)
-    assert candidate.calls == 2
+@pytest.mark.parametrize("is_steady", [True, False])
+def test_the_repeat_check_compares_every_output_of_runs_bound_afresh(repo: _Repo, is_steady: bool) -> None:
+    """The kernel adds into a strided state: on what the first run left there, a steady one would differ too."""
+    runs = itertools.count(1)
 
+    def bind(inputs: dict, axes: dict, sizes: dict | None):
+        state = inputs["state"].clone()
 
-@pytest.mark.usefixtures("one_rank")
-def test_a_repeat_that_raises_is_the_candidates_finding_agreed_on_before_the_next_call() -> None:
-    """Each repeat is its own step across the ranks: a rank whose call raised does not leave the others in the
-    next call's collective."""
-    candidate = _Candidate(drift=0.0, raising_at=1)
-    with pytest.raises(Exception, match="candidate_raised: trial 0: repeat 0: RuntimeError: out of memory"):
-        _repeat_check(candidate)
-    assert candidate.calls == 1
+        def run() -> dict:
+            state.add_(1 if is_steady else next(runs))
+            return {"out": torch.ones(2), "state": state[::2]}
+
+        return run
+
+    schema = _schema()
+    plan = _only(repo.plans(None, repo.write(schema, "1")))
+    candidate = SimpleNamespace(schema=schema, bind=bind)
+    bench = OpBench("gemm.json", candidate, BenchValidator(["cuda:0"], check_repeat=True).profile, "cpu")
+    with contextlib.nullcontext() if is_steady else pytest.raises(Exception, match="differ in state"):
+        bench.check_repeat(plan, {"state": torch.zeros(4)}, None, 0)

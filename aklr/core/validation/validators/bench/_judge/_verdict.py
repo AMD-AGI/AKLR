@@ -11,7 +11,6 @@ from collections.abc import Sequence
 from typing import Any
 
 from aklr.core.common.frozen_model import frozen_dataclass
-from aklr.core.contract.registry import ContractRegistry
 from aklr.core.contract.spec import WorkloadSpec
 from aklr.core.validation.validators.bench._measure._profile import MeasurementProfile
 from aklr.core.validation.validators.bench._measure._result import Comparison, WorkloadResult
@@ -42,11 +41,6 @@ class WorkloadRecord:
     comparison: Comparison | None
     kernel_hash: str
     trace_trials: tuple[TraceTrial, ...] = ()
-    admission: str | None = None
-    is_released: bool | None = None
-    defends: bool | None = None
-    holds: bool | None = None
-    any_size_axes: tuple[str, ...] | None = None
 
     def inputs_cell(self) -> str:
         if not self.trace_trials:
@@ -136,11 +130,8 @@ class WorkloadJudgement:
             update={"accuracy": "passed", "speedup": speedup, "microseconds": microseconds}
         )
 
-    def record(
-        self, schema_path: str, kernel_hash: str, any_size_axes: tuple[str, ...] | None = None
-    ) -> WorkloadRecord:
+    def record(self, schema_path: str, kernel_hash: str) -> WorkloadRecord:
         calls, c = self.plan.trace_calls, self.comparison
-        is_opposed = not isinstance(self.plan.opponent, Unopposed)
         ratios: list[float | None] = [None] * len(calls)
         if c is not None and len(c.candidate_ms) == len(calls):
             ratios = [round(o / k, 3) for k, o in zip(c.candidate_ms, c.opponent_ms, strict=True)]
@@ -151,15 +142,10 @@ class WorkloadJudgement:
             is_demoted=self.is_demoted,
             versus=self.plan.opponent.label,
             versus_name=self.plan.opponent.name,
-            threshold=self.plan.threshold if is_opposed else None,
+            threshold=None if isinstance(self.plan.opponent, Unopposed) else self.plan.threshold,
             comparison=self.comparison,
             kernel_hash=kernel_hash,
             trace_trials=tuple(TraceTrial(call, r) for call, r in zip(calls, ratios, strict=True)),
-            admission=self.plan.admission if is_opposed else None,
-            is_released=self.plan.is_released if is_opposed else None,
-            defends=self.plan.defends if is_opposed else None,
-            holds=self.plan.holds if is_opposed else None,
-            any_size_axes=any_size_axes,
         )
 
 
@@ -226,16 +212,12 @@ class SchemaVerdict:
         )
         schema = plan.schema
         kernel_hash = "" if schema is None else schema.kernel.content_hash
-        any_size_axes = None
-        if schema is not None:
-            axes = ContractRegistry.default().get(schema.contract_id).axes
-            any_size_axes = tuple(name for name, axis in axes.items() if axis.any_size)
         workloads = {str(WorkloadKey.from_workload(w)): w for w in (schema.workloads if schema else ())}
         return cls(
             path=plan.path,
             findings=tuple(deciding),
             demotions=tuple(demotions),
-            records=tuple(j.record(plan.path, kernel_hash, any_size_axes) for j in judgements),
+            records=tuple(j.record(plan.path, kernel_hash) for j in judgements),
             evaluations=(
                 {str(j.plan.key): j.evaluation(workloads[str(j.plan.key)]) for j in judgements}
                 if is_written

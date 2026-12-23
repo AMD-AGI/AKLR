@@ -36,7 +36,7 @@ committed file, which is hours.
 | `validate --devices 0 --out <dir> <file>` (no base) | the file | as a kept kernel: 0.99 against the baseline at each Point, no incumbent; the file still needs one Point at 1.05 |
 | `validate --base origin/main` (no path) | every definition file the branch adds, untracked ones included, and the files of an op whose reference or baseline it changes; every committed file if the branch changes `aklr/core/` code or `stack.json` | as CI does |
 | add `--no-timing` | builds and checks, times nothing, writes nothing back | every finding fails the run |
-| add `--check-repeat` | as without it, and each trial's kernel twice more on copies of the trial's inputs | as without it, and a Point whose two runs differ in a bit of an output is demoted (`not_repeatable`), whatever `compare.determinism` the contract declares |
+| add `--check-repeat` | also each kernel twice more on every trial's inputs | also a Point whose two runs differ in a bit of an output is demoted (`not_repeatable`) |
 
 The run writes `<dir>/report.md`, `<dir>/report.json` and `<dir>/schemas/` (each file whose measurements this run
 changed, with them; only a file whose `kernel.targets` is one item, this machine's arch and hardware). It writes
@@ -59,10 +59,10 @@ outputs are new buffers that nothing fills before the call: an element the kerne
 allocation held. A task, up to 16 workloads of one file, gets 900 s to build plus 300 s per workload before
 `task_timeout`.
 
-**What bench no longer checks.** Without `--check-repeat` it does not call the kernel twice on the same inputs.
-With it or without, it does not replay a capture on new values, look for a compile inside a capture, or compare the
-read-only inputs after a call. Outputs that differ from run to run inside the bounds (without `--check-repeat`), a
-compile key that is not a function of the Point, and a write into a read-only input all pass. State kept across calls shows only where it makes a later trial's eager call wrong
+**What bench no longer checks.** It does not call the kernel twice on the same inputs (`--check-repeat` does), replay a
+capture on new values, look for a compile inside a capture, or compare the read-only inputs after a call. Outputs that differ from
+run to run inside the bounds (without `--check-repeat`), a compile key that is not a function of the Point, and a write
+into a read-only input all pass. State kept across calls shows only where it makes a later trial's eager call wrong
 (`numeric_mismatch` at `trial 1` or `trial 2`). Check these yourself: § Stress, a repeated call compared bytewise
 (`../kernel-optimization-book/gemm/correctness.md` §3), and
 `../kernel-optimization-book/pitfalls/state_kept_across_calls.md`.
