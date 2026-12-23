@@ -8,13 +8,16 @@ from typing import Any
 
 import torch
 
-from aklr.core.operator import Baseline
+from aklr.plugins.vllm.vllm_baseline import VllmBaseline
 
 
-class GateLinearBaseline(Baseline):
+class GateLinearBaseline(VllmBaseline):
     """The forward of vLLM's GateLinear, of a layer built as GLM-5.3's MoE builds its gate, holding the
     weight given: which of its GEMMs vLLM runs is the layer's to pick, by the GPU and the dtypes.
     """
+
+    # [single-op]: torch.mm
+    compiled = False
 
     def run(
         self,

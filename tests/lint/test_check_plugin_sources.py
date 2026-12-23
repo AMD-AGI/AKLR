@@ -703,3 +703,95 @@ def test_a_file_that_loads_without_an_engine_is_no_finding(code):
 )
 def test_an_engine_a_file_loads_through_a_call_is_found(code):
     assert sources.check_lazy_engine_imports({INITIALIZER: code})
+
+
+BASELINE = PLUGINS / "vllm/custom_ops/act/baseline.py"
+RUNS = "    def run(self, x):\n        return self.as_served(forward)(x)\n"
+QWEN3 = "vllm.model_executor.models.qwen3.Qwen3Model"
+COMPILED = f"    # [model-compiled]: {QWEN3}\n    compiled = True\n"
+EAGER = "    # [single-op]: torch.nn.functional.gelu\n    compiled = False\n"
+
+
+def _marked(comment, compiled):
+    return f"class ActBaseline(VllmBaseline):\n    # {comment}\n    compiled = {compiled}\n{RUNS}"
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        f"class ActBaseline(VllmBaseline):\n{COMPILED}{RUNS}",
+        f"class ActBaseline(VllmBaseline, DistBaseline):\n{EAGER}",
+        f"class _Base(VllmBaseline):\n{RUNS}class ActBaseline(_Base):\n{COMPILED}",
+        _marked("[opaque-op]: torch.ops.vllm.moe_forward", False),
+        _marked(f"[model-eager]: {QWEN3}", False),
+        _marked("[self-compiled]: vllm.layers.topk.grouped_topk", False),
+        _marked("[native-kernel]: vllm.layers.norm.rms_norm", False),
+        _marked("[single-op]: vllm.layers.linear.Linear.apply", False),
+    ],
+)
+def test_a_vllm_baseline_that_says_how_a_server_runs_it_is_no_finding(code):
+    assert not sources.check_compiled_marks({BASELINE: code})
+
+
+@pytest.mark.parametrize(
+    ("code", "message"),
+    [
+        (f"class ActBaseline(Baseline):\n{EAGER}", "inherits no VllmBaseline"),
+        (f"class ActBaseline(VllmBaseline):\n{RUNS}", "does not write out compiled"),
+        (_marked(f"[model-compiled]: {QWEN3}", "FUSED"), "write out"),
+        (f"class ActBaseline(VllmBaseline):\n{COMPILED}", "without self.as_served"),
+        (
+            f"class ABaseline(VllmBaseline):\n{EAGER}class BBaseline(ABaseline):\n    pass\n",
+            "BBaseline does not write out compiled",
+        ),
+    ],
+)
+def test_a_vllm_baseline_says_how_a_server_runs_it(code, message):
+    (error,) = sources.check_compiled_marks({BASELINE: code})
+    assert message in error
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        f"class ActBaseline(VllmBaseline):\n    compiled = True\n{RUNS}",
+        f"class ActBaseline(VllmBaseline):\n    compiled = True  # [model-compiled]: {QWEN3}\n{RUNS}",
+        f"class ActBaseline(VllmBaseline):\n    # [model-compiled]: {QWEN3}\n\n    compiled = True\n{RUNS}",
+        f"class ActBaseline(VllmBaseline):\n    # its model\n{COMPILED}{RUNS}",
+        _marked(QWEN3, True),
+        _marked(f"[model-compiled] {QWEN3}", True),
+        _marked(f"[model-compiled]: {QWEN3}, by default", True),
+        _marked("[model-compiled]: Qwen3Model", True),
+    ],
+)
+def test_the_reason_is_one_comment_of_the_form_above_the_mark(code):
+    (error,) = sources.check_compiled_marks({BASELINE: code})
+    assert "in one comment, on the line above compiled" in error
+
+
+@pytest.mark.parametrize(
+    ("comment", "compiled", "message"),
+    [
+        ("[vision-only]: vllm.models.act.ViT", False, "[vision-only] is no reason for compiled = False"),
+        (f"[model-eager]: {QWEN3}", True, "[model-eager] is no reason for compiled = True"),
+        (f"[model-compiled]: {QWEN3}", False, "[model-compiled] is no reason for compiled = False"),
+        ("[model-compiled]: transformers.models.qwen3.Qwen3Model", True, "from vllm. on"),
+        ("[model-compiled]: vllm.model_executor.models.qwen3", True, "a language model that uses it"),
+        ("[opaque-op]: vllm.moe_forward", False, "from torch.ops.vllm. on"),
+    ],
+)
+def test_the_reason_is_a_code_that_goes_with_the_mark_and_a_path_of_its_kind(comment, compiled, message):
+    (error,) = sources.check_compiled_marks({BASELINE: _marked(comment, compiled)})
+    assert message in error
+
+
+@pytest.mark.parametrize("module", ["custom_ops", "pluggable_layers", "models/glm53/layers"])
+def test_every_vllm_baseline_says_how_a_server_runs_it(module):
+    code = "class ActBaseline(Baseline):\n    pass\n"
+    (error,) = sources.check_compiled_marks({PLUGINS / "vllm" / module / "act/baseline.py": code})
+    assert "inherits no VllmBaseline" in error
+
+
+def test_an_sglang_baseline_does_not_say_how_a_server_runs_it():
+    code = "class ActBaseline(Baseline):\n    pass\n"
+    assert not sources.check_compiled_marks({PLUGINS / "sglang/layers/act/baseline.py": code})

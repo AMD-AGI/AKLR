@@ -113,3 +113,18 @@ def test_each_item_has_a_device_no_other_has_meanwhile_and_the_results_are_in_th
     assert [item for item, _ in results] == list(range(6))
     assert {device for _, device in results} == {0, 1, 2}
     assert list(each_on_a_device(fn, [], [])) == []
+
+
+def carries_grad() -> bool:
+    weight = torch.nn.Parameter(torch.ones(4))
+    weight.data = torch.ones(4) * 2
+    return (weight * torch.ones(4)).requires_grad
+
+
+@needs_gpu
+def test_a_call_records_no_autograd_graph_though_a_module_holds_parameters():
+    processes = Processes([torch.cuda.current_device()], distributed=False)
+    try:
+        assert processes.call(carries_grad) == [False]
+    finally:
+        processes.close()

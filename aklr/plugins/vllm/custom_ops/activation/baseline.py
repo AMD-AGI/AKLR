@@ -6,13 +6,16 @@ from typing import Any
 
 import torch
 
-from aklr.core.operator import Baseline
+from aklr.plugins.vllm.vllm_baseline import VllmBaseline
 
 
-class SiluAndMulBaseline(Baseline):
+class SiluAndMulBaseline(VllmBaseline):
     """The forward of vLLM's SiluAndMul, of an object built as a server with vLLM's default compilation
     settings builds it: forward_native compiled by torch.compile, which vLLM's forward calls.
     """
+
+    # [self-compiled]: vllm.model_executor.layers.activation.SiluAndMul
+    compiled = False
 
     def run(self, x: torch.Tensor) -> torch.Tensor:
         activation, forward = _vllm_silu_and_mul()
