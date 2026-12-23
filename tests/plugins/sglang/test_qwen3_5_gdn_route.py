@@ -121,6 +121,8 @@ class Layer:
         self.projections = packed[:, :5120], packed[:, 5120:]
         # sglang packs the input projections of unquantized and Quark per-token FP8 layers
         self._fused_in_proj_weight = None if isinstance(methods[0], Fp8LinearMethod) or not packs else packed
+        if not packs:  # sglang runs the two apart
+            self.projections = tuple(projection.contiguous() for projection in self.projections)
 
     def _forward_input_proj(self, hidden_states):
         return self.projections

@@ -9,15 +9,16 @@ import pytest
 from rl_e2e.gates import daily_checks
 
 
-def scores(path: Path, right: int, *, problems: int = 100, rollout: int = 24) -> Path:
+def scores(path: Path, right: int, *, problems=100, rollout=24, first=0, cut=0) -> Path:
     """A score file of the eval before training, all right, and of the one logged under `rollout`."""
     rewards = {0: [1] * problems, rollout: [int(i < right) for i in range(problems)]}
     rows = [
         {"rollout_id": logged, "dataset": "d", "index": i, "reward": reward}
         for logged, found in rewards.items()
-        for i, reward in enumerate(found)
+        for i, reward in enumerate(found, first)
     ]
-    path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    text = "".join(json.dumps(row) + "\n" for row in rows)
+    path.write_text(text[: len(text) - cut])
     return path
 
 
@@ -28,6 +29,8 @@ def scores(path: Path, right: int, *, problems: int = 100, rollout: int = 24) ->
         ({"right": 70}, False, "AKLR on 70/100 against off 90/100"),
         ({"right": 90, "rollout": 11}, False, "100 after step 12"),  # not the eval after the last step
         ({"right": 90, "problems": 99}, False, "99 after step 25"),
+        ({"right": 90, "cut": 5}, False, "99 after step 25"),  # killed as it wrote its last score
+        ({"right": 90, "first": 1}, False, "not scored on the same problems"),
     ],
 )
 def test_the_final_eval_fails_a_loss_beyond_the_tolerance_and_an_eval_that_is_not_whole(

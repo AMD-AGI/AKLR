@@ -8,6 +8,7 @@ their last steps are therefore held to a tolerance on means, never compared step
 
 from __future__ import annotations
 
+import contextlib
 import json
 import math
 import random
@@ -49,36 +50,45 @@ def bootstrap_interval(differences: list[int]) -> tuple[float, float]:
 def last_eval(scores_file: Path) -> dict | None:
     """The last eval of a score file (runners/eval_scores_hook.py): the steps trained before it, and each problem's
     0 or 1. Miles logs the eval after step k under rollout id k - 1."""
-    rows = (
-        [json.loads(line) for line in scores_file.read_text().splitlines()] if scores_file.is_file() else []
-    )
+    rows = []
+    for line in scores_file.read_text().splitlines() if scores_file.is_file() else ():
+        with contextlib.suppress(ValueError):  # a run that was killed as it wrote leaves a cut line
+            rows.append(json.loads(line))
     if not rows:
         return None
     last = rows[-1]["rollout_id"]
     right = {
         (row["dataset"], row["index"]): int(bool(row["reward"])) for row in rows if row["rollout_id"] == last
     }
-    return {"steps_trained": last + 1, "right": [right[problem] for problem in sorted(right)]}
+    return {"steps_trained": last + 1, "right": right}
 
 
 def final_eval(scores: dict[str, Path], *, steps: int, delta: float, problems: int) -> dict:
     """The two arms' eval after their last step, problem by problem. It fails when AKLR on is worse than off by more
     than delta and the 95% interval of the difference lies below zero, and when an arm has no eval of the whole set
     after its last step."""
+
+    def not_scored(why: str) -> dict:
+        return {"pass": False, "off": None, "on": None, "why": why}
+
     points = {arm: last_eval(path) for arm, path in scores.items()}
     for arm, point in points.items():
         if point is None or (point["steps_trained"], len(point["right"])) != (steps, problems):
             found = f"{len(point['right'])} after step {point['steps_trained']}" if point else "none"
-            why = f"the AKLR-{arm} arm was not scored on {problems} problems after step {steps}: {found}"
-            return {"pass": False, "off": None, "on": None, "why": why}
+            return not_scored(
+                f"the AKLR-{arm} arm was not scored on {problems} problems after step {steps}: {found}"
+            )
     off, on = points["off"]["right"], points["on"]["right"]
-    differences = [a - b for a, b in zip(on, off)]
+    if off.keys() != on.keys():
+        return not_scored("the two arms were not scored on the same problems")
+    differences = [on[problem] - off[problem] for problem in sorted(off)]
     mean, (low, high) = sum(differences) / problems, bootstrap_interval(differences)
+    solved = {"off": sum(off.values()), "on": sum(on.values())}
     return {
         "pass": not (mean < -delta and high < 0),
-        "off": sum(off) / problems,
-        "on": sum(on) / problems,
-        "why": f"AKLR on {sum(on)}/{problems} against off {sum(off)}/{problems}: "
+        "off": solved["off"] / problems,
+        "on": solved["on"] / problems,
+        "why": f"AKLR on {solved['on']}/{problems} against off {solved['off']}/{problems}: "
         f"{mean:+.3f} [{low:+.3f}, {high:+.3f}], tolerance {delta}",
     }
 

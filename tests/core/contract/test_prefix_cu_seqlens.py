@@ -26,8 +26,8 @@ def of(limit, longest, average):
 def test_the_drawn_rows_average_the_target_within_their_bounds(limit, rows, longest, average, total):
     distribution = of(limit, longest, average)
     for seed in range(8):
-        offsets = distribution.sample((rows + 1,), DType.INT32, torch.Generator().manual_seed(seed))
-        assert offsets.dtype == torch.int32 and offsets[-1] == total
+        offsets = distribution.sample((2, rows + 1), DType.INT32, torch.Generator().manual_seed(seed))
+        assert offsets.dtype == torch.int32 and offsets[:, -1].tolist() == [total, total]
         assert distribution.contains(offsets, DType.INT32)
 
 

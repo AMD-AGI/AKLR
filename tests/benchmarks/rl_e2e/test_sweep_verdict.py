@@ -74,6 +74,11 @@ def test_a_run_that_is_not_a_whole_measurement_is_invalid(damage, problem):
     assert verdict["state"] == "INVALID" and problem in verdict["problems"][0]
 
 
+def test_the_raw_files_of_two_protocols_are_not_merged():
+    with pytest.raises(ValueError, match="not of one sweep"):
+        sweep_verdict.merged([sweep(GAINED), sweep(GAINED) | {"protocol_id": "q"}])
+
+
 def test_sigma_is_the_root_mean_square_of_eight_a_a_pairs():
     diffs = [0.6, -0.9, 0.3, -0.5, 1.1, -0.2, 0.4, -0.7]
     raw = sweep(diffs)

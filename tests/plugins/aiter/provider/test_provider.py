@@ -737,7 +737,9 @@ def test_aklr_is_enabled_where_aiter_asks_it(monkeypatch, aiter_plugin):
     assert provider.is_enabled()
     aiter_plugin.kill_switch = True
     assert not provider.is_enabled()
+    aiter_plugin.kill_switch = False
     monkeypatch.setitem(sys.modules, "aiter", ModuleType("aiter"))  # an aiter without the interface
+    monkeypatch.delitem(sys.modules, "aiter.plugin")
     assert not provider.is_enabled()
 
 

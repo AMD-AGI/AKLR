@@ -59,8 +59,11 @@ def point_names(protocol: dict) -> list[str]:
 
 def merged(parts: list[dict]) -> dict:
     """The raw files of the cards that shared one sweep, as one."""
+    first, *others = ({k: v for k, v in part.items() if k not in ("asked", "rounds")} for part in parts)
+    if any(other != first for other in others):
+        raise ValueError("the raw files are not of one sweep: their protocol, corpus, model or arms differ")
     asked, rounds = ([found for part in parts for found in part[name]] for name in ("asked", "rounds"))
-    return {**parts[0], "asked": asked, "rounds": rounds}
+    return {**first, "asked": asked, "rounds": rounds}
 
 
 def speeds(raw: dict, point: str) -> dict[str, list[float]]:

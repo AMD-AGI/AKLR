@@ -479,12 +479,12 @@ class PrefixCuSeqlensDistribution(Distribution):
     def sample(self, shape, dtype, generator):
         import torch
 
-        rows, longest = shape[0] - 1, self.max_seqlen
+        rows, longest = shape[-1] - 1, self.max_seqlen
         if not self.min_seqlen <= self.drawn_seqlen <= longest:
             raise ValueError(f"rows of {self.min_seqlen} to {longest} do not average {self.drawn_seqlen}")
         total = min(self.limit, rows * self.drawn_seqlen)
         filled = CuSeqlensDistribution(min_seqlen=self.min_seqlen, total=total)
-        lengths = filled.sample(shape, dtype, generator).diff().tolist()
+        lengths = filled.sample(shape[-1:], dtype, generator).diff().tolist()
         excess = sum(max(length - longest, 0) for length in lengths)
         if excess:
             lengths = [min(length, longest) for length in lengths]
@@ -493,7 +493,7 @@ class PrefixCuSeqlensDistribution(Distribution):
             left = total - sum(lengths)  # by the division: an entry each to the first rows with room
             for row in [row for row, length in enumerate(lengths) if length < longest][:left]:
                 lengths[row] += 1
-        return torch.tensor([0, *lengths]).cumsum(0).to(torch_dtypes(dtype)[0])
+        return torch.tensor([0, *lengths]).cumsum(0).expand(shape).to(torch_dtypes(dtype)[0])
 
     def contains(self, tensor, dtype):
         steps = tensor.diff(dim=-1)
