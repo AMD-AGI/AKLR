@@ -30,6 +30,7 @@ sources:
   - cases/gdn_step_gluon.md
   - cases/group_quant_fp8_hip_and_gemm_epilogue_triton.md
   - cases/k3_bf16_short_k_large_m.md
+  - cases/kda_chain_verify_hip.md
   - cases/kv_compression_metadata_triton_pages4098.md
   - cases/mla_absorb_fp8_weight_gluon.md
   - cases/mla_qkv_a_norm_gluon_hidden6144.md

@@ -203,6 +203,10 @@ In FlyDSL: `../flydsl/gemm.md` § epilogue §7.
   `gemm_mxfp4_glu_quant_flydsl_kernel`).
 - Turbo's fused GLU/dGLU + MXFP4 quantization epilogues are bit-exact with the standalone quantizer
   (`primus_turbo/flydsl/utils/gemm_epilogue_helper.py`).
+- A tanh computed as `1 − exp2(−2|x| log2 e)` over its sum cancels for small arguments, to nothing below 2^-26: take the
+  series x (1 − x²/3) below |x| = 2^-5, compute both and select.
+- The same `1 − t` gives a SiTU gate of zero where `beta` is large, since tanh's argument is then tiny everywhere; draw
+  gate and up of different magnitudes, because pairs of one magnitude pass.
 
 ## Related
 `mainloop.md` · `datapath.md` · `schedule_and_locality.md` · `autotune.md` · `correctness.md`

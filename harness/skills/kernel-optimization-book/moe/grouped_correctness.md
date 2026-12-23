@@ -159,6 +159,18 @@ of the contraction when the table lacks a reachable split.
   operand separately, or assert stride == K at entry.
 - **A fallback `except` in a race must record what it swallowed**, so "never won" and "never built" differ in the log
   (`../gemm/autotune.md` §7, `grouped_host_autotune.md` §8).
+- Draw the router's correction biases small and of both signs: large positive ones decide the experts almost alone, and
+  close rankings go untested.
+- Compare each routed slot with the least of all earlier slots (`cummin`): a check of adjacent picks alone lets the
+  ranking slack accumulate.
+- Exact ties (zero hidden states, equal biases) must keep the reference's traversal order; a check that accepts any
+  distinct experts there passes a wrong router.
+- Keep the baseline's order in the routing weight, `own * (scale / total)`: it returns inf only for a scale near the
+  float32 maximum, and normalizing first rounds differently.
+- A scan sized for the largest token count needs a capacity check in `run` that raises: with a widened contract it reads
+  offsets nothing wrote.
+- A path that reads LDS filled by only one gather route needs a gate on a pool past the 2 GiB buffer-load limit, where
+  the 64-bit gather leaves it unwritten.
 
 ## 11. Under contention: fewer CUs, a second call
 

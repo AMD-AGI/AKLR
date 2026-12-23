@@ -213,7 +213,7 @@ Each line names the case page and the statements taken from it; that page's evid
 - S3 cases/bf16_k4096_splitk_hgemm.md: the repack at N 1024; K split only inside the workgroup (its E2–E4); the N 1024 kernel (its E69)
 - S4 cases/fused_moe_shuffled_16x16.md: the per-call repack of the kernel for every token count; the fold kernel at m 8–64; 65 experts at m 2 across runs (its E1, E2, E17)
 - S5 cases/fused_moe_top1_shuffled_16x16_dim4096.md: under the baseline at 8–64 tokens; 1.005–1.042 at 256–1088; the launches, the cache policy and the timed tile heights (its E1)
-- S6 cases/fused_moe_swiglu_shuffled_16x16_dim6144_top4.md: inter 768 on the four-launch plan; inter 384 on the same plan (its E1, E2)
+- S6 cases/fused_moe_swiglu_shuffled_16x16_dim6144_top4.md: inter 768 on the four-launch plan; inter 384 on the same plan (its E2, E4)
 - S7 cases/fused_moe_situv2_a4w4_dim3584.md: 21 token counts less than 5% faster; gains of 2–5%; the same code in two runs (its E1)
 - S8 cases/topk_page_slots_radix_select.md: five of 15 HIP sizes less than 5% faster; the floor of five stream operations (its E2)
 - S9 cases/fp8_moe_gluon_dim6144.md: 0.956 at 64 tokens; 1.047 at 128 tokens; the kernel with no recorded run (its E1, E3, E4)

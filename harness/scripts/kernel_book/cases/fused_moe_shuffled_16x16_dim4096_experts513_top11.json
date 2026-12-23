@@ -8,7 +8,10 @@
   "sources": {
     "kernel_1": {
       "kernel": {
-        "dir": "aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim4096_n_experts513_topk11_inter_dim512"
+        "dir": "aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim4096_n_experts513_topk11_inter_dim512",
+        "anchor": [
+          "def load_b_raw_bf16(base_k, n_blk, n_intra):"
+        ]
       }
     }
   }

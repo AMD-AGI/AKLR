@@ -9,8 +9,8 @@ gens: [gfx950]
 flydsl: 0.3.2
 basis: "measured N=1 for the speedups, one run per kernel; the rest is read from the kernels' source"
 measured:
-  - {metric: "speedup over SGLang's Triton kernel for the op, one run per kernel", value: "8 rows scored: 2.396–2.829 at 1–64 tokens (four workgroups a token), 1.744–1.989 at 80–256, 2.082–2.205 at 320–512, 1.829–2.326 at 2048–16384; 1–7 rows, with and without the bank write: 1.054–2.32 at 8–128 tokens, 1.123–2.021 at 144–256, 0.962–2.024 at 320–384, 0.659–1.957 at 8192 and 16384, all 16 sizes with 1–4 rows there under 1", gpu: MI355X, workload: "hidden 7168, 8 bank rows of which 1–8 are scored, no addend, 34 token counts from 1 to 16384", date: "2026-12"}
-  - {metric: "speedup over SGLang's Triton kernel with the pending addend folded in, one run per kernel", value: "8 rows scored: 1.915–2.284 at 1–128 tokens, 1.568–1.833 at 144–512, 1.265–1.402 at 2048–16384; 1–7 rows: 1.182–2.2 at 8–128 tokens, 1.296–1.764 at 144–256, 0.974–1.737 at 320–384, 0.79–1.64 at 8192 and 16384", gpu: MI355X, workload: "hidden 7168, 8 bank rows of which 1–8 are scored, with the addend, 34 token counts from 1 to 16384", date: "2026-12"}
+  - {metric: "speedup over SGLang's Triton kernel for the op, one run per kernel", value: "8 rows scored: 2.396–2.829 at 1–64 tokens (four workgroups a token), 1.744–1.989 at 80–256, 2.082–2.205 at 320–512, 1.423–1.637 at 2048–16384 (over SGLang 1.0.0's kernel); 1–7 rows, with and without the bank write: 1.054–2.32 at 8–128 tokens, 1.123–2.021 at 144–256, 0.962–2.024 at 320–384, 0.659–1.957 at 8192 and 16384, all 16 sizes with 1–4 rows there under 1", gpu: MI355X, workload: "hidden 7168, 8 bank rows of which 1–8 are scored, no addend, 34 token counts from 1 to 16384", date: "2026-12"}
+  - {metric: "speedup over SGLang's Triton kernel with the pending addend folded in, one run per kernel", value: "8 rows scored: 1.915–2.284 at 1–128 tokens, 1.568–1.833 at 144–512, 1.084–1.123 at 2048–16384 (over SGLang 1.0.0's kernel); 1–7 rows: 1.182–2.2 at 8–128 tokens, 1.296–1.764 at 144–256, 0.974–1.737 at 320–384, 0.79–1.64 at 8192 and 16384", gpu: MI355X, workload: "hidden 7168, 8 bank rows of which 1–8 are scored, with the addend, 34 token counts from 1 to 16384", date: "2026-12"}
 ---
 
 # Attention residual with a separate prefix output (hidden 7168, fp32 score weight)
@@ -37,7 +37,7 @@ vLLM's form and the 14-wave token body two of them share with it:
   × rsqrt(mean(mix²) + `norm_eps`) × norm weight. With the bank write `p` also becomes bank row `n_valid_rows`.
 - **Operands.** `prefix`, `addend`, `normalized`, `prefix_out` (tokens × 7168), `bank` (tokens × 8 × 7168) bf16;
   score weight (7168) fp32 (projection weight × its norm weight, by the caller); norm weight bf16; two fp32 scalars.
-- **Baseline.** SGLang's Triton kernel `attn_res_hip` (SGLang 0.5.22, 0.5.23), one launch a call.
+- **Baseline.** SGLang's Triton kernel `attn_res_hip` (SGLang 0.5.22, 0.5.23; 1.0.0 in E5, E6), one launch a call.
 - **Sizes.** 8 rows: 29 counts from 1 to 512, then 2048–16384. 1–7 rows: 23 counts from 8 to 384, then 8192 and
   16384, and 1696 with 5–7 rows only.
 - **Accuracy** `bitwise` between runs; `normalized` within 2⁻¹² absolute plus 2⁻⁷ relative of float32,
@@ -77,27 +77,21 @@ vLLM's form and the 14-wave token body two of them share with it:
   287.0, 320.0, 351.0, 386.0 µs with 1–7 rows *(field, E1)*, about 11.5 ns a token plus 2.0 a row; the baseline
   (estimated) 7.6, 10.0, 13.6, 15.9 ns a token with 1–4 rows and 25.9, 37.2, 46.1 with 5–7: it steps between 4 and 5
   rows and the kernel does not. In bytes moved the baseline runs 5.14–6.35 TB/s and the kernel 3.73–5.3 with 1–4
-  rows (estimated); writing streams measured 4.81–5.22 TB/s at 1–4 GiB and 5.9–6.14 at peak on another ruler
-  (`../patterns/memory_bound.md` § Rule out first): with 1–4 rows the baseline is near a stream.
+  rows (estimated): with 1–4 rows the baseline is near a writing stream (`../patterns/memory_bound.md` § Rule out first).
 - **What to try (none timed for this form).**
   - *8192, 16384: a persistent walk.* One workgroup a CU (two for 1 row with neither addend nor bank write)
     loading the weights once and keeping the next tokens' rows in flight: the in-place page's persistent kernel,
     same 14-wave body. A build of it read 58.0, 70.0, 91.5, 112.0 µs at 8192 tokens and 110.0, 137.0, 181.0,
     222.0 at 16384 with 1–4 rows, no addend, no bank write *(field, E3)* (two bf16 score weights, another
     baseline) against the 1–7-row kernel's 94.2–147.0 and 189.0–287.0.
-  - *With a bank write that kernel walks otherwise* (`_launch_for`, read at 256 CUs): the fixed-stride walk above
-    holds without a bank write and with one up to one token a workgroup; from 4 tokens a workgroup (8192, 16384)
-    slots 0–3 are assigned and thread 0 claims later tokens by an atomic add on a counter the host zeroes
-    (`torch.zeros`) every call; under 4 (320–384) it is `_body`, two tokens a trip. A build with that
-    claimed walk read 113.0, 121.0, 133.0, 150.0 µs at 8192 and 222.0, 237.0, 287.0, 324.0 at 16384 with 1–4
+  - *With a bank write that kernel walks otherwise* (its § Mechanism, Claims). A build with its claimed walk read 113.0, 121.0, 133.0, 150.0 µs at 8192 and 222.0, 237.0, 287.0, 324.0 at 16384 with 1–4
     rows *(field, E4)*, with the addend and two rows a token more than this form's bank write.
-  - *Fewer waves a token.* The four-wave kernel read 187.0 and 374.0 µs with 8 rows where the 1–7-row kernel
-    read 198.0 and 386.0 with 7 *(field, E1)*; it has 9 rows written in.
+  - *Fewer waves a token.* The four-wave kernel read 189.0 and 365.0 µs with 8 rows where the 1–7-row kernel
+    read 198.0 and 386.0 with 7 *(field, E1, E5)*; it has 9 rows written in.
   - *320–384:* read the build's registers a wave first. The
     walk holds the grid at 256 workgroups there (for 1 row, plain, it launches the token count, two to a CU); the
     in-place form has no bf16 size measured at 241–399 tokens.
-- **Nothing measured at 385–8191 tokens with 1–4 rows, or 513–2047 with 8:** a count there runs a kernel of
-  unknown speedup.
+- **Nothing measured at 385–8191 tokens with 1–4 rows, or 513–2047 with 8.**
 - **96 tokens: the two-workgroup split is one literal size.** It read 7.0 µs, against 7.19 and 7.33 at 80 and
   112 on one workgroup a token *(field, E1)*: 2.6% and 4.5% under them (estimated), one run each, no one-workgroup
   run at 96.
@@ -119,8 +113,7 @@ vLLM's form and the 14-wave token body two of them share with it:
 ## Mechanism
 
 **The 1–7-row kernel: the 14-wave token body, a helper only while CUs are idle** (§ Code 1). The body is the in-place
-page's (its § Code 2, 3): 896 threads, 8 columns a thread, two partials a row reduce-scattered in the wave and
-summed over 14 waves in one order, softmax across lanes, its denominator folded into the norm. Here:
+page's (its § Code 2, 3). Here:
 - One fp32 score weight vector, two 16 B loads a thread, no multiply. `prefix` is only read; `p` is stored with
   `nt` to `prefix_out` (add) and the bank row (bank write). Without the addend the host passes `prefix`'s address
   for `addend` and `prefix_out`, never read.
@@ -129,8 +122,6 @@ summed over 14 waves in one order, softmax across lanes, its denominator folded 
   rows with `nt`.
 - **Past 128** "every CU has tokens of its own and there is no helper": grid = token count, score weight issued
   first behind a `sched_barrier(0)`, LLVM's `max-ilp` scheduler ([attention/schedule_sync](../attention/schedule_sync.md) §6).
-- Squares past float32 take a wave-uniform branch that reloads the rows and sums values scaled by 2⁻⁹⁶. One
-  `flyc.compile` object per token count and variant.
 
 **The 14-wave add kernel: the same body for the addend and 8 rows, built per token count** (§ Code 7). Up to 128 tokens
 the helper and sums of squares by packed FMA; past 128 score weight first, `max-ilp`, and `v_dot2_f32_bf16` on raw
@@ -158,15 +149,14 @@ a token's splits are 8 ids apart, grid padded to a multiple of 8K, at most 256.
   records until every tag matches or 2000 ticks pass; "the poll's own vmcnt wait covers" the publish store.
   Every split adds the K sets in split order, so all form the same softmax. Exchange 2 does the mix's squares.
 - **A partner that does not show up:** wave 0 recomputes every split's share in the same code and order (sums
-  from −0.0, "the exact additive identity"), so the output is the same bytes either way: the bounded wait of
-  [attention/split_kv](../attention/split_kv.md) §2 with a recompute as hand-off.
+  from −0.0, "the exact additive identity"), so the output is the same bytes either way ([attention/split_kv](../attention/split_kv.md) §2).
 
 **The seven-wave add kernel: seven waves a token** (§ Code 6). 448 threads, two 16 B vectors of every row a thread 3584
 columns apart, loaded up front with `nt` from 64-bit per-token descriptors. bf16 pairs widen by `w << 16` and
 `w & -65536` against a de-interleaved score weight; six `shuffle_xor` steps a wave sum; weights divided by their
 sum; squares × 2⁻³²; the norm weight loaded "once score_weight is dead".
 
-**Taken from the call, written in** (read from the sources; no port made or timed). Token count: kernel argument
+**Taken from the call, written in** (read from the sources). Token count: kernel argument
 in the 1–7-row kernel, launch argument in the four- and seven-wave kernels, build constant in the split and 14-wave
 add kernels. Rows scored: a build constant (1 to the bank's rows, asserted) in the 1–7-row kernel, 8 in the others.
 Bank rows: from `bank.shape[1]` in the 1–7-row kernel, 8 elsewhere. Offsets: 32-bit from the tensor base in the
@@ -267,7 +257,9 @@ another shape.
 ## Result
 
 Speedup over SGLang's Triton kernel, one run per kernel, ruler settings not recorded *(field, E1)*; ranges over the
-kernels and sizes of the row.
+kernels and sizes of the row. The four-wave and seven-wave rows are over SGLang 1.0.0's *(field, E5, E6)*:
+times within 3% of E1's, speedups down from 1.829–2.326 and 1.265–1.402, so the baseline got faster. The other rows are
+over the older one: time both sides again.
 
 | Form, rows | Kernel | Design at these sizes | Tokens | Speedup | Kernel, µs |
 |---|---|---|---|---|---|
@@ -280,16 +272,13 @@ kernels and sizes of the row.
 | | | two workgroups a token | 96 | 1.989 | 7.0 |
 | | | four waves a token | 80, 112–256 | 1.744–1.945 | 7.19–9.3 |
 | | | | 320–512 | 2.082–2.205 | 12.6–14.5 |
-| plain; 8 | four-wave | four waves a token | 2048–16384 | 1.829–2.326 | 61.3–374.0 |
+| plain; 8 | four-wave | four waves a token | 2048–16384 | 1.423–1.637 (E5) | 60.9–365.0 |
 | add; 8 | 14-wave add | 14 waves a token, a helper | 1–128 | 1.915–2.284 | 5.36–6.73 |
 | | | 14 waves a token | 144–512 | 1.568–1.833 | 7.2–18.3 |
-| add; 8 | seven-wave add | seven waves a token | 2048–16384 | 1.265–1.402 | 83.6–581.0 |
+| add; 8 | seven-wave add | seven waves a token | 2048–16384 | 1.084–1.123 (E6) | 83.2–584.0 |
 
-With 1–7 rows, plain: at 8–128 tokens 1.054–1.099 with 1 row to 2.07–2.32 with 7; at 8192 and 16384,
-1.325–1.355 with 5 rows to 1.924–1.957 with 7.
-
-Not timed: any port; the split against one workgroup a token at one size; the helper's sleep and the 14-wave add
-kernel's switches as separate arms; a persistent grid for this form, or four waves a token with 1–7 rows; a second GPU.
+Not timed: the split against one workgroup a token at one size; the helper's sleep and the 14-wave add
+kernel's switches as separate arms; a persistent grid for this form, or four waves a token with 1–7 rows.
 
 ## Evidence
 
@@ -297,3 +286,5 @@ kernel's switches as separate arms; a persistent grid for this form, or four wav
 - E2 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] the 1–7-row kernel, plain and with the bank write, 1–7 rows scored, baseline SGLang's Triton kernel for the op: 356 sizes, 28 less than 5% faster and 19 below 1, all with 1–4 rows at 320, 352, 384, 8192 and 16384 tokens, 6 of them below 0.8 (1 row and 2 rows, plain at 8192 and 16384 tokens and with the bank write at 8192); tokens: speedup (µs). 1 row, plain: 256: 1.215 (4.68); 320: 0.962 (6.76); 352: 0.971 (6.8); 384: 0.966 (6.98); 8192: 0.681 (94.2); 16384: 0.659 (189.0). 1 row, bank write: 256: 1.361 (4.71); 320: 1.02 (7.04); 352: 1.023 (7.21); 384: 1.033 (7.28); 8192: 0.757 (97.8); 16384: 0.801 (191.0). 2 rows, plain: 256: 1.328 (4.9); 320: 1.013 (7.64); 352: 1.01 (7.78); 384: 1.019 (7.94); 8192: 0.736 (112.0); 16384: 0.749 (219.0). 2 rows, bank write: 256: 1.313 (5.35); 320: 1.006 (8.16); 352: 1.019 (8.24); 384: 1.018 (8.42); 8192: 0.781 (120.0); 16384: 0.85 (233.0). 3 rows, plain: 256: 1.435 (5.52); 320: 1.142 (8.43); 352: 1.135 (8.59); 384: 1.126 (8.82); 8192: 0.907 (126.0); 16384: 0.889 (251.0). 3 rows, bank write: 256: 1.413 (5.91); 320: 1.109 (8.92); 352: 1.128 (9.05); 384: 1.122 (9.31); 8192: 0.874 (139.0); 16384: 0.862 (272.0). 4 rows, plain: 256: 1.41 (6.01); 320: 1.112 (9.38); 352: 1.119 (9.5); 384: 1.121 (9.72); 8192: 0.89 (147.0); 16384: 0.91 (287.0). 4 rows, bank write: 256: 1.405 (6.54); 320: 1.111 (9.82); 352: 1.119 (10.0); 384: 1.111 (10.4); 8192: 0.911 (158.0); 16384: 0.929 (310.0); accuracy passed at every size (attention residual with a separate prefix output, plain and with the bank write, 1–7 rows scored)
 - E3 [2026-12, gfx950 (MI355X), FlyDSL 0.4.2 or later as the kernels require (the version of the runs is not recorded), N=1, the kernel time of four kernels of the in-place form, one run per kernel; the ruler's settings not recorded] the in-place form (two bf16 score weights multiplied in the kernel, `prefix` only read without an addend, baseline vLLM's Triton kernel for the op), bf16 out with the norm, no addend, no bank write, 1, 2, 3 and 4 rows scored, on a build from which that page's persistent kernel differs only in the walk a bank write takes at one token a workgroup, so the two build the same kernels for these variants (a persistent grid walked in a fixed stride): 58.0, 70.0, 91.5 and 112.0 µs at 8192 tokens, 110.0, 137.0, 181.0 and 222.0 µs at 16384; accuracy passed at these sizes (attention residual with the prefix updated in place, hidden 7168, 8 bank rows)
 - E4 [2026-12, gfx950 (MI355X), FlyDSL 0.4.2 or later as the kernels require (the version of the runs is not recorded), N=1, the kernel time of four kernels of the in-place form, one run per kernel; the ruler's settings not recorded] the in-place form (two bf16 score weights multiplied in the kernel, `p` stored back to `prefix`, baseline vLLM's Triton kernel for the op), bf16 out with the norm, with the addend and the bank write, 1, 2, 3 and 4 rows scored, on a build whose token body and claimed walk are those that page's persistent kernel builds for a bank write at 4 or more tokens a workgroup (slots 0–3 assigned, later tokens claimed from a counter the host zeroes): 113.0, 121.0, 133.0 and 150.0 µs at 8192 tokens, 222.0, 237.0, 287.0 and 324.0 µs at 16384; accuracy passed at these sizes (attention residual with the prefix updated in place, hidden 7168, 8 bank rows)
+- E5 [2026-12, gfx950 (MI355X), FlyDSL version not recorded, N=1, the speedup over the baseline and the kernel time, one run per kernel, after the baseline's framework moved to SGLang 1.0.0; a kernel tracer that signals only the timed kernels, its other settings not recorded] the four-wave kernel, 8 rows scored, no addend; tokens: speedup (µs): 2048: 1.428 (60.9); 4096: 1.423 (114.0); 8192: 1.629 (189.0); 16384: 1.637 (365.0); accuracy passed at every size
+- E6 [2026-12, gfx950 (MI355X), FlyDSL version not recorded, N=1, the speedup over the baseline and the kernel time, one run per kernel, after the baseline's framework moved to SGLang 1.0.0; a kernel tracer that signals only the timed kernels, its other settings not recorded] the seven-wave add kernel, 8 rows scored; tokens: speedup (µs): 2048: 1.115 (83.2); 4096: 1.123 (156.0); 8192: 1.106 (297.0); 16384: 1.084 (584.0); accuracy passed at every size

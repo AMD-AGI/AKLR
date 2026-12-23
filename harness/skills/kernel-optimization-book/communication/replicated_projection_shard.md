@@ -76,6 +76,26 @@ The dense GEMM itself is in `../gemm/INDEX.md`; EP's dispatch and combine in `ep
 - A first call whose rows are all zero or all alike (a capture's warm-up, a framework's profile run) cannot tell a
   shard out of place from one in place: run the check on rows of its own as well, different by row and, for
   per-rank partials, by rank.
+- Send every probe all-reduce on every rank, then combine the answers: `all()` short-circuits on a rank's local result,
+  and that rank skips a collective the others wait in.
+- Run the check only on a pass where the framework's all-reduce reduces: inside a graph-capture window it may not, and
+  the comparison there proves nothing.
+- In a graph capture agree on the dispatcher's own verdict over the CPU group before the launch: a stride or alignment
+  that differs on one rank makes it decline while the others poll it.
+- Gather each rank's CU count at set-up and decline on every rank when one has fewer than the workgroups that poll each
+  other's puts (a compute-partitioned GPU).
+- Before exchanging HIP IPC handles gather the host names: a group that spans hosts passes a check of its ranks, and
+  `hipIpcOpenMemHandle` then fails.
+- Every wait on a peer gives up after the framework's own step timeout, records itself and sets the group's FAILED word,
+  which the server checks after every step.
+- The health word set past the deadline leaves the outputs potentially invalid: after every step the ranks vote on it
+  and all raise at the same step.
+- A timed-out wait still returns normally from `run`, since a captured step cannot read the device back; a direct caller
+  without that watcher gets no failure signal and must read the word itself.
+- aiter's last-dimension gather divides a row into 16-byte packs and does not check the remainder: use it only for rows
+  whose bytes are a multiple of 16.
+- An exactly cancelling all-reduce input has a zero reference, against which no int4 codec meets an SNR bound: draw
+  inputs that do not cancel, or bound those elements absolutely.
 - A replicated kernel that is not deterministic already breaks "the same on every rank".
 
 ## Unverified records
