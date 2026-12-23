@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""A model's daily e2e recipe from an InferenceX lane: ``fuse_kernel daily-recipe``.
+"""A model's daily e2e recipe from an InferenceX lane: ``recipe_gen daily-recipe``.
 
 The daily e2e (``benchmarks/e2e_perf``) serves each model by one recipe, ``recipes/<family>/<target>/<framework>/
 serving.<model>.json``, one server for every concurrency of e2e.yaml, AKLR off then on. A model that is not in it yet
@@ -50,8 +50,8 @@ DAILY_SEQUENCE = (8192, 1024)
 IMAGES = {"vllm": "vllm_image", "sglang": "sglang_image"}
 # e2e_perf's and AgentX's model_config.validate_id; "all" selects every model there
 MODEL_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
-# the checkout this file is in: <root>/harness/scripts/fuse_kernel/daily_recipe.py
-DEFAULT_AKLR_ROOT = Path(__file__).resolve().parents[3]
+# the checkout this file is in: <root>/benchmarks/recipe_gen/daily_recipe.py
+DEFAULT_AKLR_ROOT = Path(__file__).resolve().parents[2]
 # a lane that offloads KV (a vLLM connector, an SGLang host cache) keeps the prefix cache it is built on
 KEEPS_RADIX = ("enable-hierarchical-cache", "mamba-radix-cache-strategy")
 # the flag that turns the framework's own monokernel on, which the daily e2e leaves off: a point is ordinary decode
@@ -97,11 +97,11 @@ def no_bytecode(fn):
 
 
 def planner(inferencex: Path) -> SimpleNamespace:
-    """InferenceX's own reading of a lane, from the checkout it is read from (PyYAML and the standard library are all
-    it needs): the lane's points (``expand_full_sweep``, each with its DRAM share from the runners' inventory), the
-    environment the launcher reads for a point, the recipe variant it runs there (``select_recipe``), what a throughput
-    run changes in it (``build_overrides``: the golden acceptance length of a speculative worker), a worker's
-    speculation and its golden length, and the speculation identity the client records where the checkout has it.
+    """InferenceX's own reading of a lane, from the checkout it is read from (it needs PyYAML and pydantic): the lane's
+    points (``expand_full_sweep``), the environment the launcher reads for a point, the recipe variant it runs there
+    (``select_recipe``), what a throughput run changes in it (``build_overrides``: the golden acceptance length of a
+    speculative worker), a worker's speculation and its golden length, and the speculation identity the client
+    records where the checkout has it.
     The checkout's code is the reading at the commit the notes name."""
     try:
         with on_path(inferencex):
@@ -585,7 +585,9 @@ def hub_gaps(hub: str | None, repo: str, revision: str, agentx: bool) -> list[st
 
 def add_arguments(p) -> None:
     p.add_argument(
-        "--inferencex", required=True, help="InferenceX's inferencex-e2e directory, at e2e.yaml's client"
+        "--inferencex",
+        required=True,
+        help="InferenceX's inferencex-e2e directory, at benchmarks/inferencex.yaml's commit",
     )
     p.add_argument("--lane", required=True, help="the lane's id in configs/<vendor>-master.yaml")
     p.add_argument("--conc", default="1,2,8,16,48", help="the daily concurrencies (e2e.yaml's for the model)")
