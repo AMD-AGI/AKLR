@@ -280,6 +280,11 @@ class DeepseekScalingRotaryEmbedding(Operator):
             and cache.device == query.device
         )
 
+    @classmethod
+    def infer_outputs(cls, call: dict[str, Any]) -> dict[str, torch.Tensor]:
+        """query and key's own shapes and dtypes, also of a call left to vLLM, as one in fp16 is."""
+        return _rotated_pair(call)
+
 
 class DeepseekV4ScalingRotaryEmbedding(Operator):
     """The forward_native of vLLM's DeepseekV4ScalingRotaryEmbedding, which its forward_hip calls too, there
@@ -799,12 +804,14 @@ class FourierRotaryEmbedding(Operator):
 
     @classmethod
     def infer_outputs(cls, call: dict[str, Any]) -> dict[str, torch.Tensor]:
-        """query and key, a head of head_size channels an axis: no input has the heads as an axis."""
+        """query and key in their own dtypes, a head of head_size channels an axis: no input has the heads as
+        an axis.
+        """
         head_size = call["head_size"]
         return {
             output: torch.empty(
                 (*call[name].shape[:-1], call[name].shape[-1] // head_size, head_size),
-                dtype=torch.bfloat16,
+                dtype=call[name].dtype,
                 device="meta",
             )
             for output, name in (("query_out", "query"), ("key_out", "key"))

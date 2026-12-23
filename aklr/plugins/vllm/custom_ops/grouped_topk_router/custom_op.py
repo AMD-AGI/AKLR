@@ -4,7 +4,6 @@
 from typing import Any
 
 import torch
-from vllm._aiter_ops import rocm_aiter_ops
 from vllm.model_executor.layers.fused_moe.router.grouped_topk_router import GroupedTopk
 
 from aklr.core.runtime import dispatcher
@@ -33,12 +32,8 @@ class AklrGroupedTopk(GroupedTopk):  # type: ignore[misc]  # vLLM's class, not i
         e_score_correction_bias: torch.Tensor | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         # Shared experts return wider buffer views than the dispatcher's fake outputs.
-        # A missing bias cannot enter its required Tensor argument. AITER scores biased calls by sigmoid.
-        if (
-            self.num_fused_shared_experts != 0
-            or e_score_correction_bias is None
-            or (self.scoring_func == "softmax" and rocm_aiter_ops.is_fused_moe_enabled())
-        ):
+        # A missing bias cannot enter its required Tensor argument.
+        if self.num_fused_shared_experts != 0 or e_score_correction_bias is None:
             return GroupedTopk.forward(self, hidden_states, gating_output, e_score_correction_bias)
         return self._dispatch(
             hidden_states,

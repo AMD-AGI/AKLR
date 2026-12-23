@@ -124,6 +124,8 @@
 | `MuseSparkForConditionalGeneration` | Muse | `MuseSparkForConditionalGeneration`，`muse_spark/amd/multimodal.py` | `models/muse_spark/` |
 | `MuseSparkDSparkModel` | Muse 的 DSpark | `MuseSparkDSparkForCausalLM`，`muse_spark/amd/dspark.py` | `models/muse_spark/` |
 
+MTP 和 DSpark 是草稿模型，架构名和主模型不同，所以单独登记。其中 `MuseSparkDSparkModel` 和 `DSparkMiniMaxDraftModel` 会被 torch.compile 编译，其他的草稿模型不会。
+
 `models/glm53/` 里已有的块：
 
 | 块 | 算子 | 算子目录 |
@@ -218,11 +220,7 @@ vLLM 里各个模型通用的层类。
 | Kimi-K3 | `KimiK3ForConditionalGeneration`，文本模型 `KimiLinearForCausalLM` 已接管（见第 1.3 节） | `KimiK3ForConditionalGeneration`，`kimi_k3/amd/model.py`；`KimiLinearForCausalLM`，`kimi_k3/amd/linear.py` | 有 |
 | Kimi-K3.1 | `KimiK31ForConditionalGeneration`，文本模型同上 | 和 Kimi-K3 是同一个类 | 有 |
 
-草稿模型是另一个架构名，要接管它需要另外登记一个类。各个重点模型的草稿模型都还没有接管：
-
-| 模型 | 草稿模型的架构名 | ROCm 上的类 | 是否被 torch.compile 编译 |
-|---|---|---|---|
-| 暂无 | 原表所列 8 个草稿架构均已登记，见第 1.3 节 | — | — |
+各个重点模型的草稿模型都已经接管，见第 1.3 节。
 
 vLLM 放在各个模型目录里的类。最后一列只列出了 GLM-5.2、GLM-5.3 的：
 

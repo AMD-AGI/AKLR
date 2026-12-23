@@ -28,13 +28,13 @@ class GroupedTopk(Operator):
     definition = Definition(
         description=(
             "The forward of vLLM's GroupedTopk with e_score_correction_bias and without fused shared"
-            " experts. scores = softmax or sigmoid of gating_output; scores plus bias choose groups by the"
+            " experts. scores = sigmoid of gating_output; scores plus bias choose groups by the"
             " sum of each group's two best experts and choose experts, while unbiased scores give the"
             " weights."
             " Weights are renormalized when renormalize is set, then multiplied by routed_scaling_factor."
-            " The order of a token's routes is free: vLLM's torch.topk is unsorted. AITER biased softmax is"
-            " left to vLLM: forward_hip with AITER's fused MoE calls AITER's biased grouped top-k, which"
-            " receives no scoring_func and scores by sigmoid. A call without a bias is left to vLLM: an"
+            " The order of a token's routes is free: vLLM's torch.topk is unsorted. softmax is left to"
+            " vLLM: with AITER on, its forward_hip calls AITER's biased grouped top-k, which receives no"
+            " scoring_func and scores by sigmoid. A call without a bias is left to vLLM: an"
             " optional tensor before the object's settings has no torch custom op schema. hidden_states,"
             " gating_output and e_score_correction_bias are forward's arguments, the rest the object's"
         ),
@@ -50,8 +50,8 @@ class GroupedTopk(Operator):
             "topk_group": Scalar(type=int, description="the object's groups chosen per token"),
             "scoring_func": Scalar(
                 type=str,
-                values=("sigmoid", "softmax"),
-                description="the object's score function",
+                values=("sigmoid",),
+                description="the object's score function; only sigmoid is taken",
             ),
             "routed_scaling_factor": Scalar(type=float, description="the object's routed weight scale"),
             "num_fused_shared_experts": Scalar(

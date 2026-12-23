@@ -37,8 +37,7 @@ class GroupedTopkReference(Reference):
         routed_scaling_factor: float,
         num_fused_shared_experts: int,
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        logits = gating_output.float()
-        scores = logits.softmax(dim=-1) if scoring_func == "softmax" else logits.sigmoid()
+        scores = gating_output.float().sigmoid()
         tokens, experts = scores.shape
         choice = scores + e_score_correction_bias.float()
         grouped = choice.view(tokens, num_expert_group, experts // num_expert_group)
