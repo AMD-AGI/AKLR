@@ -40,14 +40,13 @@ combine.
   fc_hidden), its QSA layer (a draft extend runs the indexer and expands to token indices, then captures each
   request's last row for the decode steps; a draft decode runs no indexer: it looks the selection up,
   QSAMTPSharedSparseIndices.lookup), and the mixer (GatedResidual without combine, as every model-level mixer).
-- The draft head: the bf16 lm_head GEMM (F.linear).
 
 What SGLang builds once a step outside the layers (its CUDA graph metadata: the mamba slots, the GDN query starts,
 QSA's per-row lengths, page table, ring and write slots, built by its own launch_graph_metadata) is built here
 when a call brings step inputs the call before did not, outside a capture, and reused (as the bench times a call
 repeating the inputs of the eager call that warmed it). The weights SGLang holds otherwise than the call (the bf16
 matrices the call packs in 16 x 64 tiles: hyper-connection mixers, router, PLE, MTP fusion; in_proj_ba row-major;
-the RoPE table in float32; the draft's bf16 lm_head) are unpacked or converted once per weight tensor and kept,
+the RoPE table in float32) are unpacked or converted once per weight tensor and kept,
 keyed by the tensor's (data_ptr, shape). The verify's causal_conv1d_update rolls the committed conv state in place
 (SGLang commits the accepted window over it after the step); the call's conv_state is not the op's to write, so it
 rolls a kept copy of it, at the same cost."""
@@ -71,7 +70,6 @@ from aklr.plugins.sglang.models.qwen4_exp.baseline import QsaPrologueKvStoreBase
 from aklr.plugins.sglang.models.qwen4_exp.reference import MROPE_SECTION, ROTARY_DIM
 
 __all__ = [
-    "DraftHeadBaseline",
     "MtpDraftBaseline",
     "VerifyEntryBaseline",
     "VerifyLastLayersBaseline",
@@ -703,22 +701,3 @@ class MtpDraftBaseline(_LaunchBaseline):
         )
         h = self.layers(call, h, ("qsa",), mode=2 if rows > requests else 0)
         return {"h_out": h, "hidden": self.final_mix(call, h)}
-
-
-class DraftHeadBaseline(OpBaseline):
-    def __init__(self):
-        self._held = {}
-
-    def baseline(self, *, hidden, weight, scale, **_):
-        """SGLang's draft lm_head: the bf16 GEMM (F.linear) on its bf16 vocabulary rows, here the FP8 rows
-        dequantized once at their scales and kept, keyed by the tensor."""
-        key = (weight.data_ptr(), tuple(weight.shape))
-        held = self._held.get(key)
-        if held is None:
-            self._held.clear()
-            held = torch.empty(weight.shape, dtype=torch.bfloat16, device=weight.device)
-            for start in range(0, weight.shape[0], 16384):
-                end = start + 16384
-                held[start:end] = (weight[start:end].float() * scale[start:end, None]).to(torch.bfloat16)
-            self._held[key] = held
-        return {"logits": F.linear(hidden, held)}

@@ -4,6 +4,8 @@ name: book-gpu-verify
 # each on two GPUs, judged by harness/automations/shepherd/scripts/book_verify.py; the results go back to the next
 # run of weekly-book-update as the artifact book-verify-results, and a summary to the book pull request. A run that
 # verified nothing, after a run whose agent wrote no claim, uploads no results: weekly-book-update does not start again.
+# Results whose `outcome` is `infrastructure` (no GPU could be used) start no update either: weekly-book-update's timer
+# hands the same claims on again, a bounded number of times (book_week.py, MAX_ATTEMPTS).
 # A person hands on a run workflow_run does not (one on another ref: workflow_run runs main's files and follows main's
 # runs alone) by dispatching this with that run's number, and the update after it with this run's (`verify_run`).
 on:
@@ -70,9 +72,12 @@ jobs:
             echo "The run that ended wrote no claims (no agent ran, or it wrote nothing to verify)."
             out claims=none; exit 0
           fi
-          pr=$(gh pr list --label book-weekly --state open --json number,headRefOid --jq '.[0].number // empty')
-          head=$(gh pr list --label book-weekly --state open --json number,headRefOid --jq '.[0].headRefOid // empty')
-          [[ -n $pr ]] || { echo "::warning::No open book-weekly pull request: nothing to verify."; out claims=none; exit 0; }
+          # by the claims' own branch: an older pull request may still be open as a draft (claims handed on before
+          # phase.json named a branch are the newest one's)
+          branch=$(jq -r '.branch // empty' "$BUNDLE/phase.json")
+          pull=$(gh pr list --label book-weekly --state open ${branch:+--head "$branch"} --json number,headRefOid --jq '.[0] // empty')
+          [[ -n $pull ]] || { echo "::warning::No open book-weekly pull request${branch:+ from $branch}: nothing to verify."; out claims=none; exit 0; }
+          pr=$(jq -r .number <<< "$pull"); head=$(jq -r .headRefOid <<< "$pull")
           round=$(jq -r '.round // 1' "$BUNDLE/phase.json")
           [[ $round =~ ^[1-9][0-9]*$ ]] || { echo "::error::phase.json gives no round: ${round:0:40}"; exit 1; }
           claims=0
@@ -100,8 +105,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/results"
           cp "$RUNNER_TEMP/book-verify/manifest.json" "$RUNNER_TEMP/results/" 2>/dev/null || echo '{"claims": []}' > "$RUNNER_TEMP/results/manifest.json"
           cp "$RUNNER_TEMP/book-verify/corrections.tsv" "$RUNNER_TEMP/results/" 2>/dev/null || true
-          jq -n --argjson round "${{ steps.plan.outputs.round }}" --argjson pr "${{ steps.plan.outputs.pr }}" \
-            --arg run_url "$RUN_URL" '{pr: $pr, round: $round, run_url: $run_url, claims: {}}' > "$RUNNER_TEMP/results/results.json"
+          jq --argjson round "${{ steps.plan.outputs.round }}" --argjson pr "${{ steps.plan.outputs.pr }}" \
+            --arg run_url "$RUN_URL" '{pr: $pr, round: $round, run_url: $run_url, attempt, claims_run, outcome: "none", claims: {}}' \
+            "$RUNNER_TEMP/book-verify/phase.json" > "$RUNNER_TEMP/results/results.json"
       - name: Upload the results
         if: steps.plan.outputs.claims == '0'
         uses: actions/upload-artifact@v4
@@ -134,7 +140,7 @@ jobs:
 
   # A GPU job GitHub cancels (at its time limit) or that failed before its own last steps leaves no results; the update
   # that follows would then do nothing and the pull request would stay a draft. This job, which needs no GPU, writes
-  # every claim NOT_RUN for it.
+  # every claim NOT_RUN for it: the claims were not reached, so it is the infrastructure's failure, tried again.
   fallback:
     needs: [plan, gpu]
     if: >-
@@ -174,8 +180,10 @@ jobs:
           cp "$RUNNER_TEMP/book-verify/corrections.tsv" "$results/" 2>/dev/null || true
           jq --arg why "the GPU job ended $GPU_RESULT before it wrote results" --arg run_url "$RUN_URL" \
             --argjson round "${{ needs.plan.outputs.round }}" --argjson pr "${{ needs.plan.outputs.pr }}" \
-            '{pr: $pr, round: $round, run_url: $run_url, complete: false,
-              claims: (.claims | map({key: .id, value: {status: "NOT_RUN", reason: $why, runs: []}}) | from_entries)}' \
+            --slurpfile phase "$RUNNER_TEMP/book-verify/phase.json" \
+            '{pr: $pr, round: $round, run_url: $run_url, complete: false, outcome: "infrastructure",
+              attempt: ($phase[0].attempt // 1), claims_run: $phase[0].claims_run,
+              claims: (.claims | map({key: .id, value: {status: "NOT_RUN", cause: "infrastructure", reason: $why, runs: []}}) | from_entries)}' \
             "$results/manifest.json" > "$results/results.json"
       - name: Upload the results
         if: steps.found.outcome != 'success'
@@ -207,10 +215,14 @@ jobs:
         run: |
           set -euo pipefail
           {
-            echo "Book GPU check, round $(jq -r .round results/results.json): $(jq -r '[.claims[].status] | group_by(.) | map("\(length) \(.[0])") | join(", ") | if . == "" then "nothing to verify" else . end' results/results.json)"
+            echo "Book GPU check, round $(jq -r .round results/results.json), attempt $(jq -r '.attempt // 1' results/results.json): $(jq -r '[.claims[].status] | group_by(.) | map("\(length) \(.[0])") | join(", ") | if . == "" then "nothing to verify" else . end' results/results.json)"
             echo
             echo "$RUN_URL"
             echo
-            jq -r '.claims | to_entries[] | "- `\(.key)` \(.value.status): \(.value.reason)"' results/results.json
+            case $(jq -r .outcome results/results.json) in
+              infrastructure) echo "No GPU could be used: this says nothing for or against the claims. The timer of weekly-book-update hands them on again until its last attempt; then what was not measured is taken back and this stays a draft."; echo ;;
+              unmeasured) echo "The GPUs worked and no claim's test gave a value: nothing was measured, so this stays a draft."; echo ;;
+            esac
+            jq -r '.claims | to_entries[] | "- `\(.key)` \(.value.status)\(if .value.cause then " (\(.value.cause))" else "" end): \(.value.reason)"' results/results.json
           } > comment.md
           gh pr comment "$PR" --body-file comment.md

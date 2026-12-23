@@ -64,32 +64,32 @@
         "m": 9464
       },
       "accuracy": "passed",
-      "speedup": 1.016,
-      "microseconds": 17.1
+      "speedup": 0.994,
+      "microseconds": 17.5
     },
     {
       "axes": {
         "m": 10000
       },
       "accuracy": "passed",
-      "speedup": 1.024,
-      "microseconds": 17.4
+      "speedup": 1.008,
+      "microseconds": 17.8
     },
     {
       "axes": {
         "m": 15360
       },
       "accuracy": "passed",
-      "speedup": 1.134,
-      "microseconds": 22.1
+      "speedup": 1.065,
+      "microseconds": 23.9
     },
     {
       "axes": {
         "m": 16384
       },
       "accuracy": "passed",
-      "speedup": 1.106,
-      "microseconds": 23.7
+      "speedup": 1.04,
+      "microseconds": 25.9
     }
   ],
   "layout_variants": {

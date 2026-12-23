@@ -1,0 +1,114 @@
+{
+  "schema_version": 5,
+  "name": "mxfp8_bf16_linear_n1280_k6144",
+  "contract_id": "mxfp8_bf16_linear@1.0",
+  "description": "out = x_q @ w.T, rounded to bf16: x's bf16 rows quantized per 32 columns to fp8 e4m3 at a power-of-two scale, the smallest >= the 32 values' amax / 448 (amax floored at 1e-30, the e8m0 exponent clamped to [0, 254]; codes x / scale clamped to +-448), as sglang quantizes them; w the fp8 e4m3 weight times its e8m0 scale per 32 columns; the products summed in float32.",
+  "op_type": "mxfp8_bf16_linear",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Rows: the tokens of this call."
+    },
+    "n": {
+      "type": "const",
+      "value": 1280,
+      "description": "Output columns: the weight's rows on this rank."
+    },
+    "k": {
+      "type": "const",
+      "value": 6144,
+      "description": "Reduction length."
+    },
+    "k_groups": {
+      "type": "const",
+      "value": 192,
+      "description": "Weight scales per row: one per 32 columns."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "x": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The activations, bf16 rows, quantized inside the op."
+    },
+    "weight": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The fp8 e4m3 weight, (n, k) row-major as sglang holds it (layer.weight)."
+    },
+    "weight_scale": {
+      "shape": [
+        "n",
+        "k_groups"
+      ],
+      "dtype": "float8_e8m0",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -8,
+        "log2_hi": 8
+      },
+      "description": "The weight's e8m0 scale per 1 x 32, (n, k / 32) row-major: sglang's weight_scale_inv bytes."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "x_q @ w.T in float32, rounded to bf16."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 4
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"MXFP8 dense linear (mxfp8_bf16_linear@1.0) for one TP8 rank of MiniMax-M3: (n, k) = (1280, 6144), the qkv\nprojection of the three dense-attention layers, at 4 rows.\n\nout = x_q @ w.T, rounded to bf16. The bf16 rows x are quantized per 32 columns to fp8 e4m3 inside the call:\neach group's scale is the smallest power of two at or above its amax / 448, kept as an e8m0 byte, and its codes\nare x over that scale, clamped to +-448. The weight is fp8 e4m3 [n, k] with an e8m0 byte per 32 columns\n([n, k / 32]), as sglang holds it. CDNA4's scaled MFMA multiplies the codes under both scales and accumulates in\nfloat32 (split-K partials too, summed in a fixed order); the result is rounded once to bf16 into ``out``.\n\nFused MXFP8 decode projections for CDNA4.\n\"\"\"\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd import AMDMFMALayout, cdna4\n\n\n@gluon.constexpr_function\ndef _peak16(raw, tmp, key, floor):\n    # Compare the BF16 magnitudes in FP32 exponent position. Bits below\n    # bit 16 only break ties between values with the same BF16 magnitude.\n    ops = []\n    for j in range(0, 8, 2):\n        ops.append(f\"v_lshlrev_b64 v[{tmp+j}:{tmp+j+1}],16,v[{raw+j}:{raw+j+1}]\")\n    vals = [f\"|v{tmp+j}|\" for j in range(8)] + [f\"|v{raw+j}|\" for j in range(8)]\n    for j in range(5):\n        ops.append(f\"v_max3_f32 v{tmp+j},\" + \",\".join(vals[3*j:3*j+3]))\n    ops += [\n        f\"v_max3_f32 v{tmp+5},|v{raw+7}|,{floor},v{tmp}\",\n        f\"v_max3_f32 v{tmp},v{tmp+1},v{tmp+2},v{tmp+3}\",\n        f\"v_max3_f32 v{key},v{tmp},v{tmp+4},v{tmp+5}\",\n    ]\n    return ops\n\n\n@gluon.constexpr_function\ndef _one_code():\n    # Three panels cover four channels, four K folds at a time. A fourth\n    # panel covers channel five with twelve folds of the same activation.\n    count = [None]\n    ops = []\n    count[0] = 0\n    reads = {}\n\n    def load(tag, inst):\n        ops.append(inst)\n        count[0] += 1\n        reads[tag] = count[0]\n\n    def wait(tag):\n        ops.append(f\"s_waitcnt vmcnt({count[0]-reads[tag]})\")\n\n    def panel(i):\n        g = 4*i if i < 3 else 0\n        w, s = (0, 1) if i < 3 else (2, 3)\n        load((i, 0), f\"global_load_ubyte v{64+i},v{s},$4 offset:{g}\")\n        for j in range(2):\n            dst = 32 + i*8 + j*4\n            load((i, j+1), f\"global_load_dwordx4 v[{dst}:{dst+3}],v{w},$3 \"\n                           f\"offset:{(g+24*j)*32} sc0\")\n\n    for j, off in enumerate((0, 16, 1536, 1552)):\n        dst = 16 + 4*j\n        load((\"x\", j), f\"global_load_dwordx4 v[{dst}:{dst+3}],$6,$2 offset:{off}\")\n    ops += [\n        \"v_lshrrev_b32 v9,6,$5\", \"v_mul_u32_u24 v9,48,v9\",\n        \"v_bfe_u32 v10,$5,5,1\", \"v_mul_u32_u24 v10,12,v10\",\n        \"v_and_b32 v14,1,$5\", \"v_bfe_u32 v11,$5,2,2\", \"v_and_b32 v13,3,$5\",\n        \"v_add_u32 v3,v9,v13\", \"v_mul_u32_u24 v1,192,v11\", \"v_add_u32 v1,v1,v3\",\n        \"v_bfe_u32 v9,$5,4,2\", \"v_mul_u32_u24 v9,12,v9\", \"v_add_u32 v0,v10,v1\",\n        \"v_lshlrev_b32 v0,5,v0\", \"v_and_or_b32 v0,$5,16,v0\", \"v_add_u32 v1,v1,v9\",\n    ]\n    panel(0)\n    panel(1)\n    ops += [\n        \"v_min_u32 v2,2,v11\", \"v_add_u32 v3,768,v3\", \"v_lshl_add_u32 v3,v2,2,v3\",\n        \"v_add_u32 v2,v3,v10\", \"v_lshlrev_b32 v2,5,v2\", \"v_and_or_b32 v2,$5,16,v2\",\n        \"v_add_u32 v3,v3,v9\", \"v_lshlrev_b32 v6,1,v11\", \"v_lshl_or_b32 v6,v13,3,v6\",\n        \"v_bfe_u32 v7,$5,4,1\", \"v_lshl_or_b32 v8,v7,5,v6\", \"v_bfe_u32 v9,$5,5,1\",\n        \"v_or_b32 v7,v6,v7\", \"v_and_or_b32 v7,$5,32,v7\", \"v_or_b32 v8,v8,v9\",\n        \"v_lshlrev_b32 v7,2,v7\", \"v_lshlrev_b32 v8,2,v8\",\n    ]\n    for half in range(2):\n        x, key = 16 + 8*half, 84 + half\n        wait((\"x\", 2*half+1))\n        ops += _peak16(x, 76, key, \"$7\")\n        if half == 0:\n            panel(2)\n        ops += [\"s_nop 1\", f\"v_max_u32_dpp v{key},v{key},v{key} quad_perm:[1,0,3,2]\",\n                f\"v_add_u32 v{key},0xfc1f0000,v{key}\"]\n        if half == 1:\n            panel(3)\n        for pair in range(2):\n            select = \" op_sel:[0,0,1]\" if pair else \"\"\n            for j in range(4):\n                ops.append(f\"v_cvt_scalef32_pk_fp8_bf16 v{68+j},v{x+2*j+pair},v{key}{select}\")\n        for j in range(4):\n            ops.append(f\"ds_bpermute_b32 v{16+half*4+j},v7,v{68+j}\")\n    ops += [\"v_cmp_eq_u32 vcc,0,v14\", \"v_cndmask_b32 v78,v85,v84,vcc\",\n            \"v_lshrrev_b32 v78,23,v78\", \"ds_bpermute_b32 v78,v8,v78\", \"s_waitcnt lgkmcnt(0)\"]\n    for i in range(4):\n        wait((i, 2))\n        ops.append(f\"v_mfma_scale_f32_16x16x128_f8f6f4 v[{4*i}:{4*i+3}],v[16:23],\"\n                   f\"v[{32+8*i}:{39+8*i}],0,v78,v{64+i} op_sel_hi:[0,0,0]\")\n    ops += [\"s_nop 12\", \"v_add_f32 $0,v0,v5\", \"v_add_f32 $0,$0,v10\",\n            \"v_add_f32_dpp $1,v13,v12 row_shl:4\", \"v_add_f32_dpp $1,v14,$1 row_shl:8\"]\n    return \"\\n\".join(ops)\n\n\n@gluon.constexpr_function\ndef _one_constraints():\n    return \",\".join([\"=&v\", \"=&v\", \"s\", \"s\", \"s\", \"v\", \"v\", \"s\"]\n                    + [f\"~{{v{i}}}\" for i in range(86)]\n                    + [\"~{scc}\", \"~{vcc}\", \"~{memory}\"])\n\n\n@gluon.jit\ndef _one(X, W, S, Y):\n    ll: gl.constexpr = gl.BlockedLayout([1], [64], [4], [0])\n    lane = gl.arange(0, 256, layout=ll).to(gl.uint32)\n    p = gl.program_id(0).to(gl.uint32)\n    n = (p % 8 * 32 + p // 8) * 5\n    group = lane // 64 * 48 + lane // 32 % 2 * 12 + gl.minimum(lane // 2 % 16, 11)\n    addr = group * 64 + lane % 2 * 32\n    a, b = gl.inline_asm_elementwise(_one_code(), _one_constraints(),\n        [X.to(gl.uint64), (W+n*6144).to(gl.uint64), (S+n*192).to(gl.uint64), lane, addr, 0x0d610000],\n        (gl.float32, gl.float32), False, 1)\n    v = gl.join(a, b).reshape((4,4,4,4,2)).permute(4,2,0,3,1).reshape((8,64))\n    sh: gl.constexpr = gl.SharedLinearLayout([[0,5],[0,10],[0,16],[0,32],[1,0],[2,0],[4,0],[0,20],[0,40]])\n    buf = gl.allocate_shared_memory(gl.float32, (8,64), sh, v)\n    flat = buf._reinterpret(shape=(512,), layout=gl.SwizzledSharedLayout(1,1,1,[0]))\n    val = gl.sum(flat.slice(0,128).load(gl.BlockedLayout([16],[64],[4],[0])).reshape((8,16)), 1)\n    i = gl.arange(0,8,layout=val.type.layout)\n    gl.store(Y+n+i, val, i<5)\n\n\n@gluon.constexpr_function\ndef _multi_code(m):\n    # Four waves per eight-channel tile, with three 512-K stages per wave.\n    # Fetch X first; overlap its latency with the first weight panel.\n    # Later scales issue together while the lane permutations are in flight.\n    count = [None]\n    ops = []\n    req = {}\n    count[0] = 0\n\n    def ld(tag, inst):\n        ops.append(inst)\n        count[0] += 1\n        req[tag] = count[0]\n\n    def wait(*tags):\n        ops.append(f\"s_waitcnt vmcnt({count[0]-max(req[tag] for tag in tags)})\")\n\n    def xreg(t):\n        return 8 + (8*t if m == 2 else 16*(t%2))\n\n    def wreg(t,j):\n        return (32+16*t if m == 2 else 40+16*(t%2)) + 8*j\n\n    def sreg(t,j):\n        return (88+2*t if m == 2 else 72+2*(t%2)) + j\n\n    def xs(t,h):\n        if t and not h:\n            ops.append(\"v_add_u32 v78,4096,v78\")\n        for k in range(2):\n            r = xreg(t)+8*h+4*k\n            ld((\"x\",t,h,k), f\"global_load_dwordx4 v[{r}:{r+3}],v78,$8 offset:{512*h+16*k}\")\n\n    def scale(t,j):\n        ld((\"s\",t,j), f\"global_load_ubyte v{sreg(t,j)},v82,$10 offset:{64*t+768*j}\")\n\n    def weight(t,j):\n        if t == 2:\n            ops.append(f\"v_add_u32 v{80+j},4096,v{80+j}\")\n        # The two-row path can use the vector cache for its final panel.\n        cache = \"\" if m == 2 and t == 2 else \" sc0\"\n        for k in range(2):\n            r = wreg(t,j) + 4*k\n            ld((\"w\",t,j,k), f\"global_load_dwordx4 v[{r}:{r+3}],v{80+j},$9 \"\n                            f\"offset:{(2048 if t==1 else 0)+256*k}{cache}\")\n\n    def matrix(t,j):\n        wait((\"w\",t,j,1), (\"s\",t,j))\n        acc = f\"v[{4*j}:{4*j+3}]\"\n        x, w = xreg(t), wreg(t,j)\n        ops.append(f\"v_mfma_scale_f32_16x16x128_f8f6f4 {acc},v[{x}:{x+7}],v[{w}:{w+7}],\"\n                   f\"{acc if t else '0'},v{87 if m==2 else 76},v{sreg(t,j)} op_sel_hi:[0,0,0]\")\n\n    ops += [\"v_bfe_u32 v79,$11,6,2\", f\"v_bfe_u32 v84,$11,{5 if m==2 else 4},{1 if m==2 else 2}\",\n            \"v_mul_u32_u24 v84,12288,v84\", \"v_lshl_add_u32 v84,v79,10,v84\",\n            f\"v_and_b32 v78,{31 if m==2 else 15},$11\", \"v_lshl_add_u32 v78,v78,5,v84\"]\n    xs(0,0)\n    if m == 2:\n        xs(1,0)\n    else:\n        xs(0,1)\n    ops += [\n        \"s_mul_i32 s48,$12,192\", \"v_lshl_add_u32 v79,v79,4,s48\", \"v_and_b32 v83,12,$11\",\n        \"v_mad_u32_u24 v82,v83,48,v79\", \"v_and_or_b32 v82,$11,3,v82\",\n        \"v_lshlrev_b32 v80,5,v82\", \"v_and_or_b32 v80,$11,16,v80\",\n        \"v_and_b32 v81,32,$11\", \"v_lshl_or_b32 v80,v81,2,v80\",\n        \"v_add_u32 v81,24576,v80\", \"v_bfe_u32 v84,$11,4,2\", \"v_lshl_or_b32 v82,v84,2,v82\",\n    ]\n    weight(0,0)\n    weight(0,1)\n    scale(0,0)\n    scale(0,1)\n    if m == 2:\n        ops += [\"v_and_b32 v83,3,$11\", \"v_lshlrev_b32 v83,3,v83\", \"v_and_b32 v84,4,$11\",\n                \"v_lshl_or_b32 v83,v84,5,v83\", \"v_bfe_u32 v84,$11,4,2\", \"v_lshl_or_b32 v85,v84,5,v83\",\n                \"v_and_or_b32 v83,$11,32,v83\", \"v_bfe_u32 v84,$11,4,1\", \"v_lshl_or_b32 v83,v84,2,v83\",\n                \"v_add_u32 v84,64,v83\"]\n    else:\n        ops += [\"v_and_b32 v85,3,$11\", \"v_lshlrev_b32 v85,3,v85\", \"v_lshl_or_b32 v85,v83,4,v85\",\n                \"v_bfe_u32 v84,$11,4,1\", \"v_lshl_or_b32 v83,v84,2,v85\", \"v_and_or_b32 v83,$11,32,v83\",\n                \"v_lshl_or_b32 v84,v84,5,v85\", \"v_bfe_u32 v85,$11,5,1\", \"v_lshl_or_b32 v84,v85,2,v84\",\n                \"s_mov_b32 vcc_lo,0xaaaaaaaa\", \"s_mov_b32 vcc_hi,vcc_lo\"]\n\n    for t in range(3):\n        x = xreg(t)\n        for h in range(m//2):\n            wait((\"x\",t,h,1))\n            src = x + 8*h\n            tmp = 96 if m == 2 else 40+16*(1-t%2)\n            key = 96 if m == 2 else (85 if not h else 77)\n            ops += _peak16(src, tmp, key, \"$13\")\n            if m == 2 and t:\n                matrix(t-1,1)\n            if m == 2 and t == 0:\n                xs(2,0)\n            ops += [\"s_nop 1\", f\"v_max_u32_dpp v{key},v{key},v{key} quad_perm:[1,0,3,2]\",\n                    f\"v_add_u32 v{key},0xfc1f0000,v{key}\"]\n            if m == 4 and t < 2:\n                xs(t+1,h)\n            if m == 2:\n                ops += [\"v_lshrrev_b32 v97,23,v96\", \"ds_bpermute_b32 v87,v85,v97\"]\n            elif h:\n                ops += [\"v_cndmask_b32 v76,v85,v77,vcc\", \"v_lshrrev_b32 v76,23,v76\",\n                        \"ds_bpermute_b32 v76,v84,v76\"]\n            for pair in range(2):\n                select = \" op_sel:[0,0,1]\" if pair else \"\"\n                for j in range(4):\n                    dst = 98+j if m == 2 else src+2*j\n                    ops.append(f\"v_cvt_scalef32_pk_fp8_bf16 v{dst},v{src+2*j+pair},v{key}{select}\")\n            if m == 2:\n                for j in range(8):\n                    ops.append(f\"ds_bpermute_b32 v{x+j},v{83+j//4},v{98+j%4}\")\n            else:\n                for j in range(4):\n                    ops.append(f\"ds_bpermute_b32 v{x+4*h+j},v83,v{src+2*j}\")\n        if t < 2:\n            scale(t+1,0)\n            scale(t+1,1)\n            weight(t+1,0)\n            if m == 2:\n                weight(t+1,1)\n        ops.append(\"s_waitcnt lgkmcnt(0)\")\n        matrix(t,0)\n        if m == 4 and t < 2:\n            weight(t+1,1)\n        if m == 4 or t == 2:\n            matrix(t,1)\n    ops.append(\"s_nop 12\")\n    return \"\\n\".join(ops)\n\n\n@gluon.constexpr_function\ndef _multi_constraints(m):\n    return \",\".join([f\"=&{{v{i}}}\" for i in range(8)] + [\"s\",\"s\",\"s\",\"v\",\"s\",\"s\"]\n                    + [f\"~{{v{i}}}\" for i in range(8,104 if m == 2 else 86)]\n                    + [\"~{s48}\",\"~{scc}\",\"~{vcc}\",\"~{memory}\"])\n\n\n@gluon.jit\ndef _multi(X, W, S, Y, M: gl.constexpr):\n    ll: gl.constexpr = gl.BlockedLayout([1], [64], [4], [0])\n    lane = gl.arange(0,256,layout=ll)\n    pid = gl.program_id(0).to(gl.uint32)\n    # Swizzle tile order across XCDs: 160 * (pid % 8) + 8 * (pid // 8).\n    n = pid + (pid & 7) * 159\n    vals = gl.inline_asm_elementwise(_multi_code(M), _multi_constraints(M),\n        [X.to(gl.uint64),W.to(gl.uint64),S.to(gl.uint64),lane,n,0x0d610000],\n        (gl.float32,)*8,False,1)\n    # Only lane zero in each quad is needed after the diagonal sum.\n    a,b,_,_ = gl.inline_asm_elementwise(\n        \"\"\"v_add_f32_dpp $2,$7,$6 quad_perm:[1,0,3,2]\n           v_add_f32_dpp $3,$11,$10 quad_perm:[1,0,3,2]\n           v_add_f32_dpp $0,$5,$4 quad_perm:[1,0,3,2]\n           v_add_f32_dpp $1,$9,$8 quad_perm:[1,0,3,2]\n           s_nop 1\n           v_add_f32_dpp $0,$2,$0 quad_perm:[2,3,0,1]\n           v_add_f32_dpp $1,$3,$1 quad_perm:[2,3,0,1]\"\"\",\n        \"=&v,=&v,=&v,=&v,v,v,v,v,v,v,v,v\",vals,(gl.float32,)*4,True,1)\n    tile = gl.join(a,b).reshape((4,4,4,4,2))\n    sh: gl.constexpr = gl.SharedLinearLayout([\n        [1,0,0,0,0],[2,0,0,0,0],[0,0,1,0,0],[0,0,2,0,0],[0,0,0,0,1],\n        [0,1,0,0,0],[0,2,0,0,0],[1,0,0,1,0],[2,0,0,2,0]])\n    buf = gl.allocate_shared_memory(gl.float32,(4,4,4,4,2),sh,tile)\n    flat = buf._reinterpret(shape=(512,),layout=gl.SwizzledSharedLayout(1,1,1,[0]))\n    val = gl.sum(flat.slice(0,M*32).load(gl.BlockedLayout([4],[64],[4],[0])).reshape((M*8,4)),1)\n    i = gl.arange(0,M*8,layout=val.type.layout)\n    gl.store(Y+(n+i//8*1280+i%8).to(gl.uint32),val)\n\n\n@gluon.jit\ndef _tiled(X,W,S,Y,M:gl.constexpr,N:gl.constexpr,K:gl.constexpr):\n    # Fallback for general contiguous shapes and unaligned contiguous views.\n    mma:gl.constexpr = AMDMFMALayout(4,[32,32,64],True,[2,2])\n    ad:gl.constexpr = gl.DotOperandLayout(0,mma,16)\n    bd:gl.constexpr = gl.DotOperandLayout(1,mma,16)\n    sa:gl.constexpr = cdna4.get_mfma_scale_layout(ad,[64,4])\n    sb:gl.constexpr = cdna4.get_mfma_scale_layout(bd,[64,4])\n    dl:gl.constexpr = gl.BlockedLayout([1,8],[4,16],[4,1],[1,0])\n    r = gl.arange(0,64,layout=gl.SliceLayout(1,dl))\n    k = gl.arange(0,128,layout=gl.SliceLayout(0,dl))\n    m0 = gl.program_id(1).to(gl.int64)*64\n    n0 = gl.program_id(0).to(gl.int64)*64\n    ns = n0+gl.arange(0,64,layout=gl.SliceLayout(1,sb))\n    ks = gl.arange(0,4,layout=gl.SliceLayout(0,sb))\n    acc = gl.full((64,64),0.,gl.float32,mma)\n    for t in range(K//128):\n        x = gl.load(X+(m0+r[:,None])*K+t*128+k[None,:],m0+r[:,None]<M,0)\n        group = x.reshape((64,4,32)).to(gl.float32)\n        peak = gl.maximum(gl.max(gl.abs(group),2),1e-30)\n        e = ((peak.to(gl.int32,bitcast=True)+0x1fffff)>>23)-8\n        inv = ((254-e)<<23).to(gl.float32,bitcast=True)\n        q = (group*inv[:,:,None]).to(gl.float8e4nv).reshape((64,128))\n        b = gl.load(W+(n0+r[:,None])*K+t*128+k[None,:],n0+r[:,None]<N,0.)\n        s = gl.load(S+ns[:,None]*(K//32)+t*4+ks[None,:],ns[:,None]<N,0)\n        acc = cdna4.mfma_scaled(gl.convert_layout(q,ad),gl.convert_layout(e.to(gl.uint8),sa),\"e4m3\",\n                                gl.convert_layout(b.T,bd),s,\"e4m3\",acc)\n    row = m0+gl.arange(0,64,layout=gl.SliceLayout(1,mma))\n    col = n0+gl.arange(0,64,layout=gl.SliceLayout(0,mma))\n    gl.store(Y+row[:,None]*N+col[None,:],acc,(row<M)[:,None] & (col<N)[None,:])\n\n\ndef mxfp8_dense_linear_gluon(x: torch.Tensor, weight: torch.Tensor, weight_scale: torch.Tensor, *, out) -> torch.Tensor:\n    assert x.ndim == weight.ndim == weight_scale.ndim == 2\n    assert x.dtype == torch.bfloat16 and weight.dtype == torch.float8_e4m3fn\n    assert weight_scale.dtype == torch.uint8 and weight_scale.device == weight.device == x.device\n    assert x.is_contiguous() and weight.is_contiguous() and weight_scale.is_contiguous()\n    m,k = x.shape\n    n,wk = weight.shape\n    assert m > 0 and n > 0 and k > 0 and k % 128 == 0 and wk == k\n    assert weight_scale.shape == (n,k//32)\n    aligned = x.storage_offset()%8 == 0 and weight.storage_offset()%16 == 0 and weight_scale.storage_offset()%16 == 0\n    if n == 1280 and k == 6144 and m in (1,2,4) and aligned:\n        if m == 1:\n            _one[(256,)](x,weight,weight_scale,out,num_warps=4)\n        else:\n            _multi[(160,)](x,weight,weight_scale,out,m,num_warps=4)\n    else:\n        _tiled[(triton.cdiv(n,64),triton.cdiv(m,64))](x,weight,weight_scale,out,m,n,k,num_warps=4)\n    return out\n\n\ndef run(*, x, weight, weight_scale, out):\n    \"\"\"mxfp8_bf16_linear's call: sglang's e8m0 weight scales as bytes, a view of the caller's tensor; the entry\n    writes the product into the caller's out.\"\"\"\n    mxfp8_dense_linear_gluon(x, weight, weight_scale.view(torch.uint8), out=out)\n"
+      }
+    ]
+  }
+}

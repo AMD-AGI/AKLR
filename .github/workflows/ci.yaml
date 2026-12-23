@@ -358,11 +358,17 @@ jobs:
         if: always() && needs.code-lint.outputs.has_bench_paths == 'true'
         env:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          JOB: ${{ github.job }}
+          ATTEMPT: ${{ github.run_attempt }}
+        # GitHub drops a step summary over 1024 KiB whole; a report over it is summarized, the
+        # artifact keeping it whole.
         run: |
           [[ -z $PR_HEAD ]] || echo "PR head: \`$PR_HEAD\`" >> "$GITHUB_STEP_SUMMARY"
+          reports=()
           for report in "$RUNNER_TEMP"/gpu-reports/validation-*/report.md; do
-            [[ ! -f $report ]] || cat "$report" >> "$GITHUB_STEP_SUMMARY"
+            [[ ! -f $report ]] || reports+=("$report=$(basename "$(dirname "$report")")-$JOB-$ATTEMPT")
           done
+          [[ ${#reports[@]} == 0 ]] || python3 .github/scripts/step_summary.py "$GITHUB_STEP_SUMMARY" "${reports[@]}"
       - &upload_report
         name: Upload the validation report (validation-report-${{ github.job }}-<attempt>)
         if: always() && needs.code-lint.outputs.has_bench_paths == 'true'

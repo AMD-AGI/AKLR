@@ -20,19 +20,33 @@ Three sources. The first two are written as JSON lines of candidates (`source`, 
 - `drift`: the case pages whose Evidence pairs `book_case_kernels.py` reports as no longer stored with their
   kernels, one a line in `drift.tsv` (`drifted_pages`).
 
-`digest` writes the candidates to decide, by pull request with their texts (`digest.md`), and one a line
-(`todo.tsv`); `decisions` checks the table of decisions an agent or a person writes against them
-(`decisions.tsv`: `<id> <decision> <page or -> <reason>`, tab-separated): every candidate decided, at most
-`DEFERRED_SHARE` of them deferred, each that leaves the book as it is with a reason of its own, and drifted pages
-taken from the top until `DRIFT_PAGES` are refreshed or none is left; with `--manifest` (the claims), each
-refreshed page names its kernel folders and each has a claim of its own.
+`carry` takes up what an earlier window left open (`carried.jsonl`): the candidates its run left for want of a test
+or of a fact, and the claims its GPU check never measured, each at most `CARRIES` windows on.
+
+`digest` writes the candidates to decide, by pull request with their texts (`digest.md`, and a file each under
+`digest/`), and one a line (`todo.tsv`); `decisions` checks the table of decisions an agent or a person writes
+against them (`decisions.tsv`: `<id> <decision> <page or -> <reason>`, tab-separated), in two parts reported apart:
+
+- the candidates: every one decided, at most `DEFERRED_SHARE` of them deferred, each that leaves the book as it is
+  with a reason of its own, one the book says already with the page's own line; and each that bears on how a kernel
+  is written (`second_look`) with a line of `evidence.jsonl` that shows its answer was read (`check_evidence`). How
+  many are to change the book is reported, never required; what they wrote is another question, which `written`
+  answers from the change itself;
+- the drifted pages, taken from the top until `DRIFT_PAGES` are refreshed or none is left; with `--manifest` (the
+  claims), each refreshed page names its kernel folders and each has a claim of its own.
+
+`written` reads the change, once it is applied: every candidate decided to change the book names the words it wrote
+(`written` in evidence.jsonl), and they are on its page, were not there at the base, and are words the change added.
+After the GPU check (`--results`) it tells what is still written from what was taken back, and by which claim.
 
     python maintenance/book_weekly.py prs --since 2026-12-03 --until 2026-12-09 --out week/   # prs.jsonl, window.json
     python maintenance/book_weekly.py forge <campaign> ... --out week/            # writes week/forge.jsonl
     python .../book_case_kernels.py > week/drift.txt                              # the case mappings' report
     python maintenance/book_weekly.py drift week/drift.txt --cases <mappings> --stack <file> --out week/
-    python maintenance/book_weekly.py digest week/                                # digest.md, todo.tsv
-    python maintenance/book_weekly.py decisions week/                             # checks week/decisions.tsv
+    python maintenance/book_weekly.py carry earlier/ --results results/ --out week/       # carried.jsonl
+    python maintenance/book_weekly.py digest week/                                # digest.md, digest/, todo.tsv
+    python maintenance/book_weekly.py decisions week/ --base origin/main --taken week/taken.jsonl    # decisions.tsv
+    python maintenance/book_weekly.py written week/taken.jsonl --base origin/main # each lesson against the diff
 
 `--ledger FILE` (with `prs`) skips the pull requests the file lists and, once their candidates are written, adds the
 ones read; with it the candidates already in the output stay. Needs `gh` logged in for `prs`, and a checkout of the
@@ -47,6 +61,7 @@ import functools
 import hashlib
 import importlib.util
 import json
+import math
 import re
 import subprocess
 import sys
@@ -140,6 +155,40 @@ SIGNAL_RES = tuple(
 NUMBERS_RE = re.compile(r"\b\d+ of \d+\b|\d+(?:\.\d+)? dB|\d+(?:\.\d+)?×")
 
 
+# What parts a review thread's text from its author's answer
+ANSWER = "\n\nAuthor: "
+# An answer that says the pull request changed for it: one of its paragraphs, a later reply too, opens with the fix, or
+# it names the commit (a whole word of hex with a digit in it: "in feedback" names none)
+FIXED_RE = re.compile(
+    r"(?:^|\n\s*\n)\W*(?:fixed|done|addressed|removed)\b|\bfixed (?:in|by|with)\b|"
+    r"\b(?:in|by) `?(?=[a-f]*\d)[0-9a-f]{7,40}\b",
+    re.IGNORECASE,
+)
+# A kernel definition's folder: a thread on one is about how that kernel is written until its answer shows otherwise
+KERNEL_FILE = "/impls/"
+# What goes wrong inside a kernel, wherever the thread or the commit that names it is
+HAZARDS = frozenset(
+    ("race", "barrier", "lgkmcnt", "unwritten", "uninitialized", "NaN", "overflow", "underflow", "hang")
+)
+
+
+def answer(row: dict) -> str:
+    """The author's answer in a review thread's text, '' when it has none."""
+    return row["text"].partition(ANSWER)[2] if row.get("kind") == "review-thread" else ""
+
+
+def second_look(row: dict) -> str:
+    """What the author's answer says of a candidate that bears on how a kernel is written: `fixed` (the change was
+    made for it), `answered` (not so: a rebuttal, or a defect left as it is, which only reading tells apart) or
+    `unanswered`; '-' for any other candidate, which is dropped by a reason alone."""
+    if row["kind"] == "unmeasured-claim":
+        return "-"  # looked at when it was written: it lacks a measurement, not a reading
+    if KERNEL_FILE not in (row.get("path") or "") and not HAZARDS & set(row.get("signals") or ()):
+        return "-"
+    text = answer(row)
+    return "unanswered" if not text else "fixed" if FIXED_RE.search(text) else "answered"
+
+
 def signals(text: str) -> list[str]:
     found = [word for word, pattern in SIGNAL_RES if pattern.search(text)]
     if NUMBERS_RE.search(text):
@@ -231,15 +280,18 @@ def threads(comments: list) -> list[tuple[dict, list]]:
 
 
 def reply_state(author: str, replies: list) -> tuple[str, str]:
-    mine = [r for r in replies if (r.get("user") or {}).get("login") == author]
+    """How a pull request's author answered a thread, by the last of their replies that says so, and all they wrote:
+    a first "not run yet" may be followed by the fix."""
+    mine = [r.get("body") or "" for r in replies if (r.get("user") or {}).get("login") == author]
     if not mine:
         return "unanswered", ""
-    text = mine[0].get("body") or ""
-    if ACCEPTED_RE.search(text):
-        return "accepted", text
-    if DECLINED_RE.search(text):
-        return "declined", text
-    return "replied", text
+    state = "replied"
+    for text in mine:
+        if ACCEPTED_RE.search(text):
+            state = "accepted"
+        elif DECLINED_RE.search(text):
+            state = "declined"
+    return state, "\n\n".join(mine)
 
 
 def _git(top: Path, *args: str) -> str:
@@ -389,6 +441,7 @@ def collect_prs(
             continue
         url = f"https://github.com/{repo}/pull/{number}"
         mine, named = [], set()
+        commits = gh_paged(f"repos/{repo}/pulls/{number}/commits")
         for title, text in body_sections(pr.get("body") or ""):
             if text:
                 row = candidate("pr", "description", f"{url} ({title})", text, pr=number, section=title)
@@ -396,7 +449,7 @@ def collect_prs(
                 mine.append(row)
         for root, replies in threads(gh_paged(f"repos/{repo}/pulls/{number}/comments")):
             state, reply = reply_state(author, replies)
-            text = (root.get("body") or "") + (f"\n\nAuthor: {reply}" if reply else "")
+            text = (root.get("body") or "") + (f"{ANSWER}{reply}" if reply else "")
             row = candidate(
                 "pr",
                 "review-thread",
@@ -408,11 +461,17 @@ def collect_prs(
                 pr=number,
             )
             row["skip"] = skip_reason(row, under=under)
+            # what a short answer stands on ("Fixed in abc1234."): the messages of the commits it names
+            row["commits"] = {
+                commit["sha"][:10]: (commit.get("commit") or {}).get("message") or ""
+                for commit in commits
+                if any(commit["sha"].startswith(sha) for sha in SHA_RE.findall(reply))
+            }
             if state == "accepted" and not row["skip"]:
                 # the fix a thread the week decides names is decided with it
                 named.update(sha[:7] for sha in SHA_RE.findall(reply))
             mine.append(row)
-        for commit in gh_paged(f"repos/{repo}/pulls/{number}/commits"):
+        for commit in commits:
             message = (commit.get("commit") or {}).get("message") or ""
             subject = message.splitlines()[0] if message else ""
             if FIX_SUBJECT_RE.search(subject) or len(signals(message)) >= 2:
@@ -436,7 +495,7 @@ def collect_prs(
             )
             mine.append(followed[sha])
         for row in mine:
-            row["merged"] = pr["mergedAt"]
+            row.update(merged=pr["mergedAt"], title=pr["title"])
         rows += mine
     # a later commit's `follows` is whole once every pull request is read
     for row in followed.values():
@@ -772,9 +831,10 @@ def read_tsv(path: Path) -> list[dict]:
 
 # --------------------------------------------------------------------------------------------------------- digest
 
-TODO_COLUMNS = ("id", "pr", "kind", "state", "summary")
+# `look`: `second_look`; `answer`: how many words the author answered with, which the summary does not show
+TODO_COLUMNS = ("id", "pr", "kind", "state", "look", "answer", "summary")
 KIND_ORDER = ("description", "review-thread", "fix-commit", "follow-up", "revert")
-TEXT_CHARS = 2400  # of a candidate's text in the digest; prs.jsonl holds all of it
+TEXT_CHARS = 2400  # of a candidate's text in the digest, but its author's answer, whole; prs.jsonl holds all
 
 
 def one_line(text: str, chars: int) -> str:
@@ -782,13 +842,22 @@ def one_line(text: str, chars: int) -> str:
     return folded if len(folded) <= chars else folded[: chars - 1] + "…"
 
 
+def week_rows(folder: Path) -> dict[str, dict]:
+    """The candidates of a week's files, by id: one an earlier window left open and this one reads again is carried."""
+    rows = []
+    for name in ("prs.jsonl", "forge.jsonl", "carried.jsonl"):
+        rows += _json_lines(folder / name)
+    return {row["id"]: row for row in rows}
+
+
+def cut(text: str) -> str:
+    return text if len(text) <= TEXT_CHARS else text[:TEXT_CHARS] + " …"
+
+
 def digest(folder: Path) -> tuple[str, list[dict]]:
     """The week's candidates to decide, by pull request (forge records by campaign) with their texts, then the
     drifted case pages and what was not read; and the same candidates one a line, in that order."""
-    rows = []
-    for name in ("prs.jsonl", "forge.jsonl"):
-        rows += _json_lines(folder / name)
-    unique = list({row["id"]: row for row in rows}.values())
+    unique = list(week_rows(folder).values())
     todo = [row for row in unique if not row.get("skip")]
     try:
         window = json.loads((folder / "window.json").read_text(encoding="utf-8"))
@@ -799,7 +868,11 @@ def digest(folder: Path) -> tuple[str, list[dict]]:
 
     groups: dict[str, list[dict]] = defaultdict(list)
     for row in todo:
-        groups[f"#{row['pr']}" if row["source"] == "pr" else f"forge {row.get('campaign', '?')}"].append(row)
+        if row["source"] == "claim":
+            key = "claims no GPU measured"
+        else:
+            key = f"#{row['pr']}" if row["source"] == "pr" else f"forge {row.get('campaign', '?')}"
+        groups[key].append(row)
 
     def group_order(key: str) -> tuple:
         return (0, int(key[1:]), "") if key.startswith("#") else (1, 0, key)
@@ -838,22 +911,37 @@ def digest(folder: Path) -> tuple[str, list[dict]]:
             state = f" [{item['state']}]" if item.get("state") else ""
             where = f" `{item['path']}`" if item.get("path") else ""
             section = f" ({item['section']})" if item.get("section") else ""
-            text = item["text"] if len(item["text"]) <= TEXT_CHARS else item["text"][:TEXT_CHARS] + " …"
+            look, reply = second_look(item), answer(item)
+            text = cut(item["text"].partition(ANSWER)[0] if reply else item["text"])
+            if reply:
+                text += ANSWER + reply  # the last word may be what counts
             lines += [
                 "",
-                f"### `{item['id']}` {item['kind']}{section}{state}{where}",
+                f"### `{item['id']}` {item['kind']}{section}{state}{where}"
+                + ("" if look == "-" else f" (second look: {look})"),
                 "",
                 item["where"],
+                *(
+                    ["", f"Carried, window {item['carried']} of {CARRIES}: {item['open']}"]
+                    if item.get("carried")
+                    else []
+                ),
                 "",
                 *(f"> {line}" for line in text.splitlines()),
             ]
+            if reply and len(words(reply)) < QUOTE_WORDS:
+                for sha, message in (item.get("commits") or {}).items():
+                    lines += ["", f"The commit it names, `{sha}`:", ""]
+                    lines += [f"> {line}" for line in cut(message).splitlines()]
             table.append(
                 {
                     "id": item["id"],
                     "pr": item["pr"] if item["source"] == "pr" else item.get("campaign", "-"),
                     "kind": item["kind"],
                     "state": item.get("state") or "-",
-                    "summary": one_line(item["text"], 160),
+                    "look": look,
+                    "answer": len(reply.split()),
+                    "summary": one_line(item["text"].partition(ANSWER)[0] if reply else item["text"], 160),
                 }
             )
     if drift:
@@ -871,6 +959,138 @@ def digest(folder: Path) -> tuple[str, list[dict]]:
     return "\n".join(lines) + "\n", table
 
 
+def split_digest(text: str) -> dict[str, str]:
+    """The digest by group, a file name each: a pull request's candidates are read together, and the whole is more
+    than one reading takes in."""
+    parts = {}
+    for part in re.split(r"(?m)^(?=## )", text)[1:]:
+        head = part.splitlines()[0][3:]
+        name = re.match(r"#(\d+)", head)
+        parts[(name.group(1) if name else re.sub(r"\W+", "-", head).strip("-")[:60]) + ".md"] = part
+    return parts
+
+
+# -------------------------------------------------------------------------------------------------------- carried
+
+CARRIES = 3  # windows a candidate or a claim left open is taken up in, at most
+LEFT_OPEN = ("needs-claim-no-test", "deferred")  # the decisions that leave a candidate open
+UNMEASURED = ("infrastructure", "time-limit", "run-failed")  # why a claim has no measurement (book_verify.py)
+
+
+def left_open(folder: Path) -> list[dict]:
+    """The candidates decisions.tsv leaves open, whole, each with what its reason says is missing (`open`)."""
+    rows = week_rows(folder)
+    return [
+        {**rows[fields[0]], "open": fields[3]}
+        for _, fields in decision_lines(folder / "decisions.tsv")
+        if len(fields) == 4 and fields[1] in LEFT_OPEN and fields[0] in rows
+    ]
+
+
+def unmeasured_claims(folder: Path, results: Path) -> list[dict]:
+    """The claims of an earlier window's GPU check that no GPU measured, as candidates, each with its script when it
+    has one (kept with that run's decisions, under `verify/`). Those that only refresh a page are left to `drift`: its
+    change was taken back, so its numbers have drifted still. Where no GPU check left results, that run's own claims
+    are all unmeasured. What cannot be read is passed over: it may not stop a week."""
+    try:
+        checked = json.loads((results / "results.json").read_text(encoding="utf-8"))
+        claims = json.loads((results / "manifest.json").read_text(encoding="utf-8"))["claims"]
+        found = {ident: entry for ident, entry in checked["claims"].items() if isinstance(entry, dict)}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        checked, found, claims = {}, None, read_claims(folder / "verify/manifest.json")
+    claims = [
+        claim
+        for claim in (claims if isinstance(claims, list) else [])
+        if isinstance(claim, dict)
+        and isinstance(claim.get("id"), str)
+        and isinstance(claim.get("page"), str)
+        and isinstance(claim.get("test"), dict)
+    ]
+    if found is None:
+        never = {"cause": "infrastructure", "reason": "no GPU check of it left results"}
+        found = {claim["id"]: never for claim in claims}
+    pages = {row["id"]: row["page"] for row in read_tsv(folder / "drift.tsv")}
+    refreshed = {
+        (pages[fields[0]], under.strip().rstrip("/"))
+        for _, fields in decision_lines(folder / "decisions.tsv")
+        if len(fields) == 4 and fields[1] == "refreshed" and fields[0] in pages
+        for under in fields[2].split(",")
+    }
+    # what this window had taken up already: a claim that comes from it is the same one written again, and its windows
+    # go on counting. It comes from the ids it names; only one that names none is known by its test, and never as one
+    # that another claim names
+    taken_up = _json_lines(folder / "carried.jsonl")
+    by_id = {row["id"]: row for row in taken_up}
+    spoken_for = {ident for claim in claims for ident in sources(claim)}
+    by_test = {row.get("test"): row for row in taken_up if row["id"] not in spoken_for}
+    rows = []
+    for claim in claims:
+        result = found.get(claim["id"]) or {}
+        under = str(claim["test"].get("under") or "").rstrip("/")
+        if result.get("cause") not in UNMEASURED:
+            continue
+        # one written for a lesson too is no refresh alone: `drift` finds old numbers again, not the lesson
+        if (claim["page"], under) in refreshed and all(
+            ident.startswith("drift:") for ident in sources(claim)
+        ):
+            continue
+        told = {
+            key: claim[key]
+            for key in ("page", "old", "new", "copies", "test", "expect", "old_expect", "tolerance")
+            if key in claim
+        }
+        script = folder / "verify" / Path(str(claim["test"].get("file") or "-")).name
+        if script.is_file():
+            told["script"] = script.read_text(encoding="utf-8", errors="replace")
+        text, run = json.dumps(told, ensure_ascii=False, indent=1), checked.get("run_url") or "-"
+        row = candidate("claim", "unmeasured-claim", run, text)
+        # the id is this run's: two claims may open with the same words. `about` is the same in every window
+        row["id"] = hashlib.sha1(f"{run}|{claim['id']}|{text}".encode()).hexdigest()[:12]
+        row["test"] = same_test(claim, told.get("script"))
+        named = sources(claim)
+        from_before = [by_id[ident] for ident in named if ident in by_id]
+        if not named and row["test"] in by_test:
+            from_before = [by_test[row["test"]]]
+        oldest = max(from_before, key=lambda before: before.get("carried", 0), default={})
+        row["about"] = oldest.get("about") or oldest.get("id") or row["id"]
+        row["open"] = f"{result['cause']}: {result.get('reason', '')}"
+        rows.append({**row, "carried": oldest.get("carried", 0)})
+    return rows
+
+
+def sources(claim: dict) -> list[str]:
+    """The ids a claim says it was written for."""
+    named = claim.get("candidates")
+    return [ident for ident in named if isinstance(ident, str)] if isinstance(named, list) else []
+
+
+def same_test(claim: dict, script: str | None) -> str:
+    """What a claim measures, whatever its words, its id and its script's file are called: its page and the values it
+    expects, with the script's own text, or with the kernels and the sizes a validate run takes."""
+    test = claim["test"]
+    if test.get("kind") == "script":
+        what = (
+            "\n".join(line.rstrip() for line in script.strip().splitlines()) if script else test.get("file")
+        )
+    else:
+        what = [str(test.get("under")).rstrip("/"), test.get("where")]
+    expected = claim.get("expect") if isinstance(claim.get("expect"), list) else []
+    values = sorted({str(entry.get("value")) for entry in expected if isinstance(entry, dict)})
+    return hashlib.sha1(json.dumps([claim["page"], what, values], sort_keys=True).encode()).hexdigest()[:12]
+
+
+def carry(folder: Path, results: Path | None) -> list[dict]:
+    """What an earlier run (its artifact, `folder`) and its GPU check (`results`) left open, for this window to
+    decide: `carried` counts the windows, and one past `CARRIES` is listed with what it still lacks, not decided."""
+    rows = _json_lines(folder / "open.jsonl") + (unmeasured_claims(folder, results) if results else [])
+    out = []
+    for row in rows:
+        carried = row.get("carried", 0) + 1
+        skip = f"left open in {CARRIES} windows, still missing: {row['open']}" if carried > CARRIES else ""
+        out.append({**row, "carried": carried, "skip": skip})
+    return out
+
+
 # ------------------------------------------------------------------------------------------------------ decisions
 
 CANDIDATE_DECISIONS = (
@@ -878,9 +1098,10 @@ CANDIDATE_DECISIONS = (
     "corrected",  # a line of the corrections table
     "qualified",  # a line of the corrections table
     "already-in-book",  # a page says it already
+    "no-general-lesson",  # its condition holds for one kernel's own code alone
     "not-kernel-knowledge",  # process, tests or CI, not how a kernel is written or measured
     "repo-rule",  # one of this repository's own rules: for the pull request's body
-    "serving-defect",  # the defect of a kernel serving today: left out
+    "serving-defect",  # a kernel serving today still has the defect: left out
     "needs-claim-no-test",  # a claim a GPU must confirm that no test can be written for: for the body
     "deferred",  # none of these yet, with what is missing to decide it
 )
@@ -889,6 +1110,7 @@ ON_A_PAGE = ("changed", "corrected", "qualified", "already-in-book")
 CHANGES = ("changed", "corrected", "qualified", "refreshed")  # a decision that changes the book
 # the decisions that leave the book as it is with nothing else to check: each gives a reason of its own
 OWN_REASON = (
+    "no-general-lesson",
     "not-kernel-knowledge",
     "repo-rule",
     "serving-defect",
@@ -896,7 +1118,7 @@ OWN_REASON = (
     "cannot-check-alone",
     "deferred",
 )
-DEFERRED_SHARE = 0.2  # of the candidates, at most
+DEFERRED_SHARE = 0.2  # of the candidates, at most, and one in a window of fewer than five
 DRIFT_PAGES = 5  # drifted pages refreshed a run, at least (until none is left to take)
 MOVE_RE = re.compile(r"\d+(?:\.\d+)?\s*%")  # a not-drifted page's reason gives the largest move it found
 REASON_WORDS = 4  # an OWN_REASON decision's reason has at least this many words
@@ -906,6 +1128,537 @@ NO_REASON_RE = re.compile(
     r"next (?:week|window|run)|deferred|todo|tbd)\b",
     re.IGNORECASE,
 )
+
+
+# What a needs-claim-no-test reason says, so that a later window or a person can take it up
+OPEN_RE = re.compile(r"\bmeasure:\s*\S.*\bmissing:\s*\S", re.IGNORECASE)
+
+# evidence.jsonl: a line for each candidate `second_look` names, decided any way, for any other called a serving-defect
+# or no-general-lesson, and for any that changes the book:
+# - `id`, `status`, and `quote`, words of its author's answer (of its own text when it has none); an answer of fewer
+#   than QUOTE_WORDS words is quoted whole, with `context`, words of what it stands on (`linked`);
+# - for one that `ABSTRACTED` leaves out: `condition` (when it goes wrong, or does not, as anyone can meet it),
+#   `counter` (the case the condition does not cover) and `detect` (what shows it, and what does not);
+# - for one that changes the book: `written`, its own words on the page (`check_written`). A corrected or qualified one
+#   is a line of corrections.tsv, whose new text holds them; a retraction, whose new text is empty, gives `removed`,
+#   words of the old one.
+STATUSES = (
+    "fixed",  # the pull request, or a commit it names, changed the kernel for it
+    "refuted",  # the author showed that it goes wrong nowhere, or not for the reason given
+    "live",  # a kernel serving today still has it: nothing of it reaches a page or the pull request
+    "no-defect",  # it names none: a cost, a choice, a file's place
+)
+ABSTRACTED = ("already-in-book", "no-general-lesson")
+QUOTE_WORDS = 6  # of an answer or a page, in a row: fewer are found by chance
+# An answer that calls something fixed may leave another part: the words that say so
+LEFT_RE = re.compile(
+    r"\b(?:not (?:changed|fixed|done)|unchanged|left|leave|remains?|still|separate(?:ly)?|follow-up|out of scope|"
+    r"later|pre-existing|open)\b",
+    re.IGNORECASE,
+)
+BOOK_QUOTE_RE = re.compile(r'"([^"]+)"|“([^”]+)”')
+
+
+def folded(text: str) -> str:
+    """A text for finding a quote in it: no Markdown marks, one space, lower case."""
+    return re.sub(r"\s+", " ", re.sub(r"[`*_>|\\]", "", text)).strip().lower()
+
+
+def words(text: str) -> list[str]:
+    """The words of a text as `folded` leaves it: a mark alone (`|`, `-`, `...`) is none."""
+    return [word for word in folded(text).split() if any(char.isalnum() for char in word)]
+
+
+def quotes(text: str, whole: str) -> bool:
+    """Whether a text is a run of QUOTE_WORDS words or more of another, whole words at both ends."""
+    if len(words(text)) < QUOTE_WORDS:
+        return False
+    return re.search(rf"(?<!\w){re.escape(folded(text))}(?!\w)", folded(whole)) is not None
+
+
+def linked(row: dict) -> dict[str, str]:
+    """What a short answer stands on, by name: the commits it names, or else the question it answers; for a short text
+    with no answer, its pull request's title."""
+    if answer(row):
+        commits = {f"commit {sha}": message for sha, message in (row.get("commits") or {}).items()}
+        return commits or {"the question": row["text"].partition(ANSWER)[0]}
+    return {"its pull request's title": row.get("title") or ""}
+
+
+def check_quote(row: dict, line: dict) -> str:
+    """What is wrong with an evidence line's quote: words of the author's answer, or of a text with no answer."""
+    quote, reply = str(line.get("quote") or ""), answer(row)
+    whole, source = reply or row["text"], "its author's answer" if reply else "its text"
+    if len(words(whole)) >= QUOTE_WORDS:
+        good = quotes(quote, whole)
+        return (
+            ""
+            if good
+            else f"its quote is not {QUOTE_WORDS} words or more in a row of {source}: {quote[:80]!r}"
+        )
+    if not words(quote) or folded(quote).strip(" .!") != folded(whole).strip(" .!"):
+        return f"{source} is short: quote all of it, {one_line(whole, 80)!r}, not {quote[:80]!r}"
+    stands_on = {name: text for name, text in linked(row).items() if len(words(text)) >= QUOTE_WORDS}
+    if stands_on and not any(quotes(str(line.get("context") or ""), text) for text in stands_on.values()):
+        return (
+            f"{source} is short, and is shown by what it stands on: give `context`, {QUOTE_WORDS} words or more in a "
+            f"row of {' or '.join(stands_on)}"
+        )
+    return ""
+
+
+def names_page(page: str) -> bool:
+    """Whether a page column names a file inside the book that is a page: its rules (CONTRIBUTING.md) are none."""
+    path = Path(page)
+    return (
+        path.suffix == ".md"
+        and not path.is_absolute()
+        and ".." not in path.parts
+        and page != "CONTRIBUTING.md"
+    )
+
+
+def page_at(book: Path, page: str, base: str | None) -> str:
+    """A page of the book, at `base` when given: what this change adds to it was not in the book already."""
+    if base:
+        return _git(book, "show", f"{base}:./{page}")
+    path = book / page
+    return path.read_text(encoding="utf-8") if path.is_file() else ""
+
+
+def check_coverage(reason: str, page: str, book: Path, base: str | None) -> str:
+    """What is wrong with an already-in-book line: its reason quotes the page's words."""
+    if not names_page(page):
+        return f"{page} is no page of the book"
+    given = [a or b for a, b in BOOK_QUOTE_RE.findall(reason)]
+    if not given:
+        return f'quote {page}\'s own words, {QUOTE_WORDS} or more, in "double quotes"'
+    text = page_at(book, page, base)
+    if not text:
+        return f"{page} is no page of the book"
+    if not any(quotes(quote, text) for quote in given):
+        return f"{page} does not say {given[0][:80]!r} ({QUOTE_WORDS} words or more in a row)"
+    return ""
+
+
+def read_evidence(path: Path) -> tuple[dict[str, dict], list[str]]:
+    """evidence.jsonl by candidate, and each of its lines that is no JSON object."""
+    found, wrong = {}, []
+    for n, text in enumerate(path.read_text(encoding="utf-8").splitlines() if path.is_file() else [], 1):
+        try:
+            line = json.loads(text) if text.strip() else {}
+            found[line.get("id")] = line
+        except (ValueError, AttributeError):
+            wrong.append(f"evidence.jsonl line {n} is no JSON object: {text[:80]}")
+    return found, wrong
+
+
+def check_evidence(row: dict, decision: str, line: dict | None) -> list[str]:
+    """What is wrong with the evidence of a candidate that bears on how a kernel is written."""
+    if line is None:
+        return [f"{decision} with no line in evidence.jsonl: a second look needs its status and a quote"]
+    status, quote = line.get("status"), str(line.get("quote") or "")
+    if status not in STATUSES:
+        return [f"its status {status!r} is not one of {', '.join(STATUSES)}"]
+    problem = check_quote(row, line)
+    wrong = [problem] if problem else []
+    if status == "live" and second_look(row) == "fixed" and not LEFT_RE.search(quote):
+        wrong.append("its author's answer names a fix: quote what it leaves, or it is no live defect")
+    if decision == "serving-defect" and status != "live":
+        wrong.append(f"serving-defect and {status}: it is for a defect a kernel serving today still has")
+    elif status == "live" and decision not in ("serving-defect", "already-in-book", *CHANGES):
+        wrong.append(
+            f"{decision} and live: a defect still live is a serving-defect, or its condition is in the book"
+        )
+    if decision in ABSTRACTED:
+        short = [
+            key
+            for key in ("condition", "counter", "detect")
+            if len(re.findall(r"\w+", str(line.get(key) or ""))) < REASON_WORDS
+        ]
+        if short:
+            wrong.append(f"{decision}: its evidence gives no {', no '.join(short)}")
+    return wrong
+
+
+def look_report(rows: dict[str, dict], decided: dict[str, str], evidence: dict[str, dict]) -> str:
+    """How the candidates that bear on how a kernel is written were decided, by what became of each."""
+    looks = [
+        ident
+        for ident, row in rows.items()
+        if ident in decided and (second_look(row) != "-" or ident in evidence)
+    ]
+    parts = []
+    for status in STATUSES:
+        how = Counter(decided[i] for i in looks if (evidence.get(i) or {}).get("status") == status)
+        if how:
+            parts.append(
+                f"{status} {sum(how.values())} ({', '.join(f'{d} {n}' for d, n in how.most_common())})"
+            )
+    changed = sum(decided[ident] in CHANGES for ident in looks)
+    return f"second look: {len(looks)} on how a kernel is written, {changed} decided to change the book: " + (
+        "; ".join(parts) or "none"
+    )
+
+
+# How near the words a candidate wrote are to it: the share of their weight that its own text holds (a word weighs by
+# how few of the candidates and pages have it), or a smaller share and its place among the window's candidates, those
+# that hold as much counted before it. Set on 26 candidates of one window with their texts written by hand: all 26 pass,
+# and about 4% of the pairs that do not belong together.
+NEAR_SHARE, NEAR_TOP, NEAR_FLOOR = 0.4, 0.05, 0.25
+
+
+def terms(text: str) -> set[str]:
+    """The words of a text for comparing it with another, by their stems."""
+    found = re.findall(r"[a-z][a-z0-9]+", text.lower().replace("_", " "))
+    return {re.sub(r"(?:ing|ed|es|s)$", "", word) if len(word) > 4 else word for word in found}
+
+
+def grounds(row: dict) -> str:
+    """What a candidate says, for what may be learned from it: its text, and with a short one what it stands on, which
+    is where the lesson of "Fixed in abc1234." is."""
+    short = len(words(answer(row) or row["text"])) < QUOTE_WORDS
+    return "\n\n".join([row["text"], *(linked(row).values() if short else [])])
+
+
+def nearness(texts: dict[str, str], rows: dict[str, dict], book: Path) -> dict[str, tuple[float, int]]:
+    """Per candidate the share of its written text's weight that it holds, and its place among `rows` by that share."""
+    if not texts:
+        return {}
+    bags = {ident: terms(grounds(row)) for ident, row in rows.items()}
+    pages = [path for path in book.rglob("*.md") if not any(part.startswith("cdna") for part in path.parts)]
+    bodies = [*bags.values(), *(terms(path.read_text(encoding="utf-8", errors="replace")) for path in pages)]
+    seen = Counter(word for body in bodies for word in body)
+
+    def share(wanted: set[str], bag: set[str]) -> float:
+        weigh = {word: math.log(1 + len(bodies) / max(1, seen[word])) for word in wanted}
+        return sum(weigh[word] for word in wanted & bag) / (sum(weigh.values()) or 1)
+
+    found = {}
+    for ident, text in texts.items():
+        shares = {other: share(terms(text), bag) for other, bag in bags.items()}
+        found[ident] = shares[ident], sum(value >= shares[ident] for value in shares.values())
+    return found
+
+
+def is_page(book: Path, page: str) -> bool:
+    return names_page(page) and (book / page).is_file()
+
+
+def taken_rows(folder: Path, book: Path = SKILL_ROOT) -> list[dict]:
+    """The candidates decided to change the book, each with its page, the words it says it wrote and how near they are
+    to it: what `written` holds against the change, and the update after a GPU check again."""
+    rows = week_rows(folder)
+    evidence, _ = read_evidence(folder / "evidence.jsonl")
+    chosen = [
+        (fields[0], fields[1], fields[2])
+        for _, fields in decision_lines(folder / "decisions.tsv")
+        if len(fields) == 4 and fields[1] in CHANGES and fields[0] in rows
+    ]
+    given = {ident: evidence.get(ident) or {} for ident, _, _ in chosen}
+    texts = {ident: str(line.get("written") or "") for ident, line in given.items()}
+    fixes = [line.split("\t") for line in read_lines(folder / "corrections.tsv") if line.count("\t") == 3]
+    near = nearness({ident: text for ident, text in texts.items() if text}, rows, book)
+    return [
+        {
+            "id": ident,
+            "where": rows[ident]["where"],
+            "decision": decision,
+            "page": page,
+            "written": texts[ident],
+            "removed": str(given[ident].get("removed") or ""),
+            "old": old_text(fixes, page, texts[ident], str(given[ident].get("removed") or "")),
+            "near": near.get(ident),
+            "of": len(rows),
+        }
+        for ident, decision, page in chosen
+    ]
+
+
+CORRECTIONS = ("corrected", "qualified")  # the decisions that change what a page says, not add to it
+
+
+def read_lines(path: Path) -> list[str]:
+    return path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+
+
+def old_text(fixes: list[list[str]], page: str, text: str, removed: str) -> str | None:
+    """What a correction replaced, by the corrections table: the old text of the line of that page whose new text holds
+    the words written, or, when it writes none, of the retraction whose old text holds those removed."""
+    for where, _, old, new in fixes:
+        if where == page and (
+            holds(new, text) if text else removed and not new.strip() and holds(old, removed)
+        ):
+            return old
+    return None
+
+
+def far_from(row: dict) -> str:
+    """What is wrong with the words a candidate says it wrote when they are about something else."""
+    if row["near"] is None:
+        return ""
+    share, place = row["near"]
+    if share >= NEAR_SHARE or (share >= NEAR_FLOOR and place <= NEAR_TOP * row["of"]):
+        return ""
+    return (
+        f"what it wrote is not about it: it holds {share:.0%} of those words' weight, and {place - 1} of the "
+        f"{row['of']} candidates hold as much. Name its own sentence, in its terms: {row['written'][:80]!r}"
+    )
+
+
+def page_words(book: Path, page: str, base: str) -> list[tuple[str, str]]:
+    """The words of a page's change since `base`, each kept (` `), added (`+`) or removed (`-`), in their order; empty
+    when the change left the page alone. By git's word diff: a line wrapped anew adds nothing."""
+    diff = _git(
+        book, "diff", "--no-ext-diff", "--no-color", "--no-renames", "--word-diff=porcelain",
+        "--word-diff-regex=[^[:space:]]+", "-U1000000", base, "--", page,
+    )  # fmt: skip
+    found = []
+    for line in diff.partition("\n@@")[2].splitlines()[1:]:
+        if line[:1] in (" ", "+", "-"):
+            found += [(word, line[0]) for word in run_of(line[1:])]
+    return found
+
+
+def bare(word: str) -> str:
+    """A word with no mark at its ends, which a quote may leave out."""
+    return word.strip(".,;:!?()\"'“”‘’")
+
+
+def run_of(text: str) -> list[str]:
+    """A text as the run of words it is looked for by."""
+    return [word for word in map(bare, folded(text).split()) if word]
+
+
+def holds(whole: str, text: str) -> bool:
+    """Whether a text's words are a run of another's."""
+    return within(joined(whole), text)
+
+
+def joined(text: str) -> str:
+    return f" {' '.join(run_of(text))} "
+
+
+def within(run: str, text: str) -> bool:
+    """`holds`, of a whole `joined` already."""
+    return bool(run_of(text)) and joined(text) in run
+
+
+@functools.cache
+def base_pages(book: Path, base: str) -> dict[str, str]:
+    """The book's pages at a commit, each `joined`, but the ISA's transcriptions."""
+    names = _git(book, "ls-tree", "-r", "--name-only", base, "--", ".").splitlines()
+    names = [name for name in names if name.endswith(".md") and "/cdna" not in name]
+    asked = "".join(f"{base}:./{name}\n" for name in names).encode()
+    out = subprocess.run(
+        ["git", "-C", str(book), "cat-file", "--batch"], input=asked, capture_output=True
+    ).stdout
+    pages = {}
+    for name in names:
+        head, _, out = out.partition(b"\n")
+        size = int(head.split()[-1])
+        pages[name], out = joined(out[:size].decode("utf-8", "replace")), out[size + 1 :]
+    return pages
+
+
+ADDED_WORDS = 4  # of the words a new statement has, those the change added, at least, and half of them
+
+
+def edits(change: list[tuple[str, str]], start: int, end: int, old: str | None) -> bool:
+    """Whether a run of a change's words is an old statement changed in place: it keeps or replaces more of it than it
+    drops, and what stood there is the correction's old text, when that is known."""
+    while start and change[start - 1][1] == "-":
+        start -= 1
+    while end < len(change) and change[end][1] == "-":
+        end += 1
+    marks = Counter(mark for _, mark in change[start:end])
+    if not marks["+"] + marks["-"] or not marks[" "] or marks["-"] > marks[" "] + marks["+"]:
+        return False
+    before = Counter(word for word, mark in change[start:end] if mark != "+")
+    return old is None or 2 * (before & Counter(run_of(old))).total() >= before.total()
+
+
+def check_written(
+    text: str, page: str, book: Path, base: str, corrects: bool = False, old: str | None = None
+) -> str:
+    """What is wrong with the words a candidate says it wrote on a page, against the book at `base` and the change. A
+    new statement is one no page made, in words the change added; one that `corrects` the page may keep most of the
+    `old` one's, which the change has then altered in place."""
+    wanted = run_of(text)
+    if len(words(text)) < QUOTE_WORDS:
+        return (
+            f"it names no words it wrote: `written` in its evidence, {QUOTE_WORDS} or more in a row on {page}"
+        )
+    if not is_page(book, page):
+        return f"{page} is no page of the book"
+    found = page_words(book, page, base)
+    if not found:
+        return f"the change leaves {page} as it was"
+    now = [n for n, (_, mark) in enumerate(found) if mark != "-"]
+    said = [found[n][0] for n in now]
+    at = [n for n in range(len(now) - len(wanted) + 1) if said[n : n + len(wanted)] == wanted]
+    if not at:
+        return f"{page} does not say {text[:80]!r}"
+    pages = base_pages(book, base)
+    if within(pages.get(page, ""), text):
+        return f"{page} said it before: {text[:80]!r}"
+    # a correction may bring a page in line with another; a new statement is one the book did not make
+    elsewhere = [] if corrects else [other for other, body in pages.items() if within(body, text)]
+    if elsewhere:
+        return f"{elsewhere[0]} said it before: {text[:80]!r}"
+    added = [sum(found[n][1] == "+" for n in now[start : start + len(wanted)]) for start in at]
+    if max(added) >= max(ADDED_WORDS, len(wanted) / 2):
+        return ""
+    if corrects and any(edits(found, now[start], now[start + len(wanted) - 1] + 1, old) for start in at):
+        return ""
+    return (
+        f"the change added {max(added)} of these {len(wanted)} words, which is no new statement"
+        + (", nor its correction in place" if corrects else "; a changed one is corrected or qualified")
+        + f": {text[:80]!r}"
+    )
+
+
+def check_change(row: dict, text: str, book: Path, base: str) -> str:
+    """What is wrong with what a candidate says it changed: words it wrote, or, for a retraction, words it removed."""
+    page, old = row["page"], row.get("old")
+    corrects = row["decision"] in CORRECTIONS
+    if text or not (corrects and old and row.get("removed")):
+        return check_written(text, page, book, base, corrects, old)
+    if not is_page(book, page):
+        return f"{page} is no page of the book"
+    if not within(base_pages(book, base).get(page, ""), old):
+        return f"{page} did not say what it retracts: {old[:80]!r}"
+    return (
+        f"{page} still says what it retracts: {old[:80]!r}" if holds(page_at(book, page, None), old) else ""
+    )
+
+
+def body_problems(output: Path, head: str, update: bool, moved: bool) -> list[str]:
+    """What is wrong with the body the agent gives the pull request (`output`, its agent_output.json): it holds the
+    count `head` and no other. An update that took something back or wrote it anew (`moved`) gives one."""
+    kind = "update_pull_request" if update else "create_pull_request"
+    items = json.loads(output.read_text(encoding="utf-8")).get("items") or []
+    given = [
+        item for item in items if isinstance(item, dict) and item.get("type") == kind and item.get("body")
+    ]
+    if not given and (moved or not update):
+        return [f"no {kind} gives a body, and the pull request's would not hold this count: {head}"]
+    wrong = []
+    for item in given:
+        counts = [line for line in str(item["body"]).splitlines() if re.search(r"\blearned: \d", line)]
+        if item.get("operation") not in (None, "replace"):
+            wrong.append(
+                f"{kind} adds to the old body ({item['operation']}), with its count: replace it whole"
+            )
+        elif not counts or not all(head in line for line in counts):
+            wrong.append(f"{kind}'s body does not hold this count, and it alone: {head}")
+    return wrong
+
+
+def read_claims(manifest: Path | None) -> list[dict]:
+    try:
+        claims = json.loads(manifest.read_text(encoding="utf-8")).get("claims") if manifest else []
+    except (OSError, ValueError, AttributeError):
+        return []
+    return [claim for claim in claims if isinstance(claim, dict)] if isinstance(claims, list) else []
+
+
+def written(
+    rows: list[dict],
+    book: Path,
+    base: str,
+    results: Path | None = None,
+    rewritten: dict | None = None,
+    output: Path | None = None,
+) -> tuple[list[str], list[str]]:
+    """Each candidate decided to change the book against the change itself: a line that counts them apart, one a
+    candidate, and what is wrong. With `results` (the GPU check's folder), after its update: one no longer written was
+    taken back, which a claim that names it and did not pass explains; `rewritten` has the words of those the update
+    wrote anew. With `output`, the body the agent gives holds the count."""
+    statuses, failing = {}, False
+    if results is not None:
+        checked = json.loads((results / "results.json").read_text(encoding="utf-8")).get("claims") or {}
+        for claim in read_claims(results / "manifest.json"):
+            status = (checked.get(claim.get("id")) or {}).get("status", "NOT_RUN")
+            failing |= status != "PASS"
+            for ident in sources(claim):
+                statuses.setdefault(ident, []).append((claim.get("id"), status))
+    became, wrong, lines, texts = Counter(), [], [], set()
+    for row in rows:
+        ident, page = row["id"], row["page"]
+        anew = (rewritten or {}).get(ident)
+        text = anew or row["written"]
+        problem = check_change(row, text, book, base)
+        if anew and not problem and len(terms(anew) & terms(row["written"])) < NEAR_SHARE * len(terms(anew)):
+            problem = f"what the update wrote anew is not that lesson: {anew[:80]!r}"
+        failed = [f"{claim} {status}" for claim, status in statuses.get(ident, []) if status != "PASS"]
+        if not problem:
+            state = "rewritten" if anew else "written"
+            texts.add((page, folded(text or row["removed"])))
+        elif results is not None and failed and not anew:
+            state, problem = "taken back", ""
+        else:
+            state = "not written"
+        became[state] += 1
+        if problem:
+            why = "" if results is None else "; no claim that names it failed, so it stays"
+            wrong.append(f"{ident} ({row['decision']}, {page}): {problem}{why}")
+        lines.append(
+            f"- {ident} {row['decision']} {page}: {state}" + (f" ({', '.join(failed)})" if failed else "")
+        )
+    on = len({page for page, _ in texts})
+    counts = [f"{became['written']} written"]
+    counts += (
+        [f"{became['rewritten']} rewritten", f"{became['taken back']} taken back"]
+        if results is not None
+        else []
+    )
+    counts += [f"{became['not written']} not written"]
+    head = f"learned: {len(rows)} candidates decided to change the book: {', '.join(counts)}; {len(texts)} texts on {on} pages"
+    if output is not None:
+        # a claim that failed took its text back or had it written anew, an old page's as much as a lesson's
+        moved = failing or bool(became["rewritten"] + became["taken back"])
+        wrong += body_problems(output, head, results is not None, moved)
+    return [head, *lines], wrong
+
+
+def claim_problems(
+    claims: list[dict], decided: dict[str, tuple[str, str]], rows: dict[str, dict]
+) -> list[str]:
+    """What is wrong with where the claims come from: each names in `candidates` what it was written for, decided to
+    change the book on a page the claim is about, and a claim taken up from an earlier window has one again."""
+    wrong, named = [], set()
+    for claim in claims:
+        ident, sources = claim.get("id"), claim.get("candidates")
+        if (
+            not isinstance(sources, list)
+            or not sources
+            or not all(isinstance(source, str) for source in sources)
+        ):
+            wrong.append(
+                f"claim {ident}: `candidates` names none of todo.tsv or drift.tsv it was written for"
+            )
+            continue
+        named |= set(sources)
+        pages = {claim.get("page")} | {
+            c.get("page") for c in claim.get("copies") or [] if isinstance(c, dict)
+        }
+        for source in sources:
+            decision, page = decided.get(source, ("not decided", ""))
+            if decision not in CHANGES:
+                wrong.append(f"claim {ident}: {source} is {decision}: a claim is for what changes the book")
+            elif source in rows and page not in pages:
+                wrong.append(f"claim {ident}: {source} changes {page}, which the claim is not about")
+    for source, (decision, _) in decided.items():
+        if (
+            rows.get(source, NO_ROW)["kind"] == "unmeasured-claim"
+            and decision in CHANGES
+            and source not in named
+        ):
+            wrong.append(
+                f"{source} is a claim no GPU measured: it changes the book only with a claim that names it"
+            )
+    return wrong
 
 
 def refresh_claims(manifest: Path) -> dict[tuple[str, str], list[str]]:
@@ -960,17 +1713,31 @@ def decision_lines(path: Path) -> list[tuple[int, list[str]]]:
     ]
 
 
+NO_ROW = {"kind": "", "text": ""}  # a candidate whose text is not at hand
+
+
 def check_decisions(
-    folder: Path, opened: bool = True, manifest: Path | None = None, cases: Path | None = None
+    folder: Path,
+    opened: bool = True,
+    manifest: Path | None = None,
+    cases: Path | None = None,
+    book: Path = SKILL_ROOT,
+    base: str | None = None,
+    drift: bool = True,
 ) -> tuple[list[str], list[str]]:
     """What decisions.tsv decided, as counts, and what is wrong with it against todo.tsv and drift.tsv; with
     `opened` false (no pull request was opened), a decision that changes the book is wrong too. With `manifest`, a
     refreshed page names the kernel folders it refreshed (its page column, comma-separated), each a folder the page
-    maps (`cases`, the mapping files, when given) and measured by a validate claim on that page."""
+    maps (`cases`, the mapping files, when given) and measured by a validate claim on that page. `book` at `base` is
+    what an already-in-book reason quotes; with `drift` false the drifted pages are not due yet. What a candidate that
+    changes the book wrote is held against the change by `written`; here its page is one of the book, and the words it
+    names are about it."""
     candidates = {row["id"]: row for row in read_tsv(folder / "todo.tsv")}
     pages = {row["id"]: row for row in read_tsv(folder / "drift.tsv")}
     claims = refresh_claims(manifest) if manifest is not None else {}
-    wrong, decided, reasons = [], {}, defaultdict(list)
+    rows = {ident: row for ident, row in week_rows(folder).items() if ident in candidates}
+    evidence, wrong = read_evidence(folder / "evidence.jsonl")
+    decided, on_page, reasons = {}, {}, defaultdict(list)
     for n, fields in decision_lines(folder / "decisions.tsv"):
         if len(fields) < 4:
             wrong.append(
@@ -985,11 +1752,21 @@ def check_decisions(
         if allowed is None:
             wrong.append(f"line {n}: {ident} is no candidate of todo.tsv and no page of drift.tsv")
             continue
-        decided[ident] = decision
+        decided[ident], on_page[ident] = decision, page
         if decision not in allowed:
             wrong.append(f"line {n}: {ident}: {decision!r} is not one of {', '.join(allowed)}")
         elif decision in ON_A_PAGE and ident in candidates and page in ("", "-"):
             wrong.append(f"line {n}: {ident} is {decision}: name the page")
+        elif decision in CHANGES and ident in candidates and not is_page(book, page):
+            wrong.append(f"line {n}: {ident} is {decision}: {page} is no page of the book")
+        elif decision == "already-in-book":
+            problem = check_coverage(reason, page, book, base)
+            if problem:
+                wrong.append(f"line {n}: {ident} is already-in-book: {problem}")
+        elif decision == "needs-claim-no-test" and not OPEN_RE.search(reason):
+            wrong.append(
+                f"line {n}: {ident} is needs-claim-no-test: its reason says `measure: <what> missing: <what>`"
+            )
         elif decision == "not-drifted" and not MOVE_RE.search(reason):
             wrong.append(f"line {n}: {ident} is not-drifted: give the largest move it found, in %")
         elif decision == "refreshed" and manifest is not None:
@@ -1008,6 +1785,13 @@ def check_decisions(
             if len(re.findall(r"\w+", reason)) < REASON_WORDS or NO_REASON_RE.search(reason):
                 wrong.append(f"line {n}: {ident} is {decision} with no reason of its own: {reason!r}")
             reasons[re.sub(r"\W+", " ", reason).strip().lower()].append(ident)
+        looked = second_look(rows.get(ident, NO_ROW)) != "-" or decision in (
+            "serving-defect",
+            "no-general-lesson",
+        )
+        if looked and ident in rows and decision in CANDIDATE_DECISIONS and decision != "deferred":
+            problems = check_evidence(rows[ident], decision, evidence.get(ident))
+            wrong += [f"line {n}: {ident}: {problem}" for problem in problems]
     missing = [ident for ident in candidates if ident not in decided]
     if missing:
         wrong.append(
@@ -1015,10 +1799,21 @@ def check_decisions(
             + (" …" if len(missing) > 8 else "")
         )
     deferred = sum(decided.get(ident) == "deferred" for ident in candidates)
-    if deferred > DEFERRED_SHARE * len(candidates):
+    if deferred > max(1, DEFERRED_SHARE * len(candidates)):
         wrong.append(
             f"{deferred} of the {len(candidates)} candidates are deferred: at most {DEFERRED_SHARE:.0%}"
         )
+    for row in taken_rows(folder, book):
+        if row["id"] not in candidates:
+            continue
+        problem = far_from(row)
+        if row["decision"] in CORRECTIONS and (row["written"] or row["removed"]) and row["old"] is None:
+            problem = problem or f"no line of corrections.tsv on {row['page']} has those words"
+        if problem:
+            wrong.append(f"{row['id']} is {row['decision']}: {problem}")
+    if manifest is not None:
+        made = {ident: (decision, on_page[ident]) for ident, decision in decided.items()}
+        wrong += claim_problems(read_claims(manifest), made, rows)
     for reason, idents in reasons.items():
         if len(idents) > SAME_REASON_AT_MOST:
             wrong.append(f"{len(idents)} decisions share one reason ({reason!r}): each gives its own")
@@ -1037,7 +1832,7 @@ def check_decisions(
             counted += 1
         elif decided.get(ident) in (None, "deferred"):
             skipped.append(ident)
-    if skipped:
+    if skipped and drift:
         wrong.append(
             f"{refreshed} drifted pages refreshed, {due} due: take pages from the top of drift.tsv until {due} are "
             f"refreshed or none is left; before them, {', '.join(skipped[:6])}"
@@ -1051,6 +1846,7 @@ def check_decisions(
     report = [
         f"candidates: {len(candidates)}, decided {sum(counts.values())}: "
         + (", ".join(f"{decision} {n}" for decision, n in counts.most_common()) or "none"),
+        look_report(rows, decided, evidence),
         f"drifted pages: {len(pages)}, {due} due, {taken} taken, {refreshed} refreshed: "
         + (", ".join(f"{decision} {n}" for decision, n in drift_counts.most_common()) or "none"),
     ]
@@ -1104,6 +1900,10 @@ def main(argv: list[str] | None = None) -> int:
         "drift, is taken last",
     )
     drift.add_argument("--out", type=Path, required=True)
+    car = sub.add_parser("carry", help="what an earlier window left open, for this one to decide")
+    car.add_argument("folder", type=Path, help="the earlier opening run's decisions (open.jsonl beside them)")
+    car.add_argument("--results", type=Path, help="its GPU check's results.json and manifest.json")
+    car.add_argument("--out", type=Path, required=True)
     dig = sub.add_parser("digest", help="the candidates to decide, by pull request, and todo.tsv")
     dig.add_argument("folder", type=Path)
     dec = sub.add_parser("decisions", help="check decisions.tsv against todo.tsv and drift.tsv")
@@ -1117,6 +1917,36 @@ def main(argv: list[str] | None = None) -> int:
         "--manifest", type=Path, help="the claims: each refreshed kernel folder has one on its page"
     )
     dec.add_argument("--cases", type=Path, help="the case pages' mapping files, for the folders a page maps")
+    dec.add_argument(
+        "--book", type=Path, default=SKILL_ROOT, help="the book an already-in-book reason quotes"
+    )
+    dec.add_argument("--base", help="the commit the book is read at: before this change")
+    dec.add_argument(
+        "--candidates-only",
+        action="store_true",
+        help="the drifted pages are not due yet: check the candidates",
+    )
+    dec.add_argument(
+        "--open", type=Path, help="write the candidates left open here, for a later window's `carry`"
+    )
+    dec.add_argument(
+        "--taken", type=Path, help="write the candidates decided to change the book here, for `written`"
+    )
+    wri = sub.add_parser(
+        "written", help="each candidate decided to change the book against the change itself"
+    )
+    wri.add_argument("taken", type=Path, help="what `decisions --taken` wrote")
+    wri.add_argument("--base", required=True, help="the commit the change starts from")
+    wri.add_argument(
+        "--agent-output", type=Path, help="agent_output.json: the body the agent gives holds the count"
+    )
+    wri.add_argument("--book", type=Path, default=SKILL_ROOT, help="the book with the change applied")
+    wri.add_argument(
+        "--results", type=Path, help="after the update: the GPU check's results.json and manifest.json"
+    )
+    wri.add_argument(
+        "--rewritten", type=Path, help="JSON lines of `id` and `written`: what the update wrote anew"
+    )
     args = parser.parse_args(argv)
     if args.cmd == "prs":
         if not args.repo:
@@ -1168,14 +1998,47 @@ def main(argv: list[str] | None = None) -> int:
             f"{sum(page['reviewed'] != '-' for page in pages)} found with nothing to refresh before, the same drift, "
             f"taken last -> {args.out / 'drift.tsv'}"
         )
+    elif args.cmd == "carry":
+        write_rows(args.out / "carried.jsonl", carry(args.folder, args.results))
+    elif args.cmd == "written":
+        anew = (
+            {row.get("id"): row.get("written") for row in _json_lines(args.rewritten)}
+            if args.rewritten
+            else {}
+        )
+        report, wrong = written(
+            _json_lines(args.taken), args.book, args.base, args.results, anew, args.agent_output
+        )
+        print("\n".join(report))
+        for line in wrong:
+            print(f"WRITTEN: {line}")
+        return 1 if wrong else 0
     elif args.cmd == "digest":
         text, table = digest(args.folder)
         (args.folder / "digest.md").write_text(text, encoding="utf-8")
+        (args.folder / "digest").mkdir(exist_ok=True)
+        for name, part in split_digest(text).items():
+            (args.folder / "digest" / name).write_text(part, encoding="utf-8")
         write_tsv(args.folder / "todo.tsv", TODO_COLUMNS, table)
         print(text.split("\n\n## ", 1)[0])
     else:
-        report, wrong = check_decisions(args.folder, not args.no_pull_request, args.manifest, args.cases)
+        report, wrong = check_decisions(
+            args.folder,
+            not args.no_pull_request,
+            args.manifest,
+            args.cases,
+            args.book,
+            args.base,
+            not args.candidates_only,
+        )
         print("\n".join(report))
+        if args.open:
+            write_rows(args.open, left_open(args.folder))
+        if args.taken:
+            rows = taken_rows(args.folder, args.book)
+            args.taken.write_text(
+                "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8"
+            )
         for line in wrong:
             print(f"DECISIONS: {line}")
         return 1 if wrong else 0

@@ -1,16 +1,16 @@
 {
   "contracts": [
-    "deepseek_v4_hc_boundary",
-    "deepseek_v4_hc_boundary_post"
+    "deepseek_v41_hc_boundary",
+    "deepseek_v41_hc_boundary_post"
   ],
   "kernels": [
-    "deepseek_v4_hc_boundary_hc_mult4_hidden_size5120_n_mix24_n_slices*",
-    "deepseek_v4_hc_boundary_post_hc_mult4_hidden_size5120_n_mix24_n_slices*"
+    "deepseek_v41_hc_boundary_hc_mult4_hidden_size5120_n_mix24_n_slices*",
+    "deepseek_v41_hc_boundary_post_hc_mult4_hidden_size5120_n_mix24_n_slices*"
   ],
   "sources": {
     "kernel_1.py": {
       "kernel": {
-        "dir": "aklr/plugins/sglang/models/deepseek_v4_hc_boundary/impls/triton/deepseek_v4_hc_boundary_hc_mult4_hidden_size5120_n_mix24_n_slices160",
+        "dir": "aklr/plugins/sglang/models/deepseek_v41/impls/triton/deepseek_v41_hc_boundary_hc_mult4_hidden_size5120_n_mix24_n_slices160",
         "anchor": [
           "_CONFIGS = {16: (16, 16, 1, 1), 32: (16, 32, 2, 1), 64: (16, 64, 2, 1), 128: (16, 64, 2, 1)}"
         ]
@@ -18,7 +18,7 @@
     },
     "kernel_2.py": {
       "kernel": {
-        "dir": "aklr/plugins/sglang/models/deepseek_v4_hc_boundary/impls/triton/deepseek_v4_hc_boundary_post_hc_mult4_hidden_size5120_n_mix24_n_slices160"
+        "dir": "aklr/plugins/sglang/models/deepseek_v41/impls/triton/deepseek_v41_hc_boundary_post_hc_mult4_hidden_size5120_n_mix24_n_slices160"
       }
     }
   }

@@ -1,19 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 """A layer's owed mHC post fused into the launch that reads its streams next: the head's
 ``mhc_combine``, or the next layer's Engram gate; aiter's ``mhc_post`` bits, checked at
-startup (``prewarm``). ``SGLANG_AMD_MONO_DSV41_FUSED_POST=0`` keeps the separate launches."""
+startup (``prewarm``); each keeps the separate launches where its first eager call
+disagrees on any rank."""
 
 from __future__ import annotations
+
+import logging
 
 import torch
 import triton
 import triton.language as tl
 from triton.language.extra import libdevice
 
-ENV = "SGLANG_AMD_MONO_DSV41_FUSED_POST"
+_LOGGER = logging.getLogger(__name__)
+# piece -> whether it agreed with SGLang at its first eager call, on every rank
+_AGREED: dict[str, bool] = {}
 
 # by file under sglang/ (test_contract.py pins them)
 SGLANG_READS = {
+    "srt/layers/dp_attention.py": ("get_dp_tp_group",),
+    "srt/distributed/parallel_state.py": ("world_size", "cpu_group"),
     "kernels/ops/layernorm/mhc.py": ("mhc_combine",),
     # the gate _post_gate_kernel reproduces
     "kernels/ops/embeddings/engram_gate.py": ("_engram_gate_kernel",),
@@ -29,10 +36,33 @@ SGLANG_READS = {
 }
 
 
-def enabled() -> bool:
-    from aklr.plugins.sglang.monokernels.deepseek_v41.glue import flag
+def _on_every_rank(ok: bool) -> bool:
+    import torch.distributed as dist
+    from sglang.srt.layers.dp_attention import get_dp_tp_group
 
-    return flag(ENV)
+    group = get_dp_tp_group()
+    if group.world_size == 1:
+        return ok
+    t = torch.tensor([int(ok)], dtype=torch.int32)
+    dist.all_reduce(t, op=dist.ReduceOp.MIN, group=group.cpu_group)
+    return bool(t.item())
+
+
+def agreed(piece: str, why) -> bool | None:
+    """The piece's verdict, made at its first eager call (``why()`` None: it agrees);
+    None under a capture before any verdict."""
+    if piece not in _AGREED:
+        if torch.cuda.is_current_stream_capturing():
+            return None
+        try:
+            reason = why()
+        except Exception as e:  # noqa: BLE001 (a kernel that does not build)
+            reason = f"{type(e).__name__}: {e}"
+        _AGREED[piece] = _on_every_rank(reason is None)
+        if reason is None and not _AGREED[piece]:
+            reason = "another rank disagrees"
+        _LOGGER.info("DSV4.1 fused %s: %s", piece, reason or "one launch")
+    return _AGREED[piece]
 
 
 @triton.jit
@@ -158,14 +188,11 @@ def post_combine_norm(layer, pending, pre, hc: int, norm):
     launches): the normed rows must stay within bf16 rounding of ``norm(combine)`` on every rank."""
     from sglang.kernels.ops.layernorm.mhc import mhc_combine
 
-    from aklr.plugins.sglang.monokernels.deepseek_v41.glue import agreed
-
     x, residual, post, comb = pending
     w = getattr(norm, "weight", None)
     eps = getattr(norm, "variance_epsilon", getattr(norm, "eps", None))
     if not (
-        enabled()
-        and _fits(x, residual, post, comb)
+        _fits(x, residual, post, comb)
         and pre.dtype == torch.float32
         and pre.is_contiguous()
         and w is not None
@@ -242,8 +269,6 @@ def post_combine(layer, pending, pre, hc: int):
     ``mhc_combine`` by ``pre``), in one launch where it agrees."""
     from sglang.kernels.ops.layernorm.mhc import mhc_combine
 
-    from aklr.plugins.sglang.monokernels.deepseek_v41.glue import agreed
-
     x, residual, post, comb = pending
 
     def separate():
@@ -255,8 +280,7 @@ def post_combine(layer, pending, pre, hc: int):
         return None if all(map(_same, separate(), got)) else "bits differ"
 
     if (
-        enabled()
-        and _fits(x, residual, post, comb)
+        _fits(x, residual, post, comb)
         and pre.dtype == torch.float32
         and pre.is_contiguous()
         and agreed("post_combine", why)
@@ -269,8 +293,6 @@ def post_gate(engram, layer, pending, kv, input_ids):
     """``engram_gate`` on the streams the owed post (x, residual, post, comb) of
     ``layer`` settles (image-token rows kept), in one launch where it agrees."""
     from sglang.srt.layers.engram import engram_gate
-
-    from aklr.plugins.sglang.monokernels.deepseek_v41.glue import agreed
 
     x, residual, post, comb = pending
     ids = input_ids if engram.image_token_id is not None else None
@@ -302,8 +324,7 @@ def post_gate(engram, layer, pending, kv, input_ids):
         return None
 
     if (
-        enabled()
-        and _fits(x, residual, post, comb)
+        _fits(x, residual, post, comb)
         and kv.dtype == torch.bfloat16
         and kv.is_contiguous()
         and engram.q_weight.is_contiguous()
@@ -318,8 +339,6 @@ def post_gate(engram, layer, pending, kv, input_ids):
 def prewarm(model, rows: int = 6) -> None:
     """Both verdicts on random rows at startup: the first step calls are a capture's warmup,
     whose garbage streams (tiny values Triton flushes) say nothing of a real step's."""
-    if not enabled():
-        return
     m = model.model
     dev = m.layers[m.end_layer - 1].input_layernorm.weight.device
     hc, h = m.hc_mult, m.layers[m.end_layer - 1].input_layernorm.weight.shape[0]
@@ -337,8 +356,6 @@ def prewarm(model, rows: int = 6) -> None:
 def prewarm_tail(stage, norm, hc: int, rows: int = 6) -> None:
     """aklr: ``post_combine_norm``'s verdict on random rows at the draft's build, as ``prewarm``'s:
     the draft's first eager calls are a capture's warmup too."""
-    if not enabled():
-        return
     w = norm.weight
     rand, pending = _random_rows(w.device, rows, hc, w.shape[0])
     post_combine_norm(stage, pending, rand(rows, hc), hc, norm)
