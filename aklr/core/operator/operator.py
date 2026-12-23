@@ -112,7 +112,9 @@ class Operator:
             if isinstance(arg, Tensor):
                 inputs[name] = TensorValue(dtype=None if value is None else value.dtype)
             else:
-                inputs[name] = ScalarValue(value=value)
+                # a function that takes a tuple takes a list too: one workload is for both
+                listed = arg.type is tuple and isinstance(value, list)
+                inputs[name] = ScalarValue(value=tuple(value) if listed else value)
         axes: dict[str, Value] = {name: FixedValue(size=size) for name, size in cls.axis_sizes(call).items()}
         return Workload(operator=cls.name, axes=axes, inputs=inputs)
 
@@ -296,6 +298,8 @@ def _decode(kind: type, value: Any) -> Any:
         if not isinstance(value, str) or value not in kind.__members__:
             raise ValueError(f"{value!r} is not a member of {kind.__name__}")
         return kind[value]
+    if kind is tuple and isinstance(value, list):  # JSON has lists only
+        return tuple(value)
     return value
 
 
