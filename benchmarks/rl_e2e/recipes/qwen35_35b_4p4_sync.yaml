@@ -1,0 +1,104 @@
+# Standardized Recipe: Qwen3.5-35B-A3B GRPO Sync 4+4 on 8xMI355X (ROCm 10)
+recipe_id: qwen35_35b_4p4_sync
+mode: sync
+train_script: train.py
+
+model:
+  name: Qwen3.5-35B-A3B
+  miles_model_key: qwen3.5-35B-A3B
+  dtype: bfloat16
+  num_layers: 40
+  layer_composition: "30 GDN Linear Attention + 10 Full Attention"
+  hidden_size: 2048
+  moe_ffn_hidden_size: 512
+  num_experts: 256
+  topk: 8
+  vocab_size: 248320
+
+hardware:
+  gpus_total: 8
+  gpu_model: "AMD Instinct MI355X (288 GB HBM3E, gfx950)"
+  train_gpus: 4
+  rollout_gpus: 4
+  topology: "4+4 disaggregated (4xTP1 Rollout + Megatron DP4/EP4 Train)"
+
+container:
+  default_image: "rocm/sgl-dev:miles-rocm10-mi35x-20261214"
+
+dataset:
+  name: dapo-math-17k
+  eval_name: aime-2024
+  input_key: prompt
+  label_key: label
+  rm_type: deepscaler
+  apply_chat_template: true
+
+rollout:
+  num_gpus: 4
+  num_gpus_per_engine: 1
+  rollout_batch_size: 16
+  n_samples_per_prompt: 8
+  global_batch_size: 128
+  max_response_len: 8192
+  temperature: 1.0
+  sglang_mem_fraction_static: 0.85
+  sglang_max_running_requests: 128
+  sglang_disable_shared_experts_fusion: true
+  use_rollout_routing_replay: true
+  rollout_shuffle: true
+  seed: 1234
+
+train:
+  actor_num_nodes: 1
+  actor_num_gpus_per_node: 4
+  tensor_model_parallel_size: 1
+  sequence_parallel: true
+  pipeline_model_parallel_size: 1
+  context_parallel_size: 1
+  expert_model_parallel_size: 4
+  expert_tensor_parallel_size: 1
+  moe_token_dispatcher_type: alltoall
+  recompute_granularity: full
+  recompute_method: uniform
+  recompute_num_layers: 1
+  use_dynamic_batch_size: true
+  max_tokens_per_gpu: 16384
+  log_probs_backend: torch
+  log_probs_chunk_size: 4096
+  advantage_estimator: grpo
+  use_kl_loss: true
+  kl_loss_coef: 0.001
+  kl_loss_type: low_var_kl
+  entropy_coef: 0.0
+  eps_clip: 0.2
+  eps_clip_high: 0.28
+  optimizer: adam
+  use_distributed_optimizer: true
+  optimizer_cpu_offload: false
+  lr: 1.0e-6
+  lr_decay_style: constant
+  weight_decay: 0.1
+  adam_beta1: 0.9
+  adam_beta2: 0.98
+  clip_grad: 1.0
+  attention_backend: flash
+  check_weight_update_skip_list: visual
+
+runtime_env:
+  CUDA_DEVICE_MAX_CONNECTIONS: "1"
+  MILES_HARDWARE_PLATFORM: rocm
+  SGLANG_USE_AITER: "1"
+  SGLANG_ROCM_GDN_ONLINE_MXFP4: "0"
+  FLA_TILELANG: "0"
+  NCCL_IB_DISABLE: "1"
+  TORCH_NCCL_AVOID_RECORD_STREAMS: "1"
+
+aklr:
+  enabled_default: false
+  sglang_plugin_name: aklr
+  disable_routes: ""
+
+health_gates:
+  max_abs_diff: 0.010
+  max_train_rollout_kl: 0.0005
+  max_same_node_control_variance_pct: 2.0

@@ -1,0 +1,53 @@
+# TEMPLATE for Qwen3.8-Next cut to its first block of four layers (three GatedDeltaNet, one full attention), 4 to
+# 8 GPUs. The fields are read off the Qwen3.8-Flash-Next release's config and checkpoint layout (`prune_model.py
+# plan` passes on it); nothing has been built or run with it.
+name: Qwen3.8-Next-4layer
+status: template
+source:
+  hf_repo: Qwen/Qwen3.8-Next
+  config_key: text_config
+layers:
+  prefix: "model.language_model.layers.{i}."
+  count_field: num_hidden_layers
+  types:
+    - {field: layer_types, kind: per_layer_list}
+  must_agree:
+    - {field: full_attention_interval, kind: interval, names: [full_attention, linear_attention]}
+  # the second layer carries the n-gram (PLE) embedding beside its GatedDeltaNet: a kind of layer of its own by its
+  # tensors, which the first block holds
+  keep: [0, 1, 2, 3]
+  expect_mix: {linear_attention: 3, full_attention: 1}
+  remap_index_fields: []
+# the multi-token-prediction block is not read by a rollout engine, and Miles's key for the 4-layer model builds none
+drop_tensors: ["mtp."]
+shape_fields:
+  - hidden_size
+  - head_dim
+  - num_attention_heads
+  - num_key_value_heads
+  - linear_num_value_heads
+  - linear_num_key_heads
+  - linear_key_head_dim
+  - linear_value_head_dim
+  - linear_conv_kernel_dim
+  - moe_intermediate_size
+  - shared_expert_intermediate_size
+  - num_experts
+  - num_experts_per_tok
+  - hc_count
+  - hc_lowrank
+  - indexer_head_dim
+  - indexer_n_heads
+  - ple_embed_dim
+  - vocab_size
+miles:
+  model_key: qwen3.8-flash-next
+  count_args: ["--num-layers"]
+  per_layer_args: ["--moe-layer-freq"]
+  drop_args: ["--mtp-num-layers"]
+runtime:
+  gpus: 4
+  check_weight_update_skip: ["visual.", "ple_embedding."]
+  # nothing is registered: a smoke of this model fails `expected_ops` until what its engines serve is decided
+  expect_served: {}
+  red_lines: {train_rollout_logprob_abs_diff: 0.010, train_rollout_kl: 0.0005}

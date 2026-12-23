@@ -1,0 +1,296 @@
+# Written by `gates/sweep_verdict.py calibrate` from an A/A run of runners/rollout_sweep_abba.py.
+# The numbers are measurements: re-calibrate rather than edit them.
+calibration_version: 1
+protocol_id: ac07f8552b7a0b60
+protocol:
+  ctx_tokens: 3072
+  decode_bs:
+  - 32
+  - 16
+  - 8
+  - 4
+  - 1
+  estimator: min_wall
+  min_window_s: 2.0
+  n1: 128
+  n2: 768
+  prefill:
+  - name: prefill_4k
+    prompt_tokens: 4096
+    requests: 64
+  - name: prefill_8k
+    prompt_tokens: 8192
+    requests: 32
+  reps: 2
+  routing_replay: true
+  temperature: 1.0
+  warmup_passes: 1
+corpus_sha256: 99e4f85744721dee761a1af535ed1a58f988c89bb54cb7c749fbf3b4e09200b5
+model: Qwen3.5-35B-A3B
+floor_pct: 0.5
+mde_rule: MDE(rounds) = max(2.5 * sigma_pair_pct / sqrt(rounds), floor_pct)
+source:
+  rounds: 8
+  servers: 16
+  segments:
+  - ended: '2026-12-20T19:17:16Z'
+    first_round: 0
+    gpus:
+    - 0
+    - 1
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+    parallel: true
+    rounds: 8
+    started: '2026-12-20T19:10:37Z'
+  arms:
+    off_a:
+      aiter_mode: image
+      aklr_src: ''
+      disable: ''
+      enable: false
+      env: {}
+      measured_dir: ''
+    off_b:
+      aiter_mode: image
+      aklr_src: ''
+      disable: ''
+      enable: false
+      env: {}
+      measured_dir: ''
+  note: 'merged from 8 card(s): Track B aa: card 0, 8 cards at once'
+  calibrated_at: '2026-12-21T14:43:25Z'
+  image: rocm/sgl-dev:miles-rocm10-mi35x-20261214
+  gpu: AMD Instinct MI355X, the eight cards of one whitelisted node at once, one round a card (rl_e2e/run_track_b.py
+    aa, 2026-12-20)
+  driver: amdgpu 6.16.13, IFWI 00974524
+  aiter: stack AITER 1bba3f6f on PYTHONPATH, AKLR off in both arms, SGLANG_PLUGINS=sgl_amd_mono
+  sglang: 1.0.1.dev99+gafce681fd
+  raw_in_repo: results/sweeps/20261221_aa_off_vs_off_parallel_raw.json
+  replaces: 'the calibration of 2026-12-17 (eight rounds one after another on one card of a shared node, image AITER;
+    its raw file is in this repository''s history before the v3 slimming): out of sample against it, this run''s sigma is 1.16
+    to 1.36 times its sigma at decode bs 1, 4, 16, 32 (within the 95% band of eight pairs), 0.50 times at decode
+    bs 8 (outside the band), and its decode_bs32 pair is a false GAIN_CONFIRMED under it (results/gates/20261221_track_b_aa_compare.json)'
+  estimator_note: 'min_wall was fixed before this run: its sigma is out of sample'
+  raw: 20261221_aa_off_vs_off_parallel_raw.json
+design_target:
+  sigma_under_1pct:
+  - decode_bs1
+  - prefill_4k
+  - prefill_8k
+  sigma_1_to_2pct:
+  - decode_bs16
+  - decode_bs32
+  - decode_bs4
+  - decode_bs8
+  sigma_2pct_or_more: []
+  max_sigma_pair_pct: 1.5389
+  max_mde_pct_at_4_rounds: 1.9236
+points:
+  decode_bs32:
+    sigma_pair_pct: 1.5374
+    sd_pair_pct: 1.1124
+    n_pairs: 8
+    bias_pct: 1.1317
+    bias_ci95_pct:
+    - 0.2016
+    - 2.0619
+    bias_ci_holds_zero: false
+    max_abs_pair_pct: 2.5742
+    second_minus_first_pct: -0.4237
+    launch_cv_pct: 1.0287
+    median_tok_s: 2998.7
+    median_window_s: 6.844
+    mde_pct_by_rounds:
+      3: 2.219
+      4: 1.9217
+      5: 1.7189
+      6: 1.5691
+      8: 1.3589
+    paired_diffs_pct:
+    - 1.3822
+    - 2.1308
+    - -0.3459
+    - 0.0015
+    - 1.4965
+    - 1.8628
+    - 2.5742
+    - -0.0482
+  decode_bs16:
+    sigma_pair_pct: 1.5389
+    sd_pair_pct: 1.629
+    n_pairs: 8
+    bias_pct: 0.215
+    bias_ci95_pct:
+    - -1.147
+    - 1.5771
+    bias_ci_holds_zero: true
+    max_abs_pair_pct: 3.0212
+    second_minus_first_pct: 0.5493
+    launch_cv_pct: 1.0051
+    median_tok_s: 2057.5
+    median_window_s: 5.005
+    mde_pct_by_rounds:
+      3: 2.2212
+      4: 1.9236
+      5: 1.7205
+      6: 1.5706
+      8: 1.3602
+    paired_diffs_pct:
+    - -1.7119
+    - 0.3554
+    - -2.0839
+    - 0.3368
+    - 3.0212
+    - -0.1482
+    - 0.5398
+    - 1.4112
+  decode_bs8:
+    sigma_pair_pct: 1.2256
+    sd_pair_pct: 1.3019
+    n_pairs: 8
+    bias_pct: -0.1373
+    bias_ci95_pct:
+    - -1.2259
+    - 0.9513
+    bias_ci_holds_zero: true
+    max_abs_pair_pct: 2.9172
+    second_minus_first_pct: 0.6867
+    launch_cv_pct: 1.0843
+    median_tok_s: 1338.8
+    median_window_s: 3.831
+    mde_pct_by_rounds:
+      3: 1.7689
+      4: 1.5319
+      5: 1.3702
+      6: 1.2508
+      8: 1.0832
+    paired_diffs_pct:
+    - 0.8295
+    - -0.0367
+    - -2.9172
+    - 0.4628
+    - 0.9479
+    - -1.0776
+    - 0.7354
+    - -0.0424
+  decode_bs4:
+    sigma_pair_pct: 1.4393
+    sd_pair_pct: 1.4647
+    n_pairs: 8
+    bias_pct: 0.4408
+    bias_ci95_pct:
+    - -0.7839
+    - 1.6655
+    bias_ci_holds_zero: true
+    max_abs_pair_pct: 3.2913
+    second_minus_first_pct: -0.1227
+    launch_cv_pct: 1.0019
+    median_tok_s: 807.7
+    median_window_s: 3.177
+    mde_pct_by_rounds:
+      3: 2.0774
+      4: 1.7991
+      5: 1.6092
+      6: 1.4689
+      8: 1.2721
+    paired_diffs_pct:
+    - 3.2913
+    - 0.9585
+    - 0.041
+    - -1.5635
+    - 0.5357
+    - 0.2278
+    - 1.0265
+    - -0.9909
+  decode_bs1:
+    sigma_pair_pct: 0.3987
+    sd_pair_pct: 0.3183
+    n_pairs: 8
+    bias_pct: 0.2652
+    bias_ci95_pct:
+    - -0.001
+    - 0.5313
+    bias_ci_holds_zero: true
+    max_abs_pair_pct: 0.6148
+    second_minus_first_pct: -0.0997
+    launch_cv_pct: 0.3049
+    median_tok_s: 232.6
+    median_window_s: 2.753
+    mde_pct_by_rounds:
+      3: 0.5755
+      4: 0.5
+      5: 0.5
+      6: 0.5
+      8: 0.5
+    paired_diffs_pct:
+    - 0.6148
+    - 0.6114
+    - -0.0653
+    - 0.1055
+    - 0.1779
+    - 0.4659
+    - 0.4475
+    - -0.2362
+  prefill_4k:
+    sigma_pair_pct: 0.7694
+    sd_pair_pct: 0.7953
+    n_pairs: 8
+    bias_pct: -0.1964
+    bias_ci95_pct:
+    - -0.8614
+    - 0.4686
+    bias_ci_holds_zero: true
+    max_abs_pair_pct: 1.3933
+    second_minus_first_pct: -0.1743
+    launch_cv_pct: 0.9933
+    median_tok_s: 95933.9
+    median_window_s: 2.736
+    mde_pct_by_rounds:
+      3: 1.1106
+      4: 0.9618
+      5: 0.8602
+      6: 0.7853
+      8: 0.6801
+    paired_diffs_pct:
+    - 0.5866
+    - -1.1915
+    - 0.4817
+    - -1.3933
+    - -0.7609
+    - 0.4097
+    - 0.2117
+    - 0.0848
+  prefill_8k:
+    sigma_pair_pct: 0.8748
+    sd_pair_pct: 0.6885
+    n_pairs: 8
+    bias_pct: -0.5921
+    bias_ci95_pct:
+    - -1.1678
+    - -0.0164
+    bias_ci_holds_zero: false
+    max_abs_pair_pct: 1.5003
+    second_minus_first_pct: -0.2155
+    launch_cv_pct: 1.0608
+    median_tok_s: 90627.3
+    median_window_s: 2.913
+    mde_pct_by_rounds:
+      3: 1.2627
+      4: 1.0935
+      5: 0.9781
+      6: 0.8929
+      8: 0.7732
+    paired_diffs_pct:
+    - -0.147
+    - -1.3357
+    - 0.1834
+    - -1.5003
+    - -0.7761
+    - -0.7754
+    - 0.4214
+    - -0.8069

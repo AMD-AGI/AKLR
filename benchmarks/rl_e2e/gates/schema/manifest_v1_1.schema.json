@@ -1,0 +1,1215 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "aklr-rl-bench results/manifest.json, schema 1.1",
+  "description": "What docs/index.html reads (as window.RL_MANIFEST from docs/data.js). 1.0 was `runs` alone; 1.1 adds the daily Track B runs, the Track A summaries, the L4 convergence bands and verdicts, and the environment ledger.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "generated_at",
+    "project",
+    "health_thresholds",
+    "runs",
+    "track_b",
+    "track_a",
+    "convergence",
+    "env_ledger"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.1.0"
+    },
+    "generated_at": {
+      "type": "string"
+    },
+    "project": {
+      "type": "string"
+    },
+    "health_thresholds": {
+      "type": "object",
+      "required": [
+        "max_abs_diff",
+        "max_train_rollout_kl"
+      ],
+      "properties": {
+        "max_abs_diff": {
+          "type": "number"
+        },
+        "max_train_rollout_kl": {
+          "type": "number"
+        }
+      }
+    },
+    "runs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/run"
+      }
+    },
+    "track_b": {
+      "type": "object",
+      "required": [
+        "latest",
+        "history",
+        "runs",
+        "invalid"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "latest": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "runs_total": {
+          "type": "integer"
+        },
+        "last_green": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "groups": {
+          "type": "object"
+        },
+        "history": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/historyPoint"
+          }
+        },
+        "runs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/trackBRun"
+          }
+        },
+        "invalid": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "run_id",
+              "verdict",
+              "blocked_because"
+            ],
+            "properties": {
+              "run_id": {
+                "type": "string"
+              },
+              "verdict": {
+                "enum": [
+                  "INVALID_NO_TARGET_SERVED",
+                  "PASS",
+                  "FAIL",
+                  "INCOMPLETE"
+                ]
+              },
+              "blocked_because": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "track_a": {
+      "type": "object",
+      "required": [
+        "history"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "history": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/trackARun"
+          }
+        }
+      }
+    },
+    "convergence": {
+      "type": "object",
+      "required": [
+        "states",
+        "bands",
+        "verdicts"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "states": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "PASS",
+              "BASELINE_CALIBRATING",
+              "NEEDS_RECHECK",
+              "FAIL"
+            ]
+          }
+        },
+        "bands": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/band"
+          }
+        },
+        "verdicts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/l4Verdict"
+          }
+        }
+      }
+    },
+    "env_ledger": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "run_id",
+          "track",
+          "verdict"
+        ],
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "track": {
+            "enum": [
+              "A",
+              "B",
+              "L4"
+            ]
+          },
+          "verdict": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "run": {
+      "type": "object",
+      "required": [
+        "run_id",
+        "file",
+        "title",
+        "created_at",
+        "mode",
+        "phase",
+        "status",
+        "aklr_enabled"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "sync",
+            "async"
+          ]
+        },
+        "status": {
+          "enum": [
+            "pass",
+            "warn",
+            "fail",
+            "fallback"
+          ]
+        },
+        "aklr_enabled": {
+          "type": "boolean"
+        },
+        "global_step_time_mean_s": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "e2e_effective_tok_per_gpu_s": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      }
+    },
+    "historyPoint": {
+      "type": "object",
+      "required": [
+        "run_id",
+        "date",
+        "source",
+        "step_time_s",
+        "e2e_tok_per_gpu_s"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string"
+        },
+        "date": {
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "track_b",
+            "g3_pair"
+          ]
+        },
+        "verdict": {
+          "enum": [
+            "PASS",
+            "FAIL",
+            "INCOMPLETE",
+            null
+          ]
+        },
+        "regime": {
+          "enum": [
+            "rollout_bound",
+            "train_bound",
+            null
+          ]
+        },
+        "step_time_s": {
+          "type": "object",
+          "properties": {
+            "off": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "on": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "e2e_tok_per_gpu_s": {
+          "type": "object",
+          "properties": {
+            "off": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "on": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    "trackBRun": {
+      "type": "object",
+      "required": [
+        "schema",
+        "run_id",
+        "date",
+        "verdict",
+        "publishable",
+        "gain_card_blocked",
+        "stages",
+        "env",
+        "e2e",
+        "sweep",
+        "served",
+        "table_a",
+        "table_b",
+        "gpu_util"
+      ],
+      "properties": {
+        "schema": {
+          "const": "rl_e2e/daily/1"
+        },
+        "run_id": {
+          "type": "string"
+        },
+        "date": {
+          "type": "string"
+        },
+        "verdict": {
+          "enum": [
+            "PASS",
+            "FAIL",
+            "INCOMPLETE"
+          ]
+        },
+        "publishable": {
+          "type": "boolean"
+        },
+        "gain_card_blocked": {
+          "const": false
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "alerts": {
+          "type": "array"
+        },
+        "stages": {
+          "type": "object"
+        },
+        "env": {
+          "type": "object",
+          "required": [
+            "model_id",
+            "aklr_sha",
+            "aiter_mode",
+            "run_key"
+          ]
+        },
+        "e2e": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/e2e"
+            }
+          ]
+        },
+        "sweep": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/sweep"
+            }
+          ]
+        },
+        "aa": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "served": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": [
+                "state",
+                "operators_judged_on"
+              ],
+              "properties": {
+                "state": {
+                  "enum": [
+                    "SERVED",
+                    "PARTIAL",
+                    "NOTHING_REGISTERED"
+                  ]
+                },
+                "weight_epochs": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "expected": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "schedulers": {
+                      "type": "object"
+                    }
+                  }
+                },
+                "r3_guard": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/r3Guard"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "table_a": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/tableA"
+            }
+          ]
+        },
+        "table_b": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/tableB"
+            }
+          ]
+        },
+        "gpu_util": {
+          "type": "object"
+        },
+        "fixed_eval": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "pair_eval": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      }
+    },
+    "e2e": {
+      "type": "object",
+      "required": [
+        "g3_state",
+        "regime",
+        "arms",
+        "delta_pct",
+        "health",
+        "rollout_active"
+      ],
+      "properties": {
+        "g3_state": {
+          "enum": [
+            "PASS",
+            "FAIL",
+            "NEEDS_TOPUP",
+            "INSUFFICIENT_STEADY_STEPS"
+          ]
+        },
+        "regime": {
+          "enum": [
+            "rollout_bound",
+            "train_bound",
+            null
+          ]
+        },
+        "arms": {
+          "type": "object",
+          "required": [
+            "off",
+            "on"
+          ],
+          "properties": {
+            "off": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/arm"
+                }
+              ]
+            },
+            "on": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/arm"
+                }
+              ]
+            }
+          }
+        },
+        "delta_pct": {
+          "type": "object"
+        },
+        "health": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "status"
+            ],
+            "properties": {
+              "status": {
+                "enum": [
+                  "PASS",
+                  "FAIL",
+                  "ALARM",
+                  "NOT_LOGGED",
+                  "NOT_MEASURED",
+                  "NO_MEM_DATA",
+                  null
+                ]
+              }
+            }
+          }
+        },
+        "rollout_active": {
+          "type": "object",
+          "required": [
+            "status"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "MEASURED",
+                "NOT_INSTRUMENTED",
+                "INVALID",
+                null
+              ]
+            }
+          }
+        },
+        "per_step": {
+          "type": "object"
+        },
+        "mechanisms": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "weight_epochs": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "pass": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "expected": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "last_epoch": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "weight_update_equal": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "pass": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "off": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "on": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "r3_guard": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/r3Guard"
+                }
+              ]
+            }
+          }
+        },
+        "final_eval": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "required": [
+            "pass",
+            "state"
+          ],
+          "properties": {
+            "pass": {
+              "type": "boolean"
+            },
+            "state": {
+              "enum": [
+                "WITHIN_TOLERANCE",
+                "BETTER",
+                "WORSE",
+                "NOT_RUN"
+              ]
+            },
+            "delta": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "arms": {
+              "type": "object",
+              "properties": {
+                "off": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "on": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "paired": {
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "per_problem": {
+              "type": [
+                "object",
+                "null"
+              ]
+            }
+          }
+        },
+        "tail_window": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "required": [
+            "pass"
+          ],
+          "properties": {
+            "pass": {
+              "type": "boolean"
+            },
+            "steps": {
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "failed": {
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "metrics": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "required": [
+                  "status"
+                ],
+                "properties": {
+                  "status": {
+                    "enum": [
+                      "PASS",
+                      "FAIL",
+                      "NOT_LOGGED"
+                    ]
+                  }
+                }
+              }
+            },
+            "curve": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object",
+                "required": [
+                  "steps"
+                ]
+              }
+            }
+          }
+        },
+        "evals": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "eval_delayed_steps": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      }
+    },
+    "arm": {
+      "type": "object",
+      "required": [
+        "step_time_s",
+        "e2e_tok_per_gpu_s",
+        "segments"
+      ],
+      "properties": {
+        "step_time_s": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "e2e_tok_per_gpu_s": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "segments": {
+          "type": "object",
+          "required": [
+            "rollout_wait_s",
+            "actor_update_s",
+            "ref_logprob_s",
+            "weight_sync_s",
+            "other_s"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "rollout_wait_s": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "actor_update_s": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "ref_logprob_s": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "weight_sync_s": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "other_s": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "sweep": {
+      "type": "object",
+      "required": [
+        "state",
+        "rounds",
+        "points"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "GAIN_CONFIRMED",
+            "REGRESSION",
+            "INCONCLUSIVE",
+            "INVALID",
+            null
+          ]
+        },
+        "rounds": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "kind",
+              "state",
+              "delta_pct",
+              "ci_lo_pct",
+              "ci_hi_pct",
+              "mde_pct",
+              "tok_s"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "decode",
+                  "prefill"
+                ]
+              },
+              "state": {
+                "enum": [
+                  "GAIN_CONFIRMED",
+                  "REGRESSION",
+                  "INCONCLUSIVE",
+                  "INVALID",
+                  null
+                ]
+              },
+              "delta_pct": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "ci_lo_pct": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "ci_hi_pct": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "mde_pct": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "tok_s": {
+                "type": "object",
+                "properties": {
+                  "off": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "on": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "tableA": {
+      "type": "object",
+      "required": [
+        "from",
+        "schedulers",
+        "contracts",
+        "ops",
+        "routes"
+      ],
+      "properties": {
+        "contracts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "contract",
+              "served_points",
+              "fallback_points",
+              "kernels",
+              "reasons"
+            ]
+          }
+        },
+        "ops": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "contract",
+              "point",
+              "result",
+              "kernel",
+              "reason",
+              "schedulers"
+            ],
+            "properties": {
+              "result": {
+                "enum": [
+                  "served",
+                  "fallback"
+                ]
+              }
+            }
+          }
+        },
+        "routes": {
+          "type": "array"
+        }
+      }
+    },
+    "tableB": {
+      "type": "object",
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "CAPTURED",
+            "NOT_CAPTURED",
+            "NO_ENGINE",
+            "STEP_NOT_REACHED",
+            "START_FAILED",
+            "NO_TRACE",
+            "NO_GPU_KERNELS",
+            "NO_STEADY_STEP", "NOT_RUN"]
+        },
+        "kernels": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "object",
+            "required": [
+              "symbol",
+              "category",
+              "calls",
+              "gpu_ms",
+              "share_pct"
+            ]
+          }
+        },
+        "steady": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "sample": {
+          "enum": [
+            "steady_state",
+            "cold_start_diagnostic",
+            null
+          ]
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "r3Guard": {
+      "type": "object",
+      "required": [
+        "pass"
+      ],
+      "properties": {
+        "pass": {
+          "type": "boolean"
+        },
+        "select_experts_hooked_in": {
+          "type": "array"
+        },
+        "select_experts_routed": {
+          "type": "boolean"
+        },
+        "moe_block_routes": {
+          "type": "object"
+        },
+        "problems": {
+          "type": "array"
+        }
+      }
+    },
+    "trackARun": {
+      "type": "object",
+      "required": [
+        "run_id",
+        "date",
+        "verdict",
+        "legs"
+      ],
+      "properties": {
+        "verdict": {
+          "enum": [
+            "PASS",
+            "FAIL",
+            "INCOMPLETE",
+            null
+          ]
+        },
+        "legs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "kind",
+              "state",
+              "gating"
+            ]
+          }
+        }
+      }
+    },
+    "band": {
+      "type": "object",
+      "required": [
+        "band",
+        "needed",
+        "count",
+        "baselines"
+      ],
+      "properties": {
+        "needed": {
+          "type": "integer"
+        },
+        "count": {
+          "type": "integer"
+        },
+        "baselines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "run_id",
+              "seed",
+              "eval_final_accuracy",
+              "reward_tail_mean",
+              "eval_points",
+              "reward_by_step"
+            ]
+          }
+        }
+      }
+    },
+    "l4Verdict": {
+      "type": "object",
+      "required": [
+        "run_id",
+        "state",
+        "priority",
+        "why",
+        "baselines_label",
+        "eval_final_accuracy",
+        "reward_tail_mean",
+        "time_to_target"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "PASS",
+            "BASELINE_CALIBRATING",
+            "NEEDS_RECHECK",
+            "FAIL"
+          ]
+        },
+        "priority": {
+          "enum": [
+            "P1",
+            "P2",
+            "P3",
+            "P4",
+            "P5"
+          ]
+        },
+        "role": {
+          "enum": [
+            "candidate",
+            "baseline"
+          ]
+        },
+        "why": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "baselines_label": {
+          "type": "string"
+        },
+        "time_to_target": {
+          "type": "object",
+          "required": [
+            "state"
+          ],
+          "properties": {
+            "state": {
+              "enum": [
+                "REACHED",
+                "TARGET_NOT_REACHED",
+                "NO_TARGET"
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

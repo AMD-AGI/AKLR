@@ -1,0 +1,43 @@
+# TEMPLATE for DeepSeek-V4 cut to four layers. UNVALIDATED: no DeepSeek-V4 config or checkpoint was at hand when
+# this was written. The layer fields are DeepSeek-V3's (a dense first layers count, then mixtures of experts), the
+# shape fields the ones V3's MLA and MoE have; V4's own (its compressed attention, its hyper-connections) must be
+# added from its config, and `prune_model.py plan` run against its checkpoint, before anything is built with it.
+name: DeepSeek-V4-4layer
+status: template
+source:
+  hf_repo: deepseek-ai/DeepSeek-V4
+  config_key: ""
+layers:
+  prefix: "model.layers.{i}."
+  count_field: num_hidden_layers
+  types:
+    - {field: first_k_dense_replace, kind: leading_count, names: [dense, sparse]}
+  # with V3's first_k_dense_replace of 1 this keeps the dense layer and three expert layers; a larger count needs
+  # a keep list that still starts with dense layers and holds an expert one
+  keep: [0, 1, 2, 3]
+  expect_mix: {dense: 1, sparse: 3}
+  trailing_layers: drop
+shape_fields:
+  - hidden_size
+  - intermediate_size
+  - moe_intermediate_size
+  - n_routed_experts
+  - n_shared_experts
+  - num_experts_per_tok
+  - num_attention_heads
+  - num_key_value_heads
+  - qk_nope_head_dim
+  - qk_rope_head_dim
+  - v_head_dim
+  - kv_lora_rank
+  - q_lora_rank
+  - vocab_size
+miles:
+  model_key: deepseek-v4.1
+  count_args: ["--num-layers"]
+  per_layer_args: ["--moe-layer-freq"]
+runtime:
+  gpus: 4
+  # nothing is registered: a smoke of this model fails `expected_ops` until what its engines serve is decided
+  expect_served: {}
+  red_lines: {train_rollout_logprob_abs_diff: 0.010, train_rollout_kl: 0.0005}

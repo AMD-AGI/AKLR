@@ -1,0 +1,1670 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AKLR-RL CI dashboard</title>
+  <style>
+    /* One file, no network: the data is window.RL_MANIFEST (data.js), the charts are inline SVG.
+       Every colour is a custom property with a fallback, so a host page can override the public ones
+       (--page --surface --surface-2 --line --ink --ink-2 --ink-3 --accent --lv-*[-bg] --font --mono --r). */
+    :root { color-scheme: light dark; }
+    :root[data-theme="light"] { color-scheme: light; }
+    :root[data-theme="dark"] { color-scheme: dark; }
+    body {
+      --_page: var(--page, #f6f6f3);
+      --_surface: var(--surface, #fcfcfb);
+      --_surface-2: var(--surface-2, #f0efeb);
+      --_line: var(--line, #e1e0d9);
+      --_axis: var(--line-strong, #c3c2b7);
+      --_ink: var(--ink, #141413);
+      --_ink-2: var(--ink-2, #52514e);
+      --_ink-3: var(--ink-3, #75736d);
+      --_accent: var(--accent, #256abf);
+      --_ok: var(--lv-ok, #0ca30c);        --_ok-bg: var(--lv-ok-bg, #e2f3e0);
+      --_info: var(--lv-info, #6250d6);    --_info-bg: var(--lv-info-bg, #ebe8fb);
+      --_warn: var(--lv-warn, #fab219);    --_warn-bg: var(--lv-warn-bg, #fdf0cf);
+      --_crit: var(--lv-crit, #d03b3b);    --_crit-bg: var(--lv-crit-bg, #fbe4e2);
+      --_idle: var(--lv-idle, #898781);    --_idle-bg: var(--lv-idle-bg, #ecebe6);
+      --_font: var(--font, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
+      --_mono: var(--mono, ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, "Liberation Mono", monospace);
+      --_r: var(--r, 8px);
+      --_good-ink: var(--delta-good, #006300);
+      --_bad-ink: var(--delta-bad, #b02a2a);
+      /* series: the two arms (categorical slots 1, 2), the five parts of a step (slots 3-6 + the "other" gray),
+         the golden baselines (one hue, ordered). Validated per mode against the chart surface. */
+      --s-off: #2a78d6;  --s-on: #eb6834;
+      --g1: #1baf7a; --g2: #eda100; --g3: #e87ba4; --g4: #008300; --g5: #a5a39b;
+      --g1-ink: #fff; --g2-ink: #0b0b0b; --g3-ink: #fff; --g4-ink: #fff; --g5-ink: #0b0b0b;
+      --b1: #86b6ef; --b2: #5598e7; --b3: #2a78d6; --b4: #1c5cab; --b5: #104281;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) body {
+        --_page: var(--page, #0d0d0d);
+        --_surface: var(--surface, #1a1a19);
+        --_surface-2: var(--surface-2, #242422);
+        --_line: var(--line, #2c2c2a);
+        --_axis: var(--line-strong, #44443f);
+        --_ink: var(--ink, #f0efec);
+        --_ink-2: var(--ink-2, #c3c2b7);
+        --_ink-3: var(--ink-3, #9a988f);
+        --_accent: var(--accent, #6da7ec);
+        --_ok: var(--lv-ok, #0ca30c);        --_ok-bg: var(--lv-ok-bg, #14301a);
+        --_info: var(--lv-info, #9085e9);    --_info-bg: var(--lv-info-bg, #27223f);
+        --_warn: var(--lv-warn, #fab219);    --_warn-bg: var(--lv-warn-bg, #3a2e0c);
+        --_crit: var(--lv-crit, #d03b3b);    --_crit-bg: var(--lv-crit-bg, #3a1818);
+        --_idle: var(--lv-idle, #898781);    --_idle-bg: var(--lv-idle-bg, #2b2b29);
+        --_good-ink: var(--delta-good, #2fbf2f);
+        --_bad-ink: var(--delta-bad, #ee7b7b);
+        --s-off: #3987e5;  --s-on: #d95926;
+        --g1: #199e70; --g2: #c98500; --g3: #d55181; --g4: #008300; --g5: #6b6a65;
+        --g1-ink: #fff; --g2-ink: #fff; --g3-ink: #fff; --g4-ink: #fff; --g5-ink: #fff;
+        --b1: #184f95; --b2: #256abf; --b3: #3987e5; --b4: #6da7ec; --b5: #b7d3f6;
+      }
+    }
+    :root[data-theme="dark"] body {
+      --_page: var(--page, #0d0d0d);
+      --_surface: var(--surface, #1a1a19);
+      --_surface-2: var(--surface-2, #242422);
+      --_line: var(--line, #2c2c2a);
+      --_axis: var(--line-strong, #44443f);
+      --_ink: var(--ink, #f0efec);
+      --_ink-2: var(--ink-2, #c3c2b7);
+      --_ink-3: var(--ink-3, #9a988f);
+      --_accent: var(--accent, #6da7ec);
+      --_ok: var(--lv-ok, #0ca30c);        --_ok-bg: var(--lv-ok-bg, #14301a);
+      --_info: var(--lv-info, #9085e9);    --_info-bg: var(--lv-info-bg, #27223f);
+      --_warn: var(--lv-warn, #fab219);    --_warn-bg: var(--lv-warn-bg, #3a2e0c);
+      --_crit: var(--lv-crit, #d03b3b);    --_crit-bg: var(--lv-crit-bg, #3a1818);
+      --_idle: var(--lv-idle, #898781);    --_idle-bg: var(--lv-idle-bg, #2b2b29);
+      --_good-ink: var(--delta-good, #2fbf2f);
+      --_bad-ink: var(--delta-bad, #ee7b7b);
+      --s-off: #3987e5;  --s-on: #d95926;
+      --g1: #199e70; --g2: #c98500; --g3: #d55181; --g4: #008300; --g5: #6b6a65;
+      --g1-ink: #fff; --g2-ink: #fff; --g3-ink: #fff; --g4-ink: #fff; --g5-ink: #fff;
+      --b1: #184f95; --b2: #256abf; --b3: #3987e5; --b4: #6da7ec; --b5: #b7d3f6;
+    }
+
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body { margin: 0; background: var(--_page); color: var(--_ink); font: 13px/1.45 var(--_font); }
+    .app { max-width: 1520px; margin: 0 auto; padding: 14px 16px 28px; }
+    h1, h2, h3, h4, p { margin: 0; }
+    h1 { font-size: 17px; font-weight: 650; letter-spacing: -.005em; }
+    h2 { font-size: 14px; font-weight: 650; margin: 18px 0 8px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+    h2 small { font-weight: 400; color: var(--_ink-3); font-size: 12px; }
+    h3 { font-size: 13px; font-weight: 650; }
+    h4 { font-size: 12px; font-weight: 650; color: var(--_ink-2); margin: 10px 0 4px; }
+    code, .mono { font-family: var(--_mono); font-size: .92em; }
+    code { background: var(--_surface-2); padding: 0 4px; border-radius: 4px; white-space: nowrap; }
+    .mut { color: var(--_ink-3); }
+    .sm { font-size: 12px; }
+    .xs { font-size: 11px; }
+    .wrap { overflow-wrap: anywhere; }
+    a { color: var(--_accent); }
+    :focus-visible { outline: 2px solid var(--_accent); outline-offset: 2px; border-radius: 3px; }
+
+    /* header, tabs, run selector */
+    .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; }
+    .top .proj { color: var(--_ink-3); font-size: 12px; margin-top: 1px; }
+    .glance { display: flex; gap: 6px 14px; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--_ink-2); }
+    .glance > span { display: inline-flex; align-items: center; gap: 6px; }
+    .bar { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; margin-top: 12px;
+           border-bottom: 1px solid var(--_line); }
+    .tabs { display: flex; gap: 2px; flex-wrap: wrap; }
+    .tabs button { appearance: none; border: 0; background: none; color: var(--_ink-2); font: inherit; font-weight: 550; padding: 8px 12px 7px;
+                   border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: pointer; border-radius: 6px 6px 0 0; }
+    .tabs button:hover { color: var(--_ink); background: var(--_surface-2); }
+    .tabs button[aria-selected="true"] { color: var(--_ink); border-bottom-color: var(--_ink); }
+    .tabs button .n { color: var(--_ink-3); font-weight: 400; margin-right: 5px; font-variant-numeric: tabular-nums; }
+    .pick { display: flex; align-items: center; gap: 8px; padding-bottom: 6px; font-size: 12px; color: var(--_ink-2); }
+    select { font: inherit; font-size: 12px; color: var(--_ink); background: var(--_surface); border: 1px solid var(--_axis);
+             border-radius: 6px; padding: 4px 6px; max-width: 100%; }
+    .notice { display: flex; gap: 9px; align-items: flex-start; margin-top: 10px; padding: 8px 12px; border-radius: var(--_r);
+              background: var(--_warn-bg); border: 1px solid var(--_line); font-size: 12px; }
+    .notice.crit { background: var(--_crit-bg); }
+    .notice.idle { background: var(--_idle-bg); }
+    .notice .ic { margin-top: 2px; }
+    .notice ul { margin: 3px 0 0; padding-left: 16px; }
+
+    /* cards and grids */
+    .panel { margin-top: 12px; }
+    .card { background: var(--_surface); border: 1px solid var(--_line); border-radius: var(--_r); padding: 12px 14px; min-width: 0; }
+    .card > header { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; margin-bottom: 8px; }
+    .card > header p, .cap { color: var(--_ink-3); font-size: 12px; }
+    .cap { margin-top: 8px; max-width: 110ch; }
+    .grid { display: grid; gap: 12px; margin-top: 12px; }
+    .g2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); }
+    .gh { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
+    .g3 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); }
+    .gk { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .gk .w2 { grid-column: span 2; }
+    .span2 { grid-column: 1 / -1; }
+    .runstrip { display: flex; gap: 4px 16px; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--_ink-2);
+                background: var(--_surface); border: 1px solid var(--_line); border-radius: var(--_r); padding: 7px 12px; }
+    .runstrip b { color: var(--_ink); font-weight: 600; }
+    .empty { padding: 22px 14px; text-align: center; color: var(--_ink-3); border: 1px dashed var(--_axis); border-radius: var(--_r);
+             background: var(--_surface); }
+    .empty b { display: block; color: var(--_ink-2); font-weight: 600; margin-bottom: 2px; }
+    .err { padding: 8px 12px; border-radius: var(--_r); background: var(--_crit-bg); font-size: 12px; }
+
+    /* status: a glyph and a label, never colour alone */
+    .ic { width: 12px; height: 12px; flex: none; vertical-align: -1.5px; }
+    .lv-ok .ic, .ic.lv-ok { color: var(--_ok); }
+    .lv-info .ic, .ic.lv-info { color: var(--_info); }
+    .lv-warn .ic, .ic.lv-warn { color: var(--_warn); }
+    .lv-crit .ic, .ic.lv-crit { color: var(--_crit); }
+    .lv-idle .ic, .ic.lv-idle { color: var(--_idle); }
+    .bd { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px 1px 5px; border-radius: 999px; font-size: 11px;
+          font-weight: 650; letter-spacing: .02em; white-space: nowrap; color: var(--_ink); background: var(--_idle-bg); line-height: 1.5; }
+    .bd.lv-ok { background: var(--_ok-bg); } .bd.lv-info { background: var(--_info-bg); } .bd.lv-warn { background: var(--_warn-bg); }
+    .bd.lv-crit { background: var(--_crit-bg); } .bd.lv-idle { background: var(--_idle-bg); }
+    .bd.big { font-size: 14px; padding: 3px 12px 3px 8px; gap: 7px; }
+    .bd.big .ic { width: 15px; height: 15px; }
+    .tag { display: inline-block; font-size: 10.5px; font-weight: 600; letter-spacing: .03em; color: var(--_ink-2); border: 1px solid var(--_axis);
+           border-radius: 4px; padding: 0 5px; line-height: 1.5; white-space: nowrap; }
+    .tag.dash { border-style: dashed; }
+
+    /* KPI tiles */
+    .kpi { display: flex; flex-direction: column; gap: 6px; }
+    .kpi .lb { font-size: 12px; color: var(--_ink-2); font-weight: 550; }
+    .kpi .pair { display: flex; gap: 18px; align-items: flex-end; flex-wrap: wrap; }
+    .kpi .arm { display: flex; flex-direction: column; }
+    .kpi .arm span { font-size: 11px; color: var(--_ink-3); display: inline-flex; align-items: center; gap: 5px; }
+    .kpi .arm b { font-size: 22px; font-weight: 650; line-height: 1.15; letter-spacing: -.01em; }
+    .kpi .arm b small { font-size: 12px; font-weight: 500; color: var(--_ink-3); margin-left: 2px; letter-spacing: 0; }
+    .kpi ul { margin: 0; padding-left: 16px; font-size: 12px; color: var(--_ink-2); }
+    .kpi.degraded { border-style: dashed; }
+    .key { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
+    .key.off { background: var(--s-off); } .key.on { background: var(--s-on); }
+    .dl { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 650; font-variant-numeric: tabular-nums; }
+    .dl svg { width: 9px; height: 9px; }
+    .dl em { font-style: normal; font-weight: 400; color: var(--_ink-3); }
+    .dl.good { color: var(--_good-ink); } .dl.bad { color: var(--_bad-ink); } .dl.flat { color: var(--_ink-2); }
+    .gm { position: relative; height: 8px; border-radius: 4px; background: var(--_idle-bg); margin-top: 2px; }
+    .gm.lv-ok { background: var(--_ok-bg); } .gm.lv-warn { background: var(--_warn-bg); }
+    .gm i { display: block; height: 100%; border-radius: 4px; background: var(--_idle); }
+    .gm.lv-ok i { background: var(--_ok); } .gm.lv-warn i { background: var(--_warn); }
+    .gm .at { position: absolute; left: 50%; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--_ink); border-radius: 1px; }
+    .gs { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--_ink-3); font-variant-numeric: tabular-nums; }
+    .col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+    .why { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--_ink-3); font-size: 11px; margin-top: 2px;
+           overflow-wrap: anywhere; max-width: 190px; }
+    .more { font-size: 12px; color: var(--_ink-3); text-align: right; margin-top: 5px; }
+    svg .halo { paint-order: stroke; stroke: var(--_surface); stroke-width: 3px; stroke-linejoin: round; }
+    .chips { display: flex; gap: 5px 6px; flex-wrap: wrap; align-items: center; }
+
+    /* tables */
+    .scroll { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; font-size: 12px; }
+    th, td { padding: 5px 9px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--_line); }
+    th { font-size: 11px; font-weight: 600; color: var(--_ink-2); background: var(--_surface-2); white-space: nowrap; vertical-align: bottom; }
+    tr:last-child > td { border-bottom: 0; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    td.nw { white-space: nowrap; }
+    tr.sel > td { background: var(--_surface-2); }
+    tr.sel > td:first-child { box-shadow: inset 3px 0 0 var(--_ink); }
+    tfoot td { font-weight: 600; border-top: 1px solid var(--_axis); border-bottom: 0; }
+    td .sub { display: block; color: var(--_ink-3); font-size: 11px; }
+    .sym { font-family: var(--_mono); font-size: 11px; max-width: 520px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+    .meter { display: inline-block; vertical-align: middle; width: 96px; height: 8px; border-radius: 4px; background: var(--_surface-2);
+             margin-right: 8px; overflow: hidden; }
+    .meter i { display: block; height: 100%; background: var(--_ink-3); border-radius: 4px; }
+    details.tv { margin-top: 8px; font-size: 12px; }
+    details > summary { cursor: pointer; color: var(--_ink-2); font-size: 12px; width: fit-content; }
+    details.tv .scroll { margin-top: 6px; max-height: 300px; overflow: auto; border: 1px solid var(--_line); border-radius: 6px; }
+    .kv { display: grid; grid-template-columns: max-content 1fr; gap: 2px 14px; font-size: 12px; }
+    .kv dt { color: var(--_ink-3); } .kv dd { margin: 0; font-variant-numeric: tabular-nums; }
+    .facts { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 12px; }
+    .facts div { display: flex; flex-direction: column; }
+    .facts div > span { color: var(--_ink-3); font-size: 11px; } .facts b { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+    /* charts */
+    .chart { min-width: 0; overflow: hidden; }
+    .chart svg { display: block; }
+    .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--_ink-2); margin-bottom: 6px; align-items: center; }
+    .legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .legend svg { flex: none; }
+    .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; flex: none; }
+    svg text { font-family: var(--_font); font-size: 11px; fill: var(--_ink-2); font-variant-numeric: tabular-nums; }
+    svg .tm { fill: var(--_ink-3); } svg .tb { fill: var(--_ink); font-weight: 600; } svg .t10 { font-size: 10px; }
+    svg .grid { stroke: var(--_line); stroke-width: 1; shape-rendering: crispEdges; }
+    svg .axis { stroke: var(--_axis); stroke-width: 1; shape-rendering: crispEdges; }
+    svg .ln { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    svg .dim { opacity: .4; }
+    svg .c-off { stroke: var(--s-off); } svg .c-on { stroke: var(--s-on); }
+    svg .f-off { fill: var(--s-off); } svg .f-on { fill: var(--s-on); }
+    svg .ring { stroke: var(--_surface); stroke-width: 2; }
+    svg .hollow { fill: var(--_surface); stroke-width: 2; }
+    svg .hit { fill: transparent; }
+    svg .xb { outline: none; }
+    svg .xb .cross { stroke: var(--_ink-3); stroke-width: 1; opacity: 0; shape-rendering: crispEdges; }
+    svg .xb:hover .cross, svg .xb:focus .cross { opacity: 1; }
+    svg .xb:hover .wash, svg .xb:focus .wash { fill: var(--_ink); opacity: .05; }
+    svg .xb[data-run] { cursor: pointer; }
+    svg .seg { outline: none; } svg .seg:hover, svg .seg:focus { opacity: .82; }
+    svg .selband { fill: var(--_surface-2); }
+    svg .zone-crit { fill: var(--_crit-bg); } svg .zone-warn { fill: var(--_warn-bg); } svg .zone-ok { fill: var(--_ok-bg); } svg .zone-idle { fill: var(--_idle-bg); }
+    svg .m-ok { fill: var(--_ok); } svg .m-crit { fill: var(--_crit); } svg .m-warn { stroke: var(--_warn); } svg .m-idle { stroke: var(--_ink-3); }
+    svg .ci { stroke: var(--_ink-2); stroke-width: 1.5; }
+    svg .ink { fill: var(--_ink); } svg .ink3 { fill: var(--_ink-3); }
+    #tip { position: fixed; z-index: 20; pointer-events: none; background: var(--_surface); color: var(--_ink); border: 1px solid var(--_axis);
+           border-radius: 6px; box-shadow: 0 4px 16px rgba(0, 0, 0, .16); padding: 7px 10px; font-size: 12px; max-width: 340px; }
+    #tip .tt { font-weight: 650; overflow-wrap: anywhere; } #tip .ts { color: var(--_ink-3); font-size: 11px; margin-bottom: 4px; overflow-wrap: anywhere; }
+    #tip .tr { display: flex; align-items: center; gap: 7px; }
+    #tip .tk { width: 12px; height: 0; border-top: 2px solid var(--_ink-3); flex: none; }
+    #tip .tk.none { border-color: transparent; }
+    #tip .tl { color: var(--_ink-2); flex: 1; } #tip .tv { font-weight: 650; font-variant-numeric: tabular-nums; margin-left: 12px; white-space: nowrap; }
+    #tip .tn { color: var(--_ink-3); font-size: 11px; margin-top: 4px; overflow-wrap: anywhere; }
+
+    /* Track A lights, L4 cards, tables A / B */
+    table.lights th { vertical-align: top; white-space: normal; min-width: 118px; max-width: 190px; }
+    table.lights th .lg { display: block; font-family: var(--_mono); font-size: 11px; color: var(--_ink); overflow-wrap: anywhere; }
+    table.lights th .sub { display: block; font-weight: 400; color: var(--_ink-3); font-size: 10.5px; overflow-wrap: anywhere; }
+    table.lights td .sub { margin-top: 2px; }
+    .l4 { display: flex; flex-direction: column; gap: 8px; }
+    .l4 .hd { display: flex; gap: 6px 8px; flex-wrap: wrap; align-items: center; }
+    .l4 ul { margin: 0; padding-left: 16px; font-size: 12px; color: var(--_ink-2); }
+    .l4 .ttt { border-top: 1px dashed var(--_axis); padding-top: 8px; margin-top: auto; font-size: 12px; }
+    .l4 .ttt .lb { color: var(--_ink-3); font-size: 11px; margin-bottom: 3px; }
+    .chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--_axis); border-radius: 6px; padding: 2px 8px; font-size: 12px;
+            flex-wrap: wrap; }
+    .chip b { font-weight: 650; }
+    .pips { display: inline-flex; gap: 3px; align-items: center; vertical-align: middle; }
+    .pips i { width: 14px; height: 6px; border-radius: 2px; border: 1px solid var(--_ink-3); }
+    .pips i.f { background: var(--_ink-2); border-color: var(--_ink-2); }
+    .tab-a, .tab-b { border-left-width: 4px; }
+    .tab-a { border-left-color: var(--_info); } .tab-b { border-left-color: var(--_ink-3); }
+    .letter { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 5px; font-weight: 700;
+              font-size: 13px; margin-right: 8px; color: var(--_ink); background: var(--_surface-2); border: 1px solid var(--_axis); }
+    .filters { display: flex; gap: 8px 16px; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--_ink-2); margin-bottom: 10px; }
+    .filters label { display: inline-flex; gap: 6px; align-items: center; }
+    footer { margin-top: 22px; padding-top: 10px; border-top: 1px solid var(--_line); color: var(--_ink-3); font-size: 11.5px; display: flex;
+             gap: 4px 18px; flex-wrap: wrap; }
+    @media (max-width: 1040px) { .app { padding: 10px 10px 24px; } .gk { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gh { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 560px) { .gk { grid-template-columns: minmax(0, 1fr); } .gk .w2 { grid-column: auto; } }
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <noscript><div class="notice">This dashboard needs JavaScript (it draws window.RL_MANIFEST from data.js).</div></noscript>
+  </div>
+  <div id="tip" hidden></div>
+  <script src="data.js"></script>
+  <script>
+  (function () {
+    'use strict';
+
+    var DATA = null;
+    var STATE = { tab: 'e2e', run: null, phase: '', mode: '' };
+    var TABS = [['e2e', 'E2E'], ['sweep', 'Rollout sweep'], ['health', 'Health & convergence'], ['env', 'Environment & operators'], ['runs', 'Runs']];
+    var SEGS = [['rollout_wait_s', 'rollout wait'], ['actor_update_s', 'actor update'], ['ref_logprob_s', 'ref logprob'],
+                ['weight_sync_s', 'weight sync'], ['other_s', 'other']];
+    var CH = {};     // chart id -> function (width) -> svg markup; mounted after a panel is written
+    var TIPS = {};   // chart id -> the tooltips of its marks
+    var uid = 0;
+    var $app = document.getElementById('app'), $tip = document.getElementById('tip');
+
+    // ------------------------------------------------------------ small things
+    function esc(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+    }
+    function isNum(v) { return typeof v === 'number' && isFinite(v); }
+    function arr(v) { return Array.isArray(v) ? v : []; }
+    function obj(v) { return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; }
+    function fmt(v, d) {
+      if (!isNum(v)) return '—';
+      return v.toLocaleString('en-US', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 });
+    }
+    function g(v) {               // a number of unknown size, to about four significant digits
+      if (!isNum(v)) return v == null ? '—' : String(v);
+      var a = Math.abs(v);
+      if (Math.round(v) === v) return fmt(v, 0);
+      if (a >= 1000) return fmt(v, 1);
+      if (a >= 1 || a === 0) return fmt(v, 2);
+      return String(Number(v.toPrecision(4)));
+    }
+    function sgn(v, d) { return isNum(v) ? (v > 0 ? '+' : v < 0 ? '−' : '') + fmt(Math.abs(v), d == null ? 2 : d) : '—'; }
+    function pc(v, d) { return isNum(v) ? sgn(v, d) + '%' : '—'; }
+    function ci(lo, hi) { return isNum(lo) && isNum(hi) ? '[' + sgn(lo) + ', ' + sgn(hi) + ']' : '—'; }
+    function day(s) { s = String(s || ''); return /^\d{8}$/.test(s) ? s.slice(0, 4) + '-' + s.slice(4, 6) + '-' + s.slice(6) : s.slice(0, 10); }
+    function dur(s) {
+      if (!isNum(s)) return '—';
+      return s < 90 ? fmt(s, 0) + ' s' : s < 5400 ? fmt(s / 60, 0) + ' min' : fmt(s / 3600, 1) + ' h';
+    }
+    var DASH = '<span class="mut">—</span>';
+    function sha(s, n) { return s ? '<code title="' + esc(s) + '">' + esc(String(s).slice(0, n || 9)) + '</code>' : DASH; }
+    function dig(s) {
+      if (!s) return DASH;
+      var m = /^(sha256:)?(.*)$/.exec(String(s));
+      return '<code title="' + esc(s) + '">' + esc((m[1] || '') + m[2].slice(0, 12)) + '</code>';
+    }
+    function txt(v) { return v == null || v === '' ? DASH : esc(v); }
+
+    // one mapping from a state's name to its level, used everywhere
+    var LV = {
+      PASS: 'ok', SERVED: 'ok', GAIN_CONFIRMED: 'ok', CAPTURED: 'ok', MEASURED: 'ok', REACHED: 'ok', CONFIRMED: 'ok', served: 'ok', pass: 'ok',
+      FAIL: 'crit', ERROR: 'crit', REGRESSION: 'crit', NO_TARGET_SERVED: 'crit', fail: 'crit',
+      INCOMPLETE: 'warn', ALARM: 'warn', NEEDS_RECHECK: 'warn', TIMEOUT: 'warn', PARTIAL: 'warn', INVALID: 'warn', INVALID_NO_TARGET_SERVED: 'warn',
+      UNREGISTERED_SERVED: 'warn', NOTHING_QUALIFIED: 'warn', NEEDS_TOPUP: 'warn', INSUFFICIENT_STEADY_STEPS: 'warn', TARGET_NOT_REACHED: 'warn',
+      warn: 'warn', NOT_CAPTURED: 'warn', NO_ENGINE: 'warn', STEP_NOT_REACHED: 'warn', START_FAILED: 'warn', NO_TRACE: 'warn', NO_GPU_KERNELS: 'warn', NO_STEADY_STEP: 'warn', NOT_JUDGED: 'warn', NO_MEM_DATA: 'warn',
+      BASELINE_CALIBRATING: 'info',
+      INCONCLUSIVE: 'idle', NOT_LOGGED: 'idle', NOT_INSTRUMENTED: 'idle', SKIPPED: 'idle', NOTHING_REGISTERED: 'idle', NOT_JUDGED: 'idle',
+      NO_TARGET: 'idle', fallback: 'idle',
+      // the eval after the last step (a tolerance, not an equality), and a table B that was not asked for
+      WITHIN_TOLERANCE: 'ok', BETTER: 'ok', WORSE: 'crit', NOT_RUN: 'idle'
+    };
+    function lvOf(s) { return LV[s] || 'idle'; }
+    var ICONS = {
+      ok: '<circle cx="6" cy="6" r="5.6" fill="currentColor"/><path d="M3.3 6.3l1.8 1.8 3.6-4" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>',
+      crit: '<rect x=".5" y=".5" width="11" height="11" rx="2.5" fill="currentColor"/><path d="M3.7 3.7l4.6 4.6M8.3 3.7l-4.6 4.6" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>',
+      warn: '<path d="M6 .7l5.7 10.4H.3z" fill="currentColor"/><path d="M6 4.5v3M6 9v.3" stroke="#0b0b0b" stroke-width="1.3" stroke-linecap="round"/>',
+      info: '<circle cx="6" cy="6" r="4.9" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6 1.1a4.9 4.9 0 0 1 0 9.8z" fill="currentColor"/>',
+      idle: '<circle cx="6" cy="6" r="4.9" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3.8 6h4.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>'
+    };
+    function ico(lv) { return '<svg class="ic lv-' + lv + '" viewBox="0 0 12 12" aria-hidden="true">' + ICONS[lv] + '</svg>'; }
+    function badge(text, lv, big) {
+      lv = lv || lvOf(text);
+      return '<span class="bd lv-' + lv + (big ? ' big' : '') + '">' + ico(lv) + '<span>' + esc(text == null ? 'n/a' : text) + '</span></span>';
+    }
+    function tag(text, dashed, title) {
+      return '<span class="tag' + (dashed ? ' dash' : '') + '"' + (title ? ' title="' + esc(title) + '"' : '') + '>' + esc(text) + '</span>';
+    }
+    function empty(head, body) { return '<div class="empty"><b>' + esc(head) + '</b>' + esc(body || '') + '</div>'; }
+    function card(title, sub, body, cls) {
+      return '<section class="card ' + (cls || '') + '"><header><h3>' + title + '</h3>' + (sub ? '<p>' + sub + '</p>' : '') + '</header>' + body + '</section>';
+    }
+    function safe(name, fn) {       // one broken section must not take the page with it
+      try { return fn(); } catch (error) {
+        if (window.console) console.warn('dashboard: section "' + name + '" did not render:', error);
+        return '<div class="err">' + ico('crit') + ' The section “' + esc(name) + '” could not be drawn from this manifest: ' + esc(error && error.message) + '</div>';
+      }
+    }
+    function table(head, rows, opts) {
+      opts = opts || {};
+      if (!rows.length) return '<div class="mut sm">' + esc(opts.none || 'Nothing recorded.') + '</div>';
+      return '<div class="scroll"><table><thead><tr>' + head.map(function (h) {
+        var num = h.charAt(0) === '#';
+        return '<th' + (num ? ' class="num"' : '') + '>' + esc(num ? h.slice(1) : h) + '</th>';
+      }).join('') + '</tr></thead><tbody>' + rows.join('') + '</tbody>' + (opts.foot ? '<tfoot>' + opts.foot + '</tfoot>' : '') + '</table></div>';
+    }
+    function tr(cells, cls) { return '<tr' + (cls ? ' class="' + cls + '"' : '') + '>' + cells.join('') + '</tr>'; }
+    function td(html, cls) { return '<td' + (cls ? ' class="' + cls + '"' : '') + '>' + html + '</td>'; }
+    function num(html) { return td(html, 'num'); }
+    function tview(html) { return '<details class="tv"><summary>Table view</summary>' + html + '</details>'; }
+    function pips(k, n) {
+      var out = '';
+      for (var i = 0; i < n; i++) out += '<i' + (i < k ? ' class="f"' : '') + '></i>';
+      return '<span class="pips" role="img" aria-label="' + k + ' of ' + n + '">' + out + '</span>';
+    }
+
+    // ------------------------------------------------------------ data access
+    function tb() { return obj(DATA && DATA.track_b); }
+    function tbRuns() { return arr(tb().runs); }
+    function selectedRun() {
+      var runs = tbRuns(), want = STATE.run || tb().latest, hit = null;
+      runs.forEach(function (r) { if (r.run_id === want) hit = r; });
+      return hit || runs[runs.length - 1] || null;
+    }
+
+    // ------------------------------------------------------------ SVG helpers
+    function r1(v) { return Math.round(v * 10) / 10; }
+    function tw(s, px) { return String(s).length * (px || 11) * 0.58; }
+    function T(x, y, s, cls, anchor) {
+      return '<text x="' + r1(x) + '" y="' + r1(y) + '"' + (cls ? ' class="' + cls + '"' : '') + (anchor ? ' text-anchor="' + anchor + '"' : '') + '>' + esc(s) + '</text>';
+    }
+    function svgOpen(w, h, label) {
+      return '<svg width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="' + esc(label) + '">';
+    }
+    function domain(lo, hi, n, zero) {
+      if (!isNum(lo) || !isNum(hi)) { lo = 0; hi = 1; }
+      if (lo === hi) { lo -= Math.abs(lo) * 0.05 || 1; hi += Math.abs(hi) * 0.05 || 1; }
+      var pad = (hi - lo) * 0.08;
+      lo -= pad; hi += pad;
+      if (zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+      var raw = (hi - lo) / (n || 5), step = Math.pow(10, Math.floor(Math.log10(raw))), e = raw / step;
+      step *= e >= 7.5 ? 10 : e >= 3.5 ? 5 : e >= 1.5 ? 2 : 1;
+      lo = Math.floor(lo / step + 1e-9) * step; hi = Math.ceil(hi / step - 1e-9) * step;
+      var ticks = [];
+      for (var v = lo; v <= hi + step * 1e-6; v += step) ticks.push(Number(v.toFixed(10)));
+      return { lo: lo, hi: hi, step: step, ticks: ticks, dec: Math.max(0, -Math.floor(Math.log10(step) + 1e-9)) };
+    }
+    function yGrid(d, y, x0, x1, unit) {
+      return d.ticks.map(function (v) {
+        return '<line class="' + (v === 0 ? 'axis' : 'grid') + '" x1="' + x0 + '" x2="' + r1(x1) + '" y1="' + r1(y(v)) + '" y2="' + r1(y(v)) + '"/>' +
+               T(x0 - 6, y(v) + 3.5, fmt(v, d.dec) + (unit || ''), 'tm', 'end');
+      }).join('');
+    }
+    function mark(shape, x, y, s, cls) {
+      x = r1(x); y = r1(y);
+      if (shape === 'circle') return '<circle cx="' + x + '" cy="' + y + '" r="' + s + '" class="' + cls + '"/>';
+      if (shape === 'diamond') return '<path d="M' + x + ' ' + (y - s) + 'l' + s + ' ' + s + 'l' + -s + ' ' + s + 'l' + -s + ' ' + -s + 'z" class="' + cls + '"/>';
+      if (shape === 'up') return '<path d="M' + x + ' ' + r1(y - s) + 'l' + s + ' ' + r1(s * 1.7) + 'h' + (-2 * s) + 'z" class="' + cls + '"/>';
+      if (shape === 'down') return '<path d="M' + x + ' ' + r1(y + s) + 'l' + s + ' ' + r1(-s * 1.7) + 'h' + (-2 * s) + 'z" class="' + cls + '"/>';
+      return '<path d="M' + (x - s) + ' ' + (y - s) + 'l' + 2 * s + ' ' + 2 * s + 'M' + (x + s) + ' ' + (y - s) + 'l' + -2 * s + ' ' + 2 * s + '" class="' + cls + '" fill="none" stroke-width="2.4" stroke-linecap="round"/>';
+    }
+    function path(points) {       // [x, y] pairs; a null y breaks the line
+      var d = '', pen = false;
+      points.forEach(function (p) {
+        if (p[1] == null) { pen = false; return; }
+        d += (pen ? 'L' : 'M') + r1(p[0]) + ' ' + r1(p[1]);
+        pen = true;
+      });
+      return d;
+    }
+    function tip(ns, o) { (TIPS[ns] = TIPS[ns] || []).push(o); return ns + ':' + (TIPS[ns].length - 1); }
+    function noData(w, h, msg) { return svgOpen(w, h, msg) + T(w / 2, h / 2, msg, 'tm', 'middle') + '</svg>'; }
+
+    // ------------------------------------------------------------ charts
+    // History: E2E tok/GPU/s of both arms, run by run.
+    function histChart(ns, w, pts, selId) {
+      var n = pts.length, H = 272, L = 54, R = 74, Tp = 14, Bm = 44;
+      var vals = [];
+      pts.forEach(function (p) { ['off', 'on'].forEach(function (a) { var v = obj(p.e2e_tok_per_gpu_s)[a]; if (isNum(v)) vals.push(v); }); });
+      if (!n || !vals.length) return noData(w, 120, 'No history point has an E2E tok/GPU/s value yet.');
+      var pw = Math.max(60, w - L - R), bw = pw / n, d = domain(Math.min.apply(null, vals), Math.max.apply(null, vals), 5);
+      var y = function (v) { return Tp + (d.hi - v) / (d.hi - d.lo) * (H - Tp - Bm); };
+      var x = function (i) { return L + (i + 0.5) * bw; };
+      var every = Math.max(1, Math.ceil(44 / bw));
+      var s = svgOpen(w, H, 'E2E tok/GPU/s of the AKLR-off and AKLR-on arms, run by run') + yGrid(d, y, L, L + pw);
+      pts.forEach(function (p, i) { if (p.run_id === selId) s += '<rect class="selband" x="' + r1(x(i) - bw / 2) + '" y="' + Tp + '" width="' + r1(bw) + '" height="' + (H - Tp - Bm) + '"/>'; });
+      s += '<line class="axis" x1="' + L + '" x2="' + r1(L + pw) + '" y1="' + (H - Bm) + '" y2="' + (H - Bm) + '"/>';
+      ['off', 'on'].forEach(function (a) {
+        for (var i = 1; i < n; i++) {
+          var v0 = obj(pts[i - 1].e2e_tok_per_gpu_s)[a], v1 = obj(pts[i].e2e_tok_per_gpu_s)[a];
+          if (!isNum(v0) || !isNum(v1)) continue;
+          var dim = pts[i - 1].source === 'g3_pair' || pts[i].source === 'g3_pair';
+          s += '<line class="ln c-' + a + (dim ? ' dim' : '') + '" x1="' + r1(x(i - 1)) + '" y1="' + r1(y(v0)) + '" x2="' + r1(x(i)) + '" y2="' + r1(y(v1)) + '"/>';
+        }
+      });
+      var ends = [];
+      ['off', 'on'].forEach(function (a) {
+        var last = -1;
+        pts.forEach(function (p, i) {
+          var v = obj(p.e2e_tok_per_gpu_s)[a];
+          if (!isNum(v)) return;
+          last = i;
+          s += p.source === 'g3_pair' ? mark('diamond', x(i), y(v), 5, 'hollow c-' + a) : mark('circle', x(i), y(v), 4.5, 'ring f-' + a);
+        });
+        if (last >= 0) ends.push({ a: a, i: last, v: obj(pts[last].e2e_tok_per_gpu_s)[a], y: y(obj(pts[last].e2e_tok_per_gpu_s)[a]) + 4 });
+      });
+      if (ends.length === 2 && ends[0].i === ends[1].i && Math.abs(ends[0].y - ends[1].y) < 13) {
+        var mid = (ends[0].y + ends[1].y) / 2, up = ends[0].y <= ends[1].y ? 0 : 1;
+        ends[up].y = mid - 6.5; ends[1 - up].y = mid + 6.5;
+      }
+      ends.forEach(function (e) { s += T(x(e.i) + 10, e.y, (e.a === 'off' ? 'OFF ' : 'ON ') + fmt(e.v, 0), 'tb'); });
+      pts.forEach(function (p, i) {
+        var off = obj(p.e2e_tok_per_gpu_s).off, on = obj(p.e2e_tok_per_gpu_s).on, g3 = p.source === 'g3_pair';
+        if (i % every === 0 || p.run_id === selId) {
+          s += T(x(i), H - Bm + 15, day(p.date).slice(5), p.run_id === selId ? 'tb' : '', 'middle');
+          var under = g3 ? 'G3 pair' : p.verdict && p.verdict !== 'PASS' ? p.verdict : '';
+          if (under && bw >= 40) s += T(x(i), H - Bm + 28, under, 'tm t10', 'middle');
+        }
+        var id = tip(ns, {
+          t: p.run_id, s: day(p.date) + ' · ' + (g3 ? 'earlier G3 gate pair (each arm’s own window)' : 'daily Track B run (common steady steps)'),
+          rows: [{ c: 'var(--s-off)', l: 'OFF', v: fmt(off, 1) + ' tok/GPU/s' }, { c: 'var(--s-on)', l: 'ON', v: fmt(on, 1) + ' tok/GPU/s' },
+                 { l: 'Δ ON vs OFF', v: pc(obj(p.delta_pct).e2e_tok_per_gpu_s) }, { l: 'step time OFF → ON', v: fmt(obj(p.step_time_s).off, 2) + ' → ' + fmt(obj(p.step_time_s).on, 2) + ' s' }],
+          n: 'verdict ' + (p.verdict || 'n/a') + ' · regime ' + (p.regime || 'not known') + (p.node ? ' · ' + p.node : '') + (p.aklr_sha ? ' · AKLR ' + String(p.aklr_sha).slice(0, 9) : '')
+        });
+        s += '<g class="xb" tabindex="0" data-tip="' + id + '"' + (g3 ? '' : ' data-run="' + esc(p.run_id) + '"') + '><rect class="hit wash" x="' + r1(x(i) - bw / 2) + '" y="' + Tp +
+             '" width="' + r1(bw) + '" height="' + (H - Tp - 4) + '"/><line class="cross" x1="' + r1(x(i)) + '" x2="' + r1(x(i)) + '" y1="' + Tp + '" y2="' + (H - Bm) + '"/></g>';
+      });
+      return s + '</svg>';
+    }
+
+    // The five parts of a steady step, one bar an arm, on one axis of seconds.
+    function segChart(ns, w, arms) {
+      var L = 44, R = 70, bh = 24, gap = 14, Tp = 6, H = Tp + 2 * bh + gap + 28, pw = Math.max(80, w - L - R);
+      var tot = { off: 0, on: 0 };
+      ['off', 'on'].forEach(function (a) {
+        SEGS.forEach(function (sg) { var v = obj(obj(arms[a]).segments)[sg[0]]; if (isNum(v) && v > 0) tot[a] += v; });
+      });
+      var max = Math.max(tot.off, tot.on);
+      if (!(max > 0)) return noData(w, 80, 'No steady-step breakdown for this run.');
+      var d = domain(0, max / 1.08, 6, true), x = function (v) { return L + v / max * pw; };
+      d.ticks = d.ticks.filter(function (v) { return v >= 0 && v <= max; });
+      var s = svgOpen(w, H, 'The five parts of a steady step, AKLR off and AKLR on');
+      d.ticks.forEach(function (v) {
+        s += '<line class="grid" x1="' + r1(x(v)) + '" x2="' + r1(x(v)) + '" y1="' + Tp + '" y2="' + (H - 22) + '"/>' + T(x(v), H - 8, fmt(v, d.dec) + (v === d.ticks[d.ticks.length - 1] ? ' s' : ''), 'tm', 'middle');
+      });
+      ['off', 'on'].forEach(function (a, row) {
+        var y0 = Tp + row * (bh + gap), acc = 0, clip = 'clip' + (++uid), end = x(tot[a]);
+        s += '<circle cx="8" cy="' + (y0 + bh / 2) + '" r="4" class="f-' + a + '"/>' + T(17, y0 + bh / 2 + 4, a.toUpperCase(), 'tb');
+        s += '<clipPath id="' + clip + '"><path d="M' + L + ' ' + y0 + 'H' + r1(end - 4) + 'a4 4 0 0 1 4 4v' + (bh - 8) + 'a4 4 0 0 1 -4 4H' + L + 'z"/></clipPath><g clip-path="url(#' + clip + ')">';
+        SEGS.forEach(function (sg, k) {
+          var v = obj(obj(arms[a]).segments)[sg[0]];
+          if (!isNum(v) || v <= 0) return;
+          var x0 = x(acc), x1 = x(acc + v), wd = Math.max(0, x1 - x0 - 2), label = fmt(v, 1);
+          acc += v;
+          var id = tip(ns, { t: sg[1], s: 'AKLR ' + a + ' · steady step', rows: [{ c: 'var(--g' + (k + 1) + ')', l: 'time', v: fmt(v, 2) + ' s' }, { l: 'share of the step', v: fmt(v / tot[a] * 100, 1) + '%' }] });
+          s += '<rect class="seg" tabindex="0" data-tip="' + id + '" x="' + r1(x0) + '" y="' + y0 + '" width="' + r1(wd) + '" height="' + bh + '" fill="var(--g' + (k + 1) + ')"/>';
+          if (wd >= tw(label) + 12) s += '<text x="' + r1(x0 + 6) + '" y="' + (y0 + bh / 2 + 4) + '" style="fill:var(--g' + (k + 1) + '-ink);pointer-events:none">' + label + '</text>';
+        });
+        s += '</g>' + T(end + 6, y0 + bh / 2 + 4, fmt(obj(arms[a]).step_time_s, 2) + ' s', 'tb');
+      });
+      return s + '</svg>';
+    }
+
+    // Step time of every step of the pair; the axis is the steady steps', cold-start steps are faint and clipped to it.
+    function stepChart(ns, w, per) {
+      var off = arr(per.off), on = arr(per.on), steps = {};
+      off.concat(on).forEach(function (row) { if (isNum(row.step)) steps[row.step] = true; });
+      var xs = Object.keys(steps).map(Number).sort(function (a, b) { return a - b; });
+      if (!xs.length) return noData(w, 100, 'No per-step rows for this run.');
+      var by = { off: {}, on: {} };
+      off.forEach(function (row) { by.off[row.step] = row; });
+      on.forEach(function (row) { by.on[row.step] = row; });
+      var cold = function (row) { return !!row && /^cold_start/.test(row.class || ''); };
+      var isCold = {}, warm = [], all = [];
+      xs.forEach(function (st) {
+        isCold[st] = cold(by.off[st]) || cold(by.on[st]);
+        ['off', 'on'].forEach(function (a) {
+          var v = obj(by[a][st]).step_time_s;
+          if (!isNum(v)) return;
+          all.push(v);
+          if (!isCold[st]) warm.push(v);
+        });
+      });
+      var use = warm.length ? warm : all;
+      if (!use.length) return noData(w, 100, 'No step time was logged for this run.');
+      var H = 232, L = 46, R = 14, Tp = 22, Bm = 34, pw = Math.max(60, w - L - R), bw = pw / xs.length;
+      var d = domain(Math.min.apply(null, use), Math.max.apply(null, use), 4);
+      var yv = function (v) { return Tp + (d.hi - v) / (d.hi - d.lo) * (H - Tp - Bm); };
+      var x = function (i) { return L + (i + 0.5) * bw; };
+      var pos = function (v) { return v > d.hi ? { y: Tp - 9, out: 'up' } : v < d.lo ? { y: H - Bm - 1, out: 'down' } : { y: yv(v), out: '' }; };
+      var s = svgOpen(w, H, 'Step time by step, AKLR off and AKLR on');
+      var c0 = -1, c1 = -1;
+      xs.forEach(function (st, i) { if (isCold[st]) { if (c0 < 0) c0 = i; c1 = i; } });
+      if (c0 >= 0) {
+        s += '<rect class="zone-idle" x="' + r1(x(c0) - bw / 2) + '" y="' + (Tp - 16) + '" width="' + r1((c1 - c0 + 1) * bw) + '" height="' + (H - Bm - Tp + 16) + '" opacity=".6"/>';
+        s += T(x(c1) + bw / 2 + 6, Tp - 6, '← cold start: off the axis, clipped', 'tm t10');
+      }
+      s += yGrid(d, yv, L, L + pw) + '<line class="axis" x1="' + L + '" x2="' + r1(L + pw) + '" y1="' + (H - Bm) + '" y2="' + (H - Bm) + '"/>';
+      ['off', 'on'].forEach(function (a) {
+        var prev = null;
+        xs.forEach(function (st, i) {
+          var v = obj(by[a][st]).step_time_s;
+          if (!isNum(v)) { prev = null; return; }
+          var p = pos(v), cur = { x: x(i) + (p.out ? (a === 'off' ? -5 : 5) : 0), y: p.y, dim: isCold[st] };
+          if (prev) s += '<line class="ln c-' + a + (prev.dim || cur.dim ? ' dim' : '') + '" x1="' + r1(prev.x) + '" y1="' + r1(prev.y) + '" x2="' + r1(cur.x) + '" y2="' + r1(cur.y) + '"/>';
+          prev = cur;
+        });
+        xs.forEach(function (st, i) {
+          var v = obj(by[a][st]).step_time_s;
+          if (!isNum(v)) return;
+          var p = pos(v), px = x(i) + (p.out ? (a === 'off' ? -5 : 5) : 0);
+          s += p.out ? mark(p.out, px, p.y + (p.out === 'up' ? 4 : -4), 4, 'hollow c-' + a) : mark('circle', px, p.y, isCold[st] ? 3 : 4, (isCold[st] ? 'hollow c-' : 'ring f-') + a);
+        });
+      });
+      var every = Math.max(1, Math.ceil(26 / bw));
+      xs.forEach(function (st, i) {
+        if (i % every === 0) s += T(x(i), H - Bm + 14, st, 'tm', 'middle');
+        var a = obj(by.off[st]), b = obj(by.on[st]);
+        var id = tip(ns, {
+          t: 'step ' + st, s: 'class: OFF ' + (a.class || 'n/a') + ' · ON ' + (b.class || 'n/a'),
+          rows: [{ c: 'var(--s-off)', l: 'OFF step time', v: fmt(a.step_time_s, 2) + ' s' }, { c: 'var(--s-on)', l: 'ON step time', v: fmt(b.step_time_s, 2) + ' s' },
+                 { l: 'rollout OFF / ON', v: fmt(a.rollout_s, 1) + ' / ' + fmt(b.rollout_s, 1) + ' s' }]
+        });
+        s += '<g class="xb" data-tip="' + id + '"><rect class="hit wash" x="' + r1(x(i) - bw / 2) + '" y="' + (Tp - 16) + '" width="' + r1(bw) + '" height="' + (H - Tp + 12) +
+             '"/><line class="cross" x1="' + r1(x(i)) + '" x2="' + r1(x(i)) + '" y1="' + (Tp - 16) + '" y2="' + (H - Bm) + '"/></g>';
+      });
+      s += T(L + pw / 2, H - 4, 'step', 'tm', 'middle') + T(L - 40, Tp - 10, 's', 'tm');
+      return s + '</svg>';
+    }
+
+    // Sweep, decode points: the paired difference with its interval, against the least difference the run could see.
+    var STATE_MARK = { GAIN_CONFIRMED: ['up', 'm-ok'], REGRESSION: ['down', 'm-crit'], INCONCLUSIVE: ['circle', 'hollow m-idle'], INVALID: ['x', 'm-warn'] };
+    var STATE_SHORT = { GAIN_CONFIRMED: 'GAIN', REGRESSION: 'REGRESSION', INCONCLUSIVE: 'INCONCL.', INVALID: 'INVALID' };
+    function stateMark(state, x, y) {
+      var m = STATE_MARK[state] || STATE_MARK.INCONCLUSIVE;
+      return mark(m[0], x, y, m[0] === 'circle' ? 4.5 : 5, m[1]);
+    }
+    function decodeChart(ns, w, pts) {
+      if (!pts.length) return noData(w, 100, 'This sweep has no decode point.');
+      var H = 316, L = 50, R = 14, Tp = 14, Bm = 60, pw = Math.max(80, w - L - R), bw = pw / pts.length;
+      var vals = [0];
+      pts.forEach(function (p) { [p.delta_pct, p.ci_lo_pct, p.ci_hi_pct].forEach(function (v) { if (isNum(v)) vals.push(v); }); if (isNum(p.mde_pct)) vals.push(p.mde_pct, -p.mde_pct); });
+      var d = domain(Math.min.apply(null, vals), Math.max.apply(null, vals), 6, true);
+      var y = function (v) { return Tp + (d.hi - v) / (d.hi - d.lo) * (H - Tp - Bm); };
+      var x = function (i) { return L + (i + 0.5) * bw; }, mw = Math.min(bw * 0.72, 110);
+      var s = svgOpen(w, H, 'Decode sweep: the paired difference AKLR on against off by batch size, with 95% intervals and the MDE band');
+      pts.forEach(function (p, i) {
+        if (isNum(p.mde_pct)) s += '<rect class="zone-idle" x="' + r1(x(i) - mw / 2) + '" y="' + r1(y(p.mde_pct)) + '" width="' + r1(mw) + '" height="' + r1(y(-p.mde_pct) - y(p.mde_pct)) + '"/>';
+      });
+      s += yGrid(d, y, L, L + pw, '%');
+      pts.forEach(function (p, i) {
+        var xc = x(i), has = isNum(p.delta_pct);
+        if (isNum(p.ci_lo_pct) && isNum(p.ci_hi_pct)) {
+          s += '<path class="ci" fill="none" d="M' + r1(xc) + ' ' + r1(y(p.ci_lo_pct)) + 'V' + r1(y(p.ci_hi_pct)) + 'M' + r1(xc - 5) + ' ' + r1(y(p.ci_lo_pct)) + 'h10M' + r1(xc - 5) + ' ' + r1(y(p.ci_hi_pct)) + 'h10"/>';
+        }
+        s += stateMark(p.state, xc, has ? y(p.delta_pct) : y(0));
+        if (bw >= 78) s += T(xc + 10, (has ? y(p.delta_pct) : y(0)) + 4, has ? pc(p.delta_pct) : 'no value', 'tb');
+        s += T(xc, H - Bm + 16, 'bs ' + (p.batch_size == null ? '?' : p.batch_size), 'tb', 'middle');
+        var label = bw >= 104 ? (p.state || 'n/a') : (STATE_SHORT[p.state] || p.state || 'n/a');
+        s += T(xc, H - Bm + 31, label, 't10', 'middle');
+        var id = tip(ns, {
+          t: p.name, s: (p.state || 'n/a') + (p.why ? ' · ' + p.why : ''),
+          rows: [{ l: 'Δ ON vs OFF', v: pc(p.delta_pct) }, { l: '95% CI', v: ci(p.ci_lo_pct, p.ci_hi_pct) }, { l: 'MDE', v: isNum(p.mde_pct) ? '±' + fmt(p.mde_pct, 2) + '%' : '—' },
+                 { c: 'var(--s-off)', l: 'OFF median', v: fmt(obj(p.tok_s).off, 1) + ' tok/s' }, { c: 'var(--s-on)', l: 'ON median', v: fmt(obj(p.tok_s).on, 1) + ' tok/s' },
+                 { l: 'rounds used', v: p.rounds_used == null ? '—' : String(p.rounds_used) }]
+        });
+        s += '<g class="xb" tabindex="0" data-tip="' + id + '"><rect class="hit wash" x="' + r1(xc - bw / 2) + '" y="' + Tp + '" width="' + r1(bw) + '" height="' + (H - Tp - 18) + '"/></g>';
+      });
+      s += T(L + pw / 2, H - 6, 'decode batch size', 'tm', 'middle');
+      return s + '</svg>';
+    }
+
+    // Sweep, prefill points: each arm's median tok/s as a bar.
+    function prefillChart(ns, w, p, max) {
+      var L = 44, R = 96, bh = 14, gap = 6, H = 2 * bh + gap + 8, pw = Math.max(60, w - L - R);
+      if (!(max > 0)) return noData(w, H, 'No tok/s for this point.');
+      var s = svgOpen(w, H, p.name + ': median tok/s, AKLR off and AKLR on');
+      s += '<line class="axis" x1="' + L + '" x2="' + L + '" y1="2" y2="' + (H - 2) + '"/>';
+      ['off', 'on'].forEach(function (a, row) {
+        var v = obj(p.tok_s)[a], y0 = 4 + row * (bh + gap);
+        s += T(L - 8, y0 + bh - 3, a.toUpperCase(), 'tb', 'end');
+        if (!isNum(v)) { s += T(L + 6, y0 + bh - 3, 'no value', 'tm'); return; }
+        var wd = Math.max(2, v / max * pw), rr = Math.min(4, wd / 2);
+        var id = tip(ns, { t: p.name, s: 'AKLR ' + a, rows: [{ c: 'var(--s-' + a + ')', l: 'median', v: fmt(v, 1) + ' tok/s' }] });
+        s += '<path class="seg f-' + a + '" tabindex="0" data-tip="' + id + '" d="M' + L + ' ' + y0 + 'h' + r1(wd - rr) + 'a' + rr + ' ' + rr + ' 0 0 1 ' + rr + ' ' + rr + 'v' + (bh - 2 * rr) +
+             'a' + rr + ' ' + rr + ' 0 0 1 ' + -rr + ' ' + rr + 'H' + L + 'z"/>' + T(L + wd + 6, y0 + bh - 3, fmt(v, 0) + ' tok/s', 'tb');
+      });
+      return s + '</svg>';
+    }
+
+    // L4: where a run's value sits against its band's lines.
+    function bandStrip(ns, w, name, b, digits) {
+      b = obj(b);
+      var marks = [b.severe_line, b.pass_line, b.mean].filter(isNum);
+      if (marks.length < 3) return noData(w, 40, 'No band lines for ' + name + '.');
+      var all = marks.concat(arr(b.values).filter(isNum));
+      if (isNum(b.value)) all.push(b.value);
+      var lo = Math.min.apply(null, all), hi = Math.max.apply(null, all), pad = (hi - lo) * 0.14 || 0.01;
+      lo -= pad; hi += pad;
+      var L = 6, pw = Math.max(80, w - 12), H = 78, y0 = 24, bh = 12;
+      var x = function (v) { return L + (v - lo) / (hi - lo) * pw; };
+      var s = svgOpen(w, H, name + ': the run against the band of its baselines');
+      var cut = [[lo, b.severe_line, 'zone-crit'], [b.severe_line, b.pass_line, 'zone-warn'], [b.pass_line, hi, 'zone-ok']];
+      cut.forEach(function (z, k) {
+        var x0 = x(z[0]) + (k ? 1 : 0), x1 = x(z[1]) - (k < 2 ? 1 : 0);
+        s += '<rect class="' + z[2] + '" x="' + r1(x0) + '" y="' + y0 + '" width="' + r1(Math.max(0, x1 - x0)) + '" height="' + bh + '" rx="2"/>';
+      });
+      [['severe', b.severe_line], ['pass', b.pass_line], ['mean', b.mean]].forEach(function (m) {
+        var xm = x(m[1]), anchor = xm < 24 ? 'start' : xm > w - 24 ? 'end' : 'middle';
+        s += '<line class="axis" style="stroke:var(--_ink-3)" x1="' + r1(xm) + '" x2="' + r1(xm) + '" y1="' + (y0 - 3) + '" y2="' + (y0 + bh + 3) + '"/>' +
+             T(xm, y0 + bh + 15, m[0], 'tm t10', anchor) + T(xm, y0 + bh + 27, fmt(m[1], digits), 't10', anchor);
+      });
+      arr(b.values).filter(isNum).forEach(function (v) { s += '<circle cx="' + r1(x(v)) + '" cy="' + (y0 + bh / 2) + '" r="2.6" class="ink3" stroke="var(--_surface)" stroke-width="1"/>'; });
+      if (isNum(b.value)) {
+        var xv = x(b.value), label = 'this run ' + fmt(b.value, digits), half = tw(label) / 2;
+        s += mark('diamond', xv, y0 + bh / 2, 6, 'ink ring') + T(Math.min(Math.max(xv, half + 2), w - half - 2), y0 - 9, label, 'tb', 'middle');
+      }
+      var id = tip(ns, {
+        t: name, s: arr(b.values).length + ' baselines · T = max(2 sd, Δbiz) = ' + fmt(b.T, digits),
+        rows: [{ l: 'this run', v: fmt(b.value, digits) }, { l: 'mean', v: fmt(b.mean, digits) }, { l: 'pass line (mean − T)', v: fmt(b.pass_line, digits) },
+               { l: 'severe line (mean − 1.5 T)', v: fmt(b.severe_line, digits) }, { l: 'sd', v: fmt(b.sd, digits) }]
+      });
+      return s + '<rect class="hit" tabindex="0" data-tip="' + id + '" x="0" y="0" width="' + w + '" height="' + H + '"/></svg>';
+    }
+
+    // L4: one line a baseline, on one hue ordered from the first baseline to the latest.
+    var OVER_DASH = ['7 5', '2 5', '12 4 2 4'];
+    var RAMP = { 1: [3], 2: [2, 4], 3: [1, 3, 5], 4: [1, 2, 4, 5], 5: [1, 2, 3, 4, 5] };
+    function rampOf(n) { var pick = RAMP[n]; return function (i) { return 'var(--b' + (pick ? pick[i] : 3) + ')'; }; }
+    function linesChart(ns, w, series, opts) {       // series: [{name, color, points: [[x, y]]}]
+      var xs = {}, ys = [];
+      series.forEach(function (sr) { sr.points.forEach(function (p) { if (isNum(p[1])) { xs[p[0]] = true; ys.push(p[1]); } }); });
+      var xv = Object.keys(xs).map(Number).sort(function (a, b) { return a - b; });
+      if (!xv.length) return noData(w, 90, opts.none);
+      var H = 204, L = 46, R = opts.R || 12, Tp = 10, Bm = 34, pw = Math.max(60, w - L - R);
+      var d = domain(Math.min.apply(null, ys), Math.max.apply(null, ys), 4);
+      var x0 = xv[0], x1 = xv[xv.length - 1] === x0 ? x0 + 1 : xv[xv.length - 1];
+      var x = function (v) { return L + 8 + (v - x0) / (x1 - x0) * (pw - 16); };
+      var y = function (v) { return Tp + (d.hi - v) / (d.hi - d.lo) * (H - Tp - Bm); };
+      var s = svgOpen(w, H, opts.label) + yGrid(d, y, L, L + pw) + '<line class="axis" x1="' + L + '" x2="' + r1(L + pw) + '" y1="' + (H - Bm) + '" y2="' + (H - Bm) + '"/>';
+      series.forEach(function (sr) {
+        s += '<path class="ln" style="stroke:' + sr.color + '"' + (sr.dash ? ' stroke-dasharray="' + sr.dash + '"' : '') + ' d="' + path(sr.points.map(function (p) { return [x(p[0]), isNum(p[1]) ? y(p[1]) : null]; })) + '"/>';
+        if (opts.dots) sr.points.forEach(function (p) { if (isNum(p[1])) s += '<circle cx="' + r1(x(p[0])) + '" cy="' + r1(y(p[1])) + '" r="4" class="ring" style="fill:' + sr.color + '"/>'; });
+      });
+      // direct labels at the end of the lines that ask for one; labels that end at the same step are spread apart
+      var ends = [];
+      series.forEach(function (sr) {
+        if (!sr.end) return;
+        var last = null;
+        sr.points.forEach(function (p) { if (isNum(p[1])) last = p; });
+        if (last) ends.push({ x: x(last[0]), y0: y(last[1]), y: y(last[1]), text: sr.end, color: sr.color });
+      });
+      ends.sort(function (a, b) { return a.x - b.x || a.y - b.y; });
+      for (var pass = 0; pass < 4; pass++) {
+        ends.forEach(function (e, k) {
+          var prev = ends[k - 1];
+          if (prev && Math.abs(prev.x - e.x) < 40 && e.y - prev.y < 12) { var push = (12 - (e.y - prev.y)) / 2; prev.y -= push; e.y += push; }
+        });
+      }
+      ends.forEach(function (e) {
+        e.y = Math.min(Math.max(e.y, Tp + 4), H - Bm - 3);
+        s += '<circle cx="' + r1(e.x) + '" cy="' + r1(e.y0) + '" r="3.5" class="ring" style="fill:' + e.color + '"/>' +
+             '<path d="M' + r1(e.x + 4) + ' ' + r1(e.y0) + 'L' + r1(e.x + 9) + ' ' + r1(e.y) + '" fill="none" style="stroke:' + e.color + '" stroke-width="1"/>' +
+             T(e.x + 11, e.y + 3.5, e.text, 't10 halo');
+      });
+      var xt = domain(x0, x1, Math.max(2, Math.min(8, Math.floor(pw / 56)))).ticks.filter(function (v) { return v >= x0 && v <= x1 && v === Math.round(v); });
+      xt.forEach(function (v) { s += T(x(v), H - Bm + 14, v, 'tm', 'middle'); });
+      s += T(L + pw / 2, H - 4, 'step', 'tm', 'middle');
+      xv.forEach(function (v, i) {
+        var left = i ? (x(v) + x(xv[i - 1])) / 2 : L, right = i < xv.length - 1 ? (x(v) + x(xv[i + 1])) / 2 : L + pw;
+        var id = tip(ns, { t: 'step ' + v, s: opts.what, rows: series.map(function (sr) {
+          var hit = null;
+          sr.points.forEach(function (p) { if (p[0] === v) hit = p[1]; });
+          return { c: sr.color, l: sr.name, v: fmt(hit, opts.digits) };
+        }) });
+        s += '<g class="xb" data-tip="' + id + '"><rect class="hit" x="' + r1(left) + '" y="' + Tp + '" width="' + r1(right - left) + '" height="' + (H - Tp - 10) + '"/><line class="cross" x1="' +
+             r1(x(v)) + '" x2="' + r1(x(v)) + '" y1="' + Tp + '" y2="' + (H - Bm) + '"/></g>';
+      });
+      return s + '</svg>';
+    }
+
+    // The daily pair: the mean raw reward of every block of steps, both arms; the last window (what is compared) is shaded.
+    function curveChart(ns, w, curve, win) {
+      var pts = arr(curve).filter(function (b) { return arr(b.steps).length === 2 && isNum(b.steps[0]) && isNum(b.steps[1]); }), vals = [];
+      pts.forEach(function (b) { ['off', 'on'].forEach(function (a) { if (isNum(b[a])) vals.push(b[a]); }); });
+      if (!pts.length || !vals.length) return noData(w, 100, 'No raw reward was logged for this pair.');
+      var H = 214, L = 50, R = 78, Tp = 24, Bm = 38, pw = Math.max(60, w - L - R);
+      var s0 = pts[0].steps[0], s1 = pts[pts.length - 1].steps[1] + 1;
+      var d = domain(Math.min.apply(null, vals), Math.max.apply(null, vals), 4);
+      var x = function (st) { return L + (st - s0) / (s1 - s0) * pw; }, mid = function (b) { return x((b.steps[0] + b.steps[1] + 1) / 2); };
+      var y = function (v) { return Tp + (d.hi - v) / (d.hi - d.lo) * (H - Tp - Bm); };
+      var name = function (b) { return b.steps[0] === b.steps[1] ? 'step ' + b.steps[0] : 'steps ' + b.steps[0] + '–' + b.steps[1]; };
+      var s = svgOpen(w, H, 'Mean raw reward by blocks of steps, AKLR off and AKLR on');
+      win = arr(win);
+      if (win.length === 2 && isNum(win[0]) && isNum(win[1])) {
+        var w0 = x(Math.max(win[0], s0)), w1 = x(Math.min(win[1] + 1, s1));
+        s += '<rect class="selband" x="' + r1(w0) + '" y="' + (Tp - 16) + '" width="' + r1(Math.max(0, w1 - w0)) + '" height="' + (H - Bm - Tp + 16) + '"/>' +
+             T(w0 + 5, Tp - 5, 'last window: steps ' + win[0] + '–' + win[1], 'tm t10');
+      }
+      s += yGrid(d, y, L, L + pw) + '<line class="axis" x1="' + L + '" x2="' + r1(L + pw) + '" y1="' + (H - Bm) + '" y2="' + (H - Bm) + '"/>';
+      var ends = [];
+      ['off', 'on'].forEach(function (a) {
+        s += '<path class="ln c-' + a + '" d="' + path(pts.map(function (b) { return [mid(b), isNum(b[a]) ? y(b[a]) : null]; })) + '"/>';
+        var last = null;
+        pts.forEach(function (b) { if (isNum(b[a])) { last = b; s += mark('circle', mid(b), y(b[a]), 4.5, 'ring f-' + a); } });
+        if (last) ends.push({ a: a, x: mid(last), v: last[a], y: y(last[a]) + 4 });
+      });
+      if (ends.length === 2 && Math.abs(ends[0].x - ends[1].x) < 40 && Math.abs(ends[0].y - ends[1].y) < 13) {
+        var m = (ends[0].y + ends[1].y) / 2, up = ends[0].y <= ends[1].y ? 0 : 1;
+        ends[up].y = m - 6.5; ends[1 - up].y = m + 6.5;
+      }
+      ends.forEach(function (e) { s += T(e.x + 10, e.y, (e.a === 'off' ? 'OFF ' : 'ON ') + fmt(e.v, 3), 'tb halo'); });
+      var every = Math.max(1, Math.ceil(52 / (pw / pts.length)));
+      pts.forEach(function (b, i) {
+        if (i % every === 0) s += T(mid(b), H - Bm + 14, b.steps[0] === b.steps[1] ? b.steps[0] : b.steps[0] + '–' + b.steps[1], 'tm', 'middle');
+        var both = isNum(b.off) && isNum(b.on);
+        var id = tip(ns, { t: name(b), s: 'mean raw reward of the block', rows: [{ c: 'var(--s-off)', l: 'OFF', v: fmt(b.off, 4) }, { c: 'var(--s-on)', l: 'ON', v: fmt(b.on, 4) },
+                                                                              { l: 'ON − OFF', v: both ? sgn(b.on - b.off, 4) : '—' }] });
+        s += '<g class="xb" tabindex="0" data-tip="' + id + '"><rect class="hit wash" x="' + r1(x(b.steps[0])) + '" y="' + (Tp - 16) + '" width="' + r1(x(b.steps[1] + 1) - x(b.steps[0])) + '" height="' + (H - Tp + 6) +
+             '"/><line class="cross" x1="' + r1(mid(b)) + '" x2="' + r1(mid(b)) + '" y1="' + (Tp - 16) + '" y2="' + (H - Bm) + '"/></g>';
+      });
+      return s + T(L + pw / 2, H - 4, 'steps (one point a block)', 'tm', 'middle') + '</svg>';
+    }
+
+    // Values with their intervals on one axis, a row each, against reference lines (a tolerance, zero).
+    function dotStrip(ns, w, rows, refs, o) {       // rows: [{label, cls, v, lo, hi, text, tip}], refs: [{v, label}]
+      var vals = [];
+      rows.forEach(function (r) { [r.v, r.lo, r.hi].forEach(function (v) { if (isNum(v)) vals.push(v); }); });
+      if (!vals.length) return noData(w, 60, o.none);
+      refs = refs.filter(function (r) { return isNum(r.v); });
+      refs.forEach(function (r) { vals.push(r.v); });
+      var L = Math.max.apply(null, rows.map(function (r) { return tw(r.label) + 22; }).concat(44)), R = 118, rh = 26, Tp = refs.length ? 24 : 8;
+      var H = Tp + rows.length * rh + 24, pw = Math.max(80, w - L - R);
+      var d = domain(Math.min.apply(null, vals), Math.max.apply(null, vals), Math.max(2, Math.min(6, Math.floor(pw / 80))));
+      var x = function (v) { return L + (v - d.lo) / (d.hi - d.lo) * pw; };
+      var s = svgOpen(w, H, o.label);
+      d.ticks.forEach(function (v) {
+        s += '<line class="grid" x1="' + r1(x(v)) + '" x2="' + r1(x(v)) + '" y1="' + Tp + '" y2="' + (H - 22) + '"/>' + T(x(v), H - 8, fmt(v || 0, d.dec), 'tm', 'middle');
+      });
+      // a reference line's label stands beside its top: the leftmost of several to its left, the others to the right
+      refs.sort(function (p, q) { return p.v - q.v; }).forEach(function (r, k) {
+        var xr = x(r.v), wide = tw(r.label, 10) + 6, left = (refs.length > 1 && k === 0 && xr - wide > 0) || xr + wide > w;
+        s += '<line class="axis" style="stroke:var(--_ink-3)" x1="' + r1(xr) + '" x2="' + r1(xr) + '" y1="6" y2="' + (H - 22) + '"/>' +
+             T(xr + (left ? -4 : 4), 14, r.label, 't10 halo', left ? 'end' : 'start');
+      });
+      rows.forEach(function (r, i) {
+        var yc = Tp + i * rh + rh / 2, end = L;
+        s += T(L - 8, yc + 4, r.label, 'tb', 'end');
+        if (!isNum(r.v)) { s += T(L + 6, yc + 4, 'no value', 'tm'); return; }
+        end = x(r.v);
+        if (isNum(r.lo) && isNum(r.hi)) {
+          s += '<path class="ci" fill="none" d="M' + r1(x(r.lo)) + ' ' + yc + 'H' + r1(x(r.hi)) + 'M' + r1(x(r.lo)) + ' ' + (yc - 5) + 'v10M' + r1(x(r.hi)) + ' ' + (yc - 5) + 'v10"/>';
+          end = x(r.hi);
+        }
+        s += mark(r.shape || 'circle', x(r.v), yc, r.shape === 'diamond' ? 6 : 4.5, 'ring ' + (r.cls || 'ink')) + T(end + 9, yc + 4, r.text, 'tb halo');
+        if (r.tip) s += '<rect class="hit" tabindex="0" data-tip="' + tip(ns, r.tip) + '" x="0" y="' + r1(yc - rh / 2) + '" width="' + w + '" height="' + rh + '"/>';
+      });
+      return s + '</svg>';
+    }
+
+    // ------------------------------------------------------------ pieces shared by the views
+    function chart(id, fn) { CH[id] = fn; return '<div class="chart" data-chart="' + id + '"></div>'; }
+    function runStrip(run) {
+      var env = obj(run.env);
+      return '<div class="runstrip"><span>Track B run <b class="mono">' + esc(run.run_id) + '</b></span><span>' + esc(day(run.date)) + '</span>' + badge(run.verdict) +
+        '<span>AKLR ' + sha(env.aklr_sha) + '</span><span>node <b>' + txt(env.node) + '</b></span><span>' + txt(env.model || env.model_id) + ' · ' + txt(env.topology) + '</span>' +
+        (isNum(run.wall_s) ? '<span>wall ' + dur(run.wall_s) + '</span>' : '') + (run.run_id === tb().latest ? tag('latest') : tag('not the latest', true)) + '</div>';
+    }
+    function noRun() { return empty('No Track B run has been published yet.', 'A daily run appears here after rl_e2e/report.py track-b has published it.'); }
+    function arrow(up) { return '<svg viewBox="0 0 10 10" aria-hidden="true"><path fill="currentColor" d="' + (up ? 'M5 1l4.5 8h-9z' : 'M5 9l4.5-8h-9z') + '"/></svg>'; }
+    function delta(v, lowerIsBetter, words) {
+      if (!isNum(v)) return '<span class="dl flat">Δ n/a</span>';
+      if (v === 0) return '<span class="dl flat">±0.00% <em>unchanged</em></span>';
+      var good = (v < 0) === !!lowerIsBetter;
+      return '<span class="dl ' + (good ? 'good' : 'bad') + '">' + arrow(v > 0) + pc(v) + ' <em>ON is ' + esc(words[v > 0 ? 0 : 1]) + '</em></span>';
+    }
+    function armPair(off, on, unit, d) {
+      var one = function (a, v) {
+        return '<div class="arm"><span><i class="key ' + a + '"></i>AKLR ' + a.toUpperCase() + '</span><b>' + fmt(v, d) + (isNum(v) ? '<small>' + unit + '</small>' : '') + '</b></div>';
+      };
+      return '<div class="pair">' + one('off', off) + one('on', on) + '</div>';
+    }
+    function kpi(label, body, cls) { return '<section class="card kpi ' + (cls || '') + '"><div class="lb">' + label + '</div>' + body + '</section>'; }
+    function list(items, none) {
+      items = arr(items);
+      return items.length ? '<ul>' + items.map(function (i) { return '<li class="wrap">' + esc(typeof i === 'string' ? i : JSON.stringify(i)) + '</li>'; }).join('') + '</ul>' : (none ? '<div class="mut sm">' + esc(none) + '</div>' : '');
+    }
+    var REGIME = {
+      rollout_bound: ['rollout_bound', 'info', 'The trainer waits for the engines: a faster rollout shortens the step.'],
+      train_bound: ['train_bound', 'idle', 'Training caps the step: the engines are ahead, a faster rollout does not show in the step time.']
+    };
+    function gpuTile(run) {
+      var u = obj(run.gpu_util), v = u.job_mean_pct;
+      if (!isNum(v)) {
+        return kpi('Job GPU utilization', '<div>' + badge('not recorded', 'idle', true) + '</div><div class="sm">No utilization was logged for this job, so it cannot be held to the 50% line.</div>', 'degraded');
+      }
+      var ok = v >= 50, lv = ok ? 'ok' : 'warn';
+      return kpi('Job GPU utilization', '<div class="pair"><div class="arm"><span>mean of the whole job</span><b>' + fmt(v, 1) + '<small>%</small></b></div></div>' +
+        '<div><div class="gm lv-' + lv + '" role="img" aria-label="' + fmt(v, 1) + ' percent, against the 50 percent line"><i style="width:' + Math.max(0, Math.min(100, v)) + '%"></i><span class="at"></span></div>' +
+        '<div class="gs"><span>0</span><span>50% line</span><span>100</span></div></div>' +
+        '<div class="chips">' + badge(ok ? 'at or above the 50% line' : 'below the 50% line', lv) + '</div>' +
+        '<div class="sm mut">' + (isNum(u.minutes) ? fmt(u.minutes, 0) + ' min logged' : 'minutes not recorded') + (isNum(u.cards) ? ' · ' + u.cards + ' cards' : '') + ' · by stage in Environment</div>');
+    }
+    var STAGE_ORDER = ['sweep', 'aa', 'e2e', 'e2e_off', 'e2e_on', 'evidence'];
+    function gpuCard(run) {
+      var u = obj(run.gpu_util), by = obj(u.by_stage), v = u.job_mean_pct;
+      var keys = STAGE_ORDER.filter(function (k) { return k in by; }).concat(Object.keys(by).filter(function (k) { return STAGE_ORDER.indexOf(k) < 0; }));
+      var bar = function (p) { return isNum(p) ? '<span class="meter" aria-hidden="true"><i style="width:' + Math.max(0, Math.min(100, p)) + '%"></i></span>' + fmt(p, 1) + '%' : '—'; };
+      return card('GPU utilization of the job', 'the whole job, and each stage’s window of it',
+        '<div class="facts" style="margin-bottom:10px"><div><span>job mean</span><b>' + (isNum(v) ? fmt(v, 1) + '% ' + badge(v >= 50 ? 'at or above the 50% line' : 'below the 50% line', v >= 50 ? 'ok' : 'warn') : badge('not recorded', 'idle')) + '</b></div>' +
+        '<div><span>minutes logged</span><b>' + fmt(u.minutes, 0) + '</b></div><div><span>cards</span><b>' + fmt(u.cards, 0) + '</b></div></div>' +
+        table(['Stage', '#Mean %', '#Minutes'], keys.map(function (k) {
+          var st = by[k], mean = isNum(st) ? st : obj(st).mean_pct;
+          return tr([td('<span class="mono">' + esc(k) + '</span>'), num(bar(mean)), num(fmt(obj(st).minutes, 0))]);
+        }), { none: 'No per-stage utilization was recorded for this run.' }) +
+        (u.logger_final_line ? '<p class="cap">Logger’s closing line: <span class="mono wrap">' + esc(u.logger_final_line) + '</span></p>' : ''));
+    }
+    function fixedEvalCard(fe) {
+      var scores = obj(fe.scores), ids = Object.keys(scores).sort(function (a, b) { return Number(a) - Number(b); }), rows = [], settings = obj(fe.settings);
+      ids.forEach(function (id) {
+        var k = Number(id), when = id !== '' && isNum(k) ? (k === 0 ? 'before training' : 'after ' + (k + 1) + ' steps') : 'rollout ' + id;
+        var sets = obj(scores[id]), names = Object.keys(sets).sort(), n = 0, correct = 0;
+        names.forEach(function (name, j) {
+          var sc = obj(sets[name]);
+          if (isNum(sc.n)) n += sc.n;
+          if (isNum(sc.correct)) correct += sc.correct;
+          rows.push(tr([td(j ? '' : '<b style="font-weight:600">' + esc(when) + '</b><span class="sub">rollout id ' + esc(id) + '</span>'), td('<span class="mono">' + esc(name) + '</span>'),
+                        num(fmt(sc.correct, 0) + ' / ' + fmt(sc.n, 0) + (sc.no_reward ? '<span class="sub">' + esc(sc.no_reward) + ' without a reward</span>' : '')), num(fmt(sc.accuracy, 4))]));
+        });
+        if (names.length > 1 && n) rows.push(tr([td(''), td('all sets'), num('<b>' + fmt(correct, 0) + ' / ' + fmt(n, 0) + '</b>'), num('<b>' + fmt(correct / n, 4) + '</b>')]));
+      });
+      return card('Fixed eval of the evidence run', txt(fe.manifest) + (isNum(fe.problems) ? ' · ' + fe.problems + ' problems' : '') + (isNum(fe.interval) ? ' · every ' + fe.interval + ' steps' : ''),
+        table(['Eval point', 'Dataset', '#Correct / n', '#Accuracy'], rows, { none: 'The evidence run recorded no eval score.' }) +
+        '<p class="cap">Greedy, one sample a problem, on the AKLR-on engines: the evidence run’s own short eval. Rollout id 0 is before training; id k is after k + 1 steps. ' +
+        'It is a few steps of one arm, not a convergence verdict (L4 is).</p>' +
+        (Object.keys(settings).length ? '<p class="cap">Settings: ' + Object.keys(settings).sort().map(function (k) { return '<span class="mono xs">' + esc(k) + ' ' + esc(isNum(settings[k]) ? String(settings[k]) : g(settings[k])) + '</span>'; }).join(' · ') + '</p>' : ''));
+    }
+    function legendArms(extra) {
+      return '<div class="legend"><span><i class="key off"></i>AKLR OFF</span><span><i class="key on"></i>AKLR ON</span>' + (extra || '') + '</div>';
+    }
+
+
+    // ------------------------------------------------------------ the daily pair: mechanisms, the eval after the last step, the last steps
+    var ARMS = [['off', 'OFF'], ['on', 'ON']];
+    function armKey(a) { return '<i class="key ' + a[0] + '"></i> ' + a[1]; }
+    function sub(html) { return '<span class="sub">' + html + '</span>'; }
+    function mechanismsCard(run) {
+      var e = obj(run.e2e), sv = run.served, recorded = !!e.mechanisms, m = obj(e.mechanisms), rows = [];
+      // a light: PASS / FAIL where the pair was held to the mechanism, "not asked" where its recipe did not ask,
+      // "not recorded" for a run published before the pair carried these checks
+      var light = function (asked, pass) {
+        return !asked ? badge(recorded ? 'not asked' : 'not recorded', 'idle') : pass === true ? badge('PASS') : pass === false ? badge('FAIL') : badge('n/a', 'idle');
+      };
+      rows.push(tr([td('<b>Expected operators</b>' + sub('what the timed AKLR-on arm served, by its own op trace')),
+        td(sv ? badge(sv.state || 'n/a') : badge('not judged', 'idle')),
+        td(!sv ? '<span class="mut">served is null in the manifest.</span>' :
+          esc(g(sv.served_by_every_scheduler)) + ' of ' + esc(g(sv.qualified)) + ' qualified operators served by every scheduler, ' + esc(g(sv.served_by_some_scheduler)) + ' by some' +
+          sub('engine guard ' + (sv.startup_guard_pass === true ? 'PASS' : sv.startup_guard_pass === false ? 'FAIL' : 'n/a') + ' · judged on ' + txt(sv.operators_judged_on)))]));
+
+      var we = m.weight_epochs, guard = obj(obj(sv).weight_epochs), scheds = obj(guard.schedulers), names = Object.keys(scheds).sort();
+      var expected = isNum(obj(we).expected) ? we.expected : isNum(guard.expected) ? guard.expected : null;
+      var engineOk = function (name) {
+        var sc = obj(scheds[name]);
+        return sc.strictly_increasing !== false && !(isNum(sc.last) && sc.last < expected) && !(isNum(sc.logged) && sc.logged < expected);
+      };
+      var bad = names.filter(function (name) { return !engineOk(name); });
+      var wePass = obj(we).pass === false || bad.length ? false : obj(we).pass === true || (!we && names.length) ? true : null;
+      rows.push(tr([td('<b>Weight epochs</b>' + sub('every engine counted the first sync and one update a step, each once and in rising order')),
+        td(light(expected != null, wePass)),
+        td(!we && !names.length ? DASH : (expected != null ? 'expected ' + esc(expected) : 'no count was asked of this pair') +
+          (we ? ' · last epoch ' + esc(g(we.last_epoch)) + ' · ' + (arr(we.engines_per_epoch).length ? esc(we.engines_per_epoch.join(' / ')) : '—') + ' engines an epoch' +
+                (expected == null ? sub('G3 check 3 (epochs logged, no traceback): ' + (we.pass === true ? 'PASS' : we.pass === false ? 'FAIL' : 'n/a')) : '') : '') +
+          (names.length ? '<div class="chips" style="margin-top:4px">' + names.map(function (name) {
+            var sc = obj(scheds[name]), ok = engineOk(name);
+            return '<span class="chip lv-' + (ok ? 'ok' : 'crit') + '">' + ico(ok ? 'ok' : 'crit') + '<span class="mono xs">' + esc(name) + '</span><span>' + esc(g(sc.logged)) + ' logged · last ' + esc(g(sc.last)) +
+              (sc.strictly_increasing === false ? ' · not rising' : '') + '</span></span>';
+          }).join('') + '</div>' : ''))]));
+
+      var wu = m.weight_update_equal;
+      rows.push(tr([td('<b>Weight update equal</b>' + sub('Miles’s --check-weight-update-equal: every tensor compared once after the first sync, both arms')),
+        td(light(!!wu, obj(wu).pass)),
+        td(!wu ? DASH : ARMS.map(function (a) {
+          var x = obj(wu[a[0]]);
+          return '<div>' + armKey(a) + ': ' + (x.requested === true ? 'requested' : x.requested === false ? '<b>not requested</b>' : 'request n/a') + ' · ' + esc(g(x.compares)) + ' compares · ' +
+            (x.unequal_tensors ? '<b>' + esc(g(x.unequal_tensors)) + ' unequal tensor' + (x.unequal_tensors > 1 ? 's' : '') + '</b>' : esc(g(x.unequal_tensors)) + ' unequal tensors') + '</div>';
+        }).join(''))]));
+
+      var r3 = m.r3_guard || obj(sv).r3_guard, routes = obj(obj(r3).moe_block_routes);
+      rows.push(tr([td('<b>R3 guard</b>' + sub('routing replay: select_experts stays sglang’s own, and no whole MoE block is served')),
+        td(light(!!r3, obj(r3).pass)),
+        td(!r3 ? DASH : 'select_experts hooked: ' + (arr(r3.select_experts_hooked_in).length ? '<b>' + esc(r3.select_experts_hooked_in.join(', ')) + '</b>' : 'no') +
+          ' · routed by AKLR: ' + (r3.select_experts_routed ? '<b>yes</b>' : 'no') +
+          (r3.judged_on ? ' · judged on the ' + esc(r3.judged_on) + '-level trace' : '') +
+          (arr(r3.moe_block_ops_served).length ? sub('whole-block ops served: <b>' + esc(r3.moe_block_ops_served.join(', ')) + '</b>') : '') +
+          Object.keys(routes).sort().map(function (route) {
+            var by = obj(routes[route]), results = Object.keys(by).sort();
+            return sub('<span class="mono xs">' + esc(route.split('.').slice(-2).join('.')) + '</span>: ' + (results.length ? results.map(function (result) {
+              return esc(result) + (arr(by[result]).filter(function (why) { return why && why !== '-'; }).length ? ' (' + esc(arr(by[result]).join(', ')) + ')' : '');
+            }).join(', ') : 'no route line'));
+          }).join('') + (arr(r3.problems).length ? list(r3.problems) : ''))]));
+      return card('Mechanisms of the pair — lights', 'read from the pair’s own logs · none of them costs a steady step',
+        table(['Mechanism', 'Light', 'What the logs show'], rows) +
+        '<p class="cap">“not asked”: the run’s recipe did not hold the pair to it. “not recorded”: the run was published before the daily pair carried these checks.</p>');
+    }
+    function finalEvalCard(run) {
+      var e = obj(run.e2e), fe = e.final_eval, pe = obj(run.pair_eval), info = obj(pe.on || pe.off), settings = obj(info.settings);
+      var title = 'Eval after the last step — AKLR on against off, problem by problem';
+      if (!fe) {
+        return card(title, '', empty('No eval after the last step for this run.',
+          'The pair carries none (final_eval is not in the manifest): a run published before the daily pair was evaluated, or a recipe with the eval off.'));
+      }
+      var arms = obj(fe.arms), p = fe.paired, pp = obj(p), ci95 = arr(pp.ci95), delayed = obj(e.eval_delayed_steps), evals = obj(e.evals);
+      var tile = function (a) {
+        var x = arms[a[0]];
+        return '<div class="arm"><span>' + armKey(a).replace('</i> ', '</i>AKLR ') + '</span>' +
+          (x ? '<b>' + esc(g(x.correct)) + '<small>/ ' + esc(g(x.problems)) + '</small></b><span>' + (isNum(x.accuracy) ? fmt(x.accuracy * 100, 1) + '% right' : 'accuracy n/a') +
+               ' · eval held the engines ' + (isNum(x.eval_wall_s) ? fmt(x.eval_wall_s, 0) + ' s' : 'n/a') + '</span>' +
+               (x.no_reward || x.truncated ? '<span>' + esc(g(x.no_reward)) + ' without a reward · ' + esc(g(x.truncated)) + ' truncated</span>' : '')
+             : '<b>—</b><span>no eval scores of this arm</span>') + '</div>';
+      };
+      var when = function (a) {
+        var made = arr(evals[a[0]]);
+        return a[1] + ': ' + (made.length ? made.map(function (x, k) {
+          return (x.rollout_id === 0 && k === 0 && info.before_training ? 'before training' : 'after step ' + esc(g(isNum(x.rollout_id) ? x.rollout_id + 1 : null))) + (isNum(x.wall_s) ? ' (' + fmt(x.wall_s, 0) + ' s)' : '');
+        }).join(', ') : 'no eval in its log');
+      };
+      var late = ARMS.map(function (a) { return arr(delayed[a[0]]).length ? a[1] + ' ' + delayed[a[0]].join(', ') : ''; }).filter(Boolean);
+      return card(title, (info.manifest ? esc(info.manifest) : 'fixed eval') + (isNum(info.problems) ? ' · ' + info.problems + ' problems' : '') + (isNum(info.interval) ? ' · after step ' + info.interval : ''),
+        '<div class="chips" style="margin-bottom:10px">' + badge(fe.state || 'n/a', fe.pass === false ? 'crit' : fe.pass === true ? 'ok' : 'idle', true) +
+        (fe.pass === false ? tag('fails the pair') : '') + '</div>' +
+        '<div class="kpi" style="margin-bottom:10px"><div class="pair">' + ARMS.map(tile).join('') + '</div></div>' +
+        (p ? '<div class="facts" style="margin-bottom:8px"><div><span>ON − OFF, share of the problems</span><b>' + sgn(pp.diff, 3) + '</b></div>' +
+             '<div><span>95% interval (bootstrap)</span><b>' + (ci95.length === 2 ? '[' + sgn(ci95[0], 3) + ', ' + sgn(ci95[1], 3) + ']' : '—') + '</b></div>' +
+             '<div><span>McNemar p</span><b>' + fmt(pp.mcnemar_p, 4) + '</b></div><div><span>tolerance</span><b>' + esc(g(fe.delta)) + '</b></div>' +
+             '<div><span>problems compared</span><b>' + esc(g(pp.problems)) + '</b></div></div>' +
+             chart('fe', function (ns, w) {
+               return dotStrip(ns, w, [{ label: 'ON − OFF', shape: 'diamond', v: pp.diff, lo: ci95[0], hi: ci95[1], text: sgn(pp.diff, 3),
+                                         tip: { t: 'ON − OFF', s: 'share of the problems, paired', rows: [{ l: 'difference', v: sgn(pp.diff, 3) }, { l: '95% interval', v: ci95.length === 2 ? '[' + sgn(ci95[0], 3) + ', ' + sgn(ci95[1], 3) + ']' : '—' },
+                                                                                                           { l: 'tolerance', v: g(fe.delta) }] } }],
+                 [{ v: 0, label: 'no difference' }, { v: isNum(fe.delta) ? -fe.delta : null, label: '− tolerance' }], { label: 'The paired difference ON minus OFF with its 95% interval, against zero and the tolerance', none: 'No paired difference.' });
+             }) +
+             '<h4>The same problems in both arms</h4>' + table(['', '#OFF right', '#OFF wrong'], [
+               tr([td('ON right'), num(esc(g(pp.both_right)) + sub('both right')), num(esc(g(pp.on_only)) + sub('ON only'))]),
+               tr([td('ON wrong'), num(esc(g(pp.off_only)) + sub('OFF only')), num(esc(g(pp.neither)) + sub('neither'))])])
+           : '<div class="notice' + (fe.pass === false ? ' crit' : '') + '" style="margin:0 0 8px">' + ico(fe.pass === false ? 'crit' : 'warn') + '<div><b>The arms were not compared.</b> ' + esc(fe.why || 'No reason recorded.') +
+             '<br>The eval after the last step is part of the daily pair: without it the pair does not pass.</div></div>') +
+        (p && fe.why ? '<p class="cap wrap">' + esc(fe.why) + '</p>' : '') +
+        '<p class="cap">Two fully-async runs share their prompts, not their trajectories, so the arms are held to a tolerance: the pair fails only when ON is worse by more than the tolerance <b>and</b> the whole 95% interval lies below zero.</p>' +
+        '<p class="cap">Evals in each arm’s log — ' + ARMS.map(when).join(' · ') + '. Steps delayed by an eval (taken out of the steady steps): ' + (late.length ? esc(late.join(' · ')) : 'none') + '.' +
+        (Object.keys(settings).length ? ' Settings: ' + Object.keys(settings).sort().map(function (k) { return '<span class="mono xs">' + esc(k) + ' ' + esc(isNum(settings[k]) ? String(settings[k]) : g(settings[k])) + '</span>'; }).join(' · ') + '.' : '') + '</p>');
+    }
+    function tailCard(run) {
+      var e = obj(run.e2e), tail = e.tail_window, per = obj(e.per_step);
+      var title = 'Convergence of the pair — reward and KL loss of the last steps';
+      if (!tail) {
+        return card(title, '', empty('No last-steps comparison for this run.',
+          'The pair carries none (tail_window is not in the manifest): a run published before the daily pair compared its last steps, or a recipe without a tail window.'));
+      }
+      var mt = obj(tail.metrics), rw = obj(mt.reward), span = arr(tail.steps), curve = arr(tail.curve);
+      var pm = function (mean, se) { return isNum(mean) ? esc(g(mean)) + (isNum(se) ? ' ± ' + esc(g(2 * se)) : '') : '—'; };
+      var metrics = [['reward', 'raw reward'], ['kl_loss', 'KL loss'], ['loss', 'loss']].filter(function (k) { return k[0] in mt; });
+      var judged = function (x) { return !!x.limits && x.limits !== 'reported'; };
+      var klSeries = ARMS.map(function (a) {
+        return { name: a[1], color: 'var(--s-' + a[0] + ')', end: a[1], points: arr(per[a[0]]).filter(function (row) { return isNum(row.kl_loss); }).map(function (row) { return [row.step, row.kl_loss]; }) };
+      });
+      var row = function (a, cls) {
+        var mean = rw[a + '_mean'], se = rw[a + '_se'];
+        return { label: a.toUpperCase(), cls: cls, v: mean, lo: isNum(se) ? mean - 2 * se : null, hi: isNum(se) ? mean + 2 * se : null, text: isNum(mean) ? fmt(mean, 4) + (isNum(se) ? ' ± ' + fmt(2 * se, 4) : '') : '',
+                 tip: { t: 'AKLR ' + a, s: 'mean raw reward of the last window', rows: [{ c: 'var(--s-' + a + ')', l: 'mean', v: fmt(mean, 4) }, { l: '2 SE', v: isNum(se) ? fmt(2 * se, 4) : '—' }, { l: 'steps', v: g(obj(rw.n)[a]) }] } };
+      };
+      return card(title, (span.length === 2 ? 'steps ' + esc(span[0]) + '–' + esc(span[1]) : 'the last steps') + (isNum(tail.window) ? ' · a window of ' + tail.window : '') + ' · a tolerance on window means, never step against step',
+        '<div class="chips" style="margin-bottom:10px">' + badge(tail.pass === true ? 'PASS' : tail.pass === false ? 'FAIL' : 'n/a', null, true) +
+        (arr(tail.failed).length ? tag('failed: ' + tail.failed.join(', ')) : '') + (tail.why ? '<span class="sm mut wrap">' + esc(tail.why) + '</span>' : '') + '</div>' +
+        '<div class="grid g2" style="margin-top:0"><div><h4 style="margin-top:0">Raw reward by blocks of steps</h4>' + legendArms() +
+          chart('curve', function (ns, w) { return curveChart(ns, w, curve, span); }) +
+          tview(table(['Steps', '#OFF mean reward', '#ON mean reward', '#ON − OFF'], curve.map(function (b) {
+            var st = arr(b.steps);
+            return tr([td(esc(st.join('–')), 'nw'), num(fmt(b.off, 4)), num(fmt(b.on, 4)), num(isNum(b.off) && isNum(b.on) ? sgn(b.on - b.off, 4) : '—')]);
+          }))) + '</div>' +
+        '<div><h4 style="margin-top:0">KL loss by step</h4>' + legendArms() +
+          chart('klloss', function (ns, w) {
+            return linesChart(ns, w, klSeries, { label: 'KL loss by step, AKLR off and AKLR on', what: 'train/kl_loss', digits: 6, none: 'No KL loss was logged step by step for this run.', R: 36 });
+          }) + '</div></div>' +
+        '<h4>Mean raw reward of the last window, ± 2 SE</h4>' +
+        chart('tailmeans', function (ns, w) {
+          return dotStrip(ns, w, [row('off', 'f-off'), row('on', 'f-on')], [{ v: isNum(rw.off_mean) && isNum(rw.tolerance) ? rw.off_mean - rw.tolerance : null, label: 'OFF − tolerance' }],
+            { label: 'Mean raw reward of the last window of each arm with two standard errors, against the off arm’s mean less the tolerance', none: 'No raw reward in the last steps of an arm.' });
+        }) +
+        table(['Metric', 'Status', '#OFF mean ± 2 SE', '#ON mean ± 2 SE', '#ON − OFF'], metrics.map(function (k) {
+          var x = obj(mt[k[0]]);
+          return tr([td(esc(k[1]), 'nw'), td(judged(x) || x.status !== 'PASS' ? badge(x.status || 'n/a') : badge('reported', 'idle')), num(pm(x.off_mean, x.off_se)), num(pm(x.on_mean, x.on_se)),
+                     num(isNum(x.diff) ? esc((x.diff > 0 ? '+' : '') + g(x.diff)).replace('-', '−') : '—')]);
+        }), { none: 'No window mean was recorded.' }) +
+        metrics.filter(function (k) { return judged(obj(mt[k[0]])); }).map(function (k) {
+          var x = obj(mt[k[0]]), n = obj(x.n);
+          return '<p class="cap">' + esc(k[1]) + ' is held to <span class="mono xs wrap">' + esc(x.limits) + '</span>' + (isNum(x.tolerance) ? ' · tolerance ' + esc(g(x.tolerance)) : '') + (isNum(x.ratio) ? ' · ON / OFF ' + fmt(x.ratio, 3) : '') +
+            (isNum(x.se_diff) ? ' · SE of the difference ' + esc(g(x.se_diff)) : '') + ' · steps with a value: OFF ' + esc(g(n.off)) + ', ON ' + esc(g(n.on)) + '</p>';
+        }).join('') +
+        '<p class="cap">The reward fails when the ON mean is lower than the OFF mean by more than the tolerance (the larger of the recipe’s delta and two standard errors of the difference): in the strip, an ON dot left of the “OFF − tolerance” line. ' +
+        'The KL loss fails when it is higher by more than its ratio and by more than two standard errors. The loss itself is reported, never judged.</p>');
+    }
+
+    // ------------------------------------------------------------ view 1: E2E
+    function viewE2E(run) {
+      var hist = arr(tb().history).map(function (p, i) { return { p: p, i: i }; })
+        .sort(function (a, b) { return day(a.p.date) < day(b.p.date) ? -1 : day(a.p.date) > day(b.p.date) ? 1 : a.i - b.i; }).map(function (o) { return o.p; });
+      var shown = hist.slice(-40);
+      var g3n = shown.filter(function (p) { return p.source === 'g3_pair'; }).length;
+      var histCard = card('History — E2E tok/GPU/s', esc(shown.length) + ' of ' + esc(hist.length) + ' points, by date',
+        !hist.length ? empty('No history yet.', 'The line starts with the first published daily run.') :
+        legendArms('<span><svg width="12" height="12"><circle cx="6" cy="6" r="4.5" class="ink3"/></svg>daily Track B run</span>' +
+          '<span><svg width="12" height="12"><path d="M6 1l5 5-5 5-5-5z" fill="none" stroke="var(--_ink-3)" stroke-width="2"/></svg>earlier G3 gate pair</span>') +
+        chart('hist', function (ns, w) { return histChart(ns, w, shown, run ? run.run_id : null); }) +
+        '<p class="cap">Round markers are daily Track B runs: both arms over their common steady steps. ' +
+        (g3n ? 'Diamonds (' + g3n + ') are earlier same-node pairs of the gate G3: their numbers are each arm’s own gate window, not common steady steps, so the faint line into them is a guide only. ' : '') +
+        'The regime of a point, when known, is in its tooltip. Click a daily point to select that run; the shaded column is the selected run.</p>' +
+        tview(table(['Date', 'Run', 'Source', 'Verdict', 'Regime', '#OFF tok/GPU/s', '#ON tok/GPU/s', '#Δ %'], shown.map(function (p) {
+          return tr([td(esc(day(p.date)), 'nw'), td('<span class="mono wrap">' + esc(p.run_id) + '</span>'), td(esc(p.source)), td(p.verdict ? badge(p.verdict) : DASH), td(txt(p.regime)),
+                     num(fmt(obj(p.e2e_tok_per_gpu_s).off, 1)), num(fmt(obj(p.e2e_tok_per_gpu_s).on, 1)), num(pc(obj(p.delta_pct).e2e_tok_per_gpu_s))], run && p.run_id === run.run_id ? 'sel' : '');
+        }))));
+      if (!run) return noRun() + '<div class="grid">' + histCard + '</div>';
+      var e = run.e2e, out = runStrip(run);
+      var stages = Object.keys(obj(run.stages)).map(function (name) {
+        var st = obj(run.stages[name]);
+        return '<span title="' + esc(st.why || '') + '">' + badge(name + ' ' + (st.state || 'n/a'), lvOf(st.state)) + '</span>';
+      }).join('');
+      var verdictTile = kpi('Run verdict', '<div>' + badge(run.verdict, null, true) + '</div>' + list(run.reasons, run.verdict === 'PASS' ? 'No reason recorded: every gating stage passed.' : 'No reason recorded.') +
+        (e ? '<div class="sm mut">G3 state ' + esc(e.g3_state || 'n/a') + (arr(e.failed_checks).length ? ' · failed checks: ' + esc(e.failed_checks.join(', ')) : '') + '</div>' : '') +
+        '<div class="chips">' + stages + '</div>');
+      if (!e) {
+        return out + '<div class="grid gk">' + verdictTile + gpuTile(run) + '</div><div class="grid">' +
+          empty('This run has no E2E result.', 'Its off / on pair did not reach a verdict (e2e is null in the manifest); the stage states above say where it stopped.') + histCard + '</div>';
+      }
+      var off = obj(obj(e.arms).off), on = obj(obj(e.arms).on), dp = obj(e.delta_pct), ra = obj(e.rollout_active), gain = obj(e.rollout_net_gain);
+      var regime = REGIME[e.regime];
+      var raMeasured = ra.status === 'MEASURED';
+      var raDelta = isNum(ra.on) && isNum(ra.off) && ra.off ? (ra.on / ra.off - 1) * 100 : null;
+      out += '<div class="grid gk">' + verdictTile +
+        kpi('Steady step time', armPair(off.step_time_s, on.step_time_s, 's', 2) + delta(dp.step_time, true, ['slower', 'faster'])) +
+        kpi('E2E tok/GPU/s', armPair(off.e2e_tok_per_gpu_s, on.e2e_tok_per_gpu_s, '', 1) + delta(dp.e2e_tok_per_gpu_s, false, ['higher', 'lower'])) +
+        kpi('Rollout wait in a steady step', armPair(obj(off.segments).rollout_wait_s, obj(on.segments).rollout_wait_s, 's', 2) + delta(dp.rollout_wait, true, ['longer', 'shorter'])) +
+        kpi('Rollout Active tok/GPU/s', raMeasured ?
+            armPair(ra.off, ra.on, '', 1) + delta(raDelta, false, ['higher', 'lower']) + '<div class="chips">' + badge('MEASURED') + (gain.state ? tag('net gain ' + gain.state) : '') + '</div>' +
+            (gain.basis ? '<div class="sm mut wrap">' + esc(gain.basis) + '</div>' : '') :
+            '<div class="chips">' + badge(ra.status || 'n/a', ra.status === 'INVALID' ? 'warn' : 'idle', true) + tag('degraded', true) + '</div>' +
+            '<div class="sm">No value: the rollout-active throughput was not ' + (ra.status === 'INVALID' ? 'valid' : 'measured') + ' for this run, so the rollout net gain is judged on a degraded basis' +
+            (gain.state ? ' (' + esc(gain.state) + ')' : '') + '.</div>' + (gain.basis ? '<div class="sm mut wrap">' + esc(gain.basis) + '</div>' : ''), raMeasured ? 'w2' : 'w2 degraded') +
+        kpi('Bottleneck mode', '<div>' + (regime ? badge(regime[0], regime[1], true) : badge('not known', 'idle', true)) + '</div><div class="sm">' +
+            esc(regime ? regime[2] : 'The regime of this pair was not determined.') + '</div><div class="sm mut">Common steady steps: ' +
+            (arr(e.steady_steps).length ? esc(e.steady_steps.join(', ')) + ' (' + e.steady_steps.length + ')' : 'none') + '</div>') + gpuTile(run) + '</div>';
+
+      var segRows = SEGS.map(function (sg, k) {
+        var a = obj(off.segments)[sg[0]], b = obj(on.segments)[sg[0]], both = isNum(a) && isNum(b);
+        return tr([td('<i class="sw" style="background:var(--g' + (k + 1) + ')"></i> ' + esc(sg[1])), num(fmt(a, 2)), num(fmt(b, 2)), num(both ? sgn(b - a) : '—'), num(both && a ? pc((b / a - 1) * 100, 1) : '—')]);
+      });
+      out += '<div class="grid g2">' + card('A steady step, part by part', 'mean over the common steady steps, seconds',
+        '<div class="legend">' + SEGS.map(function (sg, k) { return '<span><i class="sw" style="background:var(--g' + (k + 1) + ')"></i>' + esc(sg[1]) + '</span>'; }).join('') + '</div>' +
+        chart('seg', function (ns, w) { return segChart(ns, w, obj(e.arms)); }) +
+        table(['Part', '#OFF s', '#ON s', '#Δ s', '#Δ %'], segRows, {
+          foot: tr([td('step time'), num(fmt(off.step_time_s, 2)), num(fmt(on.step_time_s, 2)), num(isNum(off.step_time_s) && isNum(on.step_time_s) ? sgn(on.step_time_s - off.step_time_s) : '—'), num(pc(dp.step_time))])
+        }) + '<p class="cap">“other” is the step time less the four measured parts.</p>') + histCard + '</div>';
+
+      var per = obj(e.per_step), stepsOff = arr(per.off), stepsOn = arr(per.on);
+      if (stepsOff.length || stepsOn.length) {
+        var rowsBy = {};
+        stepsOff.forEach(function (row) { (rowsBy[row.step] = rowsBy[row.step] || {}).off = row; });
+        stepsOn.forEach(function (row) { (rowsBy[row.step] = rowsBy[row.step] || {}).on = row; });
+        out += '<div class="grid">' + card('Step time, step by step', 'seconds; the axis is the steady steps’ range',
+          legendArms('<span><svg width="12" height="12"><circle cx="6" cy="6" r="3.5" fill="none" stroke="var(--_ink-3)" stroke-width="2"/></svg>cold-start step (de-emphasised)</span>') +
+          chart('steps', function (ns, w) { return stepChart(ns, w, per); }) +
+          '<p class="cap">Steps classed cold_start* are not part of the steady state: they are drawn faint, and a value outside the axis is pinned to its edge with a triangle (the number is in the tooltip and the table).</p>' +
+          tview(table(['#Step', 'OFF class', '#OFF step s', '#OFF rollout s', 'ON class', '#ON step s', '#ON rollout s'], Object.keys(rowsBy).map(Number).sort(function (a, b) { return a - b; }).map(function (st) {
+            var a = obj(rowsBy[st].off), b = obj(rowsBy[st].on);
+            return tr([num(esc(st)), td(txt(a.class)), num(fmt(a.step_time_s, 2)), num(fmt(a.rollout_s, 2)), td(txt(b.class)), num(fmt(b.step_time_s, 2)), num(fmt(b.rollout_s, 2))]);
+          })))) + '</div>';
+      }
+      return out;
+    }
+
+    // ------------------------------------------------------------ view 2: rollout sweep
+    function prefillLabel(p) { return String(p.name || '').replace(/^prefill_/, '').toUpperCase(); }
+    function viewSweep(run) {
+      if (!run) return noRun();
+      var sw = run.sweep, out = runStrip(run);
+      if (!sw) {
+        out += '<div class="grid">' + empty('This run has no rollout sweep.', 'The sweep stage did not publish a board for it (sweep is null in the manifest).') + '</div>';
+      } else {
+        var pts = arr(sw.points);
+        var dec = pts.filter(function (p) { return p.kind === 'decode'; }).sort(function (a, b) { return (a.batch_size || 0) - (b.batch_size || 0); });
+        var pre = pts.filter(function (p) { return p.kind === 'prefill'; });
+        var cards = arr(sw.cards);
+        out += '<div class="grid">' + card('Daily board', '',
+          '<div class="facts"><div><span>board state</span><b>' + badge(sw.state || 'n/a', null, true) + '</b></div><div><span>stage</span><b>' + badge(sw.stage_state || 'n/a') + '</b></div>' +
+          '<div><span>rounds</span><b>' + (sw.rounds == null ? '—' : esc(sw.rounds)) + '</b></div><div><span>cards</span><b>' + (cards.length ? cards.length + ' (' + esc(cards.join(', ')) + ')' + (sw.parallel ? ' · in parallel' : '') : '—') + '</b></div>' +
+          '<div><span>wall</span><b>' + dur(sw.wall_s) + '</b></div><div><span>points</span><b>' + pts.length + '</b></div></div>' +
+          '<p class="cap"><b>Policy.</b> ' + esc(sw.policy || 'daily board: a REGRESSION at any point alarms; an INCONCLUSIVE point is shown and blocks nothing') + '</p>' +
+          (sw.why ? '<p class="cap wrap">' + esc(sw.why) + '</p>' : '') +
+          (arr(sw.alerts).length ? '<div class="notice crit">' + ico('crit') + '<div><b>Alerts</b>' + list(sw.alerts) + '</div></div>' : '') +
+          (arr(sw.problems).length ? '<div class="notice">' + ico('warn') + '<div><b>Problems</b>' + list(sw.problems) + '</div></div>' : '')) + '</div>';
+
+        var max = 0;
+        pre.forEach(function (p) { ['off', 'on'].forEach(function (a) { var v = obj(p.tok_s)[a]; if (isNum(v) && v > max) max = v; }); });
+        var markKey = function (state) { return '<span><svg width="14" height="14">' + stateMark(state, 7, 7) + '</svg>' + esc(state) + '</span>'; };
+        out += '<div class="grid g2">' + card('Decode — Δ% ON vs OFF by batch size', 'paired difference of tok/s, percent',
+          '<div class="legend">' + ['GAIN_CONFIRMED', 'REGRESSION', 'INCONCLUSIVE', 'INVALID'].map(markKey).join('') +
+          '<span><svg width="12" height="14"><path d="M6 1v12M2 1h8M2 13h8" stroke="var(--_ink-2)" stroke-width="1.5" fill="none"/></svg>95% CI</span>' +
+          '<span><i class="sw" style="background:var(--_idle-bg);border:1px solid var(--_line)"></i>± MDE of the point</span></div>' +
+          chart('decode', function (ns, w) { return decodeChart(ns, w, dec); }) +
+          '<p class="cap">A point gains only when its whole interval is above zero and the difference is at least the MDE (the smallest difference this many rounds can tell from noise); an interval inside the shaded band says nothing either way.</p>') +
+          card('Prefill — median tok/s, OFF vs ON', 'one scale for all prefill points',
+            pre.length ? legendArms() + pre.map(function (p, i) {
+              return '<div style="' + (i ? 'margin-top:14px;border-top:1px solid var(--_line);padding-top:10px' : '') + '"><div class="chips" style="margin-bottom:6px"><b>prefill ' + esc(prefillLabel(p)) + '</b>' +
+                (isNum(p.prompt_tokens) ? '<span class="mut sm">' + fmt(p.prompt_tokens, 0) + ' prompt tokens' + (isNum(p.requests) ? ' · ' + p.requests + ' requests' : '') + '</span>' : '') + badge(p.state || 'n/a') + '</div>' +
+                chart('pf' + i, function (ns, w) { return prefillChart(ns, w, p, max); }) +
+                '<div class="sm" style="margin-top:4px">Δ <b>' + pc(p.delta_pct) + '</b> · 95% CI ' + ci(p.ci_lo_pct, p.ci_hi_pct) + ' · MDE ' + (isNum(p.mde_pct) ? '±' + fmt(p.mde_pct, 2) + '%' : '—') +
+                (p.why ? ' <span class="mut">· ' + esc(p.why) + '</span>' : '') + '</div></div>';
+            }).join('') : empty('No prefill point in this sweep.', '')) + '</div>';
+
+        out += '<div class="grid">' + card('All points', 'in the protocol’s order',
+          table(['Point', 'State', '#Δ %', '95% CI', '#MDE ±%', '#OFF tok/s', '#ON tok/s', '#Rounds used', '#sd of pairs %', '#Calibrated σ %', '#sd / σ', 'Why'], pts.map(function (p) {
+            return tr([td('<span class="mono">' + esc(p.name) + '</span>', 'nw'), td(badge(p.state || 'n/a')), num(pc(p.delta_pct)), td(ci(p.ci_lo_pct, p.ci_hi_pct), 'num'), num(fmt(p.mde_pct, 2)),
+                       num(fmt(obj(p.tok_s).off, 1)), num(fmt(obj(p.tok_s).on, 1)), num(p.rounds_used == null ? '—' : esc(p.rounds_used)), num(fmt(p.sd_pair_pct, 3)), num(fmt(p.sigma_calibrated_pct, 3)),
+                       num(fmt(p.noise_ratio, 2)), td(txt(p.why))]);
+          }), { none: 'The sweep recorded no point.' })) + '</div>';
+      }
+      var aa = run.aa;
+      if (aa) {
+        var rec = aa.update_recommended;
+        out += '<div class="grid">' + card('Out-of-sample A/A — is the committed noise calibration still right?', 'AKLR off against AKLR off, the same protocol',
+          '<div class="facts"><div><span>stage</span><b>' + badge(aa.state || 'n/a') + '</b></div><div><span>rounds</span><b>' + (aa.rounds == null ? '—' : esc(aa.rounds)) + '</b></div>' +
+          '<div><span>wall</span><b>' + dur(aa.wall_s) + '</b></div><div><span>calibration update</span><b>' + (rec ? badge('update recommended', 'warn') : rec === false ? badge('not needed', 'ok') : badge('n/a', 'idle')) + '</b></div>' +
+          '<div><span>false positives under the committed σ</span><b>' + (arr(aa.false_positives_under_committed).length ? esc(aa.false_positives_under_committed.map(function (fp) {
+            var f = obj(fp); return typeof fp === 'string' ? fp : (f.point || '?') + ' ' + (f.state || '?') + ' (' + (f.candidate || '?') + ' vs ' + (f.reference || '?') + ')';
+          }).join(', ')) : 'none') + '</b></div></div>' +
+          (arr(aa.reasons).length ? '<div class="sm" style="margin:8px 0 2px"><b>Why</b>' + list(aa.reasons) + '</div>' : '<div style="height:8px"></div>') +
+          table(['Point', '#Committed σ %', '#New σ %', '#New / committed', '95% band of the ratio', 'Within band', '#Bias %', '95% CI of the bias', 'CI holds zero', '#Max |pair| %', '#Pairs new / committed'],
+            arr(aa.points).map(function (p) {
+              var band = arr(p.band_95), bci = arr(p.new_bias_ci95_pct);
+              var yes = function (v, okText, badText) { return v === true ? badge(okText, 'ok') : v === false ? badge(badText, 'warn') : DASH; };
+              return tr([td('<span class="mono">' + esc(p.name) + '</span>', 'nw'), num(fmt(p.committed_sigma_pct, 3)), num(fmt(p.new_sigma_pct, 3)), num(fmt(p.ratio_new_over_committed, 3)),
+                         td(band.length === 2 ? '[' + fmt(band[0], 3) + ', ' + fmt(band[1], 3) + ']' : '—', 'num'), td(yes(p.within_band, 'within', 'outside')), num(sgn(p.new_bias_pct, 3)),
+                         td(ci(bci[0], bci[1]), 'num'), td(yes(p.new_bias_ci_holds_zero, 'holds zero', 'excludes zero')), num(fmt(p.new_max_abs_pair_pct, 2)),
+                         num((p.new_n_pairs == null ? '—' : esc(p.new_n_pairs)) + ' / ' + (p.committed_n_pairs == null ? '—' : esc(p.committed_n_pairs)))]);
+            }), { none: 'The A/A run recorded no point.' })) + '</div>';
+      }
+      return out;
+    }
+
+    // ------------------------------------------------------------ view 3: health and convergence
+    var HEALTH_ORDER = ['abs_diff', 'train_rollout_kl', 'grad_norm', 'raw_reward', 'mean_response_len', 'policy_entropy', 'tis_clip_ratio', 'rollout_hbm', 'e2e_tok_per_gpu_s'];
+    function limits(l) {
+      var keys = Object.keys(obj(l));
+      return keys.length ? keys.map(function (k) { return '<span class="mono xs wrap">' + esc(k) + ' <b>' + esc(isNum(l[k]) ? String(Number(l[k].toPrecision(6))) : g(l[k])) + '</b></span>'; }).join('<br>') : DASH;
+    }
+    function trackA() {
+      var hist = arr(obj(DATA.track_a).history).map(function (a, i) { return { a: a, i: i }; })
+        .sort(function (x, y) { return day(x.a.date) > day(y.a.date) ? -1 : day(x.a.date) < day(y.a.date) ? 1 : y.i - x.i; }).map(function (o) { return o.a; });
+      if (!hist.length) return empty('No Track A summary yet.', 'results/gates/*track_a*summary*.json feed these lights.');
+      var top = hist.slice(0, 5), rest = hist.slice(5), cols = [], seen = {};
+      top.forEach(function (a) {
+        arr(a.legs).forEach(function (leg) { if (!seen[leg.name]) { seen[leg.name] = leg; cols.push(leg.name); } });
+      });
+      var body = '<div class="scroll"><table class="lights"><thead><tr><th>Date</th><th>Verdict</th><th>Run</th>' + cols.map(function (name) {
+        var leg = seen[name];
+        return '<th><span class="lg">' + esc(name) + '</span><span class="sub">' + txt(leg.kind) + ' · ' + txt(leg.model) + '</span></th>';
+      }).join('') + '</tr></thead><tbody>' + top.map(function (a) {
+        var by = {};
+        arr(a.legs).forEach(function (leg) { by[leg.name] = leg; });
+        return tr([td('<b>' + esc(day(a.date)) + '</b>', 'nw'), td(badge(a.verdict || 'n/a') + (a.partial ? '<span class="sub">' + tag('partial', true, 'not every leg was run') + '</span>' : '')),
+          td('<span class="mono wrap">' + esc(a.run_id) + '</span><span class="sub">' + txt(a.gpu_layout) + ' · ' + txt(a.node) + ' · AKLR ' + sha(a.aklr_sha) + ' · AITER ' + txt(a.aiter_mode) + '</span>')].concat(cols.map(function (name) {
+            var leg = by[name], ref = seen[name];
+            if (!leg) return td('<span class="mut xs">not in this run</span>');
+            var why = leg.why == null ? '' : String(leg.why);
+            return '<td' + (why ? ' title="' + esc(why) + '"' : '') + '>' + badge(leg.state || 'n/a') + (leg.gating === false ? ' ' + tag('non-gating', true, 'reported, not part of the verdict') : '') +
+              (leg.kind !== ref.kind || leg.model !== ref.model ? '<span class="sub">' + txt(leg.kind) + ' · ' + txt(leg.model) + '</span>' : '') +
+              (isNum(leg.wall_s) ? '<span class="sub">' + dur(leg.wall_s) + '</span>' : '') +
+              (why && leg.state !== 'PASS' ? '<span class="why" title="' + esc(why) + '">' + esc(why.length > 96 ? why.slice(0, 95) + '…' : why) + '</span>' : '') + '</td>';
+          })));
+      }).join('') + '</tbody></table></div><p class="cap">One row a Track A run, one light a leg; the column head gives the leg’s kind and model. A dashed “non-gating” leg is reported and is not part of the verdict; ' +
+        '“partial” marks a summary in which not every leg was run. Under a light that is not green: why, where the summary says (the full text is in the cell’s tooltip).</p>';
+      if (rest.length) {
+        body += '<details class="tv"><summary>' + rest.length + ' older Track A run' + (rest.length > 1 ? 's' : '') + '</summary>' + table(['Date', 'Run', 'Verdict', 'Partial', 'Failed legs'], rest.map(function (a) {
+          return tr([td(esc(day(a.date)), 'nw'), td('<span class="mono wrap">' + esc(a.run_id) + '</span>'), td(badge(a.verdict || 'n/a')), td(a.partial ? 'partial' : 'full'), td(txt(arr(a.failed_legs).join(', ')))]);
+        })) + '</details>';
+      }
+      return card('Track A — mechanism lights', 'newest first · one light a leg', body);
+    }
+    function trackBHealth(run) {
+      if (!run) return noRun();
+      var e = run.e2e, sv = run.served, out = runStrip(run) + '<div class="grid gh">';
+      if (!e) {
+        out += empty('No numeric health lights for this run.', 'They come from the E2E pair, which did not reach a verdict (e2e is null).');
+      } else {
+        var h = obj(e.health), keys = HEALTH_ORDER.filter(function (k) { return k in h; }).concat(Object.keys(h).filter(function (k) { return HEALTH_ORDER.indexOf(k) < 0; }));
+        var eng = obj(e.engine);
+        out += card('Numeric health lights', 'AKLR on against AKLR off, steady steps',
+          table(['Metric', 'Status', '#OFF', '#ON', '#Δ', 'Limits'], keys.map(function (k) {
+            var m = obj(h[k]), hbm = k === 'rollout_hbm';
+            var peak = obj(m.peak_gib);
+            var extra = hbm ? (isNum(m.delta_gib) ? sgn(m.delta_gib) + ' GiB' : '—') : isNum(m.delta_pct) ? pc(m.delta_pct) : '—';
+            return tr([td('<span class="mono">' + esc(k) + '</span>' + (hbm ? '<span class="sub">' + esc(m.stat || 'stat n/a') + ', GiB' + (isNum(peak.off) || isNum(peak.on) ? ' · peak ' + fmt(peak.off, 1) + ' / ' + fmt(peak.on, 1) : '') + '</span>' : '')),
+                       td(badge(m.status || 'n/a')), num(esc(g(m.off))), num(esc(g(m.on))), num(extra), td(limits(m.limits))]);
+          }), { none: 'No health metric was recorded.' }) +
+          (arr(e.screen_alarms).length ? '<div class="notice">' + ico('warn') + '<div><b>Screen alarms</b>' + list(e.screen_alarms) + '</div></div>' : '') +
+          (arr(e.not_logged).length ? '<p class="cap">Not logged by this trainer: ' + esc(e.not_logged.join(', ')) + '.</p>' : '') +
+          '<p class="cap"><b>What this screen is.</b> ' + esc(e.screen_positioning || 'Preliminary risk screening; it is not a convergence proof (L4 is).') + '</p>' +
+          (Object.keys(eng).length ? '<h4>Engines (tracked, not gated)</h4>' + table(['', '#OFF', '#ON'], ['engines_ready', 'engine_startup_s', 'freeze_gc_failed_count'].filter(function (k) { return k in eng; }).map(function (k) {
+            return tr([td('<span class="mono">' + esc(k) + '</span>'), num(esc(g(obj(eng[k]).off))), num(esc(g(obj(eng[k]).on)))]);
+          })) + (eng.note ? '<p class="cap">' + esc(eng.note) + '</p>' : '') : ''));
+      }
+      out += '<div class="col">' + card('Expected operators — were they served?', 'the AKLR-on engines against the recipe’s registrations',
+        !sv ? empty('Not judged for this run.', 'served is null in the manifest.') :
+        '<div style="margin-bottom:10px">' + badge(sv.state || 'n/a', null, true) + '</div>' +
+        '<div class="facts"><div><span>registered</span><b>' + esc(g(sv.registered)) + '</b></div><div><span>qualified</span><b>' + esc(g(sv.qualified)) + '</b></div>' +
+        '<div><span>served by some scheduler</span><b>' + esc(g(sv.served_by_some_scheduler)) + ' / ' + esc(g(sv.qualified)) + '</b></div>' +
+        '<div><span>served by every scheduler</span><b>' + esc(g(sv.served_by_every_scheduler)) + ' / ' + esc(g(sv.qualified)) + '</b></div>' +
+        '<div><span title="the start of the engines (hooks, provider) and, where the recipe asks, the weight epochs and the R3 guard">engine guard</span><b>' + (sv.startup_guard_pass === true ? badge('PASS') : sv.startup_guard_pass === false ? badge('FAIL') : badge('n/a', 'idle')) + '</b></div></div>' +
+        '<p class="cap">Guard judged on <span class="mono">' + txt(sv.guard_judged_on) + '</span>; operators judged on <span class="mono">' + txt(sv.operators_judged_on) + '</span>.</p>' +
+        (arr(sv.problems).length ? '<div class="notice">' + ico('warn') + '<div><b>Problems</b>' + list(sv.problems) + '</div></div>' : '')) +
+        (run.fixed_eval ? safe('fixed eval', function () { return fixedEvalCard(obj(run.fixed_eval)); }) : '') + '</div>';
+      return out + '</div><div class="grid">' + safe('mechanisms', function () { return mechanismsCard(run); }) + '</div>' +
+        '<div class="grid g2">' + safe('eval after the last step', function () { return finalEvalCard(run); }) + safe('last steps', function () { return tailCard(run); }) + '</div>';
+    }
+    function tttChip(t) {
+      t = obj(t);
+      var st = t.state || 'n/a', text;
+      if (st === 'REACHED') text = 'at step <b>' + esc(g(t.step)) + '</b> · score ' + fmt(t.score, 4) + ' ≥ target ' + esc(g(t.target_score)) + (isNum(t.wall_s) ? ' · ' + dur(t.wall_s) + ' to it' : '');
+      else if (st === 'TARGET_NOT_REACHED') text = 'best score ' + fmt(t.best_score, 4) + (t.best_at_step != null ? ' at step ' + esc(g(t.best_at_step)) : '') + ' · target ' + esc(g(t.target_score));
+      else if (st === 'NO_TARGET') text = 'the recipe sets no target score';
+      else text = '';
+      return '<span class="chip lv-' + lvOf(st) + '">' + ico(lvOf(st)) + '<b>' + esc(st) + '</b><span>' + text + '</span></span>';
+    }
+    function l4Card(v, i) {
+      var label = /^(\d+)\/(\d+)$/.exec(v.baselines_label || ''), bl = v.band_lines, h = obj(v.health), th = obj(DATA.health_thresholds);
+      var facts = '<div class="facts"><div><span>final eval accuracy</span><b>' + fmt(v.eval_final_accuracy, 4) + '</b></div><div><span>reward, tail mean</span><b>' + fmt(v.reward_tail_mean, 4) + '</b></div>' +
+        '<div><span>steps done</span><b>' + esc(g(h.steps_done)) + ' / ' + esc(g(h.steps_wanted == null ? v.steps : h.steps_wanted)) + '</b></div>' +
+        '<div><span>abs_diff mean</span><b>' + esc(g(h.abs_diff_mean)) + '</b></div><div><span>KL mean</span><b>' + esc(g(h.kl_mean)) + '</b></div>' +
+        (h.rc ? '<div><span>exit code</span><b>' + esc(h.rc) + '</b></div>' : '') + (h.oom_lines ? '<div><span>OOM lines</span><b>' + esc(h.oom_lines) + '</b></div>' : '') + '</div>';
+      return '<section class="card l4"><div class="hd">' + badge(v.state, null, true) + tag('rule ' + (v.priority || '?'), false, 'the first of the rules P1–P5 that applied') +
+        '<span class="sm">baselines <b>' + esc(v.baselines_label || 'n/a') + '</b> ' + (label ? pips(+label[1], +label[2]) : '') + '</span>' + (v.is_recheck ? tag('re-run of a NEEDS_RECHECK', true) : '') + '</div>' +
+        '<div class="sm mut"><span class="mono wrap">' + esc(v.run_id) + '</span><br>' + esc(day(v.date)) + ' · ' + txt(v.role) + ' · AKLR ' + txt(v.arm) + ' · seed ' + txt(v.seed) + ' · ' + txt(v.steps) + ' steps' +
+        (v.node ? ' · ' + esc(v.node) : '') + (v.aklr_sha ? ' · ' + sha(v.aklr_sha) : '') + (v.band ? ' · band ' + sha(v.band, 8) : '') + '</div>' +
+        list(v.why, 'No reason recorded.') + facts +
+        (bl ? '<div><h4>Eval accuracy against the band</h4>' + chart('l4e' + i, function (ns, w) { return bandStrip(ns, w, 'eval accuracy', obj(bl).eval, 4); }) +
+              '<h4>Reward (tail mean) against the band</h4>' + chart('l4r' + i, function (ns, w) { return bandStrip(ns, w, 'reward tail mean', obj(bl).reward, 4); }) +
+              '</div>'
+            : '<div class="sm mut">No band lines: ' + (v.priority === 'P1' ? 'a hard red line decided before any band was consulted.' : 'the band is not drawn until it has all of its baselines.') + '</div>') +
+        '<div class="ttt"><div class="lb">Time-to-Target-Score — reported beside the state, never part of it</div>' + tttChip(v.time_to_target) + '</div></section>';
+    }
+    function bandCard(b, i) {
+      var bases = arr(b.baselines), col = rampOf(bases.length);
+      var name = function (r) { return 'seed ' + (r.seed == null ? '?' : r.seed); };
+      var legend = '<div class="legend">' + bases.map(function (r, k) { return '<span><svg width="16" height="8"><path d="M1 4h14" stroke="' + col(k) + '" stroke-width="2" stroke-linecap="round"/></svg>' + esc(name(r)) + '</span>'; }).join('') + '</div>';
+      var evalSeries = bases.map(function (r, k) { return { name: name(r), color: col(k), points: arr(r.eval_points).map(function (p) { return [p.step, p.accuracy]; }) }; });
+      var rewardSeries = bases.map(function (r, k) { return { name: name(r), color: col(k), points: arr(r.reward_by_step).map(function (v, st) { return [st, v]; }) }; });
+      // the newest three runs judged against this band that are not its baselines: their reward, dashed, over the baselines'
+      var baseIds = {};
+      bases.forEach(function (r) { baseIds[r.run_id] = true; });
+      var over = arr(obj(DATA.convergence).verdicts).map(function (v, k) { return { v: v, k: k }; })
+        .filter(function (o) { return o.v.band === b.band && o.v.role !== 'baseline' && !baseIds[o.v.run_id] && arr(o.v.reward_by_step).some(isNum); })
+        .sort(function (p, q) { return day(p.v.date) > day(q.v.date) ? -1 : day(p.v.date) < day(q.v.date) ? 1 : q.k - p.k; }).slice(0, 3).map(function (o) { return o.v; });
+      var overSeries = over.map(function (v, k) {
+        return { name: day(v.date) + ' seed ' + (v.seed == null ? '?' : v.seed) + ' · ' + v.state, color: v.arm === 'off' ? 'var(--s-off)' : 'var(--s-on)', dash: OVER_DASH[k],
+                 end: day(v.date).slice(5) + ' ' + v.state, points: arr(v.reward_by_step).map(function (val, st) { return [st, val]; }) };
+      });
+      var overR = overSeries.length ? 24 + Math.max.apply(null, overSeries.map(function (sr) { return tw(sr.end, 10); })) : 0;
+      var overLegend = overSeries.length ? '<div class="legend">' + overSeries.map(function (sr, k) {
+        return '<span><svg width="22" height="8"><path d="M1 4h20" stroke="' + sr.color + '" stroke-width="2" stroke-dasharray="' + sr.dash + '"/></svg>run ' + esc(sr.name) + ' (AKLR ' + txt(over[k].arm) + ')</span>';
+      }).join('') + '</div>' : '';
+      var steps = {};
+      rewardSeries.concat(overSeries).forEach(function (sr) { sr.points.forEach(function (p) { steps[p[0]] = true; }); });
+      return card('Band <span class="mono">' + esc(String(b.band).slice(0, 8)) + '</span> — ' + esc(b.count) + ' of ' + esc(b.needed) + ' baselines ' + pips(b.count, b.needed),
+        txt(b.model_id) + ' · ' + txt(b.steps) + ' steps · image ' + dig(b.image_digest) + ' · eval sets ' + sha(b.eval_sets_sha256, 10),
+        (b.count < b.needed ? '<p class="cap" style="margin:0 0 8px">Calibrating: ' + esc(b.needed - b.count) + ' more golden baseline' + (b.needed - b.count > 1 ? 's' : '') + ' before a band is drawn; until then runs of this band are BASELINE_CALIBRATING.</p>' : '') +
+        table(['Baseline', '#Seed', 'Node', '#Final eval', '#Reward tail', '#abs_diff', '#KL', '#Step s'], bases.map(function (r, k) {
+          return tr([td('<svg width="16" height="8" style="margin-right:6px"><path d="M1 4h14" stroke="' + col(k) + '" stroke-width="2" stroke-linecap="round"/></svg><span class="mono wrap">' + esc(r.run_id) + '</span>'), num(txt(r.seed)), td(txt(r.node)),
+                     num(fmt(r.eval_final_accuracy, 4)), num(fmt(r.reward_tail_mean, 4)), num(esc(g(r.abs_diff_mean))), num(esc(g(r.kl_mean))), num(fmt(r.step_time_mean_s, 1))]);
+        }), { none: 'No baseline registered in this band yet.' }) +
+        (bases.length ? '<div class="grid g2"><div><h4>Eval accuracy by step</h4>' + legend + chart('be' + i, function (ns, w) {
+            return linesChart(ns, w, evalSeries, { label: 'Eval accuracy by step, one line a baseline', what: 'eval accuracy', digits: 4, dots: true, none: 'No eval point.' });
+          }) + '</div><div><h4>Reward by step</h4>' + legend + overLegend + chart('br' + i, function (ns, w) {
+            return linesChart(ns, w, rewardSeries.concat(overSeries), { label: 'Raw reward by step, one line a baseline seed' + (overSeries.length ? ', and the newest runs judged against the band, dashed' : ''),
+                                                                         what: 'raw reward', digits: 4, none: 'No reward was logged.', R: overR });
+          }) + (overSeries.length ? '<p class="cap">Dashed, in the colour of their arm: the newest ' + overSeries.length + ' run' + (overSeries.length > 1 ? 's' : '') +
+            ' judged against this band (not its baselines), labelled with date and state. A line that stops early is a run that did not finish its steps.</p>' : '') + '</div></div>' +
+          tview(table(['#Step'].concat(bases.map(function (r) { return '#reward, ' + name(r); })).concat(overSeries.map(function (sr) { return '#reward, run ' + sr.end; })).concat(bases.map(function (r) { return '#eval, ' + name(r); })),
+            Object.keys(steps).map(Number).sort(function (a, c) { return a - c; }).map(function (st) {
+              return tr([num(esc(st))].concat(bases.map(function (r) { return num(fmt(arr(r.reward_by_step)[st], 4)); })).concat(over.map(function (v) { return num(fmt(arr(v.reward_by_step)[st], 4)); })).concat(bases.map(function (r) {
+                var hit = null;
+                arr(r.eval_points).forEach(function (p) { if (p.step === st) hit = p.accuracy; });
+                return num(hit == null ? '' : fmt(hit, 4));
+              })));
+            }))) : ''));
+    }
+    function viewHealth(run) {
+      var conv = obj(DATA.convergence);
+      var verdicts = arr(conv.verdicts).map(function (v, i) { return { v: v, i: i }; })
+        .sort(function (a, b) { return day(a.v.date) > day(b.v.date) ? -1 : day(a.v.date) < day(b.v.date) ? 1 : b.i - a.i; }).map(function (o) { return o.v; });
+      var top = verdicts.slice(0, 6), rest = verdicts.slice(6);
+      return '<h2 style="margin-top:0">Track A <small>mechanism: does each leg of the stack still work?</small></h2>' + safe('Track A', trackA) +
+        '<h2>Track B <small>numeric health of the selected run’s E2E pair — preliminary risk screening, not a convergence proof</small></h2>' + safe('Track B health', function () { return trackBHealth(run); }) +
+        '<h2>L4 convergence <small>one long run against the golden AKLR-off baselines · states: ' + esc(arr(conv.states).join(' / ') || 'PASS / BASELINE_CALIBRATING / NEEDS_RECHECK / FAIL') + '</small></h2>' +
+        safe('L4 verdicts', function () {
+          if (!verdicts.length) return empty('No L4 verdict yet.', 'rl_e2e/report.py convergence publishes one for each long run.');
+          return '<p class="cap" style="margin:0 0 8px">Band strips, where a band exists: the lines are the mean of the baselines, pass = mean − T and severe = mean − 1.5 T (T = max(2 sd, Δbiz)). ' +
+            'Left of severe fails (P3), between the two is re-checked once (P5), at or right of pass passes (P4). Dots are the baselines, the diamond is the run. ' +
+            'Time-to-Target-Score is reported beside the state and never decides it.</p>' +
+            '<div class="grid g3" style="margin-top:0">' + top.map(l4Card).join('') + '</div>' +
+            (rest.length ? '<details class="tv"><summary>' + rest.length + ' older verdict' + (rest.length > 1 ? 's' : '') + '</summary>' +
+              table(['Date', 'Run', 'State', 'Rule', 'Baselines', '#Final eval', '#Reward tail', 'Time to target', 'Why'], rest.map(function (v) {
+                return tr([td(esc(day(v.date)), 'nw'), td('<span class="mono wrap">' + esc(v.run_id) + '</span>'), td(badge(v.state)), td(txt(v.priority)), td(txt(v.baselines_label)), num(fmt(v.eval_final_accuracy, 4)),
+                           num(fmt(v.reward_tail_mean, 4)), td(txt(obj(v.time_to_target).state)), td('<span class="wrap">' + esc(arr(v.why).join('; ')) + '</span>')]);
+              })) + '</details>' : '');
+        }) +
+        '<h2>Golden baselines <small>a band is one model, image, AITER, recipe, eval set and step count</small></h2>' +
+        safe('L4 bands', function () {
+          var bands = arr(conv.bands);
+          if (!bands.length) return empty('No band yet.', 'The first AKLR-off run judged with --role baseline --register starts one.');
+          return '<div class="grid" style="margin-top:0">' + bands.map(bandCard).join('') + '</div>';
+        });
+    }
+
+    // ------------------------------------------------------------ view 4: environment and operators
+    function viewEnv(run) {
+      var ledger = arr(DATA.env_ledger).slice().sort(function (a, b) { return day(a.date) > day(b.date) ? -1 : day(a.date) < day(b.date) ? 1 : 0; });
+      var ledgerHead = ['Date', 'Track', 'Run', 'Verdict', 'AKLR', 'Image digest', 'AITER mode / sha', 'Node', 'Run key', '#Seed'];
+      var ledgerRow = function (r) {
+          return tr([td(esc(day(r.date)), 'nw'), td(tag(r.track)), td('<span class="mono wrap">' + esc(r.run_id) + '</span>' + (run && r.track === 'B' && r.run_id === run.run_id ? ' ' + tag('selected') : '')),
+                     td(badge(r.verdict || 'n/a')), td(sha(r.aklr_sha)), td(dig(r.image_digest)), td(r.aiter_mode || r.aiter_sha ? txt(r.aiter_mode) + ' / ' + sha(r.aiter_sha) : DASH), td(txt(r.node), 'nw'), td(sha(r.run_key, 14)), num(txt(r.seed))],
+                    run && r.track === 'B' && r.run_id === run.run_id ? 'sel' : '');
+      };
+      var out = card('Environment ledger', esc(ledger.length) + ' runs of Track A, Track B and L4, newest first',
+        table(ledgerHead, ledger.slice(0, 30).map(ledgerRow), { none: 'The ledger is empty.' }) +
+        (ledger.length > 30 ? '<details class="tv"><summary>' + (ledger.length - 30) + ' older runs</summary>' + table(ledgerHead, ledger.slice(30).map(ledgerRow)) + '</details>' : ''));
+      if (!run) return out + '<div class="grid">' + noRun() + '</div>';
+      out += '<h2>The selected run <small>its GPU utilization, then two operator tables that answer two different questions</small></h2>' + runStrip(run) +
+        '<div class="grid">' + safe('GPU utilization', function () { return gpuCard(run); }) + '</div>';
+      var a = run.table_a, b = run.table_b;
+      // where table A comes from: the timed AKLR-on arm of the pair (its own op-level trace), or an evidence run asked for beside it
+      var timedSteps = arr(obj(obj(run.e2e).per_step).on).length;
+      var aFrom = !a ? null : a.from === 'track_b_aklr_on' ? ['the timed AKLR-on arm of the pair' + (timedSteps ? ' (' + timedSteps + ' steps)' : ''), 'its own op-level trace: the arm that is measured is the arm that is shown']
+        : /_evidence$/.test(a.from || '') ? ['the evidence run', 'a short AKLR-on run traced in full beside the pair, not the timed arm']
+        : [a.from ? String(a.from) : 'not recorded', ''];
+      out += '<div class="grid">' + card('<span class="letter">A</span>Table A — what AKLR’s dispatch decided',
+        'each distinct call once — from AKLR_TRACE in the engines’ schedulers' + (aFrom ? ' · ' + esc(aFrom[0]) : ''),
+        !a ? empty('No table A for this run.', 'No AKLR-on log traced at op level was published (table_a is null).') :
+        '<p class="cap" style="margin:0 0 10px">A decision per distinct call (contract and point), counted once a process: it says <b>which kernel AKLR chose or why it fell back</b>. It is not a count of executions — a point listed once may have run a million times or hardly at all; table B measures that.</p>' +
+        '<div class="facts" style="margin-bottom:10px"><div><span>from</span><b>' + esc(aFrom[0]) + '</b>' + (a.from ? '<span class="mono">' + esc(a.from) + '</span>' : '') + (aFrom[1] ? '<span>' + esc(aFrom[1]) + '</span>' : '') + '</div>' +
+        '<div><span>schedulers</span><b>' + esc(g(a.schedulers)) + '</b></div>' +
+        '<div><span>distinct calls</span><b>' + esc(g(a.ops_total == null ? arr(a.ops).length : a.ops_total)) + (a.ops_total > arr(a.ops).length ? ' (' + arr(a.ops).length + ' listed)' : '') + '</b></div>' +
+        '<div><span>source</span><b style="font-weight:400">' + txt(a.source) + '</b></div></div>' +
+        '<h4>By contract</h4>' + table(['Contract', '#Served points', '#Fallback points', 'Kernels', 'Fallback reasons'], arr(a.contracts).map(function (c) {
+          return tr([td('<span class="mono">' + esc(c.contract) + '</span>', 'nw'), num(esc(g(c.served_points))), num(esc(g(c.fallback_points))),
+                     td(arr(c.kernels).length ? arr(c.kernels).map(function (k) { return '<span class="mono xs wrap">' + esc(k) + '</span>'; }).join('<br>') : DASH), td(txt(arr(c.reasons).join(', ')))]);
+        }), { none: 'No contract was traced.' }) +
+        '<h4>Distinct calls</h4>' + table(['Contract', 'Point', 'Scenario', 'Result', 'Kernel', 'Reason', '#In schedulers'], arr(a.ops).map(function (o) {
+          return tr([td('<span class="mono">' + esc(o.contract) + '</span>', 'nw'), td('<span class="mono xs">' + esc(o.point) + '</span>'), td(txt(o.scenario)), td(badge(o.result || 'n/a')),
+                     td('<span class="mono xs wrap">' + esc(o.kernel) + '</span>'), td(txt(o.reason)), num(esc(g(o.schedulers)) + (isNum(a.schedulers) ? ' / ' + a.schedulers : ''))]);
+        }), { none: 'No call was traced.' }) +
+        '<h4>Routes</h4>' + table(['Target', 'Route', 'Result', 'Reason', '#In schedulers'], arr(a.routes).map(function (o) {
+          return tr([td('<span class="mono">' + txt(o.target) + '</span>'), td(txt(o.route)), td(badge(o.result || 'n/a')), td(txt(o.reason)), num(esc(g(o.schedulers)) + (isNum(a.schedulers) ? ' / ' + a.schedulers : ''))]);
+        }), { none: 'No route line was traced for this run.' }), 'tab-a') + '</div>';
+
+      var captured = b && b.status === 'CAPTURED', notRun = b && b.status === 'NOT_RUN';
+      var share = function (v) { return '<span class="meter" aria-hidden="true"><i style="width:' + Math.max(0, Math.min(100, isNum(v) ? v : 0)) + '%"></i></span>' + fmt(v, 2) + '%'; };
+      out += '<div class="grid">' + card('<span class="letter">B</span>Table B — what the GPU actually ran',
+        'one short Kineto window — calls and share of GPU kernel time by kernel symbol',
+        !b ? empty('No table B for this run.', 'No profiler window was published (table_b is null).') :
+        // the daily job has no evidence run: table B is made on request, and its absence is not a failure of the run
+        notRun ? '<div class="chips" style="margin-bottom:10px">' + badge('NOT_RUN', 'idle', true) + tag('low-frequency, on request', true) + '</div>' +
+          empty('Table B is low-frequency: it is made on request, not by the daily job.',
+                'This run had no evidence stage, so no profiler window was opened. Nothing failed, and nothing of the verdict depends on it.') +
+          (b.note ? '<p class="cap">The run’s note: <span class="mono wrap">' + esc(b.note) + '</span></p>' : '') +
+          '<p class="cap">What AKLR’s dispatch decided in this run is in table A' + (aFrom ? ', from ' + esc(aFrom[0]) : '') + '. Table B (one Kineto window on one engine of a short traced run) answers another question — where GPU kernel time went — and is taken once a week at most.</p>' :
+        '<p class="cap" style="margin:0 0 10px">A sample of one engine over a few scheduler steps: it says <b>where GPU kernel time went</b>, by symbol. It is not a statement about dispatch — a symbol here does not say AKLR chose it, and an operator missing here may simply not have run inside the window; table A records the decisions.</p>' +
+        '<div class="chips" style="margin-bottom:10px">' + badge(b.status || 'n/a', null, true) + (captured ? '' : tag('not captured', true)) + (captured && b.steady === false ? tag('cold-start sample, not a steady step (' + (b.window_step_class || 'unclassed') + ')', true) : captured && b.steady ? tag('steady step (' + (b.window_step_class || '') + ')', false) : '') + '</div>' +
+        (captured ? '' : '<div class="notice" style="margin:0 0 10px">' + ico('warn') + '<div><b>The profiler window was not captured: ' + esc(b.status || 'no status') + '.</b> ' +
+          (b.error ? '<span class="wrap">' + esc(b.error) + '</span>' : 'No error text was recorded.') + '<br>There is no kernel table for this run; table A is unaffected.</div></div>') +
+        '<div class="facts" style="margin-bottom:10px"><div><span>engine</span><b>' + esc(g(b.engine_index)) + '</b></div><div><span>after trainer step</span><b>' + esc(g(b.after_step)) + '</b></div>' +
+        '<div><span>window opened in step</span><b>' + esc(g(b.window_in_step)) + '</b></div><div><span>scheduler steps</span><b>' + esc(g(b.num_steps)) + '</b></div>' +
+        '<div><span>span</span><b>' + (isNum(b.window_span_ms) ? fmt(b.window_span_ms, 1) + ' ms' : '—') + '</b></div><div><span>GPU kernel events</span><b>' + fmt(b.gpu_kernel_events, 0) + '</b></div>' +
+        '<div><span>distinct symbols</span><b>' + fmt(b.distinct_symbols, 0) + '</b></div><div><span>GPU kernel time</span><b>' + (isNum(b.gpu_kernel_ms) ? fmt(b.gpu_kernel_ms, 1) + ' ms' : '—') + '</b></div>' +
+        '<div><span>GPU busy, of span</span><b>' + (isNum(b.gpu_busy_pct_of_span) ? fmt(b.gpu_busy_pct_of_span, 1) + '%' : '—') + '</b></div><div><span>trace</span><b>' + (isNum(b.trace_mb) ? fmt(b.trace_mb, 1) + ' MB' : '—') + '</b></div></div>' +
+        (captured ?
+          '<h4>By category</h4>' + table(['Category', '#Calls', '#GPU ms', '#Share of GPU kernel time'], arr(b.categories).map(function (c) {
+            return tr([td(esc(c.category)), num(fmt(c.calls, 0)), num(fmt(c.gpu_ms, 1)), num(share(c.share_pct))]);
+          }), { none: 'No category.' }) +
+          '<h4>By kernel symbol' + (isNum(b.kernels_listed) && isNum(b.distinct_symbols) ? ' — top ' + b.kernels_listed + ' of ' + b.distinct_symbols + (isNum(b.share_pct_listed) ? ', ' + fmt(b.share_pct_listed, 1) + '% of GPU kernel time' : '') : '') + '</h4>' +
+          table(['Kernel symbol', 'Category', '#Calls', '#GPU ms', '#Avg µs', '#Share of GPU kernel time'], arr(b.kernels).map(function (k) {
+            return tr([td('<span class="sym" title="' + esc(k.symbol) + '">' + esc(k.symbol) + '</span>'), td(esc(k.category)), num(fmt(k.calls, 0)), num(fmt(k.gpu_ms, 1)), num(fmt(k.avg_us, 1)), num(share(k.share_pct))]);
+          }), { none: 'No kernel row.' }) : ''), 'tab-b') + '</div>';
+      return out;
+    }
+
+    // ------------------------------------------------------------ view 5: runs
+    function viewRuns() {
+      var runs = arr(DATA.runs), th = obj(DATA.health_thresholds), phases = {};
+      runs.forEach(function (r) { phases[r.phase] = true; });
+      var opt = function (v, label, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(label) + '</option>'; };
+      var shown = runs.filter(function (r) { return (!STATE.phase || r.phase === STATE.phase) && (!STATE.mode || r.mode === STATE.mode); })
+        .sort(function (a, b) { return String(a.created_at) > String(b.created_at) ? -1 : String(a.created_at) < String(b.created_at) ? 1 : 0; });
+      var over = function (v, lim) { return isNum(v) && isNum(lim) && v >= lim; };
+      return card('Run ledger', 'every run JSON under results/runs, newest first',
+        '<div class="filters"><label>Phase <select id="f-phase" data-filter="phase">' + opt('', 'all phases', STATE.phase) + Object.keys(phases).sort().map(function (p) { return opt(p, p, STATE.phase); }).join('') + '</select></label>' +
+        '<label>Mode <select id="f-mode" data-filter="mode">' + opt('', 'all modes', STATE.mode) + opt('sync', 'sync', STATE.mode) + opt('async', 'async', STATE.mode) + '</select></label>' +
+        '<span>' + shown.length + ' of ' + runs.length + ' runs</span>' +
+        '<span class="mut">health lines: abs_diff &lt; ' + esc(g(th.max_abs_diff)) + ' · KL &lt; ' + esc(g(th.max_train_rollout_kl)) + '</span></div>' +
+        table(['Run', 'Date', 'Mode', 'Phase', 'AKLR', 'Node', '#Step s', '#E2E tok/GPU/s', '#abs_diff', '#KL', 'Gate', 'Status'], shown.map(function (r) {
+          return tr([td('<b style="font-weight:600">' + esc(r.title) + '</b><span class="sub mono wrap">' + esc(r.run_id) + '</span>'), td(esc(day(r.created_at)), 'nw'), td(esc(r.mode)), td(esc(r.phase), 'nw'),
+                     td('<span class="chips" style="flex-wrap:nowrap"><i class="key ' + (r.aklr_enabled ? 'on' : 'off') + '"></i>' + (r.aklr_enabled ? 'ON' : 'OFF') + (r.aklr_commit ? ' ' + sha(r.aklr_commit, 7) : '') + '</span>'),
+                     td(txt(r.node_tag), 'nw'), num(fmt(r.global_step_time_mean_s, 2)), num(fmt(r.e2e_effective_tok_per_gpu_s, 1)),
+                     num((over(r.abs_diff_mean, th.max_abs_diff) ? ico('crit') + ' ' : '') + esc(g(r.abs_diff_mean))), num((over(r.train_rollout_kl_mean, th.max_train_rollout_kl) ? ico('crit') + ' ' : '') + esc(g(r.train_rollout_kl_mean))),
+                     td(r.gate_pass === true ? badge('PASS') : r.gate_pass === false ? badge('FAIL') : badge('n/a', 'idle')), td(badge(r.status || 'n/a'))]);
+        }), { none: runs.length ? 'No run matches these filters.' : 'No run JSON has been published.' }));
+    }
+
+    // ------------------------------------------------------------ the page
+    function glance() {
+      var runs = tbRuns(), latest = runs[runs.length - 1], green = tb().last_green;
+      var ta = arr(obj(DATA.track_a).history).slice().sort(function (a, b) { return day(a.date) < day(b.date) ? -1 : day(a.date) > day(b.date) ? 1 : 0; }).pop();
+      var l4 = arr(obj(DATA.convergence).verdicts).slice().sort(function (a, b) { return day(a.date) < day(b.date) ? -1 : day(a.date) > day(b.date) ? 1 : 0; }).pop();
+      return '<span>Track A ' + (ta ? badge(ta.verdict || 'n/a') + '<span class="mut">' + esc(day(ta.date)) + '</span>' : badge('no run', 'idle')) + '</span>' +
+        '<span>Track B ' + (latest ? badge(latest.verdict) + '<span class="mut">' + esc(day(latest.date)) + '</span>' : badge('no run', 'idle')) + '</span>' +
+        '<span>last green ' + (green ? sha(green.aklr_sha) : DASH) + '</span>' +
+        '<span>L4 ' + (l4 ? badge(l4.state) + '<span class="mut">' + esc(l4.baselines_label || '') + ' · ' + esc(day(l4.date)) + '</span>' : badge('no run', 'idle')) + '</span>';
+    }
+    function invalidNotice() {
+      var inv = arr(tb().invalid);
+      if (!inv.length) return '';
+      return '<div class="notice" role="status">' + ico('warn') + '<div><b>' + inv.length + ' Track B run' + (inv.length > 1 ? 's are' : ' is') + ' on record and ' + (inv.length > 1 ? 'have' : 'has') + ' no gain card.</b> ' +
+        'A gain card needs the timed AKLR-on arm itself to show that it served the registered operators. An arm that served none of them (INVALID_NO_TARGET_SERVED), or that carries no op-level trace of its own (NOT_JUDGED), is not one: nothing is published for ' + (inv.length > 1 ? 'them' : 'it') + ', and ' + (inv.length > 1 ? 'they are' : 'it is') + ' not in the history.<ul>' +
+        inv.map(function (r) {
+          var sv = obj(r.served);
+          return '<li>' + (r.date ? esc(day(r.date)) + ' · ' : '') + '<span class="mono wrap">' + esc(r.run_id) + '</span> · AKLR ' + sha(obj(r.env).aklr_sha) + ' · run verdict ' + esc(r.verdict || '?') + (r.blocked_because ? ' · no gain card: ' + esc(r.blocked_because) : '') + (sv.state ? ' · timed arm: ' + esc(sv.state) + ' (' + esc(g(sv.served_by_some_scheduler)) + ' of ' + esc(g(sv.qualified)) + ' served)' : '') + (r.file ? ' · <span class="mono">results/' + esc(r.file) + '</span>' : '') +
+            (arr(r.reasons).length ? ' — <span class="wrap">' + esc(r.reasons.join('; ')) + '</span>' : '') + '</li>';
+        }).join('') + '</ul></div></div>';
+    }
+    function panel() {
+      var run = selectedRun(), tabId = STATE.tab;
+      return safe(tabId, function () {
+        return tabId === 'sweep' ? viewSweep(run) : tabId === 'health' ? viewHealth(run) : tabId === 'env' ? viewEnv(run) : tabId === 'runs' ? viewRuns() : viewE2E(run);
+      });
+    }
+    function mountCharts() {
+      var nodes = $app.querySelectorAll('.chart[data-chart]');
+      for (var i = 0; i < nodes.length; i++) {
+        var el = nodes[i], id = el.getAttribute('data-chart'), w = Math.floor(el.clientWidth);
+        if (!CH[id] || w < 40) continue;
+        TIPS[id] = [];
+        try { el.innerHTML = CH[id](id, w); } catch (error) {
+          if (window.console) console.warn('dashboard: chart "' + id + '" did not draw:', error);
+          el.innerHTML = '<div class="err">This chart could not be drawn: ' + esc(error && error.message) + '</div>';
+        }
+      }
+    }
+    function writeHash() {
+      var want = '#' + STATE.tab + (STATE.run && STATE.run !== tb().latest ? '/' + encodeURIComponent(STATE.run) : '');
+      try { if (location.hash !== want) location.hash = want; } catch (error) { /* a sandboxed frame may refuse: the tab still works */ }
+    }
+    function readHash() {
+      var parts = '';
+      try { parts = String(location.hash || '').replace(/^#/, ''); } catch (error) { parts = ''; }
+      parts = parts.split('/');
+      if (!TABS.some(function (t) { return t[0] === parts[0]; })) return;
+      STATE.tab = parts[0];
+      STATE.run = null;      // no run in the hash: the latest
+      if (parts[1]) { try { STATE.run = decodeURIComponent(parts[1]); } catch (error) { STATE.run = null; } }
+    }
+    function render(focusId) {
+      hideTip();
+      if (!DATA) DATA = window.RL_MANIFEST || null;
+      if (!DATA || typeof DATA !== 'object') {
+        $app.innerHTML = '<div class="top"><div><h1>AKLR-RL CI</h1></div></div><div class="notice idle" role="alert">' + ico('idle') +
+          '<div><b>No data to show.</b> Neither <code>window.RL_MANIFEST</code> (from <code>data.js</code> beside this page) nor the host’s <code>data/manifest.json</code> is available. ' +
+          'Run <code>python3 rl_e2e/report.py manifest</code> in the repository to write <code>docs/data.js</code>, then reload this page.</div></div>';
+        return;
+      }
+      CH = {}; TIPS = {};
+      var runs = tbRuns(), run = selectedRun();
+      STATE.run = run ? run.run_id : null;
+      var tabs = TABS.map(function (t, i) {
+        var on = t[0] === STATE.tab;
+        return '<button type="button" role="tab" id="tab-' + t[0] + '" data-tab="' + t[0] + '" aria-selected="' + on + '" aria-controls="panel" tabindex="' + (on ? 0 : -1) + '"><span class="n">' + (i + 1) + '</span>' + esc(t[1]) + '</button>';
+      }).join('');
+      var options = runs.slice().reverse().map(function (r) {
+        return '<option value="' + esc(r.run_id) + '"' + (run && r.run_id === run.run_id ? ' selected' : '') + '>' + esc(day(r.date) + ' · ' + r.verdict + ' · ' + String(obj(r.env).aklr_sha || 'no sha').slice(0, 9) + (r.run_id === tb().latest ? ' · latest' : '')) + '</option>';
+      }).join('');
+      $app.innerHTML =
+        '<header class="top"><div><h1>AKLR-RL CI</h1><div class="proj">' + esc(DATA.project || '') + '</div></div><div class="glance">' + safe('summary', glance) + '</div></header>' +
+        '<div class="bar"><div class="tabs" role="tablist" aria-label="Views">' + tabs + '</div>' +
+        '<label class="pick" title="Applies to E2E, Rollout sweep, the Track B part of Health, and Environment &amp; operators">Track B run <select id="run-pick"' + (runs.length ? '' : ' disabled') + '>' +
+        (options || '<option>no run published</option>') + '</select></label></div>' +
+        (isNum(tb().runs_total) && tb().runs_total > runs.length ? '<div class="more">showing the newest ' + runs.length + ' of ' + esc(tb().runs_total) +
+          ' runs; older runs are in the history and under results/rl_e2e/daily/</div>' : '') + safe('notice', invalidNotice) +
+        '<main class="panel" id="panel" role="tabpanel" aria-labelledby="tab-' + STATE.tab + '">' + panel() + '</main>' +
+        '<footer><span>generated ' + esc(DATA.generated_at || 'n/a') + '</span><span>manifest schema ' + esc(DATA.schema_version || 'n/a') + '</span>' +
+        '<span>data: window.RL_MANIFEST from data.js (rl_e2e/report.py manifest)</span><span>Local / internal preview only — do not enable public GitHub Pages</span></footer>';
+      mountCharts();
+      if (typeof focusId === 'string') { var el = document.getElementById(focusId); if (el) el.focus(); }
+    }
+
+    // ------------------------------------------------------------ interaction
+    function hideTip() { $tip.hidden = true; }
+    function showTip(el, px, py) {
+      var ref = String(el.getAttribute('data-tip')).split(':'), o = (TIPS[ref[0]] || [])[+ref[1]];
+      if (!o) { hideTip(); return; }
+      $tip.textContent = '';
+      var add = function (parent, cls, text) { var n = document.createElement('div'); n.className = cls; if (text != null) n.textContent = text; parent.appendChild(n); return n; };
+      if (o.t) add($tip, 'tt', o.t);
+      if (o.s) add($tip, 'ts', o.s);
+      arr(o.rows).forEach(function (row) {
+        var line = add($tip, 'tr'), key = document.createElement('span'), label = document.createElement('span'), value = document.createElement('span');
+        key.className = 'tk' + (row.c ? '' : ' none');
+        if (row.c) key.style.borderColor = row.c;
+        label.className = 'tl'; label.textContent = row.l;
+        value.className = 'tv'; value.textContent = row.v;
+        line.appendChild(key); line.appendChild(label); line.appendChild(value);
+      });
+      if (o.n) add($tip, 'tn', o.n);
+      $tip.hidden = false;
+      var w = $tip.offsetWidth, h = $tip.offsetHeight, vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
+      var left = px + 14, top = py + 14;
+      if (left + w > vw - 6) left = Math.max(6, px - w - 14);
+      if (top + h > vh - 6) top = Math.max(6, py - h - 14);
+      $tip.style.left = left + 'px'; $tip.style.top = top + 'px';
+    }
+    function closest(node, selector) { return node && node.closest ? node.closest(selector) : null; }
+    document.addEventListener('pointermove', function (ev) {
+      var el = closest(ev.target, '[data-tip]');
+      if (el) showTip(el, ev.clientX, ev.clientY); else hideTip();
+    });
+    document.addEventListener('pointerleave', hideTip);
+    document.addEventListener('scroll', hideTip, true);
+    document.addEventListener('focusin', function (ev) {
+      var el = closest(ev.target, '[data-tip]');
+      if (!el) return;
+      var box = el.getBoundingClientRect();
+      showTip(el, box.left + box.width / 2, box.top + Math.min(box.height, 40));
+    });
+    document.addEventListener('focusout', function (ev) { if (closest(ev.target, '[data-tip]')) hideTip(); });
+    function go(tabId, focus) { STATE.tab = tabId; writeHash(); render(focus ? 'tab-' + tabId : null); }
+    function pickRun(id) { STATE.run = id; writeHash(); render(); }
+    document.addEventListener('click', function (ev) {
+      var t = closest(ev.target, '[data-tab]');
+      if (t) { go(t.getAttribute('data-tab'), true); return; }
+      var r = closest(ev.target, '[data-run]');
+      if (r) pickRun(r.getAttribute('data-run'));
+    });
+    document.addEventListener('keydown', function (ev) {
+      var t = closest(ev.target, '[data-tab]');
+      if (t) {
+        var i = TABS.map(function (x) { return x[0]; }).indexOf(t.getAttribute('data-tab'));
+        var next = ev.key === 'ArrowRight' ? (i + 1) % TABS.length : ev.key === 'ArrowLeft' ? (i + TABS.length - 1) % TABS.length : ev.key === 'Home' ? 0 : ev.key === 'End' ? TABS.length - 1 : -1;
+        if (next >= 0) { ev.preventDefault(); go(TABS[next][0], true); }
+        return;
+      }
+      var r = closest(ev.target, '[data-run]');
+      if (r && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); pickRun(r.getAttribute('data-run')); }
+      if (ev.key === 'Escape') hideTip();
+    });
+    document.addEventListener('change', function (ev) {
+      var el = ev.target;
+      if (el.id === 'run-pick') { STATE.run = el.value; writeHash(); render('run-pick'); return; }
+      var f = el.getAttribute && el.getAttribute('data-filter');
+      if (f) { STATE[f] = el.value; render(el.id); }
+    });
+    window.addEventListener('hashchange', function () {
+      var before = STATE.tab + '/' + (STATE.run || tb().latest);
+      readHash();
+      if (STATE.tab + '/' + (STATE.run || tb().latest) !== before) render();
+    });
+    var resizeTimer = 0;
+    window.addEventListener('resize', function () { clearTimeout(resizeTimer); resizeTimer = setTimeout(function () { hideTip(); mountCharts(); }, 120); });
+
+    // ------------------------------------------------------------ start: the data is data.js, beside the page
+    function start() {
+      readHash();
+      render();
+    }
+    start();
+  })();
+  </script>
+</body>
+</html>

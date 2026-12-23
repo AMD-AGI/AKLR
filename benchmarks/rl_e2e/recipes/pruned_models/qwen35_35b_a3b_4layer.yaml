@@ -1,0 +1,75 @@
+# Qwen3.5-35B-A3B cut to its first block of four layers: three GatedDeltaNet (linear attention) layers and one
+# full attention layer, the 3:1 pattern the 40-layer model repeats ten times. Every tensor keeps its shape, so a
+# rollout engine on this model asks AKLR for the same gemm / fused_moe / gdn / attention points as the full one.
+name: Qwen3.5-35B-A3B-4layer
+status: ready
+source:
+  hf_repo: Qwen/Qwen3.5-35B-A3B
+  config_key: text_config
+layers:
+  prefix: "model.language_model.layers.{i}."
+  count_field: num_hidden_layers
+  types:
+    - {field: layer_types, kind: per_layer_list}
+  # SGLang does not read layer_types for this model: it makes every full_attention_interval-th layer a full
+  # attention one. The kept layers must be typed the same by both, or the engine and the trainer build two models
+  must_agree:
+    - {field: full_attention_interval, kind: interval, names: [full_attention, linear_attention]}
+  keep: [0, 1, 2, 3]
+  expect_mix: {linear_attention: 3, full_attention: 1}
+# tensors of no layer: all are kept (embeddings, final norm, head, vision tower) but the multi-token-prediction
+# block, which SGLang's rollout does not read and Megatron builds only when told to (`miles.drop_args` below)
+drop_tensors: ["mtp."]
+shape_fields:
+  - hidden_size
+  - head_dim
+  - num_attention_heads
+  - num_key_value_heads
+  - linear_num_value_heads
+  - linear_num_key_heads
+  - linear_key_head_dim
+  - linear_value_head_dim
+  - linear_conv_kernel_dim
+  - moe_intermediate_size
+  - shared_expert_intermediate_size
+  - num_experts
+  - num_experts_per_tok
+  - vocab_size
+# the Megatron side: Miles has no key for this model, so its arguments are the full model's with the layer count
+# and the per-layer list cut down, and without the MTP layer whose tensors were dropped
+miles:
+  model_key: qwen3.5-35B-A3B
+  count_args: ["--num-layers"]
+  per_layer_args: ["--moe-layer-freq"]
+  drop_args: ["--mtp-num-layers"]
+# what a run of it takes and must show
+runtime:
+  gpus: 2                       # one trainer rank, one TP1 rollout engine
+  check_weight_update_skip: ["visual"]
+  # what a rollout engine's scheduler must serve on this model, by the aiter mode the engines start under
+  # (rl_e2e/smoke_verdict.py `expected_ops`). A registration is a schema file of the AKLR checkout and workloads
+  # of it: those the checkout qualifies must each be served by that file's kernel at that point, and a contract
+  # that is served and not registered here fails the smoke, so that this list follows what AKLR takes over.
+  expect_served:
+    # AKLR as a provider of the stack AITER: the GatedDeltaNet output projection's GEMM (2048 x 4096) at the
+    # small row counts a rollout's last requests decode at. Both runs of 2026-12-18 served exactly these four
+    stack:
+      - schema: aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n2048_k4096/87d35e92dce4692c.json
+        workloads: ["m=1", "m=2", "m=4", "m=8"]
+    # the image's own AITER has no plugin interface, and the schemas AKLR commits for Qwen3.5's GatedDeltaNet and
+    # attention are of the 397B model's sizes (16 value heads, conv_dim 3072): this model's (32, 8192) fall back
+    # `no_workload` / `out_of_contract`, as the full 35B model's do. Nothing is served, and the smoke holds the
+    # scheduler to that. Not run on a GPU in this mode
+    image: []
+  # arguments of every rollout engine of this model (sglang.launch_server; Miles takes them as --sglang-<name>).
+  # The state pool: SGLang sizes it by the memory left, and a model of 3 GatedDeltaNet layers gets 14 times the
+  # slots of the full one's 30 (15658 against 1119 on an MI355X). AKLR's GatedDeltaNet contracts hold up to 2047
+  # slots, so the pruned engine's calls fell back `out_of_contract` where the full model's are keyed. Pinned to
+  # the full model's pool, the engine asks AKLR for the full model's points
+  engine_args: ["--max-mamba-cache-size", "1119"]
+  # train_rollout_logprob_abs_diff: the full model's line is 0.010 and this model does not hold it with AKLR off
+  # either: four layers leave the logits flat, and BF16 moves a flat distribution's log-probabilities more. One
+  # run on MI355X (2026-12-18, two steps an arm) measured 0.0161 / 0.0166 with AKLR on and 0.0168 / 0.0167 with
+  # it off; the line here is 1.5 times that, set after the fact from that one run. train_rollout_kl is the full
+  # model's line (measured 0.00023 on, 0.00024 off)
+  red_lines: {train_rollout_logprob_abs_diff: 0.025, train_rollout_kl: 0.0005}

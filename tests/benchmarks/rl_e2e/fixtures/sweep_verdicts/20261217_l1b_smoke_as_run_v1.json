@@ -1,0 +1,314 @@
+{
+ "aa_false_positives": [],
+ "blocking": false,
+ "calibration_protocol_id": "ac07f8552b7a0b60",
+ "comparisons": [
+  {
+   "candidate": "head_on",
+   "ci_spans_zero_points": [],
+   "gained_points": [
+    "decode_bs1",
+    "decode_bs16",
+    "decode_bs32",
+    "decode_bs4",
+    "decode_bs8"
+   ],
+   "invalid_points": [],
+   "overall": "GAIN_CONFIRMED",
+   "points": {
+    "decode_bs1": {
+     "ci_hi_pct": 7.6746,
+     "ci_lo_pct": 6.879,
+     "delta_pct": 7.2768,
+     "mde_pct": 0.5,
+     "noise_ratio": 0.46,
+     "paired_diffs_pct": [
+      7.4472,
+      7.2539,
+      7.1294
+     ],
+     "rounds_dropped": [],
+     "rounds_used": 3,
+     "sd_pair_pct": 0.1601,
+     "sigma_calibrated_pct": 0.3447,
+     "state": "GAIN_CONFIRMED",
+     "why": "the mean is above MDE and the interval's lower end above zero"
+    },
+    "decode_bs16": {
+     "ci_hi_pct": 2.0588,
+     "ci_lo_pct": 1.5821,
+     "delta_pct": 1.8205,
+     "mde_pct": 1.7336,
+     "noise_ratio": 0.08,
+     "paired_diffs_pct": [
+      1.7836,
+      1.7484,
+      1.9293
+     ],
+     "rounds_dropped": [],
+     "rounds_used": 3,
+     "sd_pair_pct": 0.0959,
+     "sigma_calibrated_pct": 1.2011,
+     "state": "GAIN_CONFIRMED",
+     "why": "the mean is above MDE and the interval's lower end above zero"
+    },
+    "decode_bs32": {
+     "ci_hi_pct": 4.8052,
+     "ci_lo_pct": 1.4323,
+     "delta_pct": 3.1188,
+     "mde_pct": 1.6343,
+     "noise_ratio": 0.6,
+     "paired_diffs_pct": [
+      2.648,
+      2.8113,
+      3.8969
+     ],
+     "rounds_dropped": [],
+     "rounds_used": 3,
+     "sd_pair_pct": 0.6788,
+     "sigma_calibrated_pct": 1.1323,
+     "state": "GAIN_CONFIRMED",
+     "why": "the mean is above MDE and the interval's lower end above zero"
+    },
+    "decode_bs4": {
+     "ci_hi_pct": 7.6312,
+     "ci_lo_pct": 2.6118,
+     "delta_pct": 5.1215,
+     "mde_pct": 1.686,
+     "noise_ratio": 0.86,
+     "paired_diffs_pct": [
+      5.4272,
+      3.9938,
+      5.9435
+     ],
+     "rounds_dropped": [],
+     "rounds_used": 3,
+     "sd_pair_pct": 1.0102,
+     "sigma_calibrated_pct": 1.1681,
+     "state": "GAIN_CONFIRMED",
+     "why": "the mean is above MDE and the interval's lower end above zero"
+    },
+    "decode_bs8": {
+     "ci_hi_pct": 7.4396,
+     "ci_lo_pct": 4.5481,
+     "delta_pct": 5.9938,
+     "mde_pct": 3.5693,
+     "noise_ratio": 0.24,
+     "paired_diffs_pct": [
+      6.3602,
+      5.3228,
+      6.2986
+     ],
+     "rounds_dropped": [],
+     "rounds_used": 3,
+     "sd_pair_pct": 0.582,
+     "sigma_calibrated_pct": 2.4729,
+     "state": "GAIN_CONFIRMED",
+     "why": "the mean is above MDE and the interval's lower end above zero"
+    },
+    "prefill_4k": {
+     "ci_hi_pct": 0.8842,
+     "ci_lo_pct": -0.8561,
+     "delta_pct": 0.0141,
+     "mde_pct": 1.6633,
+     "noise_ratio": 0.3,
+     "paired_diffs_pct": [
+      -0.3771,
+      0.2987,
+      0.1206
+     ],
+     "rounds_dropped": [],
+     "rounds_used": 3,
+     "sd_pair_pct": 0.3502,
+     "sigma_calibrated_pct": 1.1524,
+     "state": "INCONCLUSIVE",
+     "why": "below_mde"
+    },
+    "prefill_8k": {
+     "ci_hi_pct": 1.7563,
+     "ci_lo_pct": -1.425,
+     "delta_pct": 0.1656,
+     "mde_pct": 1.0483,
+     "noise_ratio": 0.88,
+     "paired_diffs_pct": [
+      -0.4165,
+      0.0621,
+      0.8514
+     ],
+     "rounds_dropped": [],
+     "rounds_used": 3,
+     "sd_pair_pct": 0.6403,
+     "sigma_calibrated_pct": 0.7263,
+     "state": "INCONCLUSIVE",
+     "why": "below_mde"
+    }
+   },
+   "reference": "head_ablated",
+   "regressed_points": [],
+   "role": "ablation"
+  },
+  {
+   "candidate": "head_on",
+   "ci_spans_zero_points": [],
+   "gained_points": [
+    "decode_bs1",
+    "decode_bs32",
+    "decode_bs4",
+    "decode_bs8"
+   ],
+   "invalid_points": [],
+   "overall": "GAIN_CONFIRMED",
+   "points": {
+    "decode_bs1": {
+     "ci_hi_pct": 11.2993,
+     "ci_lo_pct": 9.2964,
+     "delta_pct": 10.2979,
+     "mde_pct": 0.5,
+     "noise_ratio": 1.17,
+     "paired_diffs_pct": [
+      10.3612,
+      9.8668,
+      10.6655
+     ],
+     "rounds_dropped": [],
+     "rounds_used": 3,
+     "sd_pair_pct": 0.4031,
+     "sigma_calibrated_pct": 0.3447,
+     "state": "GAIN_CONFIRMED",
+     "why": "the mean is above MDE and the interval's lower end above zero"
+    },
+    "decode_bs16": {
+     "ci_hi_pct": 2.7164,
+     "ci_lo_pct": -0.4266,
+     "delta_pct": 1.1449,
+     "mde_pct": 1.7336,
+     "noise_ratio": 0.53,
+     "paired_diffs_pct": [
+      0.5854,
+      1.0179,
+      1.8313
+     ],
+     "rounds_dropped": [],
+     "rounds_used": 3,
+     "sd_pair_pct": 0.6326,
+     "sigma_calibrated_pct": 1.2011,
+     "state": "INCONCLUSIVE",
+     "why": "below_mde"
+    },
+    "decode_bs32": {
+     "ci_hi_pct": 6.5527,
+     "ci_lo_pct": 1.0853,
+     "delta_pct": 3.819,
+     "mde_pct": 1.6343,
+     "noise_ratio": 0.97,
+     "paired_diffs_pct": [
+      4.9958,
+      2.8157,
+      3.6456
+     ],
+     "rounds_dropped": [],
+     "rounds_used": 3,
+     "sd_pair_pct": 1.1004,
+     "sigma_calibrated_pct": 1.1323,
+     "state": "GAIN_CONFIRMED",
+     "why": "the mean is above MDE and the interval's lower end above zero"
+    },
+    "decode_bs4": {
+     "ci_hi_pct": 10.9112,
+     "ci_lo_pct": 6.5476,
+     "delta_pct": 8.7294,
+     "mde_pct": 1.686,
+     "noise_ratio": 0.75,
+     "paired_diffs_pct": [
+      9.3924,
+      7.7334,
+      9.0624
+     ],
+     "rounds_dropped": [],
+     "rounds_used": 3,
+     "sd_pair_pct": 0.8782,
+     "sigma_calibrated_pct": 1.1681,
+     "state": "GAIN_CONFIRMED",
+     "why": "the mean is above MDE and the interval's lower end above zero"
+    },
+    "decode_bs8": {
+     "ci_hi_pct": 11.3774,
+     "ci_lo_pct": 0.2494,
+     "delta_pct": 5.8134,
+     "mde_pct": 3.5693,
+     "noise_ratio": 0.91,
+     "paired_diffs_pct": [
+      7.3962,
+      3.2508,
+      6.7931
+     ],
+     "rounds_dropped": [],
+     "rounds_used": 3,
+     "sd_pair_pct": 2.2396,
+     "sigma_calibrated_pct": 2.4729,
+     "state": "GAIN_CONFIRMED",
+     "why": "the mean is above MDE and the interval's lower end above zero"
+    },
+    "prefill_4k": {
+     "ci_hi_pct": 0.5379,
+     "ci_lo_pct": -1.679,
+     "delta_pct": -0.5706,
+     "mde_pct": 1.6633,
+     "noise_ratio": 0.39,
+     "paired_diffs_pct": [
+      -0.7775,
+      -0.8757,
+      -0.0585
+     ],
+     "rounds_dropped": [],
+     "rounds_used": 3,
+     "sd_pair_pct": 0.4462,
+     "sigma_calibrated_pct": 1.1524,
+     "state": "INCONCLUSIVE",
+     "why": "below_mde"
+    },
+    "prefill_8k": {
+     "ci_hi_pct": 1.7692,
+     "ci_lo_pct": -3.3645,
+     "delta_pct": -0.7977,
+     "mde_pct": 1.0483,
+     "noise_ratio": 1.42,
+     "paired_diffs_pct": [
+      -0.7309,
+      -1.8626,
+      0.2006
+     ],
+     "rounds_dropped": [],
+     "rounds_used": 3,
+     "sd_pair_pct": 1.0332,
+     "sigma_calibrated_pct": 0.7263,
+     "state": "INCONCLUSIVE",
+     "why": "below_mde"
+    }
+   },
+   "reference": "off",
+   "regressed_points": [],
+   "role": "global"
+  }
+ ],
+ "confirm_regression": false,
+ "expect_gain": true,
+ "gain_confirmed": true,
+ "gate": "sweep_verdict",
+ "label": "a gain is confirmed and nothing regressed",
+ "needs_retest": false,
+ "outcome": "pass",
+ "pass": true,
+ "primary": {
+  "candidate": "head_on",
+  "overall": "GAIN_CONFIRMED",
+  "reference": "head_ablated",
+  "role": "ablation"
+ },
+ "protocol_id": "ac07f8552b7a0b60",
+ "protocol_mismatch_allowed": false,
+ "retests_done": 0,
+ "rounds": 3,
+ "rule": "GAIN_CONFIRMED: mean > MDE and ci_lo > 0; REGRESSION: mean < -MDE and ci_hi < 0; INCONCLUSIVE: every other valid measurement; MDE = max(2.5 * sigma / sqrt(rounds), floor)",
+ "state": "GAIN_CONFIRMED"
+}

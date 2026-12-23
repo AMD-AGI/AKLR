@@ -1,0 +1,73 @@
+# Primary Default Recipe: Qwen3.5-35B-A3B GRPO Fully-Async 4+4 on 8xMI355X (ROCm 10)
+recipe_id: qwen35_35b_4p4_async
+default_primary: true
+mode: async
+train_script: train_async.py
+inherits: qwen35_35b_4p4_sync.yaml
+
+async_options:
+  fully_async: true
+  pause_generation_mode: in_place
+  # Step 0 is cold start; the next steps train on the backlog the engines produced meanwhile (rollout_time ~ 0).
+  # Steady state is step >= 3 AND rollout_time > 1 s: the first run in a container has the longest step 0 and
+  # can still be on its backlog at steps 3-4 (the whitelist baseline below was: its steady steps are 5-11).
+  steady_start_step: 3
+  backlog_rollout_time_s: 1.0
+
+rollout:
+  num_rollout_default: 12
+  num_gpus: 4
+  num_gpus_per_engine: 1
+  rollout_batch_size: 16
+  n_samples_per_prompt: 8
+  global_batch_size: 128
+  max_response_len: 8192
+  temperature: 1.0
+  sglang_mem_fraction_static: 0.85
+  sglang_max_running_requests: 128
+  sglang_disable_shared_experts_fusion: true
+  use_rollout_routing_replay: true
+
+train:
+  actor_num_nodes: 1
+  actor_num_gpus_per_node: 4
+  tensor_model_parallel_size: 1
+  sequence_parallel: true
+  pipeline_model_parallel_size: 1
+  context_parallel_size: 1
+  expert_model_parallel_size: 4
+  expert_tensor_parallel_size: 1
+  moe_token_dispatcher_type: alltoall
+  recompute_granularity: full
+  recompute_method: uniform
+  recompute_num_layers: 1
+  use_dynamic_batch_size: true
+  max_tokens_per_gpu: 16384
+  log_probs_backend: torch
+  log_probs_chunk_size: 4096
+
+runtime_env:
+  CUDA_DEVICE_MAX_CONNECTIONS: "1"
+  MILES_HARDWARE_PLATFORM: rocm
+  SGLANG_USE_AITER: "1"
+  SGLANG_ROCM_GDN_ONLINE_MXFP4: "0"
+  FLA_TILELANG: "0"
+  NCCL_IB_DISABLE: "1"
+  TORCH_NCCL_AVOID_RECORD_STREAMS: "1"
+
+health_gates:
+  # long-run patrol red lines
+  max_abs_diff: 0.010
+  max_train_rollout_kl: 0.0005
+  # per-PR gate G3 (gates/gate_g3_e2e_ab.sh)
+  g3_max_abs_diff: 0.008
+  g3_max_train_rollout_kl: 0.0003
+
+# The formal baseline of this recipe: whitelisted node, the Miles image as it ships, fixed data order, seed 1234.
+baseline:
+  run_id: 20261216_baseline_async_4p4_r3on_whitelist
+  steady_steps: "5-11"
+  global_step_time_mean_s: 93.79
+  e2e_effective_tok_per_gpu_s: 1367.5
+  abs_diff_mean: 0.006884
+  train_rollout_kl_mean: 0.000242

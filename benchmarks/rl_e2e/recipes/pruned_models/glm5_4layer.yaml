@@ -1,0 +1,56 @@
+# TEMPLATE for GLM-5 (744B-A40B) cut to four layers, two GPUs. The fields are read off the GLM-5.2 release's
+# config and checkpoint layout (`prune_model.py plan` passes on it); no pruned GLM-5 has been built or run with it.
+# Before the first use: plan it against the checkpoint that will be cut, and check the two loaders' reading of the
+# sparse-attention pattern (see must-check below).
+name: GLM-5-4layer
+status: template
+source:
+  hf_repo: zai-org/GLM-5
+  config_key: ""
+layers:
+  prefix: "model.layers.{i}."
+  count_field: num_hidden_layers
+  # a layer's type is its MLP (the first layers are dense, the rest mixtures of experts) and its sparse-attention
+  # indexer (its own, or the one of the last layer that has one)
+  types:
+    - {field: mlp_layer_types, kind: per_layer_list}
+    - {field: indexer_types, kind: per_layer_list}
+    - {field: first_k_dense_replace, kind: leading_count, names: [dense, sparse]}
+  # one dense layer, two expert layers that share an indexer, the expert layer that owns the next one
+  keep: [0, 3, 4, 6]
+  expect_mix: {"dense+full+dense": 1, "sparse+shared+sparse": 2, "sparse+full+sparse": 1}
+  # the checkpoint stores its next-token-prediction layer after the stack, as layer num_hidden_layers
+  trailing_layers: drop
+# must-check: index_topk_freq and index_skip_topk_offset describe the full model's indexer pattern by arithmetic.
+# A loader that derives the pattern from them instead of indexer_types types the kept layers differently, and
+# needs them rewritten here (config_overrides) for the kept order
+config_overrides:
+  num_nextn_predict_layers: 0
+shape_fields:
+  - hidden_size
+  - intermediate_size
+  - moe_intermediate_size
+  - n_routed_experts
+  - n_shared_experts
+  - num_experts_per_tok
+  - num_attention_heads
+  - num_key_value_heads
+  - head_dim
+  - qk_nope_head_dim
+  - qk_rope_head_dim
+  - v_head_dim
+  - kv_lora_rank
+  - q_lora_rank
+  - index_head_dim
+  - index_n_heads
+  - index_topk
+  - vocab_size
+miles:
+  model_key: glm5-744B-A40B
+  count_args: ["--num-layers"]
+  per_layer_args: ["--moe-layer-freq"]
+runtime:
+  gpus: 2
+  # nothing is registered: a smoke of this model fails `expected_ops` until what its engines serve is decided
+  expect_served: {}
+  red_lines: {train_rollout_logprob_abs_diff: 0.010, train_rollout_kl: 0.0005}
