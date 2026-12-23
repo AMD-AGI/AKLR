@@ -3,10 +3,12 @@
 """What reaches a GPU node: the amounts safe_gpu_job.py asks SaFE for, and the variables and functions a pod's script
 uses."""
 
+import configparser
 import importlib.util
 import os
 import re
 import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -44,6 +46,15 @@ def test_a_pod_script_finds_its_functions_and_is_passed_its_variables(workflow, 
     used = set(re.findall(r"\$\{?((?:RL_|IMAGE|BASE|GITHUB_RUN_ID)\w*)", run))
     # the pod gets no other variable of the runner's
     assert used - set_there <= set(step["env"]["PASS_ENV"].split())
+
+
+def test_the_entry_points_that_stand_for_an_installed_aklr_are_its_own():
+    (file,) = POD_SETUP.parent.glob("aklr_site/*.dist-info/entry_points.txt")
+    held = configparser.ConfigParser()
+    held.read(file)
+    own = tomllib.loads((REPO / "pyproject.toml").read_text())["project"]["entry-points"]
+    assert held.sections() == ["sglang.srt.plugins", "aiter.plugins"]
+    assert all(dict(held[group]) == own[group] for group in held.sections())
 
 
 def test_a_run_past_its_limit_is_ended_and_its_results_go_back(tmp_path):
