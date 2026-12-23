@@ -33,11 +33,10 @@ custom_ops/activation/    对应 vllm/model_executor/layers/activation.py
 
 新增算子不需要修改这个目录以外的任何文件。
 
-**第 2 步：写算子，以及它的 Reference、Baseline、Initializer。** 写法见 [../../../core/README.md](../../../core/README.md) 第 2 节。这里有四点要注意：
+**第 2 步：写算子，以及它的 Reference、Baseline、Initializer。** 写法见 [../../../core/README.md](../../../core/README.md) 第 2 节。这里有三点要注意：
 
 - 算子的输入，要包括计算用到的全部东西：被接管的方法的参数，以及计算时从对象上读取的权重和配置。
-- Baseline 调用 vLLM 原来的方法。vLLM 在 AMD GPU 上默认运行哪个实现，Baseline 就调用哪个。
-- Baseline 继承 [VllmBaseline](../vllm_baseline.py)，写明 `compiled`：服务里会用 `torch.compile` 编译这个类时写 `True`，否则写 `False`，并在同一行注释里写依据。
+- Baseline 继承 [VllmBaseline](../vllm_baseline.py)，调用 vLLM 在 AMD GPU 上默认运行的实现，并用 `compiled` 写明服务里是否用 `torch.compile` 编译它，依据写在同一行注释里。
 - `operator.py`、`baseline.py` 等文件不在文件开头 import `vllm`，需要时写在函数里面。在没有安装 vLLM 的环境里，这些文件也会被 import，例如在 SGLang 的镜像里评测全部 kernel 时。所以子类不能写在 `operator.py` 里，要单独放在 `custom_op.py` 里。
 
 ```python
