@@ -470,9 +470,9 @@ aklr/data/aot/
 
 - 产物依赖的库，本机的版本与 `manifest.json` 里的不同时，不使用这种语言的产物，当场编译，日志里有一条警告写明原因。`triton` 和 `flydsl` 的产物只依赖它们自己，`hip` 依赖 torch 和 HIP，`asm` 依赖 HIP。
 - 版本相同不保证命中：`triton` 和 `flydsl` 的缓存的键里还有别的内容，例如 Triton 的安装路径。产物能不能用，以验收为准：在服务的环境里，把 `AKLR_KERNEL_CACHE_DIR`、`TRITON_CACHE_DIR`、`FLYDSL_RUNTIME_CACHE_DIR` 指向空目录，运行 kernel。之后第一个目录仍是空的，Triton 的目录里没有 `.hsaco` 文件，FlyDSL 的目录里 `.pkl` 文件都是符号链接，才说明没有当场编译。
-- 有产物而 `manifest.json` 缺失或损坏时，加载 kernel 报错。
+- 有产物而 `manifest.json` 缺失或损坏时，打印警告，当场编译。
 - kernel 的代码改动后，哈希不同，原来的产物不再被使用。
-- `hip` 和 `asm` 的产物目录存在，但里面缺少编译的结果时，加载时报错，不会往里面编译。
+- `hip` 和 `asm` 的产物目录存在，但里面缺少编译的结果时，打印警告，当场编译，编译到缓存里，不会往产物目录里编译。
 - `triton` 或 `flydsl` 的产物里没有某次调用需要的版本时，当场编译这个版本，放进它们自己的缓存。
 
 `aklr/data/aot/` 不提交到 git。构建 wheel 时目录里有产物，产物就会打包进去，其中的 `.pyc` 文件除外。

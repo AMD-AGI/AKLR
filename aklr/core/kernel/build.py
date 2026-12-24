@@ -277,18 +277,24 @@ BUILDERS: dict[str, Builder] = {
 
 def build(kernel: Kernel) -> Callable[..., Any]:
     """The kernel's entry, ready to call, loaded by its language's Builder: from aot_directory where it was
-    compiled ahead. Else its sources are written once to a directory named after its code_hash, under
-    $AKLR_KERNEL_CACHE_DIR (~/.cache/aklr/kernels by default), and compiled there.
+    compiled ahead and loads. Else its sources are written once to a directory named after its code_hash,
+    under $AKLR_KERNEL_CACHE_DIR (~/.cache/aklr/kernels by default), and compiled there.
     """
     builder = BUILDERS[kernel.language]
-    directory = aot_directory(kernel)
-    logger.info("kernel %s is compiled %s", kernel.id, "just in time" if directory is None else "ahead")
-    if directory is None:
-        root = Path(os.environ.get("AKLR_KERNEL_CACHE_DIR", Path.home() / ".cache" / "aklr" / "kernels"))
-        directory = root / kernel.code_hash()[:16]
-        if not directory.exists():
-            write_sources(kernel.sources, directory)
-        builder.compile(kernel, directory)
+    try:
+        directory = aot_directory(kernel)
+        if directory is not None:
+            entry = builder.load(kernel, directory)
+            logger.info("kernel %s is compiled ahead", kernel.id)
+            return entry
+    except Exception as error:  # noqa: BLE001 - whatever is wrong with an artifact, compiling does without it
+        logger.warning("kernel %s is compiled ahead, but does not load: %s", kernel.id, error)
+    logger.info("kernel %s is compiled just in time", kernel.id)
+    root = Path(os.environ.get("AKLR_KERNEL_CACHE_DIR", Path.home() / ".cache" / "aklr" / "kernels"))
+    directory = root / kernel.code_hash()[:16]
+    if not directory.exists():
+        write_sources(kernel.sources, directory)
+    builder.compile(kernel, directory)
     return builder.load(kernel, directory)
 
 

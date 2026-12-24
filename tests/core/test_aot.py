@@ -294,16 +294,45 @@ def test_a_kernel_whose_artifact_is_unusable_is_compiled_just_in_time_and_one_wa
 
 
 @pytest.mark.parametrize("file", [hip_kernel_file, asm_kernel_file])
-def test_an_artifact_without_its_compiled_code_raises_and_nothing_is_compiled_into_it(
-    operator, aot_dir, file
+def test_a_kernel_whose_artifact_lacks_its_compiled_code_is_compiled_just_in_time_and_not_into_it(
+    operator, aot_dir, kernel_cache, monkeypatch, log, file
 ):
     data = file([workload(4)])
     data["sources"]["other"] = "code no other test loads: a process loads a hip library of one code once"
     kernel = Kernel.from_json("000000a1", operator, data)
-    directory = put_artifact(aot_dir, kernel)
-    with pytest.raises(OSError):
-        build(kernel)
-    assert files_in(directory) == set(kernel.sources)
+    done = []
+
+    class Noted(type(BUILDERS[kernel.language])):
+        """The language's own Builder, but for what is in the cache, which needs no compiler."""
+
+        def compile(self, kernel, directory):
+            done.append(("compile", directory))
+
+        def load(self, kernel, directory):
+            done.append(("load", directory))
+            return directory if directory.parent == kernel_cache else super().load(kernel, directory)
+
+    monkeypatch.setitem(BUILDERS, kernel.language, Noted())
+    artifact = put_artifact(aot_dir, kernel)
+    cached = build(kernel)
+    assert cached.parent == kernel_cache
+    assert done == [("load", artifact), ("compile", cached), ("load", cached)]
+    assert files_in(artifact) == set(kernel.sources)
+    assert "kernel 000000a1 is compiled ahead, but does not load: " in log.text
+
+
+@pytest.mark.parametrize("manifest", [None, "{"])
+def test_a_kernel_is_compiled_just_in_time_where_the_manifest_cannot_be_read(
+    operator, aot_dir, kernel_cache, compiles, log, manifest
+):
+    kernel = Kernel.from_json("000000a1", operator, kernel_file([workload(4)]))
+    put_artifact(aot_dir, kernel)
+    (aot_dir / "manifest.json").unlink()
+    if manifest is not None:
+        (aot_dir / "manifest.json").write_text(manifest)
+    directory = build(kernel)
+    assert directory.parent == kernel_cache and compiles == [directory]
+    assert "kernel 000000a1 is compiled ahead, but does not load: " in log.text
 
 
 def test_an_artifact_is_loaded_where_it_is_read_only(operator, aot_dir, monkeypatch):
