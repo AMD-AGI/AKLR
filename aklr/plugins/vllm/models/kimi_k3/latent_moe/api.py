@@ -32,7 +32,7 @@ import torch.distributed as dist
 from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.hook import original, vllm_route
-from aklr.plugins.vllm.models.kimi_k3 import prefill_ar
+from aklr.plugins.vllm.models.kimi_k3 import prefill_ar, row_shard
 from aklr.plugins.vllm.models.kimi_k3.latent_moe import failstop
 from aklr.plugins.vllm.models.kimi_k3.latent_moe.contract import KIMI_K3_LATENT_MOE_TAIL
 from aklr.plugins.vllm.models.kimi_k3.latent_up_proj import kimi_k3_latent_up_proj
@@ -255,7 +255,8 @@ def _up_proj(runner, fused_output, shared_output, trunc_size):
     latent_entry = prefill_ar.takes(rows, fused_output.shape[-1], fused_output.dtype)
     sequence_parallel = bool(getattr(getattr(runner, "moe_config", None), "is_sequence_parallel", False))
     final_entry = not sequence_parallel and prefill_ar.takes(rows, width, shared_output.dtype)
-    if isinstance(served, FallbackReason) and not (latent_entry or final_entry):
+    final_partial = row_shard.takes_moe_partial(rows) and _reduces_final(runner, trunc_size, width)
+    if isinstance(served, FallbackReason) and not (latent_entry or final_entry or final_partial):
         return served
     from vllm.distributed import tensor_model_parallel_all_reduce
 
@@ -267,9 +268,24 @@ def _up_proj(runner, fused_output, shared_output, trunc_size):
         kimi_k3_latent_up_proj(latent, norm.weight, up, hidden_shard, **kwargs), FallbackReason
     ):
         hidden_shard.addmm_(norm(latent), up.t())  # past the first all-reduce: vLLM's own two steps
+    if final_partial:
+        unreduced = runner._maybe_reduce_final_output(shared_output, trunc_size, output_is_reduced=True)
+        return row_shard.partial(unreduced.contiguous())
     if final_entry:
         return prefill_ar.all_reduce(shared_output, "moe out")
     return runner._maybe_reduce_final_output(shared_output, trunc_size, output_is_reduced=False)
+
+
+def _reduces_final(runner, trunc_size, width: int) -> bool:
+    """Whether vLLM's final all-reduce is a plain TP sum of the whole shared output, which a sharded step may leave for
+    its next residual read: no sequence parallelism, no skipped reduction, no zero expert added after it, no columns
+    cut off."""
+    config = getattr(runner, "moe_config", None)
+    if config is None or config.is_sequence_parallel or config.skip_final_all_reduce or config.tp_size < 2:
+        return False
+    if type(getattr(runner, "router", None)).__name__ == "ZeroExpertRouter":
+        return False
+    return trunc_size is None or trunc_size == width
 
 
 def _alike(routed, shared, up_weight, norm_weight) -> tuple[torch.Tensor, ...]:

@@ -64,7 +64,7 @@ def state_views(states, heads: int):
 
 
 def _convolved(mixed, conv_weight, conv_state, slots, accepted, steps):
-    """(the tokens' convolved channels, rounded to bf16; the convolution's state as the call leaves it): each
+    """(the tokens' convolved channels, in float32; the convolution's state as the call leaves it): each
     request's window is the three inputs up to its accepted token, then its tokens'; a positive first slot keeps
     the last two of those three, then the tokens'."""
     out = torch.empty_like(mixed)
@@ -76,7 +76,7 @@ def _convolved(mixed, conv_weight, conv_state, slots, accepted, steps):
         held = conv_state[max(slot, 0)].float()
         inputs = torch.cat((held[n - 1 : n + _TAPS - 2], rows))
         windows = inputs.unfold(0, _TAPS, 1)  # (steps, channels, taps)
-        out[r * steps : (r + 1) * steps] = rounded_to_bfloat16(F.silu((windows * taps.T).sum(-1)))
+        out[r * steps : (r + 1) * steps] = F.silu((windows * taps.T).sum(-1))
         if slot > 0:
             state[slot] = torch.cat((held[n : n + _TAPS - 2], rows)).to(state.dtype)
     return out, state
@@ -155,7 +155,9 @@ class KimiK3KdaPreReference(OpReference):
         slots, accepted = state_indices.tolist(), num_accepted_tokens.tolist()
         qkv, state = _convolved(mixed, conv_weight, conv_state, slots, accepted, steps)
         stepped = KimiK3KdaDecodeSpecReference().reference(
-            qkv=qkv.view(-1, 3 * heads, HEAD_DIM).to(prefix.dtype),
+            # float32: the convolution's output into the recurrence, and the recurrence's into the gated norm,
+            # unrounded, as aiter's fused decode keeps them
+            qkv=qkv.view(-1, 3 * heads, HEAD_DIM),
             raw_g=a.view(-1, heads, HEAD_DIM).to(prefix.dtype),
             raw_beta=b.unsqueeze(-1).to(prefix.dtype),
             a_log=a_log,

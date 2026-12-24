@@ -2,7 +2,7 @@
   "schema_version": 5,
   "name": "kimi_k3_kda_in_proj_model_dim7168_qkvg_dim6144_bfa_dim144_fa_dim128_fb_dim1536",
   "contract_id": "kimi_k3_kda_in_proj@1.0",
-  "description": "Kimi-K3's KDA input projection on one rank as sglang runs it when its merged in-projection is off: qkvg = x @ w_qkvg^T and bfa = x @ w_bfa^T, each rounded to bf16 (w_bfa is [f_a | b | zero pad]), and forget_gate = bfa[:, :fa_dim] @ w_fb^T rounded to bf16 (f_b applied to the bf16 f_a).",
+  "description": "Kimi-K3's KDA input projection on one rank as sglang runs it in separate launches (its merged in-projection off, or past that projection's token limit): qkvg = x @ w_qkvg^T and bfa = x @ w_bfa^T, each rounded to bf16 (w_bfa is [f_a | b | zero pad]), and forget_gate = bfa[:, :fa_dim] @ w_fb^T rounded to bf16 (f_b applied to the bf16 f_a).",
   "op_type": "kda_in_proj",
   "axes": {
     "n_tokens": {
