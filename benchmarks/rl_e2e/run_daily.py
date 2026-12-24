@@ -346,7 +346,7 @@ def run(job: SimpleNamespace) -> int:
     ended("e2e", e2e_stage(arms, recipe["e2e"], told_to_stop=told_to_stop.is_set()))
 
     schedulers = engine_log.read_schedulers(arms["on"]["log"]) if "on" in arms else {}
-    served = engine_log.judge_served(schedulers, recipe["expect_served"], Path(job.aklr_root))
+    served = engine_log.judge_served(schedulers, plan["model"], Path(job.aklr_root), job.measured_dir)
     calls, contracts = dispatched(schedulers)
     verdict, reasons = decide(stages, served)
     summary.update(

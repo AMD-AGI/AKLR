@@ -1,5 +1,5 @@
 # Written by `gates/sweep_verdict.py calibrate` from an A/A run: calibrate again, do not edit.
-protocol_id: ac07f8552b7a0b60
+protocol_id: bfdd6373e8a67d8d
 protocol:
   ctx_tokens: 3072
   decode_bs:
@@ -9,7 +9,7 @@ protocol:
   - 4
   - 1
   estimator: min_wall
-  min_window_s: 2.0
+  min_window_s: 1.5
   n1: 128
   n2: 768
   prefill:

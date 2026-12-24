@@ -138,7 +138,10 @@ def results_of(summary: dict, item: dict, run_dir: Path, run_id: str) -> dict:
         "run": {
             "id": run_id,
             "finished_at": summary["ended"],
-            **{name: summary[name] for name in ("aklr_sha", "image", "topology", "gpu_use_pct")},
+            **{
+                name: summary[name]
+                for name in ("aklr_sha", "measured_dir", "image", "topology", "gpu_use_pct")
+            },
         },
         "verdict": summary["verdict"],
         # a red run is complete: measured again with nothing changed it is red again. One cut short is not
@@ -411,6 +414,9 @@ def group_page(results: dict, row: dict, lang: str, repo_url: str, generated: st
         escape(run["topology"]),
         run_link(lang, run["id"], row.get("run_url")),
     ]
+    if run["measured_dir"]:
+        by = tr(lang, "kernels as a validation run measured them", "kernel 按一次 validate 的实测值启用")
+        footer.insert(2, by)
     if run["gpu_use_pct"] is not None:
         footer.insert(-1, f"{tr(lang, 'mean GPU use', '平均 GPU 利用率')} {shown(run['gpu_use_pct'])}%")
     depth = len(target_path(*(results[part]["id"] for part in ("model", "target", "framework"))).parts)

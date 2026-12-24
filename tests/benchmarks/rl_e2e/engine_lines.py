@@ -8,6 +8,7 @@ import json
 from rl_e2e.gates.engine_log import REQUIRED_ROUTES
 from rl_e2e.gates.verify_bench_contract import kernel_hash
 
+MODEL = "qwen35-35b-a3b"
 PIDS = (501, 502, 503, 504)
 HOOKED = "aklr hooks 8 sglang functions on sglang 1.0.1"
 # the schema the committed recipe registers, with a stand-in for its kernel
@@ -17,11 +18,18 @@ SOURCE = {"language": "flydsl", "entry_point": "gemm", "sources": SOURCES}
 KERNEL = f"flydsl:gemm_n2048_k4096:{kernel_hash(SOURCE)[:12]}"
 
 
-def schema(speedup: float = 1.5) -> str:
-    """The registered schema's text, measured at 1, 2, 4 and 8 rows."""
-    workloads = [{"axes": {"m": rows}, "accuracy": "passed", "speedup": speedup} for rows in (1, 2, 4, 8)]
+def schema(speedup: float | None = 1.5) -> str:
+    """The registered schema's text, one of its two workloads measured; None: neither."""
+    measured = {} if speedup is None else {"accuracy": "passed", "speedup": speedup}
     named = {"contract_id": "gemm@1.0", "name": "gemm_n2048_k4096"}
-    return json.dumps(named | {"kernel": SOURCE, "workloads": workloads})
+    return json.dumps(
+        named | {"kernel": SOURCE, "workloads": [{"axes": {"m": 4}}, {"axes": {"m": 8}} | measured]}
+    )
+
+
+def recipe(registered: str = SCHEMA) -> str:
+    """What a run is judged by in its checkout's recipe."""
+    return json.dumps({"models": {MODEL: {"daily": {"expect_served": [registered]}}}})
 
 
 def applied(pid: int, *, routes=REQUIRED_ROUTES, asks: str = "true") -> str:

@@ -31,7 +31,7 @@ Every RL pod first runs the Miles drift tests (`tests/plugins/sglang/test_miles_
 1. **Sweep** ([`rollout_sweep.py`](runners/rollout_sweep.py)): on each card, an (off, on) pair of fresh servers, so a card's own speed cancels. Each decode and prefill point is `GAIN_CONFIRMED`, `REGRESSION` or `INCONCLUSIVE` against the A/A calibration ([`sweep_verdict.py`](gates/sweep_verdict.py)); a `REGRESSION` fails the run.
 2. **Pair** ([`pair_verdict.py`](gates/pair_verdict.py)): 25 steps with AKLR off, then on. It compares the steady steps' speed and memory, holds the logs to the RL mechanisms (weight epochs, Miles's weight-update check, the routing-replay guard) and the metrics to red lines, and scores MATH-500 (100 problems, greedy) after the last step.
 
-The run is `PASS`, `FAIL`, `INCOMPLETE`, or `INVALID_NO_TARGET_SERVED` when the AKLR-on arm served nothing the recipe registers. A scheduled run is skipped while its run key (the commit, the image, AITER, the recipe, the weights, the data, the seed) is the published one.
+The run is `PASS`, `FAIL`, `INCOMPLETE`, or `INVALID_NO_TARGET_SERVED` when the AKLR-on arm served nothing the recipe registers. A kernel for the rollout is registered in `expect_served` of [`rl_e2e.yaml`](recipes/rl_e2e.yaml), in the commit that adds it: a run that serves a contract without one there fails. A scheduled run is skipped while its run key (the commit, the image, AITER, the recipe, the weights, the data, the seed) is the published one.
 
 A run that is not `PASS` puts a ticket in the job summary ([`triage.py`](triage.py)): the commits since the last green run, ranked against what failed, and the command that re-tests one. `AKLR_DISABLE=<contract id>` stops one operator at once.
 

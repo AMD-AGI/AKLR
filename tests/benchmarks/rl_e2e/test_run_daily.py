@@ -14,15 +14,15 @@ from types import SimpleNamespace
 import pytest
 from rl_e2e import plan, publish, report, run_daily
 from rl_e2e.gates import pair_verdict, sweep_verdict
+from rl_e2e.gates.engine_log import RECIPE
 from rl_e2e.runners import rollout_sweep
 
 from tests.benchmarks.rl_e2e import engine_lines
 from tests.benchmarks.rl_e2e.git_repo import commit
 
 FAKES = Path(__file__).resolve().parent / "fakes"
-MODEL = "qwen35-35b-a3b"
 CARDS = 4
-CHECKOUT = {"aklr/__init__.py": "", engine_lines.SCHEMA: engine_lines.schema()}
+CHECKOUT = {RECIPE: engine_lines.recipe(), engine_lines.SCHEMA: engine_lines.schema()}
 # the sweep's protocol in tenths of a second a server; no window is too short for a loaded machine
 SHORT = "--tokenizer none --n1 9 --n2 99 --decode-bs 4 --ctx-tokens 64 --prefill p:2048:8 --min-window-s 0"
 SCHEDULED = {"run_id": "42", "run_url": "https://run", "commit": "c" * 40, "ref": "main", "event": "schedule"}
@@ -49,7 +49,14 @@ def port():
         yield first
 
 
-def daily_job(tmp_path: Path, patch: pytest.MonkeyPatch, port: int, lines: list[str]) -> SimpleNamespace:
+def daily_job(
+    tmp_path: Path,
+    patch: pytest.MonkeyPatch,
+    port: int,
+    lines: list[str],
+    checkout: dict = CHECKOUT,
+    *flags: str,
+) -> SimpleNamespace:
     """The committed recipe's daily job on the fakes, its AKLR-on engines logging `lines`."""
     out, sweep_command = tmp_path / "out", run_daily.sweep_command
     (tmp_path / "miles_runner.sh").write_text(f"exec python3 {FAKES / 'miles_runner.py'}\n")
@@ -64,7 +71,7 @@ def daily_job(tmp_path: Path, patch: pytest.MonkeyPatch, port: int, lines: list[
     patch.setenv("RL_BENCH_SERVER_POLL_S", "0.05")
     patch.setenv("AKLR_STRAY", "1")  # the caller's own AKLR settings reach neither arm
     patch.setenv("FAKE_ON_LINES", str(tmp_path / "on.log"))
-    tested = commit(tmp_path / "aklr", CHECKOUT)
+    tested = commit(tmp_path / "aklr", checkout)
     assert plan.main(["--commit", tested, "--aiter-sha", "a" * 40, "--out", str(tmp_path / "plan")]) == 0
     (file,) = (tmp_path / "plan").rglob("plan.json")
     made = json.loads(file.read_text())
@@ -72,14 +79,14 @@ def daily_job(tmp_path: Path, patch: pytest.MonkeyPatch, port: int, lines: list[
     file.write_text(json.dumps(made))
     argv = ["--plan", str(file), "--out", str(out), "--local", str(tmp_path / "local"), "--site", "/site"]
     argv += ["--aklr-root", str(tmp_path / "aklr"), "--aiter-jit-dir", str(tmp_path / "jit")]
-    code = run_daily.main(argv)
+    code = run_daily.main([*argv, *flags])
     summary = json.loads((out / "daily_summary.json").read_text())
     return SimpleNamespace(code=code, summary=summary, root=tmp_path, out=out, plan=file, made=made)
 
 
 def site_of(run: SimpleNamespace, tmp_path: Path, **changed) -> Path:
     """The run's report site, as the workflow's report job makes it, with fields of its summary changed."""
-    results = shutil.copytree(run.out, tmp_path / "results" / report.RESULTS_DIR.format(MODEL))
+    results = shutil.copytree(run.out, tmp_path / "results" / report.RESULTS_DIR.format(engine_lines.MODEL))
     (results / "daily_summary.json").write_text(json.dumps(run.summary | changed))
     report.build(run.root / "plan" / "manifest.json", tmp_path / "results", tmp_path / "site", "https://run")
     return tmp_path / "site"
@@ -176,14 +183,24 @@ def test_a_run_that_breaks_its_mechanisms_is_red_and_leaves_a_ticket(tmp_path, m
     monkeypatch.setattr(run_daily, "sweep_command", lambda *job: ["false"] if job[1] == 3 else started(*job))
     monkeypatch.setenv("FAKE_RIGHT_ON", "60")
     block = engine_lines.dispatched(501, 1, contract="qwen2_moe_mxfp4_moe@1.0")
-    run = daily_job(tmp_path, monkeypatch, port, [*engine_lines.on(25), block])
+    # served from a validation run: the commit's own schema has no measurement
+    measured, unmeasured = tmp_path / "measured", CHECKOUT | {engine_lines.SCHEMA: engine_lines.schema(None)}
+    (measured / engine_lines.SCHEMA).parent.mkdir(parents=True)
+    (measured / engine_lines.SCHEMA).write_text(engine_lines.schema())
+    lines, flags = [*engine_lines.on(25), block], ("--measured-dir", str(measured))
+    run = daily_job(tmp_path, monkeypatch, port, lines, unmeasured, *flags)
     assert (run.code, run.summary["verdict"]) == (1, "FAIL")
     failed = run.summary["stages"]["e2e"]["verdict"]["failed_checks"]
     assert failed == ["weight_epochs", "routing_replay_guard", "final_eval"]
     assert "rounds [3] were asked for" in run.summary["reasons"][0]
     ticket = (run.out / "triage_ticket.md").read_text()
     assert "Lifecycle: the scheduler 501 logged the weight epochs" in ticket
-    assert "Expected operator: qwen2_moe_mxfp4_moe@1.0" in ticket
+    assert "Expected operator: qwen2_moe_mxfp4_moe@1.0" in ticket  # and not that nothing qualifies
+    given = json.loads((run.out / "env_aklr_on.json").read_text())["AKLR_MEASURED_DIR"]
+    swept = json.loads((run.out / "sweep" / "gpu0.json").read_text())["arms"]["on"]["measured_dir"]
+    assert given == swept == str(measured)
+    (page,) = site_of(run, tmp_path).rglob("sglang/index.html")
+    assert "kernels as a validation run measured them" in page.read_text()
 
 
 # ------------------------------------------------------------------ the verdict

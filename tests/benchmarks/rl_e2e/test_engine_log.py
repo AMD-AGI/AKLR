@@ -3,13 +3,18 @@
 """gates/engine_log.py on made-up engine logs: each way AKLR or a weight update goes wrong in an engine, through the
 checks of gates/pair_verdict.py that read them, and what an AKLR-on arm must serve."""
 
+from pathlib import Path
+
 import pytest
+import yaml
 from rl_e2e.gates import pair_verdict
-from rl_e2e.gates.engine_log import REQUIRED_ROUTES, judge_served, read_schedulers
+from rl_e2e.gates.engine_log import RECIPE, REQUIRED_ROUTES, expected_targets, judge_served, read_schedulers
 from rl_e2e.gates.gate_common import SELECT_EXPERTS
 
 from tests.benchmarks.rl_e2e import engine_lines as lines
 from tests.benchmarks.rl_e2e.engine_lines import PIDS, applied, compared, dispatched, epoch
+
+REPO = Path(__file__).resolve().parents[3]
 
 
 def checks_of(off: list[str], on: list[str]) -> dict:
@@ -54,24 +59,29 @@ def test_the_off_arm_is_held_to_its_part(check, added, said):
     assert said in checks[check]["problems"][0]
 
 
-REGISTERED = [{"schema": lines.SCHEMA, "workloads": ["m=1", "m=2"]}]
-
-
 @pytest.mark.parametrize(
-    ("served", "speedup", "registered", "state"),
+    ("served", "speedup", "state"),
     [
-        ([dispatched(pid, rows) for pid in PIDS for rows in (1, 2)], 1.05, REGISTERED, "SERVED"),
-        ([dispatched(501, 1)], 1.05, REGISTERED, "PARTIAL"),
-        ([dispatched(501, 4)], 1.05, REGISTERED, "NO_TARGET_SERVED"),  # at another point
-        ([dispatched(501, 1, kernel="hip:gemm:dddddddddddd")], 1.05, REGISTERED, "NO_TARGET_SERVED"),
-        ([dispatched(501, 1), dispatched(501, 1, contract="a@1.0")], 1.05, REGISTERED, "UNREGISTERED_SERVED"),
-        ([dispatched(501, 1)], 1.04, REGISTERED, "NOTHING_QUALIFIED"),
-        ([dispatched(501, 1)], 1.05, [{"schema": "gone.json", "workloads": []}], "NOT_JUDGED"),
+        ([dispatched(pid, 1) for pid in PIDS], 1.05, "SERVED"),
+        ([dispatched(501, 1)], 1.05, "PARTIAL"),
+        ([dispatched(501, 1, kernel="hip:gemm:dddddddddddd")], 1.05, "NO_TARGET_SERVED"),
+        ([dispatched(501, 1).replace("scenario=gemm", "scenario=other")], 1.05, "NO_TARGET_SERVED"),
+        ([dispatched(501, 1), dispatched(501, 1, contract="a@1.0")], 1.05, "UNREGISTERED_SERVED"),
+        ([dispatched(501, 1)], 1.04, "NOTHING_QUALIFIED"),
     ],
 )
-def test_an_arm_is_judged_by_the_registered_kernels(tmp_path, served, speedup, registered, state):
-    (tmp_path / lines.SCHEMA).parent.mkdir(parents=True)
-    (tmp_path / lines.SCHEMA).write_text(lines.schema(speedup))
+def test_an_arm_is_judged_by_the_kernels_its_checkout_registers(tmp_path, served, speedup, state):
+    for path, text in {lines.SCHEMA: lines.schema(speedup), RECIPE: lines.recipe()}.items():
+        (tmp_path / path).parent.mkdir(parents=True)
+        (tmp_path / path).write_text(text)
     schedulers = read_schedulers("\n".join([*map(applied, PIDS), *served]))
-    assert judge_served(schedulers, registered, tmp_path)["state"] == state
-    assert judge_served({}, registered, tmp_path)["state"] == "NOT_JUDGED"
+    assert judge_served(schedulers, lines.MODEL, tmp_path)["state"] == state
+    assert judge_served({}, lines.MODEL, tmp_path)["state"] == "NOT_JUDGED"
+    (tmp_path / RECIPE).write_text(lines.recipe("gone.json"))
+    assert judge_served(schedulers, lines.MODEL, tmp_path)["state"] == "NOT_JUDGED"
+
+
+def test_the_recipe_registers_kernels_of_this_checkout():
+    # a kernel's file is named by its content: the registration follows it, or nothing is judged
+    registered = yaml.safe_load((REPO / RECIPE).read_text())["models"][lines.MODEL]["daily"]["expect_served"]
+    assert any(target["qualified"] for target in expected_targets(REPO, registered))

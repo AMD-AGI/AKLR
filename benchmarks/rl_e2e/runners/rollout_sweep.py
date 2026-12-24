@@ -313,7 +313,8 @@ def build_parser() -> argparse.ArgumentParser:
     protocol.add_argument(
         "--prefill", default="prefill_4k:4096:64,prefill_8k:8192:32", help="NAME:PROMPT_TOKENS:REQUESTS,..."
     )
-    protocol.add_argument("--min-window-s", type=float, default=2.0)
+    # with AKLR on, one request's 640 tokens take 1.8 s
+    protocol.add_argument("--min-window-s", type=float, default=1.5)
     protocol.add_argument(
         "--tokenizer", default="model", choices=("model", "none"), help="none: made-up token ids"
     )

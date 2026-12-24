@@ -31,7 +31,7 @@
 1. **Sweep**（[`rollout_sweep.py`](runners/rollout_sweep.py)）：每张卡上起一对（关、开）全新的 server，卡自身的快慢被抵消。每个 decode、prefill 工作点对照 A/A 标定判为 `GAIN_CONFIRMED`、`REGRESSION` 或 `INCONCLUSIVE`（[`sweep_verdict.py`](gates/sweep_verdict.py)）；出现 `REGRESSION` 即失败。
 2. **成对运行**（[`pair_verdict.py`](gates/pair_verdict.py)）：先关后开，各 25 步。比较稳态步的速度与显存；用日志检查 RL 机制（weight epoch、Miles 的权重更新校验、routing replay 守卫）；指标不得越过红线；最后一步之后跑 MATH-500（100 题，贪心）。
 
-判定为 `PASS`、`FAIL`、`INCOMPLETE`，或 `INVALID_NO_TARGET_SERVED`（AKLR 开臂没有服务配方登记的任何算子）。run key（commit、镜像、AITER、配方、权重、数据、seed）与已发布的相同时，定时运行直接跳过。
+判定为 `PASS`、`FAIL`、`INCOMPLETE`，或 `INVALID_NO_TARGET_SERVED`（AKLR 开臂没有服务配方登记的任何算子）。rollout 要用的 kernel，由加入它的 commit 登记到 [`rl_e2e.yaml`](recipes/rl_e2e.yaml) 的 `expect_served`；服务了没有登记的 contract，判 `FAIL`。run key（commit、镜像、AITER、配方、权重、数据、seed）与已发布的相同时，定时运行直接跳过。
 
 判定不是 `PASS` 时，job summary 里有一张工单（[`triage.py`](triage.py)）：自上次全绿以来的 commit 按与失败的吻合程度排序，并给出复测命令。要立即停掉某个算子，用 `AKLR_DISABLE=<contract id>`。
 
