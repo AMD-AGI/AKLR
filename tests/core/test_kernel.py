@@ -1,33 +1,25 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""A kernel file, how it is found and read, its results file, whether a result qualifies, and building a
-kernel.
-"""
+"""A kernel file, its results file, whether a result qualifies, and building a kernel."""
 
 import inspect
-import json
 import sys
-from pathlib import Path
 
 import pytest
 import torch
 
 from aklr.core.kernel import Kernel, KernelResults, build, qualified, speedup
 from aklr.core.kernel.build import _schema_default
-from aklr.core.kernel.files import kernel_files, read_kernel
 from tests.fake_op.kernels import (
     ASM_ENTRY,
-    DIST_SOURCE,
     SOURCE,
     asm_kernel_file,
     call,
-    dist_workload,
     hip_kernel_file,
     kernel_file,
     results_file,
     workload,
-    write,
 )
 from tests.machine import needs_asm, needs_gpu, needs_hip
 
@@ -71,26 +63,10 @@ def test_precompile_is_read_and_written_back_and_is_not_in_the_code_hash(operato
     assert Kernel.from_json("000000a1", operator, data | flydsl).precompile == "kernel.py::run"
 
 
-@pytest.mark.parametrize(
-    ("file", "precompile", "said"),
-    [
-        (kernel_file, "other.py::run", "precompile 'other.py::run' is not file::function"),
-        (kernel_file, "kernel.py", "precompile 'kernel.py' is not file::function"),
-        (hip_kernel_file, "kernel.hip::run", "precompile is for .*, not hip"),
-        (asm_kernel_file, "entry.py::run", "precompile is for .*, not asm"),
-    ],
-)
-def test_precompile_naming_no_function_or_in_a_language_compiled_whole_is_refused(
-    operator, file, precompile, said
-):
-    with pytest.raises(ValueError, match=said):
-        Kernel.from_json("000000a1", operator, file([workload(4)]) | {"precompile": precompile})
-
-
-def test_precompile_of_an_operator_several_gpus_compute_is_refused(dist_operator):
-    data = kernel_file([dist_workload(2)], DIST_SOURCE) | {"precompile": "kernel.py::run"}
-    with pytest.raises(ValueError, match="several GPUs"):
-        Kernel.from_json("000000a1", dist_operator, data)
+@pytest.mark.parametrize("precompile", ["other.py::run", "kernel.py"])
+def test_precompile_naming_no_function_of_its_sources_is_refused(operator, precompile):
+    with pytest.raises(ValueError, match=f"precompile '{precompile}' is not file::function"):
+        Kernel.from_json("000000a1", operator, kernel_file([workload(4)]) | {"precompile": precompile})
 
 
 def test_an_unknown_field_is_refused_by_its_name(operator):
@@ -101,36 +77,6 @@ def test_an_unknown_field_is_refused_by_its_name(operator):
 def test_an_id_that_is_not_8_hex_digits_is_refused(operator):
     with pytest.raises(ValueError, match="id 'a1' is not 8 hex digits"):
         Kernel.from_json("a1", operator, kernel_file([workload(4)]))
-
-
-def test_a_directory_stands_for_the_kernel_files_under_it(operator):
-    kernel = kernel_file([workload(4)])
-    directory = Path(inspect.getfile(operator)).parent
-    write(operator, "000000b1", kernel, results=None)
-    (directory / "traces").mkdir()
-    (directory / "traces" / "m.json").write_text("{}")  # no kernel file, as a results file is none
-    file = directory / "impls" / kernel["arch"] / "000000b1.json"
-    assert kernel_files([directory], device_arch=None) == [file]
-    assert kernel_files([directory / "impls", file], device_arch=None) == [file, file]
-
-
-def test_a_kernel_file_outside_an_operators_directory_is_refused(tmp_path):
-    kernel = kernel_file([workload(4)])
-    path = tmp_path / "impls" / kernel["arch"] / "000000b1.json"
-    path.parent.mkdir(parents=True)
-    path.write_text(json.dumps(kernel))
-    with pytest.raises(ValueError, match=r"operator\.py"):
-        read_kernel(path)
-
-
-def test_a_kernel_file_in_another_archs_directory_is_refused(operator):
-    kernel = kernel_file([workload(4)])
-    directory = Path(inspect.getfile(operator)).parent
-    write(operator, "000000b1", kernel, results=None)
-    path = directory / "impls" / kernel["arch"] / "000000b1.json"
-    path.write_text(json.dumps(kernel | {"arch": "gfx999"}))
-    with pytest.raises(ValueError, match="gfx999"):
-        read_kernel(path)
 
 
 def test_the_code_hash_is_of_the_code_and_not_of_the_workloads(operator):

@@ -10,7 +10,7 @@ from typing import Any
 
 from packaging.specifiers import InvalidSpecifier, SpecifierSet
 
-from aklr.core.operator import DistOperator, Operator, Workload
+from aklr.core.operator import Operator, Workload
 from aklr.core.platform.device import Arch
 
 # each also what its kernels must name a version of in requires
@@ -82,11 +82,6 @@ class Kernel:
             except InvalidSpecifier:
                 raise ValueError(f"requires {name}: {specifier!r} is not a version specifier") from None
         _check_sources(kernel)
-        if kernel.precompile is not None:
-            if kernel.language not in PRECOMPILED_LANGUAGES:
-                raise ValueError(f"precompile is for {PRECOMPILED_LANGUAGES}, not {kernel.language}")
-            if issubclass(operator, DistOperator):
-                raise ValueError("precompile is not for the kernel of an operator several GPUs compute")
         return kernel
 
     def to_json(self) -> dict[str, Any]:

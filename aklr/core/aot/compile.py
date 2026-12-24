@@ -5,7 +5,6 @@
 
 import json
 import os
-import re
 import shutil
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import replace
@@ -14,53 +13,48 @@ from pathlib import Path
 
 from aklr.core.kernel import Kernel
 from aklr.core.kernel.build import BUILDERS, artifact_path, write_sources
-from aklr.core.kernel.files import read_kernel
 from aklr.core.kernel.kernel import PRECOMPILED_LANGUAGES
 from aklr.core.logger import logger
+from aklr.core.operator import Operator
 from aklr.core.platform.device import Arch
 from aklr.core.platform.versions import toolchain, unsatisfied_requirements
 
-WORKER_BYTES = 4 * 2**30  # the memory a compiling process is taken to need
 
-
-def build_artifacts(files: list[Path], arch: Arch, out: Path, workers: int | None = None) -> int:
-    """Compiles the kernels in files that are for the arch and can be compiled ahead into out, in place of
-    what it holds for the arch. Returns how many codes. Raises where one fails: out then holds nothing that
-    is used for the arch, as its manifest is written last.
+def build_artifacts(
+    kernels: list[tuple[Kernel, type[Operator]]], arch: Arch, out: Path, workers: int = 8
+) -> int:
+    """Compiles the kernels, each with its operator, that are for the arch and can be compiled ahead into out,
+    in place of what it holds for the arch. Returns how many codes. Raises where one fails: out then holds
+    nothing that is used for the arch, as its manifest is written last.
     """
-    codes: dict[Path, list[Path]] = {}  # the files of each code, by its artifact_path
-    for file in files:
-        kernel, operator = read_kernel(file)
+    codes: dict[Path, list[tuple[Kernel, type[Operator]]]] = {}  # the kernels of each code, by artifact_path
+    for kernel, operator in kernels:
         if kernel.arch != arch or (kernel.language in PRECOMPILED_LANGUAGES and not kernel.precompile):
             continue
         missed = unsatisfied_requirements(operator.requires) + unsatisfied_requirements(kernel.requires)
         if missed:
             logger.warning("kernel %s is not compiled ahead: %s", kernel.id, "; ".join(missed))
             continue
-        codes.setdefault(artifact_path(kernel), []).append(file)
+        codes.setdefault(artifact_path(kernel), []).append((kernel, operator))
     shutil.rmtree(out / arch, ignore_errors=True)
-    # a process per code: torch names the second hip library it compiles of one code in a process otherwise
-    with ProcessPoolExecutor(
-        workers or _default_workers(), get_context("spawn"), max_tasks_per_child=1
-    ) as pool:
+    with ProcessPoolExecutor(workers, get_context("spawn")) as pool:
         compiling = {pool.submit(_compile, of_code, out / path): of_code for path, of_code in codes.items()}
         for compiled in as_completed(compiling):
             try:
                 compiled.result()
             except Exception as error:
                 pool.shutdown(cancel_futures=True)  # begins no other, waits for those begun
-                error.add_note(f"compiling {', '.join(map(str, compiling[compiled]))}")
+                error.add_note(f"compiling {', '.join(kernel.id for kernel, _ in compiling[compiled])}")
                 raise
     manifest = out / arch / "manifest.json"
     manifest.parent.mkdir(parents=True, exist_ok=True)
-    manifest.write_text(json.dumps({"toolchain": toolchain()}, indent=2) + "\n")
+    manifest.write_text(json.dumps(toolchain(), indent=2) + "\n")
     return len(codes)
 
 
-def _compile(files: list[Path], directory: Path) -> None:
-    """In a process of the pool: compiles one code, that of the kernels in files, into directory."""
-    for file in files:
-        kernel, operator = read_kernel(file)
+def _compile(kernels: list[tuple[Kernel, type[Operator]]], directory: Path) -> None:
+    """In a process of the pool: compiles one code, that of the kernels, into directory."""
+    for kernel, operator in kernels:
         _set_target(kernel, directory / "cache")
         if not directory.exists():
             write_sources(kernel.sources, directory)
@@ -115,13 +109,3 @@ def _set_triton_driver(arch: str) -> None:
             return torch.device("cpu")
 
     driver.set_active(CompilingDriver())
-
-
-def _default_workers() -> int:
-    """As many as there are CPUs for this process and memory for, at least 1."""
-    memory = int(re.findall(r"MemAvailable:\s+(\d+)", Path("/proc/meminfo").read_text())[0]) * 1024
-    # a container's limit, by cgroup v2 and v1
-    for limit in Path("/sys/fs/cgroup/memory.max"), Path("/sys/fs/cgroup/memory/memory.limit_in_bytes"):
-        if limit.exists() and (text := limit.read_text().strip()) != "max":
-            memory = min(memory, int(text))
-    return max(1, min(len(os.sched_getaffinity(0)), memory // WORKER_BYTES))

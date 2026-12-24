@@ -7,7 +7,7 @@ core 定义算子、kernel、结果文件是什么，并在运行时为每一次
 | 文件或目录 | 内容 |
 |---|---|
 | `operator/` | 算子：接口、Reference、Baseline、Initializer、判据、workload |
-| `kernel/` | kernel：查找、读取和检查 kernel 文件，编译和加载，结果文件，合格的判断 |
+| `kernel/` | kernel：读取和检查 kernel 文件，编译和加载，结果文件，合格的判断 |
 | `aot/` | 提前编译 kernel，见 3.6。只由命令使用，运行时不 import 它 |
 | `runtime/` | 运行时：为每一次调用选择 kernel |
 | `platform/` | 本机的信息：GPU 的架构和型号，安装的库的版本，环境变量开关 |
@@ -192,7 +192,7 @@ class Sum(Operator):
 | `language` | 写 kernel 用的语言，见 3.4 | `triton`、`flydsl`、`hip`、`asm` 之一 |
 | `requires` | 需要的库和版本，例如 `{"triton": ">=3.8"}` | 必须写 `language` 这一项的版本。源码用到的其他库，也把版本写在这里 |
 | `entry` | 入口，写成 `文件::函数`，见 3.3 | 文件在 `sources` 里 |
-| `precompile` | 提前编译这个 kernel 的函数，写成 `文件::函数`，见 3.3.1 | 可以不写。只用于 `triton` 和 `flydsl`，不用于多卡算子。文件在 `sources` 里 |
+| `precompile` | 提前编译这个 kernel 的函数，写成 `文件::函数`，见 3.3.1 | 可以不写。只用于 `triton` 和 `flydsl`，多卡算子暂不支持。文件在 `sources` 里 |
 | `sources` | 源码。一个字典，键是文件名，值是文件的内容 | 路径不能是绝对路径，不能含 `..` |
 
 写了表里没有的字段，读取时报错。
@@ -238,7 +238,7 @@ trace 是从枚举不了的那些量里抽出来的点，评测在这些点上�
 
 函数的名字和写法由作者决定，但要满足：
 
-- 参数与入口相同，即算子的输入，名字和顺序都一致。`static_check` 会检查。
+- 参数与入口相同，即算子的输入，名字和顺序都一致。
 - 只有 `aot build` 调用它。它对每条 workload 的每组测试输入调用一次，张量都在 CPU 上。可以看张量的形状、数据类型和 stride，不能依赖张量里的值。
 - 编译这条 workload 在服务中可能用到的**所有**版本，不只是传入的这组输入用到的。例如 `m` 是范围，而源码按 `m` 的大小选择不同的函数或常量时，每一种都要编译。
 - 只编译，不启动 kernel，不使用 GPU。需要临时的张量时，建在 CPU 上。
@@ -438,14 +438,13 @@ python3 -m aklr aot build --arch gfx950
 | 参数 | 含义 | 默认值 |
 |---|---|---|
 | `--arch` | GPU 架构，`gfx942` 或 `gfx950` | 必填 |
-| `--workers` | 同时编译几份代码 | CPU 数与可用内存除以 4 GB，取较小的，至少为 1 |
+| `--workers` | 同时编译几份代码 | 8。内存不够时调小 |
 | `--kernels` | kernel 文件或目录，可以给多个 | `aklr/plugins` 下这种架构的所有 kernel |
-| `--out` | 产物写到哪里 | `aklr/data/aot`，运行时只从这里加载 |
 
-每份代码在一个单独的进程里编译。同一个算子的几个 kernel 文件代码相同时，只有一份产物，`triton` 和 `flydsl` 的 kernel 会编译所有这些文件的 workload。架构不是 `--arch` 的，以及没有写 `precompile` 的 `triton` 和 `flydsl` kernel 会跳过。本机不满足 `requires` 的也会跳过，并打印警告。
+几个 kernel 文件代码相同时，只有一份产物，`triton` 和 `flydsl` 的 kernel 会编译所有这些文件的 workload。架构不是 `--arch` 的，以及没有写 `precompile` 的 `triton` 和 `flydsl` kernel 会跳过。本机不满足 `requires` 的也会跳过，并打印警告。
 
 - 开始编译前，先删掉这种架构原来的产物，包括不在 `--kernels` 里的。另一种架构的产物不变。
-- 有一份代码编译失败时，取消还没有开始的编译（少量已经交给进程池的会跑完），等正在编译的结束后报错退出，写明是哪些 kernel 文件。这时这种架构没有 `manifest.json`，它的产物都不会被使用，kernel 当场编译。编译没有时间限制。
+- 有一份代码编译失败时，取消还没有开始的编译（少量已经交给进程池的会跑完），等正在编译的结束后报错退出，写明是哪些 kernel。这时这种架构没有 `manifest.json`，它的产物都不会被使用，kernel 当场编译。编译没有时间限制。
 
 产物的目录：
 
@@ -453,12 +452,12 @@ python3 -m aklr aot build --arch gfx950
 aklr/data/aot/
 └── gfx950/
     ├── manifest.json                      编译时的版本：torch、HIP、triton、flydsl。最后写
-    └── <算子的名字>/<代码哈希的前 16 位>/       源码和编译的结果，与缓存里的目录相同
+    └── <代码哈希的前 16 位>/                   源码和编译的结果，与缓存里的目录相同
         └── cache/                         只有 triton 和 flydsl 有：它们自己的缓存。triton 每个编译好的版本一个目录，
                                            flydsl 每个启动函数至少一个目录，每个版本一个 .pkl 文件
 ```
 
-加载 `triton` 的产物时，AKLR 在 Triton 自己的缓存（`$TRITON_CACHE_DIR`，默认是 `~/.triton/cache`）里写入指向产物的索引文件，Triton 就会从产物里读。缓存写不进去时打印警告，由 Triton 自己决定怎么办。
+加载 `triton` 的产物时，AKLR 在 Triton 自己的缓存（`$TRITON_CACHE_DIR`，默认是 `~/.triton/cache`）里写入指向产物的索引文件，Triton 就会从产物里读。缓存写不进去时打印警告，当场编译。
 
 加载 `flydsl` 的产物时做法相同：AKLR 在 FlyDSL 自己的缓存（`$FLYDSL_RUNTIME_CACHE_DIR`，默认是 `~/.flydsl/cache`）里为每个 `.pkl` 文件建一个指向产物的符号链接。缓存里已经有同名的文件时不动它：键相同，编译的结果就相同。指向的文件已经不在的旧链接会重建。
 
@@ -466,7 +465,7 @@ aklr/data/aot/
 
 使用产物的规则：
 
-- 产物依赖的库，本机的版本与这种架构的 `manifest.json` 里的不同时，不使用这种语言的产物，当场编译，日志里有一条警告写明原因。`triton` 和 `flydsl` 的产物只依赖它们自己，`hip` 依赖 torch 和 HIP，`asm` 依赖 HIP。
+- 本机的 torch、HIP、triton、flydsl 版本，有一个与这种架构的 `manifest.json` 里的不同时，不使用这种架构的产物，当场编译，日志里有一条警告写明两边的版本。
 - 版本相同不保证命中：`triton` 和 `flydsl` 的缓存的键里还有别的内容，例如 Triton 的安装路径。产物能不能用，以验收为准：在服务的环境里，把 `AKLR_KERNEL_CACHE_DIR`、`TRITON_CACHE_DIR`、`FLYDSL_RUNTIME_CACHE_DIR` 指向空目录，运行 kernel。之后第一个目录仍是空的，Triton 的目录里没有 `.hsaco` 文件，FlyDSL 的目录里 `.pkl` 文件都是符号链接，才说明没有当场编译。
 - 有产物而 `manifest.json` 缺失或损坏时，打印警告，当场编译。
 - kernel 的代码改动后，哈希不同，原来的产物不再被使用。

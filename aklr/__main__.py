@@ -15,10 +15,9 @@ from pathlib import Path
 import torch
 
 from aklr.core.kernel.build import AOT_DIR
-from aklr.core.kernel.files import kernel_files
 from aklr.core.platform.device import Arch, arch
 from aklr.evaluation.report import report, write_results
-from aklr.evaluation.runner import evaluate
+from aklr.evaluation.runner import evaluate, kernel_files, read_kernel
 from aklr.evaluation.tasks import TASKS, Task
 
 
@@ -117,27 +116,13 @@ def _check() -> int:
 
 def _add_aot_build_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--arch", type=Arch, choices=list(Arch), required=True)
-    parser.add_argument(
-        "--workers", type=_workers, help="codes compiled at once; by default as CPUs and memory allow"
-    )
+    parser.add_argument("--workers", type=int, default=8, help="codes compiled at once")
     parser.add_argument(
         "--kernels",
         type=Path,
         nargs="+",
         help="kernel files or directories; by default every kernel of the arch",
     )
-    parser.add_argument(
-        "--out",
-        type=Path,
-        default=AOT_DIR,
-        help="where the artifacts go; by default where they are loaded from",
-    )
-
-
-def _workers(text: str) -> int:
-    if not text.isdecimal() or int(text) < 1:
-        raise argparse.ArgumentTypeError(f"{text!r} is no number of workers, 1 or more")
-    return int(text)
 
 
 def _aot_build(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
@@ -148,8 +133,8 @@ def _aot_build(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int
     paths = kernel_files(args.kernels, args.arch)
     if not paths:
         parser.error("no kernel file to compile")
-    count = build_artifacts(paths, args.arch, args.out, args.workers)
-    print(f"{count} codes compiled into {args.out / args.arch}")  # noqa: T201 - what the command did
+    count = build_artifacts([read_kernel(path) for path in paths], args.arch, AOT_DIR, args.workers)
+    print(f"{count} codes compiled into {AOT_DIR / args.arch}")  # noqa: T201 - what the command did
     return 0
 
 

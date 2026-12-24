@@ -27,13 +27,6 @@ from aklr.core.logger import logger
 from aklr.core.platform.versions import rocm_llvm_bin, toolchain
 
 AOT_DIR = Path(__file__).parents[2] / "data" / "aot"  # the kernels compiled ahead, at artifact_path in it
-# the libraries whose version, once changed, makes a language's artifacts unusable
-ARTIFACT_DEPENDS_ON = {
-    "triton": ("triton",),
-    "flydsl": ("flydsl",),
-    "hip": ("torch", "hip"),
-    "asm": ("hip",),
-}
 
 
 class Builder(ABC):
@@ -78,13 +71,7 @@ class DslBuilder(PythonBuilder):
     def load(self, kernel: Kernel, directory: Path) -> Callable[..., Any]:
         cache = directory / "cache"
         if cache.is_dir():  # compiled ahead
-            try:
-                self._link(cache)
-            except OSError as e:
-                logger.warning(
-                    "kernel %s is compiled ahead, but cannot be put into the cache of %s: %s",
-                    *(kernel.id, kernel.language, e),
-                )
+            self._link(cache)
         return super().load(kernel, directory)
 
     @abstractmethod
@@ -302,7 +289,7 @@ def artifact_path(kernel: Kernel) -> Path:
     """Where in AOT_DIR the kernel's code compiled ahead is. The last part names what is loaded from it, so
     it is as in the cache.
     """
-    return Path(kernel.arch, kernel.operator, kernel.code_hash()[:16])
+    return Path(kernel.arch, kernel.code_hash()[:16])
 
 
 def aot_directory(kernel: Kernel) -> Path | None:
@@ -310,17 +297,9 @@ def aot_directory(kernel: Kernel) -> Path | None:
     directory = AOT_DIR / artifact_path(kernel)
     if not directory.is_dir():
         return None
-    built = json.loads((AOT_DIR / kernel.arch / "manifest.json").read_text())["toolchain"]
-    here = toolchain()
-    changed = [
-        f"{name} is {here[name]}, was {built[name]}"
-        for name in ARTIFACT_DEPENDS_ON[kernel.language]
-        if here[name] != built[name]
-    ]
-    if changed:
-        logger.warning(
-            "%s kernels compiled ahead are not used: %s", kernel.language, ", ".join(changed), once=True
-        )
+    built, here = json.loads((AOT_DIR / kernel.arch / "manifest.json").read_text()), toolchain()
+    if built != here:
+        logger.warning("kernels compiled ahead are not used: of %s, here is %s", built, here, once=True)
         return None
     return directory
 

@@ -13,11 +13,10 @@ import pytest
 import torch
 
 from aklr.core.kernel import Kernel, KernelResults, TaskResult, qualified
-from aklr.core.kernel.files import kernel_files
 from aklr.core.operator import Operator
 from aklr.core.runtime import select
 from aklr.evaluation.report import write_results
-from aklr.evaluation.runner import evaluate, evaluate_kernel
+from aklr.evaluation.runner import evaluate, evaluate_kernel, kernel_files
 from aklr.evaluation.tasks import TASKS
 from tests.fake_op.kernels import (
     DIST_SOURCE,
@@ -105,6 +104,34 @@ def test_static_check_alone_needs_no_gpu_and_leaves_no_kernel_out(operator):
     (results,) = evaluate([path], STATIC, devices=[], seed=0, repeats=1)
     assert results.results[0].tasks[0].passed
     assert (results.arch, results.machine) == (another_arch(), "")
+
+
+def test_a_directory_stands_for_the_kernel_files_under_it(operator):
+    kernel = kernel_file([workload(4)])
+    write(operator, "000000b1", kernel, results=None)
+    (directory(operator) / "traces").mkdir()
+    (directory(operator) / "traces" / "m.json").write_text("{}")  # no kernel file, as a results file is none
+    file = directory(operator) / "impls" / kernel["arch"] / "000000b1.json"
+    assert kernel_files([directory(operator)], device_arch=None) == [file]
+    assert kernel_files([directory(operator) / "impls", file], device_arch=None) == [file, file]
+
+
+def test_a_kernel_file_outside_an_operators_directory_is_refused(tmp_path):
+    kernel = kernel_file([workload(4)])
+    path = tmp_path / "impls" / kernel["arch"] / "000000b1.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(kernel))
+    with pytest.raises(ValueError, match=r"operator\.py"):
+        list(evaluate([path], STATIC, devices=[], seed=0, repeats=1))
+
+
+def test_a_kernel_file_in_another_archs_directory_is_refused(operator):
+    kernel = kernel_file([workload(4)])
+    write(operator, "000000b1", kernel, results=None)
+    path = directory(operator) / "impls" / kernel["arch"] / "000000b1.json"
+    path.write_text(json.dumps(kernel | {"arch": "gfx999"}))
+    with pytest.raises(ValueError, match="gfx999"):
+        list(evaluate([path], STATIC, devices=[], seed=0, repeats=1))
 
 
 def test_an_operator_whose_reference_compares_other_than_its_mutable_tensors_is_refused(
