@@ -63,12 +63,6 @@ def test_precompile_is_read_and_written_back_and_is_not_in_the_code_hash(operato
     assert Kernel.from_json("000000a1", operator, data | flydsl).precompile == "kernel.py::run"
 
 
-@pytest.mark.parametrize("precompile", ["other.py::run", "kernel.py"])
-def test_precompile_naming_no_function_of_its_sources_is_refused(operator, precompile):
-    with pytest.raises(ValueError, match=f"precompile '{precompile}' is not file::function"):
-        Kernel.from_json("000000a1", operator, kernel_file([workload(4)]) | {"precompile": precompile})
-
-
 def test_an_unknown_field_is_refused_by_its_name(operator):
     with pytest.raises(ValueError, match=r"a kernel has no \['precompiled'\]"):
         Kernel.from_json("000000a1", operator, kernel_file([workload(4)]) | {"precompiled": "kernel.py::run"})

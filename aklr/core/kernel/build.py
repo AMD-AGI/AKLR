@@ -276,7 +276,6 @@ def build(kernel: Kernel) -> Callable[..., Any]:
             return entry
     except Exception as error:  # noqa: BLE001 - whatever is wrong with an artifact, compiling does without it
         logger.warning("kernel %s is compiled ahead, but does not load: %s", kernel.id, error)
-    logger.info("kernel %s is compiled just in time", kernel.id)
     root = Path(os.environ.get("AKLR_KERNEL_CACHE_DIR", Path.home() / ".cache" / "aklr" / "kernels"))
     directory = root / kernel.code_hash()[:16]
     if not directory.exists():

@@ -241,13 +241,12 @@ def test_a_kernel_compiled_ahead_is_loaded_from_its_artifact(operator, aot_dir, 
 
 
 def test_a_kernel_of_other_code_than_the_artifacts_is_compiled_just_in_time(
-    operator, aot_dir, kernel_cache, compiles, log
+    operator, aot_dir, kernel_cache, compiles
 ):
     put_artifact(aot_dir, Kernel.from_json("000000a1", operator, kernel_file([workload(4)])))
     changed = Kernel.from_json("000000a1", operator, kernel_file([workload(4)], source="#\n"))
     directory = build(changed)
     assert directory.parent == kernel_cache and compiles == [directory]
-    assert "kernel 000000a1 is compiled just in time" in log.text
 
 
 def test_a_kernel_is_loaded_from_the_artifact_of_its_arch(operator, aot_dir, compiles):

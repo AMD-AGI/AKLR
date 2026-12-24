@@ -192,7 +192,7 @@ class Sum(Operator):
 | `language` | 写 kernel 用的语言，见 3.4 | `triton`、`flydsl`、`hip`、`asm` 之一 |
 | `requires` | 需要的库和版本，例如 `{"triton": ">=3.8"}` | 必须写 `language` 这一项的版本。源码用到的其他库，也把版本写在这里 |
 | `entry` | 入口，写成 `文件::函数`，见 3.3 | 文件在 `sources` 里 |
-| `precompile` | 提前编译这个 kernel 的函数，写成 `文件::函数`，见 3.3.1 | 可以不写。只用于 `triton` 和 `flydsl`，多卡算子暂不支持。文件在 `sources` 里 |
+| `precompile` | 提前编译这个 kernel 的函数，写成 `文件::函数`，见 3.3.1 | 可以不写。只用于 `triton` 和 `flydsl`，多卡算子暂不支持。写错时 `aot build` 会报错 |
 | `sources` | 源码。一个字典，键是文件名，值是文件的内容 | 路径不能是绝对路径，不能含 `..` |
 
 写了表里没有的字段，读取时报错。

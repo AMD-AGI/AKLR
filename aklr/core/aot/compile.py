@@ -12,8 +12,7 @@ from multiprocessing import get_context
 from pathlib import Path
 
 from aklr.core.kernel import Kernel
-from aklr.core.kernel.build import BUILDERS, artifact_path, write_sources
-from aklr.core.kernel.kernel import PRECOMPILED_LANGUAGES
+from aklr.core.kernel.build import BUILDERS, DslBuilder, artifact_path, write_sources
 from aklr.core.logger import logger
 from aklr.core.operator import Operator
 from aklr.core.platform.device import Arch
@@ -29,7 +28,8 @@ def build_artifacts(
     """
     codes: dict[Path, list[tuple[Kernel, type[Operator]]]] = {}  # the kernels of each code, by artifact_path
     for kernel, operator in kernels:
-        if kernel.arch != arch or (kernel.language in PRECOMPILED_LANGUAGES and not kernel.precompile):
+        needs_precompile = isinstance(BUILDERS[kernel.language], DslBuilder)
+        if kernel.arch != arch or (needs_precompile and not kernel.precompile):
             continue
         missed = unsatisfied_requirements(operator.requires) + unsatisfied_requirements(kernel.requires)
         if missed:
@@ -37,6 +37,7 @@ def build_artifacts(
             continue
         codes.setdefault(artifact_path(kernel), []).append((kernel, operator))
     shutil.rmtree(out / arch, ignore_errors=True)
+    (out / arch).mkdir(parents=True)
     with ProcessPoolExecutor(workers, get_context("spawn")) as pool:
         compiling = {pool.submit(_compile, of_code, out / path): of_code for path, of_code in codes.items()}
         for compiled in as_completed(compiling):
@@ -46,9 +47,7 @@ def build_artifacts(
                 pool.shutdown(cancel_futures=True)  # begins no other, waits for those begun
                 error.add_note(f"compiling {', '.join(kernel.id for kernel, _ in compiling[compiled])}")
                 raise
-    manifest = out / arch / "manifest.json"
-    manifest.parent.mkdir(parents=True, exist_ok=True)
-    manifest.write_text(json.dumps(toolchain(), indent=2) + "\n")
+    (out / arch / "manifest.json").write_text(json.dumps(toolchain(), indent=2) + "\n")
     return len(codes)
 
 
@@ -67,7 +66,7 @@ def _compile(kernels: list[tuple[Kernel, type[Operator]]], directory: Path) -> N
         for workload in kernel.workloads:
             for inputs in operator.inputs_from_workload(workload, seed=0):
                 precompile(**inputs)
-        if not any(directory.glob("cache/*/*.hsaco")) and not any(directory.glob("cache/*/*.pkl")):
+        if not any(directory.glob("cache/*/*")):
             raise RuntimeError(f"{kernel.precompile} compiles nothing")
 
 

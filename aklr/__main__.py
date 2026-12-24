@@ -14,6 +14,7 @@ from pathlib import Path
 
 import torch
 
+from aklr.core.aot.compile import build_artifacts
 from aklr.core.kernel.build import AOT_DIR
 from aklr.core.platform.device import Arch, arch
 from aklr.evaluation.report import report, write_results
@@ -127,9 +128,6 @@ def _add_aot_build_arguments(parser: argparse.ArgumentParser) -> None:
 
 def _aot_build(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     """Raises where a kernel fails to compile, and then there are no artifacts for the arch."""
-    # not at the top: only this command compiles ahead
-    from aklr.core.aot.compile import build_artifacts
-
     paths = kernel_files(args.kernels, args.arch)
     if not paths:
         parser.error("no kernel file to compile")

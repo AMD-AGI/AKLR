@@ -15,8 +15,6 @@ from aklr.core.platform.device import Arch
 
 # each also what its kernels must name a version of in requires
 LANGUAGES = ("triton", "flydsl", "hip", "asm")
-# those that compile as a kernel runs, so that only its author can tell what is to be compiled ahead
-PRECOMPILED_LANGUAGES = ("triton", "flydsl")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -109,15 +107,12 @@ class Kernel:
 
 
 def _check_sources(kernel: Kernel) -> None:
-    """Raises unless the entry, and precompile where there is one, is file::function of a file among the
-    sources, the entry's of the kind its language builds from, and every source is within the kernel.
+    """Raises unless the entry is file::function of a file among the sources, of the kind its language
+    builds from, and every source is within the kernel.
     """
-    for field, named in (("entry", kernel.entry), ("precompile", kernel.precompile)):
-        if named is not None:
-            file, _, function = named.partition("::")
-            if file not in kernel.sources or not function.isidentifier():
-                raise ValueError(f"{field} {named!r} is not file::function of a file among the sources")
-    file = kernel.entry.partition("::")[0]
+    file, _, function = kernel.entry.partition("::")
+    if file not in kernel.sources or not function.isidentifier():
+        raise ValueError(f"entry {kernel.entry!r} is not file::function of a file among the sources")
     if kernel.language == "hip" and not file.endswith(".hip"):
         raise ValueError(f"entry {kernel.entry!r} is not in a .hip file: a hip kernel's others are headers")
     if kernel.language == "asm":
