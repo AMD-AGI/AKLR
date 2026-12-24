@@ -5,22 +5,83 @@ from typing import Any
 
 import torch
 
-from aklr.core.operator import Axis, Definition, DistOperator, Scalar, Tensor
+from aklr.core.operator import Axis, Definition, DistOperator, Operator, Scalar, Tensor
 from aklr.plugins.vllm.models.muse_spark.layers.moe.baseline import MuseSparkMoEBlockBaseline
 from aklr.plugins.vllm.models.muse_spark.layers.moe.initializer import MuseSparkMoEBlockInitializer
 from aklr.plugins.vllm.models.muse_spark.layers.moe.reference import MuseSparkMoEBlockReference
-from aklr.plugins.vllm.models.muse_spark.layers.moe_experts.operator import EXPERT, WEIGHTS, held_as_vllm_does
-from aklr.plugins.vllm.models.muse_spark.layers.moe_front.operator import ROUTED
 
 BF16 = (torch.bfloat16,)
 FP32 = (torch.float32,)
+FP4X2 = (torch.float4_e2m1fn_x2,)  # a byte of two fp4 codes
+U8 = (torch.uint8,)
 
 m = Axis(name="m", description="tokens, the same on every rank")
 h = Axis(name="h", description="the model's hidden size")
-# as WEIGHTS has it
 d = Axis(name="d", description="pooled width: the experts' hidden size")
 experts = Axis(name="experts", description="the server's routed experts")
 n = Axis(name="n", description="the server's routed experts, then one slot no GPU holds")
+
+e = Axis(name="e", description="experts this GPU holds")
+g = Axis(name="g", description="rows of an expert's gate-up weight: its gate rows, then its up rows")
+d_bytes = Axis(name="d_bytes", description="bytes of d fp4 codes, two a byte")
+i_bytes = Axis(name="i_bytes", description="bytes of an expert's intermediate size in fp4 codes, two a byte")
+d_groups = Axis(name="d_groups", description="32-groups of d")
+i_groups = Axis(name="i_groups", description="32-groups of an expert's intermediate size")
+
+WEIGHTS: dict[str, Tensor | Scalar] = {
+    "w1": Tensor(
+        shape=(e, g, d_bytes),
+        dtypes=FP4X2,
+        description=(
+            "routed_experts.w13_weight: a byte two columns, the low nibble the first, shuffled in tiles of 16"
+            " rows x 16 bytes and marked so"
+        ),
+    ),
+    "w1_scale": Tensor(
+        shape=(e, g, d_groups),
+        dtypes=U8,
+        description=(
+            "routed_experts.w13_weight_scale: e8m0, 2 ** (byte - 127) for 32 columns of a row, in the order"
+            " of aiter's e8m0_shuffle"
+        ),
+    ),
+    "w2": Tensor(shape=(e, d, i_bytes), dtypes=FP4X2, description="routed_experts.w2_weight, held as w1 is"),
+    "w2_scale": Tensor(
+        shape=(e, d, i_groups), dtypes=U8, description="routed_experts.w2_weight_scale, held as w1_scale is"
+    ),
+}
+ROUTED = (
+    "pooled = bf16(hidden_states @ pooler_weight.T). score = sigmoid(hidden_states @ router_weight.T), in"
+    " float32; a token's topk_ids are the top_k experts of the largest score + expert_bias, the largest first"
+    " and the lower expert of two alike; its topk_weights are those experts' scores, without the bias, /"
+    " (their sum + division_eps) * route_scale"
+)
+EXPERT = (
+    "The output of a route is down(silu(gate(x)) * up(x)) of its expert's rows of w1 and w2, unweighted: each"
+    " linear's input is quantized to MXFP4 as aiter does it, per 32 columns of a row at a scale of the least"
+    " power of two not under their largest magnitude / 6, the values to the nearest fp4. The routed experts"
+    " are expert-parallel: a GPU holds those expert_mask marks. This is the apply of vLLM's"
+    " MuseSparkAiterExperts (vllm/models/muse_spark/amd/muse_moe_runner.py) on gfx950 with MXFP4 weights and"
+    " activations, before the post-expert norm, the router's weights and the sums over the routes and the"
+    " GPUs. The weights and scales are as vLLM keeps them after loading"
+)
+
+
+def _held_as_vllm_does(cls: type[Operator], call: dict[str, Any]) -> bool:
+    """Whether the experts' weights are marked shuffled and the sizes are those of gate and up, of the bytes
+    and the 32-groups, and whole in what the shuffles turn: 32 rows x 8 scales.
+    """
+    sizes = cls.axis_sizes(call)
+    return (
+        getattr(call["w1"], "is_shuffled", False) is True
+        and getattr(call["w2"], "is_shuffled", False) is True
+        and sizes["g"] == 2 * 2 * sizes["i_bytes"]  # gate and up, two columns a byte
+        and sizes["d"] == 2 * sizes["d_bytes"]
+        and all(sizes[f"{name}_bytes"] == 16 * sizes[f"{name}_groups"] for name in ("d", "i"))
+        and all(sizes[name] % 32 == 0 for name in ("g", "d"))
+        and all(sizes[f"{name}_groups"] % 8 == 0 for name in ("d", "i"))
+        and (sizes["n"] - 1) % sizes["e"] == 0
+    )
 
 
 class MuseSparkMoEBlock(DistOperator):
@@ -110,7 +171,7 @@ class MuseSparkMoEBlock(DistOperator):
         """As DistOperator's, for weights held as vLLM holds them for aiter and experts split evenly over the
         ranks.
         """
-        if not (super().supports(call) and held_as_vllm_does(cls, call)):
+        if not (super().supports(call) and _held_as_vllm_does(cls, call)):
             return False
         sizes = cls.axis_sizes(call)
         return (

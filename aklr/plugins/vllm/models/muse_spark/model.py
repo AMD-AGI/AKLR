@@ -50,13 +50,13 @@ from vllm.transformers_utils.configs.muse_spark import MuseSparkDSparkConfig
 
 from aklr.core.logger import logger
 from aklr.plugins.vllm.models import vllm_model
+from aklr.plugins.vllm.models.muse_spark.failstop import raise_if_a_wait_gave_up
 from aklr.plugins.vllm.models.muse_spark.layers.attention_boundary.layer import AklrMuseSparkDecoderLayer
 from aklr.plugins.vllm.models.muse_spark.layers.attention_tail.layer import AklrMuseSparkTpDecoderLayer
 from aklr.plugins.vllm.models.muse_spark.layers.dspark_boundary.layer import AklrMuseSparkDSparkBoundary
 from aklr.plugins.vllm.models.muse_spark.layers.dspark_markov_sampling.layer import (
     AklrMuseSparkFusedMarkov,
 )
-from aklr.plugins.vllm.models.muse_spark.ranks import raise_if_a_wait_gave_up
 
 # AKLR's decoder layers of the text model. A server is built with the first that has no reason against its
 # config, else with vLLM's MuseSparkDecoderLayer.

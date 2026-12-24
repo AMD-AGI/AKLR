@@ -27,21 +27,21 @@ class MuseSparkMoETailReference(DistReference):
     ) -> torch.Tensor:
         y = routed.float() * (norm_weight.float() + gain_center)
         scale = torch.rsqrt(y.square().mean(-1, keepdim=True) + eps) * topk_weights.unsqueeze(-1)
-        pooled = sum_over_ranks((y * scale).sum(1).to(routed.dtype))
+        pooled = _sum_over_ranks((y * scale).sum(1).to(routed.dtype))
         return (pooled.float() @ unpooler_weight.float().T).to(routed.dtype)
 
     def check(self, actual: dict[str, Any], expected: dict[str, Any]) -> Correctness:
-        return check_on_every_rank(super().check(actual, expected), actual, ("out",))
+        return _check_on_every_rank(super().check(actual, expected), actual, ("out",))
 
 
-def sum_over_ranks(partial: torch.Tensor) -> torch.Tensor:
+def _sum_over_ranks(partial: torch.Tensor) -> torch.Tensor:
     """The ranks' partials summed in float32 and rounded to their dtype, the same bits on every rank."""
     total = partial.float()
     dist.all_reduce(total)
     return total.to(partial.dtype)
 
 
-def check_on_every_rank(judged: Correctness, actual: dict[str, Any], names: tuple[str, ...]) -> Correctness:
+def _check_on_every_rank(judged: Correctness, actual: dict[str, Any], names: tuple[str, ...]) -> Correctness:
     """judged, and that every rank's outputs of these names are the first rank's to the bit: ranks apart by a
     bit go on to route or to sample apart. Every rank calls this at once.
     """

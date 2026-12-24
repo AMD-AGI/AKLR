@@ -10,9 +10,9 @@ from aklr.core.operator import Performance
 from aklr.plugins.vllm.models.muse_spark.tp_baseline import MuseSparkTpBaseline, aiter_on, hold
 
 
-class MuseSparkMoEBaseline(MuseSparkTpBaseline):
-    """The parts of a vLLM MuseSparkMoE its forward reads, holding a call's weights: what the baselines of the
-    whole MoE and of its start share.
+class MuseSparkMoEFrontBaseline(MuseSparkTpBaseline):
+    """What vLLM's MuseSparkMoE.forward runs before experts that take a row a route, but for the pre-expert
+    norm: its _router_logits, the pooler and MuseSparkRouter's routing. Each rank computes all of it.
     """
 
     # the router's bf16x3 planes, which vLLM splits its weight into at loading, by the weight's address, and
@@ -28,7 +28,34 @@ class MuseSparkMoEBaseline(MuseSparkTpBaseline):
         self.planes.clear()  # of the timing before, whose weights are used no more
         return super().profile(fn, inputs)
 
-    def routing_moe(
+    def run(
+        self,
+        hidden_states: torch.Tensor,
+        router_weight: torch.Tensor,
+        expert_bias: torch.Tensor,
+        pooler_weight: torch.Tensor,
+        top_k: int,
+        division_eps: float,
+        route_scale: float,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        with aiter_on():
+            # on use: AKLR also loads without vLLM
+            from vllm.models.muse_spark.amd.model import MuseSparkMoE
+
+            moe = self._routing_moe(
+                router_weight, expert_bias, pooler_weight, top_k, division_eps, route_scale
+            )
+            logits = MuseSparkMoE._router_logits(moe, hidden_states)
+            pooled = moe.pooler(hidden_states)[0]
+            weights, ids = moe.moe_router._compute_routing(pooled, logits, torch.int32)
+            return pooled, weights, ids
+
+    def metrics(self, inputs: dict[str, Any], ms: float) -> dict[str, float]:
+        """TFLOPS of the router and the pooler."""
+        weights = inputs["router_weight"].numel() + inputs["pooler_weight"].numel()
+        return {"TFLOPS": 2 * inputs["hidden_states"].shape[0] * weights / ms / 1e9}
+
+    def _routing_moe(
         self,
         router_weight: torch.Tensor,
         expert_bias: torch.Tensor,
@@ -72,36 +99,3 @@ class MuseSparkMoEBaseline(MuseSparkTpBaseline):
             self.planes[address] = (router_weight, getattr(moe, "_router_planes", None))
         moe._router_planes = self.planes[address][1]
         return moe
-
-
-class MuseSparkMoEFrontBaseline(MuseSparkMoEBaseline):
-    """What vLLM's MuseSparkMoE.forward runs before experts that take a row a route, but for the pre-expert
-    norm: its _router_logits, the pooler and MuseSparkRouter's routing. Each rank computes all of it.
-    """
-
-    def run(
-        self,
-        hidden_states: torch.Tensor,
-        router_weight: torch.Tensor,
-        expert_bias: torch.Tensor,
-        pooler_weight: torch.Tensor,
-        top_k: int,
-        division_eps: float,
-        route_scale: float,
-    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        with aiter_on():
-            # on use: AKLR also loads without vLLM
-            from vllm.models.muse_spark.amd.model import MuseSparkMoE
-
-            moe = self.routing_moe(
-                router_weight, expert_bias, pooler_weight, top_k, division_eps, route_scale
-            )
-            logits = MuseSparkMoE._router_logits(moe, hidden_states)
-            pooled = moe.pooler(hidden_states)[0]
-            weights, ids = moe.moe_router._compute_routing(pooled, logits, torch.int32)
-            return pooled, weights, ids
-
-    def metrics(self, inputs: dict[str, Any], ms: float) -> dict[str, float]:
-        """TFLOPS of the router and the pooler."""
-        weights = inputs["router_weight"].numel() + inputs["pooler_weight"].numel()
-        return {"TFLOPS": 2 * inputs["hidden_states"].shape[0] * weights / ms / 1e9}

@@ -1,19 +1,38 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
+from collections.abc import Callable
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, ClassVar
 
 import torch
 
-from aklr.plugins.vllm.models.muse_spark.layers.moe_front.baseline import MuseSparkMoEBaseline
-from aklr.plugins.vllm.models.muse_spark.tp_baseline import aiter_on, rms_norm
+from aklr.core.operator import Performance
+from aklr.plugins.vllm.models.muse_spark.tp_baseline import (
+    MuseSparkTpBaseline,
+    aiter_on,
+    hold,
+    rms_norm,
+)
 
 
-class MuseSparkMoEBlockBaseline(MuseSparkMoEBaseline):
+class MuseSparkMoEBlockBaseline(MuseSparkTpBaseline):
     """vLLM's MuseSparkMoE.forward on a module that holds what a server's reads for a step this small, which
     its MuseSparkDecodeMoE takes.
     """
+
+    # the router's bf16x3 planes, which vLLM splits its weight into at loading, by the weight's address, and
+    # the weight, kept so that no other gets the address
+    planes: ClassVar[dict[int, tuple[torch.Tensor, Any]]] = {}
+
+    @classmethod
+    def teardown(cls) -> None:
+        cls.planes.clear()
+        super().teardown()
+
+    def profile(self, fn: Callable[..., Any], inputs: dict[str, Any]) -> Performance:
+        self.planes.clear()  # of the timing before, whose weights are used no more
+        return super().profile(fn, inputs)
 
     def run(
         self,
@@ -44,7 +63,7 @@ class MuseSparkMoEBlockBaseline(MuseSparkMoEBaseline):
             from vllm.models.muse_spark.amd.muse_moe_runner import MuseSparkAiterExperts
             from vllm.models.muse_spark.common.layers import MuseSparkRMSNorm, MuseSparkRMSNormWithInputScale
 
-            moe = self.routing_moe(
+            moe = self._routing_moe(
                 router_weight, expert_bias, pooler_weight, top_k, division_eps, route_scale
             )
             width = pre_norm_weight.shape[0]
@@ -81,3 +100,48 @@ class MuseSparkMoEBlockBaseline(MuseSparkMoEBaseline):
         routes = inputs["top_k"] / torch.distributed.get_world_size()
         work = sum(inputs[name].numel() for name in names) + an_expert * routes
         return {"TFLOPS": 2 * inputs["hidden_states"].shape[0] * work / ms / 1e9}
+
+    def _routing_moe(
+        self,
+        router_weight: torch.Tensor,
+        expert_bias: torch.Tensor,
+        pooler_weight: torch.Tensor,
+        top_k: int,
+        division_eps: float,
+        route_scale: float,
+    ) -> Any:
+        """A MuseSparkMoE with a router and a pooler, as they are after loading."""
+        from vllm.model_executor.layers.fused_moe.router.gate_linear import GateLinear
+        from vllm.models.muse_spark.amd.model import MuseSparkMoE
+        from vllm.models.muse_spark.common.moe import MuseSparkRouter
+
+        experts, hidden = router_weight.shape
+        moe = MuseSparkMoE.__new__(MuseSparkMoE)  # its constructor takes a server's config
+        torch.nn.Module.__init__(moe)
+        moe.top_k, moe.num_experts, moe.is_sequence_parallel = top_k, experts, False
+        moe.moe_router = MuseSparkRouter(
+            top_k=top_k,
+            num_experts=experts,
+            expert_bias=expert_bias,
+            route_scale=route_scale,
+            router_output_multiplier=None,  # folded into the weight
+            router_score_normalization="sigmoid",
+            router_score_division_eps=division_eps,
+        )
+        moe.pooler = self.projection("pooler", pooler_weight)
+        moe.router_output_multiplier, moe._router_multiplier_folded = None, True
+        moe.router = hold(
+            self.built(
+                ("router", experts, hidden),
+                lambda: GateLinear(
+                    hidden, experts, bias=False, out_dtype=torch.float32, params_dtype=torch.float32
+                ),
+            ),
+            router_weight,
+        )
+        address = router_weight.data_ptr()
+        if address not in self.planes:
+            MuseSparkMoE.fold_router_output_multiplier(moe)  # splits the weight, where vLLM does on this GPU
+            self.planes[address] = (router_weight, getattr(moe, "_router_planes", None))
+        moe._router_planes = self.planes[address][1]
+        return moe

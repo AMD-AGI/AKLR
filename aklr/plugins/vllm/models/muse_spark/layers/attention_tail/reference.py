@@ -4,11 +4,11 @@
 from typing import Any
 
 import torch
+import torch.distributed as dist
 
 from aklr.core.operator import DistReference
 from aklr.core.operator.criteria import BF16_SNR
 from aklr.core.operator.reference import Correctness
-from aklr.plugins.vllm.models.muse_spark.layers.moe_tail.reference import check_on_every_rank, sum_over_ranks
 
 
 class MuseSparkAttentionTailReference(DistReference):
@@ -39,14 +39,37 @@ class MuseSparkAttentionTailReference(DistReference):
     ) -> tuple[torch.Tensor, torch.Tensor]:
         attn.copy_(_rms(attn.float(), o_eps) * gate.float().sigmoid())
         partial = (attn.flatten(1).float() @ o_weight.float().T).to(attn.dtype)
-        branch = sum_over_ranks(partial).float()
+        branch = _sum_over_ranks(partial).float()
         new_stream = alpha * stream + beta * _rms(branch, post_eps)
         out = _rms(new_stream, pre_eps) * (pre_weight.float() + pre_gain_center)
         return out.to(attn.dtype), new_stream
 
     def check(self, actual: dict[str, Any], expected: dict[str, Any]) -> Correctness:
-        return check_on_every_rank(super().check(actual, expected), actual, ("out", "new_stream"))
+        return _check_on_every_rank(super().check(actual, expected), actual, ("out", "new_stream"))
 
 
 def _rms(x: torch.Tensor, eps: float) -> torch.Tensor:
     return x * torch.rsqrt(x.square().mean(-1, keepdim=True) + eps)
+
+
+def _sum_over_ranks(partial: torch.Tensor) -> torch.Tensor:
+    """The ranks' partials summed in float32 and rounded to their dtype, the same bits on every rank."""
+    total = partial.float()
+    dist.all_reduce(total)
+    return total.to(partial.dtype)
+
+
+def _check_on_every_rank(judged: Correctness, actual: dict[str, Any], names: tuple[str, ...]) -> Correctness:
+    """judged, and that every rank's outputs of these names are the first rank's to the bit: ranks apart by a
+    bit go on to route or to sample apart. Every rank calls this at once.
+    """
+    failures = dict(judged.failures)
+    for name in names:
+        mine = actual[name].contiguous().view(torch.uint8)
+        first = mine.clone()
+        dist.broadcast(first, src=0)
+        differ = (mine != first).any().int()
+        dist.all_reduce(differ, op=dist.ReduceOp.MAX)
+        if differ.item():
+            failures.setdefault(name, "the ranks return different values")
+    return Correctness(metrics=judged.metrics, failures=failures)

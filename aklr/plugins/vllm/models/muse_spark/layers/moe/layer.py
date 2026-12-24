@@ -12,6 +12,7 @@ from vllm.models.muse_spark.amd import ulysses_sp as usp
 from vllm.models.muse_spark.amd.model import MuseSparkMoE, TokenShard, UlyssesShard
 
 from aklr.core.runtime import Choice, dispatcher, select
+from aklr.plugins.vllm.models.muse_spark.choose import choose_kernel, tp_disable_reasons
 from aklr.plugins.vllm.models.muse_spark.layers.moe.operator import MuseSparkMoEBlock
 from aklr.plugins.vllm.models.muse_spark.layers.moe_experts.layer import (
     AklrMuseSparkAiterExperts,
@@ -21,7 +22,6 @@ from aklr.plugins.vllm.models.muse_spark.layers.moe_experts.operator import Muse
 from aklr.plugins.vllm.models.muse_spark.layers.moe_front.operator import MuseSparkMoEFront
 from aklr.plugins.vllm.models.muse_spark.layers.moe_tail.operator import MuseSparkMoETail
 from aklr.plugins.vllm.models.muse_spark.layers.row_quant.operator import MuseSparkRowQuant
-from aklr.plugins.vllm.models.muse_spark.ranks import select_on_every_rank, tp_disable_reasons
 
 
 class AklrMuseSparkMoE(MuseSparkMoE):  # type: ignore[misc]  # vLLM's class
@@ -129,7 +129,7 @@ class AklrMuseSparkTpMoE(AklrMuseSparkMoE):
         ):
             return super().forward(hidden_states, shard)  # type: ignore[no-any-return]  # vLLM's
         inputs = self._inputs(hidden_states, experts)
-        whole = select_on_every_rank(MuseSparkMoEBlock, inputs)
+        whole = choose_kernel(MuseSparkMoEBlock, inputs)
         if whole is not None:
             return whole.run(*inputs)  # type: ignore[no-any-return]  # a kernel's
         front, tail = self._pick_ends(hidden_states, experts)
@@ -179,7 +179,7 @@ class AklrMuseSparkTpMoE(AklrMuseSparkMoE):
             return self._ends[tokens]
         if torch.cuda.is_current_stream_capturing():  # a kernel not run before is not compiled
             return None, None
-        front = select_on_every_rank(MuseSparkMoEFront, self._front_inputs(hidden_states))
+        front = choose_kernel(MuseSparkMoEFront, self._front_inputs(hidden_states))
         # The end's inputs and the experts' are not there yet: tensors of their shapes, without the memory
         one, id_ = hidden_states.new_empty(()), hidden_states.new_empty((), dtype=torch.int32)
         weight = hidden_states.new_empty((), dtype=torch.float32)
@@ -187,7 +187,7 @@ class AklrMuseSparkTpMoE(AklrMuseSparkMoE):
         routes = (tokens, self.top_k)
         tail = None
         if self.defer_reduce:  # else vLLM's runner reduces, after the finalize
-            tail = select_on_every_rank(
+            tail = choose_kernel(
                 MuseSparkMoETail, self._tail_inputs(one.expand(*routes, width), weight.expand(routes))
             )
         if self.decode_moe is not None and self.decode_moe.kernels(self, tokens) is not None:

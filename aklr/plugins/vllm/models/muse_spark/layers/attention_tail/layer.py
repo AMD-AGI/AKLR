@@ -11,9 +11,9 @@ import torch
 from vllm.models.muse_spark.amd.model import TokenShard, norm_residual_then_norm
 from vllm.models.muse_spark.common.layers import MuseSparkResidualStream
 
+from aklr.plugins.vllm.models.muse_spark.choose import choose_kernel, tp_disable_reasons
 from aklr.plugins.vllm.models.muse_spark.layers.attention_boundary.layer import AklrMuseSparkDecoderLayer
 from aklr.plugins.vllm.models.muse_spark.layers.attention_tail.operator import MuseSparkAttentionTail
-from aklr.plugins.vllm.models.muse_spark.ranks import select_on_every_rank, tp_disable_reasons
 
 
 class AklrMuseSparkTpDecoderLayer(AklrMuseSparkDecoderLayer):
@@ -65,7 +65,7 @@ class AklrMuseSparkTpDecoderLayer(AklrMuseSparkDecoderLayer):
         )
         # select, where a block's call is otherwise a dispatcher's: vLLM's end of the attention goes on to
         # AKLR's boundary, which takes the reduced output this operator does not give
-        choice = select_on_every_rank(MuseSparkAttentionTail, inputs)
+        choice = choose_kernel(MuseSparkAttentionTail, inputs)
         if choice is None:
             return self.after_attention(stream, attention.back(attn_output, gate))
         ffn_in, stream = choice.run(*inputs)

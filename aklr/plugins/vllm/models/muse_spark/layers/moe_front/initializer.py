@@ -17,13 +17,11 @@ class MuseSparkMoEFrontInitializer(Initializer):
         sizes = {name: value.size for name, value in workload.axes.items() if isinstance(value, FixedValue)}
         generator = torch.Generator(device=torch.get_default_device()).manual_seed(seed)
         scalars = {name: v.value for name, v in workload.inputs.items() if isinstance(v, ScalarValue)}
-        return [router_and_pooler(sizes["m"], sizes["h"], sizes["d"], sizes["e"], generator) | scalars]
-
-
-def router_and_pooler(m: int, h: int, d: int, e: int, generator: torch.Generator) -> dict[str, Any]:
-    return {
-        "hidden_states": torch.randn(m, h, generator=generator).to(torch.bfloat16),
-        "router_weight": torch.randn(e, h, generator=generator) / h**0.5,
-        "expert_bias": torch.randn(e, generator=generator) / 32**0.5,
-        "pooler_weight": (torch.randn(d, h, generator=generator) / h**0.5).to(torch.bfloat16),
-    }
+        m, h, d, e = (sizes[name] for name in ("m", "h", "d", "e"))
+        inputs = {
+            "hidden_states": torch.randn(m, h, generator=generator).to(torch.bfloat16),
+            "router_weight": torch.randn(e, h, generator=generator) / h**0.5,
+            "expert_bias": torch.randn(e, generator=generator) / 32**0.5,
+            "pooler_weight": (torch.randn(d, h, generator=generator) / h**0.5).to(torch.bfloat16),
+        }
+        return [inputs | scalars]
