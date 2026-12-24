@@ -35,6 +35,7 @@ from aklr.plugins.vllm.models.glm53.mono.layers.reference import HELD, INDEX_TOP
 from aklr.plugins.vllm.models.glm53.server_config import (
     expert_parallel_disable_reasons,
     fp8_weights_disable_reasons,
+    routed_experts_disable_reasons,
     tensor_parallel_disable_reasons,
 )
 
@@ -333,6 +334,7 @@ def config_disable_reasons(vllm_config: Any) -> list[str]:
     if parallel.data_parallel_size != 1:
         reasons.append("data parallel is on")
     reasons += expert_parallel_disable_reasons(vllm_config) + fp8_weights_disable_reasons(vllm_config)
+    reasons += routed_experts_disable_reasons(vllm_config)
     if vllm_config.cache_config.cache_dtype != KV_CACHE_DTYPE:
         reasons.append(
             f"the KV cache is {vllm_config.cache_config.cache_dtype}, not {KV_CACHE_DTYPE}"

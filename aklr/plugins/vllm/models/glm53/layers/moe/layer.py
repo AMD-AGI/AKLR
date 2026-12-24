@@ -20,6 +20,7 @@ from aklr.plugins.vllm.models.glm53.layers.moe import operator
 from aklr.plugins.vllm.models.glm53.server_config import (
     expert_parallel_disable_reasons,
     fp8_weights_disable_reasons,
+    routed_experts_disable_reasons,
     tensor_parallel_disable_reasons,
 )
 
@@ -46,10 +47,11 @@ class AklrGlm53MoE(DeepseekV2MoE):  # type: ignore[misc]  # vLLM's class, not in
         """Reasons why this class does not support a server of this config, such as "the model's n_group
         is 2, not 1". With any, the server is built with vLLM's MoE.
 
-        Here: the model does not route as GLM-5.3 does. A subclass adds its own.
+        Here: the model does not route as GLM-5.3 does, or the server returns the routed experts. A subclass
+        adds its own.
         """
         config = vllm_config.model_config.hf_config
-        return [
+        return routed_experts_disable_reasons(vllm_config) + [
             f"the model's {name} is {getattr(config, name, None)}, not {value}"
             for name, value in ROUTING.items()
             if getattr(config, name, None) != value

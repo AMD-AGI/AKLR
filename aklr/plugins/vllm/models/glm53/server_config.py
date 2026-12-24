@@ -24,6 +24,15 @@ def expert_parallel_disable_reasons(vllm_config: Any) -> list[str]:
     return ["expert parallel is on"] if vllm_config.parallel_config.enable_expert_parallel else []
 
 
+def routed_experts_disable_reasons(vllm_config: Any) -> list[str]:
+    """A reason where the server returns the routed experts: vLLM's MoE hands them to a callback of its
+    router, and AKLR's kernels do not give them.
+    """
+    if vllm_config.aux_output_config.enable_return_routed_experts:
+        return ["the routed experts are returned (enable_return_routed_experts)"]
+    return []
+
+
 def fp8_weights_disable_reasons(vllm_config: Any) -> list[str]:
     """A reason where the weights are not fp8 with a scale per FP8_BLOCK."""
     quant = vllm_config.quant_config

@@ -41,6 +41,7 @@ server 的配置要满足下面的要求：
 | CUDA graph | decode 的 step 整步录制（`FULL`，vLLM 的默认值），或者不录制（`--enforce-eager`）。不支持只分段录制（`PIECEWISE`），因为那样没有一个 step 会交给 mono |
 | 编译 | 不用 `torch.compile` 编译整个模型，也就是 compilation mode 不是 `STOCK_TORCH_COMPILE` |
 | dual-batch overlap | 不开 |
+| 返回选中的专家编号 | 不开（`--enable-return-routed-experts`）。kernel 不输出这些编号 |
 | 权重的位置 | 权重留在 GPU 上不动：不开 sleep mode，不把权重卸载到 CPU，不开权重更新。kernel 直接读取权重所在的显存 |
 
 启动日志里有下面这样的一行，就说明生效了。需要加上 `AKLR_LOG_LEVEL=INFO`。它写明哪些 step 交给了 AKLR，其他的 step 仍然由 vLLM 自己计算：
