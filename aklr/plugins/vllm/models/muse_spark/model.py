@@ -50,7 +50,6 @@ from vllm.transformers_utils.configs.muse_spark import MuseSparkDSparkConfig
 
 from aklr.core.logger import logger
 from aklr.plugins.vllm.models import vllm_model
-from aklr.plugins.vllm.models.muse_spark.failstop import raise_if_a_wait_gave_up
 from aklr.plugins.vllm.models.muse_spark.layers.attention_boundary.layer import AklrMuseSparkDecoderLayer
 from aklr.plugins.vllm.models.muse_spark.layers.attention_tail.layer import AklrMuseSparkTpDecoderLayer
 from aklr.plugins.vllm.models.muse_spark.layers.dspark_boundary.layer import AklrMuseSparkDSparkBoundary
@@ -84,16 +83,6 @@ class AklrMuseSparkForConditionalGeneration(MuseSparkForConditionalGeneration): 
         model = self.model_cls(vllm_config=vllm_config, prefix=prefix, layer_type=layer_type)
         _log_what_is_built(model, vllm_config, DECODER_LAYERS, "MuseSparkDecoderLayer")
         return model
-
-    def compute_logits(self, hidden_states: torch.Tensor) -> torch.Tensor | None:
-        """vLLM's, once a step: after the check of the kernels in which GPUs wait for one another."""
-        raise_if_a_wait_gave_up()
-        return super().compute_logits(hidden_states)
-
-    def compute_logits_local(self, hidden_states: torch.Tensor) -> torch.Tensor:
-        """As compute_logits, for this GPU's columns of the vocabulary."""
-        raise_if_a_wait_gave_up()
-        return super().compute_logits_local(hidden_states)
 
 
 @support_torch_compile

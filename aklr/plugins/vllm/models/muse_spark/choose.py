@@ -18,7 +18,6 @@ from aklr.core.logger import logger
 from aklr.core.operator import DistOperator
 from aklr.core.runtime import Choice, select
 from aklr.core.runtime.table import read_table
-from aklr.plugins.vllm.models.muse_spark.failstop import watch_waits
 
 _is_alike: dict[type[DistOperator], bool] = {}  # whether every GPU has the operator's same kernels
 
@@ -64,7 +63,4 @@ def choose_kernel(operator: type[DistOperator], inputs: tuple[Any, ...]) -> Choi
             )
     if not _is_alike[operator]:
         return None
-    choice = select(operator, inputs, {})
-    if choice is not None:
-        watch_waits(choice.kernel)
-    return choice
+    return select(operator, inputs, {})
