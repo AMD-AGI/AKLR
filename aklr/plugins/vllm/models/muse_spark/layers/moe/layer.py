@@ -11,14 +11,13 @@ from vllm.distributed import tensor_model_parallel_all_reduce
 from vllm.models.muse_spark.amd import ulysses_sp as usp
 from vllm.models.muse_spark.amd.model import MuseSparkMoE, TokenShard, UlyssesShard
 
-from aklr.core.runtime import Choice, dispatcher, select
+from aklr.core.runtime import Choice, dispatcher
 from aklr.plugins.vllm.models.muse_spark.choose import choose_kernel, tp_disable_reasons
 from aklr.plugins.vllm.models.muse_spark.layers.moe.operator import MuseSparkMoEBlock
 from aklr.plugins.vllm.models.muse_spark.layers.moe_experts.layer import (
     AklrMuseSparkAiterExperts,
     AklrMuseSparkRoutedExperts,
 )
-from aklr.plugins.vllm.models.muse_spark.layers.moe_experts.operator import MuseSparkExperts
 from aklr.plugins.vllm.models.muse_spark.layers.moe_front.operator import MuseSparkMoEFront
 from aklr.plugins.vllm.models.muse_spark.layers.moe_tail.operator import MuseSparkMoETail
 from aklr.plugins.vllm.models.muse_spark.layers.row_quant.operator import MuseSparkRowQuant
@@ -109,8 +108,9 @@ class AklrMuseSparkMoE(MuseSparkMoE):  # type: ignore[misc]  # vLLM's class
 
 class AklrMuseSparkTpMoE(AklrMuseSparkMoE):
     """AklrMuseSparkMoE in a server of several GPUs, where the GPUs also compute together: a step's whole MoE
-    where it has a kernel, else its start and its end, each where it has one, around the experts; else as
-    AklrMuseSparkMoE. Each kernel is picked on every GPU alike, before anything of the step is launched.
+    where it has a kernel; else, where vLLM's decode MoE does not take the step, its start and its end, each
+    where it has one, around the experts; else as AklrMuseSparkMoE. Each kernel is picked on every GPU alike,
+    before anything of the step is launched.
     """
 
     def __init__(self, vllm_config: Any, layer_idx: int, prefix: str = "") -> None:
@@ -174,17 +174,20 @@ class AklrMuseSparkTpMoE(AklrMuseSparkMoE):
     ) -> tuple[Choice | None, Choice | None]:
         """The kernels of the MoE's start and end for a step of this size, None where vLLM is to run them.
 
-        A step vLLM's decode MoE takes is left to it unless the experts and the end have a kernel: vLLM's
-        experts of a row a route are slower than its decode MoE.
+        None for a step vLLM's decode MoE takes: it replaces all of the MoE at once, and a part's speedup is
+        over vLLM's code for the other steps. Only a kernel of the whole MoE is measured against it.
         """
         tokens = hidden_states.shape[0]
         if tokens in self._ends:
             return self._ends[tokens]
         if torch.cuda.is_current_stream_capturing():  # a kernel not run before is not compiled
             return None, None
+        if self.decode_moe is not None and self.decode_moe.kernels(self, tokens) is not None:
+            self._ends[tokens] = (None, None)
+            return None, None
         front = choose_kernel(MuseSparkMoEFront, self._front_inputs(hidden_states))
-        # The end's inputs and the experts' are not there yet: tensors of their shapes, without the memory
-        one, id_ = hidden_states.new_empty(()), hidden_states.new_empty((), dtype=torch.int32)
+        # The end's inputs are not there yet: tensors of their shapes, without the memory
+        one = hidden_states.new_empty(())
         weight = hidden_states.new_empty((), dtype=torch.float32)
         width = self.pre_expert_norm.hidden_size
         routes = (tokens, self.top_k)
@@ -193,18 +196,6 @@ class AklrMuseSparkTpMoE(AklrMuseSparkMoE):
             tail = choose_kernel(
                 MuseSparkMoETail, self._tail_inputs(one.expand(*routes, width), weight.expand(routes))
             )
-        if self.decode_moe is not None and self.decode_moe.kernels(self, tokens) is not None:
-            norm = self.pre_expert_norm
-            held = (
-                one.expand(tokens, width),
-                norm.weight,
-                id_.expand(routes),
-                *self._experts_held(experts),
-                norm.variance_epsilon,
-                norm.fused_gain_center,
-            )
-            if tail is None or select(MuseSparkExperts, held, {}) is None:
-                front = tail = None
         self._ends[tokens] = (front, tail)
         return front, tail
 

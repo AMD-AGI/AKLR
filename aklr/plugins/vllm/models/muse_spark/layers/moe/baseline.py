@@ -24,14 +24,19 @@ class MuseSparkMoEBlockBaseline(MuseSparkTpBaseline):
     # the router's bf16x3 planes, which vLLM splits its weight into at loading, by the weight's address, and
     # the weight, kept so that no other gets the address
     planes: ClassVar[dict[int, tuple[torch.Tensor, Any]]] = {}
+    # the place of each expert on this rank, -1 for those of others, which vLLM keeps from loading too: by the
+    # address of the mask, and the mask
+    places: ClassVar[dict[int, tuple[torch.Tensor, torch.Tensor]]] = {}
 
     @classmethod
     def teardown(cls) -> None:
         cls.planes.clear()
+        cls.places.clear()
         super().teardown()
 
     def profile(self, fn: Callable[..., Any], inputs: dict[str, Any]) -> Performance:
         self.planes.clear()  # of the timing before, whose weights are used no more
+        self.places.clear()
         return super().profile(fn, inputs)
 
     def run(
@@ -74,12 +79,15 @@ class MuseSparkMoEBlockBaseline(MuseSparkTpBaseline):
             )
             experts = MuseSparkAiterExperts.__new__(MuseSparkAiterExperts)
             experts.quant_config = SimpleNamespace(w1_scale=w1_scale, w2_scale=w2_scale)
-            held = expert_mask[:-1]
+            address = expert_mask.data_ptr()
+            if address not in self.places:
+                held = expert_mask[:-1]
+                place = torch.where(held > 0, held.cumsum(0, dtype=torch.int32) - 1, -1)
+                self.places[address] = (expert_mask, place)
             moe.experts = SimpleNamespace(
                 routed_experts=SimpleNamespace(
                     expert_map=expert_mask,
-                    # the place of each expert on this rank, -1 for those of others
-                    _expert_map=torch.where(held > 0, held.cumsum(0, dtype=torch.int32) - 1, -1),
+                    _expert_map=self.places[address][1],
                     w13_weight=w1,
                     w2_weight=w2,
                     moe_config=SimpleNamespace(hidden_dim=width),
