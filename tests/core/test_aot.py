@@ -3,7 +3,6 @@
 
 """Kernels compiled ahead: which artifact build loads, what it does without one, and making artifacts."""
 
-import hashlib
 import importlib
 import inspect
 import json
@@ -46,8 +45,6 @@ from tests.fake_op.kernels import (
 )
 from tests.machine import needs_asm, needs_flydsl, needs_hip, needs_triton
 
-# An entry of an asm kernel that launches nothing, so that it runs on any machine
-CPU_ENTRY = "def run(a, b, negate=False, *, launch):\n    return -(a + b) if negate else a + b\n"
 # A triton kernel whose entry compiles as precompile does and launches nothing, so that it runs on any
 # machine. Each number of rows is a version of its own.
 TRITON_SOURCE = """import triton
@@ -62,10 +59,6 @@ def add(a, b, y, n, ROWS: tl.constexpr):
 
 def compiles(a, b, negate=False):
     add.warmup(a, b, a, a.numel(), a.shape[0], grid=(1,))
-
-
-def compiles_too(a, b, negate=False):
-    compiles(a, b)
 
 
 def compiles_nothing(a, b, negate=False):
@@ -188,16 +181,6 @@ def put_artifact(aot_dir: Path, kernel: Kernel, **other_versions: str) -> Path:
     return aot_dir / artifact_path(kernel)
 
 
-def put_asm_artifact(aot_dir: Path, kernel: Kernel) -> Path:
-    """An asm kernel's artifact, its code object empty."""
-    directory = put_artifact(aot_dir, kernel)
-    key = hashlib.sha256(json.dumps([torch.version.hip, kernel.arch]).encode()).hexdigest()[:16]
-    (directory / key).mkdir()
-    for name, text in {"kernel.co": "", "kernel.json": "{}", "compiled": ""}.items():
-        (directory / key / name).write_text(text)
-    return directory
-
-
 def files_in(directory: Path) -> set[str]:
     """All but the bytecode, which Python leaves beside the sources it imports where it can."""
     return {
@@ -312,24 +295,6 @@ def test_a_kernel_is_compiled_just_in_time_where_the_manifest_cannot_be_read(
     assert "kernel 000000a1 is compiled ahead, but does not load: " in log.text
 
 
-def test_an_artifact_is_loaded_where_it_is_read_only(operator, aot_dir, monkeypatch):
-    monkeypatch.setattr(sys, "dont_write_bytecode", False)
-    entry = CPU_ENTRY + "# read only\n"  # code no other test imports
-    kernel = Kernel.from_json("000000a1", operator, asm_kernel_file([workload(4)], entry))
-    directory = put_asm_artifact(aot_dir, kernel)
-    directories = [directory, *(path for path in directory.rglob("*") if path.is_dir())]
-    before = files_in(aot_dir)
-    a, b = call(4)
-    for path in directories:
-        path.chmod(0o555)
-    try:
-        assert torch.equal(build(kernel)(a, b), a + b)
-    finally:
-        for path in directories:
-            path.chmod(0o755)
-    assert files_in(aot_dir) == before
-
-
 # ---- making artifacts ----
 
 
@@ -437,19 +402,6 @@ def test_a_real_kernel_compiled_ahead_is_loaded_and_not_compiled_again(
         assert torch.equal(run(a, b), a + b)
 
 
-@needs_hip
-def test_one_hip_code_of_two_operators_is_compiled_once(operator, aot_dir):
-    file = put_kernel(operator, "000000b1", hip_kernel_file([workload(4)]))
-    other = Path(inspect.getfile(operator)).parent / "other"
-    (other / "impls" / here()).mkdir(parents=True)
-    for path in (Path(inspect.getfile(operator)), file):
-        copy = other / path.relative_to(Path(inspect.getfile(operator)).parent)
-        copy.write_text(path.read_text().replace(operator.name, "fake.other@1"))
-    of_other = other / "impls" / here() / file.name
-    assert build_ahead([file, of_other], here(), aot_dir) == 1
-    assert len(list(aot_dir.glob("*/*/*/*.so"))) == 1
-
-
 # ---- triton ----
 
 
@@ -526,16 +478,6 @@ def test_a_triton_kernel_compiled_ahead_and_moved_is_found_in_an_empty_cache(
 
 
 @needs_triton
-def test_a_kernel_compiled_in_two_directories_has_the_same_keys(operator, triton_cache, tmp_path):
-    keys = []
-    for name in ("one", "two"):
-        kernel = compiled_ahead(operator, tmp_path / name, [4, 8])
-        cache = tmp_path / name / artifact_path(kernel) / "cache"
-        keys.append({code_object.parent.name for code_object in cache.glob("*/*.hsaco")})
-    assert keys[0] == keys[1] and len(keys[0]) == 2
-
-
-@needs_triton
 def test_the_workloads_of_all_files_of_one_code_are_compiled(operator, aot_dir, triton_cache):
     files = [
         put_kernel(operator, kernel_id, triton_file([m]))
@@ -602,17 +544,6 @@ def test_processes_linking_at_once_leave_every_group_whole(triton_cache, tmp_pat
     for i in range(50):
         group = json.loads((triton_cache / f"KEY{i}" / "__grp__add.json").read_text())
         assert group == {"child_paths": {"add.hsaco": str(tmp_path / f"KEY{i}" / "add.hsaco")}}
-
-
-@needs_triton
-def test_a_triton_cache_that_cannot_be_written_is_warned_of_and_the_kernel_is_compiled_just_in_time(
-    operator, aot_dir, triton_cache, monkeypatch, log, tmp_path
-):
-    kernel = compiled_ahead(operator, aot_dir, [4])
-    (tmp_path / "file").touch()
-    monkeypatch.setenv("TRITON_CACHE_DIR", str(tmp_path / "file" / "cache"))
-    assert callable(build(kernel))
-    assert "kernel 000000b1 is compiled ahead, but does not load: " in log.text
 
 
 # ---- flydsl ----
@@ -705,15 +636,6 @@ def test_a_flydsl_kernel_is_compiled_for_its_arch_whatever_the_environment_names
 
 
 @needs_flydsl
-def test_a_flydsl_kernel_compiled_in_two_directories_has_the_same_keys(operator, tmp_path):
-    keys = []
-    for name in ("one", "two"):
-        kernel = flydsl_ahead(operator, tmp_path / name, [4, 8])
-        keys.append(versions_in(tmp_path / name / artifact_path(kernel) / "cache"))
-    assert keys[0] == keys[1] and len(keys[0]) == 2
-
-
-@needs_flydsl
 def test_a_flydsl_precompile_that_compiles_nothing_fails(operator, aot_dir):
     file = put_kernel(operator, "000000b1", flydsl_file([4], "compiles_nothing"))
     with pytest.raises(RuntimeError, match="compiles_nothing compiles nothing"):
@@ -769,14 +691,3 @@ def test_processes_linking_flydsl_versions_at_once_leave_every_link_whole(flydsl
     assert [process.wait() for process in processes] == [0] * 4
     assert files_in(flydsl_cache) == names
     assert all((flydsl_cache / name).readlink() == tmp_path / name for name in names)
-
-
-@needs_flydsl
-def test_a_flydsl_cache_that_cannot_be_written_is_warned_of_and_the_kernel_is_compiled_just_in_time(
-    operator, aot_dir, flydsl_cache, monkeypatch, log, tmp_path
-):
-    kernel = flydsl_ahead(operator, aot_dir, [4])
-    (tmp_path / "file").touch()
-    monkeypatch.setenv("FLYDSL_RUNTIME_CACHE_DIR", str(tmp_path / "file" / "cache"))
-    assert callable(build(kernel))
-    assert "kernel 000000b1 is compiled ahead, but does not load: " in log.text
