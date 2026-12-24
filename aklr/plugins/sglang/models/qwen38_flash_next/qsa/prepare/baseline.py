@@ -58,7 +58,8 @@ class Qwen38QsaPrepareBaseline(Baseline):
         from sglang.kernels.ops.attention.qsa_indexer import qsa_index_k_compress_store
         from sglang.kernels.ops.kvcache.kvcache import store_cache
 
-        m, kv, d, e = len(hidden_states), *key_cache.shape[1:], index_keys.shape[2]
+        _, kv, d = key_cache.shape
+        m, e = len(hidden_states), index_keys.shape[2]
         rotary = cos_sin_cache.shape[1]
         query, gate, key, value = _attention_parts(
             hidden_states,
