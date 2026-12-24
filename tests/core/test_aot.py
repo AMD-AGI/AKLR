@@ -8,7 +8,6 @@ import importlib
 import inspect
 import json
 import logging
-import os
 import shutil
 import subprocess
 import sys
@@ -23,10 +22,7 @@ from aklr.core.aot import compile as aot
 from aklr.core.kernel import Kernel, build
 from aklr.core.kernel.build import (
     BUILDERS,
-    AsmBuilder,
     Builder,
-    FlydslBuilder,
-    TritonBuilder,
     _unload,
     aot_directory,
     artifact_path,
@@ -134,8 +130,11 @@ from aklr.core.kernel.build import BUILDERS, Builder
 
 
 class FakeBuilder(Builder):
-    def load(self, kernel, directory):
+    def compile(self, kernel, directory):
         exec(kernel.sources["kernel.hip"], {"directory": directory})
+
+    def load(self, kernel, directory):
+        pass
 
 
 BUILDERS["hip"] = FakeBuilder()
@@ -167,14 +166,19 @@ def log(monkeypatch, caplog):
 
 
 @pytest.fixture
-def loads(monkeypatch):
-    """Has build return the directory it loads a triton kernel from."""
+def compiles(monkeypatch):
+    """Has build return the directory it loads a triton kernel from. Gives those it has one compiled in."""
+    directories = []
 
     class Directory(Builder):
+        def compile(self, kernel, directory):
+            directories.append(directory)
+
         def load(self, kernel, directory):
             return directory
 
     monkeypatch.setitem(BUILDERS, "triton", Directory())
+    return directories
 
 
 @pytest.fixture
@@ -201,7 +205,7 @@ def put_asm_artifact(aot_dir: Path, kernel: Kernel) -> Path:
     directory = put_artifact(aot_dir, kernel)
     key = hashlib.sha256(json.dumps([torch.version.hip, kernel.arch]).encode()).hexdigest()[:16]
     (directory / key).mkdir()
-    for name, text in {"kernel.co": "", "kernel.json": "{}", "assembled": ""}.items():
+    for name, text in {"kernel.co": "", "kernel.json": "{}", "compiled": ""}.items():
         (directory / key / name).write_text(text)
     return directory
 
@@ -227,24 +231,25 @@ def hip(source: str = COMPILES, arch: Arch | None = None) -> dict:
 # ---- loading ----
 
 
-def test_a_kernel_compiled_ahead_is_loaded_from_its_artifact(operator, aot_dir, kernel_cache, loads, log):
+def test_a_kernel_compiled_ahead_is_loaded_from_its_artifact(operator, aot_dir, kernel_cache, compiles, log):
     kernel = Kernel.from_json("000000a1", operator, kernel_file([workload(4)]))
     directory = put_artifact(aot_dir, kernel)
     assert build(kernel) == directory
-    assert not any(kernel_cache.iterdir())
+    assert not compiles and not any(kernel_cache.iterdir())
     assert "kernel 000000a1 is compiled ahead" in log.text
 
 
 def test_a_kernel_of_other_code_than_the_artifacts_is_compiled_just_in_time(
-    operator, aot_dir, kernel_cache, loads, log
+    operator, aot_dir, kernel_cache, compiles, log
 ):
     put_artifact(aot_dir, Kernel.from_json("000000a1", operator, kernel_file([workload(4)])))
     changed = Kernel.from_json("000000a1", operator, kernel_file([workload(4)], source="#\n"))
-    assert build(changed).parent == kernel_cache
+    directory = build(changed)
+    assert directory.parent == kernel_cache and compiles == [directory]
     assert "kernel 000000a1 is compiled just in time" in log.text
 
 
-def test_a_kernel_is_loaded_from_the_artifact_of_its_arch(operator, aot_dir, loads):
+def test_a_kernel_is_loaded_from_the_artifact_of_its_arch(operator, aot_dir, compiles):
     data = kernel_file([workload(4)])
     kernels = [Kernel.from_json("000000a1", operator, data | {"arch": arch}) for arch in Arch]
     for kernel in kernels:
@@ -277,7 +282,7 @@ def test_a_changed_version_makes_the_artifacts_of_the_languages_that_depend_on_i
 
 
 def test_a_kernel_whose_artifact_is_unusable_is_compiled_just_in_time_and_one_warning_says_why(
-    operator, aot_dir, kernel_cache, loads, log
+    operator, aot_dir, kernel_cache, compiles, log
 ):
     for source in ("#\n", "##\n"):
         kernel = Kernel.from_json("000000a1", operator, kernel_file([workload(4)], source))
@@ -288,14 +293,17 @@ def test_a_kernel_whose_artifact_is_unusable_is_compiled_just_in_time_and_one_wa
     assert warning.message.endswith(", was 0.0.2")
 
 
-def test_with_jit_disabled_a_kernel_not_compiled_ahead_raises_though_it_is_in_the_cache(
-    operator, aot_dir, loads, monkeypatch
+@pytest.mark.parametrize("file", [hip_kernel_file, asm_kernel_file])
+def test_an_artifact_without_its_compiled_code_raises_and_nothing_is_compiled_into_it(
+    operator, aot_dir, file
 ):
-    kernel = Kernel.from_json("000000a1", operator, kernel_file([workload(4)]))
-    build(kernel)
-    monkeypatch.setenv("AKLR_DISABLE_JIT", "1")
-    with pytest.raises(RuntimeError, match=r"kernel 000000a1 of .* is not compiled ahead.*aot build"):
+    data = file([workload(4)])
+    data["sources"]["other"] = "code no other test loads: a process loads a hip library of one code once"
+    kernel = Kernel.from_json("000000a1", operator, data)
+    directory = put_artifact(aot_dir, kernel)
+    with pytest.raises(OSError):
         build(kernel)
+    assert files_in(directory) == set(kernel.sources)
 
 
 def test_an_artifact_is_loaded_where_it_is_read_only(operator, aot_dir, monkeypatch):
@@ -314,43 +322,6 @@ def test_an_artifact_is_loaded_where_it_is_read_only(operator, aot_dir, monkeypa
         for path in directories:
             path.chmod(0o755)
     assert files_in(aot_dir) == before
-
-
-# ---- the build log ----
-
-
-@pytest.fixture
-def assembled(operator, monkeypatch):
-    """An asm kernel, and an AsmBuilder that needs no assembler."""
-
-    def assemble(self, kernel, directory, file):
-        file.parent.mkdir()
-        file.write_bytes(b"")
-        file.with_suffix(".json").write_text("{}")
-
-    monkeypatch.setattr(AsmBuilder, "_assemble", assemble)
-    monkeypatch.setitem(BUILDERS, "asm", AsmBuilder())
-    return Kernel.from_json("000000a1", operator, asm_kernel_file([workload(4)], CPU_ENTRY))
-
-
-def test_the_build_log_has_a_line_per_compiled_kernel_and_none_for_a_hit(assembled, monkeypatch, tmp_path):
-    path = tmp_path / "builds.jsonl"
-    monkeypatch.setenv("AKLR_BUILD_LOG", str(path))
-    build(assembled)
-    monkeypatch.setitem(BUILDERS, "asm", AsmBuilder())  # as in another process
-    build(assembled)
-    (line,) = map(json.loads, path.read_text().splitlines())
-    assert line.keys() == {"language", "kernel", "name", "seconds", "pid", "time"}
-    assert (line["language"], line["kernel"], line["pid"]) == ("asm", "000000a1", os.getpid())
-
-
-def test_a_build_log_that_cannot_be_written_is_warned_of_and_the_kernel_is_built(
-    assembled, monkeypatch, tmp_path, log
-):
-    monkeypatch.setenv("AKLR_BUILD_LOG", str(tmp_path))  # a directory
-    a, b = call(4)
-    assert torch.equal(build(assembled)(a, b), a + b)
-    assert "AKLR_BUILD_LOG: compiled kernels are not logged" in log.text
 
 
 # ---- making artifacts ----
@@ -464,7 +435,7 @@ def test_qualified_leaves_out_kernels_that_no_results_of_their_code_qualify(oper
 def test_a_code_object_for_another_arch_is_no_artifact(operator, tmp_path):
     kernel = Kernel.from_json("000000b1", operator, asm_kernel_file([workload(4)]))
     (tmp_path / "key").mkdir()
-    for name in ("kernel.json", "assembled"):
+    for name in ("kernel.json", "compiled"):
         (tmp_path / "key" / name).touch()
     (tmp_path / "key" / "kernel.co").write_bytes(bytes(48) + bytes([aot._ELF_MACHINE[another_arch()]]))
     assert f"its code object is not for {here()}" in aot._strip(kernel, tmp_path)
@@ -496,7 +467,9 @@ def test_the_commands_tell_what_was_built_and_fail_where_a_kernel_did(
     "file",
     [pytest.param(hip_kernel_file, marks=needs_hip), pytest.param(asm_kernel_file, marks=needs_asm)],
 )
-def test_a_real_kernel_compiled_ahead_is_loaded_with_jit_disabled(operator, aot_dir, monkeypatch, file, arch):
+def test_a_real_kernel_compiled_ahead_is_loaded_and_not_compiled_again(
+    operator, aot_dir, kernel_cache, file, arch
+):
     data = file([workload(4)]) | {"arch": arch}
     # code of this test and arch alone: a process loads a hip library of one code once
     data["sources"] = {
@@ -506,11 +479,10 @@ def test_a_real_kernel_compiled_ahead_is_loaded_with_jit_disabled(operator, aot_
     path = put_kernel(operator, "000000b1", data)
     report = aot.build_artifacts([path], arch, aot_dir)
     assert report.compiled == [str(path)], report.text()
-    monkeypatch.setenv("AKLR_DISABLE_JIT", "1")
     before = files_in(aot_dir)
     run = build(Kernel.from_json("000000b1", operator, data))
     assert str(inspect.signature(run)) == "(a, b, negate=False)"
-    assert files_in(aot_dir) == before
+    assert files_in(aot_dir) == before and not any(kernel_cache.iterdir())
     if torch.cuda.is_available() and arch == here():
         a, b = call(4)
         assert torch.equal(run(a, b), a + b)
@@ -534,16 +506,13 @@ def no_kernels_loaded():
 
 @pytest.fixture
 def triton_cache(monkeypatch, tmp_path_factory, no_kernels_loaded):
-    """Triton as in a process of its own, for no GPU: its cache, empty, which this gives, and no listener."""
+    """Triton as in a process of its own, for no GPU: its cache, empty, which this gives."""
     pytest.importorskip("triton")
-    from triton import knobs
     from triton.runtime.driver import driver
 
     directory = tmp_path_factory.mktemp("triton")
     monkeypatch.setenv("TRITON_CACHE_DIR", str(directory))
-    monkeypatch.setattr(knobs.compilation, "listener", None)
     monkeypatch.setattr(driver, "_active", None)
-    monkeypatch.setitem(BUILDERS, "triton", TritonBuilder())
     return directory
 
 
@@ -586,7 +555,6 @@ def test_a_triton_kernel_compiled_ahead_and_moved_is_found_in_an_empty_cache(
     aot_dir.rmdir()
     shutil.move(tmp_path / "built", aot_dir)
     hits = listen(monkeypatch)
-    monkeypatch.setenv("AKLR_DISABLE_JIT", "1")
     run = build(kernel)
     for rows in (4, 8):
         a, b = cpu_call(rows)
@@ -665,65 +633,15 @@ def test_the_report_names_the_compiled_kernels_with_a_workload_of_a_range(operat
 
 
 @needs_triton
-def test_with_jit_disabled_a_version_not_compiled_ahead_raises_and_names_the_function(
+def test_a_triton_version_not_compiled_ahead_is_compiled_just_in_time(
     operator, aot_dir, triton_cache, monkeypatch
 ):
     kernel = compiled_ahead(operator, aot_dir, [4])
-    monkeypatch.setenv("AKLR_DISABLE_JIT", "1")
-    run = build(kernel)
-    run(*cpu_call(4))
-    with pytest.raises(
-        RuntimeError, match=r"kernel 000000b1 of .*a version of add that is not compiled ahead"
-    ):
-        run(*cpu_call(8))
-
-
-@needs_triton
-@pytest.mark.parametrize("disable_jit", ["0", "1"])
-def test_the_build_log_has_a_line_per_version_a_triton_kernel_compiles_and_none_for_a_hit(
-    operator, aot_dir, triton_cache, monkeypatch, tmp_path, disable_jit
-):
-    kernel = compiled_ahead(operator, aot_dir, [4])
-    log_file = tmp_path / "builds.jsonl"
-    monkeypatch.setenv("AKLR_BUILD_LOG", str(log_file))
-    monkeypatch.setenv("AKLR_DISABLE_JIT", disable_jit)
     hits = listen(monkeypatch)
     run = build(kernel)
     run(*cpu_call(4))
-    assert not log_file.exists()
-    if disable_jit == "1":
-        with pytest.raises(RuntimeError, match="forbids compiling it now"):
-            run(*cpu_call(8))
-    else:
-        run(*cpu_call(8))
-        run(*cpu_call(8))
-    (line,) = map(json.loads, log_file.read_text().splitlines())
-    assert (line["language"], line["kernel"], line["name"]) == ("triton", "000000b1", "add")
-    assert 0 < line["seconds"] < 600
-    assert hits == [True, False]  # the listener set before is still called
-
-
-@needs_triton
-def test_what_the_engine_has_triton_compile_is_neither_logged_nor_refused(
-    operator, aot_dir, triton_cache, monkeypatch, tmp_path
-):
-    kernel = compiled_ahead(operator, aot_dir, [4])
-    monkeypatch.setenv("AKLR_BUILD_LOG", str(tmp_path / "builds.jsonl"))
-    monkeypatch.setenv("AKLR_DISABLE_JIT", "1")
-    hits = listen(monkeypatch)
-    run = build(kernel)
-    run.__wrapped__(*cpu_call(8))  # outside a call of the kernel, as the engine's own are
-    assert hits == [False]
-    assert not (tmp_path / "builds.jsonl").exists()
-
-
-@needs_triton
-def test_with_neither_variable_set_a_triton_kernels_own_function_is_returned(operator, triton_cache):
-    from triton import knobs
-
-    run = build(Kernel.from_json("000000b1", operator, triton_file([4])))
-    assert run is sys.modules[run.__module__].run
-    assert knobs.compilation.listener is None
+    run(*cpu_call(8))
+    assert hits == [True, False]
 
 
 @needs_triton
@@ -785,10 +703,10 @@ def test_a_triton_code_object_for_another_arch_is_no_artifact(operator, tmp_path
 @pytest.fixture
 def flydsl_cache(monkeypatch, tmp_path_factory, no_kernels_loaded):
     """FlyDSL as in a process of its own that compiles for the arch here without a GPU: its cache, empty,
-    which this gives, and its compiler unwatched.
+    which this gives.
     """
     pytest.importorskip("flydsl")
-    from flydsl.compiler.jit_function import MlirCompiler, _flydsl_key_cached
+    from flydsl.compiler.jit_function import _flydsl_key_cached
 
     _flydsl_key_cached.cache_clear()  # part of the keys: in some versions of the arch it was first asked for
     directory = tmp_path_factory.mktemp("flydsl")
@@ -796,8 +714,6 @@ def flydsl_cache(monkeypatch, tmp_path_factory, no_kernels_loaded):
     monkeypatch.setenv("FLYDSL_GPU_ARCH", here())
     monkeypatch.setenv("COMPILE_ONLY", "1")
     monkeypatch.delenv("ARCH", raising=False)
-    monkeypatch.setattr(MlirCompiler, "compile", MlirCompiler.compile)  # put back after the test
-    monkeypatch.setitem(BUILDERS, "flydsl", FlydslBuilder())
     return directory
 
 
@@ -849,7 +765,6 @@ def test_a_flydsl_kernel_compiled_ahead_and_moved_is_found_in_an_empty_cache(
     aot_dir.rmdir()
     shutil.move(tmp_path / "built", aot_dir)
     monkeypatch.setenv("FLYDSL_GPU_ARCH", arch)
-    monkeypatch.setenv("AKLR_DISABLE_JIT", "1")
     run = build(kernel)
     for rows in (4, 8):
         a, b = cpu_call(rows)
@@ -911,61 +826,14 @@ def test_a_flydsl_version_for_another_arch_is_no_artifact(operator, aot_dir):
 
 
 @needs_flydsl
-def test_with_jit_disabled_a_flydsl_version_not_compiled_ahead_raises_before_it_is_compiled(
-    operator, aot_dir, flydsl_cache, flydsl_compiles, monkeypatch
+def test_a_flydsl_version_not_compiled_ahead_is_compiled_just_in_time(
+    operator, aot_dir, flydsl_cache, flydsl_compiles
 ):
-    kernel = flydsl_ahead(operator, aot_dir, [4])
-    monkeypatch.setenv("AKLR_DISABLE_JIT", "1")
-    run = build(kernel)
+    run = build(flydsl_ahead(operator, aot_dir, [4]))
     run(*cpu_call(4))
-    for _ in range(2):  # nothing is left that a second call would find
-        with pytest.raises(
-            RuntimeError, match=r"kernel 000000b1 of .*a version of add that is not compiled ahead"
-        ):
-            run(*cpu_call(8))
     assert not flydsl_compiles
-
-
-@needs_flydsl
-def test_the_build_log_has_a_line_per_version_a_flydsl_kernel_compiles_and_none_for_a_hit(
-    operator, aot_dir, flydsl_cache, flydsl_compiles, monkeypatch, tmp_path
-):
-    kernel = flydsl_ahead(operator, aot_dir, [4])
-    log_file = tmp_path / "builds.jsonl"
-    monkeypatch.setenv("AKLR_BUILD_LOG", str(log_file))
-    build(kernel)
-    run = build(kernel)  # watched once, however many kernels are loaded
-    run(*cpu_call(4))
-    assert not log_file.exists()
     run(*cpu_call(8))
-    run(*cpu_call(8))
-    (line,) = map(json.loads, log_file.read_text().splitlines())
-    assert (line["language"], line["kernel"], line["name"]) == ("flydsl", "000000b1", "add")
-    assert 0 < line["seconds"] < 600
     assert flydsl_compiles == ["add"]
-
-
-@needs_flydsl
-def test_what_the_engine_has_flydsl_compile_is_neither_logged_nor_refused(
-    operator, aot_dir, flydsl_cache, flydsl_compiles, monkeypatch, tmp_path
-):
-    kernel = flydsl_ahead(operator, aot_dir, [4])
-    monkeypatch.setenv("AKLR_BUILD_LOG", str(tmp_path / "builds.jsonl"))
-    monkeypatch.setenv("AKLR_DISABLE_JIT", "1")
-    run = build(kernel)
-    run.__wrapped__(*cpu_call(8))  # outside a call of the kernel, as the engine's own are
-    assert flydsl_compiles == ["add"]
-    assert not (tmp_path / "builds.jsonl").exists()
-
-
-@needs_flydsl
-def test_with_neither_variable_set_nothing_of_flydsl_is_patched(operator, flydsl_cache):
-    from flydsl.compiler.jit_function import MlirCompiler
-
-    before = vars(MlirCompiler)["compile"]
-    run = build(Kernel.from_json("000000b1", operator, flydsl_file([4])))
-    assert run is sys.modules[run.__module__].run
-    assert vars(MlirCompiler)["compile"] is before
 
 
 @needs_flydsl

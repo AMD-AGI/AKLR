@@ -41,7 +41,7 @@ _COMPILED_FILES = {
     "triton": ("__grp__*", "*.hsaco", "*.json"),
     "flydsl": ("*.pkl",),
     "hip": ("compiled", "*.so"),
-    "asm": ("assembled", "kernel.co", "kernel.json"),
+    "asm": ("compiled", "kernel.co", "kernel.json"),
 }
 # EF_AMDGPU_MACH, the low byte of a code object's e_flags
 _ELF_MACHINE = {Arch.GFX942: 0x4C, Arch.GFX950: 0x4F}
@@ -195,7 +195,6 @@ def _compile_in_process(kernels: dict[Path, Kernel], directory: Path) -> str:
     kernel = next(iter(kernels.values()))
     environment = os.environ | {
         "PYTHONDONTWRITEBYTECODE": "1",  # none among the artifacts
-        "AKLR_DISABLE_JIT": "0",  # it is for serving: here compiling is what is asked for
     }
     if kernel.language in PRECOMPILED_LANGUAGES:
         environment["HIP_VISIBLE_DEVICES"] = "-1"  # none: a precompile that uses a GPU fails on any machine
@@ -287,15 +286,16 @@ def _default_workers() -> int:
 
 
 def _compile(directory: Path, files: list[Path]) -> None:
-    """In the process of one code, that of the kernels in files: compiles it into directory, by loading it
-    from there, or by calling precompile for every workload of every file.
+    """In the process of one code, that of the kernels in files: compiles it into directory, by its Builder,
+    or by calling precompile for every workload of every file.
     """
     kernels = [read_kernel(file) for file in files]
     kernel, _ = kernels[0]
     write_sources(kernel.sources, directory)
     builder = BUILDERS[kernel.language]
+    builder.compile(kernel, directory)
     if kernel.precompile is None:
-        builder.load(kernel, directory)
+        builder.load(kernel, directory)  # raises here, not in serving, where it cannot be loaded
         return
     if kernel.language == "triton":
         _have_triton_compile_for(kernel.arch)

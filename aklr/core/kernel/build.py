@@ -2,7 +2,6 @@
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
 import contextlib
-import functools
 import hashlib
 import importlib
 import inspect
@@ -13,12 +12,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 import types
 import uuid
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator
-from contextvars import ContextVar
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -28,7 +25,6 @@ import torch
 from aklr.core.kernel.code_object import CodeObject
 from aklr.core.kernel.kernel import Kernel
 from aklr.core.logger import logger
-from aklr.core.platform.env import env_flag
 from aklr.core.platform.versions import rocm_llvm_bin, toolchain
 
 AOT_DIR = Path(__file__).parents[2] / "data" / "aot"  # the kernels compiled ahead, at artifact_path in it
@@ -46,10 +42,15 @@ class Builder(ABC):
     language can be built once it has a Builder in BUILDERS.
     """
 
+    def compile(self, kernel: Kernel, directory: Path) -> None:  # noqa: B027 - not every language needs it
+        """Compiles the kernel's sources in directory, where they are not compiled yet. Does nothing for a
+        language that compiles as its kernels run.
+        """
+
     @abstractmethod
     def load(self, kernel: Kernel, directory: Path) -> Callable[..., Any]:
         """The kernel's entry, ready to call, its parameters and their defaults what inspect.signature reads.
-        Raises what loading raises, leaving nothing half loaded.
+        Compiles nothing. Raises what loading raises, leaving nothing half loaded.
         """
 
 
@@ -73,13 +74,7 @@ class PythonBuilder(Builder):
 class DslBuilder(PythonBuilder):
     """A language that compiles as its kernels run, into a cache of its own. What was compiled ahead is in
     the kernel's directory, in cache, and is linked into the language's cache before the entry is imported.
-    With AKLR_DISABLE_JIT=1, a kernel that needs something compiled raises; with AKLR_BUILD_LOG set, it is
-    logged. For either the entry is wrapped, to tell what it has compiled from what the engine's own does.
     """
-
-    # the kernel whose entry is imported or called in this context, where compiling is watched
-    _running: ContextVar[Kernel | None] = ContextVar("aklr_running_kernel", default=None)
-    _watching = False  # whether _watch was called, which it is once
 
     def load(self, kernel: Kernel, directory: Path) -> Callable[..., Any]:
         try:
@@ -89,55 +84,11 @@ class DslBuilder(PythonBuilder):
                 "kernel %s is compiled ahead, but cannot be put into the cache of %s: %s",
                 *(kernel.id, kernel.language, e),
             )
-        if not env_flag("AKLR_DISABLE_JIT", default=False) and not os.environ.get("AKLR_BUILD_LOG"):
-            return super().load(kernel, directory)
-        if not self._watching:
-            self._watch()
-            self._watching = True
-        token = self._running.set(kernel)
-        try:
-            run = super().load(kernel, directory)
-        finally:
-            self._running.reset(token)
-
-        @functools.wraps(run)
-        def entry(*args: Any, **kwargs: Any) -> Any:
-            token = self._running.set(kernel)
-            try:
-                return run(*args, **kwargs)
-            finally:
-                self._running.reset(token)
-
-        return entry
+        return super().load(kernel, directory)
 
     @abstractmethod
     def _link(self, cache: Path) -> None:
         """Has the language find what is in cache, a directory that may not be there, in its own cache."""
-
-    @abstractmethod
-    def _watch(self) -> None:
-        """Has the language call _refuse_to_compile and _compiled for whatever it compiles in this process,
-        from now on.
-        """
-
-    def _compiled(self, name: str, seconds: float) -> None:
-        """Logs that the function name was compiled now, where a kernel of AKLR's had it compiled."""
-        kernel = self._running.get()
-        if kernel is not None:
-            _log_build(kernel, name, seconds)
-
-    def _refuse_to_compile(self, name: str) -> None:
-        """Raises where a kernel of AKLR's has the function name compiled, which AKLR_DISABLE_JIT=1 forbids:
-        before it is compiled, where the language tells so early.
-        """
-        kernel = self._running.get()
-        if kernel is not None and env_flag("AKLR_DISABLE_JIT", default=False):
-            raise RuntimeError(
-                f"kernel {kernel.id} of {kernel.operator}: this call needs a version of {name} that is not"
-                " compiled ahead, and AKLR_DISABLE_JIT=1 forbids compiling it now. Have the kernel's"
-                f" precompile compile it and run `python -m aklr aot build --arch {kernel.arch}`, or unset"
-                " AKLR_DISABLE_JIT"
-            )
 
 
 class TritonBuilder(DslBuilder):
@@ -160,21 +111,6 @@ class TritonBuilder(DslBuilder):
                 with _replacing(linked) as temporary:
                     temporary.write_text(text)
 
-    def _watch(self) -> None:
-        from triton import knobs
-
-        earlier = knobs.compilation.listener
-
-        def listen(**compilation: Any) -> None:  # called once a function is compiled or found in the cache
-            if earlier is not None:
-                earlier(**compilation)
-            if not compilation["cache_hit"]:
-                name = compilation["src"].name
-                self._compiled(name, compilation["times"].total / 1e6)  # microseconds
-                self._refuse_to_compile(name)  # only now: Triton tells of nothing before it compiles
-
-        knobs.compilation.listener = listen
-
 
 class FlydslBuilder(DslBuilder):
     """flydsl: its cache has a directory per launching function, with a .pkl per compiled version, named
@@ -193,27 +129,12 @@ class FlydslBuilder(DslBuilder):
                 with _replacing(linked) as temporary:
                     temporary.symlink_to(version)
 
-    def _watch(self) -> None:
-        from flydsl.compiler.jit_function import MlirCompiler
-
-        earlier = MlirCompiler.compile  # called for what is not in the cache alone
-
-        def compile_watched(*args: Any, func_name: str, **kwargs: Any) -> Any:
-            self._refuse_to_compile(func_name)
-            started = time.monotonic()
-            compiled = earlier(*args, func_name=func_name, **kwargs)
-            self._compiled(func_name, time.monotonic() - started)
-            return compiled
-
-        MlirCompiler.compile = compile_watched
-
 
 class HipBuilder(Builder):
     """hip: compiles the .hip sources, the others their headers, into a torch extension for the kernel's
     arch, and loads it; the entry is the op of that name its file registers, by
     TORCH_LIBRARY_EXPAND(TORCH_EXTENSION_NAME, m). A library is of the torch and the ROCm that compiled it
-    as well, so each of them has its own directory under the kernel's. Of processes compiling one at once,
-    the first does and the others wait.
+    as well, so each of them has its own directory under the kernel's.
     """
 
     FLAGS = ("-O3",)
@@ -221,27 +142,27 @@ class HipBuilder(Builder):
     def __init__(self) -> None:
         self._ops: dict[str, Callable[..., Any]] = {}  # a library's entry, by the library's name
 
-    def load(self, kernel: Kernel, directory: Path) -> Callable[..., Any]:
-        name = f"aklr_hip_{directory.name}"  # the library's, and the namespace of its ops
-        if name not in self._ops:  # once in a process: a second library of one name aborts it
-            self._ops[name] = self._op(name, kernel, directory)
-        return self._ops[name]
+    def compile(self, kernel: Kernel, directory: Path) -> None:
+        library = self._library(kernel, directory)
+        _compile_once(library.parent, lambda: self._run_hipcc(library.stem, kernel, library.parent))
 
-    def _op(self, name: str, kernel: Kernel, directory: Path) -> Callable[..., Any]:
+    def load(self, kernel: Kernel, directory: Path) -> Callable[..., Any]:
+        library = self._library(kernel, directory)
+        if library.stem not in self._ops:  # once in a process: a second library of one name aborts it
+            self._ops[library.stem] = self._op(library, kernel)
+        return self._ops[library.stem]
+
+    def _library(self, kernel: Kernel, directory: Path) -> Path:
+        """Where the kernel's library is, compiled or not. Its name is the namespace of its ops too."""
         compiled_by = [torch.__version__, torch.version.hip, self.FLAGS]  # torch's version names its ROCm's
         key = hashlib.sha256(json.dumps([compiled_by, kernel.arch]).encode()).hexdigest()[:16]
-        library, compiled = directory / key / f"{name}.so", directory / key / "compiled"
-        if not compiled.exists():
-            with filelock.FileLock(directory / f"{key}.lock"):
-                if not compiled.exists():
-                    started = time.monotonic()
-                    self._compile(name, kernel, library.parent)
-                    compiled.touch()  # last, so a compiling that died is done again
-                    _log_build(kernel, kernel.entry, time.monotonic() - started)
+        return directory / key / f"aklr_hip_{directory.name}.so"
+
+    def _op(self, library: Path, kernel: Kernel) -> Callable[..., Any]:
         torch.ops.load_library(library)
         file, _, function = kernel.entry.partition("::")
         try:
-            op = getattr(getattr(torch.ops, name), function).default
+            op = getattr(getattr(torch.ops, library.stem), function).default
         except AttributeError:
             raise ValueError(
                 f"{file} registers no op {function} by TORCH_LIBRARY_EXPAND(TORCH_EXTENSION_NAME, m)"
@@ -252,7 +173,7 @@ class HipBuilder(Builder):
         )
         return op
 
-    def _compile(self, name: str, kernel: Kernel, directory: Path) -> None:
+    def _run_hipcc(self, name: str, kernel: Kernel, directory: Path) -> None:
         from torch.utils import cpp_extension  # imports setuptools, which is slow
 
         # a copy to compile from: torch writes its rewritten sources beside them
@@ -297,14 +218,23 @@ class AsmBuilder(PythonBuilder):
     ld.lld, and imports the entry as PythonBuilder does. The entry takes launch after the operator's
     inputs, keyword-only: the function returned gives it the code object's launch, and is read as taking
     the inputs alone. A code object is of the ROCm that assembled it as well, so each has its own
-    directory under the kernel's. Of processes assembling one at once, the first does and the others wait.
+    directory under the kernel's. It is the file kernel.co, and beside it is kernel.json, the bytes of
+    arguments each of its kernels takes.
     """
 
     def __init__(self) -> None:
         self._code_objects: dict[Path, CodeObject] = {}  # by its file: one in a process
 
+    def compile(self, kernel: Kernel, directory: Path) -> None:
+        file = self._file(kernel, directory)
+        _compile_once(file.parent, lambda: self._assemble(kernel, directory, file))
+
     def load(self, kernel: Kernel, directory: Path) -> Callable[..., Any]:
-        launch = self._code_object(kernel, directory).launch
+        file = self._file(kernel, directory)
+        if file not in self._code_objects:
+            argument_sizes = json.loads(file.with_suffix(".json").read_text())
+            self._code_objects[file] = CodeObject(file.read_bytes(), argument_sizes)
+        launch = self._code_objects[file].launch
         run = super().load(kernel, directory)
         signature = inspect.signature(run)
         parameters = list(signature.parameters.values())
@@ -320,23 +250,10 @@ class AsmBuilder(PythonBuilder):
         entry.__signature__ = inputs_alone  # type: ignore[attr-defined]  # a function's type has none
         return entry
 
-    def _code_object(self, kernel: Kernel, directory: Path) -> CodeObject:
-        """The kernel's code object, assembled first where its file is not there yet. Beside the file
-        kernel.co is kernel.json, the bytes of arguments each of its kernels takes.
-        """
+    def _file(self, kernel: Kernel, directory: Path) -> Path:
+        """Where the kernel's code object is, assembled or not."""
         key = hashlib.sha256(json.dumps([torch.version.hip, kernel.arch]).encode()).hexdigest()[:16]
-        file, assembled = directory / key / "kernel.co", directory / key / "assembled"
-        if file not in self._code_objects:
-            if not assembled.exists():
-                with filelock.FileLock(directory / f"{key}.lock"):
-                    if not assembled.exists():
-                        started = time.monotonic()
-                        self._assemble(kernel, directory, file)
-                        assembled.touch()  # last, so an assembling that died is done again
-                        _log_build(kernel, kernel.entry, time.monotonic() - started)
-            argument_sizes = json.loads(file.with_suffix(".json").read_text())
-            self._code_objects[file] = CodeObject(file.read_bytes(), argument_sizes)
-        return self._code_objects[file]
+        return directory / key / "kernel.co"
 
     def _assemble(self, kernel: Kernel, directory: Path, file: Path) -> None:
         llvm = rocm_llvm_bin()
@@ -366,22 +283,18 @@ BUILDERS: dict[str, Builder] = {
 def build(kernel: Kernel) -> Callable[..., Any]:
     """The kernel's entry, ready to call, loaded by its language's Builder: from aot_directory where it was
     compiled ahead. Else its sources are written once to a directory named after its code_hash, under
-    $AKLR_KERNEL_CACHE_DIR (~/.cache/aklr/kernels by default), and compiled there, which AKLR_DISABLE_JIT=1
-    forbids.
+    $AKLR_KERNEL_CACHE_DIR (~/.cache/aklr/kernels by default), and compiled there.
     """
+    builder = BUILDERS[kernel.language]
     directory = aot_directory(kernel)
     logger.info("kernel %s is compiled %s", kernel.id, "just in time" if directory is None else "ahead")
     if directory is None:
-        if env_flag("AKLR_DISABLE_JIT", default=False):
-            raise RuntimeError(
-                f"kernel {kernel.id} of {kernel.operator} is not compiled ahead, and AKLR_DISABLE_JIT is 1:"
-                f" run `python -m aklr aot build --arch {kernel.arch}`"
-            )
         root = Path(os.environ.get("AKLR_KERNEL_CACHE_DIR", Path.home() / ".cache" / "aklr" / "kernels"))
         directory = root / kernel.code_hash()[:16]
         if not directory.exists():
             write_sources(kernel.sources, directory)
-    return BUILDERS[kernel.language].load(kernel, directory)
+        builder.compile(kernel, directory)
+    return builder.load(kernel, directory)
 
 
 def artifact_path(kernel: Kernel) -> Path:
@@ -411,23 +324,17 @@ def aot_directory(kernel: Kernel) -> Path | None:
     return directory
 
 
-def _log_build(kernel: Kernel, name: str, seconds: float) -> None:
-    """Adds a line of JSON to the file AKLR_BUILD_LOG names, if it is set: name of the kernel was compiled.
-    Written at once to the end, so the lines of several processes do not mix.
+def _compile_once(directory: Path, compile_now: Callable[[], None]) -> None:
+    """Has compile_now fill directory, unless it did before. Of processes doing so at once, the first does
+    and the others wait.
     """
-    path = os.environ.get("AKLR_BUILD_LOG")
-    if not path:
+    compiled = directory / "compiled"
+    if compiled.exists():
         return
-    built = {"language": kernel.language, "kernel": kernel.id, "name": name, "seconds": seconds}
-    line = json.dumps(built | {"pid": os.getpid(), "time": time.time()}) + "\n"
-    try:
-        file = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
-        try:
-            os.write(file, line.encode())
-        finally:
-            os.close(file)
-    except OSError as e:
-        logger.warning("AKLR_BUILD_LOG: compiled kernels are not logged: %s", e, once=True)
+    with filelock.FileLock(f"{directory}.lock"):
+        if not compiled.exists():
+            compile_now()
+            compiled.touch()  # last, so a compiling that died is done again
 
 
 def write_sources(sources: dict[str, str], directory: Path) -> None:

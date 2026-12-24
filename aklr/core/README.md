@@ -425,17 +425,6 @@ kernel 在第一次被调用时加载。有提前编译好的产物时直接加�
 | `hip` | 这个 kernel 的目录下。torch 或 ROCm 的版本变了，会重新编译 |
 | `asm` | 这个 kernel 的目录下。ROCm 的版本变了，会重新汇编 |
 
-设置 `AKLR_BUILD_LOG=<文件路径>` 后，每编译一次 kernel，这个文件里就多一行 JSON。`triton` 和 `flydsl` 的 kernel 每编译一个函数的一个版本算一次，引擎自己的 Triton 和 FlyDSL kernel 不记录。加载缓存或提前编译好的产物时不写。写不进去时打印一次警告，不影响编译。各个字段：
-
-| 字段 | 内容 |
-|---|---|
-| `language` | kernel 的语言 |
-| `kernel` | kernel 的编号 |
-| `name` | `triton` 是被编译的函数的名字；`flydsl` 是启动它的 `@flyc.jit` 函数的名字；`hip` 和 `asm` 是 kernel 的入口，即 kernel 文件里的 `entry` |
-| `seconds` | 编译用的秒数 |
-| `pid` | 编译它的进程 |
-| `time` | 编译完成的时间，Unix 时间戳 |
-
 ### 3.6 提前编译（AOT）
 
 kernel 可以提前编译好，放进 `aklr/data/aot/`，服务时直接加载。支持 `hip`、`asm`，以及写了 `precompile`（见 3.3.1）的 `triton` 和 `flydsl` kernel；没有写的总是当场编译。编译不需要 GPU，但要在与服务相同的环境里进行，例如同一个容器镜像。库的版本和安装的路径都要相同，因为 Triton 的缓存的键里有它自己的安装路径：
@@ -478,12 +467,11 @@ aklr/data/aot/
 使用产物的规则：
 
 - 产物依赖的库，本机的版本与 `manifest.json` 里的不同时，不使用这种语言的产物，当场编译，日志里有一条警告写明原因。`triton` 和 `flydsl` 的产物只依赖它们自己，`hip` 依赖 torch 和 HIP，`asm` 依赖 HIP。
-- 版本相同不保证命中：`triton` 和 `flydsl` 的缓存的键里还有别的内容，例如 Triton 的安装路径。产物能不能用，以验收为准：在服务的环境里清空缓存，设置 `AKLR_DISABLE_JIT=1`，运行 kernel，不报错才算能用。
+- 版本相同不保证命中：`triton` 和 `flydsl` 的缓存的键里还有别的内容，例如 Triton 的安装路径。产物能不能用，以验收为准：在服务的环境里，把 `AKLR_KERNEL_CACHE_DIR`、`TRITON_CACHE_DIR`、`FLYDSL_RUNTIME_CACHE_DIR` 指向空目录，运行 kernel。之后第一个目录仍是空的，Triton 的目录里没有 `.hsaco` 文件，FlyDSL 的目录里 `.pkl` 文件都是符号链接，才说明没有当场编译。
 - 有产物而 `manifest.json` 缺失或损坏时，加载 kernel 报错。
 - kernel 的代码改动后，哈希不同，原来的产物不再被使用。
-- `hip` 和 `asm` 的产物目录存在，但里面缺少编译的结果时，在这个目录里重新编译，设置了 `AKLR_DISABLE_JIT=1` 也一样。
+- `hip` 和 `asm` 的产物目录存在，但里面缺少编译的结果时，加载时报错，不会往里面编译。
 - `triton` 或 `flydsl` 的产物里没有某次调用需要的版本时，当场编译这个版本，放进它们自己的缓存。
-- 设置 `AKLR_DISABLE_JIT=1` 后，没有可用产物的 kernel 在加载时报错，即使缓存里有它。`triton` 或 `flydsl` 的 kernel 有产物，但某次调用需要的版本要当场编译时，这次调用报错。`flydsl` 在编译之前报错。Triton 编译完才会通知 AKLR，所以错误在编译之后报出，编译的结果会留在 Triton 的缓存里，之后就能找到。
 
 `aklr/data/aot/` 不提交到 git。构建 wheel 时目录里有产物，产物就会打包进去，其中的 `.pyc` 文件除外。
 
