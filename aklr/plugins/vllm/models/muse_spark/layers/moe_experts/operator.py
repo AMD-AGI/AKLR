@@ -105,7 +105,7 @@ _OTHERS_UNSPECIFIED = (
 )
 
 
-def held_as_vllm_does(cls: type[Operator], call: dict[str, Any]) -> bool:
+def _held_as_vllm_does(cls: type[Operator], call: dict[str, Any]) -> bool:
     """Whether the experts' weights are marked shuffled and the sizes are those of gate and up, of the bytes
     and the 32-groups, and whole in what the shuffles turn: 32 rows x 8 scales.
     """
@@ -123,9 +123,9 @@ def held_as_vllm_does(cls: type[Operator], call: dict[str, Any]) -> bool:
 
 
 def _supported(cls: type[Operator], call: dict[str, Any]) -> bool:
-    """held_as_vllm_does, for a token's routes to experts that differ."""
+    """_held_as_vllm_does, for a token's routes to experts that differ."""
     sizes = cls.axis_sizes(call)
-    return held_as_vllm_does(cls, call) and sizes["r"] < sizes["n"]
+    return _held_as_vllm_does(cls, call) and sizes["r"] < sizes["n"]
 
 
 class MuseSparkExperts(Operator):

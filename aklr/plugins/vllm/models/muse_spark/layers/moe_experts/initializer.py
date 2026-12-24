@@ -8,7 +8,6 @@ import torch
 
 from aklr.core.operator import FixedValue, Initializer, ScalarValue, Workload
 
-TILE = 16
 GROUP = 32
 E8M0_BIAS = 127
 
@@ -23,7 +22,7 @@ class MuseSparkExpertsInitializer(Initializer):
     def generate(self, workload: Workload, seed: int) -> list[dict[str, Any]]:
         sizes = {name: value.size for name, value in workload.axes.items() if isinstance(value, FixedValue)}
         generator = torch.Generator(device=torch.get_default_device()).manual_seed(seed)
-        made = self.rows(sizes, generator) | routing(sizes, generator) | experts_weights(sizes, generator)
+        made = self.rows(sizes, generator) | routing(sizes, generator) | _experts_weights(sizes, generator)
         scalars = {name: v.value for name, v in workload.inputs.items() if isinstance(v, ScalarValue)}
         return [{name: (made | scalars)[name] for name in self.definition.inputs}]
 
@@ -60,7 +59,7 @@ def routing(sizes: dict[str, int], generator: torch.Generator) -> dict[str, torc
     return {"topk_ids": ids.to(torch.int32).contiguous(), "expert_mask": mask}
 
 
-def experts_weights(sizes: dict[str, int], generator: torch.Generator) -> dict[str, torch.Tensor]:
+def _experts_weights(sizes: dict[str, int], generator: torch.Generator) -> dict[str, torch.Tensor]:
     w1, w1_scale = _mxfp4_weight(sizes["e"], sizes["g"], sizes["d"], generator)
     w2, w2_scale = _mxfp4_weight(sizes["e"], sizes["d"], sizes["g"] // 2, generator)
     return {"w1": w1, "w1_scale": w1_scale, "w2": w2, "w2_scale": w2_scale}

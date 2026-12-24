@@ -7,12 +7,11 @@ from collections.abc import Callable
 from typing import Any
 
 import torch
-import torch.distributed as dist
 from vllm.distributed import get_tp_group
 from vllm.models.muse_spark.amd.ops.fused_markov_sampling import MuseSparkFusedMarkov
 
 from aklr.core.logger import logger
-from aklr.core.runtime import select
+from aklr.plugins.vllm.models.muse_spark.choose import choose_kernel, tp_disable_reasons
 from aklr.plugins.vllm.models.muse_spark.layers.dspark_markov_sampling import operator
 
 
@@ -55,25 +54,12 @@ class AklrMuseSparkFusedMarkov(MuseSparkFusedMarkov):  # type: ignore[misc]  # v
                 dtype=head.params_dtype,
                 device=spec.temperature.device,
             )
-            # WORKAROUND: select, where a block's call is otherwise a dispatcher's. A dispatcher hands its
-            # fallback the operator's inputs, and vLLM's sample takes the speculator instead. To be a
-            # dispatcher once that can call a fallback with arguments of its own.
-            choice = select(operator.MuseSparkDSparkMarkovSampling, self._inputs(spec, num_reqs, logits), {})
-        # WORKAROUND: select picks for this rank alone, and a kernel waits for the other ranks: one rank on
-        # vLLM's sample, or on another kernel, would hang them all. So the ranks compare their picks here. To
-        # go once select does this for a DistOperator.
-        of_ranks: list[str | None] = [None] * get_tp_group().world_size
-        mine = choice.kernel.code_hash() if choice else None
-        dist.all_gather_object(of_ranks, mine, group=get_tp_group().cpu_group)
-        if len(set(of_ranks)) > 1:
-            logger.warning(
-                "%s: vLLM samples steps of %d requests, the ranks picked different kernels: %s",
-                type(self).__name__,
-                num_reqs,
-                of_ranks,
+            # not a dispatcher, as a block's call is otherwise: a dispatcher hands its fallback the operator's
+            # inputs, and vLLM's sample takes the speculator instead
+            choice = choose_kernel(
+                operator.MuseSparkDSparkMarkovSampling, self._inputs(spec, num_reqs, logits)
             )
-            choice = None
-        elif choice is None:
+        if choice is None:
             why = reason or "no qualified kernel"
             logger.info("%s: vLLM samples steps of %d requests: %s", type(self).__name__, num_reqs, why)
         self._runs[num_reqs] = choice.run if choice else None
@@ -118,15 +104,7 @@ class AklrMuseSparkFusedMarkov(MuseSparkFusedMarkov):  # type: ignore[misc]  # v
         parallel is off". With any, the draft is built with vLLM's MuseSparkFusedMarkov. vllm_config is the
         draft's: the server's, with the draft's model_config.
         """
-        parallel = vllm_config.parallel_config
-        reasons = []
-        if parallel.tensor_parallel_size == 1:
-            reasons.append("tensor parallel is off")
-        # a kernel's ranks are those of torch.distributed's default group
-        if parallel.pipeline_parallel_size != 1:
-            reasons.append("pipeline parallel is on")
-        if parallel.data_parallel_size != 1:
-            reasons.append("data parallel is on")
+        reasons = tp_disable_reasons(vllm_config)
         if vllm_config.model_config.hf_config.output_soft_cap_temp is None:
             reasons.append("the draft's logits have no soft cap")
         if vllm_config.model_config.dtype != torch.bfloat16:

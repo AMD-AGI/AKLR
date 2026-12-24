@@ -10,10 +10,6 @@ import torch
 
 from aklr.core.operator import Baseline
 
-# Of the compiled call, for each dtype, constant and layout. Past torch's own limit of 8 it runs op by op
-# without a word.
-RECOMPILE_LIMIT = 64
-
 
 class MuseSparkDSparkBoundaryBaseline(Baseline):
     """vLLM's post-norm forward on a MuseSparkRMSNorm or MuseSparkRMSNormWithInputScale of vLLM's holding the
@@ -83,7 +79,9 @@ def _compiled_boundary() -> Callable[..., tuple[torch.Tensor, torch.Tensor]]:
         compiled = CustomOp.maybe_compile(SimpleNamespace(), _boundary)
 
     def run(*args: Any) -> tuple[torch.Tensor, torch.Tensor]:
-        limit = dynamo_config.patch(recompile_limit=RECOMPILE_LIMIT, fail_on_recompile_limit_hit=True)
+        # It compiles for each dtype, constant and layout. Past torch's own limit of 8 it would run op by op
+        # without a word.
+        limit = dynamo_config.patch(recompile_limit=64, fail_on_recompile_limit_hit=True)
         with limit, ir.enable_torch_wrap(False):
             return compiled(*args)
 

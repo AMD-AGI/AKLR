@@ -7,8 +7,6 @@ import torch
 
 from aklr.core.operator import Baseline
 
-GROUP = 32  # the columns an MXFP4 scale covers
-
 
 class MuseSparkRowQuantBaseline(Baseline):
     """What vLLM's MuseSparkMoE._gather_mxfp4 runs before its gathers: the forward of the layer's
@@ -33,4 +31,4 @@ class MuseSparkRowQuantBaseline(Baseline):
     def metrics(self, inputs: dict[str, Any], ms: float) -> dict[str, float]:
         """GB/s of the bytes the call must move: the bf16 rows in, a byte a pair and one a 32-group out."""
         rows = inputs["hidden_states"]
-        return {"GB/s": (rows.nbytes + rows.numel() // 2 + rows.numel() // GROUP) / ms / 1e6}
+        return {"GB/s": (rows.nbytes + rows.numel() // 2 + rows.numel() // 32) / ms / 1e6}
