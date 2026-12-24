@@ -102,7 +102,7 @@ class TritonBuilder(DslBuilder):
 
         for group in cache.glob("*/__grp__*"):
             names = json.loads(group.read_text())["child_paths"]
-            files = {name: str(group.parent / name) for name in names}
+            files = {name: str(group.parent / name) for name in names if (group.parent / name).exists()}
             linked, name = FileCacheManager(group.parent.name), group.name.removeprefix("__grp__")
             if linked.get_group(name) != files:
                 linked.put_group(name, files)
@@ -310,7 +310,7 @@ def aot_directory(kernel: Kernel) -> Path | None:
     directory = AOT_DIR / artifact_path(kernel)
     if not directory.is_dir():
         return None
-    built = json.loads((AOT_DIR / "manifest.json").read_text())["toolchain"]
+    built = json.loads((AOT_DIR / kernel.arch / "manifest.json").read_text())["toolchain"]
     here = toolchain()
     changed = [
         f"{name} is {here[name]}, was {built[name]}"

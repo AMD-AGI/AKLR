@@ -118,11 +118,6 @@ def _check() -> int:
 def _add_aot_build_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--arch", type=Arch, choices=list(Arch), required=True)
     parser.add_argument(
-        "--qualified",
-        action="store_true",
-        help="only kernels qualified on a workload, on a machine of the arch",
-    )
-    parser.add_argument(
         "--workers", type=_workers, help="codes compiled at once; by default as CPUs and memory allow"
     )
     parser.add_argument(
@@ -146,15 +141,15 @@ def _workers(text: str) -> int:
 
 
 def _aot_build(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
-    """Raises where a kernel fails to compile, and then the artifacts are left as they were."""
+    """Raises where a kernel fails to compile, and then there are no artifacts for the arch."""
     # not at the top: only this command compiles ahead
     from aklr.core.aot.compile import build_artifacts
 
     paths = kernel_files(args.kernels, args.arch)
     if not paths:
         parser.error("no kernel file to compile")
-    report = build_artifacts(paths, args.arch, args.out, args.qualified, args.workers)
-    print(report.text())  # noqa: T201 - the command prints its report to the terminal
+    count = build_artifacts(paths, args.arch, args.out, args.workers)
+    print(f"{count} codes compiled into {args.out / args.arch}")  # noqa: T201 - what the command did
     return 0
 
 

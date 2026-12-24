@@ -41,9 +41,17 @@ include = ["aklr", "aklr.*"]
 [tool.setuptools.package-data]
 aklr = ["data/aot/**"]
 
-# what running them from an installed AKLR leaves beside their sources
+# what compiling and running them leaves that loading does not need
 [tool.setuptools.exclude-package-data]
-aklr = ["data/aot/**/*.pyc"]
+aklr = [
+    "data/aot/**/*.pyc",
+    "data/aot/**/*.lock",
+    "data/aot/**/*.source",  # triton
+    "data/aot/**/*.o",  # hip, asm
+    "data/aot/**/build.ninja",  # hip, as are the two below
+    "data/aot/**/.ninja_*",
+    "data/aot/**/????????????????/src/**",  # the copy it is compiled from, in the directory named by a hash
+]
 
 # The version is AKLR's commit: 0.1.devN+g<sha> before the first tag.
 [tool.setuptools_scm]

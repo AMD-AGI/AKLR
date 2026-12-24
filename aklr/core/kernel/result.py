@@ -4,7 +4,6 @@
 from dataclasses import dataclass
 from typing import Any
 
-from aklr.core.kernel.kernel import Kernel
 from aklr.core.operator import Operator, Workload
 
 MIN_SPEEDUP = 1.05
@@ -97,10 +96,6 @@ class KernelResults:
             results=tuple(WorkloadResult.from_json(operator, result) for result in data["results"]),
         )
 
-    def are_of(self, kernel: Kernel) -> bool:
-        """Whether they are of the kernel's code as it is now."""
-        return self.hashes.get("kernel") == kernel.code_hash()
-
     def to_json(self) -> dict[str, Any]:
         return {
             "kernel": self.kernel,
@@ -137,18 +132,3 @@ def qualified(result: WorkloadResult) -> bool:
         return False
     baseline_wrong = any(task.baseline_passed is False for task in result.tasks)
     return times >= MIN_SPEEDUP or baseline_wrong
-
-
-def qualified_workloads(kernel: Kernel, results: KernelResults) -> list[tuple[Workload, float]]:
-    """The kernel's workloads it is qualified on by the results, each with its speedup there; none where the
-    results are of other code.
-    """
-    if not results.are_of(kernel):
-        return []
-    return [
-        (result.workload, times)
-        for result in results.results
-        if (times := speedup(result)) is not None
-        and qualified(result)
-        and result.workload in kernel.workloads
-    ]

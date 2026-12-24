@@ -8,7 +8,7 @@ from pathlib import Path
 
 import torch
 
-from aklr.core.kernel import Kernel, KernelResults, qualified_workloads
+from aklr.core.kernel import Kernel, KernelResults, qualified, speedup
 from aklr.core.logger import logger
 from aklr.core.operator import Operator, Workload
 from aklr.core.platform.device import arch, machine
@@ -64,11 +64,13 @@ def read_table(operator: type[Operator], device: torch.device) -> tuple[Row, ...
             )
         if results is None:
             reasons.append(f"it has no results on {device_machine}")
-        elif not results.are_of(kernel):
+        elif results.hashes.get("kernel") != kernel.code_hash():
             reasons.append("its results are of other code")
         if results is None or reasons:
             logger.info("kernel %s is not used: %s", kernel.id, "; ".join(reasons))
             continue
-        for workload, times in qualified_workloads(kernel, results):
-            rows.append(Row(kernel=kernel, workload=workload, speedup=times))
+        for result in results.results:
+            times = speedup(result)
+            if times is not None and qualified(result) and result.workload in kernel.workloads:
+                rows.append(Row(kernel=kernel, workload=result.workload, speedup=times))
     return tuple(rows)

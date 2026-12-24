@@ -438,24 +438,23 @@ python3 -m aklr aot build --arch gfx950
 | 参数 | 含义 | 默认值 |
 |---|---|---|
 | `--arch` | GPU 架构，`gfx942` 或 `gfx950` | 必填 |
-| `--qualified` | 只编译合格的 kernel：在这种架构的至少一种型号上，有一条 workload 合格（见第 4 节） | 不加时，不看结果 |
 | `--workers` | 同时编译几份代码 | CPU 数与可用内存除以 4 GB，取较小的，至少为 1 |
 | `--kernels` | kernel 文件或目录，可以给多个 | `aklr/plugins` 下这种架构的所有 kernel |
 | `--out` | 产物写到哪里 | `aklr/data/aot`，运行时只从这里加载 |
 
-每份代码在一个单独的进程里编译。同一个算子的几个 kernel 文件代码相同时，只编译一次，`triton` 和 `flydsl` 的 kernel 会编译所有这些文件的 workload。这些文件的 `precompile` 必须相同，否则报错。全部编译好之后打印报告，列出编译好的 kernel，以及没有提前编译的 kernel 和原因。
+每份代码在一个单独的进程里编译。同一个算子的几个 kernel 文件代码相同时，只有一份产物，`triton` 和 `flydsl` 的 kernel 会编译所有这些文件的 workload。架构不是 `--arch` 的，以及没有写 `precompile` 的 `triton` 和 `flydsl` kernel 会跳过。本机不满足 `requires` 的也会跳过，并打印警告。
 
-- 全部成功时，新的产物整个替换这种架构原来的产物，包括不在 `--kernels` 里的。另一种架构的产物不变。
-- 有一份代码编译失败时，不再开始编译别的，等已经在编译的结束后报错退出，写明是哪些 kernel 文件，以及编译器输出的最后 30 行。原来的产物不变。编译没有时间限制。
-- `--out` 里已有另一种架构的产物，并且 `manifest.json` 里的版本与本机不完全相同时，报错退出，不编译。
+- 开始编译前，先删掉这种架构原来的产物，包括不在 `--kernels` 里的。另一种架构的产物不变。
+- 有一份代码编译失败时，取消还没有开始的编译（少量已经交给进程池的会跑完），等正在编译的结束后报错退出，写明是哪些 kernel 文件。这时这种架构没有 `manifest.json`，它的产物都不会被使用，kernel 当场编译。编译没有时间限制。
 
 产物的目录：
 
 ```
 aklr/data/aot/
-├── manifest.json                          编译时的版本：torch、HIP、triton、flydsl
-└── gfx950/<算子的名字>/<代码哈希的前 16 位>/    源码和编译的结果，与缓存里的目录相同
-    └── cache/                             只有 triton 和 flydsl 有：它们自己的缓存。triton 每个编译好的版本一个目录，
+└── gfx950/
+    ├── manifest.json                      编译时的版本：torch、HIP、triton、flydsl。最后写
+    └── <算子的名字>/<代码哈希的前 16 位>/       源码和编译的结果，与缓存里的目录相同
+        └── cache/                         只有 triton 和 flydsl 有：它们自己的缓存。triton 每个编译好的版本一个目录，
                                            flydsl 每个启动函数至少一个目录，每个版本一个 .pkl 文件
 ```
 
@@ -467,14 +466,14 @@ aklr/data/aot/
 
 使用产物的规则：
 
-- 产物依赖的库，本机的版本与 `manifest.json` 里的不同时，不使用这种语言的产物，当场编译，日志里有一条警告写明原因。`triton` 和 `flydsl` 的产物只依赖它们自己，`hip` 依赖 torch 和 HIP，`asm` 依赖 HIP。
+- 产物依赖的库，本机的版本与这种架构的 `manifest.json` 里的不同时，不使用这种语言的产物，当场编译，日志里有一条警告写明原因。`triton` 和 `flydsl` 的产物只依赖它们自己，`hip` 依赖 torch 和 HIP，`asm` 依赖 HIP。
 - 版本相同不保证命中：`triton` 和 `flydsl` 的缓存的键里还有别的内容，例如 Triton 的安装路径。产物能不能用，以验收为准：在服务的环境里，把 `AKLR_KERNEL_CACHE_DIR`、`TRITON_CACHE_DIR`、`FLYDSL_RUNTIME_CACHE_DIR` 指向空目录，运行 kernel。之后第一个目录仍是空的，Triton 的目录里没有 `.hsaco` 文件，FlyDSL 的目录里 `.pkl` 文件都是符号链接，才说明没有当场编译。
 - 有产物而 `manifest.json` 缺失或损坏时，打印警告，当场编译。
 - kernel 的代码改动后，哈希不同，原来的产物不再被使用。
 - `hip` 和 `asm` 的产物目录存在，但里面缺少编译的结果时，打印警告，当场编译，编译到缓存里，不会往产物目录里编译。
 - `triton` 或 `flydsl` 的产物里没有某次调用需要的版本时，当场编译这个版本，放进它们自己的缓存。
 
-`aklr/data/aot/` 不提交到 git。构建 wheel 时目录里有产物，产物就会打包进去，其中的 `.pyc` 文件除外。
+`aklr/data/aot/` 不提交到 git。构建 wheel 时目录里有产物，产物就会打包进去。加载时用不到的文件不打包，例如 `.o`、`.lock` 和 Triton 的 `.source`，见 `pyproject.toml` 的 `exclude-package-data`。
 
 ## 4 合格的标准
 

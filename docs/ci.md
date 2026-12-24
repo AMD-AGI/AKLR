@@ -122,7 +122,7 @@ tests 测框架，见 [../tests/README.md](../tests/README.md)。每个 PR 都�
 
 ### 5.3 先提前编译，再评测
 
-每个任务先在自己的镜像里提前编译要评测的 kernel，再用编译好的产物评测，这样测到的就是发布之后用户运行的代码。PR 里的 kernel 还没有结果，所以不加 `--qualified`：
+每个任务先在自己的镜像里提前编译要评测的 kernel，再用编译好的产物评测，这样测到的就是发布之后用户运行的代码。要编译的 kernel 用 `--kernels` 给出：
 
 ```bash
 python3 -m aklr aot build --arch <架构> --kernels <要评测的 kernel>
