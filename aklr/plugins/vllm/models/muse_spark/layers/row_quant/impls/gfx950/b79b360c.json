@@ -1,6 +1,6 @@
 {
   "operator": "vllm.muse_spark_row_quant@1",
-  "description": "vLLM's MuseSpark1xMoE pooled rows as the MXFP4 rows its experts take: each row's pre-expert RMSNorm (fp32, times norm_weight + gain_center, rounded to hidden_states' dtype), then rounded to MXFP4 as aiter rounds an expert's input, fp4 values at an e8m0 scale per 32. A row is written packed: its fp4 pairs in column order, then its scale bytes.",
+  "description": "vLLM's MuseSpark1xMoE pooled rows as the MXFP4 rows its experts take: each row's pre-expert RMSNorm (fp32, times norm_weight + gain_center, rounded to hidden_states' dtype), then rounded to MXFP4 as aiter rounds an expert's input, fp4 values at an e8m0 scale per 32. It returns two tensors: a1, each row's fp4 pairs in column order, and a1_scale, its scale bytes.",
   "authors": [
     "fanxingran"
   ],

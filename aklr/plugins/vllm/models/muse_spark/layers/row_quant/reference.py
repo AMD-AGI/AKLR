@@ -26,8 +26,7 @@ class MuseSparkRowQuantReference(Reference):
     """The norm in float32, rounded to bf16, then each 32 columns' codes and scale by the definition."""
 
     # Over the values the bytes stand for, which check decodes. The rounding rule is one, so what is left is a
-    # value the norm rounds an ulp apart next to a step of fp4; another rule is 20 dB and more below this
-    # (main's measure).
+    # value the norm rounds an ulp apart next to a step of fp4; another rule is 20 dB and more below this.
     criteria = {
         "a1": {torch.uint8: SNRCriterion(min_db=40)},
         "a1_scale": {torch.uint8: SNRCriterion(min_db=40)},

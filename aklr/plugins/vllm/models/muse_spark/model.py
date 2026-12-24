@@ -50,7 +50,10 @@ from vllm.transformers_utils.configs.muse_spark import MuseSparkDSparkConfig
 
 from aklr.core.logger import logger
 from aklr.plugins.vllm.models import vllm_model
-from aklr.plugins.vllm.models.muse_spark.layers.attention_boundary.layer import AklrMuseSparkDecoderLayer
+from aklr.plugins.vllm.models.muse_spark.layers.attention_boundary.layer import (
+    MOES,
+    AklrMuseSparkDecoderLayer,
+)
 from aklr.plugins.vllm.models.muse_spark.layers.attention_tail.layer import AklrMuseSparkTpDecoderLayer
 from aklr.plugins.vllm.models.muse_spark.layers.dspark_boundary.layer import AklrMuseSparkDSparkBoundary
 from aklr.plugins.vllm.models.muse_spark.layers.dspark_markov_sampling.layer import (
@@ -81,7 +84,7 @@ class AklrMuseSparkForConditionalGeneration(MuseSparkForConditionalGeneration): 
             (layer for layer in DECODER_LAYERS if not layer.config_disable_reasons(vllm_config)), layer_type
         )
         model = self.model_cls(vllm_config=vllm_config, prefix=prefix, layer_type=layer_type)
-        _log_what_is_built(model, vllm_config, DECODER_LAYERS, "MuseSparkDecoderLayer")
+        _log_what_is_built(model, vllm_config)
         return model
 
 
@@ -314,21 +317,16 @@ class AklrMuseSparkDSparkForCausalLM(MuseSparkDSparkForCausalLM):  # type: ignor
             self.sample_sequential = fused.sample
 
 
-def _log_what_is_built(
-    model: nn.Module, vllm_config: VllmConfig, layer_types: Sequence[Any], vllm_layer: str
-) -> None:
-    """Logs why each of AKLR's layer classes is left out where vLLM's is built, then the AKLR classes in the
-    model built, those of custom_ops/ and pluggable_layers/ among them.
+def _log_what_is_built(model: nn.Module, vllm_config: VllmConfig) -> None:
+    """Logs why AKLR's decoder layers and MoEs are left out where vLLM's is built, then the AKLR classes in
+    the model built, those of custom_ops/ and pluggable_layers/ among them.
     """
-    if all(layer.config_disable_reasons(vllm_config) for layer in layer_types):
-        for layer in layer_types:
-            logger.info(
-                "%s has vLLM's %s, not %s: %s",
-                type(model).__name__,
-                vllm_layer,
-                layer.__name__,
-                "; ".join(layer.config_disable_reasons(vllm_config)),
-            )
+    parts: tuple[tuple[str, Sequence[Any]], ...] = (("decoder layer", DECODER_LAYERS), ("MoE", MOES))
+    for part, classes in parts:
+        reasons = [(cls.__name__, cls.config_disable_reasons(vllm_config)) for cls in classes]
+        if all(why for _, why in reasons):
+            for name, why in reasons:
+                logger.info("%s has vLLM's %s, not %s: %s", type(model).__name__, part, name, "; ".join(why))
     inside = [module for module in model.modules() if module is not model]
     ours = Counter(type(module).__name__ for module in inside if type(module).__module__.startswith("aklr."))
     built = ", ".join(f"{times} {name}" for name, times in sorted(ours.items()))

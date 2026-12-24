@@ -20,8 +20,8 @@ class MuseSparkExpertsReference(Reference):
     input is quantized to MXFP4. Routes to experts of other GPUs are zeros.
     """
 
-    # The floor of MXFP4 activations, main's: they are quantized twice, and a value two right kernels round
-    # apart may take another fp4 code.
+    # The activations are quantized to MXFP4 twice, and a value two right kernels round apart may take another
+    # fp4 code.
     criteria = {"out": {torch.bfloat16: SNRCriterion(min_db=10)}}
 
     def run(

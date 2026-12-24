@@ -1,6 +1,6 @@
 {
   "operator": "vllm.muse_spark_owned_experts@1",
-  "description": "muse_spark_moe's experts into vLLM's per-route buffer, the rank's own routes only: each route to an expert expert_mask gives this rank gets down(silu(gate(x)) * up(x)) of its MXFP4 weights on its row's pre-expert RMSNorm, unweighted, as muse_spark_moe writes it; the routes to the other ranks' experts keep what routed held, bit for bit, and are not read. route_slots gives each route's slot in w1 (-1 off this rank): the routes written.",
+  "description": "The routed experts of a Muse Spark MoE, this GPU's routes only: each route to an expert expert_mask gives this GPU gets down(silu(gate(x)) * up(x)) of its MXFP4 weights, unweighted, with x its row after the pre-expert RMSNorm, quantized to MXFP4. The routes to other GPUs' experts are not written: out holds anything there.",
   "authors": [
     "fanxingran"
   ],
