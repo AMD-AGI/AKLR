@@ -17,9 +17,6 @@ import torch.distributed as dist
 from aklr.core.operator import DistBaseline, Performance
 from aklr.core.operator.baseline import MAX_ROTATED_COPIES, REPLAYS, ROTATING_BUFFER_MB, WARMUP_CALLS
 
-# Where vLLM's modules are built: a call's weights replace theirs at once, so they take no GPU memory
-HOST = torch.device("cpu")
-
 
 class MuseSparkTpBaseline(DistBaseline):
     """vLLM's TP group of the ranks, set up as a server sets up its own, the modules built in it, and timing
@@ -39,7 +36,7 @@ class MuseSparkTpBaseline(DistBaseline):
 
             ranks = dist.get_world_size()
             cls.config = VllmConfig(parallel_config=ParallelConfig(tensor_parallel_size=ranks))
-            with HOST, set_current_vllm_config(cls.config):
+            with torch.device("cpu"), set_current_vllm_config(cls.config):
                 parallel_state.init_distributed_environment(
                     ranks, dist.get_rank(), local_rank=torch.cuda.current_device()
                 )
@@ -60,11 +57,13 @@ class MuseSparkTpBaseline(DistBaseline):
 
     @classmethod
     def built(cls, key: tuple[Any, ...], build: Callable[[], Any]) -> Any:
-        """The module built for key, built by build the first time, on HOST under the config."""
+        """The module built for key, built by build the first time, under the config. It is built on the CPU:
+        a call's weights replace its own at once, so they take no GPU memory.
+        """
         from vllm.config import set_current_vllm_config
 
         if key not in cls.modules:
-            with HOST, set_current_vllm_config(cls.config):
+            with torch.device("cpu"), set_current_vllm_config(cls.config):
                 cls.modules[key] = build()
         return cls.modules[key]
 

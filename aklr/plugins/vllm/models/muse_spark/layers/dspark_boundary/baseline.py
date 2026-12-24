@@ -10,8 +10,6 @@ import torch
 
 from aklr.core.operator import Baseline
 
-# Where vLLM's norms are built: their weights are replaced by a call's at once, so they take no GPU memory.
-HOST = torch.device("cpu")
 # Of the compiled call, for each dtype, constant and layout. Past torch's own limit of 8 it runs op by op
 # without a word.
 RECOMPILE_LIMIT = 64
@@ -94,8 +92,9 @@ def _compiled_boundary() -> Callable[..., tuple[torch.Tensor, torch.Tensor]]:
 
 @functools.cache
 def _vllm_norm(hidden: int, eps: float, gain_center: float, is_post_norm: bool, has_weight: bool) -> Any:
-    """A norm of vLLM's, built in bf16 on HOST as MuseSparkDecoderLayer builds the draft's: a post-norm with a
-    weight is a MuseSparkRMSNormWithInputScale, any other a MuseSparkRMSNorm, with the gain centre the call's.
+    """A norm of vLLM's, built in bf16 as MuseSparkDecoderLayer builds the draft's: a post-norm with a weight
+    is a MuseSparkRMSNormWithInputScale, any other a MuseSparkRMSNorm, with the gain centre the call's. It is
+    built on the CPU: a call's weight replaces its own at once, so it takes no GPU memory.
     """
     # on use: AKLR also loads without vLLM
     from vllm.models.muse_spark.common.layers import MuseSparkRMSNorm, MuseSparkRMSNormWithInputScale
@@ -104,7 +103,7 @@ def _vllm_norm(hidden: int, eps: float, gain_center: float, is_post_norm: bool, 
     default = torch.get_default_dtype()
     torch.set_default_dtype(torch.bfloat16)  # as vLLM's loader sets it while it builds a model
     try:
-        with HOST:
+        with torch.device("cpu"):
             norm = norm_class(
                 hidden,
                 eps=eps,
