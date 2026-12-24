@@ -506,6 +506,118 @@ def test_a_directory_imports_no_other_operators_or_models_directory(path, code):
     assert sources.check_unit_boundaries(units | {path: code})
 
 
+# two units of each module, a file of each
+UNITS = {
+    "aiter": ("mla/reference.py", "ops/topk/reference.py"),
+    "sglang/kernels": ("attention/dsa/reference.py", "gemm/reference.py"),
+    "sglang/layers": ("activation/reference.py", "linear/reference.py"),
+    "sglang/models": ("glm53/model.py", "kimi/layers/moe/reference.py"),
+    "sglang/monokernels": ("glm53/spec.py", "kimi/layers/reference.py"),
+    "vllm/custom_ops": ("activation/reference.py", "layernorm/reference.py"),
+    "vllm/pluggable_layers": ("gate_linear/reference.py", "linear/reference.py"),
+    "vllm/models": ("glm53/model.py", "kimi/layers/moe/reference.py"),
+}
+UNIT_FILES = [PLUGINS / module / file for module, files in UNITS.items() for file in files]
+
+
+def imports(path: Path) -> str:
+    return "import " + ".".join(path.with_suffix("").parts)
+
+
+def tree_with(path: Path, code: str) -> dict[Path, str]:
+    operators = {file.with_name("operator.py"): "" for file in UNIT_FILES if file.name == "reference.py"}
+    return dict.fromkeys(UNIT_FILES, "") | operators | {path: code}
+
+
+@pytest.mark.parametrize("path", UNIT_FILES, ids=str)
+def test_no_unit_of_any_module_imports_any_other(path):
+    others = [other for other in UNIT_FILES if other != path]
+    errors = sources.check_unit_boundaries(tree_with(path, "\n".join(map(imports, others))))
+    assert len(errors) == len(others)
+
+
+def test_every_directory_in_the_plugin_lists_is_covered():
+    """An import between any two of the directories listed is refused, unless they are of one model."""
+    catalogs = [PLUGINS / engine / "PLUGIN_LIST.md" for engine in ("aiter", "sglang", "vllm")]
+    listed = {row.path for path in catalogs for row in sources._table_rows(path, path.read_text())}
+    assert listed
+    files = {directory / "operator.py": "" for directory in listed}
+    units = sources._units(files)
+    for directory in listed:
+        own = sources._unit_of(directory, units)
+        others = [other for other in listed if sources._unit_of(other, units) != own]
+        code = "\n".join(imports(other / "operator.py") for other in others)
+        errors = sources.check_unit_boundaries(files | {directory / "reference.py": code})
+        assert len(errors) == len(others), directory
+
+
+@pytest.mark.parametrize("package", ["aiter/ops", "aiter/ops/triton", "sglang/kernels/attention"])
+def test_a_package_on_the_way_to_operators_has_no_code(package):
+    init = PLUGINS / package / "__init__.py"
+    assert sources.check_unit_boundaries({init: "def pack(x):\n    return x"})
+    assert not sources.check_unit_boundaries({init: '"""What is here."""'})
+
+
+@pytest.mark.parametrize("module", UNITS)
+def test_a_modules_own_file_imports_no_unit_and_serves_no_other_modules(module):
+    shared = PLUGINS / module / "shared.py"
+    own, _ = (PLUGINS / module / file for file in UNITS[module])
+    assert sources.check_unit_boundaries(tree_with(shared, imports(own)))
+    assert not sources.check_unit_boundaries(tree_with(own, imports(shared)))
+    for path in UNIT_FILES:
+        if not path.is_relative_to(PLUGINS / module):
+            assert sources.check_unit_boundaries(tree_with(path, imports(shared)))
+
+
+@pytest.mark.parametrize(
+    ("path", "code"),
+    [
+        ("mono/spec.py", "from aklr.plugins.vllm.models.glm53.layers.moe.reference import R"),
+        ("layers/moe/layer.py", "from ...mono import spec"),
+    ],
+)
+def test_a_vllm_models_mono_and_layers_do_not_depend_on_each_other(path, code):
+    model = PLUGINS / "vllm/models/glm53"
+    files = {model / "layers/moe/operator.py": "", model / "mono/embed/operator.py": "", model / path: code}
+    assert len(sources.check_unit_boundaries(files)) == 1
+
+
+MUSE = PLUGINS / "vllm/models/muse_spark"
+FROM_MUSE = "from aklr.plugins.vllm.models.muse_spark"
+MUSE_BLOCKS = dict.fromkeys(
+    (MUSE / f"layers/{block}/operator.py" for block in ("moe", "moe_experts", "moe_front", "moe_tail")), ""
+)
+
+
+@pytest.mark.parametrize(
+    ("file", "code"),
+    [
+        # as the first version of Muse Spark's blocks had them
+        ("attention_tail/reference.py", f"{FROM_MUSE}.layers.moe_tail.reference import sum_over_ranks"),
+        ("moe_front/reference.py", f"{FROM_MUSE}.layers.moe_tail.reference import check_on_every_rank"),
+        ("moe/reference.py", f"{FROM_MUSE}.layers.moe_experts.reference import MuseSparkExpertsReference"),
+        ("moe/baseline.py", f"{FROM_MUSE}.layers.moe_front.baseline import MuseSparkMoEBaseline"),
+        ("moe/initializer.py", f"{FROM_MUSE}.layers.moe_front.initializer import router_and_pooler"),
+        ("moe/operator.py", f"{FROM_MUSE}.layers.moe_experts.operator import WEIGHTS"),
+        ("moe/baseline.py", "def run():\n    from ..moe_front import baseline"),
+    ],
+)
+def test_a_block_imports_no_other_block_of_its_model(file, code):
+    files = MUSE_BLOCKS | {MUSE / "layers/attention_tail/operator.py": "", MUSE / "layers" / file: code}
+    (error,) = sources.check_unit_boundaries(files)
+    assert file in error and "only a block's layer.py" in error
+
+
+def test_a_layer_imports_other_blocks_and_a_block_its_models_shared_code():
+    files = MUSE_BLOCKS | {
+        MUSE / "layers/moe/layer.py": f"{FROM_MUSE}.layers.moe_tail.operator import MuseSparkMoETail",
+        MUSE / "layers/moe/baseline.py": f"{FROM_MUSE}.tp_baseline import MuseSparkTpBaseline",
+        MUSE / "layers/moe/operator.py": f"{FROM_MUSE}.layers.moe.reference import Reference",
+        MUSE / "model.py": f"{FROM_MUSE}.layers.moe.layer import AklrMuseSparkMoE",
+    }
+    assert not sources.check_unit_boundaries(files)
+
+
 def test_a_directory_imports_its_own_code_and_the_framework():
     adapter = "from aklr.plugins.vllm.custom_ops import vllm_custom_op\nfrom .common import f"
     block = "from aklr.plugins.vllm.models.a.common import f\nfrom ...shared import g"

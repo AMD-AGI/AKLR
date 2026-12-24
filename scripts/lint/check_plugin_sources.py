@@ -1000,14 +1000,22 @@ def _may_load(name: str) -> bool:
 
 
 def check_unit_boundaries(files: dict[Path, str]) -> list[str]:
-    """No operator or model imports another's code, and the framework imports none of theirs."""
+    """No operator or model imports another's code, or another module's. No block of a model imports another
+    block's. The framework, the files right in a module's directory too, imports no operator's or model's.
+    """
     trees = _parse(files)
     units = _units(trees)
+    blocks = {path.parent for path in trees if path.name == layout.DECLARING} - units
     errors = []
     for path, tree in trees.items():
         own = _unit_of(path, units)
-        if own or any(path.is_relative_to(directory) for directory in FRAMEWORK):
-            errors += _check_unit_imports(path, tree, own, units)
+        errors += _check_unit_imports(path, tree, own, units)
+        errors += _check_vllm_mono_imports(path, tree, own)
+        errors += _check_package_on_the_way(path, tree, own)
+        block = _unit_of(path, blocks)
+        if own and block and path != block / "layer.py":
+            others = {other for other in blocks if other != block and other.is_relative_to(own)}
+            errors += _check_block_imports(path, tree, others)
     return errors
 
 
@@ -1016,18 +1024,81 @@ def _check_unit_imports(path: Path, tree: ast.Module, own: Path | None, units: s
 
     Wrong:  from aklr.plugins.sglang.layers.activation import reference   in sglang/kernels/foo/operator.py
     Right:  from .layers.moe import operator                              in sglang/models/glm53/model.py
-    Right:  from aklr.plugins.sglang import sgl_model                     the framework's
+    Wrong:  from aklr.plugins.sglang.monokernels import choose            in vllm/models/glm53/model.py
+    Wrong:  from aklr.plugins.vllm.models.glm53.model import f            in vllm/models/common.py
+    Right:  from aklr.plugins.sglang.models import sgl_model              its own module's
     """
     names: dict[tuple[int, Path], str] = {}  # what is imported, by its line and the unit it is of
     for found in _imports(path, tree, ast.walk(tree)):
         for module in found.modules:
             unit = _unit_of(Path(*module), units)
+            if own and not unit:  # what is right in a module's directory is for that module's units
+                unit = _module_around(Path(*module))
+                if unit == _module_around(own):
+                    continue
             if unit and unit != own:
                 names.setdefault((found.line, unit), found.name)
-    rule = f"{own}/ imports no other directory's code" if own else "aklr/core and aklr/evaluation import none"
+    rule = f"{own}/ imports no other directory's code" if own else "the framework imports none"
     return [
         f"{path}:{line}: {name} is code of {unit}/, and {rule}: see {layout.RULES}, section 5"
         for (line, unit), name in sorted(names.items(), key=lambda item: (item[0][0], str(item[0][1])))
+    ]
+
+
+def _check_package_on_the_way(path: Path, tree: ast.Module, own: Path | None) -> list[str]:
+    """In aiter and sglang/kernels, an __init__.py on the way to operators has no code: they would share it.
+
+    Wrong:  def pack(x): ...   in aiter/ops/__init__.py
+    """
+    module = _module_around(path)
+    if own or module is None or path.parent == module:
+        return []
+    code = [node for node in tree.body if not (isinstance(node, ast.Expr) and _string(node.value))]
+    return [
+        f"{path}:{node.lineno}: this package only leads to operators, and holds no code for them to share"
+        for node in code[:1]
+    ]
+
+
+def _check_vllm_mono_imports(path: Path, tree: ast.Module, own: Path | None) -> list[str]:
+    """In a model of vllm/models, mono/ and layers/ do not depend on each other.
+
+    Wrong:  from ..layers.moe.reference import R   in vllm/models/glm53/mono/spec.py
+    """
+    if own is None or own.parent != PLUGINS / "vllm/models":
+        return []
+    mono, layers = own / "mono", own / "layers"
+    if path.is_relative_to(mono):
+        other = layers
+    elif path.is_relative_to(layers):
+        other = mono
+    else:
+        return []
+    return [
+        f"{path}:{found.line}: {found.name} is code of {other}/, and mono/ and layers/ do not depend on each"
+        f" other: see {PLUGINS}/vllm/models/README.md"
+        for found in _imports(path, tree, ast.walk(tree))
+        if any(Path(*module).is_relative_to(other) for module in found.modules)
+    ]
+
+
+def _check_block_imports(path: Path, tree: ast.Module, others: set[Path]) -> list[str]:
+    """A block imports no other block of its model. Its layer.py may: it puts blocks together.
+
+    Wrong:  from ..moe_tail.reference import sum_over_ranks   in a/layers/moe_front/reference.py
+    Right:  from ..moe_tail.operator import MoETail           in a/layers/moe/layer.py
+    Right:  from aklr.plugins.vllm.models.a.shared import pack   the model's, outside its blocks
+    """
+    names: dict[tuple[int, Path], str] = {}
+    for found in _imports(path, tree, ast.walk(tree)):
+        for module in found.modules:
+            block = _unit_of(Path(*module), others)
+            if block:
+                names.setdefault((found.line, block), found.name)
+    return [
+        f"{path}:{line}: {name} is code of the block {block}/, and only a block's layer.py imports another"
+        " block: put what both need in the model's directory, outside the blocks"
+        for (line, block), name in sorted(names.items(), key=lambda item: (item[0][0], str(item[0][1])))
     ]
 
 
@@ -1040,17 +1111,22 @@ def _units(paths: Iterable[Path]) -> set[Path]:
     """
     units = set()
     for path in paths:
-        module = next((module for module in layout.MODULES if path.is_relative_to(module)), None)
+        module = _module_around(path)
         if module is None:
             continue
         below = path.relative_to(module).parts
         if len(below) < 2:  # right in the module's directory: the framework's
             continue
-        if layout.MODULES[module].layout != "by_source_file":
-            units.add(Path(module, below[0]))
+        if layout.MODULES[str(module)].layout != "by_source_file":
+            units.add(module / below[0])
         elif path.name == layout.DECLARING:
             units.add(path.parent)
     return units
+
+
+def _module_around(path: Path) -> Path | None:
+    """The module that a file or a directory is in, or is."""
+    return next((Path(module) for module in layout.MODULES if path.is_relative_to(module)), None)
 
 
 def _unit_of(path: Path, units: set[Path]) -> Path | None:
