@@ -129,7 +129,7 @@ python3 -m aklr aot build --arch <架构> --kernels <要评测的 kernel>
 python3 -m aklr evaluate --kernels <要评测的 kernel> --out <目录>
 ```
 
-没有写 `precompile` 的 `triton` 和 `flydsl` kernel 不会提前编译，评测时当场编译。提前编译见 [../aklr/core/README.md](../aklr/core/README.md) 第 3.6 节。
+多卡算子的 `triton` 和 `flydsl` kernel 不会提前编译，评测时当场编译。提前编译见 [../aklr/core/README.md](../aklr/core/README.md) 第 3.6 节。
 
 ### 5.4 结果只由 CI 写
 

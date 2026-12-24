@@ -34,9 +34,11 @@ from aklr.core.platform.device import Arch
 from aklr.core.platform.versions import toolchain
 from aklr.evaluation.runner import read_kernel
 from tests.fake_op.kernels import (
+    DIST_SOURCE,
     another_arch,
     asm_kernel_file,
     call,
+    dist_workload,
     here,
     hip_kernel_file,
     kernel_file,
@@ -45,10 +47,12 @@ from tests.fake_op.kernels import (
 )
 from tests.machine import needs_asm, needs_flydsl, needs_hip, needs_triton
 
-# A triton kernel whose entry compiles as precompile does and launches nothing, so that it runs on any
-# machine. Each number of rows is a version of its own.
+# A triton kernel whose run compiles and launches nothing, so that it runs on any machine; and other entries.
+# Each number of rows is a version of its own.
 TRITON_SOURCE = """import triton
 import triton.language as tl
+
+OPTIONS = {"llvm_fn_attrs": [["amdgpu-sched-strategy", "max-ilp"]]}  # Triton's key tells lists from tuples
 
 
 @triton.jit
@@ -58,7 +62,7 @@ def add(a, b, y, n, ROWS: tl.constexpr):
 
 
 def compiles(a, b, negate=False):
-    add.warmup(a, b, a, a.numel(), a.shape[0], grid=(1,))
+    add.warmup(a, b, a, a.numel(), a.shape[0], grid=(1,), **OPTIONS)
 
 
 def compiles_nothing(a, b, negate=False):
@@ -66,7 +70,7 @@ def compiles_nothing(a, b, negate=False):
 
 
 def launches(a, b, negate=False):
-    add[(1,)](a, b, a, a.numel(), a.shape[0])
+    add[(1,)](a, b, a, a.numel(), a.shape[0], **OPTIONS)
 
 
 def run(a, b, negate=False):
@@ -375,18 +379,30 @@ def test_a_build_replaces_its_archs_artifacts_and_leaves_the_other_archs(operato
     assert files_in(aot_dir / another_arch()) == others
 
 
-def test_kernels_that_cannot_be_compiled_ahead_are_left_out(operator, aot_dir, fake_hip, log):
+def test_kernels_that_cannot_be_compiled_ahead_are_left_out(operator, dist_operator, aot_dir, fake_hip, log):
     kernels = [
-        kernel_file([workload(4)]),  # no precompile
-        kernel_file([workload(4)]) | {"language": "flydsl", "requires": {"flydsl": ">=0"}},
         hip(arch=another_arch()),
         hip() | {"requires": {"hip": ">=99"}},
     ]
     files = [put_kernel(operator, f"000000b{i}", kernel) for i, kernel in enumerate(kernels)]
+    several_gpus = kernel_file([dist_workload(2)], DIST_SOURCE)
+    files.append(put_kernel(dist_operator, "000000e1", several_gpus))
     assert build_ahead(files, here(), aot_dir) == 0
     assert files_in(aot_dir) == {f"{here()}/manifest.json"}
     (warning,) = [record.message for record in log.records if record.levelname == "WARNING"]
-    assert warning.startswith("kernel 000000b3 is not compiled ahead: ") and "is not >=99" in warning
+    assert warning.startswith("kernel 000000b1 is not compiled ahead: ") and "is not >=99" in warning
+
+
+@pytest.mark.parametrize(("sizes", "each"), [((3, 9), range(3, 10)), ((1, 64), range(1, 65)), ((1, 65), ())])
+def test_a_range_is_compiled_at_every_size_unless_it_has_too_many(operator, sizes, each):
+    parts = list(aot._each_size(operator.workload_from_json(workload(sizes)), operator))
+    assert [part.to_json() for part in parts] == [workload(size) for size in each]
+
+
+def test_a_range_is_not_compiled_at_every_size_where_an_axis_is_not_written(operator):
+    made = operator.workload_from_json(workload((1, 3)))
+    del made.axes["k"]
+    assert list(aot._each_size(made, operator)) == []
 
 
 def test_the_command_tells_what_was_built_and_raises_where_a_kernel_fails(
@@ -455,11 +471,11 @@ def triton_cache(monkeypatch, tmp_path_factory, no_kernels_loaded):
     return directory
 
 
-def triton_file(rows: list, precompile: str = "compiles", arch: Arch | None = None) -> dict:
+def triton_file(rows: list, entry: str = "run", arch: Arch | None = None) -> dict:
     """A kernel file's JSON of TRITON_SOURCE, with a workload per number of rows."""
     return kernel_file([workload(m) for m in rows], TRITON_SOURCE) | {
         "arch": arch or here(),
-        "precompile": f"kernel.py::{precompile}",
+        "entry": f"kernel.py::{entry}",
     }
 
 
@@ -513,16 +529,18 @@ def test_the_workloads_of_all_files_of_one_code_are_compiled(operator, aot_dir, 
 
 
 @needs_triton
-@pytest.mark.parametrize(
-    ("precompile", "raises", "said"),
-    [
-        ("compiles_nothing", RuntimeError, "compiles_nothing compiles nothing"),
-        ("launches", AttributeError, "launcher_cls"),
-    ],
-)
-def test_a_precompile_that_compiles_nothing_or_launches_fails(operator, aot_dir, precompile, raises, said):
-    file = put_kernel(operator, "000000b1", triton_file([4], precompile))
-    with pytest.raises(raises, match=said):
+def test_what_a_triton_entry_launches_is_compiled_as_a_warmup_is_and_not_launched(operator, aot_dir):
+    entries = ("launches", "compiles")
+    files = [put_kernel(operator, f"000000b{i}", triton_file([4], entry)) for i, entry in enumerate(entries)]
+    assert build_ahead(files, here(), aot_dir) == 2
+    keys = [path.parent.name for path in (aot_dir / here()).glob("*/cache/*/*.hsaco")]
+    assert len(keys) == 2 and len(set(keys)) == 1
+
+
+@needs_triton
+def test_a_triton_entry_that_compiles_nothing_fails(operator, aot_dir):
+    file = put_kernel(operator, "000000b1", triton_file([4], "compiles_nothing"))
+    with pytest.raises(RuntimeError, match="compiles_nothing compiles nothing"):
         build_ahead([file], here(), aot_dir)
 
 
@@ -620,13 +638,13 @@ def flydsl_compiles(flydsl_cache, monkeypatch):
     return names
 
 
-def flydsl_file(rows: list, precompile: str = "compiles", arch: Arch | None = None) -> dict:
+def flydsl_file(rows: list, entry: str = "run", arch: Arch | None = None) -> dict:
     """A kernel file's JSON of FLYDSL_SOURCE, with a workload per number of rows."""
     return kernel_file([workload(m) for m in rows], FLYDSL_SOURCE) | {
         "arch": arch or here(),
         "language": "flydsl",
         "requires": {"flydsl": ">=0.3.2"},
-        "precompile": f"kernel.py::{precompile}",
+        "entry": f"kernel.py::{entry}",
     }
 
 
@@ -674,14 +692,14 @@ def test_a_flydsl_kernel_is_compiled_for_its_arch_whatever_the_environment_names
 
 
 @needs_flydsl
-def test_a_flydsl_precompile_that_compiles_nothing_fails(operator, aot_dir):
+def test_a_flydsl_entry_that_compiles_nothing_fails(operator, aot_dir):
     file = put_kernel(operator, "000000b1", flydsl_file([4], "compiles_nothing"))
     with pytest.raises(RuntimeError, match="compiles_nothing compiles nothing"):
         build_ahead([file], here(), aot_dir)
 
 
 @needs_flydsl
-def test_a_flydsl_precompile_that_asks_for_a_launch_only_compiles(operator, aot_dir):
+def test_what_a_flydsl_entry_launches_is_compiled_and_not_launched(operator, aot_dir):
     file = put_kernel(operator, "000000b1", flydsl_file([4], "launches"))
     assert build_ahead([file], here(), aot_dir) == 1
 

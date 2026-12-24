@@ -191,7 +191,6 @@ class Sum(Operator):
 | `language` | 写 kernel 用的语言，见 3.4 | `triton`、`flydsl`、`hip`、`asm` 之一 |
 | `requires` | 需要的库和版本，例如 `{"triton": ">=3.8"}` | 必须写 `language` 这一项的版本。源码用到的其他库，也把版本写在这里 |
 | `entry` | 入口，写成 `文件::函数`，见 3.3 | 文件在 `sources` 里 |
-| `precompile` | 提前编译这个 kernel 的函数，写成 `文件::函数`，见 3.3.1 | 可以不写。只用于 `triton` 和 `flydsl`，多卡算子暂不支持。写错时 `aot build` 会报错 |
 | `sources` | 源码。一个字典，键是文件名，值是文件的内容 | 路径不能是绝对路径，不能含 `..` |
 
 写了表里没有的字段，读取时报错。
@@ -231,53 +230,16 @@ trace 是从枚举不了的那些量里抽出来的点，评测在这些点上�
 
 源码还要满足评测 `static_check` 的规则。3.4 里给出了每种语言要遵守的规则，完整的条文见 [../evaluation/TASK_LIST.md](../evaluation/TASK_LIST.md) 第 1.1 节。
 
-#### 3.3.1 `precompile`
+#### 3.3.1 入口也用来提前编译
 
-`triton` 和 `flydsl` 的 kernel 在运行中才编译，编译出哪些版本由源码决定。所以要提前编译（见 3.6）时，由 kernel 的作者写一个函数来编译它们，用 `precompile` 字段指向它。可以不写，不写就不会提前编译。`hip` 和 `asm` 的 kernel 整个编译，不需要它。
+`triton` 和 `flydsl` 的 kernel 在运行中才编译。提前编译（见 3.6）时，`aot build` 在没有 GPU 的机器上用 CPU 张量调用入口：`flydsl` 用它自己的 `COMPILE_ONLY=1`，`triton` 用一个不加载、不启动的驱动，编译的过程与服务时相同。两者都只编译，不启动。所以入口要跟着输入所在的设备走：
 
-函数的名字和写法由作者决定，但要满足：
+- 设备取自输入，例如 `a.device`，不写死 `"cuda"`，也不用 `torch.cuda.current_device()`。
+- 只在 `a.is_cuda` 或 `device.type == "cuda"` 的分支里使用 GPU。
+- 按张量的形状、数据类型和 stride 选择版本，不按张量里的值选择。只编译时没有计算，启动写出的张量没有内容。
+- 源码按 GPU 的计算单元数选择版本时，在 CPU 上写目标芯片的数量，gfx950 是 256。
 
-- 参数与入口相同，即算子的输入，名字和顺序都一致。
-- 只有 `aot build` 调用它。它对每条 workload 的每组测试输入调用一次，张量都在 CPU 上。可以看张量的形状、数据类型和 stride，不能依赖张量里的值。
-- 编译这条 workload 在服务中可能用到的**所有**版本，不只是传入的这组输入用到的。例如 `m` 是范围，而源码按 `m` 的大小选择不同的函数或常量时，每一种都要编译。
-- 只编译，不启动 kernel，不使用 GPU。需要临时的张量时，建在 CPU 上。
-
-选择函数、grid 和参数的代码只写一处，入口和 `precompile` 都用它，这样编译的和启动的不会不一致。`triton` 用 `warmup` 编译，它的参数与启动时相同：
-
-```python
-import torch
-import triton
-import triton.language as tl
-
-
-@triton.jit
-def add(a, b, y, n, BLOCK: tl.constexpr):
-    i = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
-    tl.store(y + i, tl.load(a + i, mask=i < n) + tl.load(b + i, mask=i < n), mask=i < n)
-
-
-def _launch(a, b, y):
-    """启动哪个函数，以及它的 grid、参数和选项"""
-    n = a.numel()
-    block = 1024 if n >= 65536 else 256
-    return add, (triton.cdiv(n, block),), (a, b, y, n, block), {"num_warps": 4}
-
-
-def run(a, b):
-    y = torch.empty_like(a)
-    fn, grid, args, options = _launch(a, b, y)
-    fn[grid](*args, **options)
-    return y
-
-
-def precompile(a, b):
-    fn, grid, args, options = _launch(a, b, torch.empty_like(a))
-    fn.warmup(*args, grid=grid, **options)
-```
-
-这个例子里，固定大小的 workload 只用到一个版本。如果 workload 的大小是范围，并且跨过 65536，`precompile` 就要把两种 `block` 都编译。
-
-`flydsl` 用 `flyc.compile(launch, *args)` 编译，`launch` 是 `@flyc.jit` 的函数，参数与启动时相同。各个版本的 FlyDSL 写法一样，因为 `aot build` 让 FlyDSL 只编译、不启动。张量用 CPU 上的，它们的大小不影响编译的结果；stream 参数传 `fx.Stream(None)`：
+`flydsl` 的写法：
 
 ```python
 import flydsl.compiler as flyc
@@ -296,22 +258,17 @@ def add(a: fx.Tensor, b: fx.Tensor, y: fx.Tensor, blocks: fx.Constexpr[int], str
     add_kernel(a, b, y).launch(grid=(blocks, 1, 1), block=(256, 1, 1), stream=stream)
 
 
-def _launch(a, b, y):
-    """启动哪个函数，以及它的参数，stream 除外。元素的个数是 256 的倍数"""
-    return add, (a.view(-1), b.view(-1), y.view(-1), a.numel() // 256)
-
-
 def run(a, b):
+    """元素的个数是 256 的倍数"""
     y = torch.empty_like(a)
-    launch, args = _launch(a, b, y)
-    launch(*args, fx.Stream(torch.cuda.current_stream()))
+    stream = fx.Stream(torch.cuda.current_stream(a.device) if a.is_cuda else None)
+    add(a.view(-1), b.view(-1), y.view(-1), a.numel() // 256, stream)
     return y
-
-
-def precompile(a, b):
-    launch, args = _launch(a, b, torch.empty_like(a))
-    flyc.compile(launch, *args, fx.Stream(None))
 ```
+
+用 `flyc.compile` 取得编译好的函数时，要写成 `flyc.compile(add, *args) or (lambda *args: None)`，因为只编译时它返回 `None`。
+
+`triton` 的入口通常不用改，它不需要 stream。完整的规则由 `static_check` 检查，见 [../evaluation/TASK_LIST.md](../evaluation/TASK_LIST.md) 第 1.1 节。多卡算子的 kernel 不提前编译，不受这些规则约束。
 
 ### 3.4 各种语言的写法
 
@@ -426,7 +383,7 @@ kernel 在第一次被调用时加载。有提前编译好的产物时直接加�
 
 ### 3.6 提前编译（AOT）
 
-kernel 可以提前编译好，放进 `aklr/data/aot/`，服务时直接加载。支持 `hip`、`asm`，以及写了 `precompile`（见 3.3.1）的 `triton` 和 `flydsl` kernel；没有写的总是当场编译。编译不需要 GPU，但要在与服务相同的环境里进行，例如同一个容器镜像。库的版本和安装的路径都要相同，因为 Triton 的缓存的键里有它自己的安装路径：
+kernel 可以提前编译好，放进 `aklr/data/aot/`，服务时直接加载。多卡算子的 `triton` 和 `flydsl` kernel 除外，它们总是当场编译。编译不需要 GPU，但要在与服务相同的环境里进行，例如同一个容器镜像。库的版本和安装的路径都要相同，因为 Triton 的缓存的键里有它自己的安装路径：
 
 ```bash
 python3 -m aklr aot build --arch gfx950
@@ -440,7 +397,13 @@ python3 -m aklr aot build --arch gfx950
 | `--workers` | 同时编译几份代码 | 8。内存不够时调小 |
 | `--kernels` | kernel 文件或目录，可以给多个 | `aklr/plugins` 下这种架构的所有 kernel |
 
-几个 kernel 文件代码相同时，只有一份产物，`triton` 和 `flydsl` 的 kernel 会编译所有这些文件的 workload。架构不是 `--arch` 的，以及没有写 `precompile` 的 `triton` 和 `flydsl` kernel 会跳过。本机不满足 `requires` 的也会跳过，并打印警告。
+几个 kernel 文件代码相同时，只有一份产物，`triton` 和 `flydsl` 的 kernel 会编译所有这些文件的 workload。架构不是 `--arch` 的，以及多卡算子的 `triton` 和 `flydsl` kernel 会跳过。本机不满足 `requires` 的也会跳过，并打印警告。
+
+`triton` 和 `flydsl` 编译的是调用入口时用到的版本：
+
+- 每条 workload 用它的测试输入各调用一次。只有一个轴是范围、不超过 64 个大小、并且其他的轴和输入都写了固定的值时，范围里的每个大小也各调用一次。
+- 没有编译到的版本，例如更大的范围里的某个大小，或者测试输入里没有的 stride 和地址对齐，服务时遇到了当场编译。
+- 入口在 CPU 上报错，就是编译失败。
 
 - 开始编译前，先删掉这种架构原来的产物，包括不在 `--kernels` 里的。另一种架构的产物不变。
 - 有一份代码编译失败时，取消还没有开始的编译（少量已经交给进程池的会跑完），等正在编译的结束后报错退出，写明是哪些 kernel。这时这种架构没有 `manifest.json`，它的产物都不会被使用，kernel 当场编译。编译没有时间限制。

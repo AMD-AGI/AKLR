@@ -31,7 +31,7 @@ def results(task: str, operator: type[Operator], kernels: list[dict]) -> list[li
     devices = [torch.cuda.current_device()] if TASKS[task].needs_gpu else []
     found = []
     for i, data in enumerate(kernels):
-        kernel = Kernel.from_json(f"000000c{i}", operator, data)
+        kernel = Kernel.from_json(f"{0xC0 + i:08x}", operator, data)
         of_workloads = evaluate_kernel(kernel, operator, [TASKS[task]], devices, seeds=[0])
         found.append([result.tasks[0] for result in of_workloads])
     return found
@@ -55,6 +55,42 @@ REJECTED = {  # what static_check says of a kernel -> the kernel
     "calls torch.save": "import torch.cuda\n" + HEAD + "    torch.save(a, 'a.pt')\n    return a + b\n",
     "calls print": HEAD + "    print(a)\n    return a + b\n",
     "a global statement": "CALLS = 0\n" + HEAD + "    global CALLS\n    CALLS += 1\n    return a + b\n",
+}
+CPU_PASSED = [  # what a triton or flydsl kernel may do, compiled ahead by a call with tensors on the CPU
+    SOURCE,
+    "import torch\n"
+    + HEAD
+    + "    s = torch.cuda.current_stream(a.device) if a.is_cuda else None\n    return a\n",
+    "import torch\n"
+    + HEAD
+    + "    if a.device.type == 'cuda':\n        torch.cuda.synchronize()\n    return a\n",
+    "import flydsl.compiler as flyc\n" + HEAD + "    return flyc.compile[{}](a, b) or (lambda *args: None)\n",
+    "import flydsl.compiler as flyc\n" + HEAD + "    return flyc.compile[{}](a)\n",
+]
+CPU_REJECTED = {  # what static_check says of one it may not -> the kernel
+    "uses torch.cuda.current_stream": "import torch\n" + HEAD + "    return torch.cuda.current_stream()\n",
+    "uses torch.cuda.current_device": "from torch import cuda as c\n"
+    + HEAD
+    + "    return c.current_device()\n",
+    "uses torch.cuda.synchronize": "import torch\n"
+    + HEAD
+    + "    if a.is_cuda:\n        torch.cuda.set_stream\n    else:\n        torch.cuda.synchronize()\n",
+    "uses torch.distributed.get_rank": "import torch.distributed as d\n" + HEAD + "    return d.get_rank()\n",
+    "uses triton.knobs": "from triton import knobs\n" + HEAD + "    return knobs.runtime\n",
+    "passes on torch whole": "import torch\n" + HEAD + "    return getattr(torch, 'cu' + 'da')\n",
+    "passes on flydsl.compiler whole": "import flydsl.compiler as flyc\n" + HEAD + "    c = flyc\n",
+    "imports os": "import os\n" + HEAD + "    return os.environ['X']\n",
+    "imports * from torch": "from torch import *\n" + HEAD + "    return a\n",
+    "names the device 'cuda:0'": HEAD + "    return a.to('cuda:0')\n",
+    "names the device 'cuda:'": HEAD + "    return a.to(f'cuda:{b}')\n",
+    "names a device by its number": "import torch\n" + HEAD + "    return torch.empty(1, device=0)\n",
+    "pins memory": "import torch\n" + HEAD + "    return torch.empty(1, pin_memory=True)\n",
+    "uses .cuda of a tensor": HEAD + "    return a.cuda()\n",
+    "uses .item of a tensor": HEAD + "    return a.sum().item()\n",
+    "does otherwise on a GPU": HEAD + "    return a if a.is_cuda else b\n",
+    "flyc.compile returns None": "import flydsl.compiler as flyc\n"
+    + HEAD
+    + "    return flyc.compile(a, b)\n",
 }
 HIP_REJECTED = {  # what it says of a hip kernel -> the kernel
     "TORCH_LIBRARY other than as": HIP_SOURCE.replace(
@@ -100,6 +136,14 @@ def test_static_check_fails_a_kernel_by_its_sources_alone(operator):
     right, *rejected = of_sources("static_check", operator, [SOURCE, *REJECTED.values()])
     assert right.passed
     for result, said in zip(rejected, REJECTED, strict=True):
+        assert not result.passed
+        assert said in result.reason
+
+
+def test_static_check_fails_a_dsl_kernel_that_cannot_be_compiled_by_a_call_on_the_cpu(operator):
+    assert all(result.passed for result in of_sources("static_check", operator, CPU_PASSED))
+    rejected = of_sources("static_check", operator, list(CPU_REJECTED.values()))
+    for result, said in zip(rejected, CPU_REJECTED, strict=True):
         assert not result.passed
         assert said in result.reason
 

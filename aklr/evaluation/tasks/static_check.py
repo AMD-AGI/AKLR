@@ -4,9 +4,12 @@
 import ast
 import re
 from collections.abc import Iterable, Iterator
+from types import ModuleType
+
+import torch
 
 from aklr.core.kernel import Kernel, TaskResult
-from aklr.core.operator import Operator
+from aklr.core.operator import DistOperator, Operator
 from aklr.evaluation.tasks.base import Task
 
 # AKLR's own code, and the engines: a kernel calling the function it replaces would be asked for again
@@ -18,6 +21,36 @@ PROCESS_WIDE = (  # each a prefix of what is called
     *("torch.save", "torch.load"),
 )
 PROCESS_WIDE_BUILTINS = ("open", "print", "input", "breakpoint", "exit", "quit")
+# A triton or flydsl kernel is compiled ahead by calling its entry with tensors on the CPU, on a machine that
+# has no GPU. All it may import: what only computes, and so asks nothing of the GPU or the machine.
+DSL_IMPORTED = (
+    *("torch", "triton", "flydsl", "numpy", "__future__", "abc", "bisect", "collections", "contextlib"),
+    *(
+        "dataclasses",
+        "enum",
+        "functools",
+        "heapq",
+        "inspect",
+        "itertools",
+        "math",
+        "operator",
+        "re",
+        "string",
+    ),
+    *("struct", "types", "typing"),
+)
+# What of these does ask, but for torch's modules, and what reads values: none are computed when compiling
+ASKS_THE_GPU = (
+    *("torch.Stream", "torch.Event", "torch.get_device_module", "torch.equal", "torch.nonzero"),
+    *("triton.runtime.driver", "triton.knobs", "triton.backends"),
+    *("flydsl.utils.env", "flydsl.runtime.device_runtime", "eval", "exec", "__import__"),
+)
+TENSOR_METHODS = (  # and of a tensor's methods
+    *("cuda", "pin_memory", "is_pinned", "record_stream"),
+    *("item", "tolist", "cpu", "numpy", "equal", "nonzero", "is_nonzero"),
+)
+WHOLE_MODULES = ("torch", "triton", "flydsl", "flydsl.compiler")  # by another name, their use is not seen
+FLYDSL_COMPILE = "flydsl.compiler.compile"
 # in a hip kernel's sources: what is not code, a macro that registers ops, and the two uses a kernel may make
 HIP_COMMENT_OR_LITERAL = re.compile(
     r"//[^\n]*|/\*.*?\*/|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'", re.DOTALL
@@ -62,6 +95,8 @@ class StaticCheckTask(Task):
       name and in order, and an asm kernel's launch after them, keyword-only; that they import neither
       AKLR nor an engine; and that they leave the process as it was, with no global or nonlocal statement
       and no call in PROCESS_WIDE.
+    - A triton or flydsl kernel's, unless of a DistOperator: that its entry can be called with tensors on
+      the CPU to compile it, with no GPU used but where a tensor or device is found to be on one.
     - A hip kernel's sources: that they register ops once, in the entry's file and under the name the
       library is built by, as a second registration under one name aborts the process loading it.
     - An asm kernel's assembly: that each file names the kernel's arch as its target; that it reads no
@@ -94,6 +129,8 @@ def _rejections(kernel: Kernel, operator: type[Operator]) -> list[str]:
         rejections += _at(file, _entry(trees[file], name, operator, takes_launch=kernel.language == "asm"))
     for path, tree in trees.items():
         rejections += _at(path, sorted({*_imports(tree), *_process_wide(tree)}))
+        if kernel.language in ("triton", "flydsl") and not issubclass(operator, DistOperator):
+            rejections += _at(path, sorted(set(_needs_gpu(tree, _imported(tree)))))
     for path, source in kernel.sources.items():
         if kernel.language == "hip":
             rejections += _at(path, _registrations(source, path == file))
@@ -178,12 +215,7 @@ def _imports(tree: ast.Module) -> Iterator[tuple[int, str]]:
 
 
 def _process_wide(tree: ast.Module) -> Iterator[tuple[int, str]]:
-    imported: dict[str, str] = {}  # a name an import gives another thing -> the thing, such as t -> torch
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            imported |= {alias.asname: alias.name for alias in node.names if alias.asname}
-        elif isinstance(node, ast.ImportFrom) and not node.level:
-            imported |= {alias.asname or alias.name: f"{node.module}.{alias.name}" for alias in node.names}
+    imported = _imported(tree)
     for node in ast.walk(tree):
         if isinstance(node, ast.Global | ast.Nonlocal):
             yield node.lineno, f"a {type(node).__name__.lower()} statement"
@@ -191,6 +223,128 @@ def _process_wide(tree: ast.Module) -> Iterator[tuple[int, str]]:
             called = _dotted(node.func, imported)
             if called is not None and (called in PROCESS_WIDE_BUILTINS or called.startswith(PROCESS_WIDE)):
                 yield node.lineno, f"calls {called}"
+
+
+def _needs_gpu(node: ast.AST, imported: dict[str, str]) -> Iterator[tuple[int, str]]:
+    """What in node keeps the entry from being called with tensors on the CPU to compile it."""
+    parts = list(ast.iter_child_nodes(node))
+    if isinstance(node, ast.If | ast.IfExp) and _is_on_gpu(node.test):
+        on_gpu: list[ast.AST] = [*node.body] if isinstance(node, ast.If) else [node.body]
+        parts = [*node.orelse] if isinstance(node, ast.If) else [node.orelse]
+        if not any(True for part in on_gpu for _ in _needs_gpu(part, imported)):
+            yield node.lineno, "does otherwise on a GPU without using it: another version is compiled ahead"
+    elif isinstance(node, ast.BoolOp) and isinstance(node.op, ast.Or):
+        first = node.values[0]
+        if isinstance(first, ast.Call) and _is_flydsl_compile(first.func, imported):
+            parts = [*first.args, *first.keywords, *node.values[1:]]
+    elif isinstance(node, ast.Call) and _is_flydsl_compile(node.func, imported) and _is_one(node):
+        parts = list(node.args)
+    elif isinstance(node, ast.Import | ast.ImportFrom):
+        for module in _not_for_a_dsl(node):
+            yield node.lineno, f"imports {module}"
+    elif isinstance(node, ast.expr):
+        refused = _refused(node, imported)
+        if refused is not None:
+            yield node.lineno, refused
+            return
+        if _dotted(node, imported) is not None:
+            return  # else the module it is of would be found by itself
+    for part in parts:
+        yield from _needs_gpu(part, imported)
+
+
+def _not_for_a_dsl(node: ast.Import | ast.ImportFrom) -> Iterator[str]:
+    """What an import takes that a triton or flydsl kernel may not. NOT_IMPORTED is for _imports to refuse."""
+    if isinstance(node, ast.ImportFrom) and node.names[0].name == "*":
+        if not _is_of(node.module or "", ("flydsl._mlir",)):  # whose functions only build IR
+            yield f"* from {node.module}"
+    elif isinstance(node, ast.Import) or not node.level:
+        modules = (
+            [alias.name for alias in node.names] if isinstance(node, ast.Import) else [node.module or ""]
+        )
+        for module in modules:
+            if module.partition(".")[0] not in (*DSL_IMPORTED, *NOT_IMPORTED):
+                yield module
+
+
+def _refused(node: ast.expr, imported: dict[str, str]) -> str | None:
+    """Why an expression may not be where no input is known to be on a GPU, None where it may."""
+    if isinstance(node, ast.Constant):
+        if re.match(r"['\"](cuda|hip)(['\"]$|:)", repr(node.value)):
+            return f"names the device {node.value!r}, not that of an input"
+    elif isinstance(node, ast.Attribute | ast.Name):
+        name = _dotted(node, imported) or ""
+        if name == FLYDSL_COMPILE:
+            return "flyc.compile returns None when only compiling: write flyc.compile(...) or ..."
+        if name in WHOLE_MODULES:
+            return f"passes on {name} whole"
+        if _is_of(name, ASKS_THE_GPU) or _is_in_a_module_of_torch(name):
+            return f"uses {name} where no input is known to be on a GPU"
+        if isinstance(node, ast.Attribute) and node.attr in TENSOR_METHODS:
+            return f"uses .{node.attr} of a tensor"
+    elif isinstance(node, ast.Call):
+        called = _dotted(node.func, imported) or ""
+        placed = [keyword.value for keyword in node.keywords if keyword.arg == "device"]
+        if called == "torch.device" or called.endswith(".to"):
+            placed += node.args[:1]
+        if any(isinstance(device, ast.Constant) and type(device.value) is int for device in placed):
+            return "names a device by its number, not that of an input"
+        if any(keyword.arg == "pin_memory" for keyword in node.keywords):
+            return "pins memory"
+    return None
+
+
+def _is_in_a_module_of_torch(name: str) -> bool:
+    """Whether it is of torch.cuda or another module of torch's but torch.nn, whose functions only compute."""
+    parts = name.split(".")
+    return (
+        parts[0] == "torch"
+        and len(parts) > 1
+        and parts[1] != "nn"
+        and isinstance(getattr(torch, parts[1], None), ModuleType)
+    )
+
+
+def _is_on_gpu(test: ast.expr) -> bool:
+    """Whether a condition is x.is_cuda, or x.type == "cuda"."""
+    if isinstance(test, ast.Compare):
+        compared = test.comparators[0]
+        return (
+            isinstance(test.left, ast.Attribute)
+            and test.left.attr == "type"
+            and len(test.ops) == 1
+            and isinstance(test.ops[0], ast.Eq)
+            and isinstance(compared, ast.Constant)
+            and compared.value == "cuda"
+        )
+    return isinstance(test, ast.Attribute) and test.attr == "is_cuda"
+
+
+def _is_flydsl_compile(function: ast.expr, imported: dict[str, str]) -> bool:
+    """Whether it is flyc.compile, or flyc.compile[options]."""
+    if isinstance(function, ast.Subscript):
+        function = function.value
+    return _dotted(function, imported) == FLYDSL_COMPILE
+
+
+def _is_one(call: ast.Call) -> bool:
+    """Whether it is given a function alone: flyc.compile then returns that function, not compiled yet."""
+    return len(call.args) == 1 and not isinstance(call.args[0], ast.Starred) and not call.keywords
+
+
+def _is_of(name: str, modules: tuple[str, ...]) -> bool:
+    return any(name == module or name.startswith(module + ".") for module in modules)
+
+
+def _imported(tree: ast.Module) -> dict[str, str]:
+    """The names imports give other things, each -> the thing, such as t -> torch."""
+    imported: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported |= {alias.asname: alias.name for alias in node.names if alias.asname}
+        elif isinstance(node, ast.ImportFrom) and not node.level:
+            imported |= {alias.asname or alias.name: f"{node.module}.{alias.name}" for alias in node.names}
+    return imported
 
 
 def _dotted(node: ast.expr, imported: dict[str, str]) -> str | None:

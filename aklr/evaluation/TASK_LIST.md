@@ -28,6 +28,19 @@ Python 源码：
    - 不修改 torch 的全局设置和随机种子，例如 `torch.set_*`、`torch.manual_seed`。
    - 不调用 `torch.save`、`torch.load`、`open`、`print`、`input`、`breakpoint`、`exit`、`quit`。
 
+单卡算子的 `triton` 和 `flydsl` kernel 还要满足下面几条。提前编译时，AKLR 在没有 GPU 的机器上用 CPU 张量调用入口，只编译，不启动：
+
+- 只 import `torch`、`triton`、`flydsl`、`numpy`，以及标准库里只做计算的模块，例如 `functools`、`math`、`dataclasses`；完整的名单是 `static_check.py` 的 `DSL_IMPORTED`。不能 import 的有 `os`、`sys`、`ctypes`、`subprocess`、`importlib`、`amdsmi` 等。不写 `from ... import *`。
+- 只在确认有 GPU 的分支里使用 GPU。条件写成 `a.is_cuda` 或 `device.type == "cuda"`，例如 `torch.cuda.current_stream(a.device) if a.is_cuda else None`。在这样的分支之外，不使用：
+  - `torch` 的子模块（`torch.nn` 除外），例如 `torch.cuda`、`torch.distributed`、`torch._C`，以及 `torch.Stream`、`torch.Event`、`torch.get_device_module`；
+  - `triton.runtime.driver`、`triton.knobs`、`triton.backends`、`flydsl.utils.env`、`flydsl.runtime.device_runtime`；
+  - 写死的设备：`"cuda"`、`"cuda:0"`、`"hip"` 或编号 `0`。设备取自输入，例如 `a.device`；
+  - `.cuda()`、`.pin_memory()`、`pin_memory=`、`.is_pinned()`、`.record_stream()`。
+- 不用这样的分支选择 kernel 的版本，例如 `4 if a.is_cuda else 2`：提前编译的会是另一个版本。
+- 不读取张量的内容：不使用 `.item()`、`.tolist()`、`.cpu()`、`.numpy()`、`.equal()`、`.nonzero()`、`.is_nonzero()`。只编译时没有计算，内容没有意义。`if tensor:`、`int(tensor)` 也不能写，但 `static_check` 查不出来。
+- `flyc.compile(...)` 写成 `flyc.compile(...) or (lambda *args: None)`，因为只编译时它返回 `None`。
+- 不使用 `eval`、`exec`、`__import__`；不把 `torch`、`triton`、`flydsl` 模块赋给别的名字或传给函数，否则检查不到用了什么。
+
 HIP 源码：
 
 5. 只在入口所在的文件里注册一次算子，写法是 `TORCH_LIBRARY_EXPAND(TORCH_EXTENSION_NAME, m)`。
