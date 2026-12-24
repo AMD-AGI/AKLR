@@ -1,23 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 """A sampled DSpark draft's Markov block in two launches a step (``gfx950/markov``), offered
 through SGLang's draft sampler entry; checked against SGLang's ``draft_markov_block`` before
-capture on every rank. ``SGLANG_AMD_MONO_DSV41_MARKOV=0`` keeps SGLang's steps."""
+capture on every rank."""
 
 from __future__ import annotations
 
 import functools
 import logging
+import os
 
 import torch
 
 _LOGGER = logging.getLogger(__name__)
 
-ENV = "SGLANG_AMD_MONO_DSV41_MARKOV"
-
 # by file under sglang/ (test_contract.py pins them)
 SGLANG_READS = {
     # aklr: SGLang 0.5.23 has no graph_variants, no tensor_entry and no sharded_accept
-    # (``_Entries`` keeps the fields; ``disagrees`` and ``_shard_logits`` do without)
+    # (``_Entries`` keeps the fields; ``disagrees`` does without; its whole step logits
+    # keep SGLang's steps, ``_why_not``)
     "kernels/plugin_kernels/nvidia/spec.py": ("draft_sampler",),
     "srt/kernel_plugins/nvidia/binding.py": (
         "built_megakernel",
@@ -28,6 +28,9 @@ SGLANG_READS = {
     "srt/models/deepseek_v4_dspark.py": (
         "DSparkV4MarkovHead",
         "compute_base_logits",
+        "collapse_hc_head",
+        "_use_fp32_lm_head",
+        "_opt_markov_w2_tp_shard",
         "markov_head",
         "markov_w1",
         "markov_w2",
@@ -40,7 +43,14 @@ SGLANG_READS = {
         "lm_head",
         "num_embeddings_per_partition",
     ),
-    "srt/models/dspark.py": ("vocab_shard",),
+    "srt/models/dspark.py": (
+        "vocab_shard",
+        "gather_and_crop_vocab",
+        "project_through_lm_head",
+    ),
+    # SGLANG_AMD_MONO_DSV41_DRAFT_HEAD_MXFP8 (``_mxfp8_head``)
+    "kernels/ops/gemm/mxfp8_aiter_gfx95.py": ("aiter_mxfp8_blockscaled_linear",),
+    "srt/runtime_context.py": ("get_spec",),
     "srt/speculative/dspark_components/dspark_draft.py": (
         "draft_markov_block",
         "draft_markov_block(markov_head)",
@@ -82,11 +92,71 @@ class _Entries:
         return "the sampled DSpark draft's Markov block"
 
 
+# SGLANG_AMD_MONO_DSV41_DRAFT_HEAD_MXFP8=1: the draft's base logits from an MXFP8 copy of
+# the target lm_head shard (32 x 32 blocks, E8M0 scales; aiter's blockscale GEMM) at up to
+# this many rows: one 16-row tile of aiter's kernel, which reads half the bf16 head's
+# bytes (MI355X TP4 24 vs 51-54 us, TP2 60-65 vs 95-100 at 5-16 rows; past 16 rows each
+# tile re-reads the weight and it loses). Only the draft's proposals change; the verify
+# head, and so the output distribution, keep the bf16 head.
+DRAFT_HEAD_MXFP8_ROWS = 16
+_MXFP8_HEAD = os.environ.get("SGLANG_AMD_MONO_DSV41_DRAFT_HEAD_MXFP8", "1") == "1"  # aklr: on by default
+
+
+def _mxfp8_weight(weight: torch.Tensor, chunk: int = 4096):
+    """bf16 [N, K] -> (e4m3 [N, K], E8M0 codes [N / 32, K / 32]): each 32 x 32 block
+    scaled by the power of two that puts its largest magnitude at or below 448."""
+    n, k = weight.shape
+    q = torch.empty(n, k, dtype=torch.float8_e4m3fn, device=weight.device)
+    codes = torch.empty(n // 32, k // 32, dtype=torch.uint8, device=weight.device)
+    for r0 in range(0, n, chunk):
+        r1 = min(n, r0 + chunk)
+        blk = weight[r0:r1].float().view((r1 - r0) // 32, 32, k // 32, 32)
+        amax = blk.abs().amax(dim=(1, 3)).clamp(min=2.0**-120)
+        # aklr: a zero block's exponent would be -128, code 255 (E8M0's NaN): the smallest normal scale instead
+        e = torch.ceil(torch.log2(amax / 448.0)).clamp(min=-126)
+        q[r0:r1] = (
+            (blk / torch.exp2(e)[:, None, :, None])
+            .clamp(-448.0, 448.0)
+            .view(r1 - r0, k)
+            .to(torch.float8_e4m3fn)
+        )
+        codes[r0 // 32 : r1 // 32] = (e + 127).to(torch.uint8)
+    return q, codes
+
+
+def _mxfp8_head(hidden: torch.Tensor, lm_head) -> torch.Tensor | None:
+    """``project_through_lm_head`` from the MXFP8 copy, or None where it does not apply
+    (knob off, wider steps, a quantized or non-bf16 head, SGLang's own head dtype)."""
+    if not _MXFP8_HEAD or not 0 < hidden.shape[0] <= DRAFT_HEAD_MXFP8_ROWS:
+        return None
+    from sglang.srt.runtime_context import get_spec
+
+    w = lm_head.weight
+    if (
+        w.dtype != torch.bfloat16
+        or w.dim() != 2
+        or w.shape[0] % 32
+        or w.shape[1] % 32
+        # aklr: SGLang 0.5.23 has no --speculative-dspark-lm-head-dtype
+        or getattr(get_spec(), "speculative_dspark_lm_head_dtype", None) is not None
+    ):
+        return None
+    cache = lm_head.__dict__.get("_mono_mxfp8_head")
+    if cache is None:
+        if torch.cuda.is_current_stream_capturing():
+            return None  # quantized on an eager step, never in a graph
+        cache = _mxfp8_weight(w)
+        lm_head.__dict__["_mono_mxfp8_head"] = cache
+    from sglang.kernels.ops.gemm.mxfp8_aiter_gfx95 import (
+        aiter_mxfp8_blockscaled_linear,
+    )
+
+    return aiter_mxfp8_blockscaled_linear(hidden.to(torch.bfloat16), *cache)
+
+
 def install(model, deadline_s: float) -> None:
     """Offer the kernels' Markov block to the DSpark draft ``model``'s sampler."""
-    from aklr.plugins.sglang.monokernels.deepseek_v41.glue import flag
-
-    if not flag(ENV) or "_megakernel" in model.__dict__:
+    if "_megakernel" in model.__dict__:
         return
     model.__dict__["_megakernel"] = _Entries(
         functools.partial(_factory, model, deadline_s)
@@ -117,23 +187,6 @@ def _why_not(model, step_logits) -> str | None:
     if step_logits.shape[-1] != part:
         return "step logits gathered whole, not on the shards"
     return None
-
-
-def _shard_logits(model, step_logits):
-    """aklr: the step logits the kernels write. SGLang 0.5.23 keeps them whole (its draft
-    gathers a step's at every step, and has no ``sharded_accept``); AKLR's step-logits
-    routes keep the rank's shard and gather it before a sampled accept
-    (``aklr/plugins/sglang/speculative/dspark_step_logits.py``): theirs then."""
-    lm_head = getattr(model, "lm_head", None)
-    part = getattr(lm_head, "num_embeddings_per_partition", None)
-    if step_logits is None or part is None or step_logits.shape[-1] == int(part):
-        return step_logits
-    from aklr.plugins.sglang.speculative import dspark_step_logits
-
-    shards = dspark_step_logits.megakernel_shards(
-        int(part), step_logits.dtype, step_logits.device
-    )
-    return step_logits if shards is None else shards
 
 
 class _Sampler:
@@ -179,7 +232,7 @@ class _Sampler:
 
     def step(self, hidden_states, anchor_tokens):
         """SGLang's base logits and Markov block of a bs-row draft block."""
-        base_logits, confidence_features = self.model.compute_base_logits(hidden_states)
+        base_logits, confidence_features = self._base_logits(hidden_states)
         bs = anchor_tokens.shape[0]
         base = base_logits.view(bs, self.gamma, -1)
         out = self.out[: bs * self.gamma]
@@ -188,6 +241,34 @@ class _Sampler:
             self.step_logits[:bs],
         )  # fmt: skip
         return out.view(bs, self.gamma), confidence_features
+
+    def _base_logits(self, hidden_states):
+        """``compute_base_logits``; from the draft forward's normed rows when it left them
+        (``draft.DRAFT_TAIL``) for these very rows."""
+        from aklr.plugins.sglang.monokernels.deepseek_v41.draft import TAIL_KEY
+
+        model = self.model
+        tail = model.__dict__.get(TAIL_KEY)
+        if (
+            tail is None
+            or tail[0].data_ptr() != hidden_states.data_ptr()
+            or tail[0].numel() != hidden_states.numel()
+            or getattr(model, "_use_fp32_lm_head", False)
+        ):
+            return model.compute_base_logits(hidden_states)
+        from sglang.srt.models.dspark import (
+            gather_and_crop_vocab,
+            project_through_lm_head,
+        )
+
+        x_post_hc = model.collapse_hc_head(hidden_states)
+        normed = tail[1].view_as(x_post_hc)
+        logits = _mxfp8_head(normed, model.lm_head)
+        if logits is None:
+            logits = project_through_lm_head(normed, model.lm_head)
+        if not model._opt_markov_w2_tp_shard:
+            logits = gather_and_crop_vocab(logits, model.lm_head)
+        return logits, x_post_hc
 
     def disagrees(self, max_bs: int) -> str | None:
         """Why the kernels' block is not SGLang's on random inputs, or None."""
@@ -273,7 +354,6 @@ def _factory(
 
     if greedy_draft:
         return keep("a greedy draft")
-    step_logits = _shard_logits(model, step_logits)  # aklr
     why = _why_not(model, step_logits)
     group = getattr(model.markov_head, "_shard_group", None)
 

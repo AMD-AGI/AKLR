@@ -5,7 +5,9 @@ on:
     branches: [main]
     types: [opened, synchronize, reopened, labeled]
   schedule:
-    - cron: '17 10 * * 5'
+    # GitHub cannot read a repository variable here. This hourly tick asks AKLR_AGENTX_SCHEDULE_CRON,
+    # default 10:17 UTC Fridays, whether this hour should run.
+    - cron: '17 * * * *'
   workflow_dispatch:
     inputs:
       models:
@@ -37,9 +39,10 @@ permissions:
   contents: read
 
 concurrency:
-  # Ignored PR events and refused manual runs must not replace a requested run waiting for the
-  # GPU runner. The allowlist here must match benchmarks/perf/allowlist.yaml (a test checks it);
-  # the plan job still authorizes against main's allowlist.yaml.
+  # Ignored PR events and manual runs off main must not replace a requested run waiting for the
+  # GPU runner, and hourly schedule ticks have a group of their own, so a tick never replaces a
+  # queued manual run. A group cannot read files, so who may run is left to the plan job, which
+  # authorizes against main's benchmarks/allowlist.yaml.
   group: >-
     ${{ github.event_name == 'pull_request' &&
         github.event.pull_request.head.repo.full_name == github.repository &&
@@ -47,11 +50,9 @@ concurrency:
         (github.event.action != 'labeled' || github.event.label.name == 'ci:agentx-mi355x') &&
         format('agentx-pr-{0}', github.event.pull_request.number) ||
         github.event_name == 'pull_request' && format('agentx-ignored-{0}', github.run_id) ||
-        github.event_name == 'workflow_dispatch' &&
-        (github.ref != 'refs/heads/main' ||
-         !contains(fromJSON('["RuibinCheung", "xiaobochen-amd", "jiejingzhangamd", "zhenhuang12", "kyle-256"]'),
-                   github.triggering_actor)) &&
+        github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' &&
         format('agentx-refused-{0}', github.run_id) ||
+        github.event_name == 'schedule' && 'agentx-schedule' ||
         'agentx-weekly' }}
   # A new commit on a labeled PR supersedes its running AgentX run; ignored PR events have a
   # group of their own, and scheduled and manual runs still queue.
@@ -60,15 +61,43 @@ concurrency:
 defaults:
   run:
     shell: bash
-    working-directory: benchmarks/perf
+    working-directory: benchmarks
 
 env:
   PYTHONDONTWRITEBYTECODE: '1'
 
 jobs:
+  schedule-gate:
+    if: github.event_name == 'schedule' && vars.AKLR_AGENTX_SCHEDULE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      due: ${{ steps.cron.outputs.due }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: cron
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCHEDULE_CRON: ${{ vars.AKLR_AGENTX_SCHEDULE_CRON }}
+          SCHEDULE_DEFAULT: '17 10 * * 5'
+          SCHEDULE_TICK_MINUTE: '17'
+        run: |
+          SCHEDULE_AT=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
+          export SCHEDULE_AT
+          python3 .github/scripts/schedule_due.py
+        working-directory: .
+
   plan:
+    needs: schedule-gate
     if: >-
-      (github.event_name != 'schedule' || vars.AKLR_AGENTX_SCHEDULE_ENABLED == 'true') &&
+      always() && !cancelled() && !failure() &&
+      (github.event_name != 'schedule' ||
+       (vars.AKLR_AGENTX_SCHEDULE_ENABLED == 'true' && needs.schedule-gate.outputs.due == 'true')) &&
       (github.event_name != 'pull_request' ||
        (github.event.pull_request.head.repo.full_name == github.repository &&
         contains(github.event.pull_request.labels.*.name, 'ci:agentx-mi355x') &&
@@ -100,7 +129,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api -H 'Accept: application/vnd.github.raw+json' \
-            "repos/$GITHUB_REPOSITORY/contents/benchmarks/perf/allowlist.yaml?ref=main" > "$RUNNER_TEMP/allowlist.yaml"
+            "repos/$GITHUB_REPOSITORY/contents/benchmarks/allowlist.yaml?ref=main" > "$RUNNER_TEMP/allowlist.yaml"
       - name: Read the PR comments that may authorize AgentX
         # Read them now rather than from the event, so a re-run after a reviewer's comment uses it.
         if: github.event_name == 'pull_request'
@@ -293,7 +322,7 @@ jobs:
           BOT_LOGIN: ${{ vars.AKLR_AGENTX_BOT_LOGIN }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          bash ../../.github/scripts/commit_site_data.sh agentx \
+          bash ../.github/scripts/commit_site_data.sh agentx \
             "agentx: publish run $GITHUB_RUN_ID of ${GITHUB_SHA::12}" \
             python3 -m agentx publish --site "$RUNNER_TEMP/site" --run-id "$GITHUB_RUN_ID" \
             --run-url "$RUN_URL" --commit "$GITHUB_SHA" --ref "$GITHUB_REF" --event "$GITHUB_EVENT_NAME" --section

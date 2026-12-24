@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 
 from aklr.core.contract.fastkey import FastKey, FastKeyCodec
 from aklr.core.contract.spec import axes_text
-from aklr.core.platform.env import trace_mode
+from aklr.core.platform import env
 from aklr.core.runtime.builder import Runnable
 
 if TYPE_CHECKING:
@@ -96,5 +96,5 @@ class Trace:
 @functools.cache
 def trace() -> Trace | None:
     """The process's trace, ``None`` while ``AKLR_TRACE`` is off; read once."""
-    mode = trace_mode()
-    return None if mode == "0" else Trace(mode)
+    mode = env.AKLR_TRACE
+    return None if mode in ("", "0") else Trace(mode)

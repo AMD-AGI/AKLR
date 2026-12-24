@@ -34,20 +34,30 @@ class ContractWorkload:
     distributions: dict[str, dict[str, Any]]
 
     @classmethod
-    def of(cls, schema: OpContract, axes: Mapping[str, int]) -> ContractWorkload:
+    def of(
+        cls, schema: OpContract, axes: Mapping[str, int], sizes: Mapping[str, int] | None = None
+    ) -> ContractWorkload:
         contract = ContractRegistry.default().get(schema.contract_id)
         workload = next(w for w in schema.workloads if w.axes == dict(axes))
-        point = schema.point_with_contract_id(workload.axes, contract.contract_id)
+        sizes = dict(sizes or workload.axes)
+        if sizes.keys() != workload.axes.keys() or any(
+            sizes[a] != v for a, v in workload.axes.items() if not contract.axes[a].any_size
+        ):
+            raise ValueError(
+                f"{sizes} differs from the workload {workload.axes} in more than its any_size axes"
+            )
+        point = schema.point_with_contract_id(sizes, contract.contract_id)
         contract.check_point(point)
         schema_json = schema.model_dump(mode="json")
         key = axes_text(workload.axes)
+        workload_json = next(w for w in schema_json["workloads"] if axes_text(w["axes"]) == key)
         return cls(
             schema=schema,
             contract=contract,
             workload=workload,
             point=point,
             schema_json=schema_json,
-            workload_json=next(w for w in schema_json["workloads"] if axes_text(w["axes"]) == key),
+            workload_json=workload_json if sizes == workload.axes else {**workload_json, "axes": sizes},
             distributions=schema.distributions_at(point),
         )
 

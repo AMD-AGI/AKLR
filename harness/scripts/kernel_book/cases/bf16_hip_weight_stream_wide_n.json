@@ -1,0 +1,35 @@
+{
+  "sources": {
+    "kernel_1": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192"
+      }
+    },
+    "kernel_2": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n19360_k6144"
+      }
+    },
+    "kernel_3": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n62080_k4096"
+      }
+    },
+    "kernel_4": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n124160_k4096"
+      }
+    },
+    "kernel_5.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n19360_k6144"
+      },
+      "replace": [
+        [
+          "gemm_n19360_k6144 serves",
+          "this kernel serves"
+        ]
+      ]
+    }
+  }
+}

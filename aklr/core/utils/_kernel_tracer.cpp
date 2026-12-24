@@ -4,10 +4,20 @@
  * Copyright (c) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
  **************************************************************************************************/
 
-// Kernel dispatch timestamps from rocprofiler-sdk, with replayed graph dispatches
-// bound to the node and scope that captured them. A graph exec forms its kernel
-// arguments at fixed addresses. Calibration identifies each node's addresses by
-// toggling nodes and swallowing every kernel packet of the calibration launches.
+// Kernel dispatch timestamps of replayed graph dispatches, bound to the node and
+// scope that captured them. A graph exec forms its kernel arguments at fixed
+// addresses. Calibration identifies each node's addresses by toggling nodes and
+// swallowing every kernel packet of the calibration launches.
+// The tool times a kernel with a completion signal of its own on the packet, read
+// through ROCr. A packet that follows one with a completion signal completes no
+// sooner than about 4 us after it, however short its kernel, so rocprofiler-sdk's
+// kernel dispatch tracing, which signals every packet, cannot time a shorter
+// kernel. The tool signals only kernels captured in a scope, and never two
+// neighbours on a queue in one replay: each is timed in some of the replays, and
+// reported in the others at the mean of those, so a kernel has one record per
+// replay.
+// A signal the runtime itself puts on a packet stays, or, on a kernel the tool
+// signals, moves to a barrier behind the kernel.
 // The Python session adapter consumes these records directly, without Kineto.
 #include <cxxabi.h>
 #include <hip/hip_runtime_api.h>
@@ -32,9 +42,11 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -56,23 +68,18 @@
 namespace aklr::kernel_tracer {
 namespace {
 
-// a kernel dispatch or memory copy of the window
+// a timed kernel dispatch of the window's graph replays
 struct Dispatch {
-  uint64_t correlation; // the HIP call's that enqueued it
-  uint64_t tag;         // the graph exec plan and node it replays; 0 for none
-  uint64_t dispatch_id;
-  uint64_t kernel_id;
-  uint64_t start;
-  uint64_t end;
-  uint64_t queue;
-  rocprofiler_memory_copy_operation_t copy; // NONE for a kernel
-  uint64_t bytes;
-  uint32_t grid[3];      // in work-items
-  uint32_t workgroup[3]; // in work-items
+  uint64_t tag;           // the graph exec plan and node it replays
+  uint64_t slot;          // its kernel argument address: one per packet of an exec
+  uint64_t kernel_object; // names its kernel
+  uint64_t nanoseconds;
+  uint32_t grid;      // in work-items, along x
+  uint32_t workgroup; // in work-items, along x
 };
 
-// the graph exec plan and node a dispatch replays (-1 for none), and the HIP
-// call and scope that captured the node (0 for a node added by hand)
+// the graph exec plan and node a dispatch replays, and the HIP call and scope
+// that captured the node
 struct Attribution {
   int64_t exec = -1;
   int64_t node = -1;
@@ -87,13 +94,14 @@ struct Profile {
   std::vector<std::string> kernels;
 };
 
-
-// a dispatch's external correlation id: its window above, the plan and node
-// that dispatched it below
+// a packet's tag: the plan and the node that dispatches it
 constexpr int kNodeBits = 24;
 constexpr int kTagBits = 48;
 constexpr uint64_t kNodeMask = (1ull << kNodeBits) - 1;
 constexpr uint64_t kPlanMask = (1ull << (kTagBits - kNodeBits)) - 1;
+// the completion signals the tool makes before it waits, up to a second, for
+// the oldest kernel to return one; it makes one more when that kernel does not
+constexpr size_t kSignals = 1024;
 
 // a node of a graph exec, and the HIP call and scope that made it: a capture's,
 // or the call that added it by hand
@@ -146,20 +154,49 @@ struct Entered {
   bool &flag;
 };
 
-// the kernel packets of a batch the interceptor hands rocprofiler-sdk, each
-// with its plan and node, which on_dispatch takes in order
-struct Batch {
-  const std::vector<uint64_t> *tags = nullptr;
-  size_t next = 0;
+// a kernel argument address of a planned exec: its plan and node, and whether a
+// scope captured the node
+struct Slot {
+  uint64_t tag = 0;
+  bool timed = false;
+};
+
+// a kernel packet of an exec: its plan and node, and its kernel argument
+// address, which another exec may take once this one is destroyed
+struct Key {
+  uint64_t tag = 0;
+  uint64_t slot = 0;
+  bool operator==(const Key &other) const {
+    return tag == other.tag && slot == other.slot;
+  }
+};
+
+struct KeyHash {
+  size_t operator()(const Key &key) const {
+    return std::hash<uint64_t>()(key.tag * 0x9e3779b97f4a7c15ull ^ key.slot);
+  }
+};
+
+// a kernel packet running with one of the tool's completion signals
+struct Pending {
+  hsa_signal_t signal;
+  hsa_agent_t agent;
+  Dispatch dispatch;
+  uint64_t batch; // the batch that writes it
+};
+
+// the last kernel packet written to a queue
+struct Last {
+  bool signalled = false;
+  Key key; // its tag 0 unless a scope captured its node
 };
 
 thread_local bool t_in_tool =
     false; // the tool's own HIP queries reach its HIP API callback too
 thread_local bool t_in_hsa = false; // and its HSA calls its HSA API callback
 thread_local bool t_calibrating = false; // the slots it reserves are swallowed
-thread_local Batch t_batch;
-// the interceptor's per-thread buffers, never destroyed, as below
-thread_local auto *t_tags = new std::vector<uint64_t>();
+thread_local uint64_t t_batch = 0; // the batch the thread is rewriting
+// the interceptor's per-thread buffer, never destroyed, as below
 thread_local auto *t_rewritten =
     new std::vector<hsa_kernel_dispatch_packet_t>();
 
@@ -175,6 +212,29 @@ std::optional<uint64_t> kernarg_of(const hsa_kernel_dispatch_packet_t &packet) {
     return reinterpret_cast<uint64_t>(packet.kernarg_address);
   }
   return std::nullopt;
+}
+
+// the fields the tool reads and writes sit where the standard packet has them
+static_assert(offsetof(hsa_amd_ext_kernel_dispatch_packet_t, kernarg_address) ==
+              offsetof(hsa_kernel_dispatch_packet_t, kernarg_address));
+static_assert(offsetof(hsa_amd_ext_kernel_dispatch_packet_t, kernel_object) ==
+              offsetof(hsa_kernel_dispatch_packet_t, kernel_object));
+static_assert(offsetof(hsa_amd_ext_kernel_dispatch_packet_t, workgroup_size_x) ==
+              offsetof(hsa_kernel_dispatch_packet_t, workgroup_size_x));
+static_assert(offsetof(hsa_amd_ext_kernel_dispatch_packet_t, completion_signal) ==
+              offsetof(hsa_kernel_dispatch_packet_t, completion_signal));
+
+// a kernel dispatch packet's grid along x, in work-items; AMD's extended
+// packet counts it in clusters of workgroups where the standard one has it
+uint32_t grid_of(const hsa_kernel_dispatch_packet_t &packet) {
+  const auto type = (packet.header >> HSA_PACKET_HEADER_TYPE) &
+                    ((1 << HSA_PACKET_HEADER_WIDTH_TYPE) - 1);
+  if (type != HSA_PACKET_TYPE_VENDOR_SPECIFIC)
+    return packet.grid_size_x;
+  const auto &extended =
+      reinterpret_cast<const hsa_amd_ext_kernel_dispatch_packet_t &>(packet);
+  return extended.cluster_count_x * extended.cluster_size_x *
+         extended.workgroup_size_x;
 }
 
 class KernelTracer {
@@ -225,26 +285,24 @@ public:
           "ROCPROFILER_REGISTER_LIBRARY)");
     }
     check(status, "register");
-    if (dispatches_.handle == 0) {
+    if (hip_.handle == 0) {
       throw std::runtime_error(
           "aklr kernel tracer: rocprofiler-sdk did not configure the tool");
     }
   }
 
-  // a window records every dispatch and HIP call; between windows the tool
-  // sees only code objects load and queues come into use
+  // a window sees every HIP call and times the kernels its graph replays
+  // dispatch from a scope; between windows the tool sees only code objects
+  // load and queues come into use
   void start() {
-    if (!intercept_register_) {
+    if (!intercept_register_ || !core_ || !ext_) {
       throw std::runtime_error("aklr kernel tracer: rocprofiler-sdk gave no "
                                "HSA table to intercept queues with");
     }
     {
       std::lock_guard<std::mutex> lock(mutex_);
-      window_.clear();
-      call_scopes_.clear();
       launched_.clear();
       unattributable_.clear();
-      dropped_ = 0;
       // an exec or graph may have changed while the HIP calls went unseen
       plans_.clear();
       planned_.clear();
@@ -259,11 +317,19 @@ public:
       slots_.clear();
       planned_slots_ = 0;
     }
-    enqueued_ = 0;
-    misaligned_ = false;
-    window_serial_ = window_serial_ % 0xffff + 1;
+    {
+      std::lock_guard<std::mutex> lock(signals_mutex_);
+      // a failed window's: their kernels may still run, so they are not reused
+      signals_ -= pending_.size();
+      pending_.clear();
+      window_.clear();
+      seen_.clear();
+      passes_.clear();
+      last_.clear();
+      yield_.clear();
+    }
     check(rocprofiler_start_context(hip_), "start");
-    check(rocprofiler_start_context(dispatches_), "start");
+    timing_ = true;
   }
 
   // the HIP calls a thread makes between push and pop capture their graph nodes
@@ -281,22 +347,43 @@ public:
   }
 
   void stop() {
-    check(rocprofiler_stop_context(dispatches_), "stop");
+    timing_ = false;
     check(rocprofiler_stop_context(hip_), "stop");
   }
 
   // The completed window, after stop().
   Profile profile() {
-    await_dispatches();
+    std::vector<Dispatch> window;
+    std::map<uint64_t, uint64_t> seen;
+    std::unordered_map<Key, uint64_t, KeyHash> passes;
+    {
+      std::lock_guard<std::mutex> lock(fault_mutex_);
+      if (!fault_.empty())
+        throw std::runtime_error("the kernel tracer failed: " + fault_);
+    }
+    {
+      std::lock_guard<std::mutex> lock(signals_mutex_);
+      while (!pending_.empty()) {
+        if (!completed(pending_.front().signal, true)) {
+          throw std::runtime_error(
+              "a kernel of the graph replays did not complete");
+        }
+        collect_front();
+      }
+      window.swap(window_);
+      seen.swap(seen_);
+      passes.swap(passes_);
+    }
+    fill_untimed(window, passes);
     std::lock_guard<std::mutex> lock(mutex_);
     Profile profile;
-    profile.attribution = attribute();
-    for (const auto &dispatch : window_) {
-      auto name = names_.find(dispatch.kernel_id);
+    profile.attribution = attribute(window, seen);
+    for (const auto &dispatch : window) {
+      auto name = names_.find(dispatch.kernel_object);
       profile.kernels.push_back(name == names_.end() ? "<unknown kernel>"
                                                      : demangle(name->second));
     }
-    profile.dispatches.swap(window_);
+    profile.dispatches = std::move(window);
     return profile;
   }
 
@@ -316,35 +403,38 @@ private:
     return id;
   }
 
-  // a dispatch's record arrives after the GPU ran it, from rocprofiler-sdk's
-  // own thread
-  void await_dispatches() {
-    for (int wait = 0;; ++wait) {
-      check(rocprofiler_flush_buffer(buffer_), "flush");
-      std::lock_guard<std::mutex> lock(mutex_);
-      if (dropped_) {
-        throw std::runtime_error("rocprofiler-sdk dropped " +
-                                 std::to_string(dropped_) + " records");
-      }
-      const auto recorded = static_cast<uint64_t>(
-          std::count_if(window_.begin(), window_.end(), [](const Dispatch &d) {
-            return d.copy == ROCPROFILER_MEMORY_COPY_NONE;
-          }));
-      if (recorded == enqueued_)
-        return;
-      if (wait == 10000) {
-        throw std::runtime_error("rocprofiler-sdk recorded " +
-                                 std::to_string(recorded) + " of " +
-                                 std::to_string(enqueued_.load()) +
-                                 " kernel dispatches of the graph replays");
-      }
-      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  // a record at the kernel's mean time for each replay that did not time it
+  static void
+  fill_untimed(std::vector<Dispatch> &window,
+               const std::unordered_map<Key, uint64_t, KeyHash> &passes) {
+    struct Timed {
+      size_t first = 0;
+      uint64_t count = 0;
+      uint64_t nanoseconds = 0;
+    };
+    std::unordered_map<Key, Timed, KeyHash> timed;
+    for (size_t i = 0; i < window.size(); ++i) {
+      auto &kernel = timed[{window[i].tag, window[i].slot}];
+      if (kernel.count++ == 0)
+        kernel.first = i;
+      kernel.nanoseconds += window[i].nanoseconds;
+    }
+    for (const auto &[key, kernel] : timed) {
+      auto replays = passes.find(key);
+      if (replays == passes.end() || replays->second <= kernel.count)
+        continue;
+      Dispatch mean = window[kernel.first];
+      mean.nanoseconds = (kernel.nanoseconds + kernel.count / 2) / kernel.count;
+      window.insert(window.end(), replays->second - kernel.count, mean);
     }
   }
 
-  // each window dispatch's plan, node and capturing call, every replayed
-  // dispatch of a planned exec bound; the caller holds mutex_
-  std::vector<Attribution> attribute() const {
+  // each timed dispatch's plan, node and capturing call, every replayed packet
+  // of a planned exec bound and every one a scope captured timed; the caller
+  // holds mutex_
+  std::vector<Attribution>
+  attribute(const std::vector<Dispatch> &window,
+            std::map<uint64_t, uint64_t> &seen) const {
     if (!unattributable_.empty()) {
       throw std::runtime_error("cannot attribute the replays of a graph with " +
                                unattributable_);
@@ -358,20 +448,10 @@ private:
       throw std::runtime_error("calibration could not restore a graph node's "
                                "enabled state");
     }
-    if (misaligned_) {
-      throw std::runtime_error("rocprofiler-sdk took the kernel packets of the "
-                               "graph replays out of order");
-    }
-    std::vector<Attribution> attribution(window_.size());
-    std::map<uint64_t, uint64_t> bound; // plan -> its window dispatches
-    for (size_t i = 0; i < window_.size(); ++i) {
-      const uint64_t tag = window_[i].tag;
-      if (!tag) {
-        auto scope = call_scopes_.find(window_[i].correlation);
-        if (scope != call_scopes_.end())
-          attribution[i].scope = scope->second;
-        continue;
-      }
+    std::vector<Attribution> attribution(window.size());
+    std::unordered_set<Key, KeyHash> timed;
+    for (size_t i = 0; i < window.size(); ++i) {
+      const uint64_t tag = window[i].tag;
       const uint64_t serial = tag >> kNodeBits, node = tag & kNodeMask;
       auto plan = planned_.find(serial);
       if (plan == planned_.end() || node >= plan->second->info.size()) {
@@ -385,14 +465,26 @@ private:
       }
       attribution[i] = {static_cast<int64_t>(serial),
                         static_cast<int64_t>(node), info.call, info.scope};
-      ++bound[serial];
+      timed.insert({tag, window[i].slot});
     }
     for (const auto &[serial, expected] : launched_) {
-      if (bound[serial] != expected) {
-        throw std::runtime_error(std::to_string(bound[serial]) + " of " +
+      if (seen[serial] != expected) {
+        throw std::runtime_error(std::to_string(seen[serial]) + " of " +
                                  std::to_string(expected) +
                                  " dispatches of the graph replays bound to "
                                  "their graph nodes");
+      }
+      auto plan = planned_.find(serial);
+      if (plan == planned_.end())
+        continue;
+      for (const auto &[kernarg, node] : plan->second->slots) {
+        if (plan->second->info[node].scope && plan->second->enabled[node] &&
+            !timed.count({(serial << kNodeBits) | node, kernarg})) {
+          throw std::runtime_error(
+              "a kernel of the graph replays was never timed: neighbours on a "
+              "queue are timed in different replays, so a graph of them needs "
+              "at least two");
+        }
       }
     }
     return attribution;
@@ -412,17 +504,17 @@ private:
     if (type != ROCPROFILER_HSA_TABLE || count == 0)
       return;
     const auto *table = static_cast<const HsaApiTable *>(tables[0]);
-    static_cast<KernelTracer *>(data)->intercept_register_ =
+    auto &tracer = *static_cast<KernelTracer *>(data);
+    tracer.intercept_register_ =
         table->amd_ext_->hsa_amd_queue_intercept_register_fn;
+    tracer.core_ = table->core_;
+    tracer.ext_ = table->amd_ext_;
   }
 
   static int initialize(rocprofiler_client_finalize_t, void *tool_data) {
     auto &tracer = *static_cast<KernelTracer *>(tool_data);
     rocprofiler_tracing_operation_t symbol =
         ROCPROFILER_CODE_OBJECT_DEVICE_KERNEL_SYMBOL_REGISTER;
-    rocprofiler_external_correlation_id_request_kind_t requests[] = {
-        ROCPROFILER_EXTERNAL_CORRELATION_REQUEST_KERNEL_DISPATCH,
-        ROCPROFILER_EXTERNAL_CORRELATION_REQUEST_MEMORY_COPY};
     // the calls that create a queue, reserve its slots or destroy it
     std::vector<rocprofiler_tracing_operation_t> core = {
         ROCPROFILER_HSA_CORE_API_ID_hsa_queue_create,
@@ -461,21 +553,19 @@ private:
         rocprofiler_configure_callback_tracing_service(
             tracer.hip_, ROCPROFILER_CALLBACK_TRACING_HIP_RUNTIME_API, nullptr,
             0, &KernelTracer::on_hip, &tracer) != ROCPROFILER_STATUS_SUCCESS ||
+        // never started: rocprofiler-sdk has ROCr make interceptable queues
+        // only for a tool that configures kernel dispatch tracing
         rocprofiler_create_context(&tracer.dispatches_) !=
             ROCPROFILER_STATUS_SUCCESS ||
         rocprofiler_create_buffer(
-            tracer.dispatches_, 1 << 22, 1 << 21,
-            ROCPROFILER_BUFFER_POLICY_LOSSLESS, &KernelTracer::collect, &tracer,
-            &tracer.buffer_) != ROCPROFILER_STATUS_SUCCESS ||
+            tracer.dispatches_, 1 << 12, 1 << 11,
+            ROCPROFILER_BUFFER_POLICY_LOSSLESS,
+            [](rocprofiler_context_id_t, rocprofiler_buffer_id_t,
+               rocprofiler_record_header_t **, size_t, void *, uint64_t) {},
+            nullptr, &tracer.buffer_) != ROCPROFILER_STATUS_SUCCESS ||
         rocprofiler_configure_buffer_tracing_service(
             tracer.dispatches_, ROCPROFILER_BUFFER_TRACING_KERNEL_DISPATCH,
             nullptr, 0, tracer.buffer_) != ROCPROFILER_STATUS_SUCCESS ||
-        rocprofiler_configure_buffer_tracing_service(
-            tracer.dispatches_, ROCPROFILER_BUFFER_TRACING_MEMORY_COPY, nullptr,
-            0, tracer.buffer_) != ROCPROFILER_STATUS_SUCCESS ||
-        rocprofiler_configure_external_correlation_id_request_service(
-            tracer.dispatches_, requests, 2, &KernelTracer::on_dispatch,
-            &tracer) != ROCPROFILER_STATUS_SUCCESS ||
         rocprofiler_start_context(tracer.symbols_) !=
             ROCPROFILER_STATUS_SUCCESS ||
         rocprofiler_start_context(tracer.queues_) !=
@@ -504,7 +594,7 @@ private:
       name.remove_suffix(3); // the kernel descriptor's, not the kernel's
     }
     std::lock_guard<std::mutex> lock(tracer.mutex_);
-    tracer.names_.emplace(symbol->kernel_id, name);
+    tracer.names_[symbol->kernel_object] = std::string(name);
   }
 
   // shortcut: a queue in use before the attach is intercepted when a thread
@@ -588,12 +678,20 @@ private:
     if (intercept_register_(q, &KernelTracer::on_packets, q) !=
         HSA_STATUS_SUCCESS) {
       unintercepted_ = true; // not a ROCr intercept queue
+      return;
     }
+    // ROCr stamps a signalled packet's start and end only on a profiled queue
+    ext_->hsa_amd_profiling_set_profiler_enabled_fn(q, 1);
   }
 
   void forget(const hsa_queue_t *queue) {
-    std::lock_guard<std::mutex> lock(queues_mutex_);
-    intercepted_.erase(queue);
+    {
+      std::lock_guard<std::mutex> lock(queues_mutex_);
+      intercepted_.erase(queue);
+    }
+    // a queue made at its address starts with no packet before its first
+    std::lock_guard<std::mutex> lock(signals_mutex_);
+    last_.erase(queue);
   }
 
   void reserve(const hsa_queue_t *queue, uint64_t first, uint64_t count) {
@@ -601,68 +699,220 @@ private:
     reserved_.emplace_back(queue, first, first + count);
   }
 
-  // ROCr hands each batch of packets written to an intercepted queue here
-  // first, on the thread that rang its doorbell, before rocprofiler-sdk's own
-  // interceptor; the batch's slots begin at first
+  // ROCr hands each batch of packets written to an intercepted queue here, on
+  // the thread that rang its doorbell; the batch's slots begin at first
   static void on_packets(const void *data, uint64_t count, uint64_t first,
                          void *queue,
                          hsa_amd_queue_intercept_packet_writer writer) {
     auto &tracer = instance();
     const bool calibrating = tracer.calibrating_.load();
-    if (!calibrating && tracer.planned_slots_.load() == 0) {
+    if (!calibrating &&
+        (!tracer.timing_.load() || tracer.planned_slots_.load() == 0)) {
       writer(data, count);
       return;
     }
     const auto *packets =
         static_cast<const hsa_kernel_dispatch_packet_t *>(data);
-    bool tagged = false;
+    t_rewritten->clear();
+    t_batch = ++tracer.batches_;
     tracer.guarded([&] {
       tracer.read_batch(packets, count, first,
-                        static_cast<const hsa_queue_t *>(queue), calibrating);
-      tagged = true;
+                        static_cast<hsa_queue_t *>(queue), calibrating);
     });
-    auto &tags = *t_tags;
     auto &rewritten = *t_rewritten;
-    const Batch outer = t_batch;
-    t_batch = {tagged ? &tags : nullptr, 0};
-    writer(tagged && !rewritten.empty() ? rewritten.data() : data, count);
-    // rocprofiler-sdk takes every kernel packet of a batch it traces, or none
-    if (tagged && t_batch.next != 0 && t_batch.next != tags.size())
-      tracer.misaligned_ = true;
-    t_batch = outer;
+    // what it rewrote before a failure stands: those kernels are pending
+    if (rewritten.empty()) {
+      writer(data, count);
+    } else {
+      writer(rewritten.data(), rewritten.size());
+    }
   }
 
-  // a batch's kernel packets: the calibration's own swallowed into
-  // t_rewritten, every other's plan and node into t_tags
+  // a batch's kernel packets, rewritten into t_rewritten: the calibration's
+  // own swallowed, a planned exec's counted and, when a scope captured its
+  // node and its neighbour before carries no signal of the tool's, signalled
   void read_batch(const hsa_kernel_dispatch_packet_t *packets, uint64_t count,
-                  uint64_t first, const hsa_queue_t *queue, bool calibrating) {
+                  uint64_t first, hsa_queue_t *queue, bool calibrating) {
     auto &tracer = *this;
-    auto &tags = *t_tags;
     auto &rewritten = *t_rewritten;
-    tags.clear();
     rewritten.clear();
-    for (uint64_t i = 0; i < count; ++i) {
-      const auto kernarg = kernarg_of(packets[i]);
-      if (!kernarg)
-        continue;
-      if (calibrating && tracer.swallow(queue, first + i, *kernarg)) {
-        if (rewritten.empty())
-          rewritten.assign(packets, packets + count);
-        // a barrier keeps the packet's fences, barrier bit and completion
-        // signal, and runs nothing
-        const uint16_t header = packets[i].header;
-        const hsa_signal_t completion = packets[i].completion_signal;
-        auto &barrier =
-            reinterpret_cast<hsa_barrier_and_packet_t &>(rewritten[i]);
-        barrier = hsa_barrier_and_packet_t{};
-        barrier.completion_signal = completion;
+    std::vector<std::pair<uint64_t, hsa_signal_t>> moved;
+    // the runtime's signals taken off their kernels go behind them, also when
+    // a later packet fails: the batch is written as far as it was rewritten,
+    // and a stream waiting on a signal that went nowhere would wait for ever
+    const auto settle = [&] {
+      for (auto move = moved.rbegin(); move != moved.rend(); ++move) {
+        hsa_kernel_dispatch_packet_t packet{};
+        auto &barrier = reinterpret_cast<hsa_barrier_and_packet_t &>(packet);
+        barrier.completion_signal = move->second;
         barrier.header = static_cast<uint16_t>(
-            (header & ~((1 << HSA_PACKET_HEADER_WIDTH_TYPE) - 1)) |
-            (HSA_PACKET_TYPE_BARRIER_AND << HSA_PACKET_HEADER_TYPE));
-        continue;
+            (HSA_PACKET_TYPE_BARRIER_AND << HSA_PACKET_HEADER_TYPE) |
+            (1 << HSA_PACKET_HEADER_BARRIER));
+        rewritten.insert(rewritten.begin() + move->first + 1, packet);
       }
-      tags.push_back(tracer.tag(*kernarg));
+      moved.clear();
+    };
+    try {
+      for (uint64_t i = 0; i < count; ++i)
+        read_packet(packets, count, first, i, queue, calibrating, moved);
+    } catch (...) {
+      settle();
+      throw;
     }
+    settle();
+  }
+
+  // one packet of a batch, as read_batch says; moved gets the runtime's
+  // completion signal the tool's replaced, by the packet's index
+  void read_packet(const hsa_kernel_dispatch_packet_t *packets, uint64_t count,
+                   uint64_t first, uint64_t i, hsa_queue_t *queue,
+                   bool calibrating,
+                   std::vector<std::pair<uint64_t, hsa_signal_t>> &moved) {
+    auto &tracer = *this;
+    auto &rewritten = *t_rewritten;
+    const auto kernarg = kernarg_of(packets[i]);
+    if (!kernarg)
+      return;
+    if (calibrating && tracer.swallow(queue, first + i, *kernarg)) {
+      if (rewritten.empty())
+        rewritten.assign(packets, packets + count);
+      // a barrier keeps the packet's fences, barrier bit and completion
+      // signal, and runs nothing
+      const uint16_t header = packets[i].header;
+      const hsa_signal_t completion = packets[i].completion_signal;
+      auto &barrier =
+          reinterpret_cast<hsa_barrier_and_packet_t &>(rewritten[i]);
+      barrier = hsa_barrier_and_packet_t{};
+      barrier.completion_signal = completion;
+      barrier.header = static_cast<uint16_t>(
+          (header & ~((1 << HSA_PACKET_HEADER_WIDTH_TYPE) - 1)) |
+          (HSA_PACKET_TYPE_BARRIER_AND << HSA_PACKET_HEADER_TYPE));
+      return;
+    }
+    if (!tracer.timing_.load())
+      return;
+    const Slot slot = tracer.slot(*kernarg);
+    std::unique_lock<std::mutex> lock(signals_mutex_);
+    const Last before = std::exchange(last_[queue], {});
+    if (!slot.tag)
+      return;
+    ++seen_[slot.tag >> kNodeBits];
+    if (!slot.timed)
+      return;
+    const Key key{slot.tag, *kernarg};
+    ++passes_[key];
+    last_[queue].key = key;
+    // each of two neighbours is timed in the replays the other is not
+    if (yield_.erase(key))
+      return;
+    if (before.signalled) {
+      if (before.key.tag)
+        yield_.insert(before.key);
+      return;
+    }
+    hsa_agent_t agent{};
+    if (ext_->hsa_amd_queue_get_info_fn(queue, HSA_AMD_QUEUE_INFO_AGENT,
+                                        &agent) != HSA_STATUS_SUCCESS) {
+      throw std::runtime_error("ROCr gave no agent for a queue");
+    }
+    const auto signal = acquire(lock);
+    if (!signal)
+      return;
+    if (rewritten.empty())
+      rewritten.assign(packets, packets + count);
+    // the runtime's own signal, which a joining stream waits on, moves to a
+    // barrier behind the kernel
+    if (packets[i].completion_signal.handle != 0)
+      moved.emplace_back(i, packets[i].completion_signal);
+    rewritten[i].completion_signal = *signal;
+    pending_.push_back(
+        {*signal,
+         agent,
+         {slot.tag, *kernarg, packets[i].kernel_object, 0,
+          grid_of(packets[i]), packets[i].workgroup_size_x},
+         t_batch});
+    // looked up again: acquire may have let the lock go
+    last_[queue] = {true, key};
+  }
+
+  // a completion signal for a kernel packet, at 1: a free one, one a kernel
+  // that completed returns, or a new one; nullopt when ROCr makes none. The
+  // caller holds signals_mutex_ through lock
+  std::optional<hsa_signal_t> acquire(std::unique_lock<std::mutex> &lock) {
+    const auto collect = [&] {
+      while (free_.empty() && !pending_.empty() &&
+             completed(pending_.front().signal, false))
+        collect_front();
+    };
+    collect();
+    // past kSignals, wait for the oldest kernel unless this batch holds it: it
+    // completes only once the batch is written. Another thread's batch may
+    // hold it too, so the lock is let go for that thread to write it
+    if (free_.empty() && signals_ >= kSignals && !pending_.empty() &&
+        pending_.front().batch != t_batch) {
+      const hsa_signal_t oldest = pending_.front().signal;
+      lock.unlock();
+      completed(oldest, true);
+      lock.lock();
+      collect();
+    }
+    if (!free_.empty()) {
+      const hsa_signal_t signal = free_.back();
+      free_.pop_back();
+      return signal;
+    }
+    hsa_signal_t signal{};
+    if (core_->hsa_signal_create_fn(1, 0, nullptr, &signal) !=
+        HSA_STATUS_SUCCESS) {
+      fault("ROCr made no completion signal to time a kernel with");
+      return std::nullopt;
+    }
+    ++signals_;
+    return signal;
+  }
+
+  // whether the kernel a signal went out with completed, waiting up to a
+  // second when asked to
+  bool completed(hsa_signal_t signal, bool wait) const {
+    if (core_->hsa_signal_load_relaxed_fn(signal) < 1)
+      return true;
+    if (!wait)
+      return false;
+    const auto deadline =
+        std::chrono::steady_clock::now() + std::chrono::seconds(1);
+    while (std::chrono::steady_clock::now() < deadline) {
+      if (core_->hsa_signal_load_relaxed_fn(signal) < 1)
+        return true;
+      std::this_thread::yield();
+    }
+    return false;
+  }
+
+  // reads the oldest pending kernel's time into the window and frees its
+  // signal; the caller holds signals_mutex_
+  void collect_front() {
+    Pending pending = pending_.front();
+    pending_.pop_front();
+    hsa_amd_profiling_dispatch_time_t time{};
+    const hsa_status_t status = ext_->hsa_amd_profiling_get_dispatch_time_fn(
+        pending.agent, pending.signal, &time);
+    // the signal is free again whatever its time reads
+    core_->hsa_signal_store_relaxed_fn(pending.signal, 1);
+    free_.push_back(pending.signal);
+    if (status != HSA_STATUS_SUCCESS || time.end < time.start ||
+        time.start == 0) {
+      throw std::runtime_error("ROCr gave no time for a kernel of the graph "
+                               "replays");
+    }
+    uint64_t frequency = 0; // of the system clock ROCr reports in
+    if (core_->hsa_system_get_info_fn(HSA_SYSTEM_INFO_TIMESTAMP_FREQUENCY,
+                                      &frequency) != HSA_STATUS_SUCCESS ||
+        frequency == 0) {
+      throw std::runtime_error("ROCr gave no timestamp frequency");
+    }
+    pending.dispatch.nanoseconds = static_cast<uint64_t>(
+        static_cast<double>(time.end - time.start) * 1e9 / frequency);
+    window_.push_back(pending.dispatch);
   }
 
   // a kernel packet in a slot the calibrating thread reserved: one of the
@@ -678,10 +928,10 @@ private:
     return false;
   }
 
-  uint64_t tag(uint64_t kernarg) const {
+  Slot slot(uint64_t kernarg) const {
     std::shared_lock<std::shared_mutex> lock(slots_mutex_);
     auto slot = slots_.find(kernarg);
-    return slot == slots_.end() ? 0 : slot->second;
+    return slot == slots_.end() ? Slot{} : slot->second;
   }
 
   static void on_hip(rocprofiler_callback_tracing_record_t record,
@@ -701,10 +951,6 @@ private:
     const auto &args = api->args;
     const bool ok = api->retval.hipError_t_retval == hipSuccess;
     if (record.phase == ROCPROFILER_CALLBACK_PHASE_ENTER) {
-      if (record.correlation_id.external.value) {
-        std::lock_guard<std::mutex> lock(mutex_);
-        call_scopes_[record.correlation_id.internal] = record.correlation_id.external.value;
-      }
       // the runtime frees an exec's kernel arguments with it
       if (record.operation ==
           ROCPROFILER_HIP_RUNTIME_API_ID_hipGraphExecDestroy)
@@ -973,26 +1219,6 @@ private:
     last = std::move(leaves);
   }
 
-  // stamps each kernel dispatch the window enqueues with the window, and the
-  // plan and node the interceptor bound its packet to, and counts it; a copy
-  // with the window alone
-  static int
-  on_dispatch(rocprofiler_thread_id_t, rocprofiler_context_id_t,
-              rocprofiler_external_correlation_id_request_kind_t kind,
-              rocprofiler_tracing_operation_t, uint64_t,
-              rocprofiler_user_data_t *external, void *data) {
-    auto &tracer = *static_cast<KernelTracer *>(data);
-    uint64_t tag = 0;
-    if (kind == ROCPROFILER_EXTERNAL_CORRELATION_REQUEST_KERNEL_DISPATCH) {
-      if (t_batch.tags && t_batch.next < t_batch.tags->size())
-        tag = (*t_batch.tags)[t_batch.next++];
-      ++tracer.enqueued_;
-    }
-    external->value =
-        (static_cast<uint64_t>(tracer.window_serial_.load()) << kTagBits) | tag;
-    return 0;
-  }
-
   // a replay of a planned exec owes each enabled node's packets once; an exec
   // instantiated unseen has no nodes to bind its packets to
   void launch(hipGraphExec_t exec) {
@@ -1253,7 +1479,9 @@ private:
     {
       std::unique_lock<std::shared_mutex> lock(slots_mutex_);
       for (const auto &[kernarg, node] : plan->slots)
-        slots_[kernarg] = (plan->serial << kNodeBits) | node;
+        slots_[kernarg] = {(plan->serial << kNodeBits) | node,
+                           node < plan->info.size() &&
+                               plan->info[node].scope != 0};
       planned_slots_ = slots_.size();
     }
     std::lock_guard<std::mutex> lock(mutex_);
@@ -1274,7 +1502,8 @@ private:
     std::unique_lock<std::shared_mutex> lock(slots_mutex_);
     for (const auto &[kernarg, node] : plan->slots) {
       auto slot = slots_.find(kernarg);
-      if (slot != slots_.end() && slot->second >> kNodeBits == plan->serial)
+      if (slot != slots_.end() &&
+          slot->second.tag >> kNodeBits == plan->serial)
         slots_.erase(slot);
     }
     planned_slots_ = slots_.size();
@@ -1446,65 +1675,6 @@ private:
     return stream;
   }
 
-  static void collect(rocprofiler_context_id_t, rocprofiler_buffer_id_t,
-                      rocprofiler_record_header_t **headers, size_t n_headers,
-                      void *data, uint64_t drop_count) {
-    auto &tracer = *static_cast<KernelTracer *>(data);
-    tracer.guarded([&] { tracer.record(headers, n_headers, drop_count); });
-  }
-
-  void record(rocprofiler_record_header_t **headers, size_t n_headers,
-              uint64_t drop_count) {
-    auto &tracer = *this;
-    std::lock_guard<std::mutex> lock(tracer.mutex_);
-    tracer.dropped_ += drop_count;
-    for (size_t i = 0; i < n_headers; ++i) {
-      const auto *header = headers[i];
-      if (header->category != ROCPROFILER_BUFFER_CATEGORY_TRACING)
-        continue;
-      if (header->kind == ROCPROFILER_BUFFER_TRACING_KERNEL_DISPATCH) {
-        const auto *record = static_cast<
-            const rocprofiler_buffer_tracing_kernel_dispatch_record_t *>(
-            header->payload);
-        const uint64_t external = record->correlation_id.external.value;
-        if (external >> kTagBits != tracer.window_serial_.load())
-          continue; // an earlier window's, arriving late
-        const auto &info = record->dispatch_info;
-        tracer.window_.push_back(
-            {record->correlation_id.internal,
-             external & ((1ull << kTagBits) - 1),
-             info.dispatch_id,
-             info.kernel_id,
-             record->start_timestamp,
-             record->end_timestamp,
-             info.queue_id.handle,
-             ROCPROFILER_MEMORY_COPY_NONE,
-             0,
-             {info.grid_size.x, info.grid_size.y, info.grid_size.z},
-             {info.workgroup_size.x, info.workgroup_size.y,
-              info.workgroup_size.z}});
-      } else if (header->kind == ROCPROFILER_BUFFER_TRACING_MEMORY_COPY) {
-        const auto *record = static_cast<
-            const rocprofiler_buffer_tracing_memory_copy_record_t *>(
-            header->payload);
-        if (record->correlation_id.external.value >> kTagBits !=
-            tracer.window_serial_.load())
-          continue; // an earlier window's, arriving late
-        tracer.window_.push_back({record->correlation_id.internal,
-                                  0,
-                                  0,
-                                  0,
-                                  record->start_timestamp,
-                                  record->end_timestamp,
-                                  0,
-                                  record->operation,
-                                  record->bytes,
-                                  {},
-                                  {}});
-      }
-    }
-  }
-
   rocprofiler_context_id_t symbols_{0};
   rocprofiler_context_id_t queues_{0};
   rocprofiler_context_id_t hip_{0};
@@ -1512,8 +1682,11 @@ private:
   rocprofiler_buffer_id_t buffer_{0};
   decltype(AmdExtTable::hsa_amd_queue_intercept_register_fn)
       intercept_register_ = nullptr;
+  const CoreApiTable *core_ = nullptr; // ROCr's, as rocprofiler-sdk hands them
+  const AmdExtTable *ext_ = nullptr;
   std::mutex mutex_;
-  std::unordered_map<uint64_t, std::string> names_; // kernel id -> kernel name
+  std::unordered_map<uint64_t, std::string>
+      names_; // kernel object -> kernel name
   std::unordered_map<hipGraph_t, std::vector<Captured>> captured_;
   std::mutex captures_mutex_;
   std::unordered_map<hipGraph_t, Capture> captures_; // the captures under way
@@ -1525,19 +1698,28 @@ private:
       launched_;               // plan -> the dispatches its replays owe
   std::string unattributable_; // why a replayed exec cannot be bound
   std::unordered_map<int, hipStream_t> streams_;
-  std::vector<Dispatch> window_;
-  std::unordered_map<uint64_t, uint64_t> call_scopes_;
-  uint64_t dropped_ = 0;
   uint64_t next_plan_ = 1;
-  std::atomic<uint64_t> enqueued_{0}; // the window's kernel dispatches
-  std::atomic<uint16_t> window_serial_{0};
-  std::atomic<bool> misaligned_{false};
+  std::atomic<bool> timing_{false}; // inside a window
+  // the window's signalled kernels: those still running, oldest first, and
+  // those read
+  std::mutex signals_mutex_;
+  std::deque<Pending> pending_;
+  std::vector<Dispatch> window_;
+  std::vector<hsa_signal_t> free_; // the tool's signals no kernel runs with
+  size_t signals_ = 0;             // the tool's signals in use or free
+  std::atomic<uint64_t> batches_{0}; // the batches rewritten so far
+  std::map<uint64_t, uint64_t> seen_; // plan -> its kernel packets written
+  // kernel packet -> the times it was written
+  std::unordered_map<Key, uint64_t, KeyHash> passes_;
+  std::unordered_map<const hsa_queue_t *, Last> last_;
+  // kernel packets to leave unsignalled once
+  std::unordered_set<Key, KeyHash> yield_;
   std::atomic<bool> unrestored_{false}; // sticky: the program's graph changed
   mutable std::mutex fault_mutex_;
   std::string fault_; // the window's first error inside a callback
   // kernel argument address -> plan and node, read by every intercepted batch
   mutable std::shared_mutex slots_mutex_;
-  std::unordered_map<uint64_t, uint64_t> slots_;
+  std::unordered_map<uint64_t, Slot> slots_;
   std::atomic<size_t> planned_slots_{0};
   std::mutex queues_mutex_;
   std::unordered_set<const hsa_queue_t *> intercepted_;
@@ -1585,12 +1767,10 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     pybind11::list records;
     for (size_t i = 0; i < profile.dispatches.size(); ++i) {
       const auto &d = profile.dispatches[i];
-      if (d.copy != ROCPROFILER_MEMORY_COPY_NONE)
-        continue; // only kernels contribute to the benchmark
       const auto &a = profile.attribution[i];
       records.append(pybind11::make_tuple(
-          a.scope, profile.kernels[i], d.end - d.start, a.exec, a.node,
-          d.workgroup[0] ? d.grid[0] / d.workgroup[0] : 0));
+          a.scope, profile.kernels[i], d.nanoseconds, a.exec, a.node,
+          d.workgroup ? d.grid / d.workgroup : 0));
     }
     return records;
   });

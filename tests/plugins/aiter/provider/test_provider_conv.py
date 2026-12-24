@@ -162,6 +162,14 @@ DECLINED = {
     "int64_query_start_loc": {"query_start_loc": torch.tensor([0, 4, TOKENS])},
     # a pad_slot_id a slot could have: aiter skips the sequence in it
     "pad_slot_id_a_slot": {"pad_slot_id": 0},
+    # a state page whose slot stride is past what the kernel passes in 32 bits, its one slot's extent within them
+    "slot_stride_past_int32": {
+        "conv_states": torch.empty_strided((1, DIM, WIDTH), (2**33, 1, DIM), dtype=BF16, device="meta")
+    },
+    # state pages whose slots reach past 2**31 elements, each stride within 32 bits (vLLM's Kimi-K3.1 image)
+    "state_extent_past_int32": {
+        "conv_states": torch.empty_strided((2**12, DIM, WIDTH), (2**20, 1, DIM), dtype=BF16, device="meta")
+    },
 }
 
 

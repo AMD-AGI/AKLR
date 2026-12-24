@@ -6,6 +6,33 @@
 
 from aklr.core.contract.spec import PointSpec
 
+
+def _qwen38(contract_id: str, axes: dict, attrs: dict, layout: str = "aiter_tiles") -> PointSpec:
+    """A Qwen3.8-Flash-Next launch's small Point: every tensor at its contract's first dtype (bf16 SSM states,
+    an int32 mamba map), the model's shapes shrunk."""
+    from aklr.core.contract.registry import ContractRegistry
+
+    contract = ContractRegistry.default().get(contract_id)
+    dtypes = {}
+    for name, spec in contract.tensors().items():
+        dtypes[name] = spec.dtype.any_of[0].value if spec.dtype.any_of else None
+    for name, spec in contract.tensors().items():
+        if spec.dtype.same_as_tensor:
+            dtypes[name] = dtypes[spec.dtype.same_as_tensor]
+    return PointSpec(
+        contract_id=contract_id, axes=axes, dtypes=dtypes, attrs=attrs, layout_variant_name=layout
+    )
+
+
+# Qwen3.8-Flash-Next's shapes shrunk (16-row tiles of bf16 matrices 64 columns wide; 17 expert slots), one
+# request of 4 rows over a 64-token context in a pool of one page
+_Q38_MODEL = {"model_dim": 256, "hc_lowrank": 64, "n_experts": 17, "inter_dim": 64}
+_Q38_GDN = {"gdn_v_heads": 2, "gdn_conv_dim": 384, "gdn_ba_rows": 16}
+_Q38_QSA = {"attn_cols": 256}
+_Q38_ROWS = {"n_requests": 1, "n_steps": 4, "n_tokens": 4}
+_Q38_STATE = {"n_slots": 2, "n_scratch": 2, "n_req_slots": 2}
+_Q38_KV = {"max_context": 64, "n_kv_slots": 64, "n_comp": 16, "n_ring_rows": 8, "max_positions": 64}
+
 # full PointSpec literals; each contract's base Point first
 SMALL_POINTS: tuple[PointSpec, ...] = (
     # GLM-5.2-MXFP4's DeepseekV2MoE: the shared expert fused last, as sglang holds the
@@ -17,6 +44,29 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "hidden_states": "bfloat16",
             "router_weight": "bfloat16",
             "correction_bias": "float32",
+            "w1": "float4_e2m1",
+            "w1_scale": "float8_e8m0",
+            "w2": "float4_e2m1",
+            "w2_scale": "float8_e8m0",
+            "out": "bfloat16",
+        },
+        attrs={
+            "topk": 8,
+            "num_expert_group": 1,
+            "topk_group": 1,
+            "renormalize": True,
+            "scoring_func": "sigmoid",
+        },
+        layout_variant_name="shuffled_16x16",
+    ),
+    # the same on sglang 0.5.23, which routes by a bf16 copy of GLM's fp32 correction bias
+    PointSpec(
+        contract_id="deepseek_v2_mxfp4_moe@1.0",
+        axes={"n_tokens": 4, "model_dim": 256, "n_routed": 8, "inter_dim": 256},
+        dtypes={
+            "hidden_states": "bfloat16",
+            "router_weight": "bfloat16",
+            "correction_bias": "bfloat16",
             "w1": "float4_e2m1",
             "w1_scale": "float8_e8m0",
             "w2": "float4_e2m1",
@@ -178,6 +228,62 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"native": "triton"},
         layout_variant_name="row_major",
     ),
+    # DeepSeek-V4's sparse decode shrunk: 16 heads (64 under DP attention), one 64-slot window and one 64-slot
+    # top-k list per token, sglang's padded V4 pages; then the same with the inverse RoPE
+    PointSpec(
+        contract_id="dsv4_sparse_decode@1.0",
+        axes={
+            "n_tokens": 4,
+            "n_heads": 16,
+            "n_pages": 2,
+            "page_size": 64,
+            "n_indices": 64,
+            "n_extra_pages": 4,
+            "extra_page_size": 64,
+            "n_extra_indices": 64,
+            "n_positions": 1,
+        },
+        dtypes={
+            "q": "bfloat16",
+            "kv_cache": "uint8",
+            "indices": "int32",
+            "extra_kv_cache": "uint8",
+            "extra_indices": "int32",
+            "attn_sink": "float32",
+            "freqs": None,
+            "positions": None,
+            "output": "bfloat16",
+        },
+        attrs={"has_freqs": False, "has_positions": False},
+        layout_variant_name="padded_pages",
+    ),
+    PointSpec(
+        contract_id="dsv4_sparse_decode@1.0",
+        axes={
+            "n_tokens": 4,
+            "n_heads": 16,
+            "n_pages": 2,
+            "page_size": 64,
+            "n_indices": 64,
+            "n_extra_pages": 4,
+            "extra_page_size": 64,
+            "n_extra_indices": 64,
+            "n_positions": 32,
+        },
+        dtypes={
+            "q": "bfloat16",
+            "kv_cache": "uint8",
+            "indices": "int32",
+            "extra_kv_cache": "uint8",
+            "extra_indices": "int32",
+            "attn_sink": "float32",
+            "freqs": "float32",
+            "positions": "int64",
+            "output": "bfloat16",
+        },
+        attrs={"has_freqs": True, "has_positions": True},
+        layout_variant_name="padded_pages",
+    ),
     # GLM-5.2's DSA indexer shrunk: 16 heads (32 on GLM-5.2) and narrow projections, its
     # 128-value heads and keys, 64-value RoPE part and one index-K page as sglang holds them on
     # aiter
@@ -243,6 +349,28 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="shuffled_16x16",
     ),
+    # GLM-5.3-Flash's K-pool indexer shrunk: 16 heads (32 on the model) and narrow projections; its
+    # 128-value heads and keys, no RoPE, an fp32 k_norm and weights_proj's bf16 values
+    PointSpec(
+        contract_id="dsa_kpool_indexer_prepare@1.0",
+        axes={"n_tokens": 4, "model_dim": 256, "q_lora_rank": 256, "n_heads": 16},
+        dtypes={
+            "x": "bfloat16",
+            "q_lora": "bfloat16",
+            "wq_b": "bfloat16",
+            "wk": "bfloat16",
+            "compress_gate": "bfloat16",
+            "weights_proj": "bfloat16",
+            "k_norm_weight": "float32",
+            "k_norm_bias": "float32",
+            "q_fp8": "float8_e4m3fn",
+            "head_weights": "float32",
+            "index_key": "bfloat16",
+            "gate_score": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     PointSpec(
         contract_id="dsa_indexer_key_prepare@1.0",
         axes={"n_tokens": 4, "model_dim": 256, "n_positions": 64, "n_pages": 1},
@@ -260,6 +388,37 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         },
         attrs={},
         layout_variant_name="row_major",
+    ),
+    # Kimi-K3.1's NoPE indexer tail under DCP 8 at its own head count, a page of keys for this rank
+    PointSpec(
+        contract_id="dsa_indexer_nope_tail@1.0",
+        axes={"n_tokens": 5, "n_heads": 32, "n_pages": 2},
+        dtypes={
+            "key_gate": "bfloat16",
+            "query": "bfloat16",
+            "k_norm_weight": "float32",
+            "k_norm_bias": "float32",
+            "out_cache_loc": "int64",
+            "index_k_cache": "float8_e4m3fn",
+            "q_fp8": "float8_e4m3fn",
+            "head_weights": "float32",
+        },
+        attrs={"cp_world_size": 8},
+        layout_variant_name="row_major",
+    ),
+    # the fp8_ds_mla KV write under DCP 8: k_nope and k_rope slices of a wider projection, a small KV buffer
+    PointSpec(
+        contract_id="dsa_kv_store_fp8@1.0",
+        axes={"n_tokens": 40, "n_slots": 16},
+        dtypes={
+            "k_nope": "bfloat16",
+            "k_rope": "bfloat16",
+            "loc": "int64",
+            "kv_buffer": "uint8",
+            "no_values": "float32",
+        },
+        attrs={"cp_world_size": 8},
+        layout_variant_name="strided_rows",
     ),
     # the DSA indexer's top-k over a short pool: two sequences, rows above and below topk
     PointSpec(
@@ -280,6 +439,50 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "out_page_indices": "int32",
         },
         attrs={},
+        layout_variant_name="row_major",
+    ),
+    # Qwen3.8's QSA indexer selection, paged decode rows: two verify requests of four draft tokens,
+    # the indexer's 4 heads padded to 8 as sglang passes them, blocks (512 wide) and tokens (2051)
+    *(
+        PointSpec(
+            contract_id="qsa_indexer_decode_topk@1.0",
+            axes={
+                "n_rows": 8,
+                "q_heads": 8,
+                "head_dim": 128,
+                "n_pages": 128,
+                "page_size": 16,
+                "max_pages": 64,
+                "out_width": width,
+            },
+            dtypes={
+                "q": "bfloat16",
+                "k_cache": "bfloat16",
+                "page_table": "int32",
+                "lengths": "int32",
+                "positions": "int32",
+                "seq_lens": "int32",
+                "out": "int32",
+            },
+            attrs={"n_index_heads": 4},
+            layout_variant_name="row_major",
+        )
+        for width in (512, 2051)
+    ),
+    # its packed prefill rows: one request's 64 new tokens over 1024 compressed keys
+    PointSpec(
+        contract_id="qsa_indexer_prefill_topk@1.0",
+        axes={"n_rows": 64, "q_heads": 4, "head_dim": 128, "n_keys": 1024, "out_width": 2051},
+        dtypes={
+            "q": "bfloat16",
+            "keys": "bfloat16",
+            "row_starts": "int32",
+            "row_ends": "int32",
+            "positions": "int64",
+            "seq_lens": "int32",
+            "out": "int32",
+        },
+        attrs={"n_index_heads": 4},
         layout_variant_name="row_major",
     ),
     # Kimi-K3's latent MoE shrunk: 32 routed experts of latent size 256 in their
@@ -309,6 +512,172 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"topk": 16},
         layout_variant_name="gate_up_interleaved",
     ),
+    # Kimi-K3.1's fp32 MoE front GEMM as sglang's _k3_bf16_gemm runs it, shrunk to 64 front columns over a
+    # 256-wide hidden
+    PointSpec(
+        contract_id="kimi_k3_moe_front_gemm@1.0",
+        axes={"m": 4, "n": 64, "k": 256},
+        dtypes={"x": "bfloat16", "weight": "bfloat16", "out": "float32"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # Kimi-K3's prefill reduce-scatter and all-gather shrunk, a one-rank group in the int8 and the int4
+    # codecs (the generic tests draw one rank's inputs)
+    PointSpec(
+        contract_id="kimi_k3_reduce_scatter@1.0",
+        axes={"n_tokens": 4, "n_local": 4, "latent_size": 256, "hidden_size": 512},
+        dtypes={
+            "latent": "bfloat16",
+            "shared": "bfloat16",
+            "latent_out": "bfloat16",
+            "shared_out": "bfloat16",
+        },
+        attrs={"tp_size": 1, "codec": "int8"},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="kimi_k3_all_gather@1.0",
+        axes={"n_tokens": 4, "n_local": 4, "hidden_size": 256},
+        dtypes={"inp": "bfloat16", "out": "bfloat16"},
+        attrs={"tp_size": 1, "codec": "int8"},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="kimi_k3_reduce_scatter@1.0",
+        axes={"n_tokens": 4, "n_local": 4, "latent_size": 256, "hidden_size": 512},
+        dtypes={
+            "latent": "bfloat16",
+            "shared": "bfloat16",
+            "latent_out": "bfloat16",
+            "shared_out": "bfloat16",
+        },
+        attrs={"tp_size": 1, "codec": "int4"},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="kimi_k3_all_gather@1.0",
+        axes={"n_tokens": 4, "n_local": 4, "hidden_size": 256},
+        dtypes={"inp": "bfloat16", "out": "bfloat16"},
+        attrs={"tp_size": 1, "codec": "int4"},
+        layout_variant_name="row_major",
+    ),
+    # Kimi-K3's MoE layer from o_proj on shrunk, one rank: three bank rows, the experts as
+    # kimi_k3_latent_moe's
+    PointSpec(
+        contract_id="kimik3_post_attn@1.0",
+        axes={
+            "n_tokens": 4,
+            "model_dim": 256,
+            "o_cols": 128,
+            "n_bank_rows": 3,
+            "latent_dim": 256,
+            "n_routed": 32,
+            "inter_dim": 128,
+            "shared_inter_dim": 128,
+        },
+        dtypes={
+            "core": "bfloat16",
+            "prefix": "bfloat16",
+            "bank": "bfloat16",
+            "o_weight": "bfloat16",
+            "res_proj_weight": "bfloat16",
+            "res_norm_weight": "bfloat16",
+            "post_norm_weight": "bfloat16",
+            "router_weight": "bfloat16",
+            "correction_bias": "float32",
+            "latent_down_weight": "bfloat16",
+            "shared_gate_up_weight": "bfloat16",
+            "shared_down_weight": "bfloat16",
+            "w1": "float4_e2m1",
+            "w1_scale": "float8_e8m0",
+            "w2": "float4_e2m1",
+            "w2_scale": "float8_e8m0",
+            "latent_norm_weight": "bfloat16",
+            "latent_up_weight": "bfloat16",
+            "out": "bfloat16",
+        },
+        attrs={"topk": 16, "tp_size": 1, "n_blocks": 3, "new_block": False},
+        layout_variant_name="gate_up_interleaved",
+    ),
+    # Kimi-K3's KDA layer up to o_proj shrunk: two heads, two requests of three draft tokens, three bank rows
+    # of which the layer writes the third
+    PointSpec(
+        contract_id="kimik3_kda_front@1.0",
+        axes={
+            "n_requests": 2,
+            "n_verify_tokens": 3,
+            "n_tokens": 6,
+            "model_dim": 256,
+            "n_heads": 2,
+            "n_bank_rows": 3,
+            "n_slots": 4,
+            "n_lines": 2,
+            "ring_len": 4,
+        },
+        dtypes={
+            "prefix": "bfloat16",
+            "bank": "bfloat16",
+            "res_proj_weight": "bfloat16",
+            "res_norm_weight": "bfloat16",
+            "in_norm_weight": "bfloat16",
+            "qkvg_weight": "bfloat16",
+            "bfa_weight": "bfloat16",
+            "fb_weight": "bfloat16",
+            "conv_weight": "float32",
+            "conv_state": "bfloat16",
+            "cache_indices": "int32",
+            "conv_window": "bfloat16",
+            "window_indices": "int32",
+            "a_log": "float32",
+            "dt_bias": "float32",
+            "ssm_state": "float32",
+            "ring_v": "bfloat16",
+            "ring_k": "bfloat16",
+            "ring_g": "float32",
+            "ring_beta": "float32",
+            "onorm_weight": "bfloat16",
+            "core": "bfloat16",
+        },
+        attrs={"n_blocks": 2, "write_bank": True},
+        layout_variant_name="row_major",
+    ),
+    # Kimi-K3's MLA front shrunk: two heads a rank, three kernel heads (the first again), four rows, three bank rows of
+    # which the layer writes the third
+    PointSpec(
+        contract_id="kimik3_mla_front@1.0",
+        axes={
+            "n_tokens": 4,
+            "model_dim": 256,
+            "q_lora_rank": 128,
+            "kv_lora_rank": 128,
+            "rope_dim": 16,
+            "nope_dim": 16,
+            "n_heads": 2,
+            "kernel_heads": 3,
+            "n_bank_rows": 3,
+            "gate_rows": 32,
+        },
+        dtypes={
+            "prefix": "bfloat16",
+            "bank": "bfloat16",
+            "res_proj_weight": "bfloat16",
+            "res_norm_weight": "bfloat16",
+            "in_norm_weight": "bfloat16",
+            "qkv_a_weight": "bfloat16",
+            "q_a_norm_weight": "bfloat16",
+            "kv_a_norm_weight": "bfloat16",
+            "q_b_weight": "bfloat16",
+            "kc_weight": "bfloat16",
+            "g_weight": "bfloat16",
+            "q_packed": "float8_e4m3fn",
+            "k_nope8": "float8_e4m3fn",
+            "k_pe8": "float8_e4m3fn",
+            "gate": "bfloat16",
+        },
+        attrs={"tp_size": 1, "n_blocks": 2, "write_bank": True},
+        layout_variant_name="row_major",
+    ),
+    # Kimi-K3's MLA decode: two heads over a small latent cache
     # absorbed MLA decode: two heads over a small latent cache
     PointSpec(
         contract_id="mla_decode@1.0",
@@ -321,6 +690,32 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "output": "bfloat16",
         },
         attrs={},
+        layout_variant_name="row_major",
+    ),
+    # QSA sparse decode: four rows over compressed blocks of four tokens, two query heads a KV head
+    PointSpec(
+        contract_id="qsa_sparse_decode@1.0",
+        axes={
+            "n_rows": 4,
+            "n_q_heads": 4,
+            "n_kv_heads": 2,
+            "head_dim": 16,
+            "topk": 8,
+            "n_slots": 64,
+            "n_reqs": 2,
+            "max_context": 32803,
+        },
+        dtypes={
+            "q": "bfloat16",
+            "k_cache": "bfloat16",
+            "v_cache": "bfloat16",
+            "req_to_token": "int32",
+            "req_pool_indices": "int32",
+            "topk_indices": "int32",
+            "seq_lens": "int32",
+            "output": "bfloat16",
+        },
+        attrs={"compress_ratio": 4},
         layout_variant_name="row_major",
     ),
     PointSpec(
@@ -344,6 +739,36 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"max_seq_len": 1024},
         layout_variant_name="row_major",
     ),
+    # Kimi-K3's KDA input projection shrunk: [q, k, v, g], [f_a | b | pad] and f_b on f_a
+    PointSpec(
+        contract_id="kimi_k3_kda_in_proj@1.0",
+        axes={"n_tokens": 4, "model_dim": 128, "qkvg_dim": 64, "bfa_dim": 24, "fa_dim": 16, "fb_dim": 32},
+        dtypes={
+            "x": "bfloat16",
+            "w_qkvg": "bfloat16",
+            "w_bfa": "bfloat16",
+            "w_fb": "bfloat16",
+            "qkvg": "bfloat16",
+            "bfa": "bfloat16",
+            "forget_gate": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # the same without f_b, which the gated KDA verify applies to f_a
+    PointSpec(
+        contract_id="kimi_k3_kda_in_proj_fa@1.0",
+        axes={"n_tokens": 4, "model_dim": 128, "qkvg_dim": 64, "bfa_dim": 24},
+        dtypes={
+            "x": "bfloat16",
+            "w_qkvg": "bfloat16",
+            "w_bfa": "bfloat16",
+            "qkvg": "bfloat16",
+            "bfa": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     # Kimi-K3's DCP target-verify query shrunk: three heads a token (96 at TP8 under DCP 8) tiled to a
     # kernel of four (128), the rotated values a column slice of the query projection
     PointSpec(
@@ -352,6 +777,15 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         dtypes={"q_nope": "bfloat16", "q_pe": "bfloat16", "q": "float8_e4m3fn"},
         attrs={},
         layout_variant_name="strided_rows",
+    ),
+    # Kimi-K3's DCP target-verify head exchange shrunk to a group of one rank: two heads of 64 values, projected
+    # first and gated
+    PointSpec(
+        contract_id="kimi_k3_dcp_verify_exchange@1.0",
+        axes={"n_tokens": 4, "n_heads": 2, "head_dim": 64},
+        dtypes={"part": "bfloat16", "lse": "float32", "empty": "bool", "gate": "bfloat16", "out": "bfloat16"},
+        attrs={"tp_size": 1, "base_e": True, "has_gate": True},
+        layout_variant_name="row_major",
     ),
     # MiniMax-M2's MoE shrunk: every routed expert on the rank, then half of them (expert
     # parallelism); the experts as sglang holds them for aiter
@@ -488,6 +922,37 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"max_seq_len": 2},
         layout_variant_name="row_major",
     ),
+    # Qwen3.8's prefill shrunk: three value heads a key head, on a BF16 checkpoint
+    PointSpec(
+        contract_id="gdn_prefill_sigmoid_gate@1.0",
+        axes={
+            "n_tokens": 4,
+            "n_sequences": 2,
+            "n_slots": 4,
+            "n_v_heads": 6,
+            "key_dim": 128,
+            "value_dim": 128,
+            "conv_dim": 1280,
+            "n_starts": 3,
+        },
+        dtypes={
+            "projected_qkvz": "bfloat16",
+            "projected_ba": "bfloat16",
+            "conv_state": "bfloat16",
+            "delta_state": "bfloat16",
+            "cache_indices": "int32",
+            "cu_seqlens": "int32",
+            "has_initial_state": "bool",
+            "conv_weight": "bfloat16",
+            "conv_bias": "bfloat16",
+            "a_log": "float32",
+            "dt_bias": "bfloat16",
+            "norm_weight": "bfloat16",
+            "normalized": "bfloat16",
+        },
+        attrs={"max_seq_len": 2},
+        layout_variant_name="row_major",
+    ),
     # Qwen3.5's MoE block shrunk: 16 routed experts of hidden and intermediate size 256,
     # the shared one fused in last, the experts fp8 and shuffled as sglang holds them
     PointSpec(
@@ -570,7 +1035,42 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "w2_scale": "float8_e8m0",
             "out": "bfloat16",
         },
-        attrs={"topk": 10},
+        attrs={"topk": 10, "intermediate_pad": 0},
+        layout_variant_name="shuffled_16x16",
+    ),
+    # Qwen3.8-Flash-Next's block shrunk: the intermediate size stored padded, as sglang's
+    # loader pads 640 to 768 for aiter
+    PointSpec(
+        contract_id="qwen2_moe_mxfp4_router_experts@1.0",
+        axes={"n_tokens": 4, "model_dim": 256, "n_routed": 16, "inter_dim": 256},
+        dtypes={
+            "hidden_states": "bfloat16",
+            "router_weight": "bfloat16",
+            "shared_gate_weight": "bfloat16",
+            "w1": "float4_e2m1",
+            "w1_scale": "float8_e8m0",
+            "w2": "float4_e2m1",
+            "w2_scale": "float8_e8m0",
+            "out": "bfloat16",
+        },
+        attrs={"topk": 10, "intermediate_pad": 128},
+        layout_variant_name="shuffled_16x16",
+    ),
+    # the same block for a prefill chunk: its token count is any_size, from 2048 on
+    PointSpec(
+        contract_id="qwen2_moe_mxfp4_router_experts_prefill@1.0",
+        axes={"n_tokens": 2048, "model_dim": 256, "n_routed": 16, "inter_dim": 256},
+        dtypes={
+            "hidden_states": "bfloat16",
+            "router_weight": "bfloat16",
+            "shared_gate_weight": "bfloat16",
+            "w1": "float4_e2m1",
+            "w1_scale": "float8_e8m0",
+            "w2": "float4_e2m1",
+            "w2_scale": "float8_e8m0",
+            "out": "bfloat16",
+        },
+        attrs={"topk": 10, "intermediate_pad": 128},
         layout_variant_name="shuffled_16x16",
     ),
     PointSpec(
@@ -651,6 +1151,224 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "dt_bias": "bfloat16",
             "norm_weight": "bfloat16",
             "normalized": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # two requests of a draft chain, a buffer row and a draft step to spare
+    PointSpec(
+        contract_id="gdn_verify_group_fp8_quant@1.0",
+        axes={
+            "n_sequences": 2,
+            "n_tokens": 8,
+            "n_slots": 3,
+            "n_inter_rows": 3,
+            "inter_steps": 5,
+            "n_v_heads": 4,
+            "key_dim": 16,
+            "value_dim": 128,
+            "conv_dim": 544,
+        },
+        dtypes={
+            "projected_qkvz": "bfloat16",
+            "projected_ba": "bfloat16",
+            "conv_state": "bfloat16",
+            "delta_state": "bfloat16",
+            "cache_indices": "int32",
+            "inter_indices": "int32",
+            "inter_ssm": "bfloat16",
+            "inter_conv": "bfloat16",
+            "conv_weight": "bfloat16",
+            "a_log": "float32",
+            "dt_bias": "bfloat16",
+            "norm_weight": "bfloat16",
+            "values": "float8_e4m3fn",
+            "scales": "float32",
+        },
+        attrs={"draft_tokens": 4},
+        layout_variant_name="row_major",
+    ),
+    # the same with projections sliced from one packed buffer
+    PointSpec(
+        contract_id="gdn_verify_token_fp8_quant@1.0",
+        axes={
+            "n_sequences": 2,
+            "n_tokens": 8,
+            "n_slots": 3,
+            "n_inter_rows": 3,
+            "inter_steps": 5,
+            "n_v_heads": 4,
+            "key_dim": 16,
+            "value_dim": 128,
+            "conv_dim": 544,
+        },
+        dtypes={
+            "projected_qkvz": "bfloat16",
+            "projected_ba": "bfloat16",
+            "conv_state": "bfloat16",
+            "delta_state": "bfloat16",
+            "cache_indices": "int32",
+            "inter_indices": "int32",
+            "inter_ssm": "bfloat16",
+            "inter_conv": "bfloat16",
+            "conv_weight": "bfloat16",
+            "a_log": "float32",
+            "dt_bias": "bfloat16",
+            "norm_weight": "bfloat16",
+            "values": "float8_e4m3fn",
+            "scales": "float32",
+        },
+        attrs={"draft_tokens": 4},
+        layout_variant_name="strided_rows",
+    ),
+    # the same on FP32 state pools
+    PointSpec(
+        contract_id="gdn_verify@1.0",
+        axes={
+            "n_sequences": 2,
+            "n_tokens": 8,
+            "n_slots": 3,
+            "n_inter_rows": 3,
+            "inter_steps": 5,
+            "n_v_heads": 4,
+            "key_dim": 16,
+            "value_dim": 128,
+            "conv_dim": 544,
+        },
+        dtypes={
+            "projected_qkvz": "bfloat16",
+            "projected_ba": "bfloat16",
+            "conv_state": "bfloat16",
+            "delta_state": "float32",
+            "cache_indices": "int32",
+            "inter_indices": "int32",
+            "inter_ssm": "float32",
+            "inter_conv": "bfloat16",
+            "conv_weight": "bfloat16",
+            "a_log": "float32",
+            "dt_bias": "bfloat16",
+            "norm_weight": "bfloat16",
+            "normalized": "bfloat16",
+        },
+        attrs={"draft_tokens": 4},
+        layout_variant_name="strided_rows",
+    ),
+    # Qwen3.8's GDN shrunk to one key head of four value heads, against a ReplaySSM ring of 8
+    PointSpec(
+        contract_id="gdn_replay_verify_token_fp8_quant@1.0",
+        axes={
+            "n_sequences": 2,
+            "n_tokens": 8,
+            "n_slots": 3,
+            "n_replay_rows": 3,
+            "n_inter_rows": 3,
+            "ring_len": 8,
+            "n_v_heads": 4,
+            "key_dim": 128,
+            "value_dim": 128,
+            "conv_dim": 768,
+        },
+        dtypes={
+            "projected_qkvz": "bfloat16",
+            "projected_ba": "bfloat16",
+            "conv_state": "bfloat16",
+            "delta_state": "bfloat16",
+            "cache_indices": "int32",
+            "replay_indices": "int64",
+            "inter_indices": "int32",
+            "inter_conv": "bfloat16",
+            "ring_d": "bfloat16",
+            "ring_d_lo": "bfloat16",
+            "ring_k": "bfloat16",
+            "ring_k_lo": "bfloat16",
+            "ring_g": "float32",
+            "write_pos": "int32",
+            "cache_base": "int32",
+            "conv_weight": "bfloat16",
+            "a_log": "float32",
+            "dt_bias": "bfloat16",
+            "norm_weight": "bfloat16",
+            "values": "float8_e4m3fn",
+            "scales": "float32",
+        },
+        attrs={"draft_tokens": 4},
+        layout_variant_name="row_major",
+    ),
+    # Qwen3.8's GDN prefill core shrunk to one key head of four value heads, two sequences
+    PointSpec(
+        contract_id="gdn_prefill_core@1.0",
+        axes={
+            "n_tokens": 8,
+            "n_sequences": 2,
+            "n_slots": 3,
+            "n_v_heads": 4,
+            "key_dim": 128,
+            "value_dim": 128,
+            "conv_dim": 768,
+            "n_starts": 3,
+        },
+        dtypes={
+            "projected_qkvz": "bfloat16",
+            "projected_ba": "bfloat16",
+            "conv_state": "bfloat16",
+            "delta_state": "bfloat16",
+            "cache_indices": "int32",
+            "cu_seqlens": "int32",
+            "has_initial_state": "bool",
+            "track_chunk_idx": "int32",
+            "track_state": "float32",
+            "conv_weight": "bfloat16",
+            "a_log": "float32",
+            "dt_bias": "bfloat16",
+            "core": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # its sigmoid-gated norm with per-token FP8, the gate the Z columns of the packed projection
+    PointSpec(
+        contract_id="gdn_sigmoid_norm_token_fp8_quant@1.0",
+        axes={"n_tokens": 4, "n_v_heads": 4, "value_dim": 128},
+        dtypes={
+            "core": "bfloat16",
+            "gate": "bfloat16",
+            "norm_weight": "bfloat16",
+            "values": "float8_e4m3fn",
+            "scales": "float32",
+        },
+        attrs={},
+        layout_variant_name="strided_rows",
+    ),
+    # Qwen3.8's ReplaySSM commit shrunk: two layers, one key head of two value heads, a ring of 8
+    PointSpec(
+        contract_id="gdn_replay_commit@1.0",
+        axes={
+            "n_layers": 2,
+            "n_sequences": 3,
+            "n_slots": 8,
+            "n_replay_rows": 4,
+            "ring_len": 8,
+            "n_v_heads": 2,
+            "n_k_heads": 1,
+            "key_dim": 128,
+            "value_dim": 128,
+        },
+        dtypes={
+            "checkpoint": "bfloat16",
+            "ring_d": "bfloat16",
+            "ring_d_lo": "bfloat16",
+            "ring_k": "bfloat16",
+            "ring_k_lo": "bfloat16",
+            "ring_g": "float32",
+            "state_indices": "int32",
+            "replay_indices": "int64",
+            "write_pos": "int32",
+            "cache_base": "int32",
+            "is_flush": "int8",
+            "accept_lens": "int32",
+            "track_indices": "int64",
+            "track_steps": "int64",
+            "folded": "int32",
         },
         attrs={},
         layout_variant_name="row_major",
@@ -873,6 +1591,103 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"n_valid_rows": 2, "write_bank": False},
         layout_variant_name="row_major",
     ),
+    # Qwen3.8-Flash-Next's gated hyper-connection residual shrunk: 4 streams of 256, a 32-wide gate
+    PointSpec(
+        contract_id="hc_combine_norm@1.0",
+        axes={"n_tokens": 4, "streams_width": 1024},
+        dtypes={
+            "residual": "bfloat16",
+            "block_output": "bfloat16",
+            "x_normed": "bfloat16",
+            "w_inject": "bfloat16",
+            "norm_weight": "bfloat16",
+            "residual_out": "bfloat16",
+            "normed_out": "bfloat16",
+        },
+        attrs={"hc_count": 4},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="hc_combine_norm_logits_prefill@1.0",
+        axes={"n_tokens": 300, "streams_width": 1024},
+        dtypes={
+            "residual": "bfloat16",
+            "block_output": "bfloat16",
+            "inject_logits": "float32",
+            "norm_weight": "bfloat16",
+            "residual_out": "bfloat16",
+            "normed_out": "bfloat16",
+        },
+        attrs={"hc_count": 4},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="hc_combine_norm_prefill@1.0",
+        axes={"n_tokens": 300, "streams_width": 1024},
+        dtypes={
+            "residual": "bfloat16",
+            "block_output": "bfloat16",
+            "x_normed": "bfloat16",
+            "w_inject": "bfloat16",
+            "norm_weight": "bfloat16",
+            "residual_out": "bfloat16",
+            "normed_out": "bfloat16",
+        },
+        attrs={"hc_count": 4},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="hc_mix@1.0",
+        axes={"n_tokens": 4, "streams_width": 1024, "lowrank": 32},
+        dtypes={"x": "bfloat16", "w_down": "bfloat16", "w_up": "bfloat16", "out": "bfloat16"},
+        attrs={"hc_count": 4},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="hc_mix_inject_prefill@1.0",
+        axes={"n_tokens": 300, "streams_width": 1024, "lowrank": 32},
+        dtypes={
+            "x": "bfloat16",
+            "w_down": "bfloat16",
+            "w_inject": "bfloat16",
+            "w_up": "bfloat16",
+            "out": "bfloat16",
+            "inject_logits": "float32",
+        },
+        attrs={"hc_count": 4},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="hc_mix_prefill@1.0",
+        axes={"n_tokens": 2048, "streams_width": 1024, "lowrank": 32},
+        dtypes={"x": "bfloat16", "w_down": "bfloat16", "w_up": "bfloat16", "out": "bfloat16"},
+        attrs={"hc_count": 4},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="hc_combine_norm_down@1.0",
+        axes={"n_tokens": 4, "streams_width": 1024, "lowrank": 32},
+        dtypes={
+            "residual": "bfloat16",
+            "block_output": "bfloat16",
+            "x_normed": "bfloat16",
+            "w_inject": "bfloat16",
+            "norm_weight": "bfloat16",
+            "w_down": "bfloat16",
+            "residual_out": "bfloat16",
+            "normed_out": "bfloat16",
+            "t_out": "bfloat16",
+        },
+        attrs={"hc_count": 4},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="hc_mix_up@1.0",
+        axes={"n_tokens": 4, "streams_width": 1024, "lowrank": 32},
+        dtypes={"x": "bfloat16", "t": "bfloat16", "w_up": "bfloat16", "out": "bfloat16"},
+        attrs={"hc_count": 4},
+        layout_variant_name="row_major",
+    ),
     # GLM-5.2's qkv_a projection shrunk: a 512-wide hidden state into a 512-wide q latent, a
     # 128-wide KV latent and its 64-wide RoPE key
     PointSpec(
@@ -929,6 +1744,13 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    PointSpec(
+        contract_id="mla_v_project@1.0",
+        axes={"n_tokens": 4, "n_heads": 3, "v_head_dim": 32},
+        dtypes={"attn_output": "bfloat16", "w_vc": "bfloat16", "output": "bfloat16"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     # DeepSeek-V4's sqrtsoftplus router shrunk to aiter topk_gating's smallest expert count:
     # three routed experts and the fused shared one, then with padded rows (DP attention)
     *(
@@ -946,6 +1768,89 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             layout_variant_name="row_major",
         )
         for padded in (False, True)
+    ),
+    # Kimi-K3.1 TP8's MoE front with the shared down projection in the call, at the kernel's size
+    PointSpec(
+        contract_id="kimi_k3_moe_front_shared@1.0",
+        axes={
+            "n_tokens": 5,
+            "shared_inter_dim": 768,
+            "n_routed": 896,
+            "latent_dim": 3584,
+            "topk": 16,
+            "model_dim": 7168,
+        },
+        dtypes={
+            "front": "float32",
+            "correction_bias": "float32",
+            "shared_w2": "bfloat16",
+            "shared_out": "bfloat16",
+            "routed_input": "bfloat16",
+            "topk_weights": "float32",
+            "topk_ids": "int32",
+        },
+        attrs={"renormalize": True},
+        layout_variant_name="row_major",
+    ),
+    # and with the front GEMM in the call too: Kimi-K3.1's MoE front as one op, at the kernel's size
+    PointSpec(
+        contract_id="kimi_k3_moe_fused_front@1.0",
+        axes={
+            "n_tokens": 5,
+            "shared_inter_dim": 768,
+            "n_routed": 896,
+            "latent_dim": 3584,
+            "topk": 16,
+            "model_dim": 7168,
+        },
+        dtypes={
+            "x": "bfloat16",
+            "front_weight": "bfloat16",
+            "correction_bias": "float32",
+            "shared_w2": "bfloat16",
+            "shared_out": "bfloat16",
+            "routed_input": "bfloat16",
+            "topk_weights": "float32",
+            "topk_ids": "int32",
+        },
+        attrs={"renormalize": True},
+        layout_variant_name="row_major",
+    ),
+    # and with aiter's BM = 16 sort of the routes and the experts' zeroed output in the call as well: 80 routes
+    # of 80 experts at most, so 80 blocks of 16 sorted rows
+    PointSpec(
+        contract_id="kimi_k3_moe_fused_front_sorted@1.0",
+        axes={
+            "n_tokens": 5,
+            "shared_inter_dim": 768,
+            "n_routed": 896,
+            "latent_dim": 3584,
+            "topk": 16,
+            "model_dim": 7168,
+            "n_routes": 80,
+            "sort_blocks": 80,
+            "sort_rows": 1280,
+            "sort_counts": 2,
+        },
+        dtypes={
+            "x": "bfloat16",
+            "front_weight": "bfloat16",
+            "correction_bias": "float32",
+            "shared_w2": "bfloat16",
+            "shared_out": "bfloat16",
+            "routed_input": "bfloat16",
+            "topk_weights": "float32",
+            "topk_ids": "int32",
+            "moe_out": "bfloat16",
+            "sorted_token_ids": "int32",
+            "sorted_weights": "float32",
+            "sorted_expert_ids": "int32",
+            "num_valid_ids": "int32",
+            "m_indices": "int32",
+            "reverse_sorted": "int32",
+        },
+        attrs={"renormalize": True},
+        layout_variant_name="row_major",
     ),
     # Kimi-K3's KDA prefill on sglang's Triton backend shrunk to two heads: two sequences in sglang's state pool,
     # beta a column slice of the [f_a | b] projection
@@ -1217,7 +2122,7 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
     ),
     # DeepSeek-V4's mHC sublayer boundary, and the same with a pending post
     PointSpec(
-        contract_id="deepseek_v4_hc_boundary@1.0",
+        contract_id="deepseek_v41_hc_boundary@1.0",
         axes={"n_tokens": 6, "hc_mult": 4, "hidden_size": 256, "n_mix": 24, "n_slices": 4},
         dtypes={
             "residual": "bfloat16",
@@ -1231,7 +2136,7 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         layout_variant_name="row_major",
     ),
     PointSpec(
-        contract_id="deepseek_v4_hc_boundary_post@1.0",
+        contract_id="deepseek_v41_hc_boundary_post@1.0",
         axes={"n_tokens": 6, "hc_mult": 4, "hidden_size": 256, "n_mix": 24, "n_slices": 4},
         dtypes={
             "x": "bfloat16",
@@ -1248,13 +2153,225 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # DeepSeek-V4's mHC mixing coefficients from the boundary's partials
+    PointSpec(
+        contract_id="deepseek_v41_hc_sinkhorn@1.0",
+        axes={"n_tokens": 6, "hc_mult": 4, "n_mix": 24, "n_slices": 4},
+        dtypes={t: "float32" for t in ("part_mix", "part_sq", "hc_scale", "hc_base", "pre", "post", "comb")},
+        attrs={"sinkhorn_iters": 20},
+        layout_variant_name="row_major",
+    ),
     # DeepSeek-V4.1's grouped output-LoRA projection, two groups as TP4 shards them
     PointSpec(
-        contract_id="deepseek_v4_wo_a_mxfp8@1.0",
+        contract_id="deepseek_v41_wo_a_mxfp8@1.0",
         axes={"n_tokens": 6, "n_groups": 2, "o_lora_rank": 64, "group_dim": 512},
         dtypes={"o": "bfloat16", "wo_a": "bfloat16", "quantized": "float8_e4m3fn", "scales": "uint8"},
         attrs={},
         layout_variant_name="strided_rows",
+    ),
+    # DSpark's verify step (sglang 1.0.0) shrunk: the row argmax of a vocabulary split over two TP ranks, a rank's
+    # shard two 4096-column blocks, the second short
+    PointSpec(
+        contract_id="dspark_shard_argmax@1.0",
+        axes={"n_rows": 6, "n_cols": 5000},
+        dtypes={"shard": "bfloat16", "index": "int64"},
+        attrs={"tp_size": 4},
+        layout_variant_name="row_major",
+    ),
+    # its static epilogue's tail: 2 requests of 6 verified tokens over 4 request slots, 3 history tokens; then the
+    # same at a simulated correct length
+    *(
+        PointSpec(
+            contract_id="dspark_verify_tail@1.0",
+            axes={"n_reqs": 2, "width": 6, "history_width": 3, "n_history_rows": 5, "n_slots": 4},
+            dtypes={
+                "candidates": "int64",
+                "target_predict": "int64",
+                "seq_lens": "int64",
+                "verify_lens": "int64",
+                "gate": "int32",
+                "req_pool_indices": "int64",
+                "history": "int32",
+                "relay_seq_lens": "int64",
+                "relay_tokens": "int64",
+                "simulated_correct_len": "int64" if simulated else None,
+                "correct_len": "int64",
+                "bonus": "int64",
+                "cap_trim_lens": "int32",
+                "commit_lens": "int32",
+                "new_seq_lens": "int64",
+                "out_tokens": "int64",
+                "gated_commit_lens": "int32",
+                "block_accept_lens": "int32",
+            },
+            attrs={"has_simulated_correct_len": simulated},
+            layout_variant_name="row_major",
+        )
+        for simulated in (False, True)
+    ),
+    # the copies and fills between its graph replays: 2 requests of 6 verified tokens, a graph padded to 3 requests,
+    # a future relay of 4 request slots
+    PointSpec(
+        contract_id="dspark_step_results@1.0",
+        axes={"n_reqs": 2, "n_tokens": 12},
+        dtypes={
+            "next_token_ids": "int64",
+            "accept_lens": "int32",
+            "block_accept_lens": "int32",
+            "next_token_ids_out": "int64",
+            "accept_lens_out": "int32",
+            "block_accept_lens_out": "int32",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="dspark_replay_inputs@1.0",
+        axes={"n_reqs": 2, "n_tokens": 12, "n_graph_tokens": 18},
+        dtypes={
+            "input_ids": "int64",
+            "positions": "int64",
+            "out_cache_loc": "int64",
+            "req_pool_indices": "int64",
+            "seq_lens": "int64",
+            "metadata_out_cache_loc": "int32",
+            "graph_input_ids": "int64",
+            "graph_positions": "int64",
+            "graph_out_cache_loc": "int64",
+            "graph_req_pool_indices": "int64",
+            "graph_seq_lens": "int64",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="dspark_simulated_step@1.0",
+        axes={},
+        dtypes={"correct_len": "int64", "seed": "int32"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="dspark_relay_gather@1.0",
+        axes={"n_reqs": 2, "n_slots": 4},
+        dtypes={
+            "future_indices": "int64",
+            "new_seq_lens": "int64",
+            "output_tokens": "int64",
+            "seq_lens": "int64",
+            "bonus_tokens": "int64",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # DeepSeek-V4.1-Flash's DSpark step metadata shrunk: two requests of a verify (6 rows) and of a draft block (5),
+    # four request slots of 600 positions (three pages), a full pool of 64 slots
+    PointSpec(
+        contract_id="deepseek_v41_verify_metadata@1.0",
+        axes={
+            "n_requests": 2,
+            "n_tokens": 12,
+            "n_req_slots": 4,
+            "max_context": 600,
+            "n_full_slots": 64,
+            "n_pages": 3,
+            "index_topk": 512,
+            "c128_cols": 64,
+        },
+        dtypes={
+            "seq_lens": "int64",
+            "req_pool_indices": "int64",
+            "out_cache_loc": "int32",
+            "req_to_token": "int32",
+            "full_to_swa": "int64",
+            "row_values": "int32",
+            "row_slots": "int64",
+            "sparse_indices": "int32",
+            "swa_page_indices": "int32",
+            "page_table": "int32",
+            "page_table_c1": "int32",
+            "page_table_c2": "int32",
+            "c128_page_indices": "int32",
+        },
+        attrs={"rows_per_request": 6},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="deepseek_v41_draft_block_metadata@1.0",
+        axes={
+            "n_requests": 2,
+            "n_tokens": 10,
+            "n_req_slots": 4,
+            "max_context": 600,
+            "n_full_slots": 64,
+            "n_pages": 3,
+        },
+        dtypes={
+            "seq_lens": "int64",
+            "req_pool_indices": "int64",
+            "out_cache_loc": "int32",
+            "req_to_token": "int32",
+            "full_to_swa": "int64",
+            "row_values": "int32",
+            "swa_page_indices": "int32",
+            "page_table": "int32",
+        },
+        attrs={"rows_per_request": 5},
+        layout_variant_name="row_major",
+    ),
+    # a verify's committed KV into the draft's three SWA caches shrunk: one request, two pages of 64 records
+    PointSpec(
+        contract_id="deepseek_v41_draft_inject@1.0",
+        axes={
+            "n_tokens": 6,
+            "n_requests": 1,
+            "n_positions": 64,
+            "n_swa_pages": 2,
+            "swa_page": 64,
+            "n_full_slots": 16,
+        },
+        dtypes={
+            "kv_0": "bfloat16",
+            "kv_1": "bfloat16",
+            "kv_2": "bfloat16",
+            "kv_norm_weight_0": "bfloat16",
+            "kv_norm_weight_1": "bfloat16",
+            "kv_norm_weight_2": "bfloat16",
+            "freqs": "float32",
+            "positions": "int64",
+            "cache_loc": "int64",
+            "full_to_swa": "int64",
+            "commit_lens": "int32",
+            "swa_cache_0": "uint8",
+            "swa_cache_1": "uint8",
+            "swa_cache_2": "uint8",
+            "swa_slots": "int32",
+        },
+        attrs={"rows_per_request": 6},
+        layout_variant_name="padded_pages",
+    ),
+    # gfx950's aiter MXFP8 linear (DeepSeek-V4.1's attention projections and shared expert) shrunk: one DSpark
+    # verify row block, two 32-row weight-scale blocks, two 128-wide K steps
+    PointSpec(
+        contract_id="mxfp8_linear@1.0",
+        axes={"m": 6, "n": 64, "k": 256},
+        dtypes={
+            "x": "float8_e4m3fn",
+            "x_scale": "float8_e8m0",
+            "w": "float8_e4m3fn",
+            "w_scale": "float8_e8m0",
+            "out": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # an MXFP8 dense linear as sglang runs it on gfx950: bf16 rows, the fp8 weight and its e8m0 bytes
+    PointSpec(
+        contract_id="mxfp8_bf16_linear@1.0",
+        axes={"m": 4, "n": 32, "k": 128},
+        dtypes={"x": "bfloat16", "weight": "float8_e4m3fn", "weight_scale": "float8_e8m0", "out": "bfloat16"},
+        attrs={},
+        layout_variant_name="row_major",
     ),
     # Kimi-K3's KDA chain verify on sglang 0.5.23's Triton backend shrunk: two heads (12 at TP8), chains of 3
     # tokens (8), a ring of 4 rows (16), the convolution input and beta column slices of sglang's projections;
@@ -1297,5 +2414,138 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             (4, 3, 2, 8, 4, 4, True),
             (3, 2, 1, 5, 4, 2, False),
         )
+    ),
+    # the same verify with f_b in front (f_a a column slice of [f_a | b]) and the gated o_norm behind (the gate a
+    # column slice of [q, k, v, g]), shrunk as above
+    PointSpec(
+        contract_id="kimi_k3_sgl_kda_verify_gated@1.0",
+        axes={
+            "n_requests": 4,
+            "n_tokens": 12,
+            "n_verify_tokens": 3,
+            "n_heads": 2,
+            "n_slots": 8,
+            "n_lines": 4,
+            "ring_len": 4,
+        },
+        dtypes={
+            "mixed_qkv": "bfloat16",
+            "conv_weight": "float32",
+            "conv_state": "bfloat16",
+            "cache_indices": "int32",
+            "conv_window": "bfloat16",
+            "window_indices": "int32",
+            "f_a": "bfloat16",
+            "fb_weight": "bfloat16",
+            "b": "bfloat16",
+            "a_log": "float32",
+            "dt_bias": "float32",
+            "ssm_state": "float32",
+            "ring_v": "bfloat16",
+            "ring_k": "bfloat16",
+            "ring_g": "float32",
+            "ring_beta": "float32",
+            "gate": "bfloat16",
+            "norm_weight": "bfloat16",
+            "output": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="strided_rows",
+    ),
+    # Qwen3.8's QSA prologue shrunk: 4 query heads of 64 channels over 2 KV heads, mRoPE positions
+    PointSpec(
+        contract_id="qsa_prologue@1.0",
+        axes={
+            "n_tokens": 4,
+            "n_heads": 4,
+            "n_kv_heads": 2,
+            "head_dim": 64,
+            "n_position_rows": 3,
+            "n_positions": 64,
+        },
+        dtypes={
+            "projected_query_gate": "bfloat16",
+            "projected_key": "bfloat16",
+            "q_norm_weight": "bfloat16",
+            "k_norm_weight": "bfloat16",
+            "positions": "int64",
+            "cos_sin_cache": "float32",
+            "rotated_query": "bfloat16",
+            "rotated_key": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # the same with the pool write, the MTP draft's one position row and an FP8 pool
+    PointSpec(
+        contract_id="qsa_prologue_kv_store@1.0",
+        axes={
+            "n_tokens": 4,
+            "n_heads": 4,
+            "n_kv_heads": 2,
+            "head_dim": 64,
+            "n_position_rows": 1,
+            "n_positions": 64,
+            "n_slots": 32,
+        },
+        dtypes={
+            "projected_query_gate": "bfloat16",
+            "projected_key": "bfloat16",
+            "q_norm_weight": "bfloat16",
+            "k_norm_weight": "bfloat16",
+            "positions": "int64",
+            "cos_sin_cache": "float32",
+            "projected_value": "bfloat16",
+            "cache_locations": "int64",
+            "key_cache": "float8_e4m3fn",
+            "value_cache": "float8_e4m3fn",
+            "rotated_query": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # Qwen3.8-Flash-Next's launches shrunk: a target verify's four kinds and the MTP draft
+    _qwen38(
+        "qwen38_verify_entry@1.0",
+        {**_Q38_ROWS, **_Q38_MODEL, **_Q38_GDN, **_Q38_STATE, "vocab": 64, "ngram_rows": 64},
+        {"eos_token_id": 248044},
+    ),
+    _qwen38(
+        "qwen38_verify_ple_layers@1.0",
+        {**_Q38_ROWS, **_Q38_MODEL, **_Q38_GDN, **_Q38_QSA, **_Q38_STATE, **_Q38_KV},
+        {"ring": 4},
+    ),
+    _qwen38(
+        "qwen38_verify_layers@1.0",
+        {**_Q38_ROWS, **_Q38_MODEL, **_Q38_GDN, **_Q38_QSA, **_Q38_STATE, **_Q38_KV},
+        {"ring": 4},
+    ),
+    _qwen38(
+        "qwen38_verify_last_layers@1.0",
+        {**_Q38_ROWS, **_Q38_MODEL, **_Q38_GDN, **_Q38_QSA, **_Q38_STATE, **_Q38_KV},
+        {"ring": 4},
+    ),
+    _qwen38(
+        "qwen38_mtp_draft@1.0",
+        {"n_requests": 1, "n_tokens": 4, **_Q38_MODEL, **_Q38_QSA, "n_req_slots": 2, **_Q38_KV, "vocab": 64},
+        {"ring": 4},
+    ),
+    # SGLang's native MXFP8 MoE (fused_moe_mxfp8_native) shrunk: MiniMax-M3's top 4, here of 8 experts, the
+    # scales as the e8m0 values SGLang holds as bytes
+    PointSpec(
+        contract_id="mxfp8_moe_swiglu_oai@1.0",
+        axes={"n_tokens": 4, "model_dim": 256, "n_experts": 8, "inter_dim": 128, "topk": 4},
+        dtypes={
+            "hidden_states": "bfloat16",
+            "w13": "float8_e4m3fn",
+            "w13_scale": "float8_e8m0",
+            "w2": "float8_e4m3fn",
+            "w2_scale": "float8_e8m0",
+            "topk_weights": "float32",
+            "topk_ids": "int32",
+            "out": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
     ),
 )

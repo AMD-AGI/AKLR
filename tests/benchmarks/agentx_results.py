@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: MIT
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 """AgentX result payloads the AgentX tests share."""
 
 from __future__ import annotations
@@ -7,6 +8,7 @@ import copy
 from pathlib import Path
 
 from agentx import serving_config, utils
+from utils.files import sha256_json
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -125,15 +127,15 @@ def formal_results(run_id="fixture-run"):
             point.update(
                 conc=conc,
                 exp_name=f"tp1-c{conc}",
-                serve_spec_sha256=utils.sha256_json({"arm": "tp1", "conc": conc}),
+                serve_spec_sha256=sha256_json({"arm": "tp1", "conc": conc}),
             )
             point["measurement"]["client_env"] = {"FRAMEWORK": "sglang", "CONC": str(conc)}
-            point["measurement_sha256"] = utils.sha256_json(point["measurement"])
+            point["measurement_sha256"] = sha256_json(point["measurement"])
             points.append(point)
         mode["points"] = points
         mode["serving"]["arms"]["tp1"].update(
             concs=[1, 2, 3],
-            arm_measurement_sha256=utils.sha256_json({p["conc"]: p["measurement"] for p in points}),
+            arm_measurement_sha256=sha256_json({p["conc"]: p["measurement"] for p in points}),
         )
     return use_selection(results, pareto_selection())
 

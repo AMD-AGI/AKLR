@@ -7,7 +7,7 @@
     },
     {
       "path": "ops/flydsl/kernels/gemm_a16w16_gfx950.py",
-      "what": "the tiled bf16 kernel behind the ft / ht / hti policies, two bodies in one file: the full-tile body (`ft`, any m) and the half-tile-interleaved body (`ht` / `hti`: m_waves 2, n_waves >= 2, 2 stages, an even number of K tiles), the only one aiter's tuner keeps when m, n and k are all >= 4096 (256x256x64 on 2 x 4 waves). For m >= 4096 port the half-tile body and race it (gemm/mainloop.md §1; arguments in flydsl/kernels/flydsl_knob_space.md)"
+      "what": "the tiled bf16 kernel behind the ft / ht / hti policies, two bodies in one file: the full-tile body (`ft`, any m) and the half-tile-interleaved body (`ht` / `hti`: m_waves 2, n_waves >= 2, 2 stages, an even number of K tiles), the only one aiter's tuner keeps when m, n and k are all >= 4096 (256x256x64 on 2 x 4 waves). For m >= 4096 port the half-tile body and race it (gemm/mainloop.md §1 has the shapes it was measured at; the tuner's rule above is for n and k >= 4096 too, at a narrower n it is a candidate with no stored result; arguments in flydsl/kernels/flydsl_knob_space.md)"
     },
     {
       "path": "ops/flydsl/kernels/gemm_a16w16_skinny_gfx950.py",
@@ -101,7 +101,7 @@
   "mhc_fused_post_pre": [
     {
       "path": "ops/flydsl/mega_mhc_kernels.py",
-      "what": "host wrapper of the single-launch FlyDSL Mega-mHC seam (gfx950)"
+      "what": "host wrapper of the single-launch FlyDSL Mega-mHC seam (gfx950): the delayed seam, with other operands (`pre_mix`, `sublayer_out`) and five outputs; aiter's `mhc_fused_post_pre` does not call it"
     }
   ],
   "*moe*": [

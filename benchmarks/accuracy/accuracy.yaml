@@ -1,0 +1,68 @@
+# AKLR accuracy: does each model × target × framework group still meet its bar with AKLR on.
+# A reference run (AKLR off, every suite `reference.repeats` times) fixes each group's baseline; it runs
+# again only when its reference key changes (image, stack AITER, recipe, weights, suites or clients). Daily
+# runs serve AKLR on once and judge each score against threshold = mean − max(sigmas × σ, min_tolerance).
+# Each group serves with recipes/<family>/<target>/<framework>/accuracy.<model>.json.
+# GSM8K's lm-eval task and its chat-completions patch (infx/evals) come from the InferenceX commit
+# benchmarks/inferencex.yaml pins; load_config adds it as client.inferencex.
+client:
+  lm_eval: # the lm-eval InferenceX pins; RULER's NIAH tasks come from the same commit
+    repo: EleutherAI/lm-evaluation-harness
+    sha: b315ef3b05176acc9732bb7fdec116abe1ecc476
+  # NIAH's generator draws its keys from wonderwords' word lists and splits the essays with nltk's punkt_tab;
+  # lm-eval leaves both packages unpinned and nltk.download reads nltk_data's tip, so all three are pinned here.
+  packages: [wonderwords==3.0.1, nltk==3.10.4]
+  nltk_data:
+    repo: nltk/nltk_data
+    sha: 4f15a3d89eefe9748ec1c05be495d91289197155
+    punkt_tab_sha256: e57f64187974277726a3417ca6f181ec5403676c717672eef6a748a7b20e0106
+reference:
+  repeats: 3
+  sigmas: 3
+suites:
+  gsm8k:
+    num_fewshot: 5
+    samples: 1319
+    metric: strict-match # judged; flexible-extract is recorded beside it
+    min_tolerance: 1.0 # points
+    dataset:
+      repo: openai/gsm8k
+      revision: 740312add88f781978c0658806c59bc2815b9866
+  niah:
+    tasks: [niah_single_2, niah_multikey_2, niah_multivalue]
+    lengths: [8192, 32768, 131072]
+    samples: 100 # per task and length
+    max_gen_toks: 128
+    max_conc: 8
+    kv_fraction: 0.8 # concurrency = clamp(floor(kv_fraction × KV tokens / (length + max_gen_toks)), 1, max_conc)
+    min_tolerance: 2.0 # points, per length
+    dataset: # the haystack RULER's essay tasks read
+      repo: baber/paul_graham_essays
+      revision: 792d672b77d1a67720f7e9820d646358fc18792e
+models:
+  glm52-fp4:
+    display_name: GLM-5.2 MXFP4
+    family: GLM
+    weights:
+      repo: amd/GLM-5.2-MXFP4
+    concurrency: 48 # GSM8K
+    targets:
+      mi355x:
+        hardware:
+          gpu_name_pattern: '\bMI355X\b'
+          gpu_arch: gfx950
+          gpu_count: 8
+        frameworks: [sglang]
+  glm52-fp8:
+    display_name: GLM-5.2 FP8
+    family: GLM
+    weights:
+      repo: zai-org/GLM-5.2-FP8
+    concurrency: 48
+    targets:
+      mi355x:
+        hardware:
+          gpu_name_pattern: '\bMI355X\b'
+          gpu_arch: gfx950
+          gpu_count: 8
+        frameworks: [sglang]

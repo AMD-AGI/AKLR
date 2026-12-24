@@ -19,19 +19,23 @@ from aklr.core.contract.semantics import (
     ToleranceBound,
 )
 from aklr.core.contract.spec import (
+    CompareSpec,
     DTypeSpec,
     LayoutFact,
     LayoutVariant,
     LayoutVariantsSpec,
     ScalarSpec,
     TensorSpec,
+    attr,
     axis,
     derived_axis,
 )
 from aklr.plugins.sglang.layers.dsa_indexer.baseline import (
     DsaIndexerKeyPrepareBaseline,
+    DsaIndexerNopeTailBaseline,
     DsaIndexerPrepareBaseline,
     DsaIndexerPrepareFp8Baseline,
+    DsaKpoolIndexerPrepareBaseline,
 )
 from aklr.plugins.sglang.layers.dsa_indexer.reference import (
     FP8_MAX,
@@ -40,18 +44,23 @@ from aklr.plugins.sglang.layers.dsa_indexer.reference import (
     ROPE_DIM,
     SCALE_FLOOR,
     DsaIndexerKeyPrepareReference,
+    DsaIndexerNopeTailReference,
     DsaIndexerPrepareFp8Reference,
     DsaIndexerPrepareReference,
+    DsaKpoolIndexerPrepareReference,
 )
 
 __all__ = [
     "CONTRACTS",
     "DSA_INDEXER_KEY_PREPARE",
+    "DSA_INDEXER_NOPE_TAIL",
     "DSA_INDEXER_PREPARE",
     "DSA_INDEXER_PREPARE_FP8",
+    "DSA_KPOOL_INDEXER_PREPARE",
 ]
 
 _BF16 = DTypeSpec(any_of=(DType.BFLOAT16,))
+_FP32 = DTypeSpec(any_of=(DType.FLOAT32,))
 _FP8 = DTypeSpec(any_of=(DType.FLOAT8_E4M3FN,))
 _INT64 = DTypeSpec(any_of=(DType.INT64,))
 _FINITE = FiniteDistribution()
@@ -363,4 +372,210 @@ DSA_INDEXER_PREPARE_FP8 = OpContract(
     baseline=DsaIndexerPrepareFp8Baseline(),
 )
 
-CONTRACTS = (DSA_INDEXER_PREPARE, DSA_INDEXER_KEY_PREPARE, DSA_INDEXER_PREPARE_FP8)
+# The NoPE tail's inputs are its GEMMs' outputs, so no projection runs in another order: its query side and head
+# weights come out as sglang's to the last bit but where a division or exp2 rounds otherwise, and its keys differ
+# only where a kernel's LayerNorm sums in another order and rounds a value to the next bf16 (a few fp8 values one
+# step off; the cache keeps _CACHE_BOUND). The bounds still fail a query or a weight at a wrong scale (a scale step
+# is 6 dB) or without n_heads^-0.5 or HEAD_DIM^-0.5.
+_NOPE_BOUND = SqnrBound(min_sqnr_db=40.0)
+
+DSA_INDEXER_NOPE_TAIL = OpContract(
+    contract_id="dsa_indexer_nope_tail@1.0",
+    description=(
+        "A NoPE DSA indexer's preparation after its GEMMs on one decode context parallel rank (Kimi-K3.1's "
+        "RocmNoPEPrologue.forward on HIP, the plain index-K format, the cache sharded by token over the ranks). "
+        "key_gate is the merged [wk | weights_proj] GEMM's output: a token's key, then its n_heads head gates. "
+        "Each query head is quantized to q_fp8 at its own scale; its head weight is bf16(gate * n_heads^-0.5) "
+        f"times that scale times {HEAD_DIM}^-0.5. A token's widened slot s is rank s % cp_world_size's, at its "
+        "local slot s // cp_world_size: this rank's tokens' keys, LayerNorm(key) in float32 (k_norm_weight, "
+        "k_norm_bias, k_norm_eps) rounded to bf16, are stored into index_k_cache at their local slots as fp8 values at a "
+        f"scale of 2^ceil(log2(max(amax, {SCALE_FLOOR}) / {FP8_MAX:g})) of their values, and that scale in "
+        "fp32; the other ranks' tokens, and slot 0's, write nothing."
+    ),
+    op_type="dsa_indexer",
+    axes={
+        "n_tokens": _KEY_AXES["n_tokens"],
+        "n_heads": axis("Indexer heads.", 1, 128),
+        "key_gate_cols": derived_axis(
+            "The merged GEMM's columns: the key, then a gate per head.", f"{HEAD_DIM} + n_heads"
+        ),
+        "n_pages": _KEY_AXES["n_pages"],
+    },
+    attrs={
+        "cp_world_size": attr(
+            "Ranks of the decode context parallel group the index-K cache is sharded over by token.",
+            8,
+            1,
+            2,
+            4,
+            param_name="cp_world_size",
+            abbrev="cp",
+        ),
+    },
+    # the tokens' widened slots are distinct: as many as the group's pages hold
+    constraints=(f"n_tokens <= cp_world_size * {PAGE_SIZE} * n_pages",),
+    inputs={
+        "key_gate": TensorSpec(
+            description="Each token's merged [wk | weights_proj] GEMM output: its key, then its head gates.",
+            shape=("n_tokens", "key_gate_cols"),
+            dtype=_BF16,
+            distribution=_FINITE,
+        ),
+        "query": TensorSpec(
+            description="Each token's query heads, wq_b's output.",
+            shape=("n_tokens", "n_heads", HEAD_DIM),
+            dtype=_BF16,
+            distribution=_FINITE,
+        ),
+        # Kimi-K3.1's index_k_norm_fp32: sglang's LayerNorm holds float32 parameters, its norm float32 math
+        "k_norm_weight": TensorSpec(
+            description="k_norm's (LayerNorm) weight, float32.",
+            shape=(HEAD_DIM,),
+            dtype=_FP32,
+            distribution=_FINITE,
+            lifetime="weight",
+        ),
+        "k_norm_bias": TensorSpec(
+            description="k_norm's bias, float32.",
+            shape=(HEAD_DIM,),
+            dtype=_FP32,
+            distribution=_FINITE,
+            lifetime="weight",
+        ),
+        "out_cache_loc": TensorSpec(
+            description=(
+                "Each token's widened slot: rank s % cp_world_size's, its local slot s // cp_world_size (page "
+                f"local // {PAGE_SIZE}, key local % {PAGE_SIZE}); distinct but for sglang's graph padding rows, "
+                "which all carry slot 0, a slot no sequence reads and no rank writes."
+            ),
+            shape=("n_tokens",),
+            dtype=_INT64,
+            distribution=IntRangeDistribution(
+                lo=0, hi=f"cp_world_size * {PAGE_SIZE} * n_pages - 1", distinct=True
+            ),
+        ),
+        "index_k_cache": _KEY_INPUTS["index_k_cache"],
+        "rank": ScalarSpec(
+            description="This rank in the decode context parallel group.",
+            dtype=DType.INT32,
+            interval=(0, 7),
+            default=0,
+        ),
+        "k_norm_eps": _KEY_INPUTS["k_norm_eps"],
+    },
+    outputs={
+        "q_fp8": TensorSpec(
+            description="Each token's query heads in fp8 at their scales.",
+            shape=("n_tokens", "n_heads", HEAD_DIM),
+            dtype=_FP8,
+            error_bounds=_NOPE_BOUND,
+        ),
+        "head_weights": TensorSpec(
+            description="Each token's head weights, each with its head's fp8 scale folded in.",
+            shape=("n_tokens", "n_heads"),
+            dtype=_FP32,
+            error_bounds=_NOPE_BOUND,
+        ),
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    compare=CompareSpec(determinism="bitwise"),
+    reference=DsaIndexerNopeTailReference(),
+    baseline=DsaIndexerNopeTailBaseline(),
+)
+
+# The K-pool indexer's key and gate score are bf16 values of float32 sums: another summation order
+# rounds a few of them to the next bf16 (2^-7 of a value at most), and a key's LayerNorm passes
+# such a step of its input on. sglang's own key at 96 rows and fewer is further off (its wk
+# projection there: up to 0.047 from the float32 sum's key at GLM-5.3-Flash's widths, MI355X),
+# so the key's bound takes that; at more rows it is within two bf16 steps, as a kernel is.
+_KPOOL_KEY_BOUND = ToleranceBound(absolute_tolerance=0.0625, relative_tolerance=2**-5)
+_KPOOL_SCORE_BOUND = ToleranceBound(absolute_tolerance=2**-7, relative_tolerance=2**-6)
+
+DSA_KPOOL_INDEXER_PREPARE = OpContract(
+    contract_id="dsa_kpool_indexer_prepare@1.0",
+    description=(
+        "sglang's K-pool DSA indexer before its tail write and its scores on one rank "
+        "(IndexerKPool._forward_cuda_target_verify on HIP, a model without RoPE in the indexer). "
+        "Each query head is a head of q_lora wq_b^T, rounded to bf16, then the Hadamard transform "
+        f"over its {HEAD_DIM} values (Sylvester order) times {HEAD_DIM}^-0.5, rounded to bf16, and "
+        "quantized to q_fp8 at a scale of "
+        f"2^ceil(log2(max(amax, {SCALE_FLOOR}) / {FP8_MAX:g})) of its values; its head weight is "
+        f"(x weights_proj^T) * n_heads^-0.5 times that scale times {HEAD_DIM}^-0.5, in float32. "
+        "Each token's key is LayerNorm(bf16(x wk^T)) (k_norm_weight, k_norm_bias, k_norm_eps) "
+        "rounded to bf16, and its gate score x compress_gate^T rounded to bf16: what the tail "
+        "write pools."
+    ),
+    op_type="dsa_indexer",
+    axes={
+        "n_tokens": _KEY_AXES["n_tokens"],
+        "model_dim": _KEY_AXES["model_dim"],
+        "q_lora_rank": axis("q_lora's width: wq_b's input.", 128, 16384),
+        "n_heads": axis("Indexer heads.", 1, 128),
+        "index_cols": derived_axis("wq_b's rows: the heads side by side.", f"n_heads * {HEAD_DIM}"),
+    },
+    inputs={
+        "x": _KEY_INPUTS["x"],
+        "q_lora": DSA_INDEXER_PREPARE.inputs["q_lora"],
+        "wq_b": DSA_INDEXER_PREPARE.inputs["wq_b"],
+        "wk": _KEY_INPUTS["wk"],
+        "compress_gate": TensorSpec(
+            description="index_kpool_compress_gate: the projection of a key's score in its pool.",
+            shape=(HEAD_DIM, "model_dim"),
+            dtype=_BF16,
+            distribution=LecunNormalDistribution(fan_in="model_dim"),
+            lifetime="weight",
+        ),
+        "weights_proj": TensorSpec(
+            description=(
+                "weights_proj: each head's weight, a row per head. The model holds it in float32 "
+                "with its checkpoint's bf16 values: those values."
+            ),
+            shape=("n_heads", "model_dim"),
+            dtype=_BF16,
+            distribution=LecunNormalDistribution(fan_in="model_dim"),
+            lifetime="weight",
+        ),
+        "k_norm_weight": TensorSpec(
+            description="k_norm's (LayerNorm) weight.",
+            shape=(HEAD_DIM,),
+            dtype=_FP32,
+            distribution=_FINITE,
+            lifetime="weight",
+        ),
+        "k_norm_bias": TensorSpec(
+            description="k_norm's bias.",
+            shape=(HEAD_DIM,),
+            dtype=_FP32,
+            distribution=_FINITE,
+            lifetime="weight",
+        ),
+        "k_norm_eps": _KEY_INPUTS["k_norm_eps"],
+    },
+    outputs={
+        "q_fp8": DSA_INDEXER_PREPARE.outputs["q_fp8"],
+        "head_weights": DSA_INDEXER_PREPARE.outputs["head_weights"],
+        "index_key": TensorSpec(
+            description="Each token's key after k_norm.",
+            shape=("n_tokens", HEAD_DIM),
+            dtype=_BF16,
+            error_bounds=_KPOOL_KEY_BOUND,
+        ),
+        "gate_score": TensorSpec(
+            description="Each token's score per key value, the compress gate's.",
+            shape=("n_tokens", HEAD_DIM),
+            dtype=_BF16,
+            error_bounds=_KPOOL_SCORE_BOUND,
+        ),
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    reference=DsaKpoolIndexerPrepareReference(),
+    baseline=DsaKpoolIndexerPrepareBaseline(),
+)
+
+CONTRACTS = (
+    DSA_INDEXER_PREPARE,
+    DSA_INDEXER_KEY_PREPARE,
+    DSA_INDEXER_PREPARE_FP8,
+    DSA_INDEXER_NOPE_TAIL,
+    DSA_KPOOL_INDEXER_PREPARE,
+)

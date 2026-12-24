@@ -10,7 +10,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from enum import StrEnum
 
-from aklr.core.platform.env import DEFAULT_MIN_SPEEDUP, RuntimeEnv
+from aklr.core.platform import env
+from aklr.core.platform.env import DEFAULT_MIN_SPEEDUP
 from aklr.core.validation.validators.report._finding import FindingCode
 
 __all__ = ["Threshold"]
@@ -27,7 +28,7 @@ class Threshold(StrEnum):
         return member
 
     HARD_ENTRY = "hard_entry", lambda: DEFAULT_MIN_SPEEDUP, FindingCode.NOT_FASTER
-    SOFT_ENTRY = "soft_entry", lambda: RuntimeEnv().soft_min_speedup, FindingCode.NO_QUALIFYING_WORKLOAD
+    SOFT_ENTRY = "soft_entry", lambda: env.AKLR_SOFT_MIN_SPEEDUP, FindingCode.NO_QUALIFYING_WORKLOAD
     RETAIN = "retain", lambda: 0.99, FindingCode.REGRESSED
 
     @property

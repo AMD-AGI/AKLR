@@ -12,9 +12,10 @@ from collections.abc import Callable
 from typing import Any
 
 from aklr.core.contract.locate import op_packages
-from aklr.core.platform.env import ENV_AITER_PLUGIN, RuntimeEnv
+from aklr.core.platform import env
 from aklr.core.runtime import _vllm_hook_registry as _hooks
 from aklr.core.runtime.dispatch._vllm import _register_runtime_hook
+from aklr.plugins import compat
 from aklr.plugins.vllm import hook
 from aklr.plugins.vllm.stack import roomy
 
@@ -46,15 +47,17 @@ def register() -> None:
 
 def _register() -> None:
     # Validate switches before changing any framework bindings.
-    env = RuntimeEnv()
-    if env.is_aiter_plugin_capture_only:
+    aiter_plugin, all_disabled = env.AKLR_AITER_PLUGIN, env.all_disabled()
+    if aiter_plugin == "capture":
         # the sglang plugin's: it enables AKLR around sglang's decode CUDA graph captures
-        raise ValueError(f"{ENV_AITER_PLUGIN}=capture: the vllm plugin has no capture-only mode; use 1 or 0")
-    if env.is_aiter_plugin_enabled and not env.is_all_disabled:
+        raise ValueError("AKLR_AITER_PLUGIN=capture: the vllm plugin has no capture-only mode; use 1 or 0")
+    # fixes of the code vLLM serves on, with AKLR on or off: AKLR_COMPAT_PATCHES=none runs it as installed
+    compat.apply("vllm")
+    if aiter_plugin == "1" and not all_disabled:
         from aklr.plugins.aiter.provider import enable
 
         enable("AKLR vllm plugin, AKLR_AITER_PLUGIN=1")
-    enabled = not env.is_all_disabled and env.is_vllm_plugin_enabled
+    enabled = env.AKLR_VLLM_PLUGIN and not all_disabled
     _register_runtime_hook()
     registry = _hooks.HookRegistry.default()
     if enabled:
@@ -76,7 +79,7 @@ def _register() -> None:
                     source=__name__,
                 )
             )
-    if env.is_aiter_plugin_enabled and not env.is_all_disabled:
+    if aiter_plugin == "1" and not all_disabled:
         registry.register(
             _hooks.HookSpec(
                 hook_id="vllm.plugin.captured",

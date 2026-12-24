@@ -1,11 +1,28 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
-"""Check the layout rules of tests/AGENTS.md that ruff cannot: run from the repository root."""
+"""Check the layout of tests/, which ruff cannot: run from the repository root.
+
+Every directory has an ``__init__.py``; ``tests/<path>/test_<what>.py`` tests code in ``aklr/<path>/``
+(``tests/benchmarks/`` tests ``benchmarks/`` at the repository root); no module imports a ``test_*.py`` or
+a ``conftest.py``; a fixture is in a ``conftest.py`` or a test module, and a ``conftest.py`` holds fixtures
+and hooks only; no ``unittest`` test case (``TestCase``, ``IsolatedAsyncioTestCase``, or one imported
+under another name)."""
 
 import ast
 import sys
 from pathlib import Path
+
+
+def unittest_cases(tree: ast.AST) -> set[str]:
+    """The names a module gives to unittest's test case classes with ``from unittest import ... as``."""
+    return {
+        alias.asname or alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "unittest"
+        for alias in node.names
+        if alias.name.endswith("TestCase")
+    }
 
 
 def main() -> int:
@@ -21,7 +38,9 @@ def main() -> int:
         package = Path(*path.parts[1:-1]) if mirrored == "benchmarks" else Path("aklr", *path.parts[1:-1])
         if is_test and not package.is_dir():
             errors.append(f"{path}: no {package}/ to test; a test's directory mirrors {mirrored}/")
-        for node in ast.walk(ast.parse(path.read_text(), str(path))):
+        tree = ast.parse(path.read_text(), str(path))
+        cases = unittest_cases(tree)
+        for node in ast.walk(tree):
             if isinstance(node, ast.Import | ast.ImportFrom):
                 # only import statements are seen: importlib.import_module("...") is not
                 module = getattr(node, "module", None) or ""
@@ -54,6 +73,22 @@ def main() -> int:
                         errors.append(
                             f"{path}:{node.lineno}: fixture {node.name} outside conftest.py and test_*.py"
                         )
+            elif isinstance(node, ast.ClassDef):
+                bases = [ast.unparse(base) for base in node.bases]
+                if any(base in cases or base.rpartition(".")[2].endswith("TestCase") for base in bases):
+                    errors.append(
+                        f"{path}:{node.lineno}: {node.name}: a unittest.TestCase; write plain "
+                        "`def test_<behaviour>` functions with bare assert"
+                    )
+        if path.name == "conftest.py":
+            for node in ast.parse(path.read_text(), str(path)).body:
+                if not isinstance(node, ast.FunctionDef) or node.name.startswith("pytest_"):
+                    continue
+                if not any("fixture" in ast.unparse(decorator) for decorator in node.decorator_list):
+                    errors.append(
+                        f"{path}:{node.lineno}: {node.name}: a conftest.py holds fixtures and hooks only; "
+                        "shared code goes in a plain module beside the tests"
+                    )
     print("\n".join(errors), file=sys.stderr, end="\n" if errors else "")
     return bool(errors)
 

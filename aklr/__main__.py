@@ -19,12 +19,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)  # anything else: usage, exit 2
     if args.command == "export":
         from aklr.core.contract import export
-        from aklr.core.platform.env import RuntimeEnv
+        from aklr.core.platform import env
 
         if args.command_argv[:1] == ["check"]:  # never reads AKLR_*
             return export.main(args.command_argv, export_dir=None)
         try:
-            export_dir = RuntimeEnv().export_dir
+            export_dir = env.AKLR_EXPORT_DIR
         except ValueError as error:
             print(error, file=sys.stderr)
             return 1

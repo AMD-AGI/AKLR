@@ -46,7 +46,7 @@ done
 ```
 
 The last line must print `Compilation: PASS`, `Correctness: PASS` and one `Perf:` line per workload. Read
-`$RUN/baseline.json`: a workload whose baseline runs near AKLR's dispatch floor, about 4.1 µs, reads as parity in CI
+`$RUN/baseline.json`: a workload whose baseline runs near AKLR's dispatch floor, about 2.2 µs, reads close to parity in CI
 whatever the kernel does (`forge-loop-campaign`, step 2). Tell the user which workloads those are.
 
 ## 2. Run GEAK

@@ -1,0 +1,328 @@
+{
+  "schema_version": 5,
+  "name": "dsa_indexer_prepare_model_dim6144_q_lora_rank2048_n_heads32",
+  "contract_id": "dsa_indexer_prepare@1.0",
+  "description": "sglang's DSA indexer before its scores on one rank (Indexer.forward_cuda on HIP, the Hadamard-rotated index-K format). Each query head is a head of q_lora wq_b^T, rounded to bf16, turned and transformed as the key, and quantized to q_fp8 at its own scale as the key is; its head weight is bf16(bf16(x weights_proj^T) * n_heads^-0.5) times that scale times 128^-0.5. Each token's key is LayerNorm(x wk^T) (k_norm_weight, k_norm_bias, k_norm_eps), its first 64 values turned by RoPE in interleaved pairs (2i, 2i + 1) by cos_cache and sin_cache at the token's position, then the Hadamard transform over its 128 values (Sylvester order) times 128^-0.5, each step rounded to bf16 as sglang rounds it; it is stored into index_k_cache at its out_cache_loc slot as fp8 values at a scale of 2^ceil(log2(max(amax, 0.0001) / 448)) of its values, and that scale in fp32.",
+  "op_type": "dsa_indexer",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens in this call, padding rows included."
+    },
+    "model_dim": {
+      "type": "const",
+      "value": 6144,
+      "description": "The hidden states' width: wk's and weights_proj's input."
+    },
+    "n_positions": {
+      "type": "var",
+      "description": "Rows of the rotary tables."
+    },
+    "n_pages": {
+      "type": "var",
+      "description": "Pages of the index-K cache."
+    },
+    "q_lora_rank": {
+      "type": "const",
+      "value": 2048,
+      "description": "q_lora's width: wq_b's input."
+    },
+    "n_heads": {
+      "type": "const",
+      "value": 32,
+      "description": "Indexer heads."
+    },
+    "index_cols": {
+      "type": "const",
+      "value": 4096,
+      "description": "wq_b's rows: the heads side by side."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "x": {
+      "shape": [
+        "n_tokens",
+        "model_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each token's hidden states, the layer's input."
+    },
+    "q_lora": {
+      "shape": [
+        "n_tokens",
+        "q_lora_rank"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each token's query latent after q_a_layernorm: wq_b's input."
+    },
+    "wq_b": {
+      "shape": [
+        "index_cols",
+        "q_lora_rank"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 2048
+      },
+      "description": "wq_b: the query heads' projection, each head's rows in turn."
+    },
+    "wk": {
+      "shape": [
+        128,
+        "model_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 6144
+      },
+      "description": "wk: the key's projection."
+    },
+    "weights_proj": {
+      "shape": [
+        "n_heads",
+        "model_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 6144
+      },
+      "description": "weights_proj: each head's weight, a row per head."
+    },
+    "k_norm_weight": {
+      "shape": [128],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "k_norm's (LayerNorm) weight."
+    },
+    "k_norm_bias": {
+      "shape": [128],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "k_norm's bias."
+    },
+    "cos_cache": {
+      "shape": [
+        "n_positions",
+        32
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The rotary cosines, a row per position and a column per RoPE pair."
+    },
+    "sin_cache": {
+      "shape": [
+        "n_positions",
+        32
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The rotary sines, as cos_cache."
+    },
+    "positions": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_positions - 1",
+        "distinct": false
+      },
+      "description": "Each token's position: its row of the rotary tables."
+    },
+    "out_cache_loc": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "64 * n_pages - 1",
+        "distinct": true
+      },
+      "description": "Each token's slot of the index-K cache (page slot // 64, key slot % 64), distinct but for sglang's graph padding rows, which all write slot 0, a slot no sequence reads."
+    },
+    "index_k_cache": {
+      "shape": [
+        "n_pages",
+        64,
+        132
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": 6,
+        "log2_hi": 8
+      },
+      "description": "This layer's index-K cache, as sglang views it: pages of 64 keys, their 128 fp8 values in 16 x 16 tiles (16 keys by 16 values) and then their fp32 scales, each page's bytes compared as fp8 values. The tokens' keys are stored into it."
+    },
+    "k_norm_eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "k_norm's epsilon."
+    }
+  },
+  "outputs": {
+    "q_fp8": {
+      "shape": [
+        "n_tokens",
+        "n_heads",
+        128
+      ],
+      "dtype": "float8_e4m3fn",
+      "description": "Each token's query heads, turned and transformed, in fp8 at their scales."
+    },
+    "head_weights": {
+      "shape": [
+        "n_tokens",
+        "n_heads"
+      ],
+      "dtype": "float32",
+      "description": "Each token's head weights, each with its head's fp8 scale folded in."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 36,
+        "n_positions": 131072,
+        "n_pages": 1
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 3.258,
+      "microseconds": 13.0
+    },
+    {
+      "axes": {
+        "n_tokens": 42,
+        "n_positions": 131072,
+        "n_pages": 1
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 3.186,
+      "microseconds": 13.4
+    },
+    {
+      "axes": {
+        "n_tokens": 84,
+        "n_positions": 131072,
+        "n_pages": 2
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 3.065,
+      "microseconds": 14.0
+    },
+    {
+      "axes": {
+        "n_tokens": 108,
+        "n_positions": 131072,
+        "n_pages": 2
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 3.197,
+      "microseconds": 14.0
+    },
+    {
+      "axes": {
+        "n_tokens": 132,
+        "n_positions": 131072,
+        "n_pages": 3
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.566,
+      "microseconds": 18.4
+    },
+    {
+      "axes": {
+        "n_tokens": 156,
+        "n_positions": 131072,
+        "n_pages": 3
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.498,
+      "microseconds": 19.1
+    },
+    {
+      "axes": {
+        "n_tokens": 180,
+        "n_positions": 131072,
+        "n_pages": 3
+      },
+      "scalars": {
+        "k_norm_eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.897,
+      "microseconds": 17.7
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"DSA indexer preparation for GLM-5.2 on gfx950, tuned in its TP4 deployment for 128 verify tokens.\n\nProjects each token's query heads (q_lora wq_b^T), key (x wk^T) and head gates (x\nweights_proj^T) in Gluon tiles; then the key's LayerNorm, RoPE on its first 64 values in\ninterleaved pairs and the 128-point Hadamard transform, each rounded to bf16, quantized to fp8\nat a power-of-two scale and stored with that fp32 scale into its preshuffled index-K page; each\nquery head turned and transformed alike, quantized to fp8, its head weight carrying its scale.\n\"\"\"\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n\n@gluon.jit\ndef _copy_pair(AS, BS, X, W, ao, bo, start):\n    gl.amd.cdna4.async_copy.buffer_load_to_shared(AS, X, ao + start)\n    gl.amd.cdna4.async_copy.buffer_load_to_shared(BS, W, bo + start)\n    gl.amd.cdna4.async_copy.commit_group()\n\n\n@gluon.jit\ndef _read_pair(AS, BS, MMA: gl.constexpr, WAVES: gl.constexpr, OUTSTANDING: gl.constexpr, REUSE: gl.constexpr = True):\n    gl.amd.cdna4.async_copy.wait_group(OUTSTANDING)\n    if WAVES > 1:\n        gl.barrier()\n    a = gl.amd.cdna4.async_copy.load_shared_relaxed(AS, gl.DotOperandLayout(0, MMA, 8))\n    b = gl.amd.cdna4.async_copy.load_shared_relaxed(BS, gl.DotOperandLayout(1, MMA, 8))\n    if REUSE:\n        gl.inline_asm_elementwise(\n            \"s_waitcnt lgkmcnt(0)\\n\\tv_mov_b32 $0, 0\",\n            constraints=\"=v,~{memory}\",\n            args=[],\n            dtype=gl.int32,\n            is_pure=False,\n            pack=1,\n        )\n        if WAVES > 1:\n            gl.barrier()\n    return (a, b)\n\n\n@gluon.jit\ndef _async_dot(\n    X,\n    W,\n    M: gl.constexpr,\n    N,\n    K: gl.constexpr,\n    SX: gl.constexpr,\n    SW,\n    mbase,\n    nbase,\n    BM: gl.constexpr,\n    BN: gl.constexpr,\n    BK: gl.constexpr,\n    WM: gl.constexpr,\n    WN: gl.constexpr,\n    PAD_A: gl.constexpr = 16,\n    PAD_B: gl.constexpr = 16,\n    STAGES: gl.constexpr = 2,\n):\n    gl.static_assert(K % (2 * BK) == 0 and K >= STAGES * BK)\n    waves: gl.constexpr = WM * WN\n    copy_a: gl.constexpr = gl.BlockedLayout([1, 8], [max(1, 512 // BK), min(64, BK // 8)], [waves, 1], [1, 0])\n    copy_b: gl.constexpr = gl.BlockedLayout([8, 1], [min(64, BK // 8), max(1, 512 // BK)], [1, waves], [0, 1])\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True, warps_per_cta=[WM, WN]\n    )\n    sa: gl.constexpr = gl.PaddedSharedLayout.with_identity_for([[512, PAD_A]], [BM, BK], [1, 0])\n    sb: gl.constexpr = gl.PaddedSharedLayout.with_identity_for([[512, PAD_B]], [BK, BN], [0, 1])\n    a0 = gl.allocate_shared_memory(X.dtype.element_ty, [BM, BK], sa)\n    a1 = gl.allocate_shared_memory(X.dtype.element_ty, [BM, BK], sa)\n    b0 = gl.allocate_shared_memory(W.dtype.element_ty, [BK, BN], sb)\n    b1 = gl.allocate_shared_memory(W.dtype.element_ty, [BK, BN], sb)\n    mi = gl.minimum(mbase + gl.arange(0, BM, gl.SliceLayout(1, copy_a)), M - 1)\n    ni = gl.minimum(nbase + gl.arange(0, BN, gl.SliceLayout(0, copy_b)), N - 1)\n    ka = gl.arange(0, BK, gl.SliceLayout(0, copy_a))\n    kb = gl.arange(0, BK, gl.SliceLayout(1, copy_b))\n    ao = mi[:, None] * SX + ka[None, :]\n    bo = ni[None, :] * SW + kb[:, None]\n    acc = gl.zeros((BM, BN), gl.float32, mma)\n    if STAGES == 4:\n        a2 = gl.allocate_shared_memory(X.dtype.element_ty, [BM, BK], sa)\n        a3 = gl.allocate_shared_memory(X.dtype.element_ty, [BM, BK], sa)\n        b2 = gl.allocate_shared_memory(W.dtype.element_ty, [BK, BN], sb)\n        b3 = gl.allocate_shared_memory(W.dtype.element_ty, [BK, BN], sb)\n        aa = (a0, a1, a2, a3)\n        bb = (b0, b1, b2, b3)\n        for stage in gl.static_range(4):\n            _copy_pair(aa[stage], bb[stage], X, W, ao, bo, stage * BK)\n        gl.static_assert(K // BK % 4 == 0 and K // BK >= 8)\n        a, b = _read_pair(a0, b0, mma, waves, 3, REUSE=False)\n        acc = gl.amd.cdna4.mfma(a, b, acc)\n        for start in range(1, K // BK - 3, 4):\n            for stage in gl.static_range(4):\n                gl.inline_asm_elementwise(\n                    \"s_waitcnt lgkmcnt(0)\\n\\tv_mov_b32 $0, 0\",\n                    constraints=\"=v,~{memory}\",\n                    args=[],\n                    dtype=gl.int32,\n                    is_pure=False,\n                    pack=1,\n                )\n                gl.amd.cdna4.async_copy.wait_group(2)\n                if waves > 1:\n                    gl.barrier()\n                _copy_pair(aa[stage], bb[stage], X, W, ao, bo, (start + stage + 3) * BK)\n                a = gl.amd.cdna4.async_copy.load_shared_relaxed(aa[(stage + 1) % 4], gl.DotOperandLayout(0, mma, 8))\n                b = gl.amd.cdna4.async_copy.load_shared_relaxed(bb[(stage + 1) % 4], gl.DotOperandLayout(1, mma, 8))\n                acc = gl.amd.cdna4.mfma(a, b, acc)\n        for stage in gl.static_range(K // BK - 3, K // BK):\n            gl.inline_asm_elementwise(\n                \"s_waitcnt lgkmcnt(0)\\n\\tv_mov_b32 $0, 0\",\n                constraints=\"=v,~{memory}\",\n                args=[],\n                dtype=gl.int32,\n                is_pure=False,\n                pack=1,\n            )\n            gl.amd.cdna4.async_copy.wait_group(K // BK - stage - 1)\n            if waves > 1:\n                gl.barrier()\n            a = gl.amd.cdna4.async_copy.load_shared_relaxed(aa[stage % 4], gl.DotOperandLayout(0, mma, 8))\n            b = gl.amd.cdna4.async_copy.load_shared_relaxed(bb[stage % 4], gl.DotOperandLayout(1, mma, 8))\n            acc = gl.amd.cdna4.mfma(a, b, acc)\n    elif STAGES == 3:\n        a2 = gl.allocate_shared_memory(X.dtype.element_ty, [BM, BK], sa)\n        b2 = gl.allocate_shared_memory(W.dtype.element_ty, [BK, BN], sb)\n        aa = (a0, a1, a2)\n        bb = (b0, b1, b2)\n        for stage in gl.static_range(3):\n            _copy_pair(aa[stage], bb[stage], X, W, ao, bo, stage * BK)\n        rounds: gl.constexpr = (K // BK - 3) // 3\n        tail: gl.constexpr = K // BK - rounds * 3\n        for start in gl.static_range(0, rounds * 3, 3):\n            for stage in gl.static_range(3):\n                a, b = _read_pair(aa[stage], bb[stage], mma, waves, 2)\n                _copy_pair(aa[stage], bb[stage], X, W, ao, bo, (start + stage + 3) * BK)\n                acc = gl.amd.cdna4.mfma(a, b, acc)\n        for stage in gl.static_range(tail):\n            a, b = _read_pair(\n                aa[stage % 3],\n                bb[stage % 3],\n                mma,\n                waves,\n                2 if stage < tail - 2 else tail - stage - 1,\n                REUSE=stage < tail - 3,\n            )\n            if stage < tail - 3:\n                _copy_pair(aa[stage % 3], bb[stage % 3], X, W, ao, bo, (rounds * 3 + stage + 3) * BK)\n            acc = gl.amd.cdna4.mfma(a, b, acc)\n    else:\n        _copy_pair(a0, b0, X, W, ao, bo, 0)\n        _copy_pair(a1, b1, X, W, ao, bo, BK)\n        for start in gl.static_range(0, K // BK - 2, 2):\n            a, b = _read_pair(a0, b0, mma, waves, 1)\n            _copy_pair(a0, b0, X, W, ao, bo, (start + 2) * BK)\n            acc = gl.amd.cdna4.mfma(a, b, acc)\n            a, b = _read_pair(a1, b1, mma, waves, 1)\n            _copy_pair(a1, b1, X, W, ao, bo, (start + 3) * BK)\n            acc = gl.amd.cdna4.mfma(a, b, acc)\n        a, b = _read_pair(a0, b0, mma, waves, 1)\n        acc = gl.amd.cdna4.mfma(a, b, acc)\n        a, b = _read_pair(a1, b1, mma, waves, 0)\n        acc = gl.amd.cdna4.mfma(a, b, acc)\n    return acc\n\n\n@gluon.jit\ndef _project_all(\n    X,\n    Q,\n    WK,\n    WG,\n    WQ,\n    KG,\n    Query,\n    Cos,\n    Sin,\n    Positions,\n    Rope,\n    M: gl.constexpr,\n    H: gl.constexpr,\n    K: gl.constexpr,\n    QK: gl.constexpr,\n    SX: gl.constexpr,\n    SQ: gl.constexpr,\n    SWK: gl.constexpr,\n    SWG: gl.constexpr,\n    SWQ: gl.constexpr,\n    KM: gl.constexpr,\n    KN: gl.constexpr,\n    KK: gl.constexpr,\n    QM: gl.constexpr,\n    QN: gl.constexpr,\n    QKK: gl.constexpr,\n    WM: gl.constexpr,\n    WN: gl.constexpr,\n    SCHED: gl.constexpr,\n    SC: gl.constexpr,\n    NARROW: gl.constexpr,\n    STAGES: gl.constexpr = 2,\n    QG: gl.constexpr = 1,\n):\n    kmcount: gl.constexpr = gl.cdiv(M, KM)\n    kncount: gl.constexpr = gl.cdiv(128, KN) + gl.cdiv(H, KN)\n    keycount: gl.constexpr = kmcount * kncount\n    qmcount: gl.constexpr = gl.cdiv(M, QM)\n    qncount: gl.constexpr = gl.cdiv(H * 128, QN)\n    qcount: gl.constexpr = qmcount * qncount\n    pid = gl.program_id(0)\n    if SCHED == 0:\n        is_key = pid < keycount\n        ki = pid\n        qi = pid - keycount\n    elif SCHED == 2:\n        is_key = pid >= qcount\n        ki = pid - qcount\n        qi = pid\n    else:\n        ki = pid * keycount // (keycount + qcount)\n        is_key = (pid + 1) * keycount // (keycount + qcount) > ki\n        qi = pid - ki\n    if is_key:\n        pn = ki // kmcount\n        mb = ki % kmcount * KM\n        is_gate = pn >= gl.cdiv(128, KN)\n        nb = gl.where(is_gate, (pn - gl.cdiv(128, KN)) * KN, pn * KN)\n        w = gl.where(is_gate, WG, WK)\n        sw = gl.where(is_gate, SWG, SWK)\n        nl = gl.where(is_gate, H, 128)\n        acc = _async_dot(X, w, M, nl, K, SX, sw, mb, nb, KM, KN, KK, 1, WM * WN)\n        mma: gl.constexpr = acc.type.layout\n        m = mb + gl.arange(0, KM, gl.SliceLayout(1, mma))\n        n = nb + gl.arange(0, KN, gl.SliceLayout(0, mma))\n        col = gl.where(is_gate, n + 128, n)\n        gl.store(KG + m[:, None] * (128 + H) + col[None, :], acc, (m[:, None] < M) & (n[None, :] < nl))\n        if pn == 0:\n            rope_layout: gl.constexpr = gl.BlockedLayout([1, 4], [4, 16], [WM * WN, 1], [1, 0])\n            rm = mb + gl.arange(0, KM, gl.SliceLayout(1, rope_layout))\n            rd = gl.arange(0, 64, gl.SliceLayout(0, rope_layout))\n            rp = gl.load(Positions + rm, rm < M, 0)\n            if NARROW:\n                rp = rp.to(gl.int32)\n            rows = rm[:, None] < M\n            cosine = gl.load(Cos + rp[:, None] * SC + rd[None, :], rows & (rd[None, :] < 32), 0)\n            sine = gl.load(Sin + rp[:, None] * SC + (rd[None, :] - 32), rows & (rd[None, :] >= 32), 0)\n            coefficients = gl.where(rd[None, :] < 32, cosine, sine).to(gl.float32)\n            gl.store(Rope + rm[:, None] * 64 + rd[None, :], coefficients, rm[:, None] < M)\n    else:\n        mb = qi // qncount * QM\n        nb = qi % qncount * QN\n        accq = _async_dot(Q, WQ, M, H * 128, QK, SQ, SWQ, mb, nb, QM, QN, QKK, WM, WN, STAGES=STAGES)\n        mq: gl.constexpr = accq.type.layout\n        query_m = mb + gl.arange(0, QM, gl.SliceLayout(1, mq))\n        query_n = nb + gl.arange(0, QN, gl.SliceLayout(0, mq))\n        qoffset = (\n            query_m[:, None] // QG * (H * 128 * QG)\n            + query_n[None, :] // 4 * (QG * 4)\n            + query_m[:, None] % QG * 4\n            + query_n[None, :] % 4\n        )\n        gl.store(Query + qoffset, accq, (query_m[:, None] < M) & (query_n[None, :] < H * 128))\n\n\n@gluon.jit\ndef _wave_xor(x, lane, bit: gl.constexpr):\n    if bit == 0:\n        return gl.inline_asm_elementwise(\n            \"s_nop 1\\n\\tv_mov_b32_dpp $0, $2 quad_perm:[1,0,3,2] row_mask:0xf bank_mask:0xf bound_ctrl:1\\n\\tv_mov_b32_dpp $1, $3 quad_perm:[1,0,3,2] row_mask:0xf bank_mask:0xf bound_ctrl:1\",\n            constraints=\"=&v,=&v,v,v\",\n            args=[x],\n            dtype=gl.float32,\n            is_pure=True,\n            pack=2,\n        )\n    elif bit == 1:\n        return gl.inline_asm_elementwise(\n            \"s_nop 1\\n\\tv_mov_b32_dpp $0, $2 quad_perm:[2,3,0,1] row_mask:0xf bank_mask:0xf bound_ctrl:1\\n\\tv_mov_b32_dpp $1, $3 quad_perm:[2,3,0,1] row_mask:0xf bank_mask:0xf bound_ctrl:1\",\n            constraints=\"=&v,=&v,v,v\",\n            args=[x],\n            dtype=gl.float32,\n            is_pure=True,\n            pack=2,\n        )\n    elif bit == 2:\n        return gl.inline_asm_elementwise(\n            \"s_nop 1\\n\\tv_mov_b32_dpp $0, $2 row_half_mirror row_mask:0xf bank_mask:0xf bound_ctrl:1\\n\\tv_mov_b32_dpp $1, $3 row_half_mirror row_mask:0xf bank_mask:0xf bound_ctrl:1\\n\\ts_nop 1\\n\\tv_mov_b32_dpp $0, $0 quad_perm:[3,2,1,0] row_mask:0xf bank_mask:0xf bound_ctrl:1\\n\\tv_mov_b32_dpp $1, $1 quad_perm:[3,2,1,0] row_mask:0xf bank_mask:0xf bound_ctrl:1\",\n            constraints=\"=&v,=&v,v,v\",\n            args=[x],\n            dtype=gl.float32,\n            is_pure=True,\n            pack=2,\n        )\n    elif bit == 3:\n        return gl.inline_asm_elementwise(\n            \"s_nop 1\\n\\tv_mov_b32_dpp $0, $2 row_ror:8 row_mask:0xf bank_mask:0xf bound_ctrl:1\\n\\tv_mov_b32_dpp $1, $3 row_ror:8 row_mask:0xf bank_mask:0xf bound_ctrl:1\",\n            constraints=\"=&v,=&v,v,v\",\n            args=[x],\n            dtype=gl.float32,\n            is_pure=True,\n            pack=2,\n        )\n    return gl.inline_asm_elementwise(\n        \"ds_bpermute_b32 $0, $1, $2;\\n\\ts_waitcnt lgkmcnt(0)\",\n        constraints=\"=v,v,v\",\n        args=((lane ^ 1 << bit) * 4, x),\n        dtype=gl.float32,\n        is_pure=True,\n        pack=1,\n    )\n\n\n@gluon.jit\ndef _register_xor(x, bit: gl.constexpr):\n    rows: gl.constexpr = x.numel // 128\n    shaped = gl.reshape(x, (rows, 128 // (2 << bit), 2, 1 << bit))\n    shaped = gl.permute(shaped, (0, 1, 3, 2))\n    lo, hi = gl.split(shaped)\n    swapped = gl.permute(gl.join(hi, lo), (0, 1, 3, 2))\n    swapped = gl.reshape(swapped, x.type.shape)\n    return gl.convert_layout(swapped, x.type.layout, assert_trivial=True)\n\n\n@gluon.jit\ndef _register_hadamard(x, bit: gl.constexpr):\n    d = gl.arange(0, 128, gl.SliceLayout(0, x.type.layout))\n    other = _register_xor(x, bit)\n    return gl.where(d[None, :] & 1 << bit == 0, x + other, other - x)\n\n\n@gluon.jit\ndef _key_hadamard_tail(x, WAVES: gl.constexpr):\n    BM: gl.constexpr = x.numel // 128\n    gl.static_assert(BM == WAVES and (WAVES == 1 or WAVES == 4))\n    warps: gl.constexpr = [] if WAVES == 1 else [[1, 0], [2, 0]]\n    l4: gl.constexpr = gl.DistributedLinearLayout(\n        [[0, 16]], [[0, 1], [0, 2], [0, 4], [0, 8], [0, 64], [0, 32]], warps, [], [BM, 128]\n    )\n    l5: gl.constexpr = gl.DistributedLinearLayout(\n        [[0, 32]], [[0, 1], [0, 2], [0, 4], [0, 8], [0, 64], [0, 16]], warps, [], [BM, 128]\n    )\n    l6: gl.constexpr = gl.DistributedLinearLayout(\n        [[0, 64]], [[0, 1], [0, 2], [0, 4], [0, 8], [0, 32], [0, 16]], warps, [], [BM, 128]\n    )\n    a = gl.convert_layout(gl.reshape(x, (BM, 128)), l4)\n    a = _register_hadamard(a, 4)\n    b = gl.convert_layout(a, l5)\n    b = _register_hadamard(b, 5)\n    c = gl.convert_layout(b, l6)\n    c = _register_hadamard(c, 6)\n    return gl.reshape(c, x.type.shape)\n\n\n@gluon.jit\ndef _sum_key_channels(x):\n    if len(x.type.shape) == 1:\n        halves = gl.reshape(x, (2, 64))\n        return gl.sum(gl.sum(halves, 1), 0)\n    else:\n        halves = gl.reshape(x, (x.type.shape[0], 2, 64))\n        total = gl.sum(gl.sum(halves, 2), 1)\n        return gl.convert_layout(total, gl.SliceLayout(1, x.type.layout), assert_trivial=True)\n\n\n@gluon.jit\ndef _finish_keys(\n    K,\n    Gamma,\n    Beta,\n    Cos,\n    Sin,\n    Positions,\n    Slots,\n    Cache,\n    M: gl.constexpr,\n    SC: gl.constexpr,\n    EPS,\n    PAGE: gl.constexpr,\n    BM: gl.constexpr,\n    SK: gl.constexpr,\n    WAVES: gl.constexpr,\n    mb,\n    NARROW: gl.constexpr,\n):\n    layout: gl.constexpr = gl.BlockedLayout([1, 1], [1, 64], [WAVES, 1], [1, 0])\n    m = mb + gl.arange(0, BM, gl.SliceLayout(1, layout))\n    d = gl.arange(0, 128, gl.SliceLayout(0, layout))\n    di = d[None, :] + gl.zeros((BM, 1), gl.int32, layout)\n    pos = gl.where(m < M, m, 0)\n    c = gl.load(Cos + pos[:, None] * SC + d[None, :] // 2, d[None, :] < 64, 1).to(gl.float32)\n    s = gl.load(Sin + pos[:, None] * SC + d[None, :] // 2, d[None, :] < 64, 0).to(gl.float32)\n    x = gl.load(K + m[:, None] * SK + d[None, :], m[:, None] < M, 0).to(gl.float32)\n    mean = _sum_key_channels(x) / 128\n    delta = x - mean[:, None]\n    inv = gl.rsqrt(_sum_key_channels(delta * delta) / 128 + EPS)\n    gamma = gl.load(Gamma + d).to(gl.float32)\n    beta = gl.load(Beta + d).to(gl.float32)\n    x = (delta * inv[:, None] * gamma[None, :] + beta[None, :]).to(gl.bfloat16).to(gl.float32)\n    partner = _wave_xor(x, di % 64, 0)\n    x = gl.where(di < 64, x * c + gl.where(di % 2 == 0, -partner, partner) * s, x)\n    x = x.to(gl.bfloat16).to(gl.float32)\n    for bit in gl.static_range(4):\n        other = _wave_xor(x, di % 64, bit)\n        x = gl.where(di & 1 << bit == 0, x + other, other - x)\n    x = _key_hadamard_tail(x, WAVES)\n    d = gl.arange(0, 128, gl.SliceLayout(0, x.type.layout))\n    m = gl.convert_layout(m, gl.SliceLayout(1, x.type.layout), assert_trivial=True)\n    x = (x * 0.08838834764831845).to(gl.bfloat16).to(gl.float32)\n    scale = gl.exp2(gl.ceil(gl.log2(gl.maximum(gl.max(gl.abs(x), 1), 0.0001) / 448.0)))\n    quant = (x / scale[:, None]).to(gl.float8e4nv)\n    slot = gl.load(Slots + m, m < M, -1)\n    active = slot >= 0\n    if NARROW:\n        slot = gl.where(active, slot, 0).to(gl.uint32)\n    page = slot // PAGE\n    offset = slot % PAGE\n    dst = (\n        page[:, None] * PAGE * 132\n        + offset[:, None] // 16 * 2048\n        + d[None, :] // 16 * 256\n        + offset[:, None] % 16 * 16\n        + d[None, :] % 16\n    )\n    gl.store(Cache + dst, quant.to(gl.uint8, bitcast=True), active[:, None])\n    scale_ptr = gl.cast(Cache, gl.pointer_type(gl.float32)) + page * PAGE * 33 + PAGE * 32 + offset\n    gl.store(scale_ptr, scale, active)\n\n\n@gluon.jit\ndef _wave_xor_four_batched(x):\n    return gl.inline_asm_elementwise(\n        \"ds_swizzle_b32 $0, $8 offset:0x101f\\n\\tds_swizzle_b32 $1, $9 offset:0x101f\\n\\tds_swizzle_b32 $2, $10 offset:0x101f\\n\\tds_swizzle_b32 $3, $11 offset:0x101f\\n\\tds_swizzle_b32 $4, $12 offset:0x101f\\n\\tds_swizzle_b32 $5, $13 offset:0x101f\\n\\tds_swizzle_b32 $6, $14 offset:0x101f\\n\\tds_swizzle_b32 $7, $15 offset:0x101f\\n\\ts_waitcnt lgkmcnt(0)\",\n        constraints=\"=&v,=&v,=&v,=&v,=&v,=&v,=&v,=&v,v,v,v,v,v,v,v,v\",\n        args=[x],\n        dtype=gl.float32,\n        is_pure=True,\n        pack=8,\n    )\n\n\n@gluon.jit\ndef _finish_queries(\n    Q,\n    Gate,\n    Cos,\n    Sin,\n    Positions,\n    Out,\n    Weights,\n    M: gl.constexpr,\n    H: gl.constexpr,\n    SC: gl.constexpr,\n    B: gl.constexpr,\n    WAVES: gl.constexpr,\n    L: gl.constexpr,\n    rowbase,\n    QG: gl.constexpr = 1,\n):\n    layout: gl.constexpr = gl.BlockedLayout([1, 4], [64 // L, L], [WAVES, 1], [1, 0])\n    ri = gl.arange(0, B, gl.SliceLayout(1, layout))\n    head_groups: gl.constexpr = gl.cdiv(H, B // QG)\n    task = rowbase // B\n    m = task // head_groups * QG + ri % QG\n    h = task % head_groups * (B // QG) + ri // QG\n    row = m * H + h\n    valid = (m < M) & (h < H)\n    gate = gl.load(Gate + m * (128 + H) + 128 + h, valid, 0).to(gl.float32)\n    gate = (gate * H ** (-0.5)).to(gl.bfloat16).to(gl.float32)\n    d = gl.arange(0, 128, gl.SliceLayout(0, layout))\n    di = d[None, :] + gl.zeros((B, 1), gl.int32, layout)\n    n = h[:, None] * 128 + d[None, :]\n    qoffset = m[:, None] // QG * (H * 128 * QG) + n // 4 * (QG * 4) + m[:, None] % QG * 4 + n % 4\n    x = gl.load(Q + qoffset, valid[:, None], 0).to(gl.float32)\n    if M > 128:\n        coefficient_layout: gl.constexpr = gl.BlockedLayout([1, 2], [64 // L, L], [WAVES, 1], [1, 0])\n        cd = gl.arange(0, 64, gl.SliceLayout(0, coefficient_layout))\n        cm = gl.convert_layout(m, gl.SliceLayout(1, coefficient_layout), assert_trivial=True)\n        pos = gl.where(cm < M, cm, 0)\n        cu = gl.load(Cos + pos[:, None] * SC + cd[None, :], cd[None, :] < 32, 1).to(gl.float32)\n        su = gl.load(Sin + pos[:, None] * SC + cd[None, :], cd[None, :] < 32, 0).to(gl.float32)\n        c = gl.convert_layout(gl.reshape(gl.join(cu, cu), (B, 128)), layout, assert_trivial=True)\n        s = gl.convert_layout(gl.reshape(gl.join(su, su), (B, 128)), layout, assert_trivial=True)\n    else:\n        pos = gl.where(m < M, m, 0)\n        c = gl.load(Cos + pos[:, None] * SC + d[None, :] // 2, d[None, :] < 64, 1).to(gl.float32)\n        s = gl.load(Sin + pos[:, None] * SC + d[None, :] // 2, d[None, :] < 64, 0).to(gl.float32)\n    lane = ri[:, None] % (64 // L) * L + di // 4 % L\n    partner = _register_xor(x, 0)\n    x = gl.where(di < 64, x * c + gl.where(di % 2 == 0, -partner, partner) * s, x)\n    x = x.to(gl.bfloat16).to(gl.float32)\n    for bit in gl.static_range(7):\n        if bit == 4 and M > 128:\n            other = _wave_xor_four_batched(x)\n        elif 1 << bit >= 4 and 1 << bit < L * 4:\n            other = _wave_xor(x, lane, bit - 2)\n        else:\n            other = _register_xor(x, bit)\n        x = gl.where(di & 1 << bit == 0, x + other, other - x)\n    x = (x * 0.08838834764831845).to(gl.bfloat16).to(gl.float32)\n    scale = gl.exp2(gl.ceil(gl.log2(gl.maximum(gl.max(gl.abs(x), 1), 0.0001) / 448.0)))\n    inverse_scale = 1.0 / scale\n    gl.store(Out + row[:, None] * 128 + d[None, :], (x * inverse_scale[:, None]).to(gl.float8e4nv), valid[:, None])\n    gl.store(Weights + row, gate * scale * 0.08838834764831845, valid)\n\n\n@gluon.jit\ndef _finish_all(\n    KG,\n    Q,\n    Gamma,\n    Beta,\n    Cos,\n    Sin,\n    Positions,\n    Slots,\n    Cache,\n    Out,\n    Weights,\n    M: gl.constexpr,\n    H: gl.constexpr,\n    SC: gl.constexpr,\n    EPS,\n    PAGE: gl.constexpr,\n    KB: gl.constexpr,\n    QB: gl.constexpr,\n    WAVES: gl.constexpr,\n    L: gl.constexpr,\n    NARROW: gl.constexpr,\n    QG: gl.constexpr = 1,\n):\n    pid = gl.program_id(0)\n    if pid < gl.cdiv(M, KB):\n        _finish_keys(\n            KG, Gamma, Beta, Cos, Sin, Positions, Slots, Cache, M, SC, EPS, PAGE, KB, 128 + H, WAVES, pid * KB, NARROW\n        )\n    else:\n        _finish_queries(Q, KG, Cos, Sin, Positions, Out, Weights, M, H, SC, QB, WAVES, L, (pid - gl.cdiv(M, KB)) * QB, QG)\n\ndef indexer_prepare(\n    x,\n    q_latent,\n    wq,\n    wk,\n    wgate,\n    k_gamma,\n    k_beta,\n    cos,\n    sin,\n    positions,\n    slots,\n    cache: torch.Tensor,\n    *,\n    eps: float = 1e-06,\n    out: torch.Tensor,\n    weights: torch.Tensor,\n):\n    assert cos.stride(0) == sin.stride(0)\n    m = x.shape[0]\n    heads = wgate.shape[0]\n    narrow_indices = cache.numel() < 2**31 and cos.shape[0] * cos.stride(0) < 2**31\n    projection = torch.empty((m, 128 + heads), device=x.device, dtype=torch.bfloat16)\n    query_group = 4\n    query = torch.empty((triton.cdiv(m, query_group), heads * 128 * query_group), device=x.device, dtype=torch.bfloat16)\n    rope = torch.empty((m, 64), device=x.device, dtype=torch.float32)\n    query_rows, key_k = (64, 512)\n    query_cols, query_k, wm, wn, schedule = (64, 64, 2, 2, 1)\n    query_stages = 4\n    finish_k, finish_q, finish_waves, lanes = (4, 16, 4, 16)\n    programs = triton.cdiv(m, 16) * (8 + triton.cdiv(heads, 16))\n    programs += triton.cdiv(m, query_rows) * triton.cdiv(heads * 128, query_cols)\n    _project_all[programs,](\n        x,\n        q_latent,\n        wk,\n        wgate,\n        wq,\n        projection,\n        query,\n        cos,\n        sin,\n        positions,\n        rope,\n        m,\n        heads,\n        x.shape[1],\n        q_latent.shape[1],\n        x.stride(0),\n        q_latent.stride(0),\n        wk.stride(0),\n        wgate.stride(0),\n        wq.stride(0),\n        16,\n        16,\n        key_k,\n        query_rows,\n        query_cols,\n        query_k,\n        wm,\n        wn,\n        schedule,\n        cos.stride(0),\n        narrow_indices,\n        query_stages,\n        query_group,\n        num_warps=wm * wn,\n    )\n    query_tasks = triton.cdiv(m, query_group) * triton.cdiv(heads, finish_q // query_group)\n    _finish_all[triton.cdiv(m, finish_k) + query_tasks,](\n        projection,\n        query,\n        k_gamma,\n        k_beta,\n        rope,\n        rope[:, 32:],\n        positions,\n        slots,\n        cache,\n        out,\n        weights,\n        m,\n        heads,\n        64,\n        eps,\n        cache.shape[1],\n        finish_k,\n        finish_q,\n        finish_waves,\n        lanes,\n        narrow_indices,\n        query_group,\n        num_warps=finish_waves,\n        enable_fp_fusion=False,\n    )\n\n\ndef run(\n    *,\n    x,\n    q_lora,\n    wq_b,\n    wk,\n    weights_proj,\n    k_norm_weight,\n    k_norm_bias,\n    cos_cache,\n    sin_cache,\n    positions,\n    out_cache_loc,\n    index_k_cache,\n    k_norm_eps,\n    q_fp8,\n    head_weights,\n):\n    \"\"\"Writes q_fp8 and head_weights and stores the keys: indexer_prepare on sglang's tensors,\n    the index-K pages as their bytes.\"\"\"\n    indexer_prepare(\n        x,\n        q_lora,\n        wq_b,\n        wk,\n        weights_proj,\n        k_norm_weight,\n        k_norm_bias,\n        cos_cache,\n        sin_cache,\n        positions,\n        out_cache_loc,\n        index_k_cache.view(torch.uint8),\n        eps=k_norm_eps,\n        out=q_fp8,\n        weights=head_weights,\n    )\n"
+      }
+    ]
+  }
+}

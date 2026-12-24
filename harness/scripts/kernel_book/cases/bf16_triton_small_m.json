@@ -1,0 +1,12 @@
+{
+  "sources": {
+    "kernel_1.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/triton/gemm_n6144_k2048",
+        "anchor": [
+          "def _launch_for(a_shape, b_shape):"
+        ]
+      }
+    }
+  }
+}

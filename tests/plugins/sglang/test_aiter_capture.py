@@ -12,7 +12,6 @@ from types import ModuleType, SimpleNamespace
 import pytest
 
 import aklr.plugins.sglang as plugin
-from aklr.core.platform.env import ENV_AITER_PLUGIN
 from aklr.plugins.sglang import hook
 
 CAPTURE = "sglang.srt.model_executor.runner.decode_cuda_graph_runner.DecodeCudaGraphRunner.capture_one_shape"
@@ -28,17 +27,19 @@ def sglang_hooks(monkeypatch):
         register=lambda target, fn, kind: registered.setdefault(target, []).append((fn, kind))
     )
     monkeypatch.setitem(sys.modules, registry.__name__, registry)
-    # external distribution metadata and Python resolution, then AKLR's start, not the routing under test
+    # external distribution metadata and Python resolution, then AKLR's start and its compatibility patches, not the
+    # routing under test
     monkeypatch.setattr(hook, "version", lambda dist: "0.5.23.dev20261120+g28e5763574")
     monkeypatch.setattr(pkgutil, "resolve_name", lambda target: lambda *a, **k: None)
     monkeypatch.setattr(plugin, "register_sglang_plugin", lambda: None)
+    monkeypatch.setattr(plugin.compat, "apply", lambda framework: None)
     return registered
 
 
 @pytest.fixture
 def capture_mode(monkeypatch, aiter_plugin, sglang_hooks):
     """register() under AKLR_AITER_PLUGIN=capture, aiter having enabled AKLR and another provider before."""
-    monkeypatch.setenv(ENV_AITER_PLUGIN, "capture")
+    monkeypatch.setenv("AKLR_AITER_PLUGIN", "capture")
     aiter_plugin.configure(source="framework", enable=["aklr", "other"])
     plugin.register()
     around, kind = sglang_hooks[CAPTURE][-1]
@@ -72,7 +73,7 @@ def test_a_failed_capture_leaves_aklr_out_again(capture_mode):
 
 
 def test_1_keeps_aklr_asked_for_every_call(monkeypatch, aiter_plugin, sglang_hooks):
-    monkeypatch.setenv(ENV_AITER_PLUGIN, "1")
+    monkeypatch.setenv("AKLR_AITER_PLUGIN", "1")
     aiter_plugin.configure(source="framework", enable=["other"])
     plugin.register()
     assert aiter_plugin.status()["enabled"] == ("aklr", "other")

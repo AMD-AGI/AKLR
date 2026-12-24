@@ -8,7 +8,7 @@ through [pre-commit](https://pre-commit.com/) and are enforced in CI.
 Set up once after cloning:
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements/lint.txt
 pre-commit install
 ```
 
@@ -27,11 +27,18 @@ ruff format .        # format code
 ```
 
 Ruff rules live in `pyproject.toml`; tool versions are pinned in `.pre-commit-config.yaml` and
-`requirements.txt`.
+`requirements/lint.txt`.
 
 Style checks do not replace operator correctness tests or performance
 qualification. Follow the workflows in [harness/README.md](harness/README.md)
 for kernel lifecycle changes.
+
+## Stale pull requests
+
+A PR with no update for 14 days is closed automatically by
+`.github/workflows/stale-prs.yaml`, which runs daily. After 11 quiet days it gets the `stale`
+label and a warning comment; a push, comment or review in the next 3 days removes the label and
+restarts the count. A closed PR can be reopened at any time.
 
 ## The AITER baseline
 

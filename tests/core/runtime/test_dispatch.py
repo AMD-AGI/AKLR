@@ -14,14 +14,8 @@ from aklr.core.contract.export import read_calls
 from aklr.core.contract.op import OpContract
 from aklr.core.contract.registry import ContractRegistry
 from aklr.core.contract.spec import WorkloadSpec
+from aklr.core.platform import env
 from aklr.core.platform.device import DeviceTarget
-from aklr.core.platform.env import (
-    ENV_DISABLE,
-    ENV_EXPORT,
-    ENV_EXPORT_DIR,
-    ENV_TRACE,
-    RuntimeEnv,
-)
 from aklr.core.runtime import LoadError
 from aklr.core.runtime.builder import BuilderRegistry
 from aklr.core.runtime.dispatch import (
@@ -30,6 +24,7 @@ from aklr.core.runtime.dispatch import (
     DispatchTable,
     FallbackReason,
     KernelDispatcher,
+    trace,
 )
 from tests.op_case import GEMM_KERNEL_SOURCE, KERNEL_TARGET, OpCase
 
@@ -271,12 +266,12 @@ class TestKernelDispatcher:
         with pytest.raises(RuntimeError, match="broken"):
             dispatcher.dispatch(case.call(case.inputs()))
         assert f"the kernel serving {schema.name} at m=" in caplog.text
-        assert f"{ENV_DISABLE}={case.contract_id} turns this op off" in caplog.text
+        assert f"AKLR_DISABLE={case.contract_id} turns this op off" in caplog.text
 
     def test_a_bad_trace_value_raises(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv(ENV_TRACE, "1")
-        with pytest.raises(ValueError, match=ENV_TRACE):
-            RuntimeEnv()
+        monkeypatch.setenv("AKLR_TRACE", "1")
+        with pytest.raises(ValueError, match="AKLR_TRACE"):
+            trace()
 
     def test_best_ranked_kernel_serves(self, builder_registry: BuilderRegistry) -> None:
         case = OpCase.of("gemm@1.0")
@@ -388,7 +383,7 @@ class TestDispatcherRegistry:
         monkeypatch: pytest.MonkeyPatch,
         tmp_path: Path,
     ) -> None:
-        monkeypatch.setenv(ENV_DISABLE, "1")
+        monkeypatch.setenv("AKLR_DISABLE", "1")
         monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
         default_dispatchers.init()
         dispatchers = default_dispatchers.dispatchers()
@@ -398,8 +393,9 @@ class TestDispatcherRegistry:
         assert aklr.plugins.aiter.provider.gemm.gemm(**case.call(case.inputs())) is FallbackReason.DISABLED
         # an init failing partway leaves every dispatcher closed
         (tmp_path / "file").touch()
-        monkeypatch.setenv(ENV_EXPORT, "1")
-        monkeypatch.setenv(ENV_EXPORT_DIR, str(tmp_path / "file"))
+        monkeypatch.setenv("AKLR_EXPORT", "1")
+        monkeypatch.setenv("AKLR_EXPORT_DIR", str(tmp_path / "file"))
+        env.reset_cache("AKLR_EXPORT", "AKLR_EXPORT_DIR")
         with pytest.raises(LoadError):
             default_dispatchers.init()
         assert {d.dispatch({}) for d in default_dispatchers.dispatchers().values()} == {

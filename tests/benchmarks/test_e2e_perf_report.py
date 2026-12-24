@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: MIT
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 """AKLR on / off pairing, the index and group pages, and publishing to site-data's e2e/ section."""
 
 from __future__ import annotations
@@ -7,7 +8,8 @@ import math
 
 import pytest
 from e2e_perf import publish, report
-from e2e_perf.utils import geomean, pair, read_json, write_json
+from e2e_perf.utils import geomean, pair
+from utils.files import read_json, write_json
 
 from tests.benchmarks.e2e_results import CONCS, WORKLOAD, point, results
 
@@ -20,7 +22,12 @@ def test_complete_runs_pair_every_concurrency():
     assert comparison["status"] == "ok" and comparison["complete"] is True
     assert comparison["matched"] == comparison["expected"] == 7
     assert math.isclose(comparison["tput_geomean_ratio"], 1.1)
+    assert math.isclose(comparison["intvty_geomean_ratio"], 1.1)
     assert math.isclose(comparison["rows"][0]["intvty_ratio"], 1.1)
+    assert math.isclose(comparison["disabled_tput_geomean"], 100.0)
+    assert math.isclose(comparison["enabled_tput_geomean"], 110.0)
+    assert math.isclose(comparison["disabled_intvty_geomean"], 50.0)
+    assert math.isclose(comparison["enabled_intvty_geomean"], 55.0)
 
 
 def test_failed_points_are_unmatched_and_excluded_from_the_geomean():
@@ -31,6 +38,28 @@ def test_failed_points_are_unmatched_and_excluded_from_the_geomean():
     assert comparison["rows"][6]["tput_ratio"] is None
     assert math.isclose(comparison["max_ratio"], 1.2)
     assert math.isclose(comparison["tput_geomean_ratio"], geomean([1.2] + [1.1] * 5))
+    assert math.isclose(comparison["disabled_tput_geomean"], 100.0)
+    assert math.isclose(comparison["enabled_tput_geomean"], geomean([120.0] + [110.0] * 5))
+
+
+def test_p90_geomeans_skip_points_without_a_positive_p90():
+    disabled = [point(conc, 100.0 * (index + 1), 10.0 * (index + 1)) for index, conc in enumerate(CONCS)]
+    enabled = [point(conc, 150.0 * (index + 1), 20.0 * (index + 1) ** 2) for index, conc in enumerate(CONCS)]
+    disabled[6]["p90_full_response_intvty"] = 0.0
+    comparison = pair(results(disabled=disabled, enabled=enabled))
+    assert comparison["matched"] == 7 and comparison["rows"][6]["intvty_ratio"] is None
+    assert math.isclose(comparison["disabled_tput_geomean"], geomean([100.0 * n for n in range(1, 8)]))
+    assert math.isclose(comparison["enabled_tput_geomean"], geomean([150.0 * n for n in range(1, 8)]))
+    assert math.isclose(comparison["disabled_intvty_geomean"], geomean([10.0 * n for n in range(1, 7)]))
+    assert math.isclose(comparison["enabled_intvty_geomean"], geomean([20.0 * n**2 for n in range(1, 7)]))
+    assert math.isclose(
+        comparison["enabled_intvty_geomean"] / comparison["disabled_intvty_geomean"],
+        comparison["intvty_geomean_ratio"],
+    )
+    assert math.isclose(
+        comparison["enabled_tput_geomean"] / comparison["disabled_tput_geomean"],
+        comparison["tput_geomean_ratio"],
+    )
 
 
 def test_points_pair_by_workload_and_concurrency():
@@ -115,6 +144,10 @@ def test_report_writes_group_pages_and_an_index(tmp_path):
     assert "← AKLR Dashboard" in index and "← AKLR 看板" in index
     assert "mi355x · sglang · TP8" in index and "1.100×" in index
     assert '<td class="delta good">1.100×</td>' in index and "8k1k (ISL 8192 / OSL 1024)" in index
+    assert index.count('<td class="delta good">1.100×</td>') == 2 * 2
+    assert "P90 tok/s/user geomean" in index and "P90 tok/s/user 几何平均" in index
+    assert "<td>100.0</td><td>110.0</td>" in index and "On tok/s/GPU geomean" in index
+    assert "<td>50.0</td><td>55.0</td>" in index and "Off P90 tok/s/user geomean" in index
     assert "<td>8k1k</td><td>1</td>" in page
     assert page.count('<td class="delta good">+10.0%</td>') == 2 * 2 * 7
     assert "<svg" not in index + page
@@ -227,6 +260,28 @@ def test_publish_keeps_groups_of_a_newer_commit(tmp_path):
     assert "1.100×" in (tmp_path / "section" / GROUP / "index.html").read_text()
 
 
+def test_an_incomplete_attempt_keeps_the_last_complete_numbers_greyed_under_its_own_status(tmp_path):
+    site_from(tmp_path, {GROUP: results(run_id="1")}, run_id="1", name="good")
+    publish_run(tmp_path, tmp_path / "good", "1")
+    short = results(enabled=[point(conc, 110.0, 55.0) for conc in CONCS[:-1]], completed=False, run_id="2")
+    short["run"]["error"] = "server not ready after 3600 s"
+    site_from(tmp_path, {GROUP: short}, run_id="2", name="short")
+    latest = publish_run(tmp_path, tmp_path / "short", "2")
+    row = latest["groups"][GROUP_KEY]
+    assert (row["source"]["run_id"], row["last_attempt"]["run_id"]) == ("1", "2")
+    for rerendered in (False, True):
+        if rerendered:
+            publish.rerender(tmp_path / "section")
+        html = (tmp_path / "section/index.html").read_text()
+        cells = html.split("<tbody>")[1].split("</tr>")[0].split("<td")
+        # the row's status is the latest attempt's, its numbers the kept run's, greyed
+        assert "Partial success" in cells[2] and "server not ready after 3600 s" in cells[2]
+        assert 'the numbers are still from <a href="https://example.invalid/runs/1">run 1</a>' in cells[2]
+        assert all(cell.startswith(' class="muted">') for cell in cells[3:11])
+        assert "1.100×" in cells[6]
+        assert read_json(tmp_path / "section/section.json")["status_counts"] == {"partial": 1}
+
+
 def test_rerender_recomputes_rows_and_counts_and_names_the_measured_workloads(tmp_path):
     measured = results()
     measured["run"]["workloads"] = [{"id": WORKLOAD, "isl": 4096, "osl": 512, "concurrency": CONCS}]
@@ -245,3 +300,18 @@ def test_rerender_recomputes_rows_and_counts_and_names_the_measured_workloads(tm
     assert rerendered["status_counts"] == {"ok": 1} and rerendered["last_run"] == summary["last_run"]
     index = (section / "index.html").read_text()
     assert "8k1k (ISL 4096 / OSL 512)" in index and "ISL 8192" not in index
+
+
+def test_publish_keeps_the_previous_state_in_history_without_the_run_archive(tmp_path):
+    site_from(tmp_path, {GROUP: results(run_id="1")}, run_id="1", name="a")
+    publish_run(tmp_path, tmp_path / "a", "1")
+    site_from(tmp_path, {GROUP: results(run_id="2")}, run_id="2", name="b")
+    publish_run(tmp_path, tmp_path / "b", "2")
+    past = tmp_path / "section/history/1"
+    assert read_json(past / "section.json")["last_run"]["run_id"] == "1"
+    assert read_json(past / "latest.json")["groups"][GROUP_KEY]["source"]["run_id"] == "1"
+    assert (past / GROUP / "index.html").is_file() and not (past / "runs").exists()
+    assert 'href="../../../index.html?lang=en"' in (past / "index.html").read_text()
+    (past / "index.html").write_text("stale")
+    assert publish.rerender_main([str(tmp_path / "section")]) == 0
+    assert 'href="../../../index.html?lang=en"' in (past / "index.html").read_text()

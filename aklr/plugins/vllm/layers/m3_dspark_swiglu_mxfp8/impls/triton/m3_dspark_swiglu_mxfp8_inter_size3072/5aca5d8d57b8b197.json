@@ -1,0 +1,264 @@
+{
+  "schema_version": 5,
+  "name": "m3_dspark_swiglu_mxfp8_inter_size3072",
+  "contract_id": "m3_dspark_swiglu_mxfp8@1.0",
+  "description": "gate = min(gate_up[:, :inter_size], limit), up = clamp(gate_up[:, inter_size:], -limit, limit), act = gate * sigmoid(alpha * gate) * (up + beta), in float32; x_q, x_scale = act in MXFP8: per group of 32 values an E8M0 scale 2**(e - 127), e = ceil(log2(amax / 448)) + 127 clamped to 0 .. 254 (amax the group's largest magnitude, at least float32's smallest normal), and the values divided by it in E4M3.",
+  "op_type": "m3_dspark_swiglu_mxfp8",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows of the draft's step: its block of tokens for each request."
+    },
+    "inter_size": {
+      "type": "const",
+      "value": 3072,
+      "description": "Width of the activation on this rank."
+    },
+    "gate_up_columns": {
+      "type": "const",
+      "value": 6144,
+      "description": "The gate's columns, then the up half's."
+    },
+    "scale_columns": {
+      "type": "const",
+      "value": 96,
+      "description": "The MXFP8 scales a row: one a 32 values."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "gate_up": {
+      "shape": [
+        "n_tokens",
+        "gate_up_columns"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The gate-up GEMM's rows: the gate's inter_size columns, then the up half's."
+    },
+    "limit": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "The clamp of the gate (above) and the up half (both sides)."
+    },
+    "alpha": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "The sigmoid's scale."
+    },
+    "beta": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "The up half's bias."
+    }
+  },
+  "outputs": {
+    "x_q": {
+      "shape": [
+        "n_tokens",
+        "inter_size"
+      ],
+      "dtype": "float8_e4m3fn",
+      "description": "The down projection's input in MXFP8: E4M3 values."
+    },
+    "x_scale": {
+      "shape": [
+        "n_tokens",
+        "scale_columns"
+      ],
+      "dtype": "uint8",
+      "description": "x_q's E8M0 scales, one a 32 values, row-major (a group whose largest value sits at a power of two may be a step apart)."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 7
+      },
+      "scalars": {
+        "limit": 7.0,
+        "alpha": 1.7020000219345093,
+        "beta": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 10.583,
+      "microseconds": 2.7
+    },
+    {
+      "axes": {
+        "n_tokens": 14
+      },
+      "scalars": {
+        "limit": 7.0,
+        "alpha": 1.7020000219345093,
+        "beta": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 9.626,
+      "microseconds": 2.75
+    },
+    {
+      "axes": {
+        "n_tokens": 21
+      },
+      "scalars": {
+        "limit": 7.0,
+        "alpha": 1.7020000219345093,
+        "beta": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 10.347,
+      "microseconds": 2.74
+    },
+    {
+      "axes": {
+        "n_tokens": 28
+      },
+      "scalars": {
+        "limit": 7.0,
+        "alpha": 1.7020000219345093,
+        "beta": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 9.407,
+      "microseconds": 2.83
+    },
+    {
+      "axes": {
+        "n_tokens": 42
+      },
+      "scalars": {
+        "limit": 7.0,
+        "alpha": 1.7020000219345093,
+        "beta": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 9.303,
+      "microseconds": 2.87
+    },
+    {
+      "axes": {
+        "n_tokens": 56
+      },
+      "scalars": {
+        "limit": 7.0,
+        "alpha": 1.7020000219345093,
+        "beta": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 9.173,
+      "microseconds": 2.93
+    },
+    {
+      "axes": {
+        "n_tokens": 84
+      },
+      "scalars": {
+        "limit": 7.0,
+        "alpha": 1.7020000219345093,
+        "beta": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 8.232,
+      "microseconds": 3.21
+    },
+    {
+      "axes": {
+        "n_tokens": 112
+      },
+      "scalars": {
+        "limit": 7.0,
+        "alpha": 1.7020000219345093,
+        "beta": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 8.355,
+      "microseconds": 3.25
+    },
+    {
+      "axes": {
+        "n_tokens": 168
+      },
+      "scalars": {
+        "limit": 7.0,
+        "alpha": 1.7020000219345093,
+        "beta": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 7.688,
+      "microseconds": 3.55
+    },
+    {
+      "axes": {
+        "n_tokens": 224
+      },
+      "scalars": {
+        "limit": 7.0,
+        "alpha": 1.7020000219345093,
+        "beta": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 7.388,
+      "microseconds": 3.83
+    },
+    {
+      "axes": {
+        "n_tokens": 336
+      },
+      "scalars": {
+        "limit": 7.0,
+        "alpha": 1.7020000219345093,
+        "beta": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 6.444,
+      "microseconds": 4.61
+    },
+    {
+      "axes": {
+        "n_tokens": 672
+      },
+      "scalars": {
+        "limit": 7.0,
+        "alpha": 1.7020000219345093,
+        "beta": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 5.28,
+      "microseconds": 6.3
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8.0"
+    },
+    "author": "vLLM (swiglu_oai_quantize_mxfp8, carried)",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Carried from vllm 0.35.0 (commit 4cc0dd4cb9): vllm/models/minimax_m3/amd/ops/swiglu_oai.py\n# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: Copyright contributors to the vLLM project\n# Changes from the source: M is not a specialization key (do_not_specialize), so a graph capture at a new row\n# count compiles nothing new.\n\"\"\"SwiGLU-OAI on a split [M, 2I] gate-up fused with the per-32-column MXFP8 quant (E4M3 values, E8M0 scales), one\nlaunch: a program reads [BLOCK_M, 32] of the gate and of the up half, computes the activation in float32, takes its\nrows' group maxima for the scales and writes the E4M3 values and the scales; no bf16 activation goes to memory.\nCarried from vLLM 0.35's ``swiglu_oai_quantize_mxfp8`` (``models/minimax_m3/amd/ops/swiglu_oai.py``), which vLLM runs\nfor the target model's MLP and not for the DSpark draft's.\"\"\"\n\nimport torch\nimport triton\nimport triton.language as tl\n\n\n@triton.jit(do_not_specialize=[\"M\"])\ndef _swiglu_oai_quant_kernel(\n    g_ptr,\n    aq_ptr,\n    as_ptr,\n    M,\n    n_inter,\n    stride_gm,\n    stride_gn,\n    stride_qm,\n    stride_qn,\n    stride_sm,\n    stride_sk,\n    alpha,\n    beta,\n    limit,\n    BLOCK_M: tl.constexpr,\n    FP8_MAX: tl.constexpr,\n    TINY: tl.constexpr,\n):\n    pid_m = tl.program_id(0)\n    pid_b = tl.program_id(1)  # the 32-column group along the activation\n    offs_m = pid_m * BLOCK_M + tl.arange(0, BLOCK_M)\n    offs_c = pid_b * 32 + tl.arange(0, 32)\n    m_mask = offs_m < M\n    gate = tl.load(\n        g_ptr + offs_m[:, None] * stride_gm + offs_c[None, :] * stride_gn, mask=m_mask[:, None], other=0.0\n    ).to(tl.float32)\n    up = tl.load(\n        g_ptr + offs_m[:, None] * stride_gm + (n_inter + offs_c)[None, :] * stride_gn, mask=m_mask[:, None], other=0.0\n    ).to(tl.float32)\n    gate = tl.minimum(gate, limit)\n    up = tl.minimum(tl.maximum(up, -limit), limit)\n    act = gate * tl.sigmoid(alpha * gate) * (up + beta)\n    amax = tl.maximum(tl.max(tl.abs(act), axis=1), TINY)\n    sb = tl.minimum(tl.maximum(tl.ceil(tl.log2(amax / FP8_MAX)) + 127.0, 0.0), 254.0)\n    # 2**(127 - e), the reciprocal of the scale: the scale of byte 0 (2**-127) flushes to zero on CDNA\n    rescale = tl.exp2(127.0 - sb)\n    aq = (act * rescale[:, None]).to(aq_ptr.dtype.element_ty)\n    tl.store(aq_ptr + offs_m[:, None] * stride_qm + offs_c[None, :] * stride_qn, aq, mask=m_mask[:, None])\n    tl.store(as_ptr + offs_m * stride_sm + pid_b * stride_sk, sb.to(tl.uint8), mask=m_mask)\n\n\ndef run(*, gate_up, limit, alpha, beta, x_q, x_scale):\n    rows, inter = x_q.shape\n    block_m = 64\n    grid = (triton.cdiv(rows, block_m), inter // 32)\n    _swiglu_oai_quant_kernel[grid](\n        gate_up,\n        x_q,\n        x_scale,\n        rows,\n        inter,\n        gate_up.stride(0),\n        gate_up.stride(1),\n        x_q.stride(0),\n        x_q.stride(1),\n        x_scale.stride(0),\n        x_scale.stride(1),\n        float(alpha),\n        float(beta),\n        float(limit),\n        BLOCK_M=block_m,\n        FP8_MAX=float(torch.finfo(torch.float8_e4m3fn).max),\n        TINY=float(torch.finfo(torch.float32).tiny),\n        num_warps=4,\n    )\n"
+      }
+    ]
+  }
+}

@@ -173,6 +173,11 @@ def _load_tensor(copies: dict, model, name: str, tensor: torch.Tensor) -> None:
     copies["shared expert fp8", i, proj, m["kind"]] = shard.contiguous()
 
 
+# SGLANG_AMD_MONO_DSV41_DRAFT_TAIL=1: the last stage's post + combine and the draft's last norm in one launch
+TAIL_KEY = "_aklr_draft_tail"  # aklr: the attribute AKLR's draft leaves
+DRAFT_TAIL = True  # aklr: always on
+
+
 class _Draft:
     """One rank's draft monokernels: its runner, each stage's weights, the forward."""
 
@@ -196,10 +201,12 @@ class _Draft:
                 )
             x = target.embed(lm.embed_tokens, input_ids).unsqueeze(1)
             x = x.repeat(1, lm.hc_mult, 1)
+        elif x.dim() == 2:  # aklr: SGLang 1.0.0's ``_forward_impl`` widens [T, hidden] embeds too
+            x = x.unsqueeze(1).repeat(1, lm.hc_mult, 1)
         # a stage's post folds into the next stage's K1, the last stage's into the head's
         # combine (``fused.post_combine``)
         pending, pre = (None, x, None, None), None
-        fuse = fused.enabled()
+        fuse = True  # aklr: always on
         for j, L in enumerate(self.stages):
             out = target._launch(
                 self.runner, L, plan, positions, forward_batch, pending, pre
@@ -211,7 +218,19 @@ class _Draft:
             # mhc_combine widens x on load: no f32 copy first
             x = mhc_combine(x.flatten(1), pre, lm.hc_mult, x.dtype)
         else:
-            _, x = fused.post_combine(self.stages[-1].module, pending, pre, lm.hc_mult)
+            got = None
+            if DRAFT_TAIL:
+                got = fused.post_combine_norm(
+                    self.stages[-1].module, pending, pre, lm.hc_mult, lm.stages[-1].norm
+                )
+            if got is None:
+                _, x = fused.post_combine(
+                    self.stages[-1].module, pending, pre, lm.hc_mult
+                )
+            else:
+                # the draft sampler's base logits read ``normed`` (``draft_sampler._Sampler.step``)
+                _, x, normed = got
+                lm.__dict__[TAIL_KEY] = (x, normed)
         return LogitsProcessorOutput(next_token_logits=None, hidden_states=x)
 
 
@@ -246,6 +265,8 @@ def _build(model, hf_config, ctx) -> _Draft:
         # K1 with and without an owed post; K2 on the window: no index source, no top-k
         runner.precompile(m, k1={(False, False), (True, False)}, k2={(False, False)})
     draft_sampler.install(model, ctx.deadline_s)
+    if DRAFT_TAIL:
+        fused.prewarm_tail(model.stages[-1], model.stages[-1].norm, model.hc_mult)  # aklr
     return _Draft(model, runner, stages)
 
 

@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import Any
 
 from aklr.core.common.frozen_model import frozen_dataclass
 from aklr.core.contract.spec import WorkloadSpec
@@ -19,7 +20,13 @@ from aklr.core.validation.validators.bench._plan._threshold import Threshold
 from aklr.core.validation.validators.report._finding import Finding, FindingCode, Outcome
 from aklr.core.validation.validators.workload_key import WorkloadKey
 
-__all__ = ["SchemaVerdict", "WorkloadJudgement", "WorkloadRecord"]
+__all__ = ["SchemaVerdict", "TraceTrial", "WorkloadJudgement", "WorkloadRecord"]
+
+
+@frozen_dataclass
+class TraceTrial:
+    call: dict[str, Any]
+    ratio: float | None
 
 
 @frozen_dataclass
@@ -33,6 +40,13 @@ class WorkloadRecord:
     threshold: str | None
     comparison: Comparison | None
     kernel_hash: str
+    trace_trials: tuple[TraceTrial, ...] = ()
+
+    def inputs_cell(self) -> str:
+        if not self.trace_trials:
+            return "drawn"
+        each = " ".join("-" if t.ratio is None else f"{t.ratio:.2f}" for t in self.trace_trials)
+        return f"trace x{len(self.trace_trials)}: {each}"
 
 
 class WorkloadJudgement:
@@ -117,6 +131,10 @@ class WorkloadJudgement:
         )
 
     def record(self, schema_path: str, kernel_hash: str) -> WorkloadRecord:
+        calls, c = self.plan.trace_calls, self.comparison
+        ratios: list[float | None] = [None] * len(calls)
+        if c is not None and len(c.candidate_ms) == len(calls):
+            ratios = [round(o / k, 3) for k, o in zip(c.candidate_ms, c.opponent_ms, strict=True)]
         return WorkloadRecord(
             schema_path=schema_path,
             workload=self.plan.key,
@@ -127,6 +145,7 @@ class WorkloadJudgement:
             threshold=None if isinstance(self.plan.opponent, Unopposed) else self.plan.threshold,
             comparison=self.comparison,
             kernel_hash=kernel_hash,
+            trace_trials=tuple(TraceTrial(call, r) for call, r in zip(calls, ratios, strict=True)),
         )
 
 

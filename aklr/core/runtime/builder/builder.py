@@ -30,12 +30,8 @@ import torch
 from aklr.core.contract.locate import import_entry
 from aklr.core.contract.spec import write_sources
 from aklr.core.jit import flydsl_cache, hip_extension, hsaco
+from aklr.core.platform import env
 from aklr.core.platform.device import DeviceTarget
-from aklr.core.platform.env import (
-    ENV_DISABLE,
-    ENV_KERNEL_CACHE_DIR,
-    RuntimeEnv,
-)
 from aklr.core.runtime import LoadError
 from aklr.core.runtime.builder.runnable import Runnable, RunnableMetadata
 
@@ -60,7 +56,7 @@ __all__ = [
 # every kernel package starts with it: bench detects a stray kernel import by it
 KERNEL_PACKAGE_PREFIX: Final = "_aklr_"
 _CACHE_HINT: Final = (
-    f"set {ENV_KERNEL_CACHE_DIR} to a writable directory, or {ENV_DISABLE}=1 to start without AKLR"
+    "set AKLR_KERNEL_CACHE_DIR to a writable directory, or AKLR_DISABLE=1 to start without AKLR"
 )
 
 
@@ -69,9 +65,9 @@ class BuildError(LoadError):
 
 
 def get_build_cache_path() -> Path:
-    """``RuntimeEnv().build_cache_path``, the kernel cache's root."""
+    """``env.AKLR_KERNEL_CACHE_DIR``, the kernel cache's root."""
     try:
-        root = RuntimeEnv().build_cache_path
+        root = env.AKLR_KERNEL_CACHE_DIR
     except ValueError as e:
         raise BuildError(str(e)) from None
     if root is None:

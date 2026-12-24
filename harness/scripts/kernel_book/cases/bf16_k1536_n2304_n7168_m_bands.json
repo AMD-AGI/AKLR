@@ -1,0 +1,43 @@
+{
+  "contracts": [
+    "gemm"
+  ],
+  "kernels": [
+    "gemm_n2304_k1536",
+    "gemm_n7168_k1536"
+  ],
+  "sources": {
+    "kernel_1": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n2304_k1536",
+        "anchor": [
+          "def _mrt_class(m, n, k):"
+        ]
+      }
+    },
+    "kernel_2": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n2304_k1536",
+        "anchor": [
+          "_M_LO, _M_HI = 4096, 8191"
+        ]
+      }
+    },
+    "kernel_3.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n2304_k1536",
+        "anchor": [
+          "_SC1 = 16 # store cache bit sc1"
+        ]
+      }
+    },
+    "kernel_4": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n7168_k1536",
+        "anchor": [
+          "def _rt_mid_idx(m, n, k):"
+        ]
+      }
+    }
+  }
+}

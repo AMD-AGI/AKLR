@@ -1,0 +1,102 @@
+{
+  "sources": {
+    "kernel_1.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k256"
+      },
+      "replace": [
+        [
+          "\"\"\"Compute gemm_a8w8_blockwise_scaled_blk128x128_nt_obfloat16_bshuf16x16_asraw_n4096_k256",
+          "\"\"\"Compute this block-scaled fp8 GEMM"
+        ]
+      ]
+    },
+    "kernel_2.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k4096"
+      },
+      "replace": [
+        [
+          "\"\"\"Compute gemm_a8w8_blockwise_scaled_blk128x128_nt_obfloat16_bshuf16x16_asraw_n4096_k4096",
+          "\"\"\"Compute this block-scaled fp8 GEMM"
+        ]
+      ]
+    },
+    "kernel_3.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k8192"
+      },
+      "replace": [
+        [
+          "of `gemm_a8w8_blockwise_scaled_blk128x128_nt_obfloat16_bshuf16x16_asraw_n4096_k8192`.",
+          "of the block-scaled fp8 GEMM at N 4096, K 8192."
+        ],
+        [
+          "\"\"\"Compute gemm_a8w8_blockwise_scaled_blk128x128_nt_obfloat16_bshuf16x16_asraw_n4096_k8192",
+          "\"\"\"Compute this block-scaled fp8 GEMM"
+        ]
+      ]
+    },
+    "kernel_4.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n65536_k1536"
+      }
+    },
+    "kernel_5.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k2048"
+      },
+      "replace": [
+        [
+          "\"\"\"Compute gemm_a8w8_blockwise_scaled_blk128x128_nt_obfloat16_bshuf16x16_asraw_n4096_k2048",
+          "\"\"\"Compute this block-scaled fp8 GEMM"
+        ]
+      ]
+    },
+    "kernel_6.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k1024"
+      },
+      "replace": [
+        [
+          "\"\"\"FlyDSL port of `gemm_a8w8_blockwise_scaled_blk128x128_nt_obfloat16_bshuf16x16_asraw_n4096_k1024`.",
+          "\"\"\"FlyDSL kernel of the block-scaled fp8 GEMM at N 4096, K 1024."
+        ],
+        [
+          "\"\"\"Compute gemm_a8w8_blockwise_scaled_blk128x128_nt_obfloat16_bshuf16x16_asraw_n4096_k1024",
+          "\"\"\"Compute this block-scaled fp8 GEMM"
+        ]
+      ]
+    },
+    "kernel_7.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k512"
+      },
+      "replace": [
+        [
+          "\"\"\"FlyDSL port of `gemm_a8w8_blockwise_scaled_blk128x128_nt_obfloat16_bshuf16x16_asraw_n4096_k512`.",
+          "\"\"\"FlyDSL kernel of the block-scaled fp8 GEMM at N 4096, K 512."
+        ],
+        [
+          "\"\"\"Compute gemm_a8w8_blockwise_scaled_blk128x128_nt_obfloat16_bshuf16x16_asraw_n4096_k512",
+          "\"\"\"Compute this block-scaled fp8 GEMM"
+        ]
+      ]
+    },
+    "kernel_8.py": {
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n32768_k1024"
+      },
+      "replace": [
+        [
+          "\"\"\"FlyDSL port of `gemm_a8w8_blockwise_scaled_blk128x128_nt_obfloat16_bshuf16x16_asraw_n32768_k1024`.",
+          "\"\"\"FlyDSL kernel of the block-scaled fp8 GEMM at N 32768, K 1024."
+        ],
+        [
+          "\"\"\"Compute gemm_a8w8_blockwise_scaled_blk128x128_nt_obfloat16_bshuf16x16_asraw_n32768_k1024",
+          "\"\"\"Compute this block-scaled fp8 GEMM"
+        ]
+      ]
+    }
+  }
+}

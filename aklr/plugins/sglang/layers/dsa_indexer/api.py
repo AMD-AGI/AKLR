@@ -7,12 +7,20 @@ from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
 from aklr.plugins.sglang.layers.dsa_indexer.contract import (
     DSA_INDEXER_KEY_PREPARE,
+    DSA_INDEXER_NOPE_TAIL,
     DSA_INDEXER_PREPARE,
     DSA_INDEXER_PREPARE_FP8,
+    DSA_KPOOL_INDEXER_PREPARE,
 )
 from aklr.plugins.sglang.layers.dsa_indexer.reference import HEAD_DIM, PAGE_SIZE, ROPE_DIM
 
-__all__ = ["dsa_indexer_key_prepare", "dsa_indexer_prepare", "dsa_indexer_prepare_fp8"]
+__all__ = [
+    "dsa_indexer_key_prepare",
+    "dsa_indexer_nope_tail",
+    "dsa_indexer_prepare",
+    "dsa_indexer_prepare_fp8",
+    "dsa_kpool_indexer_prepare",
+]
 
 # Indexer's quantization, as deepseek_v2 builds it: one scale per 128 values, rounded up to a
 # power of two
@@ -78,7 +86,41 @@ def dsa_indexer_key_prepare(
 ): ...
 
 
-@sglang_route("sglang.srt.layers.attention.dsa.dsa_indexer.Indexer.forward_cuda", versions=("0.5.23",))
+@api(DSA_INDEXER_NOPE_TAIL)
+def dsa_indexer_nope_tail(
+    key_gate,
+    query,
+    k_norm_weight,
+    k_norm_bias,
+    out_cache_loc,
+    index_k_cache,
+    rank=0,
+    cp_world_size=8,
+    k_norm_eps=1e-6,
+    q_fp8=None,
+    head_weights=None,
+): ...
+
+
+@api(DSA_KPOOL_INDEXER_PREPARE)
+def dsa_kpool_indexer_prepare(
+    x,
+    q_lora,
+    wq_b,
+    wk,
+    compress_gate,
+    weights_proj,
+    k_norm_weight,
+    k_norm_bias,
+    k_norm_eps=1e-6,
+    q_fp8=None,
+    head_weights=None,
+    index_key=None,
+    gate_score=None,
+): ...
+
+
+@sglang_route("sglang.srt.layers.attention.dsa.dsa_indexer.Indexer.forward_cuda", versions=("1.0.0",))
 def _forward_cuda(
     self, x, q_lora, positions, forward_batch, layer_id, return_indices=True, use_cuda_graph=True
 ):
@@ -86,7 +128,8 @@ def _forward_cuda(
     _store_index_k_cache, _get_logits_head_gate) as the op (dsa_indexer_prepare_fp8 with
     block-fp8 wq_b and wk), then sglang's scores and top-k. sglang keeps every other branch: the
     key-only one (routed on _forward_cuda_k_only), its gfx950 fused decode, the graph split ops,
-    the fused writers, dual streams and CP."""
+    the fused writers, dual streams and CP; and the index keys and head gates it prepares other
+    than the op (sglang 1.0.0's _keys_elsewhere, a bf16 head gate)."""
     import torch
     from sglang.srt.layers.attention.dsa import dsa_indexer as indexer
     from sglang.srt.model_executor.forward_context import get_attn_backend
@@ -97,6 +140,9 @@ def _forward_cuda(
     if (
         hidden is None
         or not isinstance(q_lora, torch.Tensor)
+        or _keys_elsewhere(self, indexer)
+        # the model's index_bf16_head_gate: the head gate projected in bf16, the op's in fp32
+        or self.bf16_head_gate
         or _module_falls_back(self, ("wq_b", "wk", "weights_proj"))
         or _batch_falls_back(indexer, forward_batch)
         or indexer.is_graph_dsa_split_op_surface(forward_batch)
@@ -154,7 +200,7 @@ def _forward_cuda(
 
 @sglang_route(
     "sglang.srt.layers.attention.dsa.dsa_indexer.Indexer._forward_cuda_k_only",
-    versions=("0.5.22", "0.5.23"),
+    versions=("1.0.0",),
 )
 def _forward_cuda_k_only(
     self,
@@ -171,7 +217,8 @@ def _forward_cuda_k_only(
 ):
     """_forward_cuda_k_only's standard branch with its keys (_get_k_bf16,
     _store_index_k_cache) as the op, then sglang's select-all top-k on zero logits. The graph
-    split ops' calls (num_tokens) and the fused writers' branches stay on sglang."""
+    split ops' calls (num_tokens), the fused writers' branches and the keys sglang 1.0.0 prepares or
+    stores other than the op (_keys_elsewhere) stay on sglang."""
     import torch
     from sglang.srt.layers.attention.dsa import dsa_indexer as indexer
 
@@ -181,6 +228,7 @@ def _forward_cuda_k_only(
         num_tokens is not None
         or hidden is None
         or not (mode.is_extend_without_speculative() or mode.is_decode_or_idle())
+        or _keys_elsewhere(self, indexer)
         or _module_falls_back(self, ("wk",))
         or _batch_falls_back(indexer, forward_batch)
         # sglang would make it contiguous on the batch itself
@@ -212,6 +260,13 @@ def _forward_cuda_k_only(
     return raw_topk_result
 
 
+def _keys_elsewhere(module, indexer) -> bool:
+    """Whether sglang 1.0.0 prepares or stores the layer's index keys other than the ops: not
+    Hadamard-rotated (the model's index_apply_hadamard off), MXFP4 (--enable-dsa-fp4-indexer), or
+    each DCP rank's shard of them (index-K sharded over the DCP ranks)."""
+    return not module.apply_hadamard or module.fp4_index_k or indexer.dsa_shards_index_k()
+
+
 def _hidden_bf16(x):
     """The bf16 hidden states _get_q_k_bf16 and _get_k_bf16 project: x, or the third of
     fused_rms_fp8_group_quant's (fp8, scale, bf16); None for anything else."""
@@ -239,13 +294,8 @@ def _linears(module):
 def _unquantized_bf16(layer) -> bool:
     """Whether a linear is unquantized, bf16 and unbiased: what replicated_linear replays."""
     import torch
-    from sglang.srt.layers.quantization.unquant import UnquantizedLinearMethod
 
-    return (
-        type(getattr(layer, "quant_method", None)) is UnquantizedLinearMethod
-        and layer.weight.dtype == torch.bfloat16
-        and getattr(layer, "bias", None) is None
-    )
+    return _unquantized(layer, torch.bfloat16)
 
 
 def _block_fp8(layer) -> bool:
@@ -369,3 +419,207 @@ def _key_arguments(module, hidden, positions, forward_batch, index_k_cache):
         "index_k_cache": index_k_cache,
         "k_norm_eps": module.k_norm.variance_epsilon,
     }
+
+
+@sglang_route(
+    "sglang.srt.layers.attention.dsa.indexer_prologue_hip.RocmNoPEPrologue.forward", versions=("1.0.0",)
+)
+def _nope_prologue_forward(self, indexer, x, q_lora, forward_batch, layer_id, act_quant):
+    """RocmNoPEPrologue.forward (Kimi-K3.1's NoPE indexer in decode and target verify) with what follows its
+    GEMMs as the op: sglang's merged [wk | weights_proj] GEMM and wq_b, then k_norm, the index-K store at this
+    rank's slots and the query heads' quantization and head gate in one call. sglang keeps the monokernel's
+    hand-over, an unmerged wk, the store that applies k_norm itself (the monokernel's, fuse_index_k_norm), the FP4
+    index-K format and any other store."""
+    import torch
+    from sglang.srt.layers.attention.dsa import dsa_indexer as indexer_module
+    from sglang.srt.layers.attention.dsa import dsa_indexer_hip
+    from sglang.srt.layers.layernorm import LayerNorm
+
+    hidden = _hidden_bf16(x)
+    k_norm = indexer.k_norm
+    if (
+        hidden is None
+        or not isinstance(q_lora, torch.Tensor)
+        or (self.mono_k_norm and dsa_indexer_hip.fuse_index_k_norm(indexer, forward_batch))
+        or indexer.__dict__.get("_mono_pre") is not None
+        or self.k_gate_weight is None
+        or indexer.fp4_index_k
+        or not isinstance(k_norm, LayerNorm)
+        or not (k_norm.elementwise_affine and k_norm.use_bias)
+        or indexer.head_dim != HEAD_DIM
+        or (indexer.block_size, indexer.scale_fmt) != (_QUANT_BLOCK, _SCALE_FMT)
+        or indexer.softmax_scale != HEAD_DIM**-0.5
+        or _batch_falls_back(indexer_module, forward_batch)
+    ):
+        return FallbackReason.OUT_OF_CONTRACT
+    pool, index_k_cache = _index_k_cache(layer_id)
+    if index_k_cache is None:
+        return FallbackReason.OUT_OF_CONTRACT
+    n_tokens, n_heads = hidden.shape[0], indexer.n_heads
+    cp_world_size, rank = indexer_module._index_k_dcp()
+    out_cache_loc = forward_batch.out_cache_loc[:n_tokens]
+    arguments = {
+        "k_norm_weight": k_norm.weight,
+        "k_norm_bias": k_norm.bias,
+        "out_cache_loc": out_cache_loc,
+        "index_k_cache": index_k_cache,
+        "rank": rank,
+        "cp_world_size": cp_world_size,
+        "k_norm_eps": k_norm.variance_epsilon,
+    }
+    # asked before the GEMMs, so that a call AKLR does not serve runs them only once, on sglang
+    reason = dsa_indexer_nope_tail.fallback_reason(
+        key_gate=hidden.new_empty((n_tokens, HEAD_DIM + n_heads)),
+        query=hidden.new_empty((n_tokens, n_heads, HEAD_DIM)),
+        **arguments,
+    )
+    if reason is not None:
+        return reason
+    from types import SimpleNamespace
+
+    # sglang's merged GEMM: wk's unquantized route on the [wk | weights_proj] weight
+    key_gate = indexer.wk.quant_method.apply(SimpleNamespace(weight=self.k_gate_weight), hidden)
+    query = indexer.wq_b(q_lora)[0].view(-1, n_heads, HEAD_DIM)
+    _invalidate(pool, layer_id)
+    result = dsa_indexer_nope_tail(key_gate=key_gate, query=query, **arguments)
+    if isinstance(result, FallbackReason):
+        return result
+    q_fp8, head_weights = result
+    # [tokens, heads, 1], as indexer_q_quant_head_gate returns them
+    return q_fp8, head_weights.unsqueeze(-1)
+
+
+@sglang_route(
+    "sglang.srt.layers.attention.dsa.dsa_indexer_kpool.IndexerKPool._forward_cuda_target_verify",
+    versions=("1.0.0",),
+)
+def _kpool_forward_cuda_target_verify(
+    self,
+    x,
+    q_lora,
+    positions,
+    forward_batch,
+    layer_id,
+    act_quant,
+    metadata,
+    enable_dual_stream,
+    return_indices=True,
+):
+    """_forward_cuda_target_verify (a target verify's and a draft extend's rows) with its
+    preparation (_get_q_k_bf16, _compute_gate_score_if_missing, act_quant,
+    _get_logits_head_gate) as the op, then sglang's tail write on the op's key and gate score and
+    its scores and top-k on the op's query and head weights. sglang keeps the dual-stream
+    capture, a call for the keys alone, an indexer with RoPE, and projections, a k_norm or a
+    quantization other than the op's."""
+    import torch
+
+    hidden = _hidden_bf16(x)
+    if (
+        hidden is None
+        or not isinstance(q_lora, torch.Tensor)
+        or q_lora.dtype != torch.bfloat16
+        or enable_dual_stream
+        or not return_indices
+        or _kpool_module_falls_back(self)
+    ):
+        return FallbackReason.OUT_OF_CONTRACT
+    plan = metadata.attn_metadata.kpool_write_plan
+    weights_proj = _bf16_values(self.weights_proj.weight)
+    if plan is None or weights_proj is None:
+        return FallbackReason.OUT_OF_CONTRACT
+    arguments = {
+        "x": hidden,
+        "q_lora": q_lora,
+        "wq_b": self.wq_b.weight,
+        "wk": self.wk.weight,
+        "compress_gate": self.index_kpool_compress_gate,
+        "weights_proj": weights_proj,
+        "k_norm_weight": self.k_norm.weight,
+        "k_norm_bias": self.k_norm.bias,
+        "k_norm_eps": self.k_norm.variance_epsilon,
+    }
+    reason = dsa_kpool_indexer_prepare.fallback_reason(**arguments)
+    if reason is not None:
+        return reason
+    result = dsa_kpool_indexer_prepare(**arguments)
+    if isinstance(result, FallbackReason):
+        return result
+    q_fp8, head_weights, index_key, gate_score = result
+    from sglang.srt.layers.attention.dsa.kpool_fp8_index import kpool_write_tail_and_maybe_compress
+    from sglang.srt.model_executor.forward_context import get_token_to_kv_pool
+
+    pool = get_token_to_kv_pool()
+    tail_k, tail_score = pool.get_compress_tail_buffers(layer_id)
+    # the write plan's rows alone, as sglang writes: the rows after them are the graph's padding
+    written = plan.req.shape[0] * plan.num_draft_tokens
+    kpool_write_tail_and_maybe_compress(
+        pool=pool,
+        buf=pool.get_index_k_with_scale_buffer(layer_id=layer_id),
+        key=index_key[:written],
+        score=gate_score[:written],
+        tail_k=tail_k,
+        tail_score=tail_score,
+        ape=self.index_kpool_compress_ape,
+        req_pool_indices=plan.req,
+        write_start=plan.write_start,
+        tail_logical_start=plan.tail_logical_start,
+        write_loc=plan.write_loc,
+        out_cache_loc=forward_batch.out_cache_loc[:written],
+        num_draft_tokens=plan.num_draft_tokens,
+        round_scale=self.scale_fmt is not None,
+        effective_n_per_batch=plan.effective_n_per_batch,
+    )
+    # [tokens, heads, 1], as _get_logits_head_gate returns them
+    return self._get_topk_paged(forward_batch, layer_id, q_fp8, head_weights.unsqueeze(-1), metadata)
+
+
+def _kpool_module_falls_back(module) -> bool:
+    """Whether the K-pool layer prepares its query and keys other than the op: RoPE in the
+    indexer, an RMSNorm or unbiased k_norm, another head width or quantization, fnuz fp8,
+    quantized or biased wq_b or wk, a weights_proj or a compress gate of another dtype, or a
+    LoRA adapter on a projection."""
+    import torch
+    from sglang.kernels.ops.quantization.fp8_kernel import is_fp8_fnuz
+    from sglang.srt.layers.layernorm import LayerNorm
+
+    k_norm = module.k_norm
+    gate = module.index_kpool_compress_gate
+    return (
+        (not module.skip_rope and module.rope_head_dim > 0)
+        or not isinstance(k_norm, LayerNorm)
+        or not (k_norm.elementwise_affine and k_norm.use_bias)
+        or k_norm.weight.dtype != torch.float32
+        or module.head_dim != HEAD_DIM
+        or (module.block_size, module.scale_fmt) != (_QUANT_BLOCK, _SCALE_FMT)
+        or is_fp8_fnuz()
+        or not (_unquantized_bf16(module.wq_b) and _unquantized_bf16(module.wk))
+        or not _unquantized(module.weights_proj, torch.float32)
+        or gate.dtype != torch.bfloat16
+        or any(getattr(getattr(module, name), "set_lora", False) for name in ("wq_b", "wk", "weights_proj"))
+    )
+
+
+def _unquantized(layer, dtype) -> bool:
+    """Whether a linear is unquantized, of ``dtype`` and unbiased."""
+    from sglang.srt.layers.quantization.unquant import UnquantizedLinearMethod
+
+    return (
+        type(getattr(layer, "quant_method", None)) is UnquantizedLinearMethod
+        and layer.weight.dtype == dtype
+        and getattr(layer, "bias", None) is None
+    )
+
+
+def _bf16_values(weight):
+    """A float32 weight's values in bf16, made once per tensor; None where a value is not a bf16
+    value, or inside a graph capture that would have to make them (the check reads the device)."""
+    import torch
+
+    held = getattr(weight, "_aklr_bf16_values", None)
+    if held is None:
+        if weight.is_cuda and torch.cuda.is_current_stream_capturing():
+            return None
+        values = weight.detach().to(torch.bfloat16)
+        held = values if torch.equal(values.float(), weight.detach()) else False
+        weight._aklr_bf16_values = held
+    return None if held is False else held

@@ -146,6 +146,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           AKLR_BOT_LOGIN: ${{ vars.AKLR_BOT_LOGIN }}
         run: bash .github/scripts/select_lint_range.sh
+      - name: Install gh-aw
+        uses: github/gh-aw/actions/setup-cli@v1.2.2
+        with:
+          version: v1.2.2
       - name: Run pre-commit
         id: precommit
         uses: pre-commit/action@v3.0.1
@@ -155,7 +159,7 @@ jobs:
       - &install_cpu_deps
         name: Install pydantic, CPU torch and ruff
         run: |
-          python -m pip install -r requirements.txt
+          python -m pip install -r requirements/lint.txt
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
       # Covers main moving before this run only: GitHub does not re-run the bot PR's
       # checks when main moves later.
@@ -220,6 +224,9 @@ jobs:
         name: Run unit tests (${{ env.TESTS }}) and validation on a GPU node
         shell: bash .github/scripts/gpu_job.sh {0}
         env:
+          # CI's own workspace, safe_gpu_job.py's default, said here: a SAFE_WORKSPACE from the runner's own
+          # environment would send the job to another, which safe_gpu_job.py refuses without SAFE_PENDING_MINUTES.
+          SAFE_WORKSPACE: crusoe-hyperloom-cicd
           PASS_ENV: GITHUB_JOB TESTS VALIDATE BASE MEASURED_BY_BOT AKLR_BASELINE_AITER PLUGINS
           VALIDATE: ${{ needs.code-lint.outputs.has_bench_paths }}
           BASE: ${{ needs.code-lint.outputs.validation_base }}
@@ -274,8 +281,7 @@ jobs:
 
           echo '::group::Enable coverage and test tools'
           # Install coverage over any copy the image ships, so pip never has to uninstall it.
-          python3 -m pip install --ignore-installed 'coverage[toml]==7.16.0'
-          python3 -m pip install 'pytest-timeout==2.4.0' 'expecttest==0.3.0'
+          python3 -m pip install --ignore-installed --no-deps -r requirements/test.txt
           site_packages=$(python3 -c "import sysconfig; print(sysconfig.get_paths()['purelib'])")
           echo 'import coverage; coverage.process_startup()' > "$site_packages/coverage_subprocess.pth"
           export COVERAGE_FILE=$state/.coverage COVERAGE_PROCESS_START=$PWD/pyproject.toml
@@ -296,6 +302,10 @@ jobs:
           [[ $tests == 0 ]] || { echo "::error::Unit tests failed (exit $tests)"; exit "$tests"; }
 
           [[ ${VALIDATE:-} == true ]] || exit 0
+          echo '::group::Install validation tools'
+          bash .github/scripts/install_validation_deps.sh "$state/validation-deps"
+          export PATH=$state/validation-deps/bin:$PATH
+          echo '::endgroup::'
           # The exit code is the conclusion; report.md's first line says which failure.
           flags=(${BASE:+--base "$BASE"})
           [[ ${MEASURED_BY_BOT:-} != true ]] || flags+=(--allow-measured-edits)
@@ -348,11 +358,17 @@ jobs:
         if: always() && needs.code-lint.outputs.has_bench_paths == 'true'
         env:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          JOB: ${{ github.job }}
+          ATTEMPT: ${{ github.run_attempt }}
+        # GitHub drops a step summary over 1024 KiB whole; a report over it is summarized, the
+        # artifact keeping it whole.
         run: |
           [[ -z $PR_HEAD ]] || echo "PR head: \`$PR_HEAD\`" >> "$GITHUB_STEP_SUMMARY"
+          reports=()
           for report in "$RUNNER_TEMP"/gpu-reports/validation-*/report.md; do
-            [[ ! -f $report ]] || cat "$report" >> "$GITHUB_STEP_SUMMARY"
+            [[ ! -f $report ]] || reports+=("$report=$(basename "$(dirname "$report")")-$JOB-$ATTEMPT")
           done
+          [[ ${#reports[@]} == 0 ]] || python3 .github/scripts/step_summary.py "$GITHUB_STEP_SUMMARY" "${reports[@]}"
       - &upload_report
         name: Upload the validation report (validation-report-${{ github.job }}-<attempt>)
         if: always() && needs.code-lint.outputs.has_bench_paths == 'true'
@@ -400,7 +416,7 @@ jobs:
     runs-on: ${{ needs.code-lint.outputs.gpu_runner }}
     timeout-minutes: 480
     env:
-      TIMEOUT_MINUTES: 60
+      TIMEOUT_MINUTES: 150
       IMAGE: ${{ needs.code-lint.outputs.vllm_image }}
       TESTS: tests/plugins/vllm
       PLUGINS: --under aklr/plugins/vllm
@@ -444,8 +460,8 @@ jobs:
       - name: Install coverage
         if: needs.code-lint.outputs.gpu_enabled == 'true'
         run: |
-          echo "🧰 Install coverage 7.16.0, matching the test jobs'."
-          python -m pip install 'coverage[toml]==7.16.0'
+          echo "🧰 Install coverage, matching the test jobs'."
+          python -m pip install -r requirements/test.txt
       - name: Download raw data from coverage-* artifacts
         if: needs.code-lint.outputs.gpu_enabled == 'true'
         uses: actions/download-artifact@v4
@@ -522,7 +538,7 @@ jobs:
        contains(fromJSON('["success", "failure"]'), needs.sglang-test.result) ||
        contains(fromJSON('["success", "failure"]'), needs.vllm-test.result))
     runs-on: ubuntu-latest
-    environment: bot
+    environment: kernel-perf-bot
     timeout-minutes: 20
     # Writes use the App token, not GITHUB_TOKEN.
     permissions:
@@ -620,7 +636,7 @@ jobs:
     if: >-
       !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AKLR_BOT_LOGIN != ''
     runs-on: ubuntu-latest
-    environment: bot
+    environment: kernel-perf-bot
     timeout-minutes: 15
     # Writes use the App token, not GITHUB_TOKEN.
     permissions:
@@ -649,6 +665,6 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           sha=$(git rev-parse HEAD)
-          PYTHONPATH=benchmarks/kernels bash .github/scripts/commit_site_data.sh kernels \
+          PYTHONPATH=benchmarks bash .github/scripts/commit_site_data.sh kernels \
             "kernels: main ${sha::12} (run $GITHUB_RUN_ID)" \
             python3 -m kernels_report --run-id "$GITHUB_RUN_ID" --run-url "$RUN_URL"

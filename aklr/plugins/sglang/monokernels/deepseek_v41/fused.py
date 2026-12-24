@@ -1,19 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 """A layer's owed mHC post fused into the launch that reads its streams next: the head's
 ``mhc_combine``, or the next layer's Engram gate; aiter's ``mhc_post`` bits, checked at
-startup (``prewarm``). ``SGLANG_AMD_MONO_DSV41_FUSED_POST=0`` keeps the separate launches."""
+startup (``prewarm``); each keeps the separate launches where its first eager call
+disagrees on any rank."""
 
 from __future__ import annotations
+
+import logging
 
 import torch
 import triton
 import triton.language as tl
 from triton.language.extra import libdevice
 
-ENV = "SGLANG_AMD_MONO_DSV41_FUSED_POST"
+_LOGGER = logging.getLogger(__name__)
+# piece -> whether it agreed with SGLang at its first eager call, on every rank
+_AGREED: dict[str, bool] = {}
 
 # by file under sglang/ (test_contract.py pins them)
 SGLANG_READS = {
+    "srt/layers/dp_attention.py": ("get_dp_tp_group",),
+    "srt/distributed/parallel_state.py": ("world_size", "cpu_group"),
     "kernels/ops/layernorm/mhc.py": ("mhc_combine",),
     # the gate _post_gate_kernel reproduces
     "kernels/ops/embeddings/engram_gate.py": ("_engram_gate_kernel",),
@@ -29,10 +36,33 @@ SGLANG_READS = {
 }
 
 
-def enabled() -> bool:
-    from aklr.plugins.sglang.monokernels.deepseek_v41.glue import flag
+def _on_every_rank(ok: bool) -> bool:
+    import torch.distributed as dist
+    from sglang.srt.layers.dp_attention import get_dp_tp_group
 
-    return flag(ENV)
+    group = get_dp_tp_group()
+    if group.world_size == 1:
+        return ok
+    t = torch.tensor([int(ok)], dtype=torch.int32)
+    dist.all_reduce(t, op=dist.ReduceOp.MIN, group=group.cpu_group)
+    return bool(t.item())
+
+
+def agreed(piece: str, why) -> bool | None:
+    """The piece's verdict, made at its first eager call (``why()`` None: it agrees);
+    None under a capture before any verdict."""
+    if piece not in _AGREED:
+        if torch.cuda.is_current_stream_capturing():
+            return None
+        try:
+            reason = why()
+        except Exception as e:  # noqa: BLE001 (a kernel that does not build)
+            reason = f"{type(e).__name__}: {e}"
+        _AGREED[piece] = _on_every_rank(reason is None)
+        if reason is None and not _AGREED[piece]:
+            reason = "another rank disagrees"
+        _LOGGER.info("DSV4.1 fused %s: %s", piece, reason or "one launch")
+    return _AGREED[piece]
 
 
 @triton.jit
@@ -61,6 +91,27 @@ def _post_combine_kernel(
         # mhc_combine of the rounded stream, as its kernel sums it
         acc += tl.load(PRE + m * HC + i).to(tl.float32) * vb.to(tl.float32)
     tl.store(Y + m * H + h, acc.to(tl.bfloat16), mask=live)
+
+
+@triton.jit
+def _post_combine_norm_kernel(
+    X, R, POST, COMB, PRE, OUT, Y, NW, N, H, EPS, HC: tl.constexpr, BLOCK: tl.constexpr
+):
+    # _post_combine_kernel a row a program, then the RMSNorm of its combine (the draft's last norm)
+    m = tl.program_id(0)
+    h = tl.arange(0, BLOCK)
+    live = h < H
+    acc = tl.zeros([BLOCK], dtype=tl.float32)
+    for i in tl.static_range(HC):
+        vb = _post_stream(X, R, POST, COMB, m, i, h, live, H, HC)
+        tl.store(OUT + m * HC * H + i * H + h, vb, mask=live)
+        acc += tl.load(PRE + m * HC + i).to(tl.float32) * vb.to(tl.float32)
+    yb = acc.to(tl.bfloat16)
+    tl.store(Y + m * H + h, yb, mask=live)
+    y = tl.where(live, yb.to(tl.float32), 0.0)
+    rstd = tl.rsqrt(tl.sum(y * y, 0) / H + EPS)
+    w = tl.load(NW + h, mask=live, other=0.0).to(tl.float32)
+    tl.store(N + m * H + h, (y * rstd * w).to(tl.bfloat16), mask=live)
 
 
 @triton.jit
@@ -131,6 +182,56 @@ def _post_combine(x, residual, post, comb, pre):
     return out, y
 
 
+def post_combine_norm(layer, pending, pre, hc: int, norm):
+    """``post_combine`` and ``norm`` (an RMSNorm with ``weight`` / ``variance_epsilon``) of its
+    combine in one launch -> (streams, combine, normed), or None (the caller keeps the separate
+    launches): the normed rows must stay within bf16 rounding of ``norm(combine)`` on every rank."""
+    from sglang.kernels.ops.layernorm.mhc import mhc_combine
+
+    x, residual, post, comb = pending
+    w = getattr(norm, "weight", None)
+    eps = getattr(norm, "variance_epsilon", getattr(norm, "eps", None))
+    if not (
+        _fits(x, residual, post, comb)
+        and pre.dtype == torch.float32
+        and pre.is_contiguous()
+        and w is not None
+        and eps is not None
+        and w.dtype == torch.bfloat16
+        and w.numel() == residual.shape[2]
+    ):
+        return None
+
+    def why():
+        out, y, n = _post_combine_norm(x, residual, post, comb, pre, w, eps)
+        # aklr: against SGLang's post and combine, as ``post_combine``'s verdict, not its kernel
+        want_out = layer.hc_post(x, residual, post, comb)
+        want_y = mhc_combine(want_out.flatten(1), pre, hc, want_out.dtype)
+        if not (_same(out, want_out) and _same(y, want_y)):
+            return "combine bits differ"
+        want_n = norm(want_y).float()
+        if not ((n.float() - want_n).abs() <= want_n.abs() * 2**-7 + 1e-3).all():
+            return "normed rows past a bf16 rounding"
+        return None
+
+    if not agreed("post_combine_norm", why):
+        return None
+    return _post_combine_norm(x, residual, post, comb, pre, w, eps)
+
+
+def _post_combine_norm(x, residual, post, comb, pre, w, eps):
+    m, hc, h = residual.shape
+    out = torch.empty_like(residual)
+    y = torch.empty((m, h), dtype=residual.dtype, device=residual.device)
+    n = torch.empty_like(y)
+    if m:
+        _post_combine_norm_kernel[(m,)](
+            x, residual, post, comb, pre, out, y, w, n, h, float(eps), HC=hc,
+            BLOCK=triton.next_power_of_2(h),
+        )  # fmt: skip
+    return out, y, n
+
+
 def _post_gate(x, residual, post, comb, kv, engram, input_ids):
     t, hc, d = residual.shape
     out = torch.empty_like(residual)
@@ -168,8 +269,6 @@ def post_combine(layer, pending, pre, hc: int):
     ``mhc_combine`` by ``pre``), in one launch where it agrees."""
     from sglang.kernels.ops.layernorm.mhc import mhc_combine
 
-    from aklr.plugins.sglang.monokernels.deepseek_v41.glue import agreed
-
     x, residual, post, comb = pending
 
     def separate():
@@ -181,8 +280,7 @@ def post_combine(layer, pending, pre, hc: int):
         return None if all(map(_same, separate(), got)) else "bits differ"
 
     if (
-        enabled()
-        and _fits(x, residual, post, comb)
+        _fits(x, residual, post, comb)
         and pre.dtype == torch.float32
         and pre.is_contiguous()
         and agreed("post_combine", why)
@@ -195,8 +293,6 @@ def post_gate(engram, layer, pending, kv, input_ids):
     """``engram_gate`` on the streams the owed post (x, residual, post, comb) of
     ``layer`` settles (image-token rows kept), in one launch where it agrees."""
     from sglang.srt.layers.engram import engram_gate
-
-    from aklr.plugins.sglang.monokernels.deepseek_v41.glue import agreed
 
     x, residual, post, comb = pending
     ids = input_ids if engram.image_token_id is not None else None
@@ -228,8 +324,7 @@ def post_gate(engram, layer, pending, kv, input_ids):
         return None
 
     if (
-        enabled()
-        and _fits(x, residual, post, comb)
+        _fits(x, residual, post, comb)
         and kv.dtype == torch.bfloat16
         and kv.is_contiguous()
         and engram.q_weight.is_contiguous()
@@ -244,12 +339,31 @@ def post_gate(engram, layer, pending, kv, input_ids):
 def prewarm(model, rows: int = 6) -> None:
     """Both verdicts on random rows at startup: the first step calls are a capture's warmup,
     whose garbage streams (tiny values Triton flushes) say nothing of a real step's."""
-    if not enabled():
-        return
     m = model.model
     dev = m.layers[m.end_layer - 1].input_layernorm.weight.device
-    g = torch.Generator(device=dev).manual_seed(0)
     hc, h = m.hc_mult, m.layers[m.end_layer - 1].input_layernorm.weight.shape[0]
+    rand, pending = _random_rows(dev, rows, hc, h)
+    post_combine(m.layers[m.end_layer - 1], pending, rand(rows, hc), hc)
+    for i in range(m.start_layer + 1, m.end_layer):
+        engram = m.layers[i].engram
+        if engram is not None:
+            kv = rand(rows, (hc + 1) * h, dtype=torch.bfloat16, normal=True)
+            ids = torch.zeros(rows, dtype=torch.int64, device=dev)
+            post_gate(engram, m.layers[i - 1], pending, kv, ids)
+            break
+
+
+def prewarm_tail(stage, norm, hc: int, rows: int = 6) -> None:
+    """aklr: ``post_combine_norm``'s verdict on random rows at the draft's build, as ``prewarm``'s:
+    the draft's first eager calls are a capture's warmup too."""
+    w = norm.weight
+    rand, pending = _random_rows(w.device, rows, hc, w.shape[0])
+    post_combine_norm(stage, pending, rand(rows, hc), hc, norm)
+
+
+def _random_rows(dev, rows: int, hc: int, h: int):
+    """A seeded draw (``rand(*shape, dtype, normal)``) and a random owed post (x, residual, post, comb)."""
+    g = torch.Generator(device=dev).manual_seed(0)
 
     def rand(*shape, dtype=torch.float32, normal=False):
         f = torch.randn if normal else torch.rand
@@ -262,11 +376,4 @@ def prewarm(model, rows: int = 6) -> None:
         rand(rows, hc) * 2,
         rand(rows, hc, hc),
     )
-    post_combine(m.layers[m.end_layer - 1], pending, rand(rows, hc), hc)
-    for i in range(m.start_layer + 1, m.end_layer):
-        engram = m.layers[i].engram
-        if engram is not None:
-            kv = rand(rows, (hc + 1) * h, dtype=bf, normal=True)
-            ids = torch.zeros(rows, dtype=torch.int64, device=dev)
-            post_gate(engram, m.layers[i - 1], pending, kv, ids)
-            break
+    return rand, pending

@@ -33,8 +33,8 @@ FOLDERS = {
     ),
     "cases": (
         "Cases",
-        "Worked cases, one kernel or kernel family each: the op, its shapes and dtypes, what made it fast or what went "
-        "wrong, its code, and what was measured.",
+        "Worked cases, one kernel or kernel family each: the op, its shapes and dtypes, what made it fast, its code, "
+        "and what was measured.",
         ("ops", "dtypes", "regimes", "toolchain", "accuracy", "basis"),
     ),
     "pitfalls": (
@@ -54,10 +54,10 @@ def _cell(value: object) -> str:
 
 
 def _toolchain(front: dict) -> str:
-    """What a page's kernels are written with, from the version it pins: `flydsl: 0.3.2` or `triton: 3.8.0`."""
-    return ", ".join(
-        f"{name} {front[key]}" for key, name in (("flydsl", "FlyDSL"), ("triton", "Triton")) if front.get(key)
-    )
+    """What a page's kernels are written with, from the versions it pins: `flydsl: 0.3.2`, `triton: 3.8.0`,
+    `hip: 7.15`."""
+    pins = (("flydsl", "FlyDSL"), ("triton", "Triton"), ("hip", "HIP"))
+    return ", ".join(f"{name} {front[key]}" for key, name in pins if front.get(key))
 
 
 def render(folder: str) -> str:
@@ -70,7 +70,8 @@ def render(folder: str) -> str:
         title = _cell(front.get("title")) or path.stem
         cells = (_toolchain(front) if c == "toolchain" else _cell(front.get(c)) for c in columns)
         rows.append(f"| [{title}]({path.name}) | " + " | ".join(cells) + " |")
-    head = "| Page | " + " | ".join("FlyDSL" if c == "flydsl" else c.capitalize() for c in columns) + " |"
+    labels = {"flydsl": "FlyDSL"}
+    head = "| Page | " + " | ".join(labels.get(c, c.capitalize()) for c in columns) + " |"
     rule = "|---" * (len(columns) + 1) + "|"
     body = "\n".join(rows) if rows else "| *(none yet)* |" + " |" * len(columns)
     return f"{START}\n{head}\n{rule}\n{body}\n{END}"

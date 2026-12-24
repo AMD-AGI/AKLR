@@ -1,0 +1,102 @@
+{
+  "schema_version": 5,
+  "name": "kimi_k3_vllm_dsa_topk_select",
+  "contract_id": "kimi_k3_vllm_dsa_topk_select@1.0",
+  "description": "Row r of gathered holds dcp_size * topk int64 keys. ids[r] holds the token ids of the row's topk largest keys (int64 order; keys are distinct but for INT64_MIN), in any order: a key's id is 0xFFFFFFFF - (key & 0xFFFFFFFF) in 32-bit two's complement, INT64_MIN's -1.",
+  "op_type": "dsa_topk_select",
+  "axes": {
+    "n_rows": {
+      "type": "var",
+      "description": "Rows of the step's chunk."
+    },
+    "n_cand": {
+      "type": "const",
+      "value": 16384,
+      "description": "A row's candidates of every rank."
+    },
+    "n_select": {
+      "type": "const",
+      "value": 2048,
+      "description": "A row's global top-k."
+    }
+  },
+  "attrs": {
+    "dcp_size": 8,
+    "topk": 2048
+  },
+  "inputs": {
+    "gathered": {
+      "shape": [
+        "n_rows",
+        "n_cand"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": -4611686018427387904,
+        "hi": 4611686018427387904,
+        "distinct": false
+      },
+      "description": "Every rank's packed candidates of each row, rank by rank (vLLM's all-gather)."
+    }
+  },
+  "outputs": {
+    "ids": {
+      "shape": [
+        "n_rows",
+        "n_select"
+      ],
+      "dtype": "int32",
+      "description": "The token ids of each row's topk largest keys, in any order."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_rows": 329
+      },
+      "accuracy": "passed",
+      "speedup": 5.464,
+      "microseconds": 32.6
+    },
+    {
+      "axes": {
+        "n_rows": 6144
+      },
+      "accuracy": "passed",
+      "speedup": 5.088,
+      "microseconds": 319.0
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bounded"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.5.3"
+    },
+    "author": "kyle-256",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"Each row's global top-k of the DCP group's gathered int64 keys, decoded to token ids, in one FlyDSL launch for\ngfx950: a workgroup of 256 threads a row, thread t holding keys t, t + 256, ... of the row in registers as two\n32-bit words, the high one's sign flipped so that both order as unsigned. The threshold, the topk-th largest key, is\nfound exactly by six histogram passes in LDS: bits 21..31, 10..20 and 0..9 of the high word, each over the bin the\npass before found, then the same three of the low word over the keys whose high word is the threshold's. Then every\nkey above the threshold, and as many keys equal to it as the room the passes left (equal keys are INT64_MIN padding,\nwhich decode alike), is written as its id: the low word's complement, -1 for INT64_MIN; the ids of a row go out in\nthread order, the equal ones last.\n\nA structure to start from, not a tuned kernel: every pass reads all of a thread's keys; no pass is skipped when its\nbin already holds exactly the room.\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl._mlir.dialects import arith\nfrom flydsl.expr import const_expr, gpu, range_constexpr\nfrom flydsl.expr import rocdl as fly_rocdl\nfrom flydsl.expr.typing import Int32, T\nfrom flydsl.expr.typing import Vector as Vec\n\nNT = 256  # threads of a workgroup\nNWAVES = NT // 64\nWINDOW = 11  # bits a pass bins at most\nBINS = 1 << WINDOW\nPER = BINS // NT  # bins a thread reads back\nHIST = BINS + 64  # the bins, and a lane's spare bin for the keys a pass does not count\nDPP = (0x111, 0x112, 0x114, 0x118)  # row_shr 1, 2, 4, 8\nSIGN = -(1 << 31)\n# LDS state words: the selected bin's lowest key, k less the keys of the bins above it\nST_KEY, ST_K = 0, 1\nSTATE = 8\n# scan slots, each call site's own\nSC = (0, 4, 8, 12, 16, 20, 24, 28)\n\n\ndef _shr(x, n):\n    \"\"\"x's 32 bits moved right by n < 32, zeros moved in.\"\"\"\n    return fx.Int32(arith.ShRUIOp(fx.Int32(x).ir_value(), fx.Int32(n).ir_value()).result)\n\n\ndef _ugt(a, b):\n    return fx.Uint32(a) > fx.Uint32(b)\n\n\ndef _one(flag):\n    return flag.select(fx.Int32(1), fx.Int32(0))\n\n\ndef _barrier():\n    fly_rocdl.s_waitcnt(lgkmcnt=0)\n    gpu.barrier()\n\n\ndef _ptr(addr, dtype, align=None):\n    return fx.inttoptr(\n        fx.PointerType.get(dtype.ir_type, fx.AddressSpace.Global, align or dtype.width // 8), fx.Int64(addr)\n    )\n\n\n@functools.cache\ndef _build(n_cand, topk):\n    \"\"\"The launch for a row of ``n_cand`` keys and a top-``topk``; the rows, the grid too, are its arguments.\"\"\"\n    ept = n_cand // NT  # keys a thread holds\n\n    @fx.struct\n    class Storage:\n        hist0: fx.Array[Int32, HIST, 16]\n        hist1: fx.Array[Int32, HIST, 16]\n        scan: fx.Array[Int32, 64, 16]\n        state: fx.Array[Int32, STATE, 16]\n\n    @flyc.kernel(name=\"kimi_k3_vllm_dsa_topk_select\", known_block_size=[NT, 1, 1])\n    def kernel(G: fx.Int64, Ids: fx.Int64, g_stride: fx.Int64, ids_stride: fx.Int64):\n        tid = fx.Int32(fx.thread_idx.x)\n        row = fx.Int32(fly_rocdl.readfirstlane(T.i32, fx.Int32(fx.block_idx.x).ir_value()))\n        lane = tid % 64\n        warp = fx.Int32(fly_rocdl.readfirstlane(T.i32, (tid // 64).ir_value()))\n        storage = fx.SharedAllocator().allocate(Storage)\n        s_h = [\n            storage.hist0.peek().view(fx.make_layout(HIST, 1)),\n            storage.hist1.peek().view(fx.make_layout(HIST, 1)),\n        ]\n        s_scan = storage.scan.peek().view(fx.make_layout(64, 1))\n        s_state = storage.state.peek().view(fx.make_layout(STATE, 1))\n\n        def inclusive(val):\n            \"\"\"The wave's inclusive prefix sum of val, in lane order.\"\"\"\n            raw = fx.Int32(val).ir_value()\n            zero = fx.Int32(0).ir_value()\n            for op in DPP:\n                val = val + fx.Int32(fly_rocdl.update_dpp(T.i32, zero, raw, op, 0xF, 0xF, True))\n                raw = fx.Int32(val).ir_value()\n            r16 = fly_rocdl.ds_bpermute(T.i32, (((lane & fx.Int32(0x30)) - 1) * fx.Int32(4)).ir_value(), raw)\n            val = (lane >= fx.Int32(16)).select(val + fx.Int32(r16), val)\n            r32 = fly_rocdl.ds_bpermute(\n                T.i32, (((lane & fx.Int32(0x30)) - fx.Int32(17)) * fx.Int32(4)).ir_value(), fx.Int32(val).ir_value()\n            )\n            return (lane >= fx.Int32(32)).select(val + fx.Int32(r32), val)\n\n        def block_scan(val, base, scan):\n            \"\"\"(val summed over the lower threads, val summed over every thread).\"\"\"\n            inc = inclusive(val)\n            if lane == fx.Int32(63):\n                scan[base + warp] = inc\n            _barrier()\n            res = inc - val\n            tot = fx.Int32(0)\n            for w_ in range_constexpr(NWAVES):\n                t_ = scan[base + w_]\n                res = res + (warp > w_).select(t_, fx.Int32(0))\n                tot = tot + t_\n            return res, tot\n\n        def bin_pass(words, inside_of, sh, width, k, sc, hist, stv, scan):\n            \"\"\"One pass over every thread's keys: the ones ``inside_of`` says are in the bin the passes before\n            found, histogrammed by ``width`` bits of their ``words`` from ``sh`` up; the bin of the k-th largest of\n            them left in the state words (behind the pass's last barrier): its lowest value of those bits and k less\n            the keys of the bins above it. Leaves its histogram zero.\"\"\"\n            for i in range_constexpr(ept):\n                digit = _shr(words[i], sh) & fx.Int32((1 << width) - 1)\n                fx.atomic_add(\n                    fx.get_iter(hist) + inside_of(i).select(digit, fx.Int32(BINS) + lane),\n                    fx.Int32(1),\n                    syncscope=\"workgroup\",\n                )\n            _barrier()\n            bins = [BINS - 1 - (tid * PER + i) for i in range(PER)]\n            vals = [hist[b] for b in bins]\n            tsum = vals[0]\n            for i in range_constexpr(1, PER):\n                tsum = tsum + vals[i]\n            above, _ = block_scan(tsum, sc, scan)\n            if (above < k) & (above + tsum >= k):\n                run = above\n                for i in range_constexpr(PER):\n                    if (run < k) & (run + vals[i] >= k):\n                        stv[ST_KEY] = bins[i]\n                        stv[ST_K] = k - run\n                    run = run + vals[i]\n            for i in range_constexpr(PER):\n                hist[bins[i]] = 0\n            _barrier()\n            return stv[ST_KEY], stv[ST_K]\n\n        for b in range_constexpr(2):\n            for i in range_constexpr(PER):\n                s_h[b][tid * PER + i] = 0\n        if tid < 64:\n            s_h[0][BINS + tid] = 0\n            s_h[1][BINS + tid] = 0\n        # the row's keys: thread t holds keys t, t + NT, ...; the high word's sign flipped (unsigned order)\n        base = G + fx.Int64(row) * g_stride * 8\n        hi, lo = [], []\n        for i in range_constexpr(ept):\n            w = Vec(fx.ptr_load(_ptr(base + fx.Int64(tid + i * NT) * 8, Int32, 8), T.i32x2))\n            lo.append(fx.Int32(w[0]))\n            hi.append(fx.Int32(w[1]) ^ fx.Int32(SIGN))\n        _barrier()\n\n        # the threshold's high word, then its low word among the keys of that high word\n        k = fx.Int32(topk)\n        th = fx.Int32(0)\n        hist_i = 0\n        for sh, width in ((21, 11), (10, 11), (0, 10)):\n            top = th\n            above_sh = sh + width\n            if const_expr(above_sh < 32):\n                inside = (lambda top_, s_: lambda i: _shr(hi[i] ^ top_, s_) == fx.Int32(0))(top, above_sh)\n            else:\n                inside = lambda i: hi[i] == hi[i]\n            d, k = bin_pass(hi, inside, fx.Int32(sh), width, k, SC[hist_i], s_h[hist_i % 2], s_state, s_scan)\n            th = th | (d << fx.Int32(sh))\n            hist_i += 1\n        tl = fx.Int32(0)\n        for sh, width in ((21, 11), (10, 11), (0, 10)):\n            top = tl\n            above_sh = sh + width\n            if const_expr(above_sh < 32):\n                inside = (lambda top_, s_: lambda i: (hi[i] == th) & (_shr(lo[i] ^ top_, s_) == fx.Int32(0)))(\n                    top, above_sh\n                )\n            else:\n                inside = lambda i: hi[i] == th\n            d, k = bin_pass(lo, inside, fx.Int32(sh), width, k, SC[hist_i], s_h[hist_i % 2], s_state, s_scan)\n            tl = tl | (d << fx.Int32(sh))\n            hist_i += 1\n        room = k  # keys equal to the threshold still to take\n\n        # the keys above the threshold, in thread order, then up to room keys equal to it\n        g = [_ugt(hi[i], th) | ((hi[i] == th) & _ugt(lo[i], tl)) for i in range_constexpr(ept)]\n        e = [(hi[i] == th) & (lo[i] == tl) for i in range_constexpr(ept)]\n        n_g = fx.Int32(0)\n        n_e = fx.Int32(0)\n        for i in range_constexpr(ept):\n            n_g = n_g + _one(g[i])\n            n_e = n_e + _one(e[i])\n        before_g, all_g = block_scan(n_g, SC[6], s_scan)\n        before_e, _ = block_scan(n_e, SC[7], s_scan)\n        out = Ids + fx.Int64(row) * ids_stride * 4\n        pg = before_g\n        pe = before_e\n        for i in range_constexpr(ept):\n            sentinel = (hi[i] == fx.Int32(0)) & (lo[i] == fx.Int32(0))  # INT64_MIN, its sign flipped\n            ident = sentinel.select(fx.Int32(-1), lo[i] ^ fx.Int32(-1))\n            if g[i]:\n                fx.ptr_store(ident, _ptr(out + fx.Int64(pg) * 4, Int32))\n            if e[i] & (pe < room):\n                fx.ptr_store(ident, _ptr(out + fx.Int64(all_g + pe) * 4, Int32))\n            pg = pg + _one(g[i])\n            pe = pe + _one(e[i])\n\n    @flyc.jit\n    def launch(G: fx.Int64, Ids: fx.Int64, g_stride: fx.Int64, ids_stride: fx.Int64, grid: fx.Int32,\n               Enabled: fx.Int32, stream: fx.Stream):  # fmt: skip\n        # flyc.compile calls the compiled host wrapper once, with no tensors: every real call passes Enabled 1\n        if Enabled != 0:\n            kernel(G, Ids, g_stride, ids_stride).launch(grid=(grid, 1, 1), block=(NT, 1, 1), stream=stream)\n\n    return flyc.compile(launch, 0, 0, 0, 0, 1, 0, fx.Stream(None))\n\n\ndef run(*, gathered, dcp_size, topk, ids):\n    \"\"\"ids of every row, written in one launch on the current stream.\"\"\"\n    rows, n_cand = gathered.shape\n    launch = _build(n_cand, int(topk))\n    launch(\n        gathered.data_ptr(),\n        ids.data_ptr(),\n        gathered.stride(0),\n        ids.stride(0),\n        rows,\n        1 if rows else 0,\n        fx.Stream(torch._C._cuda_getCurrentRawStream(gathered.device.index)),\n    )\n"
+      }
+    ]
+  }
+}

@@ -6,20 +6,28 @@
 from __future__ import annotations
 
 import re
+import runpy
 import shutil
 import subprocess
+import sys
+import types
 from pathlib import Path
 
 import pytest
 from fake_aklr import CASES, SCHEMA_NAME, install_aklr, schema_payload, write_schema
 from forge_task import workspace
-from forge_task.schema import SchemaError, find, load
+from forge_task.schema import SchemaError, find, load, scored_case_ids
 
+SEED = Path(__file__).resolve().parents[2] / "skills" / "triton-tlx" / "seeds" / "gemm_bf16_warp_pipeline.py"
 KERNEL = '"""Start."""\n\nimport torch\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    torch.matmul(a, b.t(), out=out)\n'
 
 
 def _materialize(
-    aklr_root: Path, tmp_path: Path, kernel: str = KERNEL, anchor: str = "baseline"
+    aklr_root: Path,
+    tmp_path: Path,
+    kernel: str = KERNEL,
+    anchor: str = "baseline",
+    scored: tuple[str, ...] = (),
 ) -> workspace.Run:
     return workspace.materialize(
         load(find(aklr_root, SCHEMA_NAME)),
@@ -28,6 +36,7 @@ def _materialize(
         language="flydsl",
         starting_kernel={"kernel.py": kernel},
         anchor=anchor,
+        scored=scored,
     )
 
 
@@ -90,11 +99,29 @@ def test_the_brief_states_the_operator_and_points_at_aklrs_rules(aklr_root: Path
     assert f"{aklr_root}/aklr/plugins/aiter/README.md" in brief
     assert "bitwise" in brief
     assert "faster than the baseline on average" in brief
+    assert f"python {aklr_root}/harness/scripts/kernel_book/advise.py {run.schema_json}" in brief
+    assert "nearest whole kernel written in flydsl" in brief
 
 
 def test_the_start_anchor_is_said_in_the_brief(aklr_root: Path, tmp_path: Path):
     run = _materialize(aklr_root, tmp_path, anchor="start")
     assert "not faster than AKLR's baseline" in run.program_md.read_text(encoding="utf-8")
+
+
+def test_the_brief_marks_the_scored_workloads_and_keeps_every_one(aklr_root: Path, tmp_path: Path):
+    brief = _materialize(aklr_root, tmp_path, scored=("m=16",)).program_md.read_text(encoding="utf-8")
+    assert "| `m=8` | 8 | no |" in brief and "| `m=16` | 16 | yes |" in brief
+    assert "only the workloads marked scored" in brief
+    every = _materialize(aklr_root, tmp_path / "every").program_md.read_text(encoding="utf-8")
+    assert "| `m=8` | 8 |\n" in every and "marked scored" not in every
+
+
+def test_points_name_the_schemas_workloads_by_their_case_ids(aklr_root: Path):
+    schema = load(find(aklr_root, SCHEMA_NAME))
+    assert scored_case_ids(schema.workloads, [{"m": 16}]) == ("m=16",)
+    for points in ([{"m": 3}], [{"m": 16.0}], [{"m": True}]):
+        with pytest.raises(SchemaError, match="no workload for"):
+            scored_case_ids(schema.workloads, points)
 
 
 @pytest.mark.parametrize(
@@ -216,7 +243,23 @@ def test_kernelforge_is_given_every_file_of_a_kernel_of_several(aklr_root: Path,
 
 
 def test_the_op_folder_comes_from_where_aklr_keeps_the_schema(aklr_root: Path):
-    assert load(find(aklr_root, SCHEMA_NAME)).op_dir == "gemm"
+    assert load(find(aklr_root, SCHEMA_NAME)).op_dir == "aklr/plugins/aiter/provider/gemm"
+
+
+@pytest.mark.parametrize(
+    "op_path", ["vllm/models/kimi_k3/mla_front", "sglang/layers/attention", "aiter/norm"]
+)
+def test_a_schema_of_any_plugin_is_found_and_keeps_its_plugin_path(tmp_path: Path, op_path):
+    root = install_aklr(tmp_path / "aklr_checkout")
+    write_schema(root, schema_payload("plugin_demo"), op_path=op_path)
+    assert load(find(root, "plugin_demo")).op_dir == f"aklr/plugins/{op_path}"
+
+
+def test_a_schema_outside_a_checkout_keeps_its_op_folder(aklr_root: Path, tmp_path: Path):
+    copy = tmp_path / "gemm/impls/flydsl" / SCHEMA_NAME / "0123456789abcdef.json"
+    copy.parent.mkdir(parents=True)
+    shutil.copyfile(find(aklr_root, SCHEMA_NAME), copy)
+    assert load(copy).op_dir == "gemm"
 
 
 @pytest.mark.parametrize("parent", ["copy", "a/b/c/d"])
@@ -225,5 +268,61 @@ def test_a_schema_outside_aklr_ops_is_refused(aklr_root: Path, tmp_path: Path, p
     copy = tmp_path / parent / "schema.json"
     copy.parent.mkdir(parents=True)
     shutil.copyfile(find(aklr_root, SCHEMA_NAME), copy)
-    with pytest.raises(SchemaError, match="not under aklr/plugins/aiter"):
+    with pytest.raises(SchemaError, match="not under aklr/plugins/"):
         load(copy)
+
+
+def _package(root: Path, dotted: str, init: str = "") -> None:
+    path = root.joinpath(*dotted.split("."))
+    for parent in [path, *path.parents]:
+        if parent == root:
+            break
+        parent.mkdir(parents=True, exist_ok=True)
+        (parent / "__init__.py").touch()
+    (path / "__init__.py").write_text(init, encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("init", "found"),
+    [("", True), ("raise RuntimeError('the plugin does not match this Triton')", False), (None, False)],
+)
+def test_has_tlx_is_whether_this_interpreter_imports_tlx(tmp_path: Path, monkeypatch, init, found):
+    """A TLX build that fails on import counts as no TLX: the task stays plain Triton."""
+    _package(tmp_path, "triton.language.extra")
+    if init is not None:
+        _package(tmp_path, "triton.language.extra.tlx", init)
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    assert workspace.has_tlx() is found
+
+
+@pytest.mark.parametrize("k", [64, 128, 192, 4096])
+def test_the_warp_pipelined_seed_refuses_a_k_shorter_than_its_ring(monkeypatch, k: int):
+    """The seed's prologue fills its three LDS slots with three K tiles of 64: a shorter K would read past each row."""
+    launches = []
+
+    class Kernel:
+        def __getitem__(self, grid):
+            return lambda *args, **meta: launches.append(meta)
+
+    triton = types.ModuleType("triton")
+    triton.cdiv = lambda a, b: -(-a // b)
+    triton.jit = lambda *_, **__: lambda fn: Kernel()
+    language = types.ModuleType("triton.language")
+    language.constexpr = int
+    for name, module in [
+        ("triton", triton),
+        ("triton.language", language),
+        ("triton.language.extra", types.ModuleType("triton.language.extra")),
+        ("triton.language.extra.tlx", types.ModuleType("triton.language.extra.tlx")),
+    ]:
+        monkeypatch.setitem(sys.modules, name, module)
+    run = runpy.run_path(str(SEED))["run"]
+    a, b = types.SimpleNamespace(shape=(16, k)), types.SimpleNamespace(shape=(256, k))
+    if k < 192:
+        with pytest.raises(
+            AssertionError, match=f"K={k}: this kernel needs K a multiple of 64 and at least 192"
+        ):
+            run(a=a, b=b, trans_b=True, bias=None, out_dtype=None, out=None)
+    else:
+        run(a=a, b=b, trans_b=True, bias=None, out_dtype=None, out=None)
+        assert launches[0]["K"] == k
