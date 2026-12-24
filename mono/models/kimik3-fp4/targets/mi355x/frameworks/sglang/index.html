@@ -146,41 +146,51 @@ document.addEventListener("click", function (event) {
 <body>
 <div class="page" data-page="en" lang="en">
 <header><div class="top"><h1>Kimi-K3 MXFP4 · sglang · Mono kernel</h1><div class="lang-switch" role="group" aria-label="Language"><button type="button" data-set-lang="en" aria-pressed="true">EN</button><button type="button" data-set-lang="zh" aria-pressed="false">中文</button></div></div>
-<div class="meta"><a href="../../../../../../index.html?lang=en">← Mono kernel</a> · 2026-12-24T03:19:36Z</div></header>
+<div class="meta"><a href="../../../../../../index.html?lang=en">← Mono kernel</a> · 2026-12-24T14:50:55Z</div></header>
 <main>
 <p class="card">Throughput, AKLR / framework: <strong>—</strong> · Interactivity, AKLR / framework: <strong>—</strong></p>
 <div class="card" style="overflow-x:auto"><table><thead><tr><th>Side</th><th>AKLR</th><th>Status</th><th>Total tok/s/GPU</th><th>P90 tok/s/user</th><th>Requests</th></tr></thead>
-<tbody><tr><td>Framework's mono kernel</td><td>off</td><td>OK<br><span class="muted"></span></td><td>1844.3</td><td>145.1</td><td>155</td></tr><tr><td>AKLR's mono kernel</td><td>on</td><td>Failed<br><span class="muted">RuntimeError: server exited with code -9 before ready</span></td><td>—</td><td>—</td><td>—</td></tr></tbody></table></div>
-<details class="card" open style="margin-top:16px"><summary>AKLR's mono kernel: server.log, its last 30 lines</summary><pre style="margin:8px 0 0;overflow-x:auto"><code>interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 2: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 3: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 4: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 5: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 6: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 7: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused  …
+<tbody><tr><td>Framework's mono kernel</td><td>off</td><td>OK<br><span class="muted"></span></td><td>1846.2</td><td>147.1</td><td>155</td></tr><tr><td>AKLR's mono kernel</td><td>on</td><td>Failed<br><span class="muted">RuntimeError: server exited with code -9 before ready</span></td><td>—</td><td>—</td><td>—</td></tr></tbody></table></div>
+<details class="card" open style="margin-top:16px"><summary>AKLR's mono kernel: server.log, its last 40 lines</summary><pre style="margin:8px 0 0;overflow-x:auto"><code>RuntimeError: kimi_k3_mla_vc_output_gate declined after the gate: FallbackReason.OUT_OF_CONTRACT
 
-[2026-12-18 02:51:57 TP5 PID55808] Scheduler hit an exception: Traceback (most recent call last):
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
   File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 7168, in run_scheduler_process
     scheduler = Scheduler(server_args, port_args)
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 634, in __init__
     self.init_model_worker()
-  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 1203, in init_model_worker
-    self.init_tp_model_worker()
-  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 1106, in init_tp_model_worker
-    self.tp_worker = TpModelWorker(**worker_kwargs)
-                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/tp_worker.py&quot;, line 322, in __init__
-    self._init_model_runner()
-  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/tp_worker.py&quot;, line 490, in _init_model_runner
-    self._model_runner = ModelRunner(
-                         ^^^^^^^^^^^^
-  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/model_runner.py&quot;, line 536, in __init__
-    self.initialize()
-  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/model_runner.py&quot;, line 760, in initialize
-    self.load_model()
-  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/model_runner.py&quot;, line 1443, in load_model
-    install_monokernel_forward(
-  File &quot;/sgl-workspace/sglang/python/sglang/srt/kernel_plugins/amd/binding.py&quot;, line 439, in install_monokernel_forward
-    raise ValueError(f&quot;{_flag()}: &quot; + &quot;; &quot;.join(reasons))
-ValueError: --enable-amd-monokernel: rank 0: layer 1: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 2: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 3: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 4: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 5: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 6: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front …
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 1219, in init_model_worker
+    self.init_all_cuda_graphs()
+  File &quot;/opt/venv/lib/python3.12/site-packages/torch/utils/_contextlib.py&quot;, line 124, in decorate_context
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 1197, in init_all_cuda_graphs
+    self.tp_worker.init_cuda_graphs()
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/tp_worker.py&quot;, line 438, in init_cuda_graphs
+    self.model_runner.init_cuda_graphs(
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/model_runner.py&quot;, line 1280, in init_cuda_graphs
+    capture = capture_cuda_graphs(
+              ^^^^^^^^^^^^^^^^^^^^
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/model_runner_components/cuda_graph_setup.py&quot;, line 453, in capture_cuda_graphs
+    decode = capture_decode_graph(
+             ^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/model_runner_components/cuda_graph_setup.py&quot;, line 847, in capture_decode_graph
+    runner = GraphRunnerCls(model_runner)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/runner/decode_cuda_graph_runner.py&quot;, line 689, in __init__
+    raise Exception(
+Exception: Capture cuda graph failed: kimi_k3_mla_vc_output_gate declined after the gate: FallbackReason.OUT_OF_CONTRACT
+Possible solutions:
+1. set --mem-fraction-static to a smaller value (e.g., 0.8 or 0.7)
+2. set --cuda-graph-max-bs-decode to a smaller value (e.g., 16)
+3. disable decode CUDA graph by --cuda-graph-backend-decode=disabled. (Not recommended. Huge performance loss)
+Open an issue on GitHub https://github.com/sgl-project/sglang/issues/new/choose 
 
-[2026-12-18 02:51:57] Received sigquit from a child process. It usually means the child failed.
-[2026-12-18 02:51:57] kill_process_tree called: parent_pid=55550, include_parent=True, pid=55550</code></pre></details>
+
+[2026-12-24 14:50:08] Received sigquit from a child process. It usually means the child failed.
+[2026-12-24 14:50:08] kill_process_tree called: parent_pid=55265, include_parent=True, pid=55265</code></pre></details>
 <h2>Server launch</h2>
 <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px">
 <span class="muted" style="margin-right:8px">− framework only · + AKLR only</span>
@@ -307,44 +317,54 @@ python3 \
 <span class="muted">  --tp-size 8</span>
 <span class="muted">  --trust-remote-code</span>
 <span class="muted">  --enable-amd-monokernel</span></code></pre></div>
-<p class="muted">2026-12-18 · AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/d704e7c403eb868f19815c6bd580659a7a183dc6"><code>d704e7c403</code></a> · <code>lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e</code> · aklr-49960467474-1-mono-4-69b4b7bc8d-g2n7t · <a href="https://github.com/AMD-AGI/AKLR/actions/runs/49960467474">run 49960467474</a></p></main></div>
+<p class="muted">2026-12-24 · AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/32592f0b9d64ba470084310db8022549932c5c4a"><code>32592f0b9d</code></a> · <code>lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e</code> · aklr-51359521358-1-mono-4-8586c447bf-6t84j · <a href="https://github.com/AMD-AGI/AKLR/actions/runs/51359521358">run 51359521358</a></p></main></div>
 <div class="page" data-page="zh" lang="zh-CN">
 <header><div class="top"><h1>Kimi-K3 MXFP4 · sglang · Mono kernel</h1><div class="lang-switch" role="group" aria-label="语言"><button type="button" data-set-lang="en" aria-pressed="false">EN</button><button type="button" data-set-lang="zh" aria-pressed="true">中文</button></div></div>
-<div class="meta"><a href="../../../../../../index.html?lang=zh">← Mono kernel</a> · 2026-12-24T03:19:36Z</div></header>
+<div class="meta"><a href="../../../../../../index.html?lang=zh">← Mono kernel</a> · 2026-12-24T14:50:55Z</div></header>
 <main>
 <p class="card">吞吐，AKLR / 框架：<strong>—</strong> · 交互速度，AKLR / 框架：<strong>—</strong></p>
 <div class="card" style="overflow-x:auto"><table><thead><tr><th>侧</th><th>AKLR</th><th>状态</th><th>总 tok/s/GPU</th><th>P90 tok/s/user</th><th>请求数</th></tr></thead>
-<tbody><tr><td>框架的 mono kernel</td><td>关闭</td><td>全部成功<br><span class="muted"></span></td><td>1844.3</td><td>145.1</td><td>155</td></tr><tr><td>AKLR 的 mono kernel</td><td>开启</td><td>失败<br><span class="muted">RuntimeError: server exited with code -9 before ready</span></td><td>—</td><td>—</td><td>—</td></tr></tbody></table></div>
-<details class="card" open style="margin-top:16px"><summary>AKLR 的 mono kernel: server.log 最后 30 行</summary><pre style="margin:8px 0 0;overflow-x:auto"><code>interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 2: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 3: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 4: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 5: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 6: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 7: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused  …
+<tbody><tr><td>框架的 mono kernel</td><td>关闭</td><td>全部成功<br><span class="muted"></span></td><td>1846.2</td><td>147.1</td><td>155</td></tr><tr><td>AKLR 的 mono kernel</td><td>开启</td><td>失败<br><span class="muted">RuntimeError: server exited with code -9 before ready</span></td><td>—</td><td>—</td><td>—</td></tr></tbody></table></div>
+<details class="card" open style="margin-top:16px"><summary>AKLR 的 mono kernel: server.log 最后 40 行</summary><pre style="margin:8px 0 0;overflow-x:auto"><code>RuntimeError: kimi_k3_mla_vc_output_gate declined after the gate: FallbackReason.OUT_OF_CONTRACT
 
-[2026-12-18 02:51:57 TP5 PID55808] Scheduler hit an exception: Traceback (most recent call last):
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
   File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 7168, in run_scheduler_process
     scheduler = Scheduler(server_args, port_args)
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 634, in __init__
     self.init_model_worker()
-  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 1203, in init_model_worker
-    self.init_tp_model_worker()
-  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 1106, in init_tp_model_worker
-    self.tp_worker = TpModelWorker(**worker_kwargs)
-                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/tp_worker.py&quot;, line 322, in __init__
-    self._init_model_runner()
-  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/tp_worker.py&quot;, line 490, in _init_model_runner
-    self._model_runner = ModelRunner(
-                         ^^^^^^^^^^^^
-  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/model_runner.py&quot;, line 536, in __init__
-    self.initialize()
-  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/model_runner.py&quot;, line 760, in initialize
-    self.load_model()
-  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/model_runner.py&quot;, line 1443, in load_model
-    install_monokernel_forward(
-  File &quot;/sgl-workspace/sglang/python/sglang/srt/kernel_plugins/amd/binding.py&quot;, line 439, in install_monokernel_forward
-    raise ValueError(f&quot;{_flag()}: &quot; + &quot;; &quot;.join(reasons))
-ValueError: --enable-amd-monokernel: rank 0: layer 1: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 2: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 3: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 4: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 5: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front, SiTU experts of MXFP4 weights in aiter&#x27;s gate-up-interleaved layout: AITER_SITUV2_A8W4=1); rank 0: layer 6: needs the MoE as kimi_k3_latent_moe takes it (the bf16 fused front …
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 1219, in init_model_worker
+    self.init_all_cuda_graphs()
+  File &quot;/opt/venv/lib/python3.12/site-packages/torch/utils/_contextlib.py&quot;, line 124, in decorate_context
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 1197, in init_all_cuda_graphs
+    self.tp_worker.init_cuda_graphs()
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/tp_worker.py&quot;, line 438, in init_cuda_graphs
+    self.model_runner.init_cuda_graphs(
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/model_runner.py&quot;, line 1280, in init_cuda_graphs
+    capture = capture_cuda_graphs(
+              ^^^^^^^^^^^^^^^^^^^^
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/model_runner_components/cuda_graph_setup.py&quot;, line 453, in capture_cuda_graphs
+    decode = capture_decode_graph(
+             ^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/model_runner_components/cuda_graph_setup.py&quot;, line 847, in capture_decode_graph
+    runner = GraphRunnerCls(model_runner)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/runner/decode_cuda_graph_runner.py&quot;, line 689, in __init__
+    raise Exception(
+Exception: Capture cuda graph failed: kimi_k3_mla_vc_output_gate declined after the gate: FallbackReason.OUT_OF_CONTRACT
+Possible solutions:
+1. set --mem-fraction-static to a smaller value (e.g., 0.8 or 0.7)
+2. set --cuda-graph-max-bs-decode to a smaller value (e.g., 16)
+3. disable decode CUDA graph by --cuda-graph-backend-decode=disabled. (Not recommended. Huge performance loss)
+Open an issue on GitHub https://github.com/sgl-project/sglang/issues/new/choose 
 
-[2026-12-18 02:51:57] Received sigquit from a child process. It usually means the child failed.
-[2026-12-18 02:51:57] kill_process_tree called: parent_pid=55550, include_parent=True, pid=55550</code></pre></details>
+
+[2026-12-24 14:50:08] Received sigquit from a child process. It usually means the child failed.
+[2026-12-24 14:50:08] kill_process_tree called: parent_pid=55265, include_parent=True, pid=55265</code></pre></details>
 <h2>服务器启动</h2>
 <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px">
 <span class="muted" style="margin-right:8px">− 仅框架 · + 仅 AKLR</span>
@@ -471,6 +491,6 @@ python3 \
 <span class="muted">  --tp-size 8</span>
 <span class="muted">  --trust-remote-code</span>
 <span class="muted">  --enable-amd-monokernel</span></code></pre></div>
-<p class="muted">2026-12-18 · AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/d704e7c403eb868f19815c6bd580659a7a183dc6"><code>d704e7c403</code></a> · <code>lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e</code> · aklr-49960467474-1-mono-4-69b4b7bc8d-g2n7t · <a href="https://github.com/AMD-AGI/AKLR/actions/runs/49960467474">运行 49960467474</a></p></main></div>
+<p class="muted">2026-12-24 · AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/32592f0b9d64ba470084310db8022549932c5c4a"><code>32592f0b9d</code></a> · <code>lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e</code> · aklr-51359521358-1-mono-4-8586c447bf-6t84j · <a href="https://github.com/AMD-AGI/AKLR/actions/runs/51359521358">运行 51359521358</a></p></main></div>
 <div id="point-tooltip" class="point-tooltip" role="tooltip" hidden></div>
 </body></html>

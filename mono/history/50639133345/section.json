@@ -1,0 +1,23 @@
+{
+ "schema": 1,
+ "id": "mono",
+ "title": {
+  "en": "Mono kernel",
+  "zh": "Mono kernel"
+ },
+ "path": "index.html",
+ "updated_at": "2026-12-20T23:08:43Z",
+ "last_run": {
+  "run_id": "50639133345",
+  "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/50639133345",
+  "commit": "2e8976b7d1f0ac9a118f51c7f01b55646a5c8fc3",
+  "ref": "refs/heads/main",
+  "event": "schedule"
+ },
+ "targets": 6,
+ "status_counts": {
+  "partial": 2,
+  "ok": 3,
+  "failed": 1
+ }
+}

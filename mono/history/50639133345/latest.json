@@ -1,0 +1,276 @@
+{
+ "schema": 1,
+ "updated_at": "2026-12-20T23:08:43Z",
+ "groups": {
+  "glm52-fp8/mi355x/sglang": {
+   "key": "glm52-fp8/mi355x/sglang",
+   "model": {
+    "id": "glm52-fp8",
+    "display_name": "GLM-5.2 FP8",
+    "precision": "fp8"
+   },
+   "target": {
+    "id": "mi355x",
+    "runner_label": "aklr-safe"
+   },
+   "framework": {
+    "id": "sglang"
+   },
+   "sides": [
+    "baseline",
+    "aklr"
+   ],
+   "run_key": "1f6d4084263af24f7ff9c38337496ad99b28c1a3da00c2d0e93c2d9f05f3fafb",
+   "complete": true,
+   "status": "partial",
+   "baseline_tput_per_gpu": null,
+   "baseline_p90_full_response_intvty": null,
+   "aklr_tput_per_gpu": 2453.73622,
+   "aklr_p90_full_response_intvty": 265.2519893899204,
+   "tput_ratio": null,
+   "intvty_ratio": null,
+   "measured_at": "2026-12-20T18:34:51Z",
+   "aklr_sha": "2e8976b7d1f0ac9a118f51c7f01b55646a5c8fc3",
+   "run_id": "50639133345",
+   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/50639133345",
+   "error": "framework side, known: power-of-two draft widths only, in SGLang 1.0.0's sgl-amd-mono a04ceab (fixed in 968a59a): RuntimeError: server exited with code -9 before ready",
+   "gpus": 8,
+   "image": "lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e",
+   "report": true,
+   "source": {
+    "run_id": "50639133345",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/50639133345",
+    "commit": "2e8976b7d1f0ac9a118f51c7f01b55646a5c8fc3",
+    "ref": "refs/heads/main",
+    "event": "schedule"
+   }
+  },
+  "dsv41flash-fp4/mi355x/sglang": {
+   "key": "dsv41flash-fp4/mi355x/sglang",
+   "model": {
+    "id": "dsv41flash-fp4",
+    "display_name": "DeepSeek-V4.1-Flash MXFP4",
+    "precision": "fp4"
+   },
+   "target": {
+    "id": "mi355x",
+    "runner_label": "aklr-safe"
+   },
+   "framework": {
+    "id": "sglang"
+   },
+   "sides": [
+    "baseline",
+    "aklr"
+   ],
+   "run_key": "08f582569ea91cdb71de8cd4e70e5cf7aaab7fcc3aba63f4868d879f13b12333",
+   "complete": true,
+   "status": "partial",
+   "baseline_tput_per_gpu": null,
+   "baseline_p90_full_response_intvty": null,
+   "aklr_tput_per_gpu": 5923.33521,
+   "aklr_p90_full_response_intvty": 793.6507936507936,
+   "tput_ratio": null,
+   "intvty_ratio": null,
+   "measured_at": "2026-12-20T19:59:11Z",
+   "aklr_sha": "2e8976b7d1f0ac9a118f51c7f01b55646a5c8fc3",
+   "run_id": "50639133345",
+   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/50639133345",
+   "error": "framework side, known: no tensor_entry on the DSpark draft sampler, in SGLang 1.0.0's sgl-amd-mono a04ceab (fixed in 596a3f2): RuntimeError: server exited with code -9 before ready",
+   "gpus": 4,
+   "image": "lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e",
+   "report": true,
+   "source": {
+    "run_id": "50639133345",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/50639133345",
+    "commit": "2e8976b7d1f0ac9a118f51c7f01b55646a5c8fc3",
+    "ref": "refs/heads/main",
+    "event": "schedule"
+   }
+  },
+  "dsv4pro-fp4/mi355x/sglang": {
+   "key": "dsv4pro-fp4/mi355x/sglang",
+   "model": {
+    "id": "dsv4pro-fp4",
+    "display_name": "DeepSeek-V4-Pro",
+    "precision": "fp4"
+   },
+   "target": {
+    "id": "mi355x",
+    "runner_label": "aklr-safe"
+   },
+   "framework": {
+    "id": "sglang",
+    "aiter": "stack"
+   },
+   "sides": [
+    "baseline",
+    "aklr"
+   ],
+   "run_key": "165de9395f6d31fe278deca3c65be1293770cc15307b598587c015469ad278a3",
+   "complete": true,
+   "status": "ok",
+   "baseline_tput_per_gpu": 2218.27899,
+   "baseline_p90_full_response_intvty": 250.0,
+   "aklr_tput_per_gpu": 2467.47861,
+   "aklr_p90_full_response_intvty": 341.29692832764505,
+   "tput_ratio": 1.112339169745281,
+   "intvty_ratio": 1.36518771331058,
+   "measured_at": "2026-12-20T21:44:36Z",
+   "aklr_sha": "2e8976b7d1f0ac9a118f51c7f01b55646a5c8fc3",
+   "run_id": "50639133345",
+   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/50639133345",
+   "error": null,
+   "gpus": 8,
+   "image": "lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e",
+   "report": true,
+   "source": {
+    "run_id": "50639133345",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/50639133345",
+    "commit": "2e8976b7d1f0ac9a118f51c7f01b55646a5c8fc3",
+    "ref": "refs/heads/main",
+    "event": "schedule"
+   }
+  },
+  "kimik3-fp4/mi355x/vllm": {
+   "key": "kimik3-fp4/mi355x/vllm",
+   "model": {
+    "id": "kimik3-fp4",
+    "display_name": "Kimi-K3 MXFP4",
+    "precision": "mxfp4"
+   },
+   "target": {
+    "id": "mi355x",
+    "runner_label": "aklr-safe"
+   },
+   "framework": {
+    "id": "vllm",
+    "aiter": "stack"
+   },
+   "sides": [
+    "baseline",
+    "aklr"
+   ],
+   "run_key": "346f182fd03ae48dc628bdc112d377e60e8f3a7549b9ce7db268d4d2c494fcaf",
+   "complete": true,
+   "status": "ok",
+   "baseline_tput_per_gpu": 1944.65983,
+   "baseline_p90_full_response_intvty": 230.9468822170901,
+   "aklr_tput_per_gpu": 1909.93069,
+   "aklr_p90_full_response_intvty": 220.26431718061676,
+   "tput_ratio": 0.9821412776341454,
+   "intvty_ratio": 0.9537444933920705,
+   "measured_at": "2026-12-20T22:55:38Z",
+   "aklr_sha": "2e8976b7d1f0ac9a118f51c7f01b55646a5c8fc3",
+   "run_id": "50639133345",
+   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/50639133345",
+   "error": null,
+   "gpus": 8,
+   "image": "vllm/vllm-openai-rocm:v0.35.0-rocm101@sha256:6735b43d690efc66934ccd55485913b68350de626b832b07cd27f53763256ea7",
+   "report": true,
+   "source": {
+    "run_id": "50639133345",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/50639133345",
+    "commit": "2e8976b7d1f0ac9a118f51c7f01b55646a5c8fc3",
+    "ref": "refs/heads/main",
+    "event": "schedule"
+   }
+  },
+  "kimik3-fp4/mi355x/sglang": {
+   "key": "kimik3-fp4/mi355x/sglang",
+   "model": {
+    "id": "kimik3-fp4",
+    "display_name": "Kimi-K3 MXFP4",
+    "precision": "mxfp4"
+   },
+   "target": {
+    "id": "mi355x",
+    "runner_label": "aklr-safe"
+   },
+   "framework": {
+    "id": "sglang",
+    "aiter": "stack"
+   },
+   "sides": [
+    "baseline",
+    "aklr"
+   ],
+   "run_key": "a4fc00938c5a2548aa10911eab35f850b6e2679c0707dadd76dbbd859f2a831f",
+   "complete": false,
+   "status": "partial",
+   "baseline_tput_per_gpu": 1844.31351,
+   "baseline_p90_full_response_intvty": 145.13788098693757,
+   "aklr_tput_per_gpu": null,
+   "aklr_p90_full_response_intvty": null,
+   "tput_ratio": null,
+   "intvty_ratio": null,
+   "measured_at": "2026-12-18T02:52:03Z",
+   "aklr_sha": "d704e7c403eb868f19815c6bd580659a7a183dc6",
+   "run_id": "49960467474",
+   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/49960467474",
+   "error": "AKLR side: RuntimeError: server exited with code -9 before ready",
+   "gpus": 8,
+   "image": "lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e",
+   "report": true,
+   "source": {
+    "run_id": "49960467474",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/49960467474",
+    "commit": "d704e7c403eb868f19815c6bd580659a7a183dc6",
+    "ref": "refs/heads/main",
+    "event": "workflow_dispatch"
+   },
+   "last_attempt": {
+    "status": "failed",
+    "error": "framework side: RuntimeError: server exited with code 1 before ready; AKLR side: RuntimeError: server exited with code 1 before ready",
+    "run_key": "1f7350a299bdd4fcc23cf04036fdb48a62eb6d2c183655075dc0be496ab39369",
+    "run_id": "50639133345",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/50639133345",
+    "commit": "2e8976b7d1f0ac9a118f51c7f01b55646a5c8fc3",
+    "at": "2026-12-20T23:08:43Z"
+   }
+  },
+  "musespark-fp4/mi355x/vllm": {
+   "key": "musespark-fp4/mi355x/vllm",
+   "model": {
+    "id": "musespark-fp4",
+    "display_name": "Muse Spark Open MXFP4",
+    "precision": "mxfp4"
+   },
+   "target": {
+    "id": "mi355x",
+    "runner_label": "aklr-safe"
+   },
+   "framework": {
+    "id": "vllm"
+   },
+   "sides": [
+    "baseline",
+    "aklr"
+   ],
+   "run_key": "58ae5bb87a70bce46abd54a0f6ccc0b0c1b7d559f457344883d689cd99d0e219",
+   "complete": true,
+   "status": "ok",
+   "baseline_tput_per_gpu": 2394.3883,
+   "baseline_p90_full_response_intvty": 347.22222222222223,
+   "aklr_tput_per_gpu": 2627.67599,
+   "aklr_p90_full_response_intvty": 458.7155963302752,
+   "tput_ratio": 1.0974310181853129,
+   "intvty_ratio": 1.3211009174311925,
+   "measured_at": "2026-12-20T23:07:21Z",
+   "aklr_sha": "2e8976b7d1f0ac9a118f51c7f01b55646a5c8fc3",
+   "run_id": "50639133345",
+   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/50639133345",
+   "error": null,
+   "gpus": 8,
+   "image": "vllm/vllm-openai-rocm:v0.35.0-rocm101@sha256:6735b43d690efc66934ccd55485913b68350de626b832b07cd27f53763256ea7",
+   "report": true,
+   "source": {
+    "run_id": "50639133345",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/50639133345",
+    "commit": "2e8976b7d1f0ac9a118f51c7f01b55646a5c8fc3",
+    "ref": "refs/heads/main",
+    "event": "schedule"
+   }
+  }
+ }
+}

@@ -146,11 +146,11 @@ document.addEventListener("click", function (event) {
 <body>
 <div class="page" data-page="en" lang="en">
 <header><div class="top"><h1>GLM-5.2 FP8 · sglang · Mono kernel</h1><div class="lang-switch" role="group" aria-label="Language"><button type="button" data-set-lang="en" aria-pressed="true">EN</button><button type="button" data-set-lang="zh" aria-pressed="false">中文</button></div></div>
-<div class="meta"><a href="../../../../../../index.html?lang=en">← Mono kernel</a> · 2026-12-24T03:19:36Z</div></header>
+<div class="meta"><a href="../../../../../../index.html?lang=en">← Mono kernel</a> · 2026-12-24T14:50:55Z</div></header>
 <main>
 <p class="card">Throughput, AKLR / framework: <strong>—</strong> · Interactivity, AKLR / framework: <strong>—</strong></p>
 <div class="card" style="overflow-x:auto"><table><thead><tr><th>Side</th><th>AKLR</th><th>Status</th><th>Total tok/s/GPU</th><th>P90 tok/s/user</th><th>Requests</th></tr></thead>
-<tbody><tr><td>Framework's mono kernel</td><td>off</td><td>Failed<br><span class="muted">RuntimeError: server exited with code -9 before ready</span></td><td>—</td><td>—</td><td>—</td></tr><tr><td>AKLR's mono kernel</td><td>on</td><td>OK<br><span class="muted"></span></td><td>2453.7</td><td>265.3</td><td>185</td></tr></tbody></table></div>
+<tbody><tr><td>Framework's mono kernel</td><td>off</td><td>Failed<br><span class="muted">RuntimeError: server exited with code -9 before ready</span></td><td>—</td><td>—</td><td>—</td></tr><tr><td>AKLR's mono kernel</td><td>on</td><td>OK<br><span class="muted"></span></td><td>2443.4</td><td>266.7</td><td>185</td></tr></tbody></table></div>
 <details class="card" open style="margin-top:16px"><summary>Framework's mono kernel: server.log, its last 40 lines</summary><pre style="margin:8px 0 0;overflow-x:auto"><code>  File &quot;/sgl-workspace/sgl-amd-mono/sgl_amd_mono/glm53/draft.py&quot;, line 483, in forward
     return draft.step(ids, pos, fb)
            ^^^^^^^^^^^^^^^^^^^^^^^^
@@ -189,8 +189,8 @@ triton.compiler.errors.CompilationError: at 25:8:
         ^
 arange&#x27;s range must be a power of 2
 
-[2026-12-20 17:54:32] Received sigquit from a child process. It usually means the child failed.
-[2026-12-20 17:54:32] kill_process_tree called: parent_pid=4278, include_parent=True, pid=4278</code></pre></details>
+[2026-12-23 23:47:40] Received sigquit from a child process. It usually means the child failed.
+[2026-12-23 23:47:40] kill_process_tree called: parent_pid=4317, include_parent=True, pid=4317</code></pre></details>
 <h2>Server launch</h2>
 <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px">
 <span class="muted" style="margin-right:8px">− framework only · + AKLR only</span>
@@ -308,14 +308,14 @@ python3 \
 <span class="muted">  --trust-remote-code</span>
 <span class="muted">  --watchdog-timeout 1800</span>
 <span class="muted">  --enable-amd-monokernel</span></code></pre></div>
-<p class="muted">2026-12-20 · AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/2e8976b7d1f0ac9a118f51c7f01b55646a5c8fc3"><code>2e8976b7d1</code></a> · <code>lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e</code> · aklr-50639133345-1-mono-0-7558968db6-2fjfl · <a href="https://github.com/AMD-AGI/AKLR/actions/runs/50639133345">run 50639133345</a></p></main></div>
+<p class="muted">2026-12-24 · AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/32592f0b9d64ba470084310db8022549932c5c4a"><code>32592f0b9d</code></a> · <code>lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e</code> · aklr-51359521358-1-mono-0-6bb6c855d7-mghc5 · <a href="https://github.com/AMD-AGI/AKLR/actions/runs/51359521358">run 51359521358</a></p></main></div>
 <div class="page" data-page="zh" lang="zh-CN">
 <header><div class="top"><h1>GLM-5.2 FP8 · sglang · Mono kernel</h1><div class="lang-switch" role="group" aria-label="语言"><button type="button" data-set-lang="en" aria-pressed="false">EN</button><button type="button" data-set-lang="zh" aria-pressed="true">中文</button></div></div>
-<div class="meta"><a href="../../../../../../index.html?lang=zh">← Mono kernel</a> · 2026-12-24T03:19:36Z</div></header>
+<div class="meta"><a href="../../../../../../index.html?lang=zh">← Mono kernel</a> · 2026-12-24T14:50:55Z</div></header>
 <main>
 <p class="card">吞吐，AKLR / 框架：<strong>—</strong> · 交互速度，AKLR / 框架：<strong>—</strong></p>
 <div class="card" style="overflow-x:auto"><table><thead><tr><th>侧</th><th>AKLR</th><th>状态</th><th>总 tok/s/GPU</th><th>P90 tok/s/user</th><th>请求数</th></tr></thead>
-<tbody><tr><td>框架的 mono kernel</td><td>关闭</td><td>失败<br><span class="muted">RuntimeError: server exited with code -9 before ready</span></td><td>—</td><td>—</td><td>—</td></tr><tr><td>AKLR 的 mono kernel</td><td>开启</td><td>全部成功<br><span class="muted"></span></td><td>2453.7</td><td>265.3</td><td>185</td></tr></tbody></table></div>
+<tbody><tr><td>框架的 mono kernel</td><td>关闭</td><td>失败<br><span class="muted">RuntimeError: server exited with code -9 before ready</span></td><td>—</td><td>—</td><td>—</td></tr><tr><td>AKLR 的 mono kernel</td><td>开启</td><td>全部成功<br><span class="muted"></span></td><td>2443.4</td><td>266.7</td><td>185</td></tr></tbody></table></div>
 <details class="card" open style="margin-top:16px"><summary>框架的 mono kernel: server.log 最后 40 行</summary><pre style="margin:8px 0 0;overflow-x:auto"><code>  File &quot;/sgl-workspace/sgl-amd-mono/sgl_amd_mono/glm53/draft.py&quot;, line 483, in forward
     return draft.step(ids, pos, fb)
            ^^^^^^^^^^^^^^^^^^^^^^^^
@@ -354,8 +354,8 @@ triton.compiler.errors.CompilationError: at 25:8:
         ^
 arange&#x27;s range must be a power of 2
 
-[2026-12-20 17:54:32] Received sigquit from a child process. It usually means the child failed.
-[2026-12-20 17:54:32] kill_process_tree called: parent_pid=4278, include_parent=True, pid=4278</code></pre></details>
+[2026-12-23 23:47:40] Received sigquit from a child process. It usually means the child failed.
+[2026-12-23 23:47:40] kill_process_tree called: parent_pid=4317, include_parent=True, pid=4317</code></pre></details>
 <h2>服务器启动</h2>
 <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px">
 <span class="muted" style="margin-right:8px">− 仅框架 · + 仅 AKLR</span>
@@ -473,6 +473,6 @@ python3 \
 <span class="muted">  --trust-remote-code</span>
 <span class="muted">  --watchdog-timeout 1800</span>
 <span class="muted">  --enable-amd-monokernel</span></code></pre></div>
-<p class="muted">2026-12-20 · AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/2e8976b7d1f0ac9a118f51c7f01b55646a5c8fc3"><code>2e8976b7d1</code></a> · <code>lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e</code> · aklr-50639133345-1-mono-0-7558968db6-2fjfl · <a href="https://github.com/AMD-AGI/AKLR/actions/runs/50639133345">运行 50639133345</a></p></main></div>
+<p class="muted">2026-12-24 · AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/32592f0b9d64ba470084310db8022549932c5c4a"><code>32592f0b9d</code></a> · <code>lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e</code> · aklr-51359521358-1-mono-0-6bb6c855d7-mghc5 · <a href="https://github.com/AMD-AGI/AKLR/actions/runs/51359521358">运行 51359521358</a></p></main></div>
 <div id="point-tooltip" class="point-tooltip" role="tooltip" hidden></div>
 </body></html>
