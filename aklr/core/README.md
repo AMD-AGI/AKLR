@@ -464,6 +464,8 @@ aklr/data/aot/
 
 加载 `flydsl` 的产物时做法相同：AKLR 在 FlyDSL 自己的缓存（`$FLYDSL_RUNTIME_CACHE_DIR`，默认是 `~/.flydsl/cache`）里为每个 `.pkl` 文件建一个指向产物的符号链接。缓存里已经有同名的文件时不动它：键相同，编译的结果就相同。指向的文件已经不在的旧链接会重建。
 
+没有设置 `FLYDSL_RUNTIME_CACHE_DIR` 时，import aiter 会把 FlyDSL 的缓存从 `~/.flydsl/cache` 改到 aiter 安装目录下的 `jit/flydsl_cache`，SGLang 1.0.0 和 vLLM 0.35.0 的镜像都是这样。用非 root 用户部署时，要把 `FLYDSL_RUNTIME_CACHE_DIR` 设为一个可写的目录，代价是用不上 aiter 自带的 FlyDSL 缓存。
+
 使用产物的规则：
 
 - 产物依赖的库，本机的版本与 `manifest.json` 里的不同时，不使用这种语言的产物，当场编译，日志里有一条警告写明原因。`triton` 和 `flydsl` 的产物只依赖它们自己，`hip` 依赖 torch 和 HIP，`asm` 依赖 HIP。
