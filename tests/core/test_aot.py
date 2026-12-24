@@ -20,8 +20,7 @@ import pytest
 import torch
 
 from aklr.__main__ import main
-from aklr.core.aot import compile as aot
-from aklr.core.kernel import Kernel, build
+from aklr.core.kernel import Kernel, aot, build
 from aklr.core.kernel.build import (
     BUILDERS,
     Builder,

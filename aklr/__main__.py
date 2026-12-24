@@ -14,7 +14,7 @@ from pathlib import Path
 
 import torch
 
-from aklr.core.aot.compile import build_artifacts
+from aklr.core.kernel.aot import build_artifacts
 from aklr.core.kernel.build import AOT_DIR
 from aklr.core.platform.device import Arch, arch
 from aklr.evaluation.report import report, write_results
