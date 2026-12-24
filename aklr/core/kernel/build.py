@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-import contextlib
 import hashlib
 import importlib
 import inspect
@@ -15,7 +14,7 @@ import tempfile
 import types
 import uuid
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -77,57 +76,53 @@ class DslBuilder(PythonBuilder):
     """
 
     def load(self, kernel: Kernel, directory: Path) -> Callable[..., Any]:
-        try:
-            self._link(directory / "cache")
-        except OSError as e:
-            logger.warning(
-                "kernel %s is compiled ahead, but cannot be put into the cache of %s: %s",
-                *(kernel.id, kernel.language, e),
-            )
+        cache = directory / "cache"
+        if cache.is_dir():  # compiled ahead
+            try:
+                self._link(cache)
+            except OSError as e:
+                logger.warning(
+                    "kernel %s is compiled ahead, but cannot be put into the cache of %s: %s",
+                    *(kernel.id, kernel.language, e),
+                )
         return super().load(kernel, directory)
 
     @abstractmethod
     def _link(self, cache: Path) -> None:
-        """Has the language find what is in cache, a directory that may not be there, in its own cache."""
+        """Has the language find what is in cache in its own cache."""
 
 
 class TritonBuilder(DslBuilder):
     """triton: its cache has a directory per compiled function, named after the key Triton finds it by. A
-    __grp__ file there names the function's files by their full paths, so linking writes that file alone.
+    group there names the function's files by their full paths, so linking writes that alone.
     """
 
     def _link(self, cache: Path) -> None:
-        groups = sorted(cache.glob("*/__grp__*"))
-        if not groups:
-            return
-        from triton import knobs  # not at the top: only triton kernels need it
+        from triton.runtime.cache import FileCacheManager  # not at the top: only triton kernels need it
 
-        for group in groups:
+        for group in cache.glob("*/__grp__*"):
             names = json.loads(group.read_text())["child_paths"]
-            files = {name: str(group.parent / Path(path).name) for name, path in names.items()}
-            linked = Path(knobs.cache.dir, group.parent.name, group.name)
-            text = json.dumps({"child_paths": files})
-            if not linked.exists() or linked.read_text() != text:
-                with _replacing(linked) as temporary:
-                    temporary.write_text(text)
+            files = {name: str(group.parent / name) for name in names}
+            linked, name = FileCacheManager(group.parent.name), group.name.removeprefix("__grp__")
+            if linked.get_group(name) != files:
+                linked.put_group(name, files)
 
 
 class FlydslBuilder(DslBuilder):
     """flydsl: its cache has a directory per launching function, with a .pkl per compiled version, named
-    after the key FlyDSL finds it by. Linking makes a symbolic link to each.
+    after the key FlyDSL finds it by. Linking makes a symbolic link to each that is not there.
     """
 
     def _link(self, cache: Path) -> None:
-        versions = sorted(cache.glob("*/*.pkl"))
-        if not versions:
-            return
         from flydsl.utils import env  # not at the top: only flydsl kernels need it
 
-        for version in versions:
+        for version in cache.glob("*/*.pkl"):
             linked = Path(env.runtime.cache_dir, version.parent.name, version.name)
-            if linked.resolve() != version.resolve():  # the same where the cache is this one, compiling ahead
-                with _replacing(linked) as temporary:
-                    temporary.symlink_to(version)
+            if not linked.exists():
+                linked.parent.mkdir(parents=True, exist_ok=True)
+                temporary = linked.with_name(f"tmp.{uuid.uuid4().hex}")
+                temporary.symlink_to(version)
+                temporary.replace(linked)  # at once, where several processes link
 
 
 class HipBuilder(Builder):
@@ -354,20 +349,6 @@ def write_sources(sources: dict[str, str], directory: Path) -> None:
         shutil.rmtree(temporary, ignore_errors=True)
         if not directory.exists():
             raise
-
-
-@contextlib.contextmanager
-def _replacing(file: Path) -> Iterator[Path]:
-    """A name beside file, whose directory is made, to write it under: renamed to file at the end, so no
-    process sees half of it.
-    """
-    file.parent.mkdir(parents=True, exist_ok=True)
-    temporary = file.with_name(f"tmp.{uuid.uuid4().hex}")
-    try:
-        yield temporary
-        temporary.replace(file)
-    finally:
-        temporary.unlink(missing_ok=True)
 
 
 def _package(directory: Path) -> str:

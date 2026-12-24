@@ -837,18 +837,21 @@ def test_a_flydsl_version_not_compiled_ahead_is_compiled_just_in_time(
 
 
 @needs_flydsl
-def test_a_flydsl_artifact_wins_over_what_the_cache_holds_by_the_same_name(operator, aot_dir, flydsl_cache):
+def test_a_flydsl_version_in_the_cache_is_left_as_it_is_and_a_dead_link_is_made_anew(
+    operator, aot_dir, flydsl_cache, tmp_path
+):
     kernel = flydsl_ahead(operator, aot_dir, [4])
     cache = aot_dir / artifact_path(kernel) / "cache"
     (version,) = versions_in(cache)
     linked = flydsl_cache / version
     linked.parent.mkdir()
-    linked.write_text("half of a ver")
+    linked.write_text("compiled just in time")
     build(kernel)
-    assert linked.is_symlink() and linked.resolve() == (cache / version).resolve()
-    made = linked.lstat().st_ino
+    assert linked.read_text() == "compiled just in time"
+    linked.unlink()
+    linked.symlink_to(tmp_path / "removed.pkl")
     build(kernel)
-    assert linked.lstat().st_ino == made  # the same: left as it is
+    assert linked.resolve() == (cache / version).resolve()
 
 
 @needs_flydsl
