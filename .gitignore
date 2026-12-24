@@ -7,5 +7,7 @@ dist
 .vscode
 .coverage*
 test-reports/
+# kernels compiled ahead
+aklr/data/aot/
 # local Claude Code settings
 .claude/

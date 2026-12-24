@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 import torch
 
-from aklr.core.platform.versions import version
+from aklr.core.platform.versions import can_build, version
 from aklr.evaluation.processes import TIMEOUT_S, Processes
 
 
@@ -19,12 +19,19 @@ def needs_gpus(count: int) -> pytest.MarkDecorator:
     return pytest.mark.skipif(torch.cuda.device_count() < count, reason=f"needs {count} GPUs")
 
 
+needs_triton = pytest.mark.skipif(
+    version("triton") is None, reason="needs Triton, which compiles without a GPU"
+)
+needs_flydsl = pytest.mark.skipif(
+    version("flydsl") is None, reason="needs FlyDSL, which compiles without a GPU"
+)
 needs_gpu = pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a GPU")
 needs_hip = pytest.mark.skipif(
-    version("hip") is None, reason="needs hipcc and ninja, to compile a hip kernel"
+    version("hip") is None or not can_build("hip"), reason="needs hipcc and ninja, to compile a hip kernel"
 )
 needs_asm = pytest.mark.skipif(
-    version("asm") is None, reason="needs ROCm's clang, ld.lld and llvm-readelf, to build an asm kernel"
+    version("asm") is None or not can_build("asm"),
+    reason="needs ROCm's clang, ld.lld and llvm-readelf, to build an asm kernel",
 )
 
 

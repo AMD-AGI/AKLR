@@ -59,9 +59,9 @@ ASM_DATA_REFUSED = (
 class StaticCheckTask(Task):
     """What a kernel's sources show without being run:
     - Its Python sources: that they parse; that the entry is a function taking the operator's inputs, by
-      name and in order, and an asm kernel's launch after them, keyword-only; that they import neither
-      AKLR nor an engine; and that they leave the process as it was, with no global or nonlocal statement
-      and no call in PROCESS_WIDE.
+      name and in order, and an asm kernel's launch after them, keyword-only; that precompile, where there
+      is one, takes the same; that they import neither AKLR nor an engine; and that they leave the process
+      as it was, with no global or nonlocal statement and no call in PROCESS_WIDE.
     - A hip kernel's sources: that they register ops once, in the entry's file and under the name the
       library is built by, as a second registration under one name aborts the process loading it.
     - An asm kernel's assembly: that each file names the kernel's arch as its target; that it reads no
@@ -89,14 +89,17 @@ def _rejections(kernel: Kernel, operator: type[Operator]) -> list[str]:
                 trees[path] = ast.parse(source)
             except SyntaxError as e:
                 rejections.append(f"{path}:{e.lineno}: does not parse: {e.msg}")
-    file, _, name = kernel.entry.partition("::")
-    if file in trees:
-        rejections += _at(file, _entry(trees[file], name, operator, takes_launch=kernel.language == "asm"))
+    for called in filter(None, (kernel.entry, kernel.precompile)):
+        file, _, name = called.partition("::")
+        if file in trees:
+            takes_launch = kernel.language == "asm"
+            rejections += _at(file, _entry(trees[file], name, operator, takes_launch))
     for path, tree in trees.items():
         rejections += _at(path, sorted({*_imports(tree), *_process_wide(tree)}))
+    entry_file = kernel.entry.partition("::")[0]
     for path, source in kernel.sources.items():
         if kernel.language == "hip":
-            rejections += _at(path, _registrations(source, path == file))
+            rejections += _at(path, _registrations(source, path == entry_file))
         if kernel.language == "asm" and path.endswith(".s"):
             rejections += _at(path, _assembly(source, kernel.arch))
     return rejections
@@ -105,7 +108,9 @@ def _rejections(kernel: Kernel, operator: type[Operator]) -> list[str]:
 def _entry(
     tree: ast.Module, name: str, operator: type[Operator], takes_launch: bool
 ) -> Iterator[tuple[int, str]]:
-    """What is wrong with the entry. An asm kernel's takes launch after the operator's inputs."""
+    """What is wrong with the entry, or with precompile, which is called as the entry is. An asm kernel's
+    entry takes launch after the operator's inputs.
+    """
     function = next((n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name), None)
     if function is None:
         yield 1, f"no function {name} at its top level"

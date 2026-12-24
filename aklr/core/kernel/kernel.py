@@ -4,17 +4,19 @@
 import hashlib
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from pathlib import PurePosixPath
 from typing import Any
 
 from packaging.specifiers import InvalidSpecifier, SpecifierSet
 
-from aklr.core.operator import Operator, Workload
+from aklr.core.operator import DistOperator, Operator, Workload
 from aklr.core.platform.device import Arch
 
 # each also what its kernels must name a version of in requires
 LANGUAGES = ("triton", "flydsl", "hip", "asm")
+# those that compile as a kernel runs, so that only its author can tell what is to be compiled ahead
+PRECOMPILED_LANGUAGES = ("triton", "flydsl")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -35,12 +37,17 @@ class Kernel:
     requires: dict[str, str]  # library -> version specifier, such as {"triton": ">=3.8"}
     entry: str  # file::function, called as the operator's function is
     sources: dict[str, str]  # file -> source
+    # file::function, called as entry is, that compiles what entry launches; None: not compiled ahead
+    precompile: str | None = None
 
     @classmethod
     def from_json(cls, kernel_id: str, operator: type[Operator], data: dict[str, Any]) -> "Kernel":
         """A kernel from JSON, every field checked. Whoever reads the file adds its path to what is raised."""
         if not re.fullmatch(r"[0-9a-f]{8}", kernel_id):
             raise ValueError(f"id {kernel_id!r} is not 8 hex digits")
+        unknown = set(data) - {field.name for field in fields(cls) if field.name != "id"}
+        if unknown:
+            raise ValueError(f"a kernel has no {sorted(unknown)}")
         if data["operator"] != operator.name:
             raise ValueError(f"a kernel of {data['operator']}, not {operator.name}")
         authors = data["authors"]
@@ -57,6 +64,7 @@ class Kernel:
             requires=data["requires"],
             entry=data["entry"],
             sources=data["sources"],
+            precompile=data.get("precompile"),
         )
         if not kernel.description:
             raise ValueError("the description is empty")
@@ -74,9 +82,15 @@ class Kernel:
             except InvalidSpecifier:
                 raise ValueError(f"requires {name}: {specifier!r} is not a version specifier") from None
         _check_sources(kernel)
+        if kernel.precompile is not None:
+            if kernel.language not in PRECOMPILED_LANGUAGES:
+                raise ValueError(f"precompile is for {PRECOMPILED_LANGUAGES}, not {kernel.language}")
+            if issubclass(operator, DistOperator):
+                raise ValueError("precompile is not for the kernel of an operator several GPUs compute")
         return kernel
 
     def to_json(self) -> dict[str, Any]:
+        precompile = {} if self.precompile is None else {"precompile": self.precompile}
         return {
             "operator": self.operator,
             "description": self.description,
@@ -86,24 +100,29 @@ class Kernel:
             "language": self.language,
             "requires": self.requires,
             "entry": self.entry,
+            **precompile,
             "sources": self.sources,
         }
 
     def code_hash(self) -> str:
-        """sha256 of the kernel's code, its workloads left out: adding one keeps the others' results. Results
-        are checked against it, and build names its directory after it.
+        """sha256 of the kernel's code, its workloads left out: adding one keeps the others' results. So is
+        precompile, which changes nothing of a call. Results are checked against it, and build names its
+        directory after it.
         """
         code = json.dumps([self.language, self.requires, self.entry, self.sources], sort_keys=True)
         return hashlib.sha256(code.encode()).hexdigest()
 
 
 def _check_sources(kernel: Kernel) -> None:
-    """Raises unless the entry is file::function of a file among the sources, of the kind its language
-    builds from, and every source is within the kernel.
+    """Raises unless the entry, and precompile where there is one, is file::function of a file among the
+    sources, the entry's of the kind its language builds from, and every source is within the kernel.
     """
-    file, _, function = kernel.entry.partition("::")
-    if file not in kernel.sources or not function.isidentifier():
-        raise ValueError(f"entry {kernel.entry!r} is not file::function of a file among the sources")
+    for field, named in (("entry", kernel.entry), ("precompile", kernel.precompile)):
+        if named is not None:
+            file, _, function = named.partition("::")
+            if file not in kernel.sources or not function.isidentifier():
+                raise ValueError(f"{field} {named!r} is not file::function of a file among the sources")
+    file = kernel.entry.partition("::")[0]
     if kernel.language == "hip" and not file.endswith(".hip"):
         raise ValueError(f"entry {kernel.entry!r} is not in a .hip file: a hip kernel's others are headers")
     if kernel.language == "asm":

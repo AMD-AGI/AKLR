@@ -21,7 +21,7 @@ kernel 的源码违反下面任何一条，就不通过。
 Python 源码：
 
 1. 源码能被解析。
-2. 入口是文件顶层的一个函数，参数的名字和顺序与算子的输入一致。`asm` 的 kernel 在这些参数之后还有一个只能按名字传的 `launch`。
+2. 入口是文件顶层的一个函数，参数的名字和顺序与算子的输入一致。`asm` 的 kernel 在这些参数之后还有一个只能按名字传的 `launch`。kernel 写了 `precompile` 时，它指向的函数也一样，参数与入口相同。
 3. 不 import `aklr`、`aiter`、`sglang`、`vllm`。
 4. 不影响整个进程：
    - 不使用 `global` 和 `nonlocal`。

@@ -15,6 +15,8 @@ from typing import Any
 import torch
 import torch.distributed as dist
 
+from aklr.core.kernel import Kernel
+from aklr.core.kernel.build import missing_to_load
 from aklr.core.logger import logger
 from aklr.core.operator import DistOperator, FixedValue
 from aklr.core.platform.device import arch
@@ -127,7 +129,9 @@ def _missing_kernel_reason(operator: type[DistOperator], call: dict[str, Any]) -
         if not results.exists():
             why = f"it has no results file, {results}"
         else:
-            why = "; ".join(unsatisfied_requirements(data["requires"])) or (
+            kernel = Kernel.from_json(path.stem, operator, data)
+            missed = unsatisfied_requirements(kernel.requires) + missing_to_load(kernel)
+            why = "; ".join(missed) or (
                 "its results do not qualify it: they are of other code, or a required task did not pass"
             )
         told.append(f"kernel {path.stem}: {why}")

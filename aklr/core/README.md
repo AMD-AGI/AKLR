@@ -7,9 +7,10 @@ core 定义算子、kernel、结果文件是什么，并在运行时为每一次
 | 文件或目录 | 内容 |
 |---|---|
 | `operator/` | 算子：接口、Reference、Baseline、Initializer、判据、workload |
-| `kernel/` | kernel：读取和检查 kernel 文件，编译和加载，结果文件，合格的判断 |
+| `kernel/` | kernel：查找、读取和检查 kernel 文件，编译和加载，结果文件，合格的判断 |
+| `aot/` | 提前编译 kernel，见 3.6。只由命令使用，运行时不 import 它 |
 | `runtime/` | 运行时：为每一次调用选择 kernel |
-| `platform/` | 本机的信息：GPU 的架构和型号，安装的库的版本，环境变量开关 |
+| `platform/` | 本机的信息：GPU 的架构和型号，安装的库的版本，能否编译 kernel，环境变量开关 |
 | `logger.py` | 日志 |
 
 ## 1 概念
@@ -191,7 +192,10 @@ class Sum(Operator):
 | `language` | 写 kernel 用的语言，见 3.4 | `triton`、`flydsl`、`hip`、`asm` 之一 |
 | `requires` | 需要的库和版本，例如 `{"triton": ">=3.8"}` | 必须写 `language` 这一项的版本。源码用到的其他库，也把版本写在这里 |
 | `entry` | 入口，写成 `文件::函数`，见 3.3 | 文件在 `sources` 里 |
+| `precompile` | 提前编译这个 kernel 的函数，写成 `文件::函数`，见 3.3.1 | 可以不写。只用于 `triton` 和 `flydsl`，不用于多卡算子。文件在 `sources` 里 |
 | `sources` | 源码。一个字典，键是文件名，值是文件的内容 | 路径不能是绝对路径，不能含 `..` |
+
+写了表里没有的字段，读取时报错。
 
 ### 3.2 workload
 
@@ -228,6 +232,88 @@ trace 是从枚举不了的那些量里抽出来的点，评测在这些点上�
 
 源码还要满足评测 `static_check` 的规则。3.4 里给出了每种语言要遵守的规则，完整的条文见 [../evaluation/TASK_LIST.md](../evaluation/TASK_LIST.md) 第 1.1 节。
 
+#### 3.3.1 `precompile`
+
+`triton` 和 `flydsl` 的 kernel 在运行中才编译，编译出哪些版本由源码决定。所以要提前编译（见 3.6）时，由 kernel 的作者写一个函数来编译它们，用 `precompile` 字段指向它。可以不写，不写就不会提前编译。`hip` 和 `asm` 的 kernel 整个编译，不需要它。
+
+函数的名字和写法由作者决定，但要满足：
+
+- 参数与入口相同，即算子的输入，名字和顺序都一致。`static_check` 会检查。
+- 只有 `aot build` 调用它。它对每条 workload 的每组测试输入调用一次，张量都在 CPU 上。可以看张量的形状、数据类型和 stride，不能依赖张量里的值。
+- 编译这条 workload 在服务中可能用到的**所有**版本，不只是传入的这组输入用到的。例如 `m` 是范围，而源码按 `m` 的大小选择不同的函数或常量时，每一种都要编译。
+- 只编译，不启动 kernel，不使用 GPU。需要临时的张量时，建在 CPU 上。
+
+选择函数、grid 和参数的代码只写一处，入口和 `precompile` 都用它，这样编译的和启动的不会不一致。`triton` 用 `warmup` 编译，它的参数与启动时相同：
+
+```python
+import torch
+import triton
+import triton.language as tl
+
+
+@triton.jit
+def add(a, b, y, n, BLOCK: tl.constexpr):
+    i = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
+    tl.store(y + i, tl.load(a + i, mask=i < n) + tl.load(b + i, mask=i < n), mask=i < n)
+
+
+def _launch(a, b, y):
+    """启动哪个函数，以及它的 grid、参数和选项"""
+    n = a.numel()
+    block = 1024 if n >= 65536 else 256
+    return add, (triton.cdiv(n, block),), (a, b, y, n, block), {"num_warps": 4}
+
+
+def run(a, b):
+    y = torch.empty_like(a)
+    fn, grid, args, options = _launch(a, b, y)
+    fn[grid](*args, **options)
+    return y
+
+
+def precompile(a, b):
+    fn, grid, args, options = _launch(a, b, torch.empty_like(a))
+    fn.warmup(*args, grid=grid, **options)
+```
+
+这个例子里，固定大小的 workload 只用到一个版本。如果 workload 的大小是范围，并且跨过 65536，`precompile` 就要把两种 `block` 都编译。
+
+`flydsl` 用 `flyc.compile(launch, *args)` 编译，`launch` 是 `@flyc.jit` 的函数，参数与启动时相同。各个版本的 FlyDSL 写法一样，因为 `aot build` 让 FlyDSL 只编译、不启动。张量用 CPU 上的，它们的大小不影响编译的结果；stream 参数传 `fx.Stream(None)`：
+
+```python
+import flydsl.compiler as flyc
+import flydsl.expr as fx
+import torch
+
+
+@flyc.kernel
+def add_kernel(a: fx.Tensor, b: fx.Tensor, y: fx.Tensor):
+    i = fx.block_idx.x * 256 + fx.thread_idx.x
+    y[i] = a[i] + b[i]
+
+
+@flyc.jit
+def add(a: fx.Tensor, b: fx.Tensor, y: fx.Tensor, blocks: fx.Constexpr[int], stream: fx.Stream):
+    add_kernel(a, b, y).launch(grid=(blocks, 1, 1), block=(256, 1, 1), stream=stream)
+
+
+def _launch(a, b, y):
+    """启动哪个函数，以及它的参数，stream 除外。元素的个数是 256 的倍数"""
+    return add, (a.view(-1), b.view(-1), y.view(-1), a.numel() // 256)
+
+
+def run(a, b):
+    y = torch.empty_like(a)
+    launch, args = _launch(a, b, y)
+    launch(*args, fx.Stream(torch.cuda.current_stream()))
+    return y
+
+
+def precompile(a, b):
+    launch, args = _launch(a, b, torch.empty_like(a))
+    flyc.compile(launch, *args, fx.Stream(None))
+```
+
 ### 3.4 各种语言的写法
 
 | 语言 | 源码里放什么 | 入口 | `requires` 里必须写 |
@@ -237,7 +323,7 @@ trace 是从枚举不了的那些量里抽出来的点，评测在这些点上�
 | `hip` | `.hip` 文件和头文件 | `.hip` 文件里注册的 op | `hip` 的版本 |
 | `asm` | `.s` 汇编文件，加一个 `.py` 文件 | Python 函数，多一个参数 `launch` | `asm` 的版本 |
 
-本机不满足 `requires` 时，这个 kernel 不会被使用，见第 4 节。
+本机不满足 `requires`，或者缺少编译 `hip`、`asm` 的工具时，这个 kernel 不会被使用，见第 4 节。提前编译好的 kernel 不需要这些工具，见 3.6。
 
 #### 3.4.1 `triton` 和 `flydsl`
 
@@ -258,7 +344,7 @@ trace 是从枚举不了的那些量里抽出来的点，评测在这些点上�
    }
    ```
 
-3. **`requires`**：例如 `{"hip": ">=7.15"}`。`hip` 不是库，它的版本是 torch 编译时所用的 HIP 的版本，也就是 `torch.version.hip`。环境里还要有 ROCm 的 `hipcc` 和 `ninja`，否则 `hip` 算作没有安装。
+3. **`requires`**：例如 `{"hip": ">=7.15"}`。`hip` 不是库，它的版本是 torch 编译时所用的 HIP 的版本，也就是 `torch.version.hip`。编译还需要 ROCm 的 `hipcc` 和 `ninja`，缺少任何一个，没有提前编译的 kernel 就不会被使用。
 4. **规则**：只在入口所在的 `.hip` 文件里注册一次 op，写法如上。这是 `static_check` 的第 5 条。
 
 #### 3.4.3 `asm`
@@ -321,7 +407,7 @@ trace 是从枚举不了的那些量里抽出来的点，评测在这些点上�
    | `block` | 每个 workgroup 的线程数，1 到 3 维 |
    | `arguments` | kernel 的参数区，`bytes`。各个参数的位置要与元数据里写的一致。上面的例子里依次是 3 个指针、1 个 `float`、1 个 `int` |
 
-3. **`requires`**：例如 `{"asm": ">=7.15"}`。`asm` 的版本与 `hip` 相同，是 torch 编译时所用的 HIP 的版本。环境里还要有 ROCm 的 `clang`、`ld.lld` 和 `llvm-readelf`，否则 `asm` 算作没有安装。
+3. **`requires`**：例如 `{"asm": ">=7.15"}`。`asm` 的版本与 `hip` 相同，是 torch 编译时所用的 HIP 的版本。汇编还需要 ROCm 的 `clang`、`ld.lld` 和 `llvm-readelf`，缺少任何一个，没有提前编译的 kernel 就不会被使用。
 4. **规则**：
    - `.py` 文件的规则与 3.4.1 相同。
    - `.s` 文件：用 `.amdgcn_target` 写明架构，并且与 kernel 的 `arch` 一致；不用 `.incbin`、`.include` 读取别的文件；代码写成指令，不写成 `.long`、`.byte` 这样的数据。这是 `static_check` 的第 6 到 8 条，第 8 条里有一个例外。
@@ -331,13 +417,73 @@ trace 是从枚举不了的那些量里抽出来的点，评测在这些点上�
 
 ### 3.5 编译和缓存
 
-kernel 在第一次被调用时编译。源码写到 `$AKLR_KERNEL_CACHE_DIR` 下，默认是 `~/.cache/aklr/kernels`，每个 kernel 一个目录，目录名取自 kernel 代码的哈希。
+kernel 在第一次被调用时加载。有提前编译好的产物时直接加载产物，见 3.6；没有时当场编译（JIT）。当场编译时，源码写到 `$AKLR_KERNEL_CACHE_DIR` 下，默认是 `~/.cache/aklr/kernels`，每个 kernel 一个目录，目录名取自 kernel 代码的哈希。
 
 | 语言 | 编译的结果放在哪里 |
 |---|---|
 | `triton`、`flydsl` | 它们自己的缓存 |
 | `hip` | 这个 kernel 的目录下。torch 或 ROCm 的版本变了，会重新编译 |
 | `asm` | 这个 kernel 的目录下。ROCm 的版本变了，会重新汇编 |
+
+设置 `AKLR_BUILD_LOG=<文件路径>` 后，每编译一次 kernel，这个文件里就多一行 JSON。`triton` 和 `flydsl` 的 kernel 每编译一个函数的一个版本算一次，引擎自己的 Triton 和 FlyDSL kernel 不记录。加载缓存或提前编译好的产物时不写。写不进去时打印一次警告，不影响编译。各个字段：
+
+| 字段 | 内容 |
+|---|---|
+| `language` | kernel 的语言 |
+| `kernel` | kernel 的编号 |
+| `name` | `triton` 是被编译的函数的名字；`flydsl` 是启动它的 `@flyc.jit` 函数的名字；`hip` 和 `asm` 是 kernel 的入口，即 kernel 文件里的 `entry` |
+| `seconds` | 编译用的秒数 |
+| `pid` | 编译它的进程 |
+| `time` | 编译完成的时间，Unix 时间戳 |
+
+### 3.6 提前编译（AOT）
+
+kernel 可以提前编译好，放进 `aklr/data/aot/`，服务时直接加载。支持 `hip`、`asm`，以及写了 `precompile`（见 3.3.1）的 `triton` 和 `flydsl` kernel；没有写的总是当场编译。编译不需要 GPU，但要在与服务相同的环境里进行，例如同一个容器镜像。库的版本和安装的路径都要相同，因为 Triton 的缓存的键里有它自己的安装路径：
+
+```bash
+python3 -m aklr aot build --arch gfx950   # 编译
+python3 -m aklr aot show                  # 列出编译好的产物，以及本机能不能用
+```
+
+`aot build` 的参数：
+
+| 参数 | 含义 | 默认值 |
+|---|---|---|
+| `--arch` | GPU 架构，`gfx942` 或 `gfx950` | 必填 |
+| `--qualified` | 只编译合格的 kernel：在这种架构的至少一种型号上，有一条 workload 合格（见第 4 节） | 不加时，不看结果 |
+| `--workers` | 同时编译几份代码 | CPU 数与可用内存除以 4 GB，取较小的，至少为 1 |
+| `--kernels` | kernel 文件或目录，可以给多个 | `aklr/plugins` 下这种架构的所有 kernel |
+| `--out` | 产物写到哪里 | `aklr/data/aot`，运行时只从这里加载 |
+
+每份代码在一个单独的进程里编译，最多 1 小时。同一个算子的几个 kernel 文件代码相同时，只编译一次，`triton` 和 `flydsl` 的 kernel 会编译所有这些文件的 workload。这些文件的 `precompile` 必须相同，否则算作失败。命令最后打印报告，每个 kernel 都在里面：编译好的、失败的、没有提前编译的，后两种带原因。报告还会列出编译好的 `triton` 和 `flydsl` kernel 里，哪些有大小不固定的 workload：测试输入以外的大小，只有 `precompile` 编译了才有。
+
+- 全部成功时，新的产物整个替换这种架构原来的产物，包括不在 `--kernels` 里的。另一种架构的产物不变。
+- 有一个失败时，退出码是 1，原来的产物不变。
+- `--out` 里已有另一种架构的产物，并且是用别的工具链编译的，报错退出，不编译。
+
+产物的目录：
+
+```
+aklr/data/aot/
+├── manifest.json                          工具链：Python、torch、HIP、triton、flydsl 的版本
+└── gfx950/<算子的名字>/<代码哈希的前 16 位>/    源码和编译的结果，与缓存里的目录相同
+    └── cache/                             只有 triton 和 flydsl 有：它们自己的缓存。triton 每个编译好的版本一个目录，
+                                           flydsl 每个启动函数至少一个目录，每个版本一个 .pkl 文件
+```
+
+加载 `triton` 的产物时，AKLR 在 Triton 自己的缓存（`$TRITON_CACHE_DIR`，默认是 `~/.triton/cache`）里写入指向产物的索引文件，Triton 就会从产物里读。缓存写不进去时打印警告，由 Triton 自己决定怎么办。
+
+加载 `flydsl` 的产物时做法相同：AKLR 在 FlyDSL 自己的缓存（`$FLYDSL_RUNTIME_CACHE_DIR`，默认是 `~/.flydsl/cache`）里为每个 `.pkl` 文件建一个指向产物的符号链接。
+
+使用产物的规则：
+
+- 本机的工具链与 `manifest.json` 不同，或者 `manifest.json` 读不出来时，所有产物都不使用，日志里有一条警告写明原因。
+- kernel 的代码改动后，哈希不同，原来的产物不再被使用。
+- `hip` 和 `asm` 的产物目录存在，但里面缺少编译的结果时，报错，不会往里面编译。
+- `triton` 或 `flydsl` 的产物里没有某次调用需要的版本时，当场编译这个版本，放进它们自己的缓存。
+- 设置 `AKLR_DISABLE_JIT=1` 后，没有可用产物的 kernel 在加载时报错，即使缓存里有它。`triton` 或 `flydsl` 的 kernel 有产物，但某次调用需要的版本要当场编译时，这次调用报错。`flydsl` 在编译之前报错。Triton 编译完才会通知 AKLR，所以错误在编译之后报出，编译的结果会留在 Triton 的缓存里，之后就能找到。
+
+`aklr/data/aot/` 不提交到 git。构建 wheel 时目录里有产物，产物就会打包进去，其中的 `.pyc` 文件除外。
 
 ## 4 合格的标准
 
@@ -355,6 +501,7 @@ kernel 在第一次被调用时编译。源码写到 `$AKLR_KERNEL_CACHE_DIR` �
 - 没有在本机这种型号的 GPU 上测出来的结果文件。在同一种架构的另一种型号上测出来的结果不算，例如 MI355X 上的结果不用于 MI350X。
 - 结果文件是用另一份源码测出来的。kernel 的 `sources`、`entry`、`language` 或 `requires` 改动后，原来的结果不再有效，要重新评测。只增加 workload 不影响已有的结果。
 - 本机安装的库不满足 kernel 或算子的 `requires`。
+- 本机缺少编译这个 kernel 的工具，见 3.4.2 和 3.4.3，并且它没有提前编译好，见 3.6。
 - 架构与本机的 GPU 不同。
 
 本机的型号取自 torch 报告的设备名，去掉开头的 `AMD Instinct `。例如虚拟机里的 `AMD Instinct MI300X VF` 不在 `Machine` 里，框架报错，不会把它当成 `MI300X`。
@@ -387,4 +534,4 @@ plugin 主要通过两个接口使用运行时，都在 `aklr.core.runtime` 里�
 
 接口里有“写入并返回的输入”的算子不能用 `dispatcher`，会报 `NotImplementedError`，要用 `select`。
 
-加 `AKLR_LOG_LEVEL=INFO`，日志里会写出因为版本不符、没有结果文件、结果文件与源码不匹配而没有被使用的算子和 kernel。结果不合格的 kernel 不会写进日志。
+加 `AKLR_LOG_LEVEL=INFO`，日志里会写出因为版本不符、缺少编译工具、没有结果文件、结果文件与源码不匹配而没有被使用的算子和 kernel。结果不合格的 kernel 不会写进日志。

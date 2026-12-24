@@ -12,7 +12,7 @@ tests 只测框架：core、evaluation，plugins 里各算子共用的部分，�
 | `lint/` | `scripts/lint/` 下脚本的测试。目前有目录规则的检查 `check_plugin_layout.py`，用测试里造出来的目录树 |
 | `fake_op/` | 假算子：`Sum` 是单卡算子，`AllSum` 是多卡算子。`kernels.py` 里是生成它们的 kernel 文件和结果文件的函数 |
 | `conftest.py` | 公共的 fixture。`operator` 和 `dist_operator` 把假算子放进一个临时的算子目录；kernel 也编译到临时目录里，不使用 `~/.cache/aklr/kernels` 里已有的缓存 |
-| `machine.py` | 测试对机器的要求：需要 GPU、需要几张 GPU、需要能编译 HIP、需要能汇编 |
+| `machine.py` | 测试对机器的要求：需要 GPU、需要几张 GPU、需要能编译 HIP、需要能汇编、需要 Triton、需要 FlyDSL |
 
 ## 1 运行
 
@@ -32,6 +32,7 @@ python3 -m pytest tests/core/test_platform.py::test_a_switch_set_to_anything_but
 - 需要 GPU 的测试，在没有 GPU 或 GPU 数量不够的机器上跳过。
 - 需要编译 HIP 的测试，在没有 `hipcc` 或 `ninja` 的机器上跳过。
 - 需要汇编的测试，在没有 ROCm 的 `clang`、`ld.lld` 或 `llvm-readelf` 的机器上跳过。
+- 需要用 Triton 或 FlyDSL 编译的测试，在没有安装它的环境里跳过。它们不需要 GPU。
 - SGLang plugin 的测试，在没有安装 SGLang 的环境里跳过。vLLM plugin 的测试同理。aiter plugin 的测试需要 aiter 0.1.30 及以上。要把 SGLang 和 vLLM 的都测到，需要在两个镜像里各运行一次。
 
 ## 2 规则
@@ -40,7 +41,7 @@ python3 -m pytest tests/core/test_platform.py::test_a_switch_set_to_anything_but
 2. 能不用 GPU 就不用。确实需要的，用 `machine.py` 里的标记：
 
    ```python
-   from tests.machine import needs_asm, needs_gpu, needs_gpus, needs_hip
+   from tests.machine import needs_asm, needs_flydsl, needs_gpu, needs_gpus, needs_hip, needs_triton
 
    @needs_gpu
    def test_on_one_gpu(): ...

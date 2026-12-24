@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""The versions of the libraries installed here, and whether they meet a requires such as
-{"aiter": "==0.1.30"}, which names each library as it is imported.
+"""The versions of the libraries installed here, whether they meet a requires such as
+{"aiter": "==0.1.30"}, which names each library as it is imported, and whether a kernel can be built here.
 """
 
 import functools
+import sys
 from importlib import metadata
 from pathlib import Path
 
@@ -32,12 +33,11 @@ def rocm_llvm_bin() -> Path | None:
 def version(name: str) -> str | None:
     """The installed version of the library imported as name, None when it is not installed. Read from
     what pip recorded, not by importing it: importing aiter or vLLM is slow and loads much else. hip and
-    asm are no libraries. They are at the version of the HIP torch was built with, and not installed where
-    their kernels cannot be built: hip without ROCm's hipcc or without ninja, asm without the tools
-    of rocm_llvm_bin.
+    asm are no libraries. They are at the version of the HIP torch was built with, None where it was built
+    without. Whether their kernels can be built here is can_build's to tell.
     """
     if name in ("hip", "asm"):
-        if torch.version.hip is None or not _can_build(name):
+        if torch.version.hip is None:
             return None
         return torch.version.hip.split("-")[0]  # 7.15.26333-abc -> 7.15.26333
     try:
@@ -46,14 +46,39 @@ def version(name: str) -> str | None:
         return None
 
 
-def _can_build(language: str) -> bool:
-    """Whether the tools that build the kernels of hip, or of asm, are here."""
+@functools.cache
+def can_build(language: str) -> bool:
+    """Whether the tools that build a kernel in the language are here: for hip ROCm's hipcc, and ninja; for
+    asm those of rocm_llvm_bin. triton and flydsl compile their kernels themselves.
+    """
     if language == "asm":
         return rocm_llvm_bin() is not None
+    if language != "hip":
+        return True
     from torch.utils import cpp_extension  # imports setuptools, which is slow
 
     rocm = cpp_extension.ROCM_HOME
     return rocm is not None and Path(rocm, "bin", "hipcc").is_file() and cpp_extension.is_ninja_available()
+
+
+def missing_build_tools(language: str) -> list[str]:
+    """What keeps a kernel in the language from being built here, as a message; empty where can_build."""
+    if can_build(language):
+        return []
+    return [f"the tools that build {language} kernels are not here, see aklr/core/README.md section 3.4"]
+
+
+def toolchain() -> dict[str, str | None]:
+    """The versions of what compiled code depends on, None for what is not here. torch's and HIP's are whole,
+    with the build they are of.
+    """
+    return {
+        "python": f"{sys.version_info.major}.{sys.version_info.minor}",
+        "torch": str(torch.__version__),
+        "hip": torch.version.hip,
+        "triton": version("triton"),
+        "flydsl": version("flydsl"),
+    }
 
 
 def unsatisfied_requirements(requires: dict[str, str]) -> list[str]:

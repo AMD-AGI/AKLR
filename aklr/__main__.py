@@ -5,6 +5,7 @@
 
 python -m aklr evaluate: put kernels through tasks, write their results and reports, print the reports.
 python -m aklr check: check that the plugins keep to their contracts, whether or not they have kernels.
+python -m aklr aot: compile kernels ahead of time (build), tell what is compiled ahead (show).
 """
 
 import argparse
@@ -13,9 +14,11 @@ from pathlib import Path
 
 import torch
 
-from aklr.core.platform.device import arch
+from aklr.core.kernel.build import AOT_DIR
+from aklr.core.kernel.files import kernel_files
+from aklr.core.platform.device import Arch, arch
 from aklr.evaluation.report import report, write_results
-from aklr.evaluation.runner import evaluate, kernel_files
+from aklr.evaluation.runner import evaluate
 from aklr.evaluation.tasks import TASKS, Task
 
 
@@ -26,10 +29,17 @@ def main() -> int:
     evaluate_parser = commands.add_parser("evaluate", help="put kernels through tasks, write their results")
     _add_evaluate_arguments(evaluate_parser)
     commands.add_parser("check", help="check that the plugins keep to their contracts")
+    aot_parser = commands.add_parser("aot", help="compile kernels ahead of time")
+    aot_commands = aot_parser.add_subparsers(dest="aot_command", required=True)
+    build_parser = aot_commands.add_parser("build", help="compile kernels, for an arch's artifacts")
+    _add_aot_build_arguments(build_parser)
+    aot_commands.add_parser("show", help="what is compiled ahead, and whether it can be used here")
 
     args = parser.parse_args()
     if args.command == "evaluate":
         return _evaluate(args, evaluate_parser)
+    if args.command == "aot":
+        return _aot_build(args, build_parser) if args.aot_command == "build" else _aot_show()
     return _check()
 
 
@@ -101,6 +111,59 @@ def _check() -> int:
     summary = ", ".join(f"{count} {verdict}" for verdict, count in counts.items())
     print(summary)  # noqa: T201 - the command prints its summary to the terminal
     return 1 if counts["FAIL"] else 0
+
+
+# ---- aot ----
+
+
+def _add_aot_build_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--arch", type=Arch, choices=list(Arch), required=True)
+    parser.add_argument(
+        "--qualified",
+        action="store_true",
+        help="only kernels qualified on a workload, on a machine of the arch",
+    )
+    parser.add_argument(
+        "--workers", type=_workers, help="codes compiled at once; by default as CPUs and memory allow"
+    )
+    parser.add_argument(
+        "--kernels",
+        type=Path,
+        nargs="+",
+        help="kernel files or directories; by default every kernel of the arch",
+    )
+    parser.add_argument(
+        "--out",
+        type=Path,
+        default=AOT_DIR,
+        help="where the artifacts go; by default where they are loaded from",
+    )
+
+
+def _workers(text: str) -> int:
+    if not text.isdecimal() or int(text) < 1:
+        raise argparse.ArgumentTypeError(f"{text!r} is no number of workers, 1 or more")
+    return int(text)
+
+
+def _aot_build(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    """1 if a kernel failed to compile, and then the artifacts are left as they were."""
+    # not at the top: only this command compiles ahead
+    from aklr.core.aot.compile import build_artifacts
+
+    paths = kernel_files(args.kernels, args.arch)
+    if not paths:
+        parser.error("no kernel file to compile")
+    report = build_artifacts(paths, args.arch, args.out, args.qualified, args.workers)
+    print(report.text())  # noqa: T201 - the command prints its report to the terminal
+    return 1 if report.failed else 0
+
+
+def _aot_show() -> int:
+    from aklr.core.aot.compile import show
+
+    print(show(AOT_DIR))  # noqa: T201 - the command prints what it is asked for to the terminal
+    return 0
 
 
 if __name__ == "__main__":

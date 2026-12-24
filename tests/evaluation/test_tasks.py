@@ -104,6 +104,22 @@ def test_static_check_fails_a_kernel_by_its_sources_alone(operator):
         assert said in result.reason
 
 
+def test_static_check_fails_a_precompile_that_does_not_take_the_operators_inputs(operator):
+    functions = {
+        "right": "def right(a, b, negate=False):\n    pass\n",
+        "wrong": "def wrong(a, b):\n    pass\n",
+    }
+    source = "\n\n".join([SOURCE, *functions.values()])
+    kernels = [
+        kernel_file([workload(4)], source) | {"precompile": f"kernel.py::{name}"}
+        for name in (*functions, "absent")
+    ]
+    (right,), (wrong,), (absent,) = results("static_check", operator, kernels)
+    assert right.passed and not wrong.passed and not absent.passed
+    assert "wrong must take the operator's inputs, by name and in order: a, b, negate" in wrong.reason
+    assert "no function absent at its top level" in absent.reason
+
+
 def test_static_check_fails_a_hip_kernel_that_registers_ops_otherwise_than_once_under_its_librarys_name(
     operator,
 ):

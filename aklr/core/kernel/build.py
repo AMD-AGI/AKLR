@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
+import contextlib
+import functools
 import hashlib
 import importlib
 import inspect
@@ -11,9 +13,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import types
+import uuid
 from abc import ABC, abstractmethod
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextvars import ContextVar
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -22,7 +27,11 @@ import torch
 
 from aklr.core.kernel.code_object import CodeObject
 from aklr.core.kernel.kernel import Kernel
-from aklr.core.platform.versions import rocm_llvm_bin
+from aklr.core.logger import logger
+from aklr.core.platform.env import env_flag
+from aklr.core.platform.versions import missing_build_tools, rocm_llvm_bin, toolchain
+
+AOT_DIR = Path(__file__).parents[2] / "data" / "aot"  # the kernels compiled ahead, at artifact_path in it
 
 
 class Builder(ABC):
@@ -38,9 +47,7 @@ class Builder(ABC):
 
 
 class PythonBuilder(Builder):
-    """triton and flydsl: imports the entry, the directory as a package named after it. They compile on the
-    first call, into their own caches.
-    """
+    """Imports the entry, the directory as a package named after it."""
 
     def load(self, kernel: Kernel, directory: Path) -> Callable[..., Any]:
         package = _package(directory)
@@ -54,6 +61,151 @@ class PythonBuilder(Builder):
         except Exception:
             _unload(package)
             raise
+
+
+class DslBuilder(PythonBuilder):
+    """A language that compiles as its kernels run, into a cache of its own. What was compiled ahead is in
+    the kernel's directory, in cache, and is linked into the language's cache before the entry is imported.
+    With AKLR_DISABLE_JIT=1, a kernel that needs something compiled raises; with AKLR_BUILD_LOG set, it is
+    logged. For either the entry is wrapped, to tell what it has compiled from what the engine's own does.
+    """
+
+    # the kernel whose entry is imported or called in this context, where compiling is watched
+    _running: ContextVar[Kernel | None] = ContextVar("aklr_running_kernel", default=None)
+
+    def load(self, kernel: Kernel, directory: Path) -> Callable[..., Any]:
+        try:
+            self._link(directory / "cache")
+        except OSError as e:
+            logger.warning(
+                "kernel %s is compiled ahead, but cannot be put into the cache of %s: %s",
+                *(kernel.id, kernel.language, e),
+            )
+        if not env_flag("AKLR_DISABLE_JIT", default=False) and not os.environ.get("AKLR_BUILD_LOG"):
+            return super().load(kernel, directory)
+        self._watch()
+        token = self._running.set(kernel)
+        try:
+            run = super().load(kernel, directory)
+        finally:
+            self._running.reset(token)
+
+        @functools.wraps(run)
+        def entry(*args: Any, **kwargs: Any) -> Any:
+            token = self._running.set(kernel)
+            try:
+                return run(*args, **kwargs)
+            finally:
+                self._running.reset(token)
+
+        return entry
+
+    @abstractmethod
+    def _link(self, cache: Path) -> None:
+        """Has the language find what is in cache, a directory that may not be there, in its own cache."""
+
+    @abstractmethod
+    def _watch(self) -> None:
+        """Has the language call _refuse_to_compile and _compiled for whatever it compiles in this process,
+        from now on.
+        """
+
+    def _compiled(self, name: str, seconds: float) -> None:
+        """Logs that the function name was compiled now, where a kernel of AKLR's had it compiled."""
+        kernel = self._running.get()
+        if kernel is not None:
+            _log_build(kernel, name, seconds)
+
+    def _refuse_to_compile(self, name: str) -> None:
+        """Raises where a kernel of AKLR's has the function name compiled, which AKLR_DISABLE_JIT=1 forbids:
+        before it is compiled, where the language tells so early.
+        """
+        kernel = self._running.get()
+        if kernel is not None and env_flag("AKLR_DISABLE_JIT", default=False):
+            raise RuntimeError(
+                f"kernel {kernel.id} of {kernel.operator}: this call needs a version of {name} that is not"
+                " compiled ahead, and AKLR_DISABLE_JIT=1 forbids compiling it now. Have the kernel's"
+                f" precompile compile it and run `python -m aklr aot build --arch {kernel.arch}`, or unset"
+                " AKLR_DISABLE_JIT"
+            )
+
+
+class TritonBuilder(DslBuilder):
+    """triton: its cache has a directory per compiled function, named after the key Triton finds it by. A
+    __grp__ file there names the function's files by their full paths, so linking writes that file alone.
+    """
+
+    def __init__(self) -> None:
+        self._listener: Callable[..., None] | None = None  # the one _watch set
+
+    def _link(self, cache: Path) -> None:
+        groups = sorted(cache.glob("*/__grp__*"))
+        if not groups:
+            return
+        from triton import knobs  # not at the top: only triton kernels need it
+
+        for group in groups:
+            names = json.loads(group.read_text())["child_paths"]
+            files = {name: str(group.parent / Path(path).name) for name, path in names.items()}
+            linked = Path(knobs.cache.dir, group.parent.name, group.name)
+            text = json.dumps({"child_paths": files})
+            if not linked.exists() or linked.read_text() != text:
+                with _replacing(linked) as temporary:
+                    temporary.write_text(text)
+
+    def _watch(self) -> None:
+        from triton import knobs
+
+        earlier = knobs.compilation.listener
+        if self._listener is not None and earlier is self._listener:
+            return
+
+        def listen(**compilation: Any) -> None:  # called once a function is compiled or found in the cache
+            if earlier is not None:
+                earlier(**compilation)
+            if not compilation["cache_hit"]:
+                name = compilation["src"].name
+                self._compiled(name, compilation["times"].total / 1e6)  # microseconds
+                self._refuse_to_compile(name)  # only now: Triton tells of nothing before it compiles
+
+        knobs.compilation.listener = self._listener = listen
+
+
+class FlydslBuilder(DslBuilder):
+    """flydsl: its cache has a directory per launching function, with a .pkl per compiled version, named
+    after the key FlyDSL finds it by. Linking makes a symbolic link to each.
+    """
+
+    def __init__(self) -> None:
+        self._compile: Callable[..., Any] | None = None  # the one _watch set
+
+    def _link(self, cache: Path) -> None:
+        versions = sorted(cache.glob("*/*.pkl"))
+        if not versions:
+            return
+        from flydsl.utils import env  # not at the top: only flydsl kernels need it
+
+        for version in versions:
+            linked = Path(env.runtime.cache_dir, version.parent.name, version.name)
+            if linked.resolve() != version.resolve():  # the same where the cache is this one, compiling ahead
+                with _replacing(linked) as temporary:
+                    temporary.symlink_to(version)
+
+    def _watch(self) -> None:
+        from flydsl.compiler.jit_function import MlirCompiler
+
+        earlier = MlirCompiler.compile  # called for what is not in the cache alone
+        if self._compile is not None and earlier is self._compile:
+            return
+
+        def compile_watched(*args: Any, func_name: str, **kwargs: Any) -> Any:
+            self._refuse_to_compile(func_name)
+            started = time.monotonic()
+            compiled = earlier(*args, func_name=func_name, **kwargs)
+            self._compiled(func_name, time.monotonic() - started)
+            return compiled
+
+        MlirCompiler.compile = self._compile = compile_watched
 
 
 class HipBuilder(Builder):
@@ -80,10 +232,13 @@ class HipBuilder(Builder):
         key = hashlib.sha256(json.dumps([compiled_by, kernel.arch]).encode()).hexdigest()[:16]
         library, compiled = directory / key / f"{name}.so", directory / key / "compiled"
         if not compiled.exists():
+            _refuse_to_compile_in_artifacts(kernel, directory)
             with filelock.FileLock(directory / f"{key}.lock"):
                 if not compiled.exists():
+                    started = time.monotonic()
                     self._compile(name, kernel, library.parent)
                     compiled.touch()  # last, so a compiling that died is done again
+                    _log_build(kernel, kernel.entry, time.monotonic() - started)
         torch.ops.load_library(library)
         file, _, function = kernel.entry.partition("::")
         try:
@@ -102,7 +257,7 @@ class HipBuilder(Builder):
         from torch.utils import cpp_extension  # imports setuptools, which is slow
 
         # a copy to compile from: torch writes its rewritten sources beside them
-        _write(kernel.sources, directory / "src")
+        write_sources(kernel.sources, directory / "src")
         (directory / "lock").unlink(missing_ok=True)  # torch's own, left by a compiling that died
         archs = os.environ.get("PYTORCH_ROCM_ARCH")
         os.environ["PYTORCH_ROCM_ARCH"] = kernel.arch  # unset, torch compiles for more archs than this
@@ -174,10 +329,13 @@ class AsmBuilder(PythonBuilder):
         file, assembled = directory / key / "kernel.co", directory / key / "assembled"
         if file not in self._code_objects:
             if not assembled.exists():
+                _refuse_to_compile_in_artifacts(kernel, directory)
                 with filelock.FileLock(directory / f"{key}.lock"):
                     if not assembled.exists():
+                        started = time.monotonic()
                         self._assemble(kernel, directory, file)
                         assembled.touch()  # last, so an assembling that died is done again
+                        _log_build(kernel, kernel.entry, time.monotonic() - started)
             argument_sizes = json.loads(file.with_suffix(".json").read_text())
             self._code_objects[file] = CodeObject(file.read_bytes(), argument_sizes)
         return self._code_objects[file]
@@ -200,26 +358,120 @@ class AsmBuilder(PythonBuilder):
 
 
 BUILDERS: dict[str, Builder] = {
-    "triton": PythonBuilder(),
-    "flydsl": PythonBuilder(),
+    "triton": TritonBuilder(),
+    "flydsl": FlydslBuilder(),
     "hip": HipBuilder(),
     "asm": AsmBuilder(),
 }
 
 
 def build(kernel: Kernel) -> Callable[..., Any]:
-    """The kernel's entry, ready to call: its sources written once to a directory named after its code_hash,
-    under $AKLR_KERNEL_CACHE_DIR (~/.cache/aklr/kernels by default), then loaded by its language's Builder.
+    """The kernel's entry, ready to call, loaded by its language's Builder: from aot_directory where it was
+    compiled ahead. Else its sources are written once to a directory named after its code_hash, under
+    $AKLR_KERNEL_CACHE_DIR (~/.cache/aklr/kernels by default), and compiled there, which AKLR_DISABLE_JIT=1
+    forbids.
     """
     builder = BUILDERS[kernel.language]
+    ahead = aot_directory(kernel)
+    if ahead is not None:
+        logger.info("kernel %s is compiled ahead: %s", kernel.id, ahead)
+        return builder.load(kernel, ahead)
+    if env_flag("AKLR_DISABLE_JIT", default=False):
+        raise RuntimeError(
+            f"kernel {kernel.id} of {kernel.operator} is not compiled ahead for {kernel.arch} and this"
+            " toolchain, and AKLR_DISABLE_JIT=1 forbids compiling it now. `python -m aklr aot show` lists"
+            f" what is compiled ahead. Run `python -m aklr aot build --arch {kernel.arch}`, or unset"
+            " AKLR_DISABLE_JIT"
+        )
     root = Path(os.environ.get("AKLR_KERNEL_CACHE_DIR", Path.home() / ".cache" / "aklr" / "kernels"))
     directory = root / kernel.code_hash()[:16]
+    logger.info("kernel %s is compiled just in time: %s", kernel.id, directory)
     if not directory.exists():
-        _write(kernel.sources, directory)
+        write_sources(kernel.sources, directory)
     return builder.load(kernel, directory)
 
 
-def _write(sources: dict[str, str], directory: Path) -> None:
+def artifact_path(kernel: Kernel) -> Path:
+    """Where in AOT_DIR the kernel's code compiled ahead is. The last part names what is loaded from it, so
+    it is as in the cache.
+    """
+    return Path(kernel.arch, kernel.operator, kernel.code_hash()[:16])
+
+
+def aot_directory(kernel: Kernel) -> Path | None:
+    """The directory of the kernel's code compiled ahead, None where there is none this process can use."""
+    directory = AOT_DIR / artifact_path(kernel)
+    return directory if directory.is_dir() and _is_usable(AOT_DIR) else None
+
+
+def missing_to_load(kernel: Kernel) -> list[str]:
+    """What keeps the kernel from being loaded here, as a message: the tools that build it, where they are
+    missing and it is not compiled ahead. Empty where nothing does.
+    """
+    missing = missing_build_tools(kernel.language)
+    return missing if missing and aot_directory(kernel) is None else []
+
+
+def built_toolchain(aot_dir: Path) -> dict[str, str | None] | None:
+    """The toolchain the artifacts in aot_dir are of, None where its manifest.json does not tell."""
+    try:
+        return dict(json.loads((aot_dir / "manifest.json").read_text())["toolchain"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def toolchain_difference(aot_dir: Path) -> str:
+    """How the toolchain here differs from the one of the artifacts in aot_dir; empty where it does not."""
+    built = built_toolchain(aot_dir)
+    if built is None:
+        return f"{aot_dir / 'manifest.json'} is missing or cannot be read"
+    return ", ".join(
+        f"{name} is {here}, was {built.get(name)}"
+        for name, here in toolchain().items()
+        if built.get(name) != here
+    )
+
+
+@functools.cache
+def _is_usable(aot_dir: Path) -> bool:
+    """Whether the artifacts in aot_dir are of the toolchain here, looked at once in a process."""
+    difference = toolchain_difference(aot_dir)
+    if difference:
+        logger.warning("the kernels compiled ahead in %s are not used: %s", aot_dir, difference)
+    return not difference
+
+
+def _refuse_to_compile_in_artifacts(kernel: Kernel, directory: Path) -> None:
+    """Raises where directory is the kernel's artifact, which lacks its compiled code: nothing is compiled
+    into the package.
+    """
+    if directory == AOT_DIR / artifact_path(kernel):
+        raise RuntimeError(
+            f"kernel {kernel.id} of {kernel.operator}: its artifact {directory} lacks the compiled code. Run"
+            f" `python -m aklr aot build --arch {kernel.arch}` again, or remove the directory"
+        )
+
+
+def _log_build(kernel: Kernel, name: str, seconds: float) -> None:
+    """Adds a line of JSON to the file AKLR_BUILD_LOG names, if it is set: name of the kernel was compiled.
+    Written at once to the end, so the lines of several processes do not mix.
+    """
+    path = os.environ.get("AKLR_BUILD_LOG")
+    if not path:
+        return
+    built = {"language": kernel.language, "kernel": kernel.id, "name": name, "seconds": seconds}
+    line = json.dumps(built | {"pid": os.getpid(), "time": time.time()}) + "\n"
+    try:
+        file = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
+        try:
+            os.write(file, line.encode())
+        finally:
+            os.close(file)
+    except OSError as e:
+        logger.warning("AKLR_BUILD_LOG: compiled kernels are not logged: %s", e, once=True)
+
+
+def write_sources(sources: dict[str, str], directory: Path) -> None:
     """sources into directory, whole or not at all: written beside it, then renamed into place, so no
     process sees half of them; of processes writing at once, the first to rename wins. Readable by all,
     which mkdtemp's directory is not, so a cache one user builds serves another.
@@ -236,6 +488,20 @@ def _write(sources: dict[str, str], directory: Path) -> None:
         shutil.rmtree(temporary, ignore_errors=True)
         if not directory.exists():
             raise
+
+
+@contextlib.contextmanager
+def _replacing(file: Path) -> Iterator[Path]:
+    """A name beside file, whose directory is made, to write it under: renamed to file at the end, so no
+    process sees half of it.
+    """
+    file.parent.mkdir(parents=True, exist_ok=True)
+    temporary = file.with_name(f"tmp.{uuid.uuid4().hex}")
+    try:
+        yield temporary
+        temporary.replace(file)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def _package(directory: Path) -> str:

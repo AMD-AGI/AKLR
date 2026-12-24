@@ -69,7 +69,7 @@ kernel 文件必须放在算子目录的 `impls/<架构>/` 下，目录名里的
 ## 3 评测的过程
 
 1. 读入全部 kernel 文件。有 kernel 文件写得不对，或者有两个 kernel 的编号相同，直接报错退出，不评测任何 kernel。在一次评测里编号不能重复，即使这两个 kernel 属于不同的算子或不同的 GPU 架构。
-2. 跳过本机无法评测的 kernel，并打印原因。有两种情况：kernel 的架构与本机 GPU 不同；kernel 或算子声明的 `requires` 本机不满足。所有 kernel 都被跳过时，报错退出。只运行 `static_check` 时不跳过任何 kernel。
+2. 跳过本机无法评测的 kernel，并打印原因。有三种情况：kernel 的架构与本机 GPU 不同；kernel 或算子声明的 `requires` 本机不满足；本机缺少编译 `hip` 或 `asm` kernel 的工具，并且这个 kernel 没有提前编译好，见 [../core/README.md](../core/README.md) 第 3.4 和 3.6 节。所有 kernel 都被跳过时，报错退出。只运行 `static_check` 时不跳过任何 kernel。
 3. 检查剩下的 kernel。下面任何一项有问题，直接报错退出，不评测任何 kernel：
    - 算子的 Reference 比较的张量，与算子定义里会被写入的张量不一致。会被写入的张量是指所有输出，以及被原地修改的输入。
    - kernel 的 workload 引用的 trace 文件不存在。
