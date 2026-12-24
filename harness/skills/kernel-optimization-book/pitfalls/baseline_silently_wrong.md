@@ -42,6 +42,10 @@ output against the fp64 or fp32 product of the dequantized operands at each size
 - Run the baseline through your kernel's gate at every size you time, against an fp32 reference built from the
   dequantized operands (`../gemm/correctness.md` §1).
 - Check that the baseline launched the path you meant to beat (`../gemm/measurement.md` §7).
+- Set the baseline's layout flag on every layer's weights: aiter's `is_shuffled` on the first layer's alone makes
+  `fused_moe` take the later layers' experts as row-major.
+- A baseline that dequantizes must undo the 16-by-16 shuffle only where the weight is marked shuffled; on a row-major
+  block it computes a different projection.
 - Flag MXFP4 and MXFP8 sizes whose K is not a multiple of 256; a benchmark that admits any K that is a multiple of
   64 and times against `gemm_a4w4` includes them.
 - Do not take a hipBLASLt MX bf16 output as the reference for an MX kernel: a correctly rounded result judged

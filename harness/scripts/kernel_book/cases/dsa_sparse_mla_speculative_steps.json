@@ -19,12 +19,18 @@
     },
     "kernel_3": {
       "kernel": {
-        "dir": "aklr/plugins/sglang/layers/sparse_mla/impls/triton/sparse_mla_verify_n_heads8_kv_dim576_topk2048"
+        "dir": "aklr/plugins/sglang/layers/sparse_mla/impls/triton/sparse_mla_verify_n_heads8_kv_dim576_topk2048",
+        "anchor": [
+          "return min([k for k in _MATRIX_SCHEDULES if k >= max(m, 4)], default=max(_MATRIX_SCHEDULES))"
+        ]
       }
     },
     "kernel_4": {
       "kernel": {
-        "dir": "aklr/plugins/sglang/layers/sparse_mla/impls/triton/sparse_mla_verify_triton_n_heads16_kv_dim576_topk2048"
+        "dir": "aklr/plugins/sglang/layers/sparse_mla/impls/triton/sparse_mla_verify_triton_n_heads16_kv_dim576_topk2048",
+        "anchor": [
+          "only_one = gl.sum((denom > 0).to(gl.int32), 0) == 1"
+        ]
       }
     }
   }
