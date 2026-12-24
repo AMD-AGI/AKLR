@@ -137,8 +137,8 @@
         "max_row_keys": 4096
       },
       "accuracy": "passed",
-      "speedup": 2.362,
-      "microseconds": 45.4
+      "speedup": 2.372,
+      "microseconds": 45.0
     },
     {
       "axes": {
@@ -149,7 +149,7 @@
         "max_row_keys": 8192
       },
       "accuracy": "passed",
-      "speedup": 2.623,
+      "speedup": 2.605,
       "microseconds": 203.0
     },
     {
@@ -161,7 +161,7 @@
         "max_row_keys": 16384
       },
       "accuracy": "passed",
-      "speedup": 2.444,
+      "speedup": 2.46,
       "microseconds": 708.0
     }
   ],

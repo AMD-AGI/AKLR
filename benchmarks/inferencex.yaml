@@ -1,0 +1,6 @@
+# The InferenceX checkout every benchmark's client comes from: e2e_perf's infx.bench_serving, the AgentX client and
+# trace loaders of AgentX and mono, and accuracy's GSM8K task and chat-completions patch (infx/evals). Maintainers
+# bump it; each plan copies it into its runs, so a bump measures every group again (AgentX: a new baseline; accuracy:
+# new references).
+repo: SemiAnalysisAI/InferenceX
+sha: 70180aff51c676a7cdd7c7b00459c6c71ae98ca6

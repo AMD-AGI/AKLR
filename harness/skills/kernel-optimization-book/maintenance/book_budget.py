@@ -49,7 +49,12 @@ from pathlib import Path
 SKILL_ROOT = Path(__file__).resolve().parent.parent
 
 # what the budget leaves out: the ISA manuals as transcribed, and the kernels the case pages carry
-EXCLUDED_PARTS = ("hardware/gfx950/cdna4/", "hardware/gfx942/cdna3/", "cases/sources/")
+EXCLUDED_PARTS = (
+    "hardware/gfx950/cdna4/",
+    "hardware/gfx942/cdna3/",
+    "hardware/gfx1250/cdna5/",
+    "cases/sources/",
+)
 # pages with no word cap: the entries and the generated indexes
 UNCAPPED = ("SKILL.md", "CONTRIBUTING.md", "INDEX.md")
 

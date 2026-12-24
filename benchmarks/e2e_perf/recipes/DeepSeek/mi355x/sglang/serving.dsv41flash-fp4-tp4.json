@@ -52,7 +52,9 @@
    "SGLANG_HIP_DSV41_INDEX_K_PAGE8": "1",
    "SGLANG_SIMULATE_ACC_LEN": "4.07",
    "SGLANG_SIMULATE_ACC_METHOD": "match-expected",
-   "SGLANG_SIMULATE_ACC_TOKEN_MODE": "real-draft-token"
+   "SGLANG_SIMULATE_ACC_TOKEN_MODE": "real-draft-token",
+   "ROCM_QUICK_REDUCE_QUANTIZATION": "INT6",
+   "ROCM_QUICK_REDUCE_MAX_SIZE_BYTES_MB": "512"
   }
  },
  "runtime": {
@@ -60,5 +62,5 @@
   "poll_s": 10,
   "point_timeout_s": 3600
  },
- "notes": "SGLang v0.5.23 cookbook's MI355X High-Throughput command at TP4 with the radix cache off, its host Engram table (SGLANG_ENABLE_DSV41_ENGRAM_HOST_TABLE, per_rank layout) as SGLang 1.0's --engram-config '{\"placement\": \"cpu\"}'; DSpark at InferenceX's golden AL 4.07. TP4 over the TP2 point: this model's decode steps measured faster sharded four ways at every concurrency swept here. SGLANG_PLUGINS=aklr leaves the image's sgl-amd-mono out, so that AKLR on registers its own DeepSeek-V4.1 spec."
+ "notes": "SGLang v0.5.23 cookbook's MI355X High-Throughput command at TP4 with the radix cache off, its host Engram table (SGLANG_ENABLE_DSV41_ENGRAM_HOST_TABLE, per_rank layout) as SGLang 1.0's --engram-config '{\"placement\": \"cpu\"}'; DSpark at InferenceX's golden AL 4.07. TP4 over the TP2 point: this model's decode steps measured faster sharded four ways at every concurrency swept here. SGLANG_PLUGINS=aklr leaves the image's sgl-amd-mono out, so that AKLR on registers its own DeepSeek-V4.1 spec. ROCM_QUICK_REDUCE_QUANTIZATION=INT6 (max size 512 MB) turns on SGLang's opt-in quantized quick all-reduce for its TP4 all-reduces, as InferenceX's MI355X lanes do with INT4 (e.g. Kimi-K3 on vLLM): 8k1k output tok/s at c48 +8.0% with AKLR off and +9.5% with AKLR on (#839's fused_moe kernels; two runs agree within 0.4%), 1k1k +1.1% / +1.8%; gsm8k 0.907 against 0.895 without it, and greedy agreement on 32 7k-token prompts within the run-to-run spread of the unquantized all-reduce. INT4 is 3% faster still at 8k1k c48 but its logprob drift is about 15% above that spread."
 }

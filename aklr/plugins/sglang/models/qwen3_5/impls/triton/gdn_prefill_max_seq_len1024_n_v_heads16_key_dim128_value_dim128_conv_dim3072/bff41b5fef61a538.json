@@ -234,8 +234,8 @@
         "eps": 9.999999974752427e-07
       },
       "accuracy": "passed",
-      "speedup": 2.06,
-      "microseconds": 64.4
+      "speedup": 2.001,
+      "microseconds": 65.4
     },
     {
       "axes": {
@@ -249,8 +249,8 @@
         "eps": 9.999999974752427e-07
       },
       "accuracy": "passed",
-      "speedup": 1.717,
-      "microseconds": 89.3
+      "speedup": 1.652,
+      "microseconds": 91.2
     }
   ],
   "layout_variants": {

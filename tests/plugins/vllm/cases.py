@@ -5,6 +5,22 @@
 
 from aklr.core.contract.spec import PointSpec
 
+# MiniMax-M3's MSA attention: bf16 queries and output, the fp8 index and KV caches, int32 tables
+_MSA_DTYPES = {
+    "q": "bfloat16",
+    "index_q": "float8_e4m3fn",
+    "index_k_cache": "float8_e4m3fn",
+    "k_cache": "float8_e4m3fn",
+    "v_cache": "float8_e4m3fn",
+    "index_block_table": "int32",
+    "block_table": "int32",
+    "seq_lens": "int32",
+    "k_scale": "float32",
+    "v_scale": "float32",
+    "out": "bfloat16",
+    "topk_ids": "int32",
+}
+
 # full PointSpec literals; each contract's base Point first
 SMALL_POINTS: tuple[PointSpec, ...] = (
     # Kimi-K3's attention residual shrunk: a layer folding the pending output into the prefix,
@@ -496,6 +512,22 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"ep_size": 2},
         layout_variant_name="row_major",
     ),
+    # MiniMax-M3's attention all-reduce and norm start one row above the decode glue's limit.
+    PointSpec(
+        contract_id="minimax_m3_attn_ar_norm@1.0",
+        axes={"n_tokens": 257, "hidden_size": 256},
+        dtypes={
+            "hidden_states": "bfloat16",
+            "residual": "bfloat16",
+            "norm_weight": "bfloat16",
+            "x_q": "float8_e4m3fn",
+            "x_scale": "uint8",
+            "normed": "bfloat16",
+            "residual_out": "bfloat16",
+        },
+        attrs={"tp_size": 1},
+        layout_variant_name="row_major",
+    ),
     # MiniMax-M3's decode glue front shrunk, a one-rank group (the generic tests draw one rank's inputs)
     PointSpec(
         contract_id="minimax_m3_glue_front@1.0",
@@ -542,6 +574,66 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         },
         attrs={"tp_size": 1},
         layout_variant_name="row_major",
+    ),
+    # MiniMax-M3's routed and shared experts shrunk: 4 experts of a 512-wide model, top-2, preshuffled MXFP4, the
+    # rows' MXFP8 copy and an MXFP8 shared expert of the routed experts' intermediate size
+    PointSpec(
+        contract_id="minimax_m3_routed_shared_moe@1.0",
+        axes={
+            "n_tokens": 4,
+            "model_dim": 512,
+            "n_experts": 4,
+            "topk": 2,
+            "inter_dim": 256,
+            "sorted_rows": 80,
+            "sorted_blocks": 5,
+        },
+        dtypes={
+            "hidden_states": "bfloat16",
+            "x_q": "float8_e4m3fn",
+            "x_scale": "float8_e8m0",
+            "w1": "float4_e2m1",
+            "w2": "float4_e2m1",
+            "topk_weights": "float32",
+            "topk_ids": "int32",
+            "sorted_ids": "int32",
+            "sorted_weights": "float32",
+            "sorted_expert_ids": "int32",
+            "num_valid_ids": "int32",
+            "moe_buf": "bfloat16",
+            "w1_scale": "float8_e8m0",
+            "w2_scale": "float8_e8m0",
+            "shared_w1": "float8_e4m3fn",
+            "shared_w1_scale": "float8_e8m0",
+            "shared_w2": "float8_e4m3fn",
+            "shared_w2_scale": "float8_e8m0",
+            "out": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="shuffled_16x16",
+    ),
+    # MiniMax-M3's MoE block past the decode glue shrunk: its fewest rows, four experts of a narrow model
+    PointSpec(
+        contract_id="minimax_m3_moe_wide@1.0",
+        axes={"n_tokens": 257, "model_dim": 512, "n_experts": 4, "inter_dim": 128},
+        dtypes={
+            "hidden_states": "bfloat16",
+            "x_q": "float8_e4m3fn",
+            "x_scale": "float8_e8m0",
+            "router_weight": "float32",
+            "correction_bias": "float32",
+            "w1": "float4_e2m1",
+            "w2": "float4_e2m1",
+            "w1_scale": "float8_e8m0",
+            "w2_scale": "float8_e8m0",
+            "shared_w1": "float8_e4m3fn",
+            "shared_w1_scale": "float8_e8m0",
+            "shared_w2": "float8_e4m3fn",
+            "shared_w2_scale": "float8_e8m0",
+            "out": "bfloat16",
+        },
+        attrs={"topk": 4},
+        layout_variant_name="shuffled_16x16",
     ),
     # Muse Spark's MoE front shrunk, a one-rank group
     PointSpec(
@@ -893,6 +985,41 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"out_heads": 16},
         layout_variant_name="row_major",
     ),
+    # MiniMax-M3's MSA attention at TP4 (16 query heads, one KV and one index head), its tables shrunk to 4 blocks of
+    # 128 tokens: two requests of a speculative verify step (four rows each), then a prefill of two requests
+    PointSpec(
+        contract_id="minimax_m3_msa_decode@1.0",
+        axes={
+            "n_rows": 8,
+            "batch": 2,
+            "n_heads": 16,
+            "head_dim": 128,
+            "max_blocks": 4,
+            "n_pages": 96,
+            "v_pages": 88,
+            "n_index_blocks": 8,
+        },
+        dtypes=_MSA_DTYPES,
+        attrs={"query_len": 4},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="minimax_m3_msa_prefill@1.0",
+        axes={
+            "n_rows": 8,
+            "batch": 2,
+            "n_starts": 3,
+            "n_heads": 16,
+            "head_dim": 128,
+            "max_blocks": 4,
+            "n_pages": 96,
+            "v_pages": 88,
+            "n_index_blocks": 4,
+        },
+        dtypes={**_MSA_DTYPES, "query_start": "int32"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     # Kimi-K3.1's DSA sparse MLA under DCP8 shrunk: 40 rows of 32 gathered heads, 256 top-k positions each, three
     # requests of four blocks, the pool's parts views of vLLM's records (three blocks 8192 rows apart)
     PointSpec(
@@ -981,5 +1108,128 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         },
         attrs={"topk": 4},
         layout_variant_name="shuffled_16x16",
+    ),
+    # MiniMax-M3's NVFP4 sparse decode shrunk: two requests' verify rows, two query heads on one KV head, four
+    # pages, four top-k blocks a row of a 64-block table
+    PointSpec(
+        contract_id="m3_nvfp4_sparse_decode@1.0",
+        axes={
+            "n_tokens": 16,
+            "num_heads": 2,
+            "head_dim": 128,
+            "kv_cache_0": 4,
+            "kv_cache_1": 2,
+            "kv_cache_2": 128,
+            "kv_cache_3": 72,
+            "topk_idx_0": 1,
+            "topk_idx_2": 4,
+            "block_table_0": 2,
+            "block_table_1": 64,
+        },
+        dtypes={
+            "q": "bfloat16",
+            "kv_cache": "uint8",
+            "topk_idx": "int32",
+            "block_table": "int32",
+            "seq_lens": "int32",
+            "k_scale": "float32",
+            "v_scale": "float32",
+            "out_q": "float8_e4m3fn",
+            "out_scale": "uint8",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # MiniMax-M3's NVFP4 indexer on decode shrunk: two requests' verify rows on one index head, an 8-page pool
+    # behind a 72-block table (the served 8K-9K context)
+    PointSpec(
+        contract_id="m3_nvfp4_index_topk_decode@1.0",
+        axes={
+            "n_tokens": 16,
+            "num_heads": 1,
+            "head_dim": 128,
+            "index_cache_0": 8,
+            "index_cache_1": 128,
+            "index_cache_2": 72,
+            "block_table_0": 2,
+            "block_table_1": 72,
+            "topk": 16,
+        },
+        dtypes={
+            "q": "float8_e4m3fn",
+            "index_cache": "uint8",
+            "block_table": "int32",
+            "seq_lens": "int32",
+            "topk_idx": "int32",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # MiniMax-M3's context-parallel indexer on decode shrunk: two requests' verify rows of a rank's index head, an
+    # 8-page pool behind a 72-block table (the served 8K-9K context), the four ranks of the kernel's group
+    PointSpec(
+        contract_id="m3_nvfp4_index_topk_decode_cp@1.0",
+        axes={
+            "n_tokens": 16,
+            "head_dim": 128,
+            "index_cache_0": 8,
+            "index_cache_1": 128,
+            "index_cache_2": 72,
+            "block_table_0": 2,
+            "block_table_1": 72,
+            "topk": 16,
+        },
+        dtypes={
+            "q": "float8_e4m3fn",
+            "index_cache": "uint8",
+            "block_table": "int32",
+            "seq_lens": "int32",
+            "topk_idx": "int32",
+        },
+        attrs={"tp_size": 4},
+        layout_variant_name="row_major",
+    ),
+    # MiniMax-M3's insert and decode indexer shrunk: two requests' verify rows of two q heads, one KV head and one
+    # index head rotated over 64 of 128 dims, 8-page pools behind a 72-block table (the served 8K-9K context)
+    PointSpec(
+        contract_id="m3_nvfp4_norm_rope_index_topk_decode@1.0",
+        axes={
+            "n_tokens": 16,
+            "num_heads": 2,
+            "num_index_heads": 1,
+            "head_dim": 128,
+            "max_positions": 9216,
+            "rotary_dim": 64,
+            "kv_cache_0": 8,
+            "kv_cache_1": 2,
+            "index_cache_0": 8,
+            "page_tokens": 128,
+            "page_bytes": 72,
+            "block_table_0": 2,
+            "block_table_1": 72,
+            "topk": 16,
+        },
+        dtypes={
+            "qkv": "bfloat16",
+            "q_norm_weight": "bfloat16",
+            "k_norm_weight": "bfloat16",
+            "index_q_norm_weight": "bfloat16",
+            "index_k_norm_weight": "bfloat16",
+            "cos_sin_cache": "bfloat16",
+            "positions": "int64",
+            "slot_mapping": "int64",
+            "index_slot_mapping": "int64",
+            "kv_cache": "uint8",
+            "index_cache": "uint8",
+            "k_scale": "float32",
+            "v_scale": "float32",
+            "block_table": "int32",
+            "seq_lens": "int32",
+            "q_out": "bfloat16",
+            "index_q_out": "float8_e4m3fn",
+            "topk_idx": "int32",
+        },
+        attrs={},
+        layout_variant_name="row_major",
     ),
 )
