@@ -1,0 +1,2482 @@
+{
+  "operator": "sglang.glm53_dsa_prepare_index_prefill@1",
+  "description": "Any number of rows, in four launches: the hidden states in FP8, with the index's gates; their projections; the low-rank query normalized and in FP8; then a workgroup for each query head and for every two index heads, which does the projection, w_kc, the rotation and the Hadamard transform in LDS, beside workgroups that write the caches. Temporary memory: 14 KB a row.",
+  "authors": [
+    "xiaobochen-amd"
+  ],
+  "arch": "gfx950",
+  "workloads": [
+    {
+      "operator": "sglang.glm53_dsa_prepare_index_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            129,
+            512
+          ]
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "qkv_a": {
+          "fixed": 2624
+        },
+        "qkv_a_blocks": {
+          "fixed": 21
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "q_lora": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "q_b": {
+          "fixed": 2048
+        },
+        "q_b_blocks": {
+          "fixed": 16
+        },
+        "q_lora_blocks": {
+          "fixed": 16
+        },
+        "heads": {
+          "fixed": 8
+        },
+        "nope": {
+          "fixed": 192
+        },
+        "one": {
+          "fixed": 1
+        },
+        "pairs": {
+          "fixed": 32
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "wq_b": {
+          "fixed": 4096
+        },
+        "wq_b_blocks": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_a_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_a_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_a_layernorm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "kv_a_layernorm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "rms_norm_eps": {
+          "scalar": 1e-05
+        },
+        "q_b_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "q_b_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w_kc": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "sin_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out_cache_loc": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "kv_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wq_b_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wq_b_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "wk_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wk_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "weights_proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_bias": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_eps": {
+          "scalar": 1e-06
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        }
+      },
+      "traces": [
+        "traces/prefill_129_512.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_prepare_index_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            513,
+            2048
+          ]
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "qkv_a": {
+          "fixed": 2624
+        },
+        "qkv_a_blocks": {
+          "fixed": 21
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "q_lora": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "q_b": {
+          "fixed": 2048
+        },
+        "q_b_blocks": {
+          "fixed": 16
+        },
+        "q_lora_blocks": {
+          "fixed": 16
+        },
+        "heads": {
+          "fixed": 8
+        },
+        "nope": {
+          "fixed": 192
+        },
+        "one": {
+          "fixed": 1
+        },
+        "pairs": {
+          "fixed": 32
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "wq_b": {
+          "fixed": 4096
+        },
+        "wq_b_blocks": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_a_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_a_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_a_layernorm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "kv_a_layernorm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "rms_norm_eps": {
+          "scalar": 1e-05
+        },
+        "q_b_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "q_b_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w_kc": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "sin_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out_cache_loc": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "kv_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wq_b_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wq_b_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "wk_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wk_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "weights_proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_bias": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_eps": {
+          "scalar": 1e-06
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        }
+      },
+      "traces": [
+        "traces/prefill_513_2048.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_prepare_index_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            2049,
+            8192
+          ]
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "qkv_a": {
+          "fixed": 2624
+        },
+        "qkv_a_blocks": {
+          "fixed": 21
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "q_lora": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "q_b": {
+          "fixed": 2048
+        },
+        "q_b_blocks": {
+          "fixed": 16
+        },
+        "q_lora_blocks": {
+          "fixed": 16
+        },
+        "heads": {
+          "fixed": 8
+        },
+        "nope": {
+          "fixed": 192
+        },
+        "one": {
+          "fixed": 1
+        },
+        "pairs": {
+          "fixed": 32
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "wq_b": {
+          "fixed": 4096
+        },
+        "wq_b_blocks": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_a_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_a_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_a_layernorm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "kv_a_layernorm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "rms_norm_eps": {
+          "scalar": 1e-05
+        },
+        "q_b_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "q_b_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w_kc": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "sin_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out_cache_loc": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "kv_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wq_b_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wq_b_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "wk_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wk_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "weights_proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_bias": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_eps": {
+          "scalar": 1e-06
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        }
+      },
+      "traces": [
+        "traces/prefill_2049_8192.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_prepare_index_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            8193,
+            32768
+          ]
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "qkv_a": {
+          "fixed": 2624
+        },
+        "qkv_a_blocks": {
+          "fixed": 21
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "q_lora": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "q_b": {
+          "fixed": 2048
+        },
+        "q_b_blocks": {
+          "fixed": 16
+        },
+        "q_lora_blocks": {
+          "fixed": 16
+        },
+        "heads": {
+          "fixed": 8
+        },
+        "nope": {
+          "fixed": 192
+        },
+        "one": {
+          "fixed": 1
+        },
+        "pairs": {
+          "fixed": 32
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "wq_b": {
+          "fixed": 4096
+        },
+        "wq_b_blocks": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_a_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_a_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_a_layernorm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "kv_a_layernorm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "rms_norm_eps": {
+          "scalar": 1e-05
+        },
+        "q_b_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "q_b_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w_kc": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "sin_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out_cache_loc": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "kv_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wq_b_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wq_b_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "wk_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wk_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "weights_proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_bias": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_eps": {
+          "scalar": 1e-06
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        }
+      },
+      "traces": [
+        "traces/prefill_8193_32768.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_prepare_index_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            129,
+            512
+          ]
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "qkv_a": {
+          "fixed": 2624
+        },
+        "qkv_a_blocks": {
+          "fixed": 21
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "q_lora": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "q_b": {
+          "fixed": 4096
+        },
+        "q_b_blocks": {
+          "fixed": 32
+        },
+        "q_lora_blocks": {
+          "fixed": 16
+        },
+        "heads": {
+          "fixed": 16
+        },
+        "nope": {
+          "fixed": 192
+        },
+        "one": {
+          "fixed": 1
+        },
+        "pairs": {
+          "fixed": 32
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "wq_b": {
+          "fixed": 4096
+        },
+        "wq_b_blocks": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_a_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_a_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_a_layernorm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "kv_a_layernorm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "rms_norm_eps": {
+          "scalar": 1e-05
+        },
+        "q_b_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "q_b_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w_kc": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "sin_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out_cache_loc": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "kv_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wq_b_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wq_b_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "wk_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wk_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "weights_proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_bias": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_eps": {
+          "scalar": 1e-06
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        }
+      },
+      "traces": [
+        "traces/prefill_129_512.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_prepare_index_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            513,
+            2048
+          ]
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "qkv_a": {
+          "fixed": 2624
+        },
+        "qkv_a_blocks": {
+          "fixed": 21
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "q_lora": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "q_b": {
+          "fixed": 4096
+        },
+        "q_b_blocks": {
+          "fixed": 32
+        },
+        "q_lora_blocks": {
+          "fixed": 16
+        },
+        "heads": {
+          "fixed": 16
+        },
+        "nope": {
+          "fixed": 192
+        },
+        "one": {
+          "fixed": 1
+        },
+        "pairs": {
+          "fixed": 32
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "wq_b": {
+          "fixed": 4096
+        },
+        "wq_b_blocks": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_a_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_a_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_a_layernorm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "kv_a_layernorm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "rms_norm_eps": {
+          "scalar": 1e-05
+        },
+        "q_b_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "q_b_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w_kc": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "sin_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out_cache_loc": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "kv_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wq_b_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wq_b_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "wk_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wk_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "weights_proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_bias": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_eps": {
+          "scalar": 1e-06
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        }
+      },
+      "traces": [
+        "traces/prefill_513_2048.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_prepare_index_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            2049,
+            8192
+          ]
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "qkv_a": {
+          "fixed": 2624
+        },
+        "qkv_a_blocks": {
+          "fixed": 21
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "q_lora": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "q_b": {
+          "fixed": 4096
+        },
+        "q_b_blocks": {
+          "fixed": 32
+        },
+        "q_lora_blocks": {
+          "fixed": 16
+        },
+        "heads": {
+          "fixed": 16
+        },
+        "nope": {
+          "fixed": 192
+        },
+        "one": {
+          "fixed": 1
+        },
+        "pairs": {
+          "fixed": 32
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "wq_b": {
+          "fixed": 4096
+        },
+        "wq_b_blocks": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_a_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_a_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_a_layernorm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "kv_a_layernorm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "rms_norm_eps": {
+          "scalar": 1e-05
+        },
+        "q_b_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "q_b_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w_kc": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "sin_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out_cache_loc": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "kv_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wq_b_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wq_b_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "wk_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wk_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "weights_proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_bias": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_eps": {
+          "scalar": 1e-06
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        }
+      },
+      "traces": [
+        "traces/prefill_2049_8192.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_prepare_index_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            8193,
+            32768
+          ]
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "qkv_a": {
+          "fixed": 2624
+        },
+        "qkv_a_blocks": {
+          "fixed": 21
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "q_lora": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "q_b": {
+          "fixed": 4096
+        },
+        "q_b_blocks": {
+          "fixed": 32
+        },
+        "q_lora_blocks": {
+          "fixed": 16
+        },
+        "heads": {
+          "fixed": 16
+        },
+        "nope": {
+          "fixed": 192
+        },
+        "one": {
+          "fixed": 1
+        },
+        "pairs": {
+          "fixed": 32
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "wq_b": {
+          "fixed": 4096
+        },
+        "wq_b_blocks": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_a_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_a_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_a_layernorm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "kv_a_layernorm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "rms_norm_eps": {
+          "scalar": 1e-05
+        },
+        "q_b_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "q_b_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w_kc": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "sin_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out_cache_loc": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "kv_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wq_b_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wq_b_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "wk_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wk_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "weights_proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_bias": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_eps": {
+          "scalar": 1e-06
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        }
+      },
+      "traces": [
+        "traces/prefill_8193_32768.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_prepare_index_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            1,
+            128
+          ]
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "qkv_a": {
+          "fixed": 2624
+        },
+        "qkv_a_blocks": {
+          "fixed": 21
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "q_lora": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "q_b": {
+          "fixed": 16384
+        },
+        "q_b_blocks": {
+          "fixed": 128
+        },
+        "q_lora_blocks": {
+          "fixed": 16
+        },
+        "heads": {
+          "fixed": 64
+        },
+        "nope": {
+          "fixed": 192
+        },
+        "one": {
+          "fixed": 1
+        },
+        "pairs": {
+          "fixed": 32
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "wq_b": {
+          "fixed": 4096
+        },
+        "wq_b_blocks": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_a_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_a_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_a_layernorm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "kv_a_layernorm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "rms_norm_eps": {
+          "scalar": 1e-05
+        },
+        "q_b_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "q_b_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w_kc": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "sin_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out_cache_loc": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "kv_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wq_b_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wq_b_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "wk_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wk_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "weights_proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_bias": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_eps": {
+          "scalar": 1e-06
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        }
+      },
+      "traces": [
+        "traces/prefill_1_128.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_prepare_index_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            129,
+            512
+          ]
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "qkv_a": {
+          "fixed": 2624
+        },
+        "qkv_a_blocks": {
+          "fixed": 21
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "q_lora": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "q_b": {
+          "fixed": 16384
+        },
+        "q_b_blocks": {
+          "fixed": 128
+        },
+        "q_lora_blocks": {
+          "fixed": 16
+        },
+        "heads": {
+          "fixed": 64
+        },
+        "nope": {
+          "fixed": 192
+        },
+        "one": {
+          "fixed": 1
+        },
+        "pairs": {
+          "fixed": 32
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "wq_b": {
+          "fixed": 4096
+        },
+        "wq_b_blocks": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_a_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_a_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_a_layernorm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "kv_a_layernorm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "rms_norm_eps": {
+          "scalar": 1e-05
+        },
+        "q_b_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "q_b_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w_kc": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "sin_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out_cache_loc": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "kv_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wq_b_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wq_b_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "wk_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wk_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "weights_proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_bias": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_eps": {
+          "scalar": 1e-06
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        }
+      },
+      "traces": [
+        "traces/prefill_129_512.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_prepare_index_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            513,
+            2048
+          ]
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "qkv_a": {
+          "fixed": 2624
+        },
+        "qkv_a_blocks": {
+          "fixed": 21
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "q_lora": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "q_b": {
+          "fixed": 16384
+        },
+        "q_b_blocks": {
+          "fixed": 128
+        },
+        "q_lora_blocks": {
+          "fixed": 16
+        },
+        "heads": {
+          "fixed": 64
+        },
+        "nope": {
+          "fixed": 192
+        },
+        "one": {
+          "fixed": 1
+        },
+        "pairs": {
+          "fixed": 32
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "wq_b": {
+          "fixed": 4096
+        },
+        "wq_b_blocks": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_a_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_a_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_a_layernorm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "kv_a_layernorm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "rms_norm_eps": {
+          "scalar": 1e-05
+        },
+        "q_b_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "q_b_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w_kc": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "sin_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out_cache_loc": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "kv_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wq_b_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wq_b_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "wk_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wk_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "weights_proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_bias": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_eps": {
+          "scalar": 1e-06
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        }
+      },
+      "traces": [
+        "traces/prefill_513_2048.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_prepare_index_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            2049,
+            8192
+          ]
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "qkv_a": {
+          "fixed": 2624
+        },
+        "qkv_a_blocks": {
+          "fixed": 21
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "q_lora": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "q_b": {
+          "fixed": 16384
+        },
+        "q_b_blocks": {
+          "fixed": 128
+        },
+        "q_lora_blocks": {
+          "fixed": 16
+        },
+        "heads": {
+          "fixed": 64
+        },
+        "nope": {
+          "fixed": 192
+        },
+        "one": {
+          "fixed": 1
+        },
+        "pairs": {
+          "fixed": 32
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "wq_b": {
+          "fixed": 4096
+        },
+        "wq_b_blocks": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_a_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_a_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_a_layernorm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "kv_a_layernorm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "rms_norm_eps": {
+          "scalar": 1e-05
+        },
+        "q_b_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "q_b_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w_kc": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "sin_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out_cache_loc": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "kv_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wq_b_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wq_b_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "wk_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wk_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "weights_proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_bias": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_eps": {
+          "scalar": 1e-06
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        }
+      },
+      "traces": [
+        "traces/prefill_2049_8192.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_prepare_index_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            8193,
+            32768
+          ]
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "qkv_a": {
+          "fixed": 2624
+        },
+        "qkv_a_blocks": {
+          "fixed": 21
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "q_lora": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "q_b": {
+          "fixed": 16384
+        },
+        "q_b_blocks": {
+          "fixed": 128
+        },
+        "q_lora_blocks": {
+          "fixed": 16
+        },
+        "heads": {
+          "fixed": 64
+        },
+        "nope": {
+          "fixed": 192
+        },
+        "one": {
+          "fixed": 1
+        },
+        "pairs": {
+          "fixed": 32
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "wq_b": {
+          "fixed": 4096
+        },
+        "wq_b_blocks": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_a_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_a_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_a_layernorm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "kv_a_layernorm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "rms_norm_eps": {
+          "scalar": 1e-05
+        },
+        "q_b_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "q_b_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w_kc": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "sin_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out_cache_loc": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "kv_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wq_b_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wq_b_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "wk_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wk_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "weights_proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_bias": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_eps": {
+          "scalar": 1e-06
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        }
+      },
+      "traces": [
+        "traces/prefill_8193_32768.json"
+      ]
+    }
+  ],
+  "language": "hip",
+  "requires": {
+    "hip": ">=7.15"
+  },
+  "entry": "kernel.hip::query_and_index",
+  "sources": {
+    "common.h": "#pragma once\n#include <hip/hip_runtime.h>\n\n#include <algorithm>\n#include <cstdint>\n\ntypedef __bf16 bf16x2 __attribute__((ext_vector_type(2)));\ntypedef __bf16 bf16x4 __attribute__((ext_vector_type(4)));\ntypedef __bf16 bf16x8 __attribute__((ext_vector_type(8)));\ntypedef float f32x4 __attribute__((ext_vector_type(4)));\ntypedef int i32x4 __attribute__((ext_vector_type(4)));\ntypedef int i32x8 __attribute__((ext_vector_type(8)));\n#define GLOBAL __attribute__((address_space(1)))\n#define LOCAL __attribute__((address_space(3)))\n#define CONSTANT __attribute__((address_space(4)))\n#define FENCE() __builtin_amdgcn_sched_barrier(0)\n#define KERNEL __global__ __attribute__((amdgpu_flat_work_group_size(WAVES * 64, WAVES * 64), amdgpu_waves_per_eu(WAVES / 4)))\n\nconstexpr int HIDDEN = 6144, Q_LORA = 2048, LATENT = 512, ROPE = 64, NOPE = 192, HEAD = NOPE + ROPE, ENTRY = LATENT + ROPE;\nconstexpr int QKV_A = Q_LORA + LATENT + ROPE, INDEX_HEADS = 32, INDEX_DIM = 128, PAGE = 64, PAGE_BYTES = PAGE * (INDEX_DIM + 4);\nconstexpr int BLOCK = 128;                    // values an FP8 scale is of\nconstexpr int PROJECTED = QKV_A + INDEX_DIM;  // of a row, in bf16: low-rank query, latent, k_pe, the index's key\nconstexpr int KB = 1024, WAVES = 4;           // of a workgroup\nconstexpr int COLUMNS = 256;                  // outputs a workgroup of a GEMM makes, a wave 64 of them\nconstexpr float OVER_448 = 1.f / 448.f, ROOT_128TH = 0.08838834764831845f, ROOT_32TH = 0.1767766952966369f;\n\n// The launches work on tiles of 16 rows, a row a lane % 16, `part` being lane / 16. In FP8 the 128-block of a tile is 2 KBs, 16 bytes\n// a lane each, as an MFMA takes it: of its row a lane has values part * 16 + 0..15 and the 16 that are 64 later. aiter's shuffled\n// weights are the same, a tile 16 outputs.\nconstexpr int TILE_BLOCK = 2 * KB;\nstruct Codes {\n    char* values;   // [tiles][blocks][TILE_BLOCK]\n    float* scales;  // [tiles][blocks][16]\n};\nstruct Linear {\n    const char* weight;\n    const float* scale;  // [outputs / BLOCK][blocks]\n};\n// The rows' rotations, in the rotary tables.\nstruct Turns {\n    const int64_t* positions;\n    const __bf16 *cos, *sin;  // [places, ROPE / 2]\n};\n\n__device__ __forceinline__ int fp8x4(f32x4 v) {\n    int codes;\n    asm(\"\" : \"=v\"(codes));  // its halves are written one after the other\n    return __builtin_amdgcn_cvt_pk_fp8_f32(v[2], v[3], __builtin_amdgcn_cvt_pk_fp8_f32(v[0], v[1], codes, 0), 1);\n}\n__device__ __forceinline__ float bf16(float v) { return (float)(__bf16)v; }\n__device__ __forceinline__ f32x4 bf16(f32x4 v) { return {bf16(v[0]), bf16(v[1]), bf16(v[2]), bf16(v[3])}; }\n__device__ __forceinline__ f32x4 floats(bf16x4 v) { return {(float)v[0], (float)v[1], (float)v[2], (float)v[3]}; }\n__device__ __forceinline__ bf16x4 halves(f32x4 v) { return {(__bf16)v[0], (__bf16)v[1], (__bf16)v[2], (__bf16)v[3]}; }\n__device__ __forceinline__ float most(f32x4 v) { return fmaxf(fmaxf(fabsf(v[0]), fabsf(v[1])), fmaxf(fabsf(v[2]), fabsf(v[3]))); }\n__device__ __forceinline__ float larger(float a, float b) { return fmaxf(a, b); }\n__device__ __forceinline__ float sum(float a, float b) { return a + b; }\n__device__ __forceinline__ i32x8 joined(i32x4 a, i32x4 b) { return __builtin_shufflevector(a, b, 0, 1, 2, 3, 4, 5, 6, 7); }\n\n// A step of the FP8 GEMM: row lane % 16 of rows by outputs lane / 16 * 4 + 0..3.\n__device__ __forceinline__ f32x4 product(i32x8 weights, i32x8 rows) {\n    return __builtin_amdgcn_mfma_scale_f32_16x16x128_f8f6f4(weights, rows, f32x4(0.f), 0, 0, 0, 127, 0, 127);\n}\n\n// Keeps the compiler from packing x with its neighbour: a v_pk_add_f32, v_pk_mul_f32 or v_pk_fma_f32 that takes the upper half of its\n// second operand first is wrong on this GPU while an MFMA runs.\n__device__ __forceinline__ float alone(float x) {\n    asm(\"\" : \"+v\"(x));\n    return x;\n}\n__device__ __forceinline__ float total(f32x4 v) { return alone(alone(v[0]) + v[1]) + alone(alone(v[2]) + v[3]); }\n\n// A pair turned by an angle\n__device__ __forceinline__ void turn_pair(float& even, float& odd, float c, float s) {\n    const float x = even, y = odd;\n    even = fmaf(x, c, -(alone(y) * s)), odd = fmaf(x, s, alone(y) * c);\n}\n// two pairs of neighbours, each turned by its angle\n__device__ __forceinline__ f32x4 rotated(f32x4 v, bf16x2 cos, bf16x2 sin) {\n    float x[4] = {v[0], v[1], v[2], v[3]};\n    turn_pair(x[0], x[1], (float)cos[0], (float)sin[0]), turn_pair(x[2], x[3], (float)cos[1], (float)sin[1]);\n    return {x[0], x[1], x[2], x[3]};\n}\n// v by the row's norm and the norm's weight, in bf16\n__device__ __forceinline__ f32x4 normalized(f32x4 v, float norm, bf16x4 weight) {\n    const f32x4 factors = floats(weight);\n#pragma unroll\n    for (int i = 0; i < 4; ++i) v[i] = alone(alone(v[i]) * norm) * alone(factors[i]);\n    return bf16(v);\n}\n\n// The scale of an index head or key: the power of two at or above highest / 448.\n__device__ __forceinline__ float power_scale(float highest) {\n    const float ratio = fmaxf(highest, 1e-4f) * OVER_448;\n    const int exponent = __builtin_amdgcn_frexp_expf(ratio);\n    return __builtin_ldexpf(1.f, exponent - (__builtin_amdgcn_frexp_mantf(ratio) == 0.5f));\n}\n\n// Of a and b, the lanes with bit BIT of their number set give their a for the b of the lanes without it.\ntemplate <int BIT, typename T>\n__device__ __forceinline__ void swap_lanes(T& a, T& b) {\n    const unsigned x = __builtin_bit_cast(unsigned, a), y = __builtin_bit_cast(unsigned, b);\n    unsigned __attribute__((ext_vector_type(2))) two;\n    if constexpr (BIT == 4) two = __builtin_amdgcn_permlane16_swap(x, y, false, false);\n    else two = __builtin_amdgcn_permlane32_swap(x, y, false, false);\n    a = __builtin_bit_cast(T, (unsigned)two[0]), b = __builtin_bit_cast(T, (unsigned)two[1]);\n}\n// f over the 4 lanes that have the same lane % 16\ntemplate <typename F>\n__device__ __forceinline__ float over_parts(float x, F f) {\n    float other = x;\n    swap_lanes<4>(x, other);\n    x = other = f(x, other);\n    swap_lanes<5>(x, other);\n    return f(x, other);\n}\n// A lane has 4 of every 16 of a row's 64 bytes. They are exchanged, so that it has 16 side by side, and the row is one request.\n__device__ __forceinline__ i32x4 side_by_side(int a, int b, int c, int d) {\n    swap_lanes<4>(a, b), swap_lanes<4>(c, d), swap_lanes<5>(a, c), swap_lanes<5>(b, d);\n    return {a, b, c, d};\n}\n// x of the lane whose number differs in the bits of XOR, within 32 lanes\ntemplate <int XOR>\n__device__ __forceinline__ float other_lane(float x) {\n    return __builtin_bit_cast(float, __builtin_amdgcn_ds_swizzle(__builtin_bit_cast(int, x), XOR << 10 | 0x1f));\n}\n// The sum over 16 lanes one after another.\n__device__ __forceinline__ float sum_of_16(float x) {\n    x += other_lane<1>(x);\n    x += other_lane<2>(x);\n    x += other_lane<4>(x);\n    return x + other_lane<8>(x);\n}\n\n// The kernel's own code, read as data when it begins, so that it is in the L2 when the instructions are fetched: in a server other\n// kernels have pushed it out since the last call. BYTES may be up to 4 KB more than the kernel has, as a page follows the code.\ntemplate <int BYTES>\nstruct CodeAhead {\n    static constexpr int LINES = BYTES / 128, TURNS = (LINES + WAVES * 64 - 1) / (WAVES * 64);\n    int line[TURNS] = {};\n    __device__ __forceinline__ CodeAhead(int wave, int lane) {\n        const GLOBAL char* code;\n        asm volatile(\"s_getpc_b64 %0\" : \"=s\"(code));\n#pragma unroll\n        for (int i = 0; i < TURNS; ++i) {\n            const int first = (i * WAVES + wave) * 64;\n            if (first < LINES) line[i] = *(const GLOBAL int*)(code + min(first + lane, LINES - 1) * 128);\n        }\n    }\n    __device__ __forceinline__ ~CodeAhead() {  // a use, else the compiler drops the loads\n#pragma unroll\n        for (int i = 0; i < TURNS; ++i) asm volatile(\"\" : : \"v\"(line[i]));\n    }\n};\n\n// from + offset. The asm keeps from in scalar registers: the compiler would else add it to each lane's own offset.\ntemplate <typename T>\n__device__ __forceinline__ GLOBAL T* spot(const void* from, unsigned offset) {\n    asm(\"\" : \"+s\"(from));\n    return (GLOBAL T*)((GLOBAL char*)from + (uint64_t)offset);\n}\n// A lane's 16 bytes of the KB at from.\ntemplate <typename T>\n__device__ __forceinline__ GLOBAL T& of_kb(const void* from, int lane) { return *spot<T>(from, lane * 16); }\n// The KB at from, to LDS at to, one address for the wave: the hardware adds lane * 16. An asyncmark after it can be waited for.\n__device__ __forceinline__ void load_to_lds(const void* from, int lane, LOCAL char* to) {\n    __builtin_amdgcn_global_load_async_lds(&of_kb<char>(from, lane), (LOCAL void*)to, 16, 0, 0);\n}\n\n// The workgroup's waves wait for each other, and for what they wrote to LDS; loads from memory stay under way.\n__device__ __forceinline__ void meet() {\n    __builtin_amdgcn_fence(__ATOMIC_RELEASE, \"workgroup\", \"local\");\n    __builtin_amdgcn_s_barrier();\n    __builtin_amdgcn_fence(__ATOMIC_ACQUIRE, \"workgroup\", \"local\");\n}\n\n// Tiles of rows by COLUMNS of outputs over the workgroups of a launch. The hardware deals these to the 8 dies in turn. Each die gets\n// neighbours, column by column in one of the bands of rows, so that its cache has to load what they share only once.\nstruct Grid {\n    int down, across, band;\n    Grid(int down, int across, int bands) : down(down), across(across), band((down + bands - 1) / bands) {}\n    __host__ __device__ int groups() const { return (down * across + 7) / 8 * 8; }\n    // where a workgroup is; false: it has nothing to do\n    __device__ bool find(int group, int& row, int& column) const {\n        const int all = down * across, die = group % 8, more = all % 8;\n        if (group / 8 >= all / 8 + (die < more)) return false;\n        const int turn = die * (all / 8) + min(die, more) + group / 8;\n        const int first = turn / (band * across) * band, left = turn % (band * across), high = min(band, down - first);\n        row = __builtin_amdgcn_readfirstlane(first + left % high), column = __builtin_amdgcn_readfirstlane(left / high);\n        return true;\n    }\n};\n",
+    "gemm.h": "// The FP8 GEMM of a wave: TILES x 16 rows by its 64 outputs, over all of k, a block a step. The workgroup's waves have the same rows and\n// load them to LDS together; its weights each loads to registers. Both are asked for SLOTS - 1 steps ahead.\n#pragma once\n#include \"common.h\"\n\ntemplate <int TILES, int SLOTS, int BLOCKS>\nstruct Lds {\n    char rows[SLOTS * TILES * TILE_BLOCK];\n    float scales[TILES * BLOCKS * 16];\n};\n\n// sums[t][c]: row t * 16 + lane % 16 by the wave's outputs c * 16 + lane / 16 * 4 + 0..3\ntemplate <int TILES, int SLOTS, int BLOCKS>\n__device__ __forceinline__ void gemm(LOCAL Lds<TILES, SLOTS, BLOCKS>& lds, int wave, int lane, Codes x, int tiles, Linear of,\n                                     f32x4 (&sums)[TILES][4]) {\n    static_assert(BLOCKS % SLOTS == 0 && BLOCKS % 16 == 0);\n    constexpr int COUNT = TILES * 4, SCALE_KB = BLOCKS / 16, LAG = 3;\n    i32x4 w[SLOTS][4][2];\n    auto load = [&](int step, int slot) {\n#pragma unroll\n        for (int i = 0; i < (TILES + 1) / 2; ++i) {\n            const int piece = min(i * WAVES + wave, 2 * TILES - 1), tile = min(piece / 2, tiles - 1);\n            load_to_lds(x.values + ((int64_t)tile * BLOCKS + step) * TILE_BLOCK + piece % 2 * KB, lane,\n                        lds.rows + slot * TILES * TILE_BLOCK + piece * KB);\n        }\n#pragma unroll\n        for (int i = 0; i < 8; ++i)\n            w[slot][i / 2][i % 2] = of_kb<i32x4>(of.weight + (i / 2 * BLOCKS + step) * TILE_BLOCK + i % 2 * KB, lane);\n    };\n#pragma unroll\n    for (int i = 0; i < (TILES * SCALE_KB + WAVES - 1) / WAVES; ++i) {\n        const int piece = min(i * WAVES + wave, TILES * SCALE_KB - 1), tile = min(piece / SCALE_KB, tiles - 1);\n        load_to_lds(x.scales + ((int64_t)tile * SCALE_KB + piece % SCALE_KB) * 256, lane, (LOCAL char*)lds.scales + piece * KB);\n    }\n#pragma unroll\n    for (int s = 0; s < SLOTS - 1; ++s) {\n        load(s, s);\n        __builtin_amdgcn_asyncmark();\n    }\n#pragma unroll\n    for (int i = 0; i < COUNT; ++i) sums[i / 4][i % 4] = 0.f;\n    // An MFMA's result is there only some instructions later, so a product is added when LAG more have been started.\n    f32x4 late[LAG];\n    float late_scale[LAG];\n#pragma unroll\n    for (int i = 0; i < LAG; ++i) late[i] = 0.f, late_scale[i] = 0.f;\n    auto add = [&](int i, f32x4 made, float scale) {  // adds product i - LAG, and keeps product i for later\n        f32x4& to = sums[(i + COUNT - LAG) % COUNT / 4][(i + COUNT - LAG) % 4];\n#pragma unroll\n        for (int j = 0; j < 4; ++j) to[j] = fmaf(late_scale[0], late[0][j], to[j]);\n        asm volatile(\"\" : \"+v\"(to));  // add it here: the compiler would leave all to the end, and run out of registers\n#pragma unroll\n        for (int j = 1; j < LAG; ++j) late[j - 1] = late[j], late_scale[j - 1] = late_scale[j];\n        late[LAG - 1] = made, late_scale[LAG - 1] = scale;\n    };\n    for (int first = 0; first < BLOCKS; first += SLOTS) {\n#pragma unroll\n        for (int slot = 0; slot < SLOTS; ++slot) {\n            const int step = first + slot;\n            __builtin_amdgcn_wait_asyncmark(SLOTS - 2);\n            __builtin_amdgcn_s_barrier();\n            if (step + SLOTS - 1 < BLOCKS) load(step + SLOTS - 1, (slot + SLOTS - 1) % SLOTS);\n            __builtin_amdgcn_asyncmark();\n            const float w_scale = ((const CONSTANT float*)of.scale)[step];\n            auto read = [&](int t) {\n                const LOCAL i32x4* at = (const LOCAL i32x4*)(lds.rows + (slot * TILES + t) * TILE_BLOCK) + lane;\n                return joined(at[0], at[64]);\n            };\n            i32x8 next = read(0);\n#pragma unroll\n            for (int t = 0; t < TILES; ++t) {\n                const i32x8 rows = next;\n                if (t + 1 < TILES) next = read(t + 1);\n                const float scale = lds.scales[(t * BLOCKS + step) * 16 + lane % 16] * w_scale;\n#pragma unroll\n                for (int c = 0; c < 4; ++c) {\n                    FENCE();\n                    add(t * 4 + c, product(joined(w[slot][c][0], w[slot][c][1]), rows), scale);\n                }\n            }\n            FENCE();\n        }\n    }\n#pragma unroll\n    for (int i = 0; i < LAG; ++i) add(i, f32x4(0.f), 0.f);\n    meet();  // before the LDS is used for something else\n}\n\n// How many tiles of rows a workgroup takes, by an estimate of the launch's time. 512 workgroups run at once, for as long as their tiles\n// take and WAITS tiles more, for the loads that come one after another however few the rows are.\ninline int best_tiles(int tiles, int across) {\n    constexpr int WAITS = 4;\n    int best = 1;\n    int64_t least = INT64_MAX;\n    for (int t = 1; t <= 8; ++t) {\n        const int64_t groups = (int64_t)((tiles + t - 1) / t) * across, time = (groups + 511) / 512 * (t + WAITS);\n        if (time <= least) least = time, best = t;\n    }\n    return best;\n}\n// The number of bands with which the dies read the least: a die reads 1 / bands of the rows and bands / 8 of the weights.\ninline int best_bands(int64_t row_bytes, int64_t weight_bytes) {\n    int best = 1;\n    for (int bands = 2; bands <= 8; bands *= 2)\n        if (8 / bands * row_bytes + bands * weight_bytes < 8 / best * row_bytes + best * weight_bytes) best = bands;\n    return best;\n}\n",
+    "heads.h": "// The last launch: the query heads and the index's heads from the low-rank query, and what the rows write to the caches. A workgroup makes\n// a query head, or two of the index's, from the GEMM to what the attention takes.\n#pragma once\n#include \"entries.h\"\n#include \"gemm.h\"\n#include \"index.h\"\n\nnamespace heads {\n\nconstexpr int BLOCKS = Q_LORA / BLOCK;\nstruct Args {\n    Codes q_lora;\n    Linear q_b, wq_b;\n    const char* w_kc;  // [heads, LATENT, NOPE]\n    const float *w_scale, *gates;\n    const __bf16* projected;\n    Turns turns;\n    char *query, *index_query;  // [rows, heads, ENTRY], [rows, INDEX_HEADS, INDEX_DIM]; without the index null\n    float* index_gates;         // [rows, INDEX_HEADS]\n    entries::Args entries;\n    int rows, tiles, heads;\n};\n\n// What a workgroup makes its heads for.\nstruct Work {\n    int first_tile, tiles;            // of rows; the tiles from the first one to the last of the step\n    const LOCAL int64_t* positions;  // of its rows\n};\n\n// The cos and sin for a wave's 64 values. They are loaded for all tiles at once, else each tile would wait for memory.\ntemplate <int TILES>\nstruct Angles {\n    bf16x2 cos[TILES][4], sin[TILES][4];\n    __device__ __forceinline__ Angles(const Turns& turns, const Work& work, int row, int part) {\n#pragma unroll\n        for (int t = 0; t < TILES; ++t) {\n            const int64_t angle = work.positions[t * 16 + row] * (ROPE / 2) + part * 2;\n            const GLOBAL bf16x2* from_cos = (const GLOBAL bf16x2*)(turns.cos + angle);\n            const GLOBAL bf16x2* from_sin = (const GLOBAL bf16x2*)(turns.sin + angle);\n#pragma unroll\n            for (int c = 0; c < 4; ++c) cos[t][c] = from_cos[c * 4], sin[t][c] = from_sin[c * 4];\n        }\n    }\n};\n\n// A query head: its first 192 values in FP8 by w_kc, its last 64 rotated.\ntemplate <int TILES>\n__device__ __forceinline__ void finish_head(const Args& a, const Work& work, LOCAL char* lds, int wave, int lane, int head,\n                                             bf16x4 (&v)[TILES][4]) {\n    constexpr int OPERAND = TILE_BLOCK + TILE_BLOCK / 2;  // 128 values and 64\n    LOCAL float* s_highest = (LOCAL float*)(lds + TILES * OPERAND);\n    const int row = lane & 15, part = lane >> 4, block = wave / 2;\n    auto entry = [&](int t) { return a.query + (((int64_t)work.first_tile + t) * 16 * a.heads + head) * ENTRY; };\n    const unsigned row_offset = row * a.heads * ENTRY;\n    const GLOBAL i32x4* from = spot<const i32x4>(a.w_kc + ((int64_t)head * LATENT + wave * BLOCK) * NOPE, row * NOPE + part * 16);\n    i32x4 w[8][3];\n#pragma unroll\n    for (int i = 0; i < 24; ++i) w[i / 3][i % 3] = from[i / 3 * NOPE + i % 3 * 4];\n    if (wave == 3) {\n        const Angles<TILES> angles(a.turns, work, row, part);\n#pragma unroll\n        for (int t = 0; t < TILES; ++t) {\n            if (t >= work.tiles) break;\n            int codes[4];\n#pragma unroll\n            for (int c = 0; c < 4; ++c) codes[c] = fp8x4(rotated(floats(v[t][c]), angles.cos[t][c], angles.sin[t][c]));\n            *spot<i32x4>(entry(t) + LATENT, row_offset + part * 16) = side_by_side(codes[0], codes[1], codes[2], codes[3]);\n        }\n    }\n    float highest[TILES];\n#pragma unroll\n    for (int t = 0; t < TILES; ++t) {\n        highest[t] = 1e-10f;\n#pragma unroll\n        for (int c = 0; c < 4; ++c) highest[t] = fmaxf(highest[t], most(floats(v[t][c])));\n        highest[t] = over_parts(highest[t], larger);\n        s_highest[(wave * TILES + t) * 16 + row] = highest[t];\n    }\n    meet();\n    if (wave < 3) {\n#pragma unroll\n        for (int t = 0; t < TILES; ++t) {\n            const float whole = block ? highest[t] : fmaxf(highest[t], s_highest[((wave ^ 1) * TILES + t) * 16 + row]);\n            const float inverse = __builtin_amdgcn_rcpf(whole * OVER_448);\n            LOCAL int* to = (LOCAL int*)(lds + t * OPERAND + wave * KB);\n#pragma unroll\n            for (int c = 0; c < 4; ++c) to[c * 64 + row * 4 + part] = fp8x4(floats(v[t][c]) * inverse);\n        }\n    }\n    meet();\n    const float w_scale = *(const CONSTANT float*)a.w_scale * OVER_448;\n#pragma unroll\n    for (int i = 0; i < 24; ++i) asm volatile(\"\" : \"+v\"(w[i / 3][i % 3]));  // vector registers: the compiler would add accumulation ones\n#pragma nounroll\n    for (int t = 0; t < min(TILES, work.tiles); ++t) {\n        int codes[8];\n        const LOCAL i32x4* at = (const LOCAL i32x4*)(lds + t * OPERAND) + lane;\n        const i32x4 none = 0;\n        const i32x8 first = joined(at[0], at[64]), second = joined(at[128], none);\n        const float highest_first = fmaxf(s_highest[t * 16 + row], s_highest[(TILES + t) * 16 + row]);\n        const float scale[2] = {highest_first * w_scale, s_highest[(2 * TILES + t) * 16 + row] * w_scale};\n#pragma unroll\n        for (int c = 0; c < 8; ++c) {\n            FENCE();\n            const f32x4 one = product(joined(w[c][0], w[c][1]), first), two = product(joined(w[c][2], none), second);\n            codes[c] = fp8x4(__builtin_elementwise_fma(f32x4(scale[1]), two, one * scale[0]));\n        }\n#pragma unroll\n        for (int c = 0; c < 8; c += 4)\n            *spot<i32x4>(entry(t) + wave * BLOCK + c * 16, row_offset + part * 16) =\n                side_by_side(codes[c], codes[c + 1], codes[c + 2], codes[c + 3]);\n    }\n}\n\n// Two heads of the index. Two waves have half of a head's 128 values each; they exchange them, and each finishes every other tile. The\n// gates take their heads' scales here.\ntemplate <int TILES>\n__device__ __forceinline__ void finish_index_heads(const Args& a, const Work& work, LOCAL char* lds, int wave, int lane, int pair,\n                                             bf16x4 (&v)[TILES][4]) {\n    const int row = lane & 15, part = lane >> 4, half = wave & 1, head = pair * 2 + wave / 2;\n    auto handed = [&](int from_wave, int t) { return (LOCAL bf16x8*)(lds + (from_wave * ((TILES + 1) / 2) + t / 2) * TILE_BLOCK) + lane; };\n    if (half == 0) {\n        const Angles<TILES> angles(a.turns, work, row, part);\n#pragma unroll\n        for (int i = 0; i < TILES * 4; ++i) {\n            bf16x4& four = v[i / 4][i % 4];\n            four = halves(rotated(floats(four), angles.cos[i / 4][i % 4], angles.sin[i / 4][i % 4]));\n        }\n    }\n#pragma unroll\n    for (int t = 0; t < TILES; ++t) {\n        if (t % 2 == half) continue;\n#pragma unroll\n        for (int i = 0; i < 2; ++i) handed(wave, t)[i * 64] = __builtin_shufflevector(v[t][i * 2], v[t][i * 2 + 1], 0, 1, 2, 3, 4, 5, 6, 7);\n    }\n    meet();\n#pragma unroll\n    for (int t = 0; t < TILES; ++t) {\n        if (t % 2 != half || t >= work.tiles) continue;\n        const int64_t row0 = ((int64_t)work.first_tile + t) * 16;\n        float z[32];\n#pragma unroll\n        for (int i = 0; i < 16; ++i) {\n            const float mine = (float)v[t][i / 4][i % 4], other = (float)handed(wave ^ 1, t)[i / 8 * 64][i % 8];\n            z[i] = half ? other : mine, z[16 + i] = half ? mine : other;\n        }\n        i32x4 codes[2];\n        const float scale = index_code::made(z, codes);\n        const int64_t head0 = row0 * INDEX_HEADS + head;\n        GLOBAL char* to = spot<char>(a.index_query + head0 * INDEX_DIM, row * INDEX_HEADS * INDEX_DIM + part * 16);\n        *(GLOBAL i32x4*)to = codes[0], *(GLOBAL i32x4*)(to + 64) = codes[1];\n        if (part > 0) continue;\n        const float gate = *spot<const float>(a.gates + head0, row * INDEX_HEADS * 4);\n        *spot<float>(a.index_gates + head0, row * INDEX_HEADS * 4) = gate * scale * ROOT_128TH;\n    }\n}\n\ntemplate <int TILES, int SLOTS>\nKERNEL void kernel(Args a, Grid grid) {\n    typedef Lds<TILES, SLOTS, BLOCKS> Shared;\n    // after the GEMM: the operands of w_kc and their rows' highest, or what the waves of an index head hand each other\n    constexpr int LATER = std::max(TILES * (TILE_BLOCK * 3 / 2 + WAVES * 64), WAVES * ((TILES + 1) / 2) * TILE_BLOCK);\n    union Both {\n        Shared gemm;\n        char later[LATER];\n    };\n    __shared__ __attribute__((aligned(16))) Both s_lds;\n    const int lane = threadIdx.x & 63, wave = __builtin_amdgcn_readfirstlane(threadIdx.x >> 6), row = lane & 15, part = lane >> 4;\n    const CodeAhead<(28 + 11 * TILES) * KB / 2> code(wave, lane);\n    int down, head;\n    const int late = blockIdx.x - grid.groups();\n    if (late >= a.tiles) return entries::write_keys(a.entries, a.turns, a.projected, a.rows, (late - a.tiles) * WAVES + wave, lane);\n    if (late >= 0) return entries::write_kv(a.entries, a.turns, a.projected, a.rows, (late * WAVES + wave) * 4, lane);\n    if (!grid.find(blockIdx.x, down, head)) return;\n    const int first_tile = down * TILES, tiles = a.tiles - first_tile, pair = head - a.heads;\n    const bool index = pair >= 0;\n    const Linear linear = index ? a.wq_b : a.q_b;\n    const int column = (index ? pair : head) * COLUMNS + wave * 64;\n    __shared__ int64_t s_position[TILES * 16];\n#pragma unroll\n    for (int i = 0; i < (TILES + WAVES - 1) / WAVES; ++i) {\n        const int t = i * WAVES + wave;\n        if (t >= TILES || part > 0) break;\n        s_position[t * 16 + row] = a.turns.positions[min((first_tile + t) * 16 + row, a.rows - 1)];\n    }\n    const int64_t block0 = (int64_t)first_tile * BLOCKS;\n    f32x4 sums[TILES][4];\n    gemm<TILES, SLOTS, BLOCKS>(*(LOCAL Shared*)&s_lds.gemm, wave, lane,\n                               {a.q_lora.values + block0 * TILE_BLOCK, a.q_lora.scales + block0 * 16}, tiles,\n                               {linear.weight + (int64_t)column * Q_LORA, linear.scale + column / BLOCK * BLOCKS}, sums);\n    bf16x4 v[TILES][4];\n#pragma unroll\n    for (int i = 0; i < TILES * 4; ++i) {\n        v[i / 4][i % 4] = halves(sums[i / 4][i % 4]);\n        asm volatile(\"\" : \"+v\"(v[i / 4][i % 4]));  // kept in bf16: the compiler would keep the floats too\n    }\n    const Work work{first_tile, tiles, (const LOCAL int64_t*)s_position};\n    index ? finish_index_heads<TILES>(a, work, (LOCAL char*)s_lds.later, wave, lane, pair, v)\n          : finish_head<TILES>(a, work, (LOCAL char*)s_lds.later, wave, lane, head, v);\n}\n\ninline void launch(const Args& a, hipStream_t stream) {\n    const int across = a.heads + (a.index_query ? INDEX_HEADS / 2 : 0), tiles = best_tiles(a.tiles, across);\n    const Grid grid((a.tiles + tiles - 1) / tiles, across, best_bands((int64_t)a.tiles * 16 * Q_LORA, (int64_t)across * COLUMNS * Q_LORA));\n    const int groups = grid.groups() + a.tiles + (a.index_query ? (a.tiles + WAVES - 1) / WAVES : 0);  // for heads, KV entries, index keys\n    auto go = [&](auto kernel) { kernel<<<groups, WAVES * 64, 0, stream>>>(a, grid); };\n    switch (tiles) {\n        case 1: return go(kernel<1, 4>);\n        case 2: return go(kernel<2, 4>);\n        case 3: return go(kernel<3, 4>);\n        case 4: return go(kernel<4, 4>);\n        case 5: return go(kernel<5, 2>);\n        case 6: return go(kernel<6, 2>);\n        case 7: return go(kernel<7, 2>);\n        default: return go(kernel<8, 2>);\n    }\n}\n\n}  // namespace heads\n",
+    "kernel.hip": "// GLM-5.3's attention up to its scores, of a prefill step, in four launches: hidden_states in FP8, with the index's gates (quantize.h),\n// what comes of them (project.h), the low-rank query in FP8 (quantize.h again), and what comes of that up to what the attention takes,\n// with what is written to the caches (heads.h).\n#include <ATen/ATen.h>\n#include <ATen/hip/HIPContext.h>\n#include <c10/hip/HIPException.h>\n#include <torch/library.h>\n\n#include <tuple>\n\n#include \"heads.h\"\n#include \"project.h\"\n#include \"quantize.h\"\n\nnamespace {\n\ntemplate <typename T>\nconst T* data(const at::Tensor& t) {\n    return (const T*)t.const_data_ptr();\n}\n\ntemplate <typename T>\nT* written(const at::Tensor& t) {\n    return (T*)t.mutable_data_ptr();\n}\n\nstruct Steps {\n    quantize::Args states{}, q_lora{};\n    project::Args project{};\n    heads::Args heads{};\n    at::Tensor query;\n};\n\nvoid launch(Steps& s, const at::Tensor& like) {\n    const int rows = s.heads.rows, tiles = (rows + 15) / 16, all = tiles * 16;\n    const bool index = s.states.weights;\n    if (rows == 0) return;\n    const auto fp8 = s.query.options(), bf16 = like.options(), f32 = bf16.dtype(at::kFloat);\n    const at::Tensor x = at::empty({all, HIDDEN}, fp8), x_scales = at::empty({all, HIDDEN / BLOCK}, f32);\n    const at::Tensor q_lora = at::empty({all, Q_LORA}, fp8), q_lora_scales = at::empty({all, Q_LORA / BLOCK}, f32);\n    const at::Tensor projected = at::empty({all, PROJECTED}, bf16), gates = at::empty({index ? all : 0, INDEX_HEADS}, f32);\n    s.states.to = s.project.x = {written<char>(x), written<float>(x_scales)};\n    s.q_lora.to = s.heads.q_lora = {written<char>(q_lora), written<float>(q_lora_scales)};\n    s.q_lora.x = s.project.to = written<__bf16>(projected), s.heads.projected = s.project.to;\n    s.states.gates = written<float>(gates), s.heads.gates = s.states.gates;\n    s.states.rows = s.q_lora.rows = rows, s.project.tiles = s.heads.tiles = tiles;\n    s.states.stride = HIDDEN, s.q_lora.stride = PROJECTED, s.project.columns = index ? PROJECTED : QKV_A;\n\n    const hipStream_t stream = at::hip::getCurrentHIPStream();\n    index ? quantize::launch<quantize::STATES_AND_GATES>(s.states, stream) : quantize::launch<quantize::STATES>(s.states, stream);\n    project::launch(s.project, stream);\n    quantize::launch<quantize::LOW_RANK>(s.q_lora, stream);\n    heads::launch(s.heads, stream);\n    C10_HIP_CHECK(hipGetLastError());\n}\n\n// The query and the index's heads are written in whole tiles of 16 rows, without a check of each row; the caller gets its rows of them.\nint64_t whole_tiles(int64_t rows) { return (rows + 15) / 16 * 16; }\n\nSteps steps(const at::Tensor& hidden_states, const at::Tensor& qkv_a_proj_weight, const at::Tensor& qkv_a_proj_weight_scale_inv,\n            const at::Tensor& q_a_layernorm_weight, const at::Tensor& kv_a_layernorm_weight, double rms_norm_eps,\n            const at::Tensor& q_b_proj_weight, const at::Tensor& q_b_proj_weight_scale_inv, const at::Tensor& w_kc,\n            const at::Tensor& w_scale, const at::Tensor& positions, const at::Tensor& cos_cache, const at::Tensor& sin_cache,\n            const at::Tensor& out_cache_loc, at::Tensor& kv_cache) {\n    TORCH_CHECK(hidden_states.size(1) == HIDDEN && qkv_a_proj_weight.size(0) == QKV_A && q_b_proj_weight.size(0) == w_kc.size(0) * HEAD &&\n                    w_kc.size(1) == NOPE && w_kc.size(2) == LATENT && kv_cache.size(2) == ENTRY,\n                \"GLM-5.3's sizes: 6144 values a row, 2048 of q_lora, heads of 192 and 64, 512 latent\");\n    TORCH_CHECK(w_kc.stride(1) == 1 && w_kc.stride(2) == NOPE, \"w_kc is to be a view of [heads, 512, 192]\");\n    for (const at::Tensor& t : {hidden_states, qkv_a_proj_weight, qkv_a_proj_weight_scale_inv, q_b_proj_weight, q_b_proj_weight_scale_inv,\n                                positions, cos_cache, sin_cache, out_cache_loc, kv_cache})\n        TORCH_CHECK(t.is_contiguous(), \"the weights, hidden_states, the rows' tensors and the pool are to be contiguous\");\n    Steps s;\n    s.heads.rows = (int)hidden_states.size(0), s.heads.heads = (int)w_kc.size(0);\n    s.query = at::empty({whole_tiles(s.heads.rows), s.heads.heads, ENTRY}, kv_cache.options());\n    s.states.x = data<__bf16>(hidden_states), s.q_lora.weights = data<__bf16>(q_a_layernorm_weight), s.q_lora.eps = (float)rms_norm_eps;\n    s.project.qkv_a = {data<char>(qkv_a_proj_weight), data<float>(qkv_a_proj_weight_scale_inv)};\n    s.heads.q_b = {data<char>(q_b_proj_weight), data<float>(q_b_proj_weight_scale_inv)};\n    s.heads.w_kc = data<char>(w_kc), s.heads.w_scale = data<float>(w_scale), s.heads.query = written<char>(s.query);\n    s.heads.turns = {data<int64_t>(positions), data<__bf16>(cos_cache), data<__bf16>(sin_cache)};\n    s.heads.entries.slots = data<int64_t>(out_cache_loc), s.heads.entries.latent_norm = data<__bf16>(kv_a_layernorm_weight);\n    s.heads.entries.eps = (float)rms_norm_eps, s.heads.entries.kv_cache = written<char>(kv_cache);\n    return s;\n}\n\n#define QUERY_TYPES                                                                                                              \\\n    const at::Tensor &hidden_states, const at::Tensor &qkv_a_proj_weight, const at::Tensor &qkv_a_proj_weight_scale_inv,          \\\n        const at::Tensor &q_a_layernorm_weight, const at::Tensor &kv_a_layernorm_weight, double rms_norm_eps,                     \\\n        const at::Tensor &q_b_proj_weight, const at::Tensor &q_b_proj_weight_scale_inv, const at::Tensor &w_kc,                   \\\n        const at::Tensor &w_scale, const at::Tensor &positions, const at::Tensor &cos_cache, const at::Tensor &sin_cache,         \\\n        const at::Tensor &out_cache_loc, at::Tensor kv_cache\n#define QUERY_INPUTS                                                                                                             \\\n    hidden_states, qkv_a_proj_weight, qkv_a_proj_weight_scale_inv, q_a_layernorm_weight, kv_a_layernorm_weight, rms_norm_eps,    \\\n        q_b_proj_weight, q_b_proj_weight_scale_inv, w_kc, w_scale, positions, cos_cache, sin_cache, out_cache_loc, kv_cache\n\nat::Tensor query(QUERY_TYPES) {\n    Steps s = steps(QUERY_INPUTS);\n    launch(s, hidden_states);\n    return s.query.narrow(0, 0, s.heads.rows);\n}\n\nstd::tuple<at::Tensor, at::Tensor, at::Tensor> query_and_index(QUERY_TYPES, const at::Tensor& wq_b_weight,\n                                                               const at::Tensor& wq_b_weight_scale_inv, const at::Tensor& wk_weight,\n                                                               const at::Tensor& wk_weight_scale_inv,\n                                                               const at::Tensor& weights_proj_weight, const at::Tensor& k_norm_weight,\n                                                               const at::Tensor& k_norm_bias, double k_norm_eps, at::Tensor index_k_cache) {\n    TORCH_CHECK(weights_proj_weight.size(0) == INDEX_HEADS && k_norm_weight.size(0) == INDEX_DIM && index_k_cache.size(1) == PAGE_BYTES,\n                \"32 index heads of 128 values, pages of 64 keys\");\n    TORCH_CHECK(weights_proj_weight.is_contiguous() && index_k_cache.is_contiguous(),\n                \"weights_proj and the index cache are to be contiguous\");\n    Steps s = steps(QUERY_INPUTS);\n    const int rows = s.heads.rows;\n    at::Tensor heads = at::empty({whole_tiles(rows), INDEX_HEADS, INDEX_DIM}, kv_cache.options());\n    at::Tensor gates = at::empty({whole_tiles(rows), INDEX_HEADS}, w_scale.options());\n    s.states.weights = data<__bf16>(weights_proj_weight);\n    s.project.wk = {data<char>(wk_weight), data<float>(wk_weight_scale_inv)};\n    s.heads.wq_b = {data<char>(wq_b_weight), data<float>(wq_b_weight_scale_inv)};\n    s.heads.entries.index_k_cache = written<char>(index_k_cache), s.heads.entries.key_eps = (float)k_norm_eps;\n    s.heads.entries.key_norm = data<__bf16>(k_norm_weight), s.heads.entries.key_bias = data<__bf16>(k_norm_bias);\n    s.heads.index_query = written<char>(heads), s.heads.index_gates = written<float>(gates);\n    launch(s, hidden_states);\n    return {s.query.narrow(0, 0, rows), heads.narrow(0, 0, rows), gates.narrow(0, 0, rows)};\n}\n\n}  // namespace\n\n#define TORCH_LIBRARY_EXPAND(ns, m) TORCH_LIBRARY(ns, m)\n#define QUERY_SCHEMA                                                                                                                    \\\n    \"Tensor hidden_states, Tensor qkv_a_proj_weight, Tensor qkv_a_proj_weight_scale_inv, Tensor q_a_layernorm_weight, Tensor\"           \\\n    \" kv_a_layernorm_weight, float rms_norm_eps, Tensor q_b_proj_weight, Tensor q_b_proj_weight_scale_inv, Tensor w_kc, Tensor w_scale,\" \\\n    \" Tensor positions, Tensor cos_cache, Tensor sin_cache, Tensor out_cache_loc, Tensor(a!) kv_cache\"\nTORCH_LIBRARY_EXPAND(TORCH_EXTENSION_NAME, m) {\n    m.def(\"query(\" QUERY_SCHEMA \") -> Tensor\", &query);\n    m.def(\"query_and_index(\" QUERY_SCHEMA\n          \", Tensor wq_b_weight, Tensor wq_b_weight_scale_inv, Tensor wk_weight, Tensor wk_weight_scale_inv, Tensor weights_proj_weight,\"\n          \" Tensor k_norm_weight, Tensor k_norm_bias, float k_norm_eps, Tensor(b!) index_k_cache) -> (Tensor, Tensor, Tensor)\",\n          &query_and_index);\n}\n",
+    "project.h": "// qkv_a_proj, and wk of a layer that selects its tokens.\n#pragma once\n#include \"gemm.h\"\n\nnamespace project {\n\nconstexpr int BLOCKS = HIDDEN / BLOCK;\nstruct Args {\n    Codes x;\n    Linear qkv_a, wk;\n    __bf16* to;  // [rows, PROJECTED]\n    int tiles, columns;\n};\n\ntemplate <int TILES, int SLOTS>\nKERNEL void kernel(Args a, Grid grid) {\n    typedef Lds<TILES, SLOTS, BLOCKS> Shared;\n    __shared__ __attribute__((aligned(16))) Shared s_lds;\n    const int lane = threadIdx.x & 63, wave = __builtin_amdgcn_readfirstlane(threadIdx.x >> 6), row = lane & 15, part = lane >> 4;\n    const CodeAhead<(TILES == 1 ? 4 : 8) * KB> code(wave, lane);\n    int down, across;\n    if (!grid.find(blockIdx.x, down, across)) return;\n    const int column = across * COLUMNS + wave * 64, first_tile = down * TILES, tiles = a.tiles - first_tile;\n    const bool there = column < a.columns, key = there && column >= QKV_A;  // a wave past the last output still loads rows for the others\n    const Linear linear = key ? a.wk : a.qkv_a;\n    const int output = there ? key ? column - QKV_A : column : 0;\n    const int64_t block0 = (int64_t)first_tile * BLOCKS;\n    f32x4 sums[TILES][4];\n    gemm<TILES, SLOTS, BLOCKS>(*(LOCAL Shared*)&s_lds, wave, lane, {a.x.values + block0 * TILE_BLOCK, a.x.scales + block0 * 16}, tiles,\n                               {linear.weight + (int64_t)output * HIDDEN, linear.scale + output / BLOCK * BLOCKS}, sums);\n\n    if (!there) return;\n    GLOBAL bf16x4* to = spot<bf16x4>(a.to + (int64_t)first_tile * 16 * PROJECTED + column, (row * PROJECTED + part * 4) * 2);\n#pragma unroll\n    for (int t = 0; t < TILES; ++t) {\n        if (t >= tiles) break;\n#pragma unroll\n        for (int c = 0; c < 4; ++c) to[t * 4 * PROJECTED + c * 4] = halves(sums[t][c]);\n    }\n}\n\ninline void launch(const Args& a, hipStream_t stream) {\n    const int across = (a.columns + COLUMNS - 1) / COLUMNS, tiles = best_tiles(a.tiles, across);\n    const Grid grid((a.tiles + tiles - 1) / tiles, across, best_bands((int64_t)a.tiles * 16 * HIDDEN, (int64_t)a.columns * HIDDEN));\n    auto go = [&](auto kernel) { kernel<<<grid.groups(), WAVES * 64, 0, stream>>>(a, grid); };\n    switch (tiles) {\n        case 1: return go(kernel<1, 4>);\n        case 2: return go(kernel<2, 4>);\n        case 3: return go(kernel<3, 4>);\n        case 4: return go(kernel<4, 4>);\n        case 5: return go(kernel<5, 2>);\n        case 6: return go(kernel<6, 2>);\n        case 7: return go(kernel<7, 2>);\n        default: return go(kernel<8, 2>);\n    }\n}\n\n}  // namespace project\n",
+    "quantize.h": "// Rows of bf16 in FP8, each 128 values with their largest at 448: hidden_states, and the low-rank query after its norm. In a layer that\n// selects its tokens hidden_states are also multiplied by weights_proj here, to the index's gates without their heads' scales. A\n// workgroup has 16 rows, a wave a quarter of each.\n#pragma once\n#include \"common.h\"\n\nnamespace quantize {\n\nenum What { STATES, STATES_AND_GATES, LOW_RANK };\nstruct Args {\n    const __bf16 *x, *weights;  // weights: the gates' [INDEX_HEADS, HIDDEN], or the norm's [Q_LORA]\n    int stride;                 // of x\n    float eps;\n    Codes to;\n    float* gates;  // [rows, INDEX_HEADS]\n    int rows;\n};\n\ntemplate <What WHAT>\nKERNEL void kernel(Args a) {\n    constexpr bool GATES = WHAT == STATES_AND_GATES, NORM = WHAT == LOW_RANK;\n    constexpr int WIDTH = NORM ? Q_LORA : HIDDEN, BLOCKS = WIDTH / BLOCK / WAVES;  // of a wave\n    constexpr int AHEAD = NORM ? BLOCKS : 3;                                       // blocks loaded ahead\n    __shared__ __attribute__((aligned(16))) f32x4 s_part[WAVES][2][64];\n    __shared__ float s_squares[WAVES][64];\n    const int lane = threadIdx.x & 63, wave = __builtin_amdgcn_readfirstlane(threadIdx.x >> 6), row = lane & 15, part = lane >> 4;\n    const CodeAhead<(NORM ? 8 : GATES ? 4 : 3) * KB> code(wave, lane);\n    const int tile = blockIdx.x, first = wave * BLOCKS;\n    const __bf16* from = a.x + (int64_t)min(tile * 16 + row, a.rows - 1) * a.stride + first * BLOCK + part * 16;\n    const __bf16* weights = a.weights + (GATES ? row * HIDDEN : 0) + first * BLOCK + part * 16;\n    bf16x8 x[AHEAD][4], w[AHEAD][2][4];\n    auto load = [&](int block, int slot) {\n#pragma unroll\n        for (int i = 0; i < 4; ++i) {\n            const int at = block * BLOCK + i / 2 * 64 + i % 2 * 8;\n            x[slot][i] = *(const GLOBAL bf16x8*)(from + at);\n            if (GATES || NORM) w[slot][0][i] = *(const GLOBAL bf16x8*)(weights + at);\n            if (GATES) w[slot][1][i] = *(const GLOBAL bf16x8*)(weights + 16 * HIDDEN + at);\n        }\n    };\n#pragma unroll\n    for (int i = 0; i < AHEAD; ++i) load(i, i);\n    float norm = 0.f;\n    if (NORM) {\n        float squares = 0.f;\n#pragma unroll\n        for (int i = 0; i < AHEAD * 8; ++i) {\n            const f32x4 v = floats(i % 2 ? x[i / 8][i / 2 % 4].hi : x[i / 8][i / 2 % 4].lo);\n            squares += total(v * v);\n        }\n        s_squares[wave][lane] = over_parts(squares, sum);\n        meet();\n        squares = 0.f;\n#pragma unroll\n        for (int i = 0; i < WAVES; ++i) squares += s_squares[i][lane];\n        norm = __builtin_amdgcn_rsqf(squares * (1.f / WIDTH) + a.eps);\n    }\n    f32x4 gate[2] = {f32x4(0.f), f32x4(0.f)};\n    for (int turn = 0; turn < BLOCKS; turn += AHEAD) {\n#pragma unroll\n        for (int slot = 0; slot < AHEAD; ++slot) {\n            const int block = turn + slot;\n            f32x4 v[8];\n            float highest = 1e-10f;\n#pragma unroll\n            for (int i = 0; i < 8; ++i) {\n                v[i] = floats(i % 2 ? x[slot][i / 2].hi : x[slot][i / 2].lo);\n                if (NORM) v[i] = normalized(v[i], norm, i % 2 ? w[slot][0][i / 2].hi : w[slot][0][i / 2].lo);\n                highest = fmaxf(highest, most(v[i]));\n            }\n            if (GATES) {\n#pragma unroll\n                for (int i = 0; i < 8; ++i)\n                    gate[i % 2] = __builtin_amdgcn_mfma_f32_16x16x32_bf16(w[slot][i % 2][i / 2], x[slot][i / 2], gate[i % 2], 0, 0, 0);\n            }\n            if (block + AHEAD < BLOCKS) load(block + AHEAD, slot);\n            highest = over_parts(highest, larger);\n            const float scale = highest * OVER_448, inverse = __builtin_amdgcn_rcpf(scale);\n            const int64_t to_block = (int64_t)tile * (WIDTH / BLOCK) + first + block;\n#pragma unroll\n            for (int half = 0; half < 2; ++half) {\n                i32x4 codes;\n#pragma unroll\n                for (int i = 0; i < 4; ++i) codes[i] = fp8x4(v[half * 4 + i] * inverse);\n                of_kb<i32x4>(a.to.values + to_block * TILE_BLOCK + half * KB, lane) = codes;\n            }\n            if (part == 0) *spot<float>(a.to.scales + to_block * 16, row * 4) = scale;\n        }\n    }\n    if (!GATES) return;\n#pragma unroll\n    for (int i = 0; i < 2; ++i) s_part[wave][i][lane] = gate[i];\n    meet();\n    if (wave > 1) return;\n    f32x4 all = s_part[0][wave][lane];\n#pragma unroll\n    for (int i = 1; i < WAVES; ++i) all += s_part[i][wave][lane];\n    *(GLOBAL f32x4*)(a.gates + ((int64_t)tile * 16 + row) * INDEX_HEADS + wave * 16 + part * 4) = bf16(bf16(all) * ROOT_32TH);\n}\n\ntemplate <What WHAT>\nvoid launch(const Args& a, hipStream_t stream) {\n    kernel<WHAT><<<(a.rows + 15) / 16, WAVES * 64, 0, stream>>>(a);\n}\n\n}  // namespace quantize\n",
+    "entries.h": "// What the rows write to the caches.\n#pragma once\n#include \"index.h\"\n\nnamespace entries {\n\nstruct Args {\n    const int64_t* slots;\n    const __bf16 *latent_norm, *key_norm, *key_bias;\n    float eps, key_eps;\n    char *kv_cache, *index_k_cache;\n};\n\n// The KV entries of 4 rows, 16 lanes a row: the latent normalized, k_pe rotated.\n__device__ __forceinline__ void write_kv(const Args& a, const Turns& turns, const __bf16* projected, int rows, int first_row, int lane) {\n    const int row = first_row + lane / 16, place = lane % 16;\n    if (row >= rows) return;\n    const __bf16* from = projected + (int64_t)row * PROJECTED + Q_LORA;\n    const int64_t angle = turns.positions[row] * (ROPE / 2) + place * 2, slot = a.slots[row];\n    bf16x8 latent[4], weight[4];\n#pragma unroll\n    for (int i = 0; i < 4; ++i) latent[i] = ((const bf16x8*)from)[place * 4 + i], weight[i] = ((const bf16x8*)a.latent_norm)[place * 4 + i];\n    const bf16x4 k_pe = ((const bf16x4*)(from + LATENT))[place];\n    const bf16x2 cos = *(const bf16x2*)(turns.cos + angle), sin = *(const bf16x2*)(turns.sin + angle);\n    FENCE();\n    f32x4 v[8];\n    float squares = 0.f;\n#pragma unroll\n    for (int i = 0; i < 8; ++i) v[i] = floats(i % 2 ? latent[i / 2].hi : latent[i / 2].lo), squares = alone(squares) + total(v[i] * v[i]);\n    const float norm = __builtin_amdgcn_rsqf(sum_of_16(squares) * (1.f / LATENT) + a.eps);\n    char* entry = a.kv_cache + slot * ENTRY;\n#pragma unroll\n    for (int i = 0; i < 2; ++i) {\n        i32x4 codes;\n#pragma unroll\n        for (int j = 0; j < 4; ++j) {\n            const bf16x8 eight = weight[i * 2 + j / 2];\n            codes[j] = fp8x4(normalized(v[i * 4 + j], norm, j % 2 ? eight.hi : eight.lo));\n        }\n        ((i32x4*)entry)[place * 2 + i] = codes;\n    }\n    ((int*)(entry + LATENT))[place] = fp8x4(rotated(floats(k_pe), cos, sin));\n}\n\n// The index keys of a tile, normalized and then as an index head's values.\n__device__ __forceinline__ void write_keys(const Args& a, const Turns& turns, const __bf16* projected, int rows, int tile, int lane) {\n    const int row = tile * 16 + lane % 16, part = lane / 16;\n    if (row >= rows) return;\n    const int64_t angle = turns.positions[row] * (ROPE / 2) + part * 2, slot = a.slots[row];\n    const bf16x4* from = (const bf16x4*)(projected + (int64_t)row * PROJECTED + Q_LORA + ENTRY) + part;\n    const bf16x4 *from_weight = (const bf16x4*)a.key_norm + part, *from_bias = (const bf16x4*)a.key_bias + part;\n    const bf16x2 *from_cos = (const bf16x2*)(turns.cos + angle), *from_sin = (const bf16x2*)(turns.sin + angle);\n    bf16x4 key[8], weight[8], bias[8];\n    bf16x2 cos[4], sin[4];\n#pragma unroll\n    for (int i = 0; i < 8; ++i) key[i] = from[i * 4], weight[i] = from_weight[i * 4], bias[i] = from_bias[i * 4];\n#pragma unroll\n    for (int i = 0; i < 4; ++i) cos[i] = from_cos[i * 4], sin[i] = from_sin[i * 4];\n    FENCE();\n    f32x4 v[8];\n    float mean = 0.f, squares = 0.f, z[32];\n#pragma unroll\n    for (int i = 0; i < 8; ++i) v[i] = floats(key[i]), mean = alone(mean) + total(v[i]);\n    mean = over_parts(mean, sum) * (1.f / INDEX_DIM);\n#pragma unroll\n    for (int i = 0; i < 8; ++i) v[i] -= mean, squares = alone(squares) + total(v[i] * v[i]);\n    const float inverse_std = __builtin_amdgcn_rsqf(over_parts(squares, sum) * (1.f / INDEX_DIM) + a.key_eps);\n#pragma unroll\n    for (int i = 0; i < 8; ++i) {\n        v[i] = bf16(v[i] * inverse_std * floats(weight[i]) + floats(bias[i]));\n        if (i < 4) v[i] = bf16(rotated(v[i], cos[i], sin[i]));\n#pragma unroll\n        for (int j = 0; j < 4; ++j) z[i * 4 + j] = v[i][j];\n    }\n    i32x4 codes[2];\n    const float scale = index_code::made(z, codes);\n    char* page = a.index_k_cache + slot / PAGE * PAGE_BYTES;  // [key / 16, value / 16, key % 16, value % 16], then the scales\n    const int key_of_page = (int)(slot % PAGE);\n    char* to = page + key_of_page / 16 * (16 * INDEX_DIM) + key_of_page % 16 * 16 + part * 256;\n    *(i32x4*)to = codes[0], *(i32x4*)(to + KB) = codes[1];\n    if (part == 0) *(float*)(page + PAGE * INDEX_DIM + key_of_page * 4) = scale;\n}\n\n}  // namespace entries\n",
+    "index.h": "// 128 values as the index has them, of a head or of a key: rotated already, they go through the Hadamard transform, in FP8 at a power of\n// two.\n#pragma once\n#include \"common.h\"\n\nnamespace index_code {\n\n__device__ __forceinline__ void butterfly(float& a, float& b) {\n    const float x = alone(a), y = alone(b);\n    a = x + y, b = x - y;\n}\n\n// z[i]: of its row a lane has values i / 4 * 16 + part * 4 + i % 4. codes[i]: values i * 64 + part * 16 + 0..15. It returns the scale.\n__device__ __forceinline__ float made(float (&z)[32], i32x4 (&codes)[2]) {\n#pragma unroll\n    for (int apart = 1; apart < 32; apart *= 2)\n#pragma unroll\n        for (int i = 0; i < 32; ++i)\n            if (!(i & apart)) butterfly(z[i], z[i | apart]);\n#pragma unroll\n    for (int i = 0; i < 32; i += 2) {\n        swap_lanes<4>(z[i], z[i + 1]), butterfly(z[i], z[i + 1]), swap_lanes<4>(z[i], z[i + 1]);\n        swap_lanes<5>(z[i], z[i + 1]), butterfly(z[i], z[i + 1]), swap_lanes<5>(z[i], z[i + 1]);\n    }\n    f32x4 v[8];\n    float highest = 0.f;\n#pragma unroll\n    for (int i = 0; i < 8; ++i) {\n        v[i] = bf16(f32x4{z[i * 4], z[i * 4 + 1], z[i * 4 + 2], z[i * 4 + 3]} * ROOT_128TH);\n        highest = fmaxf(highest, most(v[i]));\n    }\n    const float scale = power_scale(over_parts(highest, larger)), inverse = __builtin_amdgcn_rcpf(scale);\n    auto code = [&](int i) { return fp8x4(v[i] * inverse); };\n    codes[0] = side_by_side(code(0), code(1), code(2), code(3)), codes[1] = side_by_side(code(4), code(5), code(6), code(7));\n    return scale;\n}\n\n}  // namespace index_code\n"
+  }
+}

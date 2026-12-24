@@ -1,0 +1,11 @@
+{
+  "description": "Draft steps of 1 rows, recorded of GLM-5.3 served by SGLang 1.0.0 on MI355X to coding agents. The last step has keys that are nearly alike, as in layer 1.",
+  "slots": 3120768,
+  "max_pages": 16386,
+  "steps": [
+    {"rows": 1, "requests": [[1, 41420]]},
+    {"rows": 1, "requests": [[1, 78644]]},
+    {"rows": 1, "requests": [[1, 238477]]},
+    {"rows": 1, "alike": true, "requests": [[1, 238477]]}
+  ]
+}

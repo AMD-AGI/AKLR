@@ -105,8 +105,8 @@ class Glm53MoEMxfp4Initializer(_Glm53MoEInitializer):
     def _experts(
         self, e: int, g: int, k: int, dtype: torch.dtype, generator: torch.Generator
     ) -> dict[str, torch.Tensor]:
-        w13, w13_scale = _mxfp4_weight(e, g, k, dtype, generator)
-        w2, w2_scale = _mxfp4_weight(e, k, g // 2, dtype, generator)
+        w13, w13_scale = mxfp4_weight(e, g, k, dtype, generator)
+        w2, w2_scale = mxfp4_weight(e, k, g // 2, dtype, generator)
         return {
             "w13_weight": w13,
             "w13_weight_scale": w13_scale,
@@ -128,7 +128,7 @@ def _fp8_weight(
     return shuffled, spread / (80 * cols**0.5)
 
 
-def _mxfp4_weight(
+def mxfp4_weight(
     experts: int, rows: int, cols: int, dtype: torch.dtype, generator: torch.Generator
 ) -> tuple[torch.Tensor, torch.Tensor]:
     weight = torch.randint(0, 256, (experts, rows, cols // 2), generator=generator, dtype=dtype)

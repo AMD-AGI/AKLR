@@ -48,7 +48,7 @@ class Glm53MoEFp8Reference(Reference):
 
 class Glm53MoEMxfp4Reference(Reference):
     """The MoE (_moe) of MXFP4 experts, each of an expert's two linears taking its input as aiter's fused MoE
-    quantizes it (_mxfp4_linear).
+    quantizes it (mxfp4_linear).
     """
 
     # sglang's own is 46 to 52 dB from this, and a kernel that quantizes the shared expert's inputs by another
@@ -73,8 +73,8 @@ class Glm53MoEMxfp4Reference(Reference):
             e_score_correction_bias,
             top_k,
             routed_scaling_factor,
-            gate_up=lambda slot, x: _mxfp4_linear(x, w13_weight[slot], w13_weight_scale[slot]),
-            down=lambda slot, x: _mxfp4_linear(x, w2_weight[slot], w2_weight_scale[slot]),
+            gate_up=lambda slot, x: mxfp4_linear(x, w13_weight[slot], w13_weight_scale[slot]),
+            down=lambda slot, x: mxfp4_linear(x, w2_weight[slot], w2_weight_scale[slot]),
         )
 
 
@@ -112,7 +112,7 @@ def _moe(
     return output.to(hidden_states.dtype)
 
 
-def _unshuffled(weight: torch.Tensor) -> torch.Tensor:
+def unshuffled(weight: torch.Tensor) -> torch.Tensor:
     """A weight [n, k] row by row, of one held as aiter's shuffle_weight leaves it: in tiles of 16 x 16, a
     row of tiles after another, each tile row by row.
     """
@@ -126,7 +126,7 @@ def _fp8_linear(x: torch.Tensor, weight: torch.Tensor, scale: torch.Tensor) -> t
     fp8 at a scale of their largest magnitude over that dtype's (448 in e4m3fn, 240 in e4m3fnuz).
     """
     n, k = weight.shape
-    values = _unshuffled(weight).float()
+    values = unshuffled(weight).float()
     values = values * scale.repeat_interleave(BLOCK, 0)[:n].repeat_interleave(BLOCK, 1)[:, :k]
     groups = x.bfloat16().float().unflatten(-1, (-1, BLOCK))
     group_scale = groups.abs().amax(-1, keepdim=True) / torch.finfo(weight.dtype).max
@@ -135,8 +135,8 @@ def _fp8_linear(x: torch.Tensor, weight: torch.Tensor, scale: torch.Tensor) -> t
     return x @ values.T
 
 
-def _mxfp4_linear(x: torch.Tensor, weight: torch.Tensor, scale: torch.Tensor) -> torch.Tensor:
-    """x @ weight.T of an MXFP4 weight and its scales as sglang holds them (_mxfp4_values), x taken as
+def mxfp4_linear(x: torch.Tensor, weight: torch.Tensor, scale: torch.Tensor) -> torch.Tensor:
+    """x @ weight.T of an MXFP4 weight and its scales as sglang holds them (mxfp4_values), x taken as
     aiter's fused MoE takes a linear's input: each 32 values of a row in MXFP4, a value the nearest of E2M1
     times the group's scale, the even one of two as near. The scale is the least power of 2 that is not
     less than the group's largest magnitude / 6 (aiter's RoundUp), so no value is clamped.
@@ -147,14 +147,14 @@ def _mxfp4_linear(x: torch.Tensor, weight: torch.Tensor, scale: torch.Tensor) ->
     magnitude = groups.abs() / group_scale
     step = torch.where(magnitude < 2, 0.5, torch.where(magnitude < 4, 1.0, 2.0))
     x = (torch.copysign(torch.round(magnitude / step) * step, groups) * group_scale).flatten(-2)
-    return x @ _mxfp4_values(weight, scale).T
+    return x @ mxfp4_values(weight, scale).T
 
 
-def _mxfp4_values(weight: torch.Tensor, scale: torch.Tensor) -> torch.Tensor:
+def mxfp4_values(weight: torch.Tensor, scale: torch.Tensor) -> torch.Tensor:
     """The float32 values [n, k] of an MXFP4 weight [n, k / 2] and its e8m0 scales [n, k / 32]: a byte is two
     values, the low 4 bits first, the bytes shuffled, and the scales as aiter's e8m0_shuffle leaves them.
     """
-    packed = _unshuffled(weight).long()
+    packed = unshuffled(weight).long()
     codes = torch.stack([packed & 15, packed >> 4], dim=-1).flatten(-2)
     table = torch.tensor(E2M1 + tuple(-value for value in E2M1), device=weight.device)
     n, groups = scale.shape

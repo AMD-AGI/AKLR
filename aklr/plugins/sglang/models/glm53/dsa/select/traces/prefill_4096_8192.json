@@ -1,0 +1,10 @@
+{
+  "description": "4 of 445 prefills of 4096 to 8192 rows, recorded of GLM-5.3 served by SGLang 1.0.0 on MI355X to coding agents: in the order of the keys they score, the middle one of each quarter.",
+  "slots": 2097152,
+  "steps": [
+    {"requests": [[4096, 16384]]},
+    {"requests": [[4096, 45056]]},
+    {"requests": [[4096, 78045]]},
+    {"requests": [[4096, 135041]]}
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "description": "Verify steps of 13 to 32 rows, recorded of GLM-5.3 served by SGLang 1.0.0 on MI355X to coding agents. The last step has keys that are nearly alike, as in layer 1.",
+  "slots": 3120768,
+  "max_pages": 16386,
+  "steps": [
+    {"rows": 18, "requests": [[6, 65075], [6, 99909], [6, 132562]]},
+    {"rows": 24, "requests": [[6, 43818], [6, 165270], [6, 76057], [6, 79438]]},
+    {"rows": 30, "requests": [[6, 43534], [6, 164896], [6, 75691], [6, 108335], [6, 79102]]},
+    {"rows": 24, "alike": true, "requests": [[6, 43818], [6, 165270], [6, 76057], [6, 79438]]}
+  ]
+}

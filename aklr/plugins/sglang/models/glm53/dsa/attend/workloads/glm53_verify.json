@@ -1,0 +1,896 @@
+{
+  "description": "The attention over the selected KV entries and the output projection in verify and decode. GLM-5.3 on MI355X as SGLang 1.0.0 serves it, with FP8 attention weights and an FP8 KV cache. A GPU has 8 of the 64 heads with --tp-size 8, 16 with --tp-size 4, all 64 with data-parallel attention. A verify step has 6 rows a request (5 tokens that the draft model guessed and the one before them), a draft step has 1. Steps have up to 480 rows with tensor parallel, up to 192 on a GPU with data-parallel attention.",
+  "workloads": [
+    {
+      "operator": "sglang.glm53_dsa_attend_verify@1",
+      "axes": {
+        "rows": {
+          "range": [
+            1,
+            16
+          ]
+        },
+        "heads": {
+          "fixed": 8
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "one": {
+          "fixed": 1
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 2048
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 16
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "kv_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "topk_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "w_vc": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        }
+      },
+      "traces": [
+        "traces/verify_1_16.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_verify@1",
+      "axes": {
+        "rows": {
+          "range": [
+            17,
+            32
+          ]
+        },
+        "heads": {
+          "fixed": 8
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "one": {
+          "fixed": 1
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 2048
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 16
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "kv_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "topk_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "w_vc": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        }
+      },
+      "traces": [
+        "traces/verify_17_32.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_verify@1",
+      "axes": {
+        "rows": {
+          "range": [
+            33,
+            192
+          ]
+        },
+        "heads": {
+          "fixed": 8
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "one": {
+          "fixed": 1
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 2048
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 16
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "kv_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "topk_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "w_vc": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        }
+      },
+      "traces": [
+        "traces/verify_33_192.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_verify@1",
+      "axes": {
+        "rows": {
+          "range": [
+            193,
+            480
+          ]
+        },
+        "heads": {
+          "fixed": 8
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "one": {
+          "fixed": 1
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 2048
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 16
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "kv_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "topk_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "w_vc": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        }
+      },
+      "traces": [
+        "traces/verify_193_480.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_verify@1",
+      "axes": {
+        "rows": {
+          "range": [
+            1,
+            16
+          ]
+        },
+        "heads": {
+          "fixed": 16
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "one": {
+          "fixed": 1
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 4096
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "kv_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "topk_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "w_vc": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        }
+      },
+      "traces": [
+        "traces/verify_1_16.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_verify@1",
+      "axes": {
+        "rows": {
+          "range": [
+            17,
+            32
+          ]
+        },
+        "heads": {
+          "fixed": 16
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "one": {
+          "fixed": 1
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 4096
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "kv_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "topk_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "w_vc": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        }
+      },
+      "traces": [
+        "traces/verify_17_32.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_verify@1",
+      "axes": {
+        "rows": {
+          "range": [
+            33,
+            192
+          ]
+        },
+        "heads": {
+          "fixed": 16
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "one": {
+          "fixed": 1
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 4096
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "kv_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "topk_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "w_vc": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        }
+      },
+      "traces": [
+        "traces/verify_33_192.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_verify@1",
+      "axes": {
+        "rows": {
+          "range": [
+            193,
+            480
+          ]
+        },
+        "heads": {
+          "fixed": 16
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "one": {
+          "fixed": 1
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 4096
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "kv_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "topk_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "w_vc": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        }
+      },
+      "traces": [
+        "traces/verify_193_480.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_verify@1",
+      "axes": {
+        "rows": {
+          "range": [
+            1,
+            16
+          ]
+        },
+        "heads": {
+          "fixed": 64
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "one": {
+          "fixed": 1
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 16384
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 128
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "kv_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "topk_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "w_vc": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        }
+      },
+      "traces": [
+        "traces/verify_1_16.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_verify@1",
+      "axes": {
+        "rows": {
+          "range": [
+            17,
+            32
+          ]
+        },
+        "heads": {
+          "fixed": 64
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "one": {
+          "fixed": 1
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 16384
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 128
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "kv_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "topk_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "w_vc": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        }
+      },
+      "traces": [
+        "traces/verify_17_32.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_verify@1",
+      "axes": {
+        "rows": {
+          "range": [
+            33,
+            192
+          ]
+        },
+        "heads": {
+          "fixed": 64
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "one": {
+          "fixed": 1
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 16384
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 128
+        }
+      },
+      "inputs": {
+        "query": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "kv_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "topk_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "w_vc": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "o_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "o_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        }
+      },
+      "traces": [
+        "traces/verify_33_192.json"
+      ]
+    }
+  ]
+}

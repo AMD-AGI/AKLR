@@ -1,0 +1,677 @@
+{
+  "operator": "sglang.glm53_dsa_attend_prefill@1",
+  "description": "8 or 16 heads from 129 rows, 64 heads from 1. A first pass unites the lists of 4 or 8 neighbouring rows, so that an entry they share is read once. Then the attention, 64 queries at a time: one wave of a SIMD scores 128 entries with FP8 MFMAs while the other sums the values of the 128 before. Then w_vc and the output projection.",
+  "authors": [
+    "xiaobochen-amd"
+  ],
+  "arch": "gfx950",
+  "workloads": [
+    {
+      "operator": "sglang.glm53_dsa_attend_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            129,
+            512
+          ]
+        },
+        "heads": {
+          "fixed": 8
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "slots": {
+          "range": [
+            0,
+            16777215
+          ]
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 2048
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 16
+        }
+      },
+      "traces": [
+        "traces/prefill_1_512.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            513,
+            2048
+          ]
+        },
+        "heads": {
+          "fixed": 8
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "slots": {
+          "range": [
+            0,
+            16777215
+          ]
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 2048
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 16
+        }
+      },
+      "traces": [
+        "traces/prefill_513_2048.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            2049,
+            8192
+          ]
+        },
+        "heads": {
+          "fixed": 8
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "slots": {
+          "range": [
+            0,
+            16777215
+          ]
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 2048
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 16
+        }
+      },
+      "traces": [
+        "traces/prefill_2049_8192.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            8193,
+            32768
+          ]
+        },
+        "heads": {
+          "fixed": 8
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "slots": {
+          "range": [
+            0,
+            16777215
+          ]
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 2048
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 16
+        }
+      },
+      "traces": [
+        "traces/prefill_8193_32768.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            129,
+            512
+          ]
+        },
+        "heads": {
+          "fixed": 16
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "slots": {
+          "range": [
+            0,
+            16777215
+          ]
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 4096
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 32
+        }
+      },
+      "traces": [
+        "traces/prefill_1_512.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            513,
+            2048
+          ]
+        },
+        "heads": {
+          "fixed": 16
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "slots": {
+          "range": [
+            0,
+            16777215
+          ]
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 4096
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 32
+        }
+      },
+      "traces": [
+        "traces/prefill_513_2048.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            2049,
+            8192
+          ]
+        },
+        "heads": {
+          "fixed": 16
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "slots": {
+          "range": [
+            0,
+            16777215
+          ]
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 4096
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 32
+        }
+      },
+      "traces": [
+        "traces/prefill_2049_8192.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            8193,
+            32768
+          ]
+        },
+        "heads": {
+          "fixed": 16
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "slots": {
+          "range": [
+            0,
+            16777215
+          ]
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 4096
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 32
+        }
+      },
+      "traces": [
+        "traces/prefill_8193_32768.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            1,
+            512
+          ]
+        },
+        "heads": {
+          "fixed": 64
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "slots": {
+          "range": [
+            0,
+            16777215
+          ]
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 16384
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 128
+        }
+      },
+      "traces": [
+        "traces/prefill_1_512.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            513,
+            2048
+          ]
+        },
+        "heads": {
+          "fixed": 64
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "slots": {
+          "range": [
+            0,
+            16777215
+          ]
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 16384
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 128
+        }
+      },
+      "traces": [
+        "traces/prefill_513_2048.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            2049,
+            8192
+          ]
+        },
+        "heads": {
+          "fixed": 64
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "slots": {
+          "range": [
+            0,
+            16777215
+          ]
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 16384
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 128
+        }
+      },
+      "traces": [
+        "traces/prefill_2049_8192.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_prefill@1",
+      "axes": {
+        "rows": {
+          "fixed": 4096
+        },
+        "heads": {
+          "fixed": 64
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "slots": {
+          "range": [
+            0,
+            16777215
+          ]
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 16384
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 128
+        }
+      },
+      "traces": [
+        "traces/prefill_4096.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            8193,
+            32768
+          ]
+        },
+        "heads": {
+          "fixed": 64
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "slots": {
+          "range": [
+            0,
+            16777215
+          ]
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 16384
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 128
+        }
+      },
+      "traces": [
+        "traces/prefill_8193_32768.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            1,
+            32768
+          ]
+        },
+        "heads": {
+          "fixed": 64
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "slots": {
+          "range": [
+            0,
+            16777215
+          ]
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 16384
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 128
+        }
+      },
+      "traces": [
+        "traces/prefill_warmup.json"
+      ]
+    }
+  ],
+  "language": "hip",
+  "requires": {
+    "hip": ">=7.15"
+  },
+  "entry": "kernel.hip::run",
+  "sources": {
+    "after.h": "// The two fp8 products after the attention: values = attention x w_vc, output = values x o_proj.\n// Both take 16 x 16 x 128 MFMAs, and each 128 values of k have scales of their own on either side: an MFMA's result is multiplied\n// by them and added while the MFMAs after it run.\n#pragma once\n#include <ATen/ATen.h>\n\n#include <algorithm>\n#include <type_traits>\n#include <utility>\n\n#include \"common.h\"\n\nnamespace after {\n\nconstexpr int OPERAND = 16 * BLOCK;  // bytes: 16 rows of 128 values of k, as 8 tiles of 16 x 16 as in o_proj's weight\nconstexpr int PAD = 256;             // the rows of values are laid out in blocks of so many\n\n// Four single instructions run beside an MFMA for nothing; a packed one waits for it to end. The empty assembly has the compiler\n// not pack them, and do them here and not when the sum is next used, for the product's registers to be free.\n__device__ __forceinline__ void add_scaled(f32x4& sum, float scale, f32x4 product) {\n#pragma unroll\n    for (int i = 0; i < 4; ++i) {\n        float one = __builtin_fmaf(scale, product[i], sum[i]);\n        asm volatile(\"\" : \"+v\"(one));\n        sum[i] = one;\n    }\n}\n\nstruct ValuesArgs {\n    const char* codes;    // [heads, rows, LATENT]\n    const float* scales;  // [heads, rows, LATENT / BLOCK]\n    const char* w;        // [heads, HEAD, LATENT]\n    const float* w_scale;\n    char* x;         // [padded / PAD, heads * HEAD / BLOCK, PAD / 16, OPERAND]\n    float* x_scale;  // [heads * HEAD / BLOCK, padded]\n    int rows, heads, padded;\n};\n\n// A workgroup has a BLOCK of a head's values for `each` rows, and what it takes of w_vc in LDS. A wave multiplies AT_ONCE times 16 rows\n// with what it reads of LDS, whose bandwidth is the limit here.\n__global__ __attribute__((amdgpu_flat_work_group_size(512, 512), amdgpu_waves_per_eu(2))) void values(ValuesArgs a, int each, Spread spread) {\n    constexpr int WAVES = 8, AT_ONCE = 2, COLUMN_TILES = BLOCK / 16, W_TILES = LATENT / BLOCK * COLUMN_TILES, MFMAS = W_TILES * AT_ONCE;\n    __shared__ __attribute__((aligned(16))) char s_w[W_TILES][OPERAND];\n    const int thread = threadIdx.x, lane = thread & 63, wave = first_lane(thread >> 6);\n    const int key = lane & 15, part = lane >> 4;  // of an MFMA operand: its row, its part of k\n    const int index = spread.at(blockIdx.x);\n    if (index >= spread.count) return;\n    const int steps = a.heads * (HEAD / BLOCK), step = index % steps, head = step / (HEAD / BLOCK);\n    const int row0 = index / steps * each, rows = min(each, a.rows - row0);\n\n    struct Rows {\n        i32x8 x[LATENT / BLOCK];\n        f32x4 scale;\n    };\n    const float w_scale = *a.w_scale;\n    auto read = [&](int tile) {\n        Rows its;\n        const int64_t at = (int64_t)head * a.rows + row0 + min(tile * 16 + key, rows - 1);  // a row past the last is the last again\n        const char* codes = a.codes + at * LATENT + part * 16;\n#pragma unroll\n        for (int b = 0; b < LATENT / BLOCK; ++b)\n            its.x[b] = joined(*(const i32x4*)(codes + b * BLOCK), *(const i32x4*)(codes + b * BLOCK + 64));\n        its.scale = *(const f32x4*)(a.scales + at * (LATENT / BLOCK)) * w_scale;\n        return its;\n    };\n    const unsigned lds = lds_offset(s_w);\n#pragma unroll\n    for (int i = 0; i < 2 * W_TILES / WAVES; ++i) {\n        const int kb = i * WAVES + wave, n = kb / 2 % COLUMN_TILES, block = kb / 2 / COLUMN_TILES;\n        load_to_lds(a.w + (int64_t)(step * BLOCK + n * 16) * LATENT + block * BLOCK + kb % 2 * 64, key * LATENT + part * 16, lds + kb * 1024);\n    }\n    f32x4 sum[AT_ONCE][COLUMN_TILES];\n    auto add = [&](const Rows (&its)[AT_ONCE]) {\n#pragma unroll\n        for (int i = 0; i < AT_ONCE; ++i)\n#pragma unroll\n            for (int n = 0; n < COLUMN_TILES; ++n) sum[i][n] = 0.f;\n        f32x4 product[3];\n        i32x8 w[2];\n        w[0] = tile_at(s_w[0], lane);\n#pragma unroll\n        for (int i = 0; i < MFMAS + 2; ++i) {\n            const int tile = i / AT_ONCE, done = i - 2, of = done % AT_ONCE, n = done / AT_ONCE;\n            FENCE();\n            if (i % AT_ONCE == 0 && tile + 1 < W_TILES) w[(tile + 1) % 2] = tile_at(s_w[tile + 1], lane);\n            FENCE();\n            if (i < MFMAS) product[i % 3] = mfma(w[tile % 2], its[i % AT_ONCE].x[tile / COLUMN_TILES], 0.f);\n            FENCE();\n            if (done >= 0) add_scaled(sum[of][n % COLUMN_TILES], its[of].scale[n / COLUMN_TILES], product[done % 3]);\n        }\n        FENCE();\n    };\n    auto store = [&](f32x4 (&its)[COLUMN_TILES], int tile) {  // rounded to bf16, then to fp8 by the largest of the 128, which 4 lanes have\n        const int row = row0 + tile * 16;\n        float highest = 1e-10f;\n#pragma unroll\n        for (int i = 0; i < BLOCK / 4; ++i) {\n            its[i / 4][i % 4] = (float)(__bf16)its[i / 4][i % 4];\n            highest = max(highest, fabsf(its[i / 4][i % 4]));\n        }\n        highest = highest_of_parts(highest);\n        const float scale = highest * (1.f / 448.f), inverse = 1.f / scale;\n        char* to = a.x + (((int64_t)(row / PAD) * steps + step) * (PAD / 16) + row % PAD / 16) * OPERAND + key * 16 + part * 4;\n#pragma unroll\n        for (int n = 0; n < COLUMN_TILES; ++n) *(int*)(to + n * 256) = fp8x4(its[n] * inverse);\n        if (part == 0) a.x_scale[(int64_t)step * a.padded + row + key] = scale;\n    };\n    wait_loads();\n    __builtin_amdgcn_s_barrier();\n    for (int tile = wave * AT_ONCE; tile * 16 < rows; tile += WAVES * AT_ONCE) {\n        Rows its[AT_ONCE];\n#pragma unroll\n        for (int i = 0; i < AT_ONCE; ++i) its[i] = read(tile + i);\n        add(its);\n#pragma unroll\n        for (int i = 0; i < AT_ONCE; ++i)\n            if ((tile + i) * 16 < rows) store(sum[i], tile + i);\n    }\n}\n\nstruct ProjectArgs {\n    const char* x;         // as in ValuesArgs, steps = heads * HEAD / BLOCK\n    const char* w;         // [columns / 16, steps, OPERAND]\n    const float* x_scale;  // [steps, padded]\n    const float* w_scale;  // [columns / BLOCK, steps]\n    __bf16* out;\n    int rows, columns, steps, padded;\n};\n\n__device__ __forceinline__ bf16x4 halves(f32x4 v) { return {(__bf16)v[0], (__bf16)v[1], (__bf16)v[2], (__bf16)v[3]}; }\n// The sums of 16 rows and 16 columns, 4 columns a lane, to the output. Rows past the last are not there to write.\n__device__ __forceinline__ void store(const ProjectArgs& a, int row, int column, f32x4 sum, int lane) {\n    char* to = (char*)(a.out + (int64_t)row * a.columns + column);\n    if (lane % 16 < a.rows - row) *(bf16x4*)(to + (unsigned)(lane % 16 * a.columns * 2 + lane / 16 * 8)) = halves(sum);\n}\n// The same of 32 columns, 64 bytes in a row at once, which the memory takes as fast as 32. For that, lanes 16 apart exchange a half.\n__device__ __forceinline__ void store(const ProjectArgs& a, int row, int column, f32x4 left, f32x4 right, int lane) {\n    const bool odd = lane & 16;\n    const i32x2 l = __builtin_bit_cast(i32x2, halves(left)), r = __builtin_bit_cast(i32x2, halves(right));\n    const i32x2 kept = {odd ? r[0] : l[0], odd ? r[1] : l[1]}, given = {odd ? l[0] : r[0], odd ? l[1] : r[1]};\n    const i32x2 got = {__builtin_amdgcn_ds_bpermute((lane ^ 16) * 4, given[0]), __builtin_amdgcn_ds_bpermute((lane ^ 16) * 4, given[1])};\n    char* to = (char*)(a.out + (int64_t)row * a.columns + column);\n    if (lane % 16 < a.rows - row)\n        *(i32x4*)(to + (unsigned)(lane % 16 * a.columns * 2 + (odd ? 32 : 0) + lane / 32 * 16)) =\n            i32x4{odd ? got[0] : kept[0], odd ? got[1] : kept[1], odd ? kept[0] : got[0], odd ? kept[1] : got[1]};\n}\n\n// output = values x o_proj. A workgroup has DOWN x TILES x 16 rows and ACROSS x COLUMN_TILES x 16 columns over all of k, 128 values\n// of k a step; each of its DOWN x ACROSS waves has TILES x COLUMN_TILES MFMAs a step. SLOTS steps of x and w are in LDS or on the\n// way there. A step's x comes in halves, the first with w and the scales: half a step takes the place of the one just read.\ntemplate <int DOWN, int ACROSS, int TILES, int COLUMN_TILES, int SLOTS>\n__global__ __attribute__((amdgpu_flat_work_group_size(DOWN * ACROSS * 64, DOWN * ACROSS * 64), amdgpu_waves_per_eu(DOWN * ACROSS > 4 ? 2 : 1))) void\nproject(ProjectArgs a, Spread spread) {\n    constexpr int WAVES = DOWN * ACROSS, X_TILES = DOWN * TILES, W_TILES = ACROSS * COLUMN_TILES, HALF = TILES / 2;\n    constexpr int ROWS = X_TILES * 16, COLUMNS = W_TILES * 16;\n    constexpr int X_LOADS = X_TILES / WAVES, W_LOADS = 2 * W_TILES / WAVES;  // of a wave, 1 KB each: of half of a step's x, of its w\n    constexpr int STEP_LOADS = 2 * X_LOADS + W_LOADS;\n    constexpr int TOGETHER = COLUMN_TILES % 8 ? COLUMN_TILES % 4 ? COLUMN_TILES % 2 ? 1 : 2 : 4 : 8;  // column tiles sure to be of one block of 128\n    static_assert(X_LOADS * WAVES == X_TILES && W_LOADS * WAVES == 2 * W_TILES && TILES % 2 == 0);\n    __shared__ __attribute__((aligned(16))) char s_x[SLOTS][X_TILES][OPERAND];\n    __shared__ __attribute__((aligned(16))) char s_w[SLOTS][W_TILES][OPERAND];\n    __shared__ __attribute__((aligned(16))) float s_x_scale[SLOTS][PAD];\n\n    const int thread = threadIdx.x, lane = thread & 63, wave = first_lane(thread >> 6);\n    const int key = lane & 15, part = lane >> 4;\n    const int its_row = wave / ACROSS * TILES * 16, its_column = wave % ACROSS * COLUMN_TILES * 16;\n    struct Place {\n        int row, column;\n        const char *x, *w, *x_scale;  // of its first step\n        const CONSTANT float* w_scale[COLUMN_TILES / TOGETHER];\n    };\n    // neighbours in the order of the places are 4 down and 8 across: those a die has at a time share what they read\n    auto place = [&](int index) {\n        const int down = (a.rows + ROWS - 1) / ROWS, across = a.columns / COLUMNS;\n        const int four = index / (4 * across), high = min(4, down - 4 * four), i = index - 4 * four * across;\n        const int row = (4 * four + i / 8 % high) * ROWS, column = (i / 8 / high * 8 + i % 8) * COLUMNS;\n        Place its{row, column, a.x + ((int64_t)(row / PAD) * a.steps * (PAD / 16) + row % PAD / 16) * OPERAND,\n                  a.w + (int64_t)(column / 16) * a.steps * OPERAND, (const char*)(a.x_scale + row)};\n#pragma unroll\n        for (int c = 0; c < COLUMN_TILES / TOGETHER; ++c)\n            its.w_scale[c] = (const CONSTANT float*)a.w_scale + (column + its_column + c * TOGETHER * 16) / BLOCK * a.steps;\n        return its;\n    };\n    int turn = 0;\n    if (spread.at(blockIdx.x, turn) >= spread.count) return;\n    Place its = place(spread.at(blockIdx.x, turn)), next, before, from = its;  // from: where the next step to load is\n\n    // What a wave loads: 1 KB pieces of a step, PIECES[half] with a half of it: of x, then with the first half of w and the scales.\n    const unsigned x_lds = lds_offset(s_x), w_lds = lds_offset(s_w), scale_lds = lds_offset(s_x_scale);\n    unsigned x_piece[2][X_LOADS], w_piece[W_LOADS];  // a lane's place in a step's x, in w\n#pragma unroll\n    for (int n = 0; n < 2 * X_LOADS; ++n) {\n        const int kb = wave * X_LOADS + n % X_LOADS, half = n / X_LOADS;\n        x_piece[half][n % X_LOADS] = (kb / 2 / HALF * TILES + half * HALF + kb / 2 % HALF) * OPERAND + kb % 2 * 1024 + lane * 16;\n    }\n#pragma unroll\n    for (int n = 0; n < W_LOADS; ++n) {\n        const int kb = wave * W_LOADS + n;\n        w_piece[n] = kb / 2 * a.steps * OPERAND + kb % 2 * 1024 + lane * 16;\n    }\n    constexpr int PIECES[2] = {X_LOADS + W_LOADS + 1, X_LOADS};\n    auto load = [&](int slot, int half, int n) {\n        if (n < X_LOADS) {\n            const int kb = wave * X_LOADS + n, tile = kb / 2 / HALF * TILES + half * HALF + kb / 2 % HALF;\n            load_to_lds(from.x, x_piece[half][n], x_lds + (slot * X_TILES + tile) * OPERAND + kb % 2 * 1024);\n        } else if (n < X_LOADS + W_LOADS) {\n            load_to_lds(from.w, w_piece[n - X_LOADS], w_lds + (slot * W_TILES * 2 + wave * W_LOADS + n - X_LOADS) * 1024);\n        } else if (wave == 0) {\n            load_to_lds(from.x_scale, lane % (ROWS / 4) * 16, scale_lds + slot * PAD * 4);\n        }\n        if (half == 1 && n + 1 == PIECES[1]) from.x += PAD / 16 * OPERAND, from.w += OPERAND, from.x_scale += a.padded * 4;\n    };\n    // Before half a step is read: until it is there and every wave has read what came before, whose place the next to come takes.\n    auto meet = [&](int step, bool more) {\n        wait_lds_reads();\n        wait_loads<(SLOTS - 1) * STEP_LOADS>();\n        if (!more && step + SLOTS > a.steps) wait_loads();\n        __builtin_amdgcn_s_barrier();\n    };\n    i32x8 x[2], w[COLUMN_TILES];\n    float x_scale[TILES], w_scale[COLUMN_TILES / TOGETHER];\n    auto read_x = [&](int slot, int tile) { x[tile % 2] = tile_at(s_x[slot][its_row / 16 + tile], lane); };\n    auto read_w = [&](int slot, int c) { w[c] = tile_at(s_w[slot][its_column / 16 + c], lane); };\n    const CONSTANT float* w_scales[COLUMN_TILES / TOGETHER];\n    auto scales_of = [&](const Place& of, int step) {  // w's scales are read at of's, its first step as this one\n#pragma unroll\n        for (int c = 0; c < COLUMN_TILES / TOGETHER; ++c) w_scales[c] = of.w_scale[c] - step;\n    };\n    auto read_scales = [&](int step, int slot) {\n#pragma unroll\n        for (int t = 0; t < TILES; ++t) x_scale[t] = s_x_scale[slot][its_row + t * 16 + key];\n#pragma unroll\n        for (int c = 0; c < COLUMN_TILES / TOGETHER; ++c) w_scale[c] = *(const CONSTANT float*)((const CONSTANT char*)w_scales[c] + (unsigned)step * 4);\n    };\n\n    constexpr int MFMAS = TILES * COLUMN_TILES, PAIR = COLUMN_TILES % 2 ? 1 : 2;  // of tiles, that are stored together\n    f32x4 sum[MFMAS], product[3];  // of this MFMA and the two before\n    float its_scale[COLUMN_TILES / TOGETHER], scale[3];\n#pragma unroll\n    for (int i = 0; i < 2 * SLOTS; ++i)\n#pragma unroll\n        for (int n = 0; n < PIECES[i % 2]; ++n) load(i / 2, i % 2, n);\n    wait_loads<SLOTS * STEP_LOADS - X_LOADS - W_LOADS>();\n    __builtin_amdgcn_s_barrier();\n    read_x(0, 0);\n    scales_of(its, 0);\n    read_scales(0, 0);\n#pragma unroll\n    for (int c = 0; c < COLUMN_TILES; ++c) read_w(0, c);\n    int slot = 0;\n    auto store_sums = [&](const Place& of, int i) {  // of MFMAs i and i + 1, or of i\n        const int row = of.row + its_row + i / COLUMN_TILES * 16, column = of.column + its_column + i % COLUMN_TILES * 16;\n        if constexpr (PAIR == 2)\n            store(a, row, column, sum[i], sum[i + 1], lane);\n        else\n            store(a, row, column, sum[i], lane);\n#pragma unroll\n        for (int n = 0; n < PAIR; ++n) sum[i + n] = 0.f;\n    };\n    // more: there are steps to load. fresh: a place's first step, during which the last place's sums are stored.\n    auto take = [&](int step, auto more, auto fresh) {\n        const int after = SLOTS == 2 ? 1 - slot : slot + 1 == SLOTS ? 0 : slot + 1;\n#pragma unroll\n        for (int i = 0; i < MFMAS; ++i) {\n            const int t = i / COLUMN_TILES, c = i % COLUMN_TILES;\n            const bool last = t + 1 == TILES;  // of the step: what is read now is the next one's\n            FENCE();\n            product[0] = mfma(w[c], x[t % 2], 0.f);\n            FENCE();\n            if (c == 0) {\n#pragma unroll\n                for (int n = 0; n < COLUMN_TILES / TOGETHER; ++n) its_scale[n] = x_scale[t] * w_scale[n];\n                if (t + 1 == HALF || last) meet(step + last, more);\n                read_x(last ? after : slot, (t + 1) % TILES);\n                if (last) read_scales(step + 1, after);\n            }\n            if (last) read_w(after, c);\n            // the pieces that take the place of what was read before the barrier, one an MFMA\n            constexpr int SPAN[2] = {HALF * COLUMN_TILES, COLUMN_TILES}, FIRST[2] = {(HALF - 1) * COLUMN_TILES, (TILES - 1) * COLUMN_TILES};\n#pragma unroll\n            for (int half = 0; half < 2; ++half)\n#pragma unroll\n                for (int n = 0; n < PIECES[half]; ++n)\n                    if (more && i == FIRST[half] + min(n, SPAN[half] - 1)) load(slot, half, n);\n            scale[0] = its_scale[c / TOGETHER];\n            if (fresh && i > 1 && i % PAIR == 0) store_sums(before, i - 2);\n            // two MFMAs later, when the product is there: a wave alone then keeps its SIMD's MFMA unit busy\n            add_scaled(sum[(i + MFMAS - 2) % MFMAS], scale[2], product[2]);\n            product[2] = product[1], product[1] = product[0];\n            scale[2] = scale[1], scale[1] = scale[0];\n        }\n#pragma unroll\n        for (int i = MFMAS - 2; i < MFMAS; i += PAIR)\n            if (fresh) store_sums(before, i);\n        slot = after;\n    };\n#pragma unroll\n    for (int i = 0; i < MFMAS; ++i) sum[i] = 0.f;\n#pragma unroll\n    for (int i = 1; i < 3; ++i) product[i] = 0.f, scale[i] = 0.f;\n    for (bool more = true; more; before = its, its = next) {\n        int step = 0;\n        scales_of(its, 0);\n        const int index = spread.at(blockIdx.x, ++turn);\n        more = index < spread.count;\n        next = more ? place(index) : its;\n        if (turn > 1) take(step++, std::true_type(), std::true_type());\n        for (; step < a.steps - (more ? 0 : SLOTS); ++step) {\n            // branches, by the empty assembly: else all of it is selected anew in each step\n            if (step == a.steps - SLOTS) {\n                asm volatile(\"\");\n                from = next;\n            }\n            if (step == a.steps - 1) {\n                asm volatile(\"\");\n                scales_of(next, a.steps);\n            }\n            take(step, std::true_type(), std::false_type());\n        }\n        for (; step < a.steps; ++step) {\n            if (step == a.steps - 1) scales_of(its, a.steps);  // no step follows: any that is there\n            take(step, std::false_type(), std::false_type());\n        }\n    }\n    FENCE();\n    add_scaled(sum[MFMAS - 2], scale[2], product[2]);\n    add_scaled(sum[MFMAS - 1], scale[1], product[1]);\n#pragma unroll\n    for (int i = 0; i < MFMAS; i += PAIR) store_sums(before, i);\n}\n\n// The same for few rows. A workgroup has DOWN x 32 rows and 32 columns, a wave 32 rows and 16 columns: two MFMAs a step, done long\n// before the next step's operands are out of LDS. So those are read a whole step ahead, and a step computes little else.\ntemplate <int DOWN>\n__global__ __attribute__((amdgpu_flat_work_group_size(DOWN * 128, DOWN * 128))) void few(ProjectArgs a, Spread spread) {\n    constexpr int WAVES = DOWN * 2, ROWS = DOWN * 32, COLUMNS = 32, TILES = DOWN * 2 + 2;\n    constexpr int SLOTS = 12;                  // steps in LDS or on the way there, no more than there are steps: 16 with 8 heads\n    constexpr int PIECES = 2 * TILES / WAVES;  // of 1 KB, that a wave loads each step\n    struct Slot {\n        char x[DOWN * 2][OPERAND], w[2][OPERAND];\n        float x_scale[WAVES][64];\n    };\n    __shared__ __attribute__((aligned(16))) Slot s_slot[SLOTS];\n    __shared__ float s_w_scale[WAVES * 64];\n\n    const int thread = threadIdx.x, lane = thread & 63, wave = first_lane(thread >> 6);\n    const int key = lane & 15, part = lane >> 4;\n    const int index = spread.at(blockIdx.x);\n    if (index >= spread.count) return;\n    const int across = a.columns / COLUMNS, column0 = index % across * COLUMNS, row0 = index / across * ROWS, its_row = row0 + wave / 2 * 32;\n\n    const char* from[PIECES];  // of the next step to load, and from a step to the next\n    int stride[PIECES];\n#pragma unroll\n    for (int n = 0; n < PIECES; ++n) {\n        const int piece = wave * PIECES + n, tile = piece / 2;\n        const char* x = a.x + ((int64_t)(row0 / PAD) * a.steps * (PAD / 16) + row0 % PAD / 16 + tile) * OPERAND;\n        const char* w = a.w + (int64_t)(column0 / 16 + tile - DOWN * 2) * a.steps * OPERAND;\n        from[n] = (tile < DOWN * 2 ? x : w) + piece % 2 * 1024, stride[n] = tile < DOWN * 2 ? PAD / 16 * OPERAND : OPERAND;\n    }\n    const char* scale_from = (const char*)(a.x_scale + its_row);\n    const unsigned lds = lds_offset(s_slot);\n    auto load = [&](int slot) {\n        const unsigned to = lds + slot * sizeof(Slot);\n#pragma unroll\n        for (int n = 0; n < PIECES; ++n) load_to_lds(from[n], lane * 16, to + (wave * PIECES + n) * 1024), from[n] += stride[n];\n        load_word_to_lds(scale_from, lane % 32 * 4, to + offsetof(Slot, x_scale) + wave * 256), scale_from += a.padded * 4;\n    };\n    struct Step {\n        i32x8 x[2], w;\n        float x_scale[2], w_scale, scale[2];\n        f32x4 product[2];\n    } steps[2];\n    auto read = [&](int step, int slot, Step& to) {\n        const Slot& from = s_slot[slot];\n#pragma unroll\n        for (int t = 0; t < 2; ++t) to.x[t] = tile_at(from.x[wave / 2 * 2 + t], lane), to.x_scale[t] = from.x_scale[wave][t * 16 + key];\n        to.w = tile_at(from.w[wave % 2], lane);\n        to.w_scale = s_w_scale[step];\n    };\n    f32x4 sum[2] = {0.f, 0.f};\n    int slot = 0;\n    // `other` has the last step's products, then the next one's operands. LEFT: steps that may be under way when those are read.\n    auto take = [&](int step, Step& its, Step& other, auto left, bool more) {\n        if (more || step + 1 < a.steps) {\n            wait_lds_reads();\n            wait_loads<decltype(left)::value * (PIECES + 1)>();\n            __builtin_amdgcn_s_barrier();\n            const int free = slot;\n            slot = slot + 1 == SLOTS ? 0 : slot + 1;\n            read(step + 1, slot, other);\n            if (more) load(free);\n        }\n#pragma unroll\n        for (int t = 0; t < 2; ++t) {\n            FENCE();\n            its.product[t] = mfma(its.w, its.x[t], 0.f);\n            FENCE();\n            its.scale[t] = its.x_scale[t] * its.w_scale;\n            add_scaled(sum[t], other.scale[t], other.product[t]);\n        }\n    };\n    const int of_w = column0 / BLOCK * a.steps;\n    load_word_to_lds((const char*)(a.w_scale + of_w), min(thread, a.steps - 1) * 4, lds_offset(s_w_scale) + wave * 256);\n#pragma unroll\n    for (int i = 0; i < SLOTS; ++i) load(i);\n    wait_loads<(SLOTS - 1) * (PIECES + 1)>();\n    __builtin_amdgcn_s_barrier();\n    read(0, 0, steps[0]);\n#pragma unroll\n    for (int t = 0; t < 2; ++t) steps[1].product[t] = 0.f, steps[1].scale[t] = 0.f;\n    int step = 0;\n    for (; step < a.steps - SLOTS; step += 2) {\n        take(step, steps[0], steps[1], std::integral_constant<int, SLOTS - 2>(), true);\n        take(step + 1, steps[1], steps[0], std::integral_constant<int, SLOTS - 2>(), true);\n    }\n    repeat<SLOTS>([&](auto i) {\n        constexpr int I = decltype(i)::value;\n        take(step + I, steps[I % 2], steps[1 - I % 2], std::integral_constant<int, I < SLOTS - 2 ? SLOTS - 2 - I : 0>(), false);\n    });\n    FENCE();\n#pragma unroll\n    for (int t = 0; t < 2; ++t) {\n        add_scaled(sum[t], steps[1].scale[t], steps[1].product[t]);\n        store(a, its_row + t * 16, column0 + wave % 2 * 16, sum[t], lane);\n    }\n}\n\n// A kernel for o_proj and its workgroup.\nstruct Shape {\n    void (*kernel)(ProjectArgs, Spread);\n    int threads, rows, columns;\n    bool in_turn;  // it takes one place after another\n    int round;  // us that a group for each of the GPU's 256 compute units takes; it is their ratios that choose a kernel\n    int groups(int m, int n) const { return (m + rows - 1) / rows * (n / columns); }\n    int us(int m, int n) const { return (groups(m, n) + 255) / 256 * round; }\n};\ntemplate <int DOWN, int ACROSS, int TILES, int COLUMN_TILES, int SLOTS>\nShape shape(int round) {\n    return {project<DOWN, ACROSS, TILES, COLUMN_TILES, SLOTS>, DOWN * ACROSS * 64, DOWN * TILES * 16, ACROSS * COLUMN_TILES * 16, true, round};\n}\n\n// The heads' values between the two, as x and x_scale of ValuesArgs.\nstruct Values {\n    int padded;\n    at::Tensor codes, scales;\n    Values(int rows, int heads, const at::Tensor& weight, const at::Tensor& weight_scale)\n        : padded((rows + PAD - 1) / PAD * PAD),\n          codes(at::empty({padded, heads * HEAD}, weight.options())),\n          scales(at::empty({heads * HEAD / BLOCK, padded}, weight_scale.options())) {}\n};\n\ninline void launch_values(const at::Tensor& codes, const at::Tensor& scales, int rows, const at::Tensor& w_vc, const at::Tensor& w_scale, Values& to,\n                          hipStream_t stream) {\n    const int heads = (int)w_vc.size(0), steps = heads * (HEAD / BLOCK);\n    // a group a compute unit, and a wave 32 rows at a time: a second group there costs more than it brings\n    const int each = (int)(((int64_t)rows * steps + 256 * 32 - 1) / (256 * 32) * 32);\n    const ValuesArgs a{(const char*)codes.const_data_ptr(), (const float*)scales.const_data_ptr(), (const char*)w_vc.const_data_ptr(),\n                       (const float*)w_scale.const_data_ptr(), (char*)to.codes.mutable_data_ptr(), (float*)to.scales.mutable_data_ptr(), rows, heads, to.padded};\n    const Spread spread((rows + each - 1) / each * steps);\n    values<<<spread.groups(), 512, 0, stream>>>(a, each, spread);\n}\n\ninline void launch_project(const Values& x, int rows, const at::Tensor& weight, const at::Tensor& weight_scale, at::Tensor& out, hipStream_t stream) {\n    const int columns = (int)weight.size(0);\n    const ProjectArgs a{(const char*)x.codes.const_data_ptr(), (const char*)weight.const_data_ptr(), (const float*)x.scales.const_data_ptr(),\n                        (const float*)weight_scale.const_data_ptr(), (__bf16*)out.mutable_data_ptr(), rows, columns, (int)x.scales.size(0), x.padded};\n    static const Shape shapes[] = {{few<1>, 128, 32, 32, false, 22}, {few<2>, 256, 64, 32, false, 32}, shape<2, 2, 2, 2, 8>(43),  shape<2, 2, 2, 3, 6>(58),\n                                   shape<2, 2, 4, 3, 5>(80),  shape<2, 4, 4, 3, 3>(121), shape<4, 2, 4, 6, 2>(180), shape<4, 2, 4, 8, 2>(219)};\n    const Shape* best = std::min_element(std::begin(shapes), std::end(shapes),\n                                         [&](const Shape& p, const Shape& q) { return p.us(rows, columns) < q.us(rows, columns); });\n    const Spread spread(best->groups(rows, columns), best->in_turn);\n    const auto kernel = best->kernel;\n    kernel<<<spread.groups(), best->threads, 0, stream>>>(a, spread);\n}\n\n// The attention, fp8 `codes` [heads, rows, 512] with `scales` [heads, rows, 4], to out [rows, columns of weight] in bf16.\ninline void run(const at::Tensor& codes, const at::Tensor& scales, int rows, const at::Tensor& w_vc, const at::Tensor& w_scale, const at::Tensor& weight,\n                const at::Tensor& weight_scale, at::Tensor& out, hipStream_t stream) {\n    Values x(rows, (int)w_vc.size(0), weight, weight_scale);\n    launch_values(codes, scales, rows, w_vc, w_scale, x, stream);\n    launch_project(x, rows, weight, weight_scale, out, stream);\n}\n\n}  // namespace after\n",
+    "attend.h": "// The attention of up to 64 queries, those of ROWS neighbouring rows, over their list of tokens, 128 tokens a step.\n//\n// A SIMD has two waves of a workgroup, of 256 registers each: one scores 32 of a step's tokens for all queries, the other sums up a quarter\n// of the 512 values of all 128 of the step before. So each byte of K is read once, and of V, and while one wave waits the other computes.\n// The weights go from the first to the second in fp8, each query's 32 of a wave at an exponent of their own, which the MFMA takes.\n//\n// A workgroup takes one group of queries after another, without a pause: a group's stages are its queries and then its steps. While a stage\n// is scored, the next one's data come in to LDS, and the list of the one after that. The waves meet once a stage: when all its weights are\n// there, beside the first scores of the next. The waves that sum up have the time for what comes in, but for the tokens a wave scores first.\n//\n// A token a row does not list gets a score of -1.6e6 in the MFMA itself: the last one has 64 values of K to spare, where a token has\n// flags of the rows that do not list it and a query a large negative number for its own row's.\n#pragma once\n#include \"common.h\"\n\nnamespace attend {\n\nconstexpr int QUERIES = 64, TOPK = 2048;                                            // of a group at most, and slots of a row's list\nconstexpr int STEP = 128, SIMDS = 4, THREADS = 2 * SIMDS * 64, OWN = STEP / SIMDS;  // tokens of a step, and those a wave scores\nconstexpr int SHARE = LATENT / SIMDS, PIECES = SHARE / 16;                          // values a wave sums up: bytes, and 16 bytes each\nconstexpr int PRODUCTS = LATENT / BLOCK + 1;                                        // MFMAs of the scores of 16 tokens and 16 queries\nconstexpr float SCALE = 0.0625f * 1.4426950408889634f;                              // the scores' for exp2\nconstexpr int NONE = -100000, FAR = 96;  // below: the exponent where no token is listed; how far one may be above the anchor\n\nstruct Args {\n    const char *query, *cache;\n    const unsigned* entries;     // a group's list: a slot, and from bit 24 on the rows that have it; of one row, the slots or -1\n    const unsigned char* tiles;  // of a step: the rows that have any of its tokens; null for one row\n    const int* counts;           // a group's steps; null for one row\n    int rows;\n    char* codes;                 // [heads, rows, LATENT]\n    float* scales;               // [heads, rows, SIMDS]\n};\n\nstruct Shared {  // in LDS; what is there twice is of a stage and of the next\n    char latent[2][SIMDS][STEP][SHARE], rope[STEP][ROPE];\n    char weights[2][QUERIES][STEP];\n    int exponents[2][QUERIES][SIMDS];\n    int list[4][STEP];\n    struct { int steps[64]; unsigned char tiles[256]; } about[2];  // a group's counts, or its first entry of each step, and its tiles\n    int anchor[SIMDS][QUERIES];                                 // of a query: a wave's sums are in units of 2 to the anchor + 127\n    float total[QUERIES], highest[SIMDS][QUERIES];\n    int plan[4][2];                                             // the stages: what of the following, and the group\n};\n// What a stage is.\nenum {\n    BLOCKS_OF = 15,    // a step: the blocks of 16 queries that have any of its tokens, a bit each\n    HAS_QUERIES = 16,  // a group's first, in which its queries come out of LDS and nothing is scored\n    HAS_TOKENS = 32,   // a step\n    LAST = 64,         // the group's last: its last step, or nothing else where no row lists a token\n    OVER = 128,        // none: the workgroup has no more groups\n};\n\ntemplate <typename T>\n__device__ __forceinline__ T lds_read(unsigned at) {\n    return *(LOCAL const T*)(LOCAL const char*)at;\n}\ntemplate <typename T>\n__device__ __forceinline__ void lds_write(unsigned at, T x) {\n    *(LOCAL T*)(LOCAL char*)at = x;\n}\n\n// Where in the KV pool a piece of 16 bytes of a list's entry is; of one that is no token, slot 0's.\ntemplate <bool UNION>\n__device__ __forceinline__ const char* place_of(const char* cache, int entry, int piece) {\n    const char* at;\n    if (!UNION) entry = max(entry, 0);\n    asm(\"v_mad_u32_u24 %1, %1, %3, %4\\n\\tv_mad_u64_u32 %0, vcc, %1, 16, %2\" : \"=&v\"(at), \"+v\"(entry) : \"s\"(cache), \"n\"(DIM / 16), \"v\"(piece) : \"vcc\");\n    return at;\n}\n\nconstexpr int blocks_of(int queries) { return (queries + 15) / 16; }\n\n// The stages of a workgroup, one after another; of one wave\ntemplate <int ROWS, int HEADS>\nstruct Stages {\n    static constexpr int BLOCKS = blocks_of(ROWS * HEADS);\n    const Args& a;\n    Shared& shared;\n    const Spread& spread;\n    const unsigned& lane;\n    int turn = 0;  // the next group's\n    int group = 0, step = 0, steps = 0, flags = LAST;\n\n    __device__ __forceinline__ void ask() {\n        const int64_t group = spread.at(first_lane(blockIdx.x), turn);\n        if (group >= spread.count) return;\n        const unsigned to = lds_offset(&shared.about[turn % 2]);\n        if constexpr (ROWS > 1) {\n            load_word_to_lds((const char*)(a.counts + group), 0, to);\n            const int tiles = ROWS * (TOPK / STEP);\n            load_word_to_lds((const char*)a.tiles + group * tiles, lane % (tiles / 4) * 4, to + sizeof(shared.about[0].steps));\n        } else {\n            load_word_to_lds((const char*)(a.entries + group * TOPK), lane % (TOPK / STEP) * STEP * 4, to);\n        }\n    }\n    __device__ __forceinline__ void advance() {  // what ask() asked for last is there\n        if (flags & OVER) return;\n        if (flags & LAST) {\n            const auto& about = shared.about[turn % 2];\n            group = spread.at(first_lane(blockIdx.x), turn), flags = OVER;\n            if (group >= spread.count) return;\n            steps = ROWS > 1 ? first_lane(about.steps[0])\n                             : count(lanes_of(lane < TOPK / STEP && about.steps[lane] >= 0));\n            flags = HAS_QUERIES, step = -1;\n            ++turn;\n        } else {\n            ++step;\n            int blocks = (1 << BLOCKS) - 1;\n            if (ROWS > 1) {\n                blocks = first_lane(shared.about[(turn - 1) % 2].tiles[step]);  // a bit a row\n                if (HEADS == 8) blocks |= blocks >> 1, blocks = (blocks & 1) | (blocks >> 1 & 2) | (blocks >> 2 & 4) | (blocks >> 3 & 8);\n            }\n            flags = steps > 0 ? blocks | HAS_TOKENS : 0;\n            if (step + 1 >= steps) flags |= LAST;\n        }\n    }\n    __device__ __forceinline__ void write(unsigned slot) const { shared.plan[slot % 4][0] = flags, shared.plan[slot % 4][1] = group; }\n    __device__ __forceinline__ void load_list(unsigned slot) const {\n        const int* from = (const int*)a.entries + (int64_t)group * ROWS * TOPK + step * STEP;\n#pragma unroll\n        for (int i = 0; i < 2; ++i) load_word_to_lds((const char*)(from + i * 64), lane * 4, lds_offset(shared.list) + (slot % 4 * STEP + i * 64) * 4);\n    }\n};\n\ntemplate <int ROWS, int HEADS>\n__device__ __forceinline__ void score(const Args& a, Shared& shared) {\n    constexpr bool UNION = ROWS > 1;\n    constexpr int BLOCKS = blocks_of(ROWS * HEADS);\n    unsigned lane = threadIdx.x & 63;\n    pin(lane);  // worked out anew, for the other kind's registers not to be held here\n    const int own = scalar(threadIdx.x >> 6);\n    auto key = [&] { return lane & 15; };\n    auto part = [&] { return lane >> 4; };  // of an MFMA operand, a lane's row and its part of the columns\n    const unsigned latent_lds = lds_offset(shared.latent), rope_lds = lds_offset(shared.rope) + own * OWN * ROPE;\n\n    i32x8 q[BLOCKS][PRODUCTS];\n    auto read_queries = [&](unsigned slot) {\n        const unsigned at = latent_lds + slot % 2 * sizeof(shared.latent[0]) + key() * 64 + part() * 16;\n        auto piece = [&](int b, int i) { return lds_read<i32x4>(at + (b * (DIM / 64) + i) * 1024); };\n#pragma unroll\n        for (int b = 0; b < BLOCKS; ++b) {\n#pragma unroll\n            for (int i = 0; i < LATENT / BLOCK; ++i) q[b][i] = joined(piece(b, i * 2), piece(b, i * 2 + 1));\n            const int row = (b * 16 + key()) / HEADS;\n            int less = 0xFEFEFEFE;  // -448\n            pin(less);\n            const int even = row == part() * 2 ? less : 0, odd = row == part() * 2 + 1 ? less : 0;\n            q[b][LATENT / BLOCK] = joined(piece(b, LATENT / 64), i32x4{even, even, odd, odd});\n            pin(q[b][LATENT / BLOCK]);  // or the compiler holds it twice\n        }\n    };\n\n    i32x8 k[PRODUCTS];  // of the token 16 t + key of the wave's\n    // Where they are: the bits of a stage, of t and of the second 64 bytes are none of the lane's own, so that one register does for all.\n    unsigned latent_at = latent_lds + (own * OWN + key()) * SHARE + (part() ^ key() % 8) * 16;\n    pin(latent_at);\n    const f32x2 scale{SCALE, SCALE};\n    auto multiply_all = [&](int b, f32x4& sum, auto beside) {  // the rotated values' product first, so that the next tokens' are read first\n        repeat<PRODUCTS>([&](auto n) {\n            constexpr int i = (n + PRODUCTS - 1) % PRODUCTS;\n            FENCE();\n            if constexpr (n == 0) sum = mfma(k[i], q[b][i]);\n            else mfma_to(sum, k[i], q[b][i]);\n            FENCE();\n            beside(n);\n        });\n    };\n    unsigned half_at[2];\n    int entry;\n    i32x4 rotated;\n    auto read_k = [&](unsigned slot, int t, int n) {  // in as many parts: each where the product before was the last to need its registers\n        if (n == 0) {\n            const unsigned room = slot % 2 * sizeof(shared.latent[0]) + t * 16 * SHARE;\n            half_at[0] = latent_at ^ scalar(room), half_at[1] = latent_at ^ scalar(room + 64);\n            entry = shared.list[slot % 4][own * OWN + t * 16 + key()];\n            rotated = lds_read<i32x4>(rope_lds + (t * 16 + key()) * ROPE + (part() ^ key() % 4) * 16);\n        } else {\n            const unsigned on = (n - 1) * sizeof(shared.latent[0][0]);\n            k[n - 1] = joined(lds_read<i32x4>(half_at[0] + on), lds_read<i32x4>(half_at[1] + on));\n        }\n        if (n == PRODUCTS - 2) {\n            // 448 where the row does not list the token; of one row, everywhere, as its query is 0 but at the first\n            auto without = [&](int row) { return (UNION ? __builtin_amdgcn_sbfe(~entry, 24 + row, 1) : entry >> 31) & 0x7E7E7E7E; };\n            const int even = without(part() * 2), odd = UNION ? without(part() * 2 + 1) : even;\n            k[LATENT / BLOCK] = joined(rotated, i32x4{even, even, odd, odd});\n            pin(k[LATENT / BLOCK]);  // or the compiler puts it off until right before its product, which has to wait then\n        }\n    };\n\n    // The weights of a block's scores x, 8 tokens of a query a lane, in as many parts as a block has MFMAs in the step's second half, for\n    // beside the next block's. In assembly: it keeps the parts where they are, and no more waits in them than the hardware asks for.\n    float up[8], most, twin;\n    unsigned weights = lds_offset(shared.weights) + key() * STEP + (own * 2 ^ key() % 8) * 16 + part() * 4;  // the first 4 tokens'\n    pin(weights);\n    auto raise = [&](const f32x4& x, int i) {\n        asm volatile(\"v_fma_f32 %0, %2, %4, -%5\\n\\tv_fma_f32 %1, %3, %4, -%5\\n\\tv_exp_f32 %0, %0\\n\\tv_exp_f32 %1, %1\"\n                     : \"=&v\"(up[i]), \"=&v\"(up[i + 1]) : \"v\"(x[i % 4]), \"v\"(x[i % 4 + 1]), \"s\"(SCALE), \"v\"(most));\n    };\n    auto weigh = [&](f32x4& low, f32x4& high, unsigned slot, int b, int i) {\n        switch (i) {\n        case 0: asm volatile(\"v_max3_f32 %0, %1, %2, %3\\n\\tv_max_f32 %0, %0, %4\" : \"=&v\"(most) : \"v\"(low[0]), \"v\"(low[1]), \"v\"(low[2]), \"v\"(low[3])); break;\n        case 1:\n            asm volatile(\"s_nop 2\\n\\tv_max3_f32 %0, %0, %2, %3\\n\\tv_max3_f32 %0, %0, %4, %5\\n\\tv_mov_b32 %1, %0\\n\\t\"\n                         \"s_nop 0\\n\\tv_permlane16_swap_b32 %0, %1\\n\\tv_max_f32 %0, %0, %1\\n\\tv_mov_b32 %1, %0\"\n                         : \"+v\"(most), \"=&v\"(twin) : \"v\"(high[0]), \"v\"(high[1]), \"v\"(high[2]), \"v\"(high[3]));\n            break;\n        case 2: {  // the largest weight is 128 to 256\n            int exponent;\n            asm volatile(\"v_permlane32_swap_b32 %0, %1\\n\\tv_max_f32 %0, %0, %1\\n\\tv_mul_f32 %0, %3, %0\\n\\t\"\n                         \"v_add_f32 %0, 0xc1000000, %0\\n\\tv_ceil_f32 %0, %0\\n\\tv_cvt_i32_f32 %2, %0\"\n                         : \"+v\"(most), \"+v\"(twin), \"=&v\"(exponent) : \"s\"(SCALE));\n            shared.exponents[slot % 2][b * 16 + key()][own] = exponent;\n            raise(low, 0), raise(low, 2);\n            break;\n        }\n        case 3: raise(high, 4), raise(high, 6); break;\n        case 4: {\n            int code[2];\n            asm volatile(\"v_cvt_pk_fp8_f32 %0, %2, %3\\n\\tv_cvt_pk_fp8_f32 %1, %6, %7\\n\\t\"\n                         \"v_cvt_pk_fp8_f32 %0, %4, %5 op_sel:[0,0,1]\\n\\tv_cvt_pk_fp8_f32 %1, %8, %9 op_sel:[0,0,1]\"\n                         : \"=&v\"(code[0]), \"=&v\"(code[1])\n                         : \"v\"(up[0]), \"v\"(up[1]), \"v\"(up[2]), \"v\"(up[3]), \"v\"(up[4]), \"v\"(up[5]), \"v\"(up[6]), \"v\"(up[7]));\n            const unsigned room = slot % 2 * sizeof(shared.weights[0]) + b * 16 * STEP;\n            lds_write(weights + room, code[0]), lds_write((weights ^ 16) + room, code[1]);\n            most = __builtin_nondeterministic_value(most), twin = __builtin_nondeterministic_value(twin);  // not held any longer\n#pragma unroll\n            for (int j = 0; j < 8; ++j) up[j] = __builtin_nondeterministic_value(up[j]);\n            low = __builtin_nondeterministic_value(low), high = __builtin_nondeterministic_value(high);\n        }\n        }\n    };\n\n    auto forget = [](auto& x) {  // the compiler holds it no longer\n#pragma unroll\n        for (auto& i : x) i = __builtin_nondeterministic_value(i);\n    };\n    auto settle = [] { asm volatile(\"s_nop 15\\n\\ts_nop 3\"); };  // until an MFMA's result is there: in assembly, the compiler does not wait\n\n    // Four blocks of queries that all want every token have the weights of one beside the scores of the next, also from one stage to the\n    // next, and read the tokens beside the last scores of those before.\n    constexpr bool DENSE = !UNION && BLOCKS == 4;\n    constexpr int LAST_BLOCK = BLOCKS - 1;\n    f32x4 last_low, last_high;  // the last block's scores, whose weights come in the next stage\n    meet();\n    unsigned at = 0, next = first_lane(shared.plan[1][0]);\n    for (unsigned slot = 4, over = 0;; ++slot) {\n        const unsigned blocks = scalar(at & BLOCKS_OF);\n        const uint64_t wanted = next & HAS_TOKENS ? ~0ull : 0;\n        unsigned after;\n        int tokens[4];  // of the next stage: 8 of the lanes', twice, then 16, twice\n        const char* from;\n        auto find = [&] {\n            pin(lane);  // for what is worked out of it not to be held from one stage to the next\n            const int* its = shared.list[(slot + 1) % 4] + own * OWN;\n            tokens[0] = its[lane / 8], tokens[1] = its[8 + lane / 8], tokens[2] = its[lane / 4], tokens[3] = its[16 + lane / 4];\n        };\n        // 1 KB each, 16 bytes a lane. A token's pieces lie turned round by the token, so that no read finds two lanes on a bank.\n        auto load = [&](auto i) {  // i: 0 to 7 the first 16 tokens' values, then the rotated ones of the first, and of the others\n            const unsigned to = latent_lds + (slot + 1) % 2 * sizeof(shared.latent[0]) + own * OWN * SHARE;\n            if constexpr (i < 8) {\n                if (i % 4 == 0) from = place_of<UNION>(a.cache, tokens[i / 4], lane % 8 ^ lane / 8);\n                load_to_lds<i % 4 * SHARE, i % 4 * STEP * SHARE + i / 4 * 1024>(from, to, wanted);\n            } else {\n                load_to_lds<LATENT, (i - 8) * 1024>(place_of<UNION>(a.cache, tokens[i - 6], lane % 4 ^ lane / 4 % 4), rope_lds, wanted);\n            }\n        };\n        auto plan_ahead = [&] { return (unsigned)first_lane(shared.plan[(slot + 2) % 4][0]); };\n        auto load_all = [&](auto n) { repeat<n>(load); };\n        auto read_all = [&](unsigned slot, int t) {\n            pin(lane);\n            forget(k);\n#pragma unroll\n            for (int n = 0; n < PRODUCTS; ++n) read_k(slot, t, n);\n        };\n        f32x4 low[BLOCKS], high[BLOCKS];  // the scores of the first 16 tokens, and of the others\n        if (DENSE && blocks) {\n            // the weights are written in vain if the stage before had no scores\n            multiply_all(0, low[0], [&](int n) { weigh(last_low, last_high, slot - 1, LAST_BLOCK, n); });\n            meet();\n            repeat<LAST_BLOCK>([&](auto before) {\n                multiply_all(before + 1, low[before + 1], [&](auto n) {\n                    constexpr int turn = before * PRODUCTS + n;\n                    if (turn == 0) find();\n                    if (turn == 2 + 9) after = plan_ahead();\n                    if constexpr (turn >= 2 && turn < 2 + 9) load(std::integral_constant<int, turn - 2>());\n                    if (before + 1 == LAST_BLOCK) read_k(slot, 1, n);\n                });\n            });\n#pragma unroll\n            for (int b = 0; b < BLOCKS; ++b) {\n                if (b == LAST_BLOCK) wait_loads<>();\n                multiply_all(b, high[b], [&](int n) {\n                    if (b > 0) weigh(low[b - 1], high[b - 1], slot, b - 1, n);\n                    if (b == 0 && n == PRODUCTS - 1) wait_lds_reads(), load(std::integral_constant<int, 9>());  // its place has been read\n                    if (b == LAST_BLOCK) read_k(slot + 1, 0, n);\n                });\n            }\n            last_low = low[LAST_BLOCK], last_high = high[LAST_BLOCK];\n        } else {\n            if (DENSE) {\n                settle();\n#pragma unroll\n                for (int n = 0; n < PRODUCTS; ++n) weigh(last_low, last_high, slot - 1, LAST_BLOCK, n);\n            }\n            meet();\n            find();\n            after = plan_ahead();\n            if (blocks) {\n                load_all(std::integral_constant<int, 9>());\n#pragma unroll\n                for (int b = 0; b < BLOCKS; ++b)\n                    if (!UNION || uniform(blocks) >> b & 1) multiply_all(b, low[b], [](int) {});\n                    else {\n                        int none = NONE;\n                        pin(none);\n                        shared.exponents[slot % 2][b * 16 + key()][own] = none;\n                        low[b] = __builtin_nondeterministic_value(low[b]);  // else held from the stage's begin on\n                    }\n                read_all(slot, 1);\n                wait_lds_reads();\n                load(std::integral_constant<int, 9>());\n#pragma unroll\n                for (int b = 0; b < BLOCKS; ++b)\n                    if (!UNION || uniform(blocks) >> b & 1) {\n                        multiply_all(b, high[b], [](int) {});\n                        settle();\n#pragma unroll\n                        for (int n = 0; n < PRODUCTS; ++n) weigh(low[b], high[b], slot, b, n);\n                    }\n            } else {\n                forget(k);\n                read_queries(slot);\n                load_all(std::integral_constant<int, 10>());\n            }\n            wait_loads<>();\n            read_all(slot + 1, 0);\n        }\n        over += at / OVER;\n        if (over == 2) break;\n        at = next, next = after;\n    }\n}\n\ntemplate <int ROWS, int HEADS>\n__device__ __forceinline__ void sum_up(const Args& a, Shared& shared, const Spread& spread) {\n    constexpr bool UNION = ROWS > 1;\n    constexpr int BLOCKS = blocks_of(ROWS * HEADS);\n    unsigned lane = threadIdx.x & 63;\n    pin(lane);\n    const int own = scalar(threadIdx.x >> 6) - SIMDS;\n    auto key = [&] { return lane & 15; };\n    auto part = [&] { return lane >> 4; };\n\n    i32x8 v[PIECES];  // V transposed: a lane has value 16 n + key of 32 tokens\n    unsigned at = lds_offset(shared.latent) + own * sizeof(shared.latent[0][0]) + (part() * 16 + key() / 2) * SHARE + key() / 2 * 16 +\n                  key() % 2 * 8;\n    unsigned weights = lds_offset(shared.weights) + key() * STEP + (part() ^ key() % 8) * 16;\n    pin(at), pin(weights);\n    auto read_v = [&](unsigned slot, int n) {\n        const unsigned here = at ^ scalar(slot % 2 * sizeof(shared.latent[0]) + n * 16);\n        i32x8 its;\n#pragma unroll\n        for (int i = 0; i < 4; ++i) {\n            const i32x2 eight = __builtin_amdgcn_ds_read_tr8_b64_v2i32((LOCAL i32x2*)(LOCAL char*)(here + (i / 2 * 64 + i % 2 * 8) * SHARE));\n            its[i * 2] = eight[0], its[i * 2 + 1] = eight[1];\n        }\n        v[n] = its;\n    };\n\n    f32x4 acc[BLOCKS][PIECES];\n    float total;  // the weights' of the block that has the wave's number\n    auto clear = [&] {\n        total = 0.f;\n#pragma unroll\n        for (int b = 0; b < BLOCKS; ++b) {\n            shared.anchor[own][b * 16 + key()] = 100 * NONE;\n#pragma unroll\n            for (int n = 0; n < PIECES; ++n) acc[b][n] = 0.f;\n        }\n    };\n    i32x8 p[BLOCKS];\n    int exponent[BLOCKS], anchors[BLOCKS];\n    auto take_weights = [&](unsigned slot) {\n#pragma unroll\n        for (int b = 0; b < BLOCKS; ++b) p[b] = __builtin_nondeterministic_value(p[b]);\n        const auto& exponents = shared.exponents[slot % 2];\n#pragma unroll\n        for (int b = 0; b < BLOCKS; ++b) exponent[b] = exponents[b * 16 + key()][part()], anchors[b] = shared.anchor[own][b * 16 + key()];\n        const unsigned here = weights + slot % 2 * sizeof(shared.weights[0]);\n#pragma unroll\n        for (int b = 0; b < BLOCKS; ++b) p[b] = joined(lds_read<i32x4>(here + b * 16 * STEP), lds_read<i32x4>((here ^ 64) + b * 16 * STEP));\n    };\n    auto add_step = [&](unsigned slot, unsigned blocks, auto beside) {\n        const auto& exponents = shared.exponents[slot % 2];\n        int most = exponent[0] - anchors[0];\n#pragma unroll\n        for (int b = 1; b < BLOCKS; ++b) most = max(most, exponent[b] - anchors[b]);\n        if (lanes_of(most > FAR + 127))  // rare but for the first: the sums in larger units\n#pragma unroll\n            for (int b = 0; b < BLOCKS; ++b) {\n                const i32x4 its = *(const i32x4*)exponents[b * 16 + key()];\n                const int highest = max(max(its[0], its[1]), max(its[2], its[3])) - 127, unit = highest - anchors[b] > FAR ? highest : anchors[b];\n#pragma unroll\n                for (int n = 0; n < PIECES; ++n)\n#pragma unroll\n                    for (int i = 0; i < 4; ++i) acc[b][n][i] = __builtin_amdgcn_ldexpf(acc[b][n][i], anchors[b] - unit);\n                if (b == own) total = __builtin_amdgcn_ldexpf(total, anchors[b] - unit);\n                shared.anchor[own][b * 16 + key()] = anchors[b] = unit;\n            }\n#pragma unroll\n        for (int b = 0; b < BLOCKS; ++b) exponent[b] = max(exponent[b] - anchors[b], 0);\n#pragma unroll\n        for (int b = 0; b < BLOCKS; ++b)\n            if (!UNION || blocks >> b & 1) {\n                repeat<PIECES>([&](auto n) {\n                    FENCE();\n                    acc[b][n] = mfma(v[n], p[b], acc[b][n], exponent[b]);\n                    pin(acc[b][n]);\n                    FENCE();\n                    beside(b, n);\n                });\n            }\n    };\n\n    auto add_total = [&](unsigned slot) {  // of the weights as they are, in fp8, the wave's own block's\n        const int query = own * 16 + key(), power = max(shared.exponents[slot % 2][query][part()] - shared.anchor[own][query], 0);\n        const unsigned here = weights + scalar(slot % 2 * sizeof(shared.weights[0]) + own * 16 * STEP);\n        const i32x8 its = joined(lds_read<i32x4>(here), lds_read<i32x4>(here ^ 64));\n        int four = 0x38383838;  // ones\n        pin(four);\n        i32x8 ones;\n#pragma unroll\n        for (int i = 0; i < 8; ++i) ones[i] = four;\n        FENCE();\n        total += mfma(ones, its, (f32x4)0.f, power)[0];\n    };\n\n    // A group's sums, once they are complete, in fp8. Their scale needs what the other waves have of the weights' totals, and waits for the\n    // next stage.\n    auto row_of = [&](int group, int query) { return group * ROWS + query / HEADS; };\n    auto head_of = [&](int group, int query) { return (int64_t)(query % HEADS) * a.rows + row_of(group, query); };\n    auto wanted_of = [&](int group, int query) { return query < ROWS * HEADS && row_of(group, query) < a.rows; };\n    auto finish = [&](int group) {\n#pragma unroll\n        for (int b = 0; b < BLOCKS; ++b) {\n            const int query = b * 16 + key();\n            const float scale = shared.highest[own][query] * (1.f / 448.f) / shared.total[query];\n            if (part() == 0 && wanted_of(group, query)) a.scales[head_of(group, query) * SIMDS + own] = scale;\n        }\n    };\n    auto close = [&](int group) {\n        const int its = own * 16 + key();\n        if (own < BLOCKS) shared.total[its] = shared.anchor[own][its] > NONE ? total : INFINITY;  // no token listed: 0\n#pragma unroll\n        for (int b = 0; b < BLOCKS; ++b) {\n            const int query = b * 16 + key();\n            float highest = 1e-30f;\n#pragma unroll\n            for (int i = 0; i < PIECES * 4; ++i) highest = max(highest, fabsf(acc[b][i / 4][i % 4]));\n            highest = highest_of_parts(highest);\n            shared.highest[own][query] = highest;\n            const float up = 448.f / highest;\n            const bool there = wanted_of(group, query);\n            char* to = a.codes + head_of(group, query) * LATENT + own * SHARE + part() * 16;\n#pragma unroll\n            for (int half = 0; half < 2; ++half) {\n                i32x4 code;\n#pragma unroll\n                for (int n = 0; n < 4; ++n) code[n] = fp8x4(acc[b][half * 4 + n] * up);\n                transpose(code);  // to 16 neighbouring values a lane\n                if (there) *(i32x4*)(to + half * 64) = code;\n            }\n        }\n    };\n\n    Stages<ROWS, HEADS> stages{a, shared, spread, lane};\n    if (own == 0) {\n        shared.plan[0][0] = 0;\n        stages.ask(), ++stages.turn, stages.ask(), --stages.turn;\n        wait_loads<>();\n        wait_lds_reads();\n        stages.advance(), stages.write(5);\n        stages.advance(), stages.write(6);\n    }\n    clear();\n    meet();\n    unsigned older = 0, before = 0, now = 0, next = first_lane(shared.plan[1][0]);  // the stages\n    int older_group = 0, before_group = 0, now_group = 0, next_group = first_lane(shared.plan[1][1]);\n    for (unsigned slot = 4, over = 0;; ++slot) {\n        meet();\n        take_weights(slot + 1);\n        pin(lane);  // for what is worked out of it not to be held from one stage to the next\n        // What comes in for the next stage: the queries, or the tokens the scoring waves take last.\n        const unsigned to = lds_offset(shared.latent) + (slot + 1) % 2 * sizeof(shared.latent[0]);\n        const uint64_t wanted = next & HAS_TOKENS ? ~0ull : 0;\n        const int* its = shared.list[(slot + 1) % 4] + own * OWN + 16 + lane / 8;\n        const int tokens[2] = {its[0], its[8]};\n        const char* from;\n        int after, after_group;\n        auto load = [&](auto i) {\n            if (i % 4 == 0) from = place_of<UNION>(a.cache, tokens[i / 4], lane % 8 ^ lane / 8);\n            load_to_lds<i % 4 * SHARE, i % 4 * STEP * SHARE + i / 4 * 1024>(from, to + (own * OWN + 16) * SHARE, wanted);\n            if (i < 7) return;\n            if (next & HAS_QUERIES) {  // 16 a wave: in LDS, 64 bytes of each, then the next 64\n                const int query = own * 16 + lane / 4;\n                const int row = min(row_of(next_group, query), a.rows - 1);\n                const char* from = a.query + ((int64_t)row * HEADS + query % HEADS) * DIM + lane % 4 * 16;\n                repeat<DIM / 64>([&](auto i) { load_to_lds<i * 64, i * 1024>(from, to + own * (DIM / 64) * 1024); });\n            }\n            const int* plan = shared.plan[(slot + 2) % 4];\n            after = first_lane(plan[0]), after_group = first_lane(plan[1]);\n            if (own == 0) {\n                if (stages.flags & HAS_TOKENS) stages.load_list(slot + 2);\n                stages.advance(), stages.write(slot + 3);\n                if (stages.flags & HAS_QUERIES) stages.ask();\n            }\n        };\n        // Beside the sums of the stage before. If it had no scores they are of anything, and cleared: the only code there is loads what comes in.\n        const unsigned blocks = !UNION ? (1 << BLOCKS) - 1 : scalar(before & BLOCKS_OF ? before & BLOCKS_OF : 1);\n        const int first = UNION ? scalar(__ffs(blocks) - 1) : 0, last = UNION ? scalar(31 - __clz(blocks)) : BLOCKS - 1;\n        add_step(slot - 1, blocks, [&](int b, auto n) {\n            if (UNION ? uniform(first) == b : first == b) load(n);\n            if (UNION ? uniform(last) == b : last == b) read_v(slot, n);\n        });\n        if (blocks >> own & 1) add_total(slot - 1);  // else its weights are an older stage's\n        if (!(before & BLOCKS_OF)) clear();\n        pin(lane);\n        if (older & LAST) finish(older_group);\n        if (before & LAST) close(before_group);\n        over += now / OVER;\n        if (over == 2) break;\n        wait_loads<>();\n        older = before, before = now, now = next, next = after;\n        older_group = before_group, before_group = now_group, now_group = next_group, next_group = after_group;\n    }\n}\n\ntemplate <int ROWS, int HEADS>\n__global__ __attribute__((amdgpu_flat_work_group_size(THREADS, THREADS), amdgpu_waves_per_eu(2))) void attend(Args a, Spread spread) {\n    __shared__ __attribute__((aligned(16))) Shared shared;\n    if (first_lane(threadIdx.x >> 6) >= SIMDS) sum_up<ROWS, HEADS>(a, shared, spread);\n    else score<ROWS, HEADS>(a, shared);\n}\n\n}  // namespace attend\n",
+    "common.h": "#pragma once\n#include <hip/hip_runtime.h>\n\n#include <algorithm>\n#include <cstdint>\n#include <utility>\n\ntypedef __bf16 bf16x4 __attribute__((ext_vector_type(4)));\ntypedef float f32x4 __attribute__((ext_vector_type(4)));\ntypedef float f32x2 __attribute__((ext_vector_type(2)));\ntypedef int i32x8 __attribute__((ext_vector_type(8)));\ntypedef int i32x4 __attribute__((ext_vector_type(4)));\ntypedef int i32x2 __attribute__((ext_vector_type(2)));\ntypedef unsigned u32x4 __attribute__((ext_vector_type(4)));\n#define LOCAL __attribute__((address_space(3)))\n#define CONSTANT __attribute__((address_space(4)))\n#define FENCE() __builtin_amdgcn_sched_barrier(0)\n\nconstexpr int LATENT = 512, ROPE = 64, DIM = LATENT + ROPE, HEAD = 256;  // values of a KV entry, and of a head's output\nconstexpr int BLOCK = 128;                                               // values of k an MFMA takes, and that share a scale\n\n// f(0) .. f(N - 1), each number a constant\ntemplate <class F, int... I>\n__device__ __forceinline__ void repeat(F f, std::integer_sequence<int, I...>) { (f(std::integral_constant<int, I>()), ...); }\ntemplate <int N, class F>\n__device__ __forceinline__ void repeat(F f) { repeat(f, std::make_integer_sequence<int, N>()); }\n\n__device__ __forceinline__ int first_lane(int v) { return __builtin_amdgcn_readfirstlane(v); }\n__device__ __forceinline__ int at_lane(int v, int lane) { return __builtin_amdgcn_readlane(v, lane); }\n__device__ __forceinline__ uint64_t lanes_of(bool v) { return __builtin_amdgcn_ballot_w64(v); }\n__device__ __forceinline__ bool has_lane(uint64_t lanes) { return __builtin_amdgcn_inverse_ballot_w64(lanes); }\n__device__ __forceinline__ int count(uint64_t lanes) { return __builtin_popcountll(lanes); }\n__device__ __forceinline__ int below(uint64_t lanes, int from) {  // from + how many of the lanes are before this one\n    return __builtin_amdgcn_mbcnt_hi(lanes >> 32, __builtin_amdgcn_mbcnt_lo(lanes, from));\n}\ntemplate <int CONTROL, int ROW_MASK = 0xf>\n__device__ __forceinline__ int moved(int v) { return __builtin_amdgcn_update_dpp(0, v, CONTROL, ROW_MASK, 0xf, false); }\n// The highest that the lanes with the same lane % 16 have.\n__device__ __forceinline__ float highest_of_parts(float v) {\n    v = max(v, __shfl_xor(v, 16));\n    return max(v, __shfl_xor(v, 32));\n}\n\n// 16 bytes a lane, each from its address + OFFSET, to LDS, from byte to + ON on; the instruction adds its offset to both addresses. In\n// assembly, waited for by wait_loads: the compiler takes the loads of one array for landed while some are not, and waits for those of the\n// next step before it computes this one.\ntemplate <int OFFSET, int ON>\n__device__ __forceinline__ void load_to_lds(const char* from, unsigned to) {\n    asm volatile(\"s_add_u32 m0, %1, %3\\n\\ts_nop 0\\n\\tglobal_load_lds_dwordx4 %0, off offset:%2\"\n                 : : \"v\"(from), \"s\"(to), \"n\"(OFFSET), \"n\"(ON - OFFSET) : \"memory\", \"scc\");\n}\ntemplate <int OFFSET, int ON>\n__device__ __forceinline__ void load_to_lds(const char* from, unsigned to, uint64_t lanes) {  // of these lanes alone; all are at work\n    asm volatile(\"s_add_u32 m0, %1, %3\\n\\ts_mov_b64 exec, %4\\n\\tglobal_load_lds_dwordx4 %0, off offset:%2\\n\\ts_mov_b64 exec, -1\"\n                 : : \"v\"(from), \"s\"(to), \"n\"(OFFSET), \"n\"(ON - OFFSET), \"s\"(lanes) : \"memory\", \"scc\");\n}\n__device__ __forceinline__ void load_to_lds(const char* base, unsigned offset, unsigned to) {\n    asm volatile(\"s_mov_b32 m0, %2\\n\\ts_nop 0\\n\\tglobal_load_lds_dwordx4 %0, %1\" : : \"v\"(offset), \"s\"(base), \"s\"(to) : \"memory\");\n}\n__device__ __forceinline__ void load_word_to_lds(const char* base, unsigned offset, unsigned to) {  // as that, 4 bytes a lane\n    to = first_lane(to);\n    const uint64_t at = (uint64_t)base;\n    base = (const char*)((uint64_t)(unsigned)first_lane((int)(at >> 32)) << 32 | (unsigned)first_lane((int)at));\n    asm volatile(\"s_mov_b32 m0, %2\\n\\ts_nop 0\\n\\tglobal_load_lds_dword %0, %1\" : : \"v\"(offset), \"s\"(base), \"s\"(to) : \"memory\");\n}\ntemplate <int LEFT = 0>  // until no more than so many are under way\n__device__ __forceinline__ void wait_loads() {\n    asm volatile(\"s_waitcnt vmcnt(%0)\" : : \"n\"(LEFT) : \"memory\");\n}\n__device__ __forceinline__ void wait_lds_reads() { asm volatile(\"s_waitcnt lgkmcnt(0)\" : : : \"memory\"); }\n// all waves of the workgroup are here, what each did in LDS done\n__device__ __forceinline__ void meet() {\n    FENCE();\n    wait_lds_reads();\n    __builtin_amdgcn_s_barrier();\n    asm volatile(\"\" : : : \"memory\");\n    FENCE();\n}\n// 16 x 16 x 128 in fp8: a lane has row lane % 16 of the operands, bytes 16 p .. and 64 + 16 p .. of its 128 for p = lane / 16; of\n// the product it has column 4 p .. 4 p + 3 of a's rows by b's row lane % 16. scale: 127 + the power of two a lane's part of b has.\n__device__ __forceinline__ f32x4 mfma(i32x8 a, i32x8 b, f32x4 acc, unsigned scale = 127) {\n    return __builtin_amdgcn_mfma_scale_f32_16x16x128_f8f6f4(a, b, acc, 0, 0, 0, 127, 0, scale);\n}\n// The product alone. In assembly, or the compiler moves it to where the sum is to be, and waits for it.\n__device__ __forceinline__ f32x4 mfma(i32x8 a, i32x8 b) {\n    f32x4 c;\n    asm volatile(\"v_mfma_scale_f32_16x16x128_f8f6f4 %0, %1, %2, 0, %3, %3 op_sel_hi:[0,0,0]\" : \"=&v\"(c) : \"v\"(a), \"v\"(b), \"v\"(127));\n    return c;\n}\n// Added to acc. In assembly for the sum to stay in its registers: one that moves leaves some free that the product still reads, and\n// assembly writes them.\n__device__ __forceinline__ void mfma_to(f32x4& acc, i32x8 a, i32x8 b) {\n    asm volatile(\"v_mfma_scale_f32_16x16x128_f8f6f4 %0, %1, %2, %0, %3, %3 op_sel_hi:[0,0,0]\" : \"+v\"(acc) : \"v\"(a), \"v\"(b), \"v\"(127));\n}\n__device__ __forceinline__ i32x8 joined(i32x4 near, i32x4 far) { return __builtin_shufflevector(near, far, 0, 1, 2, 3, 4, 5, 6, 7); }\n// 16 x 128 of an MFMA's operand out of 2 KB side by side: 16 rows of 16 values, 8 times\n__device__ __forceinline__ i32x8 tile_at(const char* from, int lane) {\n    return joined(*(const i32x4*)(from + lane * 16), *(const i32x4*)(from + 1024 + lane * 16));\n}\n__device__ __forceinline__ int fp8x4(f32x4 v) {\n    return __builtin_amdgcn_cvt_pk_fp8_f32(v[2], v[3], __builtin_amdgcn_cvt_pk_fp8_f32(v[0], v[1], 0, 0), 1);\n}\ntemplate <typename T>  // x is worked out before this and used after it: the compiler keeps the order of these and FENCEs\n__device__ __forceinline__ void pin(T& x) { asm volatile(\"\" : \"+v\"(x)); }\n__device__ __forceinline__ int scalar(int x) {  // else the compiler may have a condition of all lanes in a mask of them\n    x = first_lane(x);\n    asm(\"\" : \"+s\"(x));\n    return x;\n}\n__device__ __forceinline__ unsigned uniform(unsigned x) {  // of a value all lanes have, in a scalar register: the compiler does not take it apart\n    asm(\"\" : \"+s\"(x));\n    return x;\n}\n// Of 4 registers of the 4 rows of 16 lanes: a lane has its register i of row j in register j of row i.\n__device__ __forceinline__ void transpose(i32x4& x) {\n    int y[4] = {x[0], x[1], x[2], x[3]};\n    asm volatile(\"s_nop 1\\n\\tv_permlane32_swap_b32 %0, %2\\n\\tv_permlane32_swap_b32 %1, %3\\n\\ts_nop 1\\n\\t\"\n                 \"v_permlane16_swap_b32 %0, %1\\n\\tv_permlane16_swap_b32 %2, %3\\n\\ts_nop 1\"\n                 : \"+v\"(y[0]), \"+v\"(y[1]), \"+v\"(y[2]), \"+v\"(y[3]));\n    x = {y[0], y[1], y[2], y[3]};\n}\n__device__ __forceinline__ unsigned lds_offset(const void* p) { return (unsigned)first_lane((int)(uintptr_t)(LOCAL const char*)p); }\n\n// A dispatch's groups go to the GPU's 8 dies in turn. at() has each die take up to 128 neighbours one after another, which\n// read much the same, out of the die's own cache. In turn: a group a compute unit, 32 a die, and each takes its next, and so on.\nstruct Spread {\n    int count, share, together;\n    explicit Spread(int count, bool in_turn = false) : count(count) {\n        const int turns = in_turn ? 1 : (count + 1023) / 1024;\n        share = (count + 8 * turns - 1) / (8 * turns);\n        together = in_turn ? std::min(share, 32) : (count + 8 * share - 1) / (8 * share) * share;\n    }\n    int groups() const { return 8 * together; }  // some of them past count, with nothing to do\n    __device__ int at(int group) const { return group / 8 / share * 8 * share + group % 8 * share + group / 8 % share; }\n    __device__ int at(int group, int turn) const {  // count or more: none\n        const int i = group / 8 + 32 * turn;\n        return i < share ? group % 8 * share + i : count;\n    }\n};\n",
+    "kernel.hip": "// The sparse attention of GLM-5.3's MLA layers in a prefill, 64 heads under attention data parallel and 8 or 16 under tensor parallel, from\n// the queries to the output, in four launches: the lists of 4 or 8 neighbouring rows put together, so that an entry they share is read\n// once (unite.h), the attention of such a group over its list (attend.h), that times w_vc, and the output projection (both after.h). A\n// row of 64 heads is a group alone, which needs no first launch; so is one of 8 or 16 where the rows are few.\n#include <ATen/ATen.h>\n#include <ATen/hip/HIPContext.h>\n#include <c10/hip/HIPException.h>\n#include <torch/library.h>\n\n#include \"after.h\"\n#include \"attend.h\"\n#include \"unite.h\"\n\nnamespace {\n\n// Whether 8 or 16 heads' rows are faster one a workgroup than 8 or 4 together. A round is a workgroup on each of the GPU's 256 compute\n// units, and one of rows together takes as long as 5.2 or 3.8 of single ones.\nbool alone(int rows, int heads) {\n    const auto rounds = [&](int each) { return (rows + each * 256 - 1) / (each * 256); };\n    return rounds(1) < rounds(64 / heads) * (heads == 8 ? 5.2f : 3.8f);\n}\n\ntemplate <int ROWS, int HEADS>\nvoid attend_rows(attend::Args args, const at::Tensor& lists, hipStream_t stream) {\n    const int groups = (args.rows + ROWS - 1) / ROWS;\n    const Spread spread(groups, true);\n    at::Tensor entries = lists, tiles, counts;\n    if constexpr (ROWS > 1) {\n        entries = at::empty({groups, ROWS * unite::TOPK}, lists.options());\n        tiles = at::empty({groups, ROWS * unite::TOPK / unite::TILE}, lists.options().dtype(at::kByte));\n        counts = at::empty({groups}, lists.options());\n        unite::run<ROWS>((const int*)lists.const_data_ptr(), args.rows, (unsigned*)entries.mutable_data_ptr(), (unsigned char*)tiles.mutable_data_ptr(),\n                         (int*)counts.mutable_data_ptr(), stream);\n        args.tiles = (const unsigned char*)tiles.const_data_ptr();\n        args.counts = (const int*)counts.const_data_ptr();\n    }\n    args.entries = (const unsigned*)entries.const_data_ptr();\n    attend::attend<ROWS, HEADS><<<spread.groups(), attend::THREADS, 0, stream>>>(args, spread);\n}\n\nat::Tensor run(const at::Tensor& query, const at::Tensor& kv_cache, const at::Tensor& topk_indices, const at::Tensor& w_vc, const at::Tensor& w_scale,\n               const at::Tensor& o_proj_weight, const at::Tensor& o_proj_weight_scale_inv) {\n    const int rows = (int)query.size(0), heads = (int)query.size(1), columns = (int)o_proj_weight.size(0);\n    TORCH_CHECK((heads == 8 || heads == 16 || heads == 64) && query.size(2) == DIM && kv_cache.size(2) == DIM && topk_indices.size(1) == attend::TOPK,\n                \"8, 16 or 64 heads of 576 values, and lists of 2048 slots\");\n    TORCH_CHECK(kv_cache.size(0) < 1 << 24, \"slots are numbers of 24 bits\");\n    TORCH_CHECK(o_proj_weight.size(1) == heads * HEAD && columns == 6144, \"an o_proj of 6144 x heads * 256\");\n    const hipStream_t stream = at::hip::getCurrentHIPStream();\n    at::Tensor codes = at::empty({heads, rows, LATENT}, query.options());\n    at::Tensor scales = at::empty({heads, rows, attend::SIMDS}, w_scale.options());\n    const attend::Args args{(const char*)query.const_data_ptr(), (const char*)kv_cache.const_data_ptr(), nullptr, nullptr, nullptr, rows,\n                            (char*)codes.mutable_data_ptr(), (float*)scales.mutable_data_ptr()};\n    const auto attend_them = heads == 64   ? attend_rows<1, 64>\n                             : heads == 16 ? (alone(rows, heads) ? attend_rows<1, 16> : attend_rows<4, 16>)\n                                           : (alone(rows, heads) ? attend_rows<1, 8> : attend_rows<8, 8>);\n    attend_them(args, topk_indices, stream);\n    at::Tensor out = at::empty({rows, columns}, query.options().dtype(at::kBFloat16));\n    after::run(codes, scales, rows, w_vc, w_scale, o_proj_weight, o_proj_weight_scale_inv, out, stream);\n    C10_HIP_CHECK(hipGetLastError());\n    return out;\n}\n\n}  // namespace\n\n#define TORCH_LIBRARY_EXPAND(ns, m) TORCH_LIBRARY(ns, m)\nTORCH_LIBRARY_EXPAND(TORCH_EXTENSION_NAME, m) {\n    m.def(\"run(Tensor query, Tensor kv_cache, Tensor topk_indices, Tensor w_vc, Tensor w_scale, Tensor o_proj_weight,\"\n          \" Tensor o_proj_weight_scale_inv) -> Tensor\", &run);\n}\n",
+    "unite.h": "#pragma once\n#include \"common.h\"\n\n// The lists of ROWS neighbouring rows to one list of the tokens any of them has, each with a mask of the rows that have it: a workgroup\n// a group of rows. The tokens go to a hash table in LDS, a thread's share of every list at a time. The result does not depend on which\n// thread was first there: a token is written by the one that has it from the first of its rows, at a place counted from the threads' order.\nnamespace unite {\n\nconstexpr int TOPK = 2048, TILE = 128;   // slots of a list, tokens of a tile\nconstexpr int WAVES = 8, THREADS = WAVES * 64;\nconstexpr int CELLS = 1 << 14;           // of the table: as many as 8 lists with nothing in common have tokens\nconstexpr int ROOM = 960;                // tokens of a wave whose first cell was another's\nconstexpr int LATE = 8;                  // of these, how many of a thread are under way at once\nconstexpr int FEW = 2;                   // further cells tried for so many at once, after which few are left without one\n\n// The sets of blocks (of 16 queries) a token may be for, in the order the tokens go by: neighbours have so much in common that few tiles\n// have a block for a few of their tokens only. Found by a search over lists as they are.\nconstexpr int ORDER[] = {13, 5, 7, 6, 4, 12, 14, 15, 11, 3, 2, 10, 8, 9, 1}, SETS = 15;\n\n// The parts of the lists, which are roughly in the order of the context: all tokens of one come before those of the next, so neighbouring\n// groups are at the same tokens at a time. Every other part has the sets in the reverse order.\nconstexpr int PARTS = 8;\n\nstruct Shared {\n    alignas(16) unsigned cells[CELLS];       // slot << 8 | the rows that have it, 0: free. Then the tokens in their order\n    union {\n        int counts[SETS * THREADS];          // of the tokens a thread writes, by part, set and thread, in bytes. Then where the next goes\n        unsigned late[WAVES][ROOM];         // where in places the late tokens of a wave are\n    };\n    alignas(16) u32x4 places[8][THREADS];    // the byte of cells where a thread's token is; while it has none, the token\n    unsigned nothing[64];                    // 0\n    unsigned any[64];                        // what is of no use goes here\n    int sums[WAVES];\n};\n\n// The place in ORDER, 4 bits of RANKS from rank_at on, of the blocks of a set of rows.\ntemplate <int ROWS>\n__host__ __device__ constexpr unsigned rank_at(unsigned rows) {\n    return ROWS == 4 ? rows % 16 * 4 : ((rows | rows >> 1) & 0x55) * 9 >> 1 & 60;  // 9: no two sets of 4 blocks alike\n}\ntemplate <int ROWS>\nconstexpr uint64_t RANKS = [] {\n    uint64_t ranks = 0;\n    for (int i = 0; i < SETS; ++i) {\n        unsigned rows = 0;\n        for (int block = 0; block < 4; ++block) rows |= (ORDER[i] >> block & 1) << block * (ROWS / 4);\n        ranks |= (uint64_t)i << rank_at<ROWS>(rows);\n    }\n    return ranks;\n}();\n\n// The compiler's own barrier waits for the lists too, which are on their way for long.\n__device__ __forceinline__ void barrier() { __work_group_barrier(__CLK_LOCAL_MEM_FENCE); }\n// All threads make x, here: the compiler would jump around what only some of them need.\n__device__ __forceinline__ unsigned made(unsigned x) {\n    asm volatile(\"\" : \"+v\"(x));\n    return x;\n}\n\n// With op, x of the lanes of this one's 32 up to it.\ntemplate <typename Op>\n__device__ __forceinline__ int scan(int x, Op op) {\n    x = op(x, moved<0x111>(x)), x = op(x, moved<0x112>(x)), x = op(x, moved<0x114>(x)), x = op(x, moved<0x118>(x));  // row_shr\n    return op(x, moved<0x142, 0xa>(x));  // the last lane of the row before\n}\n__device__ __forceinline__ int sum_to(int x) {  // over the lanes up to and with this one\n    x = scan(x, [](int a, int b) { return a + b; });\n    return x + moved<0x143, 0xc>(x);  // lane 31\n}\n\n__device__ __forceinline__ unsigned home(unsigned slot) { return (slot & 0xffffff) * 0x9E3779u >> 16 & (CELLS - 1) * 4; }\n\n// Puts token = slot << 8 | its row into a free cell: what was there.\n__device__ __forceinline__ unsigned insert(LOCAL unsigned* cell, unsigned token) {\n    unsigned old = 0;\n    __hip_atomic_compare_exchange_strong(cell, &old, token, __ATOMIC_RELAXED, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_WORKGROUP);\n    return old;\n}\n// The lanes whose cell is another token's.\n__device__ __forceinline__ uint64_t taken(unsigned token, unsigned old) { return lanes_of(old != 0) & lanes_of((old ^ token) >= 256); }\n__device__ __forceinline__ void add_row(LOCAL unsigned* cell, unsigned token) {\n    __hip_atomic_fetch_or(cell, token, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_WORKGROUP);\n}\n\ntemplate <int ROWS>\n__global__ __launch_bounds__(THREADS) void unite(const int* lists, int rows, unsigned* entries, unsigned char* tiles, int* counts) {\n    constexpr int EACH = 4, ITEMS = ROWS * EACH;  // a thread's of a list, and in all\n    static_assert(TOPK == THREADS * EACH);\n    __shared__ Shared shared;\n    LOCAL Shared& s = (LOCAL Shared&)shared;\n    const auto cell = [&](unsigned byte) { return (LOCAL unsigned*)((LOCAL char*)s.cells + byte); };\n    const auto byte = [&](LOCAL void* p) { return (unsigned)((LOCAL char*)p - (LOCAL char*)s.cells); };\n    const int group = blockIdx.x, thread = threadIdx.x, wave = first_lane(thread / 64), lane = thread % 64;\n    const unsigned own = byte(&s.places[0][thread]), nothing = byte(&s.nothing[lane]), any = byte(&s.any[lane]);\n\n    i32x4 slots[ROWS];\n#pragma unroll\n    for (int row = 0; row < ROWS; ++row) {\n        slots[row] = -1;\n        if (group * ROWS + row < rows) slots[row] = ((const i32x4*)lists)[(int64_t)(group * ROWS + row) * THREADS + thread];\n    }\n#pragma unroll\n    for (int i = 0; i < CELLS / THREADS / 4; ++i) ((LOCAL u32x4*)s.cells)[i * THREADS + thread] = 0;\n    if (thread < 64) s.nothing[thread] = 0;\n    barrier();\n\n    // Tokens whose first cell was another's, late, wait in a queue of the wave.\n    LOCAL unsigned* const queue = s.late[wave];\n    const auto push = [&](uint64_t which, unsigned place, int& queued) {\n        const unsigned to = made(byte(queue) + below(which, queued) * 4);\n        *cell(has_lane(which) ? to : any) = place;\n        queued += count(which);\n    };\n    // The queued go to their next cells, from the probe-th to the last-th, AT_ONCE * 64 at a time. Those still without one stay: their number.\n    const auto settle = [&]<int AT_ONCE>(int queued, int probe, int last) {\n        const auto next = [](unsigned at, int probe) { return (at + probe * 4) & (CELLS - 1) * 4; };  // comes to every cell\n        int left = 0;\n        for (int from = 0; from < queued; from += AT_ONCE * 64) {\n            unsigned place[AT_ONCE], token[AT_ONCE], at[AT_ONCE], old[AT_ONCE];\n            uint64_t valid[AT_ONCE], again[AT_ONCE], any_again = ~0ull;\n#pragma unroll\n            for (int k = 0; k < AT_ONCE; ++k) valid[k] = lanes_of(from + k * 64 + lane < queued), place[k] = queue[from + k * 64 + lane];\n#pragma unroll\n            for (int k = 0; k < AT_ONCE; ++k) place[k] = has_lane(valid[k]) ? place[k] : any, token[k] = *cell(place[k]);\n#pragma unroll\n            for (int k = 0; k < AT_ONCE; ++k) {\n                const unsigned first = next(home(token[k] >> 8), probe * (probe + 1) / 2);\n                token[k] = has_lane(valid[k]) ? token[k] : 0;\n                at[k] = has_lane(valid[k]) ? first : nothing;\n            }\n            for (int p = probe; any_again;) {\n#pragma unroll\n                for (int k = 0; k < AT_ONCE; ++k) old[k] = insert(cell(at[k]), token[k]);\n                any_again = 0;\n#pragma unroll\n                for (int k = 0; k < AT_ONCE; ++k) any_again |= again[k] = taken(token[k], old[k]);\n                if (p++ == last) break;\n#pragma unroll\n                for (int k = 0; k < AT_ONCE; ++k) {\n                    const unsigned further = next(at[k], p);\n                    at[k] = has_lane(again[k]) ? further : at[k];\n                }\n            }\n#pragma unroll\n            for (int k = 0; k < AT_ONCE; ++k) {\n                add_row(cell(at[k]), has_lane(again[k]) ? 0 : token[k]);\n                *cell(has_lane(again[k]) ? any : place[k]) = at[k];\n                push(again[k], place[k], left);\n            }\n        }\n        return left;\n    };\n    // Every token to its first cell. What a row's found there is looked at when the next AHEAD rows' are on their way.\n    constexpr int AHEAD = 2;\n    u32x4 token[ROWS], at[ROWS], old[ROWS];\n    int queued = 0;\n#pragma unroll\n    for (int next = 0; next < ROWS + AHEAD; ++next) {\n        if (next < ROWS) {\n            const i32x4 slot = slots[next];\n            token[next] = (u32x4)slot << 8 | 1u << next;\n#pragma unroll\n            for (int i = 0; i < 4; ++i) at[next][i] = home(slot[i]);\n            if (lanes_of(slot.w < 0)) {  // -1 goes as a 0 to a cell that stays 0: no row has it\n                token[next] = slot < 0 ? 0 : token[next];\n                at[next] = slot < 0 ? nothing : at[next];\n            }\n#pragma unroll\n            for (int i = 0; i < 4; ++i) old[next][i] = insert(cell(at[next][i]), token[next][i]);\n        }\n        if (next < AHEAD) continue;\n        const int row = next - AHEAD;\n#pragma unroll\n        for (int i = 0; i < 4; ++i) {\n            const uint64_t late = taken(token[row][i], old[row][i]);\n            add_row(cell(at[row][i]), has_lane(late) ? 0 : token[row][i]);\n            at[row][i] = has_lane(late) ? token[row][i] : at[row][i];\n            push(late, own + row * sizeof(s.places[0]) + i * 4, queued);\n        }\n        s.places[row][thread] = at[row];\n        if (row % 2 && (queued > ROOM - 2 * EACH * 64 || row == ROWS - 1)) {  // the wave's tokens of two rows more might not fit\n            queued = settle.template operator()<LATE>(queued, 1, FEW);\n            queued = settle.template operator()<LATE / 4>(queued, FEW + 1, CELLS);\n        }\n    }\n    barrier();\n\n    // A token is written by the thread that has it from its first row: each counts its own, by set, in\n    // counters that are its alone until the next barrier.\n    constexpr int IN_PART = THREADS / PARTS;\n    const int part = wave * PARTS / WAVES, step = part % 2 ? -IN_PART : IN_PART;\n#pragma unroll\n    for (int i = 0; i < SETS; ++i) s.counts[(part * SETS + i) * IN_PART + thread % IN_PART] = 0;\n    unsigned counters[ITEMS];  // the byte of a token's counter, if this thread writes it\n    const unsigned first_set = byte(&s.counts[(part * SETS + (part % 2 ? SETS - 1 : 0)) * IN_PART + thread % IN_PART]);\n    int one = sizeof(int);\n    asm(\"\" : \"+v\"(one));  // kept in a register\n    uint64_t first[ITEMS];\n#pragma unroll\n    for (int row = 0; row < ROWS; ++row) token[row] = s.places[row][thread];\n#pragma unroll\n    for (int i = 0; i < ITEMS; ++i) token[i / 4][i % 4] = *cell(token[i / 4][i % 4]);\n#pragma unroll\n    for (int i = 0; i < ITEMS; ++i) {\n        const unsigned rows = token[i / 4][i % 4], row = 1 << i / EACH;\n        first[i] = lanes_of((rows & (2 * row - 1)) == row);\n        const int rank = RANKS<ROWS> >> rank_at<ROWS>(rows) & 15;\n        const unsigned counter = made(first_set + rank * step * (int)sizeof(int));\n        counters[i] = has_lane(first[i]) ? counter : any;\n        __hip_atomic_fetch_add(cell(counters[i]), one, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_WORKGROUP);\n    }\n    barrier();\n\n    // The counts, by set and thread, to the sums of those before, in bytes of entries.\n    LOCAL int* counted = s.counts + thread * SETS;\n    int before[SETS], sum = 0;\n#pragma unroll\n    for (int i = 0; i < SETS; ++i) before[i] = counted[i];\n#pragma unroll\n    for (int i = 0; i < SETS; ++i) {\n        const int own = before[i];\n        before[i] = sum;\n        sum += own;\n    }\n    const int upto = sum_to(sum);\n    if (lane == 63) s.sums[wave] = upto;\n    barrier();\n    const int waves = sum_to(lane < WAVES ? s.sums[lane % WAVES] : 0);\n    const int start = at_lane(waves, wave) - at_lane(upto, 63) + upto - sum;\n#pragma unroll\n    for (int i = 0; i < SETS; ++i) counted[i] = before[i] + start;\n    barrier();\n\n    const int used = at_lane(waves, 63) / 4, full = (used + TILE - 1) / TILE;\n#pragma unroll\n    for (int from = 0; from < ITEMS; from += 8) {\n        unsigned at[8];\n#pragma unroll\n        for (int i = 0; i < 8; ++i) at[i] = __hip_atomic_fetch_add(cell(counters[from + i]), one, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_WORKGROUP);\n#pragma unroll\n        for (int i = 0; i < 8; ++i) *cell(has_lane(first[from + i]) ? at[i] : any) = token[(from + i) / 4][i % 4];\n    }\n    if (used + thread < full * TILE) s.cells[used + thread] = 0;\n    barrier();\n\n    for (int i = thread; i < full * TILE / 4; i += THREADS) {\n        const u32x4 four = ((LOCAL u32x4*)s.cells)[i];\n        ((u32x4*)entries)[group * (ROWS * TOPK / 4) + i] = four >> 8 | four << 24;\n        const int masks = scan((four.x | four.y | four.z | four.w) & 255, [](int a, int b) { return a | b; });\n        if (i % 32 == 31) tiles[group * (ROWS * TOPK / TILE) + i / 32] = masks;\n    }\n    if (thread == 0) counts[group] = full;\n}\n\ntemplate <int ROWS>\nvoid run(const int* lists, int rows, unsigned* entries, unsigned char* tiles, int* counts, hipStream_t stream) {\n    unite<ROWS><<<(rows + ROWS - 1) / ROWS, THREADS, 0, stream>>>(lists, rows, entries, tiles, counts);\n}\n\n}  // namespace unite\n"
+  }
+}

@@ -1,0 +1,349 @@
+{
+  "operator": "sglang.glm53_dsa_select_prefill@1",
+  "description": "For many rows, in one launch without temporary memory: a workgroup scores the whole context for 4 rows, from its end to its start, and keeps in LDS the scores above each row's threshold. When a list is full, a histogram cuts it to the 2048 highest and raises the threshold.",
+  "authors": [
+    "xiaobochen-amd"
+  ],
+  "arch": "gfx950",
+  "workloads": [
+    {
+      "operator": "sglang.glm53_dsa_select_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            769,
+            1024
+          ]
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_gates": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "seq_lens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_to_request": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        }
+      },
+      "traces": [
+        "traces/prefill_769_1024.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_select_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            1537,
+            2048
+          ]
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_gates": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "seq_lens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_to_request": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        }
+      },
+      "traces": [
+        "traces/prefill_1537_2048.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_select_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            2049,
+            4095
+          ]
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_gates": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "seq_lens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_to_request": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        }
+      },
+      "traces": [
+        "traces/prefill_2049_4095.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_select_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            4096,
+            8192
+          ]
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_gates": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "seq_lens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_to_request": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        }
+      },
+      "traces": [
+        "traces/prefill_4096_8192.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_select_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            8193,
+            16384
+          ]
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_gates": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "seq_lens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_to_request": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        }
+      },
+      "traces": [
+        "traces/prefill_8193_16384.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_select_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            16385,
+            32768
+          ]
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_gates": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "seq_lens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "row_to_request": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        }
+      },
+      "traces": [
+        "traces/prefill_16385_32768.json"
+      ]
+    }
+  ],
+  "language": "hip",
+  "requires": {
+    "hip": ">=7.15"
+  },
+  "entry": "kernel.hip::run",
+  "sources": {
+    "kernel.hip": "// SPDX-License-Identifier: MIT\n// Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.\n\n// The 2048 KV entries of the highest index score for each row of a prefill, without a matrix of scores.\n//\n// A workgroup has a compute unit to itself (8 waves, most of the LDS), and 4 rows of a request, whose context its waves read page by\n// page in turn, from the end to the start. What passes its row's threshold goes to the wave's list in LDS. Before a list can run\n// over, the waves meet, and cut the entries down to each row's 2048 highest or a few more, which is the row's new threshold, and\n// share them out evenly. Which entries a list has, and in which order, does not depend on which wave is faster, so neither does\n// the result. Of equal scores the later are taken.\n#include <ATen/ATen.h>\n#include <ATen/hip/HIPContext.h>\n#include <c10/hip/HIPException.h>\n#include <torch/library.h>\n\n#include \"score.h\"\n\nnamespace select_prefill {\n\nconstexpr int DEPTH = 37;                  // entries of a wave's list in a lane\nconstexpr int ROOM = DEPTH * 64;           // entries of a wave's list, of all its rows\nconstexpr int KEPT = TOPK + 128;           // most entries of a row that a cut leaves\nconstexpr int BITS = 9, BINS = 1 << BITS;  // of a histogram\n\nstruct Args : Inputs {\n    int* out;\n};\n\nstruct Shared {  // a workgroup's LDS\n    struct Search {  // where a row's histogram begins: the bin of a score is its number in units of 2^-scale, less `from`\n        int from;\n        short scale, narrow;  // narrow: scores outside of the bins are not counted, else they are in the first or the last\n    } search[ROWS];\n    struct {\n        int number, scale;\n    } ties[ROWS];                 // of a tied row: the score of which there are too many\n    bool open[ROWS], tied[ROWS];  // still searched for; by position from now on, among the entries of that score\n    int bins[ROWS][BINS];\n    int numbers[2][WAVES];\n    unsigned added[WAVES][2];\n    union {\n        alignas(256) struct {\n            float scores[ROOM];\n            unsigned tags[ROOM];  // position * 64 + row of the workgroup * 16\n        } lists[WAVES];\n        Operands operands;  // at the start\n    };\n};\n\nDEVICE bool has_lane(uint64_t lanes) { return __builtin_amdgcn_inverse_ballot_w64(lanes); }\n\nDEVICE int number_of(float score, int scale) {  // in units of 2^-scale, rounded down, no further than an int goes\n    int number;\n    asm(\"v_cvt_flr_i32_f32_e32 %0, %1\" : \"=v\"(number) : \"v\"(__builtin_ldexpf(score, scale)));\n    return number;\n}\nDEVICE float lowest_of(int number, int scale) {  // the lowest score with that number, or one a little under it\n    const int spare = max(8 - __builtin_clz(abs(number) | 1), 0);  // bits that a float has no room for\n    return __builtin_ldexpf(number >> spare << spare, -scale);\n}\n\nstruct Lists {\n    Shared& s;\n    int wave;\n    Meetings waves{s.numbers, wave};\n    int listed = 0;              // entries of the wave\n    float lowest[ROWS] = {-INFINITY, -INFINITY, -INFINITY, -INFINITY};  // score an entry has to reach\n    int left = (ROOM - 2 * BLOCK) / (ROWS * PAGE);  // pages (or as many entries of each row) until the waves have to meet\n\n    DEVICE void add(uint64_t which, float score, unsigned tag) {\n        const int at = below(which, listed);\n        if (has_lane(which)) s.lists[wave].scores[at] = score, s.lists[wave].tags[at] = tag;\n        listed += count(which);\n    }\n\n    // After each page: meets when the next could be too much for a list, and tells whether it is. Entries of a block may still be\n    // on the way.\n    DEVICE bool full() {\n        if (--left) return false;\n        const auto lists = waves.meet(listed);\n        int most = 0;\n        EACH(w, WAVES) most = max(most, lists.of[w]);\n        left = (ROOM - 2 * BLOCK - most) / (ROWS * PAGE);\n        return left < 1;\n    }\n\n    // f(score, tag, number, its row's search, the lanes that have one) with the wave's entries. In a tied row the number is that of\n    // the position, with the entries of other scores before or after all.\n    template <bool TIED, class F>\n    DEVICE void each(const F& f) {\n        const int lane = threadIdx.x % 64, listed = first_lane(this->listed);\n        for (int i = 0; i < listed; i += 256) {\n            float score[4];\n            unsigned tag[4];\n            Shared::Search search[4];\n            EACH(k, 4) score[k] = s.lists[wave].scores[i + k * 64 + lane], tag[k] = s.lists[wave].tags[i + k * 64 + lane];\n            EACH(k, 4) search[k] = *(const Shared::Search*)((const char*)s.search + (tag[k] & 48) / 2);\n            EACH(k, 4) {\n                const int row = tag[k] >> 4 & 3, more = listed - i - k * 64;\n                int number;\n                if (TIED && s.tied[row]) {\n                    const int own = number_of(score[k], s.ties[row].scale), tie = s.ties[row].number;\n                    number = own > tie ? INT_MAX : own == tie ? tag[k] >> 6 >> -search[k].scale : INT_MIN;\n                } else {\n                    number = number_of(score[k], search[k].scale);\n                }\n                f(score[k], tag[k], number, search[k], more >= 64 ? ~0ull : more > 0 ? (1ull << more) - 1 : 0);\n            }\n        }\n    }\n\n    // Finds the lowest number to keep of each row, for its TOPK highest entries and no more than `most` to stay: s.search and\n    // lowest. A histogram of the scores around those of a sample, wider ones if it is not in there, then finer ones, at last by\n    // position, the later of equals. Returns whether that was so for a row.\n    DEVICE bool choose(int most) {\n        const int lane = threadIdx.x % 64, mine = wave / 2;\n        const bool searches = wave % 2 == 0;  // a wave for each row\n        Shared::Search search{0, 0, 0};\n        int above = 0, finer = 0;  // entries of numbers over a narrow histogram, and how many of these there were\n        bool open = searches, tied = false, any_tied = false;\n        if (searches) {\n            float low = INFINITY, high = -INFINITY;\n#pragma unroll\n            for (int i = lane; i < 256; i += 64)\n                if (i < listed && (s.lists[wave].tags[i] >> 4 & 3) == mine) low = fminf(low, s.lists[wave].scores[i]), high = fmaxf(high, s.lists[wave].scores[i]);\n            float least = -highest(-low);\n            high = highest(high);\n            EACH(r, ROWS) if (r == mine && lowest[r] > -INFINITY) least = lowest[r];\n            if (least <= high) {\n                search.scale = min(BITS - __builtin_amdgcn_frexp_expf(high - least), 29 - __builtin_amdgcn_frexp_expf(fmaxf(fabsf(least), fabsf(high))));\n                search.from = number_of(least, search.scale) - 1;\n            }\n        }\n        while (true) {\n            if (open && lane == 0) s.search[mine] = search;\n            if (searches && lane == 0) s.open[mine] = open, s.tied[mine] = tied;\n#pragma unroll\n            for (int i = threadIdx.x; i < ROWS * BINS; i += THREADS) s.bins[0][i] = 0;\n            __syncthreads();\n            any_tied = first_lane(*(const int*)s.tied);\n            if (!first_lane(*(const int*)s.open)) break;\n            const auto count_in = [&](float, unsigned tag, int number, Shared::Search where, uint64_t there) {\n                const int bin = min(max(__builtin_elementwise_sub_sat(number, where.from), -where.narrow), BINS - 1 + where.narrow);\n                if (has_lane(there & lanes_of((unsigned)bin < BINS))) atomicAdd((int*)((char*)s.bins + (tag & 48) * (BINS / 4) + bin * 4), 1);\n            };\n            any_tied ? each<true>(count_in) : each<false>(count_in);\n            __syncthreads();\n            if (open) {\n                // The bins from the highest numbers down, a few in a lane: the one with the last entry needed.\n                constexpr int EACH_LANE = BINS / 64;\n                int in[EACH_LANE], sum = 0, bin = BINS - 1 - lane * EACH_LANE;\n                EACH(i, EACH_LANE) sum += in[i] = s.bins[mine][bin - i];\n                const int through = above + sum_to(sum);\n                int over = through - sum, inside = in[0];\n#pragma unroll\n                for (int i = 1; i < EACH_LANE; ++i)\n                    if (over + inside < TOPK) over += inside, inside = in[i], --bin;\n                const uint64_t enough = lanes_of(through >= TOPK);\n                const int at = __builtin_ctzll(enough | 1ull << 63);\n                over = at_lane(over, at), inside = at_lane(inside, at), bin = at_lane(bin, at);\n                int number = search.from + bin;\n                const int room = min(BITS, tied ? -search.scale : __builtin_clz(abs(number) | 1) - 2);\n                const bool outside = !search.narrow && (bin == 0 || bin == BINS - 1), infinite = outside && search.scale < -150;\n                if (!enough) {\n                    search = {INT_MIN, 0, 1}, open = false;  // there are no more: all stay\n                } else if (outside && !infinite) {\n                    search.from = (number >> 4) - (bin ? 1 : BINS - 2), search.scale -= 4;\n                } else if (over + inside <= most) {\n                    search.from = number, open = false;\n                } else if (!infinite && room > 0 && (tied || finer < 3)) {  // the number's own become the last bins\n                    search = {((number + 1) << room) - BINS, (short)(search.scale + room), 1}, above = over, ++finer;\n                } else {\n                    if (infinite) number = bin ? INT_MAX : INT_MIN;\n                    if (lane == 0) s.ties[mine].number = number, s.ties[mine].scale = search.scale;\n                    search = {0, -17, 1}, above = over, tied = true;\n                }\n                if (!open && lane == 0) s.search[mine] = search;\n            }\n            __syncthreads();\n        }\n        EACH(r, ROWS) {\n            const int number = first_lane(s.tied[r] ? s.ties[r].number : s.search[r].from);\n            const int scale = first_lane(s.tied[r] ? s.ties[r].scale : s.search[r].scale);\n            lowest[r] = number == INT_MIN ? -INFINITY : lowest_of(number, scale);\n        }\n        return any_tied;\n    }\n\n    // Cuts the lists down, then evens them out.\n    DEVICE void shorten() {\n        const int lane = threadIdx.x % 64;\n        const bool any_tied = choose(KEPT);\n        int own = 0;\n        const auto keep = [&](float score, unsigned tag, int number, Shared::Search search, uint64_t there) {\n            const uint64_t stays = there & lanes_of(number >= search.from);\n            const int at = below(stays, own);\n            if (has_lane(stays)) s.lists[wave].scores[at] = score, s.lists[wave].tags[at] = tag;\n            own += count(stays);\n        };\n        any_tied ? each<true>(keep) : each<false>(keep);\n        const auto n = waves.meet(own);\n        const int even = (n.all + WAVES - 1) / WAVES;\n        int spare = 0, missing = 0;  // entries over the even number, and under it, of the waves before\n        EACH(w, WAVES) spare += max(n.of[w] - even, 0), missing += w < wave ? max(even - n.of[w], 0) : 0;\n        listed = first_lane(min(own, even) + max(min(even - own, spare - missing), 0));\n        for (int i = own; i < listed; i += 64) {\n            int from = missing + i - own + lane, w = 0;\n            EACH(v, WAVES - 1) if (w == v && from >= max(n.of[v] - even, 0)) from -= max(n.of[v] - even, 0), ++w;\n            if (i + lane < listed)\n                s.lists[wave].scores[i + lane] = s.lists[w].scores[even + from], s.lists[wave].tags[i + lane] = s.lists[w].tags[even + from];\n        }\n        left = (ROOM - 2 * BLOCK - even) / (ROWS * PAGE);\n        __syncthreads();\n    }\n\n    // Hands over each row's TOPK highest entries: put(row, index, position). Their number is in held.\n    template <class Put>\n    DEVICE void finish(int (&held)[ROWS], const Put& put) {\n        const bool any_tied = choose(TOPK);\n        unsigned to[2] = {};  // entries before the lane's, 16 bits a row\n        const auto count_own = [&](float, unsigned tag, int number, Shared::Search search, uint64_t there) {\n            const unsigned one = has_lane(there & lanes_of(number >= search.from)) ? 1u << (tag & 16) : 0;\n            tag & 32 ? to[1] += one : to[0] += one;\n        };\n        any_tied ? each<true>(count_own) : each<false>(count_own);\n        EACH(i, 2) {\n            const unsigned own = to[i];\n            to[i] = sum_to(own);\n            if (threadIdx.x % 64 == 63) s.added[wave][i] = to[i];\n            to[i] -= own;\n        }\n        __syncthreads();\n        EACH(i, 2) {\n            unsigned total = 0;\n            EACH(w, WAVES) {\n                const unsigned added = s.added[w][i];\n                if (w < wave) to[i] += added;\n                total += added;\n            }\n            held[i * 2] = total & 0xffff, held[i * 2 + 1] = total >> 16;\n        }\n        const auto hand_over = [&](float, unsigned tag, int number, Shared::Search search, uint64_t there) {\n            if (!has_lane(there & lanes_of(number >= search.from))) return;\n            put(tag >> 4 & 3, (tag & 32 ? to[1] : to[0]) >> (tag & 16) & 0xffff, tag / 64);\n            const unsigned one = 1u << (tag & 16);\n            tag & 32 ? to[1] += one : to[0] += one;\n        };\n        any_tied ? each<true>(hand_over) : each<false>(hand_over);\n    }\n};\n\n__global__ __attribute__((amdgpu_flat_work_group_size(THREADS, THREADS), amdgpu_num_vgpr(256))) void select(Args a) {\n    __shared__ Shared s;\n    const int thread = threadIdx.x, lane = thread % 64, half = lane / 32, wave = first_lane(thread / 64);\n    const CONSTANT int* requests = (const CONSTANT int*)a.requests;\n\n    // Rows are cut at multiples of 4. A workgroup takes the rows of its 4 that are of the first one's request. Where another request\n    // begins inside the 4, its rows up to the next multiple of 4 have a workgroup of their own: request r's is number r - 1, and\n    // these come before all others.\n    int row = ((int)blockIdx.x - (a.tables - 1)) * ROWS, most_rows = ROWS;\n    if (row < 0) {\n        const int request = blockIdx.x + 1;\n        int from = 0, to = a.rows;\n        while (from < to) {\n            const int middle = (from + to) / 2;\n            if (requests[middle] < request) from = middle + 1;\n            else to = middle;\n        }\n        row = from, most_rows = -from & (ROWS - 1);\n        if (row >= a.rows || requests[row] != request) return;\n    }\n    int rows = 0, longest = 0, shortest = INT_MAX, length[ROWS];\n    EACH(r, ROWS) {\n        const int at = min(row + r, a.rows - 1);\n        const bool there = r < most_rows && row + r < a.rows && requests[at] == requests[row];\n        length[r] = there ? length_of(a, at) : 0;\n        rows += there;\n        longest = max(longest, length[r]);\n        if (there) shortest = min(shortest, length[r]);\n    }\n    if (rows == 0) return;\n\n    Scorer scorer(a, s.operands, row, rows);\n    Lists lists{s, wave};\n    float pass[ROWS / 2];  // of the lane's rows\n    unsigned tag[ROWS / 2];\n    EACH(p, ROWS / 2) pass[p] = p * 2 + half < rows ? -INFINITY : INFINITY, tag[p] = lane % BLOCK * 64 + (p * 2 + half) * 16;\n    const auto append = [&](int p, float score, int block) {\n        uint64_t mask = lanes_of(score >= pass[p]);\n        if ((block + 1) * BLOCK > shortest) mask &= lanes_of(block * BLOCK + lane % BLOCK < (half ? length[p * 2 + 1] : length[p * 2]));\n        if (mask) lists.add(mask, score, block * BLOCK * 64 + tag[p]);\n    };\n    const int* table = table_of(a, row);\n    scorer.score(table, 0, (longest + PAGE - 1) / PAGE, append, [&] {\n        if (!lists.full()) return;\n        lists.shorten();\n        EACH(p, ROWS / 2) if (p * 2 + half < rows) pass[p] = half ? lists.lowest[p * 2 + 1] : lists.lowest[p * 2];\n    });\n\n    int held[ROWS];\n    lists.finish(held, [&](int r, int at, int position) { a.out[(int64_t)(row + r) * TOPK + at] = table[position / PAGE] * PAGE + position % PAGE; });\n    EACH(r, ROWS)\n#pragma unroll\n        for (int i = thread; i < TOPK; i += THREADS)\n            if (i >= held[r] && r < rows) a.out[(int64_t)(row + r) * TOPK + i] = -1;\n}\n\nat::Tensor run(const at::Tensor& index_query, const at::Tensor& index_gates, const at::Tensor& index_k_cache, const at::Tensor& page_table,\n               const at::Tensor& seq_lens, const at::Tensor& row_to_request) {\n    const int rows = index_query.size(0), requests = page_table.size(0);\n    auto out = at::empty({rows, TOPK}, seq_lens.options());\n    if (rows == 0) return out;\n    Args a{{(const char*)index_query.const_data_ptr(), (const float*)index_gates.const_data_ptr(), (const char*)index_k_cache.const_data_ptr(),\n            (const int*)page_table.const_data_ptr(), (const int*)seq_lens.const_data_ptr(), (const int*)row_to_request.const_data_ptr(),\n            rows, requests, (int)page_table.size(1), (int)index_k_cache.size(0)},\n           (int*)out.mutable_data_ptr()};\n    hipStream_t stream = at::hip::getCurrentHIPStream();\n    select<<<(rows + ROWS - 1) / ROWS + requests - 1, THREADS, 0, stream>>>(a);\n    C10_HIP_CHECK(hipGetLastError());\n    return out;\n}\n\n}  // namespace select_prefill\n\n#define TORCH_LIBRARY_EXPAND(ns, m) TORCH_LIBRARY(ns, m)\nTORCH_LIBRARY_EXPAND(TORCH_EXTENSION_NAME, m) {\n    m.def(\"run(Tensor index_query, Tensor index_gates, Tensor index_k_cache, Tensor page_table, Tensor seq_lens, Tensor row_to_request) -> Tensor\",\n          &select_prefill::run);\n}\n",
+    "score.h": "// The scores of 4 rows of a request at a time, and what the waves of a workgroup have in common. The same file in both kernels of\n// the operator.\n//\n// A score is the sum over 32 heads of gate * relu(q . key), times the key's scale, and gate * relu(x) = (gate * x + gate * |x|) / 2.\n// The first part is linear, so its sum is one product, (sum of gate * q) . key, with the vector in brackets written as the sum of 4\n// fp8 vectors. The second is one instruction a head, 8 for each MFMA of 32 x 32 x 64: as many as run beside it without holding it up.\n#pragma once\n#include <hip/hip_runtime.h>\n\n#include <cstdint>\n\nnamespace select_prefill {\n\nconstexpr int HEADS = 32, DIM = 128, PAGE = 64, PAGE_BYTES = PAGE * (DIM + 4), TOPK = 2048;\nconstexpr int THREADS = 512, WAVES = THREADS / 64;  // of a workgroup\nconstexpr int ROWS = 4;                             // scored together\nconstexpr int BLOCK = 32;                           // keys of an MFMA\nconstexpr int DIGITS = 4;                           // fp8 vectors for one of fp32\n\n#define DEVICE __device__ __forceinline__\n#define EACH(i, n) _Pragma(\"unroll\") for (int i = 0; i < (n); ++i)\n#define FENCE() __builtin_amdgcn_sched_barrier(0)\n#define CONSTANT __attribute__((address_space(4)))  // read with scalar loads\n#define GLOBAL __attribute__((address_space(1)))\n\nusing i32x4 = int __attribute__((ext_vector_type(4)));\nusing i32x8 = int __attribute__((ext_vector_type(8)));\nusing f32x4 = float __attribute__((ext_vector_type(4)));\nusing f32x16 = float __attribute__((ext_vector_type(16)));\n\nstruct Inputs {\n    const char* query;\n    const float* gates;\n    const char* cache;\n    const int *table, *lengths, *requests;\n    int rows, tables, table_pages, pages;\n};\nDEVICE int length_of(const Inputs& in, int row) { return max(min(((const CONSTANT int*)in.lengths)[row], in.table_pages * PAGE), 0); }\nDEVICE const int* table_of(const Inputs& in, int row) {\n    return in.table + (int64_t)min((unsigned)in.requests[row], (unsigned)in.tables - 1) * in.table_pages;\n}\n\n// ---- the lanes of a wave ----\n\nDEVICE int bits_of(float v) { return __builtin_bit_cast(int, v); }\nDEVICE float float_of(int v) { return __builtin_bit_cast(float, v); }\nDEVICE int first_lane(int v) { return __builtin_amdgcn_readfirstlane(v); }\nDEVICE int at_lane(int v, int lane) { return __builtin_amdgcn_readlane(v, lane); }\nDEVICE uint64_t lanes_of(bool v) { return __builtin_amdgcn_ballot_w64(v); }\nDEVICE int count(uint64_t lanes) { return __builtin_popcountll(lanes); }\nDEVICE int below(uint64_t lanes, int from) {  // from + how many of the lanes are before this one\n    return __builtin_amdgcn_mbcnt_hi(lanes >> 32, __builtin_amdgcn_mbcnt_lo(lanes, from));\n}\ntemplate <int CONTROL, int ROW_MASK = 0xf>\nDEVICE int moved(int v) { return __builtin_amdgcn_update_dpp(0, v, CONTROL, ROW_MASK, 0xf, false); }\nDEVICE int sum_to(int v) {  // over the lanes up to and with this one\n    v += moved<0x111>(v), v += moved<0x112>(v), v += moved<0x114>(v), v += moved<0x118>(v);  // row_shr\n    v += moved<0x142, 0xa>(v);         // the last lane of the row before\n    return v + moved<0x143, 0xc>(v);  // lane 31\n}\n#define HIGHER(control) \"s_nop 1\\n v_max_f32_dpp %0, %0, %0 \" control \" bank_mask:0xf\\n \"\nDEVICE float highest(float v) {  // of all lanes\n    asm(HIGHER(\"quad_perm:[1,0,3,2] row_mask:0xf\") HIGHER(\"quad_perm:[2,3,0,1] row_mask:0xf\") HIGHER(\"row_half_mirror row_mask:0xf\")\n        HIGHER(\"row_mirror row_mask:0xf\") HIGHER(\"row_bcast:15 row_mask:0xa\") HIGHER(\"row_bcast:31 row_mask:0xc\") : \"+v\"(v));\n    return float_of(at_lane(bits_of(v), 63));\n}\n#undef HIGHER\nDEVICE float alone(float v) {  // not packed with its neighbour: v_pk_add_f32 of the two halves of a pair is wrong beside MFMAs\n    asm(\"\" : \"+v\"(v));\n    return v;\n}\nDEVICE float sum_of(f32x4 v) { return alone(alone(v[0]) + v[1]) + alone(alone(v[2]) + v[3]); }\n\n// ---- the waves of a workgroup ----\n\nstruct Meetings {\n    int (&numbers)[2][WAVES];  // LDS, of two meetings in turn\n    int wave, turn = 0;\n\n    struct Numbers {\n        int of[WAVES], all = 0, before = 0;  // the sum of all, and of the waves before this one\n    };\n    DEVICE Numbers meet(int number) {  // every wave's number, once all are there\n        int(&told)[WAVES] = numbers[turn ^= 1];\n        if (threadIdx.x % 64 == 0) told[wave] = number;\n        __syncthreads();\n        Numbers n;\n        EACH(w, WAVES) n.of[w] = first_lane(told[w]), n.all += n.of[w], n.before += w < wave ? n.of[w] : 0;\n        return n;\n    }\n};\n\n// ---- scoring ----\n\nstruct Operands {  // LDS, until a Scorer has them\n    alignas(16) unsigned char q[ROWS][HEADS][DIM];\n    alignas(16) unsigned char digits[ROWS * DIGITS][DIM];\n    float gates[ROWS][HEADS], units[ROWS], most[WAVES];\n};\n\nstruct Scorer {\n    const Inputs& in;\n    int lane = threadIdx.x % 64, half = lane / 32, wave = first_lane(threadIdx.x / 64);\n    // Of an MFMA of 32 x 32 x 64, for a pair of rows 16 heads each, 4 by 4 in turn: so a lane's products are all of one row, of key\n    // lane % 32 with a register a head. Of 16 x 16 x 128, the fp8 vectors of rows 0, 2, 1 and 3: of row lane / 16 a register each.\n    i32x8 q[ROWS / 2][2][2], linear;\n    float gates[ROWS / 2][HEADS / 4], unit[ROWS / 2];  // of the lane's row of each pair, and of 4 heads a lane\n    f32x16 products[ROWS / 2][2] = {};\n\n    // By all waves, for the `rows` rows from `row` on; the places past them get the last one again.\n    DEVICE Scorer(const Inputs& in, Operands& s, int row, int rows) : in(in) {\n        const int thread = threadIdx.x;\n        {\n            const int r = thread / DIM, at = thread % DIM;\n            const i32x4* from = (const i32x4*)(in.query + (int64_t)(row + min(r, rows - 1)) * HEADS * DIM + at * 32);\n            const i32x4 low = from[0], high = from[1];\n            const float gate = in.gates[(int64_t)(row + min(at / HEADS, rows - 1)) * HEADS + at % HEADS] / 2;\n            ((i32x4*)s.q[r])[at * 2] = low, ((i32x4*)s.q[r])[at * 2 + 1] = high;\n            if (r == 0) s.gates[at / HEADS][at % HEADS] = gate;\n            __syncthreads();\n        }\n\n        // The sum of gate * q = unit * the sum of the fp8 vectors. Two waves a row, a thread a dimension.\n        {\n            const int r = wave / 2, dim = thread % DIM;\n            float sum = 0;\n            EACH(h, HEADS) sum += s.gates[r][h] * __builtin_amdgcn_cvt_f32_fp8(s.q[r][h][dim], 0);\n            const float most = highest(fabsf(sum));\n            if (lane == 0) s.most[wave] = most;\n            __syncthreads();\n            const float one = fmaxf(fmaxf(s.most[r * 2], s.most[r * 2 + 1]) / 448, 0x1p-120f);\n            float rest = sum * (1 / one);\n            EACH(i, DIGITS) {\n                const unsigned digit = __builtin_amdgcn_cvt_pk_fp8_f32(rest, 0.f, 0, false);\n                s.digits[r * DIGITS + i][dim] = digit, rest -= __builtin_amdgcn_cvt_f32_fp8(digit, 0);\n            }\n            if (dim == 0) s.units[r] = one;\n            __syncthreads();\n        }\n\n        const int head = lane % 4 + lane % 32 / 8 * 4;\n        EACH(p, ROWS / 2) {\n            unit[p] = s.units[p * 2 + half];\n            EACH(i, 4) q[p][i / 2][i % 2] = joined((const i32x4*)&s.q[p * 2 + lane % 8 / 4][i / 2 * 16 + head][half * 32 + i % 2 * 64]);\n            EACH(i, HEADS / 4) gates[p][i] = s.gates[p * 2 + half][i * 4 + lane % 4];\n        }\n        const int vector = lane % 16, r = vector / DIGITS;\n        linear = joined((const i32x4*)&s.digits[(r % 2 * 2 + r / 2) * DIGITS + vector % DIGITS][lane / 16 % 2 * 64 + half * 32]);\n        __syncthreads();  // LDS is free for something else\n    }\n\n    // Scores pages first to end - 1 of the table, the last ones first, a wave every WAVES-th. put(p, score, block) gets the score that\n    // row p * 2 + half has for key block * BLOCK + lane % BLOCK. after() is called by all waves whenever each has had a page.\n    template <class Put, class After>\n    DEVICE void score(const int* table, int first, int end, const Put& put, const After& after) {\n        const auto address = [&](int page) {  // of one before the first the first's\n            const unsigned id = ((const CONSTANT int*)table)[max(page, first)];\n            return (const GLOBAL char*)in.cache + (int64_t)min(id, (unsigned)in.pages - 1) * PAGE_BYTES;\n        };\n        Keys keys[2] = {load(address(end - 1 - wave), 0), load(address(end - 1 - wave), 1)};\n\n        // While a pair's products are made, those before them are summed up: pair 1's with the next block, `last` being its own.\n        float last_linear = 0, last_scale = 0;\n        int last = -1;\n        __builtin_amdgcn_s_waitcnt(0);  // for all loads: in the loop it would be for the newest keys\n        for (int from = end - 1; from >= first; from -= WAVES) {\n            const int page = from - wave;\n            const GLOBAL char* next = address(page - WAVES);\n            if (page >= first) {\n                EACH(i, 2) {\n                    const int k = 1 - i, block = page * 2 + k;\n                    f32x4 ends[2];\n                    EACH(j, 2) ends[j] = __builtin_amdgcn_mfma_scale_f32_16x16x128_f8f6f4(linear, keys[k].part[j], f32x4(0.f), 0, 0, 0, 127, 0, 127);\n                    FENCE();\n                    // to the order of the 32 x 32 x 64: key lane % 32, 32 dimensions from lane / 32 * 32 and 64 further on\n                    i32x8 part[2];\n                    EACH(j, 8) {\n                        const auto both = __builtin_amdgcn_permlane16_swap(keys[k].part[0][j], keys[k].part[1][j], false, false);\n                        part[0][j] = both[0], part[1][j] = both[1];\n                    }\n                    float sum = 0;\n                    EACH(j, 4) multiply(0, j / 2, j % 2, part[j % 2]), sum = add(sum, 1, j);\n                    if (last >= 0) put(1, total(1, sum, last_linear, last_scale), last);\n                    asm(\"v_mov_b32_e32 %0, %1\" : \"=v\"(last_scale) : \"v\"(keys[k].scale));  // now: no waiting for the next one's load\n                    const auto linears = __builtin_amdgcn_permlane16_swap(bits_of(sum_of(ends[0])), bits_of(sum_of(ends[1])), false, false);\n                    sum = 0;\n                    EACH(j, 4) multiply(1, j / 2, j % 2, part[j % 2]), sum = add(sum, 0, j);\n                    FENCE();  // no load before the sums: from the L1 cache it could be there before the MFMA has read the old keys\n                    keys[k] = load(next, k);\n                    FENCE();\n                    put(0, total(0, sum, float_of(linears[0]), last_scale), block);\n                    last_linear = float_of(linears[1]), last = block;\n                }\n            }\n            after();\n        }\n        if (last >= 0) {\n            asm volatile(\"s_nop 15\\n s_nop 15\");  // until the last products are there\n            FENCE();\n            float sum = 0;\n            EACH(j, 4) sum = add(sum, 1, j);\n            put(1, total(1, sum, last_linear, last_scale), last);\n        }\n    }\n\nprivate:\n    struct Keys {  // 32 of a page, as the 16 x 16 x 128 takes them: keys 0 to 15 and 16 to 31\n        i32x8 part[2];\n        float scale;\n    };\n    template <class T>\n    DEVICE static i32x8 joined(T* two) { return __builtin_shufflevector(two[0], two[1], 0, 1, 2, 3, 4, 5, 6, 7); }\n    DEVICE Keys load(const GLOBAL char* page, int k) const {\n        const GLOBAL char *tiles = page + k * 4096, *scales = page + PAGE * DIM + k * 128;\n        unsigned tile_at = (lane / 16 % 2 * 4 + half * 2) * 256 + lane % 16 * 16, scale_at = lane % BLOCK * 4;\n        asm(\"\" : \"+s\"(tiles), \"+s\"(scales), \"+v\"(tile_at), \"+v\"(scale_at));  // for loads of scalar base and vector offset\n        Keys keys;\n        EACH(i, 2) {\n            const GLOBAL char* tile = tiles + tile_at + i * 2048;\n            keys.part[i] = __builtin_shufflevector(*(const GLOBAL i32x4*)tile, *(const GLOBAL i32x4*)(tile + 256), 0, 1, 2, 3, 4, 5, 6, 7);\n        }\n        keys.scale = *(const GLOBAL float*)(scales + scale_at);\n        return keys;\n    }\n    DEVICE void multiply(int p, int g, int part, i32x8 keys) {\n        FENCE();\n        const f32x16 before = part ? products[p][g] : f32x16(0.f);\n        products[p][g] = __builtin_amdgcn_mfma_scale_f32_32x32x64_f8f6f4(q[p][g][part], keys, before, 0, 0, 0, 127, 0, 127);\n        FENCE();\n    }\n    DEVICE float add(float sum, int p, int i) const {  // gate * |q . key| of heads i * 8 to i * 8 + 7\n        const f32x16 x = products[p][i / 2];\n        const int at = i % 2 * 8;\n#define ADD(gates, x, quad) \"v_fmac_f32_dpp %0, \" gates \", |\" x \"| quad_perm:[\" quad \"] row_mask:0xf bank_mask:0xf\\n \"\n        asm(ADD(\"%1\", \"%3\", \"0,0,0,0\") ADD(\"%1\", \"%4\", \"1,1,1,1\") ADD(\"%1\", \"%5\", \"2,2,2,2\") ADD(\"%1\", \"%6\", \"3,3,3,3\")\n            ADD(\"%2\", \"%7\", \"0,0,0,0\") ADD(\"%2\", \"%8\", \"1,1,1,1\") ADD(\"%2\", \"%9\", \"2,2,2,2\") ADD(\"%2\", \"%10\", \"3,3,3,3\")\n            : \"+v\"(sum)\n            : \"v\"(gates[p][i * 2]), \"v\"(gates[p][i * 2 + 1]), \"v\"(x[at]), \"v\"(x[at + 1]), \"v\"(x[at + 2]), \"v\"(x[at + 3]), \"v\"(x[at + 4]),\n              \"v\"(x[at + 5]), \"v\"(x[at + 6]), \"v\"(x[at + 7]));\n#undef ADD\n        return sum;\n    }\n    // In one way for all keys, so that equal keys have equal scores.\n    DEVICE float total(int p, float sum, float linear, float scale) const { return __builtin_fmaf(linear, unit[p], sum) * scale; }\n};\n\n}  // namespace select_prefill\n"
+  }
+}
