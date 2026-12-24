@@ -1,0 +1,203 @@
+{
+  "schema_version": 5,
+  "name": "deepseek_v41_hc_sinkhorn_hc_mult4_n_mix24_n_slices80",
+  "contract_id": "deepseek_v41_hc_sinkhorn@1.0",
+  "description": "mix = sum_s part_mix[s], sq = sum_s part_sq[s]; r = 1 / sqrt(sq / k + rms_eps); pre = sigmoid(mix[:, :hc] * r * hc_scale[0] + hc_base[:hc]) + hc_eps; post = 2 * sigmoid(mix[:, hc:2hc] * r * hc_scale[1] + hc_base[hc:2hc]); c = mix[:, 2hc:] * r * hc_scale[2] + hc_base[2hc:] as [hc, hc]; comb = softmax(c) over its last axis + hc_eps, divided by its column sums + hc_eps; then sinkhorn_iters - 1 times its row sums + hc_eps, then its column sums + hc_eps, divide it. fp32.",
+  "op_type": "deepseek_v41",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows in this call."
+    },
+    "hc_mult": {
+      "type": "const",
+      "value": 4,
+      "description": "Residual copies: 4."
+    },
+    "n_mix": {
+      "type": "const",
+      "value": 24,
+      "description": "Mixing statistics per row: (2 + hc_mult) * hc_mult."
+    },
+    "n_slices": {
+      "type": "const",
+      "value": 80,
+      "description": "Partials per row, by hidden slice."
+    }
+  },
+  "attrs": {
+    "sinkhorn_iters": 20
+  },
+  "inputs": {
+    "part_mix": {
+      "shape": [
+        "n_slices",
+        "n_tokens",
+        "n_mix"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Per slice s: the mixing statistics of its columns of every copy."
+    },
+    "part_sq": {
+      "shape": [
+        "n_slices",
+        "n_tokens"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": 4,
+        "log2_hi": 10
+      },
+      "description": "Per slice s: the sum of squares of its columns of every copy."
+    },
+    "hc_scale": {
+      "shape": [3],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -4,
+        "log2_hi": 0
+      },
+      "description": "The scales of pre, post and comb's statistics."
+    },
+    "hc_base": {
+      "shape": [
+        "n_mix"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The biases of pre, post and comb."
+    },
+    "rms_eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to the copies' mean square."
+    },
+    "hc_eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to pre and to the sinkhorn's sums."
+    },
+    "k": {
+      "shape": null,
+      "dtype": "int32",
+      "description": "Columns sq sums over: hc_mult * hidden_size."
+    }
+  },
+  "outputs": {
+    "pre": {
+      "shape": [
+        "n_tokens",
+        "hc_mult"
+      ],
+      "dtype": "float32",
+      "description": "Each copy's collapse weight."
+    },
+    "post": {
+      "shape": [
+        "n_tokens",
+        "hc_mult"
+      ],
+      "dtype": "float32",
+      "description": "Each copy's post weight."
+    },
+    "comb": {
+      "shape": [
+        "n_tokens",
+        "hc_mult",
+        "hc_mult"
+      ],
+      "dtype": "float32",
+      "description": "The copies' mix, [j, k] mixing copy j into copy k."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 4096
+      },
+      "scalars": {
+        "rms_eps": 9.999999974752427e-07,
+        "hc_eps": 9.999999974752427e-07,
+        "k": 20480
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 6144
+      },
+      "scalars": {
+        "rms_eps": 9.999999974752427e-07,
+        "hc_eps": 9.999999974752427e-07,
+        "k": 20480
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 8192
+      },
+      "scalars": {
+        "rms_eps": 9.999999974752427e-07,
+        "hc_eps": 9.999999974752427e-07,
+        "k": 20480
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 12288
+      },
+      "scalars": {
+        "rms_eps": 9.999999974752427e-07,
+        "hc_eps": 9.999999974752427e-07,
+        "k": 20480
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 16384
+      },
+      "scalars": {
+        "rms_eps": 9.999999974752427e-07,
+        "hc_eps": 9.999999974752427e-07,
+        "k": 20480
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx942",
+        "hardware": "MI300X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "limou102 / GEAK",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"DeepSeek-V4's mHC mixing coefficients from the boundary's split-K partials: R rows a program.\n\nEach slice's rows are one contiguous run of R * n_mix floats. The slice loop sums them in registers, SG slices a step,\nstraight into the two tiles that use them: the 8 pre/post logits as [SG, R, 8], the 16 comb logits as [SG, 4, R, 4]. The\nsigmoids run on the [R, 8] tile, the 4 x 4 sinkhorn on the [4, R, 4] tile (matrix rows on nearby lanes, so row and\ncolumn sums are in-lane adds and DPP shuffles), every row and column sum one fast reciprocal and its multiplies.\nsglang's kernel runs a row a program, its 4 x 4 tile spread over four warps, each normalisation a cross-lane reduction\nand four divides; at prefill rows the launch is latency-bound there.\n\nsource: gfx950 kernel 722091fb04b01488.json of this scenario on AKLR main, optimized for MI300X by GEAK multi-level AVO\n\"\"\"\n\nimport triton\nimport triton.language as tl\nfrom triton.language.extra.hip.libdevice import fast_dividef\n\n\n@triton.jit(do_not_specialize=[\"m\"])\ndef _sinkhorn_kernel(\n    part_mix_ptr, part_sq_ptr, scale_ptr, base_ptr, pre_ptr, post_ptr, comb_ptr, m, inv_k, rms_eps,\n    hc_eps, MIX: tl.constexpr, NUM_SLICES: tl.constexpr, R: tl.constexpr, SG: tl.constexpr, ITERS: tl.constexpr,\n    STAGES: tl.constexpr, UNROLL: tl.constexpr,\n):\n    pid = tl.program_id(0)\n    rows = (pid * R + tl.arange(0, R)).to(tl.int64)\n    rmask = rows < m\n    # the slice loop loads each row's 24 statistics straight into the two tiles that consume them: the 8 pre/post\n    # logits as [R, 8] and the 16 comb logits as the sinkhorn's [4, R, 4] tile (no padded lanes, no scratch\n    # round trip, no barrier between the reduction and the tail)\n    c8 = tl.arange(0, 8)\n    j = tl.arange(0, 4)\n    jk = j[:, None, None] * 4 + j[None, None, :]\n    rows3 = rows[None, :, None]\n    rmask3 = rows3 < m\n    g = tl.arange(0, SG)\n    acc8 = tl.zeros([SG, R, 8], dtype=tl.float32)\n    acc16 = tl.zeros([SG, 4, R, 4], dtype=tl.float32)\n    sq2 = tl.zeros([SG, R], dtype=tl.float32)\n    # STAGES == 0: the slice loop fully unrolled (small m, where every wave's 80 slices are short and latency-bound);\n    # otherwise an scf.for that the AMD stream pipeliner prefetches STAGES-1 slices ahead, unrolled UNROLL slices a\n    # trip, so more slice loads are in flight per wave at large m (both forms add the slices in the same order)\n    if STAGES == 0:\n        for first in tl.static_range(0, NUM_SLICES, SG):\n            s = first + g\n            smask = s < NUM_SLICES\n            rb = (s[:, None] * m + rows[None, :]) * MIX\n            rm = rmask[None, :] & smask[:, None]\n            acc8 += tl.load(part_mix_ptr + rb[:, :, None] + c8[None, None, :], mask=rm[:, :, None], other=0.0)\n            rb4 = rb[:, None, :, None]\n            acc16 += tl.load(part_mix_ptr + rb4 + 8 + jk[None, :, :, :], mask=rm[:, None, :, None], other=0.0)\n            sq2 += tl.load(part_sq_ptr + s[:, None] * m + rows[None, :], mask=rm, other=0.0)\n    else:\n        for first in tl.range(0, NUM_SLICES, SG, num_stages=STAGES, loop_unroll_factor=UNROLL):\n            s = first + g\n            smask = s < NUM_SLICES\n            rb = (s[:, None] * m + rows[None, :]) * MIX\n            rm = rmask[None, :] & smask[:, None]\n            acc8 += tl.load(part_mix_ptr + rb[:, :, None] + c8[None, None, :], mask=rm[:, :, None], other=0.0)\n            rb4 = rb[:, None, :, None]\n            acc16 += tl.load(part_mix_ptr + rb4 + 8 + jk[None, :, :, :], mask=rm[:, None, :, None], other=0.0)\n            sq2 += tl.load(part_sq_ptr + s[:, None] * m + rows[None, :], mask=rm, other=0.0)\n    a8 = tl.sum(acc8, axis=0)\n    a16 = tl.sum(acc16, axis=0)\n    sq = tl.sum(sq2, axis=0)\n    rsqrt = 1.0 / tl.sqrt(sq * inv_k + rms_eps)\n    s0 = tl.load(scale_ptr + 0)\n    s1 = tl.load(scale_ptr + 1)\n    s2 = tl.load(scale_ptr + 2)\n    is_pre = (c8 < 4)[None, :]\n    sc = tl.where(is_pre, s0, s1)\n    z = tl.sigmoid(a8 * rsqrt[:, None] * sc + tl.load(base_ptr + c8)[None, :])\n    pq = tl.where(is_pre, z + hc_eps, 2.0 * z)\n    c4 = (c8 & 3)[None, :]\n    rows2 = rows[:, None]\n    tl.store(pre_ptr + rows2 * 4 + c4, pq, mask=rmask[:, None] & is_pre)\n    tl.store(post_ptr + rows2 * 4 + c4, pq, mask=rmask[:, None] & (c8 >= 4)[None, :])\n    # comb: a [4, R, 4] tile (matrix row j, token row, matrix column k): with k fastest and j next, a matrix row's\n    # 4 values sit in one lane or 2 adjacent lanes and a column's 4 in nearby lanes, so the row and column sums of every\n    # sinkhorn sweep reduce with DPP lane shuffles instead of ds_bpermute round trips\n    c = a16 * rsqrt[None, :, None] * s2 + tl.load(base_ptr + 8 + jk)\n    mx = tl.max(c, axis=2)\n    c = tl.exp(c - mx[:, :, None])\n    t = fast_dividef(1.0, tl.sum(c, axis=2))\n    c = c * t[:, :, None] + hc_eps\n    t = fast_dividef(1.0, tl.sum(c, axis=0) + hc_eps)\n    c = c * t[None, :, :]\n    for _ in tl.static_range(ITERS - 1):\n        t = fast_dividef(1.0, tl.sum(c, axis=2) + hc_eps)\n        c = c * t[:, :, None]\n        t = fast_dividef(1.0, tl.sum(c, axis=0) + hc_eps)\n        c = c * t[None, :, :]\n    tl.store(comb_ptr + rows3 * 16 + jk, c, mask=rmask3)\n\n\n# (R, SG, num_warps, STAGES, UNROLL, waves_per_eu) by rows, measured on MI300X (80 slices, AKLR graph timer).\n# Up to 8192 rows: 16 rows a program on 2 warps, the slice loop fully unrolled (STAGES 0) and\n# waves_per_eu=1. The grid is then under one wave per SIMD (<= 1024 waves on 1216 SIMDs), so\n# occupancy is free: the hint lifts the scheduler's occupancy-driven VGPR cap, and the unrolled\n# 80-slice loop keeps more slice loads in flight before its first wait. Above 8192 rows: 64 rows a\n# program on 4 warps, which keep more bytes in flight per program and amortise the sinkhorn tail over\n# more rows, with the pipelined slice loop (3 stages, 4 slices a trip) and no waves_per_eu hint.\ndef _config(m):\n    if m <= 8192:\n        return (16, 1, 2, 0, 1, 1)\n    return (64, 1, 4, 3, 4, 0)\n\n\ndef run(*, part_mix, part_sq, hc_scale, hc_base, rms_eps, hc_eps, k, sinkhorn_iters, pre, post, comb):\n    ns, m, mix = part_mix.shape\n    r, sg, warps, stages, unroll, waves = _config(m)\n    _sinkhorn_kernel[(triton.cdiv(m, r),)](\n        part_mix, part_sq, hc_scale, hc_base, pre, post, comb, m, 1.0 / k, rms_eps, hc_eps,\n        MIX=mix, NUM_SLICES=ns, R=r, SG=sg, ITERS=sinkhorn_iters, STAGES=stages, UNROLL=unroll, num_warps=warps,\n        waves_per_eu=waves,\n    )\n"
+      }
+    ]
+  }
+}
