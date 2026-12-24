@@ -145,14 +145,13 @@ class MiniMaxM2MoEMxfp4(Operator):
             " e_score_correction_bias are weighed by their sigmoids over their sum; an expert is"
             " down(silu(gate(x)) * up(x)) of its rows of w13_weight and w2_weight, e2m1 values at a"
             " power-of-two scale per 32 of a row, each linear's input quantized so too, as aiter does; the"
-            " last intermediate_pad of its gate rows, of its up rows and of its down columns are padding, 0"
-            " as sglang's loader leaves them, which sglang has aiter"
-            " leave out, so no part of the expert; output is the weighted sum on this GPU, of a token's"
-            " experts among the e it holds, those from expert_offset on, and 0 for a token with none."
-            " hidden_states is the method's argument, the rest what the layer holds: the gate's weight, the"
-            " bias, the experts' weights and scales as sglang keeps them after loading (aiter's"
-            " shuffle_weight and e8m0_shuffle), the experts' intermediate_pad, TopK's top_k and which"
-            " experts these are"
+            " last intermediate_pad of its gate rows, of its up rows and of its down columns are padding,"
+            " which sglang's loader leaves 0 and aiter leaves out, so no part of the expert; output is the"
+            " weighted sum on this GPU, of a token's experts among the e it holds, those from expert_offset"
+            " on, and 0 for a token with none. hidden_states is the method's argument, the rest what the"
+            " layer holds: the gate's weight, the bias, the experts' weights and scales as sglang keeps them"
+            " after loading (aiter's shuffle_weight and e8m0_shuffle), the experts' intermediate_pad, TopK's"
+            " top_k and which experts these are"
         ),
         inputs=GATE_INPUTS
         | {

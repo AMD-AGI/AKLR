@@ -2,14 +2,12 @@
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
 import math
-import statistics
 from collections.abc import Callable
 from typing import Any
 
 import torch
 
 from aklr.core.operator import Baseline, Performance
-from aklr.core.operator.baseline import REPLAYS, WARMUP_CALLS
 
 
 class Qwen3MoEFp8Baseline(Baseline):
@@ -66,37 +64,13 @@ class Qwen3MoEFp8Baseline(Baseline):
         )
 
     def profile(self, fn: Callable[..., Any], inputs: dict[str, Any]) -> Performance:
-        """As Baseline's, with two differences. The copies share the experts' weights, which are too large
-        to copy. Each copy has the gate's rows rolled by top_k more than the one before, so a call routes
-        to other experts than the calls before it, as a model's layers each read weights of their own.
+        """As Baseline's, with several calls in the place of one. Each has the gate's rows rolled by top_k
+        more than the one before, so it routes to other experts, as a model's layers each read weights of
+        their own.
         """
-        top_k, experts = inputs["top_k"], inputs["gate_weight"].shape[0]
-        copies = [
-            inputs
-            | {
-                "hidden_states": inputs["hidden_states"].clone(),
-                "gate_weight": inputs["gate_weight"].roll(turn * top_k, 0),
-            }
-            for turn in range(math.ceil(experts / top_k))
+        gate, top_k = inputs["gate_weight"], inputs["top_k"]
+        turns = [
+            {"gate_weight": gate.roll(turn * top_k, 0)} for turn in range(math.ceil(gate.shape[0] / top_k))
         ]
-        stream = torch.cuda.Stream()
-        stream.wait_stream(torch.cuda.current_stream())
-        with torch.cuda.stream(stream):
-            for index in range(max(WARMUP_CALLS, len(copies))):
-                fn(**copies[index % len(copies)])
-        graph = torch.cuda.CUDAGraph()
-        with torch.cuda.graph(graph, stream=stream):
-            results = [fn(**copy) for copy in copies]  # kept: each call writes an output of its own
-        del results
-        graph.replay()
-        events = [
-            (torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True))
-            for _ in range(REPLAYS)
-        ]
-        for start, end in events:
-            start.record()
-            graph.replay()
-            end.record()
-        torch.cuda.synchronize()
-        ms = statistics.median(start.elapsed_time(end) for start, end in events) / len(copies)
+        ms = super().profile(lambda **copy: [fn(**copy | turn) for turn in turns], inputs).ms / len(turns)
         return Performance(ms=ms, metrics=self.metrics(inputs, ms))

@@ -3,16 +3,12 @@
 
 import functools
 import math
-import statistics
 from collections.abc import Callable
 from typing import Any
 
 import torch
 
 from aklr.core.operator import Baseline, Performance
-from aklr.core.operator.baseline import REPLAYS, WARMUP_CALLS
-
-ROTATED_EXPERTS = 256  # a timing's calls route to this many experts in all, so none finds its weights cached
 
 
 class _MiniMaxM2MoEBaseline(Baseline):
@@ -24,40 +20,16 @@ class _MiniMaxM2MoEBaseline(Baseline):
     """
 
     def profile(self, fn: Callable[..., Any], inputs: dict[str, Any]) -> Performance:
-        """As Baseline's, with two differences. The copies share the experts' weights, which are too large
-        to copy. Each copy has the gate's rows rolled by top_k more than the one before, so a call routes
-        to other experts than the calls before it, as a model's layers each read weights of their own.
+        """As Baseline's, with several calls in the place of one. Each has the gate's rows rolled by top_k
+        more than the one before, so it routes to other experts, as a model's layers each read weights of
+        their own.
         """
         top_k, experts = inputs["top_k"], inputs["gate_weight"].shape[0]
-        copies = [
-            inputs
-            | {
-                "hidden_states": inputs["hidden_states"].clone(),
-                "gate_weight": inputs["gate_weight"].roll(turn * top_k, 0),
-                "e_score_correction_bias": inputs["e_score_correction_bias"].roll(turn * top_k, 0),
-            }
-            for turn in range(math.ceil(min(ROTATED_EXPERTS, experts) / top_k))
+        turns = [
+            {name: inputs[name].roll(turn * top_k, 0) for name in ("gate_weight", "e_score_correction_bias")}
+            for turn in range(math.ceil(experts / top_k))
         ]
-        stream = torch.cuda.Stream()
-        stream.wait_stream(torch.cuda.current_stream())
-        with torch.cuda.stream(stream):
-            for index in range(max(WARMUP_CALLS, len(copies))):
-                fn(**copies[index % len(copies)])
-        graph = torch.cuda.CUDAGraph()
-        with torch.cuda.graph(graph, stream=stream):
-            results = [fn(**copy) for copy in copies]  # kept: each call writes an output of its own
-        del results
-        graph.replay()
-        events = [
-            (torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True))
-            for _ in range(REPLAYS)
-        ]
-        for start, end in events:
-            start.record()
-            graph.replay()
-            end.record()
-        torch.cuda.synchronize()
-        ms = statistics.median(start.elapsed_time(end) for start, end in events) / len(copies)
+        ms = super().profile(lambda **copy: [fn(**copy | turn) for turn in turns], inputs).ms / len(turns)
         return Performance(ms=ms, metrics=self.metrics(inputs, ms))
 
 
