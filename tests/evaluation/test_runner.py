@@ -7,7 +7,6 @@ and what the runtime then uses.
 
 import inspect
 import json
-import logging
 from pathlib import Path
 
 import pytest
@@ -16,9 +15,7 @@ import torch
 from aklr.core.kernel import Kernel, KernelResults, TaskResult, qualified
 from aklr.core.kernel.files import kernel_files
 from aklr.core.operator import Operator
-from aklr.core.platform import versions
 from aklr.core.runtime import select
-from aklr.evaluation import runner
 from aklr.evaluation.report import write_results
 from aklr.evaluation.runner import evaluate, evaluate_kernel
 from aklr.evaluation.tasks import TASKS
@@ -29,7 +26,6 @@ from tests.fake_op.kernels import (
     asm_kernel_file,
     call,
     dist_workload,
-    here,
     hip_kernel_file,
     kernel_file,
     workload,
@@ -109,19 +105,6 @@ def test_static_check_alone_needs_no_gpu_and_leaves_no_kernel_out(operator):
     (results,) = evaluate([path], STATIC, devices=[], seed=0, repeats=1)
     assert results.results[0].tasks[0].passed
     assert (results.arch, results.machine) == (another_arch(), "")
-
-
-@pytest.mark.parametrize("file", [hip_kernel_file, asm_kernel_file])
-def test_a_kernel_that_cannot_be_built_here_is_not_tested(operator, monkeypatch, caplog, hip_version, file):
-    kernel = Kernel.from_json("000000b1", operator, file([workload(4)]))
-    monkeypatch.setattr(runner, "arch", lambda device: here())
-    monkeypatch.setattr(logging.getLogger("aklr"), "propagate", True)  # to caplog
-    monkeypatch.setattr(versions, "can_build", lambda language: True)
-    assert runner._testable_kernels([kernel], {kernel.id: operator}, 0) == [kernel]
-    monkeypatch.setattr(versions, "can_build", lambda language: language != kernel.language)
-    with pytest.raises(ValueError, match="no kernel can be tested here"):
-        runner._testable_kernels([kernel], {kernel.id: operator}, 0)
-    assert f"the tools that build {kernel.language} kernels are not here" in caplog.text
 
 
 def test_an_operator_whose_reference_compares_other_than_its_mutable_tensors_is_refused(

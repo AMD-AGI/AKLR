@@ -9,7 +9,6 @@ from pathlib import Path
 import torch
 
 from aklr.core.kernel import Kernel, KernelResults, qualified_workloads
-from aklr.core.kernel.build import missing_to_load
 from aklr.core.logger import logger
 from aklr.core.operator import Operator, Workload
 from aklr.core.platform.device import arch, machine
@@ -37,8 +36,7 @@ def read_table(operator: type[Operator], device: torch.device) -> tuple[Row, ...
     results/<arch>/<machine>/ beside the file defining the operator, arch and machine the device's: no other
     arch's kernels are read, and no results measured on another machine, though of the same arch. A kernel
     counts if it is of this operator (several may share a directory), the installed libraries meet its
-    requires and the operator's, it can be built here or is compiled ahead, and its results are of its code
-    as it is now.
+    requires and the operator's, and its results are of its code as it is now.
     """
     unsatisfied = unsatisfied_requirements(operator.requires)
     if unsatisfied:
@@ -55,7 +53,6 @@ def read_table(operator: type[Operator], device: torch.device) -> tuple[Row, ...
         if kernel.arch != device_arch:
             raise ValueError(f"{path}: the kernel is for {kernel.arch}, its directory for {device_arch}")
         reasons = unsatisfied_requirements(kernel.requires)
-        reasons += missing_to_load(kernel)
         measured = results_path(directory, device, kernel.id)
         results = (
             KernelResults.from_json(operator, json.loads(measured.read_text())) if measured.exists() else None

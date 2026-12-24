@@ -10,7 +10,7 @@ core 定义算子、kernel、结果文件是什么，并在运行时为每一次
 | `kernel/` | kernel：查找、读取和检查 kernel 文件，编译和加载，结果文件，合格的判断 |
 | `aot/` | 提前编译 kernel，见 3.6。只由命令使用，运行时不 import 它 |
 | `runtime/` | 运行时：为每一次调用选择 kernel |
-| `platform/` | 本机的信息：GPU 的架构和型号，安装的库的版本，能否编译 kernel，环境变量开关 |
+| `platform/` | 本机的信息：GPU 的架构和型号，安装的库的版本，环境变量开关 |
 | `logger.py` | 日志 |
 
 ## 1 概念
@@ -323,7 +323,7 @@ def precompile(a, b):
 | `hip` | `.hip` 文件和头文件 | `.hip` 文件里注册的 op | `hip` 的版本 |
 | `asm` | `.s` 汇编文件，加一个 `.py` 文件 | Python 函数，多一个参数 `launch` | `asm` 的版本 |
 
-本机不满足 `requires`，或者缺少编译 `hip`、`asm` 的工具时，这个 kernel 不会被使用，见第 4 节。提前编译好的 kernel 不需要这些工具，见 3.6。
+本机不满足 `requires` 时，这个 kernel 不会被使用，见第 4 节。
 
 #### 3.4.1 `triton` 和 `flydsl`
 
@@ -344,7 +344,7 @@ def precompile(a, b):
    }
    ```
 
-3. **`requires`**：例如 `{"hip": ">=7.15"}`。`hip` 不是库，它的版本是 torch 编译时所用的 HIP 的版本，也就是 `torch.version.hip`。编译还需要 ROCm 的 `hipcc` 和 `ninja`，缺少任何一个，没有提前编译的 kernel 就不会被使用。
+3. **`requires`**：例如 `{"hip": ">=7.15"}`。`hip` 不是库，它的版本是 torch 编译时所用的 HIP 的版本，也就是 `torch.version.hip`。环境里还要有 ROCm 的 `hipcc` 和 `ninja`，否则 `hip` 算作没有安装。
 4. **规则**：只在入口所在的 `.hip` 文件里注册一次 op，写法如上。这是 `static_check` 的第 5 条。
 
 #### 3.4.3 `asm`
@@ -407,7 +407,7 @@ def precompile(a, b):
    | `block` | 每个 workgroup 的线程数，1 到 3 维 |
    | `arguments` | kernel 的参数区，`bytes`。各个参数的位置要与元数据里写的一致。上面的例子里依次是 3 个指针、1 个 `float`、1 个 `int` |
 
-3. **`requires`**：例如 `{"asm": ">=7.15"}`。`asm` 的版本与 `hip` 相同，是 torch 编译时所用的 HIP 的版本。汇编还需要 ROCm 的 `clang`、`ld.lld` 和 `llvm-readelf`，缺少任何一个，没有提前编译的 kernel 就不会被使用。
+3. **`requires`**：例如 `{"asm": ">=7.15"}`。`asm` 的版本与 `hip` 相同，是 torch 编译时所用的 HIP 的版本。环境里还要有 ROCm 的 `clang`、`ld.lld` 和 `llvm-readelf`，否则 `asm` 算作没有安装。
 4. **规则**：
    - `.py` 文件的规则与 3.4.1 相同。
    - `.s` 文件：用 `.amdgcn_target` 写明架构，并且与 kernel 的 `arch` 一致；不用 `.incbin`、`.include` 读取别的文件；代码写成指令，不写成 `.long`、`.byte` 这样的数据。这是 `static_check` 的第 6 到 8 条，第 8 条里有一个例外。
@@ -442,7 +442,7 @@ kernel 可以提前编译好，放进 `aklr/data/aot/`，服务时直接加载�
 
 ```bash
 python3 -m aklr aot build --arch gfx950   # 编译
-python3 -m aklr aot show                  # 列出编译好的产物，以及本机能不能用
+python3 -m aklr aot show                  # 列出编译好的产物，以及编译时和本机的版本
 ```
 
 `aot build` 的参数：
@@ -459,13 +459,13 @@ python3 -m aklr aot show                  # 列出编译好的产物，以及本
 
 - 全部成功时，新的产物整个替换这种架构原来的产物，包括不在 `--kernels` 里的。另一种架构的产物不变。
 - 有一个失败时，退出码是 1，原来的产物不变。
-- `--out` 里已有另一种架构的产物，并且是用别的工具链编译的，报错退出，不编译。
+- `--out` 里已有另一种架构的产物，并且 `manifest.json` 里的版本与本机不完全相同时，报错退出，不编译。
 
 产物的目录：
 
 ```
 aklr/data/aot/
-├── manifest.json                          工具链：Python、torch、HIP、triton、flydsl 的版本
+├── manifest.json                          编译时的版本：torch、HIP、triton、flydsl
 └── gfx950/<算子的名字>/<代码哈希的前 16 位>/    源码和编译的结果，与缓存里的目录相同
     └── cache/                             只有 triton 和 flydsl 有：它们自己的缓存。triton 每个编译好的版本一个目录，
                                            flydsl 每个启动函数至少一个目录，每个版本一个 .pkl 文件
@@ -477,9 +477,11 @@ aklr/data/aot/
 
 使用产物的规则：
 
-- 本机的工具链与 `manifest.json` 不同，或者 `manifest.json` 读不出来时，所有产物都不使用，日志里有一条警告写明原因。
+- 产物依赖的库，本机的版本与 `manifest.json` 里的不同时，不使用这种语言的产物，当场编译，日志里有一条警告写明原因。`triton` 和 `flydsl` 的产物只依赖它们自己，`hip` 依赖 torch 和 HIP，`asm` 依赖 HIP。
+- 版本相同不保证命中：`triton` 和 `flydsl` 的缓存的键里还有别的内容，例如 Triton 的安装路径。产物能不能用，以验收为准：在服务的环境里清空缓存，设置 `AKLR_DISABLE_JIT=1`，运行 kernel，不报错才算能用。
+- 有产物而 `manifest.json` 缺失或损坏时，加载 kernel 报错。
 - kernel 的代码改动后，哈希不同，原来的产物不再被使用。
-- `hip` 和 `asm` 的产物目录存在，但里面缺少编译的结果时，报错，不会往里面编译。
+- `hip` 和 `asm` 的产物目录存在，但里面缺少编译的结果时，在这个目录里重新编译，设置了 `AKLR_DISABLE_JIT=1` 也一样。
 - `triton` 或 `flydsl` 的产物里没有某次调用需要的版本时，当场编译这个版本，放进它们自己的缓存。
 - 设置 `AKLR_DISABLE_JIT=1` 后，没有可用产物的 kernel 在加载时报错，即使缓存里有它。`triton` 或 `flydsl` 的 kernel 有产物，但某次调用需要的版本要当场编译时，这次调用报错。`flydsl` 在编译之前报错。Triton 编译完才会通知 AKLR，所以错误在编译之后报出，编译的结果会留在 Triton 的缓存里，之后就能找到。
 
@@ -501,7 +503,6 @@ aklr/data/aot/
 - 没有在本机这种型号的 GPU 上测出来的结果文件。在同一种架构的另一种型号上测出来的结果不算，例如 MI355X 上的结果不用于 MI350X。
 - 结果文件是用另一份源码测出来的。kernel 的 `sources`、`entry`、`language` 或 `requires` 改动后，原来的结果不再有效，要重新评测。只增加 workload 不影响已有的结果。
 - 本机安装的库不满足 kernel 或算子的 `requires`。
-- 本机缺少编译这个 kernel 的工具，见 3.4.2 和 3.4.3，并且它没有提前编译好，见 3.6。
 - 架构与本机的 GPU 不同。
 
 本机的型号取自 torch 报告的设备名，去掉开头的 `AMD Instinct `。例如虚拟机里的 `AMD Instinct MI300X VF` 不在 `Machine` 里，框架报错，不会把它当成 `MI300X`。
@@ -534,4 +535,4 @@ plugin 主要通过两个接口使用运行时，都在 `aklr.core.runtime` 里�
 
 接口里有“写入并返回的输入”的算子不能用 `dispatcher`，会报 `NotImplementedError`，要用 `select`。
 
-加 `AKLR_LOG_LEVEL=INFO`，日志里会写出因为版本不符、缺少编译工具、没有结果文件、结果文件与源码不匹配而没有被使用的算子和 kernel。结果不合格的 kernel 不会写进日志。
+加 `AKLR_LOG_LEVEL=INFO`，日志里会写出因为版本不符、没有结果文件、结果文件与源码不匹配而没有被使用的算子和 kernel。结果不合格的 kernel 不会写进日志。

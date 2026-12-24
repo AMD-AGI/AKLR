@@ -10,7 +10,6 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from aklr.core.kernel import Kernel, KernelResults, TaskResult, WorkloadResult
-from aklr.core.kernel.build import missing_to_load
 from aklr.core.kernel.files import read_kernel
 from aklr.core.logger import logger
 from aklr.core.operator import DistOperator, FixedValue, Operator, Tensor, Workload
@@ -80,8 +79,7 @@ def _testable_kernels(
     kernels: list[Kernel], operators: dict[str, type[Operator]], device: int
 ) -> list[Kernel]:
     """The kernels, but those for another arch than device's, or whose requires, or their operators', the
-    installed libraries miss, or that can neither be built here nor are compiled ahead: a warning says why
-    each is left out.
+    installed libraries miss: a warning says why each is left out.
     """
     device_arch = arch(device)
     testable = []
@@ -89,7 +87,6 @@ def _testable_kernels(
         reasons = unsatisfied_requirements(operators[kernel.id].requires) + unsatisfied_requirements(
             kernel.requires
         )
-        reasons += missing_to_load(kernel)
         if kernel.arch != device_arch:
             reasons.append(f"it is for {kernel.arch}, the device is {device_arch}")
         if reasons:

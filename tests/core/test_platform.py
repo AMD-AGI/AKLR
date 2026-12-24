@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""What the framework asks of where it runs: a switch in the environment, the versions installed, the tools
-that build kernels, and the machine its GPU is.
+"""What the framework asks of where it runs: a switch in the environment, the versions installed, and
+the machine its GPU is.
 """
 
 from importlib import metadata
@@ -13,7 +13,7 @@ import torch
 
 from aklr.core.platform.device import Arch, Machine, arch, machine
 from aklr.core.platform.env import env_flag
-from aklr.core.platform.versions import can_build, unsatisfied_requirements, version
+from aklr.core.platform.versions import unsatisfied_requirements, version
 
 SWITCH = "AKLR_TEST_SWITCH"
 
@@ -45,64 +45,57 @@ def test_what_the_installed_libraries_miss_of_a_requires_is_told():
     ]
 
 
-@pytest.mark.parametrize("language", ["hip", "asm"])
-def test_hip_and_asm_are_at_the_version_torch_was_built_with_whether_they_can_be_built_or_not(
-    monkeypatch, tmp_path, hip_version, language
+@pytest.mark.parametrize(
+    ("built_with", "hipcc", "ninja", "installed"),
+    [
+        ("7.15.26333-abc", True, True, "7.15.26333"),
+        (None, True, True, None),  # torch is not built with HIP
+        ("7.15.26333-abc", False, True, None),  # nothing to compile a hip kernel with
+        ("7.15.26333-abc", True, False, None),
+    ],
+)
+def test_hip_is_at_the_version_torch_was_built_with_and_not_installed_where_it_cannot_be_compiled(
+    monkeypatch, tmp_path, built_with, hipcc, ninja, installed
 ):
     from torch.utils import cpp_extension
 
-    monkeypatch.setattr(cpp_extension, "ROCM_HOME", str(tmp_path))  # without a tool
-    assert version(language) == hip_version
-
-
-@pytest.mark.parametrize("language", ["hip", "asm"])
-def test_hip_and_asm_are_not_installed_where_torch_is_built_without_hip(monkeypatch, hip_version, language):
-    monkeypatch.setattr(torch.version, "hip", None)
-    assert version(language) is None
-
-
-@pytest.fixture
-def rocm(monkeypatch, tmp_path):
-    """The directory of the ROCm torch compiles with, empty for the test."""
-    from torch.utils import cpp_extension
-
-    monkeypatch.setattr(cpp_extension, "ROCM_HOME", str(tmp_path))
-    can_build.cache_clear()
-    yield tmp_path
-    can_build.cache_clear()  # what the tests after ask is read anew
-
-
-@pytest.mark.parametrize(
-    ("hipcc", "ninja", "built"), [(True, True, True), (False, True, False), (True, False, False)]
-)
-def test_a_hip_kernel_can_be_built_where_hipcc_and_ninja_are(monkeypatch, rocm, hipcc, ninja, built):
-    from torch.utils import cpp_extension
-
     if hipcc:
-        (rocm / "bin").mkdir()
-        (rocm / "bin" / "hipcc").write_text("")
+        (tmp_path / "bin").mkdir()
+        (tmp_path / "bin" / "hipcc").write_text("")
+    monkeypatch.setattr(torch.version, "hip", built_with)
+    monkeypatch.setattr(cpp_extension, "ROCM_HOME", str(tmp_path))
     monkeypatch.setattr(cpp_extension, "is_ninja_available", lambda: ninja)
-    assert can_build("hip") is built
+    try:
+        version.cache_clear()
+        assert version("hip") == installed
+    finally:
+        version.cache_clear()  # what the tests after ask is read anew
 
 
 @pytest.mark.parametrize(
-    ("tools", "built"),
+    ("built_with", "tools", "installed"),
     [
-        (("clang", "ld.lld", "llvm-readelf"), True),
-        (("clang", "llvm-readelf"), False),  # nothing to link a code object with
-        ((), False),
+        ("7.15.26333-abc", ("clang", "ld.lld", "llvm-readelf"), "7.15.26333"),
+        (None, ("clang", "ld.lld", "llvm-readelf"), None),  # torch is not built with HIP
+        ("7.15.26333-abc", ("clang", "llvm-readelf"), None),  # nothing to link a code object with
+        ("7.15.26333-abc", (), None),
     ],
 )
-def test_an_asm_kernel_can_be_built_where_the_llvm_tools_are(rocm, tools, built):
-    (rocm / "lib" / "llvm" / "bin").mkdir(parents=True)
+def test_asm_is_at_the_version_torch_was_built_with_and_not_installed_where_it_cannot_be_assembled(
+    monkeypatch, tmp_path, built_with, tools, installed
+):
+    from torch.utils import cpp_extension
+
+    (tmp_path / "lib" / "llvm" / "bin").mkdir(parents=True)
     for tool in tools:
-        (rocm / "lib" / "llvm" / "bin" / tool).write_text("")
-    assert can_build("asm") is built
-
-
-@pytest.mark.parametrize("language", ["triton", "flydsl"])
-def test_a_triton_or_flydsl_kernel_can_be_built_without_rocms_tools(rocm, language):
-    assert can_build(language)
+        (tmp_path / "lib" / "llvm" / "bin" / tool).write_text("")
+    monkeypatch.setattr(torch.version, "hip", built_with)
+    monkeypatch.setattr(cpp_extension, "ROCM_HOME", str(tmp_path))
+    try:
+        version.cache_clear()
+        assert version("asm") == installed
+    finally:
+        version.cache_clear()  # what the tests after ask is read anew
 
 
 def a_gpu(monkeypatch, name: str, arch_name: str) -> None:

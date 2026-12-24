@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 import torch
 
-from aklr.core.platform.versions import can_build, version
+from aklr.core.platform.versions import version
 from aklr.evaluation.processes import TIMEOUT_S, Processes
 
 
@@ -27,11 +27,10 @@ needs_flydsl = pytest.mark.skipif(
 )
 needs_gpu = pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a GPU")
 needs_hip = pytest.mark.skipif(
-    version("hip") is None or not can_build("hip"), reason="needs hipcc and ninja, to compile a hip kernel"
+    version("hip") is None, reason="needs hipcc and ninja, to compile a hip kernel"
 )
 needs_asm = pytest.mark.skipif(
-    version("asm") is None or not can_build("asm"),
-    reason="needs ROCm's clang, ld.lld and llvm-readelf, to build an asm kernel",
+    version("asm") is None, reason="needs ROCm's clang, ld.lld and llvm-readelf, to build an asm kernel"
 )
 
 

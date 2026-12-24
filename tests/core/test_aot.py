@@ -28,8 +28,8 @@ from aklr.core.kernel.build import (
     FlydslBuilder,
     TritonBuilder,
     _unload,
+    aot_directory,
     artifact_path,
-    missing_to_load,
     write_sources,
 )
 from aklr.core.platform import versions
@@ -178,10 +178,15 @@ def loads(monkeypatch):
 
 
 @pytest.fixture
-def fake_hip(operator, hip_version):
-    """Has the processes that compile the operator's hip kernels use FakeBuilder."""
+def fake_hip(operator, monkeypatch):
+    """Has the processes that compile the operator's hip kernels use FakeBuilder, on any machine."""
     with open(inspect.getfile(operator), "a") as file:
         file.write(FAKE_BUILDER)
+    monkeypatch.setattr(torch.version, "hip", "7.15.26333-abc")
+    monkeypatch.setattr(versions, "_can_build", lambda language: True)
+    versions.version.cache_clear()
+    yield
+    versions.version.cache_clear()  # what the tests after ask is read anew
 
 
 def put_artifact(aot_dir: Path, kernel: Kernel, **other_versions: str) -> Path:
@@ -247,28 +252,40 @@ def test_a_kernel_is_loaded_from_the_artifact_of_its_arch(operator, aot_dir, loa
     assert [build(kernel).relative_to(aot_dir).parts[0] for kernel in kernels] == list(Arch)
 
 
-def test_artifacts_of_another_toolchain_are_not_used_and_one_warning_names_what_differs(
+@pytest.mark.parametrize(
+    ("changed", "unusable"),
+    [
+        ("triton", {"triton"}),
+        ("flydsl", {"flydsl"}),
+        ("torch", {"hip"}),
+        ("hip", {"hip", "asm"}),
+    ],
+)
+def test_a_changed_version_makes_the_artifacts_of_the_languages_that_depend_on_it_unusable(
+    operator, aot_dir, changed, unusable
+):
+    files = {
+        "triton": kernel_file([workload(4)]),
+        "flydsl": kernel_file([workload(4)]) | {"language": "flydsl", "requires": {"flydsl": ">=0"}},
+        "hip": hip_kernel_file([workload(4)]),
+        "asm": asm_kernel_file([workload(4)]),
+    }
+    kernels = [Kernel.from_json("000000a1", operator, file) for file in files.values()]
+    for kernel in kernels:
+        put_artifact(aot_dir, kernel, **{changed: "0.0.1"})
+    assert {kernel.language for kernel in kernels if aot_directory(kernel) is None} == unusable
+
+
+def test_a_kernel_whose_artifact_is_unusable_is_compiled_just_in_time_and_one_warning_says_why(
     operator, aot_dir, kernel_cache, loads, log
 ):
     for source in ("#\n", "##\n"):
         kernel = Kernel.from_json("000000a1", operator, kernel_file([workload(4)], source))
-        put_artifact(aot_dir, kernel, torch="0.0.1")
+        put_artifact(aot_dir, kernel, triton="0.0.2")  # a version no other test warns of
         assert build(kernel).parent == kernel_cache
     (warning,) = [record for record in log.records if record.levelname == "WARNING"]
-    assert warning.message.endswith(f"are not used: torch is {torch.__version__}, was 0.0.1")
-
-
-@pytest.mark.parametrize("manifest", [None, "", "[]", '{"toolchain": 1}'])
-def test_artifacts_without_a_manifest_that_can_be_read_are_not_used(
-    operator, aot_dir, kernel_cache, loads, log, manifest
-):
-    kernel = Kernel.from_json("000000a1", operator, kernel_file([workload(4)]))
-    put_artifact(aot_dir, kernel)
-    (aot_dir / "manifest.json").unlink()
-    if manifest is not None:
-        (aot_dir / "manifest.json").write_text(manifest)
-    assert build(kernel).parent == kernel_cache
-    assert "manifest.json is missing or cannot be read" in log.text
+    assert warning.message.startswith("triton kernels compiled ahead are not used: triton is ")
+    assert warning.message.endswith(", was 0.0.2")
 
 
 def test_with_jit_disabled_a_kernel_not_compiled_ahead_raises_though_it_is_in_the_cache(
@@ -279,21 +296,6 @@ def test_with_jit_disabled_a_kernel_not_compiled_ahead_raises_though_it_is_in_th
     monkeypatch.setenv("AKLR_DISABLE_JIT", "1")
     with pytest.raises(RuntimeError, match=r"kernel 000000a1 of .* is not compiled ahead.*aot build"):
         build(kernel)
-
-
-@pytest.mark.parametrize("disable_jit", ["0", "1"])
-@pytest.mark.parametrize("file", [hip_kernel_file, asm_kernel_file])
-def test_an_artifact_without_its_compiled_code_raises_and_nothing_is_compiled_into_it(
-    operator, aot_dir, monkeypatch, file, disable_jit
-):
-    data = file([workload(4)])
-    data["sources"]["other"] = "code no other test loads: a process loads a hip library of one code once"
-    kernel = Kernel.from_json("000000a1", operator, data)
-    directory = put_artifact(aot_dir, kernel)
-    monkeypatch.setenv("AKLR_DISABLE_JIT", disable_jit)
-    with pytest.raises(RuntimeError, match="lacks the compiled code"):
-        build(kernel)
-    assert files_in(directory) == set(kernel.sources)
 
 
 def test_an_artifact_is_loaded_where_it_is_read_only(operator, aot_dir, monkeypatch):
@@ -312,15 +314,6 @@ def test_an_artifact_is_loaded_where_it_is_read_only(operator, aot_dir, monkeypa
         for path in directories:
             path.chmod(0o755)
     assert files_in(aot_dir) == before
-
-
-def test_a_kernel_compiled_ahead_is_usable_without_the_tools_that_build_it(operator, aot_dir, monkeypatch):
-    monkeypatch.setattr(versions, "can_build", lambda language: False)
-    kernel = Kernel.from_json("000000a1", operator, asm_kernel_file([workload(4)]))
-    (missing,) = missing_to_load(kernel)
-    assert "the tools that build asm kernels are not here" in missing
-    put_asm_artifact(aot_dir, kernel)
-    assert missing_to_load(kernel) == []
 
 
 # ---- the build log ----
@@ -428,7 +421,7 @@ def test_a_build_beside_another_archs_artifacts_of_another_toolchain_raises(oper
     other = Kernel.from_json("000000b1", operator, hip(arch=another_arch()))
     put_artifact(aot_dir, other, torch="0.0.1")
     before = files_in(aot_dir)
-    with pytest.raises(ValueError, match=r"of another toolchain: .*was 0\.0\.1"):
+    with pytest.raises(ValueError, match=r"of another toolchain: .*0\.0\.1"):
         aot.build_artifacts([put_kernel(operator, "000000b2", hip())], here(), aot_dir)
     assert files_in(aot_dir) == before
 
@@ -488,7 +481,11 @@ def test_the_commands_tell_what_was_built_and_fail_where_a_kernel_did(
     code, printed = run("build", "--arch", here(), "--kernels", str(file))
     assert code == 0 and f"compiled  {file}" in printed
     code, printed = run("show")
-    assert code == 0 and f"{here()}: 1 compiled ahead" in printed and "it is the toolchain here" in printed
+    assert (
+        code == 0
+        and f"{here()}: 1 compiled ahead" in printed
+        and f"torch: built with {torch.__version__}, here" in printed
+    )
     file = put_kernel(operator, "000000b1", hip("raise ValueError"))
     code, printed = run("build", "--arch", here(), "--kernels", str(file))
     assert code == 1 and f"FAILED  {file}" in printed

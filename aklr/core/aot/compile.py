@@ -24,13 +24,7 @@ from typing import Any, NoReturn
 import torch
 
 from aklr.core.kernel import Kernel, KernelResults, qualified_workloads
-from aklr.core.kernel.build import (
-    BUILDERS,
-    artifact_path,
-    built_toolchain,
-    toolchain_difference,
-    write_sources,
-)
+from aklr.core.kernel.build import BUILDERS, artifact_path, write_sources
 from aklr.core.kernel.files import read_kernel
 from aklr.core.kernel.kernel import PRECOMPILED_LANGUAGES
 from aklr.core.operator import Operator
@@ -93,13 +87,13 @@ def build_artifacts(
     replace what out holds for the arch; where one fails, out is left as it was.
     """
     # one manifest is for every arch in out
-    if any((out / other).exists() for other in Arch if other != arch) and (
-        difference := toolchain_difference(out)
-    ):
-        raise ValueError(
-            f"{out} holds another arch's artifacts, of another toolchain: {difference}. Remove them, or give"
-            " another --out"
-        )
+    if any((out / other).exists() for other in Arch if other != arch):
+        built = _built_toolchain(out)
+        if built != toolchain():
+            raise ValueError(
+                f"{out} holds another arch's artifacts, of another toolchain: {built}, here {toolchain()}."
+                " Remove them, or give another --out"
+            )
     report = Report(out / arch)
     codes: dict[Path, dict[Path, Kernel]] = {}  # each code's kernels by their files, by its artifact_path
     not_fixed = set()
@@ -153,7 +147,7 @@ def build_artifacts(
 
 
 def show(aot_dir: Path) -> str:
-    """The artifacts in aot_dir by arch, their toolchain, and whether it is the one here."""
+    """The artifacts in aot_dir by arch, and the versions they were built with beside those here."""
     lines = []
     for arch in Arch:
         artifacts = sorted((aot_dir / arch).glob("*/*"))
@@ -161,13 +155,14 @@ def show(aot_dir: Path) -> str:
         lines += [f"  {artifact.parent.name}  {artifact.name}" for artifact in artifacts]
     if not any((aot_dir / arch).exists() for arch in Arch):
         return "\n".join([*lines, f"no artifacts in {aot_dir}"])
-    built = built_toolchain(aot_dir) or {}
-    lines.append(
-        "toolchain: " + (", ".join(f"{name} {version}" for name, version in built.items()) or "unknown")
-    )
-    difference = toolchain_difference(aot_dir)
-    lines.append(f"not used here: {difference}" if difference else "it is the toolchain here")
+    built = _built_toolchain(aot_dir)
+    lines += [f"{name}: built with {built[name]}, here {here}" for name, here in toolchain().items()]
     return "\n".join(lines)
+
+
+def _built_toolchain(aot_dir: Path) -> dict[str, str | None]:
+    """The toolchain the artifacts in aot_dir were built with."""
+    return dict(json.loads((aot_dir / "manifest.json").read_text())["toolchain"])
 
 
 def _names(kernels: dict[Path, Kernel]) -> str:

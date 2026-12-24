@@ -33,7 +33,7 @@ def main() -> int:
     aot_commands = aot_parser.add_subparsers(dest="aot_command", required=True)
     build_parser = aot_commands.add_parser("build", help="compile kernels, for an arch's artifacts")
     _add_aot_build_arguments(build_parser)
-    aot_commands.add_parser("show", help="what is compiled ahead, and whether it can be used here")
+    aot_commands.add_parser("show", help="what is compiled ahead, and by which versions")
 
     args = parser.parse_args()
     if args.command == "evaluate":

@@ -8,10 +8,8 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-import torch
 
 from aklr.core.operator import Operator
-from aklr.core.platform.versions import version
 
 OPERATOR_FILE = Path(__file__).parent / "fake_op" / "operator.py"
 DIST_OPERATOR_FILE = Path(__file__).parent / "fake_op" / "dist_operator.py"
@@ -23,15 +21,6 @@ def kernel_cache(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempP
     directory = tmp_path_factory.mktemp("kernels")
     monkeypatch.setenv("AKLR_KERNEL_CACHE_DIR", str(directory))
     return directory
-
-
-@pytest.fixture
-def hip_version(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
-    """The version hip and asm are at: torch is taken to be built with it, on any machine."""
-    monkeypatch.setattr(torch.version, "hip", "7.15.26333-abc")
-    version.cache_clear()
-    yield "7.15.26333"
-    version.cache_clear()  # what the tests after ask is read anew
 
 
 @pytest.fixture
