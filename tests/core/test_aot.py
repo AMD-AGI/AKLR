@@ -24,6 +24,7 @@ from aklr.core.kernel import Kernel, aot, build
 from aklr.core.kernel.build import (
     BUILDERS,
     Builder,
+    HipBuilder,
     _unload,
     artifact_path,
     write_sources,
@@ -280,6 +281,20 @@ def test_a_kernel_whose_artifact_lacks_its_compiled_code_is_compiled_just_in_tim
     assert "kernel 000000a1 is compiled ahead, but does not load: " in log.text
 
 
+def test_a_hip_kernel_loaded_in_this_process_is_not_compiled_again_where_its_library_is_gone(
+    operator, aot_dir, kernel_cache, monkeypatch
+):
+    kernel = Kernel.from_json("000000a1", operator, hip_kernel_file([workload(4)]))
+    builder = HipBuilder()
+    monkeypatch.setitem(BUILDERS, "hip", builder)
+    monkeypatch.setattr(builder, "_op", lambda library, kernel: library)
+    monkeypatch.setattr(builder, "_run_hipcc", lambda name, kernel, directory: directory.mkdir())
+    library = build(kernel)
+    shutil.rmtree(kernel_cache / library.parent.parent.name)
+    assert build(kernel) == library
+    assert not library.parent.exists()  # nor marked as compiled, for other processes to trust
+
+
 @pytest.mark.parametrize("manifest", [None, "{"])
 def test_a_kernel_is_compiled_just_in_time_where_the_manifest_cannot_be_read(
     operator, aot_dir, kernel_cache, compiles, log, manifest
@@ -333,6 +348,17 @@ def test_a_code_that_fails_stops_the_build_which_names_it_and_leaves_no_manifest
     assert raised.value.__notes__ == ["compiling 000000b2"]
     assert len(list(begun.iterdir())) < len(waiting)  # the pool may have taken a few already
     assert not (aot_dir / here() / "manifest.json").exists()
+
+
+def test_an_interrupted_build_begins_no_other_code(operator, aot_dir, fake_hip, monkeypatch):
+    def interrupted(compiling):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(aot, "as_completed", interrupted)
+    files = [put_kernel(operator, f"000000c{i}", hip(COMPILES + f"# {i}\n")) for i in range(8)]
+    with pytest.raises(KeyboardInterrupt):
+        build_ahead(files, here(), aot_dir, workers=1)
+    assert len(list((aot_dir / here()).iterdir())) < len(files)  # the pool may have taken a few already
 
 
 def test_a_build_replaces_its_archs_artifacts_and_leaves_the_other_archs(operator, aot_dir, fake_hip):
@@ -510,6 +536,19 @@ def test_a_triton_version_not_compiled_ahead_is_compiled_just_in_time(
     run(*cpu_call(4))
     run(*cpu_call(8))
     assert hits == [True, False]
+
+
+@needs_triton
+def test_a_triton_version_whose_code_object_is_missing_is_compiled_just_in_time(
+    operator, aot_dir, triton_cache, monkeypatch
+):
+    kernel = compiled_ahead(operator, aot_dir, [4])
+    (code_object,) = aot_dir.rglob("*.hsaco")
+    code_object.unlink()
+    hits = listen(monkeypatch)
+    a, b = cpu_call(4)
+    assert torch.equal(build(kernel)(a, b), a + b)
+    assert hits == [False]
 
 
 @needs_triton

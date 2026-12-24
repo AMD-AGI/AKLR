@@ -36,29 +36,32 @@ def build_artifacts(
             logger.warning("kernel %s is not compiled ahead: %s", kernel.id, "; ".join(missed))
             continue
         codes.setdefault(artifact_path(kernel), []).append((kernel, operator))
-    shutil.rmtree(out / arch, ignore_errors=True)
+    if (out / arch).exists():
+        shutil.rmtree(out / arch)
     (out / arch).mkdir(parents=True)
-    with ProcessPoolExecutor(workers, get_context("spawn")) as pool:
+    pool = ProcessPoolExecutor(workers, get_context("spawn"))
+    try:
         compiling = {pool.submit(_compile, of_code, out / path): of_code for path, of_code in codes.items()}
         for compiled in as_completed(compiling):
             try:
                 compiled.result()
             except Exception as error:
-                pool.shutdown(cancel_futures=True)  # begins no other, waits for those begun
                 error.add_note(f"compiling {', '.join(kernel.id for kernel, _ in compiling[compiled])}")
                 raise
+    finally:
+        pool.shutdown(cancel_futures=True)  # begins no other, waits for those begun
     (out / arch / "manifest.json").write_text(json.dumps(toolchain(), indent=2) + "\n")
     return len(codes)
 
 
 def _compile(kernels: list[tuple[Kernel, type[Operator]]], directory: Path) -> None:
     """In a process of the pool: compiles one code, that of the kernels, into directory."""
+    kernel, _ = kernels[0]
+    _set_target(kernel, directory / "cache")
+    write_sources(kernel.sources, directory)
+    builder = BUILDERS[kernel.language]
+    builder.compile(kernel, directory)
     for kernel, operator in kernels:
-        _set_target(kernel, directory / "cache")
-        if not directory.exists():
-            write_sources(kernel.sources, directory)
-        builder = BUILDERS[kernel.language]
-        builder.compile(kernel, directory)
         if kernel.precompile is None:
             builder.load(kernel, directory)  # raises here, not in serving, where it cannot be loaded
             continue
@@ -86,7 +89,6 @@ def _set_target(kernel: Kernel, cache: Path) -> None:
 
 def _set_triton_driver(arch: str) -> None:
     """Gives Triton a driver that names the arch, where its own asks the GPU."""
-    import torch
     from triton.backends.amd.driver import HIPDriver
     from triton.backends.compiler import GPUTarget
     from triton.runtime.driver import driver
@@ -103,8 +105,5 @@ def _set_triton_driver(arch: str) -> None:
 
         def get_current_stream(self, device: int) -> int:
             return 0
-
-        def get_active_torch_device(self) -> torch.device:
-            return torch.device("cpu")
 
     driver.set_active(CompilingDriver())

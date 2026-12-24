@@ -89,7 +89,8 @@ class TritonBuilder(DslBuilder):
 
         for group in cache.glob("*/__grp__*"):
             names = json.loads(group.read_text())["child_paths"]
-            files = {name: str(group.parent / name) for name in names if (group.parent / name).exists()}
+            # .source is not packed; any other file that is missing has Triton compile the function
+            files = {name: str(group.parent / name) for name in names if not name.endswith(".source")}
             linked, name = FileCacheManager(group.parent.name), group.name.removeprefix("__grp__")
             if linked.get_group(name) != files:
                 linked.put_group(name, files)
@@ -126,6 +127,8 @@ class HipBuilder(Builder):
 
     def compile(self, kernel: Kernel, directory: Path) -> None:
         library = self._library(kernel, directory)
+        if library.stem in self._ops:  # loaded: compiling would load a second library of its name
+            return
         _compile_once(library.parent, lambda: self._run_hipcc(library.stem, kernel, library.parent))
 
     def load(self, kernel: Kernel, directory: Path) -> Callable[..., Any]:
