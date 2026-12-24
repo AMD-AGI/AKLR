@@ -1,0 +1,3812 @@
+{
+  "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+  "description": "The sequential sampling of Muse Spark's DSpark draft at TP8: each rank runs every Markov round on its own 25256 columns of the vocabulary, the ranks exchange a round's best candidates, and one launch after the last round writes the tokens and the cached logits. From main's muse_spark_draft_markov_round and muse_spark_draft_markov_finish kernels, unchanged; the rounds' loop and the exchange, there in the takeover code, are the entry here",
+  "authors": [
+    "fanxingran"
+  ],
+  "arch": "gfx950",
+  "workloads": [
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 1
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 2
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 3
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 4
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 5
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 6
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 7
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 8
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 9
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 10
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 11
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 12
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 13
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 14
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 15
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 16
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 17
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 18
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 19
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 20
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 21
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 22
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 23
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 24
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 25
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 26
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 27
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 28
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 29
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 30
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 31
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 32
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 34
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 36
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 38
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 40
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 42
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 44
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 46
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 48
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 50
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 52
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 54
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 56
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 58
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 60
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 62
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    },
+    {
+      "operator": "vllm.muse_spark_dspark_markov_sampling@1",
+      "axes": {
+        "n_reqs": {
+          "fixed": 64
+        },
+        "n_rounds": {
+          "fixed": 7
+        },
+        "n_cols": {
+          "fixed": 25256
+        },
+        "vocab": {
+          "fixed": 202048
+        },
+        "rank": {
+          "fixed": 512
+        },
+        "ranks": {
+          "fixed": 8
+        }
+      },
+      "inputs": {
+        "logits": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "embed_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prev": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "temperature": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "seeds": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "multiplier": {
+          "scalar": 0.1767766952966369
+        },
+        "soft_cap": {
+          "scalar": 20.0
+        }
+      },
+      "traces": [
+        "traces/n_slots_128.json"
+      ]
+    }
+  ],
+  "language": "triton",
+  "requires": {
+    "triton": ">=3.8"
+  },
+  "entry": "entry.py::run",
+  "sources": {
+    "entry.py": "\"\"\"The Markov rounds and the finish on the ranks of torch.distributed's group, each rank on its own columns: after\na round the ranks exchange their best candidates, after the last one their biased logits.\"\"\"\n\nimport torch\nimport torch.distributed as dist\n\nfrom . import markov_finish, markov_round\n\n\ndef _all_gather(shard):\n    \"\"\"Every rank's shard, on a new first dim.\"\"\"\n    out = shard.new_empty((dist.get_world_size(), *shard.shape))\n    dist.all_gather_into_tensor(out.flatten(0, 1), shard)\n    return out\n\n\ndef run(\n    logits, embed_weight, proj_weight, prev, slots, positions, temperature, seeds, cache, multiplier, soft_cap\n):\n    n_reqs, rounds, n_cols = logits.shape\n    biased = torch.empty_like(logits)\n    picked = torch.empty((n_reqs, rounds), dtype=torch.int64, device=logits.device)\n    tokens = torch.empty_like(picked)\n    first_token = dist.get_rank() * n_cols\n    candidates = None\n    for round_idx in range(rounds):\n        best = torch.empty((n_reqs, 2, 2), dtype=torch.float32, device=logits.device)\n        markov_round.run(\n            logits=logits,\n            embed_weight=embed_weight,\n            proj_weight=proj_weight[first_token : first_token + n_cols],\n            prev=prev,\n            slots=slots,\n            positions=positions,\n            temperature=temperature,\n            seeds=seeds,\n            biased=biased,\n            picked=picked,\n            candidates=candidates,\n            multiplier=multiplier,\n            soft_cap=soft_cap,\n            round_idx=round_idx,\n            first_token=first_token,\n            best=best,\n        )\n        candidates = _all_gather(best).transpose(0, 1).reshape(n_reqs, -1, 2)\n    markov_finish.run(\n        biased=_all_gather(biased).permute(1, 2, 0, 3).reshape(n_reqs, rounds, -1),\n        slots=slots,\n        candidates=candidates,\n        cache=cache,\n        picked=picked,\n        multiplier=multiplier,\n        soft_cap=soft_cap,\n        out=tokens,\n    )\n    return tokens\n",
+    "markov_finish.py": "\"\"\"The finish of the Markov rounds of Muse Spark's DSpark draft, as one launch.\n\nA grid of (request, round, block of the vocabulary): a program transforms a block of the round's biased logits in\nfloat32 (``* multiplier``, then the soft cap ``cap * tanh(x * (1 / cap))``) and stores it in the request's cache row\nwhen the request has a slot. The first block's program of each (request, round) also writes the request's token of\nthat round: ``picked``'s, or in the last round the token of the first largest score among ``candidates``, cut to\nan integer in [0, vocab - 1].\n\"\"\"\n\nimport triton\nimport triton.language as tl\nfrom triton.language.extra import libdevice\n\n\n@triton.jit\ndef _finish(\n    biased_ptr,\n    slots_ptr,\n    candidates_ptr,\n    cache_ptr,\n    picked_ptr,\n    out_ptr,\n    multiplier,\n    cap,\n    V: tl.constexpr,\n    ROUNDS: tl.constexpr,\n    N_CAND: tl.constexpr,\n    N_CAND_PAD: tl.constexpr,\n    BLOCK: tl.constexpr,\n):\n    row = tl.program_id(0).to(tl.int64)\n    round_idx = tl.program_id(1)\n    block = tl.program_id(2)\n    if block == 0:\n        if round_idx == ROUNDS - 1:\n            entries = tl.arange(0, N_CAND_PAD)\n            scores = tl.load(\n                candidates_ptr + row * (2 * N_CAND) + 2 * entries, mask=entries < N_CAND, other=float(\"-inf\")\n            )\n            _, winner = tl.max(scores, axis=0, return_indices=True)\n            token = tl.load(candidates_ptr + row * (2 * N_CAND) + 2 * winner + 1)\n            tl.store(out_ptr + row * ROUNDS + round_idx, tl.minimum(tl.maximum(token, 0.0), V - 1).to(tl.int64))\n        else:\n            tl.store(out_ptr + row * ROUNDS + round_idx, tl.load(picked_ptr + row * ROUNDS + round_idx))\n    slot = tl.load(slots_ptr + row)\n    if slot >= 0:\n        inv_cap = 1.0 / cap\n        columns = block * BLOCK + tl.arange(0, BLOCK)\n        in_vocab = columns < V\n        biased = tl.load(biased_ptr + (row * ROUNDS + round_idx) * V + columns, mask=in_vocab, other=0.0)\n        x = biased.to(tl.float32) * multiplier\n        x = cap * libdevice.tanh(x * inv_cap)\n        tl.store(cache_ptr + (slot * ROUNDS + round_idx) * V + columns, x, mask=in_vocab)\n\n\ndef run(*, biased, slots, candidates, cache, picked, multiplier, soft_cap, out):\n    n_reqs, rounds, vocab = biased.shape\n    n_cand = candidates.shape[1]\n    block = 4096\n    _finish[(n_reqs, rounds, triton.cdiv(vocab, block))](\n        biased,\n        slots,\n        candidates,\n        cache,\n        picked,\n        out,\n        multiplier,\n        soft_cap,\n        V=vocab,\n        ROUNDS=rounds,\n        N_CAND=n_cand,\n        N_CAND_PAD=triton.next_power_of_2(n_cand),\n        BLOCK=block,\n    )\n",
+    "markov_round.py": "\"\"\"One Markov round of Muse Spark's DSpark draft on a span of the vocabulary: a launch over the columns and a small\none for the best.\n\nThe first launch is a grid over the call's columns, a program a block of them for every request at once, so the\nprojection's rows are read once a round whatever the request count. A program takes each request's previous token\n(``prev``, or with candidates the token of the first largest score among them, which program 0 also writes to\n``picked``), loads those rows of the embedding, and computes the bias of all requests as ``tl.dot`` over the\nprojection's block (float32 sums, rounded to bf16), adds the base logits and rounds to bf16 (stored in\n``biased``), applies the output transform in float32 (``* multiplier``, then the soft cap\n``cap * tanh(x * (1 / cap))``), rounds it to bf16 and takes the Gumbel-max of the block: ``x / temperature`` plus the noise keyed by\n(seed, round, position, token), or ``x`` alone at temperature 0 and for a request without a slot. The second\nlaunch, a program a request, takes the first largest of the blocks' bests, so the lowest token among equals, as\nthe request's pair in ``best``; its second pair holds (-inf, 0).\n\nThe noise is vLLM's sampler's: murmur3 of the request's seed (the round in its high word), the position before\nthe token (salted for drafts) and the token id, mapped to an open uniform, then ``-log(-log1p(-u))``.\n\"\"\"\n\nimport functools\n\nimport torch\nimport triton\nimport triton.language as tl\nfrom triton.language.extra import libdevice\n\n\n@triton.jit\ndef _rotl32(value, shift: tl.constexpr):\n    return (value << shift) | (value >> (32 - shift))\n\n\n@triton.jit\ndef _mix(h, key):\n    key *= 0xCC9E2D51\n    key = _rotl32(key, 15)\n    key *= 0x1B873593\n    h ^= key\n    h = _rotl32(h, 13)\n    return h * 5 + 0xE6546B64\n\n\n@triton.jit\ndef _fmix(h):\n    h ^= h >> 16\n    h *= 0x85EBCA6B\n    h ^= h >> 13\n    h *= 0xC2B2AE35\n    return h ^ (h >> 16)\n\n\n@triton.jit\ndef _log1p_neg(value):\n    # log(1 - value): the series below 0.25, where 1 - value loses the low bits of value\n    polynomial = 1.0 / 8.0\n    polynomial = 1.0 / 7.0 + value * polynomial\n    polynomial = 1.0 / 6.0 + value * polynomial\n    polynomial = 1.0 / 5.0 + value * polynomial\n    polynomial = 1.0 / 4.0 + value * polynomial\n    polynomial = 1.0 / 3.0 + value * polynomial\n    polynomial = 1.0 / 2.0 + value * polynomial\n    polynomial = 1.0 + value * polynomial\n    series = -value * polynomial\n    direct = tl.log(tl.maximum(1.0 - value, 5.960464477539063e-08))\n    return tl.where(value < 0.25, series, direct)\n\n\n@triton.jit(do_not_specialize=[\"round_idx\", \"first_token\"])\ndef _round(\n    logits_ptr,\n    embed_ptr,\n    proj_ptr,\n    prev_ptr,\n    candidates_ptr,\n    slots_ptr,\n    positions_ptr,\n    temperature_ptr,\n    seeds_ptr,\n    biased_ptr,\n    picked_ptr,\n    block_best_ptr,\n    multiplier,\n    cap,\n    round_idx,\n    first_token,\n    N_COLS: tl.constexpr,\n    VOCAB: tl.constexpr,\n    K: tl.constexpr,\n    R: tl.constexpr,\n    R_PAD: tl.constexpr,\n    ROUNDS: tl.constexpr,\n    HAS_CAND: tl.constexpr,\n    N_CAND: tl.constexpr,\n    N_CAND_PAD: tl.constexpr,\n    PROGRAMS: tl.constexpr,\n    BLOCK_V: tl.constexpr,\n    BLOCK_K: tl.constexpr,\n):\n    program = tl.program_id(0)\n    inv_cap = 1.0 / cap\n    rows = tl.arange(0, R_PAD)\n    is_row = rows < R\n    rows64 = rows.to(tl.int64)\n\n    # each request's previous token\n    if HAS_CAND:\n        entries = tl.arange(0, N_CAND_PAD)\n        at = rows64[:, None] * (2 * N_CAND) + 2 * entries[None, :]\n        seen = is_row[:, None] & (entries[None, :] < N_CAND)\n        scores = tl.load(candidates_ptr + at, mask=seen, other=float(\"-inf\"))\n        _, winner = tl.max(scores, axis=1, return_indices=True)\n        token = tl.load(candidates_ptr + rows64 * (2 * N_CAND) + 2 * winner + 1, mask=is_row, other=0.0)\n        previous = tl.minimum(tl.maximum(token, 0.0), VOCAB - 1).to(tl.int64)\n        if program == 0:\n            tl.store(picked_ptr + rows64 * ROUNDS + (round_idx - 1), previous, mask=is_row)\n    else:\n        previous = tl.load(prev_ptr + rows, mask=is_row, other=0).to(tl.int64)\n\n    slots = tl.load(slots_ptr + rows, mask=is_row, other=-1)\n    has_slot = is_row & (slots >= 0)\n    temperature = tl.load(temperature_ptr + slots, mask=has_slot, other=0.0)\n    seed = tl.load(seeds_ptr + slots, mask=has_slot, other=0)\n    seed = seed ^ (tl.cast(round_idx, tl.int64) << 32)\n    position = tl.load(positions_ptr + rows64 * ROUNDS + round_idx, mask=is_row, other=1)\n    position = position - 1 + (1 << 30)\n    # the request-wide part of the hash\n    h = (seed ^ seed).to(tl.uint32)\n    h = _mix(h, (seed & 0xFFFFFFFF).to(tl.uint32))\n    h = _mix(h, ((seed >> 32) & 0xFFFFFFFF).to(tl.uint32))\n    h = _mix(h, (position & 0xFFFFFFFF).to(tl.uint32))\n    sampled = temperature != 0.0\n\n    ks = tl.arange(0, BLOCK_K)\n    columns = program * BLOCK_V + tl.arange(0, BLOCK_V)\n    in_cols = columns < N_COLS\n    columns64 = columns.to(tl.int64)\n    tokens = first_token + columns\n    acc = tl.zeros((BLOCK_V, R_PAD), dtype=tl.float32)\n    for k in range(0, K, BLOCK_K):\n        weight = tl.load(proj_ptr + columns64[:, None] * K + (k + ks)[None, :], mask=in_cols[:, None], other=0.0)\n        embedding = tl.load(\n            embed_ptr + previous[None, :] * K + (k + ks)[:, None], mask=is_row[None, :], other=0.0\n        )\n        acc = tl.dot(weight, embedding, acc, out_dtype=tl.float32)\n    cell = in_cols[:, None] & is_row[None, :]\n    at = (rows64 * ROUNDS + round_idx)[None, :] * N_COLS + columns64[:, None]\n    base = tl.load(logits_ptr + at, mask=cell, other=0.0)\n    bias = acc.to(base.dtype)\n    biased = (base.to(tl.float32) + bias.to(tl.float32)).to(base.dtype)\n    tl.store(biased_ptr + at, biased, mask=cell)\n    x = biased.to(tl.float32) * multiplier\n    # vLLM samples from the transformed logits as its bf16 draft-to-target buffer holds them\n    x = (cap * libdevice.tanh(x * inv_cap)).to(base.dtype).to(tl.float32)\n    random32 = _fmix(_mix(h[None, :], tokens.to(tl.uint32)[:, None]) ^ 16)\n    hi16 = (random32 >> 16).to(tl.int32)\n    lo16 = (random32 & 0xFFFF).to(tl.int32)\n    u = hi16.to(tl.float32) * 1.52587890625e-05 + (lo16.to(tl.float32) + 0.5) * 2.3283064365386963e-10\n    noise = -tl.log(-_log1p_neg(u))\n    score = tl.where(sampled[None, :], x / temperature[None, :] + noise, x)\n    score = tl.where(in_cols[:, None], score, float(\"-inf\"))\n    value, index = tl.max(score, axis=0, return_indices=True)\n    at = rows64 * (2 * PROGRAMS) + 2 * program\n    tl.store(block_best_ptr + at, value, mask=is_row)\n    tl.store(block_best_ptr + at + 1, (first_token + program * BLOCK_V + index).to(tl.float32), mask=is_row)\n\n\n@triton.jit\ndef _reduce(block_best_ptr, best_ptr, PROGRAMS: tl.constexpr, PROGRAMS_PAD: tl.constexpr):\n    row = tl.program_id(0).to(tl.int64)\n    programs = tl.arange(0, PROGRAMS_PAD)\n    scores = tl.load(\n        block_best_ptr + row * (2 * PROGRAMS) + 2 * programs, mask=programs < PROGRAMS, other=float(\"-inf\")\n    )\n    largest, winner = tl.max(scores, axis=0, return_indices=True)\n    token = tl.load(block_best_ptr + row * (2 * PROGRAMS) + 2 * winner + 1)\n    tl.store(best_ptr + row * 4, largest)\n    tl.store(best_ptr + row * 4 + 1, token)\n    # the second pair is no column's: it never wins\n    tl.store(best_ptr + row * 4 + 2, float(\"-inf\"))\n    tl.store(best_ptr + row * 4 + 3, 0.0)\n\n\n@functools.cache\ndef _plan(n_reqs):\n    \"\"\"The tiles of a program at a request count: (padded requests, columns a block, the projection's columns a\n    step, warps).\"\"\"\n    padded = 16\n    while padded < n_reqs:\n        padded *= 2\n    return padded, 64, 128, 4\n\n\ndef run(\n    *,\n    logits,\n    embed_weight,\n    proj_weight,\n    prev,\n    slots,\n    positions,\n    temperature,\n    seeds,\n    biased,\n    picked,\n    candidates,\n    multiplier,\n    soft_cap,\n    round_idx,\n    first_token,\n    best,\n):\n    n_reqs, rounds, n_cols = logits.shape\n    padded, block, block_k, warps = _plan(n_reqs)\n    programs = triton.cdiv(n_cols, block)\n    n_cand = candidates.shape[1] if candidates is not None else 2\n    block_best = torch.empty((n_reqs, programs, 2), dtype=torch.float32, device=logits.device)\n    _round[(programs,)](\n        logits,\n        embed_weight,\n        proj_weight,\n        prev,\n        candidates if candidates is not None else best,\n        slots,\n        positions,\n        temperature,\n        seeds,\n        biased,\n        picked,\n        block_best,\n        multiplier,\n        soft_cap,\n        round_idx,\n        first_token,\n        N_COLS=n_cols,\n        VOCAB=embed_weight.shape[0],\n        K=proj_weight.shape[1],\n        R=n_reqs,\n        R_PAD=padded,\n        ROUNDS=rounds,\n        HAS_CAND=candidates is not None,\n        N_CAND=n_cand,\n        N_CAND_PAD=triton.next_power_of_2(n_cand),\n        PROGRAMS=programs,\n        BLOCK_V=block,\n        BLOCK_K=block_k,\n        num_warps=warps,\n    )\n    _reduce[(n_reqs,)](block_best, best, PROGRAMS=programs, PROGRAMS_PAD=triton.next_power_of_2(programs))\n"
+  }
+}

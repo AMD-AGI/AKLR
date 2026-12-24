@@ -2,7 +2,7 @@
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
 """Muse Spark as AKLR builds it on AMD GPUs: the multimodal model vLLM registers, with the decoder layers of
-its text model, and the DSpark draft model, its backbone and its layers.
+its text model, and the DSpark draft model and its backbone.
 
 They are built as vLLM 0.35.0 builds them (vllm/models/muse_spark/amd/multimodal.py, model.py and dspark.py),
 but for the parts AKLR has a class of its own for. Such a part is AKLR's in a server the class supports, and
@@ -51,17 +51,16 @@ from vllm.transformers_utils.configs.muse_spark import MuseSparkDSparkConfig
 from aklr.core.logger import logger
 from aklr.plugins.vllm.models import vllm_model
 from aklr.plugins.vllm.models.muse_spark.layers.attention_boundary.layer import AklrMuseSparkDecoderLayer
-from aklr.plugins.vllm.models.muse_spark.layers.dspark_post_norm_residual.layer import (
-    AklrMuseSparkDSparkDecoderLayer,
+from aklr.plugins.vllm.models.muse_spark.layers.attention_tail.layer import AklrMuseSparkTpDecoderLayer
+from aklr.plugins.vllm.models.muse_spark.layers.dspark_boundary.layer import AklrMuseSparkDSparkBoundary
+from aklr.plugins.vllm.models.muse_spark.layers.dspark_markov_sampling.layer import (
+    AklrMuseSparkFusedMarkov,
 )
+from aklr.plugins.vllm.models.muse_spark.ranks import raise_if_a_wait_gave_up
 
 # AKLR's decoder layers of the text model. A server is built with the first that has no reason against its
 # config, else with vLLM's MuseSparkDecoderLayer.
-DECODER_LAYERS = (AklrMuseSparkDecoderLayer,)
-
-# AKLR's layers of the DSpark draft. A draft is built with the first that has no reason against its config,
-# else with vLLM's MuseSparkDSparkDecoderLayer.
-DSPARK_DECODER_LAYERS = (AklrMuseSparkDSparkDecoderLayer,)
+DECODER_LAYERS = (AklrMuseSparkTpDecoderLayer, AklrMuseSparkDecoderLayer)
 
 
 @vllm_model(architecture="MuseSparkForConditionalGeneration", version="==0.35.0")
@@ -86,10 +85,22 @@ class AklrMuseSparkForConditionalGeneration(MuseSparkForConditionalGeneration): 
         _log_what_is_built(model, vllm_config, DECODER_LAYERS, "MuseSparkDecoderLayer")
         return model
 
+    def compute_logits(self, hidden_states: torch.Tensor) -> torch.Tensor | None:
+        """vLLM's, once a step: after the check of the kernels in which GPUs wait for one another."""
+        raise_if_a_wait_gave_up()
+        return super().compute_logits(hidden_states)
+
+    def compute_logits_local(self, hidden_states: torch.Tensor) -> torch.Tensor:
+        """As compute_logits, for this GPU's columns of the vocabulary."""
+        raise_if_a_wait_gave_up()
+        return super().compute_logits_local(hidden_states)
+
 
 @support_torch_compile
 class AklrMuseSparkDSparkModel(MuseSparkDSparkModel):  # type: ignore[misc]  # vLLM's class
-    """vLLM's backbone of the DSpark draft, compiled as vLLM compiles it."""
+    """vLLM's backbone of the DSpark draft, compiled as vLLM compiles it, with each boundary between two
+    sublayers AKLR's in the drafts AklrMuseSparkDSparkBoundary supports.
+    """
 
     def __init__(
         self,
@@ -98,7 +109,7 @@ class AklrMuseSparkDSparkModel(MuseSparkDSparkModel):  # type: ignore[misc]  # v
         start_layer_id: int = 0,
         prefix: str = "",
     ) -> None:
-        # vLLM's MuseSparkDSparkModel.__init__, but for the class of the layers
+        # vLLM's MuseSparkDSparkModel.__init__, then the boundaries
         nn.Module.__init__(self)
         # DFlashQwen3Model.__init__ is skipped: its load_weights reads this
         # (the MXFP8 context K/V projection, which these BF16 layers lack).
@@ -157,12 +168,8 @@ class AklrMuseSparkDSparkModel(MuseSparkDSparkModel):  # type: ignore[misc]  # v
             has_weight=config.norm_affine,
             zero_centered_gamma=config.norm_zero_centered_gamma,
         )
-        layer_type = next(
-            (layer for layer in DSPARK_DECODER_LAYERS if not layer.config_disable_reasons(draft_config)),
-            MuseSparkDSparkDecoderLayer,
-        )
         self.layers = nn.ModuleList(
-            layer_type(
+            MuseSparkDSparkDecoderLayer(
                 draft_config,
                 prefix=maybe_prefix(prefix, f"layers.{layer_idx + start_layer_id}"),
             )
@@ -196,7 +203,52 @@ class AklrMuseSparkDSparkModel(MuseSparkDSparkModel):  # type: ignore[misc]  # v
                 bias=True,
                 with_markov=config.confidence_head_with_markov,
             )
-        _log_what_is_built(self, draft_config, DSPARK_DECODER_LAYERS, "MuseSparkDSparkDecoderLayer")
+        # of each layer, the boundary after its attention and the one after its feed-forward; none in a draft
+        # AKLR's boundary does not support
+        self._boundaries: list[tuple[AklrMuseSparkDSparkBoundary, AklrMuseSparkDSparkBoundary]] = []
+        reasons = AklrMuseSparkDSparkBoundary.config_disable_reasons(draft_config)
+        if reasons:
+            logger.info(
+                "%s has vLLM's boundaries, not %s: %s",
+                type(self).__name__,
+                AklrMuseSparkDSparkBoundary.__name__,
+                "; ".join(reasons),
+            )
+        else:
+            following = [layer.self_attn.pre_qkv_proj_norm for layer in self.layers[1:]] + [self.norm]
+            self._boundaries = [
+                (
+                    AklrMuseSparkDSparkBoundary(layer.post_attn_norm, layer.add_attn, layer.pre_ffn_norm),
+                    AklrMuseSparkDSparkBoundary(layer.post_ffn_norm, layer.add_ffn, next_norm),
+                )
+                for layer, next_norm in zip(self.layers, following, strict=True)
+            ]
+            logger.info(
+                "%s is built with %d %s",
+                type(self).__name__,
+                2 * len(self._boundaries),
+                AklrMuseSparkDSparkBoundary.__name__,
+            )
+
+    def forward(
+        self,
+        input_ids: torch.Tensor,
+        positions: torch.Tensor,
+        input_embeds: torch.Tensor | None = None,
+    ) -> torch.Tensor:
+        """vLLM's forward, with the calls between two sublayers as one boundary."""
+        if not self._boundaries:
+            return super().forward(input_ids, positions, input_embeds)
+        hidden_states = self.embed_input_ids(input_ids) if input_embeds is None else input_embeds
+        stream = hidden_states.to(self.config.residual_dtype)
+        sublayer_input = self.layers[0].self_attn.pre_qkv_proj_norm(
+            stream.to(self.default_dtype), out_dtype=self.default_dtype
+        )
+        for layer, (after_attention, after_feed_forward) in zip(self.layers, self._boundaries, strict=True):
+            attn_out = layer.self_attn(positions=positions, hidden_states=sublayer_input)
+            sublayer_input, stream = after_attention(attn_out, stream)
+            sublayer_input, stream = after_feed_forward(layer.feed_forward(sublayer_input), stream)
+        return sublayer_input
 
 
 @vllm_model(architecture="MuseSparkDSparkModel", version="==0.35.0")
@@ -204,7 +256,7 @@ class AklrMuseSparkDSparkForCausalLM(MuseSparkDSparkForCausalLM):  # type: ignor
     """What vLLM builds for the architecture MuseSparkDSparkModel, Muse Spark's DSpark draft model."""
 
     def __init__(self, *, vllm_config: VllmConfig, prefix: str = "") -> None:
-        # vLLM's MuseSparkDSparkForCausalLM.__init__, but for the class of the backbone
+        # vLLM's MuseSparkDSparkForCausalLM.__init__, but for the classes of the backbone and the sampler
         nn.Module.__init__(self)
         assert vllm_config.speculative_config is not None
         self.vllm_config = vllm_config
@@ -259,7 +311,17 @@ class AklrMuseSparkDSparkForCausalLM(MuseSparkDSparkForCausalLM):  # type: ignor
         ):
             self.sample_sequential = fused_markov.sample_sequential
         if use_fused_markov_sampling(vllm_config):
-            fused = MuseSparkFusedMarkov(self)
+            draft_config = copy(vllm_config)
+            draft_config.model_config = self.draft_model_config
+            reasons = AklrMuseSparkFusedMarkov.config_disable_reasons(draft_config)
+            if reasons:
+                logger.info(
+                    "%s has vLLM's MuseSparkFusedMarkov, not %s: %s",
+                    type(self).__name__,
+                    AklrMuseSparkFusedMarkov.__name__,
+                    "; ".join(reasons),
+                )
+            fused = MuseSparkFusedMarkov(self) if reasons else AklrMuseSparkFusedMarkov(self)
             self.sample_sequential = fused.sample
 
 
