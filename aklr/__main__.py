@@ -5,7 +5,7 @@
 
 python -m aklr evaluate: put kernels through tasks, write their results and reports, print the reports.
 python -m aklr check: check that the plugins keep to their contracts, whether or not they have kernels.
-python -m aklr aot: compile kernels ahead of time (build), tell what is compiled ahead (show).
+python -m aklr aot: compile kernels ahead of time (build).
 """
 
 import argparse
@@ -33,13 +33,12 @@ def main() -> int:
     aot_commands = aot_parser.add_subparsers(dest="aot_command", required=True)
     build_parser = aot_commands.add_parser("build", help="compile kernels, for an arch's artifacts")
     _add_aot_build_arguments(build_parser)
-    aot_commands.add_parser("show", help="what is compiled ahead, and by which versions")
 
     args = parser.parse_args()
     if args.command == "evaluate":
         return _evaluate(args, evaluate_parser)
     if args.command == "aot":
-        return _aot_build(args, build_parser) if args.aot_command == "build" else _aot_show()
+        return _aot_build(args, build_parser)
     return _check()
 
 
@@ -147,7 +146,7 @@ def _workers(text: str) -> int:
 
 
 def _aot_build(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
-    """1 if a kernel failed to compile, and then the artifacts are left as they were."""
+    """Raises where a kernel fails to compile, and then the artifacts are left as they were."""
     # not at the top: only this command compiles ahead
     from aklr.core.aot.compile import build_artifacts
 
@@ -156,13 +155,6 @@ def _aot_build(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int
         parser.error("no kernel file to compile")
     report = build_artifacts(paths, args.arch, args.out, args.qualified, args.workers)
     print(report.text())  # noqa: T201 - the command prints its report to the terminal
-    return 1 if report.failed else 0
-
-
-def _aot_show() -> int:
-    from aklr.core.aot.compile import show
-
-    print(show(AOT_DIR))  # noqa: T201 - the command prints what it is asked for to the terminal
     return 0
 
 

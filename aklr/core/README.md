@@ -430,8 +430,7 @@ kernel 在第一次被调用时加载。有提前编译好的产物时直接加�
 kernel 可以提前编译好，放进 `aklr/data/aot/`，服务时直接加载。支持 `hip`、`asm`，以及写了 `precompile`（见 3.3.1）的 `triton` 和 `flydsl` kernel；没有写的总是当场编译。编译不需要 GPU，但要在与服务相同的环境里进行，例如同一个容器镜像。库的版本和安装的路径都要相同，因为 Triton 的缓存的键里有它自己的安装路径：
 
 ```bash
-python3 -m aklr aot build --arch gfx950   # 编译
-python3 -m aklr aot show                  # 列出编译好的产物，以及编译时和本机的版本
+python3 -m aklr aot build --arch gfx950
 ```
 
 `aot build` 的参数：
@@ -444,10 +443,10 @@ python3 -m aklr aot show                  # 列出编译好的产物，以及编
 | `--kernels` | kernel 文件或目录，可以给多个 | `aklr/plugins` 下这种架构的所有 kernel |
 | `--out` | 产物写到哪里 | `aklr/data/aot`，运行时只从这里加载 |
 
-每份代码在一个单独的进程里编译，最多 1 小时。同一个算子的几个 kernel 文件代码相同时，只编译一次，`triton` 和 `flydsl` 的 kernel 会编译所有这些文件的 workload。这些文件的 `precompile` 必须相同，否则算作失败。命令最后打印报告，每个 kernel 都在里面：编译好的、失败的、没有提前编译的，后两种带原因。报告还会列出编译好的 `triton` 和 `flydsl` kernel 里，哪些有大小不固定的 workload：测试输入以外的大小，只有 `precompile` 编译了才有。
+每份代码在一个单独的进程里编译。同一个算子的几个 kernel 文件代码相同时，只编译一次，`triton` 和 `flydsl` 的 kernel 会编译所有这些文件的 workload。这些文件的 `precompile` 必须相同，否则报错。全部编译好之后打印报告，列出编译好的 kernel，以及没有提前编译的 kernel 和原因。
 
 - 全部成功时，新的产物整个替换这种架构原来的产物，包括不在 `--kernels` 里的。另一种架构的产物不变。
-- 有一个失败时，退出码是 1，原来的产物不变。
+- 有一份代码编译失败时，不再开始编译别的，等已经在编译的结束后报错退出，写明是哪些 kernel 文件，以及编译器输出的最后 30 行。原来的产物不变。编译没有时间限制。
 - `--out` 里已有另一种架构的产物，并且 `manifest.json` 里的版本与本机不完全相同时，报错退出，不编译。
 
 产物的目录：

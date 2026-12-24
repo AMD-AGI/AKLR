@@ -110,18 +110,6 @@ def run(a, b, negate=False):
     compiles(a, b)
     return -(a + b) if negate else a + b
 """
-# Put at the end of the operator's file: it makes the inputs of a range of rows at its two ends.
-RANGE_INITIALIZER = """
-
-class RangeInitializer(Initializer):
-    def generate(self, workload, seed):
-        rows = workload.axes["m"].to_json()
-        sizes = rows["range"] if "range" in rows else [rows["fixed"]]
-        return [{"a": torch.ones(m, 8), "b": torch.ones(m, 8), "negate": False} for m in sizes]
-
-
-Sum.initializer = RangeInitializer
-"""
 # Put at the end of the operator's file, which the process compiling a kernel imports: there a hip kernel's
 # source is Python, run in place of compiling it.
 FAKE_BUILDER = """
@@ -362,45 +350,34 @@ def test_kernel_files_of_one_code_are_compiled_once_and_only_what_loading_needs_
     one = put_kernel(operator, "000000b1", hip())
     same = put_kernel(operator, "000000b2", hip() | {"workloads": [workload(5)]})
     report = aot.build_artifacts([one, same], here(), aot_dir)
-    assert report.compiled == [f"{one}, {same}"] and not report.failed and not report.left_out
+    assert report.compiled == [f"{one}, {same}"] and not report.left_out
     (directory,) = (aot_dir / here() / operator.name).iterdir()
     assert files_in(directory) == {"kernel.hip", "key/aklr_hip.so", "key/compiled"}
     assert {path.name for path in aot_dir.iterdir()} == {here(), "manifest.json"}
 
 
-def test_a_code_that_fails_in_any_way_is_told_with_its_reason_and_the_others_are_compiled(
-    operator, aot_dir, fake_hip, monkeypatch, tmp_path
+@pytest.mark.parametrize(
+    ("source", "said"),
+    [
+        ("raise RuntimeError('invalid instruction')", "RuntimeError: invalid instruction"),
+        ("import os; os.abort()", "exit code -6"),
+        ("", "it wrote no artifact"),
+    ],
+)
+def test_a_code_that_fails_stops_the_build_which_names_it_and_leaves_the_artifacts_as_they_were(
+    operator, aot_dir, fake_hip, tmp_path, source, said
 ):
-    child = tmp_path / "child"  # the id of a process that the one compiling starts, as it does a compiler
-    sources = {
-        "000000b1": COMPILES,
-        "000000b2": "raise RuntimeError('invalid instruction')",
-        "000000b3": "import os; os.abort()",
-        "000000b4": "",  # writes no artifact
-        "000000b5": "import subprocess, time\n"
-        f"open({str(child)!r}, 'w').write(str(subprocess.Popen(['sleep', '600']).pid))\ntime.sleep(600)",
-    }
-    files = {name: put_kernel(operator, name, hip(source)) for name, source in sources.items()}
-    monkeypatch.setattr(aot, "TIMEOUT_S", 20)  # enough for a process to import torch
-    report = aot.build_artifacts(list(files.values()), here(), aot_dir, workers=5)
-    assert report.compiled == [str(files["000000b1"])]
-    reasons = {name: report.failed[str(files[name])] for name in list(sources)[1:]}
-    assert "RuntimeError: invalid instruction" in reasons["000000b2"]
-    assert "exit code -6" in reasons["000000b3"]
-    assert "it wrote no artifact" in reasons["000000b4"]
-    assert reasons["000000b5"] == "not done in 20 s"
-    status = Path("/proc", child.read_text(), "stat")
-    assert not status.exists() or status.read_text().rsplit(")", 1)[1].split()[0] == "Z"  # killed too
-
-
-def test_a_failed_build_leaves_the_artifacts_as_they_were(operator, aot_dir, fake_hip):
     aot.build_artifacts([put_kernel(operator, "000000b1", hip())], here(), aot_dir)
     before = files_in(aot_dir)
-    good = put_kernel(operator, "000000b2", hip(COMPILES + "#\n"))
-    bad = put_kernel(operator, "000000b3", hip("raise ValueError"))
-    report = aot.build_artifacts([good, bad], here(), aot_dir)
-    assert (report.compiled, list(report.failed)) == ([str(good)], [str(bad)])
+    bad = put_kernel(operator, "000000b2", hip(source))
+    waiting = put_kernel(operator, "000000b3", hip(COMPILES + f"open({str(tmp_path / 'begun')!r}, 'w')\n"))
+    with pytest.raises(RuntimeError) as raised:
+        aot.build_artifacts([bad, waiting], here(), aot_dir, workers=1)
+    assert said in str(raised.value)
+    assert raised.value.__notes__ == [f"compiling {bad}; {aot_dir / here()} is left as it was"]
+    assert not (tmp_path / "begun").exists()
     assert files_in(aot_dir) == before
+    assert {path.name for path in aot_dir.iterdir()} == {here(), "manifest.json"}
 
 
 def test_a_build_replaces_its_archs_artifacts_and_leaves_the_other_archs(operator, aot_dir, fake_hip):
@@ -438,7 +415,7 @@ def test_a_kernel_not_compiled_ahead_is_told_with_the_reason(operator, aot_dir, 
     }
     files = {name: put_kernel(operator, name, kernel) for name, (kernel, _) in kernels.items()}
     report = aot.build_artifacts(list(files.values()), here(), aot_dir)
-    assert not report.compiled and not report.failed
+    assert not report.compiled
     for name, (_, reason) in kernels.items():
         assert reason in report.left_out[str(files[name])]
         assert str(files[name]) in report.text()
@@ -467,28 +444,20 @@ def test_a_code_object_for_another_arch_is_no_artifact(operator, tmp_path):
     for name in ("kernel.json", "compiled"):
         (tmp_path / "key" / name).touch()
     (tmp_path / "key" / "kernel.co").write_bytes(bytes(48) + bytes([aot._ELF_MACHINE[another_arch()]]))
-    assert f"its code object is not for {here()}" in aot._strip(kernel, tmp_path)
+    with pytest.raises(RuntimeError, match=f"its code object is not for {here()}"):
+        aot._strip(kernel, tmp_path)
 
 
-def test_the_commands_tell_what_was_built_and_fail_where_a_kernel_did(
+def test_the_command_tells_what_was_built_and_raises_where_a_kernel_fails(
     operator, aot_dir, fake_hip, monkeypatch, capsys
 ):
-    def run(*arguments: str) -> tuple[int, str]:
-        monkeypatch.setattr(sys, "argv", ["aklr", "aot", *arguments])
-        return main(), capsys.readouterr().out
-
     file = put_kernel(operator, "000000b1", hip())
-    code, printed = run("build", "--arch", here(), "--kernels", str(file))
-    assert code == 0 and f"compiled  {file}" in printed
-    code, printed = run("show")
-    assert (
-        code == 0
-        and f"{here()}: 1 compiled ahead" in printed
-        and f"torch: built with {torch.__version__}, here" in printed
-    )
-    file = put_kernel(operator, "000000b1", hip("raise ValueError"))
-    code, printed = run("build", "--arch", here(), "--kernels", str(file))
-    assert code == 1 and f"FAILED  {file}" in printed
+    monkeypatch.setattr(sys, "argv", ["aklr", "aot", "build", "--arch", here(), "--kernels", str(file)])
+    assert main() == 0
+    assert f"compiled  {file}" in capsys.readouterr().out
+    put_kernel(operator, "000000b1", hip("raise ValueError"))
+    with pytest.raises(RuntimeError, match="ValueError"):
+        main()
 
 
 @pytest.mark.parametrize("arch", list(Arch))
@@ -557,7 +526,7 @@ def compiled_ahead(operator, out: Path, rows: list, arch: Arch | None = None) ->
     """The kernel of triton_file, its artifact in out, and Triton compiling for its arch in this process."""
     data = triton_file(rows, arch=arch)
     report = aot.build_artifacts([put_kernel(operator, "000000b1", data)], Arch(data["arch"]), out)
-    assert not report.failed and report.compiled, report.text()
+    assert report.compiled, report.text()
     aot._have_triton_compile_for(data["arch"])
     return Kernel.from_json("000000b1", operator, data)
 
@@ -628,10 +597,9 @@ def test_files_of_one_code_with_different_precompiles_fail_and_are_named(operato
     data = triton_file([8])
     del data["precompile"]
     two = put_kernel(operator, "000000b2", data | ({"precompile": other} if other else {}))
-    report = aot.build_artifacts([one, two], here(), aot_dir)
-    ((names, reason),) = report.failed.items()
-    assert names == f"{one}, {two}"
-    assert f"{one}: kernel.py::compiles" in reason and f"{two}: {other}" in reason
+    with pytest.raises(ValueError, match="different functions as precompile") as raised:
+        aot.build_artifacts([one, two], here(), aot_dir)
+    assert f"{one}: kernel.py::compiles" in str(raised.value) and f"{two}: {other}" in str(raised.value)
     assert not any(aot_dir.iterdir())
 
 
@@ -645,20 +613,8 @@ def test_files_of_one_code_with_different_precompiles_fail_and_are_named(operato
 )
 def test_a_precompile_that_compiles_nothing_or_launches_fails(operator, aot_dir, precompile, said):
     file = put_kernel(operator, "000000b1", triton_file([4], precompile))
-    report = aot.build_artifacts([file], here(), aot_dir)
-    assert said in report.failed[str(file)]
-
-
-@needs_triton
-def test_the_report_names_the_compiled_kernels_with_a_workload_of_a_range(operator, aot_dir, triton_cache):
-    with open(inspect.getfile(operator), "a") as file:
-        file.write(RANGE_INITIALIZER)
-    fixed = put_kernel(operator, "000000b1", triton_file([4]))
-    ranged = put_kernel(operator, "000000b2", triton_file([(1, 16)]))
-    report = aot.build_artifacts([fixed, ranged], here(), aot_dir)
-    assert report.compiled == [f"{fixed}, {ranged}"], report.text()
-    assert report.not_fixed == [str(ranged)]
-    assert f"compiled as far as its precompile does  {ranged}" in report.text()
+    with pytest.raises(RuntimeError, match=said):
+        aot.build_artifacts([file], here(), aot_dir)
 
 
 @needs_triton
@@ -723,7 +679,8 @@ def test_a_triton_code_object_for_another_arch_is_no_artifact(operator, tmp_path
     for name in ("__grp__add.json", "add.json"):
         (key / name).touch()
     (key / "add.hsaco").write_bytes(bytes(48) + bytes([aot._ELF_MACHINE[another_arch()]]))
-    assert f"its code object is not for {here()}" in aot._strip(kernel, tmp_path)
+    with pytest.raises(RuntimeError, match=f"its code object is not for {here()}"):
+        aot._strip(kernel, tmp_path)
 
 
 # ---- flydsl ----
@@ -776,7 +733,7 @@ def flydsl_ahead(operator, out: Path, rows: list, arch: Arch | None = None) -> K
     """The kernel of flydsl_file, its artifact in out."""
     data = flydsl_file(rows, arch=arch)
     report = aot.build_artifacts([put_kernel(operator, "000000b1", data)], Arch(data["arch"]), out)
-    assert not report.failed and report.compiled, report.text()
+    assert report.compiled, report.text()
     return Kernel.from_json("000000b1", operator, data)
 
 
@@ -836,8 +793,8 @@ def test_a_flydsl_kernel_compiled_in_two_directories_has_the_same_keys(operator,
 @needs_flydsl
 def test_a_flydsl_precompile_that_compiles_nothing_fails(operator, aot_dir):
     file = put_kernel(operator, "000000b1", flydsl_file([4], "compiles_nothing"))
-    report = aot.build_artifacts([file], here(), aot_dir)
-    assert "it wrote no artifact" in report.failed[str(file)]
+    with pytest.raises(RuntimeError, match="it wrote no artifact"):
+        aot.build_artifacts([file], here(), aot_dir)
 
 
 @needs_flydsl
@@ -850,8 +807,8 @@ def test_a_flydsl_precompile_that_asks_for_a_launch_only_compiles(operator, aot_
 @needs_flydsl
 def test_a_flydsl_version_for_another_arch_is_no_artifact(operator, aot_dir):
     kernel = flydsl_ahead(operator, aot_dir, [4])
-    reason = aot._strip(replace(kernel, arch=another_arch()), aot_dir / artifact_path(kernel))
-    assert f"its code object is not for {another_arch()}" in reason and here() in reason
+    with pytest.raises(RuntimeError, match=f"its code object is not for {another_arch()}: .*{here()}"):
+        aot._strip(replace(kernel, arch=another_arch()), aot_dir / artifact_path(kernel))
 
 
 @needs_flydsl
