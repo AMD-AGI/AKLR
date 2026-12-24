@@ -12,14 +12,17 @@ took theirs. A vLLM or an SGLang lane, read by InferenceX's own matrix from the 
 
 - the lane's point (its agentic points, or its 8k1k fixed-sequence ones) without KV offload at its highest
   concurrency, or ``--point`` (``CONC[@kv=dram+tp=4...]``): the recipe variant InferenceX's launcher runs there;
-- one server for every daily concurrency, admission 2x the highest;
+- one server for every daily concurrency, admission 2x the highest; or, with ``--server CONCS@POINT``, a further
+  server for some of them taken at another point of the lane (its own admission 2x their highest), and the main one
+  for the rest;
 - prefix caching off: the daily random prompts share no prefix (``--keep-prefix-caching`` keeps the lane's; a lane
   that offloads KV keeps the cache it is built on);
 - the draft as the lane's throughput runs serve it (InferenceX's ``build_overrides``): acceptance at the golden length
   of its token count, so the target does not check the drafts and such a recipe measures speed, not accuracy
   (``--real-acceptance`` verifies for real);
-- no framework monokernel flag (``--monokernel``, ``--enable-amd-monokernel``; ``--keep-monokernel`` keeps the lane's):
-  every point is on ordinary decode;
+- no framework monokernel flag (``--monokernel``, ``--enable-amd-monokernel``, vLLM's ``decode_backend``
+  ``latency_specialized`` in ``--additional-config``; ``--keep-monokernel`` keeps the lane's): every point is on
+  ordinary decode;
 - the framework image stack.json names, on its own AITER (``--aiter image``, the recipe without the key) or on
   stack.json's (``--aiter stack``);
 - ``HF_HUB_OFFLINE`` and the 7200 s ready timeout of every e2e recipe.
@@ -314,7 +317,9 @@ def _show(value) -> str:
     return text if len(text) <= 40 else text[:37] + "..."
 
 
-def per_point(mine: dict, others: list[tuple[int, dict]], point: int) -> list[str]:
+def per_point(
+    mine: dict, others: list[tuple[int, dict]], point: int, scope: str = "every concurrency"
+) -> list[str]:
     """Each argument and variable the lane sets differently at another daily point than at ``point``, which one
     server for every concurrency fixes at its value there."""
     out = []
@@ -334,13 +339,15 @@ def per_point(mine: dict, others: list[tuple[int, dict]], point: int) -> list[st
         differ = [(c, json.loads(v)) for c, v in theirs if v != json.dumps(here.get(key))]
         if differ:
             out.append(
-                f"{name} {_show(here.get(key))} at every concurrency, as at c{point} "
+                f"{name} {_show(here.get(key))} at {scope}, as at c{point} "
                 f"(the lane's {', '.join(f'c{c}: {_show(v)}' for c, v in differ)})"
             )
     return out
 
 
-def admission_notes(admission: int, keys: tuple[str, ...], points: list[tuple[int, dict]]) -> list[str]:
+def admission_notes(
+    admission: int, keys: tuple[str, ...], points: list[tuple[int, dict]], scope: str = "every concurrency"
+) -> list[str]:
     """The deviations of one server with the same admission, in each of ``keys``, at every concurrency, against what
     the lane sets at its points."""
     notes = []
@@ -352,11 +359,11 @@ def admission_notes(admission: int, keys: tuple[str, ...], points: list[tuple[in
         theirs = f"the lane's {', '.join(f'c{c}: {_unset(v)}' for c, v in lane)}"
         if key == keys[0]:
             notes.append(
-                "one server for every concurrency of the daily e2e with admission 2x the highest "
+                f"one server for {scope} of the daily e2e with admission 2x the highest "
                 f"({admission} sequences" + (", as the lane's at every point)" if same else f"; {theirs})")
             )
         elif not same:
-            notes.append(f"{key} {admission} at every concurrency, as the admission ({theirs})")
+            notes.append(f"{key} {admission} at {scope}, as the admission ({theirs})")
     return notes
 
 
@@ -425,16 +432,29 @@ def build(args) -> tuple[dict, str, list[str]]:
             "replicas); a daily recipe serves one tensor-parallel group"
         )
     admission = 2 * max(concs)
+    scope = getattr(args, "scope", None) or "every concurrency"
     # the running requests, and the decode graphs sized by them where the lane sets those
     admitted = tuple(k for k in ADMISSION[framework] if k == ADMISSION[framework][0] or k in values)
-    deviations = admission_notes(admission, admitted, sorted([(point, recipe), *others], key=lambda p: p[0]))
-    deviations += per_point(recipe, others, point)
+    deviations = admission_notes(
+        admission, admitted, sorted([(point, recipe), *others], key=lambda p: p[0]), scope
+    )
+    deviations += per_point(recipe, others, point, scope)
     mono = MONOKERNEL[framework]
     if values.get(mono) and not args.keep_monokernel:
         del values[mono]
         deviations.append(
             f"no --{mono}, so every point is on ordinary decode (AKLR's monokernels are mono's)"
         )
+    extra = values.get("additional-config")
+    if framework == "vllm" and isinstance(extra, str) and not args.keep_monokernel:
+        extra = json.loads(extra)
+        if extra.get("decode_backend") == "latency_specialized":
+            del extra["decode_backend"]
+            values["additional-config"] = json.dumps(extra, separators=(",", ":"))
+            deviations.append(
+                "no decode_backend latency_specialized in additional-config, so every point is on ordinary decode "
+                "(AKLR's monokernels are mono's)"
+            )
     for key in admitted:
         values[key] = admission
     if not any(k in values for k in TP_FLAGS):
@@ -538,8 +558,56 @@ def build(args) -> tuple[dict, str, list[str]]:
         "    weights:\n"
         f"      repo: {scalar(entry['model'])}\n"
         f"      revision: {scalar(revision)}\n"
-        f"    concurrency: [{', '.join(str(c) for c in concs)}]\n"
+        f"    concurrency: [{', '.join(str(c) for c in getattr(args, 'daily', None) or concs)}]\n"
     )
+    return recipe, block, deviations
+
+
+def with_servers(args) -> tuple[dict, str, list[str]]:
+    """``build`` for the main server, at the concurrencies no ``--server`` takes, and each further server at its own
+    point; the recipe lists those under ``servers``, each with its own notes."""
+    concs = [int(c) for c in args.conc.split(",")]
+    specs = []
+    for spec in args.server:
+        served, _, point = spec.partition("@")
+        if not point:
+            raise SystemExit(f"daily-recipe: --server {spec}: CONCS@POINT, as 1,2@1")
+        specs.append(([int(c) for c in served.split(",")], point))
+    taken = [c for served, _ in specs for c in served]
+    if len(set(taken)) != len(taken) or not set(taken) < set(concs):
+        raise SystemExit(
+            "daily-recipe: --server takes distinct daily concurrencies and leaves the main server some"
+        )
+    if not specs:
+        return build(args)
+
+    def scope(served: list[int]) -> str:
+        return ", ".join(f"c{c}" for c in served)
+
+    def at(served: list[int], **more) -> SimpleNamespace:
+        return SimpleNamespace(
+            **{
+                **vars(args),
+                "conc": ",".join(map(str, served)),
+                "scope": scope(served),
+                "daily": concs,
+                **more,
+            }
+        )
+
+    rest = [c for c in concs if c not in taken]
+    recipe, block, deviations = build(at(rest))
+    notes = recipe.pop("notes")
+    recipe["servers"] = []
+    for served, point in specs:
+        made, _, theirs = build(at(served, point=point))
+        if (made["gpus"], made["served_model_name"]) != (recipe["gpus"], recipe["served_model_name"]):
+            raise SystemExit(
+                f"daily-recipe: the {scope(served)} server is not the main server's size or name"
+            )
+        recipe["servers"].append({"concurrency": served, "launch": made["launch"], "notes": made["notes"]})
+        deviations += [f"{scope(served)}: {d}" for d in theirs]
+    recipe["notes"] = notes
     return recipe, block, deviations
 
 
@@ -596,6 +664,14 @@ def add_arguments(p) -> None:
         default=None,
         help="the lane point the server is taken at: CONC[@kv=dram+tp=4+ep=..+dcp=..+arm=NAME] (default the highest "
         "concurrency of the arm --kv-offloading names)",
+    )
+    p.add_argument(
+        "--server",
+        action="append",
+        default=[],
+        metavar="CONCS@POINT",
+        help="a further server for some daily concurrencies, taken at another point of the lane: 1,2@1 serves c1 and "
+        "c2 as the lane's c1 point; POINT as --point (repeatable; the main server serves the rest)",
     )
     p.add_argument(
         "--kv-offloading",
@@ -662,7 +738,7 @@ def run(args) -> int:
         agentx_recipe.run(args)
         if not args.out:
             return 0
-    recipe, block, deviations = build(args)
+    recipe, block, deviations = with_servers(args)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(recipe, indent=1) + "\n")

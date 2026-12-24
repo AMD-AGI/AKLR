@@ -171,7 +171,8 @@ python3 -m e2e_perf report \
 │   ├── cache/                 # Default --cache
 │   ├── work/                  # Default --work; holds the pinned InferenceX client
 │   └── attempts/<attempt-id>/<mode>/
-│       ├── server.log
+│       ├── server.log             # The server of the concurrencies no other server takes
+│       ├── server-c<conc>-….log   # A server under the recipe's servers, by its concurrencies
 │       └── <workload>/c<conc>/
 │           ├── result.json
 │           ├── client.log
@@ -254,6 +255,7 @@ Add an entry under `models:` in `e2e.yaml` in the shape above, then add one reci
 | `launch.command` | Server argv; `${E2E_MODEL_PATH}` and `${E2E_PORT}` are replaced with the snapshot path and a free port |
 | `launch.env` | Server environment. The sweep sets `AKLR_DISABLE`, `AKLR_SGLANG_PLUGIN` / `AKLR_VLLM_PLUGIN` and `AKLR_AITER_PLUGIN` per mode |
 | `runtime` | `ready_timeout_s`, `poll_s`, `point_timeout_s` |
+| `servers` | Optional: more servers per mode, each `{concurrency, launch, notes}`, serving those of the model's concurrencies with its own `launch` (same `gpus`); the recipe's `launch` serves the rest. A mode starts them one after another, lowest concurrency first |
 | `notes` | Where the command comes from and what was changed |
 
 Any change to a recipe, the weights, the workloads, the client or the GPU backend changes the group's run key, so the next scheduled run measures it again.

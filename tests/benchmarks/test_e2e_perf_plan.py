@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from e2e_perf import client, launcher, plan
+from e2e_perf import client, launcher, plan, runtime
 from e2e_perf.model_config import DEFAULT_CONFIG, groups, load_config, load_recipe, recipe_path
 from e2e_perf.runtime import switches
 from e2e_perf.utils import read_into_page_cache
@@ -306,6 +306,68 @@ def test_a_recipes_aiter_is_the_images_or_the_stacks(tmp_path):
         else:
             with pytest.raises(ConfigError, match="aiter must be one of image, stack"):
                 load_recipe(group, tmp_path)
+
+
+def test_a_recipes_servers_take_distinct_concurrencies_and_leave_its_launch_some(tmp_path):
+    group = next(g for g in groups(load_config()) if g["model"]["id"] == "kimik3-fp4")
+    recipe = read_json(recipe_path(group))
+    path = recipe_path(group, tmp_path)
+    path.parent.mkdir(parents=True)
+    server = recipe["servers"][0]
+    for servers, error in (
+        ([{**server, "concurrency": [1, 4]}], "concurrencies the model does not run"),
+        ([server, {**server, "concurrency": [2, 8]}], "a concurrency another server serves"),
+        ([server, {**server, "concurrency": [8, 16, 48]}], "the recipe's launch serves no concurrency"),
+    ):
+        path.write_text(json.dumps({**recipe, "servers": servers}))
+        with pytest.raises(ConfigError, match=error):
+            load_recipe(group, tmp_path)
+
+
+def test_a_mode_starts_each_server_for_its_concurrencies_lowest_first():
+    recipe = {
+        "launch": "main",
+        "servers": [{"concurrency": [16], "launch": "mid"}, {"concurrency": [2, 1], "launch": "low"}],
+    }
+    assert runtime.servers(recipe, [1, 2, 8, 16, 48]) == [
+        ("server-c1-c2.log", "low", [2, 1]),
+        ("server.log", "main", [8, 48]),
+        ("server-c16.log", "mid", [16]),
+    ]
+
+
+def drafting(launch: dict) -> tuple[int, str]:
+    """(tokens a step per request, the golden acceptance length) a Kimi launch serves its drafts at."""
+    command, env = launch["command"], launch["env"]
+    if "--speculative-config" in command:
+        spec = json.loads(command[command.index("--speculative-config") + 1])
+        assert spec["rejection_sample_method"] == "synthetic"
+        return spec["num_speculative_tokens"] + 1, str(spec["synthetic_acceptance_length"])
+    assert env["SGLANG_SIMULATE_ACC_METHOD"] == "match-expected"
+    assert env["SGLANG_SIMULATE_ACC_TOKEN_MODE"] == "real-draft-token"
+    # DFLASH's width counts the current token; DSpark's block, the drafts alone
+    for flag, current in (("--speculative-num-draft-tokens", 0), ("--speculative-dspark-block-size", 1)):
+        if flag in command:
+            return int(command[command.index(flag) + 1]) + current, env["SGLANG_SIMULATE_ACC_LEN"]
+    raise AssertionError("no draft width")
+
+
+@pytest.mark.parametrize(
+    ("model", "framework", "servers"),
+    [
+        ("kimik3-fp4", "vllm", {(1, 2): (8, "3.84"), (8, 16, 48): (5, "3.36")}),
+        ("kimik3-fp4", "sglang", {(1, 2, 8, 16, 48): (8, "3.84")}),
+        ("kimik31pro-fp4", "sglang", {(1, 2): (8, "3.68"), (8, 16, 48): (6, "3.43")}),
+    ],
+)
+def test_kimi_drafts_as_inferencex_at_each_concurrency_with_its_golden_acceptance(model, framework, servers):
+    """InferenceX drafts more tokens at its low-concurrency points; its throughput runs simulate the golden
+    acceptance length, so both modes accept as many tokens a step and the ratio is the kernels' alone."""
+    (group,) = groups(load_config(), models=model, frameworks=framework)
+    recipe = load_recipe(group)
+    concurrency = group["workloads"][0]["concurrency"]
+    served = {tuple(concs): drafting(launch) for _, launch, concs in runtime.servers(recipe, concurrency)}
+    assert served == servers
 
 
 def test_only_the_enabled_mode_puts_aklr_among_aiters_providers():

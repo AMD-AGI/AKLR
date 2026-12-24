@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
-"""Measure one group in its container: AKLR off, then on, each mode one server running every workload point."""
+"""Measure one group in its container: AKLR off, then on, each mode serving its workload points from the recipe's
+servers."""
 
 from __future__ import annotations
 
@@ -67,6 +68,7 @@ def pending_results(plan: dict, run_fields: dict) -> dict:
             "recipe_sha256": plan["recipe_sha256"],
             "gpus": plan["recipe"]["gpus"],
             "launch": plan["recipe"]["launch"],
+            **({"servers": plan["recipe"]["servers"]} if plan["recipe"].get("servers") else {}),
             **run_fields,
         },
         "modes": {
@@ -87,13 +89,55 @@ def scalars(result: dict) -> dict:
     return {key: value for key, value in result.items() if not isinstance(value, (list, dict))}
 
 
+def servers(recipe: dict, concurrency: list[int]) -> list[tuple[str, dict, list[int]]]:
+    """(log file, launch, concurrencies) of each server a mode starts, the lowest concurrency first: the recipe's
+    ``servers``, then its own launch for the concurrencies they leave."""
+    extra = [(server["launch"], server["concurrency"]) for server in recipe.get("servers", [])]
+    taken = {conc for _, concs in extra for conc in concs}
+    out = [(f"server-c{'-c'.join(map(str, sorted(concs)))}.log", launch, concs) for launch, concs in extra]
+    out.append(("server.log", recipe["launch"], [conc for conc in concurrency if conc not in taken]))
+    return sorted(out, key=lambda server: min(server[2]))
+
+
 def run_mode(plan: dict, mode: str, host: dict, out: Path, record: dict, save: Callable[[], None]) -> None:
-    """Start one server and run every workload point against it; a dead server leaves the rest not completed."""
+    """Start each server in turn and run its workload points against it; a dead server leaves its points not
+    completed."""
     recipe = plan["recipe"]
-    points = [(workload, conc) for workload in plan["workloads"] for conc in workload["concurrency"]]
-    runtime = recipe["runtime"]
     record["started_at"] = utc_now()
     out.mkdir(parents=True, exist_ok=True)
+    workloads = plan["workloads"]
+    concurrency = list(dict.fromkeys(conc for workload in workloads for conc in workload["concurrency"]))
+    downs = []
+    try:
+        for log, launch, concs in servers(recipe, concurrency):
+            points = [
+                (workload, conc)
+                for workload in workloads
+                for conc in workload["concurrency"]
+                if conc in concs
+            ]
+            down = run_server(plan, mode, host, out, log, launch, points, record, save)
+            if down is not None:
+                downs.append(f"{log}: {down}" if recipe.get("servers") else down)
+        record["error"] = "; ".join(downs) or None
+    finally:
+        record["finished_at"] = utc_now()
+
+
+def run_server(
+    plan: dict,
+    mode: str,
+    host: dict,
+    out: Path,
+    log: str,
+    launch: dict,
+    points: list[tuple[dict, int]],
+    record: dict,
+    save: Callable[[], None],
+) -> str | None:
+    """Start one server and run ``points`` against it; returns why the server was down, if it was."""
+    recipe = plan["recipe"]
+    runtime = recipe["runtime"]
     waited = wait_gpus_idle()
     if waited >= 1:
         print(f"  waited {waited:.0f} s for GPU VRAM to reach 0%", flush=True)
@@ -102,13 +146,13 @@ def run_mode(plan: dict, mode: str, host: dict, out: Path, record: dict, save: C
         raise RuntimeError(f"port {port} is already in use")
     base_url = f"http://127.0.0.1:{port}"
     placeholders = {"${E2E_MODEL_PATH}": host["model_path"], "${E2E_PORT}": str(port)}
-    command = [placeholders.get(arg, arg) for arg in recipe["launch"]["command"]]
+    command = [placeholders.get(arg, arg) for arg in launch["command"]]
     env = {
         **execution_env(host["image_env"]),
-        **recipe["launch"]["env"],
+        **launch["env"],
         **switches(plan["framework"]["id"], mode),
     }
-    server = start_server(command, env, out / "server.log")
+    server = start_server(command, env, out / log)
     try:
         down = None
         try:
@@ -176,10 +220,9 @@ def run_mode(plan: dict, mode: str, host: dict, out: Path, record: dict, save: C
             print(f"  -> {name} {point['status']} {point['error'] or ''}", flush=True)
             record["points"].append(point)
             save()
-        record["error"] = down
+        return down
     finally:
         stop(server)
-        record["finished_at"] = utc_now()
 
 
 def main(argv: list[str] | None = None) -> int:

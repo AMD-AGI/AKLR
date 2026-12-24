@@ -144,17 +144,52 @@ def recipe_path(group: dict, root: Path = APP_DIR / "recipes") -> Path:
     )
 
 
+def check_launch(launch, gpus, path: Path, where: str) -> None:
+    """A server's launch: a command with one tensor-parallel size, ``gpus``, and an environment."""
+    if not isinstance(launch, dict) or not isinstance(launch.get("command"), list):
+        raise ConfigError(f"{path}: {where} needs launch.command as a list")
+    if not isinstance(launch.get("env"), dict):
+        raise ConfigError(f"{path}: {where} needs launch.env as a mapping")
+    command = launch["command"]
+    flags = [index for index, arg in enumerate(command[:-1]) if arg in TP_FLAGS]
+    if len(flags) != 1 or not positive_int(gpus) or command[flags[0] + 1] != str(gpus):
+        raise ConfigError(f"{path}: gpus must equal the one tensor-parallel size in {where}'s command")
+
+
+def check_servers(recipe: dict, concurrency: list[int], path: Path) -> None:
+    """``servers``: more servers a mode starts, each serving some of the model's concurrencies with its own launch;
+    the recipe's own launch serves the rest, so at least one."""
+    servers = recipe.get("servers", [])
+    if not isinstance(servers, list):
+        raise ConfigError(f"{path}: servers must be a list")
+    taken: set[int] = set()
+    for index, server in enumerate(servers):
+        where = f"servers[{index}]"
+        if not isinstance(server, dict) or not valid_concurrency(server.get("concurrency")):
+            raise ConfigError(
+                f"{path}: {where} needs concurrency as a non-empty list of distinct positive ints"
+            )
+        concs = set(server["concurrency"])
+        if not concs <= set(concurrency):
+            raise ConfigError(f"{path}: {where} serves concurrencies the model does not run")
+        if concs & taken:
+            raise ConfigError(f"{path}: {where} serves a concurrency another server serves")
+        taken |= concs
+        check_launch(server.get("launch"), recipe.get("gpus"), path, where)
+    if servers and not set(concurrency) - taken:
+        raise ConfigError(f"{path}: the recipe's launch serves no concurrency; drop one server")
+
+
 def load_recipe(group: dict, root: Path = APP_DIR / "recipes") -> dict:
     path = recipe_path(group, root)
     if not path.is_file():
         raise ConfigError(f"missing recipe {path}")
     recipe = read_json(path)
-    command, gpus = recipe["launch"]["command"], recipe.get("gpus")
-    flags = [index for index, arg in enumerate(command[:-1]) if arg in TP_FLAGS]
-    if len(flags) != 1 or not positive_int(gpus) or command[flags[0] + 1] != str(gpus):
-        raise ConfigError(f"{path}: gpus must equal the one tensor-parallel size in the launch command")
+    gpus = recipe.get("gpus")
+    check_launch(recipe.get("launch"), gpus, path, "launch")
     if gpus > group["hardware"]["gpu_count"]:
         raise ConfigError(f"{path}: gpus {gpus} exceeds the target's {group['hardware']['gpu_count']}")
     if recipe.get("aiter", "image") not in AITER_SOURCES:
         raise ConfigError(f"{path}: aiter must be one of {', '.join(AITER_SOURCES)}")
+    check_servers(recipe, group["workloads"][0]["concurrency"], path)
     return recipe
