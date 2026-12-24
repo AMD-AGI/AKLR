@@ -175,16 +175,16 @@ MTP 和 DSpark 是草稿模型，架构名和主模型不同，所以单独登�
 | 块 | 算子 | 算子目录 |
 |---|---|---|
 | attention 之后的边界：post-norm、残差相加、FFN 的输入 norm | `vllm.muse_spark_attention_boundary@1` | `models/muse_spark/layers/attention_boundary/` |
-| attention 的结尾：输出的 norm 和 gate、投影、多卡求和，连同后面的边界，多卡 | `vllm.muse_spark_attention_tail@1` | `models/muse_spark/layers/attention_tail/` |
+| attention 的输出投影，连同后面的边界，多卡 | `vllm.muse_spark_attention_tail@1` | `models/muse_spark/layers/attention_tail/` |
 | 整个 MoE，权重是 MXFP4，多卡 | `vllm.muse_spark_moe@1` | `models/muse_spark/layers/moe/` |
 | MoE 的前段：pooler、router、选专家，多卡 | `vllm.muse_spark_moe_front@1` | `models/muse_spark/layers/moe_front/` |
-| MoE 的后段：finalize、多卡求和、unpooler，多卡 | `vllm.muse_spark_moe_tail@1` | `models/muse_spark/layers/moe_tail/` |
-| MoE 的 routed experts，权重是 MXFP4，连同前面的 norm：写全部路由、只写本卡专家的路由 | `vllm.muse_spark_experts@1`、`vllm.muse_spark_owned_experts@1` | `models/muse_spark/layers/moe_experts/` |
-| MoE 的 routed experts，输入已经量化成 MXFP4，只写本卡专家的路由 | `vllm.muse_spark_owned_experts_mxfp4@1` | `models/muse_spark/layers/moe_experts/` |
-| routed experts 之后的 finalize：每条路由的 norm、加权、求和，在多卡求和之前 | `vllm.muse_spark_moe_finalize@1` | `models/muse_spark/layers/moe_finalize/` |
-| 按 token 切分的 step 里，专家输入的 norm 和 MXFP4 量化 | `vllm.muse_spark_row_quant@1` | `models/muse_spark/layers/row_quant/` |
-| DSpark 草稿模型里两个子层之间的边界：post-norm、残差相加、下一个子层的输入 norm | `vllm.muse_spark_dspark_boundary@1` | `models/muse_spark/layers/dspark_boundary/` |
-| DSpark 草稿模型的逐轮采样，多卡 | `vllm.muse_spark_dspark_markov_sampling@1` | `models/muse_spark/layers/dspark_markov_sampling/` |
+| MoE 的后段：finalize、求和、unpooler，多卡 | `vllm.muse_spark_moe_tail@1` | `models/muse_spark/layers/moe_tail/` |
+| MoE 的 routed experts，权重是 MXFP4，两种：输出全部路由、只输出本卡的路由 | `vllm.muse_spark_experts@1`、`vllm.muse_spark_owned_experts@1` | `models/muse_spark/layers/moe_experts/` |
+| MoE 的 routed experts，输入已经量化成 MXFP4，只输出本卡的路由 | `vllm.muse_spark_owned_experts_mxfp4@1` | `models/muse_spark/layers/moe_experts/` |
+| MoE 的 finalize，单卡部分 | `vllm.muse_spark_moe_finalize@1` | `models/muse_spark/layers/moe_finalize/` |
+| MoE 专家输入的 norm 和 MXFP4 量化 | `vllm.muse_spark_row_quant@1` | `models/muse_spark/layers/row_quant/` |
+| DSpark 草稿模型：子层之间的边界 | `vllm.muse_spark_dspark_boundary@1` | `models/muse_spark/layers/dspark_boundary/` |
+| DSpark 草稿模型：逐轮采样，多卡 | `vllm.muse_spark_dspark_markov_sampling@1` | `models/muse_spark/layers/dspark_markov_sampling/` |
 
 ## 2 可以接管，还没有接管的
 
