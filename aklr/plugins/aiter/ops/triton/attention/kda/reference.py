@@ -186,7 +186,7 @@ class FusedRecurrentKdaReference(Reference):
         norm_eps: float = 1e-5,
     ) -> tuple[torch.Tensor, torch.Tensor | None]:
         _refuse_records(cache_state_updates)
-        value_heads, columns, width = *v.shape[2:], q.shape[3]
+        (value_heads, columns), width = v.shape[2:], q.shape[3]
         out = torch.zeros_like(v) if out is None else out
         written = out.view(-1, value_heads, columns)
         rows = [tensor.flatten(0, 1).float() for tensor in (q, k, v)]
