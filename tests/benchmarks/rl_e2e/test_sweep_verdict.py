@@ -53,6 +53,11 @@ def test_a_point_needs_its_mean_beyond_the_mde_and_its_interval_beyond_zero(poin
     assert judge(sweep(*points), sigma)["state"] == state
 
 
+def test_a_verdict_states_how_much_faster_the_second_arm_is():
+    point = judge(sweep([100 * math.log(1.5)] * 3))["points"]["decode_bs1"]
+    assert (point["delta_pct"], point["ci_lo_pct"], point["tok_s"]["cand"]) == pytest.approx((50, 50, 1500))
+
+
 @pytest.mark.parametrize(
     ("damage", "problem"),
     [

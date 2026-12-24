@@ -5,7 +5,8 @@
     sweep_verdict.py calibrate --raw <A/A raw.json> ... --out recipes/sweep_mde_calibration.yaml [--set KEY=VALUE]
 
 Each round gives a point one paired difference d = 100 * ln(candidate tok/s / reference tok/s), in percent; it is
-antisymmetric, and for a few percent it is the relative difference. Over n rounds: the mean and its 95% interval.
+antisymmetric, and for a few percent it is the relative difference. Over n rounds: the mean and its 95% interval. The
+verdict states them as relative differences: a d of 40 is 49% faster.
 
 calibrate reads an A/A run (both arms AKLR off) and writes each point's sigma: the root mean square of the paired
 differences, whose true mean is zero. The smallest difference n rounds can be held to is
@@ -81,6 +82,10 @@ def paired(tok_s: dict[str, list[float]]) -> list[float]:
     return [100.0 * math.log(b / a) for a, b in zip(reference, candidate)]
 
 
+def relative(log_pct: float) -> float:
+    return round(100.0 * math.expm1(log_pct / 100.0), 4)
+
+
 def judge_point(tok_s: dict[str, list[float]], sigma_pct: float, floor_pct: float) -> dict:
     diffs = paired(tok_s)
     n, delta, sd = len(diffs), statistics.fmean(diffs), statistics.stdev(diffs)
@@ -94,10 +99,10 @@ def judge_point(tok_s: dict[str, list[float]], sigma_pct: float, floor_pct: floa
     return {
         "state": state,
         "tok_s": {arm: statistics.median(values) for arm, values in tok_s.items()},
-        "delta_pct": round(delta, 4),
-        "ci_lo_pct": round(low, 4),
-        "ci_hi_pct": round(high, 4),
-        "mde_pct": round(mde, 4),
+        "delta_pct": relative(delta),
+        "ci_lo_pct": relative(low),
+        "ci_hi_pct": relative(high),
+        "mde_pct": relative(mde),
         # well above 1: the run was not measured under the calibration's conditions
         "noise_ratio": round(sd / sigma_pct, 2),
     }
