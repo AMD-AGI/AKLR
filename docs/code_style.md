@@ -62,7 +62,7 @@ ruff 和 mypy 的规则在 `pyproject.toml` 里配置。个别规则在那里关
 | 每个声明在引擎的 `PLUGIN_LIST.md` 里有一行，每一行都有对应的声明 | `scripts/lint/check_plugin_sources.py` |
 | `reference.py` 只用标准库里做计算的模块、PyTorch 自带的算子和 `aklr.core.operator`，不用被它检查的代码 | `scripts/lint/check_plugin_sources.py` |
 | 算子的文件加载时不 import 引擎和引擎的库，在用到的函数里才 import | `scripts/lint/check_plugin_sources.py` |
-| 算子和模型的目录之间不互相 import，见 [../aklr/plugins/README.md](../aklr/plugins/README.md) 第 5 节 | `scripts/lint/check_plugin_sources.py` |
+| 算子和模型的目录在 `aklr/plugins/` 里只 import 自己的代码和所在模块的声明函数，见 [../aklr/plugins/README.md](../aklr/plugins/README.md) 第 5 节 | `scripts/lint/check_plugin_sources.py` |
 
 ### 2.1 例外
 

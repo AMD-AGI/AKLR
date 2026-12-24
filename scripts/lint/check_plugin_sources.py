@@ -1000,8 +1000,8 @@ def _may_load(name: str) -> bool:
 
 
 def check_unit_boundaries(files: dict[Path, str]) -> list[str]:
-    """No operator or model imports another's code, or another module's. No block of a model imports another
-    block's. The framework, the files right in a module's directory too, imports no operator's or model's.
+    """Of the plugins, an operator or a model imports its own code and its module's declaring function alone.
+    No block of a model imports another block's. The framework imports no operator's or model's.
     """
     trees = _parse(files)
     units = _units(trees)
@@ -1011,7 +1011,6 @@ def check_unit_boundaries(files: dict[Path, str]) -> list[str]:
         own = _unit_of(path, units)
         errors += _check_unit_imports(path, tree, own, units)
         errors += _check_vllm_mono_imports(path, tree, own)
-        errors += _check_package_on_the_way(path, tree, own)
         block = _unit_of(path, blocks)
         if own and block and path != block / "layer.py":
             others = {other for other in blocks if other != block and other.is_relative_to(own)}
@@ -1020,43 +1019,40 @@ def check_unit_boundaries(files: dict[Path, str]) -> list[str]:
 
 
 def _check_unit_imports(path: Path, tree: ast.Module, own: Path | None, units: set[Path]) -> list[str]:
-    """A file imports no code of a unit other than its own, in a function's body neither.
+    """Of aklr/plugins, a unit's file imports its unit's own code and what its module declares with, no more,
+    in a function's body neither. The framework imports no unit's code.
 
-    Wrong:  from aklr.plugins.sglang.layers.activation import reference   in sglang/kernels/foo/operator.py
-    Right:  from .layers.moe import operator                              in sglang/models/glm53/model.py
-    Wrong:  from aklr.plugins.sglang.monokernels import choose            in vllm/models/glm53/model.py
-    Wrong:  from aklr.plugins.vllm.models.glm53.model import f            in vllm/models/common.py
-    Right:  from aklr.plugins.sglang.models import sgl_model              its own module's
-    """
-    names: dict[tuple[int, Path], str] = {}  # what is imported, by its line and the unit it is of
-    for found in _imports(path, tree, ast.walk(tree)):
-        for module in found.modules:
-            unit = _unit_of(Path(*module), units)
-            if own and not unit:  # what is right in a module's directory is for that module's units
-                unit = _module_around(Path(*module))
-                if unit == _module_around(own):
-                    continue
-            if unit and unit != own:
-                names.setdefault((found.line, unit), found.name)
-    rule = f"{own}/ imports no other directory's code" if own else "the framework imports none"
-    return [
-        f"{path}:{line}: {name} is code of {unit}/, and {rule}: see {layout.RULES}, section 5"
-        for (line, unit), name in sorted(names.items(), key=lambda item: (item[0][0], str(item[0][1])))
-    ]
-
-
-def _check_package_on_the_way(path: Path, tree: ast.Module, own: Path | None) -> list[str]:
-    """In aiter and sglang/kernels, an __init__.py on the way to operators has no code: they would share it.
-
-    Wrong:  def pack(x): ...   in aiter/ops/__init__.py
+    Right:  from aklr.plugins.vllm.models import vllm_model               in vllm/models/glm53/model.py
+    Right:  from .layers.moe import operator                              in vllm/models/glm53/model.py
+    Wrong:  from aklr.plugins.vllm.models.kimi.model import f             in vllm/models/glm53/model.py
+    Wrong:  from aklr.plugins.vllm.models.common import f                 in vllm/models/glm53/model.py
+    Wrong:  aklr.plugins.vllm.models.common.f(x)                          in vllm/models/glm53/model.py
+    Wrong:  from aklr.plugins.vllm.models.glm53.model import f            in vllm/models/__init__.py
     """
     module = _module_around(path)
-    if own or module is None or path.parent == module:
-        return []
-    code = [node for node in tree.body if not (isinstance(node, ast.Expr) and _string(node.value))]
+    declares_with = layout.MODULES[str(module)].declares_with if module else ""
+    wrong: dict[int, str] = {}  # the first on each line
+    for found in (*_imports(path, tree, ast.walk(tree)), *_reached_from_aklr(tree)):
+        imported = [Path(*parts) for parts in found.modules]
+        if own and module:
+            target = imported[-1]  # a.b for `from a import b`
+            is_wrong = (
+                target.is_relative_to(PLUGINS)
+                and _unit_of(target, units) != own
+                and target != module / declares_with
+            )
+        else:
+            is_wrong = any(_unit_of(target, units) for target in imported)
+        if is_wrong:
+            wrong.setdefault(found.line, found.name)
+    rule = (
+        f"of {PLUGINS}, {own}/ imports its own code and {declares_with} alone"
+        if own
+        else "the framework imports no operator's or model's code"
+    )
     return [
-        f"{path}:{node.lineno}: this package only leads to operators, and holds no code for them to share"
-        for node in code[:1]
+        f"{path}:{line}: {name}: {rule}: see {layout.RULES}, section 5"
+        for line, name in sorted(wrong.items())
     ]
 
 
@@ -1164,6 +1160,19 @@ def _imports(path: Path, tree: ast.Module, nodes: Iterable[ast.AST]) -> Iterator
             parent = (*package, *(node.module.split(".") if node.module else ()))
             for item, name in zip(node.names, _names_imported_by(node), strict=True):
                 yield _Import(line=node.lineno, name=name, modules=[parent, (*parent, item.name)])
+
+
+def _reached_from_aklr(tree: ast.Module) -> Iterator[_Import]:
+    """What a file reaches by its full name: `import aklr.x` binds aklr, and aklr.y.f is then there as well,
+    once any file has loaded aklr.y.
+    """
+    roots = {name for name, full in _imported_names_of(tree).items() if full == "aklr"}
+    inner = {id(node.value) for node in ast.walk(tree) if isinstance(node, ast.Attribute)}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and id(node) not in inner:  # the whole of a.b.c, not its a.b
+            root, *rest = ast.unparse(node).split(".")
+            if root in roots and all(part.isidentifier() for part in rest):
+                yield _Import(line=node.lineno, name=ast.unparse(node), modules=[("aklr", *rest)])
 
 
 def _names_imported_by(node: ast.Import | ast.ImportFrom) -> list[str]:

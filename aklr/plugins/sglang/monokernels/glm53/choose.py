@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""What the specs of the models here share: the check switch (is_checking), how a part's kernels are picked
-when a server starts (choose_kernels), and the sizes they were evaluated at (evaluated_sizes).
+"""What spec.py, draft.py and check.py share: the check switch (is_checking), how a part's kernels are picked
+when a server starts (choose_kernels), the sizes they were evaluated at (evaluated_sizes), and whether another
+plugin serves the model too (conflict_reasons).
 """
 
 import inspect
@@ -146,6 +147,21 @@ def evaluated_sizes(operator: type[DistOperator], device: torch.device) -> dict[
         for name, value in row.workload.axes.items()
         if isinstance(value, FixedValue)
     }
+
+
+def conflict_reasons(hf_config: Any) -> list[str]:
+    """Why a server of the model cannot start, as a spec's config_disable_reasons gives it: another plugin
+    has a mono kernel for the model too, and the user is to choose one. Nothing where AKLR's is the only.
+    """
+    from sglang.kernels.plugin_kernels.amd.spec import spec_registered
+
+    # AKLR registers with a model type, so a spec for the architecture alone is another plugin's
+    if not spec_registered(backend="amd", architectures=hf_config.architectures, model_type=None):
+        return []
+    return [
+        f"another plugin has a mono kernel for {hf_config.architectures} too: choose one with"
+        " SGLANG_PLUGINS, the plugins sglang loads; AKLR's is aklr"
+    ]
 
 
 def _fingerprint(operator: type[DistOperator], inputs: dict[str, Any]) -> tuple[Any, ...]:

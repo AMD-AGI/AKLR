@@ -361,7 +361,7 @@ REFERENCE = PLUGINS / "vllm/custom_ops/act/reference.py"
 def test_reference_uses_independent_pytorch(dependency):
     code = "import torch\ndef run(x):\n    " + dependency
     assert sources.check_reference_independence({REFERENCE: code})
-    assert not sources.check({REFERENCE.with_name("baseline.py"): code})
+    assert not sources.check_reference_independence({REFERENCE.with_name("baseline.py"): code})
 
 
 def test_reference_allows_standard_library_pytorch_and_operator_api():
@@ -551,22 +551,63 @@ def test_every_directory_in_the_plugin_lists_is_covered():
         assert len(errors) == len(others), directory
 
 
-@pytest.mark.parametrize("package", ["aiter/ops", "aiter/ops/triton", "sglang/kernels/attention"])
-def test_a_package_on_the_way_to_operators_has_no_code(package):
-    init = PLUGINS / package / "__init__.py"
-    assert sources.check_unit_boundaries({init: "def pack(x):\n    return x"})
-    assert not sources.check_unit_boundaries({init: '"""What is here."""'})
+@pytest.mark.parametrize("module", UNITS)
+def test_of_its_module_a_unit_imports_the_declaring_function_alone(module):
+    own, package = PLUGINS / module / UNITS[module][0], ".".join((PLUGINS / module).parts)
+    declares_with = sources.layout.MODULES[str(PLUGINS / module)].declares_with
+    assert not sources.check_unit_boundaries(tree_with(own, f"from {package} import {declares_with}"))
+    for code in (
+        f"from {package} import pack",  # written in the module's __init__.py
+        f"from {package} import {declares_with}, pack",
+        f"from {package} import *",
+        f"import {package}",
+        f"from {package}.common import pack",
+        f"def run():\n    from {package} import common",
+    ):
+        assert len(sources.check_unit_boundaries(tree_with(own, code))) == 1, code
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "from aklr.plugins import declare",
+        "from aklr import plugins",
+        "from aklr.plugins.vllm import oot",
+        "from aklr.plugins.vllm.custom_ops import vllm_custom_op",
+        "from aklr.plugins.sglang.monokernels.choose import choose_kernels",
+        "from ..common import pack",
+    ],
+)
+def test_a_unit_imports_nothing_else_of_the_plugins(code):
+    assert len(sources.check_unit_boundaries({PLUGINS / "vllm/models/glm53/model.py": code})) == 1
+
+
+@pytest.mark.parametrize(
+    ("code", "is_refused"),
+    [
+        ("import aklr.plugins.vllm.models.glm53.layers\naklr.plugins.vllm.models.common.pack(x)", True),
+        ("import aklr\naklr.plugins.vllm.models.kimi.model.f(x)", True),
+        ("import aklr as a\nmodels = a.plugins.vllm.models", True),
+        ("import aklr.plugins.vllm.models.glm53.layers\naklr.plugins.vllm.models.glm53.layers.f(x)", False),
+        ("import aklr.core.logger\naklr.core.logger.logger.info(x).aklr.plugins", False),
+        ("aklr = make()\naklr.plugins.f(x)", False),
+    ],
+)
+def test_a_unit_reaches_no_other_code_by_its_full_name(code, is_refused):
+    errors = sources.check_unit_boundaries({PLUGINS / "vllm/models/glm53/model.py": code})
+    assert bool(errors) == is_refused
+
+
+def test_an_operator_imports_nothing_from_a_package_on_the_way_to_it():
+    operator = PLUGINS / "aiter/ops/topk/operator.py"
+    assert sources.check_unit_boundaries({operator: "from aklr.plugins.aiter.ops import pack"})
+    assert sources.check_unit_boundaries({operator: "from .. import pack"})
 
 
 @pytest.mark.parametrize("module", UNITS)
-def test_a_modules_own_file_imports_no_unit_and_serves_no_other_modules(module):
-    shared = PLUGINS / module / "shared.py"
-    own, _ = (PLUGINS / module / file for file in UNITS[module])
-    assert sources.check_unit_boundaries(tree_with(shared, imports(own)))
-    assert not sources.check_unit_boundaries(tree_with(own, imports(shared)))
-    for path in UNIT_FILES:
-        if not path.is_relative_to(PLUGINS / module):
-            assert sources.check_unit_boundaries(tree_with(path, imports(shared)))
+def test_a_modules_own_file_imports_no_unit(module):
+    own = PLUGINS / module / UNITS[module][0]
+    assert sources.check_unit_boundaries(tree_with(PLUGINS / module / "__init__.py", imports(own)))
 
 
 @pytest.mark.parametrize(
@@ -710,7 +751,6 @@ NEXT_TABLE = KERNEL_TABLE + "\n" + KERNEL_ROW.replace("run@1", "run@2")
             KERNEL_OP: "from aklr.plugins.sglang.kernels import sgl_kernel as serves\n@serves"
             + KERNEL_DECL[11:]
         },
-        {KERNEL_OP: "from aklr.plugins.sglang import kernels\n@kernels." + KERNEL_DECL[1:]},
         {SGL_LIST: KERNEL_TABLE.replace("ops/demo/`", "ops/demo`")},
         {SGL_LIST: KERNEL_TABLE.replace("`kernels/ops/demo/`", "[`kernels/ops/demo/`](kernels/ops/demo/)")},
         {SGL_LIST: KERNEL_TABLE.replace("| | `sglang.run", "| a \\| b | `sglang.run")},

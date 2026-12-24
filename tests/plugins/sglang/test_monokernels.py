@@ -18,7 +18,8 @@ sglang_spec = pytest.importorskip("sglang.kernels.plugin_kernels.amd.spec")
 
 from aklr.core.operator import Operator  # noqa: E402 - after the skip
 from aklr.plugins.sglang import monokernels  # noqa: E402 - after the skip
-from aklr.plugins.sglang.monokernels import SglMonokernel, choose  # noqa: E402 - after the skip
+from aklr.plugins.sglang.monokernels import SglMonokernel  # noqa: E402 - after the skip
+from aklr.plugins.sglang.monokernels.glm53 import choose  # noqa: E402 - after the skip
 from tests.fake_op import kernels as fake  # noqa: E402 - after the skip
 from tests.machine import in_processes, needs_gpus  # noqa: E402 - after the skip
 
@@ -76,9 +77,9 @@ def test_a_model_another_plugin_serves_too_is_told_with_the_way_to_choose(monkey
     config = SimpleNamespace(architectures=[MODEL.architecture], model_type=MODEL.model_type)
     declare(monkeypatch, MODEL)
     monokernels.register()
-    assert monokernels.conflict_reasons(config) == []
+    assert choose.conflict_reasons(config) == []
     sglang_spec.register(backend="amd", architecture=MODEL.architecture, path="other.spec:SPEC")
-    (reason,) = monokernels.conflict_reasons(config)
+    (reason,) = choose.conflict_reasons(config)
     assert "SGLANG_PLUGINS" in reason
 
 

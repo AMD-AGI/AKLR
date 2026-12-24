@@ -72,8 +72,7 @@ GOOD = {
     f"{M}/glm53/layers/moe/__init__.py": "",
     f"{M}/glm53/layers/moe/operator.py": "",
     f"{M}/glm53/layers/moe/impls/gfx950/00000003.json": "",
-    # declared by a call in the unit's __init__.py; choose.py is the module's own, so the framework's
-    f"{P}/sglang/monokernels/choose.py": "",
+    # declared by a call in the unit's __init__.py
     f"{P}/sglang/monokernels/glm53/__init__.py": 'sgl_monokernel(architecture="Glm", version="==1")\n',
     f"{P}/sglang/monokernels/glm53/spec.py": "",
     # an engine that is a module, laid out by aiter's source files

@@ -35,7 +35,7 @@ from sglang.srt.layers.attention.index_topk_share import IndexTopKShareState
 from sglang.srt.layers.layer_boundary.residual import batch as residual_batch
 
 from aklr.core.logger import logger
-from aklr.plugins.sglang.monokernels.choose import choose_kernels, is_checking
+from aklr.plugins.sglang.monokernels.glm53.choose import choose_kernels, is_checking
 from aklr.plugins.sglang.monokernels.glm53.head.operator import Glm53Head
 from aklr.plugins.sglang.monokernels.glm53.layers.reference import VERIFY_ROWS
 from aklr.plugins.sglang.monokernels.glm53.nextn_entry.operator import Glm53NextnEntry

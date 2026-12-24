@@ -5,12 +5,10 @@
 (sglang.kernels.plugin_kernels.amd), which a server started with --enable-amd-monokernel uses. Each model
 has a directory here: its __init__.py declares it with sgl_monokernel, and its spec.py holds SPEC, the
 MonoSpec sglang imports when a server of the model starts. A directory may declare its model's draft model
-too, which sglang loads as a model of its own: its SPEC is in another module of the directory. A spec
-picks the kernels of its model's parts with choose.py's choose_kernels.
+too, which sglang loads as a model of its own: its SPEC is in another module of the directory.
 """
 
 from dataclasses import dataclass
-from typing import Any
 
 from aklr.core.platform.env import env_flag
 from aklr.plugins import declare
@@ -74,18 +72,3 @@ def register() -> None:
             backend=BACKEND, architecture=model.architecture, path=model.path, model_type=model.model_type
         )
         declare.log_served(model.path, f"the steps of {model.architecture}")
-
-
-def conflict_reasons(hf_config: Any) -> list[str]:
-    """Why a server of the model cannot start, as a spec's config_disable_reasons gives it: another plugin
-    has a mono kernel for the model too, and the user is to choose one. Nothing where AKLR's is the only.
-    """
-    from sglang.kernels.plugin_kernels.amd.spec import spec_registered
-
-    # AKLR registers with a model type, so a spec for the architecture alone is another plugin's
-    if not spec_registered(backend=BACKEND, architectures=hf_config.architectures, model_type=None):
-        return []
-    return [
-        f"another plugin has a mono kernel for {hf_config.architectures} too: choose one with"
-        " SGLANG_PLUGINS, the plugins sglang loads; AKLR's is aklr"
-    ]

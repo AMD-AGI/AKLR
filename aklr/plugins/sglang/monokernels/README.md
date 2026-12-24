@@ -52,12 +52,12 @@ SGLang 也会为草稿模型打印一行 `monokernel aklr_glm53_nextn ... runs t
 ```
 monokernels/
 ├── __init__.py          声明和登记：sgl_monokernel、register
-├── choose.py            各个模型共用的代码：对照开关的名字，choose_kernels，evaluated_sizes
 └── glm53/               一个模型
     ├── __init__.py      声明这个模型
     ├── spec.py          SPEC 和 MonoRunner
     ├── draft.py         草稿模型的 SPEC 和 DraftMonoRunner
     ├── check.py         对照开关
+    ├── choose.py        上面几个文件共用的代码：对照开关的名字，choose_kernels，evaluated_sizes，conflict_reasons
     ├── embed/           一种块
     │   ├── operator.py
     │   ├── reference.py
@@ -71,7 +71,7 @@ monokernels/
     └── layers/          三种层
 ```
 
-一个目录里可以放一种块，也可以放几种，怎么分由开发者决定。新增模型时，以 `glm53/` 为模板。
+一个目录里可以放一种块，也可以放几种，怎么分由开发者决定。新增模型时，以 `glm53/` 为模板，`choose.py` 也复制一份，不 import 别的模型的。
 
 ### 2.2 新增一个模型
 
@@ -247,7 +247,7 @@ kernel 如果写过 SGLang 的 cache，对比之后要把 SGLang 写入的内容
 7. 声明里必须写 `model_type`。这样别的 plugin 登记的 spec 不会与 AKLR 的互相覆盖。
 8. 多卡的 kernel 等待别的卡的数据，最多等 60 秒。超时后让进程报错退出，不带着没等到的数据继续计算。
 9. kernel 的源码不 import `aklr`、`aiter`、`sglang`、`vllm`。要使用它们的辅助代码时，把文件复制进 kernel 的源码，并保留文件头和许可证。
-10. `tests/plugins/sglang/` 只测框架的部分：声明、登记、`choose_kernels`，用假的算子和假的 kernel。真实的 kernel 由评测检查。
+10. `tests/plugins/sglang/` 只测声明、登记和 `glm53/choose.py`，用假的算子和假的 kernel。真实的 kernel 由评测检查。
 
 ## 4 工作方式
 

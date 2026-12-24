@@ -29,8 +29,12 @@ from sglang.srt.mem_cache.memory_pool import DSATokenToKVPool
 from sglang.srt.model_executor.forward_context import get_attn_backend, get_token_to_kv_pool
 
 from aklr.core.operator import DistOperator, Tensor
-from aklr.plugins.sglang.monokernels import conflict_reasons
-from aklr.plugins.sglang.monokernels.choose import choose_kernels, evaluated_sizes, is_checking
+from aklr.plugins.sglang.monokernels.glm53.choose import (
+    choose_kernels,
+    conflict_reasons,
+    evaluated_sizes,
+    is_checking,
+)
 from aklr.plugins.sglang.monokernels.glm53.embed.operator import Glm53Embed
 from aklr.plugins.sglang.monokernels.glm53.head.operator import Glm53Head
 from aklr.plugins.sglang.monokernels.glm53.layers.operator import (

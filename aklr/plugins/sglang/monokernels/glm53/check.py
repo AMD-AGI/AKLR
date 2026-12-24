@@ -26,7 +26,7 @@ from sglang.srt.runtime_context import get_exec
 from sglang.srt.utils import BumpAllocator
 
 from aklr.core.logger import logger
-from aklr.plugins.sglang.monokernels.choose import CHECK_ENV
+from aklr.plugins.sglang.monokernels.glm53.choose import CHECK_ENV
 from aklr.plugins.sglang.monokernels.glm53.draft import DraftMonoRunner
 from aklr.plugins.sglang.monokernels.glm53.layers.reference import INDEX_PAGE, cached_keys
 from aklr.plugins.sglang.monokernels.glm53.spec import MonoRunner
