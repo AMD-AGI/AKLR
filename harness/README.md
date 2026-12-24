@@ -15,6 +15,7 @@ The initial layout is intentionally small: the skills are usable guidance, and
 4. `build-runtime-image` creates a reproducible runtime.
 5. `qualify-downstream` checks SGLang, vLLM, and ATOM compatibility.
 
+`start-op-work` is where an op task begins: what to measure, which kind of work it is, and when to stop.
 `open-pr` opens the pull request of any step, with the evidence its kinds need.
 `read-validation` reads a validation result, local or from CI, per Point.
 `release` writes the notes of a draft GitHub Release of a commit of `main` that a full CI run found green, and says how the latest release is patched; it never approves, tags or publishes.
