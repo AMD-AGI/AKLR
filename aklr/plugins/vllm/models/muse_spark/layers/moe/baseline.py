@@ -55,7 +55,7 @@ class MuseSparkMoEBlockBaseline(MuseSparkTpBaseline):
         pre_gain_center: float,
         post_eps: float,
         post_gain_center: float,
-    ) -> torch.Tensor:
+    ) -> tuple[torch.Tensor, torch.Tensor]:
         with aiter_on():
             # on use: AKLR also loads without vLLM
             from vllm.models.muse_spark.amd.decode_moe import MuseSparkDecodeMoE
@@ -90,8 +90,10 @@ class MuseSparkMoEBlockBaseline(MuseSparkTpBaseline):
             tokens = hidden_states.shape[0]
             if moe.decode_moe.kernels(moe, tokens) is None:
                 raise RuntimeError(f"vLLM's MuseSparkDecodeMoE has no kernels for {tokens} tokens")
-            out: torch.Tensor = MuseSparkMoE.forward(moe, hidden_states)
-            return out
+            captured: list[torch.Tensor] = []
+            moe.moe_router.capture_fn = captured.append  # what a server that returns the routed experts sets
+            out = MuseSparkMoE.forward(moe, hidden_states)
+            return out, captured[0]
 
     def metrics(self, inputs: dict[str, Any], ms: float) -> dict[str, float]:
         """TFLOPS of the pooler, the router, the experts of every route and the unpooler, per rank."""

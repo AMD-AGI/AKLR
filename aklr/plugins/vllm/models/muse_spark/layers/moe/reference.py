@@ -6,7 +6,7 @@ from typing import Any
 import torch
 import torch.distributed as dist
 
-from aklr.core.operator import DistReference
+from aklr.core.operator import DistReference, EqualCriterion
 from aklr.core.operator.criteria import FP4_SNR
 from aklr.core.operator.reference import Correctness
 
@@ -25,31 +25,31 @@ class MuseSparkMoEBlockReference(DistReference):
     in float32, with vLLM's roundings.
     """
 
-    # As the experts': a pooled value two right kernels round apart may take another fp4 code
-    criteria = {"out": {torch.bfloat16: FP4_SNR}}
+    # out as the experts': a pooled value two right kernels round apart may take another fp4 code
+    criteria = {"out": {torch.bfloat16: FP4_SNR}, "topk_ids": {torch.int32: EqualCriterion()}}
 
-    def run(self, *args: Any, **kwargs: Any) -> torch.Tensor:
+    def run(self, *args: Any, **kwargs: Any) -> tuple[torch.Tensor, torch.Tensor]:
         call = _by_name(args, kwargs)
         ids = _ranked(_scores(call) + call["expert_bias"]).indices[:, : call["top_k"]]
-        return _output(call, ids)
+        return _output(call, ids), ids.to(torch.int32)
 
     def check(self, actual: dict[str, Any], expected: dict[str, Any]) -> Correctness:
-        """As Reference's, but a token whose last expert and the next have biased scores within TIE is judged
-        by the output of whichever of the two is nearer to the kernel's.
+        """As Reference's, but two experts whose biased scores are within TIE may be taken for one another: a
+        token's experts are to be distinct, each within TIE of the score the reference has in its place, and
+        its out is judged as that of its own experts.
         """
-        out, right, k = actual["out"], expected["out"], expected["top_k"]
-        order = _ranked(_scores(expected) + expected["expert_bias"])
-        if out.shape == right.shape and k < order.values.shape[1]:
-            last, following = order.values[:, k - 1], order.values[:, k]
-            tied = last - following <= TIE * (1 + last.abs())
-            # every rank has the same inputs, so all of them come here or none
-            if bool(tied.any()):
-                ids = order.indices[:, :k].clone()
-                ids[tied, k - 1] = order.indices[tied, k]
-                other = _output(expected, ids)
-                nearer = _distance(out, other) < _distance(out, right)
-                expected = expected | {"out": torch.where((tied & nearer).unsqueeze(-1), other, right)}
-        return _check_on_every_rank(super().check(actual, expected), actual, ("out",))
+        ids, right = actual["topk_ids"], expected["topk_ids"]
+        if (ids.shape, ids.dtype) == (right.shape, right.dtype):
+            biased = _scores(expected) + expected["expert_bias"]
+            known = ids.clamp(0, biased.shape[1] - 1)
+            largest = biased.gather(1, right.long())
+            near = (biased.gather(1, known.long()) - largest).abs() <= TIE * (1 + largest.abs())
+            distinct = (ids.sort(-1).values.diff(dim=-1) != 0).all(-1)
+            own = ((ids == known) & near).all(-1) & distinct
+            taken = torch.where(own.unsqueeze(-1), ids, right)
+            # whatever the ids: _output is a call of every rank, and a wrong kernel's may differ by rank
+            expected = expected | {"topk_ids": taken, "out": _output(expected, taken.long())}
+        return _check_on_every_rank(super().check(actual, expected), actual, ("out", "topk_ids"))
 
 
 def _by_name(args: tuple[Any, ...], kwargs: dict[str, Any]) -> dict[str, Any]:
@@ -80,10 +80,6 @@ def _output(call: dict[str, Any], ids: torch.Tensor) -> torch.Tensor:
     scale = torch.rsqrt(y.square().mean(-1, keepdim=True) + call["post_eps"]) * weights.unsqueeze(-1)
     summed = _sum_over_ranks((y * scale).sum(1).to(pooled.dtype))
     return (summed.float() @ call["unpooler_weight"].float().T).to(pooled.dtype)
-
-
-def _distance(out: torch.Tensor, other: torch.Tensor) -> torch.Tensor:
-    return (out.double() - other.double()).square().sum(-1)
 
 
 def _expert_scores(hidden_states: torch.Tensor, router_weight: torch.Tensor) -> torch.Tensor:

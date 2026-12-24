@@ -131,7 +131,10 @@ class AklrMuseSparkTpMoE(AklrMuseSparkMoE):
         inputs = self._inputs(hidden_states, experts)
         whole = choose_kernel(MuseSparkMoEBlock, inputs)
         if whole is not None:
-            return whole.run(*inputs)  # type: ignore[no-any-return]  # a kernel's
+            out, topk_ids = whole.run(*inputs)
+            if self.moe_router.capture_fn is not None:  # the server returns the routed experts
+                self.moe_router.capture_fn(topk_ids)
+            return out  # type: ignore[no-any-return]  # a kernel's
         front, tail = self._pick_ends(hidden_states, experts)
         if front is None and tail is None:
             return super().forward(hidden_states)  # type: ignore[no-any-return]  # vLLM's

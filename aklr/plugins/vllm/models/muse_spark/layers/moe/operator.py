@@ -18,6 +18,7 @@ U8 = (torch.uint8,)
 m = Axis(name="m", description="tokens, the same on every rank")
 h = Axis(name="h", description="the model's hidden size")
 d = Axis(name="d", description="pooled width: the experts' hidden size")
+r = Axis(name="r", description="routes of a token: top_k")
 experts = Axis(name="experts", description="the server's routed experts")
 n = Axis(name="n", description="the server's routed experts, then one slot no GPU holds")
 
@@ -97,7 +98,8 @@ class MuseSparkMoEBlock(DistOperator):
             " bf16(the sum over them of topk_weights * y * rsqrt(mean(y ** 2 over d) + post_eps)); out ="
             " bf16(bf16(the sum of the ranks' partials) @ unpooler_weight.T). This is vLLM's"
             " MuseSparkMoE.forward (vllm/models/muse_spark/amd/model.py), the all-reduce of the tensor"
-            " parallel group included. Every rank returns the same bits"
+            " parallel group included, and the topk_ids it hands its router's capture_fn. Every rank returns"
+            " the same bits"
         ),
         inputs={
             "hidden_states": Tensor(
@@ -159,6 +161,12 @@ class MuseSparkMoEBlock(DistOperator):
         },
         outputs={
             "out": Tensor(shape=(m, h), dtypes=BF16, description="the MoE's output", mutable=True),
+            "topk_ids": Tensor(
+                shape=(m, r),
+                dtypes=(torch.int32,),
+                description="each route's expert, numbered over the server",
+                mutable=True,
+            ),
         },
     )
 
@@ -178,3 +186,11 @@ class MuseSparkMoEBlock(DistOperator):
             sizes["experts"] == sizes["n"] - 1 == sizes["e"] * sizes["ranks"]
             and 0 < call["top_k"] <= sizes["experts"]
         )
+
+    @classmethod
+    def infer_outputs(cls, call: dict[str, Any]) -> dict[str, torch.Tensor]:
+        rows = call["hidden_states"]
+        return {
+            "out": torch.empty(rows.shape, dtype=rows.dtype, device="meta"),
+            "topk_ids": torch.empty((rows.shape[0], call["top_k"]), dtype=torch.int32, device="meta"),
+        }
