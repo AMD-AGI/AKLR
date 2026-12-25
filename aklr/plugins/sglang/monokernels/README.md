@@ -27,7 +27,7 @@ monokernel aklr_glm53 on gfx950 runs target_verify steps of batch size [1, 2, 3,
 草稿模型是推测解码里提出候选 token 的模型。它接管了哪些 step，要看 AKLR 自己打印的这一行，需要加上 `AKLR_LOG_LEVEL=INFO`：
 
 ```
-[aklr] GLM-5.3's draft model: draft extend steps, and draft decode steps that carry a top-k, of up to 16 rows run AKLR's kernels of its layer's input, of its layer and of its output layer; any other step runs sglang's own forward
+[aklr] GLM-5.3's draft model: draft extend steps, and draft decode steps that carry a top-k, of up to 16 rows run AKLR's kernels of its layer's input and of its layer; any other step runs sglang's own forward
 ```
 
 SGLang 也会为草稿模型打印一行 `monokernel aklr_glm53_nextn ... runs target_verify steps ...`。那一行是按主模型的 step 写的，不代表草稿模型。
@@ -70,7 +70,9 @@ monokernels/
     └── layers/          三种层
 ```
 
-一个目录里可以放一种块，也可以放几种，怎么分由开发者决定。新增模型时，以 `glm53/` 为模板。
+模型目录里只能有 `__init__.py`、`spec.py`、`draft.py`、`check.py` 这几个文件，和一个个块的目录。`draft.py` 在接管草稿模型时才需要。块的目录直接放在模型目录下，都有 `operator.py`。这样每个 kernel 都属于一个算子，都经过评测。lint 会检查（`scripts/lint/check_plugin_layout.py`）。
+
+一个块的目录里可以放一种块，也可以放几种，怎么分由开发者决定。新增模型时，以 `glm53/` 为模板。
 
 ### 2.2 新增一个模型
 
@@ -85,7 +87,7 @@ sgl_monokernel(
     package=__name__,
     architecture="GlmMoeDsaForCausalLM",  # HF 的 architecture
     model_type="glm_moe_dsa",             # HF 的 model_type，必须写
-    version="==1.0.0",                    # 对照的 SGLang 版本，只写一个
+    version="==1.0.0",                    # 对照过的 SGLang 版本，见第 3 节规则 6
 )
 ```
 
@@ -245,7 +247,7 @@ kernel 如果写过 SGLang 的 cache，对比之后要把 SGLang 写入的内容
 3. AKLR 的块之间传递的量是例外。它的形式可以与 SGLang 的不同，但必须是同一个量，并且要在算子的说明里写清楚。例如 SGLang 的层之间传递“这一层的输出”和“residual”两部分，`glm53` 的层之间传递的是两者之和。
 4. 缺少 kernel 时报错，不退回 SGLang 自己的代码。kernel 只在启动时选一次。`SPEC` 只声明每种块都支持的行数。
 5. 层要么全部使用 kernel，要么全部不使用。混用时，每个交界处都要多运行一个 kernel 来做转换。只写好一部分层时，用评测和对照开关来验证，不接进服务。
-6. `MonoRunner.forward` 对照的是 SGLang 的一个确切的版本。声明里的 `version` 写成 `==x.y.z`，不写范围。
+6. `MonoRunner.forward` 对照的是 SGLang 的确切版本。声明里的 `version` 写成 `==x.y.z`。同一份代码对照过几个版本时，写成 `>=x.y.z,<=x.y.w`，范围里的每个正式版都要对照过。不写没有上限的范围。
 7. 声明里必须写 `model_type`。这样别的 plugin 登记的 spec 不会与 AKLR 的互相覆盖。
 8. 多卡的 kernel 等待别的卡的数据，最多等 60 秒。超时后让进程报错退出，不带着没等到的数据继续计算。
 9. kernel 的源码不 import `aklr`、`aiter`、`sglang`、`vllm`。要使用它们的辅助代码时，把文件复制进 kernel 的源码，并保留文件头和许可证。
@@ -310,7 +312,7 @@ AKLR_PLUGIN_SGLANG_MONO_CHECK: draft model, DRAFT_EXTEND_V2 step 3 of 16 rows, A
 
 ### 4.3 更换 SGLang 的版本
 
-一个模型只支持 SGLang 的一个版本。版本写在两处：模型声明的 `version`，以及每个算子的 `requires`。
+一个模型只支持对照过的 SGLang 版本。版本写在两处：模型声明的 `version`，以及每个算子的 `requires`。
 
 更换版本时：
 
