@@ -80,6 +80,8 @@ python3 -m aklr evaluate \
 | `AKLR_PLUGIN_VLLM` | 设为 `0` 关闭 vLLM plugin。aiter 的函数仍由 aiter plugin 接管 | `1` |
 | `AKLR_LOG_LEVEL` | 日志级别，例如 `INFO` | `WARNING` |
 | `AKLR_KERNEL_CACHE_DIR` | kernel 的缓存目录 | `~/.cache/aklr/kernels` |
+| `AKLR_DISABLE_JIT` | 设为 `1` 时，没有可用的提前编译产物的 kernel 报错，不当场编译。有产物的 `triton`、`flydsl` kernel 缺少某个版本时仍会当场编译 | `0` |
+| `AKLR_BUILD_LOG` | 一个文件，`aot build` 把每份代码的编译耗时追加进去，每份一行 JSON | 不记录 |
 
 开发时使用的开关，见各个 plugin 的 README。
 

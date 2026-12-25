@@ -223,6 +223,18 @@ def test_a_kernel_compiled_ahead_is_loaded_from_its_artifact(operator, aot_dir, 
     assert "kernel 000000a1 is compiled ahead" in log.text
 
 
+def test_with_jit_disabled_only_a_kernel_compiled_ahead_is_built(
+    operator, aot_dir, kernel_cache, compiles, monkeypatch
+):
+    monkeypatch.setenv("AKLR_DISABLE_JIT", "1")
+    kernel = Kernel.from_json("000000a1", operator, kernel_file([workload(4)]))
+    with pytest.raises(RuntimeError, match="kernel 000000a1 has no artifact to load, and AKLR_DISABLE_JIT"):
+        build(kernel)
+    assert not compiles and not any(kernel_cache.iterdir())
+    directory = put_artifact(aot_dir, kernel)
+    assert build(kernel) == directory
+
+
 def test_a_kernel_of_other_code_than_the_artifacts_is_compiled_just_in_time(
     operator, aot_dir, kernel_cache, compiles
 ):
@@ -387,6 +399,20 @@ def test_kernels_that_cannot_be_compiled_ahead_are_left_out(operator, aot_dir, f
     assert files_in(aot_dir) == {f"{here()}/manifest.json"}
     (warning,) = [record.message for record in log.records if record.levelname == "WARNING"]
     assert warning.startswith("kernel 000000b3 is not compiled ahead: ") and "is not >=99" in warning
+
+
+def test_a_build_logs_the_seconds_of_each_code_where_asked_to(
+    operator, aot_dir, fake_hip, monkeypatch, tmp_path
+):
+    log = tmp_path / "builds.jsonl"
+    monkeypatch.setenv("AKLR_BUILD_LOG", str(log))
+    monkeypatch.setenv("AKLR_DISABLE_JIT", "1")  # which is not for compiling ahead
+    files = [put_kernel(operator, f"000000b{i}", hip()) for i in range(2)]  # of one code
+    build_ahead(files, here(), aot_dir)
+    build_ahead(files, here(), aot_dir)
+    lines = [json.loads(line) for line in log.read_text().splitlines()]
+    assert [line["kernels"] for line in lines] == [["000000b0", "000000b1"]] * 2
+    assert all(line["seconds"] >= 0 for line in lines)
 
 
 def test_the_command_tells_what_was_built_and_raises_where_a_kernel_fails(

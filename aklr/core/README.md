@@ -444,6 +444,7 @@ python3 -m aklr aot build --arch gfx950
 
 - 开始编译前，先删掉这种架构原来的产物，包括不在 `--kernels` 里的。另一种架构的产物不变。
 - 有一份代码编译失败时，取消还没有开始的编译（少量已经交给进程池的会跑完），等正在编译的结束后报错退出，写明是哪些 kernel。这时这种架构没有 `manifest.json`，它的产物都不会被使用，kernel 当场编译。编译没有时间限制。
+- 设置 `AKLR_BUILD_LOG=<文件>` 时，每编译成功一份代码，就在文件末尾加一行 JSON：`{"kernels": ["06434319"], "seconds": 12.3}`。`kernels` 是用这份代码的 kernel，`seconds` 是总耗时，包括生成测试输入。服务时的当场编译不记录。
 
 产物的目录：
 
@@ -470,6 +471,7 @@ aklr/data/aot/
 - kernel 的代码改动后，哈希不同，原来的产物不再被使用。
 - `hip` 和 `asm` 的产物目录存在，但里面缺少编译的结果时，打印警告，当场编译，编译到缓存里，不会往产物目录里编译。
 - `triton` 或 `flydsl` 的产物里没有某次调用需要的版本时，当场编译这个版本，放进它们自己的缓存。
+- 设置 `AKLR_DISABLE_JIT=1` 时，没有产物、产物的版本不符或者加载不了的 kernel，第一次调用时报错，不当场编译，缓存里以前编译好的也不用。它只看 kernel 有没有可用的产物：`triton` 或 `flydsl` 的产物里缺少某个版本时，仍然当场编译。`aot build` 不受影响。
 
 `aklr/data/aot/` 不提交到 git。构建 wheel 时目录里有产物，产物就会打包进去。加载时用不到的文件不打包，例如 `.o`、`.lock` 和 Triton 的 `.source`，见 `pyproject.toml` 的 `exclude-package-data`。
 

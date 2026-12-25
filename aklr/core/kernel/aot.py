@@ -6,6 +6,7 @@
 import json
 import os
 import shutil
+import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import replace
 from multiprocessing import get_context
@@ -44,18 +45,23 @@ def build_artifacts(
         compiling = {pool.submit(_compile, of_code, out / path): of_code for path, of_code in codes.items()}
         for compiled in as_completed(compiling):
             try:
-                compiled.result()
+                seconds = compiled.result()
             except Exception as error:
                 error.add_note(f"compiling {', '.join(kernel.id for kernel, _ in compiling[compiled])}")
                 raise
+            if log := os.environ.get("AKLR_BUILD_LOG"):
+                ids = [kernel.id for kernel, _ in compiling[compiled]]
+                with open(log, "a") as file:
+                    file.write(json.dumps({"kernels": ids, "seconds": round(seconds, 3)}) + "\n")
     finally:
         pool.shutdown(cancel_futures=True)  # begins no other, waits for those begun
     (out / arch / "manifest.json").write_text(json.dumps(toolchain(), indent=2) + "\n")
     return len(codes)
 
 
-def _compile(kernels: list[tuple[Kernel, type[Operator]]], directory: Path) -> None:
-    """In a process of the pool: compiles one code, that of the kernels, into directory."""
+def _compile(kernels: list[tuple[Kernel, type[Operator]]], directory: Path) -> float:
+    """In a process of the pool: compiles one code, that of the kernels, into directory. Returns seconds."""
+    started = time.monotonic()
     kernel, _ = kernels[0]
     _set_target(kernel, directory / "cache")
     write_sources(kernel.sources, directory)
@@ -71,6 +77,7 @@ def _compile(kernels: list[tuple[Kernel, type[Operator]]], directory: Path) -> N
                 precompile(**inputs)
         if not any(directory.glob("cache/*/*")):
             raise RuntimeError(f"{kernel.precompile} compiles nothing")
+    return time.monotonic() - started
 
 
 def _set_target(kernel: Kernel, cache: Path) -> None:
