@@ -38,7 +38,7 @@ class Operator:
         operator overrides this for what its Definition cannot say, with super().supports(call) and its own.
         The runtime asks once per fingerprint, so it goes by nothing the fingerprint leaves out.
         """
-        return cls.is_defined(call)
+        return cls.matches_definition(call)
 
     @classmethod
     def fingerprint(cls, call: dict[str, Any]) -> tuple[Any, ...]:
@@ -72,7 +72,7 @@ class Operator:
     # ---- the framework's: not for an operator to override ----
 
     @classmethod
-    def is_defined(cls, call: dict[str, Any]) -> bool:
+    def matches_definition(cls, call: dict[str, Any]) -> bool:
         """Whether the call is one the Definition allows. It reads no tensor's data, so torch.compile can
         trace it.
         """

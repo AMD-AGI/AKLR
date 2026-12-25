@@ -81,8 +81,8 @@ def dispatcher(operator: type[Operator], fallback: Callable[..., Any]) -> Callab
     def function(*args: Any, **kwargs: Any) -> Any:
         if not torch.compiler.is_compiling():
             return plain(*args, **kwargs)
-        defined = operator.is_defined(operator.definition.bind(args, kwargs))
-        return (op if defined else fallback)(*args, **kwargs)
+        matches = operator.matches_definition(operator.definition.bind(args, kwargs))
+        return (op if matches else fallback)(*args, **kwargs)
 
     return function
 
