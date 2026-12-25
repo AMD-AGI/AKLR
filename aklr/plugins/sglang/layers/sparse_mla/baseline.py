@@ -15,13 +15,16 @@ __all__ = ["Dsv4SparseDecodeBaseline", "SparseMlaVerifyBaseline"]
 
 
 class SparseMlaVerifyBaseline(OpBaseline):
-    def baseline(self, *, q, kv_cache, topk_indices, sm_scale, native="tilelang", output=None):
+    def baseline(
+        self, *, q, kv_cache, topk_indices, sm_scale, native="tilelang", rope_dim=ROPE_DIM, output=None
+    ):
         """The native kernel as the backend calls it, the pool as [rows, 1, kv_dim] and the top-k
         as [tokens, 1, topk]; tilelang's top-k padded with -1 to 64 entries a block, as
-        _forward_tilelang pads it."""
+        _forward_tilelang pads it (GLM-5.3-Flash's 2051 entries to 2112), and its d_v the row's
+        width when rows have no RoPE part."""
         import torch
 
-        latent = q.shape[-1] - ROPE_DIM
+        latent = q.shape[-1] - rope_dim
         kv = kv_cache.view(kv_cache.shape[0], 1, -1)
         if native == "tilelang":
             from sglang.kernels.ops.attention.dsa.tilelang_kernel import tilelang_sparse_fwd

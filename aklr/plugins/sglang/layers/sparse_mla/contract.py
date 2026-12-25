@@ -28,13 +28,18 @@ from aklr.plugins.sglang.layers.dsa_backend.reference import ROPE_DIM, DsaSparse
 from aklr.plugins.sglang.layers.sparse_mla.baseline import Dsv4SparseDecodeBaseline, SparseMlaVerifyBaseline
 from aklr.plugins.sglang.layers.sparse_mla.reference import Dsv4SparseDecodeReference
 
-__all__ = ["CONTRACTS", "DSV4_SPARSE_DECODE", "NATIVES", "ROPE_DIM", "SPARSE_MLA_VERIFY"]
+__all__ = ["CONTRACTS", "DSV4_SPARSE_DECODE", "NATIVES", "ROPE_DIM", "ROPE_DIMS", "SPARSE_MLA_VERIFY"]
 
 _FP8 = DTypeSpec(any_of=(DType.FLOAT8_E4M3FN,))
 _FINITE = FiniteDistribution()
 _POSITIVE_FLOAT32 = (2.0**-149, DTYPE_TRAITS["float32"].largest_finite_value)
-# The KV pool's bytes that 32-bit buffer offsets address: rows past them stay on sglang.
+# The KV pool's bytes that 32-bit buffer offsets address: a pool of rows with a RoPE part past them
+# stays on sglang (its kernels are not measured there); rows without one come in pools of any size
+# (GLM-5.3-Flash's is 10.9 GB at TP4), which their kernels read through 64-bit addresses.
 _POOL_BYTES = 2**31 - 2
+# The RoPE part of a query head and of a KV row: GLM-5's 64 values after the latent, or none
+# (GLM-5.3-Flash: qk_rope_head_dim 0, the whole row is the latent)
+ROPE_DIMS = (ROPE_DIM, 0)
 # GLM-5's softmax scale, 1 / sqrt(nope_dim + rope_dim): the default bench's inputs take
 _SM_SCALE = 0.0625
 # The sglang kernels a call replaces: DeepseekSparseAttnBackend's tilelang sparse MLA, or
@@ -55,12 +60,14 @@ SPARSE_MLA_VERIFY = OpContract(
     axes={
         "n_tokens": axis("Tokens in this call, one query each.", 1, 65536, is_var=True),
         "n_heads": axis("Query heads on this rank.", 1, 128),
+        # the committed schemas hold these descriptions: with rope_dim 0 there is no RoPE part, and the
+        # latent is the whole row
         "kv_dim": axis("A query head and a KV row: the latent, then 64 RoPE values.", 192, 576),
         "topk": axis("Top-k entries per token.", 1, 65536),
         "n_slots": axis("Rows of the KV pool.", 1, 2**31 - 1, is_var=True, any_size=True),
         "kv_lora_rank": derived_axis(
             "The latent's width: a row's first part, and the output's.",
-            f"kv_dim - {ROPE_DIM}",
+            "kv_dim - rope_dim",
         ),
     },
     attrs={
@@ -70,12 +77,21 @@ SPARSE_MLA_VERIFY = OpContract(
             default=NATIVES[0],
             param_name="native",
         ),
+        "rope_dim": attr(
+            "The RoPE values that end a query head and a KV row: GLM-5's 64, or 0: no RoPE part, the row is the latent.",
+            *ROPE_DIMS,
+            default=ROPE_DIM,
+            param_name="rope_dim",
+            optional=True,
+        ),
     },
     constraints=(
         "kv_lora_rank % 128 == 0",
         # distinct top-k entries, -1 among them
         "topk <= n_slots + 1",
-        f"n_slots * kv_dim <= {_POOL_BYTES}",
+        f"rope_dim == 0 or n_slots * kv_dim <= {_POOL_BYTES}",
+        # without a RoPE part only tilelang_sparse_fwd was read (GLM-5.3-Flash's rows of 512)
+        f"rope_dim == {ROPE_DIM} or native == 'tilelang'",
     ),
     inputs={
         "q": TensorSpec(
