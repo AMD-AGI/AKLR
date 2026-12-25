@@ -106,6 +106,25 @@ def test_static_check_alone_needs_no_gpu_and_leaves_no_kernel_out(operator):
     assert (results.arch, results.machine) == (another_arch(), "")
 
 
+def test_the_results_have_the_hashes_of_what_they_hang_on(operator):
+    kernel = kernel_file([workload((1, 4))])
+    write(operator, "000000b1", kernel, results=None)
+    (directory(operator) / "traces").mkdir()
+    (directory(operator) / "traces" / "m.json").write_text('[{"m": 2}]')
+    path = directory(operator) / "impls" / kernel["arch"] / "000000b1.json"
+    (results,) = evaluate([path], STATIC, devices=[], seed=0, repeats=1)
+    code = {
+        "kernel": Kernel.from_json("000000b1", operator, kernel),
+        "operator": operator,
+        "reference": operator.reference,
+        "baseline": operator.baseline,
+        "initializer": operator.initializer,
+    }
+    hashes = {name: part.code_hash() for name, part in code.items()}
+    assert results.hashes == hashes | {"traces": results.hashes["traces"]}
+    assert list(results.hashes["traces"]) == ["traces/m.json"]
+
+
 def test_a_directory_stands_for_the_kernel_files_under_it(operator):
     kernel = kernel_file([workload(4)])
     write(operator, "000000b1", kernel, results=None)

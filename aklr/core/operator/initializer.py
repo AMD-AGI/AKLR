@@ -6,10 +6,11 @@ from typing import Any
 import torch
 
 from aklr.core.operator.definition import Definition, Tensor
+from aklr.core.operator.utils import Hashed
 from aklr.core.operator.workload import FixedValue, ScalarValue, TensorValue, Workload
 
 
-class Initializer:
+class Initializer(Hashed):
     """Makes a workload's test inputs: one group or more, each holding every input by name. An operator's
     own overrides generate; Operator.inputs_from_workload checks what it makes.
     """

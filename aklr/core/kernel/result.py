@@ -81,7 +81,7 @@ class KernelResults:
     machine: str  # one of Machine, such as MI355X; empty where no task ran on a GPU
     seed: int
     repeats: int
-    hashes: dict[str, Any]  # kernel: the code's; traces: {path: hash}. The runtime goes by the kernel's alone
+    hashes: dict[str, Any]  # of the code and the traces they hang on. The runtime goes by the kernel's alone
     results: tuple[WorkloadResult, ...]
 
     @classmethod

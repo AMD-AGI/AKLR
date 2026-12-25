@@ -124,9 +124,12 @@ m=1  n=3072  k=6144  n_blocks=24  k_blocks=48  static_check pass  correctness pa
 结果文件记录：
 
 - kernel 的编号、架构、GPU 型号、种子和 `--repeats`。
-- kernel 源码的哈希，以及它用到的每个 trace 文件的哈希。
+- 这份结果依赖的代码的哈希，在 `hashes` 里，用来判断测出结果之后哪些代码改动过：
+  - `kernel`：kernel 的源码。
+  - `operator`、`reference`、`baseline`、`initializer`：算子和它的三个部分，各是这个类所在的整个文件的代码的哈希。同一个文件里别的类改动后，哈希也会变。只改注释、docstring 和排版时不变。
+  - `traces`：它用到的每个 trace 文件。
 - 每条 workload 上每个 task 的结果：是否通过、测量值、没通过的原因。
 
 运行时读取的是算子目录下 `results/<架构>/<型号>/` 里的结果文件，不是 `--out` 目录下的这一份。型号是测出这份结果的 GPU 的型号，运行时只读本机这种型号的结果，见 [../core/README.md](../core/README.md) 第 4 节。`results/` 下的文件只能由 CI 写入。
 
-运行时只检查 kernel 源码的哈希：源码改动后，哈希不再匹配，运行时不再使用原来的结果，需要重新评测。trace 文件或算子的定义改动后，运行时发现不了，需要重新评测用到它们的 kernel。
+运行时只检查 kernel 源码的哈希：源码改动后，哈希不再匹配，运行时不再使用原来的结果，需要重新评测。trace 文件或算子的定义改动后，运行时不检查它们的哈希，仍然使用原来的结果，需要重新评测用到它们的 kernel。
