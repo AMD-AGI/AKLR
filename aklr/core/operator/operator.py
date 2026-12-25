@@ -38,21 +38,7 @@ class Operator:
         operator overrides this for what its Definition cannot say, with super().supports(call) and its own.
         The runtime asks once per fingerprint, so it goes by nothing the fingerprint leaves out.
         """
-        for name, arg in cls.definition.inputs.items():
-            value = call[name]
-            if value is None:
-                if not arg.optional:
-                    return False
-            elif isinstance(arg, Tensor):
-                if not isinstance(value, torch.Tensor) or value.dtype not in arg.dtypes:
-                    return False
-            elif isinstance(value, torch.Tensor) or (arg.values and value not in arg.values):
-                return False
-        try:
-            cls.axis_sizes(call)
-        except ValueError:
-            return False
-        return True
+        return cls.is_defined(call)
 
     @classmethod
     def fingerprint(cls, call: dict[str, Any]) -> tuple[Any, ...]:
@@ -84,6 +70,27 @@ class Operator:
         return outputs
 
     # ---- the framework's: not for an operator to override ----
+
+    @classmethod
+    def is_defined(cls, call: dict[str, Any]) -> bool:
+        """Whether the call is one the Definition allows. It reads no tensor's data, so torch.compile can
+        trace it.
+        """
+        for name, arg in cls.definition.inputs.items():
+            value = call[name]
+            if value is None:
+                if not arg.optional:
+                    return False
+            elif isinstance(arg, Tensor):
+                if not isinstance(value, torch.Tensor) or value.dtype not in arg.dtypes:
+                    return False
+            elif isinstance(value, torch.Tensor) or (arg.values and value not in arg.values):
+                return False
+        try:
+            cls.axis_sizes(call)
+        except ValueError:
+            return False
+        return True
 
     @classmethod
     def axis_sizes(cls, call: dict[str, Any]) -> dict[str, int]:
