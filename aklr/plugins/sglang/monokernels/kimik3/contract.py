@@ -137,16 +137,20 @@ KIMIK3_POST_ATTN = OpContract(
         "bank[:, :n_blocks] and p, each row r scoring (r . (res_proj_weight * res_norm_weight)) * "
         "rsqrt(mean(r**2) + eps), mixed by the softmax of the scores, the mix normalized by "
         "rsqrt(mean(mix**2) + eps) * post_norm_weight. The front: x's projections by "
-        "shared_gate_up_weight (gate rows, then up rows) and latent_down_weight, rounded to bf16, and by "
-        "router_weight, the logits, in float32. Each token's topk experts by sigmoid(logit) + correction_bias, weighed by their "
+        "latent_down_weight, rounded to bf16, and by shared_gate_up_weight (gate rows, then up rows) and "
+        "router_weight, in float32. Each token's topk experts by sigmoid(logit) + correction_bias, weighed by their "
         "sigmoid scores renormalized; each routed expert down(situ(gate(z), up(z))) of its MXFP4 weights "
         f"on the latent input z, its two linears taking their inputs in MXFP8 per 1 x 32; {_SITU}. "
         "latent and shared: the group's routed sums and shared experts' down(situ(gate, up)) summed, "
-        "each rank's rounded to bf16. out = latent_up(latent * rsqrt(mean(latent**2) + eps) * "
-        "latent_norm_weight, rounded to bf16) + shared + p. Every sum over the group runs in rank order. "
+        "each rank's rounded to bf16. up = latent_up(latent * latent_norm_weight, "
+        "rounded to bf16) * rsqrt(mean(latent**2) + eps), rounded to bf16; out = up + shared + p, summed in "
+        "float32 and rounded once. Every sum over the group runs in rank order. "
         "The ranks of a TP group hold the stream, the bank and the router, latent-down and latent-up "
         "weights alike: rank q's 1 / tp_size of each of those three projections' rows is the one of its "
-        "own x and weights (latent-up's of its own latent_norm_weight), whichever rank's out it enters."
+        "own x and weights (latent-up's of its own latent_norm_weight), whichever rank's out it enters. "
+        "Its launches keep one set of buffers and one epoch a rank: two of them in flight at once on one device "
+        "stop at least one at its workgroups' exit, though the one that got out first may already have handed "
+        "its output on."
     ),
     op_type="kimik3",
     axes={
@@ -189,6 +193,8 @@ KIMIK3_POST_ATTN = OpContract(
             "layer outputs so far; unread when new_block.",
             ("n_tokens", "model_dim"),
             _BF16,
+            # the group's stream, alike on every rank: each column of out is formed by one rank, from its p
+            shared=True,
         ),
         "bank": _tensor(
             "Each token's bank: the embedding, then the sum of each block of layers' outputs.",

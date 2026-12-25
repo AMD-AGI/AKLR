@@ -837,7 +837,7 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         contract_id="kimi_k3_mla_vc_output_gate@1.0",
         axes={"n_tokens": 4, "n_heads": 2, "v_head_dim": 32},
         dtypes={"latent": "bfloat16", "vc_weight": "bfloat16", "gate": "bfloat16", "output": "bfloat16"},
-        attrs={},
+        attrs={"fp32_sigmoid": False},
         layout_variant_name="row_major",
     ),
     PointSpec(
@@ -1934,6 +1934,19 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         dtypes={"attn_output": "bfloat16", "w_vc": "bfloat16", "output": "bfloat16"},
         attrs={},
         layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="mla_v_project_lse@1.0",
+        axes={"n_tokens": 4, "n_heads": 3, "v_head_dim": 32},
+        dtypes={
+            "attn_output": "bfloat16",
+            "w_vc": "bfloat16",
+            "lse": "float32",
+            "output": "bfloat16",
+            "lse_out": "float32",
+        },
+        attrs={},
+        layout_variant_name="strided_rows",
     ),
     # DeepSeek-V4's sqrtsoftplus router shrunk to aiter topk_gating's smallest expert count:
     # three routed experts and the fused shared one, then with padded rows (DP attention)

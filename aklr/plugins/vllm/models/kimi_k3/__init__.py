@@ -6,6 +6,7 @@ full CUDA graphs."""
 
 from aklr.plugins.vllm.models.kimi_k3 import (
     attn_res,
+    draft_context,
     dsa_attention,
     dsa_combine,
     dsa_dcp_select,
@@ -21,6 +22,7 @@ from aklr.plugins.vllm.models.kimi_k3 import (
     kda_prefill,
     kda_spec_fused,
     kda_spec_meta,
+    kimi_draft_markov,
     latent_moe,
     latent_moe_front,
     latent_up_proj,
@@ -33,6 +35,7 @@ from aklr.plugins.vllm.models.kimi_k3 import (
 
 __all__ = [
     "attn_res",
+    "draft_context",
     "dsa_attention",
     "dsa_combine",
     "dsa_dcp_select",
@@ -48,6 +51,7 @@ __all__ = [
     "kda_prefill",
     "kda_spec_fused",
     "kda_spec_meta",
+    "kimi_draft_markov",
     "latent_moe",
     "latent_moe_front",
     "latent_up_proj",

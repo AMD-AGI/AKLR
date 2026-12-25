@@ -10,9 +10,13 @@ from torch.utils.weak import WeakTensorKeyDictionary
 
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
-from aklr.plugins.sglang.models.forward_mla_rocm.contract import MLA_V_ABSORB, MLA_V_PROJECT
+from aklr.plugins.sglang.models.forward_mla_rocm.contract import (
+    MLA_V_ABSORB,
+    MLA_V_PROJECT,
+    MLA_V_PROJECT_LSE,
+)
 
-__all__ = ["mla_v_absorb", "mla_v_project"]
+__all__ = ["mla_v_absorb", "mla_v_project", "mla_v_project_lse"]
 
 _MODULE = "sglang.srt.models.deepseek_common.attention_forward_methods.forward_mla_rocm"
 
@@ -114,3 +118,8 @@ def _dcp_project_partials(self, attn_output):
             torch.cuda.current_stream(rows.device).synchronize()
         _VALUE_ROWS[replica] = rows
     return mla_v_project(attn_output=attn_output, w_vc=rows)
+
+
+# called by Kimi-K3's verify route (models/kimi_k3), whose two launches it merges
+@api(MLA_V_PROJECT_LSE)
+def mla_v_project_lse(attn_output, w_vc, lse, storage="row_major", output=None, lse_out=None): ...
