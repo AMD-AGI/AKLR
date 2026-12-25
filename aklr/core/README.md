@@ -453,13 +453,18 @@ aklr/data/aot/
 └── gfx950/
     ├── manifest.json                      编译时的版本：torch、HIP、triton、flydsl。最后写
     └── <代码哈希的前 16 位>/                   源码和编译的结果，与缓存里的目录相同
-        └── cache/                         只有 triton 和 flydsl 有：它们自己的缓存。triton 每个编译好的版本一个目录，
+        └── cache/                         只有 triton 和 flydsl 有：从它们的缓存里复制来的，加载要用的文件。triton 每个编译好的版本一个目录，
                                            flydsl 每个启动函数至少一个目录，每个版本一个 .pkl 文件
 ```
 
-加载 `triton` 的产物时，AKLR 在 Triton 自己的缓存（`$TRITON_CACHE_DIR`，默认是 `~/.triton/cache`）里写入指向产物的索引文件，Triton 就会从产物里读。缓存里已有的索引文件能用时不动它；损坏的，或者指向的文件已经不在的，会重写。缓存写不进去时打印警告，当场编译。
+Triton 和 FlyDSL 只在自己的缓存里找编译好的版本，所以加载产物时，AKLR 在它们的缓存里写入指向产物的文件：
 
-加载 `flydsl` 的产物时做法相同：AKLR 在 FlyDSL 自己的缓存（`$FLYDSL_RUNTIME_CACHE_DIR`，默认是 `~/.flydsl/cache`）里为每个 `.pkl` 文件建一个指向产物的符号链接。缓存里已经有同名的文件时不动它：键相同，编译的结果就相同。指向的文件已经不在的旧链接会重建。
+| 语言 | 缓存目录 | 写入的文件 |
+|---|---|---|
+| `triton` | `$TRITON_CACHE_DIR`，默认是 `~/.triton/cache` | 每个版本一个索引文件，里面是产物的路径 |
+| `flydsl` | `$FLYDSL_RUNTIME_CACHE_DIR`，默认是 `~/.flydsl/cache` | 每个版本一个符号链接，指向产物的 `.pkl` 文件 |
+
+缓存里已有的版本继续使用，不换成产物里的。索引文件损坏，或者索引文件、符号链接指向的文件已经不在时，重新写入。这两个目录必须可写，否则 kernel 第一次调用时报错。
 
 没有设置 `FLYDSL_RUNTIME_CACHE_DIR` 时，import aiter 会把 FlyDSL 的缓存从 `~/.flydsl/cache` 改到 aiter 安装目录下的 `jit/flydsl_cache`，SGLang 1.0.0 和 vLLM 0.35.0 的镜像都是这样。用非 root 用户部署时，要把 `FLYDSL_RUNTIME_CACHE_DIR` 设为一个可写的目录，代价是用不上 aiter 自带的 FlyDSL 缓存。
 
@@ -473,7 +478,7 @@ aklr/data/aot/
 - `triton` 或 `flydsl` 的产物里没有某次调用需要的版本时，当场编译这个版本，放进它们自己的缓存。
 - 设置 `AKLR_DISABLE_JIT=1` 时，没有产物、产物的版本不符或者加载不了的 kernel，第一次调用时报错，不当场编译，缓存里以前编译好的也不用。它只看 kernel 有没有可用的产物：`triton` 或 `flydsl` 的产物里缺少某个版本时，仍然当场编译。`aot build` 不受影响。
 
-`aklr/data/aot/` 不提交到 git。构建 wheel 时目录里有产物，产物就会打包进去。加载时用不到的文件不打包，例如 `.o` 和 `.lock`，见 `pyproject.toml` 的 `exclude-package-data`。
+`aklr/data/aot/` 不提交到 git。构建 wheel 时，里面的产物会一起打包，只有编译时才用到的文件除外，见 `pyproject.toml` 的 `exclude-package-data`。
 
 ## 4 合格的标准
 
