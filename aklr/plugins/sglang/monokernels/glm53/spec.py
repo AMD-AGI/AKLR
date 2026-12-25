@@ -53,11 +53,10 @@ LAYER_OPERATORS: dict[str, type[DistOperator]] = {
     "moe_index_layer": Glm53MoeIndexLayer,
     "moe_layer": Glm53MoeLayer,
 }
-ROTARY_TABLES = ("cos_cache", "sin_cache", "index_cos", "index_sin")  # the rotary tables, a position a row
 STAND_IN_SIZE = 1024  # a stand-in's size where no kernel was evaluated at one: no less than a step's rows
 # What sglang sizes by its server, the layers' kernels read by address. Their limits on it:
 MAX_KV_CACHE_BYTES = 2**31  # a layer's KV cache: an entry is read at an offset of bytes, a signed 32-bit one
-MAX_INDEX_KEYS = 1 << 21  # the keys a page table lists, 64 a page: the room for a row's scores (entry.py)
+MAX_INDEX_KEYS = 1 << 21  # the keys a page table lists, 64 a page: the room for a row's scores (layer.py)
 
 
 # ---- The inputs of a layer's kernel: draft.py prepares its layer's with these too ----
@@ -69,6 +68,16 @@ def layer_kind(layer: Any) -> str:
         assert layer.is_layer_sparse, "a dense layer that shares the top-k has no kind here"
         return "moe_layer"
     return "moe_index_layer" if layer.is_layer_sparse else "dense_index_layer"
+
+
+def _marked_as_now(weight: torch.Tensor) -> torch.Tensor:
+    """The weight's memory by a tensor of our own, with the marks the weight has now. sglang compiles a part
+    of its indexer with torch.compile, which marks the weights at its first use, a long prompt's prefill;
+    a kernel is picked by the marks of its call's tensors, and none was for a call with that one.
+    """
+    own = weight.detach()
+    own.__dict__.update(weight.__dict__)
+    return own
 
 
 def layer_weights(layer: Any, kind: str) -> dict[str, Any]:
@@ -94,7 +103,7 @@ def layer_weights(layer: Any, kind: str) -> dict[str, Any]:
     }
     if kind != "moe_layer":
         indexer = attn.indexer
-        inputs |= {
+        index_weights = {
             "wq_b_weight": indexer.wq_b.weight,
             "wq_b_scale": indexer.wq_b.weight_scale_inv,
             "wk_weight": indexer.wk.weight,
@@ -103,14 +112,8 @@ def layer_weights(layer: Any, kind: str) -> dict[str, Any]:
             "k_norm_weight": indexer.k_norm.weight,
             "k_norm_bias": indexer.k_norm.bias,
         }
+        inputs |= {name: _marked_as_now(weight) for name, weight in index_weights.items()}
     if kind == "dense_index_layer":
-        from sglang.kernels.ops.attention.dsa.fp8_fused_writer_hip import prepare_aiter_rope_caches
-
-        # the tables as sglang's index writer takes them (Indexer._aiter_fused_fp8_rope_caches): views
-        rotary, table = attn.indexer.rotary_emb, inputs["cos_cache"]
-        inputs["index_cos"], inputs["index_sin"] = prepare_aiter_rope_caches(
-            rotary.cos_cache, rotary.sin_cache, device=table.device, dtype=table.dtype
-        )
         inputs |= {
             "gate_up_weight": mlp.gate_up_proj.weight,
             "gate_up_scale": mlp.gate_up_proj.weight_scale_inv,
@@ -158,7 +161,7 @@ def stand_in_calls(
             "out_cache_loc": row,
             "seq_lens": (row + 1).int(),
             "topk_indices": torch.where(slot <= row[:, None], slot, -1).int(),
-            **{name: table[: shape(name)[0]] for name, table in own.items() if name in ROTARY_TABLES},
+            **{name: own[name][: shape(name)[0]] for name in ("cos_cache", "sin_cache")},
         }
         call = own | caches | call
         calls[f"{rows} rows"] = {name: call[name] if name in call else zeros(name, rows) for name in inputs}
@@ -186,8 +189,7 @@ def index_inputs(forward_batch: Any) -> dict[str, Any]:
     if pages * 64 > MAX_INDEX_KEYS:
         raise RuntimeError(
             f"AKLR's kernels of GLM-5.3's indexer layers have room for the scores of {MAX_INDEX_KEYS} keys,"
-            " and"
-            f" this server's page table lists {pages * 64}: serve a shorter context"
+            f" and this server's page table lists {pages * 64}: serve a shorter context"
         )
     return index
 
@@ -209,9 +211,8 @@ def layer_call(
     if call["kv_cache"].nbytes > MAX_KV_CACHE_BYTES:
         raise RuntimeError(
             "AKLR's kernels of GLM-5.3's layers read a layer's KV cache of up to"
-            f" {MAX_KV_CACHE_BYTES / 2**30:g}"
-            f" GiB, and this server's is {call['kv_cache'].nbytes / 2**30:.2f} GiB: serve fewer"
-            " tokens (--max-total-tokens)"
+            f" {MAX_KV_CACHE_BYTES / 2**30:g} GiB, and this server's is"
+            f" {call['kv_cache'].nbytes / 2**30:.2f} GiB: serve fewer tokens (--max-total-tokens)"
         )
     if index is not None:
         call |= index | {"index_k_cache": pool.get_index_k_with_scale_buffer(layer)}
@@ -223,7 +224,7 @@ def layer_call(
 
 class MonoRunner:
     """What sglang runs a step it routes here with: the step of DeepseekV2ForCausalLM.forward and of the
-    DeepseekV2Model.forward it calls, as sglang 1.0.0 has them (a test tells when they change), without
+    DeepseekV2Model.forward it calls, as sglang 1.0.0, the one version declared, has them, without
     the branches no server of this spec takes:
     - pipeline parallelism, two-batch overlap, context parallelism (a gather of the top-k), EAGLE3's
       hidden states, EPLB: not among SPEC.features, so sglang refuses to start with any;
@@ -348,8 +349,8 @@ def config_disable_reasons(cfg: Any, hf_config: Any) -> list[str]:
     if cfg.speculative_algorithm is None:
         reasons.append(
             "AKLR's kernels of GLM-5.3's layers run verify steps alone, the steps they were compared with"
-            " sglang's layers in, and a server without speculative decoding (--speculative-algorithm)"
-            " has none"
+            " sglang's layers in, and a server without speculative decoding (--speculative-algorithm) has"
+            " none"
         )
     if cfg.expert_distribution_recorder_mode is not None:
         reasons.append(
@@ -361,12 +362,20 @@ def config_disable_reasons(cfg: Any, hf_config: Any) -> list[str]:
 
 def model_disable_reasons(model: Any, hf_config: Any, copies: dict) -> list[str]:
     """Why AKLR's kernels cannot run the steps of the model as sglang loaded it: sglang then refuses to
-    start, telling this. None so far.
+    start, telling this.
     """
+    # the one way of sglang's to store an index key without the Hadamard transform
+    indexers = (layer.self_attn.indexer for layer in model.model.layers)
+    if any(indexer is not None and indexer.use_aiter_fused_fp8_writer for indexer in indexers):
+        return [
+            "sglang's fused DSA indexer is off, and without it the index's keys are kept in another form than"
+            " AKLR's kernels of GLM-5.3's layers read and write: start the server without"
+            " --no-enable-dsa-fused-indexer, on an aiter that has its C++ headers"
+        ]
     return []
 
 
-# the most a kernel may be from sglang's own, which sums in another order; the worst layer served was 0.18
+# the most a kernel may be from sglang's own, which sums in another order; the worst layer served was 0.195
 NUMERICS = Numerics(kind=NumericsKind.TOLERANCE, bounds={"layer.out.rel": 0.25})
 
 SPEC = MonoSpec(

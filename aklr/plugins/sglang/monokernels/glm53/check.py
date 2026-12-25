@@ -2,10 +2,10 @@
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
 """The check switch (AKLR_PLUGIN_SGLANG_MONO_CHECK=1) for GLM-5.3: a step sglang hands over is computed by
-sglang's own embedding and layers, whose results are the step's, and each part AKLR has a
-kernel for is computed by the kernel too, on the inputs sglang's part was given, and the log tells how the
-two compare. A part without a kernel is left out, so one kind of layer can be checked in a server before
-the others have kernels. The draft model's steps alike (CheckedDraftMonoRunner).
+sglang's own embedding and layers, whose results are the step's, and each part AKLR has a kernel for is
+computed by the kernel too, on the inputs sglang's part was given, and the log tells how the two compare. A
+part without a kernel is left out, so one kind of layer can be checked in a server before the others have
+kernels. The draft model's steps alike (CheckedDraftMonoRunner).
 
 It judges nothing: sglang's own MoE layers do not give a step the same twice, and whether a kernel is right
 is told by its evaluation against the Reference.
@@ -97,8 +97,7 @@ def compare_layer(
 class CheckedMonoRunner(MonoRunner):
     """MonoRunner, but a step's embedding and layers are sglang's own, each followed by AKLR's kernel of it on
     the same inputs where there is one, for the first COMPARED_STEPS steps of each number of rows; rank 0 logs
-    a
-    step's comparisons. What a kernel wrote into sglang's caches is put back as sglang's layer left it.
+    a step's comparisons. What a kernel wrote into sglang's caches is put back as sglang's layer left it.
     """
 
     def __init__(self, model: Any, widths: tuple[int, ...]) -> None:
@@ -189,11 +188,10 @@ class CheckedMonoRunner(MonoRunner):
 
 
 class CheckedDraftMonoRunner(DraftMonoRunner):
-    """DraftMonoRunner, but the input of a step's layer and the layer are sglang's own, each
-    followed by AKLR's kernel of it on the same inputs where there is one, for the first COMPARED_STEPS steps
-    of each mode and number of rows; rank 0 logs a step's comparisons. The layer's line is named by the kind
-    of layer it is in the step. What a kernel wrote into sglang's caches is put back as sglang's layer left
-    it.
+    """DraftMonoRunner, but the input of a step's layer and the layer are sglang's own, each followed by
+    AKLR's kernel of it on the same inputs where there is one, for the first COMPARED_STEPS steps of each mode
+    and number of rows; rank 0 logs a step's comparisons. The layer's line is named by the kind of layer it is
+    in the step. What a kernel wrote into sglang's caches is put back as sglang's layer left it.
     """
 
     def __init__(self, model: Any, rows: tuple[int, ...]) -> None:
@@ -218,8 +216,7 @@ class CheckedDraftMonoRunner(DraftMonoRunner):
         if self._lines is not None:
             head = (
                 f"{CHECK_ENV}: draft model, {of[0]} step {step} of {of[1]} rows, AKLR's kernels against"
-                " sglang's"
-                " own on the same inputs"
+                " sglang's own on the same inputs"
             )
             logger.warning("%s", "\n".join([head, *self._lines]), rank=0)
         self._lines = None

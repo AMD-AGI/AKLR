@@ -138,24 +138,18 @@ TENSORS = {
         description=_every(
             "the layer's index cache, each rank its own copy: a page is its 64 keys' E4M3 values in"
             " 16 x 16 tiles [key // 16, value // 16, key % 16, value % 16], then their fp32 scales, powers"
-            " of two; the rows' keys are written, not Hadamard-rotated"
+            " of two; the rows' keys are written, in the form sglang's gfx950 fused indexer keeps them"
         ),
         mutable=True,
     ),
     "cos_cache": Tensor(
         shape=(n_positions, one, one, d_rope_half),
         dtypes=BF16,
-        description=_every("the rotary table's cosines, the attention's"),
+        description=_every("the rotary table's cosines, the attention's and the indexer's"),
     ),
     "sin_cache": Tensor(
         shape=(n_positions, one, one, d_rope_half), dtypes=BF16, description=_every("its sines")
     ),
-    "index_cos": Tensor(
-        shape=(n_positions, d_rope_half),
-        dtypes=BF16,
-        description=_every("the indexer's rotary cosines; sglang's are a view of cos_cache"),
-    ),
-    "index_sin": Tensor(shape=(n_positions, d_rope_half), dtypes=BF16, description=_every("its sines")),
     "input_norm_weight": _norm(d_model, "input_layernorm"),
     "qkv_a_weight": Tensor(
         shape=(qkv_a_rows, d_model),
@@ -204,9 +198,9 @@ TENSORS = {
         description=_every("the indexer's weights_proj weight: a gate for each head"),
     ),
     "k_norm_weight": Tensor(
-        shape=(d_index,), dtypes=FP32, description=_every("the indexer's k_norm weight, a LayerNorm's")
+        shape=(d_index,), dtypes=BF16, description=_every("the indexer's k_norm weight, a LayerNorm's")
     ),
-    "k_norm_bias": Tensor(shape=(d_index,), dtypes=FP32, description=_every("its bias")),
+    "k_norm_bias": Tensor(shape=(d_index,), dtypes=BF16, description=_every("its bias")),
     "post_norm_weight": _norm(d_model, "post_attention_layernorm"),
     "gate_up_weight": Tensor(
         shape=(gate_up_rows, d_model),
@@ -261,10 +255,11 @@ STEP = (
     " DeepseekV2DecoderLayer.forward computes it in a decode or verify step on gfx950 with an fp8 KV cache: "
 )
 INDEXER = (
-    " the indexer (aiter's fused fp8 index writer, no Hadamard transform), which writes each row's key"
-    " LayerNorm(wk(x)), its first 64 values rotated, into the index cache in E4M3 at a power-of-two scale,"
-    " scores the keys of the row's context, sum over the 32 heads of gate * relu(q . key), q a head of"
-    " wq_b(q_lora) rotated alike, gate weights_proj(x), and takes its 2048 best as KV slots;"
+    " the indexer (sglang's gfx950 fused indexer), which writes each row's key LayerNorm(wk(x)), its first 64"
+    " values rotated and all 128 put through the orthonormal Hadamard transform, into the index cache in E4M3"
+    " at a power-of-two scale, scores the keys of the row's context, sum over the 32 heads of gate * relu(q ."
+    " key), q a head of wq_b(q_lora) rotated and transformed alike, gate weights_proj(x), and takes its 2048"
+    " best as KV slots;"
 )
 ATTENTION = (
     " MLA, which writes each row's KV entry RMSNorm(latent) | rotated k_pe in E4M3 as it is (attn_mqa.k_scale"
@@ -318,8 +313,6 @@ DENSE_INDEX_INPUTS = (
     "weights_proj_weight",
     "k_norm_weight",
     "k_norm_bias",
-    "index_cos",
-    "index_sin",
     "index_k_cache",
     "page_table",
     "seq_lens",
@@ -396,28 +389,7 @@ MOE_INPUTS = (
 
 # a cache or a table: sglang sizes them by its server (its KV slots, index pages, context, positions), and a
 # kernel reads them by address, whatever their size
-SIZED_BY_SERVER = (
-    "page_table",
-    "kv_cache",
-    "index_k_cache",
-    "cos_cache",
-    "sin_cache",
-    "index_cos",
-    "index_sin",
-)
-
-
-def _by_dtype_where_sized_by_server(call: dict[str, Any]) -> dict[str, Any]:
-    """call, a cache or a table (SIZED_BY_SERVER) as its dtype alone: what a layer's fingerprint is of."""
-    return call | {name: getattr(call[name], "dtype", None) for name in SIZED_BY_SERVER if name in call}
-
-
-def _fp8_linears_shuffled(call: dict[str, Any]) -> bool:
-    """Whether the fp8 linear weights of a call are marked shuffled, as sglang's are: the reference reads
-    them so.
-    """
-    weights = [call[f"{name}_weight"] for name in FP8_LINEARS if f"{name}_weight" in call]
-    return all(getattr(weight, SHUFFLED, False) is True for weight in weights)
+SIZED_BY_SERVER = ("page_table", "kv_cache", "index_k_cache", "cos_cache", "sin_cache")
 
 
 def _selected_outputs(sizes: dict[str, int]) -> dict[str, torch.Tensor]:
@@ -430,7 +402,25 @@ def _selected_outputs(sizes: dict[str, int]) -> dict[str, torch.Tensor]:
     }
 
 
-class Glm53DenseIndexLayer(DistOperator):
+class _LayerOperator(DistOperator):
+    """What the three kinds share: which calls they support, and what of one their kernels are picked by."""
+
+    @classmethod
+    def fingerprint(cls, call: dict[str, Any]) -> tuple[Any, ...]:
+        """As Operator's, a cache or a table (SIZED_BY_SERVER) by its dtype alone."""
+        dtypes = {name: getattr(call[name], "dtype", None) for name in SIZED_BY_SERVER if name in call}
+        return super().fingerprint(call | dtypes)
+
+    @classmethod
+    def supports(cls, call: dict[str, Any]) -> bool:
+        """As Operator's, and the fp8 linear weights are marked shuffled, as sglang's are: the reference reads
+        them so.
+        """
+        weights = [call[f"{name}_weight"] for name in FP8_LINEARS if f"{name}_weight" in call]
+        return super().supports(call) and all(getattr(weight, SHUFFLED, False) is True for weight in weights)
+
+
+class Glm53DenseIndexLayer(_LayerOperator):
     """A dense layer of GLM-5.3 that selects its own KV."""
 
     name = "sglang.glm53_dense_index_layer@1"
@@ -453,21 +443,11 @@ class Glm53DenseIndexLayer(DistOperator):
     initializer = Glm53LayerInitializer
 
     @classmethod
-    def fingerprint(cls, call: dict[str, Any]) -> tuple[Any, ...]:
-        """As Operator's, a cache or a table (SIZED_BY_SERVER) by its dtype alone."""
-        return super().fingerprint(_by_dtype_where_sized_by_server(call))
-
-    @classmethod
-    def supports(cls, call: dict[str, Any]) -> bool:
-        """As Operator's, and the fp8 linear weights are marked shuffled."""
-        return super().supports(call) and _fp8_linears_shuffled(call)
-
-    @classmethod
     def infer_outputs(cls, call: dict[str, Any]) -> dict[str, torch.Tensor]:
         return _selected_outputs(cls.axis_sizes(call))
 
 
-class Glm53MoeIndexLayer(DistOperator):
+class Glm53MoeIndexLayer(_LayerOperator):
     """An MoE layer of GLM-5.3 that selects its own KV."""
 
     name = "sglang.glm53_moe_index_layer@1"
@@ -485,21 +465,11 @@ class Glm53MoeIndexLayer(DistOperator):
     initializer = Glm53LayerInitializer
 
     @classmethod
-    def fingerprint(cls, call: dict[str, Any]) -> tuple[Any, ...]:
-        """As Operator's, a cache or a table (SIZED_BY_SERVER) by its dtype alone."""
-        return super().fingerprint(_by_dtype_where_sized_by_server(call))
-
-    @classmethod
-    def supports(cls, call: dict[str, Any]) -> bool:
-        """As Operator's, and the fp8 linear weights are marked shuffled."""
-        return super().supports(call) and _fp8_linears_shuffled(call)
-
-    @classmethod
     def infer_outputs(cls, call: dict[str, Any]) -> dict[str, torch.Tensor]:
         return _selected_outputs(cls.axis_sizes(call))
 
 
-class Glm53MoeLayer(DistOperator):
+class Glm53MoeLayer(_LayerOperator):
     """An MoE layer of GLM-5.3 that attends the KV it is handed."""
 
     name = "sglang.glm53_moe_layer@1"
@@ -521,13 +491,3 @@ class Glm53MoeLayer(DistOperator):
     reference = Glm53MoeLayerReference
     baseline = Glm53LayerBaseline
     initializer = Glm53LayerInitializer
-
-    @classmethod
-    def fingerprint(cls, call: dict[str, Any]) -> tuple[Any, ...]:
-        """As Operator's, a cache or a table (SIZED_BY_SERVER) by its dtype alone."""
-        return super().fingerprint(_by_dtype_where_sized_by_server(call))
-
-    @classmethod
-    def supports(cls, call: dict[str, Any]) -> bool:
-        """As Operator's, and the fp8 linear weights are marked shuffled."""
-        return super().supports(call) and _fp8_linears_shuffled(call)
