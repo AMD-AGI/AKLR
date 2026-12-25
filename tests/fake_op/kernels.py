@@ -7,6 +7,7 @@ import inspect
 import json
 from pathlib import Path
 
+import pytest
 import torch
 
 from aklr.core.kernel import Kernel, KernelResults, TaskResult, WorkloadResult
@@ -122,6 +123,76 @@ amdhsa.version: [1, 2]
 ...
     .end_amdgpu_metadata
 """
+# The same for gfx1250, whose instructions are others: its waves are of 32 threads, the workgroup's id is in
+# ttmp9, and the assembler asks for the first three instructions at the start of a kernel.
+ASM_SOURCE_GFX1250 = """
+    .amdgcn_target "amdgcn-amd-amdhsa--gfx1250"
+    .amdhsa_code_object_version 6
+    .text
+    .protected sum
+    .globl sum
+    .p2align 8
+    .type sum,@function
+sum:
+    s_mov_b64 s[64:65], 0
+    v_nop
+    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+    s_load_b64 s[2:3], s[0:1], 0x18
+    v_lshl_or_b32 v0, ttmp9, 8, v0
+    s_wait_kmcnt 0
+    v_cmp_gt_i32_e32 vcc_lo, s3, v0
+    s_and_saveexec_b32 s3, vcc_lo
+    s_cbranch_execz done
+    s_load_b128 s[4:7], s[0:1], 0x0
+    s_load_b64 s[8:9], s[0:1], 0x10
+    s_wait_kmcnt 0
+    global_load_b32 v1, v0, s[4:5] scale_offset
+    global_load_b32 v2, v0, s[6:7] scale_offset
+    s_wait_loadcnt 0
+    v_add_f32_e32 v1, v1, v2
+    v_mul_f32_e32 v1, s2, v1
+    global_store_b32 v0, v1, s[8:9] scale_offset
+done:
+    s_endpgm
+end:
+    .size sum, end-sum
+
+    .rodata
+    .p2align 6
+    .amdhsa_kernel sum
+        .amdhsa_kernarg_size 32
+        .amdhsa_user_sgpr_count 2
+        .amdhsa_user_sgpr_kernarg_segment_ptr 1
+        .amdhsa_system_sgpr_workgroup_id_x 1
+        .amdhsa_wavefront_size32 1
+        .amdhsa_next_free_vgpr 3
+        .amdhsa_next_free_sgpr 66
+    .end_amdhsa_kernel
+
+    .amdgpu_metadata
+---
+amdhsa.kernels:
+  - .args:
+      - {.offset: 0, .size: 8, .value_kind: global_buffer, .address_space: global}
+      - {.offset: 8, .size: 8, .value_kind: global_buffer, .address_space: global}
+      - {.offset: 16, .size: 8, .value_kind: global_buffer, .address_space: global}
+      - {.offset: 24, .size: 4, .value_kind: by_value}
+      - {.offset: 28, .size: 4, .value_kind: by_value}
+    .group_segment_fixed_size: 0
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 32
+    .max_flat_workgroup_size: 256
+    .name: sum
+    .private_segment_fixed_size: 0
+    .sgpr_count: 68
+    .symbol: sum.kd
+    .vgpr_count: 3
+    .wavefront_size: 32
+amdhsa.target: amdgcn-amd-amdhsa--gfx1250
+amdhsa.version: [1, 2]
+...
+    .end_amdgpu_metadata
+"""
 ASM_ENTRY = """import struct
 
 import torch
@@ -173,8 +244,11 @@ def another_arch() -> Arch:
 
 
 def another_machine() -> Machine:
-    """A machine of this one's arch that this one is not."""
-    return next(known for known in Machine if known.arch == here() and known != this_machine())
+    """A machine of this one's arch that this one is not. The test is skipped where Machine has none."""
+    others = [known for known in Machine if known.arch == here() and known != this_machine()]
+    if not others:
+        pytest.skip(f"{this_machine()} is the only machine of {here()} AKLR knows")
+    return others[0]
 
 
 def kernel_file(workloads: list[dict], source: str = SOURCE) -> dict:
@@ -198,8 +272,12 @@ def hip_kernel_file(workloads: list[dict], source: str = HIP_SOURCE) -> dict:
     return kernel_file(workloads) | hip | {"sources": {"kernel.hip": source}}
 
 
-def asm_kernel_file(workloads: list[dict], entry: str = ASM_ENTRY, source: str = ASM_SOURCE) -> dict:
-    """An asm kernel file's JSON, as kernel_file's: source, with gfx000 made this machine's GPU, and entry."""
+def asm_kernel_file(workloads: list[dict], entry: str = ASM_ENTRY, source: str | None = None) -> dict:
+    """An asm kernel file's JSON, as kernel_file's: source, with gfx000 made this machine's GPU, and entry.
+    source is the one here for this machine's GPU where it is None.
+    """
+    if source is None:
+        source = ASM_SOURCE_GFX1250 if here() == Arch.GFX1250 else ASM_SOURCE
     asm = {"language": "asm", "requires": {"asm": ">=0"}, "entry": "entry.py::run"}
     sources = {"kernel.s": source.replace("gfx000", here()), "entry.py": entry}
     return kernel_file(workloads) | asm | {"sources": sources}
