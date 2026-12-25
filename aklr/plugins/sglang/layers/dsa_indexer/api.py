@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import weakref
+
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
 from aklr.plugins.sglang.layers.dsa_indexer.contract import (
@@ -267,6 +269,50 @@ def _keys_elsewhere(module, indexer) -> bool:
     return not module.apply_hadamard or module.fp4_index_k or indexer.dsa_shards_index_k()
 
 
+# a layer's front launch that did the prologue's work hands its results to the indexer's next call
+_HANDED_NOPE: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
+
+
+def hand_nope_result(indexer, q_fp8, head_weights) -> None:
+    """The quantized query heads [tokens, heads, 128] and head weights [tokens, heads] of a launch that also stored
+    this call's keys in the index-K cache: the indexer's next NoPE prologue returns them and computes nothing."""
+    _HANDED_NOPE[indexer] = (q_fp8, head_weights.unsqueeze(-1))
+
+
+def take_nope_result(indexer):
+    """The handed (q_fp8, head_weights [tokens, heads, 1]) of ``indexer``, once; None where nothing is handed."""
+    return _HANDED_NOPE.pop(indexer, None) if _HANDED_NOPE else None
+
+
+def index_k_pages(layer_id):
+    """(the layer's index-K pages as the NoPE tail writes them, what to call before storing into them), or
+    (None, None) where sglang would store elsewhere."""
+    pool, index_k_cache = _index_k_cache(layer_id)
+    if index_k_cache is None:
+        return None, None
+    return index_k_cache, lambda: _invalidate(pool, layer_id)
+
+
+def nope_prologue_takes(indexer, x, forward_batch) -> str | None:
+    """Why ``indexer``'s call in this step would not reach its NoPE prologue with a handed result; else None. Reads
+    the step's state alone, which every rank reads alike."""
+    from sglang.srt.layers.attention.dsa import dsa_indexer as indexer_module
+    from sglang.srt.layers.attention.dsa import dsa_indexer_hip
+
+    prologue = indexer.rocm_nope_prologue
+    # forward_cuda's own flag (use_cuda_graph is True on the layers' calls)
+    in_graph = indexer_module._is_in_piecewise_or_breakable_cuda_graph()
+    if prologue is None or not prologue.applies(x, forward_batch, in_graph, False):
+        return "the NoPE prologue does not apply"
+    if prologue.mono_k_norm and dsa_indexer_hip.fuse_index_k_norm(indexer, forward_batch):
+        return "the key's norm is fused into its store"
+    if indexer.__dict__.get("_mono_pre") is not None or indexer.fp4_index_k:
+        return "a monokernel hand-over or an FP4 index-K cache"
+    if _batch_falls_back(indexer_module, forward_batch):
+        return "a batch the indexer serves another way"
+    return None
+
+
 def _hidden_bf16(x):
     """The bf16 hidden states _get_q_k_bf16 and _get_k_bf16 project: x, or the third of
     fused_rms_fp8_group_quant's (fp8, scale, bf16); None for anything else."""
@@ -430,6 +476,8 @@ def _nope_prologue_forward(self, indexer, x, q_lora, forward_batch, layer_id, ac
     rank's slots and the query heads' quantization and head gate in one call. sglang keeps the monokernel's
     hand-over, an unmerged wk, the store that applies k_norm itself (the monokernel's, fuse_index_k_norm), the FP4
     index-K format and any other store."""
+    if (handed := take_nope_result(indexer)) is not None:
+        return handed
     import torch
     from sglang.srt.layers.attention.dsa import dsa_indexer as indexer_module
     from sglang.srt.layers.attention.dsa import dsa_indexer_hip

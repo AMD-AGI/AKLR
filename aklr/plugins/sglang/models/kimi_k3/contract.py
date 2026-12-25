@@ -578,12 +578,14 @@ KIMI_K3_MOE_FRONT_SHARED = OpContract(
     description=(
         "What Kimi-K3's MoE does with its float32 front output between the front GEMM and the experts on sglang "
         "1.0.0's ROCm decode path, in one call where sglang makes three (situ_and_mul with the routed input's cast "
-        "riding it, route_radix4, and the bf16 GEMM of the SiTU product): front's row is [gate | up | router "
+        "riding it, its router, and the bf16 GEMM of the SiTU product): front's row is [gate | up | router "
         "logits | latent], gate and up shared_inter_dim wide. shared_out = bf16(act @ shared_w2.T), act = "
         "bf16(beta tanh(g / beta) sigmoid(g) * linear_beta tanh(u / linear_beta)) summed in float32; "
         "routed_input = bf16(latent); topk_ids the 16 experts of highest sigmoid(logit) + correction_bias, "
         "highest first (equal values in aiter's wave64 traversal order, a NaN below every number), topk_weights "
-        "their sigmoids times routed_scaling_factor, divided by their sum when renormalize."
+        "their sigmoids times routed_scaling_factor, divided by their sum when renormalize. The router is "
+        "aiter's biased_grouped_topk at 64 and 128 rows (Kimi-K3's decode steps, "
+        "SGLANG_K3_RADIX4_TOPK off) and route_radix4 at every other row count (Kimi-K3.1's)."
     ),
     op_type="kimi_k3",
     axes={
@@ -630,6 +632,10 @@ KIMI_K3_MOE_FUSED_FRONT = OpContract(
         "front in its own order, which is all it may differ from sglang's two launches by: the outputs are held to "
         "a GEMM's bounds, and the reference's check holds a token's routing to the ranking values within its "
         "slack."
+        " Premise: a launch runs on a stream that is not limited to a subset of the GPU's compute units, with "
+        "no other launch holding compute units for long beside it. Its workgroups wait on one another; where "
+        "they do not all get to run, it can stop, about 250 to 270 s in, with a write to the null page that "
+        "ends the process. It does not complete, so it returns no wrong values."
     ),
     op_type="kimi_k3",
     axes={
@@ -716,6 +722,10 @@ KIMI_K3_MOE_FUSED_FRONT_SORTED = OpContract(
         "topk + slot, num_valid_ids the rows in use and n_tokens. The order of an expert's routes among its rows "
         "is the kernel's (aiter's own sort leaves it to a race), and what lies past the rows in use is not read: "
         "the reference's check accepts any such sort."
+        " Premise: a launch runs on a stream that is not limited to a subset of the GPU's compute units, with "
+        "no other launch holding compute units for long beside it. Its workgroups wait on one another; where "
+        "they do not all get to run, it can stop, about 250 to 270 s in, with a write to the null page that "
+        "ends the process. It does not complete, so it returns no wrong values."
     ),
     op_type="kimi_k3",
     axes={
