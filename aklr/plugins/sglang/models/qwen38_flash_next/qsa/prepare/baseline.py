@@ -218,7 +218,11 @@ def _attention_parts(
     """
     from sglang.kernels.ops.attention.rotary_triton import triton_mrope_fused
     from sglang.srt.layers.quantization.fp8_utils import apply_fp8_linear
-    from sglang.srt.models.utils import fused_qk_gemma_rmsnorm_with_gate
+
+    try:
+        from sglang.srt.layers.qk_norm import fused_qk_gemma_rmsnorm_with_gate
+    except ImportError:  # sglang 1.0.0 has it elsewhere
+        from sglang.srt.models.utils import fused_qk_gemma_rmsnorm_with_gate
 
     m, d = len(hidden_states), len(q_norm_weight)
     heads = weight.shape[0] // d // 2 - kv

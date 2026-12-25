@@ -32,6 +32,7 @@ python3 -m pytest tests/core/test_platform.py::test_a_switch_set_to_anything_but
 - 需要 GPU 的测试，在没有 GPU 或 GPU 数量不够的机器上跳过。
 - 需要编译 HIP 的测试，在没有 `hipcc` 或 `ninja` 的机器上跳过。
 - 需要汇编的测试，在没有 ROCm 的 `clang`、`ld.lld` 或 `llvm-readelf` 的机器上跳过。
+- 需要同一种架构的另一种型号的测试，在 `Machine` 里这种架构只有一种型号时跳过。
 - SGLang plugin 的测试，在没有安装 SGLang 的环境里跳过。vLLM plugin 的测试同理。aiter plugin 的测试需要 aiter 0.1.30 及以上。要把 SGLang 和 vLLM 的都测到，需要在两个镜像里各运行一次。
 
 ## 2 规则

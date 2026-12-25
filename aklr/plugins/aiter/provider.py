@@ -6,23 +6,27 @@ aiter finds it by the entry point in pyproject.toml, and it serves nothing until
 aiter.plugin.configure(enable=["aklr"]), as AKLR's sglang and vLLM plugins are to do.
 """
 
+import importlib
 from collections.abc import Mapping
+from contextlib import suppress
 from typing import Any
 
 from aiter import plugin
 
 from aklr.core import runtime
+from aklr.core.logger import logger
 from aklr.core.operator import Operator
 from aklr.core.platform.env import env_flag
 from aklr.plugins import declare
-from aklr.plugins.aiter import declared
+from aklr.plugins.aiter import AiterOp, declared
 
 
 class Provider:
     """Serves the ops declared with aiter_op under aklr/plugins/aiter, those whose aiter versions and whose
-    operator's requires the installed libraries meet; the log tells which, and why not the others. An
-    operator whose inputs are not its op's function's parameters raises, and so does an op at a version
-    that two operators name. Serves nothing with AKLR_PLUGIN or AKLR_PLUGIN_AITER at 0.
+    operator's requires the installed libraries meet, and which aiter has at the version declared; the log
+    tells which, and why not the others. An operator whose inputs are not its op's function's parameters
+    raises, and so does an op at a version that two operators name. Serves nothing with AKLR_PLUGIN or
+    AKLR_PLUGIN_AITER at 0.
     """
 
     name = "aklr"
@@ -33,6 +37,8 @@ class Provider:
         self.operators: dict[tuple[str, int], type[Operator]] = {}
         for op in declared() if on else ():
             if not declare.is_for_installed(op.operator.name, {"aiter": op.version}, op.operator.requires):
+                continue
+            if not _is_at_version_declared(op):
                 continue
             if (op.target, op.op_version) in self.operators:
                 raise ValueError(f"aiter's {op.target} at version {op.op_version} is named by two operators")
@@ -59,6 +65,28 @@ class Provider:
                 run=choice.run,
             )
         return self._candidates[key]
+
+
+def _is_at_version_declared(op: AiterOp) -> bool:
+    """Whether aiter has the op at the version declared; one it has at another is warned of. aiter's own
+    version does not tell: a build between two releases may have ops of the later one. The op's is in the
+    table _check reads, once the op's module is imported; an op not found there is taken to be at the version.
+    """
+    with suppress(ImportError):
+        importlib.import_module(op.path.removesuffix(".py").replace("/", "."))
+    routed = getattr(plugin, "_routed_ops", {}).get(op.target)
+    version = getattr(getattr(routed, "op", None), "version", op.op_version)
+    if version != op.op_version:
+        logger.warning(
+            "%s is not served: aiter's %s is at version %s, not %s",
+            op.operator.name,
+            op.target,
+            version,
+            op.op_version,
+            once=True,
+            rank=0,
+        )
+    return bool(version == op.op_version)
 
 
 def _check(operator: type[Operator], function: str) -> None:
