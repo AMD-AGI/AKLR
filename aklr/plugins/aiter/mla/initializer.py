@@ -82,7 +82,8 @@ def _plain(trace: str, step: list[list[int]], ranks: int, rank: int, drawn: torc
 
 def _sparse_schedule(inputs: dict[str, Any], longest: int) -> dict[str, torch.Tensor]:
     """aiter's schedule for these inputs, as the engine makes it for sparse attention:
-    buffers sized once for MAX_ROWS rows, filled for this call's rows.
+    buffers sized once for MAX_ROWS rows, filled for this call's rows. On the GPU wherever the inputs are, as
+    aiter makes it there.
     """
     from aiter import get_mla_metadata_info_v1, get_mla_metadata_v1  # on use: AKLR also loads without aiter
 
@@ -91,12 +92,13 @@ def _sparse_schedule(inputs: dict[str, Any], longest: int) -> dict[str, torch.Te
         MAX_ROWS, 1, q.shape[1], q.dtype, kv.dtype, is_sparse=True, fast_mode=True
     )
     buffers = {
-        name: torch.empty(size, dtype=dtype) for name, (size, dtype) in zip(SCHEDULE, sizes, strict=True)
+        name: torch.empty(size, dtype=dtype, device="cuda")
+        for name, (size, dtype) in zip(SCHEDULE, sizes, strict=True)
     }
     get_mla_metadata_v1(
-        inputs["qo_indptr"],
-        inputs["kv_indptr"],
-        inputs["kv_last_page_lens"],
+        inputs["qo_indptr"].cuda(),
+        inputs["kv_indptr"].cuda(),
+        inputs["kv_last_page_lens"].cuda(),
         q.shape[1],
         1,
         True,
@@ -121,13 +123,13 @@ def _sparse_schedule(inputs: dict[str, Any], longest: int) -> dict[str, torch.Te
 def _plain_schedule(inputs: dict[str, Any]) -> dict[str, Any]:
     """aiter's schedule for these inputs, as the engine's aiter MLA backend makes it:
     as many parts a request at most as the GPU has CUs, which it passes as num_kv_splits too, round robin
-    with context parallel.
+    with context parallel. On the GPU, as _sparse_schedule's.
     """
     from aiter import get_mla_metadata_info_v1, get_mla_metadata_v1  # on use: AKLR also loads without aiter
 
     q, kv, queries = inputs["q"], inputs["kv_buffer"], inputs["max_seqlen_q"]
     requests = inputs["kv_indptr"].shape[0] - 1
-    splits = torch.cuda.get_device_properties(q.device).multi_processor_count
+    splits = torch.cuda.get_device_properties().multi_processor_count
     sizes = get_mla_metadata_info_v1(
         requests,
         queries,
@@ -139,12 +141,13 @@ def _plain_schedule(inputs: dict[str, Any]) -> dict[str, Any]:
         max_split_per_batch=splits,
     )
     buffers = {
-        name: torch.empty(size, dtype=dtype) for name, (size, dtype) in zip(SCHEDULE, sizes, strict=True)
+        name: torch.empty(size, dtype=dtype, device="cuda")
+        for name, (size, dtype) in zip(SCHEDULE, sizes, strict=True)
     }
     get_mla_metadata_v1(
-        inputs["qo_indptr"],
-        inputs["kv_indptr"],
-        inputs["kv_last_page_lens"],
+        inputs["qo_indptr"].cuda(),
+        inputs["kv_indptr"].cuda(),
+        inputs["kv_last_page_lens"].cuda(),
         q.shape[1],
         1,
         False,
