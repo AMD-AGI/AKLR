@@ -565,7 +565,7 @@ def test_a_triton_version_not_compiled_ahead_is_compiled_just_in_time(
 
 
 @needs_triton
-def test_a_triton_version_whose_code_object_is_missing_is_compiled_just_in_time(
+def test_a_triton_version_whose_code_object_is_missing_is_compiled_just_in_time_once(
     operator, aot_dir, triton_cache, monkeypatch
 ):
     kernel = compiled_ahead(operator, aot_dir, [4])
@@ -573,23 +573,32 @@ def test_a_triton_version_whose_code_object_is_missing_is_compiled_just_in_time(
     code_object.unlink()
     hits = listen(monkeypatch)
     a, b = cpu_call(4)
-    assert torch.equal(build(kernel)(a, b), a + b)
-    assert hits == [False]
+    for _ in range(2):  # the second as in another process
+        assert torch.equal(build(kernel)(a, b), a + b)
+        _unload(f"_aklr_{artifact_path(kernel).name}")
+    assert hits == [False, True]
 
 
 @needs_triton
-def test_an_artifact_wins_over_what_the_cache_holds_by_the_same_name(operator, aot_dir, triton_cache):
+def test_a_triton_version_in_the_cache_is_left_as_it_is_and_one_that_is_broken_is_made_anew(
+    operator, aot_dir, triton_cache, tmp_path
+):
     kernel = compiled_ahead(operator, aot_dir, [4])
     (group,) = (aot_dir / artifact_path(kernel) / "cache").glob("*/__grp__*")
     linked = triton_cache / group.parent.name / group.name
     linked.parent.mkdir()
-    linked.write_text("half of a gro")
+    code_object = linked.with_name("add.hsaco")
+    code_object.touch()
+    just_in_time = json.dumps({"child_paths": {"add.hsaco": str(code_object)}})
+    linked.write_text(just_in_time)
     build(kernel)
-    paths = json.loads(linked.read_text())["child_paths"].values()
-    assert {Path(path).parent for path in paths} == {group.parent}
-    written = linked.stat().st_mtime_ns
-    build(kernel)
-    assert linked.stat().st_mtime_ns == written  # the same: left as it is
+    assert linked.read_text() == just_in_time
+    dangling = json.dumps({"child_paths": {"add.hsaco": str(tmp_path / "removed.hsaco")}})
+    for broken in ("half of a gro", dangling):
+        linked.write_text(broken)
+        build(kernel)
+        paths = json.loads(linked.read_text())["child_paths"].values()
+        assert {Path(path).parent for path in paths} == {group.parent}
 
 
 @needs_triton
@@ -697,6 +706,13 @@ def test_a_flydsl_kernel_is_compiled_for_its_arch_whatever_the_environment_names
     (version,) = aot_dir.rglob("*.pkl")
     module = pickle.loads(version.read_bytes())._ir_text  # as MLIR's text, which names the GPU
     assert f'chip = "{here()}"' in module and f'chip = "{another_arch()}"' not in module
+
+
+@needs_flydsl
+def test_a_flydsl_version_compiled_ahead_can_be_read_by_other_users(operator, aot_dir):
+    flydsl_ahead(operator, aot_dir, [4])
+    (version,) = aot_dir.rglob("*.pkl")
+    assert version.stat().st_mode & 0o777 == 0o644
 
 
 @needs_flydsl

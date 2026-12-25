@@ -82,7 +82,8 @@ class DslBuilder(PythonBuilder):
 
 class TritonBuilder(DslBuilder):
     """triton: its cache has a directory per compiled function, named after the key Triton finds it by. A
-    group there names the function's files by their full paths, so linking writes that alone.
+    group there names the function's files by their full paths, so linking writes that alone, where there
+    is none that can be used.
     """
 
     def _link(self, cache: Path) -> None:
@@ -93,7 +94,7 @@ class TritonBuilder(DslBuilder):
             # .source is not packed; any other file that is missing has Triton compile the function
             files = {name: str(group.parent / name) for name in names if not name.endswith(".source")}
             linked, name = FileCacheManager(group.parent.name), group.name.removeprefix("__grp__")
-            if linked.get_group(name) != files:
+            if linked.get_group(name) is None:  # not there, or broken, or of files that are gone
                 linked.put_group(name, files)
 
 

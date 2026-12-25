@@ -78,6 +78,8 @@ def _compile(kernels: list[tuple[Kernel, type[Operator]]], directory: Path) -> f
                 precompile(**inputs)
         if not any(directory.glob("cache/*/*")):
             raise RuntimeError(f"{kernel.precompile} compiles nothing")
+    for version in directory.glob("cache/*/*.pkl"):
+        version.chmod(0o644)  # FlyDSL has only its owner read them, and a server may be another user
     return time.monotonic() - started
 
 

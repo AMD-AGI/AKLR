@@ -457,7 +457,7 @@ aklr/data/aot/
                                            flydsl 每个启动函数至少一个目录，每个版本一个 .pkl 文件
 ```
 
-加载 `triton` 的产物时，AKLR 在 Triton 自己的缓存（`$TRITON_CACHE_DIR`，默认是 `~/.triton/cache`）里写入指向产物的索引文件，Triton 就会从产物里读。缓存写不进去时打印警告，当场编译。
+加载 `triton` 的产物时，AKLR 在 Triton 自己的缓存（`$TRITON_CACHE_DIR`，默认是 `~/.triton/cache`）里写入指向产物的索引文件，Triton 就会从产物里读。缓存里已有的索引文件能用时不动它；损坏的，或者指向的文件已经不在的，会重写。缓存写不进去时打印警告，当场编译。
 
 加载 `flydsl` 的产物时做法相同：AKLR 在 FlyDSL 自己的缓存（`$FLYDSL_RUNTIME_CACHE_DIR`，默认是 `~/.flydsl/cache`）里为每个 `.pkl` 文件建一个指向产物的符号链接。缓存里已经有同名的文件时不动它：键相同，编译的结果就相同。指向的文件已经不在的旧链接会重建。
 

@@ -2,12 +2,14 @@
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
 import multiprocessing
+import os
 import queue
 import socket
 import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from multiprocessing.connection import Connection, wait
+from pathlib import Path
 from typing import Any, TypeVar
 
 T = TypeVar("T")
@@ -118,6 +120,10 @@ def _serve(
     not every exception pickles. It ends when killed, or when the evaluation is gone. member is its rank,
     how many ranks there are and the port they meet at.
     """
+    # Their own defaults, set as importing sglang or aiter, which a baseline does, else moves them: away from
+    # where build linked what was compiled ahead
+    os.environ.setdefault("TRITON_CACHE_DIR", str(Path.home() / ".triton" / "cache"))
+    os.environ.setdefault("FLYDSL_RUNTIME_CACHE_DIR", str(Path.home() / ".flydsl" / "cache"))
     import torch
 
     torch.cuda.set_device(device)
