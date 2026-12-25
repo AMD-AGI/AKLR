@@ -1,0 +1,2648 @@
+{
+  "operator": "aiter.rmsnorm_with_add@1",
+  "description": "aiter's rmsnorm_with_add of 8192 columns: residual_out = input + residual_in; out = residual_out * rsqrt(mean(residual_out**2) + epsilon) * weight, the mean over the row. A program is a row, loaded at once.",
+  "authors": [],
+  "arch": "gfx1250",
+  "workloads": [
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 1
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-06
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 2
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-06
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 4
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-06
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 6
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-06
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 8
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-06
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 12
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-06
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 16
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-06
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 18
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-06
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 24
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-06
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 30
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-06
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 32
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-06
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 36
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-06
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 42
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-06
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 48
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-06
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 60
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-06
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 64
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-06
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 66
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-06
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 72
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-06
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 78
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-06
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 84
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-06
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 90
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-06
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 96
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-06
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 128
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-06
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 256
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-06
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 512
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-06
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 1024
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-06
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 2048
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-06
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 4096
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-06
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 1
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-05
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 2
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-05
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 4
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-05
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 6
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-05
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 8
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-05
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 12
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-05
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 16
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-05
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 18
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-05
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 24
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-05
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 30
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-05
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 32
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-05
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 36
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-05
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 42
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-05
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 48
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-05
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 60
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-05
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 64
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-05
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 66
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-05
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 72
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-05
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 78
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-05
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 84
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-05
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 90
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-05
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 96
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-05
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 128
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-05
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 256
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-05
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 512
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-05
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 1024
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-05
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 2048
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-05
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    },
+    {
+      "operator": "aiter.rmsnorm_with_add@1",
+      "axes": {
+        "n_tokens": {
+          "fixed": 4096
+        },
+        "hidden_size": {
+          "fixed": 8192
+        }
+      },
+      "inputs": {
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_in": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "residual_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "epsilon": {
+          "scalar": 1e-05
+        },
+        "gemma_norm": {
+          "scalar": false
+        },
+        "use_model_sensitive_rmsnorm": {
+          "scalar": 0
+        }
+      }
+    }
+  ],
+  "language": "triton",
+  "requires": {
+    "triton": ">=3.8"
+  },
+  "entry": "kernel.py::run",
+  "sources": {
+    "kernel.py": "\"\"\"Triton RMSNorm of input + residual_in for 16-bit rows, in float32 from the unrounded sum, which is stored\nrounded. A program is a row, all of it loaded at once: with few rows a call is as long as its waits for memory.\"\"\"\n\nimport triton\nimport triton.language as tl\n\n\n@triton.jit\ndef _add_rms_norm(x_ptr, r_ptr, sum_ptr, w_ptr, out_ptr, eps, WIDTH: tl.constexpr):\n    dtype = out_ptr.dtype.element_ty\n    cols = tl.arange(0, WIDTH)\n    at = tl.program_id(0).to(tl.int64) * WIDTH + cols\n    # the weight too before the sum is needed: loaded where it is used, it would be one more wait\n    weight = tl.load(w_ptr + cols)\n    x = tl.load(x_ptr + at)\n    residual = tl.load(r_ptr + at)\n    total = x.to(tl.float32) + residual.to(tl.float32)\n    tl.store(sum_ptr + at, total.to(dtype))\n    scale = tl.rsqrt(tl.sum(total * total, axis=0) / WIDTH + eps)\n    tl.store(out_ptr + at, (total * scale * weight.to(tl.float32)).to(dtype))\n\n\ndef run(\n    out, input, residual_in, residual_out, weight, epsilon, gemma_norm=False, use_model_sensitive_rmsnorm=0\n):\n    rows, width = input.shape\n    # more waves a row while the rows leave the GPU room, from timings on MI455X\n    num_warps = 16 if rows <= 256 else 8\n    _add_rms_norm[(rows,)](\n        input, residual_in, residual_out, weight, out, epsilon, WIDTH=width, num_warps=num_warps\n    )\n"
+  }
+}
