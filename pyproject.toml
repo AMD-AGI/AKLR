@@ -46,7 +46,6 @@ aklr = ["data/aot/**"]
 aklr = [
     "data/aot/**/*.pyc",
     "data/aot/**/*.lock",
-    "data/aot/**/*.source",  # triton
     "data/aot/**/*.o",  # hip, asm
     "data/aot/**/build.ninja",  # hip, as are the two below
     "data/aot/**/.ninja_*",

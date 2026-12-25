@@ -453,6 +453,18 @@ def test_a_real_kernel_compiled_ahead_is_loaded_and_not_compiled_again(
         assert torch.equal(run(a, b), a + b)
 
 
+@pytest.mark.parametrize(
+    "language", [pytest.param("triton", marks=needs_triton), pytest.param("flydsl", marks=needs_flydsl)]
+)
+def test_an_artifact_has_none_of_the_files_that_only_compiling_needs(operator, aot_dir, language):
+    data = {"triton": triton_file, "flydsl": flydsl_file}[language]([4])
+    build_ahead([put_kernel(operator, "000000b1", data)], here(), aot_dir)
+    (artifact,) = (path for path in (aot_dir / here()).iterdir() if path.is_dir())
+    assert files_in(artifact / "cache")
+    assert not [name for name in files_in(artifact) if name.endswith((".lock", ".source"))]
+    assert {path.name for path in artifact.iterdir()} - {"__pycache__"} == {"kernel.py", "cache"}
+
+
 # ---- triton ----
 
 

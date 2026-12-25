@@ -473,7 +473,7 @@ aklr/data/aot/
 - `triton` 或 `flydsl` 的产物里没有某次调用需要的版本时，当场编译这个版本，放进它们自己的缓存。
 - 设置 `AKLR_DISABLE_JIT=1` 时，没有产物、产物的版本不符或者加载不了的 kernel，第一次调用时报错，不当场编译，缓存里以前编译好的也不用。它只看 kernel 有没有可用的产物：`triton` 或 `flydsl` 的产物里缺少某个版本时，仍然当场编译。`aot build` 不受影响。
 
-`aklr/data/aot/` 不提交到 git。构建 wheel 时目录里有产物，产物就会打包进去。加载时用不到的文件不打包，例如 `.o`、`.lock` 和 Triton 的 `.source`，见 `pyproject.toml` 的 `exclude-package-data`。
+`aklr/data/aot/` 不提交到 git。构建 wheel 时目录里有产物，产物就会打包进去。加载时用不到的文件不打包，例如 `.o` 和 `.lock`，见 `pyproject.toml` 的 `exclude-package-data`。
 
 ## 4 合格的标准
 
