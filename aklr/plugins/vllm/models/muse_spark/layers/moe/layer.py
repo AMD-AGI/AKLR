@@ -7,19 +7,16 @@ from typing import Any
 
 import torch
 from aiter.ops.quant import per_1x32_f4_quant_hip
-from vllm.distributed import tensor_model_parallel_all_reduce
 from vllm.models.muse_spark.amd import ulysses_sp as usp
 from vllm.models.muse_spark.amd.model import MuseSparkMoE, TokenShard, UlyssesShard
 
-from aklr.core.runtime import Choice, dispatcher
+from aklr.core.runtime import dispatcher
 from aklr.plugins.vllm.models.muse_spark.choose import choose_kernel, tp_disable_reasons
 from aklr.plugins.vllm.models.muse_spark.layers.moe.operator import MuseSparkMoEBlock
 from aklr.plugins.vllm.models.muse_spark.layers.moe_experts.layer import (
     AklrMuseSparkAiterExperts,
     AklrMuseSparkRoutedExperts,
 )
-from aklr.plugins.vllm.models.muse_spark.layers.moe_front.operator import MuseSparkMoEFront
-from aklr.plugins.vllm.models.muse_spark.layers.moe_tail.operator import MuseSparkMoETail
 from aklr.plugins.vllm.models.muse_spark.layers.row_quant.operator import MuseSparkRowQuant
 
 
@@ -108,15 +105,9 @@ class AklrMuseSparkMoE(MuseSparkMoE):  # type: ignore[misc]  # vLLM's class
 
 class AklrMuseSparkTpMoE(AklrMuseSparkMoE):
     """AklrMuseSparkMoE in a server of several GPUs, where the GPUs also compute together: a step's whole MoE
-    where it has a kernel; else, where vLLM's decode MoE does not take the step, its start and its end, each
-    where it has one, around the experts; else as AklrMuseSparkMoE. Each kernel is picked on every GPU alike,
-    before anything of the step is launched.
+    where it has a kernel, picked on every GPU alike before anything of the step is launched; else as
+    AklrMuseSparkMoE.
     """
-
-    def __init__(self, vllm_config: Any, layer_idx: int, prefix: str = "") -> None:
-        super().__init__(vllm_config, layer_idx, prefix)
-        # the kernels of the MoE's start and end by the step's tokens
-        self._ends: dict[int, tuple[Choice | None, Choice | None]] = {}
 
     def forward(self, hidden_states: torch.Tensor, shard: TokenShard | None = None) -> torch.Tensor:
         """vLLM's MuseSparkMoE.forward."""
@@ -135,69 +126,7 @@ class AklrMuseSparkTpMoE(AklrMuseSparkMoE):
             if self.moe_router.capture_fn is not None:  # the server returns the routed experts
                 self.moe_router.capture_fn(topk_ids)
             return out  # type: ignore[no-any-return]  # a kernel's
-        front, tail = self._pick_ends(hidden_states, experts)
-        if front is None and tail is None:
-            return super().forward(hidden_states)  # type: ignore[no-any-return]  # vLLM's
-        return self._run_parts(hidden_states, experts, front, tail)
-
-    def _run_parts(
-        self,
-        hidden_states: torch.Tensor,
-        experts: AklrMuseSparkAiterExperts,
-        front: Choice | None,
-        tail: Choice | None,
-    ) -> torch.Tensor:
-        """vLLM's forward for experts that take a row a route, with the start and the end a kernel each."""
-        if front is None:
-            router_logits = self._router_logits(hidden_states)
-            rows = self._pool(hidden_states)
-        else:
-            rows, topk_weights, topk_ids = front.run(*self._front_inputs(hidden_states))
-            # as vLLM's _gather_routes hands the experts the routes it has: the logits then are not read
-            self.moe_router.set_precomputed_routes(topk_weights, topk_ids)
-            router_logits = topk_weights.new_empty(()).expand(rows.shape[0], self.num_experts)
-            experts.defer_norm(rows, self.pre_expert_norm)
-        experts.leave_finalize = tail is not None
-        try:
-            experts_out = self.experts(hidden_states=rows, router_logits=router_logits)
-        finally:
-            experts.leave_finalize = False
-        left, experts.unfinalized = experts.unfinalized, None
-        if tail is not None and left is not None:
-            return tail.run(*self._tail_inputs(*left))  # type: ignore[no-any-return]  # a kernel's
-        if self.defer_reduce:
-            experts_out = tensor_model_parallel_all_reduce(experts_out)
-        return self.unpooler(experts_out)[0]  # type: ignore[no-any-return]  # vLLM's
-
-    def _pick_ends(
-        self, hidden_states: torch.Tensor, experts: AklrMuseSparkAiterExperts
-    ) -> tuple[Choice | None, Choice | None]:
-        """The kernels of the MoE's start and end for a step of this size, None where vLLM is to run them.
-
-        None for a step vLLM's decode MoE takes: it replaces all of the MoE at once, and a part's speedup is
-        over vLLM's code for the other steps. Only a kernel of the whole MoE is measured against it.
-        """
-        tokens = hidden_states.shape[0]
-        if tokens in self._ends:
-            return self._ends[tokens]
-        if torch.cuda.is_current_stream_capturing():  # a kernel not run before is not compiled
-            return None, None
-        if self.decode_moe is not None and self.decode_moe.kernels(self, tokens) is not None:
-            self._ends[tokens] = (None, None)
-            return None, None
-        front = choose_kernel(MuseSparkMoEFront, self._front_inputs(hidden_states))
-        # The end's inputs are not there yet: tensors of their shapes, without the memory
-        one = hidden_states.new_empty(())
-        weight = hidden_states.new_empty((), dtype=torch.float32)
-        width = self.pre_expert_norm.hidden_size
-        routes = (tokens, self.top_k)
-        tail = None
-        if self.defer_reduce:  # else vLLM's runner reduces, after the finalize
-            tail = choose_kernel(
-                MuseSparkMoETail, self._tail_inputs(one.expand(*routes, width), weight.expand(routes))
-            )
-        self._ends[tokens] = (front, tail)
-        return front, tail
+        return super().forward(hidden_states)  # type: ignore[no-any-return]  # vLLM's
 
     def _inputs(self, hidden_states: torch.Tensor, experts: AklrMuseSparkAiterExperts) -> tuple[Any, ...]:
         """The inputs of the operator of the whole MoE."""
@@ -224,29 +153,6 @@ class AklrMuseSparkTpMoE(AklrMuseSparkMoE):
         """The mask of this GPU's experts and their weights."""
         routed, quant = self.experts.routed_experts, experts.quant_config
         return routed.expert_map, routed.w13_weight, quant.w1_scale, routed.w2_weight, quant.w2_scale
-
-    def _front_inputs(self, hidden_states: torch.Tensor) -> tuple[Any, ...]:
-        router = self.moe_router
-        return (
-            hidden_states,
-            self.router.weight,
-            router.expert_bias,
-            self.pooler.weight,
-            router.top_k,
-            router.router_score_division_eps,
-            router.route_scale,
-        )
-
-    def _tail_inputs(self, routed: torch.Tensor, topk_weights: torch.Tensor) -> tuple[Any, ...]:
-        norm = self.post_expert_norm
-        return (
-            routed,
-            topk_weights,
-            norm.weight,
-            self.unpooler.weight,
-            norm.variance_epsilon,
-            norm.fused_gain_center,
-        )
 
     @classmethod
     def config_disable_reasons(cls, vllm_config: Any) -> list[str]:

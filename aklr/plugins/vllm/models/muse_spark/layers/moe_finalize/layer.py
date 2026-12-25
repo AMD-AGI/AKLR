@@ -40,10 +40,6 @@ class AklrMuseSparkTopKWeightAndReduce(MuseSparkTopKWeightAndReduce):  # type: i
         """vLLM's MuseSparkTopKWeightAndReduce.apply."""
         mask = self._experts.take_expert_mask()
         routed, norm = self._experts._route_output, self.fused_norm
-        # the layer's kernel reads every route: not where the experts left some unwritten
-        if self._experts.leave_finalize and routed is not None and self._experts._route_expert_map is None:
-            self._experts.unfinalized = (self._experts._take_route_output(), topk_weights)
-            return output  # unwritten: the layer does not read it
         choice = None
         if (
             not (apply_router_weight_on_input or self.pre_norm_all_reduce or output is None)

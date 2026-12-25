@@ -177,8 +177,6 @@ MTP 和 DSpark 是草稿模型，架构名和主模型不同，所以单独登�
 | attention 之后的边界：post-norm、残差相加、FFN 的输入 norm | `vllm.muse_spark_attention_boundary@1` | `models/muse_spark/layers/attention_boundary/` |
 | attention 的输出投影，连同后面的边界，多卡 | `vllm.muse_spark_attention_tail@1` | `models/muse_spark/layers/attention_tail/` |
 | 整个 MoE，权重是 MXFP4，多卡 | `vllm.muse_spark_moe@1` | `models/muse_spark/layers/moe/` |
-| MoE 的前段：pooler、router、选专家，多卡 | `vllm.muse_spark_moe_front@1` | `models/muse_spark/layers/moe_front/` |
-| MoE 的后段：finalize、求和、unpooler，多卡 | `vllm.muse_spark_moe_tail@1` | `models/muse_spark/layers/moe_tail/` |
 | MoE 的 routed experts，权重是 MXFP4，两种：输出全部路由、只输出本卡的路由 | `vllm.muse_spark_experts@1`、`vllm.muse_spark_owned_experts@1` | `models/muse_spark/layers/moe_experts/` |
 | MoE 的 routed experts，输入已经量化成 MXFP4，只输出本卡的路由 | `vllm.muse_spark_owned_experts_mxfp4@1` | `models/muse_spark/layers/moe_experts/` |
 | MoE 的 finalize，单卡部分 | `vllm.muse_spark_moe_finalize@1` | `models/muse_spark/layers/moe_finalize/` |

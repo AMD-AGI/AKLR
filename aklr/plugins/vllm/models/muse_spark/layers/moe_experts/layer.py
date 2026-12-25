@@ -31,9 +31,6 @@ class AklrMuseSparkAiterExperts(MuseSparkAiterExperts):  # type: ignore[misc]  #
         super().__init__(moe_config, quant_config)
         self._deferred: tuple[torch.Tensor, MuseSparkRMSNorm] | None = None
         self._expert_mask: torch.Tensor | None = None
-        # whether the finalize is to leave its work to the layer, then the routes and their weights it left
-        self.leave_finalize = False
-        self.unfinalized: tuple[torch.Tensor, torch.Tensor] | None = None
 
     def defer_norm(self, rows: torch.Tensor, norm: MuseSparkRMSNorm) -> None:
         """Leaves the pre-expert norm of rows, the next apply's hidden_states, to that apply."""

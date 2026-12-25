@@ -10,61 +10,6 @@
       "operator": "vllm.muse_spark_moe_finalize@1",
       "axes": {
         "m": {
-          "fixed": 752
-        },
-        "r": {
-          "fixed": 8
-        },
-        "d": {
-          "fixed": 4096
-        },
-        "n": {
-          "fixed": 257
-        }
-      },
-      "inputs": {
-        "output": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "routed": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "topk_weights": {
-          "tensor": {
-            "dtype": "float32"
-          }
-        },
-        "topk_ids": {
-          "tensor": {
-            "dtype": "int32"
-          }
-        },
-        "expert_mask": {
-          "tensor": {
-            "dtype": "int32"
-          }
-        },
-        "norm_weight": {
-          "tensor": {
-            "dtype": "bfloat16"
-          }
-        },
-        "eps": {
-          "scalar": 1e-08
-        },
-        "gain_center": {
-          "scalar": 1.0
-        }
-      }
-    },
-    {
-      "operator": "vllm.muse_spark_moe_finalize@1",
-      "axes": {
-        "m": {
           "fixed": 8192
         },
         "r": {
