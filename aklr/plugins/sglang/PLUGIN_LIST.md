@@ -89,6 +89,8 @@
 | `GlmMoeDsaForCausalLM` | GLM-5.3 | `monokernels/glm53/` |
 | `GlmMoeDsaForCausalLMNextN` | GLM-5.3 的草稿模型 | `monokernels/glm53/` |
 | `KimiK3ForConditionalGeneration` | Kimi-K3 | `monokernels/kimi_k3/` |
+| `Qwen4ExpForConditionalGeneration` | Qwen3.8-Flash-Next | `monokernels/qwen38_flash_next/` |
+| `Qwen4ExpForCausalLMMTP` | Qwen3.8-Flash-Next 的草稿模型 | `monokernels/qwen38_flash_next/` |
 
 `monokernels/glm53/` 里已有的块：
 
@@ -105,3 +107,9 @@
 | KDA 层的注意力，到 `o_proj` 的输入 | `sglang.kimi_k3_kda@1` | `monokernels/kimi_k3/kda/` |
 | MLA 层的注意力，到 `o_proj` 的输入 | `sglang.kimi_k3_mla@1` | `monokernels/kimi_k3/mla/` |
 | 一层里从 `o_proj` 的输入到这一层结束（MoE） | `sglang.kimi_k3_moe@1` | `monokernels/kimi_k3/moe/` |
+
+`monokernels/qwen38_flash_next/` 里已有的块：
+
+| 块 | 算子 | 算子目录 |
+|---|---|---|
+| 层，三种：GDN 层，自己选块的稀疏注意力层，用给定选择的稀疏注意力层（草稿模型用） | `sglang.qwen38_gdn_layer@1`、`sglang.qwen38_qsa_index_layer@1`、`sglang.qwen38_qsa_layer@1` | `monokernels/qwen38_flash_next/layers/` |

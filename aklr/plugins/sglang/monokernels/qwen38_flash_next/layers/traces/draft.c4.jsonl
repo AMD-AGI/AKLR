@@ -1,0 +1,4 @@
+{"model": "Qwen/Qwen3.8-Flash-Next", "steps": "draft decode steps, 4 requests; not recorded: contexts from a few tokens to about 200000, both sides of 2048, of every residue modulo 4; a line a step, of each request [rows, tokens of the context its last row sees], 0 tokens for a graph's padding"}
+[[1, 100], [1, 1501], [1, 2054], [1, 4099]]
+[[1, 16384], [1, 70001], [1, 23], [1, 0]]
+[[1, 199997], [1, 150002], [1, 99999], [1, 180000]]
