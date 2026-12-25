@@ -87,8 +87,8 @@ KIMI_K3_VLLM_DSA_SPARSE_MLA = OpContract(
         "rounded to bf16, and lse[t, h] the natural log of the sum of exp(score). A row that reads no KV row has "
         "out 0 and lse -inf. Every block_table entry b of a read position satisfies b * block_stride + block_size "
         "<= n_rows. Every kv_scale is a power of two in [2^-14, 2^7]: the value scale folds into the softmax "
-        "weights in float16 (an fp8_ds_mla latent's amax of 448 * 2^7 is far past any served row's). q and out "
-        "each span fewer than 2^31 elements."
+        "weights before they are rounded to bf16, which equals the scale times the bf16 weight (an fp8_ds_mla "
+        "latent's amax of 448 * 2^7 is far past any served row's). q and out each span fewer than 2^31 elements."
     ),
     op_type="dsa_sparse_mla",
     axes={

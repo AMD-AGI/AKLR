@@ -46,6 +46,9 @@ from aklr.core.contract.baseline import DistOpBaseline, OpBaseline
 
 # the block of the sort aiter's fused_moe makes for its BM = 16 experts
 _AITER_SORT_BLOCK = 16
+# the rows of Kimi-K3's decode verify steps at which its fused front routes as aiter's top-k does (8 and 16
+# requests of 8 tokens); the route reads the same name
+FUSED_FRONT_AITER_ROWS = (64, 128)
 
 __all__ = [
     "KimiK3DcpVerifyExchangeBaseline",
@@ -293,15 +296,29 @@ class KimiK3MoeFrontSharedBaseline(OpBaseline):
         shared_act = shared_w2.new_empty((front.shape[0], si))
         gate_up, logits, latent = front.split((2 * si, correction_bias.shape[0], latent_dim), dim=-1)
         situ_and_mul(gate_up, shared_act, float(beta), float(linear_beta), (latent, routed_input))
-        moe_route_radix4.build().run(
-            logits,
-            correction_bias,
-            topk_weights,
-            topk_ids,
-            topk_ids.shape[-1],
-            float(routed_scaling_factor),
-            bool(renormalize),
-        )
+        if front.shape[0] in FUSED_FRONT_AITER_ROWS:  # Kimi-K3's, whose sglang routes through aiter's top-k
+            from aiter import biased_grouped_topk
+
+            biased_grouped_topk(
+                logits,
+                correction_bias,
+                topk_weights,
+                topk_ids,
+                1,
+                1,
+                bool(renormalize),
+                float(routed_scaling_factor),
+            )
+        else:
+            moe_route_radix4.build().run(
+                logits,
+                correction_bias,
+                topk_weights,
+                topk_ids,
+                topk_ids.shape[-1],
+                float(routed_scaling_factor),
+                bool(renormalize),
+            )
         down = kimi_k3._k3_bf16_gemm(shared_act, shared_w2, out=shared_out)
         return {
             "shared_out": down if shared_out is None else shared_out,

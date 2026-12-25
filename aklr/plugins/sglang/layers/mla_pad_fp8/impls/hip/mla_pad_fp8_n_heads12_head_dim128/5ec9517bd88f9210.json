@@ -1,0 +1,92 @@
+{
+  "schema_version": 5,
+  "name": "mla_pad_fp8_n_heads12_head_dim128",
+  "contract_id": "mla_pad_fp8@1.0",
+  "description": "A query, key or value of the aiter MLA prefill, from the heads a rank holds to the 16 the fp8 kernel runs on, in float8_e4m3fn: head h of out is head h mod n_heads of x, each value cast as torch casts it (to nearest, ties to even; past the type's range its NaN code). sglang 1.0.0 does it in three launches: its pad_heads (x.repeat on the heads, cut at the count, made contiguous) and the cast.",
+  "op_type": "mla_pad_fp8",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows of x: the prefill's tokens."
+    },
+    "n_heads": {
+      "type": "const",
+      "value": 12,
+      "description": "Heads a token has on this rank."
+    },
+    "head_dim": {
+      "type": "const",
+      "value": 128,
+      "description": "Values a head."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "x": {
+      "shape": [
+        "n_tokens",
+        "n_heads",
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "One head's values after another's, token after token."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_tokens",
+        16,
+        "head_dim"
+      ],
+      "dtype": "float8_e4m3fn",
+      "description": "Head h mod n_heads of x as head h, in float8_e4m3fn."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 8192
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 16384
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "hip",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "hip": ">=7.0"
+    },
+    "author": "kyle-256",
+    "entry_point": "kernel.hip::run",
+    "sources": [
+      {
+        "path": "kernel.hip",
+        "content": "// mla_pad_fp8@1.0 on gfx950: the aiter MLA prefill's head padding and fp8 cast in one launch.\n//   x [T, H, D] bf16 -> out [T, 16, D] fp8 e4m3fn, head h of out from head h % H of x (sglang's pad_heads:\n//   x.repeat(1, reps, 1)[:, :16, :]), each value converted as torch's cast converts it: to nearest, ties to even,\n//   480 and past (and non-finite) to the NaN code 0x7f, signs kept (torch/headeronly/util/Float8_e4m3fn.h,\n//   fp8e4m3fn_from_fp32_value, the function torch's own GPU copy runs).\n// A thread converts 16 values at a time, four such chunks in flight.\n\n#include <ATen/ATen.h>\n#include <ATen/hip/HIPContext.h>\n#include <ATen/hip/impl/HIPGuardImplMasqueradingAsCUDA.h>\n#include <c10/hip/HIPException.h>\n#include <hip/hip_runtime.h>\n#include <torch/library.h>\n\n#include <cstdint>\n\nnamespace {\n\nconstexpr int kPadded = 16;\nconstexpr int kAhead = 4;\nconstexpr int kMaxBlocks = 1024;\n\ntypedef unsigned int u32x4 __attribute__((ext_vector_type(4)));\n\n__device__ __forceinline__ unsigned to_fp8(float f) {\n  unsigned bits = __float_as_uint(f);\n  const unsigned sign = bits & 0x80000000u;\n  bits ^= sign;\n  unsigned result;\n  if (bits >= (1087u << 20)) {\n    result = 0x7f;\n  } else if (bits < (121u << 23)) {\n    const unsigned mask = 141u << 23;\n    result = (__float_as_uint(__uint_as_float(bits) + __uint_as_float(mask)) - mask) & 0xffu;\n  } else {\n    const unsigned odd = (bits >> 20) & 1u;\n    bits += (static_cast<unsigned>(7 - 127) << 23) + 0x7FFFFu;\n    bits += odd;\n    result = (bits >> 20) & 0xffu;\n  }\n  return result | (sign >> 24);\n}\n\n// s0, s1: x's token and head strides in values\n__global__ __launch_bounds__(256) void pad_fp8_kernel(const unsigned short* __restrict__ src,\n                                                      unsigned char* __restrict__ dst, long total, int heads,\n                                                      int chunks, long s0, long s1) {\n  const long stride = static_cast<long>(gridDim.x) * 256;\n  for (long first = static_cast<long>(blockIdx.x) * 256 + threadIdx.x; first < total; first += kAhead * stride) {\n    u32x4 lo[kAhead], hi[kAhead];\n    long at[kAhead];\n#pragma unroll\n    for (int k = 0; k < kAhead; ++k) {\n      const long i = first + k * stride;\n      at[k] = i < total ? i : -1;\n      const long j = i < total ? i : first;\n      const long row = j / chunks;  // (token, head) of the output\n      const unsigned short* p = src + row / kPadded * s0 + row % kPadded % heads * s1 + j % chunks * 16;\n      lo[k] = *reinterpret_cast<const u32x4*>(p);\n      hi[k] = *reinterpret_cast<const u32x4*>(p + 8);\n    }\n#pragma unroll\n    for (int k = 0; k < kAhead; ++k) {\n      u32x4 out;\n#pragma unroll\n      for (int w = 0; w < 4; ++w) {\n        const unsigned a = w < 2 ? lo[k][2 * w] : hi[k][2 * w - 4], b = w < 2 ? lo[k][2 * w + 1] : hi[k][2 * w - 3];\n        out[w] = to_fp8(__uint_as_float(a << 16)) | to_fp8(__uint_as_float(a & 0xffff0000u)) << 8 |\n                 to_fp8(__uint_as_float(b << 16)) << 16 | to_fp8(__uint_as_float(b & 0xffff0000u)) << 24;\n      }\n      if (at[k] >= 0) *reinterpret_cast<u32x4*>(dst + at[k] * 16) = out;\n    }\n  }\n}\n\n}  // namespace\n\nvoid run(const at::Tensor& x, at::Tensor& out) {\n  TORCH_CHECK(x.dim() == 3 && x.scalar_type() == at::kBFloat16 && x.stride(2) == 1 && x.size(1) <= kPadded &&\n                  x.size(2) % 16 == 0 && out.dim() == 3 && out.scalar_type() == at::kFloat8_e4m3fn &&\n                  out.is_contiguous() && out.size(0) == x.size(0) && out.size(1) == kPadded && out.size(2) == x.size(2),\n              \"mla_pad_fp8: operands\");\n  if (x.numel() == 0) return;\n  const at::hip::OptionalHIPGuardMasqueradingAsCUDA guard(x.device());\n  // a thread loads 16 bytes at a time: rows that do not all start on 16-byte boundaries are copied dense first\n  const bool aligned = x.stride(0) % 8 == 0 && x.stride(1) % 8 == 0 && reinterpret_cast<uintptr_t>(x.data_ptr()) % 16 == 0;\n  const at::Tensor src = aligned ? x : x.clone(at::MemoryFormat::Contiguous);\n  const int chunks = static_cast<int>(x.size(2) / 16);\n  const long total = x.size(0) * static_cast<long>(kPadded) * chunks;\n  const long blocks = (total + 255) / 256;\n  hipLaunchKernelGGL(pad_fp8_kernel, dim3(static_cast<unsigned>(blocks < kMaxBlocks ? blocks : kMaxBlocks)), dim3(256),\n                     0, at::hip::getCurrentHIPStreamMasqueradingAsCUDA(),\n                     reinterpret_cast<const unsigned short*>(src.data_ptr()),\n                     reinterpret_cast<unsigned char*>(out.data_ptr()), total, static_cast<int>(x.size(1)), chunks,\n                     static_cast<long>(src.stride(0)), static_cast<long>(src.stride(1)));\n  C10_HIP_CHECK(hipGetLastError());\n}\n\n#define TORCH_LIBRARY_EXPAND(ns, m) TORCH_LIBRARY(ns, m)\nTORCH_LIBRARY_EXPAND(TORCH_EXTENSION_NAME, m) {\n  m.def(\"run(Tensor x, Tensor(a!) out) -> ()\", &run);\n}\n"
+      }
+    ]
+  }
+}
