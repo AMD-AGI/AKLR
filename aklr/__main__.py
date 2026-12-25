@@ -5,7 +5,7 @@
 
 python -m aklr evaluate: put kernels through tasks, write their results and reports, print the reports.
 python -m aklr check: check that the plugins keep to their contracts, whether or not they have kernels.
-python -m aklr aot: compile kernels ahead of time (build).
+python -m aklr build: compile kernels ahead of time.
 """
 
 import argparse
@@ -29,16 +29,14 @@ def main() -> int:
     evaluate_parser = commands.add_parser("evaluate", help="put kernels through tasks, write their results")
     _add_evaluate_arguments(evaluate_parser)
     commands.add_parser("check", help="check that the plugins keep to their contracts")
-    aot_parser = commands.add_parser("aot", help="compile kernels ahead of time")
-    aot_commands = aot_parser.add_subparsers(dest="aot_command", required=True)
-    build_parser = aot_commands.add_parser("build", help="compile kernels, for an arch's artifacts")
-    _add_aot_build_arguments(build_parser)
+    build_parser = commands.add_parser("build", help="compile kernels ahead of time")
+    _add_build_arguments(build_parser)
 
     args = parser.parse_args()
     if args.command == "evaluate":
         return _evaluate(args, evaluate_parser)
-    if args.command == "aot":
-        return _aot_build(args, build_parser)
+    if args.command == "build":
+        return _build(args, build_parser)
     return _check()
 
 
@@ -112,10 +110,10 @@ def _check() -> int:
     return 1 if counts["FAIL"] else 0
 
 
-# ---- aot ----
+# ---- build ----
 
 
-def _add_aot_build_arguments(parser: argparse.ArgumentParser) -> None:
+def _add_build_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--arch", type=Arch, choices=list(Arch), required=True)
     parser.add_argument("--workers", type=int, default=8, help="codes compiled at once")
     parser.add_argument(
@@ -124,14 +122,21 @@ def _add_aot_build_arguments(parser: argparse.ArgumentParser) -> None:
         nargs="+",
         help="kernel files or directories; by default every kernel of the arch",
     )
+    parser.add_argument(
+        "--disable-jit",
+        action="store_true",
+        help="have kernels of the arch raise as they run where they have no artifact to load",
+    )
+    parser.add_argument("--build-log", type=Path, help="append the seconds each code took, as lines of JSON")
 
 
-def _aot_build(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+def _build(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     """Raises where a kernel fails to compile, and then there are no artifacts for the arch."""
     paths = kernel_files(args.kernels, args.arch)
     if not paths:
         parser.error("no kernel file to compile")
-    count = build_artifacts([read_kernel(path) for path in paths], args.arch, AOT_DIR, args.workers)
+    kernels = [read_kernel(path) for path in paths]
+    count = build_artifacts(kernels, args.arch, AOT_DIR, args.workers, args.disable_jit, args.build_log)
     print(f"{count} codes compiled into {AOT_DIR / args.arch}")  # noqa: T201 - what the command did
     return 0
 

@@ -24,10 +24,10 @@ import torch
 from aklr.core.kernel.code_object import CodeObject
 from aklr.core.kernel.kernel import Kernel
 from aklr.core.logger import logger
-from aklr.core.platform.env import jit_disabled
 from aklr.core.platform.versions import rocm_llvm_bin, toolchain
 
 AOT_DIR = Path(__file__).parents[2] / "data" / "aot"  # the kernels compiled ahead, at artifact_path in it
+JIT_DISABLED = "jit_disabled"  # the file in an arch's directory of AOT_DIR that has build compile nothing
 
 
 class Builder(ABC):
@@ -286,8 +286,8 @@ BUILDERS: dict[str, Builder] = {
 def build(kernel: Kernel) -> Callable[..., Any]:
     """The kernel's entry, ready to call, loaded by its language's Builder: from aot_directory where it was
     compiled ahead and loads. Else its sources are written once to a directory named after its code_hash,
-    under $AKLR_KERNEL_CACHE_DIR (~/.cache/aklr/kernels by default), and compiled there, which
-    AKLR_DISABLE_JIT=1 has raise instead.
+    under $AKLR_KERNEL_CACHE_DIR (~/.cache/aklr/kernels by default), and compiled there. Raises instead
+    where the arch's artifacts were built with --disable-jit.
     """
     builder = BUILDERS[kernel.language]
     try:
@@ -298,8 +298,8 @@ def build(kernel: Kernel) -> Callable[..., Any]:
             return entry
     except Exception as error:  # noqa: BLE001 - whatever is wrong with an artifact, compiling does without it
         logger.warning("kernel %s is compiled ahead, but does not load: %s", kernel.id, error)
-    if jit_disabled():
-        raise RuntimeError(f"kernel {kernel.id} has no artifact to load, and AKLR_DISABLE_JIT is 1")
+    if (AOT_DIR / kernel.arch / JIT_DISABLED).exists():
+        raise RuntimeError(f"kernel {kernel.id} has no artifact to load, and --disable-jit was given")
     root = Path(os.environ.get("AKLR_KERNEL_CACHE_DIR", Path.home() / ".cache" / "aklr" / "kernels"))
     directory = root / kernel.code_hash()[:16]
     if not directory.exists():

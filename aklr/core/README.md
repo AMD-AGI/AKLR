@@ -393,7 +393,7 @@ kernel 第一次被调用时要等它编译完。提前编译好，运行时就�
 提前编译一种架构的 kernel，不需要 GPU：
 
 ```bash
-python3 -m aklr aot build --arch gfx950
+python3 -m aklr build --arch gfx950
 ```
 
 参数：
@@ -403,6 +403,8 @@ python3 -m aklr aot build --arch gfx950
 | `--arch` | GPU 架构，`gfx942` 或 `gfx950` | 必填 |
 | `--kernels` | 要编译的 kernel 文件或目录，可以给多个 | `aklr/plugins` 下这种架构的所有 kernel |
 | `--workers` | 同时编译几份代码。内存不够时调小 | `8` |
+| `--disable-jit` | 运行时不当场编译这种架构的 kernel，用不上产物就报错，见下面的表 | 关闭 |
+| `--build-log` | 一个文件，每份代码的编译耗时追加进去，每份一行，例如 `{"kernels": ["06434319"], "seconds": 12.3}` | 不记录 |
 
 规则：
 
@@ -410,13 +412,13 @@ python3 -m aklr aot build --arch gfx950
 - `hip` 和 `asm` 的 kernel 都能提前编译，`triton` 和 `flydsl` 的要写 `precompile`，见 3.4.1。没有写的，以及本机不满足 `requires` 的，会跳过。
 - 每次编译前，先删掉这种架构原来的全部产物。
 - 有一个 kernel 编译失败，命令就报错退出，这种架构的产物都不会被使用。
-- 设置 `AKLR_BUILD_LOG=<文件>` 时，每份代码的编译耗时写进这个文件，每份一行，例如 `{"kernels": ["06434319"], "seconds": 12.3}`。
 
 产物的目录：
 
 ```
 aklr/data/aot/gfx950/
 ├── manifest.json     编译时 torch、HIP、triton、flydsl 的版本
+├── jit_disabled      空文件，加了 `--disable-jit` 才有
 └── <哈希>/            一份代码的源码和编译的结果。目录名取自 kernel 代码的哈希，代码相同的 kernel 共用一份
     └── cache/        triton 和 flydsl 编译出的各个版本
 ```
@@ -430,7 +432,7 @@ aklr/data/aot/gfx950/
 | 产物加载时报错 | 日志里有警告 |
 | `triton` 或 `flydsl` 的产物里没有这次调用要用的版本 | 只编译缺少的版本，日志里没有提示 |
 
-设置 `AKLR_DISABLE_JIT=1` 时，前三种情况直接报错，可以用来检查产物有没有用上。第四种情况不报错。
+编译时加了 `--disable-jit`，前三种情况直接报错，可以用来检查产物有没有用上。第四种情况不报错。这个设置跟着产物走，会一起打包进 wheel；不加这个参数重新编译，就恢复当场编译。
 
 ## 4 合格的标准
 

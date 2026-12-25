@@ -37,7 +37,7 @@ aklr = "aklr.plugins.vllm:register"
 [tool.setuptools.packages.find]
 include = ["aklr", "aklr.*"]
 
-# the kernels compiled ahead, where there are any (python -m aklr aot build)
+# the kernels compiled ahead, where there are any (python -m aklr build)
 [tool.setuptools.package-data]
 aklr = ["data/aot/**"]
 

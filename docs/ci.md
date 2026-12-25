@@ -125,7 +125,7 @@ tests 测框架，见 [../tests/README.md](../tests/README.md)。每个 PR 都�
 每个任务先在自己的镜像里提前编译要评测的 kernel，再用编译好的产物评测，这样测到的就是发布之后用户运行的代码。要编译的 kernel 用 `--kernels` 给出：
 
 ```bash
-python3 -m aklr aot build --arch <架构> --kernels <要评测的 kernel>
+python3 -m aklr build --arch <架构> --kernels <要评测的 kernel>
 python3 -m aklr evaluate --kernels <要评测的 kernel> --out <目录>
 ```
 
