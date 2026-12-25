@@ -31,5 +31,38 @@
     "status": "pass"
    }
   }
+ },
+ {
+  "date": "2026-12-25",
+  "at": "2026-12-25T06:05:59Z",
+  "run_id": "51512565638",
+  "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/51512565638",
+  "status": "pass",
+  "aklr_sha": "27506e4dd5c8f6b5d9425091b33cff06fe2a6d0d",
+  "image": "lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e",
+  "reference_key": "6123f70877c0a6036e9f0d7b0d64aca5dcdb287ad2b3f48ae0f265adab9020b3",
+  "reference_run": "51512565638",
+  "gsm8k": {
+   "score": 96.74,
+   "threshold": 95.9674,
+   "status": "pass"
+  },
+  "niah": {
+   "8192": {
+    "score": 100.0,
+    "threshold": 98.0,
+    "status": "pass"
+   },
+   "32768": {
+    "score": 100.0,
+    "threshold": 98.0,
+    "status": "pass"
+   },
+   "131072": {
+    "score": 100.0,
+    "threshold": 98.0,
+    "status": "pass"
+   }
+  }
  }
 ]

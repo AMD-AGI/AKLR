@@ -1,0 +1,577 @@
+{
+ "schema": 1,
+ "model": {
+  "id": "glm52-fp8",
+  "display_name": "GLM-5.2 FP8"
+ },
+ "target": {
+  "id": "mi355x"
+ },
+ "framework": {
+  "id": "sglang"
+ },
+ "run": {
+  "started_at": "2026-12-22T03:42:24Z",
+  "finished_at": "2026-12-22T08:00:29Z",
+  "completed": true,
+  "error": null,
+  "run_key": "436e3943193c6cff79ca13357385eeb855c26088e7b92b771653afbfe84d0a80",
+  "reference_key": "06529de0b56c97a9604d757a3942a580a30e32958c06d30c250fc05f1d08614d",
+  "image": {
+   "run": "lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e"
+  },
+  "expected_hardware": {
+   "gpu_name_pattern": "\\bMI355X\\b",
+   "gpu_arch": "gfx950",
+   "gpu_count": 8
+  },
+  "weights": {
+   "repo": "zai-org/GLM-5.2-FP8",
+   "revision": "ba978f7d347eaf65d22f1a86833408afdb953541"
+  },
+  "client": {
+   "inferencex": {
+    "repo": "SemiAnalysisAI/InferenceX",
+    "sha": "8f29d8dc12329bb30a0300cd1c31f4e4cc2a19e4"
+   },
+   "lm_eval": {
+    "repo": "EleutherAI/lm-evaluation-harness",
+    "sha": "b315ef3b05176acc9732bb7fdec116abe1ecc476"
+   },
+   "packages": [
+    "wonderwords==3.0.1",
+    "nltk==3.10.4"
+   ],
+   "nltk_data": {
+    "repo": "nltk/nltk_data",
+    "sha": "4f15a3d89eefe9748ec1c05be495d91289197155",
+    "punkt_tab_sha256": "e57f64187974277726a3417ca6f181ec5403676c717672eef6a748a7b20e0106"
+   }
+  },
+  "suites": {
+   "gsm8k": {
+    "num_fewshot": 5,
+    "samples": 1319,
+    "metric": "strict-match",
+    "min_tolerance": 1.0,
+    "dataset": {
+     "repo": "openai/gsm8k",
+     "revision": "740312add88f781978c0658806c59bc2815b9866"
+    }
+   },
+   "niah": {
+    "tasks": [
+     "niah_single_2",
+     "niah_multikey_2",
+     "niah_multivalue"
+    ],
+    "lengths": [
+     8192,
+     32768,
+     131072
+    ],
+    "samples": 100,
+    "max_gen_toks": 128,
+    "max_conc": 8,
+    "kv_fraction": 0.8,
+    "min_tolerance": 2.0,
+    "dataset": {
+     "repo": "baber/paul_graham_essays",
+     "revision": "792d672b77d1a67720f7e9820d646358fc18792e"
+    }
+   }
+  },
+  "reference_config": {
+   "repeats": 3,
+   "sigmas": 3
+  },
+  "concurrency": 48,
+  "max_model_len": 132096,
+  "recipe_sha256": "1d702ce33b03556dc23bb080851d2e767de8fdb8fa9f1ad17ca4dc9bbf65e59e",
+  "recipe_path": "benchmarks/accuracy/recipes/GLM/mi355x/sglang/accuracy.glm52-fp8.json",
+  "gpus": 8,
+  "id": "50730885150",
+  "attempt_id": "2fe52e80cff1453f81293fc5e9c5cdc0",
+  "aklr_sha": "fa9a72482e706d49dc70ccb0903697f45da67c1f",
+  "source_dirty": false,
+  "host": "aklr-50730885150-1-sweep-1-75c79c8dfd-t5nvd",
+  "execution": {
+   "image_reference": "lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e",
+   "image_id": "sha256:540f395f30fe967ddb9601e5e88f7c094a851d5dc5da20d8ee8aea49863aa51a",
+   "server_environment": {
+    "policy": "paired-aklr-image-env-v2",
+    "scope": "server",
+    "source": "docker-image-inspect.Config.Env",
+    "defaults_sha256": "589dfe311903570d8f4f3d6ca8c86532f550bb11e332fbd0308bd312d74e86c3",
+    "defaults": {
+     "AITER_COMMIT": "<redacted>",
+     "AITER_COMMIT_DEFAULT": "<redacted>",
+     "AITER_USE_SYSTEM_TRITON": "<redacted>",
+     "BUILD_AITER_ALL": "<redacted>",
+     "BUILD_LLVM": "<redacted>",
+     "BUILD_MOONCAKE": "<redacted>",
+     "BUILD_TRITON": "<redacted>",
+     "BUILD_UTLX": "<redacted>",
+     "BUILD_VLLM": "<redacted>",
+     "CARGO_BUILD_JOBS": "<redacted>",
+     "CPATH": "<redacted>",
+     "DEBIAN_FRONTEND": "<redacted>",
+     "GPU_ARCH": "<redacted>",
+     "GPU_ARCH_LIST": "<redacted>",
+     "HIP_FORCE_DEV_KERNARG": "<redacted>",
+     "HSA_NO_SCRATCH_RECLAIM": "<redacted>",
+     "LD_LIBRARY_PATH": "<redacted>",
+     "LIBGL_ALWAYS_INDIRECT": "<redacted>",
+     "LIBRARY_PATH": "<redacted>",
+     "NCCL_MIN_NCHANNELS": "<redacted>",
+     "PATH": "<redacted>",
+     "PIP_CONSTRAINT": "<redacted>",
+     "PYTORCH_ROCM_ARCH": "<redacted>",
+     "RCCL_COMMIT": "<redacted>",
+     "ROCM_HOME": "<redacted>",
+     "ROCM_PATH": "<redacted>",
+     "SETUPTOOLS_SCM_PRETEND_VERSION": "<redacted>",
+     "SGLANG_ALLOW_OVERWRITE_LONGER_CONTEXT_LEN": "<redacted>",
+     "SGLANG_DISABLE_CUDNN_CHECK": "<redacted>",
+     "SGLANG_INT4_WEIGHT": "<redacted>",
+     "SGLANG_MOE_PADDING": "<redacted>",
+     "SGLANG_ROCM_DISABLE_LINEARQUANT": "<redacted>",
+     "SGLANG_ROCM_FUSED_DECODE_MLA": "<redacted>",
+     "SGLANG_SET_CPU_AFFINITY": "<redacted>",
+     "SGLANG_USE_AITER": "<redacted>",
+     "SGLANG_USE_ROCM700A": "<redacted>",
+     "TORCHINDUCTOR_MAX_AUTOTUNE": "<redacted>",
+     "TORCHINDUCTOR_MAX_AUTOTUNE_POINTWISE": "<redacted>",
+     "TRITON_COMMIT": "<redacted>",
+     "TRITON_COMMIT_DEFAULT": "<redacted>",
+     "TRITON_REPO": "<redacted>",
+     "TRITON_REPO_DEFAULT": "<redacted>",
+     "TRITON_REVERT_COMMITS": "<redacted>",
+     "TRITON_WHEEL_VERSION_SUFFIX": "<redacted>",
+     "VIRTUAL_ENV": "<redacted>"
+    },
+    "overrides": {
+     "SGLANG_SET_CPU_AFFINITY": "0"
+    }
+   }
+  },
+  "hardware": {
+   "devices": [
+    {
+     "name": "AMD Instinct MI355X",
+     "arch": "gfx950",
+     "total_memory": 309220868096
+    },
+    {
+     "name": "AMD Instinct MI355X",
+     "arch": "gfx950",
+     "total_memory": 309220868096
+    },
+    {
+     "name": "AMD Instinct MI355X",
+     "arch": "gfx950",
+     "total_memory": 309220868096
+    },
+    {
+     "name": "AMD Instinct MI355X",
+     "arch": "gfx950",
+     "total_memory": 309220868096
+    },
+    {
+     "name": "AMD Instinct MI355X",
+     "arch": "gfx950",
+     "total_memory": 309220868096
+    },
+    {
+     "name": "AMD Instinct MI355X",
+     "arch": "gfx950",
+     "total_memory": 309220868096
+    },
+    {
+     "name": "AMD Instinct MI355X",
+     "arch": "gfx950",
+     "total_memory": 309220868096
+    },
+    {
+     "name": "AMD Instinct MI355X",
+     "arch": "gfx950",
+     "total_memory": 309220868096
+    }
+   ],
+   "peer_access": [
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   ]
+  },
+  "server_packages": {
+   "sglang": "1.0.0",
+   "torch": "2.11.0+rocm10.0.0",
+   "triton": "3.8.0+git4cff872c.rocm10.0.0",
+   "amd-aiter": "0.1.29.dev156+g581579ab5.d20261201",
+   "flydsl": "0.4.2"
+  },
+  "client_versions": {
+   "lm_eval": "0.4.9.2",
+   "datasets": "5.2.0",
+   "transformers": "5.19.0",
+   "wonderwords": "3.0.1",
+   "nltk": "3.10.4"
+  }
+ },
+ "phases": {
+  "reference": {
+   "mode": "disabled",
+   "repeats": 3,
+   "switches": {
+    "AKLR_DISABLE": "1",
+    "AKLR_SGLANG_PLUGIN": "0",
+    "AKLR_AITER_PLUGIN": "0"
+   },
+   "kv_tokens": 3050496,
+   "niah_concurrency": {
+    "8192": 8,
+    "32768": 8,
+    "131072": 8
+   },
+   "runs": [
+    {
+     "repeat": 1,
+     "gsm8k": {
+      "status": "ok",
+      "error": null,
+      "conc": 48,
+      "started_at": "2026-12-22T03:58:32Z",
+      "score": 96.3609,
+      "other": {
+       "flexible-extract": 96.74
+      },
+      "samples": 1319,
+      "elapsed_s": 784.9
+     },
+     "niah": {
+      "8192": {
+       "status": "ok",
+       "error": null,
+       "conc": 8,
+       "started_at": "2026-12-22T04:11:37Z",
+       "score": 100.0,
+       "tasks": {
+        "niah_single_2": 100.0,
+        "niah_multikey_2": 100.0,
+        "niah_multivalue": 100.0
+       },
+       "samples": 300,
+       "elapsed_s": 160.9
+      },
+      "32768": {
+       "status": "ok",
+       "error": null,
+       "conc": 8,
+       "started_at": "2026-12-22T04:14:18Z",
+       "score": 100.0,
+       "tasks": {
+        "niah_single_2": 100.0,
+        "niah_multikey_2": 100.0,
+        "niah_multivalue": 100.0
+       },
+       "samples": 300,
+       "elapsed_s": 465.0
+      },
+      "131072": {
+       "status": "ok",
+       "error": null,
+       "conc": 8,
+       "started_at": "2026-12-22T04:22:03Z",
+       "score": 100.0,
+       "tasks": {
+        "niah_single_2": 100.0,
+        "niah_multikey_2": 100.0,
+        "niah_multivalue": 100.0
+       },
+       "samples": 300,
+       "elapsed_s": 2181.8
+      }
+     }
+    },
+    {
+     "repeat": 2,
+     "gsm8k": {
+      "status": "ok",
+      "error": null,
+      "conc": 48,
+      "started_at": "2026-12-22T04:58:25Z",
+      "score": 96.8158,
+      "other": {
+       "flexible-extract": 96.8158
+      },
+      "samples": 1319,
+      "elapsed_s": 753.9
+     },
+     "niah": {
+      "8192": {
+       "status": "ok",
+       "error": null,
+       "conc": 8,
+       "started_at": "2026-12-22T05:10:59Z",
+       "score": 100.0,
+       "tasks": {
+        "niah_single_2": 100.0,
+        "niah_multikey_2": 100.0,
+        "niah_multivalue": 100.0
+       },
+       "samples": 300,
+       "elapsed_s": 158.4
+      },
+      "32768": {
+       "status": "ok",
+       "error": null,
+       "conc": 8,
+       "started_at": "2026-12-22T05:13:37Z",
+       "score": 100.0,
+       "tasks": {
+        "niah_single_2": 100.0,
+        "niah_multikey_2": 100.0,
+        "niah_multivalue": 100.0
+       },
+       "samples": 300,
+       "elapsed_s": 464.3
+      },
+      "131072": {
+       "status": "ok",
+       "error": null,
+       "conc": 8,
+       "started_at": "2026-12-22T05:21:22Z",
+       "score": 100.0,
+       "tasks": {
+        "niah_single_2": 100.0,
+        "niah_multikey_2": 100.0,
+        "niah_multivalue": 100.0
+       },
+       "samples": 300,
+       "elapsed_s": 2184.9
+      }
+     }
+    },
+    {
+     "repeat": 3,
+     "gsm8k": {
+      "status": "ok",
+      "error": null,
+      "conc": 48,
+      "started_at": "2026-12-22T05:57:47Z",
+      "score": 96.5883,
+      "other": {
+       "flexible-extract": 96.74
+      },
+      "samples": 1319,
+      "elapsed_s": 715.3
+     },
+     "niah": {
+      "8192": {
+       "status": "ok",
+       "error": null,
+       "conc": 8,
+       "started_at": "2026-12-22T06:09:42Z",
+       "score": 100.0,
+       "tasks": {
+        "niah_single_2": 100.0,
+        "niah_multikey_2": 100.0,
+        "niah_multivalue": 100.0
+       },
+       "samples": 300,
+       "elapsed_s": 155.4
+      },
+      "32768": {
+       "status": "ok",
+       "error": null,
+       "conc": 8,
+       "started_at": "2026-12-22T06:12:17Z",
+       "score": 100.0,
+       "tasks": {
+        "niah_single_2": 100.0,
+        "niah_multikey_2": 100.0,
+        "niah_multivalue": 100.0
+       },
+       "samples": 300,
+       "elapsed_s": 467.1
+      },
+      "131072": {
+       "status": "ok",
+       "error": null,
+       "conc": 8,
+       "started_at": "2026-12-22T06:20:04Z",
+       "score": 100.0,
+       "tasks": {
+        "niah_single_2": 100.0,
+        "niah_multikey_2": 100.0,
+        "niah_multivalue": 100.0
+       },
+       "samples": 300,
+       "elapsed_s": 2175.0
+      }
+     }
+    }
+   ],
+   "error": null,
+   "started_at": "2026-12-22T03:42:51Z",
+   "finished_at": "2026-12-22T06:56:25Z"
+  },
+  "daily": {
+   "mode": "enabled",
+   "repeats": 1,
+   "switches": {
+    "AKLR_DISABLE": "0",
+    "AKLR_SGLANG_PLUGIN": "1",
+    "AKLR_AITER_PLUGIN": "1"
+   },
+   "kv_tokens": 3050496,
+   "niah_concurrency": {
+    "8192": 8,
+    "32768": 8,
+    "131072": 8
+   },
+   "runs": [
+    {
+     "repeat": 1,
+     "gsm8k": {
+      "status": "ok",
+      "error": null,
+      "conc": 48,
+      "started_at": "2026-12-22T07:03:11Z",
+      "score": 96.8916,
+      "other": {
+       "flexible-extract": 96.8916
+      },
+      "samples": 1319,
+      "elapsed_s": 652.7
+     },
+     "niah": {
+      "8192": {
+       "status": "ok",
+       "error": null,
+       "conc": 8,
+       "started_at": "2026-12-22T07:14:04Z",
+       "score": 100.0,
+       "tasks": {
+        "niah_single_2": 100.0,
+        "niah_multikey_2": 100.0,
+        "niah_multivalue": 100.0
+       },
+       "samples": 300,
+       "elapsed_s": 147.6
+      },
+      "32768": {
+       "status": "ok",
+       "error": null,
+       "conc": 8,
+       "started_at": "2026-12-22T07:16:32Z",
+       "score": 100.0,
+       "tasks": {
+        "niah_single_2": 100.0,
+        "niah_multikey_2": 100.0,
+        "niah_multivalue": 100.0
+       },
+       "samples": 300,
+       "elapsed_s": 455.9
+      },
+      "131072": {
+       "status": "ok",
+       "error": null,
+       "conc": 8,
+       "started_at": "2026-12-22T07:24:08Z",
+       "score": 100.0,
+       "tasks": {
+        "niah_single_2": 100.0,
+        "niah_multikey_2": 100.0,
+        "niah_multivalue": 100.0
+       },
+       "samples": 300,
+       "elapsed_s": 2175.0
+      }
+     }
+    }
+   ],
+   "error": null,
+   "started_at": "2026-12-22T06:56:25Z",
+   "finished_at": "2026-12-22T08:00:29Z"
+  }
+ }
+}

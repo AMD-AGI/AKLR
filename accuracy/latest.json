@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "updated_at": "2026-12-22T08:02:03Z",
+ "updated_at": "2026-12-25T06:07:34Z",
  "groups": {
   "glm52-fp4/mi355x/sglang": {
    "key": "glm52-fp4/mi355x/sglang",
@@ -14,20 +14,20 @@
    "framework": {
     "id": "sglang"
    },
-   "run_key": "303ba2ef4f75c73df2a40b7f11127c0909097bea40381daecc84e26b0453e05c",
-   "reference_key": "088b10341c7bf4e73c78f1f14812943048d5cd87fe4540c1706152286eedd2f5",
+   "run_key": "259078c639f18264b29e79651e0c72f07dddeb84e806d72a254e9cf5b39204c8",
+   "reference_key": "5a7620f94c13731855f84fb4df9b1f16d2e1aee4d6f76dfa125c43ac25b8261d",
    "complete": true,
    "status": "pass",
    "gsm8k": {
-    "score": 97.119,
+    "score": 96.6641,
     "conc": 48,
     "other": {
-     "flexible-extract": 97.1948
+     "flexible-extract": 96.6641
     },
     "status": "pass",
-    "threshold": 96.0432,
-    "mean": 97.0432,
-    "sd": 0.0758
+    "threshold": 96.0768,
+    "mean": 97.119,
+    "sd": 0.3474
    },
    "niah": {
     "8192": {
@@ -72,15 +72,15 @@
    },
    "niah_status": "pass",
    "reference": {
-    "key": "088b10341c7bf4e73c78f1f14812943048d5cd87fe4540c1706152286eedd2f5",
+    "key": "5a7620f94c13731855f84fb4df9b1f16d2e1aee4d6f76dfa125c43ac25b8261d",
     "weights": {
      "repo": "amd/GLM-5.2-MXFP4",
      "revision": "386bd0e4ec821f7b07975701cec3c3b953a5576a"
     },
     "complete": true,
-    "run_id": "50730885150",
-    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/50730885150",
-    "date": "2026-12-21",
+    "run_id": "51512565638",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/51512565638",
+    "date": "2026-12-24",
     "image": "lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e",
     "image_id": "sha256:540f395f30fe967ddb9601e5e88f7c094a851d5dc5da20d8ee8aea49863aa51a",
     "repeats": 3,
@@ -95,14 +95,14 @@
     "gsm8k": {
      "status": "ok",
      "runs": [
-      97.0432,
-      96.9674,
-      97.119
+      97.4981,
+      96.8158,
+      97.0432
      ],
-     "mean": 97.0432,
-     "sd": 0.0758,
-     "tolerance": 1.0,
-     "threshold": 96.0432
+     "mean": 97.119,
+     "sd": 0.3474,
+     "tolerance": 1.0422,
+     "threshold": 96.0768
     },
     "niah": {
      "8192": {
@@ -120,9 +120,9 @@
      "32768": {
       "status": "ok",
       "runs": [
+       99.6667,
        100.0,
-       100.0,
-       99.6667
+       100.0
       ],
       "mean": 99.8889,
       "sd": 0.1924,
@@ -144,15 +144,15 @@
     }
    },
    "new_reference": {
-    "key": "088b10341c7bf4e73c78f1f14812943048d5cd87fe4540c1706152286eedd2f5",
+    "key": "5a7620f94c13731855f84fb4df9b1f16d2e1aee4d6f76dfa125c43ac25b8261d",
     "weights": {
      "repo": "amd/GLM-5.2-MXFP4",
      "revision": "386bd0e4ec821f7b07975701cec3c3b953a5576a"
     },
     "complete": true,
-    "run_id": "50730885150",
-    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/50730885150",
-    "date": "2026-12-21",
+    "run_id": "51512565638",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/51512565638",
+    "date": "2026-12-24",
     "image": "lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e",
     "image_id": "sha256:540f395f30fe967ddb9601e5e88f7c094a851d5dc5da20d8ee8aea49863aa51a",
     "repeats": 3,
@@ -167,14 +167,14 @@
     "gsm8k": {
      "status": "ok",
      "runs": [
-      97.0432,
-      96.9674,
-      97.119
+      97.4981,
+      96.8158,
+      97.0432
      ],
-     "mean": 97.0432,
-     "sd": 0.0758,
-     "tolerance": 1.0,
-     "threshold": 96.0432
+     "mean": 97.119,
+     "sd": 0.3474,
+     "tolerance": 1.0422,
+     "threshold": 96.0768
     },
     "niah": {
      "8192": {
@@ -192,9 +192,9 @@
      "32768": {
       "status": "ok",
       "runs": [
+       99.6667,
        100.0,
-       100.0,
-       99.6667
+       100.0
       ],
       "mean": 99.8889,
       "sd": 0.1924,
@@ -215,20 +215,20 @@
      }
     }
    },
-   "measured_at": "2026-12-21T22:58:01Z",
-   "aklr_sha": "fa9a72482e706d49dc70ccb0903697f45da67c1f",
-   "run_id": "50730885150",
-   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/50730885150",
+   "measured_at": "2026-12-24T18:53:25Z",
+   "aklr_sha": "27506e4dd5c8f6b5d9425091b33cff06fe2a6d0d",
+   "run_id": "51512565638",
+   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/51512565638",
    "error": null,
    "gpus": 8,
    "image": "lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e",
-   "host": "aklr-50730885150-1-sweep-0-c7775f84c-2j54w",
+   "host": "aklr-51512565638-1-sweep-0-669c8775dd-rp7qw",
    "gpu": "AMD Instinct MI355X",
    "report": true,
    "source": {
-    "run_id": "50730885150",
-    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/50730885150",
-    "commit": "fa9a72482e706d49dc70ccb0903697f45da67c1f",
+    "run_id": "51512565638",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/51512565638",
+    "commit": "27506e4dd5c8f6b5d9425091b33cff06fe2a6d0d",
     "ref": "refs/heads/main",
     "event": "schedule"
    }
@@ -245,20 +245,20 @@
    "framework": {
     "id": "sglang"
    },
-   "run_key": "436e3943193c6cff79ca13357385eeb855c26088e7b92b771653afbfe84d0a80",
-   "reference_key": "06529de0b56c97a9604d757a3942a580a30e32958c06d30c250fc05f1d08614d",
+   "run_key": "883fe9a7c80be311376c15b323a179d7ab6b906ad950cefcc6ec7d91c6bd0651",
+   "reference_key": "6123f70877c0a6036e9f0d7b0d64aca5dcdb287ad2b3f48ae0f265adab9020b3",
    "complete": true,
    "status": "pass",
    "gsm8k": {
-    "score": 96.8916,
+    "score": 96.74,
     "conc": 48,
     "other": {
-     "flexible-extract": 96.8916
+     "flexible-extract": 97.1948
     },
     "status": "pass",
-    "threshold": 95.5883,
-    "mean": 96.5883,
-    "sd": 0.2275
+    "threshold": 95.9674,
+    "mean": 96.9674,
+    "sd": 0.2626
    },
    "niah": {
     "8192": {
@@ -303,15 +303,15 @@
    },
    "niah_status": "pass",
    "reference": {
-    "key": "06529de0b56c97a9604d757a3942a580a30e32958c06d30c250fc05f1d08614d",
+    "key": "6123f70877c0a6036e9f0d7b0d64aca5dcdb287ad2b3f48ae0f265adab9020b3",
     "weights": {
      "repo": "zai-org/GLM-5.2-FP8",
      "revision": "ba978f7d347eaf65d22f1a86833408afdb953541"
     },
     "complete": true,
-    "run_id": "50730885150",
-    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/50730885150",
-    "date": "2026-12-22",
+    "run_id": "51512565638",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/51512565638",
+    "date": "2026-12-25",
     "image": "lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e",
     "image_id": "sha256:540f395f30fe967ddb9601e5e88f7c094a851d5dc5da20d8ee8aea49863aa51a",
     "repeats": 3,
@@ -326,14 +326,14 @@
     "gsm8k": {
      "status": "ok",
      "runs": [
-      96.3609,
-      96.8158,
-      96.5883
+      97.119,
+      96.6641,
+      97.119
      ],
-     "mean": 96.5883,
-     "sd": 0.2275,
+     "mean": 96.9674,
+     "sd": 0.2626,
      "tolerance": 1.0,
-     "threshold": 95.5883
+     "threshold": 95.9674
     },
     "niah": {
      "8192": {
@@ -375,15 +375,15 @@
     }
    },
    "new_reference": {
-    "key": "06529de0b56c97a9604d757a3942a580a30e32958c06d30c250fc05f1d08614d",
+    "key": "6123f70877c0a6036e9f0d7b0d64aca5dcdb287ad2b3f48ae0f265adab9020b3",
     "weights": {
      "repo": "zai-org/GLM-5.2-FP8",
      "revision": "ba978f7d347eaf65d22f1a86833408afdb953541"
     },
     "complete": true,
-    "run_id": "50730885150",
-    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/50730885150",
-    "date": "2026-12-22",
+    "run_id": "51512565638",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/51512565638",
+    "date": "2026-12-25",
     "image": "lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e",
     "image_id": "sha256:540f395f30fe967ddb9601e5e88f7c094a851d5dc5da20d8ee8aea49863aa51a",
     "repeats": 3,
@@ -398,14 +398,14 @@
     "gsm8k": {
      "status": "ok",
      "runs": [
-      96.3609,
-      96.8158,
-      96.5883
+      97.119,
+      96.6641,
+      97.119
      ],
-     "mean": 96.5883,
-     "sd": 0.2275,
+     "mean": 96.9674,
+     "sd": 0.2626,
      "tolerance": 1.0,
-     "threshold": 95.5883
+     "threshold": 95.9674
     },
     "niah": {
      "8192": {
@@ -446,20 +446,20 @@
      }
     }
    },
-   "measured_at": "2026-12-22T08:00:29Z",
-   "aklr_sha": "fa9a72482e706d49dc70ccb0903697f45da67c1f",
-   "run_id": "50730885150",
-   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/50730885150",
+   "measured_at": "2026-12-25T06:05:59Z",
+   "aklr_sha": "27506e4dd5c8f6b5d9425091b33cff06fe2a6d0d",
+   "run_id": "51512565638",
+   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/51512565638",
    "error": null,
    "gpus": 8,
    "image": "lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e",
-   "host": "aklr-50730885150-1-sweep-1-75c79c8dfd-t5nvd",
+   "host": "aklr-51512565638-1-sweep-1-c5694df8f-9qh6m",
    "gpu": "AMD Instinct MI355X",
    "report": true,
    "source": {
-    "run_id": "50730885150",
-    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/50730885150",
-    "commit": "fa9a72482e706d49dc70ccb0903697f45da67c1f",
+    "run_id": "51512565638",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/51512565638",
+    "commit": "27506e4dd5c8f6b5d9425091b33cff06fe2a6d0d",
     "ref": "refs/heads/main",
     "event": "schedule"
    }
