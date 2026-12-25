@@ -66,105 +66,69 @@ class PythonBuilder(Builder):
 
 class DslBuilder(PythonBuilder):
     """A language that compiles as its kernels run, into a cache of its own. What was compiled ahead is in
-    the kernel's directory, in cache, laid out as the language's own. The kernel's functions, and no others,
-    look there first, whatever the language's cache is by then, and nothing is written.
+    the kernel's directory, in cache, laid out as the language's own: the language looks there first.
     """
 
     def __init__(self) -> None:
-        self._ahead: dict[str, Path] = {}  # what was compiled ahead, by the package of the kernel's functions
-        self._hooked = False
+        self._artifacts: dict[str, Path] = {}  # the caches compiled ahead, by the kernel's directory
 
     def load(self, kernel: Kernel, directory: Path) -> Callable[..., Any]:
         cache = directory / "cache"
         if cache.is_dir():  # compiled ahead
-            self._ahead[_package(directory)] = cache
-            if not self._hooked:
-                self._hook()
-                self._hooked = True
+            if not self._artifacts:
+                self._wrap_cache_manager()
+            self._artifacts[directory.name] = cache
         return super().load(kernel, directory)
 
-    def _compiled_ahead(self, function: Callable[..., Any]) -> Path | None:
-        """What was compiled ahead of the kernel function is of, None where it is of no such kernel."""
-        return self._ahead.get(function.__module__.partition(".")[0])
+    def _find(self, path: str) -> Path | None:
+        """What was compiled ahead at path, which has a key of all it was compiled from, so any kernel's is
+        right.
+        """
+        return next((found for cache in self._artifacts.values() if (found := cache / path).exists()), None)
 
     @abstractmethod
-    def _hook(self) -> None:
-        """Has each function of the language that is made from now on look in what was compiled ahead."""
+    def _wrap_cache_manager(self) -> None:
+        """Has the language's cache manager look in the artifacts first, by _find, from now on."""
 
 
 class TritonBuilder(DslBuilder):
-    """triton: its cache has a directory per compiled function, named after the key Triton finds it by. A
-    group there names the function's files, which Triton makes a CompiledKernel of, wherever they are.
-    """
+    """triton: its cache has a directory per version, named after its key, of a .json and a .hsaco."""
 
-    def _hook(self) -> None:
-        from triton.runtime.jit import JITFunction  # not at the top: only triton kernels need it
+    def _wrap_cache_manager(self) -> None:
+        from triton import knobs  # not at the top: only triton kernels need it
+        from triton.runtime.cache import FileCacheManager
 
-        create_binder = JITFunction.create_binder
+        manager_class = knobs.cache.manager_class or FileCacheManager
 
-        def create_binder_and_look_ahead(function: Any) -> Any:
-            made = create_binder(function)  # sets compile, which a version not yet in the process is got by
-            cache = self._compiled_ahead(function.fn)
-            if cache is not None:
-                function.compile = _triton_compile(cache, function.compile)
-            return made
+        def manager(key: str, **kwargs: bool) -> Any:
+            """The cache of one version. kwargs ask for the one Triton dumps to, or overrides from."""
+            directory = None if kwargs or knobs.compilation.always_compile else self._find(key)
+            files = {file.name: str(file) for file in directory.iterdir()} if directory else {}
+            if len(files) < 2:
+                return manager_class(key, **kwargs)
+            return types.SimpleNamespace(get_group=lambda metadata: files)
 
-        JITFunction.create_binder = create_binder_and_look_ahead
-
-
-def _triton_compile(cache: Path, compile_now: Callable[..., Any]) -> Callable[..., Any]:
-    """Triton's compile, which looks in cache first."""
-    from triton.compiler.compiler import CompiledKernel, get_cache_invalidating_env_vars, make_backend
-    from triton.runtime.cache import _base32, get_cache_key
-
-    def compile_or_load(src: Any, target: Any, options: dict[str, Any], **kwargs: Any) -> Any:
-        backend = make_backend(target)
-        parsed = backend.parse_options(options | src.parse_options())
-        key = get_cache_key(src, backend, parsed, env_vars=get_cache_invalidating_env_vars())
-        digest = hashlib.sha256(key.encode()).hexdigest()
-        directory, name = cache / _base32(digest), f"{src.name[:150]}.json"
-        files = {file: directory / file for file in (name, name.removesuffix("json") + "hsaco")}
-        if all(file.is_file() for file in files.values()):
-            return CompiledKernel(src, {file: str(path) for file, path in files.items()}, digest)
-        return compile_now(src, target=target, options=options, **kwargs)
-
-    return compile_or_load
+        knobs.cache.manager_class = manager
 
 
 class FlydslBuilder(DslBuilder):
-    """flydsl: its cache has a directory per launching function, with a .pkl per compiled version, named
-    after the key FlyDSL finds it by.
+    """flydsl: its cache has a directory per launching function, with a .pkl per version, named after its
+    key.
     """
 
-    def _hook(self) -> None:
-        from flydsl.compiler.jit_function import JitFunction  # not at the top: only flydsl kernels need it
+    def _wrap_cache_manager(self) -> None:
+        from flydsl.compiler.jit_function import JitCacheManager  # not at the top: only flydsl needs it
 
-        ensure_cache_manager = JitFunction._ensure_cache_manager
+        original_get = JitCacheManager.get
 
-        def ensure_and_look_ahead(function: Any, *args: Any) -> None:
-            before = function.cache_manager
-            ensure_cache_manager(function, *args)
-            manager = function.cache_manager
-            if manager is None or manager is before:  # as at every call but the first
-                return
-            cache = self._compiled_ahead(function.func)
-            if cache is not None:
-                manager.get = _flydsl_get(cache / manager.cache_dir.name, manager)
+        def get(manager: Any, key: str) -> Any:
+            if key not in manager.memory_cache:
+                version = self._find(f"{manager.cache_dir.name}/{manager._cache_file(key).name}")
+                if version is not None:
+                    manager.memory_cache[key] = pickle.loads(version.read_bytes())
+            return original_get(manager, key)
 
-        JitFunction._ensure_cache_manager = ensure_and_look_ahead
-
-
-def _flydsl_get(directory: Path, manager: Any) -> Callable[[str], Any]:
-    """The get of a FlyDSL function's cache manager, which looks in directory first."""
-    get = manager.get
-
-    def get_or_load(key: str) -> Any:
-        version = directory / manager._cache_file(key).name
-        if key not in manager.memory_cache and version.is_file():
-            manager.memory_cache[key] = pickle.loads(version.read_bytes())
-        return get(key)
-
-    return get_or_load
+        JitCacheManager.get = get
 
 
 class HipBuilder(Builder):

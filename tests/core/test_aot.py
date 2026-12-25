@@ -509,7 +509,7 @@ def compiled_ahead(operator, out: Path, rows: list, arch: Arch | None = None) ->
 
 
 def listen(monkeypatch) -> list[bool]:
-    """Whether each function Triton's own compile is asked for from now on was in its cache."""
+    """Whether each version Triton asks for from now on was compiled: ahead, or before into its cache."""
     from triton import knobs
 
     hits = []
@@ -535,7 +535,7 @@ def test_a_triton_kernel_compiled_ahead_and_moved_is_found_in_an_empty_cache(
     for rows in (4, 8):
         a, b = cpu_call(rows)
         assert torch.equal(run(a, b), a + b)
-    assert not hits  # Triton's own compile is not asked
+    assert hits == [True, True]
     assert not files_in(triton_cache)
     assert str(inspect.signature(run)) == "(a, b, negate=False)"
 
@@ -573,7 +573,7 @@ def test_a_triton_version_not_compiled_ahead_is_compiled_just_in_time(
     run = build(kernel)
     run(*cpu_call(4))
     run(*cpu_call(8))
-    assert hits == [False]
+    assert hits == [True, False]
 
 
 @needs_triton
@@ -603,19 +603,7 @@ def test_a_triton_version_is_found_after_the_cache_moves_and_where_it_cannot_be_
     monkeypatch.setenv("TRITON_CACHE_DIR", str(tmp_path / "file" / "cache"))  # no directory can be made there
     a, b = cpu_call(8)
     assert torch.equal(run(a, b), a + b)
-    assert not hits
-
-
-@needs_triton
-def test_a_triton_function_of_no_kernel_is_not_looked_for_in_what_was_compiled_ahead(
-    operator, aot_dir, triton_cache, monkeypatch, tmp_path
-):
-    build(compiled_ahead(operator, aot_dir, [4]))
-    hits = listen(monkeypatch)
-    (tmp_path / "of_an_engine.py").write_text(TRITON_SOURCE)
-    monkeypatch.syspath_prepend(tmp_path)
-    importlib.import_module("of_an_engine").run(*cpu_call(4))
-    assert hits == [False]
+    assert hits == [True, True]
 
 
 # ---- flydsl ----

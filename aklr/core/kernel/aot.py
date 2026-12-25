@@ -80,7 +80,7 @@ def _compile(kernels: list[tuple[Kernel, type[Operator]]], directory: Path) -> f
         if not any(compiled.glob("*/*")):
             raise RuntimeError(f"{kernel.precompile} compiles nothing")
     if compiled.exists():
-        unread = shutil.ignore_patterns("*.lock", "*.source")  # by what loads the artifact
+        unread = shutil.ignore_patterns("*.lock", "*.source", "__grp__*")  # by what loads the artifact
         # copyfile leaves the modes behind: FlyDSL's cache is its owner's alone, an artifact is for all users
         shutil.copytree(compiled, directory / "cache", ignore=unread, copy_function=shutil.copyfile)
         shutil.rmtree(compiled)
