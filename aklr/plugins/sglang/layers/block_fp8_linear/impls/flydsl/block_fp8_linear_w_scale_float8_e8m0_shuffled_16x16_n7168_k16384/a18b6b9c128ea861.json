@@ -1,0 +1,451 @@
+{
+  "schema_version": 5,
+  "name": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+  "contract_id": "block_fp8_linear@1.0",
+  "description": "out[m, n] = sum_k q(x)[m, k] * w[n, k] * w_scale[n // 128, k // 128], in bf16: x is bf16, quantized per 1 x 128 to fp8 e4m3 as aiter's dynamic per-group quant does (scale = max(amax, 1e-10) / 448); w is fp8 e4m3 in aiter's 16 x 16 shuffle, with a scale per 128 x 128 block, fp32 or e8m0 (2**(byte - 127)).",
+  "op_type": "block_fp8_linear",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Rows in this call."
+    },
+    "n": {
+      "type": "const",
+      "value": 7168,
+      "description": "Output columns: the weight's rows."
+    },
+    "k": {
+      "type": "const",
+      "value": 16384,
+      "description": "The reduction."
+    },
+    "n_blocks": {
+      "type": "const",
+      "value": 56,
+      "description": "Rows of the weight's scales: one per 128 weight rows."
+    },
+    "k_blocks": {
+      "type": "const",
+      "value": 128,
+      "description": "Scales per row: one per 128 columns of the reduction."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "x": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The activation, bf16, rows of unit stride."
+    },
+    "w": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The weight, [n, k] fp8 e4m3 as aiter's shuffle_weight(w, (16, 16)) lays it out."
+    },
+    "w_scale": {
+      "shape": [
+        "n_blocks",
+        "k_blocks"
+      ],
+      "dtype": "float8_e8m0",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -12,
+        "log2_hi": -4
+      },
+      "description": "The weight's scale per 128 x 128 block, row-major: fp32, or e8m0 bytes of the same powers of two."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "q(x) @ (w * w_scale).T, bf16."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 6
+      }
+    },
+    {
+      "axes": {
+        "m": 7
+      }
+    },
+    {
+      "axes": {
+        "m": 12
+      }
+    },
+    {
+      "axes": {
+        "m": 14
+      }
+    },
+    {
+      "axes": {
+        "m": 18
+      }
+    },
+    {
+      "axes": {
+        "m": 21
+      }
+    },
+    {
+      "axes": {
+        "m": 24
+      }
+    },
+    {
+      "axes": {
+        "m": 28
+      }
+    },
+    {
+      "axes": {
+        "m": 30
+      }
+    },
+    {
+      "axes": {
+        "m": 35
+      }
+    },
+    {
+      "axes": {
+        "m": 36
+      }
+    },
+    {
+      "axes": {
+        "m": 42
+      }
+    },
+    {
+      "axes": {
+        "m": 48
+      }
+    },
+    {
+      "axes": {
+        "m": 49
+      }
+    },
+    {
+      "axes": {
+        "m": 56
+      }
+    },
+    {
+      "axes": {
+        "m": 60
+      }
+    },
+    {
+      "axes": {
+        "m": 70
+      }
+    },
+    {
+      "axes": {
+        "m": 72
+      }
+    },
+    {
+      "axes": {
+        "m": 84
+      }
+    },
+    {
+      "axes": {
+        "m": 96
+      }
+    },
+    {
+      "axes": {
+        "m": 98
+      }
+    },
+    {
+      "axes": {
+        "m": 108
+      }
+    },
+    {
+      "axes": {
+        "m": 112
+      }
+    },
+    {
+      "axes": {
+        "m": 120
+      }
+    },
+    {
+      "axes": {
+        "m": 126
+      }
+    },
+    {
+      "axes": {
+        "m": 132
+      }
+    },
+    {
+      "axes": {
+        "m": 140
+      }
+    },
+    {
+      "axes": {
+        "m": 144
+      }
+    },
+    {
+      "axes": {
+        "m": 154
+      }
+    },
+    {
+      "axes": {
+        "m": 156
+      }
+    },
+    {
+      "axes": {
+        "m": 168
+      }
+    },
+    {
+      "axes": {
+        "m": 180
+      }
+    },
+    {
+      "axes": {
+        "m": 182
+      }
+    },
+    {
+      "axes": {
+        "m": 192
+      }
+    },
+    {
+      "axes": {
+        "m": 196
+      }
+    },
+    {
+      "axes": {
+        "m": 210
+      }
+    },
+    {
+      "axes": {
+        "m": 224
+      }
+    },
+    {
+      "axes": {
+        "m": 240
+      }
+    },
+    {
+      "axes": {
+        "m": 264
+      }
+    },
+    {
+      "axes": {
+        "m": 280
+      }
+    },
+    {
+      "axes": {
+        "m": 288
+      }
+    },
+    {
+      "axes": {
+        "m": 308
+      }
+    },
+    {
+      "axes": {
+        "m": 312
+      }
+    },
+    {
+      "axes": {
+        "m": 336
+      }
+    },
+    {
+      "axes": {
+        "m": 360
+      }
+    },
+    {
+      "axes": {
+        "m": 364
+      }
+    },
+    {
+      "axes": {
+        "m": 384
+      }
+    },
+    {
+      "axes": {
+        "m": 392
+      }
+    },
+    {
+      "axes": {
+        "m": 420
+      }
+    },
+    {
+      "axes": {
+        "m": 432
+      }
+    },
+    {
+      "axes": {
+        "m": 448
+      }
+    },
+    {
+      "axes": {
+        "m": 480
+      }
+    },
+    {
+      "axes": {
+        "m": 504
+      }
+    },
+    {
+      "axes": {
+        "m": 528
+      }
+    },
+    {
+      "axes": {
+        "m": 560
+      }
+    },
+    {
+      "axes": {
+        "m": 576
+      }
+    },
+    {
+      "axes": {
+        "m": 616
+      }
+    },
+    {
+      "axes": {
+        "m": 624
+      }
+    },
+    {
+      "axes": {
+        "m": 672
+      }
+    },
+    {
+      "axes": {
+        "m": 720
+      }
+    },
+    {
+      "axes": {
+        "m": 728
+      }
+    },
+    {
+      "axes": {
+        "m": 768
+      }
+    },
+    {
+      "axes": {
+        "m": 784
+      }
+    },
+    {
+      "axes": {
+        "m": 840
+      }
+    },
+    {
+      "axes": {
+        "m": 896
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "shuffled_16x16": {
+        "layouts": {
+          "w": {
+            "kind": "preshuffle",
+            "tile": [16, 16]
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "w.is_shuffled",
+            "expected_value": true
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+    },
+    "author": "zhaoan12-prc",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"DeepSeek-V4 wo_b on gfx950: out (m x 7168, bf16) = q(x) @ (w * w_scale).T for a bf16 x (m x 16384), w aiter's\n16 x 16 preshuffled fp8 e4m3 weight (7168 x 16384) with a ue8m0 scale per 128 x 128 block (DeepSeek-V4's\ncheckpoint scales are powers of two, so this is the fp32 scale sglang holds, exactly).\n\nx is quantized per 1 x 128 to fp8 e4m3 with a ue8m0 scale (aiter's ``per_group_quant_hip``: the smallest power of\ntwo at least amax / 448), and the product runs on aiter's FlyDSL MXFP8 kernels, picked per m as sglang PR #60069\nmeasured them (``kernels/ops/gemm/dsv4_o_proj_gfx950.py``): the batched MXFP8 GEMM with one batch for m up to\n2047, the 8-wave 256 x 256 GEMM beyond. Each K128 group is one MFMA on fp8 codes scaled by the two power-of-two\nscales; the K-split tiles (``sk2``) add two fp32 partials in a fixed order.\"\"\"\n\nimport torch\n\n_N = 7168\n_BMM = \"flydsl_bmm_mxfp8_mfma_\"\n_8W = \"flydsl_mxfp8_8w_256x256x128_F8_F8_B16_\"\n# (max m, kernel name); m <= 128 and 1025-1700 have no row of their own in the PR (aiter's tuned GEMM won\n# there): the nearest tile serves them here, and validation keeps them only where they measure faster\n_TILES = (\n    (16, _BMM + \"t16x32x256_w1x2_nb6_sk1_nt_xcd_sps\"),\n    (32, _BMM + \"t32x64x128_w2x2_nb4_sk2_nt\"),\n    (64, _BMM + \"t64x64x128_w2x2_nb6_sk2_nt\"),\n    (160, _BMM + \"t160x64x128_w2x2_nb4_sk2\"),\n    (256, _BMM + \"t128x128x128_w4x2_nb4_sk2\"),\n    (320, _BMM + \"t160x128x128_w2x2_nb4_sk2\"),\n    (384, _BMM + \"t192x128x128_w4x2_nb3_sk2\"),\n    (480, _BMM + \"t128x128x128_w4x2_nb4_sk1_xcd\"),\n    (512, _BMM + \"t128x128x128_w4x1_nb4_sk1_xcd\"),\n    (768, _BMM + \"t192x128x128_w1x4_nb4_sk1_bd1_xcd\"),\n    (1024, _BMM + \"t256x128x128_w2x4_nb3_sk1_bd1\"),\n    (2047, _BMM + \"t256x256x128_w1x4_nb2_sk1_bd1_xcd\"),\n    (5120, _8W + \"2x4\"),\n    (12288, _8W + \"2x0\"),\n    (1 << 30, _8W + \"2x4\"),\n)\n\n\ndef _tile(m):\n    return next(name for hi, name in _TILES if m <= hi)\n\n\ndef run(*, x, w, w_scale, out):\n    import aiter\n    from aiter.ops.quant import per_group_quant_hip\n\n    m, k = x.shape\n    xq, xs = per_group_quant_hip(\n        x, quant_dtype=aiter.dtypes.fp8, group_size=128, transpose_scale=True, scale_type=torch.float8_e8m0fnu\n    )\n    ws = w_scale.view(torch.float8_e8m0fnu)\n    name = _tile(m)\n    if name.startswith(_8W):\n        from aiter.ops.flydsl.gemm_a8w8_mxfp8_8wave import run_gemm_a8w8_mxfp8_8wave\n\n        run_gemm_a8w8_mxfp8_8wave(xq, w, xs, ws, out, kernel_name=name, w_scale_block=\"128x128\")\n        return\n    from aiter.ops.flydsl.batched_gemm_a8w8_gfx950 import run_bmm_a8w8_mxfp8_gfx950\n\n    run_bmm_a8w8_mxfp8_gfx950(\n        xq.view(m, 1, k),\n        w.view(1, _N, k),\n        xs.view(m, 1, k // 128),\n        ws.view(1, _N // 128, k // 128),\n        out.view(m, 1, _N),\n        kernel_name=name,\n        x_scale_transposed=True,\n    )\n"
+      }
+    ]
+  }
+}

@@ -176,6 +176,21 @@ and by running the model. Each has a switch.
   row count (bitwise, or the rounding of a bf16 output), and the 512-key layers and the DSpark draft at the row
   counts and split counts of `_splits_topk` (TP2 and TP4 head counts, to 384 rows; bf16-rounding-level differences).
 
+## DeepSeek-V4-Pro's fp8 wo_a, a route with no op behind it
+
+`models/deepseek_v41/fp8_preshuffled.py` (SGLang 1.0.0, gfx950; `AKLR_DISABLE=deepseek_v4_wo_a_fp8_preshuffled@1.0`
+turns it off): SGLang runs DeepSeek-V4-Pro's fp8 wo_a (128 x 128 blocks, e8m0 scales after `post_load_weights`) as
+aiter's batched MXFP8 GEMM on the row-major weight, after the fused inverse RoPE + quant or on the prequantized
+operand. The route rewrites each eligible layer's wo_a weight in place, once after `post_load_weights` (again after a
+reload), into aiter's (16, 16) shuffle, 1024 rows at a time with no persistent copy, and then runs aiter's FlyDSL
+MXFP8 BMM on it with a tile per (groups, rows) as sglang PR #60069 measured them (16 groups: DP attention; 2: TP8).
+The shuffled weight can only be read by that BMM, so this is not an op with a fallback: a layer outside the checked
+shapes (groups without a tile, the mega attention, DeepSeek-V4.1, a weight sglang already preshuffled) is left
+row-major and stays on SGLang, and with the route off no layer is shuffled. The tiles are compiled right after the
+shuffle; inside a graph capture, a tile not yet run eagerly gives way to the group count's warmed split-free
+tile. Checked against aiter's row-major batched GEMM
+in `tests/plugins/sglang/models/test_deepseek_v4_wo_a_fp8_preshuffled.py` (gfx950) and by running the model.
+
 ## vLLM's AITER flash-attention metadata, a route with no op behind it
 
 `vllm/layers/aiter_fa_metadata.py` (vLLM 0.34.0 and 0.35.0, any model whose attention runs on vLLM's ROCm AITER
