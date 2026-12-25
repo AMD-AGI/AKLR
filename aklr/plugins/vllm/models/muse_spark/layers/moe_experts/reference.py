@@ -6,6 +6,7 @@ from typing import Any
 import torch
 
 from aklr.core.operator import Reference, SNRCriterion
+from aklr.core.operator.criteria import BF16_SNR
 from aklr.core.operator.reference import Correctness
 
 TILE = 16  # the rows and bytes of a tile of aiter's shuffle_weight
@@ -40,7 +41,8 @@ class MuseSparkExpertsReference(Reference):
         x = hidden_states.float()
         x = x * torch.rsqrt(x.square().mean(-1, keepdim=True) + eps) * (norm_weight.float() + gain_center)
         x = _mxfp4_quantized(x.to(hidden_states.dtype).float())
-        return _routes(x, topk_ids, expert_mask, w1, w1_scale, w2, w2_scale).to(hidden_states.dtype)
+        routed = _routes(x, topk_ids, expert_mask, w1, w1_scale, w2, w2_scale, torch.float32)
+        return routed.to(hidden_states.dtype)
 
 
 class _OwnedRoutesReference(Reference):
@@ -68,6 +70,9 @@ class MuseSparkOwnedExpertsReference(_OwnedRoutesReference):
 class MuseSparkOwnedExpertsMxfp4Reference(_OwnedRoutesReference):
     """MuseSparkExpertsReference's experts on rows given in MXFP4."""
 
+    # the reference quantizes as the kernels do, so the error of MXFP4 is not in it
+    criteria = {"out": {torch.bfloat16: BF16_SNR}}
+
     def run(
         self,
         a1: torch.Tensor,
@@ -80,7 +85,8 @@ class MuseSparkOwnedExpertsMxfp4Reference(_OwnedRoutesReference):
         w2_scale: torch.Tensor,
     ) -> torch.Tensor:
         x = _values(a1.contiguous().view(torch.uint8), a1_scale.contiguous().view(torch.uint8))
-        return _routes(x, topk_ids, expert_mask, w1, w1_scale, w2, w2_scale).to(torch.bfloat16)
+        routed = _routes(x, topk_ids, expert_mask, w1, w1_scale, w2, w2_scale, torch.bfloat16)
+        return routed.to(torch.bfloat16)
 
 
 def _routes(
@@ -91,15 +97,19 @@ def _routes(
     w1_scale: torch.Tensor,
     w2: torch.Tensor,
     w2_scale: torch.Tensor,
+    inner_dtype: torch.dtype,
 ) -> torch.Tensor:
-    """Each route's float32 output [m, r, d] of the rows x, quantized already; zeros off this GPU."""
+    """Each route's float32 output [m, r, d] of the rows x, quantized already; zeros off this GPU. inner_dtype
+    is what vLLM holds the activation's output in before its quantization: float32 where aiter's fused_moe
+    does both in one kernel, bf16 where vLLM runs aiter's stages one by one.
+    """
     out = x.new_zeros((*topk_ids.shape, x.shape[-1]))
     for slot, expert in enumerate(expert_mask.nonzero().flatten().tolist()):
         tokens, routes = (topk_ids == expert).nonzero(as_tuple=True)
         if len(tokens) == 0:
             continue
         gate, up = (x[tokens] @ _weight(w1[slot], w1_scale[slot]).T).chunk(2, dim=-1)
-        inner = _mxfp4_quantized(torch.nn.functional.silu(gate) * up)
+        inner = _mxfp4_quantized((torch.nn.functional.silu(gate) * up).to(inner_dtype).float())
         out[tokens, routes] = inner @ _weight(w2[slot], w2_scale[slot]).T
     return out
 

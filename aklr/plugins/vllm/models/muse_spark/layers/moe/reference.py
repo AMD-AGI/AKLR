@@ -6,8 +6,7 @@ from typing import Any
 import torch
 import torch.distributed as dist
 
-from aklr.core.operator import DistReference, EqualCriterion
-from aklr.core.operator.criteria import FP4_SNR
+from aklr.core.operator import DistReference, EqualCriterion, SNRCriterion
 from aklr.core.operator.reference import Correctness
 
 # Two biased scores closer than this, absolute and relative, are a float32 rounding of a logit apart: a right
@@ -19,14 +18,19 @@ GROUP = 32  # the columns an MXFP4 scale covers, of a weight and of an input
 FP4_VALUES = (0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, -0.0, -0.5, -1.0, -1.5, -2.0, -3.0, -4.0, -6.0)
 E8M0_BIAS = 127  # an e8m0 scale is 2 ** (its byte - 127)
 
+# The reference quantizes as the kernels do, so the error of MXFP4 is not in it: only a value that rounds to
+# another fp4 code is. Measured on 8 to 256 tokens, a right kernel is 31 dB or more, and 24 or less with one
+# row wrong. vLLM is 17 to 20: aiter's split-K pooler, which vLLM notes is less exact than torch's linear, is
+# 48 to 51 dB from the pooled rows, and the quantization enlarges that.
+OUT_SNR = SNRCriterion(min_db=27)
+
 
 class MuseSparkMoEBlockReference(DistReference):
     """The pooler and the routing, this rank's experts, the finalize, the sum over the ranks and the unpooler
     in float32, with vLLM's roundings.
     """
 
-    # out as the experts': a pooled value two right kernels round apart may take another fp4 code
-    criteria = {"out": {torch.bfloat16: FP4_SNR}, "topk_ids": {torch.int32: EqualCriterion()}}
+    criteria = {"out": {torch.bfloat16: OUT_SNR}, "topk_ids": {torch.int32: EqualCriterion()}}
 
     def run(self, *args: Any, **kwargs: Any) -> tuple[torch.Tensor, torch.Tensor]:
         call = _by_name(args, kwargs)
@@ -114,7 +118,8 @@ def _routes(
         if len(tokens) == 0:
             continue
         gate, up = (x[tokens] @ _weight(w1[slot], w1_scale[slot]).T).chunk(2, dim=-1)
-        inner = _mxfp4_quantized(torch.nn.functional.silu(gate) * up)
+        # vLLM's decode MoE stores this in bf16 before the quantization
+        inner = _mxfp4_quantized((torch.nn.functional.silu(gate) * up).to(torch.bfloat16).float())
         out[tokens, routes] = inner @ _weight(w2[slot], w2_scale[slot]).T
     return out
 
