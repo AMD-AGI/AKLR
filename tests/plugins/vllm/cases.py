@@ -407,6 +407,63 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"has_candidates": False},
         layout_variant_name="row_major",
     ),
+    # the same on Kimi-K3's drafts, which have no output transform
+    PointSpec(
+        contract_id="kimi_k3_draft_markov_finish@1.0",
+        axes={"n_reqs": 3, "n_slots": 8, "n_rounds": 3, "vocab": 64, "n_cand": 4},
+        dtypes={
+            "biased": "bfloat16",
+            "slots": "int64",
+            "candidates": "float32",
+            "cache": "bfloat16",
+            "picked": "int64",
+            "out": "int64",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # a round after the first on one rank's half of that vocabulary, then the first round
+    PointSpec(
+        contract_id="kimi_k3_draft_markov_round@1.0",
+        axes={"n_reqs": 3, "n_slots": 8, "n_rounds": 3, "n_cols": 32, "vocab": 64, "rank": 16, "n_cand": 4},
+        dtypes={
+            "logits": "bfloat16",
+            "embed_weight": "bfloat16",
+            "proj_weight": "bfloat16",
+            "prev": "int32",
+            "slots": "int64",
+            "positions": "int64",
+            "temperature": "float32",
+            "seeds": "int64",
+            "biased": "bfloat16",
+            "picked": "int64",
+            "candidates": "float32",
+            "best": "float32",
+        },
+        attrs={"has_candidates": True},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="kimi_k3_draft_markov_round@1.0",
+        # no candidates: their axis at its least
+        axes={"n_reqs": 3, "n_slots": 8, "n_rounds": 3, "n_cols": 32, "vocab": 64, "rank": 16, "n_cand": 2},
+        dtypes={
+            "logits": "bfloat16",
+            "embed_weight": "bfloat16",
+            "proj_weight": "bfloat16",
+            "prev": "int32",
+            "slots": "int64",
+            "positions": "int64",
+            "temperature": "float32",
+            "seeds": "int64",
+            "biased": "bfloat16",
+            "picked": "int64",
+            "candidates": None,
+            "best": "float32",
+        },
+        attrs={"has_candidates": False},
+        layout_variant_name="row_major",
+    ),
     # Muse Spark's MoE experts shrunk: half the routed experts on the rank, as vLLM holds
     # them for aiter
     PointSpec(

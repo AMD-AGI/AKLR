@@ -14,7 +14,7 @@ head stay SGLang's, as does every other step.
 
 SGLang's forward stays in place: each covered layer's ``forward`` is wrapped, and takes the launches only inside a
 routed step (``_Built.forward`` says which). ``kimik3_post_attn`` starts where o_proj would run: after SGLang's
-attention the layer's o_proj hands its input over (``_HandOver``, its quant method) instead of projecting it.
+attention the layer's o_proj hands its input over (``HandOver``, its quant method's apply) instead of projecting it.
 
 Kimi-K3.1 (``SPEC_K31``) has Kimi-K3's KDA and MoE layers, so ``kimik3_post_attn`` takes its MoE layers in a DFLASH
 verify step of 5-token chains; its full-attention layers are DSA ones (an indexer), whose attention stays SGLang's. On
@@ -23,8 +23,10 @@ gfx950 SGLang 1.0.0 merges a KDA layer's in-projections into one zero-padded wei
 
 from __future__ import annotations
 
+import copy
 import logging
 import os
+import sys
 
 import torch
 from sglang.kernels.plugin_kernels.amd.spec import (
@@ -43,8 +45,9 @@ _LOGGER = logging.getLogger(__name__)
 # the rows of a routed step: DSpark's verify of one or two requests, 8 draft tokens each; SGLang's forward runs
 # the others
 ROWS = (8, 16)
-# Kimi-K3.1's: DFLASH's verify of one or two requests, 5 tokens each (the daily recipe's block size)
-ROWS_K31 = (5, 10)
+# Kimi-K3.1's: DFLASH's verify of one or two requests at 5 tokens each (the daily recipe's block size), or of one
+# request at 8 (InferenceX's concurrency-1 agentic cell)
+ROWS_K31 = (5, 8, 10)
 TP_SIZES = (8,)
 # one workgroup a CU on MI355X
 RESIDENT_BLOCKS = 256
@@ -89,8 +92,8 @@ def _covered(backbone) -> dict:
 # the correction bias is not rounded). The launch does not read SGLang's front: it computes its own from the layer's weights,
 # the router's logits in fp32 and the correction bias added in fp32 (kimik3_post_attn's contract), as 1.0.0's fp32 front gives
 # them; so the clause, which the shared kimi_k3_latent_moe route needs of the front it takes, does not gate the launch. It is
-# named by ``moe_unmet`` all the same. Where the two differ: 1.0.0 takes the shared experts' gate and up into SiTU in fp32,
-# the launch rounds them to bf16 first: one bf16 rounding, well inside the bound on layer.out that ``NUMERICS`` above states.
+# named by ``moe_unmet`` all the same. 1.0.0 takes the shared experts' gate and up into SiTU in fp32, and so does the
+# launch.
 FRONT_FP32 = "a bf16 front (_front_fp32 is set)"
 
 
@@ -507,21 +510,73 @@ def _mla_op():
     return kimik3_mla_front
 
 
-def _unserved(covered: dict, widths, tp_size: int) -> dict:
-    """Each width at which AKLR serves some layer variant's kimik3_post_attn no kernel: the first such variant
-    and its FallbackReason. A routed step runs every covered layer, so a width is served where all are."""
+def _post_served(covered: dict, widths, tp_size: int) -> tuple[frozenset, dict]:
+    """Each ``(rows, n_blocks, new_block)`` at which AKLR serves ``kimik3_post_attn``, and the first
+    unserved variant's reason per width."""
     layer = covered[min(covered)]
     args, device = layer_call_args(layer), layer.self_attn.o_proj.weight.device
-    reasons = {}
+    served, unserved = set(), {}
     for rows in widths:
         for n_blocks, new_block in sorted({variant(layer) for layer in covered.values()}):
             reason = _op().fallback_reason(
                 **stand_in_call(rows, n_blocks, new_block, device, tp_size), **args
             )
-            if reason is not None:
-                reasons[rows] = (n_blocks, new_block, reason)
-                break
-    return reasons
+            if reason is None:
+                served.add((rows, n_blocks, new_block))
+            elif rows not in unserved:
+                unserved[rows] = (n_blocks, new_block, reason)
+    return frozenset(served), unserved
+
+
+def _front_served(
+    fronts: dict, covered: dict, widths, device, steps: int | None = None
+) -> tuple[frozenset, int | None]:
+    """Each ``(rows, n_blocks, write_bank)`` at which AKLR serves ``kimik3_kda_front``, and the first KDA
+    layer index with usable tensors."""
+    first = next((i for i in sorted(fronts) if fronts[i] is not None), None)
+    if first is None or not widths:
+        return frozenset(), None
+    per_req = min(widths) if steps is None else steps
+    front_args, heads = fronts[first], fronts[first]["a_log"].numel()
+    variants = sorted(
+        {(layer.prev_valid_blocks, layer.is_block_write_layer) for i, layer in covered.items() if fronts[i]}
+    )
+    served = set()
+    for rows in widths:
+        if rows % per_req != 0:
+            continue
+        for n_blocks, write_bank in variants:
+            call = front_stand_in(rows, per_req, n_blocks, write_bank, heads, device) | front_args
+            if _front_op().fallback_reason(**call) is None:
+                served.add((rows, n_blocks, write_bank))
+    return frozenset(served), first
+
+
+def _mla_served(mlas: dict, covered: dict, widths, tp_size: int, device) -> tuple[frozenset, int | None]:
+    """Each ``(rows, n_blocks, write_bank)`` at which AKLR serves ``kimik3_mla_front``, and the first MLA
+    layer index with usable tensors."""
+    first = next((i for i in sorted(mlas) if mlas[i] is not None), None)
+    if first is None:
+        return frozenset(), None
+    variants = sorted(
+        {(layer.prev_valid_blocks, layer.is_block_write_layer) for i, layer in covered.items() if mlas[i]}
+    )
+    hidden = HF_CONFIG["hidden_size"]
+    served = set()
+    for rows in widths:
+        for n_blocks, write_bank in variants:
+            call = {
+                "prefix": torch.zeros(rows, hidden, dtype=torch.bfloat16, device=device),
+                "bank": torch.zeros(rows, MAX_BLOCKS, hidden, dtype=torch.bfloat16, device=device),
+                "n_blocks": n_blocks,
+                "write_bank": write_bank,
+                "tp_size": tp_size,
+                **mla_outputs(rows, MLA_KERNEL_HEADS, tp_size, device),
+                **mlas[first],
+            }
+            if _mla_op().fallback_reason(**call) is None:
+                served.add((rows, n_blocks, write_bank))
+    return frozenset(served), first
 
 
 def variant_point(rows: int, n_blocks: int, new_block: bool, tp_size: int):
@@ -577,8 +632,16 @@ def _model_disable_reasons_at(widths: tuple[int, ...]):
             reasons.append(f"a layer reads {deepest} bank rows, the launch is built for {MAX_BLOCKS}")
         if reasons:
             return reasons
-        unserved = _unserved(covered, widths, get_parallel().tp_size)
-        if len(unserved) < len(widths):
+        tp_size = get_parallel().tp_size
+        post_ok, unserved = _post_served(covered, widths, tp_size)
+        if post_ok:
+            return []
+        device = covered[min(covered)].self_attn.o_proj.weight.device
+        fronts = {i: front_call_args(layer) for i, layer in covered.items()}
+        front_ok, _ = _front_served(fronts, covered, widths, device, steps=widths[0] if widths else None)
+        mlas = {i: mla_call_args(layer, tp_size) for i, layer in covered.items()}
+        mla_ok, _ = _mla_served(mlas, covered, widths, tp_size, device)
+        if front_ok or mla_ok:
             return []
         return [
             f"kimik3_post_attn at {rows} rows, {n_blocks} bank rows{' of a starting block' if new_block else ''}: "
@@ -589,16 +652,20 @@ def _model_disable_reasons_at(widths: tuple[int, ...]):
     return model_disable_reasons
 
 
-class _HandOver:
-    """A covered layer's o_proj's quant method: while ``armed`` (the layer's attention in a routed step) it keeps
-    o_proj's input, which the launch takes, and returns ``stand_in`` for its output; else it is o_proj's own."""
+class HandOver:
+    """A covered layer's o_proj's apply: while ``armed`` (the layer's attention in a routed step) it keeps o_proj's
+    input, which the launch takes, and returns ``stand_in`` for its output; else it is o_proj's own."""
 
     def __init__(self, own, stand_in: dict):
         self.own, self.stand_in = own, stand_in
         self.armed, self.core = False, None
 
-    def __getattr__(self, name):
-        return getattr(self.own, name)
+    def quant_method(self):
+        """A copy of o_proj's own quant method with this apply, of the same class still: SGLang's DCP decode reads
+        the class (_dcp_project_before_merge) to project every head's partial before the exchange."""
+        method = copy.copy(self.own)
+        method.apply = self.apply
+        return method
 
     def apply(self, layer, x, bias=None):
         if not self.armed:
@@ -613,7 +680,7 @@ class _Layer:
     own."""
 
     def __init__(
-        self, built: _Built, layer, args: dict, hand: _HandOver, front: dict | None, mla: dict | None
+        self, built: _Built, layer, args: dict, hand: HandOver, front: dict | None, mla: dict | None
     ):
         self.built, self.layer, self.args, self.hand, self.front, self.mla = (
             built,
@@ -643,8 +710,37 @@ class _Layer:
         from aklr.core.runtime.dispatch import FallbackReason
 
         layer = self.layer
-        core = self._front(hidden_states, forward_batch, rows, capture_gathered)
-        if core is None:
+        post_ok = (rows, self.n_blocks, self.new_block) in self.built.post_served
+        front_key = (rows, layer.prev_valid_blocks, layer.is_block_write_layer)
+        front_ok = self.front is not None and front_key in self.built.front_served
+        mla_ok = self.mla is not None and front_key in self.built.mla_served
+        if not post_ok:
+            if front_ok:
+                core = self._front(hidden_states, forward_batch, rows, capture_gathered)
+                if core is not None:
+                    attn_out = layer.self_attn.o_proj(core)[0]
+                    return self._finish_sglang(attn_out, forward_batch)
+            if mla_ok:
+                attn_out = self._mla(
+                    positions,
+                    hidden_states,
+                    forward_batch,
+                    zero_allocator,
+                    capture_gathered,
+                    rows,
+                    hand_over=False,
+                )
+                if attn_out is not None:
+                    return self._finish_sglang(attn_out, forward_batch)
+            return self.own(
+                positions=positions,
+                hidden_states=hidden_states,
+                forward_batch=forward_batch,
+                zero_allocator=zero_allocator,
+                capture_gathered=capture_gathered,
+            )
+        core = self._front(hidden_states, forward_batch, rows, capture_gathered) if front_ok else None
+        if core is None and mla_ok:
             core = self._mla(positions, hidden_states, forward_batch, zero_allocator, capture_gathered, rows)
         if core is None:
             core = self._attention(
@@ -680,6 +776,26 @@ class _Layer:
         # the launch added the stream in: it is written, not finished through the FFN's boundary
         return residual_batch.set_written(out, forward_batch)
 
+    def _finish_sglang(self, attn_out, forward_batch):
+        """Run SGLang's layer tail from attention's o_proj output through the FFN boundary (when a front op
+        served this width/variant but ``kimik3_post_attn`` did not)."""
+        from sglang.srt.layers.layer_boundary.residual import batch as residual_batch
+
+        layer = self.layer
+        hidden_states = layer.attn_boundary.finish(attn_out, forward_batch)
+        if (dwdp := getattr(layer, "_kda_dwdp", None)) is not None:
+            dwdp.wait_issued()
+        hidden_states = layer.ffn_boundary.prepare(hidden_states, forward_batch)
+        if layer._ffn_writes_stream:
+            hidden_states = layer.mlp(
+                hidden_states, prefix_sum=residual_batch.written_residual(forward_batch)
+            )
+        elif layer.ffn_boundary.outputs_on_cp_shards(forward_batch):
+            hidden_states = layer.mlp(hidden_states, cp_shard_rows=True)
+        else:
+            hidden_states = layer.mlp(hidden_states)
+        return layer.ffn_boundary.finish(hidden_states, forward_batch)
+
     def _attention(self, positions, hidden_states, forward_batch, zero_allocator, capture_gathered, rows):
         """SGLang's attention up to o_proj's input: its boundary's read, then its attention with o_proj handing
         its input over."""
@@ -708,7 +824,9 @@ class _Layer:
             self.fronted = False
             self.built.say_front(self.layer.layer_idx, reason, op)
 
-    def _mla(self, positions, hidden_states, forward_batch, zero_allocator, capture_gathered, rows):
+    def _mla(
+        self, positions, hidden_states, forward_batch, zero_allocator, capture_gathered, rows, hand_over=True
+    ):
         """o_proj's input by kimik3_mla_front and SGLang's DCP target verify on its query and gate, or None where
         it does not take the step: a layer it has no tensors for, a stream that still owes a sum, a step that is not
         the DCP decode phase as the op and the verify read it, or a call AKLR does not serve. Every rank decides
@@ -765,6 +883,12 @@ class _Layer:
             residual_batch.set_written(None, forward_batch)
         # SGLang's core after its prepare: the KV write's rows, the query (handed, packed) and the gate (handed)
         hand_mla_front(attn, q_packed, gate)
+        if not hand_over:
+            out = attn.forward_absorb_rocm_core(
+                None, k_pe8.unsqueeze(1), None, k_nope8.unsqueeze(1), forward_batch, zero_allocator, positions,
+                None, None, None,
+            )  # fmt: skip
+            return out[0] if isinstance(out, tuple) else out
         hand = self.hand
         hand.armed = True
         try:
@@ -834,11 +958,21 @@ class _Layer:
 
 
 class _Built:
-    """The covered layers' wrappers, the widths the launch serves, and the forward SGLang routes its verify steps
-    to: the model's own, inside which the wrapped layers take their launches."""
+    """The covered layers' wrappers, the widths at which some op of theirs is served (``served``; which op at which
+    variant: ``post_served``, ``front_served``, ``mla_served``), and the forward SGLang routes its verify steps to:
+    the model's own, inside which the wrapped layers take their launches."""
 
-    def __init__(self, model, served: frozenset, tp_size: int):
+    def __init__(
+        self,
+        model,
+        served: frozenset,
+        tp_size: int,
+        post_served: frozenset = frozenset(),
+        front_served: frozenset = frozenset(),
+        mla_served: frozenset = frozenset(),
+    ):
         self.model, self.served, self.tp_size = model, served, tp_size
+        self.post_served, self.front_served, self.mla_served = post_served, front_served, mla_served
         self.bank = model.language_model.model.attn_bank
         self.hidden = HF_CONFIG["hidden_size"]
         # o_proj's input on this rank
@@ -872,9 +1006,58 @@ class _Built:
             self.rows = None
 
 
-def _build(model, hf_config, ctx) -> _Built:
-    """Each covered layer's forward wrapped and its o_proj handing over; the launch run once on every rank,
-    outside the capture, at each routed width AKLR serves it and each layer variant (which compiles it)."""
+def _gather_tp(obj):
+    """``obj`` from every rank of the TP group, in rank order."""
+    import torch.distributed as dist
+    from sglang.srt.runtime_context import get_parallel
+
+    group = get_parallel().tp_group
+    out = [None] * group.world_size
+    dist.all_gather_object(out, obj, group=group.cpu_group)
+    return out
+
+
+def _by_rank(failures: list[dict], name: str) -> str:
+    """What each rank that failed ``name`` said, or "" where none did."""
+    return "; ".join(f"rank {rank}: {failed[name]}" for rank, failed in enumerate(failures) if name in failed)
+
+
+def prepare_everywhere(launches: dict, device, tp_size: int, gather) -> dict[str, str]:
+    """Each op's launches, as ``{name: (op, calls)}``, made ready on every rank before any of them runs: every kernel
+    compiled and this rank's buffers built (the kernel module's ``prepare``, which calls on no other rank; a module
+    without one is left to its first launch), then the buffers connected across the ranks (its ``connect``). An op
+    some rank cannot prepare or connect is declined by all of them, so no rank is left inside a launch its peers never
+    make. Returns why each declined op was. Collective: every rank calls it with the same names, through ``gather``."""
+    failed, offers = {}, {}
+    for name, (op, calls) in launches.items():
+        offers[name] = {}
+        try:
+            for call in calls():
+                module = sys.modules[op.serving(**call).misc["module_name"]]
+                # a module without one builds as it is first launched
+                if prepare := getattr(module, "prepare", None):
+                    offers[name][module.__name__] = prepare(**call)
+        except Exception as e:  # raised here, it would leave the other ranks in the gather
+            failed[name] = repr(e)
+    every = gather((failed, offers))
+    declined = {name: why for name in launches if (why := _by_rank([f for f, _ in every], name))}
+    failed = {}
+    for name in launches:
+        if name in declined:
+            continue
+        try:
+            for module in every[0][1][name]:
+                sys.modules[module].connect(device, tp_size, [theirs[name][module] for _, theirs in every])
+        except Exception as e:  # likewise
+            failed[name] = repr(e)
+    connected = gather(failed)
+    return declined | {name: why for name in launches if (why := _by_rank(connected, name))}
+
+
+def _build(model, hf_config, ctx, steps: int | None = None) -> _Built:
+    """Each covered layer's forward wrapped and its o_proj handing over; every launch AKLR serves, at each routed
+    width and layer variant, made ready on every rank (``prepare_everywhere``) and then run once, outside the
+    capture."""
     from sglang.srt.runtime_context import get_parallel
 
     backbone, tp_size = model.language_model.model, get_parallel().tp_size
@@ -882,62 +1065,95 @@ def _build(model, hf_config, ctx) -> _Built:
     first = covered[min(covered)]
     args, device = layer_call_args(first), first.self_attn.o_proj.weight.device
     op = _op()
-    served = frozenset(ctx.widths) - set(_unserved(covered, ctx.widths, tp_size))
-    for rows in sorted(served):
-        for n_blocks, new_block in sorted({variant(layer) for layer in covered.values()}):
-            op(**stand_in_call(rows, n_blocks, new_block, device, tp_size), **args)
-    # kimik3_kda_front likewise, on stand-in pools: the step's requests
-    fronts = {i: front_call_args(layer) for i, layer in covered.items()}
-    first_front = next((i for i in sorted(fronts) if fronts[i] is not None), None)
-    if first_front is not None:
-        front_args, heads = fronts[first_front], fronts[first_front]["a_log"].numel()
-        for rows in sorted(served):
-            variants = sorted(
-                {
-                    (layer.prev_valid_blocks, layer.is_block_write_layer)
-                    for i, layer in covered.items()
-                    if fronts[i]
-                }
-            )
-            for n_blocks, write_bank in variants:
-                call = front_stand_in(rows, rows, n_blocks, write_bank, heads, device) | front_args
-                if _front_op().fallback_reason(**call) is None:
-                    _front_op()(**call)
-    # kimik3_mla_front likewise, on stand-in rows (collective: every rank's launch takes the others' heads)
-    mlas = {i: mla_call_args(layer, tp_size) for i, layer in covered.items()}
-    first_mla = next((i for i in sorted(mlas) if mlas[i] is not None), None)
-    if first_mla is not None:
-        variants = sorted(
-            {(layer.prev_valid_blocks, layer.is_block_write_layer) for i, layer in covered.items() if mlas[i]}
+    post_served, unserved = _post_served(covered, ctx.widths, tp_size)
+    # a width the fronts serve is built without them: say which layer variants end in SGLang's tail there, and why
+    variants = len({variant(layer) for layer in covered.values()})
+    for rows, (n_blocks, new_block, reason) in sorted(unserved.items()):
+        _LOGGER.warning(
+            "Kimi-K3 monokernel: kimik3_post_attn does not serve %d of %d layer variants at %d rows (first: %d bank "
+            "rows%s: %s); those layers end their %d-row steps in SGLang's tail",
+            variants - sum(served_rows == rows for served_rows, _, _ in post_served),
+            variants,
+            rows,
+            n_blocks,
+            " of a starting block" if new_block else "",
+            reason.value,
+            rows,
         )
+    # kimik3_kda_front likewise, on stand-in pools: per-request verify chains of ``per_req`` tokens
+    per_req = min(ctx.widths) if steps is None else steps
+    fronts = {i: front_call_args(layer) for i, layer in covered.items()}
+    front_served, first_front = _front_served(fronts, covered, ctx.widths, device, steps=per_req)
+    # kimik3_mla_front likewise, on stand-in rows
+    mlas = {i: mla_call_args(layer, tp_size) for i, layer in covered.items()}
+    mla_served, first_mla = _mla_served(mlas, covered, ctx.widths, tp_size, device)
+
+    def post_calls():
+        for rows, n_blocks, new_block in sorted(post_served):
+            yield stand_in_call(rows, n_blocks, new_block, device, tp_size) | args
+
+    def front_calls():
+        if first_front is None:
+            return
+        front_args, heads = fronts[first_front], fronts[first_front]["a_log"].numel()
+        for rows, n_blocks, write_bank in sorted(front_served):
+            yield front_stand_in(rows, per_req, n_blocks, write_bank, heads, device) | front_args
+
+    def mla_calls():
         hidden = HF_CONFIG["hidden_size"]
-        for rows in sorted(served):
-            for n_blocks, write_bank in variants:
-                call = {
-                    "prefix": torch.zeros(rows, hidden, dtype=torch.bfloat16, device=device),
-                    "bank": torch.zeros(rows, MAX_BLOCKS, hidden, dtype=torch.bfloat16, device=device),
-                    "n_blocks": n_blocks,
-                    "write_bank": write_bank,
-                    "tp_size": tp_size,
-                    **mla_outputs(rows, MLA_KERNEL_HEADS, tp_size, device),
-                    **mlas[first_mla],
-                }
-                if _mla_op().fallback_reason(**call) is None:
-                    _mla_op()(**call)
-    built = _Built(model, served, tp_size)
+        for rows, n_blocks, write_bank in sorted(mla_served):
+            yield {
+                "prefix": torch.zeros(rows, hidden, dtype=torch.bfloat16, device=device),
+                "bank": torch.zeros(rows, MAX_BLOCKS, hidden, dtype=torch.bfloat16, device=device),
+                "n_blocks": n_blocks,
+                "write_bank": write_bank,
+                "tp_size": tp_size,
+                **mla_outputs(rows, MLA_KERNEL_HEADS, tp_size, device),
+                **mlas[first_mla],
+            }
+
+    launches = {
+        "kimik3_post_attn": (op, post_calls),
+        "kimik3_kda_front": (_front_op(), front_calls),
+        "kimik3_mla_front": (_mla_op(), mla_calls),
+    }
+    declined = prepare_everywhere(launches, device, tp_size, _gather_tp)
+    for name, why in declined.items():
+        _LOGGER.warning("Kimi-K3 monokernel: %s is left to SGLang on every rank: %s", name, why)
+    # an op declined here has no launch left below, on this rank or any other
+    post_served = frozenset() if "kimik3_post_attn" in declined else post_served
+    front_served = frozenset() if "kimik3_kda_front" in declined else front_served
+    mla_served = frozenset() if "kimik3_mla_front" in declined else mla_served
+    # each launch once, in the same order on every rank (kimik3_mla_front is collective: every rank's launch takes
+    # the others' heads)
+    for name, (launch, calls) in launches.items():
+        if name not in declined:
+            for call in calls():
+                launch(**call)
+    served = frozenset(rows for rows, _, _ in post_served | front_served | mla_served)
+    built = _Built(
+        model, served, tp_size, post_served=post_served, front_served=front_served, mla_served=mla_served
+    )
     # o_proj's stand-in output, and the unread prefix of a layer that started a block: one a width
     stand_in = {
         rows: torch.zeros(rows, HF_CONFIG["hidden_size"], dtype=torch.bfloat16, device=device)
         for rows in served
     }
     for layer in covered.values():
-        hand = _HandOver(layer.self_attn.o_proj.quant_method, stand_in)
-        layer.self_attn.o_proj.quant_method = hand
+        hand = HandOver(layer.self_attn.o_proj.quant_method, stand_in)
+        layer.self_attn.o_proj.quant_method = hand.quant_method()
         layer.forward = _Layer(
             built, layer, layer_call_args(layer), hand, fronts[layer.layer_idx], mlas[layer.layer_idx]
         )
     torch.cuda.synchronize()
     return built
+
+
+def _build_for(steps: int):
+    def build(model, hf_config, ctx) -> _Built:
+        return _build(model, hf_config, ctx, steps=steps)
+
+    return build
 
 
 def _spec(
@@ -971,7 +1187,7 @@ def _spec(
         ),
         numerics=NUMERICS,
         model_disable_reasons=_model_disable_reasons_at(widths),
-        build=_build,
+        build=_build_for(widths[0]),
         api_version=1,  # SGLang's MONOKERNEL_API_VERSION
         config_disable_reasons=config_disable_reasons,
     )

@@ -7,6 +7,7 @@
 from aklr.plugins.vllm.layers import (
     aiter_fa_metadata,
     dcp,
+    draft_metadata,
     fused_moe_router,
     mla_query_heads,
     triton_unified_attention,
@@ -16,6 +17,7 @@ from aklr.plugins.vllm.layers import (
 __all__ = [
     "aiter_fa_metadata",
     "dcp",
+    "draft_metadata",
     "fused_moe_router",
     "mla_query_heads",
     "triton_unified_attention",

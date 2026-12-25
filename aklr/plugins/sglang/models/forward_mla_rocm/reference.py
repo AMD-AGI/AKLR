@@ -8,7 +8,7 @@ import torch
 
 from aklr.core.contract.reference import OpReference
 
-__all__ = ["MlaVAbsorbReference"]
+__all__ = ["MlaVAbsorbReference", "MlaVProjectLseReference"]
 
 
 class MlaVAbsorbReference(OpReference):
@@ -16,3 +16,11 @@ class MlaVAbsorbReference(OpReference):
         """Per token and head, attn_output . w_vc^T; no rounding point but the output's."""
         output = torch.einsum("thk,hvk->thv", attn_output.float(), w_vc.float())
         return {"output": output.to(torch.bfloat16)}
+
+
+class MlaVProjectLseReference(MlaVAbsorbReference):
+    def reference(self, *, attn_output, w_vc, lse, **_):
+        """MlaVAbsorbReference's product, and the LSEs as they are."""
+        return super().reference(attn_output=attn_output, w_vc=w_vc) | {
+            "lse_out": lse.clone(memory_format=torch.contiguous_format)
+        }
