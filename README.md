@@ -36,6 +36,16 @@ pip3 install git+https://github.com/ROCm/aiter.git@v0.1.30
 
 vLLM 0.35.0 的镜像自带 aiter 0.1.30，不需要这一步。
 
+### 提前编译（可选）
+
+安装后不需要编译，kernel 第一次被调用时才编译。要省掉这段等待，安装后运行一次下面的命令，`--arch` 是 GPU 架构，MI300X 用 `gfx942`，MI355X 用 `gfx950`：
+
+```bash
+python3 -m aklr build --arch gfx950
+```
+
+编译的结果放在 AKLR 安装目录的 `aklr/data/aot/gfx950/` 下，需要有写权限，之后启动的服务会自动使用。升级 AKLR、torch、triton 或 flydsl 后要重新运行。现在只有一部分 kernel 能提前编译，其余的仍在第一次被调用时编译，见 [aklr/core/README.md](aklr/core/README.md) 第 3.6 节。
+
 ### 使用
 
 安装后不需要修改启动命令，SGLang 和 vLLM 启动时会自动加载 AKLR。
