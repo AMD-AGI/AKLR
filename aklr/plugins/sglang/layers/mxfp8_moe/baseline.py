@@ -21,14 +21,15 @@ class Mxfp8MoeSwigluOaiBaseline(OpBaseline):
         w2_scale,
         topk_weights,
         topk_ids,
+        ep_size=1,
         swiglu_alpha=1.702,
         swiglu_beta=1.0,
         swiglu_limit=7.0,
         out=None,
     ):
-        """SGLang's fused_moe_mxfp8_native as its Triton runner calls it without expert parallelism
-        (moe_runner/triton.py): every id this rank's (sanitize_topk_ids False), the routes combined, the
-        scales as the uint8 bytes SGLang holds. Its signature there:
+        """SGLang's fused_moe_mxfp8_native as its Triton runner calls it (moe_runner/triton.py): the ids
+        sanitized under expert parallelism only (sanitize_topk_ids, when they may name another rank's
+        experts), the routes combined, the scales as the uint8 bytes SGLang holds. Its signature there:
 
             fused_moe_mxfp8_native(hidden_states, w13, w13_scale, w2, w2_scale, topk_weights, topk_ids, *,
                                    alpha, beta, limit, no_combine=False, expert_map=None,
@@ -47,6 +48,6 @@ class Mxfp8MoeSwigluOaiBaseline(OpBaseline):
             alpha=swiglu_alpha,
             beta=swiglu_beta,
             limit=swiglu_limit,
-            sanitize_topk_ids=False,
+            sanitize_topk_ids=ep_size > 1,
         )
         return {"out": result}

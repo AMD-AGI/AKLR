@@ -9,12 +9,17 @@ SGLang runs it as ``moe_align_block_size``, the rows' MXFP8 quantization, a grou
 up, the SwiGLU in float32 rounded to bf16, the activation's MXFP8 quantization, a grouped MXFP8 GEMM for down
 weighted by the routing weights in float32, and the sum of each token's routes rounded to bf16. The op is that
 whole function: its grouped GEMMs take the alignment's sorted ids, which no contract can draw apart from the
-top-k ids."""
+top-k ids.
+
+Under expert parallelism (``ep_size`` ranks) SGLang's standard dispatcher hands the rank its top-k ids already
+mapped to its own experts, -1 for another rank's, and the runner's id sanitizing leaves them as they are; a -1
+route contributes nothing."""
 
 from aklr.core.contract.op import OpContract
 from aklr.core.contract.semantics import (
     MOE_MXFP8_SNR,
     DType,
+    ExpertParallelTopkIdsDistribution,
     FiniteDistribution,
     IntRangeDistribution,
     LogUniformDistribution,
@@ -27,6 +32,7 @@ from aklr.core.contract.spec import (
     LayoutVariantsSpec,
     ScalarSpec,
     TensorSpec,
+    attr,
     axis,
     derived_axis,
 )
@@ -53,6 +59,11 @@ def _swiglu(value: float, description: str) -> ScalarSpec:
     return ScalarSpec(description=description, dtype=DType.FLOAT32, values=(value,), default=value)
 
 
+# The doubles that round to float32's 1.702 (1.7020000219345093), between the midpoints to its neighbours
+# 1.70199990... and 1.70200014...: every SwiGLU of the contract computes with that one float32 alpha.
+_ALPHA_FLOAT32_1_702 = (1.70199997, 1.70200008)
+
+
 MXFP8_MOE_SWIGLU_OAI = OpContract(
     contract_id="mxfp8_moe_swiglu_oai@1.0",
     description=(
@@ -62,7 +73,8 @@ MXFP8_MOE_SWIGLU_OAI = OpContract(
         "g = min(gate, swiglu_limit), y = g * sigmoid(swiglu_alpha * g) * (clamp(up, -swiglu_limit, "
         "swiglu_limit) + swiglu_beta) in float32, rounded to bf16 and quantized to MXFP8 as the rows are, "
         "the route's output y @ w2[e].T times topk_weights[t, j]; out[t] the sum of the token's routes, "
-        "rounded to bf16 once. This rank's share, which the caller all-reduces over the ranks."
+        "rounded to bf16 once, a route with e = -1 (another rank's expert under expert parallelism) "
+        "contributing nothing. This rank's share, which the caller all-reduces over the ranks."
     ),
     op_type="mxfp8_moe",
     axes={
@@ -77,7 +89,22 @@ MXFP8_MOE_SWIGLU_OAI = OpContract(
         "model_blocks": derived_axis("w13 scale columns.", "model_dim // 32"),
         "inter_blocks": derived_axis("w2 scale columns.", "inter_dim // 32"),
     },
-    constraints=("topk <= n_experts",),
+    attrs={
+        "ep_size": attr(
+            "Ranks of the expert-parallel group, each holding n_experts of the n_experts * ep_size experts.",
+            1,
+            2,
+            4,
+            8,
+            16,
+            default=1,
+            param_name="ep_size",
+            abbrev="ep",
+            # the schemas without expert parallelism, written before it, name neither it nor its param
+            optional=True,
+        ),
+    },
+    constraints=("topk <= n_experts * ep_size",),
     inputs={
         "hidden_states": TensorSpec(
             description="The rows the experts take.",
@@ -121,18 +148,29 @@ MXFP8_MOE_SWIGLU_OAI = OpContract(
             distribution=_FINITE,
         ),
         "topk_ids": TensorSpec(
-            description="Each route's expert, distinct within a row: one of the experts this rank holds.",
+            description=(
+                "Each route's expert: one of the experts this rank holds, distinct within a row, or -1 for "
+                "another rank's (ep_size > 1)."
+            ),
             shape=("n_tokens", "topk"),
             dtype=DTypeSpec(any_of=(DType.INT32,)),
-            distribution=IntRangeDistribution(lo="0", hi="n_experts - 1", distinct=True),
+            distribution=(
+                (
+                    "ep_size > 1",
+                    ExpertParallelTopkIdsDistribution(
+                        local_experts="n_experts", global_experts="n_experts * ep_size"
+                    ),
+                ),
+                (None, IntRangeDistribution(lo="0", hi="n_experts - 1", distinct=True)),
+            ),
         ),
         "swiglu_alpha": ScalarSpec(
             description=(
-                "The SwiGLU's sigmoid slope: gpt-oss's and MiniMax-M3's 1.702, which float32 does not hold "
-                "exactly, so an interval around it."
+                "The SwiGLU's sigmoid slope: gpt-oss's and MiniMax-M3's 1.702, as the doubles that round to "
+                "its float32, the precision the SwiGLU computes in."
             ),
             dtype=DType.FLOAT32,
-            interval=(1.70, 1.71),
+            interval=_ALPHA_FLOAT32_1_702,
             default=1.702,
         ),
         "swiglu_beta": _swiglu(1.0, "Added to up in the SwiGLU: SGLang's fixed 1."),
