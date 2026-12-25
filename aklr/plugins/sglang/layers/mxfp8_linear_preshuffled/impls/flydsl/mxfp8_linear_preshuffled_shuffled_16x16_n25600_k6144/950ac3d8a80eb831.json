@@ -1,0 +1,142 @@
+{
+  "schema_version": 5,
+  "name": "mxfp8_linear_preshuffled_shuffled_16x16_n25600_k6144",
+  "contract_id": "mxfp8_linear_preshuffled@1.0",
+  "description": "out[m, n] = sum_k x[m, k] * x_scale[m, k // 32] * w[n, k] * w_scale[n // 32, k // 32], in bf16: x and w fp8 e4m3, their scales ue8m0 (2**(byte - 127)), one per 1 x 32 of x and per 32 x 32 block of w; w stored in aiter's shuffle_weight(w, (16, 16)) order (w.is_shuffled), else row-major, its scales compact row-major.",
+  "op_type": "mxfp8_linear_preshuffled",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Rows in this call."
+    },
+    "n": {
+      "type": "const",
+      "value": 25600,
+      "description": "Output columns: the weight's rows."
+    },
+    "k": {
+      "type": "const",
+      "value": 6144,
+      "description": "The reduction."
+    },
+    "n_blocks": {
+      "type": "const",
+      "value": 800,
+      "description": "Rows of the weight's scales: one per 32 weight rows, the last one partial when n is not a multiple of 32."
+    },
+    "k_blocks": {
+      "type": "const",
+      "value": 192,
+      "description": "Scales per row: one per 32 columns of the reduction."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "x": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The activation, fp8 e4m3, row-major."
+    },
+    "x_scale": {
+      "shape": [
+        "m",
+        "k_blocks"
+      ],
+      "dtype": "float8_e8m0",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -8,
+        "log2_hi": 8
+      },
+      "description": "The activation's scale per 1 x 32, row-major."
+    },
+    "w": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The weight, [n, k], in aiter's (16, 16) shuffle (sglang's layer.weight), else row-major."
+    },
+    "w_scale": {
+      "shape": [
+        "n_blocks",
+        "k_blocks"
+      ],
+      "dtype": "float8_e8m0",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -8,
+        "log2_hi": 8
+      },
+      "description": "The weight's scale per 32 x 32 block, compact row-major: one row per 32 weight rows (sglang's weight_scale_mx_e8m0)."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "x @ w.T, dequantized, bf16."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 16384
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "shuffled_16x16": {
+        "layouts": {
+          "w": {
+            "kind": "preshuffle",
+            "tile": [16, 16]
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "w.is_shuffled",
+            "expected_value": true
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.4.2"
+    },
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"MXFP8 GEMM out = (x * x_scale) @ (w * w_scale).T in FlyDSL for gfx950, N=25600, K=6144, w in aiter's 16x16 shuffle.\n\nOne eight-wave kernel (2 waves in M x 4 in N) owns a 256x256 output tile and walks K in steps of 128:\n- A (row-major, XOR-swizzled in LDS) and B (16x16 preshuffled) go global->LDS by raw buffer DMA into two halves\n  of 128 rows each, double-buffered (cur / next), the two wave_m groups one barrier apart;\n- the e8m0 scales stay unshuffled: x_scale [M, K/32] and the 32x32 w_scale [N/32, K/32] are staged through LDS a\n  chunk of four K-steps at a time (16 bytes of each row), and each lane reads its byte;\n- the MFMA is gfx950's scaled v_mfma_scale_f32_16x16x128_f8f6f4, which applies both scales in hardware, so the\n  fp32 accumulators hold the dequantized product and the epilogue only rounds them to bf16.\n\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl._mlir.dialects import llvm as _llvm\nfrom flydsl.expr import const_expr, range_constexpr, rocdl\nfrom flydsl.expr.typing import Vector as Vec\n\n_N = 25600\n_K = 6144\nBLOCK_M = 256\nBLOCK_N = 256\nBLOCK_K = 128\nLDS_LIMIT_BYTES = 160 * 1024\n_STREAM = fx.Stream(None)\n\n\ndef ceildiv(numer, denom):\n    return (numer + denom - 1) // denom\n\n\ndef split_row_major_2d(index, minor_extent):\n    return index // minor_extent, index % minor_extent\n\n\ndef make_fp8_buffer_tensor(arg_i8, fp8_ir_t):\n    t_i8 = fx.rocdl.make_buffer_tensor(arg_i8, max_size=False)\n    iter_i8 = fx.get_iter(t_i8)\n    f8_buf_ptr_ty = fx.PointerType.get(\n        elem_ty=fp8_ir_t,\n        address_space=rocdl.TargetAddressSpace.BufferDesc,\n        alignment=fx.PointerType(iter_i8.type).alignment,\n    )\n    iter_f8 = fx.recast_iter(f8_buf_ptr_ty, iter_i8)\n    return fx.Tensor(fx.make_view(iter_f8, fx.get_layout(t_i8)))\n\n\ndef swizzle_128(row, col):\n    offset = row * 128 + col\n    swizzle = ((offset % (16 * 128)) >> 8) << 4\n    swizzled_offset = offset ^ swizzle\n    return swizzled_offset // 128, swizzled_offset % 128\n\n\ndef compute_global_swizzle(lane_id, wave_id, K, n_rounds, preshuffled):\n    offsets = []\n    n_waves = fx.block_dim.x // 64\n    for rnd in range_constexpr(n_rounds):\n        if const_expr(preshuffled):\n            row = lane_id % 8 + wave_id * 8 + rnd * (n_waves * 8)\n            col = (lane_id // 8) * 16\n            offsets.append(\n                (row // 16) * (K * 16)\n                + (row % 16) * 16\n                + (col // 64) * 1024\n                + ((col % 64) // 16) * 256\n                + (col % 16)\n            )\n        else:\n            row = lane_id // 8 + wave_id * 8 + rnd * (n_waves * 8)\n            col = (lane_id % 8) * 16\n            r, c = swizzle_128(row, col)\n            offsets.append(r * K + c)\n    return offsets\n\n\ndef pack_i32x4_i32x8(lo, hi):\n    return lo.shuffle(hi, list(range(8)))\n\n\ndef wait_barrier(count):\n    _llvm.inline_asm(\n        res=None,\n        operands_=[],\n        asm_string=f\"s_waitcnt vmcnt({count})\\ns_barrier\",\n        constraints=\"\",\n        has_side_effects=True,\n    )\n\n\ndef xcd_swizzle_any(num_pid_m, num_pid_n, wgm):\n    \"\"\"Workgroup i runs on XCD i % 8: give each XCD a contiguous run of tiles, grouped wgm rows of tiles at a time.\"\"\"\n    num_xcds = 8\n    wgid = fx.block_idx.x\n    num_wg = num_pid_m * num_pid_n\n    xcd = wgid % num_xcds\n    intra_xcd = wgid // num_xcds\n    base = num_wg // num_xcds\n    extra = num_wg % num_xcds\n    wgid_remap = xcd * base + fx.min(xcd, extra) + intra_xcd\n    num_wgid_in_group = wgm * num_pid_n\n    group_id, intra_group = split_row_major_2d(wgid_remap, num_wgid_in_group)\n    first_pid_m = group_id * wgm\n    group_size_m = fx.min(num_pid_m - first_pid_m, wgm)\n    pid_n, intra_group_m = split_row_major_2d(intra_group, group_size_m)\n    return first_pid_m + intra_group_m, pid_n\n\n\nclass G2SLoader:\n    \"\"\"Global -> LDS DMA of one 128-row x 128-byte half, 16 bytes a lane.\"\"\"\n\n    def __init__(self, gl_src, gl_offsets, n_load_steps, lds_dtype, wave_id):\n        self.g2lds_atom = fx.make_copy_atom(fx.rocdl.BufferCopyLDS128b(), 128)\n        self.LdsPtr_t = fx.PointerType.get(lds_dtype, 2, 512)\n        self.gl_src = gl_src\n        self.gl_offsets = gl_offsets\n        self.n_load_steps = n_load_steps\n        self.wave_id = wave_id\n        self.n_waves = fx.block_dim.x // 64\n\n    def _lds_dst_at(self, lds_dst, step):\n        step_off = self.wave_id * 1024 + step * (self.n_waves * 1024)\n        base_i32 = fx.Int32(fx.ptrtoint(lds_dst.ptr))\n        lds_ptr = fx.inttoptr(self.LdsPtr_t, base_i32 + fx.Int32(step_off))\n        return fx.make_view(lds_ptr, fx.make_layout(1, 1))\n\n    def load(self, lds_dst, k_offset):\n        for step in range_constexpr(self.n_load_steps):\n            src = fx.slice(self.gl_src, (None, fx.Int32(self.gl_offsets[step])))\n            dst = self._lds_dst_at(lds_dst, step)\n            fx.copy(self.g2lds_atom, src, dst, soffset=fx.Int32(k_offset))\n\n\nclass S2RLoader:\n    \"\"\"LDS -> registers in the 16x16x128 MFMA operand order.\"\"\"\n\n    def __init__(self, wave_idx, n_tiles):\n        self.lane_id = fx.thread_idx.x % 64\n        self.wave_idx = wave_idx\n        self.n_tiles = n_tiles\n\n    def _vec_load_16xf8(self, lds_src, offset):\n        ptr_off = fx.add_offset(lds_src.ptr, fx.make_int_tuple(offset))\n        view = fx.make_view(fx.recast_iter(fx.Uint8, ptr_off), fx.make_layout(16, 1))\n        return view.load()\n\n    def load(self, lds_src, preshuffled=False):\n        frag = []\n        for i in range_constexpr(self.n_tiles):\n            halves = []\n            row = self.wave_idx * (self.n_tiles * 16) + i * 16 + self.lane_id % 16\n            for step in range_constexpr(2):\n                col = (self.lane_id // 16) * 16 + step * 64\n                if const_expr(preshuffled):\n                    offset = (row // 8) * 1024 + (row % 8) * 16 + (col // 16) * 128\n                else:\n                    row_swz, col_swz = swizzle_128(row, col)\n                    offset = row_swz * 128 + col_swz\n                halves.append(self._vec_load_16xf8(lds_src, offset).bitcast(fx.Int32))\n            frag.append(pack_i32x4_i32x8(halves[0], halves[1]))\n        return frag\n\n\nclass ScaleRawLds:\n    \"\"\"Row-major e8m0 scales staged through LDS a chunk of CHUNK K-steps (16 bytes of a scale row) at a time.\n\n    A's are x_scale [M, K // 32]; B's the 32x32 w_scale [N // 32, K // 32], whose row serves 32 N-rows: the staged\n    chunk repeats it as a 1x32 one. Each operand issues two 32-bit DMA copies per chunk.\n    \"\"\"\n\n    CHUNK = 4\n    BYTES = 2 * 256 * 16\n\n    def __init__(self, A_scale, B_scale, K, block_m, block_n, wave_id, a_row, b_row, lds, fp8_ir_t):\n        self.row_bytes = K // 32\n        lane = fx.thread_idx.x % 64\n        self.wave_id = wave_id\n        self.lds = lds\n        self.atom = fx.make_copy_atom(fx.rocdl.BufferCopyLDS32b(), 32)\n        self.LdsPtr_t = fx.PointerType.get(fp8_ir_t, 2, 512)\n        self.srcs = []\n        for arg, block, rows_per in ((A_scale, block_m, 1), (B_scale, block_n, 32)):\n            src = fx.logical_divide(make_fp8_buffer_tensor(arg, fp8_ir_t), fx.make_layout(1, 1))\n            offs = []\n            for step in range_constexpr(2):\n                word = step * 512 + wave_id * 64 + lane\n                row = block * 256 + word // 4\n                if const_expr(rows_per > 1):\n                    row = row // rows_per\n                offs.append(row * self.row_bytes + (word % 4) * 4)\n            self.srcs.append((src, offs))\n        lane_off = (lane % 16) * 16 + lane // 16\n        self.bases = [\n            fx.add_offset(lds.ptr, fx.make_int_tuple(a_row * 16 + lane_off)),\n            fx.add_offset(lds.ptr, fx.make_int_tuple(4096 + b_row * 16 + lane_off)),\n        ]\n\n    def dma(self, chunk):\n        \"\"\"Stage chunk ``chunk`` into slot chunk % 2.\"\"\"\n        base_i32 = fx.Int32(fx.ptrtoint(self.lds.ptr))\n        for op in range_constexpr(2):\n            src, offs = self.srcs[op]\n            for step in range_constexpr(2):\n                dst_off = chunk % 2 * self.BYTES + op * 4096 + step * 2048 + self.wave_id * 256\n                lds_dst = fx.inttoptr(self.LdsPtr_t, base_i32 + fx.Int32(dst_off))\n                dst = fx.make_view(lds_dst, fx.make_layout(1, 1))\n                fx.copy(\n                    self.atom, fx.slice(src, (None, fx.Int32(offs[step]))), dst, soffset=fx.Int32(chunk * 16)\n                )\n\n    def _byte(self, op, off):\n        v = fx.make_view(\n            fx.recast_iter(fx.Uint8, fx.add_offset(self.bases[op], fx.make_int_tuple(off))),\n            fx.make_layout(1, 1),\n        )\n        return fx.Int32(v.load()[0])\n\n    def read(self, op, half_row, n_tiles, k):\n        \"\"\"The scale operands of ``n_tiles`` 16-row tiles ``half_row`` rows past this wave's first row, K-step k.\"\"\"\n        slot = k // self.CHUNK % 2 * self.BYTES\n        return [\n            self._byte(op, slot + (half_row + t * 16) * 16 + (k % self.CHUNK) * 4)\n            for t in range_constexpr(n_tiles)\n        ]\n\n\nclass MxMfma:\n    \"\"\"n_tiles_a x n_tiles_b scaled 16x16x128 MFMAs, one e8m0 byte per tile and lane.\"\"\"\n\n    def __init__(self, n_tiles_a, n_tiles_b):\n        self.atom = fx.make_mma_atom(\n            fx.rocdl.cdna4.MFMA_Scale(16, 16, 128, fx.Float8E4M3FN, opsel_a=0, opsel_b=0)\n        )\n        self.zero_value = fx.full(4, 0.0, fx.Float32)\n        self.n_tiles_a = n_tiles_a\n        self.n_tiles_b = n_tiles_b\n\n    def idx(self, i, j):\n        return i * self.n_tiles_b + j\n\n    def _frag(self, value, n, dtype):\n        frag = fx.make_rmem_tensor(n, dtype)\n        frag.store(Vec(value))\n        return frag\n\n    def call(self, a, b, c, sa, sb, set_prio=True):\n        a_frags = [self._frag(v, 8, fx.Int32) for v in a]\n        b_frags = [self._frag(v, 8, fx.Int32) for v in b]\n        c_frags = [self._frag(v, 4, fx.Float32) for v in c]\n        if const_expr(set_prio):\n            rocdl.s_setprio(1)\n        for i in range_constexpr(self.n_tiles_a):\n            for j in range_constexpr(self.n_tiles_b):\n                cf = c_frags[self.idx(i, j)]\n                fx.gemm(self.atom, cf, a_frags[i], b_frags[j], cf, scale_a=sa[i], scale_b=sb[j])\n        if const_expr(set_prio):\n            rocdl.s_setprio(0)\n            rocdl.s_barrier()\n        return [cf.load().ir_value() for cf in c_frags]\n\n\nclass StoreBf16:\n    \"\"\"Rounds the fp32 accumulators to bf16 and stores them.\"\"\"\n\n    def __init__(self, C, c_rows, c_cols, c_idx_fn, n_tiles_a, n_tiles_b):\n        self.c_rows = c_rows\n        self.c_cols = c_cols\n        self.lane_id = fx.thread_idx.x % 64\n        self.c_idx_fn = c_idx_fn\n        self.n_tiles_a = n_tiles_a\n        self.n_tiles_b = n_tiles_b\n        gC = fx.rocdl.make_buffer_tensor(C, max_size=False, num_records_bytes=c_rows * c_cols * 2)\n        self.c_div = fx.logical_divide(gC, fx.make_layout(1, 1))\n        self.out_atom_1 = fx.make_copy_atom(fx.rocdl.BufferCopy16b(), fx.BFloat16)\n        self.reg_bf16_1 = fx.make_rmem_tensor(fx.make_layout(1, 1), fx.BFloat16)\n\n    def store(self, c_frag, base_row, base_col):\n        for ti in range_constexpr(self.n_tiles_a):\n            row = base_row + ti * 16 + (self.lane_id // 16) * 4\n            for tj in range_constexpr(self.n_tiles_b):\n                col = base_col + tj * 16 + self.lane_id % 16\n                col_valid = col < self.c_cols\n                oob = fx.Int32(self.c_rows * self.c_cols)\n                vec_f32 = Vec(c_frag[self.c_idx_fn(ti, tj)])\n                for i in range_constexpr(4):\n                    fx.memref_store_vec(fx.full(1, vec_f32[i].to(fx.BFloat16), fx.BFloat16), self.reg_bf16_1)\n                    c_index = (row + i) * self.c_cols + col\n                    fx.copy(\n                        self.out_atom_1,\n                        self.reg_bf16_1,\n                        fx.slice(self.c_div, (None, fx.Int32(col_valid.select(c_index, oob)))),\n                    )\n\n\n@functools.cache\ndef _compile(K=_K, waves_per_eu=2, xcd_swizzle=8):\n    K_ITERS = K // BLOCK_K\n    assert K % 256 == 0 and K_ITERS % 2 == 0\n\n    N_TILES_A = BLOCK_M // 64\n    N_TILES_B = BLOCK_N // 128\n    N_ACCUMS = N_TILES_A * N_TILES_B\n    LDS_BLOCK_M = BLOCK_M // 2\n    LDS_BLOCK_N = BLOCK_N // 2\n    N_LDS_STEPS_A = LDS_BLOCK_M // 64\n    N_LDS_STEPS_B = LDS_BLOCK_N // 64\n    N_LDS_ROUNDS = max(N_LDS_STEPS_A, N_LDS_STEPS_B)\n    a_lds_size = LDS_BLOCK_M * BLOCK_K\n    b_lds_size = LDS_BLOCK_N * BLOCK_K\n    A_GRP_ROWS = N_TILES_A * 16\n    B_GRP_ROWS = N_TILES_B * 16\n    assert 4 * (a_lds_size + b_lds_size) + 2 * ScaleRawLds.BYTES <= LDS_LIMIT_BYTES\n    n_chunks = ceildiv(K_ITERS, ScaleRawLds.CHUNK)\n\n    @fx.struct\n    class SharedStorage:\n        S_lds: fx.Array[fx.Float8E4M3FN, 2 * ScaleRawLds.BYTES, 16]\n        A_lds_cur_0: fx.Array[fx.Float8E4M3FN, a_lds_size, 16]\n        A_lds_cur_1: fx.Array[fx.Float8E4M3FN, a_lds_size, 16]\n        A_lds_next_0: fx.Array[fx.Float8E4M3FN, a_lds_size, 16]\n        A_lds_next_1: fx.Array[fx.Float8E4M3FN, a_lds_size, 16]\n        B_lds_cur_0: fx.Array[fx.Float8E4M3FN, b_lds_size, 16]\n        B_lds_cur_1: fx.Array[fx.Float8E4M3FN, b_lds_size, 16]\n        B_lds_next_0: fx.Array[fx.Float8E4M3FN, b_lds_size, 16]\n        B_lds_next_1: fx.Array[fx.Float8E4M3FN, b_lds_size, 16]\n\n    @flyc.kernel(known_block_size=[512, 1, 1])\n    def mxfp8_gemm_kernel(\n        A: fx.Tensor,\n        B_T: fx.Tensor,\n        C: fx.Tensor,\n        A_scale: fx.Tensor,\n        B_scale: fx.Tensor,\n        c_m: fx.Int32,\n        c_n: fx.Int32,\n    ):\n        F8_IR_t = fx.Float8E4M3FN.ir_type\n        n_blocks = ceildiv(c_n, BLOCK_N)\n\n        lds = fx.SharedAllocator().allocate(SharedStorage).peek()\n        a_cur0 = lds.A_lds_cur_0\n        a_cur1 = lds.A_lds_cur_1\n        a_next0 = lds.A_lds_next_0\n        a_next1 = lds.A_lds_next_1\n        b_cur0 = lds.B_lds_cur_0\n        b_cur1 = lds.B_lds_cur_1\n        b_next0 = lds.B_lds_next_0\n        b_next1 = lds.B_lds_next_1\n\n        lane_id = fx.thread_idx.x % 64\n        wave_id = fx.thread_idx.x // 64\n        wave_m = wave_id // 4\n        wave_n = wave_id % 4\n        if const_expr(xcd_swizzle > 0):\n            block_m, block_n = xcd_swizzle_any(ceildiv(c_m, BLOCK_M), n_blocks, wgm=xcd_swizzle)\n        else:\n            block_m, block_n = split_row_major_2d(fx.block_idx.x, n_blocks)\n\n        A0_gl_offset = (block_m * BLOCK_M) * K\n        A1_gl_offset = (block_m * BLOCK_M + LDS_BLOCK_M) * K\n        B_K_STEP = 2 * 1024\n        B0_gl_offset = (block_n * BLOCK_N) * K\n        B1_gl_offset = (block_n * BLOCK_N + LDS_BLOCK_N) * K\n\n        a_div = fx.logical_divide(make_fp8_buffer_tensor(A, F8_IR_t), fx.make_layout(1, 1))\n        b_div = fx.logical_divide(make_fp8_buffer_tensor(B_T, F8_IR_t), fx.make_layout(1, 1))\n        gl_off_a = compute_global_swizzle(lane_id, wave_id, K, N_LDS_ROUNDS, preshuffled=False)\n        gl_off_b = compute_global_swizzle(lane_id, wave_id, K, N_LDS_ROUNDS, preshuffled=True)\n\n        mfma = MxMfma(N_TILES_A, N_TILES_B)\n        a_g2s = G2SLoader(a_div, gl_off_a, N_LDS_STEPS_A, F8_IR_t, wave_id)\n        b_g2s = G2SLoader(b_div, gl_off_b, N_LDS_STEPS_B, F8_IR_t, wave_id)\n        a_s2r = S2RLoader(wave_m, N_TILES_A)\n        b_s2r = S2RLoader(wave_n, N_TILES_B)\n        store_c = StoreBf16(C, c_m, c_n, mfma.idx, N_TILES_A, N_TILES_B)\n        raw_sc = ScaleRawLds(\n            A_scale,\n            B_scale,\n            K,\n            block_m,\n            block_n,\n            wave_id,\n            wave_m * A_GRP_ROWS,\n            wave_n * B_GRP_ROWS,\n            lds.S_lds,\n            F8_IR_t,\n        )\n\n        def scale_read(k, which):\n            op, h = int(which[0] == \"b\"), int(which[1])\n            half_row = h * (LDS_BLOCK_N if op else LDS_BLOCK_M)\n            return raw_sc.read(op, half_row, N_TILES_B if op else N_TILES_A, k)\n\n        def scale_chunk_dma(k):\n            # After step k's first barrier: chunk k // CHUNK - 1 (the same slot) is done by both wave_m groups.\n            chunk = k // ScaleRawLds.CHUNK + 1\n            if const_expr(k % ScaleRawLds.CHUNK == 0 and k > 0 and chunk < n_chunks):\n                raw_sc.dma(chunk)\n\n        c00_frag = [mfma.zero_value] * N_ACCUMS\n        c01_frag = [mfma.zero_value] * N_ACCUMS\n        c10_frag = [mfma.zero_value] * N_ACCUMS\n        c11_frag = [mfma.zero_value] * N_ACCUMS\n\n        for chunk in range_constexpr(min(2, n_chunks)):\n            raw_sc.dma(chunk)\n\n        b_g2s.load(b_cur0, B0_gl_offset + 0 * B_K_STEP)\n        a_g2s.load(a_cur0, A0_gl_offset + 0 * BLOCK_K)\n        b_g2s.load(b_cur1, B1_gl_offset + 0 * B_K_STEP)\n        a_g2s.load(a_cur1, A1_gl_offset + 0 * BLOCK_K)\n\n        if wave_m == 1:\n            rocdl.s_barrier()\n\n        wait_barrier(N_LDS_STEPS_A + N_LDS_STEPS_B)\n\n        b_g2s.load(b_next0, B0_gl_offset + 1 * B_K_STEP)\n        a_g2s.load(a_next0, A0_gl_offset + 1 * BLOCK_K)\n        b_g2s.load(b_next1, B1_gl_offset + 1 * B_K_STEP)\n\n        wait_barrier(N_LDS_STEPS_A + 2 * N_LDS_STEPS_B)\n        b0_frag = b_s2r.load(b_cur0, preshuffled=True)\n\n        for k in range_constexpr(K_ITERS - 2):\n            sa0 = scale_read(k, \"a0\")\n            sb0 = scale_read(k, \"b0\")\n            a0_frag = a_s2r.load(a_cur0)\n            a_g2s.load(a_next1, A1_gl_offset + (k + 1) * BLOCK_K)\n            rocdl.s_barrier()\n\n            c00_frag = mfma.call(a0_frag, b0_frag, c00_frag, sa0, sb0)\n\n            sb1 = scale_read(k, \"b1\")\n            b1_frag = b_s2r.load(b_cur1, preshuffled=True)\n            b_g2s.load(b_cur0, B0_gl_offset + (k + 2) * B_K_STEP)\n            rocdl.s_barrier()\n\n            c01_frag = mfma.call(a0_frag, b1_frag, c01_frag, sa0, sb1)\n\n            sa1 = scale_read(k, \"a1\")\n            a1_frag = a_s2r.load(a_cur1)\n            a_g2s.load(a_cur0, A0_gl_offset + (k + 2) * BLOCK_K)\n            # The wave_m == 1 group runs one barrier behind: drain all but this step's three loads and step k - 1's\n            # b_cur1 before the other group reads step k + 1's b_cur0 / a_cur0.\n            wait_barrier(2 * N_LDS_STEPS_A + 2 * N_LDS_STEPS_B)\n\n            c10_frag = mfma.call(a1_frag, b0_frag, c10_frag, sa1, sb0)\n\n            b_g2s.load(b_cur1, B1_gl_offset + (k + 2) * B_K_STEP)\n            b0_frag = b_s2r.load(b_next0, preshuffled=True)\n            wait_barrier(2 * N_LDS_STEPS_A + N_LDS_STEPS_B)\n            scale_chunk_dma(k)\n\n            c11_frag = mfma.call(a1_frag, b1_frag, c11_frag, sa1, sb1)\n\n            a_cur0, a_next0 = a_next0, a_cur0\n            a_cur1, a_next1 = a_next1, a_cur1\n            b_cur0, b_next0 = b_next0, b_cur0\n            b_cur1, b_next1 = b_next1, b_cur1\n\n        k = K_ITERS - 2\n        sa0 = scale_read(k, \"a0\")\n        sb0 = scale_read(k, \"b0\")\n        a0_frag = a_s2r.load(a_cur0)\n        wait_barrier(0)\n\n        c00_frag = mfma.call(a0_frag, b0_frag, c00_frag, sa0, sb0)\n\n        sb1 = scale_read(k, \"b1\")\n        b1_frag = b_s2r.load(b_cur1, preshuffled=True)\n        rocdl.s_barrier()\n\n        c01_frag = mfma.call(a0_frag, b1_frag, c01_frag, sa0, sb1)\n\n        sa1 = scale_read(k, \"a1\")\n        a1_frag = a_s2r.load(a_cur1)\n        a_g2s.load(a_next1, A1_gl_offset + (K_ITERS - 1) * BLOCK_K)\n        rocdl.s_barrier()\n\n        c10_frag = mfma.call(a1_frag, b0_frag, c10_frag, sa1, sb0)\n\n        b0_frag = b_s2r.load(b_next0, preshuffled=True)\n        rocdl.s_barrier()\n\n        c11_frag = mfma.call(a1_frag, b1_frag, c11_frag, sa1, sb1)\n        a_cur0, a_next0 = a_next0, a_cur0\n        a_cur1, a_next1 = a_next1, a_cur1\n        b_cur0, b_next0 = b_next0, b_cur0\n        b_cur1, b_next1 = b_next1, b_cur1\n\n        k = K_ITERS - 1\n        sa0 = scale_read(k, \"a0\")\n        sb0 = scale_read(k, \"b0\")\n        a0_frag = a_s2r.load(a_cur0)\n        wait_barrier(0)\n\n        c00_frag = mfma.call(a0_frag, b0_frag, c00_frag, sa0, sb0)\n\n        sb1 = scale_read(k, \"b1\")\n        b1_frag = b_s2r.load(b_cur1, preshuffled=True)\n        rocdl.s_barrier()\n\n        c01_frag = mfma.call(a0_frag, b1_frag, c01_frag, sa0, sb1)\n\n        sa1 = scale_read(k, \"a1\")\n        a1_frag = a_s2r.load(a_cur1)\n        rocdl.s_barrier()\n\n        rocdl.s_setprio(1)\n        c10_frag = mfma.call(a1_frag, b0_frag, c10_frag, sa1, sb0, set_prio=False)\n        c11_frag = mfma.call(a1_frag, b1_frag, c11_frag, sa1, sb1, set_prio=False)\n        rocdl.s_setprio(0)\n        rocdl.s_barrier()\n\n        base_row = block_m * BLOCK_M + wave_m * (N_TILES_A * 16)\n        base_col = block_n * BLOCK_N + wave_n * (N_TILES_B * 16)\n        store_c.store(c00_frag, base_row + 0, base_col + 0)\n        store_c.store(c01_frag, base_row + 0, base_col + LDS_BLOCK_N)\n        store_c.store(c10_frag, base_row + LDS_BLOCK_M, base_col + 0)\n        store_c.store(c11_frag, base_row + LDS_BLOCK_M, base_col + LDS_BLOCK_N)\n\n    @flyc.jit\n    def launch_gemm(\n        A: fx.Tensor,\n        B_T: fx.Tensor,\n        C: fx.Tensor,\n        A_scale: fx.Tensor,\n        B_scale: fx.Tensor,\n        c_m: fx.Int32,\n        c_n: fx.Int32,\n        stream: fx.Stream = _STREAM,\n    ):\n        grid_x = ceildiv(c_m, BLOCK_M) * ceildiv(c_n, BLOCK_N)\n        mxfp8_gemm_kernel(\n            A,\n            B_T,\n            C,\n            A_scale,\n            B_scale,\n            c_m,\n            c_n,\n            value_attrs={\"rocdl.waves_per_eu\": waves_per_eu, \"rocdl.flat_work_group_size\": \"512,512\"},\n        ).launch(grid=(grid_x, 1, 1), block=(512, 1, 1), stream=stream)\n\n    return launch_gemm\n\n\ndef run(*, x, x_scale, w, w_scale, out):\n    m = x.shape[0]\n    launch = _compile()\n    launch(\n        x.view(torch.uint8).view(-1),\n        w.view(torch.uint8).view(-1),\n        out.view(-1),\n        x_scale.view(torch.uint8).view(-1),\n        w_scale.view(torch.uint8).view(-1),\n        m,\n        _N,\n        fx.Stream(torch.cuda.current_stream(x.device)),\n    )\n"
+      }
+    ]
+  }
+}

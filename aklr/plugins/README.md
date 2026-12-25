@@ -27,6 +27,7 @@ aklr/plugins/
 │   │       ├── baseline.py   SGLang's original implementation, the baseline for kernel performance
 │   │       └── impls/        kernel implementations, one JSON file per kernel
 │   ├── layers/               mirrors SGLang's srt/layers/, with the same layout
+│   ├── distributed/          mirrors SGLang's srt/distributed/: routes from its collectives (tp_all_reduce, its group's quick all-reduce)
 │   ├── monokernels/          specs for SGLang's --enable-amd-monokernel, one package per model: spec.py and its layer ops, or the launches vendored for it
 │   └── speculative/          steps around SGLang's speculative decoding (srt/speculative/): its own kernels, launched less often
 │       └── dspark/           the ops of DSpark's decode step (dspark_*); api.py's verify logits, verify tail and step boundary routes call them

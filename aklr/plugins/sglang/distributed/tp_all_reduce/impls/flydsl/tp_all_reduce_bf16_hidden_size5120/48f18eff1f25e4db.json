@@ -1,0 +1,409 @@
+{
+  "schema_version": 5,
+  "name": "tp_all_reduce_bf16_hidden_size5120",
+  "contract_id": "tp_all_reduce@1.0",
+  "description": "Every rank r of the tensor-parallel group calls the op once, with its own inp. out = the sum over ranks of inp, bitwise the same on every rank. codec 'bf16': the rows and the sums cross as they are; each rank sums its share of every row (each rank holding an equal share) over the ranks' rows in float32, in an order that is the kernel's, and rounds that sum to bf16 once; every rank's out, the share holder's included, is those sums. The other codecs compute it through a wire format of L levels a side (codec 'int8': L = 128, 'int6': L = 32, 'int4': L = 8). Each rank's rows are held as fp16 (their bf16 values rounded to nearest; they lie within fp16's range), and every 32 consecutive values of a row (32-aligned) cross as one fp16 scale s = fp16(amax / L) and the codes clamp(round(x / s), -L, L - 1) (all zero where s is 0). Each rank sums its share of every row (each rank holding an equal share) over the ranks' decoded values, encodes that sum the same way, and every rank's out, the share holder's included, is the sums decoded and rounded to bf16. A codec's out is that arithmetic, not the exact sum: whatever the inputs, an element of out is within half a code of each rank's block (s / 2 for each of the tp_size ranks, s that rank's scale of the element's 32 values), plus half a code of the sum's own block, of the sum, before fp16's and bf16's roundings; the order of the share's sum, and whether it is kept in fp16 or in float32, is the kernel's. The SQNR bounds below hold on the declared inputs; rows whose sum cancels keep that absolute error against a sum of zero. At one rank nothing crosses: out = inp.",
+  "op_type": "tp_all_reduce",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows of the call, the same on every rank."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 5120,
+      "description": "Width of a row."
+    }
+  },
+  "attrs": {
+    "tp_size": 4,
+    "codec": "bf16"
+  },
+  "inputs": {
+    "inp": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This rank's rows."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "The sum over ranks, bitwise the same on every rank."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 1
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 5
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 6
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 10
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 12
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 15
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 18
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 20
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 24
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 25
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 30
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 35
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 36
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 40
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 42
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 48
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 50
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 60
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 70
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 72
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 80
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 84
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 90
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 96
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 100
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 108
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 110
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 120
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 128
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 130
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 132
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 140
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 144
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 150
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 156
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 160
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 168
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 180
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 192
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 193
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 200
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 220
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 240
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 256
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 260
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 264
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 280
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 288
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 300
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 312
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 320
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 336
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 360
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 384
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 400
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 432
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 440
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 480
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 520
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 528
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 560
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 600
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 624
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 640
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 672
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 720
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 768
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "entry_point": "kernel.py::run",
+    "sources": []
+  }
+}

@@ -1,0 +1,157 @@
+{
+  "schema_version": 5,
+  "name": "dsv4_sparse_prefill_n_heads16",
+  "contract_id": "dsv4_sparse_prefill@1.0",
+  "description": "DeepSeek-V4's sparse prefill attention on bf16 rows (sglang's DeepseekV4HipRadixBackend._forward_prefill_opus, the call it makes of opus_sparse_prefill): query t reads the rows kv[indices[indptr[t]:indptr[t + 1]]] and, with an extend source, then the rows extend_kv[extend_indices[extend_indptr[t]:extend_indptr[t + 1]]], each once a time it is named; a row is a key and its value. Each head's scores are q . row * sm_scale; its softmax has the head's attn_sink as one more logit in the denominator only; the output is the softmax-weighted sum of the rows, 0 for a query that reads none.",
+  "op_type": "dsv4_sparse_prefill",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Queries in this call: the extend's tokens."
+    },
+    "n_heads": {
+      "type": "const",
+      "value": 16,
+      "description": "Query heads on this rank."
+    },
+    "n_rows": {
+      "type": "var",
+      "description": "Rows of the first source."
+    },
+    "n_indices": {
+      "type": "var",
+      "description": "Entries of indices; the first indptr[n_tokens] are read."
+    },
+    "n_offsets": {
+      "type": "var",
+      "description": "Entries of each indptr: n_tokens + 1."
+    }
+  },
+  "attrs": {
+    "has_extend_kv": false,
+    "has_extend_indices": false,
+    "has_extend_indptr": false
+  },
+  "inputs": {
+    "q": {
+      "shape": [
+        "n_tokens",
+        "n_heads",
+        512
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each query per head: the latent's 448 values, then 64 RoPE'd values."
+    },
+    "kv": {
+      "shape": [
+        "n_rows",
+        512
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The first source's rows: the compressed history (ratios 1 and 2), or the SWA rows (ratio 0)."
+    },
+    "indices": {
+      "shape": [
+        "n_indices"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_rows - 1",
+        "distinct": false
+      },
+      "description": "Rows of kv, each query's back to back."
+    },
+    "indptr": {
+      "shape": [
+        "n_offsets"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "cu_seqlens",
+        "min_seqlen": 0,
+        "total": "n_indices"
+      },
+      "description": "Where each query's entries start in indices, then where the last ends."
+    },
+    "attn_sink": {
+      "shape": [
+        "n_heads"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Per-head logit in each softmax's denominator only."
+    },
+    "sm_scale": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Multiplies every score; DeepSeek-V4's is 512 ** -0.5."
+    }
+  },
+  "outputs": {
+    "output": {
+      "shape": [
+        "n_tokens",
+        "n_heads",
+        512
+      ],
+      "dtype": "bfloat16",
+      "description": "Each head's softmax-weighted sum of the rows it reads, 0 for a query that reads none."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 8192,
+        "n_rows": 8192,
+        "n_indices": 1048576,
+        "n_offsets": 8193
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 16384,
+        "n_rows": 16384,
+        "n_indices": 2097152,
+        "n_offsets": 16385
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "entry_point": "kernel.py::run",
+    "sources": []
+  }
+}
