@@ -65,7 +65,8 @@ def select(operator: type[Operator], args: tuple[Any, ...], kwargs: Mapping[str,
 def dispatcher(operator: type[Operator], fallback: Callable[..., Any]) -> Callable[..., Any]:
     """The operator's function: the kernel select picks for a call, else fallback.
 
-    Under torch.compile it is a torch custom op, so the pick is made at each call and not compiled in.
+    Under torch.compile it is a torch custom op, so the pick is made at each call and not compiled in. A
+    call the Definition does not allow is compiled as the fallback: infer_outputs does not know its outputs.
     """
 
     def plain(*args: Any, **kwargs: Any) -> Any:
@@ -78,7 +79,10 @@ def dispatcher(operator: type[Operator], fallback: Callable[..., Any]) -> Callab
         return plain
 
     def function(*args: Any, **kwargs: Any) -> Any:
-        return (op if torch.compiler.is_compiling() else plain)(*args, **kwargs)
+        if not torch.compiler.is_compiling():
+            return plain(*args, **kwargs)
+        matches = operator.matches_definition(operator.definition.bind(args, kwargs))
+        return (op if matches else fallback)(*args, **kwargs)
 
     return function
 

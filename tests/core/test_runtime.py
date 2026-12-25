@@ -235,6 +235,37 @@ def test_two_apis_of_an_operator_each_fall_back_to_their_own_in_compiled_code(op
     assert torch.equal(compiled(a, b), (a + b) * 2)
 
 
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda a, b: (a.half(), b.half()),
+        lambda a, b: (a[None], b[None]),
+        lambda a, b: (a, b[:1]),
+        lambda a, b: (a, None),
+    ],
+    ids=["dtype", "dims", "an axis of two sizes", "None"],
+)
+def test_a_call_the_definition_does_not_allow_is_the_fallback_in_compiled_code(operator, change):
+    fallback = lambda a, b, negate=False: a if b is None else a + b  # noqa: E731 - as an engine's function
+    function = dispatcher(operator, fallback)
+    compiled = torch.compile(lambda a, b: function(a, b) * 2, fullgraph=True)
+    args = change(*call(4))
+    got, want = compiled(*args), fallback(*args) * 2
+    assert got.dtype == want.dtype and torch.equal(got, want)
+
+
+def test_supports_may_read_a_tensors_data_in_compiled_code(operator, monkeypatch):
+    add(operator, "000000a1", [workload(4)], speedups=[2.0])
+    positive = lambda call: bool((call["a"] > 0).all())  # noqa: E731 - as a method
+    monkeypatch.setattr(operator, "supports", positive)
+    monkeypatch.setattr(operator, "fingerprint", lambda call: (positive(call),))
+    function = dispatcher(operator, fallback=lambda a, b, negate=False: torch.zeros_like(a))
+    compiled = torch.compile(lambda a, b: function(a, b) * 2, fullgraph=True)
+    a = torch.ones(4, 8, device="cuda")
+    assert torch.equal(compiled(a, a), a * 4)
+    assert torch.equal(compiled(-a, a), torch.zeros_like(a))
+
+
 def test_past_the_most_choices_kept_the_one_longest_unused_is_dropped(operator, monkeypatch):
     add(operator, "000000a1", [workload((2, 16))], speedups=[2.0])
     monkeypatch.setattr(dispatch, "_choices", OrderedDict())
