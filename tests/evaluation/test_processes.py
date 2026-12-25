@@ -8,7 +8,6 @@ the devices shared out among kernels.
 import os
 import threading
 import time
-from pathlib import Path
 
 import pytest
 import torch
@@ -17,7 +16,6 @@ import torch.distributed as dist
 from aklr.evaluation.processes import Processes, each_on_a_device
 from tests.machine import in_processes, needs_gpu, needs_gpus
 
-CACHE_DIRS = ("TRITON_CACHE_DIR", "FLYDSL_RUNTIME_CACHE_DIR")
 CALLS: list[int] = []  # a process's own: the calls it has run
 
 
@@ -32,11 +30,6 @@ def counted() -> tuple[int, int]:
 
 def refuses() -> None:
     raise ValueError("not here")
-
-
-def caches_once_an_engine_is_imported() -> list[str]:
-    """Where Triton and FlyDSL keep what they compile, after what importing sglang and aiter does to it."""
-    return [os.environ.setdefault(name, "/an/engine's") for name in CACHE_DIRS]
 
 
 def raises_on_rank_1(_: None) -> None:
@@ -74,22 +67,6 @@ def test_what_the_start_raises_is_the_outcome_of_the_first_call():
     finally:
         processes.close()
     assert isinstance(failure, RuntimeError) and str(failure) == "ValueError: not here"
-
-
-@needs_gpu
-def test_an_engine_does_not_move_the_caches_that_artifacts_are_linked_into(monkeypatch):
-    devices = [torch.cuda.current_device()]
-    for name in CACHE_DIRS:
-        monkeypatch.delenv(name, raising=False)
-    of_their_own = [str(Path.home() / ".triton" / "cache"), str(Path.home() / ".flydsl" / "cache")]
-    for expected in (of_their_own, ["/set/triton", "/set/flydsl"]):
-        processes = Processes(devices, distributed=False)
-        try:
-            assert processes.call(caches_once_an_engine_is_imported) == [expected]
-        finally:
-            processes.close()
-        monkeypatch.setenv("TRITON_CACHE_DIR", "/set/triton")
-        monkeypatch.setenv("FLYDSL_RUNTIME_CACHE_DIR", "/set/flydsl")
 
 
 @needs_gpus(2)

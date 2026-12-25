@@ -6,13 +6,13 @@ import importlib
 import inspect
 import json
 import os
+import pickle
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import types
-import uuid
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from pathlib import Path, PurePosixPath
@@ -66,53 +66,109 @@ class PythonBuilder(Builder):
 
 class DslBuilder(PythonBuilder):
     """A language that compiles as its kernels run, into a cache of its own. What was compiled ahead is in
-    the kernel's directory, in cache, and is linked into the language's cache before the entry is imported.
+    the kernel's directory, in cache, laid out as the language's own. The kernel's functions, and no others,
+    look there first, whatever the language's cache is by then, and nothing is written.
     """
+
+    def __init__(self) -> None:
+        self._ahead: dict[str, Path] = {}  # what was compiled ahead, by the package of the kernel's functions
+        self._hooked = False
 
     def load(self, kernel: Kernel, directory: Path) -> Callable[..., Any]:
         cache = directory / "cache"
         if cache.is_dir():  # compiled ahead
-            self._link(cache)
+            self._ahead[_package(directory)] = cache
+            if not self._hooked:
+                self._hook()
+                self._hooked = True
+        else:
+            self._ahead.pop(_package(directory), None)
         return super().load(kernel, directory)
 
+    def _compiled_ahead(self, function: Callable[..., Any]) -> Path | None:
+        """What was compiled ahead of the kernel function is of, None where it is of no such kernel."""
+        return self._ahead.get(function.__module__.partition(".")[0])
+
     @abstractmethod
-    def _link(self, cache: Path) -> None:
-        """Has the language find what is in cache in its own cache."""
+    def _hook(self) -> None:
+        """Has each function of the language that is made from now on look in what was compiled ahead."""
 
 
 class TritonBuilder(DslBuilder):
     """triton: its cache has a directory per compiled function, named after the key Triton finds it by. A
-    group there names the function's files by their full paths, so linking writes that alone, where there
-    is none that can be used.
+    group there names the function's files, which Triton makes a CompiledKernel of, wherever they are.
     """
 
-    def _link(self, cache: Path) -> None:
-        from triton.runtime.cache import FileCacheManager  # not at the top: only triton kernels need it
+    def _hook(self) -> None:
+        from triton.runtime.jit import JITFunction  # not at the top: only triton kernels need it
 
-        for group in cache.glob("*/__grp__*"):
-            names = json.loads(group.read_text())["child_paths"]
-            # .source is not packed; any other file that is missing has Triton compile the function
-            files = {name: str(group.parent / name) for name in names if not name.endswith(".source")}
-            linked, name = FileCacheManager(group.parent.name), group.name.removeprefix("__grp__")
-            if linked.get_group(name) is None:  # not there, or broken, or of files that are gone
-                linked.put_group(name, files)
+        create_binder = JITFunction.create_binder
+
+        def create_binder_and_look_ahead(function: Any) -> Any:
+            made = create_binder(function)  # sets compile, which a version not yet in the process is got by
+            cache = self._compiled_ahead(function.fn)
+            if cache is not None:
+                function.compile = _triton_compile(cache, function.compile)
+            return made
+
+        JITFunction.create_binder = create_binder_and_look_ahead
+
+
+def _triton_compile(cache: Path, compile_now: Callable[..., Any]) -> Callable[..., Any]:
+    """Triton's compile, which looks in cache first."""
+    from triton import knobs
+    from triton.compiler.compiler import CompiledKernel, get_cache_invalidating_env_vars, make_backend
+    from triton.runtime.cache import _base32, get_cache_key
+
+    def compile_or_load(src: Any, target: Any, options: dict[str, Any], **kwargs: Any) -> Any:
+        if not knobs.compilation.always_compile and knobs.runtime.add_stages_inspection_hook is None:
+            backend = make_backend(target)
+            parsed = backend.parse_options(options | src.parse_options())
+            key = get_cache_key(src, backend, parsed, env_vars=get_cache_invalidating_env_vars())
+            digest = hashlib.sha256(key.encode()).hexdigest()
+            directory, name = cache / _base32(digest), f"{src.name[:150]}.json"
+            files = {file: directory / file for file in (name, name.removesuffix("json") + "hsaco")}
+            if all(file.is_file() for file in files.values()):
+                return CompiledKernel(src, {file: str(path) for file, path in files.items()}, digest)
+        return compile_now(src, target=target, options=options, **kwargs)
+
+    return compile_or_load
 
 
 class FlydslBuilder(DslBuilder):
     """flydsl: its cache has a directory per launching function, with a .pkl per compiled version, named
-    after the key FlyDSL finds it by. Linking makes a symbolic link to each that is not there.
+    after the key FlyDSL finds it by.
     """
 
-    def _link(self, cache: Path) -> None:
-        from flydsl.utils import env  # not at the top: only flydsl kernels need it
+    def _hook(self) -> None:
+        from flydsl.compiler.jit_function import JitFunction  # not at the top: only flydsl kernels need it
 
-        for version in cache.glob("*/*.pkl"):
-            linked = Path(env.runtime.cache_dir, version.parent.name, version.name)
-            if not linked.exists():
-                linked.parent.mkdir(parents=True, exist_ok=True)
-                temporary = linked.with_name(f"tmp.{uuid.uuid4().hex}")
-                temporary.symlink_to(version)
-                temporary.replace(linked)  # at once, where several processes link
+        ensure_cache_manager = JitFunction._ensure_cache_manager
+
+        def ensure_and_look_ahead(function: Any, *args: Any) -> None:
+            before = function.cache_manager
+            ensure_cache_manager(function, *args)
+            manager = function.cache_manager
+            if manager is None or manager is before:  # as at every call but the first
+                return
+            cache = self._compiled_ahead(function.func)
+            if cache is not None:
+                manager.get = _flydsl_get(cache / manager.cache_dir.name, manager)
+
+        JitFunction._ensure_cache_manager = ensure_and_look_ahead
+
+
+def _flydsl_get(directory: Path, manager: Any) -> Callable[[str], Any]:
+    """The get of a FlyDSL function's cache manager, which looks in directory first."""
+    get = manager.get
+
+    def get_or_load(key: str) -> Any:
+        version = directory / manager._cache_file(key).name
+        if key not in manager.memory_cache and version.is_file():
+            manager.memory_cache[key] = pickle.loads(version.read_bytes())
+        return get(key)
+
+    return get_or_load
 
 
 class HipBuilder(Builder):
