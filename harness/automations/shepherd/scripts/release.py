@@ -353,7 +353,12 @@ def summarize_validation_reports(artifacts, commit):
     for path in sorted(Path(artifacts).glob(VALIDATION_REPORTS_GLOB)) if artifacts else []:
         report = json.loads(path.read_text())
         validators = report.get("validators") or []
-        records = [record for validator in validators for record in validator.get("records") or []]
+        records = [
+            record
+            for validator in validators
+            if validator["name"] == "bench"
+            for record in validator.get("records") or []
+        ]
         reports.append(
             {
                 "artifact": path.parent.name,
