@@ -12,9 +12,9 @@
 | `correctness` | kernel 的计算结果与 Reference 一致 | 是 | 通过或不通过 |
 | `cudagraph` | kernel 能被录进 CUDA graph，重放的结果正确 | 是 | 通过或不通过 |
 | `torch_compile` | kernel 被 torch.compile 编译过的代码调用时，结果正确 | 是 | 通过或不通过 |
+| `waitcheck` | kernel 编译出的指令没有缺少等待 | 是 | 通过或不通过 |
+| `race` | kernel 的线程读写共用的内存时没有冲突 | 否 | 通过或不通过 |
 | `performance` | kernel 和 Baseline 各自的耗时 | 是 | 耗时，不判定通过与否 |
-| `waitcheck` | kernel 编译出的指令里没有缺少等待 | 是 | 通过、不通过或未检查，不影响 kernel 是否合格 |
-| `race` | 在模拟的 GPU 上运行 kernel，各线程对共享内存（LDS）的读写没有冲突 | 否 | 通过、不通过或未检查，不影响 kernel 是否合格 |
 
 ### 1.1 static_check
 
@@ -29,26 +29,22 @@ Python 源码：
    - 不使用 `global` 和 `nonlocal`。
    - 不修改 torch 的全局设置和随机种子，例如 `torch.set_*`、`torch.manual_seed`。
    - 不调用 `torch.save`、`torch.load`、`open`、`print`、`input`、`breakpoint`、`exit`、`quit`。
-   - 不调用 `eval`、`exec`、`compile`、`__import__`、`globals`、`vars` 和 `importlib` 里的函数。用它们能绕过上面的检查。
+   - 不调用 `eval`、`exec`、`compile`、`__import__`、`globals`、`vars` 和 `importlib` 里的函数。
 
 HIP 源码：
 
-5. 只在入口所在的文件里注册一次算子，写法是 `TORCH_LIBRARY_EXPAND(TORCH_EXTENSION_NAME, m)`。
-6. 不使用下面的函数：
-   - 等待 GPU 的，例如 `hipDeviceSynchronize`、`hipStreamSynchronize`，以及名字里没有 `Async` 的 `hipMemcpy*`、`hipMemset*` 函数。
-   - 自己申请或释放显存的，例如 `hipMalloc`、`hipFree`。需要显存时用 torch 申请张量。
-   - 切换设备、创建 stream、录制 graph、加载模块的，例如 `hipSetDevice`、`hipStreamCreate`。
-   - 影响整个进程的，例如 `getenv`、`fopen`、`printf`、`exit`。
-   - `cuda` 开头的函数，例如 `cudaMalloc`。
-7. 不在两次调用之间保存变量：不使用 `thread_local`、`__managed__`，`static` 和 `__device__` 的变量必须是常量。
+5. 只在入口所在的文件里注册一次算子，写法是 `TORCH_LIBRARY_EXPAND(TORCH_EXTENSION_NAME, m)`。另外：
+   - 不调用等待 GPU、申请显存、切换设备或创建 stream 的函数，例如 `hipDeviceSynchronize`、`hipMalloc`、`hipSetDevice`。
+   - 不影响整个进程，例如不调用 `getenv`、`fopen`、`printf`、`exit`。
+   - 不在两次调用之间保存变量，例如不使用 `thread_local`，`static` 的变量必须是常量。
 
 汇编源码，也就是 `asm` 的 kernel 的 `.s` 文件：
 
-8. 每个文件用 `.amdgcn_target` 写明 GPU 架构，并且与 kernel 的 `arch` 一致。
-9. 不读取别的文件：不使用 `.incbin` 和 `.include`。
-10. 代码写成指令，不写成数据：不使用 `.byte`、`.long`、`.quad`、`.ascii`、`.fill` 这一类写入数据的指示。这样 kernel 文件里放的是能读的汇编，而不是换了写法的二进制。
+6. 每个文件用 `.amdgcn_target` 写明 GPU 架构，并且与 kernel 的 `arch` 一致。
+7. 不读取别的文件：不使用 `.incbin` 和 `.include`。
+8. 代码写成指令，不写成数据：不使用 `.byte`、`.long`、`.quad`、`.ascii`、`.fill` 这一类写入数据的指示。这样 kernel 文件里放的是能读的汇编，而不是换了写法的二进制。
 
-    例外只有一条指令：`v_mfma_scale_f32_16x16x128_f8f6f4`。ROCm 的汇编器写不出它的全部内容，所以它可以写成 `.long`，并在同一行的注释里写出这条指令。`static_check` 会核对这几个数字确实是这条指令的编码。
+   例外只有一条指令：`v_mfma_scale_f32_16x16x128_f8f6f4`。ROCm 的汇编器写不出它的全部内容，所以它可以写成 `.long`，并在同一行的注释里写出这条指令。`static_check` 会核对这几个数字确实是这条指令的编码。
 
 ### 1.2 correctness
 
@@ -88,61 +84,41 @@ vLLM 会用 torch.compile 编译模型的代码。这个 task 按运行时的做
 
 有些算子，运行时不会为它包装自定义算子。这类算子的 kernel 在这个 task 上直接通过，报告里会注明没有检查。
 
-### 1.5 performance
+### 1.5 waitcheck
 
-在每组输入上，把 kernel 和 Baseline 交替各测 3 次，各取中位数。一条 workload 有多组输入时，取各组的几何平均。
-
-结果是两个数：`kernel_ms` 和 `baseline_ms`。这个 task 只测量，不判定通过与否。只有 kernel 在计时的过程中报错时，它才记为不通过。
-
-Baseline 运行报错时，这条 workload 没有测量值，报告里写明原因。
-
-### 1.6 waitcheck
-
-GPU 的读取指令发出后，数据要过一段时间才到。后面的指令用到这个数据之前，要先有一条等待指令，例如 `s_waitcnt`。缺少它时，kernel 可能读到旧的值，而且只是偶尔出错。
-
-这个 task 在一个新的进程里重新编译 kernel，用 ROCm 的 `rj_waitcheck` 检查编译出的全部指令。它只读指令，不运行，所以没有执行到的分支也能查到。缺少等待时不通过，报告里写明是哪个 kernel 的哪条指令。
-
-运行之前先安装 `rj_waitcheck`：
+重新编译 kernel，检查编译出的指令，不运行它们。工具是 ROCm 的 `rj_waitcheck`，先安装：
 
 ```bash
 bash scripts/install_rocjitsu.sh ~/.aklr-tools
 export PATH=~/.aklr-tools/bin:$PATH
 ```
 
-下面的情况记为未检查，不算通过：
+下面的情况不通过：
 
-- 没有安装 `rj_waitcheck`，或者它检查不了这个 kernel。
-- 找不到 ROCm 的 LLVM 工具，或者反汇编时报错。
-- 编译 kernel 时报错。多卡算子的 kernel 会在同样多的卡上另起一组进程，再放一份输入，显存不够时也属于这种情况。
-- `flydsl` 的 kernel 链接了外部库。FlyDSL 不保存这种 kernel 的编译结果，所以取不到指令。
+- 用到读取的数据之前，没有等它读完。
+- 写了线程共用的内存（LDS），没有等它写完就越过屏障 `s_barrier`。
 
-它还检查屏障 `s_barrier` 之前的等待：线程写了同一个 workgroup 共用的内存（LDS），没有等写完就越过屏障时，别的线程可能读到旧的值。编译器的 bug 会漏掉这种等待。`rj_waitcheck` 不查这一项，所以由这个 task 反汇编后自己检查，用的是 ROCm 的 LLVM 工具。只检查 `ds_` 开头的写指令，不检查 `buffer_load ... lds`；只有读没有完成时不报，因为这是常见的正常写法。
+没有安装工具，或者取不到编译出的指令时，不判定通过与否，报告里写明原因。
 
-### 1.7 race
+### 1.6 race
 
-同一个 workgroup 的线程共用一块内存（LDS）。一个线程写、另一个线程读同一个位置时，两者之间要有屏障或等待来确定先后，否则读到的可能是旧的值，而且只是偶尔出错。
+用 ROCm 的 `rocjitsu` 在 CPU 上模拟一块 GPU，在里面用测试输入运行 kernel。工具与 `waitcheck` 的一起安装。
 
-这个 task 用 ROCm 的 `rocjitsu` 在 CPU 上模拟一块同样架构的 GPU，在里面用测试输入运行 kernel，检查每一次读写。它不使用真的 GPU，测试输入也在 CPU 上生成。发现冲突时不通过，报告里写明是哪个 kernel 的哪个位置。工具和 `waitcheck` 的一起安装，见 1.6 节；`rocjitsu` 的 Python 接口装进 `python3` 所在的环境，要与运行评测的是同一个。
+下面的情况不通过：
 
-启动一次模拟要几秒，所以同一个模拟进程会接着检查下一个 kernel。某个 kernel 运行时报错、崩溃或超时后，换一个新的进程。
+- 一个线程写 LDS，另一个线程读同一个位置，两者之间没有屏障或等待来确定先后。即使写入的值与原来相同，也不通过。
 
-多数 kernel 要几秒到几十秒，workload 多或输入大的要几分钟。
+没有安装工具，或者 kernel 在模拟的 GPU 上报错、超时，不判定通过与否，报告里写明原因。冲突在 kernel 调用的库里时，kernel 通过，报告里会注明。
 
-冲突在 kernel 调用的库里时，例如 `torch.matmul`，kernel 仍算通过，报告里写明是库里的哪个 kernel。判断的方法是看出问题的代码是不是在模拟进程里编译的：是，就算 kernel 自己的；库的代码是预先编译好的，不在其中。分不清时算 kernel 自己的。
+两个线程写同一个位置，以及测试输入没有执行到的代码，它查不出来。
 
-下面的情况记为未检查，不算通过：
+### 1.7 performance
 
-- 没有安装 `rocjitsu` 或它的 Python 接口。
-- kernel 在模拟的 GPU 上运行时报错，或者 30 分钟没有完成。在这之前已经发现冲突的，算不通过。
-- 多卡算子的 kernel，在一块模拟的 GPU 上放不下所有 rank 时。工具只能检查一块 GPU，所以各个 rank 共用它；rank 之间互相等待时，放不下的 rank 无法开始，其他 rank 就等不到结果。
+在每组输入上，把 kernel 和 Baseline 交替各测 3 次，各取中位数。一条 workload 有多组输入时，取各组的几何平均。
 
-它不比较写入的值。一个线程读、另一个线程把相同的值再写一遍时，读到的结果不变，但也会报成冲突，需要看源码判断。
+结果是两个数：`kernel_ms` 和 `baseline_ms`。这个 task 只测量，不判定通过与否。只有 kernel 在计时的过程中报错时，它才记为不通过。
 
-下面的问题它查不出来：
-
-- 测试输入没有执行到的分支里的冲突。
-- 屏障 `s_barrier` 之前缺少的等待，有一部分查不出来：实测有两个这样的 kernel 没有报出冲突。`waitcheck` 会检查这一项。
-- 两个线程写同一个位置。写的值相同时没有害处，工具分不清这两种情况，所以没有打开这项检查。
+Baseline 运行报错时，这条 workload 没有测量值，报告里写明原因。
 
 ## 2 计划中的 task
 

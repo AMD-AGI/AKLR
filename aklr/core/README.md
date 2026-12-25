@@ -259,7 +259,7 @@ trace 是从枚举不了的那些量里抽出来的点，评测在这些点上�
    ```
 
 3. **`requires`**：例如 `{"hip": ">=7.15"}`。`hip` 不是库，它的版本是 torch 编译时所用的 HIP 的版本，也就是 `torch.version.hip`。环境里还要有 ROCm 的 `hipcc` 和 `ninja`，否则 `hip` 算作没有安装。
-4. **规则**：只在入口所在的 `.hip` 文件里注册一次 op，写法如上；不同步、不自己申请显存、不读环境变量、不 `printf`；不在两次调用之间保存变量。这是 `static_check` 的第 5 到 7 条。
+4. **规则**：只在入口所在的 `.hip` 文件里注册一次 op，写法如上。这是 `static_check` 的第 5 条。
 
 #### 3.4.3 `asm`
 
@@ -324,7 +324,7 @@ trace 是从枚举不了的那些量里抽出来的点，评测在这些点上�
 3. **`requires`**：例如 `{"asm": ">=7.15"}`。`asm` 的版本与 `hip` 相同，是 torch 编译时所用的 HIP 的版本。环境里还要有 ROCm 的 `clang`、`ld.lld` 和 `llvm-readelf`，否则 `asm` 算作没有安装。
 4. **规则**：
    - `.py` 文件的规则与 3.4.1 相同。
-   - `.s` 文件：用 `.amdgcn_target` 写明架构，并且与 kernel 的 `arch` 一致；不用 `.incbin`、`.include` 读取别的文件；代码写成指令，不写成 `.long`、`.byte` 这样的数据。这是 `static_check` 的第 8 到 10 条，第 10 条里有一个例外。
+   - `.s` 文件：用 `.amdgcn_target` 写明架构，并且与 kernel 的 `arch` 一致；不用 `.incbin`、`.include` 读取别的文件；代码写成指令，不写成 `.long`、`.byte` 这样的数据。这是 `static_check` 的第 6 到 8 条，第 8 条里有一个例外。
    - 传给 `launch` 的参数区，大小必须等于元数据里声明的 `.kernarg_segment_size`，否则 `launch` 报错。
    - `launch` 在当前的卡、当前的 stream 上启动 kernel。
    - 汇编可以读写任意的显存。kernel 只能读写算子传给它的张量，以及它自己申请的张量。
@@ -349,8 +349,6 @@ kernel 在第一次被调用时编译。源码写到 `$AKLR_KERNEL_CACHE_DIR` �
 有一个例外：Baseline 在某条 workload 上算错或报错时，这条 workload 不要求达到 1.05 倍，但仍然要测出耗时。
 
 判断的函数是 `aklr/core/kernel/result.py` 的 `qualified`，运行时和评测的报告用的都是它。
-
-按默认的 task 评测后，报告里至少有一条 workload 是 `qualified`，这个 kernel 才可以合入。只要有一条 workload 没通过某个 task，评测就不再测速，所有 workload 都不合格。所以有一条 `qualified`，就说明每条 workload 都是正确的。
 
 另外，下面的 kernel 整个不会被使用：
 

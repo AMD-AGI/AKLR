@@ -52,12 +52,8 @@ def report(results: KernelResults) -> str:
 
 
 def _verdict(task: TaskResult) -> str:
-    """pass or FAIL; for a task that only measures, measured, or not measured where it has nothing; for one
-    that could not check the kernel, not checked.
-    """
-    if task.passed is None and not task.metrics:
-        return "not measured" if task.task == "performance" else "not checked"
-    return VERDICTS[task.passed]
+    """pass or FAIL; for a task that only measures, measured, or not measured where it has nothing."""
+    return "not measured" if task.passed is None and not task.metrics else VERDICTS[task.passed]
 
 
 def _shown(value: Value) -> str:

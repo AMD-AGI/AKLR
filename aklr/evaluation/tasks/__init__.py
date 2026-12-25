@@ -17,9 +17,8 @@ TASKS: dict[str, Task] = {
         CorrectnessTask(),
         CudagraphTask(),
         TorchCompileTask(),
-        PerformanceTask(),
-        # last: a task that fails ends the kernel's evaluation, and these only report
         WaitcheckTask(),
         RaceTask(),
+        PerformanceTask(),  # last: only a kernel that passed the others is timed, and so qualifies
     )
 }
