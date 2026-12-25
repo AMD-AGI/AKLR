@@ -21,8 +21,10 @@ for file in /sys/class/drm/card*/device/mem_info_vram_used; do
   fi
 done
 
-# GitHub's HOME is a directory of the machine, which would keep the kernels compiled for the next job
-export HOME=/root
+# GitHub's HOME is a directory of the machine, which would keep the kernels compiled for the next job. /root will not
+# do: some runners do not run the container as root.
+HOME=$(mktemp -d)
+export HOME
 
 echo '::group::Install aiter and AKLR'
 aiter=$(python3 -c 'import json; print(json.load(open("stack.json"))["aiter"])')
