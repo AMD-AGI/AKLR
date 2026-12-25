@@ -11,6 +11,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2] / "automations/shepherd"
 TEST_REPO = "o/r"
@@ -1222,6 +1223,77 @@ def test_the_wheel_installs_into_a_clean_environment_with_its_version_and_its_en
     assert ENTRY_POINT_GROUPS[0] not in said
     with pytest.raises(release.ReleaseError, match="install"):
         release.smoke_install(tmp_path / "missing" / WHEEL, VERSION)
+
+
+GENERATED_NOTES = """## What's Changed
+* feat: route `@property` by @ann-amd in https://github.com/amd/aklr/pull/1
+* fix: keep @torch.compile out by @bob_amd in https://github.com/amd/aklr/pull/2
+* chore: bump by @dependabot[bot] in https://github.com/amd/aklr/pull/3
+* fix: a mask by @bob_amd in https://github.com/amd/aklr/pull/4
+
+## New Contributors
+* @bob_amd made their first contribution in https://github.com/amd/aklr/pull/2
+* @dependabot[bot] made their first contribution in https://github.com/amd/aklr/pull/3
+
+**Full Changelog**: https://github.com/amd/aklr/compare/v27.0.0...v27.1.0
+"""
+
+
+def test_the_authors_come_from_githubs_notes_after_what_was_written(release, tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("GITHUB_REPOSITORY", TEST_REPO)
+    hub = release.hub
+    generated = tmp_path / "generated-notes.md"
+    generated.write_text(GENERATED_NOTES)
+    number = hub.add_release()
+    hub.write_notes(number, "Notes on `linear@1.0`.\n")
+    given = ["--release", str(number), "--commit", GREEN_SHA, "--version", VERSION]
+    given += ["--generated-notes", str(generated)]
+    assert release.main(["credits", *given]) == 0
+    assert json.loads(capsys.readouterr().out) == {"release": number, "authors": ["bob_amd", "ann-amd"]}
+    written = hub.releases[number]["body"]
+    assert written == (
+        "Notes on `linear@1.0`.\n\n<!-- release-credits -->\n"
+        "### Thanks\n\nThanks to @bob_amd and @ann-amd for their contributions.\n\n"
+        "### New Contributors\n\n- @bob_amd made their first contribution in #2\n\n"
+        "**Full Changelog**: https://github.com/amd/aklr/compare/v27.0.0...v27.1.0\n"
+    )
+    assert hub.releases[number]["draft"] is True and not hub.tags
+    assert release.main(["credits", *given]) == 0
+    assert hub.releases[number]["body"] == written
+
+
+def test_authors_are_added_only_to_the_written_notes_of_the_draft_this_run_made(release, tmp_path):
+    hub = release.hub
+    generated = tmp_path / "generated-notes.md"
+    generated.write_text(GENERATED_NOTES)
+    manager = make_manager(release)
+    number = hub.add_release(body="Notes.\n")
+    for commit, version in ((MAIN_SHA, VERSION), (GREEN_SHA, "v27.1.1")):
+        with pytest.raises(release.ReleaseError, match="draft"):
+            manager.credits(number, commit, version, generated)
+    for body in (release.DRAFT_NOTES_PLACEHOLDER.format(version=VERSION), "", None):
+        hub.releases[number]["body"] = body
+        with pytest.raises(release.ReleaseError, match="notes"):
+            manager.credits(number, GREEN_SHA, VERSION, generated)
+    hub.releases[number].update(body="Notes.\n", draft=False)
+    with pytest.raises(release.ReleaseError, match="published"):
+        manager.credits(number, GREEN_SHA, VERSION, generated)
+    assert not hub.write_calls()
+
+
+def test_approval_and_publishing_run_although_the_jobs_of_the_other_phases_were_skipped():
+    """A job whose `if` names no status function is skipped when any job before it was, at any distance, and the
+    agent's job comes after `validate` and `report`, which a draft run skips."""
+    lock = ROOT.parents[2] / ".github/workflows/fortnightly-release.lock.yml"
+    jobs = yaml.safe_load(lock.read_text())["jobs"]
+    for name, before in (("credits", "safe_outputs"), ("approve", "credits"), ("publish", "approve")):
+        assert before in jobs[name]["needs"], name
+        assert "!cancelled()" in jobs[name]["if"], name
+        for job in (before, "detection"):
+            assert f"needs.{job}.result == 'success'" in jobs[name]["if"], name
+    for name in ("approve", "publish"):
+        assert "needs.gate.outputs.phase == 'draft' && inputs.trial != true" in jobs[name]["if"], name
+    assert jobs["approve"]["environment"] == "release-approval"
 
 
 def test_an_approved_draft_is_published_and_github_tags_its_commit(release):
