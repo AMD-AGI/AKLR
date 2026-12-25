@@ -12,6 +12,8 @@ from pathlib import Path
 from utils import image as ci_image
 from utils.files import sha256_json
 from utils.image import pinned_image
+from utils.inferencex import PIN
+from utils.inferencex import client as inferencex_client
 
 from agentx.model_config import RECIPE_SOURCE_KINDS
 from agentx.utils import SCHEMA
@@ -21,7 +23,8 @@ SOURCE_KINDS = RECIPE_SOURCE_KINDS
 # The one agentx.yaml recipe_source key a recipe's source repeats beside kind.
 SOURCE_LOCATORS = {"inferencex": "config_key", "cookbook": "url"}
 RECIPE_SCHEMA = Path(__file__).resolve().parent / "recipes/serving.schema.json"
-# Shared by every recipe and fixed by maintainers in RECIPE_SCHEMA's $defs; plan copies them in.
+# Shared by every recipe and fixed by maintainers, the client in benchmarks/inferencex.yaml and the trace in
+# RECIPE_SCHEMA's $defs; plan copies them in.
 TEMPLATE_TOP = ("client", "trace")
 # The framework's CI image, pinned by digest in stack.json; plan copies it in.
 CI_TOP = ("image",)
@@ -31,9 +34,16 @@ AGENTX_TOP = ("model", "target", "framework", "weights", "hardware")
 RUN_TOP = ("plan_id", "grid_sha256", "arms", "selection")
 RUN_POINT = ("exp_name", "hashes", "trace")
 RECIPE_POINT = ("arm", "conc", "served_model_name", "gpus", "launch", "client_env", "runtime")
-RUN_CLIENT_ENV = ("WEKA_LOADER_OVERRIDE",)
-# The AgentX client derives num_gpus, and so throughput per GPU, from these.
+# Client env keys set by plan; GPU_COUNT sets the GPU count used for per-GPU throughput.
+RUN_CLIENT_ENV = ("WEKA_LOADER_OVERRIDE", "GPU_COUNT")
+# Serving topology recorded with the result; TP x PP_SIZE x PCP_SIZE must equal gpus.
 TOPOLOGY_ENV = ("TP", "PP_SIZE", "PCP_SIZE", "DCP_SIZE", "EP_SIZE")
+# KV_OFFLOADING modes AKLR supports (InferenceX also has nvme and dram-nvme); 'dram' requires
+# KV_OFFLOAD_DRAM_SIZE, KV_OFFLOAD_BACKEND and KV_OFFLOAD_BACKEND_METADATA, and 'none' none of them.
+KV_OFFLOADING = ("none", "dram")
+KV_OFFLOAD_ENV = ("KV_OFFLOAD_DRAM_SIZE", "KV_OFFLOAD_BACKEND", "KV_OFFLOAD_BACKEND_METADATA")
+# Host DRAM pool format accepted by the AgentX client (positive integer + unit).
+KV_POOL_SIZE = re.compile(r"[1-9][0-9]*(GB|GiB|TB|TiB)")
 # Plan derives device placement from each point's gpus.
 DEVICE_ENV = ("HIP_VISIBLE_DEVICES", "ROCR_VISIBLE_DEVICES", "CUDA_VISIBLE_DEVICES")
 RUNTIME_LIMITS = ("ready_timeout_s", "point_timeout_s", "poll_s")
@@ -41,7 +51,6 @@ RUN_FIELDS = ("selection", "plan_id")
 SHA1 = re.compile(r"[0-9a-f]{40}")
 # exp_name, and the arm inside it, names a result directory, so it must stay a single safe path component.
 EXP_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
-GITHUB_REPO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 
 
 class RecipeError(ValueError):
@@ -104,6 +113,52 @@ def _check_topology(label: str, env: dict, gpus: int) -> None:
     )
 
 
+def _backend_name(metadata: str) -> str | None:
+    """The name in KV_OFFLOAD_BACKEND_METADATA, as the AgentX client parses it: a JSON object of a non-empty name
+    and an optional non-empty version; None when it is not one."""
+    try:
+        value = json.loads(metadata)
+    except (TypeError, ValueError):
+        return None
+    if (
+        not isinstance(value, dict)
+        or set(value) not in ({"name"}, {"name", "version"})
+        or not all(isinstance(item, str) and item for item in value.values())
+    ):
+        return None
+    return value["name"]
+
+
+def _check_kv_offload(label: str, env: dict) -> None:
+    """Require the pool size and the backend with its metadata when KV_OFFLOADING is 'dram', and none of them
+    otherwise."""
+    mode = env.get("KV_OFFLOADING")
+    _expect(mode in KV_OFFLOADING, f"point {label} client_env.KV_OFFLOADING must be one of {KV_OFFLOADING}")
+    _expect(
+        "KV_OFFLOAD_NVME_SIZE" not in env,
+        f"point {label} client_env.KV_OFFLOAD_NVME_SIZE must be unset; AKLR offloads KV to DRAM only",
+    )
+    if mode != "dram":
+        leaked = [name for name in KV_OFFLOAD_ENV if name in env]
+        _expect(not leaked, f"point {label} client_env must not set {leaked} without KV offload")
+        return
+    size = env.get("KV_OFFLOAD_DRAM_SIZE")
+    _expect(
+        isinstance(size, str) and KV_POOL_SIZE.fullmatch(size) is not None,
+        f"point {label} client_env.KV_OFFLOAD_DRAM_SIZE must be the host pool with its unit, such as '766GB'",
+    )
+    backend = env.get("KV_OFFLOAD_BACKEND")
+    _expect(
+        isinstance(backend, str) and backend not in ("", "none"),
+        f"point {label} client_env.KV_OFFLOAD_BACKEND must name the offload backend",
+    )
+    _expect(
+        _backend_name(env.get("KV_OFFLOAD_BACKEND_METADATA")) == backend,
+        f"point {label} client_env.KV_OFFLOAD_BACKEND_METADATA must be JSON with name {backend!r} "
+        "and an optional version",
+    )
+
+
 def check_point_runtime(label: str, point: dict) -> None:
     """Check the runtime and client settings sweep needs, so a bad recipe fails before a GPU job."""
     runtime = point.get("runtime")
@@ -124,10 +179,11 @@ def check_point_runtime(label: str, point: dict) -> None:
         f"point {label} runtime.port must be null or a TCP port",
     )
     env = point.get("client_env") or {}
-    dram = env.get("TOTAL_CPU_DRAM_GB")
     _expect(
-        isinstance(dram, str) and dram.isdigit(), f"point {label} client_env.TOTAL_CPU_DRAM_GB must be digits"
+        isinstance(env.get("MODEL_PREFIX"), str) and re.fullmatch(r"\S+", env["MODEL_PREFIX"]) is not None,
+        f"point {label} client_env.MODEL_PREFIX must name the model, as InferenceX does",
     )
+    _check_kv_offload(label, env)
     _expect(
         env.get("CONC") == str(point.get("conc")),
         f"point {label} client_env.CONC must equal its conc, which labels the result",
@@ -154,38 +210,38 @@ def _check_source(source: dict, configured: dict) -> None:
 
 
 def template(path: Path | None = None) -> dict:
-    """The client and trace every recipe runs with, fixed in the recipe schema's $defs."""
+    """The client every recipe runs with, from benchmarks/inferencex.yaml, and the trace, fixed in the recipe
+    schema's $defs."""
     path = Path(path or RECIPE_SCHEMA)
     defs = json.loads(path.read_text(encoding="utf-8")).get("$defs") or {}
-    fixed = {key: (defs.get(key) or {}).get("const") for key in TEMPLATE_TOP}
-    client, trace = fixed["client"], fixed["trace"]
-    _expect(
-        isinstance(client, dict)
-        and isinstance(client.get("repo"), str)
-        and GITHUB_REPO.fullmatch(client["repo"])
-        and SHA1.fullmatch(str(client.get("sha"))),
-        f"{path.name} $defs.client.const needs an owner/name repo and a 40-character sha",
-    )
+    _expect("client" not in defs, f"{path.name} must not pin a client; {PIN.name} does")
+    trace = (defs.get("trace") or {}).get("const")
     _expect(
         isinstance(trace, dict)
         and all(isinstance(trace.get(key), str) and trace[key] for key in ("loader", "repo"))
         and SHA1.fullmatch(str(trace.get("revision"))),
         f"{path.name} $defs.trace.const needs loader, repo and a pinned revision",
     )
-    return fixed
+    return {"client": inferencex_client(), "trace": trace}
 
 
 def check_recipe(recipe: dict, definition: dict) -> None:
     """Validate a recipe file against the schema 4 contract and agentx.yaml."""
     _expect(isinstance(recipe, dict) and recipe.get("schema") == SCHEMA, f"recipe schema must be {SCHEMA}")
     leaked = [key for key in TEMPLATE_TOP if key in recipe]
-    _expect(not leaked, f"recipe contains fields fixed in {RECIPE_SCHEMA.name}: {leaked}")
+    _expect(
+        not leaked, f"recipe contains fields plan adds from {PIN.name} and {RECIPE_SCHEMA.name}: {leaked}"
+    )
     leaked = [key for key in CI_TOP if key in recipe]
     _expect(not leaked, f"recipe contains fields plan reads from {ci_image.STACK.name}: {leaked}")
     leaked = [key for key in AGENTX_TOP if key in recipe]
     _expect(not leaked, f"recipe contains agentx.yaml-owned fields: {leaked}")
     leaked = [key for key in RUN_TOP if key in recipe]
     _expect(not leaked, f"recipe contains plan-owned fields: {leaked}")
+    _expect(
+        "notes" not in recipe or (isinstance(recipe["notes"], str) and recipe["notes"]),
+        "recipe.notes must be a non-empty string",
+    )
     _expect(isinstance(recipe.get("source"), dict), "recipe.source must be an object")
     source = recipe["source"]
     _expect(source.get("kind") in SOURCE_KINDS, f"recipe source.kind must be one of {SOURCE_KINDS}")
@@ -277,9 +333,8 @@ def build_run(recipe: dict, definition: dict, image: str | None = None) -> dict:
         }
         devices = {"HIP_VISIBLE_DEVICES": ",".join(str(index) for index in range(point["gpus"]))}
         launch["env"] = dict(sorted({**launch["env"], **advisory, **devices}.items()))
-        point["client_env"] = dict(
-            sorted({**point["client_env"], "WEKA_LOADER_OVERRIDE": trace["loader"]}.items())
-        )
+        run_env = {"WEKA_LOADER_OVERRIDE": trace["loader"], "GPU_COUNT": str(point["gpus"])}
+        point["client_env"] = dict(sorted({**point["client_env"], **run_env}.items()))
         point["trace"] = copy.deepcopy(trace)
     spec["arms"] = {}
     for name in dict.fromkeys(point["arm"] for point in spec["points"]):

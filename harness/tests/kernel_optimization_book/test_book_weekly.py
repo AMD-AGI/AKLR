@@ -57,6 +57,22 @@ def test_a_window_reads_the_pull_requests_merged_into_main_alone(github):
     assert args[args.index("--limit") + 1] == str(book_weekly.PR_LIMIT)
 
 
+def test_a_timed_out_window_fetches_changed_files_separately(github, monkeypatch):
+    pr = merged(2, "fix: fused GEMM", "ann")
+    del pr["files"]
+    github["files"][2] = [{"filename": "aklr/plugins/a.py"}]
+
+    def listing(*args):
+        if "files" in args[-1].split(","):
+            raise subprocess.CalledProcessError(1, args, stderr="HTTP 504")
+        return [pr]
+
+    monkeypatch.setattr(book_weekly, "gh_json", listing)
+    _, read = book_weekly.collect_prs("2027-01-10", "2027-01-16", REPO, Path("."), None, under=UNDER)
+    assert [r["pr"] for r in read if not r["skip"]] == [2]
+    assert "repos/o/r/pulls/2/files?per_page=100" in github["paged"]
+
+
 def test_a_pull_request_gh_lists_from_outside_the_window_is_left_out(github, tmp_path, capsys):
     github["pulls"] += [
         merged(1, "feat: before", "ann", "## Tradeoffs\n\nA.\n", at="2027-01-09T23:59:59Z"),
@@ -1066,7 +1082,11 @@ def test_what_no_gpu_check_reported_on_is_carried_from_the_run_that_wrote_it(tmp
             carried["open"] == "infrastructure: no GPU check of it left results" and carried["carried"] == 1
         )
         assert json.loads(carried["text"])["script"] == "print(1)\n"
-    # with its results, what a GPU measured is not
+    # Carry an interrupted check and leave a completed one alone.
+    partial = {"status": "NOT_RUN", "cause": "incomplete", "reason": "1 of 2 runs recorded"}
+    (tmp_path / "r/results.json").write_text(json.dumps({"complete": False, "claims": {"c1": partial}}))
+    (pending,) = book_weekly.carry(folder, tmp_path / "r")
+    assert pending["open"].startswith("incomplete:")
     measured = {"claims": {"c1": {"status": "PASS", "cause": None}}}
     (tmp_path / "r/results.json").write_text(json.dumps(measured))
     assert book_weekly.carry(folder, tmp_path / "r") == []

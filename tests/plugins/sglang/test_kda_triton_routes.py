@@ -1165,14 +1165,63 @@ def in_projection_in_the_gated_forward(gated):
     return gated.run(lambda layer, hidden_states, *args: IN_PROJ(layer, hidden_states, False))
 
 
-def test_past_the_merged_limit_the_in_projection_is_sglangs(gated, monkeypatch):
+@pytest.fixture
+def past_limit(in_proj):
+    """``in_proj``'s rows on a layer whose merged in-projection stops one row short of them."""
+    in_proj.layer.merged_in_proj = True
+
+    def run():
+        layer = KimiK3DeltaAttention(in_proj.weights, **vars(in_proj.layer))
+        layer.limit_merged_rows(IN_ROWS - 1)
+        return IN_PROJ(layer, in_proj.hidden_states, in_proj.defer_f_b)
+
+    in_proj.run = run
+    return in_proj
+
+
+def test_past_the_merged_limit_the_in_projection_is_the_one_op(past_limit):
+    """Past sglang's merged token limit, where sglang runs [q, k, v, g], [f_a | b] and f_b apart, the op takes all
+    three on the layer's own weights, f_b applied."""
+    qkv, beta, forget_gate, g = past_limit.run()
+    (call,) = past_limit.op.calls
+    assert call.keys() == {"x", "w_qkvg", "w_bfa", "w_fb"}
+    assert all(call[name] is weight for name, weight in zip(("w_qkvg", "w_bfa", "w_fb"), past_limit.weights))
+    qkvg, bfa, gate = past_limit.op.outputs
+    assert forget_gate is gate
+    assert qkv.data_ptr() == qkvg.data_ptr() and torch.equal(torch.cat([qkv, g], dim=1), qkvg)
+    assert torch.equal(beta, bfa[:, DIM : DIM + HEADS])
+
+
+def test_rows_at_the_merged_limit_are_still_sglangs_merged_in_projection(in_proj):
+    in_proj.layer.merged_in_proj = True
+    layer = KimiK3DeltaAttention(in_proj.weights, **vars(in_proj.layer))
+    layer.limit_merged_rows(IN_ROWS)
+    assert IN_PROJ(layer, in_proj.hidden_states, False) is FallbackReason.OUT_OF_CONTRACT
+    assert not in_proj.op.calls
+
+
+@pytest.mark.parametrize(
+    "change",
+    [changed(defer_f_b=True), changed(layer__method=Fp8LinearMethod), changed(layer__fa_size=DIM - 8)],
+    ids=["deferred_f_b", "quantized_projection", "padded_f_a"],
+)
+def test_past_the_merged_limit_other_projections_stay_with_sglang(past_limit, change):
+    change(past_limit)
+    assert past_limit.run() is FallbackReason.OUT_OF_CONTRACT
+    assert not past_limit.op.calls
+
+
+def test_past_the_merged_limit_the_gated_forward_hands_no_f_a_on(gated, monkeypatch):
     """In the gated forward the merged in-projection of the step's rows is the route's; past sglang's merged token
-    limit, where sglang runs [q, k, v, g] and [f_a | b] as two GEMMs, the route hands it back whole."""
+    limit the one op computes f_b too, so the verify gets the forget gate and no f_a of its own to take up."""
     on_sglang_1_0(gated, monkeypatch)
-    qkv, beta, f_a, g = in_projection_in_the_gated_forward(gated)
-    assert f_a.shape == (TOKENS, DIM)
+    op = InProjOp()
+    monkeypatch.setattr(in_proj_api, "kimi_k3_kda_in_proj", op)
+    _, _, f_a, _ = in_projection_in_the_gated_forward(gated)
+    assert f_a.shape == (TOKENS, DIM) and not op.calls
     gated.layer.limit_merged_rows(TOKENS - 1)
-    assert in_projection_in_the_gated_forward(gated) is FallbackReason.OUT_OF_CONTRACT
+    _, _, forget_gate, _ = in_projection_in_the_gated_forward(gated)
+    assert forget_gate is op.outputs[2] and len(op.calls) == 1
 
 
 @pytest.mark.parametrize("mode", ["batch_invariant", "deterministic"])

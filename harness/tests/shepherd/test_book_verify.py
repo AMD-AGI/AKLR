@@ -157,6 +157,9 @@ def test_a_validate_run_gives_the_matching_workloads_values(bv):
         "workload": [{"m": 8}],
     }
     assert len(bv.validate_values(report, under, {})["speedup"]) == 2
+    schema = {"kernel": {"sources": ["k"]}, "workloads": [{"axes": {"m": m}} for m in (8, 16)]}
+    with pytest.raises(ValueError, match="missing measurements"):
+        bv.validate_values(report, under, {"m": [8, 16]}, schemas=[(record["schema_path"], schema)])
 
 
 def test_a_size_the_two_gpus_put_on_both_sides_of_a_bound_is_a_tie(bv):
@@ -456,7 +459,9 @@ def test_a_run_that_outlives_its_time_takes_what_it_started_with_it(bv, tmp_path
     script = tmp_path / "slow.py"
     script.write_text(
         "import subprocess, sys, time\n"
-        f"child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+        "child = subprocess.Popen([sys.executable, '-c', "
+        "'import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(10)'], "
+        "stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n"
         f"open({str(pid_file)!r}, 'w').write(str(child.pid))\n"
         "time.sleep(60)\n"
     )
@@ -715,3 +720,27 @@ def test_the_gpus_left_of_two_pairs_go_on_as_one(bv, tmp_path):
     assert {gpu for name, gpu in ran if results["claims"][name]["status"] == "PASS"} == {1, 2}
     # what passed keeps the machine it passed on, though the GPU asked first stopped later
     assert results["outcome"] == "measured" and results["platform"] == {"gpu": "card 0", "rocm": "10.0"}
+
+
+def test_multi_gpu_claims_run_twice_at_full_width(bv, tmp_path, monkeypatch):
+    monkeypatch.setattr(bv, "validation_ranks", lambda _: 8)
+    tp8 = claim(
+        "tp8",
+        test={"kind": "validate", "under": "aklr/plugins/fixture"},
+        expect=[{"value": "speedup", "op": ">=", "bound": 1.05}],
+    )
+    tp4 = claim("tp4", test={"kind": "script", "file": "tp4.py", "ranks": 4})
+    path = write_manifest(tmp_path / "v", [tp8, tp4], ["tp4"])
+    gpus = list(range(8))
+
+    def runner(c, group, folder, out, seconds):
+        return {"values": {"speedup": [1.2], "ratio": 1.1}}
+
+    result = bv.run(path, tmp_path / "out", gpus, 10, 1, runner=runner, platform=lambda _: {})
+    entries = result["claims"]
+    assert entries["tp8"]["status"] == entries["tp4"]["status"] == "PASS"
+    assert [r["gpus"] for r in entries["tp8"]["runs"]] == [gpus, gpus]
+    assert [r["gpus"] for r in entries["tp4"]["runs"]] == [gpus[:4], gpus[4:]]
+    small = bv.run(path, tmp_path / "small", gpus[:2], 10, 1, runner=runner, platform=lambda _: {})
+    assert small["outcome"] == "unmeasured"
+    assert all(c["cause"] == "run-failed" and not c["runs"] for c in small["claims"].values())
