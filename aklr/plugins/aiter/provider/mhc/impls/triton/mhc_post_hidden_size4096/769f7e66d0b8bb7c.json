@@ -1,0 +1,416 @@
+{
+  "schema_version": 5,
+  "name": "mhc_post_hidden_size4096",
+  "contract_id": "mhc_post@1.0",
+  "description": "Mix four residual streams and a layer output into four new streams.",
+  "op_type": "mhc",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 4096,
+      "description": "Hidden size of one stream."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "x": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The layer's output."
+    },
+    "residual": {
+      "shape": [
+        "n_tokens",
+        4,
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Four residual streams."
+    },
+    "post_mix": {
+      "shape": [
+        "n_tokens",
+        4,
+        1
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": "-3.32",
+        "log2_hi": "-0.15"
+      },
+      "description": "Weight of x in each new stream."
+    },
+    "comb_mix": {
+      "shape": [
+        "n_tokens",
+        4,
+        4
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -4,
+        "log2_hi": 0
+      },
+      "description": "Weight of old stream i in new stream j, at [i, j]."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_tokens",
+        4,
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "The new streams."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 1
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 6
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 12
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 18
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 24
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 30
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 34
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 36
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 42
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 48
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 60
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 72
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 84
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 96
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 108
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 120
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 132
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 144
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 156
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 168
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 180
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 192
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 240
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 264
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 288
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 312
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 336
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 360
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 384
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 432
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 480
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 512
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 528
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 808
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 1616
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 2048
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 2312
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 2424
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 3200
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 3232
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 3584
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 3968
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 4040
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 4096
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 4352
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 4736
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 4848
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 5544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 5656
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 5888
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 6016
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 6272
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 6464
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 6656
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 7040
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 7424
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 7808
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 8080
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 8192
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bounded"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "Anthropic",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"mHC post at 4 streams x hidden 4096 (GLM-5.3-Flash): out[t, j] = x[t] * post_mix[t, j] + sum_i comb_mix[t, i, j] *\nresidual[t, i], in fp32, rounded to the streams' bf16.\n\nA program owns one token and BLOCK_H hidden columns: it reads the token's 4 + 16 coefficients as scalars and the\ncolumns of x and of the four streams once, every load ahead of the first store, and stores the four new streams.\nOne launch, nothing allocated.\"\"\"\n\nimport triton\nimport triton.language as tl\n\n\n@triton.jit(do_not_specialize=[\"M\"])\ndef _post_kernel(x_ptr, res_ptr, post_ptr, comb_ptr, out_ptr, M, H: tl.constexpr, BLOCK_H: tl.constexpr):\n    row = tl.program_id(0).to(tl.int64)\n    offs_h = tl.program_id(1) * BLOCK_H + tl.arange(0, BLOCK_H)\n    pp = post_ptr + row * 4\n    cp = comb_ptr + row * 16\n    rp = res_ptr + row * (4 * H) + offs_h\n    op = out_ptr + row * (4 * H) + offs_h\n    p0 = tl.load(pp)\n    p1 = tl.load(pp + 1)\n    p2 = tl.load(pp + 2)\n    p3 = tl.load(pp + 3)\n    c00 = tl.load(cp)\n    c01 = tl.load(cp + 1)\n    c02 = tl.load(cp + 2)\n    c03 = tl.load(cp + 3)\n    c10 = tl.load(cp + 4)\n    c11 = tl.load(cp + 5)\n    c12 = tl.load(cp + 6)\n    c13 = tl.load(cp + 7)\n    c20 = tl.load(cp + 8)\n    c21 = tl.load(cp + 9)\n    c22 = tl.load(cp + 10)\n    c23 = tl.load(cp + 11)\n    c30 = tl.load(cp + 12)\n    c31 = tl.load(cp + 13)\n    c32 = tl.load(cp + 14)\n    c33 = tl.load(cp + 15)\n    xa = tl.load(x_ptr + row * H + offs_h).to(tl.float32)\n    r0 = tl.load(rp).to(tl.float32)\n    r1 = tl.load(rp + H).to(tl.float32)\n    r2 = tl.load(rp + 2 * H).to(tl.float32)\n    r3 = tl.load(rp + 3 * H).to(tl.float32)\n    # a chain of fma: one instruction a term\n    v = tl.fma(r3, c30, tl.fma(r2, c20, tl.fma(r1, c10, tl.fma(r0, c00, xa * p0))))\n    tl.store(op, v.to(tl.bfloat16))\n    v = tl.fma(r3, c31, tl.fma(r2, c21, tl.fma(r1, c11, tl.fma(r0, c01, xa * p1))))\n    tl.store(op + H, v.to(tl.bfloat16))\n    v = tl.fma(r3, c32, tl.fma(r2, c22, tl.fma(r1, c12, tl.fma(r0, c02, xa * p2))))\n    tl.store(op + 2 * H, v.to(tl.bfloat16))\n    v = tl.fma(r3, c33, tl.fma(r2, c23, tl.fma(r1, c13, tl.fma(r0, c03, xa * p3))))\n    tl.store(op + 3 * H, v.to(tl.bfloat16))\n\n\n# rows up to -> (BLOCK_H, num_warps)\n_CONFIGS = ((192, (256, 1)), (640, (512, 1)), (1 << 30, (2048, 8)))\n\n\ndef _config(m):\n    return next(config for limit, config in _CONFIGS if m <= limit)\n\n\ndef run(*, x, residual, post_mix, comb_mix, out_dtype, out):\n    m, _, h = residual.shape\n    bh, warps = _config(m)\n    _post_kernel[(m, h // bh)](x, residual, post_mix, comb_mix, out, m, H=h, BLOCK_H=bh, num_warps=warps)\n"
+      }
+    ]
+  }
+}

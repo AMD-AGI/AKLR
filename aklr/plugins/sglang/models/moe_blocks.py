@@ -10,6 +10,7 @@ __all__ = [
     "experts_format",
     "fused_shared_experts",
     "masks_padded_rows",
+    "runs_on_aiter",
     "runtime_falls_back",
     "topk_falls_back",
 ]
@@ -127,6 +128,13 @@ def experts_fall_back(experts, formats) -> bool:
         # sglang 0.5.23 quantizes the activations of DeepSeek-V4.1's FP4 experts to MXFP8
         or getattr(experts, "fp8_activations", False)
     )
+
+
+def runs_on_aiter(experts) -> bool:
+    """Whether ``experts``, held as the ops take them, run on sglang's aiter runner, which writes
+    its output to rows of its own whatever the runner config's ``inplace`` says."""
+    runner = _supported_runner(experts)
+    return runner is not None and runner.runner_backend.is_aiter()
 
 
 def _supported_runner(experts):
