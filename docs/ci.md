@@ -108,6 +108,11 @@ tests 测框架，见 [../tests/README.md](../tests/README.md)。每个 PR 都�
 | 算子的定义：`operator.py`、`reference.py`、`baseline.py`、`initializer.py` | 这个算子的全部 kernel |
 | `aklr/core/`、`aklr/evaluation/`、`stack.json` | 全部 kernel |
 
+只改注释、docstring 和排版不算改动：Python 文件比较的是代码的哈希，kernel 文件比较的是源码的哈希和 workload。
+
+- PR 和合入之后：比较改动前后的两个版本，评测这次改动让哪些结果过期的 kernel。不看仓库里的结果文件，因为里面可能有以前的改动留下的、还没有重新评测的结果。
+- 手动运行：没有改动可以比较，用结果文件里记录的哈希和现在的代码比较，评测没有结果的和哈希不一致的 kernel。结果文件里没有 `aklr/core/`、`aklr/evaluation/` 和 `stack.json` 的哈希，它们的改动这时发现不了。直接指定 kernel 文件时，不管有没有过期都评测。
+
 ### 5.2 三个任务
 
 评测分成三个任务，aiter、SGLang、vLLM 各一个，同时运行。镜像和 aiter 的版本取自 `stack.json`：
@@ -156,7 +161,6 @@ tests 测框架，见 [../tests/README.md](../tests/README.md)。每个 PR 都�
 
 - 两个标签的名字：`ci:eval`、`ci:e2e`。
 - PR 打了 `ci:e2e` 时运行什么。
-- 怎么判断结果过期：按结果文件里记录的哈希，还是按 PR 改了哪些文件。现在结果文件里只记录了 kernel 源码和 trace 的哈希。
 - `aklr/plugins/aiter` 下的 kernel 在三个镜像里各评测一次，会有三份结果。这三份怎么存，运行时用哪一份。
 - tests 只在一个镜像里运行时，vLLM plugin 的测试会因为没有安装 vLLM 而被跳过。这部分测试在哪里运行，还没有定。
 - 哪些检查必须通过才能合入。

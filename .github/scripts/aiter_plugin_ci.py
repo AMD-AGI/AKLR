@@ -27,20 +27,19 @@ from failed_tasks import failed_tasks
 
 from aklr.core.kernel import Kernel, TaskResult, WorkloadResult, qualified, speedup
 from aklr.core.kernel.result import MIN_SPEEDUP
+from aklr.core.operator.utils import hash_code
 from aklr.core.platform.device import Machine
+from aklr.evaluation.runner import hashes_of, read_kernel
 
 PLUGIN = Path("aklr/plugins/aiter")
 # the label of the runner of each machine CI has. scripts/setup_ci_runner.sh sets one up
 RUNNERS = {Machine.MI300X: "aklr-gpu-mi300x", Machine.MI355X: "aklr-gpu-mi355x"}
 EVAL_LABEL = "ci:eval"
 DEFINITION = ("operator.py", "reference.py", "baseline.py", "initializer.py")
-# What an existing workload needs, less than MIN_SPEEDUP: timings vary, and a kernel near it is not to fail
-# the pull requests that leave it as it is.
-SOFT_MIN_SPEEDUP = 1.03
+SOFT_MIN_SPEEDUP = 1.03  # for an existing workload, less than MIN_SPEEDUP because timings vary
 RETAIN_MIN_SPEEDUP = 0.99  # an existing workload below it has regressed
 # how aklr/evaluation/runner.py says that this environment cannot test a kernel
 SKIPPED = re.compile(r"(\w+) is not tested: (.+)")
-COLUMNS = ("kernel", "workload", "verdict", "versus", "ratio", "speedup", "kernel ms", "baseline ms")
 
 Workload = dict[str, Any]  # as a kernel's file has it
 
@@ -77,8 +76,25 @@ def find_kernel_files(paths: list[Path]) -> list[Path]:
 
 @functools.cache
 def find_files_changed_since(base: str) -> frozenset[str]:
-    """List the files that differ between a commit and HEAD, a renamed one by both of its names."""
-    return _git_names("diff", "--name-only", "--no-renames", base, "HEAD")
+    """List the files that differ from a commit to HEAD in what results depend on."""
+    return frozenset(name for name in _names_changed_since(base) if _differs(Path(name), base))
+
+
+def _differs(file: Path, base: str) -> bool:
+    if file.suffix != ".py" and file.name != "stack.json" and file.parent.parent.name != "impls":
+        return True
+    before, now = _text_at(base, file), _text_at("HEAD", file)
+    return before is None or now is None or _content(file, before) != _content(file, now)
+
+
+def _content(file: Path, text: str) -> Any:
+    """Take from a file what results depend on: no comments, and no description of a kernel."""
+    if file.suffix == ".py":
+        return hash_code(text)
+    data = json.loads(text)
+    if file.name == "stack.json":
+        return data["aiter"], data["aiter_image"]
+    return data["operator"], _code_hash(data), data["workloads"]
 
 
 def is_stale(kernel: Path, changed: frozenset[str]) -> bool:
@@ -91,6 +107,20 @@ def is_stale(kernel: Path, changed: frozenset[str]) -> bool:
     traces = {trace for workload in workloads for trace in workload.get("traces", [])}
     depends_on = {str(kernel), *(str(kernel.parents[2] / name) for name in (*DEFINITION, *traces))}
     return not depends_on.isdisjoint(changed)
+
+
+def is_up_to_date(kernel: Path, machine: Machine) -> bool:
+    """Tell whether the repository has a kernel's results on a machine, for each workload and the code of now.
+
+    A change to aklr/core, aklr/evaluation or stack.json is not found: the results have no hash of them.
+    """
+    file = results_file(kernel, machine)
+    if not file.is_file():
+        return False
+    results = json.loads(file.read_text())
+    measured = [result["workload"] for result in results["results"]]
+    workloads = json.loads(kernel.read_text())["workloads"]
+    return results["hashes"] == hashes_of(*read_kernel(kernel)) and all(map(measured.__contains__, workloads))
 
 
 def results_file(kernel: Path, machine: str) -> Path:
@@ -107,53 +137,35 @@ def as_workload_results(results: dict[str, Any]) -> list[WorkloadResult]:
     ]
 
 
-@dataclass(frozen=True, kw_only=True)
-class CommittedKernel:
-    """A kernel as a commit has it, with its results there on one machine."""
-
-    file: str
-    operator: str
-    code_hash: str
-    workloads: list[Workload]
-    speedups: list[tuple[Workload, float]]  # on each workload the runtime uses it on
+def read_results(text: str | None, code_hash: str) -> list[WorkloadResult]:
+    """Read a results file, if there is one and it is of this code: the runtime uses no other."""
+    results = json.loads(text) if text else None
+    return as_workload_results(results) if results and results["hashes"]["kernel"] == code_hash else []
 
 
 @functools.cache
-def read_kernels_at(commit: str, directory: Path, machine: Machine) -> list[CommittedKernel]:
-    """Read the kernels of a directory impls/<arch> as they are at a commit."""
+def read_kernels_at(commit: str, directory: Path, machine: Machine) -> list[dict[str, Any]]:
+    """Read the kernels of a directory impls/<arch> as they are at a commit.
+
+    Returns:
+        The JSON of each kernel's file, with its file, its code_hash, and its speedups: each workload the
+        runtime uses it on, and its speedup over the baseline there.
+    """
     kernels = []
     for file in sorted(_files_at(commit, directory)):
-        data = _read_at(commit, Path(file))
+        data = json.loads(_text_at(commit, Path(file)))
         code_hash = _code_hash(data)
-        results = _read_at(commit, results_file(Path(file), machine))
-        if (
-            results is None or results["hashes"].get("kernel") != code_hash
-        ):  # the runtime takes no other code's
-            results = {"results": []}
         speedups = [
-            (result.workload, speedup(result) or 0)
-            for result in as_workload_results(results)
+            (result.workload, speedup(result))
+            for result in read_results(_text_at(commit, results_file(Path(file), machine)), code_hash)
             if qualified(result) and result.workload in data["workloads"]
         ]
-        kernels.append(
-            CommittedKernel(
-                file=file,
-                operator=data["operator"],
-                code_hash=code_hash,
-                workloads=data["workloads"],
-                speedups=speedups,
-            )
-        )
+        kernels.append(data | {"file": file, "code_hash": code_hash, "speedups": speedups})
     return kernels
 
 
 def compare(kernel: Path, machine: Machine, base: str | None) -> dict[str, list[dict[str, Any]]]:
     """Find what a kernel is compared with on a machine, beside the baseline.
-
-    Args:
-        kernel: The kernel's file, from the repository's root.
-        machine: The machine it is to be evaluated on.
-        base: The commit the change is made to, None where there is no change to look at.
 
     Returns:
         existing: Its workloads that are not new. A kernel of the same code has them at base, under any name.
@@ -162,26 +174,21 @@ def compare(kernel: Path, machine: Machine, base: str | None) -> dict[str, list[
             keeps, the fastest of them: the workload, the kernel's file and its speedup over the baseline.
     """
     data = json.loads(kernel.read_text())
+    own = _code_hash(data)
+    before, rivals = [], []
     if base is None:
         file = results_file(kernel, machine)
-        results = as_workload_results(json.loads(file.read_text())) if file.is_file() else []
+        results = read_results(file.read_text() if file.is_file() else None, own)
         before = [result.workload for result in results if (speedup(result) or 0) >= SOFT_MIN_SPEEDUP]
-        rivals = []
     else:
-        known = [
-            other
-            for other in read_kernels_at(base, kernel.parent, machine)
-            if other.operator == data["operator"]
-        ]
-        own = _code_hash(data)
-        before = [workload for other in known if other.code_hash == own for workload in other.workloads]
-        kept = _find_code_hashes(kernel.parent) - {own}
-        rivals = [
-            (times, other.file, workload)
-            for other in known
-            if other.code_hash in kept
-            for workload, times in other.speedups
-        ]
+        kept = _find_code_hashes(kernel.parent)
+        for other in read_kernels_at(base, kernel.parent, machine):
+            if other["operator"] != data["operator"]:
+                continue
+            if other["code_hash"] == own:
+                before += other["workloads"]
+            elif other["code_hash"] in kept:
+                rivals += [(times, other["file"], workload) for workload, times in other["speedups"]]
     existing, incumbents = [], []
     for workload in data["workloads"]:
         if any(_is_same(workload, other) for other in before):
@@ -193,17 +200,16 @@ def compare(kernel: Path, machine: Machine, base: str | None) -> dict[str, list[
 
 
 def plan(paths: list[Path], out: Path, base: str | None, labels: list[str] | None) -> int:
-    """Write which kernels to evaluate into a directory. Each is evaluated on every machine of its arch.
+    """Write which kernels to evaluate into the directory out. Each is evaluated on every machine of its arch.
 
-    kernels-<arch>.txt: the kernels of an arch, one a line.
-    comparisons-<machine>.json: what compare finds, by kernel, for each machine a job is on.
-    jobs.json: the evaluations to run, each its machine, arch, runner and image.
+    kernels-<machine>.txt: the kernels to evaluate on a machine, one a line.
+    comparisons-<machine>.json: what compare finds of each.
+    jobs.json: the evaluations to run, each its machine, runner and image. A pull request has none without the
+        label ci:eval.
 
-    Args:
-        paths: The kernel files to choose from, or directories of them.
-        out: The directory to write into.
-        base: Only the kernels that the changes since this commit make stale are chosen. None chooses all.
-        labels: The pull request's labels: it has no job without ci:eval. None where there is no pull request.
+    With a base, they are the kernels whose results the changes since that commit make stale, not those that a
+    change before did. Without one, they are the kernels given by their own files, and of those in a directory
+    the ones not up to date.
     """
     kernels = find_kernel_files(paths)
     if base is not None:
@@ -213,19 +219,24 @@ def plan(paths: list[Path], out: Path, base: str | None, labels: list[str] | Non
     jobs, lines = [], []
     for arch in sorted({kernel.parent.name for kernel in kernels}):
         of_arch = [kernel for kernel in kernels if kernel.parent.name == arch]
-        (out / f"kernels-{arch}.txt").write_text("".join(f"{kernel}\n" for kernel in of_arch))
         lines.append(f"- {arch}: {len(of_arch)} kernels")
         for machine in (known for known in Machine if known.arch == arch):
             if machine not in RUNNERS:
                 state = "not evaluated, CI has no such machine"
             elif labels is not None and EVAL_LABEL not in labels:
                 state = f"not evaluated, add the label `{EVAL_LABEL}` to evaluate"
-            else:
-                state = f"evaluated on `{RUNNERS[machine]}`"
-                job = {"machine": machine, "arch": arch, "runner": RUNNERS[machine], "image": images[arch]}
-                jobs.append(job)
-                comparisons = {str(kernel): compare(kernel, machine, base) for kernel in of_arch}
+            elif chosen := [
+                kernel
+                for kernel in of_arch
+                if base is not None or kernel in paths or not is_up_to_date(kernel, machine)
+            ]:
+                state = f"{len(chosen)} evaluated on `{RUNNERS[machine]}`"
+                jobs.append({"machine": machine, "runner": RUNNERS[machine], "image": images[arch]})
+                (out / f"kernels-{machine}.txt").write_text("".join(f"{kernel}\n" for kernel in chosen))
+                comparisons = {str(kernel): compare(kernel, machine, base) for kernel in chosen}
                 (out / f"comparisons-{machine}.json").write_text(json.dumps(comparisons) + "\n")
+            else:
+                state = "not evaluated, all results are up to date"
             lines.append(f"  - {machine}: {state}")
     (out / "jobs.json").write_text(json.dumps(jobs) + "\n")
     write_page("aiter kernels to evaluate", "\n".join(lines) or "None: no kernel's results are stale.", {})
@@ -251,17 +262,22 @@ def _find_code_hashes(directory: Path) -> frozenset[str]:
 
 
 @functools.cache
+def _names_changed_since(base: str) -> frozenset[str]:
+    """List the files that differ at all between a commit and HEAD, a renamed one by both of its names."""
+    return _git_names("diff", "--name-only", "--no-renames", base, "HEAD")
+
+
+@functools.cache
 def _files_at(commit: str, directory: Path) -> frozenset[str]:
     """List the files directly in a directory as it is at a commit."""
     return _git_names("ls-tree", "--name-only", commit, "--", f"{directory}/")
 
 
-def _read_at(commit: str, file: Path) -> Any:
-    """Read a JSON file as it is at a commit, None if it is not there."""
+def _text_at(commit: str, file: Path) -> str | None:
+    """Read a file as it is at a commit, None if it is not there."""
     if str(file) not in _files_at(commit, file.parent):
         return None
-    changed = str(file) in find_files_changed_since(commit)
-    return json.loads(_git("show", f"{commit}:{file}") if changed else file.read_text())
+    return _git("show", f"{commit}:{file}") if str(file) in _names_changed_since(commit) else file.read_text()
 
 
 def _git_names(*arguments: str) -> frozenset[str]:
@@ -367,16 +383,8 @@ def _on_one_line(reason: str) -> str:
 def summarize(machine: str, comparisons: Path, directory: Path, log: Path) -> int:
     """Tell of the evaluation on one machine, a row for each workload, as the CI of main does.
 
-    A workload that a kernel is not fast enough on is demoted: the kernel's other workloads stand.
-
-    Args:
-        machine: The GPU model the kernels were evaluated on.
-        comparisons: comparisons-<machine>.json of the plan, which names the kernels.
-        directory: Where the evaluation wrote its <id>.results.json files.
-        log: What the evaluation printed.
-
-    Returns:
-        The process exit code: 1 if a kernel failed a task, or has no result and was not skipped, else 0.
+    A workload that a kernel is not fast enough on is demoted: the kernel's other workloads stand. The exit
+    code is 1 if a kernel failed a task, or has no result and was not skipped.
     """
     reasons = dict(SKIPPED.findall(log.read_text()))
     passed, rows = 0, []
@@ -414,7 +422,12 @@ def summarize(machine: str, comparisons: Path, directory: Path, log: Path) -> in
         {
             "Failed": failed,
             "Without a result: the evaluation ended before them": missing,
-            "Workloads": rows and [f"| {' | '.join(COLUMNS)} |", "|---" * len(COLUMNS) + "|", *rows],
+            "Workloads": rows
+            and [
+                "| kernel | workload | verdict | versus | ratio | speedup | kernel ms | baseline ms |",
+                "|---|---|---|---|---|---|---|---|",
+                *rows,
+            ],
             "Demoted: not fast enough on that workload": demoted,
             "The baseline is wrong or raised, to be looked into": wrong_baselines,
             "Skipped: the environment does not meet their requires": skipped,
@@ -424,7 +437,7 @@ def summarize(machine: str, comparisons: Path, directory: Path, log: Path) -> in
 
 
 def _describe_speed(result: WorkloadResult, comparison: Comparison) -> str:
-    """Write the cells of COLUMNS from versus on."""
+    """Write the cells of a row from versus on."""
     times, performance = speedup(result), result.task("performance")
     if times is None or performance is None:
         return "- | - | - | - | -"
@@ -437,14 +450,8 @@ def judge_speed(plan_directory: Path, directory: Path) -> int:
     """Tell which kernels are fast enough to be in the repository.
 
     One machine will do, and one workload there: the runtime goes by the results of the machine it runs on. A
-    kernel is not judged on a machine where it failed a task: summarize fails for it.
-
-    Args:
-        plan_directory: Where plan wrote.
-        directory: Holds the <id>.results.json files of every machine, at any depth.
-
-    Returns:
-        The process exit code: 1 if a kernel is fast enough on no machine, or no kernel is judged, else 0.
+    kernel is not judged on a machine where it failed a task: summarize fails for it. The exit code is 1 if a
+    kernel is fast enough nowhere, or none is judged.
     """
     slow: dict[str, str] = {}  # each kernel judged: a line for each machine it is not fast enough on
     fast, used = set(), set()  # the kernels fast enough on a machine, and those the runtime uses there
@@ -485,11 +492,6 @@ def publish(plan_directory: Path, directory: Path, measured_at: str) -> int:
     Those of a kernel that failed a task, or is not fast enough, on their machine are not copied, and the ones
     from before are removed, for the runtime not to go by them. Those that a change of the branch since they
     were measured makes stale are dropped.
-
-    Args:
-        plan_directory: Where plan wrote.
-        directory: Holds the <id>.results.json files of every machine, at any depth.
-        measured_at: The commit the evaluation ran at.
     """
     kernels = {(kernel.parent.name, kernel.stem): kernel for kernel in find_kernel_files([PLUGIN])}
     published: Counter[str] = Counter()

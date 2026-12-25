@@ -9,11 +9,17 @@ on:
   workflow_dispatch:
     inputs:
       kernels:
-        description: The kernel files or directories to evaluate, under aklr/plugins/aiter, separated by spaces
+        description: >-
+          Kernel files, or directories to evaluate the kernels of that have no results or stale ones, under
+          aklr/plugins/aiter, separated by spaces
         default: aklr/plugins/aiter
 
 permissions:
   contents: read
+
+defaults:
+  run:
+    shell: bash  # with pipefail, which the default has not
 
 # A new commit of a pull request, or the label ci:eval, stops the run before. No other run stops one: a run for
 # another label is in a group of its own.
@@ -53,10 +59,9 @@ jobs:
         run: python -m aklr evaluate --tasks static_check --out "$RUNNER_TEMP/static_check"
       # evaluate exits 0 whatever the results are
       - name: fail if a kernel failed it
-        shell: bash  # with pipefail: the step fails when the script does
         run: python .github/scripts/failed_tasks.py "$RUNNER_TEMP/static_check" | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # which kernels of aklr/plugins/aiter to evaluate, on which machines: docs/ci.md, section 5
+  # this job and those after it: docs/ci.md, section 5
   plan-aiter:
     needs: static-check
     # not for a fork, whose code is not to run on CI's machines, nor for a label other than ci:eval
@@ -75,7 +80,6 @@ jobs:
       - *install_aklr
       - name: choose the kernels and the machines
         id: plan
-        shell: bash
         env:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
@@ -108,7 +112,7 @@ jobs:
     timeout-minutes: 1440
     container:
       image: ${{ matrix.image }}
-      # for a runner that starts it with docker. One in Kubernetes gives the GPUs by its own settings
+      # a runner in Kubernetes goes by its own settings instead
       options: --device=/dev/kfd --device=/dev/dri --ipc=host --security-opt=seccomp=unconfined --ulimit memlock=-1:-1
     steps:
       - uses: actions/checkout@v4
@@ -122,8 +126,7 @@ jobs:
       - name: evaluate the kernels
         env:
           MACHINE: ${{ matrix.machine }}
-          ARCH: ${{ matrix.arch }}
-        run: bash .github/scripts/evaluate_aiter_plugin.sh "$MACHINE" "$ARCH" ci-plan ci-reports
+        run: bash .github/scripts/evaluate_aiter_plugin.sh "$MACHINE" ci-plan ci-reports
       - name: show the summary
         if: always()
         env:
@@ -159,7 +162,6 @@ jobs:
           pattern: aiter-results-*
           path: ${{ runner.temp }}/results
       - name: fail if a kernel is fast enough on no machine
-        shell: bash  # with pipefail: the step fails when the script does
         run: |
           python .github/scripts/aiter_plugin_ci.py judge-speed "$RUNNER_TEMP/plan" "$RUNNER_TEMP/results" |
             tee -a "$GITHUB_STEP_SUMMARY"
@@ -190,13 +192,11 @@ jobs:
       - *download_plan
       - *download_results
       - name: put the results in their directories
-        shell: bash
         run: |
           python .github/scripts/aiter_plugin_ci.py publish "$RUNNER_TEMP/plan" "$RUNNER_TEMP/results" "$GITHUB_SHA" |
             tee "$RUNNER_TEMP/published.md" | tee -a "$GITHUB_STEP_SUMMARY"
           python scripts/lint/check_plugin_layout.py
       - name: open the bot's pull request and merge it
-        shell: bash
         env:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
           BOT: ${{ steps.bot.outputs.app-slug }}[bot]
