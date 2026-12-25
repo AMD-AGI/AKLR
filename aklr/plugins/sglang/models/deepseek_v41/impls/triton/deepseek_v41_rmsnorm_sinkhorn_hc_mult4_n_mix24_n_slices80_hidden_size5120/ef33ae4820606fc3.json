@@ -1,0 +1,202 @@
+{
+  "schema_version": 5,
+  "name": "deepseek_v41_rmsnorm_sinkhorn_hc_mult4_n_mix24_n_slices80_hidden_size5120",
+  "contract_id": "deepseek_v41_rmsnorm_sinkhorn@1.0",
+  "description": "normed = x * rsqrt(mean(x**2 over the row) + eps) * weight in fp32, rounded to bf16. With it, the boundary's coefficients: mix = sum_s part_mix[s], sq = sum_s part_sq[s]; r = 1 / sqrt(sq / k + rms_eps); pre = sigmoid(mix[:, :hc] * r * hc_scale[0] + hc_base[:hc]) + hc_eps; post = 2 * sigmoid(mix[:, hc:2hc] * r * hc_scale[1] + hc_base[hc:2hc]); c = mix[:, 2hc:] * r * hc_scale[2] + hc_base[2hc:] as [hc, hc]; comb = softmax(c) over its last axis + hc_eps, divided by its column sums + hc_eps; then sinkhorn_iters - 1 times its row sums + hc_eps, then its column sums + hc_eps, divide it. fp32.",
+  "op_type": "deepseek_v41",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows in this call."
+    },
+    "hc_mult": {
+      "type": "const",
+      "value": 4,
+      "description": "Residual copies: 4."
+    },
+    "n_mix": {
+      "type": "const",
+      "value": 24,
+      "description": "Mixing statistics per row: (2 + hc_mult) * hc_mult."
+    },
+    "n_slices": {
+      "type": "const",
+      "value": 80,
+      "description": "Partials per row, by hidden slice."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 5120,
+      "description": "Columns of the norm's rows."
+    }
+  },
+  "attrs": {
+    "sinkhorn_iters": 20
+  },
+  "inputs": {
+    "x": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The norm's rows: the sublayer's input, the previous boundary's collapse."
+    },
+    "weight": {
+      "shape": [
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The norm's weight."
+    },
+    "eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to the rows' mean square."
+    },
+    "part_mix": {
+      "shape": [
+        "n_slices",
+        "n_tokens",
+        "n_mix"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Per slice s: the mixing statistics of its columns of every copy."
+    },
+    "part_sq": {
+      "shape": [
+        "n_slices",
+        "n_tokens"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": 4,
+        "log2_hi": 10
+      },
+      "description": "Per slice s: the sum of squares of its columns of every copy."
+    },
+    "hc_scale": {
+      "shape": [3],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -4,
+        "log2_hi": 0
+      },
+      "description": "The scales of pre, post and comb's statistics."
+    },
+    "hc_base": {
+      "shape": [
+        "n_mix"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The biases of pre, post and comb."
+    },
+    "rms_eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to the copies' mean square."
+    },
+    "hc_eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to pre and to the sinkhorn's sums."
+    },
+    "k": {
+      "shape": null,
+      "dtype": "int32",
+      "description": "Columns sq sums over: hc_mult * hidden_size."
+    }
+  },
+  "outputs": {
+    "normed": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "The norm, bf16."
+    },
+    "pre": {
+      "shape": [
+        "n_tokens",
+        "hc_mult"
+      ],
+      "dtype": "float32",
+      "description": "Each copy's collapse weight."
+    },
+    "post": {
+      "shape": [
+        "n_tokens",
+        "hc_mult"
+      ],
+      "dtype": "float32",
+      "description": "Each copy's post weight."
+    },
+    "comb": {
+      "shape": [
+        "n_tokens",
+        "hc_mult",
+        "hc_mult"
+      ],
+      "dtype": "float32",
+      "description": "The copies' mix, [j, k] mixing copy j into copy k."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 288
+      },
+      "scalars": {
+        "eps": 9.999999682655225e-21,
+        "rms_eps": 9.999999682655225e-21,
+        "hc_eps": 9.999999974752427e-07,
+        "k": 20480
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8.0"
+    },
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"DeepSeek-V4's RMSNorm with the mHC mixing coefficients from the boundary's split-K partials, one launch: the\nfirst cdiv(m, R) programs the coefficients, R rows a program, one thread a row; then NR norm rows a program.\"\"\"\n\nimport triton\nimport triton.language as tl\n\n\n@triton.jit\ndef _rcp(v):\n    # v_rcp_f32 (1 ulp): the sinkhorn's sums are its serial chain, and the IEEE divide is ten instructions there\n    return tl.inline_asm_elementwise(\"v_rcp_f32 $0, $1\", \"=v,v\", [v], dtype=tl.float32, is_pure=True, pack=1)\n\n\n@triton.jit\ndef _exp(v):\n    # v_exp_f32 on v * log2(e): llvm.exp.f32 expands to a range-reduced sequence on the logits' serial chain\n    return tl.math.exp2(v * 1.4426950408889634)\n\n\n@triton.jit\ndef _pack(lo, hi):\n    return lo.to(tl.uint32, bitcast=True).to(tl.uint64) | (hi.to(tl.uint32, bitcast=True).to(tl.uint64) << 32)\n\n\n@triton.jit\ndef _lo(p):\n    return p.to(tl.uint32).to(tl.float32, bitcast=True)\n\n\n@triton.jit\ndef _hi(p):\n    return (p >> 32).to(tl.uint32).to(tl.float32, bitcast=True)\n\n\n@triton.jit\ndef _pk_step(eps2, x01, x23, s01, s23, p0, p1, p2, p3, q0, q1, q2, q3):\n    # x01 = eps * x01 + sum_k p_k * s[k] (x23 with q_k), s[k] a half of s01 / s23 picked by op_sel; the leading\n    # muls read no v_rcp_f32 result, so they cover the trans-to-VALU wait states before the fmas read s01 and s23\n    return tl.inline_asm_elementwise(\n        \"\"\"v_pk_mul_f32 $0, $2, $3\n        v_pk_mul_f32 $1, $2, $4\n        v_pk_fma_f32 $0, $7, $5, $0 op_sel_hi:[1,0,1]\n        v_pk_fma_f32 $1, $11, $5, $1 op_sel_hi:[1,0,1]\n        v_pk_fma_f32 $0, $8, $5, $0 op_sel:[0,1,0] op_sel_hi:[1,1,1]\n        v_pk_fma_f32 $1, $12, $5, $1 op_sel:[0,1,0] op_sel_hi:[1,1,1]\n        v_pk_fma_f32 $0, $9, $6, $0 op_sel_hi:[1,0,1]\n        v_pk_fma_f32 $1, $13, $6, $1 op_sel_hi:[1,0,1]\n        v_pk_fma_f32 $0, $10, $6, $0 op_sel:[0,1,0] op_sel_hi:[1,1,1]\n        v_pk_fma_f32 $1, $14, $6, $1 op_sel:[0,1,0] op_sel_hi:[1,1,1]\"\"\",\n        \"=&v,=&v,v,v,v,v,v,v,v,v,v,v,v,v,v\",\n        [eps2, x01, x23, s01, s23, p0, p1, p2, p3, q0, q1, q2, q3],\n        dtype=(tl.uint64, tl.uint64),\n        is_pure=True,\n        pack=1,\n    )\n\n\n@triton.jit\ndef _pk_scale_lo(p, a, b):\n    return tl.inline_asm_elementwise(\n        \"\"\"v_pk_mul_f32 $0, $1, $2\n        v_pk_mul_f32 $0, $0, $3 op_sel_hi:[1,0]\"\"\",\n        \"=&v,v,v,v\",\n        [p, a, b],\n        dtype=tl.uint64,\n        is_pure=True,\n        pack=1,\n    )\n\n\n@triton.jit\ndef _pk_scale_hi(p, a, b):\n    return tl.inline_asm_elementwise(\n        \"\"\"v_pk_mul_f32 $0, $1, $2\n        v_pk_mul_f32 $0, $0, $3 op_sel:[0,1] op_sel_hi:[1,1]\"\"\",\n        \"=&v,v,v,v\",\n        [p, a, b],\n        dtype=tl.uint64,\n        is_pure=True,\n        pack=1,\n    )\n\n\n@triton.jit\ndef _halves(a, N: tl.constexpr):\n    return tl.split(tl.permute(tl.reshape(a, (a.shape[0], 2, N)), (0, 2, 1)))\n\n\n@triton.jit\ndef _eight(a):\n    a0, a1 = _halves(a, 4)\n    a00, a01 = _halves(a0, 2)\n    a10, a11 = _halves(a1, 2)\n    c0, c1 = tl.split(a00)\n    c2, c3 = tl.split(a01)\n    c4, c5 = tl.split(a10)\n    c6, c7 = tl.split(a11)\n    return c0, c1, c2, c3, c4, c5, c6, c7\n\n\n@triton.jit(do_not_specialize=[\"m\"])\ndef _sinkhorn_kernel(\n    x_ptr,\n    w_ptr,\n    normed_ptr,\n    eps,\n    part_mix_ptr,\n    part_sq_ptr,\n    scale_ptr,\n    base_ptr,\n    pre_ptr,\n    post_ptr,\n    comb_ptr,\n    m,\n    inv_k,\n    rms_eps,\n    hc_eps,\n    MIX: tl.constexpr,\n    NUM_SLICES: tl.constexpr,\n    R: tl.constexpr,\n    SG: tl.constexpr,\n    ITERS: tl.constexpr,\n    HIDDEN: tl.constexpr,\n    CHUNK: tl.constexpr,\n    NC_MAIN: tl.constexpr,\n    NC_TAIL: tl.constexpr,\n    NR: tl.constexpr,\n):\n    pid = tl.program_id(0)\n    n_coef = tl.cdiv(m, R)\n    if pid >= n_coef:\n        nrows = (pid - n_coef) * NR + tl.arange(0, NR)\n        nmask = (nrows < m)[:, None, None]\n        base = nrows[:, None, None] * HIDDEN\n        offs = (tl.arange(0, NC_MAIN)[:, None] * CHUNK + tl.arange(0, CHUNK)[None, :])[None, :, :]\n        xv = tl.load(x_ptr + base + offs, mask=nmask, other=0.0, cache_modifier=\".cg\").to(tl.float32)\n        ss = tl.sum(tl.sum(xv * xv, axis=2), axis=1)\n        if NC_TAIL > 0:\n            offt = (NC_MAIN * CHUNK + tl.arange(0, NC_TAIL)[:, None] * CHUNK + tl.arange(0, CHUNK)[None, :])[\n                None, :, :\n            ]\n            tmask = nmask & (offt < HIDDEN)\n            xt = tl.load(x_ptr + base + offt, mask=tmask, other=0.0, cache_modifier=\".cg\").to(tl.float32)\n            ss += tl.sum(tl.sum(xt * xt, axis=2), axis=1)\n        rstd = (1.0 / tl.sqrt_rn(ss / HIDDEN + eps))[:, None, None]\n        wv = tl.load(w_ptr + offs).to(tl.float32)\n        tl.store(\n            normed_ptr + base + offs,\n            (xv * rstd * wv).to(normed_ptr.dtype.element_ty),\n            mask=nmask,\n            cache_modifier=\".cs\",\n        )\n        if NC_TAIL > 0:\n            wt = tl.load(w_ptr + offt, mask=offt < HIDDEN, other=0.0).to(tl.float32)\n            tl.store(\n                normed_ptr + base + offt,\n                (xt * rstd * wt).to(normed_ptr.dtype.element_ty),\n                mask=tmask,\n                cache_modifier=\".cs\",\n            )\n        return\n    rows = pid * R + tl.arange(0, R)\n    rmask = rows < m\n    cols = tl.arange(0, 32)\n    cmask = rmask[:, None] & (cols < MIX)[None, :]\n    g = tl.arange(0, SG)\n    s0 = tl.load(scale_ptr + 0)\n    s1 = tl.load(scale_ptr + 1)\n    s2 = tl.load(scale_ptr + 2)\n    h0 = tl.load(base_ptr + 0)\n    h1 = tl.load(base_ptr + 1)\n    h2 = tl.load(base_ptr + 2)\n    h3 = tl.load(base_ptr + 3)\n    h4 = tl.load(base_ptr + 4)\n    h5 = tl.load(base_ptr + 5)\n    h6 = tl.load(base_ptr + 6)\n    h7 = tl.load(base_ptr + 7)\n    h8 = tl.load(base_ptr + 8)\n    h9 = tl.load(base_ptr + 9)\n    h10 = tl.load(base_ptr + 10)\n    h11 = tl.load(base_ptr + 11)\n    h12 = tl.load(base_ptr + 12)\n    h13 = tl.load(base_ptr + 13)\n    h14 = tl.load(base_ptr + 14)\n    h15 = tl.load(base_ptr + 15)\n    h16 = tl.load(base_ptr + 16)\n    h17 = tl.load(base_ptr + 17)\n    h18 = tl.load(base_ptr + 18)\n    h19 = tl.load(base_ptr + 19)\n    h20 = tl.load(base_ptr + 20)\n    h21 = tl.load(base_ptr + 21)\n    h22 = tl.load(base_ptr + 22)\n    h23 = tl.load(base_ptr + 23)\n    # the first slice group seeds the sums: an add to a zeroed accumulator is not folded (signed zeros)\n    smask = g < NUM_SLICES\n    acc3 = tl.load(\n        part_mix_ptr + ((g[:, None] * m + rows[None, :]) * MIX)[:, :, None] + cols[None, None, :],\n        mask=cmask[None, :, :] & smask[:, None, None],\n        other=0.0,\n    )\n    sq2 = tl.load(\n        part_sq_ptr + g[:, None] * m + rows[None, :], mask=rmask[None, :] & smask[:, None], other=0.0\n    )\n    for first in tl.static_range(SG, NUM_SLICES, SG):\n        s = first + g\n        smask = s < NUM_SLICES\n        acc3 += tl.load(\n            part_mix_ptr + ((s[:, None] * m + rows[None, :]) * MIX)[:, :, None] + cols[None, None, :],\n            mask=cmask[None, :, :] & smask[:, None, None],\n            other=0.0,\n        )\n        sq2 += tl.load(\n            part_sq_ptr + s[:, None] * m + rows[None, :], mask=rmask[None, :] & smask[:, None], other=0.0\n        )\n    acc = tl.sum(acc3, axis=0)\n    sq = tl.sum(sq2, axis=0)\n    lo16, hi16 = _halves(acc, 16)\n    lo8, hi8 = _halves(lo16, 8)\n    mix0, mix1, mix2, mix3, mix4, mix5, mix6, mix7 = _eight(lo8)\n    mix8, mix9, mix10, mix11, mix12, mix13, mix14, mix15 = _eight(hi8)\n    mix16, mix17, mix18, mix19, mix20, mix21, mix22, mix23 = _eight(_halves(hi16, 8)[0])\n    rsqrt = 1.0 / tl.sqrt(sq * inv_k + rms_eps)\n    p0 = _rcp(1.0 + _exp(-(mix0 * rsqrt * s0 + h0))) + hc_eps\n    tl.store(pre_ptr + rows * 4 + 0, p0, mask=rmask, cache_modifier=\".cs\")\n    p1 = _rcp(1.0 + _exp(-(mix1 * rsqrt * s0 + h1))) + hc_eps\n    tl.store(pre_ptr + rows * 4 + 1, p1, mask=rmask, cache_modifier=\".cs\")\n    p2 = _rcp(1.0 + _exp(-(mix2 * rsqrt * s0 + h2))) + hc_eps\n    tl.store(pre_ptr + rows * 4 + 2, p2, mask=rmask, cache_modifier=\".cs\")\n    p3 = _rcp(1.0 + _exp(-(mix3 * rsqrt * s0 + h3))) + hc_eps\n    tl.store(pre_ptr + rows * 4 + 3, p3, mask=rmask, cache_modifier=\".cs\")\n    q0 = 2.0 * _rcp(1.0 + _exp(-(mix4 * rsqrt * s1 + h4)))\n    tl.store(post_ptr + rows * 4 + 0, q0, mask=rmask, cache_modifier=\".cs\")\n    q1 = 2.0 * _rcp(1.0 + _exp(-(mix5 * rsqrt * s1 + h5)))\n    tl.store(post_ptr + rows * 4 + 1, q1, mask=rmask, cache_modifier=\".cs\")\n    q2 = 2.0 * _rcp(1.0 + _exp(-(mix6 * rsqrt * s1 + h6)))\n    tl.store(post_ptr + rows * 4 + 2, q2, mask=rmask, cache_modifier=\".cs\")\n    q3 = 2.0 * _rcp(1.0 + _exp(-(mix7 * rsqrt * s1 + h7)))\n    tl.store(post_ptr + rows * 4 + 3, q3, mask=rmask, cache_modifier=\".cs\")\n    c00 = mix8 * rsqrt * s2 + h8\n    c01 = mix9 * rsqrt * s2 + h9\n    c02 = mix10 * rsqrt * s2 + h10\n    c03 = mix11 * rsqrt * s2 + h11\n    c10 = mix12 * rsqrt * s2 + h12\n    c11 = mix13 * rsqrt * s2 + h13\n    c12 = mix14 * rsqrt * s2 + h14\n    c13 = mix15 * rsqrt * s2 + h15\n    c20 = mix16 * rsqrt * s2 + h16\n    c21 = mix17 * rsqrt * s2 + h17\n    c22 = mix18 * rsqrt * s2 + h18\n    c23 = mix19 * rsqrt * s2 + h19\n    c30 = mix20 * rsqrt * s2 + h20\n    c31 = mix21 * rsqrt * s2 + h21\n    c32 = mix22 * rsqrt * s2 + h22\n    c33 = mix23 * rsqrt * s2 + h23\n    mx = tl.maximum(tl.maximum(c00, c01), tl.maximum(c02, c03))\n    c00 = _exp(c00 - mx)\n    c01 = _exp(c01 - mx)\n    c02 = _exp(c02 - mx)\n    c03 = _exp(c03 - mx)\n    t = _rcp(c00 + c01 + c02 + c03)\n    c00 = c00 * t + hc_eps\n    c01 = c01 * t + hc_eps\n    c02 = c02 * t + hc_eps\n    c03 = c03 * t + hc_eps\n    mx = tl.maximum(tl.maximum(c10, c11), tl.maximum(c12, c13))\n    c10 = _exp(c10 - mx)\n    c11 = _exp(c11 - mx)\n    c12 = _exp(c12 - mx)\n    c13 = _exp(c13 - mx)\n    t = _rcp(c10 + c11 + c12 + c13)\n    c10 = c10 * t + hc_eps\n    c11 = c11 * t + hc_eps\n    c12 = c12 * t + hc_eps\n    c13 = c13 * t + hc_eps\n    mx = tl.maximum(tl.maximum(c20, c21), tl.maximum(c22, c23))\n    c20 = _exp(c20 - mx)\n    c21 = _exp(c21 - mx)\n    c22 = _exp(c22 - mx)\n    c23 = _exp(c23 - mx)\n    t = _rcp(c20 + c21 + c22 + c23)\n    c20 = c20 * t + hc_eps\n    c21 = c21 * t + hc_eps\n    c22 = c22 * t + hc_eps\n    c23 = c23 * t + hc_eps\n    mx = tl.maximum(tl.maximum(c30, c31), tl.maximum(c32, c33))\n    c30 = _exp(c30 - mx)\n    c31 = _exp(c31 - mx)\n    c32 = _exp(c32 - mx)\n    c33 = _exp(c33 - mx)\n    t = _rcp(c30 + c31 + c32 + c33)\n    c30 = c30 * t + hc_eps\n    c31 = c31 * t + hc_eps\n    c32 = c32 * t + hc_eps\n    c33 = c33 * t + hc_eps\n    # comb = diag(a) K diag(b), tracking the reciprocal scales u, v so each normalisation is an fma chain seeded\n    # with eps * u and a v_rcp_f32; rows (columns) pair up in packed fp32 ops, the first column step at a = one2\n    one2 = _pack(tl.zeros_like(rsqrt) + 1.0, tl.zeros_like(rsqrt) + 1.0)\n    eps2 = _pack(tl.zeros_like(rsqrt) + hc_eps, tl.zeros_like(rsqrt) + hc_eps)\n    pa0 = _pack(c00, c10)\n    pa1 = _pack(c01, c11)\n    pa2 = _pack(c02, c12)\n    pa3 = _pack(c03, c13)\n    pb0 = _pack(c20, c30)\n    pb1 = _pack(c21, c31)\n    pb2 = _pack(c22, c32)\n    pb3 = _pack(c23, c33)\n    qa0 = _pack(c00, c01)\n    qa1 = _pack(c10, c11)\n    qa2 = _pack(c20, c21)\n    qa3 = _pack(c30, c31)\n    qb0 = _pack(c02, c03)\n    qb1 = _pack(c12, c13)\n    qb2 = _pack(c22, c23)\n    qb3 = _pack(c32, c33)\n    u01 = one2\n    u23 = one2\n    v01, v23 = _pk_step(eps2, one2, one2, one2, one2, qa0, qa1, qa2, qa3, qb0, qb1, qb2, qb3)\n    b0 = _rcp(_lo(v01))\n    b1 = _rcp(_hi(v01))\n    b2 = _rcp(_lo(v23))\n    b3 = _rcp(_hi(v23))\n    b01 = _pack(b0, b1)\n    b23 = _pack(b2, b3)\n    a01 = one2\n    a23 = one2\n    for _ in tl.static_range(ITERS - 1):\n        u01, u23 = _pk_step(eps2, u01, u23, b01, b23, pa0, pa1, pa2, pa3, pb0, pb1, pb2, pb3)\n        a01 = _pack(_rcp(_lo(u01)), _rcp(_hi(u01)))\n        a23 = _pack(_rcp(_lo(u23)), _rcp(_hi(u23)))\n        v01, v23 = _pk_step(eps2, v01, v23, a01, a23, qa0, qa1, qa2, qa3, qb0, qb1, qb2, qb3)\n        b01 = _pack(_rcp(_lo(v01)), _rcp(_hi(v01)))\n        b23 = _pack(_rcp(_lo(v23)), _rcp(_hi(v23)))\n    r0 = _pk_scale_lo(pa0, a01, b01)\n    r1 = _pk_scale_hi(pa1, a01, b01)\n    r2 = _pk_scale_lo(pa2, a01, b23)\n    r3 = _pk_scale_hi(pa3, a01, b23)\n    r4 = _pk_scale_lo(pb0, a23, b01)\n    r5 = _pk_scale_hi(pb1, a23, b01)\n    r6 = _pk_scale_lo(pb2, a23, b23)\n    r7 = _pk_scale_hi(pb3, a23, b23)\n    c00 = _lo(r0)\n    c10 = _hi(r0)\n    c01 = _lo(r1)\n    c11 = _hi(r1)\n    c02 = _lo(r2)\n    c12 = _hi(r2)\n    c03 = _lo(r3)\n    c13 = _hi(r3)\n    c20 = _lo(r4)\n    c30 = _hi(r4)\n    c21 = _lo(r5)\n    c31 = _hi(r5)\n    c22 = _lo(r6)\n    c32 = _hi(r6)\n    c23 = _lo(r7)\n    c33 = _hi(r7)\n    tl.store(comb_ptr + rows * 16 + 0, c00, mask=rmask, cache_modifier=\".cs\")\n    tl.store(comb_ptr + rows * 16 + 1, c01, mask=rmask, cache_modifier=\".cs\")\n    tl.store(comb_ptr + rows * 16 + 2, c02, mask=rmask, cache_modifier=\".cs\")\n    tl.store(comb_ptr + rows * 16 + 3, c03, mask=rmask, cache_modifier=\".cs\")\n    tl.store(comb_ptr + rows * 16 + 4, c10, mask=rmask, cache_modifier=\".cs\")\n    tl.store(comb_ptr + rows * 16 + 5, c11, mask=rmask, cache_modifier=\".cs\")\n    tl.store(comb_ptr + rows * 16 + 6, c12, mask=rmask, cache_modifier=\".cs\")\n    tl.store(comb_ptr + rows * 16 + 7, c13, mask=rmask, cache_modifier=\".cs\")\n    tl.store(comb_ptr + rows * 16 + 8, c20, mask=rmask, cache_modifier=\".cs\")\n    tl.store(comb_ptr + rows * 16 + 9, c21, mask=rmask, cache_modifier=\".cs\")\n    tl.store(comb_ptr + rows * 16 + 10, c22, mask=rmask, cache_modifier=\".cs\")\n    tl.store(comb_ptr + rows * 16 + 11, c23, mask=rmask, cache_modifier=\".cs\")\n    tl.store(comb_ptr + rows * 16 + 12, c30, mask=rmask, cache_modifier=\".cs\")\n    tl.store(comb_ptr + rows * 16 + 13, c31, mask=rmask, cache_modifier=\".cs\")\n    tl.store(comb_ptr + rows * 16 + 14, c32, mask=rmask, cache_modifier=\".cs\")\n    tl.store(comb_ptr + rows * 16 + 15, c33, mask=rmask, cache_modifier=\".cs\")\n\n\n# (R, SG, num_warps, NR) by rows\ndef _config(m):\n    if m <= 1024:\n        # decode rows: a program's sinkhorn is one wave's serial chain whatever R is, so more programs, fewer rows each\n        return (2, 128, 1, 2)\n    return (32, 2, 1, 1) if m > 8192 else (32, 4, 2, 1)\n\n\ndef _pow2_floor(n):\n    return 1 << (n.bit_length() - 1)\n\n\ndef _tail(hidden, chunk):\n    rest = triton.cdiv(hidden - _pow2_floor(hidden // chunk) * chunk, chunk)\n    return triton.next_power_of_2(rest) if rest else 0\n\n\ndef run(\n    *,\n    x,\n    weight,\n    eps,\n    part_mix,\n    part_sq,\n    hc_scale,\n    hc_base,\n    rms_eps,\n    hc_eps,\n    k,\n    sinkhorn_iters,\n    normed,\n    pre,\n    post,\n    comb,\n):\n    ns, m, mix = part_mix.shape\n    hidden = x.shape[1]\n    r, sg, warps, nr = _config(m)\n    chunk = 1024\n    _sinkhorn_kernel[(triton.cdiv(m, r) + triton.cdiv(m, nr),)](\n        x,\n        weight,\n        normed,\n        eps,\n        part_mix,\n        part_sq,\n        hc_scale,\n        hc_base,\n        pre,\n        post,\n        comb,\n        m,\n        1.0 / k,\n        rms_eps,\n        hc_eps,\n        MIX=mix,\n        NUM_SLICES=ns,\n        R=r,\n        SG=sg,\n        ITERS=sinkhorn_iters,\n        HIDDEN=hidden,\n        CHUNK=chunk,\n        NC_MAIN=_pow2_floor(hidden // chunk),\n        NC_TAIL=_tail(hidden, chunk),\n        NR=nr,\n        num_warps=warps,\n    )\n"
+      }
+    ]
+  }
+}

@@ -7,11 +7,13 @@ from aklr.core.contract.reference import OpReference
 
 __all__ = [
     "DRAFT_STAGES",
+    "QUANTS",
     "RECORD",
     "DraftBlockMetadataReference",
     "DraftInjectReference",
     "HcBoundaryReference",
     "HcSinkhornReference",
+    "RmsnormSinkhornReference",
     "VerifyMetadataReference",
     "WoAMxfp8Reference",
 ]
@@ -47,24 +49,73 @@ class HcBoundaryReference(OpReference):
         return out
 
 
+def _coefficients(part_mix, part_sq, hc_scale, hc_base, rms_eps, hc_eps, k, sinkhorn_iters):
+    """The mixing coefficients of the summed partials, float64 throughout, rounded once to float32."""
+    hc = 4
+    mix = part_mix.double().sum(0)
+    r = torch.rsqrt(part_sq.double().sum(0) / k + rms_eps)[:, None]
+    scale, base = hc_scale.double(), hc_base.double()
+    pre = torch.sigmoid(mix[:, :hc] * r * scale[0] + base[:hc]) + hc_eps
+    post = 2 * torch.sigmoid(mix[:, hc : 2 * hc] * r * scale[1] + base[hc : 2 * hc])
+    comb = (mix[:, 2 * hc :] * r * scale[2] + base[2 * hc :]).unflatten(-1, (hc, hc))
+    comb = torch.softmax(comb, -1) + hc_eps
+    comb = comb / (comb.sum(-2, keepdim=True) + hc_eps)
+    for _ in range(sinkhorn_iters - 1):
+        comb = comb / (comb.sum(-1, keepdim=True) + hc_eps)
+        comb = comb / (comb.sum(-2, keepdim=True) + hc_eps)
+    return {"pre": pre.float(), "post": post.float(), "comb": comb.float()}
+
+
+def _mxfp8(y):
+    """Each 32 consecutive columns of float32 ``y`` over the smallest power of two >= their amax / 448 (the scale
+    multiply rounds to float32, amax floored at 1e-10, the exponent clamped to [1, 254]), clamped to +-448 and
+    rounded to fp8 e4m3; returns (codes, ue8m0 exponents as int32, scales as float32)."""
+    rows = y.shape[0]
+    grouped = y.reshape(rows, -1, 32)
+    maximum = grouped.abs().amax(-1).clamp_min(1e-10)
+    raw = (maximum * (1.0 / 448.0)).contiguous().view(torch.int32)
+    exponent = ((raw >> 23) & 0xFF) + ((raw & 0x7FFFFF) != 0).to(torch.int32)
+    exponent = exponent.clamp(1, 254)
+    scale = (exponent << 23).contiguous().view(torch.float32)
+    values = (grouped / scale.unsqueeze(-1)).clamp(-448.0, 448.0)
+    return values.to(torch.float8_e4m3fn).reshape(rows, -1), exponent, scale
+
+
 class HcSinkhornReference(OpReference):
     def reference(
         self, *, part_mix, part_sq, hc_scale, hc_base, rms_eps=1e-6, hc_eps=1e-6, k, sinkhorn_iters=20, **_
     ):
         """float64 throughout, rounded once to float32."""
-        hc = 4
-        mix = part_mix.double().sum(0)
-        r = torch.rsqrt(part_sq.double().sum(0) / k + rms_eps)[:, None]
-        scale, base = hc_scale.double(), hc_base.double()
-        pre = torch.sigmoid(mix[:, :hc] * r * scale[0] + base[:hc]) + hc_eps
-        post = 2 * torch.sigmoid(mix[:, hc : 2 * hc] * r * scale[1] + base[hc : 2 * hc])
-        comb = (mix[:, 2 * hc :] * r * scale[2] + base[2 * hc :]).unflatten(-1, (hc, hc))
-        comb = torch.softmax(comb, -1) + hc_eps
-        comb = comb / (comb.sum(-2, keepdim=True) + hc_eps)
-        for _ in range(sinkhorn_iters - 1):
-            comb = comb / (comb.sum(-1, keepdim=True) + hc_eps)
-            comb = comb / (comb.sum(-2, keepdim=True) + hc_eps)
-        return {"pre": pre.float(), "post": post.float(), "comb": comb.float()}
+        return _coefficients(part_mix, part_sq, hc_scale, hc_base, rms_eps, hc_eps, k, sinkhorn_iters)
+
+
+# the outputs of sglang's rmsnorm_with_sinkhorn besides the norm: none, its fp8-grid bf16 values, or MXFP8
+QUANTS = ("none", "fp8_grid", "mxfp8")
+
+
+class RmsnormSinkhornReference(OpReference):
+    def __init__(self, quant: str) -> None:
+        assert quant in QUANTS, quant
+        self.quant = quant
+
+    def reference(
+        self, *, x, weight, eps=1e-6, part_mix, part_sq, hc_scale, hc_base, rms_eps=1e-6, hc_eps=1e-6, k,
+        sinkhorn_iters=20, **_,
+    ):  # fmt: skip
+        """The norm in float32, rounded to bf16; its quantization from those bf16 values (the fp8-grid values
+        rounded to bf16, exact); the coefficients as deepseek_v41_hc_sinkhorn's."""
+        xf = x.float()
+        rstd = torch.rsqrt(xf.square().mean(-1, keepdim=True) + eps)
+        normed = (xf * rstd * weight.float()).to(torch.bfloat16)
+        out = {"normed": normed}
+        if self.quant != "none":
+            codes, exponent, scale = _mxfp8(normed.float())
+            if self.quant == "mxfp8":
+                out["quantized"], out["scales"] = codes, exponent.to(torch.uint8)
+            else:
+                values = codes.float().unflatten(-1, (-1, 32)) * scale.unsqueeze(-1)
+                out["fake_quantized"] = values.flatten(-2).to(torch.bfloat16)
+        return out | _coefficients(part_mix, part_sq, hc_scale, hc_base, rms_eps, hc_eps, k, sinkhorn_iters)
 
 
 class WoAMxfp8Reference(OpReference):
@@ -74,15 +125,7 @@ class WoAMxfp8Reference(OpReference):
         rounds upward and is clamped to [1, 254], the codes are the values over that power of two,
         clamped to +-448 and rounded to e4m3."""
         y = torch.einsum("tgd,grd->tgr", o.float(), wo_a.float()).to(torch.bfloat16).float()
-        rows = y.shape[0]
-        grouped = y.reshape(rows, -1, 32)
-        maximum = grouped.abs().amax(-1).clamp_min(1e-10)
-        raw = (maximum * (1.0 / 448.0)).contiguous().view(torch.int32)
-        exponent = ((raw >> 23) & 0xFF) + ((raw & 0x7FFFFF) != 0).to(torch.int32)
-        exponent = exponent.clamp(1, 254)
-        scale = (exponent << 23).contiguous().view(torch.float32)
-        values = (grouped / scale.unsqueeze(-1)).clamp(-448.0, 448.0)
-        quantized = values.to(torch.float8_e4m3fn).reshape(rows, -1)
+        quantized, exponent, _ = _mxfp8(y.flatten(1))
         return {"quantized": quantized, "scales": exponent.to(torch.uint8)}
 
 

@@ -284,6 +284,58 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"has_freqs": True, "has_positions": True},
         layout_variant_name="padded_pages",
     ),
+    # DeepSeek-V4's OPUS sparse prefill shrunk: 16 heads (TP4), 8 queries; a SWA layer (one source, a CSR of
+    # 8 x 16 capacity over 32 rows), then a compressor layer (the compressed top-k, then the SWA rows)
+    PointSpec(
+        contract_id="dsv4_sparse_prefill@1.0",
+        axes={
+            "n_tokens": 8,
+            "n_heads": 16,
+            "n_rows": 32,
+            "n_indices": 128,
+            "n_extend_rows": 1,
+            "n_extend_indices": 1,
+            "n_offsets": 9,
+        },
+        dtypes={
+            "q": "bfloat16",
+            "kv": "bfloat16",
+            "indices": "int32",
+            "indptr": "int32",
+            "attn_sink": "float32",
+            "extend_kv": None,
+            "extend_indices": None,
+            "extend_indptr": None,
+            "output": "bfloat16",
+        },
+        attrs={"has_extend_kv": False, "has_extend_indices": False, "has_extend_indptr": False},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="dsv4_sparse_prefill@1.0",
+        axes={
+            "n_tokens": 8,
+            "n_heads": 16,
+            "n_rows": 24,
+            "n_indices": 64,
+            "n_extend_rows": 32,
+            "n_extend_indices": 128,
+            "n_offsets": 9,
+        },
+        dtypes={
+            "q": "bfloat16",
+            "kv": "bfloat16",
+            "indices": "int32",
+            "indptr": "int32",
+            "attn_sink": "float32",
+            "extend_kv": "bfloat16",
+            "extend_indices": "int32",
+            "extend_indptr": "int32",
+            "output": "bfloat16",
+        },
+        attrs={"has_extend_kv": True, "has_extend_indices": True, "has_extend_indptr": True},
+        layout_variant_name="row_major",
+    ),
     # GLM-5.2's DSA indexer shrunk: 16 heads (32 on GLM-5.2) and narrow projections, its
     # 128-value heads and keys, 64-value RoPE part and one index-K page as sglang holds them on
     # aiter
@@ -2345,6 +2397,28 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"sinkhorn_iters": 20},
         layout_variant_name="row_major",
     ),
+    # the norm after a boundary with its coefficients pending: alone, with its fp8-grid values, with MXFP8
+    *(
+        PointSpec(
+            contract_id=f"deepseek_v41_rmsnorm_sinkhorn{suffix}@1.0",
+            axes={"n_tokens": 6, "hc_mult": 4, "n_mix": 24, "n_slices": 4, "hidden_size": 256},
+            dtypes={
+                "x": "bfloat16",
+                "weight": "bfloat16",
+                **{t: "float32" for t in ("part_mix", "part_sq", "hc_scale", "hc_base")},
+                "normed": "bfloat16",
+                **quant,
+                **{t: "float32" for t in ("pre", "post", "comb")},
+            },
+            attrs={"sinkhorn_iters": 20},
+            layout_variant_name="row_major",
+        )
+        for suffix, quant in (
+            ("", {}),
+            ("_fp8_grid", {"fake_quantized": "bfloat16"}),
+            ("_mxfp8", {"quantized": "float8_e4m3fn", "scales": "uint8"}),
+        )
+    ),
     # DeepSeek-V4.1's grouped output-LoRA projection, two groups as TP4 shards them
     PointSpec(
         contract_id="deepseek_v41_wo_a_mxfp8@1.0",
@@ -2548,6 +2622,21 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         },
         attrs={},
         layout_variant_name="row_major",
+    ),
+    # the same linear on a weight sglang keeps in aiter's (16, 16) shuffle (DeepSeek-V4.1-Flash's dense
+    # projections, its Engram wkv included) shrunk: four 16-row tiles, two 32-row weight-scale blocks
+    PointSpec(
+        contract_id="mxfp8_linear_preshuffled@1.0",
+        axes={"m": 6, "n": 64, "k": 256},
+        dtypes={
+            "x": "float8_e4m3fn",
+            "x_scale": "float8_e8m0",
+            "w": "float8_e4m3fn",
+            "w_scale": "float8_e8m0",
+            "out": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="shuffled_16x16",
     ),
     # an MXFP8 dense linear as sglang runs it on gfx950: bf16 rows, the fp8 weight and its e8m0 bytes
     PointSpec(
@@ -2774,6 +2863,23 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "residual_out": "bfloat16",
         },
         attrs={},
+        layout_variant_name="row_major",
+    ),
+    # SGLang's TP all-reduce in its quick all-reduce's INT6 wire format (DeepSeek-V4.1-Flash's prefill sums), one
+    # rank (the generic tests draw one rank's inputs)
+    PointSpec(
+        contract_id="tp_all_reduce@1.0",
+        axes={"n_tokens": 4, "hidden_size": 256},
+        dtypes={"inp": "bfloat16", "out": "bfloat16"},
+        attrs={"tp_size": 1, "codec": "int6"},
+        layout_variant_name="row_major",
+    ),
+    # the same sum as aiter's custom all-reduce takes it, bf16 as it is (DeepSeek-V4.1-Flash's decode sums), one rank
+    PointSpec(
+        contract_id="tp_all_reduce@1.0",
+        axes={"n_tokens": 4, "hidden_size": 256},
+        dtypes={"inp": "bfloat16", "out": "bfloat16"},
+        attrs={"tp_size": 1, "codec": "bf16"},
         layout_variant_name="row_major",
     ),
 )

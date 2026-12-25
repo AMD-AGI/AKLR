@@ -10,6 +10,9 @@
 - the mHC mixing coefficients, as sglang's ``hc_mix_reduce_sinkhorn_vec`` computes them: the reduce of the
   boundary's partials and the sinkhorn of the copies' mix, which sglang runs inside the next norm's launch or
   alone;
+- the RMSNorm that follows a boundary with the coefficients still pending, as sglang's ``rmsnorm_with_sinkhorn``
+  runs it: the norm of the sublayer's input (and its per-32 fp8 quantization, as fp8-grid bf16 values or as MXFP8
+  codes and scales) and the coefficients of the boundary, in one call;
 - the grouped output-LoRA projection (wo_a) on gfx950, as sglang's ``wo_a_fp8_grid_matmul`` runs it when wo_b
   takes MXFP8 activations: each group's slice of the attention output times its wo_a block, rounded to bf16, then
   quantized per 32 columns to fp8 e4m3 with a ue8m0 scale, wo_b's operand;
@@ -49,6 +52,7 @@ from aklr.plugins.sglang.models.deepseek_v41.baseline import (
     DraftInjectBaseline,
     HcBoundaryBaseline,
     HcSinkhornBaseline,
+    RmsnormSinkhornBaseline,
     VerifyMetadataBaseline,
     WoAMxfp8Baseline,
 )
@@ -59,6 +63,7 @@ from aklr.plugins.sglang.models.deepseek_v41.reference import (
     DraftInjectReference,
     HcBoundaryReference,
     HcSinkhornReference,
+    RmsnormSinkhornReference,
     VerifyMetadataReference,
     WoAMxfp8Reference,
 )
@@ -70,6 +75,9 @@ __all__ = [
     "DEEPSEEK_V41_HC_BOUNDARY",
     "DEEPSEEK_V41_HC_BOUNDARY_POST",
     "DEEPSEEK_V41_HC_SINKHORN",
+    "DEEPSEEK_V41_RMSNORM_SINKHORN",
+    "DEEPSEEK_V41_RMSNORM_SINKHORN_FP8_GRID",
+    "DEEPSEEK_V41_RMSNORM_SINKHORN_MXFP8",
     "DEEPSEEK_V41_VERIFY_METADATA",
     "DEEPSEEK_V41_WO_A_MXFP8",
 ]
@@ -203,98 +211,207 @@ DEEPSEEK_V41_HC_BOUNDARY_POST = OpContract(
 # fp32 against the float64 reference: the sums over the slices and the sinkhorn's normalisations round apart
 _COEFFICIENTS = ToleranceBound(absolute_tolerance=1e-5, relative_tolerance=1e-5)
 
+_SINKHORN_AXES = {
+    "n_tokens": axis("Rows in this call.", 1, 65536, is_var=True),
+    "hc_mult": axis("Residual copies: 4.", 4, 4),
+    "n_mix": axis("Mixing statistics per row: (2 + hc_mult) * hc_mult.", 24, 24),
+    "n_slices": axis("Partials per row, by hidden slice.", 1, 4096),
+}
+_SINKHORN_ATTRS = {
+    "sinkhorn_iters": attr(
+        "Sinkhorn iterations.", 20, default=20, param_name="sinkhorn_iters", abbrev="iters"
+    ),
+}
+_SINKHORN_INPUTS = {
+    "part_mix": TensorSpec(
+        description="Per slice s: the mixing statistics of its columns of every copy.",
+        shape=("n_slices", "n_tokens", "n_mix"),
+        dtype=_F32,
+        distribution=_FINITE,
+    ),
+    "part_sq": TensorSpec(
+        description="Per slice s: the sum of squares of its columns of every copy.",
+        shape=("n_slices", "n_tokens"),
+        dtype=_F32,
+        distribution=LogUniformDistribution(log2_lo=4, log2_hi=10),
+    ),
+    "hc_scale": TensorSpec(
+        description="The scales of pre, post and comb's statistics.",
+        shape=(3,),
+        dtype=_F32,
+        distribution=LogUniformDistribution(log2_lo=-4, log2_hi=0),
+        lifetime="weight",
+    ),
+    "hc_base": TensorSpec(
+        description="The biases of pre, post and comb.",
+        shape=("n_mix",),
+        dtype=_F32,
+        distribution=_FINITE,
+        lifetime="weight",
+    ),
+    "rms_eps": ScalarSpec(
+        description="Added to the copies' mean square.",
+        dtype=DType.FLOAT32,
+        interval=(0.0, 1.0),
+        default=1e-6,
+    ),
+    "hc_eps": ScalarSpec(
+        description="Added to pre and to the sinkhorn's sums.",
+        dtype=DType.FLOAT32,
+        interval=(0.0, 1.0),
+        default=1e-6,
+    ),
+    "k": ScalarSpec(
+        description="Columns sq sums over: hc_mult * hidden_size.",
+        dtype=DType.INT32,
+        interval=(1, 1 << 24),
+        default=20480,
+    ),
+}
+_SINKHORN_OUTPUTS = {
+    "pre": TensorSpec(
+        description="Each copy's collapse weight.",
+        shape=("n_tokens", "hc_mult"),
+        dtype=_F32,
+        error_bounds=_COEFFICIENTS,
+    ),
+    "post": TensorSpec(
+        description="Each copy's post weight.",
+        shape=("n_tokens", "hc_mult"),
+        dtype=_F32,
+        error_bounds=_COEFFICIENTS,
+    ),
+    "comb": TensorSpec(
+        description="The copies' mix, [j, k] mixing copy j into copy k.",
+        shape=("n_tokens", "hc_mult", "hc_mult"),
+        dtype=_F32,
+        error_bounds=_COEFFICIENTS,
+    ),
+}
+_SINKHORN_MATH = (
+    "mix = sum_s part_mix[s], sq = sum_s part_sq[s]; r = 1 / sqrt(sq / k + rms_eps); "
+    "pre = sigmoid(mix[:, :hc] * r * hc_scale[0] + hc_base[:hc]) + hc_eps; "
+    "post = 2 * sigmoid(mix[:, hc:2hc] * r * hc_scale[1] + hc_base[hc:2hc]); "
+    "c = mix[:, 2hc:] * r * hc_scale[2] + hc_base[2hc:] as [hc, hc]; comb = softmax(c) over its last axis + hc_eps, "
+    "divided by its column sums + hc_eps; then sinkhorn_iters - 1 times its row sums + hc_eps, then its column "
+    "sums + hc_eps, divide it. fp32."
+)
+
 DEEPSEEK_V41_HC_SINKHORN = OpContract(
     contract_id="deepseek_v41_hc_sinkhorn@1.0",
-    description=(
-        "mix = sum_s part_mix[s], sq = sum_s part_sq[s]; r = 1 / sqrt(sq / k + rms_eps); "
-        "pre = sigmoid(mix[:, :hc] * r * hc_scale[0] + hc_base[:hc]) + hc_eps; "
-        "post = 2 * sigmoid(mix[:, hc:2hc] * r * hc_scale[1] + hc_base[hc:2hc]); "
-        "c = mix[:, 2hc:] * r * hc_scale[2] + hc_base[2hc:] as [hc, hc]; comb = softmax(c) over its last axis + hc_eps, "
-        "divided by its column sums + hc_eps; then sinkhorn_iters - 1 times its row sums + hc_eps, then its column "
-        "sums + hc_eps, divide it. fp32."
-    ),
+    description=_SINKHORN_MATH,
     op_type="deepseek_v41",
-    axes={
-        "n_tokens": axis("Rows in this call.", 1, 65536, is_var=True),
-        "hc_mult": axis("Residual copies: 4.", 4, 4),
-        "n_mix": axis("Mixing statistics per row: (2 + hc_mult) * hc_mult.", 24, 24),
-        "n_slices": axis("Partials per row, by hidden slice.", 1, 4096),
-    },
-    attrs={
-        "sinkhorn_iters": attr(
-            "Sinkhorn iterations.", 20, default=20, param_name="sinkhorn_iters", abbrev="iters"
-        ),
-    },
-    inputs={
-        "part_mix": TensorSpec(
-            description="Per slice s: the mixing statistics of its columns of every copy.",
-            shape=("n_slices", "n_tokens", "n_mix"),
-            dtype=_F32,
-            distribution=_FINITE,
-        ),
-        "part_sq": TensorSpec(
-            description="Per slice s: the sum of squares of its columns of every copy.",
-            shape=("n_slices", "n_tokens"),
-            dtype=_F32,
-            distribution=LogUniformDistribution(log2_lo=4, log2_hi=10),
-        ),
-        "hc_scale": TensorSpec(
-            description="The scales of pre, post and comb's statistics.",
-            shape=(3,),
-            dtype=_F32,
-            distribution=LogUniformDistribution(log2_lo=-4, log2_hi=0),
-            lifetime="weight",
-        ),
-        "hc_base": TensorSpec(
-            description="The biases of pre, post and comb.",
-            shape=("n_mix",),
-            dtype=_F32,
-            distribution=_FINITE,
-            lifetime="weight",
-        ),
-        "rms_eps": ScalarSpec(
-            description="Added to the copies' mean square.",
-            dtype=DType.FLOAT32,
-            interval=(0.0, 1.0),
-            default=1e-6,
-        ),
-        "hc_eps": ScalarSpec(
-            description="Added to pre and to the sinkhorn's sums.",
-            dtype=DType.FLOAT32,
-            interval=(0.0, 1.0),
-            default=1e-6,
-        ),
-        "k": ScalarSpec(
-            description="Columns sq sums over: hc_mult * hidden_size.",
-            dtype=DType.INT32,
-            interval=(1, 1 << 24),
-            default=20480,
-        ),
-    },
-    outputs={
-        "pre": TensorSpec(
-            description="Each copy's collapse weight.",
-            shape=("n_tokens", "hc_mult"),
-            dtype=_F32,
-            error_bounds=_COEFFICIENTS,
-        ),
-        "post": TensorSpec(
-            description="Each copy's post weight.",
-            shape=("n_tokens", "hc_mult"),
-            dtype=_F32,
-            error_bounds=_COEFFICIENTS,
-        ),
-        "comb": TensorSpec(
-            description="The copies' mix, [j, k] mixing copy j into copy k.",
-            shape=("n_tokens", "hc_mult", "hc_mult"),
-            dtype=_F32,
-            error_bounds=_COEFFICIENTS,
-        ),
-    },
+    axes=_SINKHORN_AXES,
+    attrs=_SINKHORN_ATTRS,
+    inputs=_SINKHORN_INPUTS,
+    outputs=_SINKHORN_OUTPUTS,
     layout_variants=_ROW_MAJOR,
     reference=HcSinkhornReference(),
     baseline=HcSinkhornBaseline(),
 )
+
+# --- RMSNorm with the pending coefficients --------------------------------------------------------------------
+
+# Two correct kernels round a bf16 norm value to its other neighbour (another rstd's last bit); that moves its
+# group's fp8 code by a step, or every code of the group where the amax crosses a power of two (as wo_a's)
+_FP8_CODES = SqnrBound(min_sqnr_db=25.0)
+_NORM_MATH = "normed = x * rsqrt(mean(x**2 over the row) + eps) * weight in fp32, rounded to bf16"
+_QUANT_MATH = {
+    "none": "",
+    "fp8_grid": (
+        "; fake_quantized: each 32 consecutive columns of normed rounded to the fp8 e4m3 grid of their scale, "
+        "the smallest power of two >= their amax / 448 (amax floored at 1e-10, exponent clamped to [1, 254]), "
+        "codes clamped to +-448, as bf16"
+    ),
+    "mxfp8": (
+        "; each 32 consecutive columns of normed quantized to fp8 e4m3 by the smallest power of two >= their "
+        "amax / 448 (amax floored at 1e-10, exponent clamped to [1, 254]): quantized holds normed / scale, "
+        "clamped to +-448, and scales the scale's ue8m0 exponent byte"
+    ),
+}
+_QUANT_OUTPUTS = {
+    "none": {},
+    "fp8_grid": {
+        "fake_quantized": TensorSpec(
+            description="normed on the fp8 e4m3 grid of each 32 columns' power-of-two scale, bf16.",
+            shape=("n_tokens", "hidden_size"),
+            dtype=_BF16,
+            error_bounds=_FP8_CODES,
+        ),
+    },
+    "mxfp8": {
+        "quantized": TensorSpec(
+            description="Each element of normed over its 32 columns' scale, fp8 e4m3.",
+            shape=("n_tokens", "hidden_size"),
+            dtype=DTypeSpec(any_of=(DType.FLOAT8_E4M3FN,)),
+            error_bounds=_FP8_CODES,
+        ),
+        "scales": TensorSpec(
+            description="The ue8m0 exponent byte of each 32 columns' scale: scale = 2**(byte - 127).",
+            shape=("n_tokens", "hidden_blocks"),
+            dtype=DTypeSpec(any_of=(DType.UINT8,)),
+            error_bounds=ToleranceBound(absolute_tolerance=1, relative_tolerance=0),
+        ),
+    },
+}
+
+
+def _rmsnorm_sinkhorn(quant: str) -> OpContract:
+    """The norm with the pending coefficients, with ``quant``'s outputs besides the norm."""
+    suffix = "" if quant == "none" else f"_{quant}"
+    axes = {
+        **_SINKHORN_AXES,
+        "hidden_size": axis("Columns of the norm's rows.", 32, 65536, multiple_of=32),
+    }
+    if quant == "mxfp8":
+        axes["hidden_blocks"] = derived_axis("Scales per row: one per 32 columns.", "hidden_size // 32")
+    return OpContract(
+        contract_id=f"deepseek_v41_rmsnorm_sinkhorn{suffix}@1.0",
+        description=f"{_NORM_MATH}{_QUANT_MATH[quant]}. With it, the boundary's coefficients: {_SINKHORN_MATH}",
+        op_type="deepseek_v41",
+        axes=axes,
+        attrs=_SINKHORN_ATTRS,
+        inputs={
+            "x": TensorSpec(
+                description="The norm's rows: the sublayer's input, the previous boundary's collapse.",
+                shape=("n_tokens", "hidden_size"),
+                dtype=_BF16,
+                distribution=_FINITE,
+            ),
+            "weight": TensorSpec(
+                description="The norm's weight.",
+                shape=("hidden_size",),
+                dtype=_BF16,
+                distribution=_FINITE,
+                lifetime="weight",
+            ),
+            "eps": ScalarSpec(
+                description="Added to the rows' mean square.",
+                dtype=DType.FLOAT32,
+                interval=(0.0, 1.0),
+                default=1e-6,
+            ),
+            **_SINKHORN_INPUTS,
+        },
+        outputs={
+            "normed": TensorSpec(
+                description="The norm, bf16.",
+                shape=("n_tokens", "hidden_size"),
+                dtype=_BF16,
+                error_bounds=_EXACT_BF16,
+            ),
+            **_QUANT_OUTPUTS[quant],
+            **_SINKHORN_OUTPUTS,
+        },
+        layout_variants=_ROW_MAJOR,
+        reference=RmsnormSinkhornReference(quant),
+        baseline=RmsnormSinkhornBaseline(quant),
+    )
+
+
+DEEPSEEK_V41_RMSNORM_SINKHORN = _rmsnorm_sinkhorn("none")
+DEEPSEEK_V41_RMSNORM_SINKHORN_FP8_GRID = _rmsnorm_sinkhorn("fp8_grid")
+DEEPSEEK_V41_RMSNORM_SINKHORN_MXFP8 = _rmsnorm_sinkhorn("mxfp8")
 
 # --- wo_a -----------------------------------------------------------------------------------------------------
 
@@ -680,6 +797,9 @@ CONTRACTS = (
     DEEPSEEK_V41_HC_BOUNDARY,
     DEEPSEEK_V41_HC_BOUNDARY_POST,
     DEEPSEEK_V41_HC_SINKHORN,
+    DEEPSEEK_V41_RMSNORM_SINKHORN,
+    DEEPSEEK_V41_RMSNORM_SINKHORN_FP8_GRID,
+    DEEPSEEK_V41_RMSNORM_SINKHORN_MXFP8,
     DEEPSEEK_V41_WO_A_MXFP8,
     DEEPSEEK_V41_VERIFY_METADATA,
     DEEPSEEK_V41_DRAFT_BLOCK_METADATA,
