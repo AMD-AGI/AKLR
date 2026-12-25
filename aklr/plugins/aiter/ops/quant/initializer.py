@@ -72,3 +72,48 @@ class PerTokenQuantInitializer(Initializer):
                 group["scale"] = (largest.clamp_min(1e-3) / 127 * spread).to(scale_dtype)
             groups.append({name: group[name] for name in self.definition.inputs})
         return groups
+
+
+class PerGroupQuantInitializer(Initializer):
+    """N(0, 1) rows with each group at a magnitude of its own, so that a scale stored in another's place is
+    wrong, the last row zeros where there is more than one. With e8m0 scales each point gives its rows next
+    to each other and again apart in memory. With num_rows each of those comes with a part of the rows and
+    again with all: a CUDA graph captured on one count is replayed on the other.
+
+    A trace is as PerTokenQuantInitializer's. num_rows is not passed unless the workload names it; x's dtype
+    is bf16 where it does not.
+    """
+
+    def generate(self, workload: Workload, seed: int) -> list[dict[str, Any]]:
+        generator = torch.Generator(device=torch.get_default_device()).manual_seed(seed)
+        dtypes = {
+            name: value.dtype for name, value in workload.inputs.items() if isinstance(value, TensorValue)
+        }
+        defaults = {
+            name: arg.default for name, arg in self.definition.inputs.items() if isinstance(arg, Scalar)
+        }
+        groups = []
+        for point in _read_points(workload):
+            rows, columns = point["n_tokens"], point["hidden_size"]
+            scalars: dict[str, Any] = defaults | {
+                name: value for name, value in point.items() if name in defaults
+            }
+            spread = torch.randint(-4, 4, (rows, columns // scalars["group_size"]), generator=generator)
+            magnitude = torch.exp2(spread.float()).repeat_interleave(scalars["group_size"], 1)
+            x = torch.randn(rows, columns, generator=generator) * magnitude
+            if rows > 1:
+                x[-1] = 0
+            x = x.to(dtypes.get("x") or torch.bfloat16)
+            layouts = [x]
+            counts: list[torch.Tensor | None] = [None]
+            if scalars["scale_type"] == torch.float8_e8m0fnu:
+                layouts.append(torch.nn.functional.pad(x, (0, 128))[:, :columns])
+            if dtypes.get("num_rows") is not None:
+                most = rows // scalars["num_rows_factor"]
+                part = int(torch.randint(1, max(most, 2), (1,), generator=generator))
+                counts = [torch.tensor([count], dtype=dtypes["num_rows"]) for count in (part, most)]
+            for layout in layouts:
+                for count in counts:
+                    group = scalars | {"x": layout, "scale": None, "num_rows": count}
+                    groups.append({name: group[name] for name in self.definition.inputs})
+        return groups

@@ -40,6 +40,10 @@
 | `rmsnorm2d_fwd_with_add` | `ops/rmsnorm.py` | `rmsnorm_with_add@1` | ✓ | ✓ | GLM-5.3 | `ops/rmsnorm/` |
 | `flash_attn_varlen_func` | `ops/mha.py` | `flash_attn_varlen@1` | ✓ | ✓ | GLM-5.3 | `ops/mha/` |
 | `pertoken_quant` | `ops/quant.py` | `pertoken_quant@1` |  | ✓ |  | `ops/quant/` |
+| `get_hip_quant` | `ops/quant.py` | `per_group_quant@1` | ✓ | ✓ | GLM-5.3 | `ops/quant/` |
+| `per_group_quant_hip` | `ops/quant.py` | `per_group_quant@1` | ✓ | ✓ | GLM-5.3 | `ops/quant/` |
+| `per_1x32_mx_quant_hip` | `ops/quant.py` | `per_group_quant@1` | ✓ | ✓ |  | `ops/quant/` |
+| `fused_dynamic_mxfp8_quant_moe_sort` | `ops/quant.py` | `per_group_quant@1` | ✓ |  |  | `ops/quant/` |
 | `biased_grouped_topk` | `ops/topk.py` | `biased_grouped_topk@1` | ✓ | ✓ | GLM-5.3 | `ops/topk/` |
 | `topk_gating` | `ops/topk.py` | `topk_gating@1` | ✓ | ✓ |  | `ops/topk/` |
 | `fused_moe` | `fused_moe.py` | `fused_moe@2` | ✓ | ✓ | GLM-5.3 | `fused_moe/` |
@@ -56,15 +60,7 @@
 
 | 类别 | aiter 的函数 | 所在文件 | op 和版本 | SGLang | vLLM | 重点模型 |
 |---|---|---|---|---|---|---|
-| 稀疏 / indexer | `pa_prefill_sparse` | `ops/triton/attention/pa_prefill_sparse.py` | `mla_paged_decode@1` | ✓ | ✓ |  |
-| MoE | `asm_moe_tkw1` | `fused_moe_bf16_asm.py` | `fused_moe@2` |  | ✓ |  |
-| MoE | `fused_dynamic_mxfp4_quant_moe_sort` | `ops/quant.py` | `per_group_quant@1` | ✓ |  |  |
-| MoE | `fused_dynamic_mxfp8_quant_moe_sort` | `ops/quant.py` | `per_group_quant@1` | ✓ |  |  |
-| Norm / 融合 | `mega_mhc` | `ops/mega_mhc.py` | `rmsnorm@2` |  | ✓ |  |
-| 量化 | `get_hip_quant` | `ops/quant.py` | `per_group_quant@1` | ✓ | ✓ | GLM-5.3 |
-| 量化 | `per_group_quant_hip` | `ops/quant.py` | `per_group_quant@1` | ✓ | ✓ | GLM-5.3 |
-| 量化 | `per_1x32_f4_quant_hip` | `ops/quant.py` | `per_group_quant@1` | ✓ | ✓ |  |
-| 量化 | `per_1x32_mx_quant_hip` | `ops/quant.py` | `per_group_quant@1` | ✓ | ✓ |  |
+
 
 ## 3 aiter 还没有适配 plugin 的
 
@@ -161,6 +157,7 @@
 | `_flydsl_stage1_wrapper` | `fused_moe.py` |  | ✓ |  |
 | `_flydsl_stage2_wrapper` | `fused_moe.py` |  | ✓ |  |
 | `fused_dynamic_mx_quant_moe_sort_hip` | `ops/quant.py` |  | ✓ |  |
+| `fused_dynamic_mxfp4_quant_moe_sort` | `ops/quant.py` | ✓ |  |  |
 | `fused_moe_2stages` | `fused_moe.py` |  | ✓ |  |
 | `fused_topk` | `fused_moe.py` | ✓ | ✓ |  |
 | `grouped_topk` | `ops/topk.py` |  | ✓ |  |
@@ -245,6 +242,7 @@
 | `dynamic_mxfp8_quant` | `ops/triton/quant/quant.py` |  | ✓ |  |
 | `dynamic_per_tensor_quant` | `ops/quant.py` | ✓ | ✓ |  |
 | `dynamic_per_token_scaled_quant` | `ops/quant.py` | ✓ | ✓ |  |
+| `per_1x32_f4_quant_hip` | `ops/quant.py` | ✓ | ✓ |  |
 | `per_token_quant_hip` | `ops/quant.py` | ✓ |  |  |
 | `static_per_tensor_quant` | `ops/quant.py` | ✓ | ✓ |  |
 
