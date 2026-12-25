@@ -245,3 +245,28 @@ def test_the_check_holds_the_op_to_its_contracts_40_db(vllm, change, serves):
     calls = len(vllm.op.calls)
     FORWARD(layer, None, x)
     assert (len(vllm.op.calls) == calls + 1) == serves
+
+
+@pytest.mark.parametrize("micro", [False, True])
+def test_a_step_run_as_micro_batches_keeps_vllms_combine(vllm, monkeypatch, micro):
+    layer, x = dsa_layer(), hidden(28)
+    FORWARD(layer, None, x)  # the eager check
+    monkeypatch.setattr(ranks, "micro_batched", lambda: micro)
+    vllm.capturing = True
+    projections, calls = VLLMS.projections, len(vllm.op.calls)
+    FORWARD(layer, None, x)
+    assert len(vllm.op.calls) == calls + (0 if micro else 1)
+    assert VLLMS.projections == projections + (1 if micro else 0)
+
+
+@pytest.mark.parametrize("micro", [False, True])
+def test_the_dsa_front_leaves_a_step_run_as_micro_batches_to_vllm(monkeypatch, micro):
+    from aklr.plugins.vllm.models.kimi_k3.dsa_front import api as dsa_front
+
+    # the first thing the front does past a step it takes is to ask whether a capture is under way
+    asked = []
+    monkeypatch.setattr(ranks, "micro_batched", lambda: micro)
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: asked.append(True) or True)
+    layer = SimpleNamespace(self_attn=SimpleNamespace(mla_attn=SimpleNamespace(indexer=object())))
+    assert dsa_front.front(SimpleNamespace(layers=[layer]), 0, None, None, None, None) is None
+    assert bool(asked) != micro
