@@ -326,13 +326,13 @@ def test_a_subclass_that_keeps_from_the_dispatcher_what_the_operator_does_not_ta
     assert subclass.error(forward, change="b = None") == ""
 
 
-def test_none_for_an_argument_the_engine_declares_optional_fails_where_infer_outputs_reads_it(
+def test_none_for_an_argument_the_engine_declares_optional_is_the_engines_where_infer_outputs_reads_it(
     operator, subclass, monkeypatch
 ):
     monkeypatch.setattr(operator, "infer_outputs", lambda call: {"y": call["b"].to("meta")})
     choose = dispatcher(operator, fallback=lambda a, b, negate=False: Engines().forward(a, b, negate=negate))
     forward = lambda self, a, b, *, negate: choose(a, b, negate)  # noqa: E731 - as a method
-    assert "b = None, compiled" in subclass.error(forward, change="b = None")
+    assert subclass.error(forward, change="b = None") == ""
     assert subclass.error(forward, change="a = None") == ""  # the engine does not take that
 
 

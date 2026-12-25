@@ -49,6 +49,7 @@ ruff 和 mypy 的规则在 `pyproject.toml` 里配置。个别规则在那里关
 | 函数和变量用 `snake_case`，类用 `CapWords` | ruff `N` |
 | 名字不和 Python 内置的名字重复（`list`、`type`、`id` 等） | ruff `A` |
 | import 按顺序排好，没有用不到的 import 和变量 | ruff `I`、`F` |
+| 只写绝对 import（`from aklr.core.operator import Tensor`），不写相对 import（`from .operator import Tensor`）。kernel 文件里的源码除外，见 [../aklr/core/README.md](../aklr/core/README.md) 第 3 节 | ruff `TID252` |
 | 函数的参数和返回值有类型标注。拿不到类型的外部对象可以标 `Any`。测试不要求 | ruff `ANN` |
 | 类型前后一致（只查 `aklr/`） | mypy |
 | 没有注释掉的代码，没有 `print` | ruff `ERA`、`T20` |
