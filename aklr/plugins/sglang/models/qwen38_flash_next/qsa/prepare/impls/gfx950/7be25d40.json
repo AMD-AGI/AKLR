@@ -1,0 +1,6608 @@
+{
+  "operator": "sglang.qwen38_qsa_prepare@1",
+  "description": "What a Qwen3.8-Flash-Next sparse attention layer makes of a verify step's rows, for 4 to 512 rows and an FP8 or bf16 KV cache, in three launches: the rows quantized to FP8, in Triton; both projections side by side, one FP8 GEMM on two weights, in FlyDSL; the norms, the rotary embedding and the writes to the KV cache and the index, in Triton.",
+  "authors": [
+    "xiaobochen-amd"
+  ],
+  "arch": "gfx950",
+  "workloads": [
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "fixed": 4
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/fp8_m_4.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "fixed": 8
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/fp8_m_8.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "fixed": 12
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/fp8_m_12.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "fixed": 16
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/fp8_m_16.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "fixed": 20
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/fp8_m_20.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "fixed": 24
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/fp8_m_24.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "fixed": 28
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/fp8_m_28.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "fixed": 32
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/fp8_m_32.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "fixed": 40
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/fp8_m_40.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "fixed": 48
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/fp8_m_48.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "fixed": 56
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/fp8_m_56.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "fixed": 64
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/fp8_m_64.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "fixed": 80
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/fp8_m_80.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "fixed": 96
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/fp8_m_96.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "fixed": 128
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/fp8_m_128.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "fixed": 160
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/fp8_m_160.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "fixed": 176
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/fp8_m_176.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "fixed": 192
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/fp8_m_192.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/fp8_m_256.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "fixed": 352
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/fp8_m_352.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "fixed": 384
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/fp8_m_384.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/fp8_m_512.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "range": [
+            4,
+            32
+          ]
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/fp8_m_4_32.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "range": [
+            33,
+            64
+          ]
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/fp8_m_33_64.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "range": [
+            65,
+            128
+          ]
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/fp8_m_65_128.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "range": [
+            129,
+            256
+          ]
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/fp8_m_129_256.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "range": [
+            257,
+            512
+          ]
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/fp8_m_257_512.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "fixed": 4
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/bf16_m_4.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "fixed": 8
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/bf16_m_8.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "fixed": 12
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/bf16_m_12.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "fixed": 16
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/bf16_m_16.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "fixed": 20
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/bf16_m_20.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "fixed": 24
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/bf16_m_24.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "fixed": 28
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/bf16_m_28.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "fixed": 32
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/bf16_m_32.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "fixed": 40
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/bf16_m_40.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "fixed": 48
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/bf16_m_48.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "fixed": 56
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/bf16_m_56.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "fixed": 64
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/bf16_m_64.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "range": [
+            4,
+            32
+          ]
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/bf16_m_4_32.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "range": [
+            33,
+            64
+          ]
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/bf16_m_33_64.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "range": [
+            65,
+            128
+          ]
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/bf16_m_65_128.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "range": [
+            129,
+            256
+          ]
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/bf16_m_129_256.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare@1",
+      "axes": {
+        "m": {
+          "range": [
+            257,
+            512
+          ]
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        },
+        "kv": {
+          "fixed": 2
+        },
+        "ikv": {
+          "fixed": 1
+        },
+        "ratio": {
+          "fixed": 4
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "cache_locations": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "key_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "value_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_slots": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_ring": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_ring_positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "index_group_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_write_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      },
+      "traces": [
+        "traces/bf16_m_257_512.json"
+      ]
+    }
+  ],
+  "language": "flydsl",
+  "requires": {
+    "flydsl": ">=0.5.1",
+    "triton": ">=3.8"
+  },
+  "entry": "kernel.py::run",
+  "sources": {
+    "fp8_gemm.py": "\"\"\"An FP8 GEMM with a scale a row and a scale a column on weights in aiter's (16, 16) shuffle, bf16 out. A workgroup has a\ntile of rows and columns and walks K a step at a time. A step's rows go to LDS by DMA, where its 4 waves read them; a wave\nhas a quarter of the columns and loads their weights to registers; both are issued while the step before is computed.\"\"\"\n\nimport functools\nimport inspect\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl._mlir import ir\nfrom flydsl._mlir.dialects import llvm\nfrom flydsl._mlir.dialects import rocdl as rocdl_d\nfrom flydsl.expr import const_expr, gpu, range_constexpr, rocdl\nfrom flydsl.expr.typing import T\n\nWAVES = 4\nTHREADS = WAVES * 64\nXCDS = 8\nAHEAD = 2  # tiles of 16 rows read from LDS before their MFMA\n\n\ndef _raw(v):\n    return fx.arith.unwrap(v.ir_value() if hasattr(v, \"ir_value\") else v)\n\n\ndef _buffer(address, count):\n    \"\"\"The bounds-checked buffer of count bytes at an address: a load past it reads 0, a store past it is dropped.\"\"\"\n    pointer = fx.inttoptr(fx.PointerType.get(T.i8, fx.AddressSpace.Global), address)\n    return _raw(rocdl.get_buffer_rsrc(rocdl.make_buffer_ptr(pointer, num_records_bytes=count)))\n\n\ndef _load(kind, buffer, offset):\n    none = ir.IntegerAttr.get(T.i32, 0)\n    return rocdl_d.RawPtrBufferLoadOp(kind, buffer, _raw(fx.Int32(offset)), fx.arith.constant(0), aux=none).result\n\n\ndef _store(value, buffer, offset):\n    none = ir.IntegerAttr.get(T.i32, 0)\n    rocdl_d.RawPtrBufferStoreOp(_raw(value), buffer, _raw(offset), fx.arith.constant(0), aux=none)\n\n\ndef _to_lds(buffer, offset, address):\n    \"\"\"16 bytes a lane from a buffer to LDS, from the wave's address on.\"\"\"\n    pointer = llvm.IntToPtrOp(ir.Type.parse(\"!llvm.ptr<3>\"), _raw(address)).result\n    zero = fx.arith.constant(0)\n    rocdl_d.raw_ptr_buffer_load_async_lds(buffer, pointer, fx.arith.constant(16), _raw(offset), zero, zero)\n\n\ndef _mfma(a, b, acc):\n    return rocdl.mfma_scale_f32_16x16x128_f8f6f4(T.f32x4, [a, b, acc, 0, 0, 0, 127, 0, 127])\n\n\ndef _pair(a, b):\n    \"\"\"Two loads of 16 bytes as the 32 bytes of 128 values an MFMA takes.\"\"\"\n    return fx.Vector(a).shuffle(fx.Vector(b), list(range(8))).ir_value()\n\n\ndef _tile_of(workgroup, grid_m, grid_n):\n    \"\"\"The tile's place along the rows and the columns. The hardware deals workgroups out to the XCDs in turn; one after\n    another, those of an XCD take 8 rows of tiles column by column, so tiles of the same weights are in its L2 together.\"\"\"\n    count, xcd = grid_m * grid_n, workgroup % XCDS\n    more = count % XCDS\n    mine = xcd * (count // XCDS) + (xcd < more).select(xcd, more) + workgroup // XCDS\n    first, left = mine // (8 * grid_n) * 8, mine % (8 * grid_n)\n    high = (grid_m - first < 8).select(grid_m - first, fx.Int32(8))\n    return first + left % high, left // high\n\n\n@functools.cache\ndef _build(k, tile_m, tile_n, width, head_dim):\n    step = 128 if tile_n > 128 else 256  # of K; the shorter keeps a wave to half the registers, for two workgroups a CU\n    steps, chunks = k // step, range(step // 64)\n    row_tiles, column_tiles = tile_m // 16, tile_n // 16 // WAVES\n    stage_bytes = tile_m * step\n\n    @fx.struct\n    class Rows:\n        words: fx.Array[fx.Int32, 2 * stage_bytes // 4, 16]\n\n    @flyc.kernel(name=f\"fp8_gemm_{k}_{tile_m}x{tile_n}\", known_block_size=(THREADS, 1, 1))\n    def gemm(\n        a_ptr: fx.Int64,\n        b_ptr: fx.Int64,\n        a_scale_ptr: fx.Int64,\n        b_scale_ptr: fx.Int64,\n        out_ptr: fx.Int64,\n        rows: fx.Int32,\n        columns: fx.Int32,\n        first_columns: fx.Int32,\n        second_ptr: fx.Int64,\n        second_scale_ptr: fx.Int64,\n    ):\n        thread = fx.Int32(gpu.thread_id(\"x\"))\n        lane, wave = thread % 64, thread // 64\n        grid_m, grid_n = (rows + tile_m - 1) // tile_m, (columns + tile_n - 1) // tile_n\n        row_tile, column_tile = _tile_of(fx.Int32(gpu.block_id(\"x\")), grid_m, grid_n)\n        first_row, first_column = row_tile * tile_m, column_tile * tile_n\n        wave_column = wave * (tile_n // WAVES)\n        second = first_column >= first_columns\n        column = first_column - second.select(first_columns, fx.Int32(0)) + wave_column  # of its weight\n        its_columns = second.select(columns - first_columns, first_columns)\n        a, a_scale = _buffer(a_ptr, fx.Int64(rows) * k), _buffer(a_scale_ptr, rows * 4)\n        b = _buffer(second.select(second_ptr, b_ptr), fx.Int64(its_columns) * k)\n        b_scale = _buffer(second.select(second_scale_ptr, b_scale_ptr), its_columns * 4)\n\n        four, shared = fx.Vector.make_type(4, fx.Int32), fx.PointerType.get(T.i32, fx.AddressSpace.Shared, 16)\n        lds = fx.Int32(fx.ptrtoint(fx.SharedAllocator().allocate(Rows).peek().words.ptr))\n        wave_bytes = fx.Int32(rocdl.readfirstlane(T.i32, _raw(wave * 1024)))\n        start = column_tile // 7 % steps  # tiles of other weights read other channels of the memory\n\n        def swizzled(at, row):\n            \"\"\"Where byte at of a step's row is in LDS: lanes that read together, 16 rows, read different banks.\"\"\"\n            return at ^ (row % (step // 16) * 16)\n\n        def load(s):\n            \"\"\"Issues step s's rows, to LDS, and its weights: the 32 bytes a lane of each 16 columns and 128 of K.\"\"\"\n            at = start + s\n            first_k = (at >= steps).select(at - steps, at) * step\n            for place in range_constexpr(0, stage_bytes, THREADS * 16):\n                at = place + thread * 16\n                row = at // step\n                offset = (first_row + row) * k + first_k + swizzled(at % step, row)\n                _to_lds(a, offset, lds + s % 2 * stage_bytes + place + wave_bytes)\n            rocdl.asyncmark()\n            at = column * k + first_k * 16 + lane * 16\n            its = [[_load(T.i32x4, b, at + n * (16 * k) + c * 1024) for c in chunks] for n in range(column_tiles)]\n            return [[_pair(*of_n[c : c + 2]) for of_n in its] for c in chunks[::2]]\n\n        lane_at = [swizzled(c * 64 + lane // 16 * 16, lane % 16) + lane % 16 * step for c in chunks]\n        order = [(c, r) for c in chunks[::2] for r in range(row_tiles)]\n        weights = load(0)\n        accs = [[fx.Vector.filled(4, 0.0, fx.Float32).ir_value() for _ in range(column_tiles)] for _ in range(row_tiles)]\n        rocdl.wait_asyncmark(0)\n        gpu.barrier()\n        for s in range_constexpr(steps):\n            if const_expr(s + 1 < steps):\n                after = load(s + 1)\n            else:  # the scales, so that the end waits for no load\n                by_row = [_load(T.f32x4, a_scale, (first_row + r * 16 + lane // 16 * 4) * 4) for r in range(row_tiles)]\n                at = (column + lane % 16) * 4\n                by_column = [fx.Float32(_load(T.f32, b_scale, at + n * 64)) for n in range(column_tiles)]\n            rocdl.sched_barrier(0)\n            tiles = []\n            for i in range_constexpr(len(order) + AHEAD):\n                if const_expr(i < len(order)):\n                    c, r = order[i]\n                    at = [lds + s % 2 * stage_bytes + r * (16 * step) + lane_at[c + half] for half in range(2)]\n                    tiles.append(_pair(*[fx.ptr_load(fx.inttoptr(shared, half), result_type=four) for half in at]))\n                if const_expr(i >= AHEAD):\n                    c, r = order[i - AHEAD]\n                    for n in range_constexpr(column_tiles):\n                        accs[r][n] = _mfma(tiles[i - AHEAD], weights[c // 2][n], accs[r][n])\n            if const_expr(s + 1 < steps):\n                rocdl.wait_asyncmark(0)\n                gpu.barrier()\n                weights = after\n\n        # Without a head_dim out is one matrix. Else gates and queries take turns in the first weight's outputs, a head each,\n        # and have a matrix each of width columns, one after the other; the last has the rest.\n        matrix, to, its_width = fx.Int32(0), first_column, fx.Int32(width)\n        if const_expr(head_dim):\n            of_a_head, head = first_column < 2 * width, first_column // head_dim\n            matrix = of_a_head.select((head + 1) % 2, fx.Int32(2))\n            to = of_a_head.select(head // 2 * head_dim + first_column % head_dim, first_column - 2 * width)\n            its_width = of_a_head.select(its_width, columns - 2 * width)\n        out = _buffer(out_ptr + fx.Int64(matrix) * rows * (width * 2), fx.Int64(rows) * its_width * 2)\n\n        def store():\n            for r in range_constexpr(row_tiles):\n                for n in range_constexpr(column_tiles):\n                    values = fx.Vector(accs[r][n]) * fx.Vector(by_row[r]) * by_column[n]\n                    for e in range_constexpr(4):\n                        row = first_row + r * 16 + lane // 16 * 4 + e\n                        at = row * its_width + to + wave_column + n * 16 + lane % 16\n                        _store(values[e].to(fx.BFloat16), out, at * 2)\n\n        if first_column + wave_column < columns:  # of the last tile a wave may have none\n            store()\n\n    @flyc.jit\n    def launch(\n        a_ptr: fx.Int64,\n        b_ptr: fx.Int64,\n        a_scale_ptr: fx.Int64,\n        b_scale_ptr: fx.Int64,\n        out_ptr: fx.Int64,\n        rows: fx.Int32,\n        columns: fx.Int32,\n        first_columns: fx.Int32,\n        second_ptr: fx.Int64,\n        second_scale_ptr: fx.Int64,\n        stream: fx.Stream,\n    ):\n        workgroups = ((rows + tile_m - 1) // tile_m) * ((columns + tile_n - 1) // tile_n)\n        gemm(\n            a_ptr, b_ptr, a_scale_ptr, b_scale_ptr, out_ptr, rows, columns, first_columns, second_ptr, second_scale_ptr,\n            value_attrs={\"rocdl.waves_per_eu\": 2},\n        ).launch(grid=(workgroups, 1, 1), block=(THREADS, 1, 1), stream=stream)  # fmt: skip\n\n    return flyc.compile(launch, *[0] * len(inspect.signature(launch.func).parameters), compile_only=True)\n\n\ndef fp8_gemm(a, a_scale, weights, weight_scales, out, width, tile, head_dim=0):\n    \"\"\"(a a_scale) (weights weight_scales)^T of one weight or two, in tiles of rows (multiples of 16; of 32 with more than\n    128 columns) and columns: into out [m, width], or, with the size of a head, into out one after the other the gates\n    [m, width], the queries [m, width] and what else the weights give [m, the rest].\"\"\"\n    launch = _build(a.shape[1], *tile, width, head_dim)\n    launch(\n        a.data_ptr(),\n        weights[0].data_ptr(),\n        a_scale.data_ptr(),\n        weight_scales[0].data_ptr(),\n        out.data_ptr(),\n        a.shape[0],\n        sum(len(weight) for weight in weights),\n        len(weights[0]),\n        weights[-1].data_ptr(),\n        weight_scales[-1].data_ptr(),\n        fx.Stream(torch.cuda.current_stream()),\n    )\n",
+    "kernel.py": "\"\"\"What a sparse attention layer makes of the rows of a verify step in three launches: their quantization, the two\nprojections together, then the norms, the rotations and the writes to the caches. The gate is handed on where it is\nprojected.\"\"\"\n\nimport torch\n\nfrom .fp8_gemm import fp8_gemm\nfrom .parts import write_parts\nfrom .quantize import quantize\n\n\ndef _tile(rows):\n    \"\"\"Rows and columns of a tile: a grid of about a workgroup a CU, of two rows of tiles from 97 to 256 rows.\"\"\"\n    if rows <= 96:\n        return -(-rows // 16) * 16, 64\n    if rows <= 256:\n        return -(-rows // 32) * 16, 128\n    return -(-(rows - 256) // 64) * 16 + 64, 128\n\n\ndef run(\n    hidden_states,\n    qkv_proj_weight,\n    qkv_proj_weight_scale,\n    index_qk_proj_weight,\n    index_qk_proj_weight_scale,\n    q_norm_weight,\n    k_norm_weight,\n    index_q_norm_weight,\n    index_k_norm_weight,\n    eps,\n    positions,\n    cos_sin_cache,\n    cache_locations,\n    key_cache,\n    value_cache,\n    index_ring_slots,\n    index_ring,\n    index_ring_positions,\n    index_group_slots,\n    index_write_slots,\n    index_keys,\n):\n    device, bf16 = hidden_states.device, hidden_states.dtype\n    (rows, n), columns, index_columns = hidden_states.shape, len(qkv_proj_weight), len(index_qk_proj_weight)\n    kv, d, e = *key_cache.shape[1:], index_keys.shape[2]\n    heads = columns // d // 2 - kv\n    sizes = (heads * d, heads * d, 2 * kv * d + index_columns)  # the gate, the queries, the others\n    projected = torch.empty((rows * sum(sizes),), dtype=bf16, device=device)\n    gate, queries, others = (part.view(rows, -1) for part in projected.split([rows * size for size in sizes]))\n    query = torch.empty((rows, heads, d), dtype=bf16, device=device)\n    index_query = torch.empty((rows, index_columns // e - 1, e), dtype=bf16, device=device)\n    gate = gate.view(rows, heads, d)\n    if rows == 0:\n        return query, gate, index_query\n    values = torch.empty((rows, n), dtype=torch.float8_e4m3fn, device=device)\n    scales = torch.empty((rows,), dtype=torch.float32, device=device)\n    quantize(hidden_states, values, scales)\n    weights, weight_scales = (qkv_proj_weight, index_qk_proj_weight), (qkv_proj_weight_scale, index_qk_proj_weight_scale)\n    fp8_gemm(values, scales, weights, weight_scales, projected, heads * d, _tile(rows), d)\n    write_parts(\n        queries, others, q_norm_weight, k_norm_weight, index_q_norm_weight, index_k_norm_weight, eps, positions,\n        cos_sin_cache, cache_locations, key_cache, value_cache, index_ring_slots, index_ring, index_ring_positions,\n        index_group_slots, index_write_slots, index_keys, query, index_query,\n    )  # fmt: skip\n    return query, gate, index_query\n",
+    "parts.py": "\"\"\"What follows the projections, in one launch: a program has one part of a row, a head as projected of queries, or of\nothers, which has a row's keys, then its values, the index's queries and the index's key. A query or key head is\nRMS-normalized, rounded to bf16, rotated on its first values and rounded again; queries go to the output, keys and values\nto the KV pool. An index query head likewise; its rotation rounds the cosine, the sine and each product, as sglang's does.\nThe last part has the row's index key: written to the ring of keys that wait for their block, and, of a row that completes\none, the block's mean, normalized and rotated, to the index.\"\"\"\n\nimport triton\nimport triton.language as tl\n\nSECTION_HEIGHT = tl.constexpr(11)  # of the rotary frequencies, interleaved with the 11 of the time\nSECTION_WIDTH = tl.constexpr(10)\n\n\n@triton.jit\ndef _bf16(x):\n    return x.to(tl.bfloat16).to(tl.float32)\n\n\n@triton.jit\ndef _pool_value(x, pool):\n    \"\"\"x as torch casts it to the pool's dtype: FP8 e4m3fn has no infinity, past 464 it is NaN.\"\"\"\n    if pool.dtype.element_ty == tl.float8e4nv:\n        x = tl.where(tl.abs(x) > 464.0, float(\"nan\"), x)\n    return x.to(pool.dtype.element_ty)\n\n\n@triton.jit\ndef _partner(columns, ROTARY: tl.constexpr):\n    \"\"\"The value each value of a head is rotated with, itself where it is not rotated: NeoX, i with i + ROTARY / 2.\"\"\"\n    HALF: tl.constexpr = ROTARY // 2\n    return tl.where(columns < ROTARY, tl.where(columns < HALF, columns + HALF, columns - HALF), columns)\n\n\n@triton.jit\ndef _positions(first, axis_step, columns, there, ROTARY: tl.constexpr):\n    \"\"\"The position the rotation of each value goes by: a row's of the time, at first, of the height or of the width.\"\"\"\n    HALF: tl.constexpr = ROTARY // 2\n    frequency = tl.where(columns < HALF, columns, columns - HALF)\n    height = (frequency % 3 == 1) & (frequency < 3 * SECTION_HEIGHT)\n    width = (frequency % 3 == 2) & (frequency < 3 * SECTION_WIDTH)\n    axis = tl.where(height, 1, tl.where(width, 2, 0)).to(tl.int64)\n    return tl.load(first + axis * axis_step, mask=there & (columns < ROTARY), other=0)\n\n\n@triton.jit\ndef _normalized_and_rotated(x, xp, norm, eps, positions, cos_sin,\n                            SIZE: tl.constexpr, ROTARY: tl.constexpr, ROUNDED: tl.constexpr):  # fmt: skip\n    \"\"\"A head x; xp has each value's partner. ROUNDED: the cosines, sines and products are.\"\"\"\n    HALF: tl.constexpr = ROTARY // 2\n    columns = tl.arange(0, SIZE)\n    inverse = tl.rsqrt(tl.sum(x * x) / SIZE + eps)\n    y = _bf16(x * inverse * (tl.load(norm + columns).to(tl.float32) + 1.0))\n    yp = _bf16(xp * inverse * (tl.load(norm + _partner(columns, ROTARY)).to(tl.float32) + 1.0))\n    turned = columns < ROTARY\n    at = cos_sin + positions * ROTARY + tl.where(columns < HALF, columns, columns - HALF)\n    cos = tl.load(at, mask=turned, other=1.0)\n    sin = tl.load(at + HALF, mask=turned, other=0.0)\n    if ROUNDED:\n        a, b = _bf16(y * _bf16(cos)), _bf16(yp * _bf16(sin))\n    else:\n        a, b = y * cos, yp * sin\n    return tl.where(turned, tl.where(columns < HALF, a - b, a + b), y).to(tl.bfloat16)\n\n\n@triton.jit\ndef _head(source, norm, eps, position, axis_step, cos_sin,\n          SIZE: tl.constexpr, ROTARY: tl.constexpr, ROUNDED: tl.constexpr):  # fmt: skip\n    \"\"\"The projected head at source, normalized and rotated.\"\"\"\n    columns = tl.arange(0, SIZE)\n    x = tl.load(source + columns).to(tl.float32)\n    xp = tl.load(source + _partner(columns, ROTARY)).to(tl.float32)\n    positions = _positions(position, axis_step, columns, True, ROTARY)\n    return _normalized_and_rotated(x, xp, norm, eps, positions, cos_sin, SIZE, ROTARY, ROUNDED)\n\n\n@triton.jit\ndef _index_key(keys, width, row, rows, positions, axis_step, cos_sin, ring_slots, ring, ring_positions, group_slots,\n               write_slots, index_keys, norm, eps,\n               E: tl.constexpr, ROTARY: tl.constexpr, RATIO: tl.constexpr):  # fmt: skip\n    \"\"\"The row's index key, at keys + row * width, to the ring, and the block it completes, if it does, to the index.\"\"\"\n    columns = tl.arange(0, E)\n    own = tl.load(ring_slots + row)\n    tl.store(ring + own * E + columns, tl.load(keys + row * width + columns))\n    for axis in tl.static_range(3):\n        tl.store(ring_positions + own * 3 + axis, tl.load(positions + axis * axis_step + row))\n    write = tl.load(write_slots + row).to(tl.int64)\n    if write != 0:\n        total = tl.zeros([E], dtype=tl.float32)\n        total_p = tl.zeros([E], dtype=tl.float32)\n        first = tl.zeros([E], dtype=tl.int64)\n        for j in tl.static_range(RATIO):\n            # The block's keys are what sglang finds in the ring when all rows have written it: a slot has the key of the\n            # last row of the step that has the slot, the block's own token's or that of the token RATIO after it, else\n            # what an earlier step left. The other rows write at the same time, so a key of the step is read as projected.\n            slot = tl.load(group_slots + row * RATIO + j).to(tl.int64)\n            its, later = row - (RATIO - 1 - j), row + j + 1\n            is_its = (its >= 0) & (tl.load(ring_slots + tl.maximum(its, 0)) == slot)\n            is_later = (later < rows) & (tl.load(ring_slots + tl.minimum(later, rows - 1)) == slot)\n            of_step = is_its | is_later\n            writer = tl.where(is_its, its, later)\n            at = tl.where(of_step, keys + writer * width, ring + slot * E)\n            total += tl.load(at + columns).to(tl.float32)\n            total_p += tl.load(at + _partner(columns, ROTARY)).to(tl.float32)\n            if j == 0:\n                stepped = _positions(positions + tl.where(of_step, writer, 0), axis_step, columns, of_step, ROTARY)\n                waiting = _positions(ring_positions + slot * 3, 1, columns, ~of_step, ROTARY)\n                first = tl.where(of_step, stepped, waiting)\n        mean, mean_p = _bf16(total / RATIO), _bf16(total_p / RATIO)\n        block = _normalized_and_rotated(mean, mean_p, norm, eps, first, cos_sin, E, ROTARY, True)\n        tl.store(index_keys + write * E + columns, block)\n\n\n@triton.jit(do_not_specialize=[\"rows\", \"others_width\", \"axis_step\", \"eps\"])\ndef _parts(\n    queries, others, others_width, q_norm, k_norm, index_q_norm, index_k_norm, eps, positions, axis_step, cos_sin,\n    locations, key_cache, value_cache, ring_slots, ring, ring_positions, group_slots, write_slots, index_keys,\n    query, index_query, rows,\n    HEADS: tl.constexpr, KV: tl.constexpr, D: tl.constexpr, INDEX_HEADS: tl.constexpr, E: tl.constexpr,\n    ROTARY: tl.constexpr, RATIO: tl.constexpr,\n):  # fmt: skip\n    row = tl.program_id(0).to(tl.int64)\n    part = tl.program_id(1)\n    source = others + row * others_width\n    position = positions + row\n    VALUES_AT: tl.constexpr = KV * D\n    INDEX_AT: tl.constexpr = VALUES_AT + KV * D\n    if part < HEADS:\n        out = _head(queries + (row * HEADS + part) * D, q_norm, eps, position, axis_step, cos_sin, D, ROTARY, False)\n        tl.store(query + (row * HEADS + part) * D + tl.arange(0, D), out)\n    elif part < HEADS + 2 * KV:\n        slot = tl.load(locations + row)  # slot 0 is nobody's\n        if slot != 0:\n            if part < HEADS + KV:\n                head = part - HEADS\n                key = _head(source + head * D, k_norm, eps, position, axis_step, cos_sin, D, ROTARY, False)\n                to = key_cache + (slot * KV + head) * D + tl.arange(0, D)\n                tl.store(to, _pool_value(key.to(tl.float32), key_cache))\n            else:\n                head = part - HEADS - KV\n                value = tl.load(source + VALUES_AT + head * D + tl.arange(0, D)).to(tl.float32)\n                tl.store(value_cache + (slot * KV + head) * D + tl.arange(0, D), _pool_value(value, value_cache))\n    elif part < HEADS + 2 * KV + INDEX_HEADS:\n        index_head = part - HEADS - 2 * KV\n        index_out = _head(source + INDEX_AT + index_head * E, index_q_norm, eps, position, axis_step, cos_sin,\n                          E, ROTARY, True)  # fmt: skip\n        tl.store(index_query + (row * INDEX_HEADS + index_head) * E + tl.arange(0, E), index_out)\n    else:\n        _index_key(others + INDEX_AT + INDEX_HEADS * E, others_width, row, rows, positions, axis_step, cos_sin, ring_slots,\n                   ring, ring_positions, group_slots, write_slots, index_keys, index_k_norm, eps,\n                   E, ROTARY, RATIO)  # fmt: skip\n\n\ndef write_parts(\n    queries, others, q_norm_weight, k_norm_weight, index_q_norm_weight, index_k_norm_weight, eps, positions, cos_sin_cache,\n    cache_locations, key_cache, value_cache, index_ring_slots, index_ring, index_ring_positions, index_group_slots,\n    index_write_slots, index_keys, query, index_query,\n):  # fmt: skip\n    rows, heads, d = query.shape\n    kv, index_heads, e = key_cache.shape[1], *index_query.shape[1:]\n    _parts[(rows, heads + 2 * kv + index_heads + 1)](\n        queries, others, others.stride(0), q_norm_weight, k_norm_weight, index_q_norm_weight, index_k_norm_weight, eps,\n        positions, positions.stride(0), cos_sin_cache, cache_locations, key_cache, value_cache, index_ring_slots,\n        index_ring, index_ring_positions, index_group_slots, index_write_slots, index_keys, query, index_query, rows,\n        HEADS=heads, KV=kv, D=d, INDEX_HEADS=index_heads, E=e, ROTARY=cos_sin_cache.shape[1],\n        RATIO=index_group_slots.shape[1], num_warps=1,\n        enable_fp_fusion=False,  # the rotation's products are rounded apart, as sglang's are\n    )  # fmt: skip\n",
+    "quantize.py": "\"\"\"Rows quantized to FP8, each at its own largest magnitude, as sglang's per_token_group_quant_fp8 does it.\"\"\"\n\nimport triton\nimport triton.language as tl\n\n\n@triton.jit(do_not_specialize=[\"columns\"])\ndef _quantize(x, values, scales, columns, WIDTH: tl.constexpr):\n    row = tl.program_id(0).to(tl.int64)\n    column = tl.arange(0, WIDTH)\n    there = column < columns\n    y = tl.load(x + row * columns + column, mask=there, other=0.0).to(tl.float32)\n    scale = tl.maximum(tl.max(tl.abs(y)), 1e-10) / 448.0\n    tl.store(values + row * columns + column, tl.clamp(y * (1.0 / scale), -448.0, 448.0).to(tl.float8e4nv), mask=there)\n    tl.store(scales + row, scale)\n\n\ndef quantize(x, values, scales):\n    rows, columns = x.shape\n    _quantize[(rows,)](x, values, scales, columns, WIDTH=1 << (columns - 1).bit_length(), num_warps=4)\n"
+  }
+}

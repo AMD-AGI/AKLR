@@ -1,0 +1,2264 @@
+{
+  "operator": "sglang.qwen38_gdn_prefill@1",
+  "description": "Qwen3.8-Flash-Next's gated DeltaNet in a prefill of 1 to 16384 rows, from the input projections to the output projection, one sequence or several, with sglang's snapshots for its prefix cache. 8 launches, 10 above 1472 rows: the rows' fp8 codes; the first input projection in FlyDSL and the second in Gluon; the convolution of the queries and keys; what the delta rule reads of each chunk; the delta rule chunk after chunk, long sequences cut into runs that start at once from states chained out of the runs' summaries; the gated norm to fp8 codes; the output projection in FlyDSL. Rows and sequences are arguments of the launches, the sequences' lengths are read on the GPU. The parts are AKLR main's gdn_prefill_core, gdn_sigmoid_norm_token_fp8_quant and mm_fp8.",
+  "authors": [
+    "AKLR-Qwen4",
+    "kyle-256"
+  ],
+  "arch": "gfx950",
+  "workloads": [
+    {
+      "operator": "sglang.qwen38_gdn_prefill@1",
+      "axes": {
+        "hidden": {
+          "fixed": 2560
+        },
+        "projected": {
+          "fixed": 16384
+        },
+        "gates": {
+          "fixed": 96
+        },
+        "channels": {
+          "fixed": 10240
+        },
+        "value_width": {
+          "fixed": 6144
+        },
+        "v_heads": {
+          "fixed": 48
+        },
+        "value_dim": {
+          "fixed": 128
+        },
+        "key_dim": {
+          "fixed": 128
+        },
+        "taps": {
+          "fixed": 4
+        },
+        "history": {
+          "fixed": 3
+        },
+        "one": {
+          "fixed": 1
+        },
+        "m": {
+          "range": [
+            1,
+            64
+          ]
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkvz_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkvz_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "ba_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "ba_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "conv_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "a_log": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "dt_bias": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "out_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "conv_state": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "delta_state": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cache_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "cu_seqlens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "has_prefix": {
+          "tensor": {
+            "dtype": "bool"
+          }
+        },
+        "snapshot_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "snapshot_tokens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        }
+      },
+      "traces": [
+        "traces/prefill_1_64.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_gdn_prefill@1",
+      "axes": {
+        "hidden": {
+          "fixed": 2560
+        },
+        "projected": {
+          "fixed": 16384
+        },
+        "gates": {
+          "fixed": 96
+        },
+        "channels": {
+          "fixed": 10240
+        },
+        "value_width": {
+          "fixed": 6144
+        },
+        "v_heads": {
+          "fixed": 48
+        },
+        "value_dim": {
+          "fixed": 128
+        },
+        "key_dim": {
+          "fixed": 128
+        },
+        "taps": {
+          "fixed": 4
+        },
+        "history": {
+          "fixed": 3
+        },
+        "one": {
+          "fixed": 1
+        },
+        "m": {
+          "range": [
+            65,
+            256
+          ]
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkvz_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkvz_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "ba_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "ba_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "conv_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "a_log": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "dt_bias": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "out_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "conv_state": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "delta_state": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cache_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "cu_seqlens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "has_prefix": {
+          "tensor": {
+            "dtype": "bool"
+          }
+        },
+        "snapshot_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "snapshot_tokens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        }
+      },
+      "traces": [
+        "traces/prefill_65_256.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_gdn_prefill@1",
+      "axes": {
+        "hidden": {
+          "fixed": 2560
+        },
+        "projected": {
+          "fixed": 16384
+        },
+        "gates": {
+          "fixed": 96
+        },
+        "channels": {
+          "fixed": 10240
+        },
+        "value_width": {
+          "fixed": 6144
+        },
+        "v_heads": {
+          "fixed": 48
+        },
+        "value_dim": {
+          "fixed": 128
+        },
+        "key_dim": {
+          "fixed": 128
+        },
+        "taps": {
+          "fixed": 4
+        },
+        "history": {
+          "fixed": 3
+        },
+        "one": {
+          "fixed": 1
+        },
+        "m": {
+          "range": [
+            257,
+            1024
+          ]
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkvz_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkvz_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "ba_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "ba_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "conv_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "a_log": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "dt_bias": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "out_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "conv_state": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "delta_state": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cache_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "cu_seqlens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "has_prefix": {
+          "tensor": {
+            "dtype": "bool"
+          }
+        },
+        "snapshot_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "snapshot_tokens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        }
+      },
+      "traces": [
+        "traces/prefill_257_1024.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_gdn_prefill@1",
+      "axes": {
+        "hidden": {
+          "fixed": 2560
+        },
+        "projected": {
+          "fixed": 16384
+        },
+        "gates": {
+          "fixed": 96
+        },
+        "channels": {
+          "fixed": 10240
+        },
+        "value_width": {
+          "fixed": 6144
+        },
+        "v_heads": {
+          "fixed": 48
+        },
+        "value_dim": {
+          "fixed": 128
+        },
+        "key_dim": {
+          "fixed": 128
+        },
+        "taps": {
+          "fixed": 4
+        },
+        "history": {
+          "fixed": 3
+        },
+        "one": {
+          "fixed": 1
+        },
+        "m": {
+          "range": [
+            1025,
+            2048
+          ]
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkvz_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkvz_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "ba_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "ba_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "conv_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "a_log": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "dt_bias": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "out_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "conv_state": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "delta_state": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cache_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "cu_seqlens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "has_prefix": {
+          "tensor": {
+            "dtype": "bool"
+          }
+        },
+        "snapshot_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "snapshot_tokens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        }
+      },
+      "traces": [
+        "traces/prefill_1025_2048.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_gdn_prefill@1",
+      "axes": {
+        "hidden": {
+          "fixed": 2560
+        },
+        "projected": {
+          "fixed": 16384
+        },
+        "gates": {
+          "fixed": 96
+        },
+        "channels": {
+          "fixed": 10240
+        },
+        "value_width": {
+          "fixed": 6144
+        },
+        "v_heads": {
+          "fixed": 48
+        },
+        "value_dim": {
+          "fixed": 128
+        },
+        "key_dim": {
+          "fixed": 128
+        },
+        "taps": {
+          "fixed": 4
+        },
+        "history": {
+          "fixed": 3
+        },
+        "one": {
+          "fixed": 1
+        },
+        "m": {
+          "range": [
+            2049,
+            4096
+          ]
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkvz_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkvz_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "ba_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "ba_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "conv_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "a_log": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "dt_bias": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "out_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "conv_state": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "delta_state": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cache_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "cu_seqlens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "has_prefix": {
+          "tensor": {
+            "dtype": "bool"
+          }
+        },
+        "snapshot_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "snapshot_tokens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        }
+      },
+      "traces": [
+        "traces/prefill_2049_4096.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_gdn_prefill@1",
+      "axes": {
+        "hidden": {
+          "fixed": 2560
+        },
+        "projected": {
+          "fixed": 16384
+        },
+        "gates": {
+          "fixed": 96
+        },
+        "channels": {
+          "fixed": 10240
+        },
+        "value_width": {
+          "fixed": 6144
+        },
+        "v_heads": {
+          "fixed": 48
+        },
+        "value_dim": {
+          "fixed": 128
+        },
+        "key_dim": {
+          "fixed": 128
+        },
+        "taps": {
+          "fixed": 4
+        },
+        "history": {
+          "fixed": 3
+        },
+        "one": {
+          "fixed": 1
+        },
+        "m": {
+          "range": [
+            4097,
+            8192
+          ]
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkvz_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkvz_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "ba_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "ba_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "conv_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "a_log": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "dt_bias": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "out_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "conv_state": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "delta_state": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cache_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "cu_seqlens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "has_prefix": {
+          "tensor": {
+            "dtype": "bool"
+          }
+        },
+        "snapshot_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "snapshot_tokens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        }
+      },
+      "traces": [
+        "traces/prefill_4097_8192.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_gdn_prefill@1",
+      "axes": {
+        "hidden": {
+          "fixed": 2560
+        },
+        "projected": {
+          "fixed": 16384
+        },
+        "gates": {
+          "fixed": 96
+        },
+        "channels": {
+          "fixed": 10240
+        },
+        "value_width": {
+          "fixed": 6144
+        },
+        "v_heads": {
+          "fixed": 48
+        },
+        "value_dim": {
+          "fixed": 128
+        },
+        "key_dim": {
+          "fixed": 128
+        },
+        "taps": {
+          "fixed": 4
+        },
+        "history": {
+          "fixed": 3
+        },
+        "one": {
+          "fixed": 1
+        },
+        "m": {
+          "range": [
+            8193,
+            16383
+          ]
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkvz_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkvz_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "ba_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "ba_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "conv_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "a_log": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "dt_bias": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "out_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "conv_state": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "delta_state": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cache_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "cu_seqlens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "has_prefix": {
+          "tensor": {
+            "dtype": "bool"
+          }
+        },
+        "snapshot_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "snapshot_tokens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        }
+      },
+      "traces": [
+        "traces/prefill_8193_16383.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_gdn_prefill@1",
+      "axes": {
+        "hidden": {
+          "fixed": 2560
+        },
+        "projected": {
+          "fixed": 16384
+        },
+        "gates": {
+          "fixed": 96
+        },
+        "channels": {
+          "fixed": 10240
+        },
+        "value_width": {
+          "fixed": 6144
+        },
+        "v_heads": {
+          "fixed": 48
+        },
+        "value_dim": {
+          "fixed": 128
+        },
+        "key_dim": {
+          "fixed": 128
+        },
+        "taps": {
+          "fixed": 4
+        },
+        "history": {
+          "fixed": 3
+        },
+        "one": {
+          "fixed": 1
+        },
+        "m": {
+          "fixed": 16384
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkvz_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkvz_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "ba_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "ba_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "conv_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "a_log": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "dt_bias": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "out_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "conv_state": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "delta_state": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cache_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "cu_seqlens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "has_prefix": {
+          "tensor": {
+            "dtype": "bool"
+          }
+        },
+        "snapshot_slots": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "snapshot_tokens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        }
+      },
+      "traces": [
+        "traces/prefill_16384_16384.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_gdn_prefill@1",
+      "axes": {
+        "hidden": {
+          "fixed": 2560
+        },
+        "projected": {
+          "fixed": 16384
+        },
+        "gates": {
+          "fixed": 96
+        },
+        "channels": {
+          "fixed": 10240
+        },
+        "value_width": {
+          "fixed": 6144
+        },
+        "v_heads": {
+          "fixed": 48
+        },
+        "value_dim": {
+          "fixed": 128
+        },
+        "key_dim": {
+          "fixed": 128
+        },
+        "taps": {
+          "fixed": 4
+        },
+        "history": {
+          "fixed": 3
+        },
+        "one": {
+          "fixed": 1
+        },
+        "m": {
+          "range": [
+            1,
+            64
+          ]
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkvz_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkvz_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "ba_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "ba_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "conv_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "a_log": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "dt_bias": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "out_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "conv_state": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "delta_state": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cache_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "cu_seqlens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "has_prefix": {
+          "tensor": {
+            "dtype": "bool"
+          }
+        },
+        "snapshot_slots": {
+          "tensor": null
+        },
+        "snapshot_tokens": {
+          "tensor": null
+        },
+        "eps": {
+          "scalar": 1e-06
+        }
+      },
+      "traces": [
+        "traces/prefill_1_64.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_gdn_prefill@1",
+      "axes": {
+        "hidden": {
+          "fixed": 2560
+        },
+        "projected": {
+          "fixed": 16384
+        },
+        "gates": {
+          "fixed": 96
+        },
+        "channels": {
+          "fixed": 10240
+        },
+        "value_width": {
+          "fixed": 6144
+        },
+        "v_heads": {
+          "fixed": 48
+        },
+        "value_dim": {
+          "fixed": 128
+        },
+        "key_dim": {
+          "fixed": 128
+        },
+        "taps": {
+          "fixed": 4
+        },
+        "history": {
+          "fixed": 3
+        },
+        "one": {
+          "fixed": 1
+        },
+        "m": {
+          "range": [
+            65,
+            256
+          ]
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkvz_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkvz_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "ba_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "ba_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "conv_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "a_log": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "dt_bias": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "out_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "conv_state": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "delta_state": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cache_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "cu_seqlens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "has_prefix": {
+          "tensor": {
+            "dtype": "bool"
+          }
+        },
+        "snapshot_slots": {
+          "tensor": null
+        },
+        "snapshot_tokens": {
+          "tensor": null
+        },
+        "eps": {
+          "scalar": 1e-06
+        }
+      },
+      "traces": [
+        "traces/prefill_65_256.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_gdn_prefill@1",
+      "axes": {
+        "hidden": {
+          "fixed": 2560
+        },
+        "projected": {
+          "fixed": 16384
+        },
+        "gates": {
+          "fixed": 96
+        },
+        "channels": {
+          "fixed": 10240
+        },
+        "value_width": {
+          "fixed": 6144
+        },
+        "v_heads": {
+          "fixed": 48
+        },
+        "value_dim": {
+          "fixed": 128
+        },
+        "key_dim": {
+          "fixed": 128
+        },
+        "taps": {
+          "fixed": 4
+        },
+        "history": {
+          "fixed": 3
+        },
+        "one": {
+          "fixed": 1
+        },
+        "m": {
+          "range": [
+            257,
+            1024
+          ]
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkvz_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkvz_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "ba_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "ba_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "conv_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "a_log": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "dt_bias": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "out_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "conv_state": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "delta_state": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cache_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "cu_seqlens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "has_prefix": {
+          "tensor": {
+            "dtype": "bool"
+          }
+        },
+        "snapshot_slots": {
+          "tensor": null
+        },
+        "snapshot_tokens": {
+          "tensor": null
+        },
+        "eps": {
+          "scalar": 1e-06
+        }
+      },
+      "traces": [
+        "traces/prefill_257_1024.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_gdn_prefill@1",
+      "axes": {
+        "hidden": {
+          "fixed": 2560
+        },
+        "projected": {
+          "fixed": 16384
+        },
+        "gates": {
+          "fixed": 96
+        },
+        "channels": {
+          "fixed": 10240
+        },
+        "value_width": {
+          "fixed": 6144
+        },
+        "v_heads": {
+          "fixed": 48
+        },
+        "value_dim": {
+          "fixed": 128
+        },
+        "key_dim": {
+          "fixed": 128
+        },
+        "taps": {
+          "fixed": 4
+        },
+        "history": {
+          "fixed": 3
+        },
+        "one": {
+          "fixed": 1
+        },
+        "m": {
+          "range": [
+            1025,
+            2048
+          ]
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkvz_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkvz_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "ba_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "ba_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "conv_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "a_log": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "dt_bias": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "out_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "conv_state": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "delta_state": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cache_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "cu_seqlens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "has_prefix": {
+          "tensor": {
+            "dtype": "bool"
+          }
+        },
+        "snapshot_slots": {
+          "tensor": null
+        },
+        "snapshot_tokens": {
+          "tensor": null
+        },
+        "eps": {
+          "scalar": 1e-06
+        }
+      },
+      "traces": [
+        "traces/prefill_1025_2048.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_gdn_prefill@1",
+      "axes": {
+        "hidden": {
+          "fixed": 2560
+        },
+        "projected": {
+          "fixed": 16384
+        },
+        "gates": {
+          "fixed": 96
+        },
+        "channels": {
+          "fixed": 10240
+        },
+        "value_width": {
+          "fixed": 6144
+        },
+        "v_heads": {
+          "fixed": 48
+        },
+        "value_dim": {
+          "fixed": 128
+        },
+        "key_dim": {
+          "fixed": 128
+        },
+        "taps": {
+          "fixed": 4
+        },
+        "history": {
+          "fixed": 3
+        },
+        "one": {
+          "fixed": 1
+        },
+        "m": {
+          "range": [
+            2049,
+            4096
+          ]
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkvz_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkvz_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "ba_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "ba_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "conv_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "a_log": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "dt_bias": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "out_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "conv_state": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "delta_state": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cache_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "cu_seqlens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "has_prefix": {
+          "tensor": {
+            "dtype": "bool"
+          }
+        },
+        "snapshot_slots": {
+          "tensor": null
+        },
+        "snapshot_tokens": {
+          "tensor": null
+        },
+        "eps": {
+          "scalar": 1e-06
+        }
+      },
+      "traces": [
+        "traces/prefill_2049_4096.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_gdn_prefill@1",
+      "axes": {
+        "hidden": {
+          "fixed": 2560
+        },
+        "projected": {
+          "fixed": 16384
+        },
+        "gates": {
+          "fixed": 96
+        },
+        "channels": {
+          "fixed": 10240
+        },
+        "value_width": {
+          "fixed": 6144
+        },
+        "v_heads": {
+          "fixed": 48
+        },
+        "value_dim": {
+          "fixed": 128
+        },
+        "key_dim": {
+          "fixed": 128
+        },
+        "taps": {
+          "fixed": 4
+        },
+        "history": {
+          "fixed": 3
+        },
+        "one": {
+          "fixed": 1
+        },
+        "m": {
+          "range": [
+            4097,
+            8192
+          ]
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkvz_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkvz_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "ba_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "ba_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "conv_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "a_log": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "dt_bias": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "out_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "conv_state": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "delta_state": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cache_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "cu_seqlens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "has_prefix": {
+          "tensor": {
+            "dtype": "bool"
+          }
+        },
+        "snapshot_slots": {
+          "tensor": null
+        },
+        "snapshot_tokens": {
+          "tensor": null
+        },
+        "eps": {
+          "scalar": 1e-06
+        }
+      },
+      "traces": [
+        "traces/prefill_4097_8192.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_gdn_prefill@1",
+      "axes": {
+        "hidden": {
+          "fixed": 2560
+        },
+        "projected": {
+          "fixed": 16384
+        },
+        "gates": {
+          "fixed": 96
+        },
+        "channels": {
+          "fixed": 10240
+        },
+        "value_width": {
+          "fixed": 6144
+        },
+        "v_heads": {
+          "fixed": 48
+        },
+        "value_dim": {
+          "fixed": 128
+        },
+        "key_dim": {
+          "fixed": 128
+        },
+        "taps": {
+          "fixed": 4
+        },
+        "history": {
+          "fixed": 3
+        },
+        "one": {
+          "fixed": 1
+        },
+        "m": {
+          "range": [
+            8193,
+            16383
+          ]
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkvz_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkvz_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "ba_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "ba_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "conv_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "a_log": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "dt_bias": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "out_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "conv_state": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "delta_state": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cache_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "cu_seqlens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "has_prefix": {
+          "tensor": {
+            "dtype": "bool"
+          }
+        },
+        "snapshot_slots": {
+          "tensor": null
+        },
+        "snapshot_tokens": {
+          "tensor": null
+        },
+        "eps": {
+          "scalar": 1e-06
+        }
+      },
+      "traces": [
+        "traces/prefill_8193_16383.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_gdn_prefill@1",
+      "axes": {
+        "hidden": {
+          "fixed": 2560
+        },
+        "projected": {
+          "fixed": 16384
+        },
+        "gates": {
+          "fixed": 96
+        },
+        "channels": {
+          "fixed": 10240
+        },
+        "value_width": {
+          "fixed": 6144
+        },
+        "v_heads": {
+          "fixed": 48
+        },
+        "value_dim": {
+          "fixed": 128
+        },
+        "key_dim": {
+          "fixed": 128
+        },
+        "taps": {
+          "fixed": 4
+        },
+        "history": {
+          "fixed": 3
+        },
+        "one": {
+          "fixed": 1
+        },
+        "m": {
+          "fixed": 16384
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkvz_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkvz_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "ba_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "ba_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "conv_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "a_log": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "dt_bias": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "out_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "conv_state": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "delta_state": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cache_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "cu_seqlens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "has_prefix": {
+          "tensor": {
+            "dtype": "bool"
+          }
+        },
+        "snapshot_slots": {
+          "tensor": null
+        },
+        "snapshot_tokens": {
+          "tensor": null
+        },
+        "eps": {
+          "scalar": 1e-06
+        }
+      },
+      "traces": [
+        "traces/prefill_16384_16384.json"
+      ]
+    }
+  ],
+  "language": "triton",
+  "requires": {
+    "triton": ">=3.8",
+    "flydsl": ">=0.5.1"
+  },
+  "entry": "kernel.py::run",
+  "sources": {
+    "conv.py": "# Portions copyright (c) 2026 LightSeek Foundation, under the MIT License:\n#\n# Permission is hereby granted, free of charge, to any person obtaining a copy\n# of this software and associated documentation files (the \"Software\"), to deal\n# in the Software without restriction, including without limitation the rights\n# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell\n# copies of the Software, and to permit persons to whom the Software is\n# furnished to do so, subject to the following conditions:\n#\n# The above copyright notice and this permission notice shall be included in\n# all copies or substantial portions of the Software.\n#\n# THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\n# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\n# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\n# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\n# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\n# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\n# SOFTWARE.\n\"\"\"The convolution of the queries and keys, and their l2 norm.\"\"\"\n\nimport triton\nimport triton.language as tl\nfrom triton.language.extra import libdevice\n\nLOG2E = tl.constexpr(1.4426950408889634)\nAHEAD = tl.constexpr(8)  # rows asked for before they are due\n\n\n@triton.jit\ndef _sequence_of(cu_seqlens, n_seq, row):\n    \"\"\"(first row, index) of the sequence row is in.\"\"\"\n    first, sequence = row * 0, row * 0\n    for base in range(1, n_seq, 64):\n        i = base + tl.arange(0, 64)\n        start = tl.load(cu_seqlens + i, mask=i < n_seq, other=0)\n        begun = (i < n_seq) & (start <= row)\n        first = tl.maximum(first, tl.max(tl.where(begun, start, 0), axis=0))\n        sequence = tl.maximum(sequence, tl.max(tl.where(begun, i, 0), axis=0))\n    return first, sequence\n\n\n@triton.jit\ndef silu_bf16(x):\n    return (x * libdevice.fast_dividef(1.0, 1.0 + tl.exp2(x * -LOG2E))).to(tl.bfloat16)\n\n\n@triton.jit\ndef xcd_item(pid, n):\n    \"\"\"The item of program pid of n: the programs of one of the 8 XCDs, which pid goes round, get one range of items, so\n    that neighbours share its L2.\"\"\"\n    each = (n + 7) // 8\n    longer = n - (each - 1) * 8\n    xcd = pid % 8\n    return xcd * each + pid // 8 - (xcd >= longer).to(tl.int32) * (xcd - longer)\n\n\n@triton.jit\ndef _row(raw, row, rows, PROJ: tl.constexpr):\n    return tl.load(raw + row.to(tl.int64) * PROJ, mask=(row >= 0) & (row < rows), other=0.0)\n\n\n@triton.jit\ndef _convolved(\n    raw, taps, ahead, history, cache_indices, has_prefix, cu_seqlens, rows, n_seq, row0, out, INSIDE: tl.constexpr,\n    BR: tl.constexpr, HPB: tl.constexpr, D: tl.constexpr, PROJ: tl.constexpr, CONV: tl.constexpr, STRIDE: tl.constexpr,\n):  # fmt: skip\n    \"\"\"BR rows from row0 on. ahead: the raw rows from row0 - 3 on, to which each row adds one before it stores. INSIDE:\n    no row needs its slot's history.\"\"\"\n    for k in tl.static_range(BR):\n        row = row0 + k\n        if k + AHEAD < BR:\n            ahead += (_row(raw, row + AHEAD, rows, PROJ),)\n        x = ()\n        for i in tl.static_range(4):\n            x += (ahead[k + i].to(tl.float32),)\n        if not INSIDE:\n            first, sequence = _sequence_of(cu_seqlens, n_seq, row)\n            slot = tl.load(cache_indices + sequence).to(tl.int64)\n            goes_on = tl.load(has_prefix + sequence).to(tl.int32) != 0\n            before = ()\n            for i in tl.static_range(3):\n                old = tl.load(\n                    history + slot * (CONV * 3) + (row - first) + i, mask=goes_on & (row - first + i < 3), other=0.0\n                )\n                before += (tl.where(row - 3 + i >= first, x[i], old.to(tl.float32)),)\n            x = before + (x[3],)\n        y = silu_bf16(taps[0] * x[0] + taps[1] * x[1] + taps[2] * x[2] + taps[3] * x[3]).to(tl.float32)\n        y = tl.reshape(y, [HPB, D])\n        y *= tl.rsqrt(tl.sum(y * y, axis=1) + 1e-6)[:, None]\n        to = out + row.to(tl.int64) * STRIDE + tl.arange(0, HPB * D)\n        tl.store(to, tl.reshape(y, [HPB * D]).to(tl.bfloat16), mask=row < rows)\n\n\n@triton.jit(do_not_specialize=[\"rows\", \"n_seq\"])\ndef convolve_qk(\n    projected, conv_state, conv_weight, cache_indices, has_prefix, cu_seqlens, rows, n_seq, qk,\n    HQ: tl.constexpr, D: tl.constexpr, PROJ: tl.constexpr, CONV: tl.constexpr, BR: tl.constexpr, HPB: tl.constexpr,\n):  # fmt: skip\n    \"\"\"A program convolves BR rows of HPB heads of the queries or keys, silu and l2 norm behind it, into qk\n    [2, rows, HQ, D]. Of a sequence's first rows the slot's history is what stands before them, or 0.\"\"\"\n    row_blocks = tl.cdiv(rows, BR)\n    item = xcd_item(tl.program_id(0), row_blocks * (2 * HQ // HPB))\n    row0 = item % row_blocks * BR\n    head = item // row_blocks * HPB\n    channels = head * D + tl.arange(0, HPB * D)\n    raw = projected + channels\n    taps, ahead = (), ()\n    for i in tl.static_range(4):\n        taps += (tl.load(conv_weight + channels * 4 + i).to(tl.float32),)\n    for i in tl.static_range(3 + AHEAD):\n        ahead += (_row(raw, row0 - 3 + i, rows, PROJ),)\n    first, _ = _sequence_of(cu_seqlens, n_seq, row0)\n    last, _ = _sequence_of(cu_seqlens, n_seq, tl.minimum(row0 + BR - 1, rows - 1))\n    out = qk + (head // HQ * rows).to(tl.int64) * (HQ * D) + head % HQ * D\n    history = conv_state + channels * 3\n    if (first == last) & (row0 - 3 >= first):\n        _convolved(\n            raw, taps, ahead, history, cache_indices, has_prefix, cu_seqlens, rows, n_seq, row0, out, True,\n            BR, HPB, D, PROJ, CONV, HQ * D,\n        )  # fmt: skip\n    else:\n        _convolved(\n            raw, taps, ahead, history, cache_indices, has_prefix, cu_seqlens, rows, n_seq, row0, out, False,\n            BR, HPB, D, PROJ, CONV, HQ * D,\n        )  # fmt: skip\n",
+    "flydsl_calls.py": "\"\"\"What both FlyDSL GEMMs share.\"\"\"\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nfrom flydsl._mlir import ir\nfrom flydsl.expr import const_expr\n\n\ndef tile_of(program, grid_m, grid_n, group, rotated=False):\n    \"\"\"The tile (m, n) of a program. The GPU deals programs round its 8 XCDs; here an XCD gets a range of tiles, group\n    rows of them at a time, so that the programs that read the same weights share its L2. rotated: each group begins at\n    another n.\"\"\"\n    programs = grid_m * grid_n\n    xcd = program % 8\n    item = xcd * (programs // 8) + fx.min(xcd, programs % 8) + program // 8\n    index = item // (group * grid_n)\n    within = item % (group * grid_n)\n    first = index * group\n    rows = fx.min(grid_m - first, group)\n    n = within // rows\n    if const_expr(rotated):\n        n = (n + index * grid_n // 8) % grid_n\n    return first + within % rows, n\n\n\ndef with_options(launch, preloaded):\n    \"\"\"A launch compiled with its first preloaded kernel arguments in registers, without the vectorizer that took values\n    used once.\"\"\"\n    launch.compile_hints.setdefault(\"llvm_options\", {}).update(\n        {\n            \"amdgpu-kernarg-preload\": True,\n            \"amdgpu-kernarg-preload-count\": preloaded,\n            \"slp-vectorize-once-used\": False,\n        }\n    )\n    return launch\n\n\ndef run_compiled(launch, *args):\n    \"\"\"Launches it; the first time that compiles it.\"\"\"\n    if hasattr(launch, \"compiled\"):\n        launch.compiled(*args)\n        return\n    try:\n        launch.compiled = flyc.compile(launch, *args)\n    except Exception:\n        # flydsl leaves its context entered, in which the next compile would fail\n        while ir.Context.current is not None:\n            ir.Context.current.__exit__(None, None, None)\n        raise\n",
+    "gates.py": "\"\"\"The narrow input projection, of the gates: fp8, a scale a row and a scale an output column.\"\"\"\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\ncopies = gl.amd.cdna4.async_copy\nFP8 = gl.constexpr(gl.float8e4nv)\n\n\n@gluon.jit\ndef _copy_step(xs, ws, X, W, xo, wo, xm, wm):\n    copies.buffer_load_to_shared(ws, W, wo, mask=wm, other=0.0)\n    copies.buffer_load_to_shared(xs, X, xo, mask=xm, other=0.0)\n    copies.commit_group()\n\n\n@gluon.jit\ndef _walk(\n    X, W, rows, K: gl.constexpr, COLS: gl.constexpr, BM: gl.constexpr, BN: gl.constexpr, SLOTS: gl.constexpr,\n    WM: gl.constexpr, WN: gl.constexpr,\n):  # fmt: skip\n    \"\"\"X[:BM] @ W[:BN].T in fp32, without the scales, X [rows, K] and W [COLS, K]: both come 128 of K at a time through a\n    ring of LDS slots.\"\"\"\n    STEPS: gl.constexpr = K // 128\n    NW: gl.constexpr = WM * WN\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(4, [16, 16, 128], False, [WM, WN])\n    la: gl.constexpr = gl.DotOperandLayout(0, mma, 16)\n    lb: gl.constexpr = gl.DotOperandLayout(1, mma, 16)\n    by_row: gl.constexpr = gl.BlockedLayout([1, 16], [8, 8], [NW, 1], [1, 0])\n    sx: gl.constexpr = gl.PaddedSharedLayout.with_identity_for([[1024, 32]], [BM, 128], [1, 0])\n    sw: gl.constexpr = gl.PaddedSharedLayout.with_identity_for([[1024, 32]], [BN, 128], [1, 0])\n    r = gl.arange(0, BM, gl.SliceLayout(1, by_row))[:, None]\n    c = gl.arange(0, BN, gl.SliceLayout(1, by_row))[:, None]\n    k = gl.arange(0, 128, gl.SliceLayout(0, by_row))[None, :]\n    xs, ws = (), ()\n    for i in gl.static_range(SLOTS):\n        xs += (gl.allocate_shared_memory(FP8, [BM, 128], sx),)\n        ws += (gl.allocate_shared_memory(FP8, [BN, 128], sw),)\n        _copy_step(xs[i], ws[i], X, W, r * K + k + i * 128, c * K + k + i * 128, r < rows, c < COLS)\n    acc = gl.zeros((BM, BN), gl.float32, mma)\n    for g in gl.static_range(STEPS):\n        copies.wait_group(max(min(SLOTS - 1, STEPS - 1 - g), 0))\n        a = copies.load_shared_relaxed(xs[g % SLOTS], la)\n        b = copies.load_shared_relaxed(ws[g % SLOTS].permute((1, 0)), lb)\n        if g + SLOTS < STEPS:\n            gl.barrier()\n            at = k + (g + SLOTS) * 128\n            _copy_step(xs[g % SLOTS], ws[g % SLOTS], X, W, r * K + at, c * K + at, r < rows, c < COLS)\n        acc = gl.amd.cdna4.mfma_scaled(a, None, \"e4m3\", b, None, \"e4m3\", acc)\n    return acc\n\n\n@gluon.jit\ndef _index(n: gl.constexpr, axis: gl.constexpr, layout: gl.constexpr):\n    \"\"\"arange(n) along axis of a rank-3 tensor in layout.\"\"\"\n    if axis == 0:\n        i = gl.arange(0, n, gl.SliceLayout(1, gl.SliceLayout(2, layout)))[:, None, None]\n    elif axis == 1:\n        i = gl.arange(0, n, gl.SliceLayout(0, gl.SliceLayout(2, layout)))[None, :, None]\n    else:\n        i = gl.arange(0, n, gl.SliceLayout(0, gl.SliceLayout(1, layout)))[None, None, :]\n    return i\n\n\n@gluon.jit\ndef _narrow_product(X, W, rows, K: gl.constexpr, NW: gl.constexpr):\n    \"\"\"X[:16] @ W[:16].T, X [rows, K] and W row by row: the waves split K, and every load is in flight at once.\"\"\"\n    STEPS: gl.constexpr = K // (128 * NW)\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(4, [16, 16, 32], False, [NW, 1, 1])\n    la: gl.constexpr = gl.DotOperandLayout(0, mma, 16)\n    lb: gl.constexpr = gl.DotOperandLayout(1, mma, 16)\n    r = _index(16, 1, la)\n    xo = r * K + _index(NW, 0, la) * (STEPS * 128) + _index(128, 2, la)\n    wo = _index(16, 2, lb) * K + _index(NW, 0, lb) * (STEPS * 128) + _index(128, 1, lb)\n    xs, ws = (), ()\n    for g in gl.static_range(STEPS):\n        ws += (gl.amd.cdna4.buffer_load(W, wo + g * 128),)\n        xs += (gl.amd.cdna4.buffer_load(X, xo + g * 128, mask=r < rows, other=0.0),)\n    acc = gl.zeros((NW, 16, 16), gl.float32, mma)\n    for g in gl.static_range(STEPS):\n        acc = gl.amd.cdna4.mfma(xs[g], ws[g], acc)\n    whole: gl.constexpr = gl.BlockedLayout([NW, 4, 1], [1, 4, 16], [1, 1, NW], [2, 1, 0])\n    return gl.sum(gl.convert_layout(acc, whole), 0)\n\n\n@gluon.jit\ndef _store(Out, product, XS, WS, rows, row0, col0, COLS: gl.constexpr):\n    \"\"\"The product times its rows' and columns' scales, in bf16, into Out [rows, COLS] from (row0, col0) on.\"\"\"\n    layout: gl.constexpr = product.type.layout\n    row = row0 + gl.arange(0, product.type.shape[0], gl.SliceLayout(1, layout))\n    col = col0 + gl.arange(0, product.type.shape[1], gl.SliceLayout(0, layout))\n    y = (\n        product\n        * gl.load(XS + row, mask=row < rows, other=0.0)[:, None]\n        * gl.load(WS + col, mask=col < COLS, other=0.0)[None, :]\n    )\n    at = row[:, None] * COLS + col[None, :]\n    gl.amd.cdna4.buffer_store(y.to(gl.bfloat16), Out, at, mask=(row[:, None] < rows) & (col[None, :] < COLS))\n\n\n@gluon.jit(do_not_specialize=(\"rows\",))\ndef split_k(X, XS, W, WS, Out, rows, K: gl.constexpr, COLS: gl.constexpr, NW: gl.constexpr):\n    \"\"\"Programs of 16 rows and 16 columns whose waves split K.\"\"\"\n    pid = gl.program_id(0)\n    row = pid // (COLS // 16) * 16\n    col = pid % (COLS // 16) * 16\n    product = _narrow_product(X + row.to(gl.int64) * K, W + col * K, rows - row, K, NW)\n    _store(Out, product, XS, WS, rows, row, col, COLS)\n\n\n@gluon.jit(do_not_specialize=(\"rows\",))\ndef all_columns(\n    X, XS, W, WS, Out, rows, K: gl.constexpr, COLS: gl.constexpr, BM: gl.constexpr, BN: gl.constexpr,\n    SLOTS: gl.constexpr, WM: gl.constexpr, WN: gl.constexpr,\n):  # fmt: skip\n    \"\"\"Programs of BM rows and all columns, BN being COLS or above.\"\"\"\n    row = gl.program_id(0) * BM\n    product = _walk(X + row.to(gl.int64) * K, W, rows - row, K, COLS, BM, BN, SLOTS, WM, WN)\n    _store(Out, product, XS, WS, rows, row, 0, COLS)\n\n\ndef project_gates(codes, scales, weight, weight_scale):\n    \"\"\"codes @ weight.T in bf16, the weight row by row.\"\"\"\n    (rows, k), cols = codes.shape, weight.shape[0]\n    out = torch.empty((rows, cols), dtype=torch.bfloat16, device=codes.device)\n    held = (codes, scales, weight, weight_scale, out, rows)\n    if rows > 4096:\n        all_columns[(triton.cdiv(rows, 64),)](*held, K=k, COLS=cols, BM=64, BN=128, SLOTS=4, WM=2, WN=2, num_warps=4)\n    else:\n        split_k[(cols // 16 * triton.cdiv(rows, 16),)](*held, K=k, COLS=cols, NW=4, num_warps=4)\n    return out\n",
+    "gemm.py": "\"\"\"FP8 linears of a scale a row and a scale an output column: which tiles, by the rows, and the launch.\"\"\"\n\nimport functools\n\nimport flydsl.expr as fx\nimport torch\n\nfrom .flydsl_calls import run_compiled\nfrom .gemm4w import compile_fp8_gemm_4w\nfrom .gemm8w import compile_fp8_gemm_8w\n\n# The most rows, and to them a program's waves, rows and columns, and how it is scheduled: compile_fp8_gemm_4w's\n# (xcd_group, start_group) or compile_fp8_gemm_8w's (waves_per_eu, xcd_group, first_half).\nWIDE = (\n    (16, 4, 16, 64, (8, 7)), (32, 4, 32, 64, (8, 13)), (48, 4, 48, 64, (8, 7)), (64, 4, 64, 64, (5, 7)),\n    (80, 4, 80, 64, (8, 13)), (96, 4, 96, 64, (8, 13)), (128, 4, 64, 128, (8, 13)), (160, 4, 80, 128, (8, 13)),\n    (192, 4, 96, 128, (8, 13)), (224, 4, 112, 128, (8, 13)), (256, 4, 128, 128, (8, 13)), (320, 4, 80, 128, (5, 7)),\n    (384, 4, 96, 128, (8, 7)), (448, 4, 112, 128, (8, 7)), (512, 4, 128, 128, (8, 7)),\n    (832, 8, 208, 256, (2, 8, 7)), (1024, 8, 256, 256, (2, 8, 8)), (1664, 8, 208, 256, (4, 5, 7)),\n    (2560, 8, 256, 256, (4, 5, 8)), (6144, 8, 256, 256, (2, 8, 8)), (1 << 30, 8, 256, 256, (1, 8, 8)),\n)  # fmt: skip\nNARROW = (\n    (384, 4, 64, 64, (8, 13)), (576, 4, 96, 64, (8, 7)), (768, 4, 64, 128, (8, 13)), (960, 4, 80, 128, (5, 7)),\n    (1152, 4, 96, 128, (8, 7)), (1344, 4, 112, 128, (8, 7)), (3072, 4, 128, 128, (8, 7)),\n    (5120, 8, 208, 256, (4, 8, 7)), (1 << 30, 8, 256, 256, (1, 8, 8)),\n)  # fmt: skip\n\n\ndef _tile(rows, cols):\n    \"\"\"A program's waves, rows, columns and scheduling, and whether each XCD starts at another column.\"\"\"\n    tile = next(tile for most, *tile in (WIDE if cols > 4096 else NARROW) if rows <= most)\n    # where the XCDs have the same count of whole groups they would all read the same weights at a time\n    return *tile, tile[1] == 256 and rows % 4096 == 0\n\n\n@functools.cache\ndef _compiled(waves, tile_m, tile_n, scheduled, rotated, cols, k):\n    if waves == 4:\n        return compile_fp8_gemm_4w(cols, k, tile_m, tile_n, *scheduled)\n    return compile_fp8_gemm_8w(cols, k, tile_m, *scheduled, rotated)\n\n\ndef project(codes, scales, weight, weight_scale):\n    \"\"\"codes @ weight.T in bf16, the weight in tiles of 16 x 16.\"\"\"\n    (rows, k), cols = codes.shape, weight.shape[0]\n    out = torch.empty((rows, cols), dtype=torch.bfloat16, device=codes.device)\n    run_compiled(\n        _compiled(*_tile(rows, cols), cols, k), out.view(-1), codes.view(torch.int8).view(-1),\n        weight.view(torch.int8).view(-1), scales.view(-1), weight_scale.view(-1), rows,\n        fx.Stream(torch.cuda.current_stream()),\n    )  # fmt: skip\n    return out\n",
+    "gemm4w.py": "\"\"\"FlyDSL's fp8 GEMM of 4 waves a program on a weight in tiles of 16 x 16.\"\"\"\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nfrom flydsl.expr import const_expr, gpu, range_constexpr, rocdl\nfrom flydsl.expr.typing import BFloat16, Float8E4M3FN, Float32, Int8\nfrom flydsl.expr.typing import Vector as Vec\n\nfrom .flydsl_calls import tile_of, with_options\n\nTILE_K = 256\nMOST_ROWS = 65536\nTHREADS = 256\n\n\ndef compile_fp8_gemm_4w(cols, k, tile_m, tile_n, xcd_group, start_group):\n    \"\"\"fn(out, a, b, scale_a, scale_b, rows, stream): a [rows, k] @ b.T times the scales, in bf16, b [cols, k].\n\n    A program walks K 256 at a time, a through a ring of LDS images and b through 2 in registers. It starts at tile\n    n // start_group of K and wraps around: programs of the same weights read them together from L2, others elsewhere at\n    that time. An XCD takes xcd_group rows of tiles together.\"\"\"\n    k_tiles = k // TILE_K\n    fragments_m, fragments_n = tile_m // 16, tile_n // 64\n    images = 3 if tile_m < 128 else 2  # of 2 of 32 KB each two programs fit a compute unit\n\n    names = [f\"a{i}\" for i in range(images)]\n    image = fx.Array[Float8E4M3FN, tile_m * TILE_K, 16]\n    Lds = fx.struct(type(\"Lds\", (), {\"__annotations__\": dict.fromkeys(names, image)}))\n\n    @flyc.kernel\n    def gemm(\n        a: fx.Tensor, b: fx.Tensor, rows: fx.Int32, out: fx.Tensor, scale_a: fx.Tensor, scale_b: fx.Tensor\n    ):  # fmt: skip\n        tid = fx.thread_idx.x\n        wave, lane = tid // 64, tid % 64\n        at_m, at_n = tile_of(fx.block_idx.x, (rows + tile_m - 1) // tile_m, cols // tile_n, xcd_group)\n        k_start = (at_n // start_group) % k_tiles\n\n        def k_tile(step):\n            tile = step + k_start\n            return (tile >= k_tiles).select(tile - k_tiles, tile)\n\n        mma = fx.make_tiled_mma(\n            fx.make_mma_atom(fx.rocdl.cdna4.MFMA_Scale(16, 16, 128, Float8E4M3FN)),\n            fx.make_layout((1, 4, 1), (0, 1, 0)),\n            fx.make_tile(None, None, fx.make_layout((32, 4), (1, 32))),\n        )\n        of_thread = mma.thr_slice(tid)\n        load = fx.make_copy_atom(fx.rocdl.BufferCopy128b(), Float8E4M3FN)\n        from_lds = fx.make_tiled_copy_A(load, mma).get_slice(tid)\n        from_b = fx.make_tiled_copy_B(load, mma).get_slice(tid)\n\n        b_tile = fx.flat_divide(fx.rocdl.make_buffer_tensor(b), fx.make_tile(tile_n, TILE_K))[None, None, at_n, None]\n        out_buffer = fx.rocdl.make_buffer_tensor(\n            out, max_size=False, num_records_bytes=fx.Int64(rows) * fx.Int64(cols) * fx.Int64(2)\n        )\n        out_tile = fx.flat_divide(out_buffer, fx.make_tile(tile_m, tile_n))[None, None, at_m, at_n]\n\n        lds = fx.SharedAllocator().allocate(Lds).peek()\n        a_lds = [getattr(lds, name) for name in names]\n        image_layout = fx.make_composed_layout(\n            fx.static(fx.SwizzleType.get(4, 4, 4)), fx.make_ordered_layout((tile_m, TILE_K), (1, 0))\n        )\n        a_images = [fx.make_view(one.ptr, image_layout) for one in a_lds]\n        a_parts = [from_lds.partition_S(image) for image in a_images]\n        a_regs = of_thread.make_fragment_A(a_images[0])\n        a_loaded = from_lds.retile(a_regs)\n        b_part = from_b.partition_S(b_tile)\n        b_step = of_thread.partition_B(b_tile).layout(None, None, None, 0)\n        b_regs = [fx.make_fragment_like(b_step, Float8E4M3FN.ir_type) for _ in range(2)]\n        b_loaded = [from_b.retile(regs) for regs in b_regs]\n        acc = of_thread.make_fragment_C(out_tile)\n\n        a_buffer = fx.rocdl.make_buffer_tensor(\n            fx.Tensor(fx.make_view(fx.get_iter(a), fx.make_layout(MOST_ROWS * k, 1))),\n            max_size=False,\n            num_records_bytes=fx.Int64(rows) * fx.Int64(k),\n        )\n        a_bytes = fx.logical_divide(a_buffer, fx.make_layout(1, 1))\n        a_ptrs = [fx.recast_iter(Int8, one.ptr) for one in a_lds]\n        to_lds = fx.make_copy_atom(fx.rocdl.cdna4.BufferLoadAsyncLDS128b(), 128)\n\n        def ask_a(step):\n            \"\"\"A step's rows to their LDS image: 16 bytes a lane at a time, swizzled by row.\"\"\"\n            to = fx.add_offset(a_ptrs[step % images], rocdl.readfirstlane(fx.Int32.ir_type, wave * 1024))\n            from_k = k_tile(fx.Int32(step)) * TILE_K\n            for i in range_constexpr(fragments_m):\n                if const_expr(i > 0):\n                    to = fx.add_offset(to, THREADS * 16)\n                at = i * THREADS * 16 + tid * 16\n                m = at // TILE_K\n                byte = (at_m * tile_m + m) * k + from_k + ((at % TILE_K) ^ (m % 16 * 16))\n                fx.copy(to_lds, fx.slice(a_bytes, (None, fx.Int32(byte))), fx.make_view(to, fx.make_layout(1, 1)))\n            rocdl.asyncmark()\n\n        def ask_b(step):\n            fx.copy(load, b_part[None, None, None, k_tile(fx.Int32(step))], b_loaded[step % 2])\n\n        def scales():\n            \"\"\"Of the lane's 4 rows of each fragment, and of its column of each.\"\"\"\n            columns = fx.logical_divide(fx.rocdl.make_buffer_tensor(scale_b), fx.make_layout(1, 1))\n            of_columns = []\n            for i in range_constexpr(fragments_n):\n                value = fx.make_rmem_tensor(fx.make_layout(1, 1), Float32)\n                column = at_n * tile_n + (i * 4 + wave) * 16 + lane % 16\n                fx.copy(fx.make_copy_atom(fx.rocdl.BufferCopy32b(0), Float32), fx.slice(columns, (None, column)), value)\n                of_columns.append(fx.memref_load_vec(value)[0])\n            by_four = fx.logical_divide(\n                fx.rocdl.make_buffer_tensor(scale_a, max_size=False, num_records_bytes=fx.Int64(rows) * 4),\n                fx.make_layout(4, 1),\n            )\n            of_rows = []\n            for i in range_constexpr(fragments_m):\n                value = fx.make_rmem_tensor(fx.make_layout(4, 1), Float32)\n                four = fx.Int32(at_m * tile_m + i * 16 + lane // 16 * 4) // 4\n                fx.copy(fx.make_copy_atom(fx.rocdl.BufferCopy128b(0), Float32), fx.slice(by_four, (None, four)), value)\n                of_rows.append(fx.memref_load_vec(value).bitcast(Float32))\n            return of_rows, of_columns\n\n        ask_a(0)\n        ask_b(0)\n        if const_expr(images == 3):\n            ask_a(1)\n        acc.store(fx.full(fragments_m * fragments_n * 4, 0.0, Float32))\n        rocdl.wait_asyncmark(images - 2)\n        gpu.barrier()\n        rocdl.sched_barrier(0)\n        of_rows = of_columns = None\n        for step in range_constexpr(k_tiles):\n            if const_expr(step == k_tiles - 1):\n                of_rows, of_columns = scales()\n            if const_expr(step + images - 1 < k_tiles):\n                ask_a(step + images - 1)\n            if const_expr(step + 1 < k_tiles):\n                ask_b(step + 1)\n            for i in range_constexpr(TILE_K // 128):\n                fx.copy(\n                    fx.make_copy_atom(fx.UniversalCopy128b(), Float8E4M3FN), a_parts[step % images][None, None, i],\n                    a_loaded[None, None, i],\n                )  # fmt: skip\n                fx.gemm(mma, acc, a_regs[None, None, i], b_regs[step % 2][None, None, i], acc)\n            if const_expr(step + 1 < k_tiles):\n                rocdl.wait_asyncmark(min(images - 2, k_tiles - 2 - step))\n                gpu.barrier()\n\n        values, scaled = Vec(acc.load()), []\n        for i in range_constexpr(fragments_m * fragments_n * 4):\n            value = values[i] * of_rows[i // 4 % fragments_m][i % 4] * of_columns[i // (fragments_m * 4)]\n            scaled.append(value.to(BFloat16))\n        store = fx.make_copy_atom(fx.rocdl.BufferCopy16b(0), BFloat16)\n        to_out = fx.make_tiled_copy_C(store, mma).get_slice(tid)\n        rounded = fx.make_fragment_like(acc, BFloat16.ir_type)\n        rounded.store(Vec.from_elements(scaled, BFloat16))\n        fx.copy(store, to_out.retile(rounded), to_out.partition_S(out_tile))\n\n    @flyc.jit\n    def launch(\n        out: fx.Tensor, a: fx.Tensor, b: fx.Tensor, scale_a: fx.Tensor, scale_b: fx.Tensor, rows: fx.Int32,\n        stream: fx.Stream,\n    ):  # fmt: skip\n        tiled_b = fx.make_view(\n            fx.get_iter(b), fx.make_layout(((16, cols // 16), (16, 4, k // 64)), ((16, 16 * k), (1, 256, 1024)))\n        )\n        by_row = fx.make_view(fx.get_iter(out), fx.make_layout((MOST_ROWS, cols), (cols, 1)))\n        gemm(a, fx.Tensor(tiled_b), rows, fx.Tensor(by_row), scale_a, scale_b).launch(\n            grid=((rows + tile_m - 1) // tile_m * (cols // tile_n), 1, 1), block=(THREADS, 1, 1), stream=stream\n        )\n\n    return with_options(launch, preloaded=5)\n",
+    "gemm8w.py": "# SPDX-License-Identifier: Apache-2.0\n# Copyright (c) 2025 FlyDSL Project Contributors\n# Modifications Copyright (C) 2026 Advanced Micro Devices, Inc.\n\n\"\"\"FlyDSL's fp8 GEMM of 8 waves a program on a weight in tiles of 16 x 16, in tiles of 256 columns and up to 256 rows.\n\nRows and columns are in two halves of at most 128, each with two LDS images that take turns over K, 128 at a time. Waves\n0 to 3 and 4 to 7 share a half's rows, and each of the four takes a quarter of its columns, in fragments of 16 x 16. Where\na half has an odd count of row fragments, waves 0 to 3 take the last one alone.\"\"\"\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nfrom flydsl._mlir.dialects import llvm\nfrom flydsl.expr import const_expr, range_constexpr, rocdl\nfrom flydsl.expr.typing import Vector as Vec\n\nfrom .flydsl_calls import tile_of, with_options\n\nFP8 = fx.Float8E4M3FN\nTILE_N = 256\nSTEP_K = 128\nIMAGE = 128 * STEP_K\n\n\ndef _swizzled(row, col):\n    \"\"\"Where byte (row, col) of an image of a is: rows that are read together lie in other banks.\"\"\"\n    at = row * STEP_K + col\n    return at ^ (((at % (16 * STEP_K)) >> 8) << 4)\n\n\ndef _view(pointer, offset, element, alignment):\n    \"\"\"The element of LDS offset bytes behind pointer.\"\"\"\n    kind = fx.PointerType.get(element.ir_type, 2, alignment)\n    at = fx.inttoptr(kind, fx.Int32(fx.ptrtoint(pointer)) + fx.Int32(offset))\n    return fx.make_view(at, fx.make_layout(1, 1))\n\n\ndef _wait_and_meet(loads):\n    \"\"\"Until at most so many of the wave's loads are under way; then for the other waves.\"\"\"\n    llvm.inline_asm(\n        res=None, operands_=[], asm_string=f\"s_waitcnt vmcnt({loads})\\ns_barrier\", constraints=\"\", has_side_effects=True\n    )\n\n\ndef _alone(value):\n    \"\"\"The float32 in a register of its own. As the upper one of a pair both halves of a v_pk_mul_f32 would read it, whose\n    lower result this GPU gets wrong while another wave multiplies matrices of bf16.\"\"\"\n    return fx.Float32(llvm.inline_asm(fx.Float32.ir_type, [value.ir_value()], \"\", \"=v,0\", has_side_effects=False))\n\n\ndef _bytes(tensor):\n    \"\"\"An fp8 tensor by its bytes.\"\"\"\n    buffer = fx.rocdl.make_buffer_tensor(tensor, max_size=False)\n    data = fx.get_iter(buffer)\n    kind = fx.PointerType.get(\n        elem_ty=FP8.ir_type,\n        address_space=rocdl.TargetAddressSpace.BufferDesc,\n        alignment=fx.PointerType(data.type).alignment,\n    )\n    view = fx.make_view(fx.recast_iter(kind, data), fx.get_layout(buffer))\n    return fx.logical_divide(fx.Tensor(view), fx.make_layout(1, 1))\n\n\ndef compile_fp8_gemm_8w(cols, k, tile_m, waves_per_eu, xcd_group, first_half, rotated):\n    \"\"\"fn(out, a, b, scale_a, scale_b, rows, stream): a [rows, k] @ b.T times the scales, in bf16, b [cols, k].\n\n    A tile of tile_m rows has first_half of its fragments in the first half. An XCD takes xcd_group rows of tiles together.\"\"\"\n    steps = k // STEP_K\n    halves = (first_half, tile_m // 16 - first_half)\n    pairs = tuple(half // 2 for half in halves)  # fragments of each of the two waves that share them\n    odd = tuple(half % 2 for half in halves)\n\n    @fx.struct\n    class Lds:\n        a00: fx.Array[FP8, IMAGE, 16]\n        a10: fx.Array[FP8, IMAGE, 16]\n        a01: fx.Array[FP8, IMAGE, 16]\n        a11: fx.Array[FP8, IMAGE, 16]\n        b00: fx.Array[FP8, IMAGE, 16]\n        b10: fx.Array[FP8, IMAGE, 16]\n        b01: fx.Array[FP8, IMAGE, 16]\n        b11: fx.Array[FP8, IMAGE, 16]\n        scale_a: fx.Array[fx.Float32, 256, 16]\n        scale_b: fx.Array[fx.Float32, TILE_N, 16]\n\n    @flyc.kernel(known_block_size=[512, 1, 1])\n    def gemm(\n        a: fx.Tensor, b: fx.Tensor, rows: fx.Int32, scale_a: fx.Tensor, scale_b: fx.Tensor, out: fx.Tensor\n    ):  # fmt: skip\n        lane, wave = fx.thread_idx.x % 64, fx.thread_idx.x // 64\n        wave_m, wave_n = wave // 4, wave % 4\n        tile, column = tile_of(fx.block_idx.x, (rows + tile_m - 1) // tile_m, cols // TILE_N, xcd_group, rotated)\n        row0, col0 = tile * tile_m, column * TILE_N\n        lds = fx.SharedAllocator().allocate(Lds).peek()\n        a_images = [[lds.a00, lds.a01], [lds.a10, lds.a11]]  # by half, then in turns\n        b_images = [[lds.b00, lds.b01], [lds.b10, lds.b11]]\n        a_bytes, b_bytes = _bytes(a), _bytes(b)\n        to_lds = fx.make_copy_atom(fx.rocdl.BufferCopyLDS128b(), 128)\n\n        # an image takes a wave two loads, of 8 rows each; of a half that is not full the second has fewer\n        a_from, a_to, second_rows = [], [], [half * 2 - 8 for half in halves]\n        for h in range_constexpr(2):\n            for load, each in ((0, 8), (1, second_rows[h])):\n                at = _swizzled(load * 64 + wave * each + lane // 8, lane % 8 * 16)\n                a_from.append(at // STEP_K * k + at % STEP_K)\n                a_to.append(load * 8192 + wave * (each * STEP_K))\n        b_from = []\n        for load in range_constexpr(2):\n            row = load * 64 + wave * 8 + lane % 8\n            # LDS row 32 i + 16 j + m holds row 32 i + 2 m + j: a lane gets two columns of the output side by side\n            row = row // 32 * 32 + row % 16 * 2 + row % 32 // 16\n            col = lane // 8 * 16\n            b_from.append(row // 16 * (k * 16) + row % 16 * 16 + col // 64 * 1024 + col % 64 // 16 * 256)\n\n        def ask_a(h, turn, step):\n            def ask(load):\n                source = fx.slice(a_bytes, (None, fx.Int32(a_from[h * 2 + load])))\n                to = _view(a_images[h][turn % 2].ptr, a_to[h * 2 + load], FP8, 512)\n                fx.copy(to_lds, source, to, soffset=fx.Int32((row0 + h * halves[0] * 16) * k + step * STEP_K))\n\n            ask(0)\n            if const_expr(second_rows[h] == 8):\n                ask(1)\n            else:\n                if lane < second_rows[h] * 8:\n                    ask(1)\n\n        def ask_b(h, turn, step):\n            for load in range_constexpr(2):\n                source = fx.slice(b_bytes, (None, fx.Int32(b_from[load])))\n                to = _view(b_images[h][turn % 2].ptr, load * 8192 + wave * 1024, FP8, 512)\n                fx.copy(to_lds, source, to, soffset=fx.Int32((col0 + h * 128) * k + step * (STEP_K * 16)))\n\n        def from_lds(image, offsets):\n            \"\"\"32 bytes a lane, its part of 16 rows over 128 of K.\"\"\"\n            parts = []\n            for at in offsets:\n                part = fx.recast_iter(fx.Uint8, fx.add_offset(image.ptr, fx.make_int_tuple(at)))\n                parts.append(fx.make_view(part, fx.make_layout(16, 1)).load().bitcast(fx.Int32))\n            regs = fx.make_rmem_tensor(8, fx.Int32)\n            regs.store(Vec(parts[0].shuffle(parts[1], list(range(8)))))\n            return regs\n\n        def a_fragments(h, turn, first, count):\n            made = []\n            for i in range_constexpr(count):\n                row = first + i * 16 + lane % 16\n                made.append(\n                    from_lds(a_images[h][turn % 2], [_swizzled(row, lane // 16 * 16 + part * 64) for part in (0, 1)])\n                )\n            return made\n\n        def b_fragments(h, turn):\n            made = []\n            for i in range_constexpr(2):\n                row = wave_n * 32 + i * 16 + lane % 16\n                at = row // 8 * 1024 + row % 8 * 16 + lane // 16 * 128\n                made.append(from_lds(b_images[h][turn % 2], [at, at + 512]))\n            return made\n\n        def zeros(count):\n            made = [fx.make_rmem_tensor(4, fx.Float32) for _ in range(count)]\n            for acc in made:\n                acc.store(fx.full(4, 0.0, fx.Float32))\n            return made\n\n        mma = fx.make_mma_atom(fx.rocdl.cdna4.MFMA_Scale(16, 16, 128, FP8))\n        first_wave = fx.Int32(rocdl.readfirstlane(fx.Int32.ir_type, wave_m)) == 0\n        accs = [[zeros(pairs[h] * 2) for _ in range(2)] for h in range(2)]\n        odd_accs = [[zeros(2 * odd[h]) for _ in range(2)] for h in range(2)]\n\n        def a_of(h, turn):\n            mine = a_fragments(h, turn, wave_m * ((pairs[h] + odd[h]) * 16), pairs[h])\n            return mine, a_fragments(h, turn, pairs[h] * 16, odd[h])\n\n        def products(h, q, a_regs, b_regs):\n            \"\"\"Rows' half h by columns' half q, in an order in which two products running share an operand.\"\"\"\n            mine, last = a_regs\n            for i in range_constexpr(pairs[h]):\n                for j in range_constexpr(2):\n                    n = j if i % 2 == 0 else 1 - j\n                    fx.gemm(mma, accs[h][q][i * 2 + n], mine[i], b_regs[n], accs[h][q][i * 2 + n])\n\n            def of_last():\n                for n in range_constexpr(2):\n                    fx.gemm(mma, odd_accs[h][q][n], last[0], b_regs[n], odd_accs[h][q][n])\n\n            if const_expr(odd[h]):\n                if first_wave:\n                    of_last()\n\n        def products_first(h, q, a_regs, b_regs):\n            \"\"\"products, while other waves' loads from LDS wait.\"\"\"\n            rocdl.s_setprio(1)\n            products(h, q, a_regs, b_regs)\n            rocdl.s_setprio(0)\n            rocdl.s_barrier()\n\n        # the scales' LDS copies: rows by waves 0 to 3, columns by the others\n        scale_to_lds = fx.make_copy_atom(fx.rocdl.BufferCopyLDS32b(), 32)\n        row_scales = fx.rocdl.make_buffer_tensor(scale_a, max_size=False, num_records_bytes=rows * 4)\n        col_scales = fx.rocdl.make_buffer_tensor(scale_b, max_size=False, num_records_bytes=cols * 4)\n        row_scales = fx.logical_divide(row_scales, fx.make_layout(1, 1))\n        col_scales = fx.logical_divide(col_scales, fx.make_layout(1, 1))\n        if wave < 4:\n            to = _view(lds.scale_a.ptr, wave * 256, fx.Float32, 256)\n            fx.copy(scale_to_lds, fx.slice(row_scales, (None, fx.Int32(row0 + wave * 64 + lane))), to)\n        else:\n            to = _view(lds.scale_b.ptr, (wave - 4) * 256, fx.Float32, 256)\n            fx.copy(scale_to_lds, fx.slice(col_scales, (None, fx.Int32(col0 + (wave - 4) * 64 + lane))), to)\n\n        # Waves 4 to 7 are a barrier ahead, so that one half of the waves reads LDS while the other multiplies.\n        ask_b(0, 0, 0)\n        ask_a(0, 0, 0)\n        ask_b(1, 0, 0)\n        ask_a(1, 0, 0)\n        if wave_m == 1:\n            rocdl.s_barrier()\n        _wait_and_meet(4)\n        ask_b(0, 1, 1)\n        ask_a(0, 1, 1)\n        ask_b(1, 1, 1)\n        _wait_and_meet(6)\n        for step in range_constexpr(steps - 2):\n            b0 = b_fragments(0, step)\n            a0 = a_of(0, step)\n            ask_a(1, step + 1, step + 1)\n            rocdl.s_waitcnt(lgkmcnt=0)\n            rocdl.s_barrier()\n            products_first(0, 0, a0, b0)\n            b1 = b_fragments(1, step)\n            ask_b(0, step, step + 2)\n            rocdl.s_barrier()\n            products_first(0, 1, a0, b1)\n            a1 = a_of(1, step)\n            ask_a(0, step, step + 2)\n            rocdl.s_barrier()\n            products_first(1, 0, a1, b0)\n            ask_b(1, step, step + 2)\n            _wait_and_meet(6)\n            products_first(1, 1, a1, b1)\n\n        step = steps - 2\n        b0 = b_fragments(0, step)\n        a0 = a_of(0, step)\n        _wait_and_meet(0)\n        products_first(0, 0, a0, b0)\n        b1 = b_fragments(1, step)\n        rocdl.s_barrier()\n        products_first(0, 1, a0, b1)\n        a1 = a_of(1, step)\n        ask_a(1, step + 1, step + 1)\n        rocdl.s_barrier()\n        products_first(1, 0, a1, b0)\n        b0 = b_fragments(0, step + 1)\n        rocdl.s_barrier()\n        products_first(1, 1, a1, b1)\n\n        step = steps - 1\n        a0 = a_of(0, step)\n        _wait_and_meet(0)\n        products_first(0, 0, a0, b0)\n        b1 = b_fragments(1, step)\n        rocdl.s_barrier()\n        products_first(0, 1, a0, b1)\n        a1 = a_of(1, step)\n        rocdl.s_barrier()\n        rocdl.s_setprio(1)\n        products(1, 0, a1, b0)\n        products(1, 1, a1, b1)\n        rocdl.s_setprio(0)\n        if wave_m == 0:\n            rocdl.s_barrier()\n\n        out_buffer = fx.rocdl.make_buffer_tensor(out, max_size=False, num_records_bytes=rows * cols * 2)\n        out_values = fx.logical_divide(out_buffer, fx.make_layout(1, 1))\n        two = fx.make_copy_atom(fx.rocdl.BufferCopy32b(), fx.BFloat16)\n\n        def scales_at(image, at, count):\n            return Vec(fx.make_view(fx.add_offset(image.ptr, fx.make_int_tuple(at)), fx.make_layout(count, 1)).load())\n\n        def store(q, first, count, values):\n            \"\"\"count fragments of rows from the tile's row first on, their two columns a lane together.\"\"\"\n            of_rows = []\n            for i in range_constexpr(count):\n                at = first + i * 16 + lane // 16 * 4\n                of_rows.append(scales_at(lds.scale_a, at, 4))\n            col = wave_n * 32 + q * 128 + lane % 16 * 2\n            of_cols = scales_at(lds.scale_b, col, 2)\n            for i in range_constexpr(count):\n                left, right = Vec(values[i * 2].load()), Vec(values[i * 2 + 1].load())\n                for r in range_constexpr(4):\n                    of_row = _alone(of_rows[i][r])\n                    pair = [\n                        (left[r] * (of_row * of_cols[0])).to(fx.BFloat16),\n                        (right[r] * (of_row * of_cols[1])).to(fx.BFloat16),\n                    ]\n                    regs = fx.make_rmem_tensor(fx.make_layout(2, 1), fx.BFloat16)\n                    fx.memref_store_vec(Vec.from_elements(pair, fx.BFloat16), regs)\n                    row = row0 + first + i * 16 + lane // 16 * 4 + r\n                    fx.copy(two, regs, fx.slice(out_values, (None, fx.Int32(row * cols + col0 + col))))\n\n        for h in range_constexpr(2):\n            for q in range_constexpr(2):\n                store(q, h * halves[0] * 16 + wave_m * ((pairs[h] + odd[h]) * 16), pairs[h], accs[h][q])\n\n        def store_last():\n            for h in range_constexpr(2):\n                for q in range_constexpr(2):\n                    store(q, (h * halves[0] + pairs[h]) * 16, odd[h], odd_accs[h][q])\n\n        if const_expr(sum(odd)):\n            if first_wave:\n                store_last()\n\n    @flyc.jit\n    def launch(\n        out: fx.Tensor, a: fx.Tensor, b: fx.Tensor, scale_a: fx.Tensor, scale_b: fx.Tensor, rows: fx.Int32,\n        stream: fx.Stream,\n    ):  # fmt: skip\n        attributes = {\"rocdl.waves_per_eu\": waves_per_eu, \"rocdl.flat_work_group_size\": \"512,512\"}\n        gemm(a, b, rows, scale_a, scale_b, out, value_attrs=attributes).launch(\n            grid=((rows + tile_m - 1) // tile_m * (cols // TILE_N), 1, 1), block=(512, 1, 1), stream=stream\n        )\n\n    return with_options(launch, preloaded=16)\n",
+    "kernel.py": "\"\"\"The GDN of a prefill, for MI355X (gfx950).\"\"\"\n\nimport torch\nimport triton\n\nfrom .conv import convolve_qk\nfrom .gates import project_gates\nfrom .gemm import project\nfrom .norm import normed_codes\nfrom .prepare import prepare\nfrom .quantize import quantized\nfrom .walk import carried\n\n\ndef run(\n    hidden_states, qkvz_weight, qkvz_scale, ba_weight, ba_scale, conv_weight, a_log, dt_bias, norm_weight, out_weight,\n    out_scale, conv_state, delta_state, cache_indices, cu_seqlens, has_prefix, eps, snapshot_slots=None,\n    snapshot_tokens=None,\n):  # fmt: skip\n    rows = hidden_states.shape[0]\n    sequences = cache_indices.shape[0]\n    channels, v_heads, head_dim = conv_weight.shape[0], delta_state.shape[1], delta_state.shape[2]\n    width = v_heads * head_dim\n    k_heads = (channels - width) // (2 * head_dim)\n    device = hidden_states.device\n\n    def bf16(*shape):\n        return torch.empty(shape, dtype=torch.bfloat16, device=device)\n\n    codes, scales = quantized(hidden_states)\n    projected = project(codes, scales, qkvz_weight, qkvz_scale)\n    gates = project_gates(codes, scales, ba_weight, ba_scale)\n    qk = bf16(2, rows, k_heads, head_dim)\n    convolve_qk[(triton.cdiv(rows, 16) * (2 * k_heads // 4),)](\n        projected, conv_state, conv_weight, cache_indices, has_prefix, cu_seqlens, rows, sequences, qk,\n        HQ=k_heads, D=head_dim, PROJ=projected.shape[1], CONV=channels, BR=16, HPB=4, num_warps=4,\n    )  # fmt: skip\n    q, k = qk\n    w, u, aqk = bf16(rows, v_heads, head_dim), bf16(rows, v_heads, head_dim), bf16(rows, v_heads, 64)\n    gcum = torch.empty((rows, v_heads), dtype=torch.float32, device=device)\n    prepare[((rows // 64 + sequences) * v_heads,)](\n        q, k, projected, conv_state, conv_weight, cache_indices, has_prefix, gates, a_log, dt_bias, w, u, aqk, gcum,\n        cu_seqlens, sequences, HQ=k_heads, HV=v_heads, D=head_dim, PROJ=projected.shape[1], CONV=channels, NW=4,\n        num_warps=4,\n    )  # fmt: skip\n    core = carried(\n        projected, w, u, k, q, aqk, gcum, delta_state, conv_state, cache_indices, has_prefix, snapshot_slots,\n        snapshot_tokens, cu_seqlens,\n    )  # fmt: skip\n    del w, u, aqk, qk, q, k\n    codes, scales = normed_codes(core, projected[:, channels:], norm_weight, eps)\n    return project(codes, scales, out_weight, out_scale)\n",
+    "norm.py": "\"\"\"The gated norm of the delta rule's output, to fp8 codes.\"\"\"\n\nimport torch\nimport triton\nimport triton.language as tl\n\n\n@triton.jit\ndef _gated(core, gate, weight, eps, HEADS: tl.constexpr, D: tl.constexpr):\n    \"\"\"HEADS heads over their root mean square, times the norm's weight and the sigmoid of their gates, in bf16.\"\"\"\n    at = tl.arange(0, HEADS)[:, None] * D + tl.arange(0, D)[None, :]\n    x = tl.load(core + at).to(tl.float32)\n    z = tl.load(gate + at).to(tl.float32)\n    over_rms = 1.0 / tl.sqrt(tl.sum(x * x, axis=1) / D + eps)\n    sigmoid = tl.fdiv(1.0, 1.0 + tl.exp2(z * -1.4426950408889634), ieee_rounding=False)\n    return (x * over_rms[:, None] * weight[None, :] * sigmoid).to(tl.bfloat16).to(tl.float32)\n\n\n@triton.jit(do_not_specialize=[\"eps\", \"gate_stride\"])\ndef _normed_codes(\n    core, gate, norm_weight, codes, scales, eps, gate_stride, HV: tl.constexpr, D: tl.constexpr, HEADS: tl.constexpr\n):\n    \"\"\"A program a row, which it keeps in registers, HEADS heads at a time, until its scale is known.\"\"\"\n    row = tl.program_id(0).to(tl.int64)\n    weight = tl.load(norm_weight + tl.arange(0, D)).to(tl.float32)\n    y, largest = (), 1e-10\n    for i in tl.static_range(HV // HEADS):\n        first = i * HEADS * D\n        y += (_gated(core + row * (HV * D) + first, gate + row * gate_stride + first, weight, eps, HEADS, D),)\n        largest = tl.maximum(largest, tl.max(tl.max(tl.abs(y[i]), axis=1), axis=0))\n    scale = largest / 448.0\n    tl.store(scales + row, scale)\n    at = tl.arange(0, HEADS)[:, None] * D + tl.arange(0, D)[None, :]\n    for i in tl.static_range(HV // HEADS):\n        rounded = tl.clamp(y[i] * (1.0 / scale), -448.0, 448.0).to(tl.float8e4nv)\n        tl.store(codes + row * (HV * D) + i * HEADS * D + at, rounded)\n\n\ndef normed_codes(core, gate, norm_weight, eps):\n    \"\"\"(codes, scales) of the rows [rows, value heads * D].\"\"\"\n    rows, v_heads, d = core.shape\n    codes = torch.empty((rows, v_heads * d), dtype=torch.float8_e4m3fn, device=core.device)\n    scales = torch.empty(rows, dtype=torch.float32, device=core.device)\n    _normed_codes[(rows,)](\n        core, gate, norm_weight, codes, scales, eps, gate.stride(0), HV=v_heads, D=d, HEADS=16, num_warps=4\n    )\n    return codes, scales\n",
+    "prepare.py": "# Portions copyright (c) 2026 LightSeek Foundation, under the MIT License:\n#\n# Permission is hereby granted, free of charge, to any person obtaining a copy\n# of this software and associated documentation files (the \"Software\"), to deal\n# in the Software without restriction, including without limitation the rights\n# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell\n# copies of the Software, and to permit persons to whom the Software is\n# furnished to do so, subject to the following conditions:\n#\n# The above copyright notice and this permission notice shall be included in\n# all copies or substantial portions of the Software.\n#\n# THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\n# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\n# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\n# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\n# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\n# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\n# SOFTWARE.\n\"\"\"What the walk reads of a chunk of 64 tokens.\"\"\"\n\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\nfrom .conv import silu_bf16, xcd_item\n\ncdna4 = gl.amd.cdna4\nCHUNK = gl.constexpr(64)\nBAND = gl.constexpr(16)  # rows of a block of the inverse\nBANDS = gl.constexpr(4)\n\n\n@gluon.constexpr_function\ndef _mfma_layout(depth, waves):\n    \"\"\"Products of a program's bands, [BANDS, 16, 16], a wave each.\"\"\"\n    return gl.amd.AMDMFMALayout(4, [16, 16, depth], True, [waves, 1, 1])\n\n\n@gluon.constexpr_function\ndef _raw_layout(waves):\n    \"\"\"[groups of 4 rows, 8 rows, channels]: a lane holds the 8 rows of 8 channels.\"\"\"\n    return gl.BlockedLayout([1, 1, 8], [4, 1, 16], [waves, 1, 1], [2, 1, 0])\n\n\n@gluon.jit\ndef _index(n: gl.constexpr, axis: gl.constexpr, layout: gl.constexpr):\n    \"\"\"arange(n) along axis of a rank-3 tensor in layout.\"\"\"\n    if axis == 0:\n        i = gl.arange(0, n, gl.SliceLayout(1, gl.SliceLayout(2, layout)))[:, None, None]\n    elif axis == 1:\n        i = gl.arange(0, n, gl.SliceLayout(0, gl.SliceLayout(2, layout)))[None, :, None]\n    else:\n        i = gl.arange(0, n, gl.SliceLayout(0, gl.SliceLayout(1, layout)))[None, None, :]\n    return i\n\n\n@gluon.jit\ndef _add(a, b):\n    return a + b\n\n\n@gluon.jit\ndef _product(a, b, NW: gl.constexpr):\n    \"\"\"a @ b of [BANDS, 16, 16] in fp32.\"\"\"\n    mma: gl.constexpr = _mfma_layout(4, NW)\n    a = gl.convert_layout(a, gl.DotOperandLayout(0, mma, 1))\n    return cdna4.mfma(a, gl.convert_layout(b, gl.DotOperandLayout(1, mma, 1)), gl.zeros(a.shape, gl.float32, mma))\n\n\n@gluon.jit\ndef _shifted(blocks, by: gl.constexpr, layout: gl.constexpr):\n    \"\"\"The 16 x 16 blocks in LDS, [CHUNK, 16], moved down by bands: [BANDS, 16, 16].\"\"\"\n    band = _index(BANDS, 0, layout)\n    moved = gl.zeros([BANDS, BAND, BAND], gl.float32, layout)\n    for to in gl.static_range(by, BANDS):\n        part = blocks.slice((to - by) * BAND, BAND, dim=0).load(gl.SliceLayout(0, layout))\n        moved = gl.where(band == to, part[None, :, :], moved)\n    return moved\n\n\n@gluon.jit\ndef _find(cu_seqlens, n_seq, chunk, NW: gl.constexpr):\n    \"\"\"(sequence, chunk in it) of the batch's chunk-th chunk; past the last the sequence is n_seq.\"\"\"\n    i = gl.arange(0, 64, gl.BlockedLayout([1], [64], [NW], [0]))\n    sequence, local, before = n_seq + 0, n_seq * 0, n_seq * 0\n    for base in range(0, n_seq, 64):\n        at = base + i\n        given = at < n_seq\n        tokens = gl.load(cu_seqlens + at + 1, mask=given, other=0) - gl.load(cu_seqlens + at, mask=given, other=0)\n        count = (tokens + CHUNK - 1) // CHUNK\n        until = gl.associative_scan(count, 0, _add) + before\n        hit = given & (until - count <= chunk) & (chunk < until)\n        sequence = gl.minimum(sequence, gl.min(gl.where(hit, at, n_seq), axis=0))\n        local += gl.sum(gl.where(hit, chunk - until + count, 0), axis=0)\n        before += gl.sum(count, axis=0)\n    return sequence, local\n\n\n@gluon.jit\ndef _gates(b, a, a_log, dt_bias, given):\n    \"\"\"The cumsum in the chunk of g = -exp(a_log) softplus(a + dt_bias), and sigmoid(b) in bf16's precision, both\n    [BANDS, 16] and 0 past the sequence.\"\"\"\n    x = a.to(gl.float32) + dt_bias.to(gl.float32)\n    # log1p(e) = log(u) e / (u - 1) with u = 1 + e, which keeps an e below fp32's epsilon\n    e = gl.exp(x)\n    u = 1.0 + e\n    softplus = gl.where(x <= 20.0, gl.where(u == 1.0, e, gl.log(u) * (e / (u - 1.0))), x)\n    g = gl.where(given, -gl.exp(a_log.to(gl.float32)) * softplus, 0.0)\n    beta = gl.where(given, (1.0 / (1.0 + gl.exp(-b.to(gl.float32)))).to(gl.bfloat16).to(gl.float32), 0.0)\n    of_band = gl.sum(g, 1)[:, None] + gl.zeros_like(g)\n    return gl.associative_scan(of_band, 0, _add) - of_band + gl.associative_scan(g, 1, _add), beta\n\n\n@gluon.jit\ndef _raw_values(\n    projected, conv_weight, channel0, first, token0, rows, D: gl.constexpr, PROJ: gl.constexpr, NW: gl.constexpr\n):\n    \"\"\"The loads of a head's raw values, [16, 8, D]: of each 4 rows also the 4 before them, 0 outside the sequence; and\n    of its taps, [D, 4].\"\"\"\n    layout: gl.constexpr = _raw_layout(NW)\n    of_eight = _index(8, 1, layout)\n    channel = _index(D, 2, layout)\n    row = 4 * _index(CHUNK // 4, 0, layout) - 4 + of_eight\n    # the first of the 8 is no tap\n    given = (of_eight >= 1) & (row < rows) & (row + token0 >= 0) & (channel < D)\n    raw = cdna4.buffer_load(\n        projected + (first - 4) * PROJ + channel0, (row + 4) * PROJ + channel, mask=given, other=0.0\n    )\n    tl_: gl.constexpr = gl.BlockedLayout([8, 4], [64, 1], [NW, 1], [1, 0])\n    at = gl.arange(0, D, gl.SliceLayout(1, tl_))[:, None] * 4 + gl.arange(0, 4, gl.SliceLayout(0, tl_))[None, :]\n    return raw, cdna4.buffer_load(conv_weight + channel0 * 4, at)\n\n\n@gluon.jit\ndef _values(\n    raw, taps, conv_state, cache_indices, has_prefix, sequence, channel0, token0, D: gl.constexpr, CONV: gl.constexpr,\n    NW: gl.constexpr,\n):  # fmt: skip\n    \"\"\"_raw_values convolved, with silu, in bf16: [16, 4, D]. Before a sequence's first row stands its slot's history, or\n    0.\"\"\"\n    layout: gl.constexpr = _raw_layout(NW)\n    if token0 == 0:\n        of_eight = _index(8, 1, layout)\n        channel = _index(D, 2, layout)\n        row = 4 * _index(CHUNK // 4, 0, layout) - 4 + of_eight\n        slot = gl.load(cache_indices + sequence).to(gl.int64)\n        goes_on = gl.load(has_prefix + sequence).to(gl.int32) != 0\n        old = (of_eight >= 1) & (row < 0) & goes_on & (channel < D)\n        history = gl.load(conv_state + slot * (CONV * 3) + (channel0 + channel) * 3 + row + 3, mask=old, other=0.0)\n        raw = gl.where(old, history, raw)\n    even, odd = gl.split(gl.reshape(taps, [D, 2, 2]))\n    tap0, tap2 = gl.split(even)\n    tap1, tap3 = gl.split(odd)\n    by_tap = (tap0, tap1, tap2, tap3)\n    terms = ()\n    for i in gl.static_range(4):\n        tap = gl.convert_layout(by_tap[i], gl.SliceLayout(0, gl.SliceLayout(1, layout))).to(gl.float32)\n        terms += (tap[None, None, :] * gl.amd.slice(raw, [CHUNK // 4, 4, D], [0, 1 + i, 0]).to(gl.float32),)\n    return silu_bf16(terms[0] + terms[1] + terms[2] + terms[3])\n\n\n@gluon.jit\ndef _inverse(n0, n1, n2, n3, NW: gl.constexpr):\n    \"\"\"(I - N)^-1 of a strictly lower N, both as four [BANDS, 16, 16] of fp32: the blocks on the diagonal, and those one,\n    two and three below it.\"\"\"\n    mma: gl.constexpr = _mfma_layout(4, NW)\n    la: gl.constexpr = gl.DotOperandLayout(0, mma, 1)\n    lb: gl.constexpr = gl.DotOperandLayout(1, mma, 1)\n    # on it: (I + N)(I + N^2)(I + N^4)(I + N^8)\n    n0 = gl.convert_layout(n0, mma)\n    power = _product(n0, n0, NW)\n    x0 = n0 + gl.where(_index(BAND, 1, mma) == _index(BAND, 2, mma), 1.0, 0.0)\n    x0 += _product(x0, power, NW)\n    power = _product(power, power, NW)\n    x0 += _product(x0, power, NW)\n    power = _product(power, power, NW)\n    x0 += _product(x0, power, NW)\n    # below it: X[b, b - d] = X[b, b] sum over s of N[b, b - s] X[b - s, b - d]\n    n1 = gl.convert_layout(n1, la)\n    n2 = gl.convert_layout(n2, la)\n    n3 = gl.convert_layout(n3, la)\n    blocks: gl.constexpr = gl.SwizzledSharedLayout(1, 1, 1, [1, 0])\n    held0 = gl.allocate_shared_memory(gl.float32, [CHUNK, BAND], blocks)\n    held1 = gl.allocate_shared_memory(gl.float32, [CHUNK, BAND], blocks)\n    held2 = gl.allocate_shared_memory(gl.float32, [CHUNK, BAND], blocks)\n    zero = gl.zeros([BANDS, BAND, BAND], gl.float32, mma)\n    held0.store(gl.reshape(x0, [CHUNK, BAND]))\n    x1 = _product(x0, cdna4.mfma(n1, _shifted(held0, 1, lb), zero), NW)\n    held1.store(gl.reshape(x1, [CHUNK, BAND]))\n    terms = cdna4.mfma(n1, _shifted(held1, 1, lb), zero)\n    x2 = _product(x0, cdna4.mfma(n2, _shifted(held0, 2, lb), terms), NW)\n    held2.store(gl.reshape(x2, [CHUNK, BAND]))\n    terms = cdna4.mfma(n1, _shifted(held2, 1, lb), zero)\n    terms = cdna4.mfma(n2, _shifted(held1, 2, lb), terms)\n    x3 = _product(x0, cdna4.mfma(n3, _shifted(held0, 3, lb), terms), NW)\n    return x0, x1, x2, x3\n\n\n@gluon.jit(do_not_specialize=(\"n_seq\",))\ndef prepare(\n    q, k, projected, conv_state, conv_weight, cache_indices, has_prefix, gates, a_log, dt_bias, w, u, aqk, gcum, cu_seqlens,\n    n_seq, HQ: gl.constexpr, HV: gl.constexpr, D: gl.constexpr, PROJ: gl.constexpr, CONV: gl.constexpr, NW: gl.constexpr,\n):  # fmt: skip\n    \"\"\"A program a chunk and value head: gc, the cumsum of its g; Aqk = q k^T decayed, for the keys at or before a query;\n    w = T (beta k e^gc) and u = T (beta v), where T = (I + Akk)^-1, Akk being k k^T decayed, times beta, for the keys\n    before.\"\"\"\n    GROUP: gl.constexpr = HV // HQ\n    # the head runs fastest: the heads that share a key head's rows, and a chunk's, meet in an XCD's L2\n    item = xcd_item(gl.program_id(0), gl.num_programs(0))\n    head = item % HV\n    khead = head // GROUP\n    if n_seq == 1:\n        sequence, chunk = n_seq * 0, item // HV\n    else:\n        sequence, chunk = _find(cu_seqlens, n_seq, item // HV, NW)\n    if sequence >= n_seq:\n        return\n    begin = gl.load(cu_seqlens + sequence).to(gl.int32)\n    token0 = chunk * CHUNK\n    rows = gl.load(cu_seqlens + sequence + 1).to(gl.int32) - begin - token0\n    if rows <= 0:\n        return\n    first = (begin + token0).to(gl.int64)\n\n    bands: gl.constexpr = _mfma_layout(32, NW)\n    band_a: gl.constexpr = gl.DotOperandLayout(0, bands, 8)\n    band_b: gl.constexpr = gl.DotOperandLayout(1, bands, 8)\n    flat: gl.constexpr = gl.amd.AMDMFMALayout(4, [16, 16, 32], True, [NW, 1])\n    flat_a: gl.constexpr = gl.DotOperandLayout(0, flat, 8)\n    flat_b: gl.constexpr = gl.DotOperandLayout(1, flat, 8)\n    gate_layout: gl.constexpr = gl.BlockedLayout([1, 1], [BANDS, 64 // BANDS], [1, NW], [1, 0])\n\n    # every load is asked for before any math\n    band = gl.arange(0, BANDS, gl.SliceLayout(1, gate_layout))[:, None]\n    gate_row = band * BAND + gl.arange(0, BAND, gl.SliceLayout(0, gate_layout))[None, :]\n    gate_given = gate_row < rows\n    of_head = gates + first * (2 * HV) + head\n    b = cdna4.buffer_load(of_head, gate_row * (2 * HV), mask=gate_given, other=0.0)\n    a = cdna4.buffer_load(of_head + HV, gate_row * (2 * HV), mask=gate_given, other=0.0)\n    dt_bias_h, a_log_h = gl.load(dt_bias + head), gl.load(a_log + head)\n    by_row: gl.constexpr = gl.BlockedLayout([1, 8], [4, 16], [NW, 1], [1, 0])\n    k_row = gl.arange(0, CHUNK, gl.SliceLayout(1, by_row))[:, None]\n    k_at = k_row * (HQ * D) + gl.arange(0, D, gl.SliceLayout(0, by_row))[None, :]\n    k_rows = cdna4.buffer_load(k + (first * HQ + khead) * D, k_at, mask=k_row < rows, other=0.0)\n    channel0 = (2 * HQ + head) * D\n    raw, taps = _raw_values(projected, conv_weight, channel0, first, token0, rows, D, PROJ, NW)\n    q_row = _index(BANDS, 0, band_a) * BAND + _index(BAND, 1, band_a)\n    q_at = q_row * (HQ * D) + _index(D, 2, band_a)\n    q_rows = cdna4.buffer_load(q + (first * HQ + khead) * D, q_at, mask=q_row < rows, other=0.0)\n\n    gc, beta = _gates(b, a, a_log_h, dt_bias_h, gate_given)\n    cdna4.buffer_store(gc, gcum + first * HV + head, gate_row * HV, mask=gate_given)\n\n    # beta k e^gc and beta v wait in LDS for the inverse\n    in_lds: gl.constexpr = gl.PaddedSharedLayout.with_identity_for([[D, 8]], [CHUNK, D], [1, 0])\n    k_side = gl.allocate_shared_memory(gl.bfloat16, [CHUNK, D], in_lds)\n    k_scale = gl.convert_layout(gl.reshape(beta * gl.exp(gc), [CHUNK]), gl.SliceLayout(1, by_row))[:, None]\n    k_side.store((k_rows.to(gl.float32) * k_scale).to(gl.bfloat16))\n    k_lds = gl.allocate_shared_memory(gl.bfloat16, [CHUNK, D], in_lds)\n    k_lds.store(k_rows)\n    v = _values(raw, taps, conv_state, cache_indices, has_prefix, sequence, channel0, token0, D, CONV, NW)\n    v_side = gl.allocate_shared_memory(gl.bfloat16, [CHUNK, D], in_lds)\n    v_scale = gl.convert_layout(gl.reshape(beta, [CHUNK // 4, 4]), gl.SliceLayout(2, _raw_layout(NW)))[:, :, None]\n    v_side.reshape([CHUNK // 4, 4, D]).store((v.to(gl.float32) * v_scale).to(gl.bfloat16))\n\n    # Aqk, and N = -Akk by its distance in bands from the diagonal\n    k_bands = k_lds.reshape([BANDS, BAND, D]).load(band_a)\n    row_band = _index(BANDS, 0, bands)\n    row = row_band * BAND + _index(BAND, 1, bands)\n    of_band = _index(BAND, 2, bands)\n    gc_row = gl.convert_layout(gc, gl.SliceLayout(2, bands))[:, :, None]\n    beta_row = gl.convert_layout(beta, gl.SliceLayout(2, bands))[:, :, None]\n    none = gl.zeros([BANDS, BAND, BAND], gl.float32, bands)\n    n0, n1, n2, n3 = none, none, none, none\n    for j in gl.static_range(BANDS):\n        gc_col = gl.convert_layout(\n            gl.sum(gl.where(band == j, gc, 0.0), axis=0), gl.SliceLayout(0, gl.SliceLayout(1, bands))\n        )\n        decay = gl.exp(gl.minimum(gc_row - gc_col[None, None, :], 0.0))\n        keys = k_lds.slice(j * BAND, BAND, dim=0).permute([1, 0]).load(gl.SliceLayout(0, band_b))\n        keys = gl.broadcast(keys[None, :, :], gl.zeros([BANDS, D, BAND], gl.bfloat16, band_b))[0]\n        akk = cdna4.mfma(k_bands, keys, none)\n        aqk_band = gl.where(row >= j * BAND + of_band, cdna4.mfma(q_rows, keys, none) * decay, 0.0)\n        cdna4.buffer_store(\n            aqk_band.to(gl.bfloat16),\n            aqk + (first * HV + head) * CHUNK + j * BAND,\n            row * (HV * CHUNK) + of_band,\n            mask=row < rows,\n        )\n        n = gl.where(row > j * BAND + of_band, -(akk * decay * beta_row), 0.0)\n        n0 = gl.where(row_band == j, n, n0)\n        n1 = gl.where(row_band == j + 1, n, n1)\n        n2 = gl.where(row_band == j + 2, n, n2)\n        n3 = gl.where(row_band == j + 3, n, n3)\n    x = _inverse(n0, n1, n2, n3, NW)\n\n    t_lds = gl.allocate_shared_memory(\n        gl.bfloat16, [CHUNK, CHUNK], gl.PaddedSharedLayout.with_identity_for([[CHUNK, 8]], [CHUNK, CHUNK], [1, 0])\n    )\n    row_band = _index(BANDS, 0, _mfma_layout(4, NW))\n    for j in gl.static_range(BANDS):\n        blocks = gl.where(row_band == j, x[0], 0.0)\n        for below in gl.static_range(1, BANDS):\n            blocks = gl.where(row_band == j + below, x[below], blocks)\n        t_lds.slice(j * BAND, BAND, dim=1).store(gl.reshape(blocks.to(gl.bfloat16), [CHUNK, BAND]))\n    t = t_lds.load(flat_a)\n    to_row = gl.arange(0, CHUNK, gl.SliceLayout(1, flat_a))[:, None]\n    to = (first * HV + head) * D\n    at = to_row * (HV * D) + gl.arange(0, D, gl.SliceLayout(0, flat_a))[None, :]\n    zero = gl.zeros([CHUNK, D], gl.float32, flat)\n    solved = cdna4.mfma(t, k_side.load(flat_b), zero).to(gl.bfloat16)\n    cdna4.buffer_store(gl.convert_layout(solved, flat_a), w + to, at, mask=to_row < rows)\n    solved = cdna4.mfma(t, v_side.load(flat_b), zero).to(gl.bfloat16)\n    cdna4.buffer_store(gl.convert_layout(solved, flat_a), u + to, at, mask=to_row < rows)\n",
+    "quantize.py": "\"\"\"Rows of bf16 to fp8 codes, a scale a row.\"\"\"\n\nimport torch\nimport triton\nimport triton.language as tl\n\n\n@triton.jit\ndef _quantize(X, Codes, Scales, K: tl.constexpr, BK: tl.constexpr):\n    row = tl.program_id(0).to(tl.int64)\n    at = tl.arange(0, BK)\n    x = tl.load(X + row * K + at, mask=at < K, other=0.0).to(tl.float32)\n    scale = tl.maximum(tl.max(tl.abs(x)), 1e-10) / 448.0\n    tl.store(Codes + row * K + at, tl.clamp(x * (1.0 / scale), -448.0, 448.0).to(tl.float8e4nv), mask=at < K)\n    tl.store(Scales + row, scale)\n\n\ndef quantized(x):\n    \"\"\"(codes, scales) of the rows of x.\"\"\"\n    rows, cols = x.shape\n    codes = torch.empty((rows, cols), dtype=torch.float8_e4m3fn, device=x.device)\n    scales = torch.empty(rows, dtype=torch.float32, device=x.device)\n    _quantize[(rows,)](x, codes, scales, K=cols, BK=1 << (cols - 1).bit_length(), num_warps=8)\n    return codes, scales\n",
+    "walk.py": "# Portions copyright (c) 2026 LightSeek Foundation, under the MIT License:\n#\n# Permission is hereby granted, free of charge, to any person obtaining a copy\n# of this software and associated documentation files (the \"Software\"), to deal\n# in the Software without restriction, including without limitation the rights\n# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell\n# copies of the Software, and to permit persons to whom the Software is\n# furnished to do so, subject to the following conditions:\n#\n# The above copyright notice and this permission notice shall be included in\n# all copies or substantial portions of the Software.\n#\n# THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\n# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\n# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\n# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\n# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\n# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\n# SOFTWARE.\n\"\"\"The delta rule over chunks of 64 tokens: each sequence's chunks one after another, but runs of them at once.\n\nA long sequence is cut into runs, how many goes by its length, read on the GPU. The first is walked from the slot's\nstate. Of each in the middle a summary is made meanwhile, the map S -> S M + B it is of its state; chained, the maps give\nthe state every later run starts from, and these are walked in a launch of their own.\"\"\"\n\nimport functools\n\nimport torch\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\ncdna4 = gl.amd.cdna4\ncopies = gl.amd.cdna4.async_copy\nCHUNK = gl.constexpr(64)\nLOG2E = gl.constexpr(1.4426950408889634)\nXCDS = gl.constexpr(8)\n\n\n@gluon.constexpr_function\ndef _ring_layout(rows, cols, pad):\n    \"\"\"The LDS image of a [rows, cols] bf16 slot: padding after each 512 elements.\"\"\"\n    row_bits = rows.bit_length() - 1\n    low_row_bits = row_bits - ((512 // cols).bit_length() - 1)\n    bases = [[0, 1 << b] for b in range(cols.bit_length() - 1)]\n    bases += [[1 << b, 0] for b in range(low_row_bits, row_bits)]\n    bases += [[1 << b, 0] for b in range(low_row_bits)]\n    return gl.PaddedSharedLayout([[512, pad]], bases, [], [rows, cols])\n\n\n@gluon.constexpr_function\ndef _copy_layout(rows, cols, waves):\n    \"\"\"A copy into a slot of _ring_layout: each wave fills 512 elements at a time.\"\"\"\n    row_bits = rows.bit_length() - 1\n    low_row_bits = row_bits - ((512 // cols).bit_length() - 1)\n    wave_bits = waves.bit_length() - 1\n    lanes = [[0, 1 << b] for b in range(3, cols.bit_length() - 1)]\n    lanes += [[1 << b, 0] for b in range(low_row_bits, row_bits)]\n    own_waves = [[1 << b, 0] for b in range(wave_bits)]\n    repeats = [[1 << b, 0] for b in range(wave_bits, low_row_bits)]\n    return gl.DistributedLinearLayout([[0, 1], [0, 2], [0, 4]] + repeats, lanes, own_waves, [], [rows, cols])\n\n\n@gluon.constexpr_function\ndef _state_layout(waves):\n    \"\"\"A state's rows by wave, so that it stays in registers from chunk to chunk.\"\"\"\n    return gl.amd.AMDMFMALayout(4, [16, 16, 32], True, [waves, 1])\n\n\n@gluon.jit\ndef _add(a, b):\n    return a + b\n\n\n@gluon.jit\ndef _find(Starts, n_seq, runs, total, index, KIND: gl.constexpr, NW: gl.constexpr):\n    \"\"\"(sequence, run, entry) of the index-th first run (KIND 0), later run (1), or later run but a sequence's last (2);\n    sequence is n_seq past the last. A sequence of n chunks has n * runs // total later runs. entry numbers the later\n    runs of all: it is the run's, of a first run its successor's.\"\"\"\n    seq = gl.arange(0, 64, gl.BlockedLayout([1], [64], [NW], [0]))\n    sequence, run, entry = n_seq + 0, n_seq * 0, n_seq * 0\n    before, entries = n_seq * 0, n_seq * 0\n    for base in range(0, n_seq, 64):\n        at = base + seq\n        given = at < n_seq\n        length = gl.load(Starts + at + 1, mask=given, other=0) - gl.load(Starts + at, mask=given, other=0)\n        later = gl.where(given, (length + CHUNK - 1) // CHUNK * runs // total, 0)\n        if KIND == 0:\n            count = given.to(gl.int32)\n        elif KIND == 1:\n            count = later\n        else:\n            count = gl.maximum(later - 1, 0)\n        until = gl.associative_scan(count, 0, _add) + before\n        entry_until = gl.associative_scan(later, 0, _add) + entries\n        hit = given & (until - count <= index) & (index < until)\n        sequence = gl.minimum(sequence, gl.min(gl.where(hit, at, n_seq), 0))\n        within = gl.sum(gl.where(hit, index - until + count, 0), 0)\n        run += within\n        entry += gl.sum(gl.where(hit, entry_until - later, 0), 0) + within\n        before += gl.sum(count, 0)\n        entries += gl.sum(later, 0)\n    if KIND != 0:\n        run += 1\n    return sequence, run, entry\n\n\n@gluon.jit\ndef _bounds(chunks, later, run):\n    \"\"\"Chunks [first, end) of a run. The first run has 2/3 of a later one's: it gives outputs, which the summaries made\n    beside it do not.\"\"\"\n    walks = gl.maximum(later, 1)\n    first = gl.maximum(gl.minimum(chunks * 2 // (walks * 3 + 2), chunks - walks), 0)\n    first = gl.where(later == 0, chunks, first)\n    each = (chunks - first) // walks\n    longer = (chunks - first) % walks\n    before = gl.maximum(run - 1, 0)\n    low = first + before * each + gl.minimum(before, longer)\n    high = low + each + (before < longer).to(gl.int32)\n    return gl.where(run == 0, 0, low), gl.where(run == 0, first, high)\n\n\n@gluon.jit\ndef _head_of(place, HV: gl.constexpr, HQ: gl.constexpr):\n    \"\"\"The value head of a place 0..HV-1: programs go round the 8 XCDs, and those of a key head share one's L2.\"\"\"\n    GROUP: gl.constexpr = HV // HQ\n    return (place % XCDS + place // XCDS // GROUP * XCDS) * GROUP + place // XCDS % GROUP\n\n\n@gluon.jit\ndef _copy(ring, slot, P, base, row_stride: gl.constexpr, col0, rows, NW: gl.constexpr):\n    \"\"\"Rows 0..63 of P + base into a slot. Rows past the sequence are not copied: what they leave is masked later.\"\"\"\n    lay: gl.constexpr = _copy_layout(ring.type.shape[1], ring.type.shape[2], NW)\n    r = gl.arange(0, ring.type.shape[1], gl.SliceLayout(1, lay))[:, None]\n    c = gl.arange(0, ring.type.shape[2], gl.SliceLayout(0, lay))[None, :]\n    copies.buffer_load_to_shared(ring.index(slot), P + base, r * row_stride + col0 + c, mask=r < rows)\n\n\n@gluon.jit\ndef _issue(\n    Wt, U, Kn, Qn, Aqk, Gcum, w_ring, u_ring, k_ring, q_ring, a_ring, g_ring, slot, token, rows, head, value0,\n    HQ: gl.constexpr, HV: gl.constexpr, D: gl.constexpr, NW: gl.constexpr, OUT: gl.constexpr,\n):  # fmt: skip\n    \"\"\"A chunk's copies into ring slot slot, as one commit group.\"\"\"\n    token = token.to(gl.int64)\n    khead = head // (HV // HQ)\n    g = gl.arange(0, CHUNK, gl.BlockedLayout([1], [64], [NW], [0]))\n    copies.buffer_load_to_shared(g_ring.index(slot), Gcum + token * HV + head, g * HV, mask=g < rows)\n    _copy(w_ring, slot, Wt, (token * HV + head) * D, HV * D, 0, rows, NW)\n    _copy(k_ring, slot, Kn, (token * HQ + khead) * D, HQ * D, 0, rows, NW)\n    if OUT:\n        _copy(q_ring, slot, Qn, (token * HQ + khead) * D, HQ * D, 0, rows, NW)\n        _copy(a_ring, slot, Aqk, (token * HV + head) * CHUNK, HV * CHUNK, 0, rows, NW)\n    _copy(u_ring, slot, U, (token * HV + head) * D, HV * D, value0, rows, NW)\n    copies.commit_group()\n\n\n@gluon.jit\ndef _walk(\n    state, Wt, U, Kn, Qn, Aqk, Gcum, Core, Snapshot, snapshot_chunk, scale, begin, length, head, low, high, value0,\n    HQ: gl.constexpr, HV: gl.constexpr, D: gl.constexpr, BV: gl.constexpr, NW: gl.constexpr,\n):  # fmt: skip\n    \"\"\"The BV state rows from value0 on, S, carried over chunks [low, high): v = u^T - S w^T; the outputs\n    scale (e^gc (q S^T) + Aqk v^T); then S = e^gc[last] S + (v e^(gc[last] - gc)) k. S before snapshot_chunk goes to\n    Snapshot. Each wave owns 16 state rows; the rest arrives through a ring of two LDS slots.\"\"\"\n    mma: gl.constexpr = _state_layout(NW)\n    la: gl.constexpr = gl.DotOperandLayout(0, mma, 4)\n    lb: gl.constexpr = gl.DotOperandLayout(1, mma, 4)\n    out_mma: gl.constexpr = gl.amd.AMDMFMALayout(4, [16, 16, 32], True, [1, NW])\n    oa: gl.constexpr = gl.DotOperandLayout(0, out_mma, 4)\n    ob: gl.constexpr = gl.DotOperandLayout(1, out_mma, 4)\n    w_ring = gl.allocate_shared_memory(gl.bfloat16, [2, CHUNK, D], _ring_layout(CHUNK, D, 4))\n    k_ring = gl.allocate_shared_memory(gl.bfloat16, [2, CHUNK, D], _ring_layout(CHUNK, D, 16))\n    u_ring = gl.allocate_shared_memory(gl.bfloat16, [2, CHUNK, BV], _ring_layout(CHUNK, BV, 4))\n    q_ring = gl.allocate_shared_memory(gl.bfloat16, [2, CHUNK, D], _ring_layout(CHUNK, D, 4))\n    a_ring = gl.allocate_shared_memory(gl.bfloat16, [2, CHUNK, CHUNK], _ring_layout(CHUNK, CHUNK, 4))\n    g_ring = gl.allocate_shared_memory(gl.float32, [2, CHUNK], gl.SwizzledSharedLayout(1, 1, 1, [0]))\n    row = gl.arange(0, CHUNK, gl.SliceLayout(1, out_mma))\n    col = gl.arange(0, BV, gl.SliceLayout(0, out_mma))\n    column = gl.arange(0, CHUNK, gl.SliceLayout(0, mma))\n    k_row = gl.arange(0, CHUNK, gl.SliceLayout(1, lb))[:, None]\n    state_at = _state_offsets(value0, D, BV, NW)\n    zero = gl.zeros([BV, CHUNK], gl.float32, mma)\n    if low < high:\n        _issue(\n            Wt, U, Kn, Qn, Aqk, Gcum, w_ring, u_ring, k_ring, q_ring, a_ring, g_ring, 0, begin + low * CHUNK,\n            length - low * CHUNK, head, value0, HQ, HV, D, NW, True,\n        )  # fmt: skip\n    for chunk in range(low, high):\n        slot = (chunk - low) % 2\n        rows = length - chunk * CHUNK\n        if chunk == snapshot_chunk:\n            cdna4.buffer_store(state.to(gl.bfloat16), Snapshot, state_at)\n        # waited for before the next chunk's copies are issued, so the wait does not cover them\n        copies.wait_group(0)\n        if chunk + 1 < high:\n            _issue(\n                Wt, U, Kn, Qn, Aqk, Gcum, w_ring, u_ring, k_ring, q_ring, a_ring, g_ring, 1 - slot,\n                begin + (chunk + 1) * CHUNK, rows - CHUNK, head, value0, HQ, HV, D, NW, True,\n            )  # fmt: skip\n        ragged = rows < CHUNK\n        gc = copies.load_shared_relaxed(g_ring.index(slot), gl.SliceLayout(0, mma))\n        if ragged:\n            gc = gl.where(column < rows, gc, 0.0)\n        last = gl.sum(gl.where(column == gl.minimum(rows, CHUNK) - 1, gc, 0.0), 0)\n        gc_row = copies.load_shared_relaxed(g_ring.index(slot), gl.SliceLayout(1, out_mma))\n        rounded = state.to(gl.bfloat16)\n        w = copies.load_shared_relaxed(w_ring.index(slot).permute([1, 0]), lb)\n        u = copies.load_shared_relaxed(u_ring.index(slot).permute([1, 0]), mma)\n        v = u.to(gl.float32) - cdna4.mfma(gl.convert_layout(rounded, la), w, zero)\n        if ragged:\n            v = gl.where(column[None, :] < rows, v, 0.0)\n        out = cdna4.mfma(\n            copies.load_shared_relaxed(q_ring.index(slot), oa),\n            gl.convert_layout(gl.permute(rounded, [1, 0]), ob),\n            gl.zeros([CHUNK, BV], gl.float32, out_mma),\n        )\n        out = cdna4.mfma(\n            copies.load_shared_relaxed(a_ring.index(slot), oa),\n            gl.convert_layout(gl.permute(v.to(gl.bfloat16), [1, 0]), ob),\n            out * gl.exp2(gc_row * LOG2E)[:, None],\n        )\n        at = row[:, None] * (HV * D) + value0 + col[None, :]\n        to = Core + ((begin + chunk * CHUNK).to(gl.int64) * HV + head) * D\n        cdna4.buffer_store((out * scale).to(gl.bfloat16), to, at, mask=row[:, None] < rows)\n        decayed = (v * gl.exp2((last - gc) * LOG2E)[None, :]).to(gl.bfloat16)\n        k = copies.load_shared_relaxed(k_ring.index(slot), lb)\n        if ragged:\n            k = gl.where(k_row < rows, k, 0.0)\n        state = cdna4.mfma(gl.convert_layout(decayed, la), k, state * gl.exp2(last * LOG2E))\n    return state\n\n\n@gluon.jit\ndef _state_offsets(value0, D: gl.constexpr, BV: gl.constexpr, NW: gl.constexpr):\n    mma: gl.constexpr = _state_layout(NW)\n    r = value0 + gl.arange(0, BV, gl.SliceLayout(1, mma))\n    return r[:, None] * D + gl.arange(0, D, gl.SliceLayout(0, mma))[None, :]\n\n\n@gluon.jit\ndef _roll_history(\n    P, Hist, slot, snapshot_slot, snapshot_tokens, fresh, head, begin, length, HV: gl.constexpr, PROJ: gl.constexpr,\n    CONV: gl.constexpr, NW: gl.constexpr,\n):  # fmt: skip\n    \"\"\"The convolution state after a sequence, and after snapshot_tokens of it, where these are not negative, of a value\n    head's share of the channels.\"\"\"\n    EACH: gl.constexpr = (CONV + HV - 1) // HV\n    lay: gl.constexpr = gl.BlockedLayout([1, 4], [64, 1], [NW, 1], [1, 0])\n    lane = gl.arange(0, 256, gl.SliceLayout(1, lay))[:, None]\n    tap = gl.arange(0, 4, gl.SliceLayout(0, lay))[None, :]\n    channel = head * EACH + lane\n    given = (lane < EACH) & (channel < CONV) & (tap < 3)\n    first = P + (begin.to(gl.int64) - 3) * PROJ\n    hist = Hist + slot * (CONV * 3) + channel * 3\n    at = length + tap  # in the old history, then the sequence's rows\n    old = gl.load(hist + at, mask=given & (at < 3) & (fresh == 0), other=0.0)\n    new = gl.load(first + at.to(gl.int64) * PROJ + channel, mask=given & (at >= 3), other=0.0)\n    if snapshot_tokens >= 0:\n        kept = gl.load(first + (snapshot_tokens + tap).to(gl.int64) * PROJ + channel, mask=given, other=0.0)\n        gl.store(Hist + snapshot_slot * (CONV * 3) + channel * 3 + tap, kept, mask=given)\n    gl.store(hist + tap, gl.where(at >= 3, new, old), mask=given)\n\n\n@gluon.jit\ndef _sequence(Starts, sequence, Slots, HasPrefix, SnapshotSlots, SnapshotTokens, SNAPSHOTS: gl.constexpr):\n    begin = gl.load(Starts + sequence)\n    length = gl.load(Starts + sequence + 1) - begin\n    slot = gl.load(Slots + sequence).to(gl.int64)\n    fresh = 1 - gl.load(HasPrefix + sequence).to(gl.int32)\n    snapshot_slot, snapshot_tokens = slot, begin * 0 - 1\n    if SNAPSHOTS:\n        snapshot_slot = gl.load(SnapshotSlots + sequence).to(gl.int64)\n        snapshot_tokens = gl.load(SnapshotTokens + sequence)\n    return begin, length, slot, fresh, snapshot_slot, snapshot_tokens\n\n\n@gluon.jit\ndef _put_final(state, State, plane, snapshot_plane, ends_snapshot, at):\n    \"\"\"The state after a sequence's last chunk into its slot, and into the snapshot's where it is taken there.\"\"\"\n    rounded = state.to(gl.bfloat16)\n    cdna4.buffer_store(rounded, State + plane, at)\n    if ends_snapshot:\n        cdna4.buffer_store(rounded, State + snapshot_plane, at)\n\n\n@gluon.jit(do_not_specialize=(\"n_seq\", \"runs\", \"total\", \"scale\"))\ndef walk(\n    P, Wt, U, Kn, Qn, Aqk, Gcum, State, Hist, Slots, HasPrefix, SnapshotSlots, SnapshotTokens, Starts, Core, Entry,\n    n_seq, runs, total, scale,\n    HQ: gl.constexpr, HV: gl.constexpr, D: gl.constexpr, BV: gl.constexpr, NW: gl.constexpr, LATER: gl.constexpr,\n    PROJ: gl.constexpr, CONV: gl.constexpr, SNAPSHOTS: gl.constexpr,\n):  # fmt: skip\n    \"\"\"The later runs of every sequence from their entry states, a program a run and head; or where LATER is not set\n    every sequence whole, a program BV state rows of a sequence and head.\"\"\"\n    pid = gl.program_id(0)\n    if LATER:\n        head = _head_of(pid % HV, HV, HQ)\n        value0 = pid * 0\n        sequence, run, entry = _find(Starts, n_seq, runs, total, pid // HV, 1, NW)\n    else:\n        PARTS: gl.constexpr = D // BV\n        value0 = pid % PARTS * BV\n        head = pid // PARTS % HV\n        sequence, run, entry = pid // PARTS // HV, pid * 0, pid * 0\n    if sequence < n_seq:\n        begin, length, slot, fresh, snapshot_slot, snapshot_tokens = _sequence(\n            Starts, sequence, Slots, HasPrefix, SnapshotSlots, SnapshotTokens, SNAPSHOTS\n        )\n        chunks = (length + CHUNK - 1) // CHUNK\n        later = chunks * runs // total\n        low, high = _bounds(chunks, later, run)\n        plane = (slot * HV + head) * (D * D)\n        snapshot_plane = (snapshot_slot * HV + head) * (D * D)\n        at = _state_offsets(value0, D, BV, NW)\n        if LATER:\n            state = cdna4.buffer_load(Entry + (entry * HV + head).to(gl.int64) * (D * D), at)\n        else:\n            state = cdna4.buffer_load(State + plane, at, mask=(at >= 0) & (fresh == 0), other=0.0).to(gl.float32)\n        snapshot_chunk = gl.where(snapshot_tokens < 0, -1, snapshot_tokens // CHUNK)\n        state = _walk(\n            state, Wt, U, Kn, Qn, Aqk, Gcum, Core, State + snapshot_plane, snapshot_chunk, scale, begin, length, head,\n            low, high, value0, HQ, HV, D, BV, NW,\n        )  # fmt: skip\n        if run == later:\n            _put_final(state, State, plane, snapshot_plane, snapshot_chunk == chunks, at)\n        if not LATER:\n            if value0 == 0:\n                _roll_history(\n                    P, Hist, slot, snapshot_slot, snapshot_tokens, fresh, head, begin, length, HV, PROJ, CONV, NW\n                )\n\n\n@gluon.jit\ndef _summary(\n    Wt, U, Kn, Gcum, begin, length, head, low, high, HQ: gl.constexpr, HV: gl.constexpr, D: gl.constexpr,\n    NW: gl.constexpr,\n):  # fmt: skip\n    \"\"\"(M^T, B^T) of chunks [low, high), from the last to the first: from M^T = I and B^T = 0, a chunk's\n    Y = M^T k^T e^(gc[last] - gc) gives B^T += Y u and M^T = e^gc[last] M^T - Y w. A chunk's sequence goes on behind it,\n    so its 64 rows are all tokens.\"\"\"\n    SLOTS: gl.constexpr = 3\n    mma: gl.constexpr = _state_layout(NW)\n    la: gl.constexpr = gl.DotOperandLayout(0, mma, 4)\n    lb: gl.constexpr = gl.DotOperandLayout(1, mma, 4)\n    k_ring = gl.allocate_shared_memory(gl.bfloat16, [SLOTS, CHUNK, D], _ring_layout(CHUNK, D, 4))\n    w_ring = gl.allocate_shared_memory(gl.bfloat16, [SLOTS, CHUNK, D], _ring_layout(CHUNK, D, 16))\n    u_ring = gl.allocate_shared_memory(gl.bfloat16, [SLOTS, CHUNK, D], _ring_layout(CHUNK, D, 16))\n    g_ring = gl.allocate_shared_memory(gl.float32, [SLOTS, CHUNK], gl.SwizzledSharedLayout(1, 1, 1, [0]))\n    r = gl.arange(0, D, gl.SliceLayout(1, mma))\n    c = gl.arange(0, D, gl.SliceLayout(0, mma))\n    m = gl.where(r[:, None] == c[None, :], 1.0, 0.0)\n    b = gl.zeros([D, D], gl.float32, mma)\n    column = gl.arange(0, CHUNK, gl.SliceLayout(0, mma))\n    zero = gl.zeros([D, CHUNK], gl.float32, mma)\n    count = high - low\n    # Copies past the run's first chunk go out all masked: a commit group a step keeps the waits exact.\n    for j in gl.static_range(SLOTS - 1):\n        ahead = gl.maximum(high - 1 - j, 0)\n        _issue(\n            Wt, U, Kn, Kn, Kn, Gcum, w_ring, u_ring, k_ring, k_ring, k_ring, g_ring, j, begin + ahead * CHUNK,\n            gl.where(j < count, CHUNK, 0), head, 0, HQ, HV, D, NW, False,\n        )  # fmt: skip\n    for i in range(0, count):\n        slot = i % SLOTS\n        copies.wait_group(SLOTS - 2)\n        ahead = gl.maximum(high - i - SLOTS, 0)\n        _issue(\n            Wt, U, Kn, Kn, Kn, Gcum, w_ring, u_ring, k_ring, k_ring, k_ring, g_ring, (i + SLOTS - 1) % SLOTS,\n            begin + ahead * CHUNK, gl.where(i + SLOTS - 1 < count, CHUNK, 0), head, 0, HQ, HV, D, NW, False,\n        )  # fmt: skip\n        gc = copies.load_shared_relaxed(g_ring.index(slot), gl.SliceLayout(0, mma))\n        last = gl.sum(gl.where(column == CHUNK - 1, gc, 0.0), 0)\n        k = copies.load_shared_relaxed(k_ring.index(slot).permute([1, 0]), lb)\n        y = cdna4.mfma(gl.convert_layout(m.to(gl.bfloat16), la, assert_trivial=True), k, zero)\n        y = y * gl.exp2((last - gc) * LOG2E)[None, :]\n        w = copies.load_shared_relaxed(w_ring.index(slot), lb)\n        u = copies.load_shared_relaxed(u_ring.index(slot), lb)\n        b = cdna4.mfma(gl.convert_layout(y.to(gl.bfloat16), la, assert_trivial=True), u, b)\n        m = cdna4.mfma(gl.convert_layout((-y).to(gl.bfloat16), la, assert_trivial=True), w, m * gl.exp2(last * LOG2E))\n    copies.wait_group(0)\n    return m, b\n\n\n@gluon.jit(do_not_specialize=(\"n_seq\", \"runs\", \"total\", \"scale\"))\ndef first_runs_and_summaries(\n    P, Wt, U, Kn, Qn, Aqk, Gcum, State, Hist, Slots, HasPrefix, SnapshotSlots, SnapshotTokens, Starts, Core, Entry, B, M,\n    n_seq, runs, total, scale,\n    HQ: gl.constexpr, HV: gl.constexpr, D: gl.constexpr, NW: gl.constexpr, PROJ: gl.constexpr, CONV: gl.constexpr,\n    SNAPSHOTS: gl.constexpr,\n):  # fmt: skip\n    \"\"\"A program a head: of every sequence's first run, walked, then of every run between a first and a last one, its\n    summary.\"\"\"\n    pid = gl.program_id(0)\n    head = _head_of(pid % HV, HV, HQ)\n    index = pid // HV\n    if index < n_seq:\n        sequence, run, entry = _find(Starts, n_seq, runs, total, index, 0, NW)\n        begin, length, slot, fresh, snapshot_slot, snapshot_tokens = _sequence(\n            Starts, sequence, Slots, HasPrefix, SnapshotSlots, SnapshotTokens, SNAPSHOTS\n        )\n        chunks = (length + CHUNK - 1) // CHUNK\n        later = chunks * runs // total\n        low, high = _bounds(chunks, later, run)\n        plane = (slot * HV + head) * (D * D)\n        snapshot_plane = (snapshot_slot * HV + head) * (D * D)\n        at = _state_offsets(0, D, D, NW)\n        state = cdna4.buffer_load(State + plane, at, mask=(at >= 0) & (fresh == 0), other=0.0).to(gl.float32)\n        snapshot_chunk = gl.where(snapshot_tokens < 0, -1, snapshot_tokens // CHUNK)\n        state = _walk(\n            state, Wt, U, Kn, Qn, Aqk, Gcum, Core, State + snapshot_plane, snapshot_chunk, scale, begin, length, head,\n            low, high, 0, HQ, HV, D, D, NW,\n        )  # fmt: skip\n        if later == 0:\n            _put_final(state, State, plane, snapshot_plane, snapshot_chunk == chunks, at)\n        else:\n            cdna4.buffer_store(state, Entry + (entry * HV + head).to(gl.int64) * (D * D), at)\n        _roll_history(P, Hist, slot, snapshot_slot, snapshot_tokens, fresh, head, begin, length, HV, PROJ, CONV, NW)\n    else:\n        owner, middle, own_entry = _find(Starts, n_seq, runs, total, index - n_seq, 2, NW)\n        if owner < n_seq:\n            start = gl.load(Starts + owner)\n            tokens = gl.load(Starts + owner + 1) - start\n            count = (tokens + CHUNK - 1) // CHUNK\n            first, end = _bounds(count, count * runs // total, middle)\n            m, b = _summary(Wt, U, Kn, Gcum, start, tokens, head, first, end, HQ, HV, D, NW)\n            mma: gl.constexpr = _state_layout(NW)\n            transposed = (\n                gl.arange(0, D, gl.SliceLayout(0, mma))[None, :] * D + gl.arange(0, D, gl.SliceLayout(1, mma))[:, None]\n            )\n            into = (own_entry * HV + head).to(gl.int64) * (D * D)\n            cdna4.buffer_store(b, B + into, transposed)\n            cdna4.buffer_store(m.to(gl.bfloat16), M + into, transposed)\n\n\n@gluon.jit(do_not_specialize=(\"n_seq\", \"runs\", \"total\"))\ndef chain(\n    Starts, Entry, B, M, n_seq, runs, total,\n    HQ: gl.constexpr, HV: gl.constexpr, D: gl.constexpr, BV: gl.constexpr, NW: gl.constexpr,\n):  # fmt: skip\n    \"\"\"The entry states of a sequence's third run on: entry[e + 1] = entry[e] M[e] + B[e], a program BV state rows of a\n    sequence and head. The M of the next steps come through a ring; B is asked for a step ahead.\"\"\"\n    SLOTS: gl.constexpr = 4\n    PARTS: gl.constexpr = D // BV\n    PLANE: gl.constexpr = HV * D * D\n    pid = gl.program_id(0)\n    head = _head_of(pid % HV, HV, HQ)\n    value0 = pid // HV % PARTS * BV\n    sequence, _, first = _find(Starts, n_seq, runs, total, pid // HV // PARTS, 0, NW)\n    length = gl.load(Starts + sequence + 1) - gl.load(Starts + sequence)\n    steps = (length + CHUNK - 1) // CHUNK * runs // total - 1\n    if steps > 0:\n        mma: gl.constexpr = gl.amd.AMDMFMALayout(4, [16, 16, 32], True, [1, NW])\n        la: gl.constexpr = gl.DotOperandLayout(0, mma, 8)\n        lb: gl.constexpr = gl.DotOperandLayout(1, mma, 8)\n        cl: gl.constexpr = _copy_layout(D, D, NW)\n        ring = gl.allocate_shared_memory(gl.bfloat16, [SLOTS, D, D], _ring_layout(D, D, 16))\n        at = (value0 + gl.arange(0, BV, gl.SliceLayout(1, mma)))[:, None] * D + gl.arange(0, D, gl.SliceLayout(0, mma))[\n            None, :\n        ]\n        m_row = gl.arange(0, D, gl.SliceLayout(1, cl))[:, None]\n        m_at = m_row * D + gl.arange(0, D, gl.SliceLayout(0, cl))[None, :]\n        base = first.to(gl.int64) * PLANE + head * (D * D)\n        state = cdna4.buffer_load(Entry + base, at)\n        offset = cdna4.buffer_load(B + base, at)\n        for j in gl.static_range(SLOTS - 1):\n            there = gl.where(j < steps, j, 0)\n            copies.buffer_load_to_shared(\n                ring.index(j), M + base + there * PLANE, m_at, mask=m_row < gl.where(j < steps, D, 0)\n            )\n            copies.commit_group()\n        for step in range(0, steps):\n            more = gl.where(step + 1 < steps, step + 1, step)\n            next_offset = cdna4.buffer_load(B + base + more * PLANE, at)\n            copies.wait_group(SLOTS - 2)\n            ahead = step + SLOTS - 1\n            there = gl.where(ahead < steps, ahead, 0)\n            copies.buffer_load_to_shared(\n                ring.index(ahead % SLOTS), M + base + there * PLANE, m_at, mask=m_row < gl.where(ahead < steps, D, 0)\n            )\n            copies.commit_group()\n            m = copies.load_shared_relaxed(ring.index(step % SLOTS), lb)\n            state = cdna4.mfma(gl.convert_layout(state.to(gl.bfloat16), la), m, offset)\n            cdna4.buffer_store(state, Entry + base + (step + 1) * PLANE, at)\n            offset = next_offset\n        copies.wait_group(0)\n\n\n@functools.cache\ndef _compute_units(device):\n    return torch.cuda.get_device_properties(device).multi_processor_count\n\n\ndef carried(\n    projected, w, u, kn, qn, aqk, gcum, delta_state, conv_state, cache_indices, has_prefix, snapshot_slots,\n    snapshot_tokens, cu_seqlens,\n):  # fmt: skip\n    \"\"\"The outputs of the delta rule, [rows, value heads, D]; the states are updated and the snapshots taken.\"\"\"\n    rows, proj = projected.shape\n    sequences = cache_indices.shape[0]\n    v_heads, d = delta_state.shape[1:3]\n    k_heads = kn.shape[1]\n    device = projected.device\n    core = torch.empty((rows, v_heads, d), dtype=torch.bfloat16, device=device)\n    snapshots = snapshot_slots is not None\n    held = (\n        projected, w, u, kn, qn, aqk, gcum, delta_state, conv_state, cache_indices, has_prefix,\n        snapshot_slots if snapshots else cache_indices, snapshot_tokens if snapshots else cache_indices, cu_seqlens, core,\n    )  # fmt: skip\n    layer = dict(HQ=k_heads, HV=v_heads, D=d, PROJ=proj, CONV=conv_state.shape[1], SNAPSHOTS=snapshots, waves_per_eu=1)\n    scale, chunks = d**-0.5, -(-rows // 64)\n    units = _compute_units(device.index)\n    runs = min(units // v_heads, chunks // 4)\n    if chunks < 24:\n        part = next(p for p in (32, 64, d) if p == d or sequences * v_heads * (d // p) <= units)\n        waves = max(part // 16, 2)\n        walk[(d // part * sequences * v_heads,)](\n            *held, gcum, sequences, 0, chunks, scale, BV=part, NW=waves, LATER=False, num_warps=waves, **layer\n        )\n        return core\n    # at the most: a sequence's last chunk need not be full\n    later = runs * (chunks + sequences - 1) // chunks\n    entry = torch.empty((later, v_heads, d, d), dtype=torch.float32, device=device)\n    b = torch.empty_like(entry)\n    m = torch.empty((later, v_heads, d, d), dtype=torch.bfloat16, device=device)\n    first_runs_and_summaries[((sequences + later - 1) * v_heads,)](\n        *held, entry, b, m, sequences, runs, chunks, scale, NW=4, num_warps=4, **layer\n    )\n    chain[(sequences * v_heads * 4,)](\n        cu_seqlens, entry, b, m, sequences, runs, chunks, HQ=k_heads, HV=v_heads, D=d, BV=32, NW=4, num_warps=4\n    )\n    walk[(later * v_heads,)](*held, entry, sequences, runs, chunks, scale, BV=d, NW=8, LATER=True, num_warps=8, **layer)\n    return core\n"
+  }
+}

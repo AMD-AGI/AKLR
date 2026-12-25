@@ -1,0 +1,821 @@
+{
+  "operator": "sglang.glm53_moe_ep_verify@1",
+  "description": "Up to 192 rows a GPU, in one launch of 256 workgroups on each of the 8 GPUs. They send every row in MXFP4 to all GPUs, pick the rows' experts, and then take tasks from one counter: the shared expert's products first, which need no other GPU, then the routed experts'. A result goes to the GPU of its row, which sums them. Workgroups and GPUs wait for each other by polling; a wait of 60 s ends the process.",
+  "authors": [
+    "xiaobochen-amd"
+  ],
+  "arch": "gfx950",
+  "workloads": [
+    {
+      "operator": "sglang.glm53_moe_ep_verify@1",
+      "axes": {
+        "ranks": {
+          "fixed": 8
+        },
+        "m": {
+          "fixed": 6
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        },
+        "n": {
+          "fixed": 256
+        },
+        "rank_experts": {
+          "fixed": 32
+        },
+        "g": {
+          "fixed": 4096
+        },
+        "k_bytes": {
+          "fixed": 3072
+        },
+        "k_groups": {
+          "fixed": 192
+        },
+        "i_bytes": {
+          "fixed": 1024
+        },
+        "i_groups": {
+          "fixed": 64
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "num_tokens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "e_score_correction_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w13_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w2_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "shared_w13_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "shared_w13_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "shared_w2_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "shared_w2_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "top_k": {
+          "scalar": 8
+        },
+        "routed_scaling_factor": {
+          "scalar": 2.5
+        },
+        "windows": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        }
+      },
+      "traces": [
+        "traces/verify_6.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_moe_ep_verify@1",
+      "axes": {
+        "ranks": {
+          "fixed": 8
+        },
+        "m": {
+          "fixed": 12
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        },
+        "n": {
+          "fixed": 256
+        },
+        "rank_experts": {
+          "fixed": 32
+        },
+        "g": {
+          "fixed": 4096
+        },
+        "k_bytes": {
+          "fixed": 3072
+        },
+        "k_groups": {
+          "fixed": 192
+        },
+        "i_bytes": {
+          "fixed": 1024
+        },
+        "i_groups": {
+          "fixed": 64
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "num_tokens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "e_score_correction_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w13_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w2_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "shared_w13_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "shared_w13_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "shared_w2_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "shared_w2_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "top_k": {
+          "scalar": 8
+        },
+        "routed_scaling_factor": {
+          "scalar": 2.5
+        },
+        "windows": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        }
+      },
+      "traces": [
+        "traces/verify_12.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_moe_ep_verify@1",
+      "axes": {
+        "ranks": {
+          "fixed": 8
+        },
+        "m": {
+          "fixed": 24
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        },
+        "n": {
+          "fixed": 256
+        },
+        "rank_experts": {
+          "fixed": 32
+        },
+        "g": {
+          "fixed": 4096
+        },
+        "k_bytes": {
+          "fixed": 3072
+        },
+        "k_groups": {
+          "fixed": 192
+        },
+        "i_bytes": {
+          "fixed": 1024
+        },
+        "i_groups": {
+          "fixed": 64
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "num_tokens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "e_score_correction_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w13_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w2_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "shared_w13_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "shared_w13_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "shared_w2_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "shared_w2_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "top_k": {
+          "scalar": 8
+        },
+        "routed_scaling_factor": {
+          "scalar": 2.5
+        },
+        "windows": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        }
+      },
+      "traces": [
+        "traces/verify_24.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_moe_ep_verify@1",
+      "axes": {
+        "ranks": {
+          "fixed": 8
+        },
+        "m": {
+          "fixed": 48
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        },
+        "n": {
+          "fixed": 256
+        },
+        "rank_experts": {
+          "fixed": 32
+        },
+        "g": {
+          "fixed": 4096
+        },
+        "k_bytes": {
+          "fixed": 3072
+        },
+        "k_groups": {
+          "fixed": 192
+        },
+        "i_bytes": {
+          "fixed": 1024
+        },
+        "i_groups": {
+          "fixed": 64
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "num_tokens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "e_score_correction_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w13_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w2_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "shared_w13_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "shared_w13_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "shared_w2_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "shared_w2_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "top_k": {
+          "scalar": 8
+        },
+        "routed_scaling_factor": {
+          "scalar": 2.5
+        },
+        "windows": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        }
+      },
+      "traces": [
+        "traces/verify_48.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_moe_ep_verify@1",
+      "axes": {
+        "ranks": {
+          "fixed": 8
+        },
+        "m": {
+          "fixed": 96
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        },
+        "n": {
+          "fixed": 256
+        },
+        "rank_experts": {
+          "fixed": 32
+        },
+        "g": {
+          "fixed": 4096
+        },
+        "k_bytes": {
+          "fixed": 3072
+        },
+        "k_groups": {
+          "fixed": 192
+        },
+        "i_bytes": {
+          "fixed": 1024
+        },
+        "i_groups": {
+          "fixed": 64
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "num_tokens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "e_score_correction_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w13_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w2_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "shared_w13_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "shared_w13_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "shared_w2_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "shared_w2_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "top_k": {
+          "scalar": 8
+        },
+        "routed_scaling_factor": {
+          "scalar": 2.5
+        },
+        "windows": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        }
+      },
+      "traces": [
+        "traces/verify_96.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_moe_ep_verify@1",
+      "axes": {
+        "ranks": {
+          "fixed": 8
+        },
+        "m": {
+          "fixed": 192
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        },
+        "n": {
+          "fixed": 256
+        },
+        "rank_experts": {
+          "fixed": 32
+        },
+        "g": {
+          "fixed": 4096
+        },
+        "k_bytes": {
+          "fixed": 3072
+        },
+        "k_groups": {
+          "fixed": 192
+        },
+        "i_bytes": {
+          "fixed": 1024
+        },
+        "i_groups": {
+          "fixed": 64
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "num_tokens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "e_score_correction_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w13_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w2_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "shared_w13_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "shared_w13_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "shared_w2_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "shared_w2_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "top_k": {
+          "scalar": 8
+        },
+        "routed_scaling_factor": {
+          "scalar": 2.5
+        },
+        "windows": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        }
+      },
+      "traces": [
+        "traces/verify_192.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_moe_ep_verify@1",
+      "axes": {
+        "ranks": {
+          "fixed": 8
+        },
+        "m": {
+          "range": [
+            1,
+            192
+          ]
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "one": {
+          "fixed": 1
+        },
+        "n": {
+          "fixed": 256
+        },
+        "rank_experts": {
+          "fixed": 32
+        },
+        "g": {
+          "fixed": 4096
+        },
+        "k_bytes": {
+          "fixed": 3072
+        },
+        "k_groups": {
+          "fixed": 192
+        },
+        "i_bytes": {
+          "fixed": 1024
+        },
+        "i_groups": {
+          "fixed": 64
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "num_tokens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "e_score_correction_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w13_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w2_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "shared_w13_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "shared_w13_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "shared_w2_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "shared_w2_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "top_k": {
+          "scalar": 8
+        },
+        "routed_scaling_factor": {
+          "scalar": 2.5
+        },
+        "windows": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        }
+      },
+      "traces": [
+        "traces/verify_uneven.json"
+      ]
+    }
+  ],
+  "language": "hip",
+  "requires": {
+    "hip": ">=7.15"
+  },
+  "entry": "kernel.hip::run",
+  "sources": {
+    "common.h": "// What GLM-5.3's MoE kernels with expert parallelism, for verify and for prefill, have in common: the memory of this GPU and of the\n// others, waits with a deadline, MXFP4, and the gate's choice of the experts.\n#pragma once\n#include <hip/hip_runtime.h>\n\nusing u8 = unsigned char;\nusing u32 = unsigned int;\nusing u64 = unsigned long long;\ntypedef u32 v2 __attribute__((ext_vector_type(2)));\ntypedef u32 v4 __attribute__((ext_vector_type(4)));\ntypedef float f4 __attribute__((ext_vector_type(4)));\ntypedef __bf16 b8 __attribute__((ext_vector_type(8)));\ntypedef __amdgpu_buffer_rsrc_t Buf;\n\nconstexpr int CARDS = 8, HIDDEN = 6144, INNER = 2048, TOPK = 8;\nconstexpr int EXPERTS = 32, ROUTED = CARDS * EXPERTS;  // EXPERTS: a GPU's; as an expert's number it is the shared one\n\n// a group has a compute unit for itself: 4 waves of up to 512 registers, or 8 of 256\n#define WAVES_OF_4 __attribute__((amdgpu_flat_work_group_size(256, 256), amdgpu_waves_per_eu(1)))\n#define WAVES_OF_8 __attribute__((amdgpu_flat_work_group_size(512, 512), amdgpu_waves_per_eu(1, 2)))\n\n// A kernel's arguments, read where they are: a copy with an index that is not a constant would be on the stack.\ntemplate <class Args> using Given = const __attribute__((address_space(4))) Args;\ntemplate <class Args> __device__ __forceinline__ Given<Args>& given() { return *(Given<Args>*)__builtin_amdgcn_kernarg_segment_ptr(); }\n\n// ---- memory\nconstexpr int DEV = 16;            // sc1: seen by every die of the GPU\nconstexpr int SYS = 17;            // sc0 sc1: seen by every GPU\nconstexpr u32 NOWHERE = 1u << 31;  // past the end of a buffer: such a load returns 0 and reads nothing\n\n// a value that is the same in every lane: the compiler is told so, or it loops over the lanes' values\n__device__ __forceinline__ u32 uniform(u32 v) { return __builtin_amdgcn_readfirstlane(v); }\n__device__ __forceinline__ Buf buf(u64 at, u32 bytes = NOWHERE) {\n  at = (u64)uniform((u32)(at >> 32)) << 32 | uniform((u32)at);\n  return __builtin_amdgcn_make_buffer_rsrc((void*)at, 0, bytes, 0x27000);\n}\n__device__ __forceinline__ Buf buf(const void* at, u32 bytes = NOWHERE) { return buf((u64)at, bytes); }\n// same: a part of the address that is the same in every lane; it is in no vector register then\ntemplate <int S = 0> __device__ __forceinline__ v4 load16(Buf b, u32 at, u32 same = 0) { return __builtin_amdgcn_raw_buffer_load_b128(b, at, uniform(same), S); }\ntemplate <int S = 0> __device__ __forceinline__ u32 load4(Buf b, u32 at, u32 same = 0) { return __builtin_amdgcn_raw_buffer_load_b32(b, at, uniform(same), S); }\ntemplate <int S = 0> __device__ __forceinline__ void store16(Buf b, u32 at, v4 d) { __builtin_amdgcn_raw_buffer_store_b128(d, b, at, 0, S); }\ntemplate <int S = 0> __device__ __forceinline__ void store8(Buf b, u32 at, v2 d) { __builtin_amdgcn_raw_buffer_store_b64(d, b, at, 0, S); }\ntemplate <int S = 0> __device__ __forceinline__ void store4(Buf b, u32 at, u32 d) { __builtin_amdgcn_raw_buffer_store_b32(d, b, at, 0, S); }\ntemplate <int S = 0> __device__ __forceinline__ void store1(Buf b, u32 at, u8 d) { __builtin_amdgcn_raw_buffer_store_b8(d, b, at, 0, S); }\n\n__device__ __forceinline__ u64 ballot(bool v) { return __builtin_amdgcn_ballot_w64(v); }\n__device__ __forceinline__ u32 bits_below(u64 m) { return __builtin_amdgcn_mbcnt_hi((u32)(m >> 32), __builtin_amdgcn_mbcnt_lo((u32)m, 0)); }\n\n// ---- order and waits\n// the compiler moves no memory access across it; no instruction\n__device__ __forceinline__ void still() {\n  __builtin_amdgcn_sched_barrier(0);\n  __scoped_atomic_thread_fence(__ATOMIC_SEQ_CST, __MEMORY_SCOPE_WVFRNT);\n}\n// this wave's loads have returned and its stores have reached their memory: vmcnt(0), which counts both\n__device__ __forceinline__ void drain() {\n  still();\n  __builtin_amdgcn_s_waitcnt(0x0F70);\n  still();\n}\n// the group's waves meet, and see each other's LDS; unlike __syncthreads() no load of memory is waited for\n__device__ __forceinline__ void meet() {\n  still();\n  __builtin_amdgcn_s_waitcnt(0xC07F);\n  __builtin_amdgcn_s_barrier();\n  still();\n}\n\nconstexpr u64 DEADLINE_US = 60000000;  // how long a GPU waits for the others: one may still be compiling or loading\n// Between two looks at what another group or GPU writes. Past the deadline that one is gone, and a trap ends this process too.\nstruct Wait {\n  u64 began = 0;\n  u32 polls = 0;\n  __device__ __forceinline__ void go_on() {\n    __builtin_amdgcn_s_sleep(1);\n    still();\n    if (++polls & 63) return;\n    const u64 now = __builtin_amdgcn_s_memrealtime();  // 10 ns each\n    if (!began) began = now;\n    if (now - began > DEADLINE_US * 100) asm volatile(\"s_trap 2\");  // __builtin_trap(), but that costs the compiler registers\n  }\n};\n\n// ---- numbers\n__device__ __forceinline__ u32 bits(float x) { return __float_as_uint(x); }\n__device__ __forceinline__ v4 bf16x8(const float* v) {\n  b8 d;\n#pragma unroll\n  for (int i = 0; i < 8; ++i) d[i] = (__bf16)v[i];\n  return __builtin_bit_cast(v4, d);\n}\n__device__ __forceinline__ float value(v4 d, int i) { return __uint_as_float(i % 2 ? d[i / 2] & 0xFFFF0000u : d[i / 2] << 16); }  // the i-th of 8 in bf16\n\ntemplate <int CTRL> __device__ __forceinline__ u32 dpp(u32 v) { return __builtin_amdgcn_update_dpp(v, v, CTRL, 15, 15, 1); }\ntemplate <int CTRL> __device__ __forceinline__ float max_dpp(float v) { return fmaxf(v, __uint_as_float(dpp<CTRL>(bits(v)))); }\ntemplate <int CTRL> __device__ __forceinline__ int max_dpp(int v) { return max(v, (int)dpp<CTRL>((u32)v)); }\n\n// The e8m0 scale of 32 values whose largest magnitude is `peak`. An expert's input: the least power of 2 not under peak / 6, so that no\n// value is clamped. The shared one's, `even`: the one of the largest value's code rounded to even; values over 6 are clamped.\n__device__ __forceinline__ u32 scale_of(float peak, bool even) {\n  const int e = (int)((bits(peak) + (even ? 0x200000 : 0x3FFFFF)) >> 23) - 2;\n  return e < 0 ? 0 : e;\n}\n// 8 values in MXFP4, the first in the low bits\n__device__ __forceinline__ u32 codes_of(const float* v, u32 scale) {\n  const float s = __uint_as_float(max(scale, 1u) << 23);\n  u32 d = __builtin_amdgcn_cvt_scalef32_pk_fp4_f32(0u, v[0], v[1], s, 0);\n  d = __builtin_amdgcn_cvt_scalef32_pk_fp4_f32(d, v[2], v[3], s, 1);\n  d = __builtin_amdgcn_cvt_scalef32_pk_fp4_f32(d, v[4], v[5], s, 2);\n  return __builtin_amdgcn_cvt_scalef32_pk_fp4_f32(d, v[6], v[7], s, 3);\n}\n// 32 values that share a scale, as an expert takes them and as the shared one does\nstruct Quantized { v4 codes[2]; u32 scale[2]; };\n__device__ __forceinline__ Quantized quantized(const float* v) {\n  Quantized q;\n  float peak = 0;\n#pragma unroll\n  for (int i = 0; i < 32; ++i) peak = fmaxf(peak, fabsf(v[i]));\n#pragma unroll\n  for (int even = 0; even < 2; ++even) {\n    const u32 s = q.scale[even] = scale_of(peak, even);\n    q.codes[even] = v4{codes_of(v, s), codes_of(v + 8, s), codes_of(v + 16, s), codes_of(v + 24, s)};\n  }\n  return q;\n}\n__device__ __forceinline__ float swiglu(float gate, float up) {\n  return gate * __builtin_amdgcn_rcpf(1.0f + __builtin_amdgcn_exp2f(gate * -1.44269504f)) * up;  // -log2(e)\n}\n\n// The gate's choice for a row, by a wave whose lane l has the logits of the experts 4 l .. 4 l + 3: the 8 with the highest\n// sigmoid + bias, the first of equal ones. ids: a byte each; weight: lane k's is the k-th one's, its sigmoid over the 8 ones' sum, scaled.\nstruct Choice { u32 ids[2]; float weight; };\n__device__ __forceinline__ Choice choose(f4 logit, const float* bias, float scaling, float* prob) {  // prob: [ROUTED] in the LDS\n  const u32 lane = threadIdx.x & 63;\n  int key[4];\n#pragma unroll\n  for (int i = 0; i < 4; ++i) {\n    const float p = 1.0f / (1.0f + __expf(-(float)(__bf16)logit[i]));\n    const int score = (int)bits(p + bias[lane * 4 + i]);\n    prob[lane * 4 + i] = p;\n    key[i] = score ^ ((score >> 31) & 0x7FFFFFFF);  // in the order of the scores\n  }\n  Choice c{{0, 0}, 0};\n  u32 mine = 0;\n#pragma unroll\n  for (int k = 0; k < TOPK; ++k) {\n    int m = max_dpp<0xB1>(max(max(key[0], key[1]), max(key[2], key[3])));\n    m = max_dpp<0x140>(max_dpp<0x141>(max_dpp<0x4E>(m)));\n    const int most = max(max((int)__builtin_amdgcn_readlane((u32)m, 0), (int)__builtin_amdgcn_readlane((u32)m, 16)),\n                         max((int)__builtin_amdgcn_readlane((u32)m, 32), (int)__builtin_amdgcn_readlane((u32)m, 48)));\n    u32 at = 4;\n#pragma unroll\n    for (int i = 3; i >= 0; --i) at = key[i] == most ? i : at;\n    const u32 l = __builtin_ctzll(ballot(at < 4)), id = l * 4 + __builtin_amdgcn_readlane(at, l);\n#pragma unroll\n    for (int i = 0; i < 4; ++i) key[i] = lane * 4 + i == id ? (int)0x80000000 : key[i];\n    mine = lane == k ? id : mine;\n    c.ids[k / 4] |= id << (8 * (k % 4));\n  }\n  still();\n  c.weight = prob[mine];\n  float total = 0;\n#pragma unroll\n  for (int k = 0; k < TOPK; ++k) total += __uint_as_float(__builtin_amdgcn_readlane(bits(c.weight), k));\n  c.weight = c.weight / total * scaling;\n  return c;\n}\n",
+    "kernel.hip": "// GLM-5.3's MXFP4 MoE with data-parallel attention and expert parallelism, a whole layer in one launch a GPU.\n//\n// Every GPU has rows of its own (bf16, 6144) that each go to 8 of the 256 experts and to the shared expert, and has\n// 32 whole experts. A workgroup, one of 256, from start to end:\n//   1  a group a row: the row in MXFP4 to its fixed place on every GPU, without waiting for the gate.\n//   2  a part of the gate: 16 experts x 384 columns of all rows.\n//   3  a group a row: the gate's parts added, the top 8, their weights; the expert numbers to every GPU.\n//   4  tasks from one counter until there are none: first products of the shared expert (they need no other GPU), first\n//      products of this GPU's experts, second products. A result goes straight to its fixed place on the row's owner.\n//   5  a part of the output: the 8 results and the shared one, weighted and added.\n//\n// Who waits for whom: a step only for earlier steps, a task only for tasks with a smaller number, and a group takes its\n// tasks in the order of their numbers; all groups are on the GPU at once. A wait past the deadline ends the process.\n//\n// How a reader knows that something is there:\n//   counts, expert numbers   the launch's number is in the same 8 bytes\n//   a GPU's rows             their expert numbers are sent once they are written\n//   results, gate's parts    not 0 any more; the reader sets them back to 0\n//   activations, own rows    a flag with the launch's number, once they are written\n// Counts, numbers and rows have two copies, used in turn: a launch waits for every GPU's count of the same launch, so\n// no GPU is more than one launch ahead. Results come only after the owner's numbers of the same launch.\n#include <ATen/ATen.h>\n#include <ATen/hip/HIPContext.h>\n#include <c10/hip/HIPException.h>\n#include <torch/library.h>\n\n#include \"moe.h\"\n\nnamespace {\n\nusing namespace verify;\n\nat::Tensor run(const at::Tensor& hidden_states, const at::Tensor& num_tokens, const at::Tensor& gate_weight, const at::Tensor& e_score_correction_bias,\n               const at::Tensor& w13_weight, const at::Tensor& w13_weight_scale, const at::Tensor& w2_weight, const at::Tensor& w2_weight_scale,\n               const at::Tensor& shared_w13_weight, const at::Tensor& shared_w13_weight_scale, const at::Tensor& shared_w2_weight,\n               const at::Tensor& shared_w2_weight_scale, int64_t top_k, double routed_scaling_factor, const at::Tensor& windows, int64_t rank) {\n    const int cards = (int)windows.numel();\n    TORCH_CHECK(cards <= CARDS && hidden_states.size(0) <= CAP && top_k == TOPK, \"up to 8 GPUs of up to 192 rows, and 8 experts a row\");\n    TORCH_CHECK(hidden_states.is_contiguous() && hidden_states.size(1) == HIDDEN && w13_weight.size(0) == EXPERTS, \"rows of 6144, and 32 experts a GPU\");\n    at::Tensor out = at::empty_like(hidden_states);\n    const auto in = [](const at::Tensor& t) { return (const u8*)t.const_data_ptr(); };\n    Args a{{},\n           {{in(w13_weight), in(w13_weight_scale), in(w2_weight), in(w2_weight_scale)},\n            {in(shared_w13_weight), in(shared_w13_weight_scale), in(shared_w2_weight), in(shared_w2_weight_scale)}},\n           in(gate_weight), (const float*)in(e_score_correction_bias), in(hidden_states), (u8*)out.mutable_data_ptr(), (const int*)in(num_tokens),\n           (float)routed_scaling_factor, (int)rank, cards, (int)hidden_states.size(0)};\n    const int64_t* window = (const int64_t*)windows.const_data_ptr();\n    std::copy(window, window + cards, a.window);\n    const hipStream_t stream = at::hip::getCurrentHIPStream();\n    moe<<<GROUPS, THREADS, 0, stream>>>(a);\n    C10_HIP_CHECK(hipGetLastError());\n    return out;\n}\n\n}  // namespace\n\n#define TORCH_LIBRARY_EXPAND(ns, m) TORCH_LIBRARY(ns, m)\nTORCH_LIBRARY_EXPAND(TORCH_EXTENSION_NAME, m) {\n    m.def(\"run(Tensor hidden_states, Tensor num_tokens, Tensor gate_weight, Tensor e_score_correction_bias, Tensor w13_weight, Tensor w13_weight_scale, \"\n          \"Tensor w2_weight, Tensor w2_weight_scale, Tensor shared_w13_weight, Tensor shared_w13_weight_scale, Tensor shared_w2_weight, \"\n          \"Tensor shared_w2_weight_scale, int top_k, float routed_scaling_factor, Tensor windows, int rank) -> Tensor\",\n          &run);\n}\n",
+    "moe.h": "// The whole layer in one launch: the kernel.\n#pragma once\n#include \"common.h\"\n\nnamespace verify {\n\nconstexpr int THREADS = 512, GROUPS = 256, WAVES = 8;\nconstexpr int CAP = 192;                                 // the most rows of a GPU\nconstexpr int BLOCKS = 6, RUN = 2;                       // the most rows of a job, in 16; the first products of a task\nconstexpr int JOB = 16 * BLOCKS;                         // a job: an expert and at most so many of its rows; reads its weights once\nconstexpr int JOBS = (CAP + CARDS * CAP * TOPK) / JOB + 2 * (EXPERTS + 1);\nconstexpr int UPS = INNER / 32;                          // a job's first products, of 32 activations each\nconstexpr int UP_TASKS = UPS / RUN, DOWN_TASKS = HIDDEN / 256;  // its tasks: RUN first products; a second one of 256 columns\nconstexpr int SPLITS = 16;                               // the gate's parts over the columns\nconstexpr int GATE_BLOCKS = 3;                           // the gate's rows at once, in 16\n\n// a row in MXFP4: 3072 bytes of codes, then a scale byte a 32 columns, [eighth][block of 32 in 128][128 in the eighth: 6, of 16]\nconstexpr int ROW_CODES = HIDDEN / 2, ROW_BYTES = ROW_CODES + 512;\n// a row of activations: 1024 bytes of codes, then a scale byte a 32, [block of 32 in 128][128]\nconstexpr int ACT_CODES = INNER / 2, ACT_BYTES = ACT_CODES + 64;\n\n// a GPU's window, in bytes: uncached memory that every GPU can reach, zeros at first\nconstexpr u32 HEAD = 512;                                      // [2][GPU] {rows, launch}\nconstexpr u32 TICKET = 1024;                                   // [2] 256 bytes apart: the next task; only this GPU's\nconstexpr u32 STEP = 4096;                                     // [group] 64 bytes apart: the launches so far; only this GPU's\nconstexpr u32 IDS = STEP + GROUPS * 64;                        // [2][GPU][row][2] {4 experts, launch}\nconstexpr u32 ROWS = IDS + 2 * CARDS * CAP * 16;               // [2][GPU][row]\nconstexpr u32 RESULTS = ROWS + 2 * CARDS * CAP * ROW_BYTES;    // [row][which of the 8; 8: shared][6144] bf16, as waited()\n// from here on only this GPU's\nconstexpr u32 SHARED_ROWS = RESULTS + CAP * 9 * HIDDEN * 2;    // [row]: the rows for the shared expert\nconstexpr u32 SHARED_FLAG = SHARED_ROWS + CAP * ROW_BYTES;     // [row][quarter] launch\nconstexpr u32 WEIGHT = SHARED_FLAG + CAP * 16;                 // [row][which of the 8] {weight, launch}\nconstexpr u32 LOGITS = WEIGHT + CAP * 64;                      // [row][split][expert] fp32, as waited()\nconstexpr u32 FLAG = LOGITS + CAP * SPLITS * ROUTED * 4;       // [job][16 rows][first product] launch\nconstexpr u32 ACT = FLAG + JOBS * BLOCKS * UPS * 4;            // [job][row of the job]\nconstexpr u32 WINDOW_BYTES = ACT + JOBS * JOB * ACT_BYTES;\nstatic_assert(WINDOW_BYTES == 56935424, \"window.py's VERIFY_BYTES\");\n\nstruct Args {\n  u64 window[CARDS];\n  const u8* weights[2][4];  // [this GPU's experts, the shared one]: as aiter shuffles them, gate then up [32][4096][3072] and\n                            // their scales [32][4096][192], down [32][6144][1024] and its scales [32][6144][64]\n  const u8* gate;           // [256][6144] bf16\n  const float* bias;        // [256]\n  const u8* x;              // [rows][6144] bf16\n  u8* out;                  // [rows][6144] bf16\n  const int* num_tokens;    // how many of the rows are tokens, the first ones\n  float scaling;\n  int me, cards, rows;\n};\n\n__device__ __forceinline__ void put8(u64 at, u32 lo, u32 hi) {\n  __hip_atomic_store((u64*)at, ((u64)hi << 32) | lo, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_SYSTEM);\n}\n__device__ __forceinline__ u64 get8(u64 at) { return __hip_atomic_load((u64*)at, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_SYSTEM); }\n\n// What a reader waits for by its value: 0 is \"not there yet\", so the value is stored inverted, and the one NaN that would be 0 as another.\n__device__ __forceinline__ v4 waited(v4 d) { return max(~d, v4(1)); }\n__device__ __forceinline__ bool is_there(v4 d) { return d.x && d.y && d.z && d.w; }\n\n__device__ __forceinline__ v2 bf16x4(f4 v) {\n  typedef __bf16 b4 __attribute__((ext_vector_type(4)));\n  return __builtin_bit_cast(v2, b4{(__bf16)v.x, (__bf16)v.y, (__bf16)v.z, (__bf16)v.w});\n}\n\n// 16 rows x 16 columns of weights over 128 values: lane l has 16 bytes of row, and of column, l % 16 at block l / 16,\n// and the scale of that block in byte OX of sx, OW of sw. The result: lane l has row l % 16, columns 4 (l / 16) + 0..3.\ntypedef int i8 __attribute__((ext_vector_type(8)));\ntemplate <int OX, int OW> __device__ __forceinline__ f4 mfma(v4 x, v4 w, f4 c, u32 sx, u32 sw) {\n  return __builtin_amdgcn_mfma_scale_f32_16x16x128_f8f6f4((i8)w.xyzwxyzw, (i8)x.xyzwxyzw, c, 4, 4, OW, sw, OX, sx);\n}\ntemplate <int OX> __device__ __forceinline__ f4 mfma(v4 x, v4 w, f4 c, u32 sx, u32 sw, int ow) {  // ow: known once unrolled\n  switch (ow) {\n    case 0: return mfma<OX, 0>(x, w, c, sx, sw);\n    case 1: return mfma<OX, 1>(x, w, c, sx, sw);\n    case 2: return mfma<OX, 2>(x, w, c, sx, sw);\n    default: return mfma<OX, 3>(x, w, c, sx, sw);\n  }\n}\n__device__ __forceinline__ f4 mfma(v4 x, v4 w, f4 c, u32 sx, u32 sw, int ox, int ow) {\n  switch (ox) {\n    case 0: return mfma<0>(x, w, c, sx, sw, ow);\n    case 1: return mfma<1>(x, w, c, sx, sw, ow);\n    case 2: return mfma<2>(x, w, c, sx, sw, ow);\n    default: return mfma<3>(x, w, c, sx, sw, ow);\n  }\n}\n\nstruct Item {  // a row of a job\n  u32 owner;   // GPU << 8 | row\n  u32 place;   // which of the row's 8 experts; 8: shared\n};\nstruct Task {\n  bool up;                               // a first product, or a second one\n  u32 job, expert, chunk, rows, part;    // expert EXPERTS: the shared one; chunk: of the expert's rows, JOB a chunk\n  u32 slot;                              // of s.item\n  const u8 *weights, *scales;\n};\n\n// the group's LDS\nstruct Shared {\n  union {\n    f4 sums[2][8 * 16 * 16];         // first products, 16 rows, in turn: [eighth of the inputs][row][32 of gate, 32 of up] fp32\n    f4 gate[4 * GATE_BLOCKS * 64];   // the gate's: [quarter][16 rows][lane]\n  };\n  v4 act[16 * ACT_BYTES / 16];       // second products: the activations of 16 rows\n  v4 out[2][16 * 32];                // second products, 16 rows, in turn: [row][256 columns] bf16\n  Item item[2][JOB];                 // of this task and of the next one\n  float prob[ROUTED];\n  u32 mask[CARDS * CAP];                 // [row][GPU]: which of this GPU's experts it goes to\n  v2 ids[CARDS * CAP];\n  u64 window[CARDS];\n  u32 counts[EXPERTS], before[EXPERTS];  // of an expert: its rows, the jobs before its first one\n  u32 waves[WAVES], jobs, ticket;\n};\n\nstruct Group {\n  Given<Args>& a;\n  Shared& s;\n  const int t, lane, wave;     // t: of the group\n  const u32 g, tag, copy, n;   // the group; the launch's number; 0 or 8: [copy + GPU] is what it uses of [2][GPU]; this GPU's tokens\n  const u64 own;\n  const Buf mine;\n  u32 per = 0;                 // the most rows of a GPU, in 64\n  u32 count = 0, jobs_before = 0;  // lane e: the rows of expert e, the jobs before its\n  u32 jobs = 0;\n  // what the products take. up: weights [6][4], rows [6], their scales; down: weights [16][2], activations [3]\n  v4 m[35];\n  u32 ds[8];                   // the weights' scales\n  u32 flags;                   // those of a second product's first 16 rows\n  bool here;                   // its activations are asked for\n\n  // a register whose load is on its way and that nobody will read is used for other things, after a wait for that load:\n  // so everything that was asked for is read once it is there\n  __device__ __forceinline__ void all_read() const {\n    asm volatile(\"\" : : \"v\"(ds[6]), \"v\"(ds[7]), \"v\"(flags), \"v\"(m[30]), \"v\"(m[31]), \"v\"(m[32]), \"v\"(m[33]), \"v\"(m[34]));\n  }\n\n  __device__ __forceinline__ u32 shared_jobs() const { return (n + JOB - 1) / JOB; }\n\n  // ---- every GPU's count and expert numbers: thread t looks at row t / 8 + 64 j of GPU t % 8\n  __device__ __forceinline__ void learn() {\n    const u32 c = t & 7;\n    Wait wait;\n#pragma unroll 1\n    for (u32 j = 0; j == 0 || j < per; ++j) {\n      const u32 row = (t >> 3) + j * 64;\n      v4 d(0);\n      u32 theirs = 0;\n      for (bool late = c < a.cards; ballot(late);) {\n        if (late) {  // only what is still missing is looked at again\n          const u64 head = get8(own + HEAD + (copy + c) * 8);\n          d = load16<SYS>(mine, row < CAP ? IDS + ((copy + c) * CAP + row) * 16 : NOWHERE);\n          theirs = min((u32)head, (u32)CAP);\n          late = (u32)(head >> 32) != tag || (row < theirs && (d.y != tag || d.w != tag));\n        }\n        if (ballot(late)) wait.go_on();\n      }\n      if (j == 0) {\n        u32 most = 0;\n#pragma unroll\n        for (int i = 0; i < 8; ++i) most = max(most, __builtin_amdgcn_readlane(theirs, i));\n        per = (most + 63) / 64;\n      }\n      u32 m = 0;\n#pragma unroll\n      for (int k = 0; k < TOPK; ++k) {\n        const u32 e = (k < 4 ? d.x : d.z) >> (8 * (k & 3)) & 255;\n        if (e / EXPERTS == a.me) m |= 1u << (e % EXPERTS);\n      }\n      if (row >= theirs) m = 0;\n      if (row < CAP) {\n        s.mask[row * 8 + c] = m;\n        s.ids[row * 8 + c] = v2{d.x, d.z};\n      }\n      for (; m; m &= m - 1) atomicAdd(&s.counts[__builtin_ctz(m)], 1);\n    }\n    meet();\n    // the experts with the most rows first: their tasks take the longest, and none of them is to be the last. A pair of\n    // experts a thread, not a loop over them: every group waits for this\n#pragma unroll\n    for (int i = 0; i < 2; ++i) {\n      const u32 e = t & 31, other = (t >> 5) + i * 16, theirs = s.counts[other], some = (theirs + JOB - 1) / JOB;\n      if (theirs > s.counts[e] || (theirs == s.counts[e] && other < e)) atomicAdd(&s.before[e], some);\n      if (e == 0) atomicAdd(&s.jobs, some);\n    }\n    meet();\n    count = lane < EXPERTS ? s.counts[lane % EXPERTS] : 0;\n    jobs_before = s.before[lane % EXPERTS];\n    jobs = uniform(s.jobs);\n  }\n\n  // task k: the shared expert's first products, this GPU's experts', the second products in the same order\n  __device__ __forceinline__ Task task(u32 k, bool known, u32 slot) const {\n    Task q;\n    q.slot = slot;\n    const u32 ups = known ? jobs * UP_TASKS : 0xFFFFFFFFu;\n    q.up = k < ups;\n    q.job = q.up ? k / UP_TASKS : (k - ups) / DOWN_TASKS;\n    q.part = q.up ? k % UP_TASKS * RUN : (k - ups) % DOWN_TASKS;\n    if (q.job < shared_jobs()) {\n      q.expert = EXPERTS;\n      q.chunk = q.job;\n      q.rows = n;\n    } else {\n      q.expert = __builtin_ctzll(ballot(lane < EXPERTS && jobs_before <= q.job && q.job < jobs_before + (count + JOB - 1) / JOB));\n      q.chunk = q.job - __builtin_amdgcn_readlane(jobs_before, q.expert);\n      q.rows = __builtin_amdgcn_readlane(count, q.expert);\n    }\n    q.rows = min(q.rows - q.chunk * JOB, (u32)JOB);\n    q.weights = a.weights[q.expert == EXPERTS][q.up ? 0 : 2];\n    q.scales = a.weights[q.expert == EXPERTS][q.up ? 1 : 3];\n    return q;\n  }\n\n  // ---- the job's rows into s.item, 64 rows of every GPU at a time\n  __device__ __forceinline__ void items(const Task& q) {\n    if (q.expert == EXPERTS) {\n      if (t < q.rows) s.item[q.slot][t] = {(u32)a.me << 8 | (q.chunk * JOB + t), TOPK};\n      meet();\n      return;\n    }\n    u32 base = 0;\n#pragma unroll 1\n    for (u32 j = 0; j < per; ++j) {\n      const u32 row = (t >> 3) + j * 64, c = t & 7;\n      const bool is = s.mask[row * 8 + c] >> q.expert & 1;\n      const u64 m = ballot(is);\n      if (lane == 0) s.waves[wave] = __builtin_popcountll(m);\n      meet();\n      const u32 counts = lane < WAVES ? s.waves[lane % WAVES] : 0;\n      u32 at = base + bits_below(m);\n#pragma unroll\n      for (int w = 0; w < WAVES; ++w) {\n        const u32 k = __builtin_amdgcn_readlane(counts, w);\n        if (w < wave) at += k;\n        base += k;\n      }\n      at -= q.chunk * JOB;\n      if (is && at < JOB) {\n        const u32 e = a.me * EXPERTS + q.expert;\n        const v2 ids = s.ids[row * 8 + c];\n        u32 k = 0;\n#pragma unroll\n        for (int i = 1; i < TOPK; ++i)\n          if (((i < 4 ? ids.x : ids.y) >> (8 * (i & 3)) & 255) == e) k = i;\n        s.item[q.slot][at] = {c << 8 | row, k};\n      }\n      meet();\n    }\n  }\n\n  // ---- loads of a product's operands. The same instructions for up and down and in no branch: where branches meet the\n  // compiler moves registers about, and waits for their loads to do so. m[24..34] are rows or weights and activations\n  struct From {\n    Buf w;\n    u32 at, scales;\n  };\n  __device__ __forceinline__ From weights(const Task& q, u32 part) const {\n    const u32 e = q.expert == EXPERTS ? 0 : q.expert;\n    if (q.up) {  // every wave 32 columns of gate and of up over an eighth of the inputs\n      const u32 first = e * 2 * INNER + part * 32;\n      return {buf(q.weights), first * (HIDDEN / 2) + wave * 6 * 1024, first * (HIDDEN / 32) + wave * 3 * 256};\n    }\n    const u32 first = e * HIDDEN + part * 256 + wave * 32;  // every wave 32 columns\n    return {buf(q.weights), first * (INNER / 2), first * (INNER / 32)};\n  }\n  // of 16 columns x 128 inputs each\n  __device__ __forceinline__ static u32 up_at(int i) { return ((i & 2) / 2 * INNER + (i & 1) * 16) * (HIDDEN / 2) + i / 4 * 1024; }\n  __device__ __forceinline__ static u32 down_at(int i) { return (i & 1) * 16 * (INNER / 2) + i / 2 * 1024; }\n  __device__ __forceinline__ void ask_weights(const Task& q, u32 part, bool again) {\n    const From f = weights(q, part);\n#pragma unroll\n    for (int i = 0; i < 24; ++i) m[i] = load16(f.w, lane * 16, f.at + (q.up ? up_at(i) : down_at(i)));\n    const Buf ws = buf(q.scales);\n#pragma unroll  // up: 3 of gate and 3 of up; at first the last one three times\n    for (int i = 0; i < (again ? 6 : 8); ++i)\n      ds[i] = load4(ws, lane * 4, f.scales + (q.up ? min(i, 5) / 3 * INNER * (HIDDEN / 32) + min(i, 5) % 3 * 256 : i * 256));\n  }\n  __device__ __forceinline__ u32 rows_at(const Task& q, u32 b) const { return row_at(q, b * 16 + (lane & 15)) + (lane >> 4) * 16; }\n  __device__ __forceinline__ u32 row_part(int i) const { return i < 6 ? wave * 384 + i * 64 : ROW_CODES + wave * 64; }\n  __device__ __forceinline__ void ask_rows(const Task& q, u32 b) {  // the b'th 16 rows of a first product\n    const u32 at = rows_at(q, b);\n#pragma unroll\n    for (int i = 0; i < 7; ++i) m[24 + i] = load16<DEV>(mine, at, row_part(i));\n  }\n  __device__ __forceinline__ u32 flag_at(const Task& q, u32 b) const { return FLAG + ((q.job * BLOCKS + b) * UPS + lane) * 4; }\n  __device__ __forceinline__ void ask_activations(const Task& q, u32 b, bool there = true) {\n    // past its end a load returns 0 and reads nothing\n    const Buf rows = buf(own + ACT + (q.job * JOB + b * 16) * ACT_BYTES, there ? min(q.rows - b * 16, 16u) * ACT_BYTES : 0);\n#pragma unroll\n    for (int i = 0; i < 3; ++i) m[32 + i] = load16<DEV>(rows, t * 16 + i * THREADS * 16);\n  }\n\n  // ---- the next task, while this one's loads are on their way: its rows, and are its activations there?\n  __device__ __forceinline__ void prepare(const Task& q) {\n    items(q);\n    if (q.up && q.expert == EXPERTS) {  // this GPU's own rows: are they written?\n      Wait wait;\n      while (ballot(t < q.rows * 4 && load4<DEV>(mine, SHARED_FLAG + (s.item[q.slot][(t >> 2) % JOB].owner & 255) * 16 + (t & 3) * 4) != tag)) wait.go_on();\n      meet();  // a wave has only looked at its own rows\n    }\n    flags = load4<DEV>(mine, q.up ? NOWHERE : flag_at(q, 0));  // always one load: the compiler then knows what to wait for\n  }\n  __device__ __forceinline__ void ask(const Task& q) {\n    v4 nothing[35];  // the old values end here, or the compiler moves them about, and waits for loads to do so\n    u32 none[8];\n#pragma unroll\n    for (int i = 0; i < 35; ++i) m[i] = nothing[i];\n#pragma unroll\n    for (int i = 0; i < 8; ++i) ds[i] = none[i];\n    here = !ballot(flags != tag);  // never for a first product\n    ask_activations(q, 0, here);   // first: they are needed first\n    ask_weights(q, q.part, false);\n    const From f = weights(q, q.part);\n    const Buf rows_or_w = q.up ? mine : f.w;\n    const u32 at = q.up ? rows_at(q, 0) : lane * 16;\n#pragma unroll  // up: the scales twice\n    for (int i = 0; i < 8; ++i) m[24 + i] = load16<DEV>(rows_or_w, at, q.up ? row_part(i) : f.at + down_at(24 + i));\n  }\n\n  // where row i of the job is, for a first product\n  __device__ __forceinline__ u32 row_at(const Task& q, u32 i) const {\n    if (i >= q.rows) return NOWHERE;\n    const u32 owner = s.item[q.slot][i].owner;\n    if (q.expert == EXPERTS) return SHARED_ROWS + (owner & 255) * ROW_BYTES;\n    return ROWS + ((copy + (owner >> 8)) * CAP + (owner & 255)) * ROW_BYTES;\n  }\n\n  __device__ __forceinline__ u32 blocks(const Task& q) const { return (q.rows + 15) / 16; }\n\n  // ---- RUN first products, each gate and up of 32 activations for 16 rows after 16; all but the last ones' activate()\n  __device__ __forceinline__ void up(const Task& q) {\n    const u32 all = blocks(q);\n#pragma unroll 1\n    for (u32 turn = 0, part = 0, b = 0;; ++turn) {\n      all_read();\n      f4 sum[4] = {f4(0), f4(0), f4(0), f4(0)};\n#pragma unroll\n      for (int k = 0; k < 6; ++k)\n#pragma unroll\n        for (int c = 0; c < 4; ++c) sum[c] = mfma(m[24 + k], m[k * 4 + c], sum[c], m[30][k >> 2], ds[c / 2 * 3 + k / 2], k & 3, (k & 1) * 2 + (c & 1));\n#pragma unroll\n      for (int c = 0; c < 4; ++c) s.sums[turn & 1][(wave * 16 + (lane & 15)) * 16 + c * 4 + (lane >> 4)] = sum[c];\n      if (turn + 1 == RUN * all) return;\n      const bool mine_first = activates(turn);\n      if (mine_first) {\n        meet();\n        activate(q, turn, part, b);\n      }\n      if (++b == all) b = 0, ask_weights(q, q.part + ++part, true);\n      if (all > 1) ask_rows(q, b);  // no more than 16 rows are kept\n      if (!mine_first) meet();\n    }\n  }\n\n  // a wave activates for the group, before it asks for its next loads: its stores are not behind them then. The others ask\n  // at once and meet later\n  __device__ __forceinline__ bool activates(u32 turn) const { return wave == (turn & (WAVES - 1)); }\n  // a wave for the turn'th sums of up(): the eighths added, SwiGLU, MXFP4; lane l has row l / 4, 8 of the 32 activations\n  __device__ __forceinline__ void activate(const Task& q, u32 turn, u32 of_run, u32 b) {\n    const u32 part = q.part + of_run, i = b * 16 + (lane >> 2), eight = lane & 3;\n    float v[8], peak = 0;\n#pragma unroll\n    for (int h = 0; h < 2; ++h) {\n      f4 gate(0), other(0);\n#pragma unroll\n      for (int k = 0; k < 8; ++k) {\n        const u32 at = (k * 16 + (lane >> 2)) * 16 + eight * 2 + h;\n        gate += s.sums[turn & 1][at];\n        other += s.sums[turn & 1][at + 8];\n        still();  // or all are loaded at once, and there are no registers for that\n      }\n#pragma unroll\n      for (int k = 0; k < 4; ++k) {\n        const float y = swiglu(gate[k], other[k]);\n        v[h * 4 + k] = y;\n        peak = fmaxf(peak, fabsf(y));\n      }\n    }\n    peak = max_dpp<0x4E>(max_dpp<0xB1>(peak));\n    const u32 scale = scale_of(peak, q.expert == EXPERTS);\n    if (i < q.rows) {\n      const u32 at = ACT + (q.job * JOB + i) * ACT_BYTES;\n      store4<DEV>(mine, at + part * 16 + eight * 4, codes_of(v, scale));\n      if (eight == 0) store1<DEV>(mine, at + ACT_CODES + (part & 3) * 16 + (part >> 2), scale);\n    }\n    drain();\n    if (lane == 0) store4<DEV>(mine, FLAG + ((q.job * BLOCKS + b) * UPS + part) * 4, tag);\n  }\n\n  // ---- second products: 256 columns of the experts' results, every wave 32 of them; all but the last 16 rows' send()\n  __device__ __forceinline__ void down(const Task& q) {\n#pragma unroll 1\n    for (u32 b = 0; b < blocks(q); ++b) {\n      if (b || !here) {\n        Wait wait;\n        while (ballot(load4<DEV>(mine, flag_at(q, b)) != tag)) wait.go_on();\n        ask_activations(q, b);\n        drain();  // here, or the wait below, which both ways share, would be one for the weights as well\n      }\n      if (b) meet();\n      asm volatile(\"\" : : \"v\"(m[32]), \"v\"(m[33]), \"v\"(m[34]));  // as all_read()\n#pragma unroll\n      for (int i = 0; i < 3; ++i)\n        if (t + i * THREADS < 16 * ACT_BYTES / 16) s.act[t + i * THREADS] = m[32 + i];\n      meet();\n      if (b) send(q, b - 1);\n      const u32 row = (lane & 15) * (ACT_BYTES / 16), block = lane >> 4;\n      f4 sum[2] = {f4(0), f4(0)};\n      const v4 xs = s.act[row + ACT_CODES / 16 + block];\n#pragma unroll\n      for (int i = 0; i < 16; ++i) {\n        const v4 x = s.act[row + i * 4 + block];\n#pragma unroll\n        for (int c = 0; c < 2; ++c) sum[c] = mfma(x, m[i * 2 + c], sum[c], xs[i >> 2], ds[i >> 1], i & 3, (i & 1) * 2 + c);\n      }\n#pragma unroll\n      for (int c = 0; c < 2; ++c)\n        ((v2*)s.out[b & 1])[(lane & 15) * 64 + (wave * 2 + c) * 4 + block] = bf16x4(sum[c]);\n    }\n  }\n\n  // 16 rows' results straight to the rows' owners\n  __device__ __forceinline__ void send(const Task& q, u32 b) {\n    const u32 row = b * 16 + (t >> 5);\n    if (row >= q.rows) return;\n    const Item it = s.item[q.slot][row];\n    const u32 to = RESULTS + (((it.owner & 255) * 9 + it.place) * HIDDEN + q.part * 256) * 2 + (t & 31) * 16;\n    const v4 r = waited(s.out[b & 1][t]);\n#pragma unroll 1\n    for (int p = 0; p < a.cards; ++p)\n      if ((it.owner >> 8) == p) store16<SYS>(buf(s.window[p]), to, r);\n  }\n};\n\n__global__ WAVES_OF_8 void moe(Args) {\n  Given<Args>& a = given<Args>();\n  __shared__ Shared s;\n  const int t = threadIdx.x, lane = t & 63, wave = uniform(t >> 6);\n  const u32 g = blockIdx.x, me = a.me;\n  const char* code;  // the kernel's own code, into the L2: in a server it is in no cache, and fetching it line by line is slow\n  int bytes, line = 0;\n  asm volatile(\"s_getpc_b64 %0\\n.Lmoe_begin:\\n\\ts_mov_b32 %1, .Lmoe_end - .Lmoe_begin\" : \"=s\"(code), \"=s\"(bytes));\n  if (t * 128 < bytes) line = *(const int*)(code + t * 128);\n  const u64 own = a.window[me];\n  u32* step = (u32*)(own + STEP) + g * 16;\n  const u32 tag = uniform(__hip_atomic_load(step, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT)) + 1;\n  const u32 copy = (tag & 1) * 8;\n  const u32 n = min(uniform(*a.num_tokens), (u32)a.rows);\n  const Buf mine = buf(own, WINDOW_BYTES), x = buf(a.x, n * HIDDEN * 2);\n  Group group{a, s, t, lane, wave, g, tag, copy, n, own, mine};\n  asm volatile(\"\" : : \"v\"(line));  // keeps that load\n  if (t < EXPERTS) s.counts[t] = 0, s.before[t] = group.shared_jobs();\n  if (t == 0) s.jobs = group.shared_jobs();\n  if (t < CARDS) s.window[t] = a.window[t];\n\n  // the next ticket, for thread 0. Every wave runs it, past the end of the buffer: a branch would make the compiler wait\n  auto claim = [&]() { return (u32)__builtin_amdgcn_raw_ptr_buffer_atomic_add_i32(1, mine, t == 0 ? TICKET + (tag & 1) * 256 : NOWHERE, 0, 0); };\n  u32 ticket = claim();\n  if (g == GROUPS - 1) {  // the next launch's counter back to 0; this GPU's count to every GPU\n    if (t == 0) __hip_atomic_store((u32*)(own + TICKET + (~tag & 1) * 256), 0, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);\n    if (t < a.cards) put8(a.window[t] + HEAD + (copy + me) * 8, n, tag);\n  }\n\n  // ---- 1, 2: waves 4..7: this group's row in MXFP4 to every GPU; waves 0..3: 16 experts x 384 columns of the gate, 96 columns a wave\n  const u32 to = ROWS + ((copy + me) * CAP + g) * ROW_BYTES, shared = SHARED_ROWS + g * ROW_BYTES;\n  if (wave >= 4 && g < n) {\n    const int u = t - 256;\n    if (u < HIDDEN / 32) {\n      float v[32];\n#pragma unroll\n      for (int i = 0; i < 4; ++i) {\n        const v4 d = load16(x, (g * HIDDEN + u * 32 + i * 8) * 2);\n#pragma unroll\n        for (int k = 0; k < 8; ++k) v[i * 8 + k] = value(d, k);\n      }\n      const Quantized row = quantized(v);\n      const u32 at = u / 24 * 64 + (u & 3) * 16 + u % 24 / 4;\n      ((u8*)s.out)[at] = row.scale[0];\n      ((u8*)s.out)[512 + at] = row.scale[1];\n      store16<DEV>(mine, shared + u * 16, row.codes[1]);\n#pragma unroll 1  // every group begins with another GPU, so that all links are busy at once\n      for (u32 p = 0; p < a.cards; ++p) store16<SYS>(buf(a.window[(g + p) % a.cards]), to + u * 16, row.codes[0]);\n    }\n  }\n  const u32 panel = g % 16, split = g / 16, blocks = (n + 15) / 16;\n#pragma unroll 1\n  for (u32 from = 0; from == 0 || from < blocks; from += GATE_BLOCKS) {\n    if (wave < 4) {\n      const u32 at = ((lane & 15) * HIDDEN + split * 384 + wave * 96 + (lane >> 4) * 8) * 2;\n      v4 w[3], r[GATE_BLOCKS][3];\n#pragma unroll\n      for (int i = 0; i < 3; ++i) w[i] = load16(buf(a.gate), panel * 16 * HIDDEN * 2 + at + i * 64);\n#pragma unroll\n      for (int b = 0; b < GATE_BLOCKS; ++b)\n        if (from + b < blocks)\n#pragma unroll\n          for (int i = 0; i < 3; ++i) r[b][i] = load16(x, (from + b) * 16 * HIDDEN * 2 + at + i * 64);\n#pragma unroll\n      for (int b = 0; b < GATE_BLOCKS; ++b)\n        if (from + b < blocks) {\n          f4 sum(0);\n#pragma unroll\n          for (int i = 0; i < 3; ++i)\n            sum = __builtin_amdgcn_mfma_f32_16x16x32_bf16(__builtin_bit_cast(b8, w[i]), __builtin_bit_cast(b8, r[b][i]), sum, 0, 0, 0);\n          s.gate[(wave * GATE_BLOCKS + b) * 64 + lane] = sum;\n        }\n    }\n    meet();\n    if (wave < GATE_BLOCKS && from + wave < blocks) {\n      f4 sum = s.gate[wave * 64 + lane];\n#pragma unroll\n      for (int k = 1; k < 4; ++k) sum += s.gate[(k * GATE_BLOCKS + wave) * 64 + lane];\n      const u32 row = (from + wave) * 16 + (lane & 15);\n      if (row < n) store16<DEV>(mine, LOGITS + ((row * SPLITS + split) * ROUTED + panel * 16 + (lane >> 4) * 4) * 4, waited((v4)sum));\n    }\n    if (from + GATE_BLOCKS < blocks) meet();\n  }\n\n  // ---- 3: this group's row: the top 8 of its logits in one wave, while the row is on its way\n  if (g < n) {\n    if (wave >= 4) {\n      if (wave == 4 && lane < 32) {\n        store16<DEV>(mine, shared + ROW_CODES + lane * 16, s.out[0][32 + lane]);\n#pragma unroll 1\n        for (u32 p = 0; p < a.cards; ++p) store16<SYS>(buf(a.window[(g + p) % a.cards]), to + ROW_CODES + lane * 16, s.out[0][lane]);\n      }\n      drain();\n      if (lane == 0) store4<DEV>(mine, SHARED_FLAG + g * 16 + (wave - 4) * 4, tag);\n    }\n    Choice c;\n    if (wave == 0) {  // lane l has experts 4 l .. 4 l + 3\n      v4 part[SPLITS];\n      Wait wait;\n      while (true) {\n        bool late = false;\n#pragma unroll\n        for (int k = 0; k < SPLITS; ++k) part[k] = load16<DEV>(mine, LOGITS + ((g * SPLITS + k) * ROUTED + lane * 4) * 4);\n#pragma unroll\n        for (int k = 0; k < SPLITS; ++k) late |= !is_there(part[k]);\n        if (!ballot(late)) break;\n        wait.go_on();\n      }\n      f4 logit = (f4)~part[0];\n#pragma unroll\n      for (int k = 0; k < SPLITS; ++k) {\n        if (k) logit += (f4)~part[k];\n        store16<DEV>(mine, LOGITS + ((g * SPLITS + k) * ROUTED + lane * 4) * 4, v4(0));\n      }\n      c = choose(logit, a.bias, a.scaling, s.prob);\n    }\n    meet();  // the row is there\n    if (wave == 0) {\n      if (lane < 2 * a.cards) put8(a.window[lane >> 1] + IDS + (((copy + me) * CAP + g) * 2 + (lane & 1)) * 8, c.ids[lane & 1], tag);\n      if (lane < TOPK) __hip_atomic_store((u64*)(own + WEIGHT + (g * TOPK + lane) * 8), (u64)tag << 32 | bits(c.weight), __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);\n    }\n  }\n\n  // ---- 4: tasks. One's loads are on their way while the next one is prepared, and the next one's while it is finished\n  const u32 early = group.shared_jobs() * UP_TASKS;  // the first ones, which need no other GPU\n  bool known = false;     // which rows this GPU's experts have; until then there are only the early tasks\n  u32 all = early;\n  bool have_now = false;  // `now` is there, its loads are on their way\n  Task now{};\n  if (t == 0) s.ticket = ticket;\n  meet();\n  u32 number = uniform(s.ticket);  // of the task after `now`\n#pragma unroll 1\n  while (true) {\n    if (!known && number >= early && !have_now) {\n      group.learn();\n      meet();\n      known = true;\n      all = group.jobs * (UP_TASKS + DOWN_TASKS);\n    }\n    const bool have_next = number < all;\n    Task next{};\n    if (have_next) {\n      next = group.task(number, known, now.slot ^ 1);\n      group.prepare(next);\n      ticket = claim();  // not later: whatever comes before ask() below keeps the memory waiting\n    }\n    if (have_now) {\n      if (now.up) group.up(now); else group.down(now);\n    }\n    const u32 last = group.blocks(now) - 1, turn = RUN * (last + 1) - 1;\n    const bool mine_first = have_now && now.up && group.activates(turn);\n    if (have_next && t == 0) s.ticket = ticket;\n    if (mine_first) {\n      meet();\n      group.activate(now, turn, RUN - 1, last);\n    }\n    if (have_next) group.ask(next);\n    if (!mine_first) meet();\n    if (have_now && !now.up) group.send(now, last);\n    meet();\n    if (!have_next && known) break;\n    have_now = have_next;\n    if (have_next) {\n      now = next;\n      number = uniform(s.ticket);\n    }\n  }\n\n  // ---- 5: 512 columns of an output row a wave\n#pragma unroll 1\n  for (u32 u = g * WAVES + wave; u < n * 12; u += GROUPS * WAVES) {\n    const u32 row = u / 12, at = u % 12 * 1024 + lane * 16, from = RESULTS + row * 9 * HIDDEN * 2 + at;\n    v4 r[9];\n    u64 w = 0;\n    Wait wait;\n    while (true) {\n      bool late = false;\n      if (lane < TOPK) w = __hip_atomic_load((u64*)(own + WEIGHT + (row * TOPK + lane) * 8), __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);\n#pragma unroll\n      for (int k = 0; k < 9; ++k) r[k] = load16<SYS>(mine, from + k * HIDDEN * 2);\n#pragma unroll\n      for (int k = 0; k < 9; ++k) late |= !is_there(r[k]);\n      if (!ballot(late || (lane < TOPK && (u32)(w >> 32) != tag))) break;\n      wait.go_on();\n    }\n    float v[8] = {};\n#pragma unroll\n    for (int k = 0; k < 9; ++k) {\n      const float f = k < TOPK ? __uint_as_float(__builtin_amdgcn_readlane((u32)w, k)) : 1.0f;\n#pragma unroll\n      for (int i = 0; i < 8; ++i) v[i] += f * value(~r[k], i);\n      store16<DEV>(mine, from + k * HIDDEN * 2, v4(0));\n    }\n    store16(buf(a.out), row * HIDDEN * 2 + at, bf16x8(v));\n  }\n  if (t == 0) __hip_atomic_store(step, tag, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);\n  asm volatile(\".Lmoe_end:\");\n}\n\n}  // namespace verify\n"
+  }
+}

@@ -1,0 +1,436 @@
+{
+  "operator": "sglang.glm53_dsa_select_verify@1",
+  "description": "In two launches: the scores of all keys, with FP8 MFMAs; then a workgroup for each row, which takes a floor from a sample of the scores and picks the 2048 highest from the groups of 16 keys that have a score above it.",
+  "authors": [
+    "xiaobochen-amd"
+  ],
+  "arch": "gfx950",
+  "workloads": [
+    {
+      "operator": "sglang.glm53_dsa_select_verify@1",
+      "axes": {
+        "rows": {
+          "fixed": 6
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_gates": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "seq_lens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "rows_per_request": {
+          "scalar": 6
+        }
+      },
+      "traces": [
+        "traces/verify_6.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_select_verify@1",
+      "axes": {
+        "rows": {
+          "fixed": 12
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_gates": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "seq_lens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "rows_per_request": {
+          "scalar": 6
+        }
+      },
+      "traces": [
+        "traces/verify_12.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_select_verify@1",
+      "axes": {
+        "rows": {
+          "range": [
+            13,
+            32
+          ]
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_gates": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "seq_lens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "rows_per_request": {
+          "scalar": 6
+        }
+      },
+      "traces": [
+        "traces/verify_13_32.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_select_verify@1",
+      "axes": {
+        "rows": {
+          "range": [
+            33,
+            192
+          ]
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_gates": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "seq_lens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "rows_per_request": {
+          "scalar": 6
+        }
+      },
+      "traces": [
+        "traces/verify_33_192.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_select_verify@1",
+      "axes": {
+        "rows": {
+          "range": [
+            193,
+            480
+          ]
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_gates": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "seq_lens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "rows_per_request": {
+          "scalar": 6
+        }
+      },
+      "traces": [
+        "traces/verify_193_480.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_select_verify@1",
+      "axes": {
+        "rows": {
+          "fixed": 1
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_gates": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "seq_lens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "rows_per_request": {
+          "scalar": 1
+        }
+      },
+      "traces": [
+        "traces/decode_1.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_select_verify@1",
+      "axes": {
+        "rows": {
+          "range": [
+            2,
+            32
+          ]
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_gates": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "seq_lens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "rows_per_request": {
+          "scalar": 1
+        }
+      },
+      "traces": [
+        "traces/decode_2_32.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_select_verify@1",
+      "axes": {
+        "rows": {
+          "range": [
+            33,
+            80
+          ]
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_gates": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "seq_lens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "rows_per_request": {
+          "scalar": 1
+        }
+      },
+      "traces": [
+        "traces/decode_33_80.json"
+      ]
+    }
+  ],
+  "language": "hip",
+  "requires": {
+    "hip": ">=7.15"
+  },
+  "entry": "kernel.hip::run",
+  "sources": {
+    "common.h": "// What the two launches share: the marks, which the first writes and the second reads, and names for a wave's instructions.\n#pragma once\n#include <hip/hip_runtime.h>\n\n#include <cstdint>\n\nnamespace select_verify {\n\nconstexpr int PAGE = 64, TOPK = 2048;\n\n// Beside the scores the first launch writes two marks of every GROUP keys, the first one's score and the highest:\n// [row, first or highest, page % PICK_WAVES, page / PICK_WAVES, group of the page]. A wave of the second launch reads them in one go.\nconstexpr int GROUP = 16, PICK_WAVES = 16;\n__host__ __device__ constexpr int marks_of_wave(int width) { return (width + PICK_WAVES - 1) / PICK_WAVES * (PAGE / GROUP); }\n\n#if defined(__gfx950__)\n#define DEVICE __device__ __forceinline__\n#define EACH(i, n) _Pragma(\"unroll\") for (int i = 0; i < (n); ++i)\n\nusing i32x4 = int __attribute__((ext_vector_type(4)));\nusing f32x4 = float __attribute__((ext_vector_type(4)));\n\nDEVICE int bits_of(float v) { return __builtin_bit_cast(int, v); }\nDEVICE float float_of(int v) { return __builtin_bit_cast(float, v); }\nDEVICE int first_lane(int v) { return __builtin_amdgcn_readfirstlane(v); }\nDEVICE float first_lane(float v) { return float_of(first_lane(bits_of(v))); }\nDEVICE int at_lane(int v, int lane) { return __builtin_amdgcn_readlane(v, lane); }\nDEVICE float at_lane(float v, int lane) { return float_of(at_lane(bits_of(v), lane)); }\nDEVICE uint64_t lanes_of(bool v) { return __builtin_amdgcn_ballot_w64(v); }\nDEVICE int count(uint64_t lanes) { return __builtin_popcountll(lanes); }\nDEVICE int below(uint64_t lanes, int from) {  // from + how many of the lanes are before this one\n    return __builtin_amdgcn_mbcnt_hi(lanes >> 32, __builtin_amdgcn_mbcnt_lo(lanes, from));\n}\ntemplate <int CONTROL, int ROW_MASK = 0xf>\nDEVICE int moved(int v) { return __builtin_amdgcn_update_dpp(0, v, CONTROL, ROW_MASK, 0xf, false); }\nDEVICE int sum_to(int v) {  // over the lanes up to and with this one\n    v += moved<0x111>(v), v += moved<0x112>(v), v += moved<0x114>(v), v += moved<0x118>(v);  // row_shr\n    v += moved<0x142, 0xa>(v);        // the last lane of the row before\n    return v + moved<0x143, 0xc>(v);  // lane 31\n}\n\n// Reads the kernel's own code from here on as data, a thread 128 bytes: in a server no cache has it, and it comes much faster this way\n// than line by line when it is run. bytes is to be a little less than the kernel has. The result is to be waited for where loads are\n// waited for anyway: asm volatile(\"\" :: \"v\"(...)).\nDEVICE int read_code(int bytes) {\n    const char* code;\n    asm volatile(\"s_getpc_b64 %0\" : \"=s\"(code));\n    int line = 0;\n    if (threadIdx.x < bytes / 128) line = *reinterpret_cast<const int*>(code + threadIdx.x * 128);\n    return line;\n}\n#endif\n\n}  // namespace select_verify\n",
+    "kernel.hip": "// The TOPK best keys of each row in two launches: the scores of all keys, and their selection.\n#include <ATen/ATen.h>\n#include <ATen/hip/HIPContext.h>\n#include <c10/hip/HIPException.h>\n#include <torch/library.h>\n\n#include \"pick.h\"\n#include \"score.h\"\n\nnamespace select_verify {\n\nat::Tensor run(const at::Tensor& index_query, const at::Tensor& index_gates, const at::Tensor& index_k_cache,\n               const at::Tensor& page_table, const at::Tensor& seq_lens, int64_t rows_per_request) {\n    TORCH_CHECK(rows_per_request == 1 || rows_per_request == 6, \"1 or 6 rows a request, got \", rows_per_request);\n    const int rows = seq_lens.size(0), width = page_table.size(1);\n    const auto floats = seq_lens.options().dtype(at::kFloat);\n    const auto scores = at::empty({rows, static_cast<int64_t>(width) * PAGE}, floats);\n    const auto marks = at::empty({rows, 2 * PICK_WAVES * marks_of_wave(width)}, floats);\n    const auto topk_indices = at::empty({rows, TOPK}, seq_lens.options());\n    if (rows == 0) return topk_indices;\n\n    const auto* table = static_cast<const int*>(page_table.data_ptr());\n    const auto* lens = static_cast<const int*>(seq_lens.data_ptr());\n    const auto stream = at::hip::getCurrentHIPStream();\n    const auto score = [&](auto kernel) {\n        kernel<<<WORKGROUPS, 64 * SCORE_WAVES, 0, stream>>>(\n            static_cast<const uint8_t*>(index_query.data_ptr()), static_cast<const float*>(index_gates.data_ptr()),\n            static_cast<const uint8_t*>(index_k_cache.data_ptr()), table, lens, static_cast<float*>(scores.data_ptr()),\n            static_cast<float*>(marks.data_ptr()), rows / static_cast<int>(rows_per_request), width);\n    };\n    rows_per_request == 1 ? score(score_kernel<1>) : score(score_kernel<6>);\n    pick_kernel<<<static_cast<unsigned>(rows), PICK_THREADS, 0, stream>>>(\n        table, lens, static_cast<const float*>(scores.data_ptr()), static_cast<const float*>(marks.data_ptr()),\n        static_cast<int*>(topk_indices.data_ptr()), width);\n    C10_HIP_CHECK(hipGetLastError());\n    return topk_indices;\n}\n\n}  // namespace select_verify\n\n#define TORCH_LIBRARY_EXPAND(ns, m) TORCH_LIBRARY(ns, m)\nTORCH_LIBRARY_EXPAND(TORCH_EXTENSION_NAME, m) {\n    m.def(\"run(Tensor index_query, Tensor index_gates, Tensor index_k_cache, Tensor page_table, Tensor seq_lens, \"\n          \"int rows_per_request) -> Tensor\", select_verify::run);\n}\n",
+    "pick.h": "// The TOPK highest of each row's scores: the second launch, a workgroup a row.\n//\n// Every 16th score is a sample, whose histogram gives a floor that somewhat more than TOPK scores of the row are over. The groups of 16\n// keys whose highest score is over it are read, and of them the quads of keys kept that have such a score. A histogram of these gives the\n// last key to take. A wave has every PICK_WAVES-th page, so the waves have as much to do and need not share it out. Should the floor be a\n// bad one, there is another try with a lower one, and in the end `exact`.\n#pragma once\n#include <cstddef>\n#include <type_traits>\n\n#include \"common.h\"\n\nnamespace select_verify {\n\nconstexpr int PICK_THREADS = 64 * PICK_WAVES;\n\n#if defined(__gfx950__)\nconstexpr int STEPS = 4;          // of 64 pages a wave, at a time: contexts of 256k keys are done in one go\nconstexpr int AHEAD = 2;          // of them loaded before the row's length is known\nconstexpr int ROUNDS = 8;         // of 16 groups a wave, at a time\nconstexpr int MOST_GROUPS = 256;  // of a wave\nconstexpr int SLOTS = 4;          // quads a lane\nconstexpr int MOST_QUADS = SLOTS * 64;\nconstexpr int BINS = 2048;\nconstexpr int TRIES = 2, LOOKS = 2;\nconstexpr int FLOOR_AT = 168, CEILING_AT = 80;  // which highest of the sample; the last key is about TOPK / GROUP\n\n// f(0) ... f(used - 1), for at most MOST: the code for each of them once.\ntemplate <int MOST, int THIS = 0, class F>\nDEVICE void up_to(int used, const F& f) {\n    if constexpr (THIS < MOST)\n        if (THIS < used) f(std::integral_constant<int, THIS>{}), up_to<MOST, THIS + 1>(used, f);\n}\n\nDEVICE uint64_t lanes_below(int n) { return n >= 64 ? ~0ull : (1ull << n) - 1; }\nDEVICE float highest(f32x4 v) {  // of the lane's 4\n    float most;\n    asm(\"v_max3_f32 %0, %1, %2, %3\\n v_max_f32_e32 %0, %4, %0\" : \"=&v\"(most) : \"v\"(v[0]), \"v\"(v[1]), \"v\"(v[2]), \"v\"(v[3]));\n    return most;\n}\ntemplate <class T>\nDEVICE T* uniform(T* p) {  // keeps the sum in p, which the loads then add to their lane's offset\n    asm(\"\" : \"+s\"(p));\n    return p;\n}\n\nstruct Counts {  // zero at first\n    int under[64], bins[BINS], over[64];  // values outside of the bins each lane counts for itself: they are many\n};\nstruct Bins {\n    float scale, shift;\n    DEVICE static Bins from_to(float low, float high) {\n        const float scale = (BINS - 0.5f) * __builtin_amdgcn_rcpf(high - low);\n        return {scale, -low * scale};\n    }\n    DEVICE float edge(float bin) const { return (bin - shift) * __builtin_amdgcn_rcpf(scale); }\n};\nstruct Found {  // the bin of the value looked for, the values over it and in it; bin -1: there are not as many\n    int bin, over, inside;\n};\nstruct Lds {\n    Counts counts[LOOKS];\n    Counts sample;\n    int failed;  // a wave had no room\n    // from here on not zero at first\n    float window[2];\n    Found found;\n    int numbers[2][PICK_WAVES];\n    int groups[PICK_WAVES][MOST_GROUPS + 256];  // where their keys begin in the row's scores, in bytes\n    alignas(16) f32x4 quads[PICK_WAVES][MOST_QUADS + 64];\n    int places[PICK_WAVES][MOST_QUADS + 64];    // of the quads, in bytes\n    int digits[256];\n};\nconstexpr int ZEROS = (offsetof(Lds, window) + 15) / 16;\nstatic_assert(ZEROS <= 2 * PICK_THREADS && sizeof(Lds) <= 160 * 1024);\n\n// What some lanes of a wave write, all 64 being at work before and after. In assembly: the compiler would find the lanes once more, and\n// branch. LDS addresses are offsets in Lds, the kernel's only shared variable.\n#define ON_LANES(what) \"s_mov_b64 exec, %0\\n \" what \"\\n s_mov_b64 exec, -1\"\nDEVICE void write_lds(uint64_t lanes, int to, int v) {\n    asm volatile(ON_LANES(\"ds_write_b32 %1, %2\") :: \"s\"(lanes), \"v\"(to), \"v\"(v) : \"memory\");\n}\nDEVICE void write_lds(uint64_t lanes, int to, f32x4 v) {\n    asm volatile(ON_LANES(\"ds_write_b128 %1, %2\") :: \"s\"(lanes), \"v\"(to), \"v\"(v) : \"memory\");\n}\nDEVICE void count_in_lds(uint64_t lanes, int to) { asm volatile(ON_LANES(\"ds_add_u32 %1, %2\") :: \"s\"(lanes), \"v\"(to), \"v\"(1) : \"memory\"); }\nDEVICE void store(uint64_t lanes, int* out, int bytes, int v) {\n    asm volatile(ON_LANES(\"global_store_dword %1, %2, %3\") :: \"s\"(lanes), \"v\"(bytes), \"v\"(v), \"s\"(out) : \"memory\");\n}\nDEVICE void meet() {  // the compiler does not see that the above write\n    asm volatile(\"s_waitcnt lgkmcnt(0)\" ::: \"memory\");\n    __syncthreads();\n}\n\n// Counts v in its bin of the Counts at `bytes` in Lds, and returns the bin. The bins are in order of v, whatever is rounded.\nDEVICE int add(float v, const Bins& bins, int lane, int bytes) {\n    int bin, to;\n    asm volatile(\"v_fma_f32 %0, %2, %3, %4\\n v_cvt_flr_i32_f32 %0, %0\\n v_med3_i32 %0, %0, %5, %6\\n v_lshl_add_u32 %1, %0, 2, %7\\n\"\n        \" ds_add_u32 %1, %8\" : \"=&v\"(bin), \"=&v\"(to) : \"v\"(v), \"v\"(bins.scale), \"v\"(bins.shift), \"v\"(-1 - lane), \"v\"(BINS + lane),\n        \"s\"(bytes + static_cast<int>(offsetof(Counts, bins))), \"v\"(1) : \"memory\");\n    return bin;\n}\n\n// Bins by the bits of the floats, 64 for each doubling from 2^-4 to 2^12; the lower half are the negative ones. Smaller values share a bin,\n// and so do larger ones of a sign: a row whose last key is among these mostly goes to `exact`.\nstruct Doublings {\n    static constexpr int SHIFT = 17, LOWEST = (127 - 4) << (23 - SHIFT);  // the exponents from -4 on\n    DEVICE static void add(uint64_t lanes, float v, int bytes) {  // in the bins of the Counts there\n        const int size = min(max((bits_of(v) & 0x7fffffff) >> SHIFT, LOWEST) - LOWEST, BINS / 2 - 1);\n        const int bin = BINS / 2 + (size ^ bits_of(v) >> 31);\n        count_in_lds(lanes, bin * 4 + bytes + static_cast<int>(offsetof(Counts, bins)));\n    }\n    DEVICE static float edge(int bin) {  // the lowest value in it\n        const int size = bin < BINS / 2 ? BINS / 2 - bin : bin - BINS / 2;\n        const float v = float_of((size + LOWEST) << SHIFT);\n        return bin < BINS / 2 ? -v : size ? v : 0.0f;\n    }\n    // About where the wanted-th highest is, as if a bin's values lay evenly in it. If there are not as many: far below.\n    DEVICE static float at(const Found& found, int wanted) {\n        const float low = edge(found.bin), high = edge(found.bin + 1);\n        const float apart = (high - low) * __builtin_amdgcn_rcpf(static_cast<float>(max(found.inside, 1)));\n        return high - apart * static_cast<float>(wanted - found.over);\n    }\n};\n\n// One of the two marks of all groups of a wave's pages.\nstruct Marks {\n    const float* __restrict__ from;\n    int lane, wave, room, pages = 0;\n    f32x4 held[STEPS];\n\n    DEVICE void load(int k, int first) {\n        const int at = min((first + k) * 256 + lane * 4, room - 4);\n        held[k] = *reinterpret_cast<const f32x4*>(reinterpret_cast<const char*>(uniform(from)) + static_cast<unsigned>(at * 4));\n    }\n    DEVICE void ahead() { EACH(k, AHEAD) load(k, 0); }\n    DEVICE void row_has(int its_pages) {\n        pages = its_pages;\n        up_to<STEPS>(steps(), [&](auto k) { if (k >= AHEAD) load(k, 0); });\n    }\n    DEVICE int steps() const { return (pages + PICK_THREADS - 1) / PICK_THREADS; }\n    template <class F>\n    DEVICE void each(const F& f) {  // f(lanes whose page the row has, marks of the page's groups, page)\n#pragma nounroll\n        for (int first = 0; first < steps(); first += STEPS) {\n            if (steps() > STEPS) up_to<STEPS>(steps() - first, [&](auto k) { load(k, first); });\n            up_to<STEPS>(steps() - first, [&](auto k) {\n                const int page = ((first + k) * 64 + lane) * PICK_WAVES + wave;\n                f(first + k == steps() - 1 ? lanes_of(page < pages) : ~0ull, held[k], page);\n            });\n        }\n    }\n};\n\nstruct Pick {\n    Lds& lds;\n    int lane, wave, keys;  // of the row\n    const int* __restrict__ table;\n    const float* __restrict__ scores;\n    int* __restrict__ out;\n\n    DEVICE int slot_of(int key) const { return table[static_cast<unsigned>(key) / PAGE] * PAGE + key % PAGE; }\n\n    // Where the wanted-th highest of the values counted is. By one wave.\n    DEVICE static Found find(const Counts& counts, int wanted) {\n        constexpr int EACH_LANE = BINS / 64;\n        const int lane = threadIdx.x & 63;\n        const auto* fours = reinterpret_cast<const i32x4*>(counts.bins);\n        int sum = 0;  // lane 0 has the highest\n        EACH(i, EACH_LANE / 4) {\n            const i32x4 four = fours[BINS / 4 - 1 - lane * (EACH_LANE / 4) - i];\n            sum += four[0] + four[1] + four[2] + four[3];\n        }\n        const int through = at_lane(sum_to(counts.over[lane]), 63) + sum_to(sum);\n        const uint64_t reached = lanes_of(through >= wanted);\n        if (!reached) return {-1, 0, 0};\n        const int at = __builtin_ctzll(reached), over = at_lane(through - sum, at), top = BINS - 1 - at * EACH_LANE;\n        const int inside = lane < EACH_LANE ? counts.bins[top - lane] : 0, its = over + sum_to(inside);\n        const int which = __builtin_ctzll(lanes_of(its >= wanted) | 1ull << 63);\n        return {top - which, at_lane(its - inside, which), at_lane(inside, which)};\n    }\n\n    // Keys kept: the quads with a key from the floor on, in lds.quads. Returns how many of the wave; more than fit: -1.\n    DEVICE int sift(Marks& top, float floor) {\n        const int groups_at = offsetof(Lds, groups) + wave * sizeof(lds.groups[0]);\n        int groups = 0;\n        top.each([&](uint64_t there, f32x4 v, int page) {\n            if (groups > MOST_GROUPS) return;\n            EACH(e, 4) {\n                const uint64_t mask = lanes_of(v[e] >= floor) & there;\n                write_lds(mask, below(mask, groups) * 4 + groups_at, page * (PAGE * 4) + e * (GROUP * 4));\n                groups += count(mask);\n            }\n        });\n        if (groups > MOST_GROUPS) return -1;\n        asm volatile(\"\" ::: \"memory\");\n        if (lane < 16) lds.groups[wave][groups + lane] = 0;  // read with the last ones\n        int quads = 0;\n#pragma nounroll\n        for (int first = 0; first < groups && quads <= MOST_QUADS; first += ROUNDS * 16) {\n            const int rounds = (groups - first + 15) / 16;\n            f32x4 keys[ROUNDS];\n            int places[ROUNDS];\n            up_to<ROUNDS>(rounds, [&](auto r) { places[r] = lds.groups[wave][first + r * 16 + lane / 4] + lane % 4 * 16; });\n            up_to<ROUNDS>(rounds, [&](auto r) {\n                const auto* bytes = reinterpret_cast<const char*>(uniform(scores));\n                keys[r] = *reinterpret_cast<const f32x4*>(bytes + static_cast<unsigned>(places[r]));\n            });\n            asm volatile(\"\" :: \"v\"(keys[0]));\n            up_to<ROUNDS>(rounds, [&](auto r) {\n                if (quads > MOST_QUADS) return;\n                const uint64_t mask = lanes_of(highest(keys[r]) >= floor) & lanes_below((groups - first - r * 16) * 4);\n                const int to = below(mask, quads);\n                write_lds(mask, to * 16 + static_cast<int>(offsetof(Lds, quads) + wave * sizeof(lds.quads[0])), keys[r]);\n                write_lds(mask, to * 4 + static_cast<int>(offsetof(Lds, places) + wave * sizeof(lds.places[0])), places[r]);\n                quads += count(mask);\n            });\n        }\n        if (quads > MOST_QUADS) return -1;\n        const f32x4 none = {-__builtin_inff(), -__builtin_inff(), -__builtin_inff(), -__builtin_inff()};\n        lds.quads[wave][quads + lane] = none, lds.places[wave][quads + lane] = 0;\n        return quads;\n    }\n\n    // The list from the keys kept. False, and nothing written, where the floor was a bad one or too many keys are alike.\n    DEVICE bool select(int quads, float floor, float ceiling) {\n        const int slots = (quads + 63) / 64;\n        f32x4 keys[SLOTS];\n        int places[SLOTS], slot[SLOTS], bin[SLOTS][4];\n        up_to<SLOTS>(slots, [&](auto q) { keys[q] = lds.quads[wave][q * 64 + lane], places[q] = lds.places[wave][q * 64 + lane] / 4; });\n        up_to<SLOTS>(slots, [&](auto q) { slot[q] = slot_of(places[q]); });\n        Bins bins = Bins::from_to(floor, ceiling);\n        Found it;\n#pragma nounroll\n        for (int look = 0;; ++look) {\n            const Counts& counts = lds.counts[look];\n            const int bytes = offsetof(Lds, counts) + look * sizeof(Counts);\n            up_to<SLOTS>(slots, [&](auto q) { EACH(e, 4) bin[q][e] = add(keys[q][e], bins, lane, bytes); });\n            meet();\n            if (wave == 0) {\n                Found found = find(counts, TOPK);\n                if (lds.failed) found.bin = -1;\n                if (lane == 0) lds.found = found;\n            }\n            __syncthreads();\n            it = lds.found;\n            it = {first_lane(it.bin), first_lane(it.over), first_lane(it.inside)};\n            if (it.bin < 0 || it.over >= TOPK) return false;\n            // Keys in a bin of about 1e-5 of the score are as good as alike, for so much a sum in fp32 is rounded: the first are taken.\n            if (it.over + it.inside == TOPK || look == LOOKS - 1 || first_lane(bins.scale * __builtin_fabsf(floor)) > 131072.0f) break;\n            bins = Bins::from_to(bins.edge(it.bin - 0.5f), bins.edge(it.bin + 1.5f));\n        }\n        int own[2] = {0, 0};\n        up_to<SLOTS>(slots, [&](auto q) {\n            EACH(e, 4) own[0] += count(lanes_of(bin[q][e] > it.bin)), own[1] += count(lanes_of(bin[q][e] == it.bin));\n        });\n        if (lane == 0) lds.numbers[0][wave] = own[0], lds.numbers[1][wave] = own[1];\n        meet();\n        const bool earlier = lane < wave;\n        int over = at_lane(sum_to(earlier ? lds.numbers[0][lane] : 0), 63);\n        int inside = it.over + at_lane(sum_to(earlier ? lds.numbers[1][lane] : 0), 63);\n        up_to<SLOTS>(slots, [&](auto q) {\n            EACH(e, 4) {\n                const uint64_t mask = lanes_of(bin[q][e] > it.bin), last = lanes_of(bin[q][e] == it.bin);\n                store(mask, out, below(mask, over) * 4, slot[q] + e);\n                if (last) {\n                    const int to = below(last, inside);\n                    store(last & lanes_of(to < TOPK), out, to * 4, slot[q] + e);\n                }\n                over += count(mask), inside += count(last);\n            }\n        });\n        return true;\n    }\n\n    // The list for any scores: digit by digit of their bits, from the highest. Slow.\n    DEVICE void exact() {\n        const int thread = threadIdx.x;\n        const auto each = [&](const auto& f) {  // f(bits in the order of the floats, key)\n            for (int i = thread; i - thread < keys; i += PICK_THREADS) {\n                const int bits = i < keys ? bits_of(scores[i]) : 0;\n                f(i < keys, static_cast<unsigned>(bits ^ (bits >> 31 | 0x80000000)), i);\n            }\n        };\n        unsigned last = 0;\n        int need = TOPK;\n#pragma nounroll\n        for (int shift = 24; shift >= 0; shift -= 8) {\n            if (thread < 256) lds.digits[thread] = 0;\n            __syncthreads();\n            each([&](bool is, unsigned bits, int) {\n                if (is && (shift == 24 || (bits ^ last) >> (shift + 8) == 0)) atomicAdd(&lds.digits[bits >> shift & 255], 1);\n            });\n            __syncthreads();\n            int digit = 255;\n            for (; digit > 0 && lds.digits[digit] < need; --digit) need -= lds.digits[digit];\n            last |= static_cast<unsigned>(digit) << shift;\n            __syncthreads();\n        }\n        int numbers[2] = {0, 0};  // of the wave: higher ones, and as high ones, of which the first `need` are taken\n        each([&](bool is, unsigned bits, int) {\n            numbers[0] += count(lanes_of(is && bits > last)), numbers[1] += count(lanes_of(is && bits == last));\n        });\n        if (lane < 2) lds.digits[wave * 2 + lane] = numbers[lane];\n        __syncthreads();\n        int higher = 0, same = 0;\n        for (int w = 0; w < wave; ++w) higher += lds.digits[w * 2], same += lds.digits[w * 2 + 1];\n        higher = first_lane(higher), same = first_lane(same);\n        each([&](bool is, unsigned bits, int key) {\n            const uint64_t over = lanes_of(is && bits > last), equal = lanes_of(is && bits == last);\n            const int at_over = below(over, higher), at_equal = below(equal, same);\n            if (is && bits > last) out[at_over] = slot_of(key);\n            if (is && bits == last && at_equal < need) out[TOPK - need + at_equal] = slot_of(key);\n            higher += count(over), same += count(equal);\n        });\n    }\n};\n\n__global__ __launch_bounds__(PICK_THREADS) void pick_kernel(\n    const int* __restrict__ table, const int* __restrict__ lens, const float* __restrict__ scores,\n    const float* __restrict__ marks, int* __restrict__ out, int width) {\n    __shared__ Lds lds;\n    asm volatile(\"\" :: \"v\"(&lds) : \"memory\");  // assembly will write to it\n    const int row = blockIdx.x, thread = threadIdx.x, lane = thread & 63, wave = first_lane(thread >> 6);\n    const int code = read_code(13696);\n    const int each = marks_of_wave(width);\n    table += static_cast<int64_t>(row) * width;\n    out += static_cast<int64_t>(row) * TOPK;\n    scores += static_cast<int64_t>(row) * (width * PAGE);\n    marks += static_cast<int64_t>(row) * (2 * PICK_WAVES * each) + wave * each;\n    Marks sample{marks, lane, wave, each}, top{marks + PICK_WAVES * each, lane, wave, each};\n    sample.ahead(), top.ahead();\n    const int all = lens[row];\n    EACH(i, 2) if (i * PICK_THREADS + thread < ZEROS) reinterpret_cast<f32x4*>(&lds)[i * PICK_THREADS + thread] = f32x4{0, 0, 0, 0};\n    asm volatile(\"\" :: \"v\"(code));\n    __syncthreads();  // a wave counts in what another one zeroes\n    const int keys = min(first_lane(all), width * PAGE);\n    Pick pick{lds, lane, wave, keys, table, scores, out};\n    if (keys <= TOPK) {\n        for (int i = thread; i < TOPK; i += PICK_THREADS) out[i] = i < keys ? pick.slot_of(i) : -1;\n        return;\n    }\n    sample.row_has((keys + PAGE - 1) / PAGE), top.row_has((keys + PAGE - 1) / PAGE);\n    sample.each([&](uint64_t there, f32x4 v, int) { EACH(e, 4) Doublings::add(there, v[e], offsetof(Lds, sample)); });\n    meet();\n    const int samples = (keys + GROUP - 1) / GROUP;\n#pragma nounroll\n    for (int turn = 0; turn < TRIES && !first_lane(lds.failed); ++turn) {\n        const int floor_at = FLOOR_AT + turn * (FLOOR_AT / 3);\n        if (wave < 2) {\n            const int wanted = wave ? CEILING_AT >> turn : min(floor_at, samples);\n            const float edge = Doublings::at(Pick::find(lds.sample, wanted), wanted);\n            if (lane == 0) lds.window[wave] = edge;\n        }\n        EACH(i, LOOKS * sizeof(Counts) / 4 / PICK_THREADS + 1) {\n            const int at = i * PICK_THREADS + thread;\n            if (turn > 0 && at < LOOKS * sizeof(Counts) / 4) reinterpret_cast<int*>(lds.counts)[at] = 0;\n        }\n        __syncthreads();\n        const float ceiling = first_lane(lds.window[1]), low = first_lane(lds.window[0]);\n        // Where the sample is too small for a floor, keys may be under its lowest: as far as that is from the ceiling and from 0, or more.\n        const float floor = floor_at < samples ? low : low - (ceiling - low + __builtin_fabsf(low)) * (turn ? 16.0f : 1.0f);\n        const int quads = pick.sift(top, floor);\n        if (quads < 0) lds.failed = 1;\n        if (pick.select(max(quads, 0), floor, ceiling)) return;\n        __syncthreads();\n    }\n    pick.exact();\n}\n#else\n__global__ void pick_kernel(const int*, const int*, const float*, const float*, int*, int) {}\n#endif\n\n}  // namespace select_verify\n",
+    "score.h": "// The scores of every key of each request for its rows: the first launch.\n#pragma once\n#include \"common.h\"\n\nnamespace select_verify {\n\nconstexpr int DIM = 128, HEADS = 32;\nconstexpr int PAGE_BYTES = PAGE * (DIM + 4);\nconstexpr int WORKGROUPS = 256, SCORE_WAVES = 8;  // of the launch, and of each\n\n#if defined(__gfx950__)\nusing i32x8 = int __attribute__((ext_vector_type(8)));\nusing f32x16 = float __attribute__((ext_vector_type(16)));\n\nDEVICE f32x16 mfma(i32x8 a, i32x8 b, f32x16 before) {\n    return __builtin_amdgcn_mfma_scale_f32_32x32x64_f8f6f4(a, b, before, 0, 0, 0, 127, 0, 127);\n}\nDEVICE i32x8 both(i32x4 a, i32x4 b) { return __builtin_shufflevector(a, b, 0, 1, 2, 3, 4, 5, 6, 7); }\n\n// sum += gate * relu(x) for the 8 heads of x from FROM on, 4 gates a register, one a lane of 4. In assembly, for two instructions a head.\n// The compiler does not see that x is an MFMA's result: 19 instructions have to be between.\ntemplate <int FROM>\nDEVICE void add_heads(float& sum, f32x4 gates, f32x16 x) {\n#define ADD(gates, x, lane) \"v_max_f32_e32 \" x \", 0, \" x \"\\n\" \\\n        \" v_fmac_f32_dpp %0, \" gates \", \" x \" quad_perm:[\" lane \"] row_mask:0xf bank_mask:0xf\\n\"\n    asm(ADD(\"%9\", \"%1\", \"0,0,0,0\") ADD(\"%9\", \"%2\", \"1,1,1,1\") ADD(\"%9\", \"%3\", \"2,2,2,2\") ADD(\"%9\", \"%4\", \"3,3,3,3\")\n        ADD(\"%10\", \"%5\", \"0,0,0,0\") ADD(\"%10\", \"%6\", \"1,1,1,1\") ADD(\"%10\", \"%7\", \"2,2,2,2\") ADD(\"%10\", \"%8\", \"3,3,3,3\")\n        : \"+v\"(sum), \"+v\"(x[FROM]), \"+v\"(x[FROM + 1]), \"+v\"(x[FROM + 2]), \"+v\"(x[FROM + 3]),\n          \"+v\"(x[FROM + 4]), \"+v\"(x[FROM + 5]), \"+v\"(x[FROM + 6]), \"+v\"(x[FROM + 7])\n        : \"v\"(gates[FROM / 4]), \"v\"(gates[FROM / 4 + 1]));\n#undef ADD\n}\n#define MAX_OF(from, how) \"s_nop 1\\n v_max_f32_dpp %0, \" from \", \" from \" \" how \" bank_mask:0xf\\n\"\n#define MAX_OF_ROW(from) MAX_OF(from, \"quad_perm:[1,0,3,2] row_mask:0xf\") MAX_OF(\"%0\", \"quad_perm:[2,3,0,1] row_mask:0xf\") \\\n        MAX_OF(\"%0\", \"row_half_mirror row_mask:0xf\") MAX_OF(\"%0\", \"row_mirror row_mask:0xf\")\nDEVICE float highest_of_16(float v) {  // over 16 lanes; in assembly, as fmaxf is two instructions\n    float r;\n    asm(MAX_OF_ROW(\"%1\") : \"=&v\"(r) : \"v\"(v));\n    return r;\n}\n\n// The pages of all requests, one after another, are split evenly over the launch's workgroups, and a workgroup's pages of a request over\n// its waves.\ntemplate <int ROWS>\n__global__ __launch_bounds__(64 * SCORE_WAVES) void score_kernel(\n    const uint8_t* __restrict__ query, const float* __restrict__ gates, const uint8_t* __restrict__ cache, const int* __restrict__ table,\n    const int* __restrict__ lens, float* __restrict__ scores, float* __restrict__ marks, int requests, int width) {\n    constexpr int PARTS = ROWS > 1 ? 2 : 1;  // waves that share a page, each with its part of the rows\n    constexpr int MINE = ROWS / PARTS, SPLITS = SCORE_WAVES / PARTS;\n    static_assert(ROWS <= SCORE_WAVES);\n    // Operands of the 32 x 32 x 64 products: of vector lane % 32 the values 64 h + lane / 32 * 32 + 16 e and on, as [h][e][lane].\n    __shared__ i32x4 queries[ROWS][2][2][64];\n    const int lane = threadIdx.x % 64, half = lane / 32;\n    const int wave = first_lane(static_cast<int>(threadIdx.x / 64)), split = wave / PARTS, part = wave % PARTS;\n    const int code = read_code(ROWS == 1 ? 3584 : 6528);\n\n    const auto pages_of = [&](int r) {  // of request r + lane\n        const int count = lens[min(r + lane, requests - 1) * ROWS + ROWS - 1];\n        return r + lane < requests && count > TOPK ? min((count + PAGE - 1) / PAGE, width) : 0;\n    };\n    int total = 0;\n    for (int r = 0; r < requests; r += 64) total += at_lane(sum_to(pages_of(r)), 63);\n    const int first = static_cast<unsigned>(total) * blockIdx.x / WORKGROUPS;\n    const int last = static_cast<unsigned>(total) * (blockIdx.x + 1) / WORKGROUPS;\n    if (first == last) return;\n\n    int before = 0;\n    for (int r = 0; r < requests; r += 64) {\n        const int mine = pages_of(r), through = before + sum_to(mine), start = through - mine;\n        before = at_lane(through, 63);\n        for (uint64_t mask = lanes_of(mine > 0 && start < last && through > first); mask; mask &= mask - 1) {\n            const int which = __builtin_ctzll(mask), request = r + which;\n            const int its_start = at_lane(start, which), its_pages = at_lane(mine, which);\n            const int low = max(first - its_start, 0), count = min(last - its_start, its_pages) - low;\n            // The first splits get the pages left over, for waves 0 to 3 are on 4 SIMDs, and so are 4 to 7.\n            const int from = low + count / SPLITS * split + min(split, count % SPLITS);\n            const int to = from + count / SPLITS + (split < count % SPLITS);\n            const int64_t row0 = static_cast<int64_t>(request) * ROWS, row = row0 + part * MINE;  // the request's and the wave's first\n            const int* pages = table + row0 * width;\n            const auto ids_from = [&](int p) { return pages[min(p + lane, its_pages - 1)]; };  // past the context the table holds anything\n            int ids = ids_from(from);\n\n            // Read once for the workgroup: a wave a row, a lane 16 values each of 4 heads from lane / 8 * 4 on. Head h is the MFMAs' vector\n            // h % 4 * 8 + h / 4: of the 32 vectors lanes 0 to 31 get the products of 0-3, 8-11, 16-19 and 24-27, lanes 32 to 63 those of\n            // the others, and so the gates a lane needs are next to one another.\n            i32x4 blocks[4];\n            const auto* row_query = reinterpret_cast<const i32x4*>(query + (row0 + wave) * (HEADS * DIM));\n            if (wave < ROWS) EACH(i, 4) blocks[i] = row_query[(lane / 8 * 4 + i) * (DIM / 16) + lane % 8];\n            f32x4 its_gates[MINE];  // of the wave's rows\n            EACH(j, MINE) its_gates[j] = *reinterpret_cast<const f32x4*>(gates + (row + j) * HEADS + half * 16 + lane % 4 * 4);\n\n            struct Page {\n                i32x8 keys[2][2];  // of keys 32 b + lane % 32 the values 64 h + lane / 32 * 32 and on\n                float scale;\n            } ring[2];\n            const auto load = [&](int id, Page& page) {\n                const uint8_t* at = cache + static_cast<int64_t>(id) * PAGE_BYTES;\n                const unsigned in_block = lane % 32 / 16 * 2048 + half * 512 + lane % 16 * 16;\n                EACH(i, 4) {\n                    const uint8_t* block = at + i / 2 * 4096 + i % 2 * 1024 + in_block;\n                    page.keys[i / 2][i % 2] = both(*reinterpret_cast<const i32x4*>(block), *reinterpret_cast<const i32x4*>(block + 256));\n                }\n                page.scale = *reinterpret_cast<const float*>(at + PAGE * DIM + lane * 4);\n            };\n            load(at_lane(ids, 0), ring[0]);\n            const int piece = lane % 8;\n            if (wave < ROWS) EACH(i, 4) queries[wave][piece / 4][piece % 2][piece / 2 % 2 * 32 + i * 8 + lane / 8] = blocks[i];\n            asm volatile(\"\" :: \"v\"(code));\n            __syncthreads();\n\n            i32x8 q[MINE][2];\n            EACH(h, 2) EACH(j, MINE) q[j][h] = both(queries[part * MINE + j][h][0][lane], queries[part * MINE + j][h][1][lane]);\n\n            const int end = lens[row], each = marks_of_wave(width);  // the next row has one key more\n            const auto finish = [&](int p, int j, float sum0, float sum1, float scale) {  // of keys 0-31 and 32-63, half the heads a lane\n                asm(\"s_nop 1\" : \"+v\"(sum0), \"+v\"(sum1));  // 2 wait states from a write to a swap; the compiler sees none in add_heads' assembly\n                const auto swapped = __builtin_amdgcn_permlane32_swap(bits_of(sum0), bits_of(sum1), false, false);\n                float score = (float_of(swapped[0]) + float_of(swapped[1])) * scale;\n                if (p * PAGE + PAGE > end) score = p * PAGE + lane < end + j ? score : -__builtin_inff();\n                (scores + (row + j) * (width * PAGE) + p * PAGE)[static_cast<unsigned>(lane)] = score;\n                const float highest = highest_of_16(score);\n                float* to = marks + (row + j) * (2 * PICK_WAVES * each) + p % PICK_WAVES * each + p / PICK_WAVES * (PAGE / GROUP);\n                if (lane % GROUP == 0) {\n                    to[static_cast<unsigned>(lane / GROUP)] = score;\n                    (to + PICK_WAVES * each)[static_cast<unsigned>(lane / GROUP)] = highest;\n                }\n            };\n            // An MFMA's products are added up beside later ones: the wave does not wait for them.\n            const auto compute = [&](int p, const Page& page) {\n                constexpr int HALF_PAGE = 2 * MINE, ALL = 2 * HALF_PAGE, LAG = 3;\n                f32x16 products[3];\n                float sums[2][MINE];\n                EACH(i, ALL + LAG) {\n                    if (i < ALL) {\n                        f32x16& x = products[i / 2 % 3];\n                        x = mfma(q[i / 2 % MINE][i % 2], page.keys[i / HALF_PAGE][i % 2], i % 2 ? x : f32x16(0.0f));\n                    }\n                    if (i >= LAG) {\n                        const int k = i - LAG, j = k / 2 % MINE;\n                        float& sum = sums[k / HALF_PAGE][j];\n                        if (k % 2 == 0) {\n                            sum = 0;\n                            add_heads<0>(sum, its_gates[j], products[k / 2 % 3]);\n                        } else {\n                            add_heads<8>(sum, its_gates[j], products[k / 2 % 3]);\n                            if (k >= HALF_PAGE) finish(p, j, sums[0][j], sums[1][j], page.scale);\n                        }\n                    }\n                    __builtin_amdgcn_sched_barrier(0);\n                }\n            };\n            for (int base = from; base < to; base += 64) {\n                if (base > from) ids = ids_from(base), load(at_lane(ids, 0), ring[0]);\n                const int stop = min(to, base + 64);\n                for (int p = base; p < stop; p += 2)\n                    EACH(k, 2) {\n                        if (p + k + 1 < stop) load(at_lane(ids, p + k + 1 - base), ring[1 - k]);\n                        if (p + k < stop) compute(p + k, ring[k]);\n                    }\n            }\n            __syncthreads();\n        }\n    }\n}\n#else\ntemplate <int ROWS>\n__global__ void score_kernel(const uint8_t*, const float*, const uint8_t*, const int*, const int*, float*, float*, int, int) {}\n#endif\n\n}  // namespace select_verify\n"
+  }
+}

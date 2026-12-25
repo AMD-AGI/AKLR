@@ -1,0 +1,1329 @@
+{
+  "operator": "sglang.qwen38_qsa_select_verify@1",
+  "description": "The 512 blocks each row of a Qwen3.8-Flash-Next verify step attends, for 4 to 512 rows, in two launches: the scores of a request's 4 rows, its index keys read once for all of them, by the 16x16x32 bf16 MFMA; then a row's 512 highest scores by radix counts, among the 512 groups of 8 blocks with the highest maxima.",
+  "authors": [
+    "ChengYao-amd"
+  ],
+  "arch": "gfx950",
+  "workloads": [
+    {
+      "operator": "sglang.qwen38_qsa_select_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 4
+        },
+        "h": {
+          "fixed": 4
+        },
+        "d": {
+          "fixed": 128
+        },
+        "page": {
+          "fixed": 16
+        },
+        "kv": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_counts": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_topk": {
+          "scalar": 512
+        }
+      },
+      "traces": [
+        "traces/m_4.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_select_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 8
+        },
+        "h": {
+          "fixed": 4
+        },
+        "d": {
+          "fixed": 128
+        },
+        "page": {
+          "fixed": 16
+        },
+        "kv": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_counts": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_topk": {
+          "scalar": 512
+        }
+      },
+      "traces": [
+        "traces/m_8.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_select_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 12
+        },
+        "h": {
+          "fixed": 4
+        },
+        "d": {
+          "fixed": 128
+        },
+        "page": {
+          "fixed": 16
+        },
+        "kv": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_counts": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_topk": {
+          "scalar": 512
+        }
+      },
+      "traces": [
+        "traces/m_12.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_select_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 16
+        },
+        "h": {
+          "fixed": 4
+        },
+        "d": {
+          "fixed": 128
+        },
+        "page": {
+          "fixed": 16
+        },
+        "kv": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_counts": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_topk": {
+          "scalar": 512
+        }
+      },
+      "traces": [
+        "traces/m_16.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_select_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 20
+        },
+        "h": {
+          "fixed": 4
+        },
+        "d": {
+          "fixed": 128
+        },
+        "page": {
+          "fixed": 16
+        },
+        "kv": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_counts": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_topk": {
+          "scalar": 512
+        }
+      },
+      "traces": [
+        "traces/m_20.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_select_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 24
+        },
+        "h": {
+          "fixed": 4
+        },
+        "d": {
+          "fixed": 128
+        },
+        "page": {
+          "fixed": 16
+        },
+        "kv": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_counts": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_topk": {
+          "scalar": 512
+        }
+      },
+      "traces": [
+        "traces/m_24.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_select_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 28
+        },
+        "h": {
+          "fixed": 4
+        },
+        "d": {
+          "fixed": 128
+        },
+        "page": {
+          "fixed": 16
+        },
+        "kv": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_counts": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_topk": {
+          "scalar": 512
+        }
+      },
+      "traces": [
+        "traces/m_28.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_select_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 32
+        },
+        "h": {
+          "fixed": 4
+        },
+        "d": {
+          "fixed": 128
+        },
+        "page": {
+          "fixed": 16
+        },
+        "kv": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_counts": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_topk": {
+          "scalar": 512
+        }
+      },
+      "traces": [
+        "traces/m_32.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_select_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 40
+        },
+        "h": {
+          "fixed": 4
+        },
+        "d": {
+          "fixed": 128
+        },
+        "page": {
+          "fixed": 16
+        },
+        "kv": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_counts": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_topk": {
+          "scalar": 512
+        }
+      },
+      "traces": [
+        "traces/m_40.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_select_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 48
+        },
+        "h": {
+          "fixed": 4
+        },
+        "d": {
+          "fixed": 128
+        },
+        "page": {
+          "fixed": 16
+        },
+        "kv": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_counts": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_topk": {
+          "scalar": 512
+        }
+      },
+      "traces": [
+        "traces/m_48.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_select_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 56
+        },
+        "h": {
+          "fixed": 4
+        },
+        "d": {
+          "fixed": 128
+        },
+        "page": {
+          "fixed": 16
+        },
+        "kv": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_counts": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_topk": {
+          "scalar": 512
+        }
+      },
+      "traces": [
+        "traces/m_56.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_select_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 64
+        },
+        "h": {
+          "fixed": 4
+        },
+        "d": {
+          "fixed": 128
+        },
+        "page": {
+          "fixed": 16
+        },
+        "kv": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_counts": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_topk": {
+          "scalar": 512
+        }
+      },
+      "traces": [
+        "traces/m_64.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_select_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 80
+        },
+        "h": {
+          "fixed": 4
+        },
+        "d": {
+          "fixed": 128
+        },
+        "page": {
+          "fixed": 16
+        },
+        "kv": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_counts": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_topk": {
+          "scalar": 512
+        }
+      },
+      "traces": [
+        "traces/m_80.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_select_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 96
+        },
+        "h": {
+          "fixed": 4
+        },
+        "d": {
+          "fixed": 128
+        },
+        "page": {
+          "fixed": 16
+        },
+        "kv": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_counts": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_topk": {
+          "scalar": 512
+        }
+      },
+      "traces": [
+        "traces/m_96.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_select_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 128
+        },
+        "h": {
+          "fixed": 4
+        },
+        "d": {
+          "fixed": 128
+        },
+        "page": {
+          "fixed": 16
+        },
+        "kv": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_counts": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_topk": {
+          "scalar": 512
+        }
+      },
+      "traces": [
+        "traces/m_128.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_select_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 160
+        },
+        "h": {
+          "fixed": 4
+        },
+        "d": {
+          "fixed": 128
+        },
+        "page": {
+          "fixed": 16
+        },
+        "kv": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_counts": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_topk": {
+          "scalar": 512
+        }
+      },
+      "traces": [
+        "traces/m_160.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_select_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 176
+        },
+        "h": {
+          "fixed": 4
+        },
+        "d": {
+          "fixed": 128
+        },
+        "page": {
+          "fixed": 16
+        },
+        "kv": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_counts": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_topk": {
+          "scalar": 512
+        }
+      },
+      "traces": [
+        "traces/m_176.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_select_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 192
+        },
+        "h": {
+          "fixed": 4
+        },
+        "d": {
+          "fixed": 128
+        },
+        "page": {
+          "fixed": 16
+        },
+        "kv": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_counts": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_topk": {
+          "scalar": 512
+        }
+      },
+      "traces": [
+        "traces/m_192.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_select_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 256
+        },
+        "h": {
+          "fixed": 4
+        },
+        "d": {
+          "fixed": 128
+        },
+        "page": {
+          "fixed": 16
+        },
+        "kv": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_counts": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_topk": {
+          "scalar": 512
+        }
+      },
+      "traces": [
+        "traces/m_256.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_select_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 352
+        },
+        "h": {
+          "fixed": 4
+        },
+        "d": {
+          "fixed": 128
+        },
+        "page": {
+          "fixed": 16
+        },
+        "kv": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_counts": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_topk": {
+          "scalar": 512
+        }
+      },
+      "traces": [
+        "traces/m_352.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_select_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 384
+        },
+        "h": {
+          "fixed": 4
+        },
+        "d": {
+          "fixed": 128
+        },
+        "page": {
+          "fixed": 16
+        },
+        "kv": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_counts": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_topk": {
+          "scalar": 512
+        }
+      },
+      "traces": [
+        "traces/m_384.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_select_verify@1",
+      "axes": {
+        "m": {
+          "fixed": 512
+        },
+        "h": {
+          "fixed": 4
+        },
+        "d": {
+          "fixed": 128
+        },
+        "page": {
+          "fixed": 16
+        },
+        "kv": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_counts": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_topk": {
+          "scalar": 512
+        }
+      },
+      "traces": [
+        "traces/m_512.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_select_verify@1",
+      "axes": {
+        "m": {
+          "range": [
+            4,
+            32
+          ]
+        },
+        "h": {
+          "fixed": 4
+        },
+        "d": {
+          "fixed": 128
+        },
+        "page": {
+          "fixed": 16
+        },
+        "kv": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_counts": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_topk": {
+          "scalar": 512
+        }
+      },
+      "traces": [
+        "traces/m_4_32.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_select_verify@1",
+      "axes": {
+        "m": {
+          "range": [
+            33,
+            64
+          ]
+        },
+        "h": {
+          "fixed": 4
+        },
+        "d": {
+          "fixed": 128
+        },
+        "page": {
+          "fixed": 16
+        },
+        "kv": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_counts": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_topk": {
+          "scalar": 512
+        }
+      },
+      "traces": [
+        "traces/m_33_64.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_select_verify@1",
+      "axes": {
+        "m": {
+          "range": [
+            65,
+            128
+          ]
+        },
+        "h": {
+          "fixed": 4
+        },
+        "d": {
+          "fixed": 128
+        },
+        "page": {
+          "fixed": 16
+        },
+        "kv": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_counts": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_topk": {
+          "scalar": 512
+        }
+      },
+      "traces": [
+        "traces/m_65_128.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_select_verify@1",
+      "axes": {
+        "m": {
+          "range": [
+            129,
+            256
+          ]
+        },
+        "h": {
+          "fixed": 4
+        },
+        "d": {
+          "fixed": 128
+        },
+        "page": {
+          "fixed": 16
+        },
+        "kv": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_counts": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_topk": {
+          "scalar": 512
+        }
+      },
+      "traces": [
+        "traces/m_129_256.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_select_verify@1",
+      "axes": {
+        "m": {
+          "range": [
+            257,
+            512
+          ]
+        },
+        "h": {
+          "fixed": 4
+        },
+        "d": {
+          "fixed": 128
+        },
+        "page": {
+          "fixed": 16
+        },
+        "kv": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_keys": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_counts": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "block_topk": {
+          "scalar": 512
+        }
+      },
+      "traces": [
+        "traces/m_257_512.json"
+      ]
+    }
+  ],
+  "language": "flydsl",
+  "requires": {
+    "flydsl": ">=0.5.1"
+  },
+  "entry": "kernel.py::run",
+  "sources": {
+    "kernel.py": "\"\"\"The selection of a sparse attention's blocks for the rows of a verify step in two launches, without the scores of\nevery block in memory. A launch scores a request's 4 rows against a chunk of its context: they read the same keys, so a\npage is loaded once and one MFMA has the 4 rows' 4 heads against its 16 keys. A row's scores are written as integers of\nthe same order, with the highest of every 8. The other launch takes a row's 512 highest: the 512 groups of 8 of the\nhighest maxima hold them, so it reads the maxima, then only these groups' scores, and finds each threshold by radix\ncounts. Among equal scores the lower block is taken, so a result is the same every time.\n\"\"\"\n\nimport functools\nimport inspect\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl._mlir import ir\nfrom flydsl._mlir.dialects import llvm\nfrom flydsl._mlir.dialects import rocdl as rocdl_d\nfrom flydsl._mlir.dialects import vector\nfrom flydsl.expr import gpu, range_constexpr, rocdl\nfrom flydsl.expr.typing import T\n\nTOPK = 512\nPAGE = 16  # blocks\nDIM = 128\nHEADS = 4\nROWS = 4  # scored together: a request's\nCHUNK = 512  # blocks scored by a workgroup\nSCORE_WAVES = 4\nPAGES_AT_ONCE = 4  # a wave loads before its MFMAs\nGROUP = 8  # blocks a maximum is of\nPICK_WAVES = 8\nPICK_THREADS = 64 * PICK_WAVES\nSUM_AT, HIST_AT = 128, 384  # words of LDS: the workgroup's histogram, then one of 256 bins a wave\nBIG = 0x7FFFFFFF\nNONE = -0x80000000  # a register without a block: below every threshold\n\n\n# ---- addresses and small helpers\ndef _raw(v):\n    return fx.arith.unwrap(v.ir_value() if hasattr(v, \"ir_value\") else v)\n\n\ndef _buffer(address, first, count):\n    \"\"\"The bounds-checked buffer of count bytes from byte first (64-bit) of a tensor's address: a load past it reads 0.\"\"\"\n    pointer = fx.inttoptr(fx.PointerType.get(T.i8, fx.AddressSpace.Global), address + first)\n    return _raw(rocdl.get_buffer_rsrc(rocdl.make_buffer_ptr(pointer, num_records_bytes=count)))\n\n\ndef _load(kind, buffer, offset):\n    none = ir.IntegerAttr.get(T.i32, 0)\n    return rocdl_d.RawPtrBufferLoadOp(kind, buffer, _raw(fx.Int32(offset)), fx.arith.constant(0), aux=none).result\n\n\ndef _load_i32(buffer, offset):\n    return fx.Int32(_load(T.i32, buffer, offset))\n\n\ndef _load_4(buffer, offset):\n    four = _load(ir.VectorType.get([4], T.i32), buffer, offset)\n    return [fx.Int32(vector.ExtractOp(four, [], [i]).result) for i in range(4)]\n\n\ndef _load_bf16x8(buffer, offset):\n    raw = _load(ir.VectorType.get([4], T.i32), buffer, offset)\n    return vector.BitCastOp(ir.VectorType.get([8], T.bf16), raw).result\n\n\ndef _store(value, buffer, offset):\n    none = ir.IntegerAttr.get(T.i32, 0)\n    rocdl_d.RawPtrBufferStoreOp(_raw(fx.Int32(value)), buffer, _raw(fx.Int32(offset)), fx.arith.constant(0), aux=none)\n\n\ndef _min(a, b):\n    return (a < b).select(a, b)\n\n\ndef _max(a, b):\n    return (a > b).select(a, b)\n\n\ndef _lane(v, lane):\n    return fx.Int32(rocdl.readlane(T.i32, _raw(v), lane))\n\n\ndef _first_lane(v):\n    return fx.Int32(rocdl.readfirstlane(T.i32, _raw(v)))\n\n\ndef _any(condition):\n    return fx.Int64(rocdl.ballot(ir.IntegerType.get_signless(64), _raw(condition))) != 0\n\n\ndef _over_wave(op, v):\n    for bit in range_constexpr(6):\n        v = op(v, fx.Int32(gpu.shuffle(v, fx.Int32(1 << bit), fx.Int32(64), mode=\"xor\")))\n    return v\n\n\n@functools.cache\ndef _words(count):\n    @fx.struct\n    class Words:\n        words: fx.Array[fx.Int32, count, 16]\n\n    return Words\n\n\ndef _lds(count):\n    \"\"\"The address of the workgroup's memory, of count 32-bit words.\"\"\"\n    return fx.Int32(fx.ptrtoint(fx.SharedAllocator().allocate(_words(count)).peek().words.ptr))\n\n\ndef _word(lds, at):\n    return fx.inttoptr(fx.PointerType.get(T.i32, fx.AddressSpace.Shared, 4), lds + fx.Int32(at) * 4)\n\n\ndef _lds_load(lds, at):\n    return fx.Int32(fx.ptr_load(_word(lds, at), result_type=T.i32))\n\n\ndef _lds_store(lds, at, value):\n    fx.ptr_store(_raw(fx.Int32(value)), _word(lds, at))\n\n\ndef _lds_add(lds, at, value):\n    pointer = llvm.IntToPtrOp(ir.Type.parse(\"!llvm.ptr<3>\"), _raw(lds + fx.Int32(at) * 4)).result\n    order = llvm.AtomicOrdering.monotonic\n    llvm.atomicrmw(llvm.AtomicBinOp.add, pointer, _raw(fx.Int32(value)), order, syncscope=\"workgroup\", alignment=4)\n\n\ndef _compiled(launch):\n    \"\"\"The launch compiled once: called itself it is traced again every time. 0 stands for each argument.\"\"\"\n    return flyc.compile(launch, *[0] * len(inspect.signature(launch.func).parameters), compile_only=True)\n\n\n# ---- the scores\ndef _mfma(a, b, acc):\n    return rocdl.mfma_f32_16x16x32_bf16(ir.VectorType.get([4], T.f32), [a, b, acc, 0, 0, 0])\n\n\ndef _zeros():\n    return _raw(fx.Vector.filled(4, 0.0, fx.Float32))\n\n\ndef _key(acc):\n    \"\"\"The score of a lane's block, relu summed over the heads, as an integer of the same order: 1 or more.\"\"\"\n    score = fx.Float32(0.0)\n    for head in range_constexpr(HEADS):\n        product = fx.Float32(vector.ExtractOp(acc, [], [head]).result)\n        score = score + (product > 0.0).select(product, fx.Float32(0.0))\n    return score.bitcast(fx.Int32) + 1\n\n\n@functools.cache\ndef _build_score():\n    \"\"\"The launch that scores 4 rows a workgroup against a chunk of their contexts.\"\"\"\n    pages = CHUNK // PAGE\n    stride = CHUNK + 16  # words of LDS a row: the rows' stores go to different banks\n    shared, own = ROWS * stride, ROWS * stride + pages  # a page's id if the rows have the same, else each row's\n    threads = 64 * SCORE_WAVES\n\n    @flyc.kernel(name=\"qsa_score\", known_block_size=[threads, 1, 1])\n    def score(\n        query: fx.Int64,\n        keys: fx.Int64,\n        table: fx.Int64,\n        counts: fx.Int64,\n        out: fx.Int64,\n        maxima: fx.Int64,\n        rows: fx.Int32,\n        table_width: fx.Int32,\n        width: fx.Int32,\n    ):\n        lds = _lds(ROWS * stride + (1 + ROWS) * pages)\n        thread = fx.Int32(gpu.thread_id(\"x\"))\n        lane, wave = thread % 64, thread // 64\n        # Workgroups go to the XCDs in turn: the requests rotated from chunk to chunk, each one's chunks go to all XCDs,\n        # not every chunk of the longest to one.\n        turn = fx.Int32(gpu.block_id(\"y\"))\n        first = (fx.Int32(gpu.block_id(\"x\")) + turn) % fx.Int32(gpu.grid_dim.x) * ROWS\n        # The last chunks first: only the longest contexts have them, and the launch ends with those that all have.\n        start = (fx.Int32(gpu.grid_dim.y) - 1 - turn) * CHUNK\n        mine, block = lane // 16, lane % 16  # the row and the block of the page a lane's scores are of\n\n        # what depends on nothing: the chunk's page ids, the queries, the rows' counts\n        query_buffer = _buffer(query, fx.Int64(first) * (HEADS * DIM * 2), fx.Int64(ROWS * HEADS * DIM * 2))\n        at = _min(start // PAGE + thread, table_width - 1) * 4\n        ids = []\n        for j in range_constexpr(ROWS):\n            its_table = fx.Int64(_min(first + j, rows - 1)) * fx.Int64(table_width * 4)\n            ids.append(_load_i32(_buffer(table, its_table, fx.Int64(table_width) * 4), at))\n        there = first + block // HEADS < rows\n        at = there.select((block * DIM + mine * 32) * 2, fx.Int32(BIG - 63))\n        q = [_load_bf16x8(query_buffer, at + 16 * s) for s in range_constexpr(4)]\n        row = first + mine\n        count = _load_i32(_buffer(counts, fx.Int64(0), fx.Int64(rows) * 4), row * 4)\n        ends = [_lane(count, 16 * j) for j in range(ROWS)]\n        end = _max(_max(ends[0], ends[1]), _max(ends[2], ends[3]))\n        if _any((count > TOPK) & (count > start)):\n            taken = (_min(start + CHUNK, end) - start + PAGE - 1) // PAGE\n            if thread < taken:\n                own_ids = [(start + thread * PAGE < ends[j]).select(ids[j], fx.Int32(-1)) for j in range(ROWS)]\n                highest = _max(_max(own_ids[0], own_ids[1]), _max(own_ids[2], own_ids[3]))\n                same = fx.Int32(1)\n                for j in range_constexpr(ROWS):\n                    same = ((own_ids[j] == highest) | (own_ids[j] < 0)).select(same, fx.Int32(0))\n                    _lds_store(lds, own + j * pages + thread, own_ids[j])\n                _lds_store(lds, shared + thread, (same == 1).select(highest, fx.Int32(-2)))\n            gpu.barrier()\n\n            def loaded(page):\n                \"\"\"A lane's 64 bytes of a page's 16 keys; a page below 0 reads as 0.\"\"\"\n                buffer = _buffer(keys, fx.Int64(_max(page, fx.Int32(0))) * (PAGE * DIM * 2), fx.Int64(PAGE * DIM * 2))\n                at = (page < 0).select(fx.Int32(BIG - 63), block * (DIM * 2) + mine * 64)\n                return [_load_bf16x8(buffer, at + 16 * s) for s in range_constexpr(4)]\n\n            def page_id(at, p):\n                return _first_lane((p < taken).select(_lds_load(lds, at + _min(p, fx.Int32(pages - 1))), fx.Int32(-1)))\n\n            trips = ((taken - wave + SCORE_WAVES - 1) // SCORE_WAVES + PAGES_AT_ONCE - 1) // PAGES_AT_ONCE\n            for trip in range(trips):\n                at_once = [wave + (trip * PAGES_AT_ONCE + u) * SCORE_WAVES for u in range_constexpr(PAGES_AT_ONCE)]\n                of_all = [page_id(shared, p) for p in at_once]\n                alike = fx.Int32(1)\n                for one in of_all:\n                    alike = (one == -2).select(fx.Int32(0), alike)\n                accs = [_zeros() for _ in at_once]\n                if alike == 1:\n                    k = [loaded(one) for one in of_all]\n                    rocdl.sched_barrier(0)  # every load in flight before the first MFMA waits for one\n                    for u in range_constexpr(PAGES_AT_ONCE):\n                        acc = _zeros()\n                        for s in range_constexpr(4):\n                            acc = _mfma(q[s], k[u][s], acc)\n                        accs[u] = acc\n                else:  # rows of several requests: each its own page\n                    for u in range_constexpr(PAGES_AT_ONCE):\n                        k = [loaded(page_id(own + j * pages, at_once[u])) for j in range_constexpr(ROWS)]\n                        rocdl.sched_barrier(0)\n                        kept = _zeros()\n                        for j in range_constexpr(ROWS):\n                            acc = _zeros()\n                            for s in range_constexpr(4):\n                                acc = _mfma(q[s], k[j][s], acc)\n                            kept = _raw((mine == j).select(fx.Vector(acc), fx.Vector(kept)))\n                        accs[u] = kept\n                for u in range_constexpr(PAGES_AT_ONCE):\n                    if at_once[u] < taken:\n                        at = at_once[u] * PAGE + block\n                        _lds_store(lds, mine * stride + at, (start + at < count).select(_key(accs[u]), fx.Int32(0)))\n            gpu.barrier()\n\n            # wave w writes row w's scores and the highest of every group; past the pages scored they are 0\n            its_count = _lane(count, _min(wave, fx.Int32(ROWS - 1)) * 16)\n            if (wave < ROWS) & (its_count > TOPK) & (its_count > start):\n                limit = taken * PAGE\n                to = fx.Int64(first + wave) * fx.Int64(width * 4) + fx.Int64(start * 4)\n                out_buffer = _buffer(out, to, fx.Int64(CHUNK * 4))\n                maxima_buffer = _buffer(maxima, to // GROUP, fx.Int64(CHUNK // GROUP * 4))\n                for i in range_constexpr(CHUNK // 64):\n                    at = i * 64 + lane\n                    _store((at < limit).select(_lds_load(lds, wave * stride + at), fx.Int32(0)), out_buffer, at * 4)\n                for i in range_constexpr(CHUNK // GROUP // 64):\n                    of = i * 64 + lane\n                    highest = fx.Int32(0)\n                    for e in range_constexpr(GROUP):\n                        at = of * GROUP + e\n                        highest = _max(highest, (at < limit).select(_lds_load(lds, wave * stride + at), fx.Int32(0)))\n                    _store(highest, maxima_buffer, of * 4)\n\n    @flyc.jit\n    def launch(\n        query: fx.Int64,\n        keys: fx.Int64,\n        table: fx.Int64,\n        counts: fx.Int64,\n        out: fx.Int64,\n        maxima: fx.Int64,\n        rows: fx.Int32,\n        table_width: fx.Int32,\n        width: fx.Int32,\n        groups: fx.Int32,\n        chunks: fx.Int32,\n        stream: fx.Stream,\n    ):\n        score(query, keys, table, counts, out, maxima, rows, table_width, width).launch(\n            grid=(groups, chunks, 1), block=(threads, 1, 1), stream=stream\n        )\n\n    return _compiled(launch)\n\n\n# ---- the 512 highest\ndef _shared_bits(highest, lowest):\n    \"\"\"(floor, bits): the high bits every key from lowest to highest has, and the count of the bits below them.\"\"\"\n    differ = highest ^ lowest\n    bits = (differ == 0).select(fx.Int32(0), fx.Int32(32) - fx.math.ctlz(differ))\n    mask = (bits >= 31).select(fx.Int32(BIG), (fx.Int32(1) << bits) - 1)\n    return highest & (mask ^ fx.Int32(-1)), bits\n\n\ndef _bin_of(lds, need, lane):\n    \"\"\"The bin of the workgroup's histogram, from the last down, in which the need-th key is; the count of the keys in\n    the bins above it, and in it.\"\"\"\n    held = [_lds_load(lds, SUM_AT + lane * 4 + k) for k in range_constexpr(4)]\n    mine = held[0] + held[1] + held[2] + held[3]\n    from_here = mine\n    for bit in range_constexpr(6):\n        up = fx.Int32(gpu.shuffle(from_here, fx.Int32(1 << bit), fx.Int32(64), mode=\"down\"))\n        from_here = from_here + (lane + (1 << bit) < 64).select(up, fx.Int32(0))\n    above = from_here - mine\n    bin_, over, inside, found = (fx.Int32(0) for _ in range(4))\n    for k in range_constexpr(3, -1, -1):\n        hit = (above < need) & (above + held[k] >= need)\n        bin_, over = hit.select(lane * 4 + k, bin_), hit.select(above, over)\n        inside, found = hit.select(held[k], inside), hit.select(fx.Int32(1), found)\n        above = above + held[k]\n    which = fx.Int64(rocdl.ballot(ir.IntegerType.get_signless(64), _raw(found == 1)))\n    at = fx.math.cttz(which).to(fx.Int32)\n    return _lane(bin_, at), _lane(over, at), _lane(inside, at)\n\n\n@flyc.jit\ndef _threshold(lds, keys, floor, bits, thread):\n    \"\"\"(t, equal): the keys above t and the first equal of those at t are the TOPK highest, by up to 4 passes of 8 bits\n    below floor over the threads' keys.\"\"\"\n    lane, wave = thread % 64, thread // 64\n    need = fx.Int32(TOPK)\n    for _ in range(4):\n        if bits > 0:\n            shift = _max(bits - 8, fx.Int32(0))\n            high = fx.Int32(-1) << bits\n            for key in keys:\n                if (key & high) == floor:\n                    _lds_add(lds, HIST_AT + wave * 256 + ((key >> shift) & 255), 1)\n            gpu.barrier()\n            if thread < 256:\n                total = fx.Int32(0)\n                for w in range_constexpr(PICK_WAVES):\n                    total = total + _lds_load(lds, HIST_AT + w * 256 + thread)\n                    _lds_store(lds, HIST_AT + w * 256 + thread, fx.Int32(0))\n                _lds_store(lds, SUM_AT + thread, total)\n            gpu.barrier()\n            bin_, over, inside = _bin_of(lds, need, lane)\n            whole = inside == need - over\n            at = floor | (bin_ << shift)\n            floor = whole.select(at - 1, at)\n            need = whole.select(fx.Int32(0), need - over)\n            bits = whole.select(fx.Int32(0), shift)\n    return floor, (floor > 0).select(need, fx.Int32(0))\n\n\n@flyc.jit\ndef _place(lds, keys, t, equal, thread, put):\n    \"\"\"Calls put(slot, i) for each key i above t, and for the first equal at t, slots in the threads' order.\"\"\"\n    lane, wave = thread % 64, thread // 64\n    masks = [[fx.Int32(0) for _ in range_constexpr(-(-len(keys) // 32))] for _ in range(2)]\n    for i, key in enumerate(keys):\n        bit = fx.Int32((1 << (i % 32)) if i % 32 < 31 else -(1 << 31))\n        masks[0][i // 32] = masks[0][i // 32] | (key > t).select(bit, fx.Int32(0))\n        masks[1][i // 32] = masks[1][i // 32] | (key == t).select(bit, fx.Int32(0))\n    before = []\n    for which, words in enumerate(masks):\n        mine = fx.Int32(0)\n        for word in words:\n            mine = mine + fx.math.ctpop(word)\n        through = mine\n        for bit in range_constexpr(6):\n            below = fx.Int32(gpu.shuffle(through, fx.Int32(1 << bit), fx.Int32(64), mode=\"up\"))\n            through = through + (lane >= (1 << bit)).select(below, fx.Int32(0))\n        if lane == 63:\n            _lds_store(lds, 64 + 16 * which + wave, through)\n        before.append(through - mine)\n    gpu.barrier()\n    for which in range_constexpr(2):\n        for w in range_constexpr(PICK_WAVES):\n            before[which] = before[which] + (wave > w).select(_lds_load(lds, 64 + 16 * which + w), fx.Int32(0))\n    higher, same = before\n    for i in range_constexpr(len(keys)):\n        is_higher = (masks[0][i // 32] >> (i % 32)) & 1\n        is_same = (masks[1][i // 32] >> (i % 32)) & 1\n        slot = higher + _min(same, equal)\n        if (is_higher == 1) | ((is_same == 1) & (same < equal)):\n            put(slot, i)\n        higher, same = higher + is_higher, same + is_same\n\n\n@functools.cache\ndef _build_pick(maxima_each):\n    \"\"\"The launch that takes a row's 512 highest, a thread holding maxima_each of its groups' maxima.\"\"\"\n    keys_each = TOPK * GROUP // PICK_THREADS\n    groups_at = HIST_AT + 256 * PICK_WAVES  # words of LDS: the groups taken, then the blocks taken\n    blocks_at = groups_at + TOPK\n\n    @flyc.kernel(name=f\"qsa_pick_{maxima_each}\", known_block_size=[PICK_THREADS, 1, 1])\n    def pick(\n        counts: fx.Int64,\n        scores: fx.Int64,\n        maxima: fx.Int64,\n        blocks: fx.Int64,\n        width: fx.Int32,\n    ):\n        lds = _lds(blocks_at + TOPK)\n        thread = fx.Int32(gpu.thread_id(\"x\"))\n        lane, wave = thread % 64, thread // 64\n        row = fx.Int64(fx.Int32(gpu.block_id(\"x\")))\n        out = _buffer(blocks, row * (TOPK * 4), fx.Int64(TOPK * 4))\n        count = _load_i32(_buffer(counts, row * 4, fx.Int64(4)), fx.Int32(0))\n        if count <= TOPK:\n            _store((thread < count).select(thread, fx.Int32(-1)), out, thread * 4)\n        else:\n            groups = (count + GROUP - 1) // GROUP\n            maxima_buffer = _buffer(maxima, row * fx.Int64(width // GROUP * 4), fx.Int64(groups) * 4)\n            first = thread * maxima_each\n            held = []\n            for i in range_constexpr(maxima_each // 4):\n                for e, value in enumerate(_load_4(maxima_buffer, (first + 4 * i) * 4)):\n                    held.append((first + 4 * i + e < groups).select(value, fx.Int32(NONE)))\n            highest, lowest = fx.Int32(0), fx.Int32(BIG)\n            for value in held:\n                highest, lowest = _max(highest, value), _min(lowest, (value > 0).select(value, fx.Int32(BIG)))\n            _lds_store(lds, wave, _over_wave(_max, highest))\n            _lds_store(lds, 16 + wave, _over_wave(_min, lowest))\n            for k in range_constexpr(4):\n                _lds_store(lds, HIST_AT + wave * 256 + lane * 4 + k, fx.Int32(0))\n            gpu.barrier()\n            highest, lowest = _lds_load(lds, 0), _lds_load(lds, 16)\n            for w in range_constexpr(1, PICK_WAVES):\n                highest, lowest = _max(highest, _lds_load(lds, w)), _min(lowest, _lds_load(lds, 16 + w))\n            floor, bits = _shared_bits(highest, lowest)\n            few = groups <= TOPK  # each taken, by a threshold of 0\n            t, equal = _threshold(\n                lds, held, few.select(fx.Int32(0), floor), few.select(fx.Int32(0), bits), thread\n            )\n            _place(lds, held, t, equal, thread, lambda slot, i: _lds_store(lds, groups_at + slot, first + i))\n            gpu.barrier()\n\n            # a key of the 512 highest is no lower than the lowest maximum taken\n            least = _max(t, fx.Int32(1))\n            scores_buffer = _buffer(scores, row * fx.Int64(width * 4), fx.Int64(count) * 4)\n            kept, of = [], []\n            for i in range_constexpr(keys_each // 4):\n                slot = (thread * keys_each + 4 * i) // GROUP\n                there = slot < groups\n                block = _lds_load(lds, groups_at + slot) * GROUP + (thread * keys_each + 4 * i) % GROUP\n                values = _load_4(scores_buffer, there.select(block * 4, fx.Int32(BIG - 15)))\n                for e, value in enumerate(values):\n                    kept.append((there & (value >= least)).select(value, fx.Int32(NONE)))\n                    of.append(block + e)\n            t, equal = _threshold(lds, kept, *_shared_bits(highest, least), thread)\n            _place(lds, kept, t, equal, thread, lambda slot, i: _lds_store(lds, blocks_at + slot, of[i]))\n            gpu.barrier()\n            _store(_lds_load(lds, blocks_at + thread), out, thread * 4)\n\n    @flyc.jit\n    def launch(\n        counts: fx.Int64,\n        scores: fx.Int64,\n        maxima: fx.Int64,\n        blocks: fx.Int64,\n        width: fx.Int32,\n        rows: fx.Int32,\n        stream: fx.Stream,\n    ):\n        pick(counts, scores, maxima, blocks, width).launch(\n            grid=(rows, 1, 1), block=(PICK_THREADS, 1, 1), stream=stream\n        )\n\n    return _compiled(launch)\n\n\ndef run(index_query, index_keys, page_table, block_counts, block_topk):\n    rows, (_, table_width) = index_query.shape[0], page_table.shape\n    blocks = torch.empty((rows, block_topk), dtype=torch.int32, device=index_query.device)\n    if rows == 0:\n        return blocks\n    chunks = -(-table_width * PAGE // CHUNK)\n    width = chunks * CHUNK\n    scores = torch.empty((rows, width), dtype=torch.int32, device=index_query.device)\n    maxima = torch.empty((rows, width // GROUP), dtype=torch.int32, device=index_query.device)\n    stream = fx.Stream(torch.cuda.current_stream(index_query.device))\n    _build_score()(\n        index_query.data_ptr(),\n        index_keys.data_ptr(),\n        page_table.data_ptr(),\n        block_counts.data_ptr(),\n        scores.data_ptr(),\n        maxima.data_ptr(),\n        rows,\n        table_width,\n        width,\n        -(-rows // ROWS),\n        chunks,\n        stream,\n    )\n    _build_pick(-(-(width // GROUP) // (4 * PICK_THREADS)) * 4)(\n        block_counts.data_ptr(), scores.data_ptr(), maxima.data_ptr(), blocks.data_ptr(), width, rows, stream\n    )\n    return blocks\n"
+  }
+}

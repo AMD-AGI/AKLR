@@ -1,0 +1,658 @@
+{
+  "description": "The attention over the selected KV entries and the output projection in a prefill. GLM-5.3 on MI355X as SGLang 1.0.0 serves it, with FP8 attention weights and an FP8 KV cache. A GPU has 8 of the 64 heads with --tp-size 8, 16 with --tp-size 4, all 64 with data-parallel attention. A prefill has up to 32768 rows (--chunked-prefill-size), and with data-parallel attention over 8 GPUs up to 4096 on each. Most have one request, which often has a cached prefix. SGLang attends all entries instead where no context is longer than 2048. The last workloads are the batches of a server's warm-up.",
+  "workloads": [
+    {
+      "operator": "sglang.glm53_dsa_attend_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            1,
+            512
+          ]
+        },
+        "heads": {
+          "fixed": 8
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 2048
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 16
+        }
+      },
+      "traces": [
+        "traces/prefill_1_512.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            513,
+            2048
+          ]
+        },
+        "heads": {
+          "fixed": 8
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 2048
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 16
+        }
+      },
+      "traces": [
+        "traces/prefill_513_2048.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            2049,
+            8192
+          ]
+        },
+        "heads": {
+          "fixed": 8
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 2048
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 16
+        }
+      },
+      "traces": [
+        "traces/prefill_2049_8192.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            8193,
+            32768
+          ]
+        },
+        "heads": {
+          "fixed": 8
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 2048
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 16
+        }
+      },
+      "traces": [
+        "traces/prefill_8193_32768.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            1,
+            512
+          ]
+        },
+        "heads": {
+          "fixed": 16
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 4096
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 32
+        }
+      },
+      "traces": [
+        "traces/prefill_1_512.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            513,
+            2048
+          ]
+        },
+        "heads": {
+          "fixed": 16
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 4096
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 32
+        }
+      },
+      "traces": [
+        "traces/prefill_513_2048.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            2049,
+            8192
+          ]
+        },
+        "heads": {
+          "fixed": 16
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 4096
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 32
+        }
+      },
+      "traces": [
+        "traces/prefill_2049_8192.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            8193,
+            32768
+          ]
+        },
+        "heads": {
+          "fixed": 16
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 4096
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 32
+        }
+      },
+      "traces": [
+        "traces/prefill_8193_32768.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            1,
+            512
+          ]
+        },
+        "heads": {
+          "fixed": 64
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 16384
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 128
+        }
+      },
+      "traces": [
+        "traces/prefill_1_512.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            513,
+            2048
+          ]
+        },
+        "heads": {
+          "fixed": 64
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 16384
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 128
+        }
+      },
+      "traces": [
+        "traces/prefill_513_2048.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            2049,
+            8192
+          ]
+        },
+        "heads": {
+          "fixed": 64
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 16384
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 128
+        }
+      },
+      "traces": [
+        "traces/prefill_2049_8192.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_prefill@1",
+      "axes": {
+        "rows": {
+          "fixed": 4096
+        },
+        "heads": {
+          "fixed": 64
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 16384
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 128
+        }
+      },
+      "traces": [
+        "traces/prefill_4096.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            8193,
+            32768
+          ]
+        },
+        "heads": {
+          "fixed": 64
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 16384
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 128
+        }
+      },
+      "traces": [
+        "traces/prefill_8193_32768.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            1,
+            32768
+          ]
+        },
+        "heads": {
+          "fixed": 8
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 2048
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 16
+        }
+      },
+      "traces": [
+        "traces/prefill_warmup.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            1,
+            32768
+          ]
+        },
+        "heads": {
+          "fixed": 16
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 4096
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 32
+        }
+      },
+      "traces": [
+        "traces/prefill_warmup.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_attend_prefill@1",
+      "axes": {
+        "rows": {
+          "range": [
+            1,
+            32768
+          ]
+        },
+        "heads": {
+          "fixed": 64
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "topk": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "d_v": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 16384
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "k_blocks": {
+          "fixed": 128
+        }
+      },
+      "traces": [
+        "traces/prefill_warmup.json"
+      ]
+    }
+  ]
+}

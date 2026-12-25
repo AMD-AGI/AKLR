@@ -1,0 +1,120 @@
+{
+  "description": "The MoE of each of the 75 MoE layers in a prefill: GLM-5.3 with MXFP4 experts on 8 MI355X as SGLang 1.0.0 serves it with --dp-size 8 --ep-size 8. A GPU has 32 of the 256 routed experts and the shared one. m is each GPU's own share of --chunked-prefill-size 32768: 0 to 4096. The traces are recorded of layers 6, 38 and 74; in prefill_uneven GPUs have fewer rows than others, or none.",
+  "workloads": [
+    {
+      "operator": "sglang.glm53_moe_ep_prefill@1",
+      "axes": {
+        "ranks": {
+          "fixed": 8
+        },
+        "m": {
+          "range": [
+            0,
+            4096
+          ]
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "n": {
+          "fixed": 256
+        },
+        "rank_experts": {
+          "fixed": 32
+        },
+        "g": {
+          "fixed": 4096
+        },
+        "k_bytes": {
+          "fixed": 3072
+        },
+        "k_groups": {
+          "fixed": 192
+        },
+        "i_bytes": {
+          "fixed": 1024
+        },
+        "i_groups": {
+          "fixed": 64
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "num_tokens_by_rank": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "e_score_correction_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w13_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w2_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "shared_w13_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "shared_w13_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "shared_w2_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "shared_w2_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "top_k": {
+          "scalar": 8
+        },
+        "routed_scaling_factor": {
+          "scalar": 2.5
+        },
+        "windows": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        }
+      },
+      "traces": [
+        "traces/prefill_4096.json",
+        "traces/prefill_uneven.json"
+      ]
+    }
+  ]
+}

@@ -35,12 +35,50 @@
 | 架构名 | 模型 | 模型目录 |
 |---|---|---|
 | `GlmMoeDsaForCausalLM` | GLM-5.2、GLM-5.3 | `models/glm53/` |
+| `GlmMoeDsaForCausalLMNextN` | GLM-5.2、GLM-5.3 的草稿模型 | `models/glm53/` |
+| `Qwen3MoeForCausalLM` | Qwen3-Coder-480B | `models/qwen3_coder/` |
+| `MiniMaxM2ForCausalLM` | MiniMax-M2 | `models/minimax_m2/` |
+| `Qwen4ExpForConditionalGeneration` | Qwen3.8-Flash-Next | `models/qwen38_flash_next/` |
+| `Qwen4ExpForCausalLMMTP` | Qwen3.8-Flash-Next 的草稿模型 | `models/qwen38_flash_next/` |
 
 `models/glm53/` 里已有的块：
 
 | 块 | 算子 | 算子目录 |
 |---|---|---|
-| MoE，权重是 FP8 | `sglang.glm53_moe_fp8@1` | `models/glm53/layers/moe/` |
+| MoE，权重是 FP8 | `sglang.glm53_moe_fp8@1` | `models/glm53/moe/` |
+| MoE，权重是 MXFP4 | `sglang.glm53_moe_mxfp4@1` | `models/glm53/moe/` |
+| MoE，权重是 MXFP4，8 张卡各有各的请求和专家（DPA + EP）。graph 里的 verify 和 decode、graph 外的 prefill 各一个 | `sglang.glm53_moe_ep_verify@1`、`sglang.glm53_moe_ep_prefill@1` | `models/glm53/moe_ep/` |
+| 注意力的准备。不选 token 的层、选 token 的层各有两个：verify 和 decode 用一个，prefill 用一个 | `sglang.glm53_dsa_prepare_verify@1`、`sglang.glm53_dsa_prepare_prefill@1`、`sglang.glm53_dsa_prepare_index_verify@1`、`sglang.glm53_dsa_prepare_index_prefill@1` | `models/glm53/dsa/prepare/` |
+| 选 token。verify 和 decode 用一个，prefill 用一个 | `sglang.glm53_dsa_select_verify@1`、`sglang.glm53_dsa_select_prefill@1` | `models/glm53/dsa/select/` |
+| 注意力和输出投影。verify 和 decode 用一个，prefill 用一个 | `sglang.glm53_dsa_attend_verify@1`、`sglang.glm53_dsa_attend_prefill@1` | `models/glm53/dsa/attend/` |
+
+`models/qwen3_coder/` 里已有的块：
+
+| 块 | 算子 | 算子目录 |
+|---|---|---|
+| MoE，权重是 FP8 | `sglang.qwen3_moe_fp8@1` | `models/qwen3_coder/moe/` |
+
+`models/minimax_m2/` 里已有的块：
+
+| 块 | 算子 | 算子目录 |
+|---|---|---|
+| MoE，权重是 FP8 | `sglang.minimax_m2_moe_fp8@1` | `models/minimax_m2/moe/` |
+| MoE，权重是 MXFP4 | `sglang.minimax_m2_moe_mxfp4@1` | `models/minimax_m2/moe/` |
+
+`models/qwen38_flash_next/` 里已有的块：
+
+| 块 | 算子 | 算子目录 |
+|---|---|---|
+| MoE，权重是 MXFP4 | `sglang.qwen38_moe_mxfp4@1` | `models/qwen38_flash_next/moe/` |
+| 块与块之间的残差（mHC） | `sglang.qwen38_hyper_connection@1` | `models/qwen38_flash_next/hyper_connection/` |
+| GDN，verify | `sglang.qwen38_gdn_verify@1` | `models/qwen38_flash_next/gdn/` |
+| GDN，prefill | `sglang.qwen38_gdn_prefill@1` | `models/qwen38_flash_next/gdn/` |
+| QSA，算 q、k、v，verify | `sglang.qwen38_qsa_prepare@1` | `models/qwen38_flash_next/qsa/prepare/` |
+| QSA，算 q、k、v，prefill | `sglang.qwen38_qsa_prepare_prefill@1` | `models/qwen38_flash_next/qsa/prepare/` |
+| QSA，选 token，verify | `sglang.qwen38_qsa_select_verify@1` | `models/qwen38_flash_next/qsa/select_verify/` |
+| QSA，选 token，prefill | `sglang.qwen38_qsa_select_prefill@1` | `models/qwen38_flash_next/qsa/select_prefill/` |
+| QSA，attention，verify | `sglang.qwen38_qsa_attend_verify@1` | `models/qwen38_flash_next/qsa/attend_verify/` |
+| QSA，attention，prefill | `sglang.qwen38_qsa_attend_prefill@1` | `models/qwen38_flash_next/qsa/attend_prefill/` |
 
 ## 4 `monokernels/`
 

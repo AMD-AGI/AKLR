@@ -1,0 +1,9 @@
+{
+  "server": {"slots": 10503616, "requests": 129, "context": 262215, "table": 4098},
+  "steps": [
+    {"m": 8, "requests": [[4, 123277], [4, 60573]], "from": "agentx12:39322"},
+    {"m": 8, "requests": [[4, 86628], [4, 125265]], "from": "agentx12:44443"},
+    {"m": 8, "requests": [[4, 157609], [4, 87359]], "from": "agentx12:45930"},
+    {"m": 8, "requests": [[4, 166626], [4, 152558]], "from": "agentx16:35539"}
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "description": "Prefills of 4096 rows, recorded of GLM-5.3 served by SGLang 1.0.0 on MI355X to coding agents.",
+  "slots": 2975360,
+  "steps": [
+    {"rows": 4096, "requests": [[4096, 24576]]},
+    {"rows": 4096, "requests": [[4096, 53674]]},
+    {"rows": 4096, "requests": [[4096, 92080]]},
+    {"rows": 4096, "requests": [[2334, 96763], [1762, 1762]]},
+    {"rows": 4096, "requests": [[4096, 163724]]}
+  ]
+}

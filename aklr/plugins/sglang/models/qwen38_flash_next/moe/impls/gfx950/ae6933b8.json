@@ -1,0 +1,855 @@
+{
+  "operator": "sglang.qwen38_moe_mxfp4@1",
+  "description": "Qwen3.8-Flash-Next's MoE on one GPU (512 routed experts and a shared one, hidden size 2560, intermediate size 640, MXFP4 weights shuffled 16 x 16 with an e8m0 scale per 32 values, stored padded to 768 or not) for 1409 to 16384 tokens, the whole forward of sglang's Qwen2MoeSparseMoeBlock: the gate's logits rounded to bf16, the top 10 by the softmax of them, the shared expert by the sigmoid of its own gate, both of an expert's inputs quantized to MXFP4 per 32 values, the padding left out. In FlyDSL but for the router: the input's quantization beside the shared gate, the router, a counting sort of the routes into the experts' blocks of 64 rows, dealt evenly over the XCDs, their gate-up GEMMs and their down GEMMs, which up to 2560 tokens add the routes into the output with bf16 atomics and above write a row a route that a last launch sums. The count of tokens is an argument of the launches.",
+  "authors": [
+    "ChengYao-amd"
+  ],
+  "arch": "gfx950",
+  "workloads": [
+    {
+      "operator": "sglang.qwen38_moe_mxfp4@1",
+      "axes": {
+        "m": {
+          "fixed": 16384
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "n": {
+          "fixed": 512
+        },
+        "s": {
+          "fixed": 1
+        },
+        "e": {
+          "fixed": 513
+        },
+        "g": {
+          "fixed": 1536
+        },
+        "k_bytes": {
+          "fixed": 1280
+        },
+        "i_bytes": {
+          "fixed": 384
+        },
+        "k_groups": {
+          "fixed": 80
+        },
+        "i_groups": {
+          "fixed": 24
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "shared_expert_gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w13_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w2_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "intermediate_pad": {
+          "scalar": 128
+        },
+        "top_k": {
+          "scalar": 10
+        }
+      }
+    },
+    {
+      "operator": "sglang.qwen38_moe_mxfp4@1",
+      "axes": {
+        "m": {
+          "range": [
+            1409,
+            2048
+          ]
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "n": {
+          "fixed": 512
+        },
+        "s": {
+          "fixed": 1
+        },
+        "e": {
+          "fixed": 513
+        },
+        "g": {
+          "fixed": 1536
+        },
+        "k_bytes": {
+          "fixed": 1280
+        },
+        "i_bytes": {
+          "fixed": 384
+        },
+        "k_groups": {
+          "fixed": 80
+        },
+        "i_groups": {
+          "fixed": 24
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "shared_expert_gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w13_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w2_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "intermediate_pad": {
+          "scalar": 128
+        },
+        "top_k": {
+          "scalar": 10
+        }
+      },
+      "traces": [
+        "traces/m_1409_2048.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_moe_mxfp4@1",
+      "axes": {
+        "m": {
+          "range": [
+            2049,
+            4096
+          ]
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "n": {
+          "fixed": 512
+        },
+        "s": {
+          "fixed": 1
+        },
+        "e": {
+          "fixed": 513
+        },
+        "g": {
+          "fixed": 1536
+        },
+        "k_bytes": {
+          "fixed": 1280
+        },
+        "i_bytes": {
+          "fixed": 384
+        },
+        "k_groups": {
+          "fixed": 80
+        },
+        "i_groups": {
+          "fixed": 24
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "shared_expert_gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w13_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w2_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "intermediate_pad": {
+          "scalar": 128
+        },
+        "top_k": {
+          "scalar": 10
+        }
+      },
+      "traces": [
+        "traces/m_2049_4096.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_moe_mxfp4@1",
+      "axes": {
+        "m": {
+          "range": [
+            4097,
+            8192
+          ]
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "n": {
+          "fixed": 512
+        },
+        "s": {
+          "fixed": 1
+        },
+        "e": {
+          "fixed": 513
+        },
+        "g": {
+          "fixed": 1536
+        },
+        "k_bytes": {
+          "fixed": 1280
+        },
+        "i_bytes": {
+          "fixed": 384
+        },
+        "k_groups": {
+          "fixed": 80
+        },
+        "i_groups": {
+          "fixed": 24
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "shared_expert_gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w13_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w2_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "intermediate_pad": {
+          "scalar": 128
+        },
+        "top_k": {
+          "scalar": 10
+        }
+      },
+      "traces": [
+        "traces/m_4097_8192.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_moe_mxfp4@1",
+      "axes": {
+        "m": {
+          "range": [
+            8193,
+            16384
+          ]
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "n": {
+          "fixed": 512
+        },
+        "s": {
+          "fixed": 1
+        },
+        "e": {
+          "fixed": 513
+        },
+        "g": {
+          "fixed": 1536
+        },
+        "k_bytes": {
+          "fixed": 1280
+        },
+        "i_bytes": {
+          "fixed": 384
+        },
+        "k_groups": {
+          "fixed": 80
+        },
+        "i_groups": {
+          "fixed": 24
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "shared_expert_gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w13_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w2_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "intermediate_pad": {
+          "scalar": 128
+        },
+        "top_k": {
+          "scalar": 10
+        }
+      },
+      "traces": [
+        "traces/m_8193_16384.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_moe_mxfp4@1",
+      "axes": {
+        "m": {
+          "fixed": 16384
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "n": {
+          "fixed": 512
+        },
+        "s": {
+          "fixed": 1
+        },
+        "e": {
+          "fixed": 513
+        },
+        "g": {
+          "fixed": 1280
+        },
+        "k_bytes": {
+          "fixed": 1280
+        },
+        "i_bytes": {
+          "fixed": 320
+        },
+        "k_groups": {
+          "fixed": 80
+        },
+        "i_groups": {
+          "fixed": 24
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "shared_expert_gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w13_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w2_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "intermediate_pad": {
+          "scalar": 0
+        },
+        "top_k": {
+          "scalar": 10
+        }
+      }
+    },
+    {
+      "operator": "sglang.qwen38_moe_mxfp4@1",
+      "axes": {
+        "m": {
+          "range": [
+            1409,
+            2048
+          ]
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "n": {
+          "fixed": 512
+        },
+        "s": {
+          "fixed": 1
+        },
+        "e": {
+          "fixed": 513
+        },
+        "g": {
+          "fixed": 1280
+        },
+        "k_bytes": {
+          "fixed": 1280
+        },
+        "i_bytes": {
+          "fixed": 320
+        },
+        "k_groups": {
+          "fixed": 80
+        },
+        "i_groups": {
+          "fixed": 24
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "shared_expert_gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w13_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w2_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "intermediate_pad": {
+          "scalar": 0
+        },
+        "top_k": {
+          "scalar": 10
+        }
+      },
+      "traces": [
+        "traces/m_1409_2048.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_moe_mxfp4@1",
+      "axes": {
+        "m": {
+          "range": [
+            2049,
+            4096
+          ]
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "n": {
+          "fixed": 512
+        },
+        "s": {
+          "fixed": 1
+        },
+        "e": {
+          "fixed": 513
+        },
+        "g": {
+          "fixed": 1280
+        },
+        "k_bytes": {
+          "fixed": 1280
+        },
+        "i_bytes": {
+          "fixed": 320
+        },
+        "k_groups": {
+          "fixed": 80
+        },
+        "i_groups": {
+          "fixed": 24
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "shared_expert_gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w13_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w2_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "intermediate_pad": {
+          "scalar": 0
+        },
+        "top_k": {
+          "scalar": 10
+        }
+      },
+      "traces": [
+        "traces/m_2049_4096.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_moe_mxfp4@1",
+      "axes": {
+        "m": {
+          "range": [
+            4097,
+            8192
+          ]
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "n": {
+          "fixed": 512
+        },
+        "s": {
+          "fixed": 1
+        },
+        "e": {
+          "fixed": 513
+        },
+        "g": {
+          "fixed": 1280
+        },
+        "k_bytes": {
+          "fixed": 1280
+        },
+        "i_bytes": {
+          "fixed": 320
+        },
+        "k_groups": {
+          "fixed": 80
+        },
+        "i_groups": {
+          "fixed": 24
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "shared_expert_gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w13_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w2_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "intermediate_pad": {
+          "scalar": 0
+        },
+        "top_k": {
+          "scalar": 10
+        }
+      },
+      "traces": [
+        "traces/m_4097_8192.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_moe_mxfp4@1",
+      "axes": {
+        "m": {
+          "range": [
+            8193,
+            16384
+          ]
+        },
+        "k": {
+          "fixed": 2560
+        },
+        "n": {
+          "fixed": 512
+        },
+        "s": {
+          "fixed": 1
+        },
+        "e": {
+          "fixed": 513
+        },
+        "g": {
+          "fixed": 1280
+        },
+        "k_bytes": {
+          "fixed": 1280
+        },
+        "i_bytes": {
+          "fixed": 320
+        },
+        "k_groups": {
+          "fixed": 80
+        },
+        "i_groups": {
+          "fixed": 24
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "shared_expert_gate_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "w13_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w13_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w2_weight": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "w2_weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "intermediate_pad": {
+          "scalar": 0
+        },
+        "top_k": {
+          "scalar": 10
+        }
+      },
+      "traces": [
+        "traces/m_8193_16384.json"
+      ]
+    }
+  ],
+  "language": "flydsl",
+  "requires": {
+    "flydsl": ">=0.5.1",
+    "triton": ">=3.8"
+  },
+  "entry": "kernel.py::run",
+  "sources": {
+    "helpers.py": "# SPDX-License-Identifier: Apache-2.0\n# Copyright (C) 2025-2026 FlyDSL Project Contributors\n# Modifications Copyright (C) 2026 Advanced Micro Devices, Inc.\n\n\"\"\"What the launches share: the sizes, memory accesses, MXFP4's quantization and the operands of an MFMA.\"\"\"\n\nimport inspect\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nfrom flydsl._mlir import ir\nfrom flydsl.expr import gpu, range_constexpr, rocdl\nfrom flydsl.expr.typing import ReductionOp, T\n\nD = 2560  # hidden size\nI = 640  # the experts' intermediate size\nI_TILES = 768  # the same in whole K tiles\nE = 513  # expert slots: the 512 routed experts, then the shared one\nK = 11  # routes a token: its top 10, then the shared slot\nBK = 256  # values of a K tile, two halves of an MFMA's 128\nA_ROW = BK // 2  # bytes of an A tile's row\nTHREADS = 256\nXCDS = 8\nCACHED, STREAMED = 0, 2  # cache policy of a load or store: STREAMED is nontemporal\nNEIGHBOURS = (0xB1, 0x4E, 0x141, 0x140)  # DPP controls that swap a lane, 2, 4 and 8 lanes with those beside\n\n\ndef compiled(launcher):\n    \"\"\"The launcher compiled once: called itself it is traced again every time. 0 stands for each argument.\"\"\"\n    count = len(inspect.signature(launcher.func).parameters)\n    return flyc.compile(launcher, *[0] * count, compile_only=True)\n\n\ndef raw(value):\n    return value.ir_value() if hasattr(value, \"ir_value\") else value\n\n\ndef uniform(value):\n    \"\"\"An i32 that is the same for a whole wave, in a scalar register.\"\"\"\n    return fx.Int32(rocdl.readfirstlane(T.i32, value))\n\n\ndef memory(address, dtype=fx.Int32):\n    \"\"\"A pointer to the values of dtype at a device address.\"\"\"\n    return fx.inttoptr(fx.PointerType.get(dtype.ir_type, fx.AddressSpace.Global, dtype.width // 8), fx.Int64(address))\n\n\ndef buffer(address, num_bytes=0xFFFFFFFF):\n    \"\"\"The buffer at a device address. A load past num_bytes gives 0, a store there is dropped.\"\"\"\n    base = fx.to_llvm_ptr(fx.inttoptr(fx.PointerType.get(T.i8, fx.AddressSpace.Generic, 1), fx.Int64(address)))\n    fields = (fx.Int16(0), fx.Int64(num_bytes), fx.Int32(7 << 12 | 4 << 15))  # stride, size, a raw buffer's flags\n    return rocdl.make_buffer_rsrc(ir.Type.parse(\"!llvm.ptr<8>\"), base, *(raw(field) for field in fields))\n\n\ndef load(source, offset, dtype=fx.Int32, count=1, base=0, cache=CACHED):\n    \"\"\"The value of dtype, or a vector of count of them, at byte offset + base of a buffer; base is uniform.\"\"\"\n    kind = dtype.ir_type if count == 1 else T.vec(count, dtype.ir_type)\n    value = rocdl.raw_ptr_buffer_load(kind, source, fx.Int32(offset), fx.Int32(base), aux=cache)\n    return dtype(value) if count == 1 else fx.Vector(value)\n\n\ndef store(value, target, offset, cache=CACHED):\n    \"\"\"Stores a scalar or a vector at a byte offset of a buffer.\"\"\"\n    aux = ir.IntegerAttr.get(T.i32, cache)\n    rocdl.raw_ptr_buffer_store(raw(value), target, raw(fx.Int32(offset)), raw(fx.Int32(0)), aux=aux)\n\n\ndef lanes():\n    \"\"\"This thread's wave, its group of 16 lanes and its lane there: an MFMA's operands and result lie so in a wave.\"\"\"\n    tid = fx.Int32(gpu.thread_id(\"x\"))\n    return uniform(tid // 64), tid % 64 // 16, tid % 16\n\n\ndef beside(word, control):\n    \"\"\"The word of the lane that one of NEIGHBOURS swaps with this one.\"\"\"\n    return fx.Int32(rocdl.update_dpp(T.i32, raw(word), raw(word), control, 15, 15, True))\n\n\n@flyc.jit\ndef sum_before(words, value, waves=4):\n    \"\"\"The sums of value over the workgroup's threads before this one and over all. words: a word of LDS a wave.\"\"\"\n    within = fx.coop.warp_inclusive_scan(value, ReductionOp.ADD)\n    wave, lane = lanes()[0], fx.Int32(gpu.thread_id(\"x\")) % 64\n    gpu.barrier()\n    if lane == 63:\n        (words + wave).store(within)\n    gpu.barrier()\n    sums = [words[fx.Int32(i)] for i in range(waves)]\n    before, total = within - value, sums[waves - 1]\n    for i in range_constexpr(waves - 1):\n        before = before + (wave > i).select(sums[i], 0)\n        total = total + sums[i]\n    return before, total\n\n\ndef quantized(peak, neighbours):\n    \"\"\"The scale byte of 32 values and the scale itself: 2 ** ceil(log2(amax / 6)). peak: float32's bits of the largest\n    magnitude of this lane's values; neighbours: how to reach the others' lanes.\"\"\"\n    for control in neighbours:\n        peak = fx.Int32(fx.max(fx.Uint32(peak), fx.Uint32(beside(peak, control))))\n    scale_byte = fx.max(((peak + 0x3FFFFF) >> 23) - 2, fx.Int32(0))\n    return scale_byte, (scale_byte << 23).bitcast(fx.Float32)\n\n\ndef quantize_bf16(pairs):\n    \"\"\"This lane's 8 of a group of 32 bf16 values, as 4 words, to a word of 8 codes and the group's scale byte.\"\"\"\n    magnitudes = [fx.Vector.from_elements([pairs[i] & 0x7FFF7FFF], fx.Int32).bitcast(fx.Uint16) for i in range(4)]\n    peak = fx.max(*magnitudes)\n    scale_byte, scale = quantized(fx.Int32(fx.Uint32(fx.max(peak[0], peak[1])) << 16), NEIGHBOURS[:2])\n    codes = fx.Int32(0)\n    for i in range_constexpr(4):\n        pair = fx.Vector.from_elements([pairs[i]], fx.Int32).bitcast(fx.BFloat16)\n        codes = fx.Int32(rocdl.cvt_scalef32_pk_fp4_bf16(T.i32, raw(codes), pair, raw(scale), i))\n    return codes, scale_byte\n\n\ndef quantize_float32(values):\n    \"\"\"This lane's 4 or 8 of a group of 32 values to their codes and the group's scale byte.\"\"\"\n    peak = fx.Float32(0.0)\n    for value in values:\n        peak = peak.maximumf(abs(value))\n    neighbours = NEIGHBOURS[: 3 if len(values) == 4 else 2]\n    scale_byte, scale = quantized(peak.bitcast(fx.Int32), neighbours)\n    codes = fx.Int32(0)\n    for i in range_constexpr(len(values) // 2):\n        codes = fx.Int32(rocdl.cvt_scalef32_pk_fp4_f32(T.i32, codes, values[2 * i], values[2 * i + 1], scale, i))\n    return codes, scale_byte\n\n\ndef swizzled(row, column):\n    \"\"\"Where a byte column of an A tile's row lies in LDS: 16-byte cells xor-ed with the row, for lanes that read\n    together to read other banks.\"\"\"\n    return column ^ (row % 8 * 16)\n\n\ndef read_a(tile, h, half):\n    \"\"\"An MFMA's A operand from an A tile in LDS: rows 16 h to 16 h + 15 and a half of the K tile.\"\"\"\n    _, group, lane = lanes()\n    return (tile + ((16 * h + lane) * A_ROW + swizzled(lane, group * 16 + half * 64))).load(T.i32x4)\n\n\ndef load_weight(source, base, k_tile, half, cache):\n    \"\"\"An MFMA's weight operand, of 16 columns and a half of a K tile, in shuffle_weight's order. base: where the first\n    column's row starts.\"\"\"\n    _, group, lane = lanes()\n    return load(source, k_tile * 2048 + half * 1024 + group * 256 + lane * 16, count=4, base=base, cache=cache)\n\n\ndef load_scales(source, base, k_tile, cache=CACHED):\n    \"\"\"The scale bytes, in e8m0_shuffle's order, of two MFMA operands of 16 rows by the halves of a K tile. base: where\n    those of the 32 rows start.\"\"\"\n    _, group, lane = lanes()\n    return load(source, k_tile * 256 + group * 64 + lane * 4, base=base, cache=cache)\n\n\ndef mfma(a, b, acc, a_scales, b_scales, half, a_row, b_row):\n    \"\"\"acc + a b of 16 rows, 16 columns and 128 k. a_row, b_row: which 16 of the scales' 32 rows the operand has.\"\"\"\n    operands = [a, b, acc, 4, 4, 2 * half + a_row, a_scales, 2 * half + b_row, b_scales]\n    return rocdl.mfma_scale_f32_16x16x128_f8f6f4(T.f32x4, operands)\n\n\ndef silu_product(gate, up):\n    exp = fx.Float32(rocdl.exp2(T.f32, raw(gate * fx.Float32(-1.4426950408889634))))  # e ** -gate\n    return gate * fx.Float32(rocdl.rcp(T.f32, fx.Float32(1.0) + exp)) * up\n\n\ndef as_sglang_rounds(product, stored):\n    \"\"\"sglang's path for experts stored padded rounds the product to bf16 before it is quantized; its other does not.\"\"\"\n    return product.to(fx.BFloat16).to(fx.Float32) if stored > I else product\n",
+    "down.py": "# SPDX-License-Identifier: Apache-2.0\n# Copyright (C) 2025-2026 FlyDSL Project Contributors\n# Modifications Copyright (C) 2026 Advanced Micro Devices, Inc.\n\n\"\"\"Stage 2: the down projection of stage 1's rows, each weighed and added into its token's output or stored as a row.\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nfrom flydsl.expr import const_expr, gpu, range_constexpr, rocdl\nfrom flydsl.expr.typing import T\n\nfrom .grid import BM, block_of, copied_rows, copy_a\nfrom .helpers import (\n    A_ROW, BK, CACHED, D, I, I_TILES, K, STREAMED, THREADS, buffer, compiled, lanes, load, load_scales, load_weight,\n    memory, mfma, read_a, store, uniform,\n)\n\nBN = 256  # columns that a workgroup computes\nK_TILES = I_TILES // BK\nHALVES = [min(2, (I - k_tile * BK) // (BK // 2)) for k_tile in range(K_TILES)]  # of each K tile that are no padding\nNOWHERE = 0xFFFF0000  # the end of the output's buffer, where the padding rows go and are dropped\n\n\n@functools.cache\ndef down_kernel(stored, summed):\n    \"\"\"Workgroup: a column tile of BN of a block's rows. stored: the columns of w2, of which the first I are used.\n    summed: whether a row is added into its token's output, with bf16 atomics, or stored, as row K token + slot.\"\"\"\n    width = 2 if summed else 8  # columns of a store\n\n    @fx.struct\n    class Smem:\n        tiles: fx.Array[fx.Uint8, 2 * BM * BN, 16]  # two A tiles, then the result in bf16\n        targets: fx.Array[fx.Int32, BM, 16]  # where the rows start in the output\n        weights: fx.Array[fx.Float32, BM, 16]\n\n    @flyc.kernel(name=f\"down_{stored}_{'summed' if summed else 'rows'}\", known_block_size=[THREADS, 1, 1])\n    def down(\n        A: fx.Int64, A_SCALES: fx.Int64, W: fx.Int64, W_SCALES: fx.Int64, ROUTES: fx.Int64, WEIGHTS: fx.Int64,\n        EXPERTS: fx.Int64, BLOCK_ROWS: fx.Int64, OUT: fx.Int64, BLOCKS: fx.Int32,\n    ):\n        tid = fx.Int32(gpu.thread_id(\"x\"))\n        wave, group, lane = lanes()\n        column_tile, block = block_of(D // BN, BLOCKS)\n        expert, block_rows = uniform(memory(EXPERTS)[block]), uniform(memory(BLOCK_ROWS)[block])\n        lds = fx.SharedAllocator().allocate(Smem).peek()\n        ring = [lds.tiles.ptr, lds.tiles.ptr + fx.Int32(BM * A_ROW)]\n        result = fx.recast_iter(fx.BFloat16, lds.tiles.ptr)\n        route = load(buffer(ROUTES), (block * BM + tid % BM) * 4)\n        weight = load(buffer(WEIGHTS), (block * BM + tid % BM) * 4, fx.Float32)\n\n        a_source, a_scales, weights, w_scales = buffer(A), buffer(A_SCALES), buffer(W), buffer(W_SCALES)\n        # stage 1 left the padding rows unwritten: row 0 is read for them\n        row_offsets = [(block * BM + (row < block_rows).select(row, 0)) * (stored // 2) for row in copied_rows()]\n        a_scale_base = [uniform((block * BM // 32 + i) * I_TILES) for i in range(2)]\n        w2_row = expert * D + column_tile * BN + wave * 64  # this wave's first of 64 columns\n        pack_base = [uniform((w2_row + 16 * n) * (stored // 2)) for n in range(4)]\n        w_scale_base = [uniform((w2_row // 32 + i) * I_TILES) for i in range(2)]\n        acc = {(h, n): fx.Vector.filled(4, 0.0, fx.Float32) for h in range(BM // 16) for n in range(4)}\n\n        def copy(k_tile):\n            copy_a(a_source, row_offsets, k_tile, ring[k_tile % 2], wave)\n\n        def load_tile(k_tile):\n            \"\"\"A K tile's scales, A's and the weights', and its weights by half and 16 columns.\"\"\"\n            of_a = [load_scales(a_scales, base, k_tile) for base in a_scale_base]\n            of_w = [load_scales(w_scales, base, k_tile) for base in w_scale_base]\n            keys = [(half, n) for half in range(HALVES[k_tile]) for n in range(4)]\n            return of_a, of_w, {(half, n): load_weight(weights, pack_base[n], k_tile, half, CACHED) for half, n in keys}\n\n        def multiply(k_tile, loaded):\n            of_a, of_w, packs = loaded\n            rocdl.s_setprio(1)\n            for half in range_constexpr(HALVES[k_tile]):\n                for h in range_constexpr(BM // 16):\n                    a = read_a(ring[k_tile % 2], h, half)\n                    for n in range_constexpr(4):\n                        acc[h, n] = mfma(a, packs[half, n], acc[h, n], of_a[h // 2], of_w[n // 2], half, h % 2, n % 2)\n\n        if block_rows > 0:\n            rocdl.sched_barrier(0)\n            copy(0)\n            rocdl.sched_barrier(0)\n            loaded = load_tile(0)\n            rocdl.sched_barrier(0)\n            if tid < BM:\n                token, slot = route & 0xFFFFFF, route >> 24\n                row = token if summed else token * K + slot\n                (lds.targets.ptr + tid).store((tid < block_rows).select(row * (D * 2), fx.Int32(NOWHERE)))\n                (lds.weights.ptr + tid).store(weight)\n            rocdl.sched_barrier(0)\n            gpu.barrier()\n            for k_tile in range_constexpr(1, K_TILES):\n                copy(k_tile)\n                next_loaded = load_tile(k_tile)\n                multiply(k_tile - 1, loaded)\n                gpu.barrier()\n                loaded = next_loaded\n            row_weights = [fx.Vector((lds.weights.ptr + (16 * h + group * 4)).load(T.f32x4)) for h in range(BM // 16)]\n            multiply(K_TILES - 1, loaded)\n\n            # through LDS, which gives a thread neighbouring columns of a row\n            rocdl.s_setprio(3)\n            gpu.barrier()\n            for h in range_constexpr(BM // 16):\n                for i in range_constexpr(4):\n                    for n in range_constexpr(4):\n                        at = (16 * h + 4 * group + i) * BN + wave * 64 + 16 * n + lane\n                        value = fx.Float32(fx.Vector(acc[h, n])[i]) * fx.Float32(row_weights[h][i])\n                        (result + at).store(value.to(fx.BFloat16))\n            gpu.barrier()\n            rows = [8 * r + tid // 32 for r in range(BM // 8)]\n            columns = [(32 * c + tid % 32) * width for c in range(BN // (32 * width))]\n            targets = [lds.targets.ptr[row] for row in rows]\n            pieces = [[(result + (row * BN + column)).load(T.vec(width, T.bf16)) for column in columns] for row in rows]\n            out = buffer(OUT, NOWHERE)\n            for target, row_pieces in zip(targets, pieces):\n                for column, piece in zip(columns, row_pieces):\n                    offset = target + (column_tile * BN + column) * 2\n                    if const_expr(summed):\n                        rocdl.raw_ptr_buffer_atomic_fadd(piece, out, offset, 0)\n                    else:\n                        store(piece, out, offset, cache=STREAMED)\n            rocdl.s_setprio(0)\n\n    @flyc.jit\n    def launch(\n        A: fx.Int64, A_SCALES: fx.Int64, W: fx.Int64, W_SCALES: fx.Int64, ROUTES: fx.Int64, WEIGHTS: fx.Int64,\n        EXPERTS: fx.Int64, BLOCK_ROWS: fx.Int64, OUT: fx.Int64, BLOCKS: fx.Int32, stream: fx.Stream,\n    ):\n        kernel = down(A, A_SCALES, W, W_SCALES, ROUTES, WEIGHTS, EXPERTS, BLOCK_ROWS, OUT, BLOCKS)\n        kernel.launch(grid=(D // BN, fx.Index(BLOCKS), 1), block=(THREADS, 1, 1), stream=stream)\n\n    return compiled(launch)\n",
+    "gate_up.py": "# SPDX-License-Identifier: Apache-2.0\n# Copyright (C) 2025-2026 FlyDSL Project Contributors\n# Modifications Copyright (C) 2026 Advanced Micro Devices, Inc.\n\n\"\"\"Stage 1: silu(gate) * up of the sorted rows, in MXFP4.\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nfrom flydsl._mlir.dialects import llvm\nfrom flydsl.expr import const_expr, gpu, range_constexpr, rocdl\nfrom flydsl.expr.typing import T\n\nfrom .grid import BM, block_of, copied_rows, copy_a\nfrom .helpers import (\n    A_ROW, BK, CACHED, D, I, I_TILES, STREAMED, THREADS, as_sglang_rounds, buffer, compiled, lanes, load,\n    load_scales, load_weight, memory, mfma, quantize_float32, read_a, silu_product, store, uniform,\n)\n\nBN = 128  # columns of gate, and of up, that a workgroup computes\nK_TILES = D // BK\nAHEAD = 2  # K tiles by which the weights are loaded ahead of their MFMAs\nRING = 3  # A tiles in LDS\nPACKS = [(half, n, up) for half in range(2) for n in range(2) for up in range(2)]  # weight operands of a K tile\nPACKS_OF_QUARTER = [], PACKS[:3], PACKS[3:6], PACKS[6:]  # in the first one its scales are loaded\nLOADS, COPIES = 4 + len(PACKS), 2  # a K tile's loads of scales and weights, and those that copy its A tile\n\n\ndef _barrier(in_flight):\n    \"\"\"A barrier once all loads from memory but the last in_flight are done. gpu.barrier waits for every one.\"\"\"\n    asm = f\"s_waitcnt vmcnt({in_flight}) lgkmcnt(0)\\ns_barrier\"\n    llvm.InlineAsmOp(None, [], asm, \"\", has_side_effects=True)\n\n\n@functools.cache\ndef gate_up_kernel(stored, streamed):\n    \"\"\"Workgroup: a column tile of BN of gate and of up, for a block's rows. stored: the rows of each half of w1, of\n    which the first I are computed. streamed: whether the weights are kept out of the cache.\"\"\"\n    cache = STREAMED if streamed else CACHED\n\n    @fx.struct\n    class Smem:\n        # the ring's A tiles, apart: in one array LLVM would wait for all copies before it reads any tile\n        first: fx.Array[fx.Uint8, BM * BN * 4, 16]  # after the GEMM the products in fp32\n        second: fx.Array[fx.Uint8, BM * A_ROW, 16]\n        third: fx.Array[fx.Uint8, BM * A_ROW, 16]\n\n    @flyc.kernel(name=f\"gate_up_{stored}\", known_block_size=[THREADS, 1, 1])\n    def gate_up(\n        A: fx.Int64, A_SCALES: fx.Int64, W: fx.Int64, W_SCALES: fx.Int64, ROUTES: fx.Int64, EXPERTS: fx.Int64,\n        BLOCK_ROWS: fx.Int64, OUT: fx.Int64, OUT_SCALES: fx.Int64, BLOCKS: fx.Int32,\n    ):\n        tid = fx.Int32(gpu.thread_id(\"x\"))\n        wave, group, lane = lanes()\n        column_tile, block = block_of(I // BN, BLOCKS)\n        expert, block_rows = uniform(memory(EXPERTS)[block]), uniform(memory(BLOCK_ROWS)[block])\n        lds = fx.SharedAllocator().allocate(Smem).peek()\n        ring = [lds.first.ptr, lds.second.ptr, lds.third.ptr]\n        products = fx.recast_iter(fx.Float32, lds.first.ptr)\n\n        a_source, a_scales, weights, w_scales = buffer(A), buffer(A_SCALES), buffer(W), buffer(W_SCALES)\n        row_offsets = []\n        for row in copied_rows():  # a padding row has no route: token 0 is read\n            token = load(buffer(ROUTES), (block * BM + row) * 4) & 0xFFFFFF\n            row_offsets.append((row < block_rows).select(token, 0) * (D // 2))\n        a_scale_base = [uniform((block * BM // 32 + i) * D) for i in range(2)]\n        w1_row = expert * (2 * stored) + column_tile * BN + wave * 32  # this wave's first of 32 columns\n        pack_base = {(n, up): uniform((w1_row + stored * up + 16 * n) * (D // 2)) for n in range(2) for up in range(2)}\n        w_scale_base = [uniform((w1_row + stored * up) // 32 * D) for up in range(2)]\n\n        scales, packs = {}, {}  # by K tile\n        zero = fx.Vector.filled(4, 0.0, fx.Float32)\n        acc = {(h, n, up): zero for h in range(BM // 16) for n in range(2) for up in range(2)}\n\n        def load_quarter(k_tile, quarter):\n            \"\"\"Loads a K tile's scales, A's and the weights', or some of its packs.\"\"\"\n            if const_expr(quarter == 0):\n                of_a = [load_scales(a_scales, base, k_tile) for base in a_scale_base]\n                scales[k_tile] = of_a, [load_scales(w_scales, base, k_tile) for base in w_scale_base]\n                packs[k_tile] = {}\n            for half, n, up in PACKS_OF_QUARTER[quarter]:\n                packs[k_tile][half, n, up] = load_weight(weights, pack_base[n, up], k_tile, half, cache)\n\n        def multiply_quarter(k_tile, a, quarter):\n            \"\"\"The MFMAs of a half of a K tile and 16 columns of gate and of up.\"\"\"\n            half, n = divmod(quarter, 2)\n            of_a, of_w = scales[k_tile]\n            for h in range_constexpr(BM // 16):\n                for up in range_constexpr(2):\n                    acc[h, n, up] = mfma(\n                        a[h, half], packs[k_tile][half, n, up], acc[h, n, up], of_a[h // 2], of_w[up], half, h % 2, n\n                    )\n\n        def copy(k_tile):\n            copy_a(a_source, row_offsets, k_tile, ring[k_tile % RING], wave)\n\n        if block_rows > 0:\n            rocdl.sched_barrier(0)\n            copy(0)\n            copy(1)\n            for quarter in range_constexpr(4):\n                load_quarter(0, quarter)\n            rocdl.s_waitcnt(0)\n            gpu.barrier()\n            rocdl.sched_barrier(0)\n            a = {(h, half): read_a(ring[0], h, half) for h in range(BM // 16) for half in range(2)}\n            rocdl.sched_barrier(0)\n            copy(2)\n            for quarter in range_constexpr(4):\n                load_quarter(1, quarter)\n\n            # K tile t's MFMAs in four quarters. Before each one a quarter of A tile t + 1 is read from LDS, and a\n            # quarter of what K tile t + AHEAD needs is loaded.\n            for t in range_constexpr(K_TILES - 1):\n                loads = t + AHEAD < K_TILES\n                rocdl.sched_barrier(0)\n                # A tile t + 1 is to be there. After its copy came the loads of two K tiles and, but at the end, a copy.\n                _barrier(63 if t == 0 else 2 * LOADS + (COPIES if loads else 0))\n                rocdl.sched_barrier(0)\n                if const_expr(t + RING < K_TILES):\n                    copy(t + RING)\n                next_a = {}\n                for quarter in range_constexpr(4):\n                    if const_expr(loads):\n                        load_quarter(t + AHEAD, quarter)\n                    rocdl.sched_barrier(0)\n                    for half in range_constexpr(2):\n                        next_a[quarter, half] = read_a(ring[(t + 1) % RING], quarter, half)\n                    rocdl.sched_barrier(0)\n                    rocdl.s_setprio(1)\n                    multiply_quarter(t, a, quarter)\n                    rocdl.s_setprio(0)\n                    rocdl.sched_barrier(0)\n                a = next_a\n            for quarter in range_constexpr(4):\n                multiply_quarter(K_TILES - 1, a, quarter)\n\n            # through LDS, which gives a thread 4 neighbouring columns of a row\n            value = {}\n            for h in range_constexpr(BM // 16):\n                for n in range_constexpr(2):\n                    gate, up = fx.Vector(acc[h, n, 0]), fx.Vector(acc[h, n, 1])\n                    value[h, n] = [silu_product(gate[i], up[i]) for i in range(4)]\n            gpu.barrier()\n            for h in range_constexpr(BM // 16):\n                for i in range_constexpr(4):\n                    for n in range_constexpr(2):\n                        at = (16 * h + 4 * group + i) * BN + wave * 32 + 16 * n + lane\n                        (products + at).store(value[h, n][i])\n            gpu.barrier()\n            for r in range_constexpr(BM // 8):\n                row, column = 8 * r + tid // 32, tid % 32 * 4\n                if row < block_rows:\n                    four = fx.Vector((products + (row * BN + column)).load(T.f32x4))\n                    four = [as_sglang_rounds(fx.Float32(four[i]), stored) for i in range(4)]\n                    _store_quantized(four, stored, OUT, OUT_SCALES, block * BM + row, column_tile * BN + column)\n\n    @flyc.jit\n    def launch(\n        A: fx.Int64, A_SCALES: fx.Int64, W: fx.Int64, W_SCALES: fx.Int64, ROUTES: fx.Int64, EXPERTS: fx.Int64,\n        BLOCK_ROWS: fx.Int64, OUT: fx.Int64, OUT_SCALES: fx.Int64, BLOCKS: fx.Int32, stream: fx.Stream,\n    ):\n        kernel = gate_up(A, A_SCALES, W, W_SCALES, ROUTES, EXPERTS, BLOCK_ROWS, OUT, OUT_SCALES, BLOCKS)\n        kernel.launch(grid=(I // BN, fx.Index(BLOCKS), 1), block=(THREADS, 1, 1), stream=stream)\n\n    return compiled(launch)\n\n\n@flyc.jit\ndef _store_quantized(four, stored, OUT, OUT_SCALES, row, column):\n    \"\"\"This lane's 4 of a group of 32 columns, in MXFP4, and from the first of the 8 lanes the group's scale.\"\"\"\n    codes, scale_byte = quantize_float32(four)\n    store(fx.Int16(codes), buffer(OUT), row * (stored // 2) + column // 2, cache=STREAMED)\n    if column % 32 == 0:  # e8m0_shuffle's order\n        c = column // 32\n        word = row // 32 * (I_TILES // 4) + c // 8 * 64 + c % 4 * 16 + row % 16\n        store(fx.Int8(scale_byte), buffer(OUT_SCALES), word * 4 + c // 4 % 2 * 2 + row // 16 % 2)\n",
+    "grid.py": "# SPDX-License-Identifier: Apache-2.0\n# Copyright (C) 2025-2026 FlyDSL Project Contributors\n# Modifications Copyright (C) 2026 Advanced Micro Devices, Inc.\n\n\"\"\"The order of the stages' workgroups, and the copy of an A tile into LDS.\"\"\"\n\nimport flydsl.expr as fx\nfrom flydsl.expr import gpu, rocdl\n\nfrom .helpers import A_ROW, XCDS, swizzled, uniform\n\nBM = 64  # rows of a block of the sorted routes\nRUN = 4  # blocks that an XCD takes together\n\n\ndef block_of(columns, blocks):\n    \"\"\"This workgroup's column tile and block in a stage's grid (columns, blocks). Workgroups go to the XCDs in turn.\n    Here an XCD gets runs of RUN blocks, and in a run each column tile of all its blocks before the next one, so that\n    the blocks of an expert find its weights in the XCD's cache.\"\"\"\n    turn = fx.Int32(gpu.block_id(\"y\")) * columns + fx.Int32(gpu.block_id(\"x\"))\n    index = turn % XCDS * (columns * blocks // XCDS) + turn // XCDS\n    first, in_run = index // (RUN * columns) * RUN, index % (RUN * columns)\n    size = fx.min(blocks - first, fx.Int32(RUN))\n    return in_run // size, first + in_run % size\n\n\ndef copied_rows():\n    \"\"\"The two rows of an A tile of which this thread copies a 16-byte cell.\"\"\"\n    return [fx.Int32(gpu.thread_id(\"x\")) // 8 + 32 * i for i in range(2)]\n\n\ndef copy_a(source, row_offsets, k_tile, tile, wave):\n    \"\"\"Starts the copy of an A tile of BM rows. row_offsets: the bytes at which copied_rows() start in source.\"\"\"\n    cell = fx.Int32(gpu.thread_id(\"x\")) % 8 * 16\n    for i, row in enumerate(copied_rows()):\n        target = (tile + uniform(wave * 1024) + 4096 * i).llvm_ptr  # the hardware adds 16 bytes a lane\n        offset = row_offsets[i] + swizzled(row, cell)\n        rocdl.raw_ptr_buffer_load_lds(source, target, 16, offset, k_tile * A_ROW, 0, 0)\n",
+    "kernel.py": "\"\"\"Qwen3.8-Flash-Next's MoE for prefill chunks on one GPU: hidden size 2560, 512 routed experts and the shared one in\nslot 512, intermediate size 640 stored as it is or padded to 768, top 10, MXFP4 weights and inputs.\n\nThe launches: the tokens quantized to MXFP4 (quantize.py), their routes (router.py), the routes sorted into the experts'\nblocks of 64 rows (sort.py), stage 1, silu(gate) * up of every sorted row (gate_up.py), and stage 2, the down projection\n(down.py). Up to ATOMIC_MOST tokens stage 2 adds each row into its token's output with bf16 atomics. Above, where these\ncost more, it stores the rows and a last launch sums them (reduce.py).\"\"\"\n\nimport torch\n\nfrom .down import down_kernel\nfrom .gate_up import gate_up_kernel\nfrom .grid import BM\nfrom .helpers import I_TILES, XCDS, D, E, I, K\nfrom .quantize import GATE_PARTS, quantize_kernel\nfrom .reduce import reduce_kernel\nfrom .router import route\nfrom .sort import NT, count_kernel, scan_kernel, scatter_kernel, sort_scales_kernel\n\nATOMIC_MOST = 2560\n\n\ndef run(\n    hidden_states,\n    gate_weight,\n    shared_expert_gate_weight,\n    w13_weight,\n    w13_weight_scale,\n    w2_weight,\n    w2_weight_scale,\n    intermediate_pad,\n    top_k,\n):\n    n, stored = hidden_states.shape[0], w13_weight.shape[1] // 2\n    if top_k != K - 1 or stored not in (I, I_TILES) or intermediate_pad != stored - I:\n        raise ValueError(f\"top_k {top_k}, {stored} rows stored, {intermediate_pad} of them padding\")\n    routes = n * K\n    groups = -(-routes // NT)\n    blocks = -(-(routes + E * (BM - 1)) // (BM * XCDS)) * XCDS  # at most, and as many for each XCD\n    if groups > NT or blocks > routes:\n        raise ValueError(f\"{n} tokens: the sort takes 48 to {NT * NT // K}\")\n    summed = n <= ATOMIC_MOST\n    i32, f32, u8 = torch.int32, torch.float32, torch.uint8\n\n    def empty(dtype, *shape):\n        return torch.empty(shape, dtype=dtype, device=hidden_states.device)\n\n    def launch(kernel, *args):\n        stream = torch.cuda.current_stream(hidden_states.device).cuda_stream\n        kernel(*(arg.data_ptr() if isinstance(arg, torch.Tensor) else arg for arg in args), stream)\n\n    a, a_scales, gate_parts = empty(u8, n, D // 2), empty(u8, n, D // 32), empty(f32, n, GATE_PARTS)\n    launch(quantize_kernel(), hidden_states, shared_expert_gate_weight, a, a_scales, gate_parts, n)\n    experts, weights = route(hidden_states, gate_weight, gate_parts, top_k)\n\n    counts, offsets, totals = empty(i32, E, groups), empty(i32, E, groups), empty(i32, E)\n    block_experts, block_rows = empty(i32, blocks), empty(i32, blocks)\n    row_routes, row_weights, row_scales = empty(i32, blocks, BM), empty(f32, blocks, BM), empty(u8, blocks, BM, D // 32)\n    launch(count_kernel(), experts, counts, block_rows, routes, groups, blocks)\n    launch(scan_kernel(), counts, offsets, totals, groups)\n    sorted_to = (row_routes, row_weights, block_experts, block_rows)\n    launch(scatter_kernel(), experts, weights, offsets, totals, *sorted_to, routes, groups, blocks)\n    launch(sort_scales_kernel(), row_routes, block_rows, a_scales, row_scales, row_scales.numel() // 4)\n\n    products, product_scales = empty(u8, blocks, BM, stored // 2), empty(u8, blocks, BM, I_TILES // 32)\n    w13 = (w13_weight, w13_weight_scale)\n    of_blocks = (block_experts, block_rows)\n    # of few tokens most experts have one block, whose weights are read once\n    gate_up = gate_up_kernel(stored, streamed=summed)\n    launch(gate_up, a, row_scales, *w13, row_routes, *of_blocks, products, product_scales, blocks)\n    output = torch.zeros_like(hidden_states) if summed else torch.empty_like(hidden_states)\n    results = output if summed else empty(output.dtype, routes, D)\n    w2 = (w2_weight, w2_weight_scale)\n    rows = (row_routes, row_weights)\n    launch(down_kernel(stored, summed), products, product_scales, *w2, *rows, *of_blocks, results, blocks)\n    if not summed:\n        launch(reduce_kernel(), results, output, n)\n    return output\n",
+    "quantize.py": "\"\"\"The activations quantized to MXFP4 in the tokens' order and, on the way, their dots with the shared expert's gate.\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nfrom flydsl.expr import gpu, range_constexpr\n\nfrom .helpers import THREADS, D, buffer, compiled, load, quantize_bf16, store\n\nROW_THREADS = D // 8  # a thread has 8 values\nGATE_PARTS = ROW_THREADS // 64\n\n\n@functools.cache\ndef quantize_kernel():\n    \"\"\"Thread i of the grid: values 8 i to 8 i + 7 to a word of codes, and from the first of the 4 threads of a group of\n    32 values its scale byte. Wave w: part w of the rows' dots with the gate, as a row is whole waves.\"\"\"\n\n    @flyc.kernel(known_block_size=[THREADS, 1, 1])\n    def quantize(X: fx.Int64, GATE: fx.Int64, CODES: fx.Int64, SCALES: fx.Int64, PARTS: fx.Int64, TOKENS: fx.Int32):\n        tid = fx.Int32(gpu.thread_id(\"x\"))\n        index = fx.Int32(gpu.block_id(\"x\")) * THREADS + tid\n        live = index < TOKENS * ROW_THREADS\n        x = load(buffer(X), live.select(index, 0) * 16, count=4)  # 4 pairs of bf16\n        gate = load(buffer(GATE), index % ROW_THREADS * 16, count=4)\n        codes, scale_byte = quantize_bf16(x)\n        part = fx.Float32(0.0)\n        for i in range_constexpr(4):\n            a, b = (fx.Vector.from_elements([v[i]], fx.Int32).bitcast(fx.BFloat16).to(fx.Float32) for v in (x, gate))\n            part = part + a[0] * b[0] + a[1] * b[1]\n        for distance in (32, 16, 8, 4, 2, 1):\n            part = part + part.shuffle_xor(distance, 64)\n        if live:\n            store(codes, buffer(CODES), index * 4)\n            if tid % 4 == 0:\n                store(fx.Int8(scale_byte), buffer(SCALES), index // 4)\n            if tid % 64 == 0:\n                store(part, buffer(PARTS), index // 64 * 4)\n\n    @flyc.jit\n    def launch(\n        X: fx.Int64,\n        GATE: fx.Int64,\n        CODES: fx.Int64,\n        SCALES: fx.Int64,\n        PARTS: fx.Int64,\n        TOKENS: fx.Int32,\n        stream: fx.Stream,\n    ):\n        workgroups = (fx.Index(TOKENS) * ROW_THREADS + THREADS - 1) // THREADS\n        quantize(X, GATE, CODES, SCALES, PARTS, TOKENS).launch(\n            grid=(workgroups, 1, 1), block=(THREADS, 1, 1), stream=stream\n        )\n\n    return compiled(launch)\n",
+    "reduce.py": "# SPDX-License-Identifier: Apache-2.0\n# Copyright (C) 2025-2026 FlyDSL Project Contributors\n# Modifications Copyright (C) 2026 Advanced Micro Devices, Inc.\n\n\"\"\"The sum of each token's rows, where stage 2 stored them.\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nfrom flydsl.expr import gpu, range_constexpr\nfrom flydsl.expr.typing import T\n\nfrom .helpers import D, K, compiled, memory\n\nTHREADS = 512\nCOLUMNS = 8  # a thread's\n\n\n@functools.cache\ndef reduce_kernel():\n    \"\"\"Workgroup t: the K rows of token t added in fp32 in the order of its slots, to bf16.\"\"\"\n\n    @flyc.kernel(known_block_size=[THREADS, 1, 1])\n    def reduce(ROWS: fx.Int64, OUT: fx.Int64):\n        token, column = fx.Int64(gpu.block_id(\"x\")), fx.Int32(gpu.thread_id(\"x\")) * COLUMNS\n        if column < D:\n            rows = memory(ROWS, fx.BFloat16) + token * (K * D) + column\n            loaded = [fx.Vector((rows + fx.Int32(slot * D)).load(T.vec(COLUMNS, T.bf16))) for slot in range(K)]\n            total = fx.Vector.filled(COLUMNS, 0.0, fx.Float32)\n            for slot in range_constexpr(K):\n                total = total + loaded[slot].to(fx.Float32)\n            (memory(OUT, fx.BFloat16) + token * D + column).store(total.to(fx.BFloat16))\n\n    @flyc.jit\n    def launch(ROWS: fx.Int64, OUT: fx.Int64, TOKENS: fx.Int32, stream: fx.Stream):\n        reduce(ROWS, OUT).launch(grid=(fx.Index(TOKENS), 1, 1), block=(THREADS, 1, 1), stream=stream)\n\n    return compiled(launch)\n",
+    "router.py": "\"\"\"The router of a Qwen2-MoE block with its shared expert fused in as the last slot: one bf16 GEMM of the tokens\nagainst the router weight, then per token one wave takes the top-k bf16 logits (a tie to the lower expert) weighed by\ntheir softmax, and the shared slot weighed by the sigmoid of the shared gate's fp32 logit, whose parts quantize.py wrote\nwhile it read the tokens.\"\"\"\n\nimport torch\nimport triton\nimport triton.language as tl\n\n\n@triton.jit\ndef _select(\n    logit_ptr, gp_ptr, ids_ptr, wts_ptr, E: tl.constexpr, NP: tl.constexpr, TOPK: tl.constexpr, SLOTS: tl.constexpr\n):\n    \"\"\"Program r: row r's top-k of its E bf16 logits and their softmax, then the shared slot (E) at the sigmoid of the\n    shared gate's fp32 logit, the sum of its NP parts.\"\"\"\n    r = tl.program_id(0)\n    pj = tl.arange(0, 8)\n    parts = tl.load(gp_ptr + r * NP + pj, mask=pj < NP, other=0.0)\n    gate = tl.sum(parts, axis=0)\n    cols = tl.arange(0, E)\n    bits = tl.load(logit_ptr + r * E + cols).to(tl.int16, bitcast=True).to(tl.int32)\n    # a bf16's bits in signed order: negative values' magnitude bits flipped\n    order = tl.where(bits < 0, bits ^ 0x7FFF, bits)\n    key = (order << 16) | (E - 1 - cols)\n    slot = tl.arange(0, SLOTS)\n    sel = tl.full([SLOTS], float(\"-inf\"), tl.float32)\n    ids = tl.zeros([SLOTS], tl.int32)\n    for i in tl.static_range(TOPK):\n        k = tl.max(key, axis=0)\n        key = tl.where(key == k, -2147483648, key)\n        o = k >> 16\n        b = tl.where(o < 0, o ^ 0x7FFF, o)\n        logit = ((b & 0xFFFF) << 16).to(tl.float32, bitcast=True)\n        sel = tl.where(slot == i, logit, sel)\n        ids = tl.where(slot == i, E - 1 - (k & 0xFFFF), ids)\n    p = tl.exp(sel - tl.max(sel, axis=0))\n    p = p / tl.sum(p, axis=0)\n    p = tl.where(slot == TOPK, tl.sigmoid(gate), p)\n    ids = tl.where(slot == TOPK, E, ids)\n    keep = slot <= TOPK\n    tl.store(ids_ptr + r * (TOPK + 1) + slot, ids, mask=keep)\n    tl.store(wts_ptr + r * (TOPK + 1) + slot, p, mask=keep)\n\n\ndef route(hidden_states, router_weight, gate_parts, topk):\n    \"\"\"(ids int32, weights float32), (n_tokens, topk + 1): the routed experts, then the shared one (slot E), whose gate\n    logit is the sum of the row of ``gate_parts`` (n_tokens, P), P <= 8.\"\"\"\n    m, d = hidden_states.shape\n    e = router_weight.shape[0]\n    dev = hidden_states.device\n    logits = torch.mm(hidden_states, router_weight.t())\n    ids = torch.empty((m, topk + 1), dtype=torch.int32, device=dev)\n    weights = torch.empty((m, topk + 1), dtype=torch.float32, device=dev)\n    _select[(m,)](\n        logits, gate_parts, ids, weights, e, gate_parts.shape[1], topk, triton.next_power_of_2(topk + 1), num_warps=1\n    )\n    return ids, weights\n",
+    "sort.py": "\"\"\"A counting sort of the routes by expert into blocks of BM rows. An expert's last block is filled up with padding\nrows, which nothing writes. Four launches: count, scan, scatter, and one that puts the activations' scales in this\norder.\n\nRoute K token + slot is a token's use of one expert. NT consecutive ones are a group, which a workgroup sorts.\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nfrom flydsl.expr import gpu, range_constexpr\n\nfrom .grid import BM\nfrom .helpers import XCDS, D, E, K, buffer, compiled, load, memory, store, sum_before\n\nNT = 512  # threads of a workgroup\nSLOTS = 2 * NT  # LDS words of a table by expert: two a thread, more than E\nWORKGROUP = fx.rocdl.SyncScope.Workgroup\n\n\n@functools.cache\ndef count_kernel():\n    \"\"\"Workgroup g: how many routes of group g each expert has, in column g of COUNTS (E, GROUPS). Its threads also zero\n    BLOCK_ROWS.\"\"\"\n\n    @fx.struct\n    class Smem:\n        counts: fx.Array[fx.Int32, SLOTS, 16]\n\n    @flyc.kernel(known_block_size=[NT, 1, 1])\n    def count(\n        EXPERTS: fx.Int64, COUNTS: fx.Int64, BLOCK_ROWS: fx.Int64, ROUTES: fx.Int32, GROUPS: fx.Int32, BLOCKS: fx.Int32\n    ):\n        tid, group = fx.Int32(gpu.thread_id(\"x\")), fx.Int32(gpu.block_id(\"x\"))\n        route = group * NT + tid\n        counts = fx.SharedAllocator().allocate(Smem).peek().counts.ptr\n        for i in range_constexpr(2):\n            (counts + (tid + i * NT)).store(0)\n        gpu.barrier()\n        if route < ROUTES:\n            fx.atomic_add(counts + memory(EXPERTS)[route], 1, syncscope=WORKGROUP)\n        gpu.barrier()\n        for i in range_constexpr(2):\n            expert = tid + i * NT\n            if expert < E:\n                (memory(COUNTS) + (expert * GROUPS + group)).store(counts[expert])\n        if route < BLOCKS:\n            (memory(BLOCK_ROWS) + route).store(0)\n\n    @flyc.jit\n    def launch(\n        EXPERTS: fx.Int64, COUNTS: fx.Int64, BLOCK_ROWS: fx.Int64, ROUTES: fx.Int32, GROUPS: fx.Int32, BLOCKS: fx.Int32,\n        stream: fx.Stream,\n    ):\n        kernel = count(EXPERTS, COUNTS, BLOCK_ROWS, ROUTES, GROUPS, BLOCKS)\n        kernel.launch(grid=(fx.Index(GROUPS), 1, 1), block=(NT, 1, 1), stream=stream)\n\n    return compiled(launch)\n\n\n@functools.cache\ndef scan_kernel():\n    \"\"\"Workgroup e: how many routes of expert e are in the groups before each one, in OFFSETS (E, GROUPS), and in all,\n    in TOTALS[e]. A thread has a group: GROUPS is at most NT.\"\"\"\n\n    @fx.struct\n    class Smem:\n        sums: fx.Array[fx.Int32, NT // 64, 16]\n\n    @flyc.kernel(known_block_size=[NT, 1, 1])\n    def scan(COUNTS: fx.Int64, OFFSETS: fx.Int64, TOTALS: fx.Int64, GROUPS: fx.Int32):\n        group, expert = fx.Int32(gpu.thread_id(\"x\")), fx.Int32(gpu.block_id(\"x\"))\n        sums = fx.SharedAllocator().allocate(Smem).peek().sums.ptr\n        at = expert * GROUPS + fx.min(group, GROUPS - 1)\n        before, total = sum_before(sums, (group < GROUPS).select(memory(COUNTS)[at], 0), NT // 64)\n        if group < GROUPS:\n            (memory(OFFSETS) + at).store(before)\n        if group == 0:\n            (memory(TOTALS) + expert).store(total)\n\n    @flyc.jit\n    def launch(COUNTS: fx.Int64, OFFSETS: fx.Int64, TOTALS: fx.Int64, GROUPS: fx.Int32, stream: fx.Stream):\n        scan(COUNTS, OFFSETS, TOTALS, GROUPS).launch(grid=(E, 1, 1), block=(NT, 1, 1), stream=stream)\n\n    return compiled(launch)\n\n\n@functools.cache\ndef scatter_kernel():\n    \"\"\"Workgroup g: the routes of group g, as slot << 24 | token, and their weights to their experts' next free rows. A\n    block's first row also brings the block's expert and its number of rows.\n\n    The experts' blocks are in order but for gaps: the stages' grids give each XCD a run of BLOCKS / XCDS of them, and\n    each run starts with an equal share of the blocks that have rows.\"\"\"\n\n    @fx.struct\n    class Smem:\n        sums: fx.Array[fx.Int32, NT // 64, 16]\n        first_blocks: fx.Array[fx.Int32, SLOTS, 16]  # each expert's\n        placed: fx.Array[fx.Int32, SLOTS, 16]  # each expert's routes of this group so far\n\n    @flyc.kernel(known_block_size=[NT, 1, 1])\n    def scatter(\n        EXPERTS: fx.Int64, WEIGHTS: fx.Int64, OFFSETS: fx.Int64, TOTALS: fx.Int64, ROW_ROUTES: fx.Int64,\n        ROW_WEIGHTS: fx.Int64, BLOCK_EXPERTS: fx.Int64, BLOCK_ROWS: fx.Int64, ROUTES: fx.Int32, GROUPS: fx.Int32,\n        BLOCKS: fx.Int32,\n    ):\n        tid, group = fx.Int32(gpu.thread_id(\"x\")), fx.Int32(gpu.block_id(\"x\"))\n        lds = fx.SharedAllocator().allocate(Smem).peek()\n        first_blocks, placed = lds.first_blocks.ptr, lds.placed.ptr\n\n        def blocks_of(expert):\n            routes = memory(TOTALS)[fx.min(expert, fx.Int32(E - 1))]\n            return (expert < E).select((routes + BM - 1) // BM, 0)\n\n        even, odd = blocks_of(tid * 2), blocks_of(tid * 2 + 1)\n        before, used = sum_before(lds.sums.ptr, even + odd, NT // 64)\n        (first_blocks + tid * 2).store(before)\n        (first_blocks + (tid * 2 + 1)).store(before + even)\n        for i in range_constexpr(2):\n            (placed + (tid + i * NT)).store(0)\n        gpu.barrier()\n        run, dealt = BLOCKS // XCDS, (used + XCDS - 1) // XCDS\n\n        route = group * NT + tid\n        if route < ROUTES:\n            expert = memory(EXPERTS)[route]\n            rank = fx.atomic_add(placed + expert, 1, syncscope=WORKGROUP)\n            row = memory(OFFSETS)[expert * GROUPS + group] + rank  # of the expert's\n            block = first_blocks[expert] + row // BM\n            block = block // dealt * run + block % dealt\n            at = block * BM + row % BM\n            (memory(ROW_ROUTES) + at).store((route % K) << 24 | route // K)\n            (memory(ROW_WEIGHTS) + at).store(memory(WEIGHTS)[route])\n            if row % BM == 0:\n                (memory(BLOCK_EXPERTS) + block).store(expert)\n                (memory(BLOCK_ROWS) + block).store(fx.min(memory(TOTALS)[expert] - row, fx.Int32(BM)))\n\n    @flyc.jit\n    def launch(\n        EXPERTS: fx.Int64, WEIGHTS: fx.Int64, OFFSETS: fx.Int64, TOTALS: fx.Int64, ROW_ROUTES: fx.Int64,\n        ROW_WEIGHTS: fx.Int64, BLOCK_EXPERTS: fx.Int64, BLOCK_ROWS: fx.Int64, ROUTES: fx.Int32, GROUPS: fx.Int32,\n        BLOCKS: fx.Int32, stream: fx.Stream,\n    ):\n        kernel = scatter(\n            EXPERTS, WEIGHTS, OFFSETS, TOTALS, ROW_ROUTES, ROW_WEIGHTS, BLOCK_EXPERTS, BLOCK_ROWS, ROUTES, GROUPS,\n            BLOCKS,\n        )\n        kernel.launch(grid=(fx.Index(GROUPS), 1, 1), block=(NT, 1, 1), stream=stream)\n\n    return compiled(launch)\n\n\n@functools.cache\ndef sort_scales_kernel():\n    \"\"\"Thread w: word w of the rows' scales in e8m0_shuffle's order, from the tokens' scales: 4 x 16 words for 32 rows\n    and 8 scales of a row, of which word (c, r) has scales c and c + 4 of rows r and r + 16. A padding row's are 0.\"\"\"\n\n    @flyc.kernel(known_block_size=[NT, 1, 1])\n    def sort_scales(ROW_ROUTES: fx.Int64, BLOCK_ROWS: fx.Int64, SCALES: fx.Int64, OUT: fx.Int64, WORDS: fx.Int32):\n        word = fx.Int32(gpu.block_id(\"x\")) * NT + fx.Int32(gpu.thread_id(\"x\"))\n        if word < WORDS:\n            r, c, tile = word % 16, word // 16 % 4, word // 64\n            row0, column0 = tile // (D // 256) * 32, tile % (D // 256) * 8\n            block_rows = load(buffer(BLOCK_ROWS), row0 // BM * 4)\n            packed = fx.Int32(0)\n            for i in range_constexpr(2):\n                row = row0 + r + 16 * i\n                live = row % BM < block_rows\n                token = live.select(load(buffer(ROW_ROUTES), row * 4) & 0xFFFFFF, 0)\n                low, high = [\n                    load(buffer(SCALES), token * (D // 32) + column0 + 4 * j) >> (c * 8) & 255 for j in range(2)\n                ]\n                packed = packed | live.select(low << (8 * i) | high << (16 + 8 * i), 0)\n            store(packed, buffer(OUT), word * 4)\n\n    @flyc.jit\n    def launch(\n        ROW_ROUTES: fx.Int64, BLOCK_ROWS: fx.Int64, SCALES: fx.Int64, OUT: fx.Int64, WORDS: fx.Int32, stream: fx.Stream\n    ):\n        kernel = sort_scales(ROW_ROUTES, BLOCK_ROWS, SCALES, OUT, WORDS)\n        kernel.launch(grid=((fx.Index(WORDS) + NT - 1) // NT, 1, 1), block=(NT, 1, 1), stream=stream)\n\n    return compiled(launch)\n"
+  }
+}

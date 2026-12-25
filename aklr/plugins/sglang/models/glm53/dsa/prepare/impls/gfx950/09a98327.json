@@ -1,0 +1,590 @@
+{
+  "operator": "sglang.glm53_dsa_prepare_index_verify@1",
+  "description": "Up to 16 rows, with the index. In two launches: the projections of the hidden states, with the index's gates; then the norms, the projections of the low-rank query, w_kc, the rotations, the Hadamard transforms and the writes to the caches. In the second one, the last workgroup to finish a part of a head's product goes on with that head.",
+  "authors": [
+    "xiaobochen-amd"
+  ],
+  "arch": "gfx950",
+  "workloads": [
+    {
+      "operator": "sglang.glm53_dsa_prepare_index_verify@1",
+      "axes": {
+        "rows": {
+          "range": [
+            1,
+            16
+          ]
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "qkv_a": {
+          "fixed": 2624
+        },
+        "qkv_a_blocks": {
+          "fixed": 21
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "q_lora": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "q_b": {
+          "fixed": 2048
+        },
+        "q_b_blocks": {
+          "fixed": 16
+        },
+        "q_lora_blocks": {
+          "fixed": 16
+        },
+        "heads": {
+          "fixed": 8
+        },
+        "nope": {
+          "fixed": 192
+        },
+        "one": {
+          "fixed": 1
+        },
+        "pairs": {
+          "fixed": 32
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "wq_b": {
+          "fixed": 4096
+        },
+        "wq_b_blocks": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_a_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_a_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_a_layernorm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "kv_a_layernorm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "rms_norm_eps": {
+          "scalar": 1e-05
+        },
+        "q_b_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "q_b_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w_kc": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "sin_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out_cache_loc": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "kv_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wq_b_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wq_b_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "wk_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wk_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "weights_proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_bias": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_eps": {
+          "scalar": 1e-06
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        }
+      },
+      "traces": [
+        "traces/verify_1_16.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_prepare_index_verify@1",
+      "axes": {
+        "rows": {
+          "range": [
+            1,
+            16
+          ]
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "qkv_a": {
+          "fixed": 2624
+        },
+        "qkv_a_blocks": {
+          "fixed": 21
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "q_lora": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "q_b": {
+          "fixed": 4096
+        },
+        "q_b_blocks": {
+          "fixed": 32
+        },
+        "q_lora_blocks": {
+          "fixed": 16
+        },
+        "heads": {
+          "fixed": 16
+        },
+        "nope": {
+          "fixed": 192
+        },
+        "one": {
+          "fixed": 1
+        },
+        "pairs": {
+          "fixed": 32
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "wq_b": {
+          "fixed": 4096
+        },
+        "wq_b_blocks": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_a_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_a_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_a_layernorm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "kv_a_layernorm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "rms_norm_eps": {
+          "scalar": 1e-05
+        },
+        "q_b_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "q_b_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w_kc": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "sin_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out_cache_loc": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "kv_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wq_b_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wq_b_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "wk_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wk_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "weights_proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_bias": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_eps": {
+          "scalar": 1e-06
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        }
+      },
+      "traces": [
+        "traces/verify_1_16.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_prepare_index_verify@1",
+      "axes": {
+        "rows": {
+          "range": [
+            1,
+            16
+          ]
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "qkv_a": {
+          "fixed": 2624
+        },
+        "qkv_a_blocks": {
+          "fixed": 21
+        },
+        "n_blocks": {
+          "fixed": 48
+        },
+        "q_lora": {
+          "fixed": 2048
+        },
+        "latent": {
+          "fixed": 512
+        },
+        "q_b": {
+          "fixed": 16384
+        },
+        "q_b_blocks": {
+          "fixed": 128
+        },
+        "q_lora_blocks": {
+          "fixed": 16
+        },
+        "heads": {
+          "fixed": 64
+        },
+        "nope": {
+          "fixed": 192
+        },
+        "one": {
+          "fixed": 1
+        },
+        "pairs": {
+          "fixed": 32
+        },
+        "d_kv": {
+          "fixed": 576
+        },
+        "wq_b": {
+          "fixed": 4096
+        },
+        "wq_b_blocks": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_a_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_a_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_a_layernorm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "kv_a_layernorm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "rms_norm_eps": {
+          "scalar": 1e-05
+        },
+        "q_b_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "q_b_proj_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "w_kc": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "w_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "sin_cache": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out_cache_loc": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "kv_cache": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wq_b_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wq_b_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "wk_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "wk_weight_scale_inv": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "weights_proj_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_bias": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_eps": {
+          "scalar": 1e-06
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        }
+      },
+      "traces": [
+        "traces/verify_1_16.json"
+      ]
+    }
+  ],
+  "language": "hip",
+  "requires": {
+    "hip": ">=7.15"
+  },
+  "entry": "kernel.hip::query_and_index",
+  "sources": {
+    "common.h": "#pragma once\n#include <hip/hip_runtime.h>\n\n#include <cstdint>\n\ntypedef __bf16 bf16x4 __attribute__((ext_vector_type(4)));\ntypedef __bf16 bf16x8 __attribute__((ext_vector_type(8)));\ntypedef float f32x2 __attribute__((ext_vector_type(2)));\ntypedef float f32x4 __attribute__((ext_vector_type(4)));\ntypedef int i32x2 __attribute__((ext_vector_type(2)));\ntypedef int i32x4 __attribute__((ext_vector_type(4)));\ntypedef int i32x8 __attribute__((ext_vector_type(8)));\n#define GLOBAL __attribute__((address_space(1)))\n#define LOCAL __attribute__((address_space(3)))\n#define CONSTANT __attribute__((address_space(4)))\n#define FENCE() __builtin_amdgcn_sched_barrier(0)\n#define KERNEL __global__ __attribute__((amdgpu_flat_work_group_size(WAVES * 64, WAVES * 64), amdgpu_waves_per_eu(WAVES / 4)))\n\nconstexpr int HIDDEN = 6144, Q_LORA = 2048, LATENT = 512, ROPE = 64, NOPE = 192, HEAD = NOPE + ROPE, ENTRY = LATENT + ROPE;\nconstexpr int QKV_A = Q_LORA + LATENT + ROPE, INDEX_HEADS = 32, INDEX_DIM = 128, PAGE = 64, PAGE_BYTES = PAGE * (INDEX_DIM + 4);\nconstexpr int BLOCK = 128;             // values an FP8 scale is of\nconstexpr int ROWS = 16;               // the most of a call\nconstexpr int KB = 1024, WAVES = 16;   // of a workgroup\nconstexpr float OVER_448 = 1.f / 448.f, ROOT_128TH = 0.08838834764831845f, ROOT_32TH = 0.1767766952966369f;\n\n// 128 values of 16 rows in FP8 are 2 KB, as an MFMA takes them: of its row, lane % 16, a lane has values lane / 16 * 16 + 0..15 and\n// the 16 that are 64 later. aiter's shuffled weights are the same, 16 outputs for 16 rows.\nconstexpr int TILE_BLOCK = 2 * KB;\nstruct Linear {\n    const char* weight;\n    const float* scale;  // [outputs / BLOCK][k / BLOCK]\n};\n\n__device__ __forceinline__ int fp8x4(f32x4 v) {\n    int codes;\n    asm(\"\" : \"=v\"(codes));  // its halves are written one after the other\n    return __builtin_amdgcn_cvt_pk_fp8_f32(v[2], v[3], __builtin_amdgcn_cvt_pk_fp8_f32(v[0], v[1], codes, 0), 1);\n}\n__device__ __forceinline__ float bf16(float v) { return (float)(__bf16)v; }\n__device__ __forceinline__ f32x4 bf16(f32x4 v) { return {bf16(v[0]), bf16(v[1]), bf16(v[2]), bf16(v[3])}; }\n// Two bf16 values, loaded as an integer: the compiler takes a vector of bf16 apart right where it is loaded, and waits for it there.\n__device__ __forceinline__ f32x2 floats(int two) {\n    return {__builtin_bit_cast(float, two << 16), __builtin_bit_cast(float, two & 0xffff0000)};\n}\n__device__ __forceinline__ f32x4 floats(int low, int high) {\n    const f32x2 a = floats(low), b = floats(high);\n    return {a[0], a[1], b[0], b[1]};\n}\n__device__ __forceinline__ bf16x4 halves(f32x4 v) { return {(__bf16)v[0], (__bf16)v[1], (__bf16)v[2], (__bf16)v[3]}; }\n__device__ __forceinline__ float most(f32x4 v) { return fmaxf(fmaxf(fabsf(v[0]), fabsf(v[1])), fmaxf(fabsf(v[2]), fabsf(v[3]))); }\n__device__ __forceinline__ float larger(float a, float b) { return fmaxf(a, b); }\n__device__ __forceinline__ float sum(float a, float b) { return a + b; }\n__device__ __forceinline__ i32x8 joined(i32x4 a, i32x4 b) { return __builtin_shufflevector(a, b, 0, 1, 2, 3, 4, 5, 6, 7); }\n\n// A step of the FP8 GEMM: row lane % 16 of rows by outputs lane / 16 * 4 + 0..3.\n__device__ __forceinline__ f32x4 product(i32x8 weights, i32x8 rows) {\n    return __builtin_amdgcn_mfma_scale_f32_16x16x128_f8f6f4(weights, rows, f32x4(0.f), 0, 0, 0, 127, 0, 127);\n}\n\n// Keeps the compiler from packing x with its neighbour: a v_pk_add_f32, v_pk_mul_f32 or v_pk_fma_f32 that takes the upper half of its\n// second operand first is wrong on this GPU while an MFMA runs.\n__device__ __forceinline__ float alone(float x) {\n    asm(\"\" : \"+v\"(x));\n    return x;\n}\n__device__ __forceinline__ float total(f32x4 v) { return alone(alone(v[0]) + v[1]) + alone(alone(v[2]) + v[3]); }\n\n// A pair turned by an angle\n__device__ __forceinline__ void turn_pair(float& even, float& odd, float c, float s) {\n    const float x = even, y = odd;\n    even = fmaf(x, c, -(alone(y) * s)), odd = fmaf(x, s, alone(y) * c);\n}\n// The scale of an index head or key: the power of two at or above highest / 448.\n__device__ __forceinline__ float power_scale(float highest) {\n    const float ratio = fmaxf(highest, 1e-4f) * OVER_448;\n    const int exponent = __builtin_amdgcn_frexp_expf(ratio);\n    return __builtin_ldexpf(1.f, exponent - (__builtin_amdgcn_frexp_mantf(ratio) == 0.5f));\n}\n\n// Of a and b, the lanes with bit BIT of their number set give their a for the b of the lanes without it.\ntemplate <int BIT, typename T>\n__device__ __forceinline__ void swap_lanes(T& a, T& b) {\n    const unsigned x = __builtin_bit_cast(unsigned, a), y = __builtin_bit_cast(unsigned, b);\n    unsigned __attribute__((ext_vector_type(2))) two;\n    if constexpr (BIT == 4) two = __builtin_amdgcn_permlane16_swap(x, y, false, false);\n    else two = __builtin_amdgcn_permlane32_swap(x, y, false, false);\n    a = __builtin_bit_cast(T, (unsigned)two[0]), b = __builtin_bit_cast(T, (unsigned)two[1]);\n}\n// f over the 4 lanes that have the same lane % 16\ntemplate <typename F>\n__device__ __forceinline__ float over_parts(float x, F f) {\n    float other = x;\n    swap_lanes<4>(x, other);\n    x = other = f(x, other);\n    swap_lanes<5>(x, other);\n    return f(x, other);\n}\n// The largest of 8 or 16 lanes one after another. Positive floats compare as integers do, which is one instruction a step.\ntemplate <int LANES>\n__device__ __forceinline__ float highest_of(float v) {\n    int x = __builtin_bit_cast(int, v);\n    x = max(x, __builtin_amdgcn_update_dpp(0, x, 0xb1, 0xf, 0xf, 1));                              // quad_perm 1 0 3 2\n    x = max(x, __builtin_amdgcn_update_dpp(0, x, 0x4e, 0xf, 0xf, 1));                              // quad_perm 2 3 0 1\n    x = max(x, __builtin_amdgcn_update_dpp(0, x, 0x141, 0xf, 0xf, 1));                             // row_half_mirror\n    if constexpr (LANES == 16) x = max(x, __builtin_amdgcn_update_dpp(0, x, 0x140, 0xf, 0xf, 1));  // row_mirror\n    return __builtin_bit_cast(float, x);\n}\n// x of the lane whose number differs in the bits of XOR, within 32 lanes\ntemplate <int XOR>\n__device__ __forceinline__ float other_lane(float x) {\n    return __builtin_bit_cast(float, __builtin_amdgcn_ds_swizzle(__builtin_bit_cast(int, x), XOR << 10 | 0x1f));\n}\n// The sum over 16 lanes one after another.\n__device__ __forceinline__ float sum_of_16(float x) {\n    x += other_lane<1>(x);\n    x += other_lane<2>(x);\n    x += other_lane<4>(x);\n    return x + other_lane<8>(x);\n}\n\n// The kernel's own code, read as data when it begins, so that it is in the L2 when the instructions are fetched: in a server other\n// kernels have pushed it out since the last call. BYTES may be up to 4 KB more than the kernel has, as a page follows the code.\ntemplate <int BYTES>\nstruct CodeAhead {\n    static constexpr int LINES = BYTES / 128, TURNS = (LINES + WAVES * 64 - 1) / (WAVES * 64);\n    int line[TURNS] = {};\n    __device__ __forceinline__ CodeAhead(int wave, int lane) {\n        const GLOBAL char* code;\n        asm volatile(\"s_getpc_b64 %0\" : \"=s\"(code));\n#pragma unroll\n        for (int i = 0; i < TURNS; ++i) {\n            const int first = (i * WAVES + wave) * 64;\n            if (first < LINES) line[i] = *(const GLOBAL int*)(code + min(first + lane, LINES - 1) * 128);\n        }\n    }\n    __device__ __forceinline__ ~CodeAhead() {  // a use, else the compiler drops the loads\n#pragma unroll\n        for (int i = 0; i < TURNS; ++i) asm volatile(\"\" : : \"v\"(line[i]));\n    }\n};\n\n// A lane's 16 bytes of the KB at from. The asm keeps from in scalar registers.\ntemplate <typename T>\n__device__ __forceinline__ GLOBAL T& of_kb(const void* from, int lane) {\n    asm(\"\" : \"+s\"(from));\n    return *(GLOBAL T*)((GLOBAL char*)from + (uint64_t)(unsigned)(lane * 16));\n}\n// The same of a weight, which a launch reads once: the L2 is told not to keep it.\n__device__ __forceinline__ i32x4 weight_of_kb(const char* from, int lane) { return __builtin_nontemporal_load(&of_kb<i32x4>(from, lane)); }\n\n// Keeps what a wave's lanes hand each other in LDS in order.\n__device__ __forceinline__ void lanes_meet() { __builtin_amdgcn_fence(__ATOMIC_ACQ_REL, \"wavefront\", \"local\"); }\n// The workgroup's waves wait for each other, and for what they wrote to LDS; loads from memory stay under way.\n__device__ __forceinline__ void meet() {\n    __builtin_amdgcn_fence(__ATOMIC_RELEASE, \"workgroup\", \"local\");\n    __builtin_amdgcn_s_barrier();\n    __builtin_amdgcn_fence(__ATOMIC_ACQUIRE, \"workgroup\", \"local\");\n}\n",
+    "expand.h": "// What comes of q_lora: the heads (q_b_proj) and the index's heads (wq_b), up to what the attention takes. A workgroup makes some of\n// a head's outputs, and its waves share k. The last workgroup of a head to be done finds the whole head in memory and finishes it: so\n// none waits for another, and any of them may be the last.\n#pragma once\n#include \"entries.h\"\n#include \"index.h\"\n#include \"project.h\"\n\nnamespace expand {\n\nstruct Args {\n    Projected from;\n    Linear q_b, wq_b;\n    const char* w_kc;  // [heads, LATENT, NOPE]\n    const float* w_scale;\n    __bf16 *heads, *index_heads;  // [heads][ROWS][values of one]\n    char *query, *index_query;    // [rows, heads, ENTRY], [rows, INDEX_HEADS, INDEX_DIM]\n    float *gates, eps;\n    entries::Args entries;\n    int rows, count, products;  // heads of q_b; workgroups that multiply for these\n};\n\nconstexpr int W_KC = NOPE * LATENT, WAVE_W_KC = W_KC / WAVES;  // bytes of a head, and of a wave\nstruct Lds {\n    union {\n        f32x4 part[4][WAVES][64];\n        char w_kc[WAVES][WAVE_W_KC];\n    };\n    char codes[3 * KB];\n    float scales[2][ROWS];\n    int arrived;\n};\n\n// A wave's part of a head's w_kc. Every workgroup of a head loads it before it knows whether it is the last, not to wait for it then.\nstruct W_kc {\n    i32x4 raw[WAVE_W_KC / KB];\n    __device__ __forceinline__ void load(const Args& a, int head, int wave, int lane) {\n#pragma unroll\n        for (int i = 0; i < WAVE_W_KC / KB; ++i)\n            raw[i] = of_kb<i32x4>(a.w_kc + (int64_t)head * W_KC + wave * WAVE_W_KC + i * KB, lane);\n    }\n    __device__ __forceinline__ void hold(LOCAL char* to, int lane) const {\n#pragma unroll\n        for (int i = 0; i < WAVE_W_KC / KB; ++i) *(LOCAL i32x4*)(to + i * KB + lane * 16) = raw[i];\n    }\n};\n\n// COLUMNS x 16 outputs of a head of SIZE, from q_lora. It returns whether this workgroup is the head's last. `load_ahead` starts the\n// loads that only the last one needs.\ntemplate <int COLUMNS, int SIZE, typename F>\n__device__ __forceinline__ bool product_of(const Args& a, Linear of, int head, int piece, __bf16* to, int* arrived, LOCAL Lds& lds,\n                                           int wave, int lane, F load_ahead) {\n    constexpr int PIECES = SIZE / 16 / COLUMNS, BLOCKS = Q_LORA / BLOCK;\n    static_assert(BLOCKS == WAVES);  // a wave has a block of k\n    const int row = lane % 16, part = lane / 16, column = piece * COLUMNS, tile = head * (SIZE / 16) + column;\n    i32x4 x[4];\n    if (row < a.rows)  // what is made of the other rows is never read\n#pragma unroll\n        for (int i = 0; i < 4; ++i) x[i] = of_kb<i32x4>(a.from.q_lora + wave * (2 * KB) + i * (KB / 2), lane);\n    FENCE();\n    i32x4 weights[COLUMNS][2];\n#pragma unroll\n    for (int i = 0; i < COLUMNS * 2; ++i)\n        weights[i / 2][i % 2] = weight_of_kb(of.weight + ((int64_t)(tile + i / 2) * BLOCKS + wave) * TILE_BLOCK + i % 2 * KB, lane);\n    const float w_scale = ((const CONSTANT float*)of.scale)[tile / 8 * BLOCKS + wave];\n    f32x4 squares[8] = {};  // of the row's q_lora, a lane a quarter of them\n    if (wave < COLUMNS)\n#pragma unroll\n        for (int i = 0; i < 8; ++i) squares[i] = ((const f32x4*)(a.from.squares + row * SQUARES + part * 32))[i];\n    FENCE();\n    float norm = 0.f;\n#pragma unroll\n    for (int i = 0; i < 8; ++i) norm = alone(norm) + total(squares[i]);\n    if (wave < COLUMNS) norm = __builtin_amdgcn_rsqf(over_parts(norm, sum) * (1.f / Q_LORA) + a.eps);\n    f32x4 v[8];\n    float highest = 1e-10f;\n#pragma unroll\n    for (int i = 0; i < 8; ++i) v[i] = floats(x[i / 2][i % 2 * 2], x[i / 2][i % 2 * 2 + 1]), highest = fmaxf(highest, most(v[i]));\n    const float scale = over_parts(highest, larger) * OVER_448, inverse = __builtin_amdgcn_rcpf(scale);\n    i32x8 codes;\n#pragma unroll\n    for (int i = 0; i < 8; ++i) codes[i] = fp8x4(v[i] * inverse);\n#pragma unroll\n    for (int c = 0; c < COLUMNS; ++c) lds.part[c][wave][lane] = scale * w_scale * product(joined(weights[c][0], weights[c][1]), codes);\n    if (wave >= COLUMNS) load_ahead();\n    meet();\n    if (wave < COLUMNS) {\n        f32x4 y = lds.part[wave][0][lane];\n#pragma unroll\n        for (int w = 1; w < WAVES; ++w) y += lds.part[wave][w][lane];\n        *(bf16x4*)(to + row * SIZE + (column + wave) * 16 + part * 4) = halves(y * norm);\n        asm volatile(\"s_waitcnt vmcnt(0)\" : : : \"memory\");  // until it is in the die's L2\n    }\n    if (COLUMNS > 1) meet();\n    if (threadIdx.x == 0) lds.arrived = __hip_atomic_fetch_add(arrived, 1, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);\n    if (wave < COLUMNS) load_ahead();\n    meet();\n    // The last one can load the head now: the others wrote it to the L2 before they counted, and as nobody loads any of it before the\n    // last one, no compute unit's cache has an older copy.\n    return lds.arrived == PIECES - 1;\n}\n\n// The head's first 192 values in FP8 by w_kc; the last 64 rotated.\n__device__ __forceinline__ void finish_head(const Args& a, int head, const W_kc& w_kc, LOCAL Lds& lds, int wave, int lane) {\n    constexpr int TILES = LATENT / 16 / WAVES;\n    if (wave * 2 < a.rows) {  // 2 rows a wave, 8 values a lane\n        const int row = wave * 2 + lane / 32, place = lane % 32, block = place / 16;\n        const i32x4 eight = of_kb<i32x4>(a.heads + (head * ROWS + wave * 2) * HEAD, lane);\n        const __bf16* turns = a.from.turns + min(row, a.rows - 1) * ROPE;\n        const i32x2 cos = ((const i32x2*)turns)[place % 8], sin = ((const i32x2*)(turns + ROPE / 2))[place % 8];\n        FENCE();\n        const f32x4 low = floats(eight[0], eight[1]), high = floats(eight[2], eight[3]);\n        const float highest = highest_of<16>(place < NOPE / 8 ? fmaxf(most(low), most(high)) : 0.f);\n        const float scale = fmaxf(highest, 1e-10f) * OVER_448, inverse = __builtin_amdgcn_rcpf(scale);\n        if (place < NOPE / 8) {\n            LOCAL char* to = lds.codes + place / 8 * KB + (place % 8 / 2 * 16 + row) * 16 + place % 2 * 8;\n            *(LOCAL i32x2*)to = i32x2{fp8x4(low * inverse), fp8x4(high * inverse)};\n            lds.scales[block][row] = scale;\n        } else if (row < a.rows) {\n            const f32x4 c = floats(cos[0], cos[1]), s = floats(sin[0], sin[1]);\n            float v[8] = {low[0], low[1], low[2], low[3], high[0], high[1], high[2], high[3]};\n#pragma unroll\n            for (int i = 0; i < 4; ++i) turn_pair(v[i * 2], v[i * 2 + 1], c[i], s[i]);\n            char* to = a.query + ((int64_t)row * a.count + head) * ENTRY + LATENT + place % 8 * 8;\n            *(i32x2*)to = i32x2{fp8x4(f32x4{v[0], v[1], v[2], v[3]}), fp8x4(f32x4{v[4], v[5], v[6], v[7]})};\n        }\n    }\n    w_kc.hold(lds.w_kc[wave], lane);\n    const float w_scale = *(const CONSTANT float*)a.w_scale;\n    meet();\n    const int row = lane % 16, part = lane / 16;\n    const i32x4 none = 0;\n    const LOCAL i32x4* at = (const LOCAL i32x4*)lds.codes + lane;\n    const i32x8 x[2] = {joined(at[0], at[64]), joined(at[128], none)};\n    const float scale[2] = {lds.scales[0][row] * w_scale, lds.scales[1][row] * w_scale};\n#pragma unroll\n    for (int t = 0; t < TILES; ++t) {\n        const LOCAL i32x4* w = (const LOCAL i32x4*)(lds.w_kc[wave] + (t * 16 + row) * NOPE) + part;\n        const f32x4 y = scale[0] * product(joined(w[0], w[4]), x[0]) + scale[1] * product(joined(w[8], none), x[1]);\n        if (row < a.rows) *(int*)(a.query + ((int64_t)row * a.count + head) * ENTRY + (wave * TILES + t) * 16 + part * 4) = fp8x4(y);\n    }\n}\n\n__device__ __forceinline__ void finish_index_head(const Args& a, int head, int wave, int lane) {\n    const int row = wave * 4 + lane / 16, place = lane % 16;\n    if (row >= a.rows) return;\n    const i32x4 eight = of_kb<i32x4>(a.index_heads + (head * ROWS + wave * 4) * INDEX_DIM, lane);\n    f32x4 parts[GATE_PARTS / 4];\n    if (place == 0)\n#pragma unroll\n        for (int i = 0; i < GATE_PARTS / 4; ++i) parts[i] = ((const f32x4*)(a.from.gates + (row * INDEX_HEADS + head) * GATE_PARTS))[i];\n    FENCE();\n    float z[8], scale;\n#pragma unroll\n    for (int i = 0; i < 8; ++i) z[i] = floats(eight[i / 2])[i % 2];\n    const i32x2 codes = index_code::made(z, a.from.turns + row * ROPE, place, scale);\n    *(i32x2*)(a.index_query + (row * INDEX_HEADS + head) * INDEX_DIM + place * 8) = codes;\n    if (place > 0) return;\n    const f32x4 four = parts[0] + parts[1] + parts[2];\n    a.gates[row * INDEX_HEADS + head] = bf16(bf16(total(four)) * ROOT_32TH) * scale * ROOT_128TH;\n}\n\ntemplate <int COLUMNS, int INDEX_COLUMNS>\nKERNEL void kernel(Args a) {\n    __shared__ __attribute__((aligned(16))) Lds s_lds;\n    LOCAL Lds& lds = *(LOCAL Lds*)&s_lds;\n    const int lane = threadIdx.x & 63, wave = __builtin_amdgcn_readfirstlane(threadIdx.x >> 6);\n    const CodeAhead<13 * KB> code(wave, lane);\n    const int group = blockIdx.x, late = group - a.products;\n    // The hardware deals workgroups to the 8 dies in turn. With a multiple of 8 heads those of a head are all on one die, and find in its\n    // L2 what the others wrote.\n    if (late < 0) {\n        const int head = group % a.count, piece = group / a.count;\n        W_kc w_kc;\n        if (product_of<COLUMNS, HEAD>(a, a.q_b, head, piece, a.heads + head * ROWS * HEAD, a.from.arrived + head, lds, wave, lane,\n                                      [&] { w_kc.load(a, head, wave, lane); }))\n            finish_head(a, head, w_kc, lds, wave, lane);\n        if (group == 0) entries::write_kv(a.entries, a.from, a.rows, wave, lane);\n        if (group == 1 && a.wq_b.weight) entries::write_keys(a.entries, a.from, a.rows, wave, lane);\n    } else {\n        const int head = late % INDEX_HEADS, piece = late / INDEX_HEADS;\n        if (product_of<INDEX_COLUMNS, INDEX_DIM>(a, a.wq_b, head, piece, a.index_heads + head * ROWS * INDEX_DIM,\n                                                 a.from.arrived + a.count + head, lds, wave, lane, [] {}))\n            finish_index_head(a, head, wave, lane);\n    }\n}\n\ninline void launch(Args a, bool index, hipStream_t stream) {\n    auto go = [&](auto kernel, int columns, int index_columns) {\n        a.products = a.count * (HEAD / 16 / columns);\n        const int groups = a.products + (index ? INDEX_HEADS * (INDEX_DIM / 16 / index_columns) : 0);\n        kernel<<<groups, WAVES * 64, 0, stream>>>(a);\n    };\n    if (a.count <= 8) return go(kernel<1, 2>, 1, 2);\n    if (a.count <= 16) return go(kernel<2, 2>, 2, 2);\n    go(kernel<4, 2>, 4, 2);\n}\n\n}  // namespace expand\n",
+    "index.h": "// 128 values as the index has them, of a head or of a key: the first 64 rotated, all through the Hadamard transform, in FP8 at a power\n// of two.\n#pragma once\n#include \"common.h\"\n\nnamespace index_code {\n\ntemplate <int XOR>\n__device__ __forceinline__ void butterflies(float (&z)[8], int place) {\n    const float sign = place & XOR ? -1.f : 1.f;\n#pragma unroll\n    for (int i = 0; i < 8; ++i) z[i] = fmaf(z[i], sign, other_lane<XOR>(z[i]));\n}\n\n// z: of the 16 lanes of a row, number `place` has values place * 8 + 0..7. It returns their codes.\n__device__ __forceinline__ i32x2 made(float (&z)[8], const __bf16* turns, int place, float& scale) {\n    const i32x2 cos = ((const i32x2*)turns)[place % 8], sin = ((const i32x2*)(turns + ROPE / 2))[place % 8];\n    if (place < 8) {\n        const f32x4 c = floats(cos[0], cos[1]), s = floats(sin[0], sin[1]);\n#pragma unroll\n        for (int i = 0; i < 4; ++i) {\n            turn_pair(z[i * 2], z[i * 2 + 1], c[i], s[i]);\n            z[i * 2] = bf16(z[i * 2]), z[i * 2 + 1] = bf16(z[i * 2 + 1]);\n        }\n    }\n#pragma unroll\n    for (int apart = 1; apart < 8; apart *= 2)\n#pragma unroll\n        for (int i = 0; i < 8; ++i)\n            if (!(i & apart)) {\n                const float x = alone(z[i]), y = alone(z[i | apart]);\n                z[i] = x + y, z[i | apart] = x - y;\n            }\n    butterflies<1>(z, place), butterflies<2>(z, place), butterflies<4>(z, place), butterflies<8>(z, place);\n    f32x4 v[2];\n#pragma unroll\n    for (int i = 0; i < 2; ++i) v[i] = bf16(f32x4{z[i * 4], z[i * 4 + 1], z[i * 4 + 2], z[i * 4 + 3]} * ROOT_128TH);\n    scale = power_scale(highest_of<16>(fmaxf(most(v[0]), most(v[1]))));\n    const float inverse = 1.f / scale;\n    return {fp8x4(v[0] * inverse), fp8x4(v[1] * inverse)};\n}\n\n}  // namespace index_code\n",
+    "kernel.hip": "// GLM-5.3's attention up to its scores, of up to 16 rows, in two launches: what comes of hidden_states (project.h), and what comes of\n// q_lora, up to what the attention takes, with what is written to the caches (expand.h).\n#include <ATen/ATen.h>\n#include <ATen/hip/HIPContext.h>\n#include <c10/hip/HIPException.h>\n#include <torch/library.h>\n\n#include <tuple>\n\n#include \"expand.h\"\n#include \"project.h\"\n\nnamespace {\n\ntemplate <typename T>\nconst T* data(const at::Tensor& t) {\n    return (const T*)t.const_data_ptr();\n}\n\ntemplate <typename T>\nT* written(const at::Tensor& t) {\n    return (T*)t.mutable_data_ptr();\n}\n\nstruct Steps {\n    project::Args project{};\n    expand::Args expand{};\n    at::Tensor query;\n};\n\nvoid launch(Steps& s, const at::Tensor& like) {\n    const int rows = s.project.rows, count = s.expand.count;\n    const bool index = s.project.weights_proj;\n    if (rows == 0) return;\n    const auto bf16 = like.options(), f32 = bf16.dtype(at::kFloat);\n    const at::Tensor q_lora = at::empty({ROWS, Q_LORA}, bf16), others = at::empty({ROWS, OTHERS}, bf16);\n    const at::Tensor turns = at::empty({ROWS, ROPE}, bf16), squares = at::empty({ROWS, SQUARES}, f32);\n    const at::Tensor gates = at::empty({index ? ROWS : 0, INDEX_HEADS, GATE_PARTS}, f32);\n    const at::Tensor arrived = at::empty({count + INDEX_HEADS}, bf16.dtype(at::kInt)), heads = at::empty({count, ROWS, HEAD}, bf16);\n    const at::Tensor index_heads = at::empty({index ? INDEX_HEADS : 0, ROWS, INDEX_DIM}, bf16);\n    s.project.to = s.expand.from = {written<__bf16>(q_lora), written<__bf16>(others), written<float>(squares),\n                                    written<float>(gates),   written<__bf16>(turns),  written<int>(arrived)};\n    s.project.counters = count + INDEX_HEADS;\n    s.expand.heads = written<__bf16>(heads), s.expand.index_heads = written<__bf16>(index_heads);\n    const hipStream_t stream = at::hip::getCurrentHIPStream();\n    project::launch(s.project, stream);\n    expand::launch(s.expand, index, stream);\n    C10_HIP_CHECK(hipGetLastError());\n}\n\nSteps steps(const at::Tensor& hidden_states, const at::Tensor& qkv_a_proj_weight, const at::Tensor& qkv_a_proj_weight_scale_inv,\n            const at::Tensor& q_a_layernorm_weight, const at::Tensor& kv_a_layernorm_weight, double rms_norm_eps,\n            const at::Tensor& q_b_proj_weight, const at::Tensor& q_b_proj_weight_scale_inv, const at::Tensor& w_kc,\n            const at::Tensor& w_scale, const at::Tensor& positions, const at::Tensor& cos_cache, const at::Tensor& sin_cache,\n            const at::Tensor& out_cache_loc, at::Tensor& kv_cache) {\n    TORCH_CHECK(hidden_states.size(1) == HIDDEN && q_a_layernorm_weight.size(0) == Q_LORA && w_kc.size(1) == NOPE && w_kc.size(2) == LATENT,\n                \"GLM-5.3's sizes: 6144 values a row, 2048 of q_lora, heads of 192 and 64, 512 latent\");\n    TORCH_CHECK(hidden_states.size(0) <= ROWS, \"up to 16 rows\");\n    TORCH_CHECK(w_kc.size(0) % 8 == 0, \"a multiple of 8 heads, as many for each die\");\n    TORCH_CHECK(hidden_states.is_contiguous() && kv_cache.is_contiguous() && positions.is_contiguous() && out_cache_loc.is_contiguous(),\n                \"hidden_states, the pool, positions and out_cache_loc are to be contiguous\");\n    Steps s;\n    const int rows = (int)hidden_states.size(0), heads = (int)w_kc.size(0);\n    s.query = at::empty({rows, heads, ENTRY}, kv_cache.options());\n    s.project.x = data<__bf16>(hidden_states), s.project.qkv_a = {data<char>(qkv_a_proj_weight), data<float>(qkv_a_proj_weight_scale_inv)};\n    s.project.q_norm = data<__bf16>(q_a_layernorm_weight), s.project.positions = data<int64_t>(positions);\n    s.project.cos = data<__bf16>(cos_cache), s.project.sin = data<__bf16>(sin_cache);\n    s.expand.q_b = {data<char>(q_b_proj_weight), data<float>(q_b_proj_weight_scale_inv)};\n    s.expand.w_kc = data<char>(w_kc), s.expand.w_scale = data<float>(w_scale), s.expand.eps = (float)rms_norm_eps;\n    s.expand.query = written<char>(s.query), s.expand.count = heads, s.project.rows = s.expand.rows = rows;\n    s.expand.entries.slots = data<int64_t>(out_cache_loc), s.expand.entries.latent_norm = data<__bf16>(kv_a_layernorm_weight);\n    s.expand.entries.eps = (float)rms_norm_eps, s.expand.entries.kv_cache = written<char>(kv_cache);\n    return s;\n}\n\n#define QUERY_TYPES                                                                                                              \\\n    const at::Tensor &hidden_states, const at::Tensor &qkv_a_proj_weight, const at::Tensor &qkv_a_proj_weight_scale_inv,          \\\n        const at::Tensor &q_a_layernorm_weight, const at::Tensor &kv_a_layernorm_weight, double rms_norm_eps,                     \\\n        const at::Tensor &q_b_proj_weight, const at::Tensor &q_b_proj_weight_scale_inv, const at::Tensor &w_kc,                   \\\n        const at::Tensor &w_scale, const at::Tensor &positions, const at::Tensor &cos_cache, const at::Tensor &sin_cache,         \\\n        const at::Tensor &out_cache_loc, at::Tensor kv_cache\n#define QUERY_INPUTS                                                                                                             \\\n    hidden_states, qkv_a_proj_weight, qkv_a_proj_weight_scale_inv, q_a_layernorm_weight, kv_a_layernorm_weight, rms_norm_eps,    \\\n        q_b_proj_weight, q_b_proj_weight_scale_inv, w_kc, w_scale, positions, cos_cache, sin_cache, out_cache_loc, kv_cache\n\nat::Tensor query(QUERY_TYPES) {\n    Steps s = steps(QUERY_INPUTS);\n    launch(s, hidden_states);\n    return s.query;\n}\n\nstd::tuple<at::Tensor, at::Tensor, at::Tensor> query_and_index(QUERY_TYPES, const at::Tensor& wq_b_weight,\n                                                               const at::Tensor& wq_b_weight_scale_inv, const at::Tensor& wk_weight,\n                                                               const at::Tensor& wk_weight_scale_inv,\n                                                               const at::Tensor& weights_proj_weight, const at::Tensor& k_norm_weight,\n                                                               const at::Tensor& k_norm_bias, double k_norm_eps, at::Tensor index_k_cache) {\n    TORCH_CHECK(weights_proj_weight.size(0) == INDEX_HEADS && index_k_cache.size(1) == PAGE_BYTES,\n                \"32 index heads of 128 values, pages of 64 keys\");\n    TORCH_CHECK(weights_proj_weight.is_contiguous() && index_k_cache.is_contiguous(),\n                \"weights_proj and the index cache are to be contiguous\");\n    Steps s = steps(QUERY_INPUTS);\n    const int rows = s.project.rows;\n    at::Tensor heads = at::empty({rows, INDEX_HEADS, INDEX_DIM}, kv_cache.options());\n    at::Tensor gates = at::empty({rows, INDEX_HEADS}, w_scale.options());\n    s.project.wk = {data<char>(wk_weight), data<float>(wk_weight_scale_inv)}, s.project.weights_proj = data<__bf16>(weights_proj_weight);\n    s.expand.wq_b = {data<char>(wq_b_weight), data<float>(wq_b_weight_scale_inv)};\n    s.expand.entries.index_k_cache = written<char>(index_k_cache), s.expand.entries.key_eps = (float)k_norm_eps;\n    s.expand.entries.key_norm = data<__bf16>(k_norm_weight), s.expand.entries.key_bias = data<__bf16>(k_norm_bias);\n    s.expand.index_query = written<char>(heads), s.expand.gates = written<float>(gates);\n    launch(s, hidden_states);\n    return {s.query, heads, gates};\n}\n\n}  // namespace\n\n#define TORCH_LIBRARY_EXPAND(ns, m) TORCH_LIBRARY(ns, m)\n#define QUERY_SCHEMA                                                                                                                    \\\n    \"Tensor hidden_states, Tensor qkv_a_proj_weight, Tensor qkv_a_proj_weight_scale_inv, Tensor q_a_layernorm_weight, Tensor\"           \\\n    \" kv_a_layernorm_weight, float rms_norm_eps, Tensor q_b_proj_weight, Tensor q_b_proj_weight_scale_inv, Tensor w_kc, Tensor w_scale,\" \\\n    \" Tensor positions, Tensor cos_cache, Tensor sin_cache, Tensor out_cache_loc, Tensor(a!) kv_cache\"\nTORCH_LIBRARY_EXPAND(TORCH_EXTENSION_NAME, m) {\n    m.def(\"query(\" QUERY_SCHEMA \") -> Tensor\", &query);\n    m.def(\"query_and_index(\" QUERY_SCHEMA\n          \", Tensor wq_b_weight, Tensor wq_b_weight_scale_inv, Tensor wk_weight, Tensor wk_weight_scale_inv, Tensor weights_proj_weight,\"\n          \" Tensor k_norm_weight, Tensor k_norm_bias, float k_norm_eps, Tensor(b!) index_k_cache) -> (Tensor, Tensor, Tensor)\",\n          &query_and_index);\n}\n",
+    "project.h": "// What comes of hidden_states: qkv_a_proj, and in a layer that selects its tokens wk and weights_proj. A workgroup has 16 outputs, and\n// its waves share k. Each workgroup quantizes the rows for itself, which takes less time than a launch.\n#pragma once\n#include \"common.h\"\n\nconstexpr int OTHERS = ENTRY + INDEX_DIM, SQUARES = (Q_LORA + LATENT) / 16, GATE_PARTS = 12;\n// What this launch hands the next one.\nstruct Projected {\n    // q_a times its norm's weight but not normalized: the norm is a factor of the whole row, which changes no FP8 code, and the next\n    // launch multiplies by it. [k / BLOCK][4 KB]: a lane has the values it has in FP8, 8 a KB\n    __bf16* q_lora;\n    __bf16* others;  // [ROWS, OTHERS]: latent, k_pe, the index's key\n    float* squares;  // [ROWS, SQUARES]: of 16 values each, of q_a, then of latent\n    float* gates;    // [ROWS, INDEX_HEADS, GATE_PARTS]: a row by a head of weights_proj, in parts of k\n    __bf16* turns;   // [ROWS, 2, ROPE / 2]: cos and sin of the row's position\n    int* arrived;    // counters of the next launch, set to 0 here\n};\n\nnamespace project {\n\nstruct Args {\n    const __bf16* x;\n    Linear qkv_a, wk;\n    const __bf16 *weights_proj, *q_norm;\n    const int64_t* positions;\n    const __bf16 *cos, *sin;\n    Projected to;\n    int rows, counters, products;  // products: workgroups that multiply by an FP8 weight\n};\n\n// The lanes load a row's values in the order of memory, 8 lanes 64 of them. An MFMA wants them otherwise, so they go through LDS: in\n// FP8 this has a BLOCK of the 16 rows, in bf16 half of one.\nstruct Turned {\n    char bytes[TILE_BLOCK];\n    float scales[ROWS];\n};\nstruct Lds {\n    Turned turned[WAVES];\n    f32x4 part[WAVES][64];\n};\n__device__ __forceinline__ void quantize(LOCAL Turned& to, int row, int eighth, i32x4 low, i32x4 high) {\n    const f32x4 v[4] = {floats(low[0], low[1]), floats(low[2], low[3]), floats(high[0], high[1]), floats(high[2], high[3])};\n    const float highest = highest_of<8>(fmaxf(fmaxf(most(v[0]), most(v[1])), fmaxf(most(v[2]), most(v[3]))));\n    const float scale = fmaxf(highest, 1e-10f) * OVER_448, inverse = __builtin_amdgcn_rcpf(scale);\n    LOCAL char* at = to.bytes + (eighth / 2 * 16 + row) * 16 + eighth % 2 * 8;\n    *(LOCAL i32x2*)at = i32x2{fp8x4(v[0] * inverse), fp8x4(v[1] * inverse)};\n    *(LOCAL i32x2*)(at + KB) = i32x2{fp8x4(v[2] * inverse), fp8x4(v[3] * inverse)};\n    to.scales[row] = scale;\n}\n__device__ __forceinline__ void turn_over(LOCAL Turned& to, int row, int eighth, i32x4 v) {\n    *(LOCAL i32x4*)(to.bytes + eighth / 4 * KB + (eighth % 4 * 16 + row) * 16) = v;\n}\n\n// EIGHTHS x 64 values from `first` on of the 8 * EIGHTS rows\ntemplate <int EIGHTS, int EIGHTHS>\n__device__ __forceinline__ void load_rows(const Args& a, int first, int lane, i32x4 (&x)[EIGHTS][EIGHTHS]) {\n#pragma unroll\n    for (int e = 0; e < EIGHTS; ++e) {\n        const int row = e * 8 + lane / 8;\n        const i32x4* from = (const i32x4*)(a.x + row * HIDDEN + first) + lane % 8;\n        if (row < a.rows)  // what is made of the other rows is never read\n#pragma unroll\n            for (int i = 0; i < EIGHTHS; ++i) x[e][i] = from[i * 8];\n    }\n    FENCE();\n}\n\ntemplate <int EIGHTS>\n__device__ __forceinline__ void multiply(const Args& a, LOCAL Lds& lds, int group, int wave, int lane) {\n    constexpr int BLOCKS = HIDDEN / BLOCK / WAVES;  // of k a wave\n    const int first = wave * BLOCKS, row = lane % 16, part = lane / 16;\n    i32x4 x[EIGHTS][BLOCKS * 2];\n    load_rows(a, first * BLOCK, lane, x);\n    const bool key = group >= QKV_A / 16, low_rank = group < Q_LORA / 16;\n    const int tile = key ? group - QKV_A / 16 : group;\n    const Linear linear = key ? a.wk : a.qkv_a;\n    i32x4 weights[BLOCKS][2];\n    float w_scale[BLOCKS];\n#pragma unroll\n    for (int i = 0; i < BLOCKS * 2; ++i)\n        weights[i / 2][i % 2] = weight_of_kb(linear.weight + ((int64_t)tile * (HIDDEN / BLOCK) + first) * TILE_BLOCK + i * KB, lane);\n#pragma unroll\n    for (int b = 0; b < BLOCKS; ++b) w_scale[b] = ((const CONSTANT float*)linear.scale)[tile / 8 * (HIDDEN / BLOCK) + first + b];\n    i32x2 norm;\n    if (wave == 0 && low_rank) norm = ((const i32x2*)a.q_norm)[group * 4 + part];\n    FENCE();\n    LOCAL Turned& turned = lds.turned[wave];\n    f32x4 acc = 0.f;\n#pragma unroll\n    for (int b = 0; b < BLOCKS; ++b) {\n#pragma unroll\n        for (int e = 0; e < EIGHTS; ++e) quantize(turned, e * 8 + lane / 8, lane % 8, x[e][b * 2], x[e][b * 2 + 1]);\n        lanes_meet();\n        const LOCAL i32x4* at = (const LOCAL i32x4*)turned.bytes + lane;\n        const i32x8 rows = joined(at[0], at[64]);\n        const float scale = turned.scales[row] * w_scale[b];\n        lanes_meet();\n        acc += scale * product(joined(weights[b][0], weights[b][1]), rows);\n    }\n    lds.part[wave][lane] = acc;\n    meet();\n    if (wave > 0 || row >= a.rows) return;\n    f32x4 y = lds.part[0][lane];\n#pragma unroll\n    for (int w = 1; w < WAVES; ++w) y += lds.part[w][lane];\n    y = bf16(y);\n    if (group < SQUARES) {\n        const float squares = over_parts(total(y * y), sum);\n        if (part == 0) a.to.squares[row * SQUARES + group] = squares;\n    }\n    if (low_rank) {\n        const int at = group % 8;\n        __bf16* block = a.to.q_lora + group / 8 * (2 * KB) + at / 4 * KB + part / 2 * (KB / 2);\n        *(bf16x4*)(block + (at % 4 * 16 + row) * 8 + part % 2 * 4) = halves(y * floats(norm[0], norm[1]));\n    } else {\n        *(bf16x4*)(a.to.others + row * OTHERS + group * 16 - Q_LORA + part * 4) = halves(y);\n    }\n}\n\n// The gates over a part of k, in bf16; a wave has 64 values of it and 16 heads.\ntemplate <int EIGHTS>\n__device__ __forceinline__ void make_gates(const Args& a, LOCAL Lds& lds, int part_of_k, int wave, int lane) {\n    const int tile = wave % 2, first = part_of_k * (HIDDEN / GATE_PARTS) + wave / 2 * (BLOCK / 2), row = lane % 16, part = lane / 16;\n    i32x4 x[EIGHTS][1], weights[2];\n    load_rows(a, first, lane, x);\n#pragma unroll\n    for (int i = 0; i < 2; ++i) weights[i] = ((const i32x4*)(a.weights_proj + (tile * 16 + i * 8 + lane / 8) * HIDDEN + first))[lane % 8];\n    FENCE();\n    LOCAL Turned& turned = lds.turned[wave];\n    const LOCAL bf16x8* at = (const LOCAL bf16x8*)turned.bytes + lane;\n#pragma unroll\n    for (int e = 0; e < EIGHTS; ++e) turn_over(turned, e * 8 + lane / 8, lane % 8, x[e][0]);\n    lanes_meet();\n    const bf16x8 rows[2] = {at[0], at[64]};\n    lanes_meet();\n#pragma unroll\n    for (int i = 0; i < 2; ++i) turn_over(turned, i * 8 + lane / 8, lane % 8, weights[i]);\n    lanes_meet();\n    f32x4 gates = __builtin_amdgcn_mfma_f32_16x16x32_bf16(at[0], rows[0], f32x4(0.f), 0, 0, 0);\n    lds.part[wave][lane] = __builtin_amdgcn_mfma_f32_16x16x32_bf16(at[64], rows[1], gates, 0, 0, 0);\n    meet();\n    if (wave > 1 || row >= a.rows) return;\n    gates = lds.part[tile][lane];\n#pragma unroll\n    for (int w = 2; w < WAVES; w += 2) gates += lds.part[tile + w][lane];\n#pragma unroll\n    for (int i = 0; i < 4; ++i) a.to.gates[(row * INDEX_HEADS + tile * 16 + part * 4 + i) * GATE_PARTS + part_of_k] = gates[i];\n}\n\n__device__ __forceinline__ void copy_turns(const Args& a) {\n    const int row = threadIdx.x / 8, part = threadIdx.x % 4;\n    if (row >= a.rows) return;\n    const bool second = threadIdx.x % 8 >= 4;\n    const __bf16* from = (second ? a.sin : a.cos) + a.positions[row] * (ROPE / 2);\n    *(i32x4*)(a.to.turns + row * ROPE + second * (ROPE / 2) + part * 8) = *(const i32x4*)(from + part * 8);\n}\n\ntemplate <int EIGHTS>  // of rows\nKERNEL void kernel(Args a) {\n    __shared__ __attribute__((aligned(16))) Lds s_lds;\n    LOCAL Lds& lds = *(LOCAL Lds*)&s_lds;\n    const int lane = threadIdx.x & 63, wave = __builtin_amdgcn_readfirstlane(threadIdx.x >> 6);\n    const CodeAhead<(EIGHTS + 3) * KB + KB / 2> code(wave, lane);\n    const int group = blockIdx.x, late = group - a.products;\n    if (late < 0) return multiply<EIGHTS>(a, lds, group, wave, lane);\n    if (late > 0) return make_gates<EIGHTS>(a, lds, late - 1, wave, lane);\n    if (threadIdx.x < a.counters) a.to.arrived[threadIdx.x] = 0;\n    copy_turns(a);\n}\n\ninline void launch(Args a, hipStream_t stream) {\n    a.products = (QKV_A + (a.weights_proj ? INDEX_DIM : 0)) / 16;\n    const int groups = a.products + 1 + (a.weights_proj ? GATE_PARTS : 0);\n    if (a.rows <= 8) {\n        kernel<1><<<groups, WAVES * 64, 0, stream>>>(a);\n    } else {\n        kernel<2><<<groups, WAVES * 64, 0, stream>>>(a);\n    }\n}\n\n}  // namespace project\n",
+    "entries.h": "// What the rows write to the caches: a wave has 4 rows, a row 16 lanes. Slot 0 is nobody's: the rows that pad a graph have it, and\n// write nothing.\n#pragma once\n#include \"index.h\"\n#include \"project.h\"\n\nnamespace entries {\n\nstruct Args {\n    const int64_t* slots;\n    const __bf16 *latent_norm, *key_norm, *key_bias;\n    float eps, key_eps;\n    char *kv_cache, *index_k_cache;\n};\n\n// The KV entries: the latent normalized, k_pe rotated.\n__device__ __forceinline__ void write_kv(const Args& a, const Projected& from, int rows, int wave, int lane) {\n    const int row = wave * 4 + lane / 16, place = lane % 16;\n    if (row >= rows) return;\n    const __bf16 *others = from.others + row * OTHERS, *turns = from.turns + row * ROPE;\n    const int64_t slot = a.slots[row];\n    const f32x4 squares = ((const f32x4*)(from.squares + row * SQUARES + Q_LORA / 16))[place % 8];\n    i32x4 latent[4], norm[4];\n#pragma unroll\n    for (int i = 0; i < 4; ++i) latent[i] = ((const i32x4*)others)[place * 4 + i], norm[i] = ((const i32x4*)a.latent_norm)[place * 4 + i];\n    const i32x2 k_pe = ((const i32x2*)(others + LATENT))[place];\n    const int cos = ((const int*)turns)[place], sin = ((const int*)(turns + ROPE / 2))[place];\n    FENCE();\n    if (slot <= 0) return;\n    // half, as 2 lanes have the same squares\n    const float inverse = __builtin_amdgcn_rsqf(sum_of_16(total(squares)) * (0.5f / LATENT) + a.eps);\n    char* entry = a.kv_cache + slot * ENTRY;\n#pragma unroll\n    for (int i = 0; i < 2; ++i) {\n        i32x4 codes;\n#pragma unroll\n        for (int j = 0; j < 4; ++j) {\n            const i32x4 x = latent[i * 2 + j / 2], n = norm[i * 2 + j / 2];\n            codes[j] = fp8x4(bf16(floats(x[j % 2 * 2], x[j % 2 * 2 + 1]) * inverse * floats(n[j % 2 * 2], n[j % 2 * 2 + 1])));\n        }\n        ((i32x4*)entry)[place * 2 + i] = codes;\n    }\n    const f32x2 c = floats(cos), s = floats(sin), low = floats(k_pe[0]), high = floats(k_pe[1]);\n    float v[4] = {low[0], low[1], high[0], high[1]};\n    turn_pair(v[0], v[1], c[0], s[0]), turn_pair(v[2], v[3], c[1], s[1]);\n    ((int*)(entry + LATENT))[place] = fp8x4(f32x4{v[0], v[1], v[2], v[3]});\n}\n\n// The index keys, normalized and then as an index head's values.\n__device__ __forceinline__ void write_keys(const Args& a, const Projected& from, int rows, int wave, int lane) {\n    const int row = wave * 4 + lane / 16, place = lane % 16;\n    if (row >= rows) return;\n    const int64_t slot = a.slots[row];\n    const i32x4 key = ((const i32x4*)(from.others + row * OTHERS + ENTRY))[place];\n    const i32x4 norm = ((const i32x4*)a.key_norm)[place], bias = ((const i32x4*)a.key_bias)[place];\n    float z[8], mean = 0.f, squares = 0.f, scale;\n#pragma unroll\n    for (int i = 0; i < 8; ++i) z[i] = floats(key[i / 2])[i % 2], mean = alone(mean) + z[i];\n    mean = sum_of_16(mean) * (1.f / INDEX_DIM);\n#pragma unroll\n    for (int i = 0; i < 8; ++i) z[i] -= mean, squares = alone(squares) + z[i] * z[i];\n    const float inverse_std = __builtin_amdgcn_rsqf(sum_of_16(squares) * (1.f / INDEX_DIM) + a.key_eps);\n#pragma unroll\n    for (int i = 0; i < 8; ++i) z[i] = bf16(z[i] * inverse_std * floats(norm[i / 2])[i % 2] + floats(bias[i / 2])[i % 2]);\n    const i32x2 codes = index_code::made(z, from.turns + row * ROPE, place, scale);\n    if (slot <= 0) return;\n    char* page = a.index_k_cache + slot / PAGE * PAGE_BYTES;  // [key / 16, value / 16, key % 16, value % 16], then the scales\n    const int key_of_page = (int)(slot % PAGE);\n    *(i32x2*)(page + key_of_page / 16 * (16 * INDEX_DIM) + key_of_page % 16 * 16 + place / 2 * 256 + place % 2 * 8) = codes;\n    if (place == 0) *(float*)(page + PAGE * INDEX_DIM + key_of_page * 4) = scale;\n}\n\n}  // namespace entries\n"
+  }
+}

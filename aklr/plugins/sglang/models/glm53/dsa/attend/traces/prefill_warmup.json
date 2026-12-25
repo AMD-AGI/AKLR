@@ -1,0 +1,9 @@
+{
+  "description": "Batches of SGLang's warm-up: every row lists slot 0 alone.",
+  "slots": 3120768,
+  "steps": [
+    {"rows": 64, "requests": []},
+    {"rows": 2048, "requests": []},
+    {"rows": 8192, "requests": []}
+  ]
+}

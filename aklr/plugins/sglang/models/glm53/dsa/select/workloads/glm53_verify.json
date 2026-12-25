@@ -1,0 +1,420 @@
+{
+  "description": "The 2048 KV entries each row attends in verify and decode, in the 21 of 78 layers that select them. GLM-5.3 on MI355X as SGLang 1.0.0 serves it, with FP8 attention weights and an FP8 KV cache. A verify step has 6 rows a request (5 tokens that the draft model guessed and the one before them), a draft step has 1. Steps have up to 480 rows with tensor parallel, up to 192 on a GPU with data-parallel attention. The sizes of the caches and of the page table are a server's settings and are left open.",
+  "workloads": [
+    {
+      "operator": "sglang.glm53_dsa_select_verify@1",
+      "axes": {
+        "rows": {
+          "fixed": 6
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_gates": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "seq_lens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "rows_per_request": {
+          "scalar": 6
+        }
+      },
+      "traces": [
+        "traces/verify_6.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_select_verify@1",
+      "axes": {
+        "rows": {
+          "fixed": 12
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_gates": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "seq_lens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "rows_per_request": {
+          "scalar": 6
+        }
+      },
+      "traces": [
+        "traces/verify_12.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_select_verify@1",
+      "axes": {
+        "rows": {
+          "range": [
+            13,
+            32
+          ]
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_gates": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "seq_lens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "rows_per_request": {
+          "scalar": 6
+        }
+      },
+      "traces": [
+        "traces/verify_13_32.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_select_verify@1",
+      "axes": {
+        "rows": {
+          "range": [
+            33,
+            192
+          ]
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_gates": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "seq_lens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "rows_per_request": {
+          "scalar": 6
+        }
+      },
+      "traces": [
+        "traces/verify_33_192.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_select_verify@1",
+      "axes": {
+        "rows": {
+          "range": [
+            193,
+            480
+          ]
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_gates": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "seq_lens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "rows_per_request": {
+          "scalar": 6
+        }
+      },
+      "traces": [
+        "traces/verify_193_480.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_select_verify@1",
+      "axes": {
+        "rows": {
+          "fixed": 1
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_gates": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "seq_lens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "rows_per_request": {
+          "scalar": 1
+        }
+      },
+      "traces": [
+        "traces/decode_1.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_select_verify@1",
+      "axes": {
+        "rows": {
+          "range": [
+            2,
+            32
+          ]
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_gates": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "seq_lens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "rows_per_request": {
+          "scalar": 1
+        }
+      },
+      "traces": [
+        "traces/decode_2_32.json"
+      ]
+    },
+    {
+      "operator": "sglang.glm53_dsa_select_verify@1",
+      "axes": {
+        "rows": {
+          "range": [
+            33,
+            80
+          ]
+        },
+        "index_heads": {
+          "fixed": 32
+        },
+        "index_dim": {
+          "fixed": 128
+        },
+        "page_bytes": {
+          "fixed": 8448
+        }
+      },
+      "inputs": {
+        "index_query": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_gates": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_k_cache": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "seq_lens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "rows_per_request": {
+          "scalar": 1
+        }
+      },
+      "traces": [
+        "traces/decode_33_80.json"
+      ]
+    }
+  ]
+}

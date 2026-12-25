@@ -1,0 +1,499 @@
+{
+  "operator": "sglang.qwen38_qsa_prepare_prefill@1",
+  "description": "What a Qwen3.8-Flash-Next sparse attention layer makes of a prefill step's rows, for 1 to 16384 rows, in three launches: the rows quantized to FP8, in Triton; both projections side by side, one FP8 GEMM on two weights, in FlyDSL; the norms and the rotary embedding, a workgroup a row, in FlyDSL.",
+  "authors": [
+    "xiaobochen-amd"
+  ],
+  "arch": "gfx950",
+  "workloads": [
+    {
+      "operator": "sglang.qwen38_qsa_prepare_prefill@1",
+      "axes": {
+        "m": {
+          "range": [
+            1,
+            512
+          ]
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "kv_heads": {
+          "scalar": 2
+        }
+      },
+      "traces": [
+        "traces/prefill_m_1_512.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare_prefill@1",
+      "axes": {
+        "m": {
+          "range": [
+            513,
+            2048
+          ]
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "kv_heads": {
+          "scalar": 2
+        }
+      },
+      "traces": [
+        "traces/prefill_m_513_2048.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare_prefill@1",
+      "axes": {
+        "m": {
+          "range": [
+            2049,
+            8192
+          ]
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "kv_heads": {
+          "scalar": 2
+        }
+      },
+      "traces": [
+        "traces/prefill_m_2049_8192.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare_prefill@1",
+      "axes": {
+        "m": {
+          "range": [
+            8193,
+            16383
+          ]
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "kv_heads": {
+          "scalar": 2
+        }
+      },
+      "traces": [
+        "traces/prefill_m_8193_16383.json"
+      ]
+    },
+    {
+      "operator": "sglang.qwen38_qsa_prepare_prefill@1",
+      "axes": {
+        "m": {
+          "fixed": 16384
+        },
+        "n": {
+          "fixed": 2560
+        },
+        "qkv": {
+          "fixed": 13312
+        },
+        "one": {
+          "fixed": 1
+        },
+        "iqk": {
+          "fixed": 640
+        },
+        "d": {
+          "fixed": 256
+        },
+        "e": {
+          "fixed": 128
+        },
+        "axes": {
+          "fixed": 3
+        },
+        "rotary": {
+          "fixed": 64
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "qkv_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "qkv_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "index_qk_proj_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "index_qk_proj_weight_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "index_q_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-06
+        },
+        "positions": {
+          "tensor": {
+            "dtype": "int64"
+          }
+        },
+        "cos_sin_cache": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "kv_heads": {
+          "scalar": 2
+        }
+      },
+      "traces": [
+        "traces/prefill_m_16384.json"
+      ]
+    }
+  ],
+  "language": "flydsl",
+  "requires": {
+    "flydsl": ">=0.5.1",
+    "triton": ">=3.8"
+  },
+  "entry": "kernel.py::run",
+  "sources": {
+    "fp8_gemm.py": "\"\"\"An FP8 GEMM with a scale a row and a scale a column on weights in aiter's (16, 16) shuffle, bf16 out. A workgroup has a\ntile of rows and columns and walks K a step at a time. A step's rows go to LDS by DMA, where its 4 waves read them; a wave\nhas a quarter of the columns and loads their weights to registers; both are issued while the step before is computed.\"\"\"\n\nimport functools\nimport inspect\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl._mlir import ir\nfrom flydsl._mlir.dialects import llvm\nfrom flydsl._mlir.dialects import rocdl as rocdl_d\nfrom flydsl.expr import const_expr, gpu, range_constexpr, rocdl\nfrom flydsl.expr.typing import T\n\nWAVES = 4\nTHREADS = WAVES * 64\nXCDS = 8\nAHEAD = 2  # tiles of 16 rows read from LDS before their MFMA\n\n\ndef _raw(v):\n    return fx.arith.unwrap(v.ir_value() if hasattr(v, \"ir_value\") else v)\n\n\ndef _buffer(address, count):\n    \"\"\"The bounds-checked buffer of count bytes at an address: a load past it reads 0, a store past it is dropped.\"\"\"\n    pointer = fx.inttoptr(fx.PointerType.get(T.i8, fx.AddressSpace.Global), address)\n    return _raw(rocdl.get_buffer_rsrc(rocdl.make_buffer_ptr(pointer, num_records_bytes=count)))\n\n\ndef _load(kind, buffer, offset):\n    none = ir.IntegerAttr.get(T.i32, 0)\n    return rocdl_d.RawPtrBufferLoadOp(kind, buffer, _raw(fx.Int32(offset)), fx.arith.constant(0), aux=none).result\n\n\ndef _store(value, buffer, offset):\n    none = ir.IntegerAttr.get(T.i32, 0)\n    rocdl_d.RawPtrBufferStoreOp(_raw(value), buffer, _raw(offset), fx.arith.constant(0), aux=none)\n\n\ndef _to_lds(buffer, offset, address):\n    \"\"\"16 bytes a lane from a buffer to LDS, from the wave's address on.\"\"\"\n    pointer = llvm.IntToPtrOp(ir.Type.parse(\"!llvm.ptr<3>\"), _raw(address)).result\n    zero = fx.arith.constant(0)\n    rocdl_d.raw_ptr_buffer_load_async_lds(buffer, pointer, fx.arith.constant(16), _raw(offset), zero, zero)\n\n\ndef _mfma(a, b, acc):\n    return rocdl.mfma_scale_f32_16x16x128_f8f6f4(T.f32x4, [a, b, acc, 0, 0, 0, 127, 0, 127])\n\n\ndef _pair(a, b):\n    \"\"\"Two loads of 16 bytes as the 32 bytes of 128 values an MFMA takes.\"\"\"\n    return fx.Vector(a).shuffle(fx.Vector(b), list(range(8))).ir_value()\n\n\ndef _tile_of(workgroup, grid_m, grid_n):\n    \"\"\"The tile's place along the rows and the columns. The hardware deals workgroups out to the XCDs in turn; one after\n    another, those of an XCD take 8 rows of tiles column by column, so tiles of the same weights are in its L2 together.\"\"\"\n    count, xcd = grid_m * grid_n, workgroup % XCDS\n    more = count % XCDS\n    mine = xcd * (count // XCDS) + (xcd < more).select(xcd, more) + workgroup // XCDS\n    first, left = mine // (8 * grid_n) * 8, mine % (8 * grid_n)\n    high = (grid_m - first < 8).select(grid_m - first, fx.Int32(8))\n    return first + left % high, left // high\n\n\n@functools.cache\ndef _build(k, tile_m, tile_n, width, head_dim):\n    step = 128 if tile_n > 128 else 256  # of K; the shorter keeps a wave to half the registers, for two workgroups a CU\n    steps, chunks = k // step, range(step // 64)\n    row_tiles, column_tiles = tile_m // 16, tile_n // 16 // WAVES\n    stage_bytes = tile_m * step\n\n    @fx.struct\n    class Rows:\n        words: fx.Array[fx.Int32, 2 * stage_bytes // 4, 16]\n\n    @flyc.kernel(name=f\"fp8_gemm_{k}_{tile_m}x{tile_n}\", known_block_size=(THREADS, 1, 1))\n    def gemm(\n        a_ptr: fx.Int64,\n        b_ptr: fx.Int64,\n        a_scale_ptr: fx.Int64,\n        b_scale_ptr: fx.Int64,\n        out_ptr: fx.Int64,\n        rows: fx.Int32,\n        columns: fx.Int32,\n        first_columns: fx.Int32,\n        second_ptr: fx.Int64,\n        second_scale_ptr: fx.Int64,\n    ):\n        thread = fx.Int32(gpu.thread_id(\"x\"))\n        lane, wave = thread % 64, thread // 64\n        grid_m, grid_n = (rows + tile_m - 1) // tile_m, (columns + tile_n - 1) // tile_n\n        row_tile, column_tile = _tile_of(fx.Int32(gpu.block_id(\"x\")), grid_m, grid_n)\n        first_row, first_column = row_tile * tile_m, column_tile * tile_n\n        wave_column = wave * (tile_n // WAVES)\n        second = first_column >= first_columns\n        column = first_column - second.select(first_columns, fx.Int32(0)) + wave_column  # of its weight\n        its_columns = second.select(columns - first_columns, first_columns)\n        a, a_scale = _buffer(a_ptr, fx.Int64(rows) * k), _buffer(a_scale_ptr, rows * 4)\n        b = _buffer(second.select(second_ptr, b_ptr), fx.Int64(its_columns) * k)\n        b_scale = _buffer(second.select(second_scale_ptr, b_scale_ptr), its_columns * 4)\n\n        four, shared = fx.Vector.make_type(4, fx.Int32), fx.PointerType.get(T.i32, fx.AddressSpace.Shared, 16)\n        lds = fx.Int32(fx.ptrtoint(fx.SharedAllocator().allocate(Rows).peek().words.ptr))\n        wave_bytes = fx.Int32(rocdl.readfirstlane(T.i32, _raw(wave * 1024)))\n        start = column_tile // 7 % steps  # tiles of other weights read other channels of the memory\n\n        def swizzled(at, row):\n            \"\"\"Where byte at of a step's row is in LDS: lanes that read together, 16 rows, read different banks.\"\"\"\n            return at ^ (row % (step // 16) * 16)\n\n        def load(s):\n            \"\"\"Issues step s's rows, to LDS, and its weights: the 32 bytes a lane of each 16 columns and 128 of K.\"\"\"\n            at = start + s\n            first_k = (at >= steps).select(at - steps, at) * step\n            for place in range_constexpr(0, stage_bytes, THREADS * 16):\n                at = place + thread * 16\n                row = at // step\n                offset = (first_row + row) * k + first_k + swizzled(at % step, row)\n                _to_lds(a, offset, lds + s % 2 * stage_bytes + place + wave_bytes)\n            rocdl.asyncmark()\n            at = column * k + first_k * 16 + lane * 16\n            its = [[_load(T.i32x4, b, at + n * (16 * k) + c * 1024) for c in chunks] for n in range(column_tiles)]\n            return [[_pair(*of_n[c : c + 2]) for of_n in its] for c in chunks[::2]]\n\n        lane_at = [swizzled(c * 64 + lane // 16 * 16, lane % 16) + lane % 16 * step for c in chunks]\n        order = [(c, r) for c in chunks[::2] for r in range(row_tiles)]\n        weights = load(0)\n        accs = [[fx.Vector.filled(4, 0.0, fx.Float32).ir_value() for _ in range(column_tiles)] for _ in range(row_tiles)]\n        rocdl.wait_asyncmark(0)\n        gpu.barrier()\n        for s in range_constexpr(steps):\n            if const_expr(s + 1 < steps):\n                after = load(s + 1)\n            else:  # the scales, so that the end waits for no load\n                by_row = [_load(T.f32x4, a_scale, (first_row + r * 16 + lane // 16 * 4) * 4) for r in range(row_tiles)]\n                at = (column + lane % 16) * 4\n                by_column = [fx.Float32(_load(T.f32, b_scale, at + n * 64)) for n in range(column_tiles)]\n            rocdl.sched_barrier(0)\n            tiles = []\n            for i in range_constexpr(len(order) + AHEAD):\n                if const_expr(i < len(order)):\n                    c, r = order[i]\n                    at = [lds + s % 2 * stage_bytes + r * (16 * step) + lane_at[c + half] for half in range(2)]\n                    tiles.append(_pair(*[fx.ptr_load(fx.inttoptr(shared, half), result_type=four) for half in at]))\n                if const_expr(i >= AHEAD):\n                    c, r = order[i - AHEAD]\n                    for n in range_constexpr(column_tiles):\n                        accs[r][n] = _mfma(tiles[i - AHEAD], weights[c // 2][n], accs[r][n])\n            if const_expr(s + 1 < steps):\n                rocdl.wait_asyncmark(0)\n                gpu.barrier()\n                weights = after\n\n        # Without a head_dim out is one matrix. Else gates and queries take turns in the first weight's outputs, a head each,\n        # and have a matrix each of width columns, one after the other; the last has the rest.\n        matrix, to, its_width = fx.Int32(0), first_column, fx.Int32(width)\n        if const_expr(head_dim):\n            of_a_head, head = first_column < 2 * width, first_column // head_dim\n            matrix = of_a_head.select((head + 1) % 2, fx.Int32(2))\n            to = of_a_head.select(head // 2 * head_dim + first_column % head_dim, first_column - 2 * width)\n            its_width = of_a_head.select(its_width, columns - 2 * width)\n        out = _buffer(out_ptr + fx.Int64(matrix) * rows * (width * 2), fx.Int64(rows) * its_width * 2)\n\n        def store():\n            for r in range_constexpr(row_tiles):\n                for n in range_constexpr(column_tiles):\n                    values = fx.Vector(accs[r][n]) * fx.Vector(by_row[r]) * by_column[n]\n                    for e in range_constexpr(4):\n                        row = first_row + r * 16 + lane // 16 * 4 + e\n                        at = row * its_width + to + wave_column + n * 16 + lane % 16\n                        _store(values[e].to(fx.BFloat16), out, at * 2)\n\n        if first_column + wave_column < columns:  # of the last tile a wave may have none\n            store()\n\n    @flyc.jit\n    def launch(\n        a_ptr: fx.Int64,\n        b_ptr: fx.Int64,\n        a_scale_ptr: fx.Int64,\n        b_scale_ptr: fx.Int64,\n        out_ptr: fx.Int64,\n        rows: fx.Int32,\n        columns: fx.Int32,\n        first_columns: fx.Int32,\n        second_ptr: fx.Int64,\n        second_scale_ptr: fx.Int64,\n        stream: fx.Stream,\n    ):\n        workgroups = ((rows + tile_m - 1) // tile_m) * ((columns + tile_n - 1) // tile_n)\n        gemm(\n            a_ptr, b_ptr, a_scale_ptr, b_scale_ptr, out_ptr, rows, columns, first_columns, second_ptr, second_scale_ptr,\n            value_attrs={\"rocdl.waves_per_eu\": 2},\n        ).launch(grid=(workgroups, 1, 1), block=(THREADS, 1, 1), stream=stream)  # fmt: skip\n\n    return flyc.compile(launch, *[0] * len(inspect.signature(launch.func).parameters), compile_only=True)\n\n\ndef fp8_gemm(a, a_scale, weights, weight_scales, out, width, tile, head_dim=0):\n    \"\"\"(a a_scale) (weights weight_scales)^T of one weight or two, in tiles of rows (multiples of 16; of 32 with more than\n    128 columns) and columns: into out [m, width], or, with the size of a head, into out one after the other the gates\n    [m, width], the queries [m, width] and what else the weights give [m, the rest].\"\"\"\n    launch = _build(a.shape[1], *tile, width, head_dim)\n    launch(\n        a.data_ptr(),\n        weights[0].data_ptr(),\n        a_scale.data_ptr(),\n        weight_scales[0].data_ptr(),\n        out.data_ptr(),\n        a.shape[0],\n        sum(len(weight) for weight in weights),\n        len(weights[0]),\n        weights[-1].data_ptr(),\n        weight_scales[-1].data_ptr(),\n        fx.Stream(torch.cuda.current_stream()),\n    )\n",
+    "heads.py": "\"\"\"The heads of rows of a prefill step, a workgroup a row, 4 values of a head a lane. Queries, keys and the index's queries are\nRMS-normalized, rounded to bf16, rotated on their first values and rounded again; the index's cosines, sines and products\nare rounded too, as sglang's are. Values and the index's key are copied to tensors of their own.\"\"\"\n\nimport functools\nimport inspect\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl.expr import const_expr, gpu, range_constexpr\nfrom flydsl.expr.typing import T\n\nWAVES = 4\nD, E, ROTARY = 256, 128, 64  # values of a head, of an index head, and the rotated ones of either\nSECTION_HEIGHT, SECTION_WIDTH = 11, 10  # of the rotary frequencies, interleaved with the 11 of the time\n\n\ndef _pointer(address, kind, align):\n    return fx.inttoptr(fx.PointerType.get(kind, fx.AddressSpace.Global, align), address)\n\n\ndef _load(address, at):\n    \"\"\"The lane's 4 values from value at of a bf16 tensor's address.\"\"\"\n    return fx.ptr_load(fx.add_offset(_pointer(address, T.bf16, 8), at), result_type=fx.Vector.make_type(4, fx.BFloat16))\n\n\ndef _store(value, address, at):\n    fx.ptr_store(value, fx.add_offset(_pointer(address, T.bf16, 8), at))\n\n\ndef _fp32(v):\n    return [fx.Vector(v)[i].to(fx.Float32) for i in range(4)]\n\n\ndef _bf16(x):\n    return x.to(fx.BFloat16).to(fx.Float32)\n\n\ndef _rotary(positions, axis_step, cos_sin, row, lane):\n    \"\"\"The cosines and sines of the lane's 4 values: of the 32 frequencies in 8 lanes, then of the same ones again.\"\"\"\n    at = [fx.add_offset(_pointer(positions, T.i64, 8), fx.Int64(axis_step) * axis + row) for axis in range(3)]\n    time, height, width = [fx.ptr_load(pointer) for pointer in at]\n    table, cos, sin = _pointer(cos_sin, T.f32, 4), [], []\n    for i in range_constexpr(4):\n        frequency = lane % 8 * 4 + i\n        of_height = (frequency % 3 == 1) & (frequency < 3 * SECTION_HEIGHT)\n        of_width = (frequency % 3 == 2) & (frequency < 3 * SECTION_WIDTH)\n        position = of_height.select(height, of_width.select(width, time))\n        place = position * ROTARY + fx.Int64(frequency)\n        cos.append(fx.ptr_load(fx.add_offset(table, place)))\n        sin.append(fx.ptr_load(fx.add_offset(table, place + ROTARY // 2)))\n    return cos, sin\n\n\ndef _turned(x, norm, eps, cos, sin, lane, size, rounded):\n    \"\"\"The lane's 4 values of a head of size values, or of two heads of size values side by side, normalized and rotated.\"\"\"\n    x, lanes = _fp32(x), size // 4  # of a head\n    total = x[0] * x[0] + x[1] * x[1] + x[2] * x[2] + x[3] * x[3]\n    for bit in range_constexpr(lanes.bit_length() - 1):\n        total = total + total.shuffle_xor(1 << bit, 64)\n    inverse, its_lane, out = fx.rsqrt(total / size + eps), lane % lanes, []\n    for i in range_constexpr(4):\n        y = _bf16(x[i] * inverse * (norm[i] + 1.0))\n        partner = y.shuffle_xor(ROTARY // 2 // 4, 64)\n        a, b = y * (_bf16(cos[i]) if rounded else cos[i]), partner * (_bf16(sin[i]) if rounded else sin[i])\n        if const_expr(rounded):\n            a, b = _bf16(a), _bf16(b)\n        rotated = (its_lane < ROTARY // 2 // 4).select(a - b, a + b)\n        out.append((its_lane < ROTARY // 4).select(rotated, y).to(fx.BFloat16))\n    return fx.Vector.from_elements(out, fx.BFloat16)\n\n\n@functools.cache\ndef _build(heads, kv, index_heads):\n    @flyc.kernel(name=\"qsa_prefill_heads\", known_block_size=(64 * WAVES, 1, 1))\n    def kernel(\n        queries: fx.Int64,\n        others: fx.Int64,\n        q_norm: fx.Int64,\n        k_norm: fx.Int64,\n        index_q_norm: fx.Int64,\n        positions: fx.Int64,\n        cos_sin: fx.Int64,\n        query: fx.Int64,\n        index_query: fx.Int64,\n        key: fx.Int64,\n        value: fx.Int64,\n        index_key: fx.Int64,\n        others_width: fx.Int32,\n        axis_step: fx.Int32,\n        eps: fx.Float32,\n    ):\n        thread, row = fx.Int32(gpu.thread_id(\"x\")), fx.Int64(gpu.block_id(\"x\"))\n        lane, wave = thread % 64, thread // 64\n        cos, sin = _rotary(positions, axis_step, cos_sin, row, lane)\n        first = lane * 4\n        source, values_at, index_at = row * others_width + first, kv * D, 2 * kv * D\n\n        def keys():\n            norm = _fp32(_load(k_norm, first))\n            for head, x in enumerate([_load(others, source + head * D) for head in range(kv)]):\n                _store(_turned(x, norm, eps, cos, sin, lane, D, False), key, (row * kv + head) * D + first)\n\n        def values():\n            for head, x in enumerate([_load(others, source + values_at + head * D) for head in range(kv)]):\n                _store(x, value, (row * kv + head) * D + first)\n\n        def index_queries():\n            norm, pairs = _fp32(_load(index_q_norm, first % E)), range(index_heads // 2)\n            for pair, x in enumerate([_load(others, source + index_at + pair * (2 * E)) for pair in pairs]):\n                y = _turned(x, norm, eps, cos, sin, lane, E, True)\n                _store(y, index_query, (row * index_heads + 2 * pair) * E + first)\n\n        def index_keys():\n            _store(_load(others, source + index_at + index_heads * E), index_key, row * E + first)\n\n        norm, own = _fp32(_load(q_norm, first)), [wave + WAVES * i for i in range(heads // WAVES)]\n        for head, x in zip(own, [_load(queries, (row * heads + head) * D + first) for head in own]):\n            _store(_turned(x, norm, eps, cos, sin, lane, D, False), query, (row * heads + head) * D + first)\n        if wave == 0:\n            keys()\n        if wave == 1:\n            values()\n        if wave == 2:\n            index_queries()\n        if (wave == 3) & (first < E):\n            index_keys()\n\n    @flyc.jit\n    def launch(\n        queries: fx.Int64,\n        others: fx.Int64,\n        q_norm: fx.Int64,\n        k_norm: fx.Int64,\n        index_q_norm: fx.Int64,\n        positions: fx.Int64,\n        cos_sin: fx.Int64,\n        query: fx.Int64,\n        index_query: fx.Int64,\n        key: fx.Int64,\n        value: fx.Int64,\n        index_key: fx.Int64,\n        others_width: fx.Int32,\n        axis_step: fx.Int32,\n        eps: fx.Float32,\n        rows: fx.Int32,\n        stream: fx.Stream,\n    ):\n        # no fast math: it would take the roundings to bf16 and back for nothing and leave them out\n        kernel(\n            queries, others, q_norm, k_norm, index_q_norm, positions, cos_sin, query, index_query, key, value, index_key,\n            others_width, axis_step, eps,\n        ).launch(grid=(rows, 1, 1), block=(64 * WAVES, 1, 1), stream=stream)  # fmt: skip\n\n    return flyc.compile(launch, *[0] * len(inspect.signature(launch.func).parameters), compile_only=True)\n\n\ndef make_heads(queries, others, q_norm, k_norm, index_q_norm, eps, positions, cos_sin, query, index_query, key, value, index_key):\n    (rows, heads, _), kv, index_heads = query.shape, key.shape[1], index_query.shape[1]\n    tensors = (queries, others, q_norm, k_norm, index_q_norm, positions, cos_sin, query, index_query, key, value, index_key)\n    _build(heads, kv, index_heads)(\n        *[tensor.data_ptr() for tensor in tensors],\n        others.stride(0),\n        positions.stride(0),\n        eps,\n        rows,\n        fx.Stream(torch.cuda.current_stream()),\n    )\n",
+    "kernel.py": "\"\"\"What a sparse attention layer makes of the rows of a prefill step: their quantization, the two projections, then in one\nlaunch the norms and the rotations. The gate is handed on where it is projected.\"\"\"\n\nimport torch\n\nfrom .fp8_gemm import fp8_gemm\nfrom .heads import make_heads\nfrom .quantize import quantize\n\n\ndef _tile(rows):\n    \"\"\"Rows and columns of a tile: a grid of about a workgroup a CU, of two rows of tiles from 97 to 256 rows; two\n    a CU above 512.\"\"\"\n    if rows <= 96:\n        return -(-rows // 16) * 16, 64\n    if rows <= 256:\n        return -(-rows // 32) * 16, 128\n    if rows > 512:\n        return 96 if rows <= 768 else 128, 256\n    return -(-(rows - 256) // 64) * 16 + 64, 128\n\n\ndef run(\n    hidden_states,\n    qkv_proj_weight,\n    qkv_proj_weight_scale,\n    index_qk_proj_weight,\n    index_qk_proj_weight_scale,\n    q_norm_weight,\n    k_norm_weight,\n    index_q_norm_weight,\n    eps,\n    positions,\n    cos_sin_cache,\n    kv_heads,\n):\n    device, bf16 = hidden_states.device, hidden_states.dtype\n    (rows, n), columns, index_columns = hidden_states.shape, len(qkv_proj_weight), len(index_qk_proj_weight)\n    d, e = len(q_norm_weight), len(index_q_norm_weight)\n    heads = columns // d // 2 - kv_heads\n\n    def empty(*shape):\n        return torch.empty(shape, dtype=bf16, device=device)\n\n    sizes = (heads * d, heads * d, 2 * kv_heads * d + index_columns)  # the gate, the queries, the others\n    projected = empty(rows * sum(sizes))\n    gate, queries, others = (part.view(rows, -1) for part in projected.split([rows * size for size in sizes]))\n    gate = gate.view(rows, heads, d)\n    query, index_query = empty(rows, heads, d), empty(rows, index_columns // e - 1, e)\n    key, value, index_key = empty(rows, kv_heads, d), empty(rows, kv_heads, d), empty(rows, 1, e)\n    if rows == 0:\n        return query, gate, index_query, key, value, index_key\n    values = torch.empty((rows, n), dtype=torch.float8_e4m3fn, device=device)\n    scales = torch.empty((rows,), dtype=torch.float32, device=device)\n    quantize(hidden_states, values, scales)\n    weights, weight_scales = (qkv_proj_weight, index_qk_proj_weight), (qkv_proj_weight_scale, index_qk_proj_weight_scale)\n    fp8_gemm(values, scales, weights, weight_scales, projected, heads * d, _tile(rows), d)\n    make_heads(\n        queries, others, q_norm_weight, k_norm_weight, index_q_norm_weight, eps, positions, cos_sin_cache,\n        query, index_query, key, value, index_key,\n    )  # fmt: skip\n    return query, gate, index_query, key, value, index_key\n",
+    "quantize.py": "\"\"\"Rows quantized to FP8, each at its own largest magnitude, as sglang's per_token_group_quant_fp8 does it.\"\"\"\n\nimport triton\nimport triton.language as tl\n\n\n@triton.jit(do_not_specialize=[\"columns\"])\ndef _quantize(x, values, scales, columns, WIDTH: tl.constexpr):\n    row = tl.program_id(0).to(tl.int64)\n    column = tl.arange(0, WIDTH)\n    there = column < columns\n    y = tl.load(x + row * columns + column, mask=there, other=0.0).to(tl.float32)\n    scale = tl.maximum(tl.max(tl.abs(y)), 1e-10) / 448.0\n    tl.store(values + row * columns + column, tl.clamp(y * (1.0 / scale), -448.0, 448.0).to(tl.float8e4nv), mask=there)\n    tl.store(scales + row, scale)\n\n\ndef quantize(x, values, scales):\n    rows, columns = x.shape\n    _quantize[(rows,)](x, values, scales, columns, WIDTH=1 << (columns - 1).bit_length(), num_warps=4)\n"
+  }
+}
