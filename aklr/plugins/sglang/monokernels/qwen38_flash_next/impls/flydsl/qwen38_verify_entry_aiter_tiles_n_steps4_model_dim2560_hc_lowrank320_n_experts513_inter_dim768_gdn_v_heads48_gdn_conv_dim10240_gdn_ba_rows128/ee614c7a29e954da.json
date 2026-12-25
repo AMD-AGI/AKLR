@@ -613,8 +613,8 @@
         "ngram_rows": 1048576
       },
       "accuracy": "passed",
-      "speedup": 2.87,
-      "microseconds": 75.6
+      "speedup": 2.915,
+      "microseconds": 75.4
     },
     {
       "axes": {
@@ -627,8 +627,8 @@
         "ngram_rows": 1048576
       },
       "accuracy": "passed",
-      "speedup": 2.246,
-      "microseconds": 107.0
+      "speedup": 2.292,
+      "microseconds": 106.0
     }
   ],
   "layout_variants": {

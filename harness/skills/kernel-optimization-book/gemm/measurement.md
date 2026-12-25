@@ -165,6 +165,11 @@ In FlyDSL: `../flydsl/gemm.md` § measurement §6.
 - Report TF/s and bytes with FlyDSL's per-dtype formulas, MX scale bytes included (`../flydsl/guides.md`
   § gemm-optimization (FlyDSL's §8.1–§8.2)). gfx950 vendor peaks at MI355X clocks: 2.5 PFLOP/s bf16/fp16,
   5 PFLOP/s fp8, 10 PFLOP/s MXFP4/MXFP6, 8 TB/s HBM.
+- Count the copies a route adds around the kernel (strided views made contiguous) in the candidate's time: kernel timing
+  excludes them, and the framework's kernel may read the views directly.
+- Replay the framework's own launches at that row count: past its merged-projection limit it runs two GEMMs, and one
+  merged GEMM is a different opponent.
+- A separate cast in the baseline that the framework fuses into another launch inflates the speedup.
 
 ## 8. Autotune races
 

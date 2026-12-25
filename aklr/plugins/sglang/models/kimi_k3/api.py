@@ -8,11 +8,13 @@ import logging
 import weakref
 from typing import NamedTuple
 
+from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route, sglang_version, sglang_version_matches
 from aklr.plugins.sglang.layers.mla_decode.api import dcp_target_verify
 from aklr.plugins.sglang.models import moe_blocks
 from aklr.plugins.sglang.models.kimi_k3 import failstop
+from aklr.plugins.sglang.models.kimi_k3.baseline import FUSED_FRONT_AITER_ROWS
 from aklr.plugins.sglang.models.kimi_k3.collectives import kimi_k3_all_gather, kimi_k3_reduce_scatter
 from aklr.plugins.sglang.models.kimi_k3.contract import (
     KIMI_K3_DCP_VERIFY_EXCHANGE,
@@ -47,6 +49,8 @@ def _serves(what: str) -> None:
 
 
 __all__ = [
+    "TAIL_OVERLAP_ROUTE_ID",
+    "tail_overlap_taken",
     "hand_mla_front",
     "kimi_k3_dcp_verify_exchange",
     "kimi_k3_latent_moe",
@@ -77,6 +81,15 @@ def hand_mla_front(attn, q_packed, gate) -> None:
     (``_compute_output_gate`` below): neither packs nor projects its own. The attention's gate input is set as its
     forward sets it, with no gate stream: the gate is there already."""
     _HANDED_QUERY[attn] = q_packed
+    _HANDED_GATE[attn] = gate
+    attn._gate_hidden_states = gate
+    attn._gate_pending_stream = None
+
+
+def hand_output_gate(attn, gate) -> None:
+    """The output gate a layer's front launch computed, for ``attn``'s next forward_absorb_rocm_core: the o_proj
+    wrapper gates by it (``_compute_output_gate`` below) instead of running g_proj. The attention's gate input is set
+    as its forward sets it, with no gate stream: the gate is there already."""
     _HANDED_GATE[attn] = gate
     attn._gate_hidden_states = gate
     attn._gate_pending_stream = None
@@ -132,6 +145,11 @@ class KimiK3MoeLayer:
     def a8w4_moe_min_tokens(self):
         """The fewest tokens sglang's own A8W4 experts take, or None."""
         return self.moe._a8w4_moe_min_tokens
+
+    @property
+    def a8w4_moe_max_tokens(self):
+        """The most tokens sglang's own A8W4 experts take."""
+        return self.moe._a8w4_moe_max_tokens
 
     @property
     def prefill_up_proj_cols(self):
@@ -275,7 +293,12 @@ def _forward_fused_hip(self, hidden_states, *, prefix_sum):
     the decoder layer handed on this rank's rows or whose stream the next layers read on them. A block of the fp32
     front, which kimi_k3_latent_moe does not take (latent_moe_falls_back), is ``_fp32_front_forward``'s; one it
     hands back of the tail's rows still takes the tail on this rank's rows off sglang's partial sums where that
-    serves, the only part of the block such a block can take."""
+    serves, the only part of the block such a block can take.
+
+    A block sglang runs on its row-shard tail goes ahead of both, where ``tail_overlap_taken``: the same launches,
+    with the reduce-scatter of the shared experts' sums on the MoE side stream beside the routed experts."""
+    if tail_overlap_taken(self, hidden_states, prefix_sum):
+        return _row_sharded_tail_overlapped(self, hidden_states, prefix_sum)
     if moe_layer(self).defer_routed_cast_eligible:
         out = _fp32_front_forward(self, hidden_states, prefix_sum)
         if (
@@ -284,6 +307,189 @@ def _forward_fused_hip(self, hidden_states, *, prefix_sum):
         ):
             return out
     return _latent_moe_block(self, hidden_states, prefix_sum, hip=True)
+
+
+# A route with no op behind it: AKLR_DISABLE takes this id and leaves the block to the code below it.
+TAIL_OVERLAP_ROUTE_ID = "kimi_k3_moe_tail_overlap@1.0"
+# the only rows taken, a prefill step of one or two 8192-token chunks: the two it is measured at
+TAIL_OVERLAP_ROWS = (8192, 16384)
+
+
+def tail_overlap_taken(moe, hidden_states, prefix_sum) -> bool:
+    """Whether a block runs sglang's row-sharded tail here with the shared sums' reduce-scatter beside the routed
+    experts: the blocks sglang's own _row_sharded_tail takes (gfx950 prefill, no K3 all-reduce fusion, a residual to
+    add) of exactly ``TAIL_OVERLAP_ROWS`` rows, run eagerly (there is a side stream: not under graph capture),
+    with sglang's A8W4 experts run by sglang's own functions, and shared sums too large for AITER's custom collective,
+    which the latent's may be on too (two of them at a time would share its buffers). Not a block this module's tail
+    on a rank's rows would take (``_tail_on_rows``), nor a layer on sglang's row-sharded front
+    (SGLANG_ENABLE_ROCM_K3_ROW_SHARDED_ROUTED_FRONT), which overlaps the two itself."""
+    import torch
+
+    num_tokens = hidden_states.shape[0]
+    if (
+        num_tokens not in TAIL_OVERLAP_ROWS
+        or prefix_sum is None
+        or TAIL_OVERLAP_ROUTE_ID in env.disabled_contracts()
+    ):
+        return False
+    # Kimi-K3.1-Pro's daily recipe has its layers on sglang's row-sharded front
+    if getattr(moe, "_row_front_on", False):
+        return False
+    if not moe_layer(moe).row_sharded_tail_eligible(num_tokens, True) or moe_blocks.runtime_falls_back():
+        return False
+    # a residual handed on this rank's rows, or a stream left on them, is not the tail on rows' (_latent_moe_block)
+    if not moe._row_stream and prefix_sum.shape[0] == num_tokens and _tail_on_rows_taken(moe, num_tokens):
+        return False
+    from sglang.srt.models.kimi_k3_amd import moe as hip_moe
+    from sglang.srt.runtime_context import get_parallel
+
+    if hip_moe._eager_side_stream() is None or not _experts_run_by_sglang(moe, num_tokens):
+        return False
+    rows = -(-num_tokens // moe.tp_size) * moe.tp_size
+    shared_sums = torch.empty(rows, hidden_states.shape[1], dtype=hidden_states.dtype, device="meta")
+    return not _aiter_takes(get_parallel().tp_group, shared_sums)
+
+
+def _aiter_takes(group, rows) -> bool:
+    """Whether sglang's reduce-scatter of ``rows`` on ``group`` may run AITER's custom collective (the predicate
+    GroupCoordinator._maybe_aiter_reduce_scatter asks, over-approximated), else RCCL."""
+    comm = getattr(group, "ca_comm", None)
+    return comm is not None and not getattr(comm, "disabled", True) and bool(comm.should_custom_ar(rows))
+
+
+def _experts_run_by_sglang(moe, num_tokens: int) -> bool:
+    """Whether the batch's routed experts are sglang's A8W4 grouped GEMMs through sglang's own functions, none of them
+    hooked: what ``_routed_experts`` runs launch by launch."""
+    names = ("_forward_routed", "_forward_routed_a8w4", "_run_a8w4")
+    if any(hasattr(getattr(type(moe), name, None), "__wrapped__") for name in names):
+        return False
+    layer = moe_layer(moe)
+    fewest = layer.a8w4_moe_min_tokens
+    return fewest is not None and fewest <= num_tokens <= layer.a8w4_moe_max_tokens
+
+
+def _routed_experts(moe, hidden_states, router_logits, routed_input, latent, release):
+    """sglang 1.0.0's top-k, _forward_routed_a8w4 and k3_a8w4_moe, launch by launch with the same arguments, and
+    ``release()`` once the gate-up GEMM is launched, so that what it launches runs beside the down GEMM and the top-k
+    reduce. A routed input those GEMMs do not take runs sglang's experts whole, with ``release()`` after them."""
+    import torch
+
+    if not (routed_input.dtype == torch.bfloat16 and routed_input.is_contiguous()):
+        moe_layer(moe).forward_routed(hidden_states, router_logits, routed_input, latent)
+        release()
+        return
+    from sglang.kernels.ops.moe.k3_a8w4_gfx950 import (
+        _DOWN_SEG_BLOCKS,
+        _Y_CHUNK_COLS,
+        _down,
+        _gateup,
+        _module,
+        _sort_routes,
+        pick_block_m,
+        quant_mxfp8,
+    )
+
+    topk_output = moe.topk(hidden_states, router_logits)
+    topk_ids, topk_weights = topk_output.topk_ids.to(torch.int32), topk_output.topk_weights.to(torch.float32)
+    experts = moe.experts
+    num_experts = experts.w13_weight.shape[0]
+    block_m = pick_block_m(routed_input.shape[0], topk_ids.shape[1], num_experts)
+    sorted_ids, expert_ids, num_valid = _sort_routes(
+        topk_ids, topk_weights, num_experts=num_experts, hidden=routed_input.shape[1], block_m=block_m
+    )
+    a, a_scale = quant_mxfp8(routed_input)
+    inter, inter_scale = _gateup(
+        a,
+        a_scale,
+        experts.w13_weight,
+        experts.w13_weight_scale,
+        sorted_ids,
+        expert_ids,
+        num_valid,
+        block_m=block_m,
+        beta=experts.moe_runner_config.gemm1_alpha,
+        linear_beta=experts.moe_runner_config.gemm1_clamp_limit,
+    )
+    release()
+    y, pos = _down(
+        inter,
+        inter_scale,
+        experts.w2_weight,
+        experts.w2_weight_scale,
+        sorted_ids,
+        expert_ids,
+        num_valid,
+        topk_weights,
+        block_m=block_m,
+        seg_blocks=_DOWN_SEG_BLOCKS,
+    )
+    _module().reduce(y, topk_weights, pos, latent, _Y_CHUNK_COLS)
+
+
+def _row_sharded_tail_overlapped(moe, hidden_states, prefix_sum):
+    """sglang 1.0.0's _forward_fused_hip on its row-sharded tail, for a block ``tail_overlap_taken``: the
+    reduce-scatter of the shared experts' partial sums starts on the MoE side stream once the routed experts' gate-up
+    GEMM is launched, beside their down GEMM and top-k reduce, ahead of the latent's on the current stream. The same
+    launches on the same tensors, in another order."""
+    import torch
+    from sglang.kernels.ops.activation import situ_and_mul
+    from sglang.srt.models.kimi_k3 import _k3_bf16_gemm
+    from sglang.srt.models.kimi_k3_amd import moe as hip_moe
+    from sglang.srt.runtime_context import get_parallel
+
+    num_tokens, hidden_size = hidden_states.shape
+    tp_group = get_parallel().tp_group
+    shared_experts, layer = moe.shared_experts, moe_layer(moe)
+    defer_cast = layer.defer_routed_cast_eligible
+    gate_up, router_logits, routed_input = moe._fused_front(hidden_states, cast_routed=not defer_cast)
+    if defer_cast and not hip_moe._vector_aligned(routed_input):
+        defer_cast, routed_input = False, routed_input.to(hidden_states.dtype)
+
+    # the flat [latent | shared] buffer of rows padded to a multiple of TP, and each rank's rows of the sums
+    latent_dim = moe.moe_hidden_size
+    rows = -(-num_tokens // moe.tp_size) * moe.tp_size
+    buf = hidden_states.new_empty(rows * (latent_dim + hidden_size))
+    latent_rows = buf[: rows * latent_dim].view(rows, latent_dim)
+    shared_rows = buf[rows * latent_dim :].view(rows, hidden_size)
+    latent, shared_output = latent_rows[:num_tokens], shared_rows[:num_tokens]
+    if rows > num_tokens:
+        latent_rows[num_tokens:].zero_()
+        shared_rows[num_tokens:].zero_()
+    latent_sum = latent_rows.new_empty(rows // moe.tp_size, latent_dim)
+    shared_sum = shared_rows.new_empty(rows // moe.tp_size, hidden_size)
+
+    if defer_cast:
+        routed_bf16 = torch.empty(routed_input.shape, dtype=shared_output.dtype, device=routed_input.device)
+        act = situ_and_mul(
+            gate_up,
+            None,
+            shared_experts.act_fn.beta,
+            shared_experts.act_fn.linear_beta,
+            (routed_input, routed_bf16),
+        )
+        routed_input = routed_bf16
+    else:
+        act = shared_experts.act_fn(gate_up)
+
+    def shared_reduce_scatter():
+        tp_group.reduce_scatter_tensor(shared_sum, shared_rows)
+
+    _k3_bf16_gemm(act, shared_experts.down_proj.weight, out=shared_output)
+    side = hip_moe._eager_side_stream()
+    _serves(
+        f"the MoE row-sharded tail of {num_tokens} rows with its shared reduce-scatter on the side stream"
+    )
+    _routed_experts(
+        moe,
+        hidden_states,
+        router_logits,
+        routed_input,
+        latent,
+        lambda: hip_moe._run_on_side_stream(side, shared_reduce_scatter),
+    )
+    tp_group.reduce_scatter_tensor(latent_sum, latent_rows)
+    torch.cuda.current_stream().wait_stream(side)
+    return moe._row_tail(latent_sum, shared_sum, num_tokens, prefix_sum)
 
 
 def _latent_moe_block(moe, hidden_states, prefix_sum, *, hip: bool):
@@ -637,7 +843,7 @@ def kimi_k3_moe_fused_front_sorted(
 ): ...
 
 
-# set where sglang did not ask route_radix4 for a routing the fused front staged: the front is sglang's from then on
+# set where sglang's top-k did not take a routing the fused front staged: the front is sglang's from then on
 _FUSED_FRONT_OFF = [False]
 # set where aiter did not take a sort the fused front registered: the front leaves the sort to aiter from then on
 _FRONT_SORT_OFF = [False]
@@ -722,8 +928,10 @@ def _fused_front(self, hidden_states, prefix_sum):
     """The layer's front as one op (kimi_k3_moe_fused_front: sglang's fp32 front GEMM and
     kimi_k3_moe_front_shared in one launch), then sglang's experts through its own _forward_routed, its
     all-reduce and its tail. The launch writes no router logits: the routing it computed is staged for the
-    route_radix4 call _forward_routed's top-k makes on the logits it is handed (layers.moe_topk), an unwritten
-    tensor here, and a call whose top-k did not take it is handed back whole. Where
+    top-k call _forward_routed makes on the logits it is handed (layers.moe_topk), an unwritten tensor here,
+    and a call whose top-k did not take it is handed back whole. The top-k is route_radix4 (Kimi-K3.1), or
+    aiter's biased_grouped_topk (Kimi-K3, SGLANG_K3_RADIX4_TOPK off) at FUSED_FRONT_AITER_ROWS, whose kernel
+    routes as that does and where aiter's experts sort their own routes. Where
     kimi_k3_moe_fused_front_sorted takes the call the same launch also sorts the routes for aiter's BM = 16
     experts and zeroes their output: the sort is registered with aiter for the fused_moe call _forward_routed
     makes (aiter.presorted_moe), and nothing stays registered when _forward_routed returns or raises. Where the
@@ -736,6 +944,7 @@ def _fused_front(self, hidden_states, prefix_sum):
     rows = hidden_states.shape[0]
     layer = moe_layer(self)
     config, shared = self.topk.topk_config, self.shared_experts
+    aiter_rows = rows in FUSED_FRONT_AITER_ROWS
     if (
         _FUSED_FRONT_OFF[0]
         # the merged fp32 front of [shared gate | up, router, latent] (the route asked for that branch of
@@ -745,7 +954,7 @@ def _fused_front(self, hidden_states, prefix_sum):
         != (2 * shared.down_proj.weight.shape[1], self.experts.num_experts, self.moe_hidden_size)
         or shared.down_proj.weight.dtype != layer.front_weight.dtype
         or not hidden_states.is_contiguous()
-        or _front_shared_falls_back(self)
+        or (_front_shared_aiter_falls_back(self) if aiter_rows else _front_shared_falls_back(self))
     ):
         return FallbackReason.OUT_OF_CONTRACT
     operands = {
@@ -760,7 +969,7 @@ def _fused_front(self, hidden_states, prefix_sum):
         "topk_ids": torch.empty((rows, config.top_k), dtype=torch.int32, device=hidden_states.device),
     }
     # asked first, so that a call no op serves allocates no symmetric buffer
-    presort = _front_sort(rows, operands, self.experts.num_experts)
+    presort = None if aiter_rows else _front_sort(rows, operands, self.experts.num_experts)
     if presort is None:
         reason = kimi_k3_moe_fused_front.fallback_reason(**operands)
         if reason is not None:
@@ -768,7 +977,7 @@ def _fused_front(self, hidden_states, prefix_sum):
             return reason
     # the router logits' place: sglang's top-k checks and hands on a tensor of them, which no launch reads
     logits = hidden_states.new_empty((rows, self.experts.num_experts), dtype=torch.float32)
-    if not moe_route_radix4.covered(
+    if not aiter_rows and not moe_route_radix4.covered(
         logits, config.correction_bias, config.top_k, config.num_expert_group, config.topk_group
     ):
         _front_said(f"stands aside at {rows} rows: sglang's top-k would not route them through route_radix4")
@@ -788,7 +997,8 @@ def _fused_front(self, hidden_states, prefix_sum):
     if isinstance(out, FallbackReason):
         _front_said(f"stands aside at {rows} rows: {out.value}")
         return out
-    moe_topk_api.stage_kimi_k3_routing(
+    stage = moe_topk_api.stage_kimi_k3_aiter_routing if aiter_rows else moe_topk_api.stage_kimi_k3_routing
+    stage(
         logits,
         config.correction_bias,
         weights,
@@ -818,8 +1028,8 @@ def _fused_front(self, hidden_states, prefix_sum):
     if not moe_topk_api.staged_routing_taken():
         _FUSED_FRONT_OFF[0] = True
         _LOGGER.error(
-            "aklr kimi_k3 fused MoE front: sglang's top-k did not ask route_radix4 for the routing the launch "
-            "computed at %d rows; this call and every later one are sglang's own",
+            "aklr kimi_k3 fused MoE front: sglang's top-k did not take the routing the launch computed at %d "
+            "rows; this call and every later one are sglang's own",
             rows,
         )
         return FallbackReason.OUT_OF_CONTRACT
@@ -958,12 +1168,12 @@ def _forward_absorb_rocm_core(
     q = torch.cat([q_nope_out, q_pe], dim=-1)
     k = torch.cat([k_nope, k_pe], dim=-1)
     latent = self.attn_mqa(q, k, k_nope, forward_batch, save_kv_cache=True).view(-1, heads, rank)
-    # the o_proj wrapper gates only while _gate_hidden_states is set: the op takes the gate
-    gate = self._compute_output_gate(self._gate_hidden_states)
-    self._gate_hidden_states = None
-    gated = kimi_k3_mla_vc_output_gate(latent=latent, vc_weight=vc_weight, gate=gate)
-    if isinstance(gated, FallbackReason):
-        raise RuntimeError(f"kimi_k3_mla_vc_output_gate declined after the gate: {gated}")
+    gated = _vc_gated(self, latent, vc_weight, "in the plain absorbed core")
+    if gated is None:
+        from sglang.srt.models.deepseek_common.attention_forward_methods import forward_mla_rocm
+
+        # sglang's value absorption; its o_proj wrapper applies the gate, still pending
+        gated = forward_mla_rocm.rocm_absorb_v_bmm(self, latent)
     output, _ = self.o_proj(gated)
     return output
 
@@ -1309,21 +1519,37 @@ def _vc_output_gate(attn, latent):
     is not pending or AKLR does not serve the call, for rocm_absorb_v_bmm and the wrapper's gate."""
     if not _gate_pending(attn) or not _bf16_value_path(attn):
         return None
-    vc_weight = attn.w_vc.transpose(1, 2)
-    stand_in = latent.new_empty((latent.shape[0], attn.num_local_heads * vc_weight.shape[1]))
+    return _vc_gated(attn, latent, attn.w_vc.transpose(1, 2), "in the DCP target verify")
+
+
+def _layout(t) -> str:
+    """A tensor as a fallback reason states it: an op's key turns on its dtype, strides and data alignment."""
+    return f"{tuple(t.shape)} {t.dtype} stride {tuple(t.stride())} ptr%16={t.data_ptr() % 16}"
+
+
+def _vc_gated(attn, latent, vc_weight, where: str):
+    """o_proj's input from ``latent`` and ``attn``'s pending gate by kimi_k3_mla_vc_output_gate, or None where the op
+    does not take this latent, the gate still pending. The op is asked about dense, aligned stand-ins, which the gate
+    computed here need not be: a gate the op then declines gets sglang's own value absorption and gate, so no step
+    fails."""
+    import torch
+
+    rows = latent.shape[0]
+    stand_in = latent.new_empty((rows, attn.num_local_heads * vc_weight.shape[1]))
     reason = kimi_k3_mla_vc_output_gate.fallback_reason(latent=latent, vc_weight=vc_weight, gate=stand_in)
     if reason is not None:
-        _once(
-            f"kimi_k3_mla_vc_output_gate in the DCP target verify at {latent.shape[0]} rows: {reason.value}"
-        )
+        _once(f"kimi_k3_mla_vc_output_gate {where} at {rows} rows: {reason.value} (latent {_layout(latent)})")
         return None
     gate = attn._compute_output_gate(attn._gate_hidden_states)
     attn._gate_hidden_states = None
     gated = kimi_k3_mla_vc_output_gate(latent=latent, vc_weight=vc_weight, gate=gate)
-    if isinstance(gated, FallbackReason):
-        raise RuntimeError(f"kimi_k3_mla_vc_output_gate declined after the gate: {gated}")
-    _serves(f"kimi_k3_mla_vc_output_gate in the DCP target verify at {latent.shape[0]} rows")
-    return gated
+    if not isinstance(gated, FallbackReason):
+        _serves(f"kimi_k3_mla_vc_output_gate {where} at {rows} rows")
+        return gated
+    _once(f"kimi_k3_mla_vc_output_gate {where} at {rows} rows: {gated.value} for its gate ({_layout(gate)})")
+    from sglang.srt.models.deepseek_common.attention_forward_methods import forward_mla_rocm
+
+    return forward_mla_rocm.rocm_absorb_v_bmm(attn, latent) * torch.sigmoid(gate)
 
 
 def _head_rows(t):
@@ -1612,8 +1838,29 @@ def _front_shared_falls_back(moe) -> bool:
     """Whether ``moe``'s shared experts and top-k are other than the front ops take (kimi_k3_moe_front_shared and
     the fused fronts): a SiTU with both soft caps, Kimi-K3's ranking (_topk_falls_back) with a float32 bias, and a
     routing sglang hands to route_radix4 and does not fuse into the routed input's quantization."""
-    import torch
     from sglang.kernels.ops.moe import moe_route_radix4
+    from sglang.srt.layers.moe import topk as sglang_topk
+
+    return (
+        _front_shared_refuses(moe)
+        # where biased_grouped_topk_gpu routes the call through route_radix4: aiter's branch with its opt-in
+        or not sglang_topk.envs.SGLANG_K3_RADIX4_TOPK.get()
+        or not moe_route_radix4.available()
+    )
+
+
+def _front_shared_aiter_falls_back(moe) -> bool:
+    """_front_shared_falls_back for a routing sglang hands to aiter's biased_grouped_topk instead of
+    route_radix4 (SGLANG_K3_RADIX4_TOPK off), which the fused front's kernel at FUSED_FRONT_AITER_ROWS computes as
+    that does."""
+    from sglang.srt.layers.moe import topk as sglang_topk
+
+    return _front_shared_refuses(moe) or bool(sglang_topk.envs.SGLANG_K3_RADIX4_TOPK.get())
+
+
+def _front_shared_refuses(moe) -> bool:
+    """What either router needs of ``moe``: _front_shared_falls_back's conditions but the router's choice."""
+    import torch
     from sglang.srt.layers.moe import topk as sglang_topk
 
     act, config = moe.shared_experts.act_fn, moe.topk.topk_config
@@ -1622,12 +1869,11 @@ def _front_shared_falls_back(moe) -> bool:
         or act.linear_beta is None
         or _topk_falls_back(moe.topk)
         or moe_layer(moe).route_quant_fuse_eligible
-        # where biased_grouped_topk_gpu routes the call through route_radix4: aiter's branch, which its opt-in
-        # JIT grouped router (any expert-group count on ROCm) comes before
-        or not (sglang_kimi_k3().topk_uses_aiter and sglang_topk.envs.SGLANG_K3_RADIX4_TOPK.get())
+        # aiter's branch of biased_grouped_topk_gpu, which its opt-in JIT grouped router (any expert-group count on
+        # ROCm) comes before
+        or not sglang_kimi_k3().topk_uses_aiter
         or (config.num_expert_group and sglang_topk.envs.SGLANG_OPT_USE_JIT_KERNEL_GROUPED_TOPK.get())
         or config.correction_bias.dtype != torch.float32
-        or not moe_route_radix4.available()
     )
 
 

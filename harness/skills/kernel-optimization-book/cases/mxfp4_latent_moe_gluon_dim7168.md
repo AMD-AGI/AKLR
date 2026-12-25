@@ -8,10 +8,10 @@ accuracy: bounded
 gens: [gfx950]
 flydsl: 0.4.2
 triton: 3.8.0
-basis: "measured N=1 for the speedups, one run per kernel; the rest is read from the kernels' source"
+basis: "measured N=1 for the speedups, one run per kernel, N=2 GPUs for the catch-all set; the rest is read from the kernels' source"
 measured:
-  - {metric: "speedup over what SGLang runs for the layer on aiter, one run per kernel", value: "1.743, 1.868, 1.704, 1.511 at 1, 2, 4, 8 tokens; 1.181–1.403 at 5, 6, 10, 12, 15, 16; 1.154, 1.14, 1.115, 1.099 at 32, 64, 128, 256; padded sizes: 1.104–1.135 at 18–30, 1.08–1.113 at 35–60, 1.066–1.102 at 65–120, 1.024–1.052 at 130–240", gpu: MI355X, workload: "model dim 7168, 6016 front columns, 896 routed experts of latent dim 3584 and intermediate dim 384, top-16, shared intermediate dim 768; 47 token counts from 1 to 256", date: "2026-12"}
-  - {metric: "speedup over vLLM's tail for the layer (all-reduce, RMS norm, addmm, all-reduce), one run", value: "3.66, 3.496, 3.354, 3.223, 3.082 at 6, 8, 10, 12, 14 rows (17.7–22.7 µs)", gpu: MI355X, workload: "8 ranks, hidden 7168, latent 3584, 896 hidden columns up-projected a rank", date: "2026-12"}
+  - {metric: "speedup over what SGLang 1.0.0 runs for the layer on aiter, one run per kernel (two GPUs at 5, 6, 10, 15)", value: "1.387 (1.307 and 1.308 on two GPUs), 1.361, 1.286, 1.204 at 1, 2, 4, 8 tokens; 1.024–1.255 at 5, 6, 10, 15; 1.103, 1.06 at 12, 16; 1.045, 1.027, 1.03, 1.043 at 32, 64, 128, 256 (1.053–1.095 on two GPUs); padded sizes: 0.986–1.037 at 18–240", gpu: MI355X, workload: "model dim 7168, 6016 front columns, 896 routed experts of latent dim 3584 and intermediate dim 384, top-16, shared intermediate dim 768; 38 token counts from 1 to 256", date: "2026-12"}
+  - {metric: "speedup over vLLM 0.34.0's tail for the layer (all-reduce, RMS norm through vLLM's own layer, addmm, all-reduce), one run; none is confirmed over the tail vLLM 0.35.0 serves", value: "3.66, 3.496, 3.354, 3.223, 3.082 at 6, 8, 10, 12, 14 rows (17.7–22.7 µs)", gpu: MI355X, workload: "8 ranks, hidden 7168, latent 3584, 896 hidden columns up-projected a rank", date: "2026-12"}
 ---
 
 # Latent MoE layer in Gluon: MXFP4 experts on MXFP8 activations (model dim 7168, latent dim 3584, 896 experts, top-16)
@@ -29,7 +29,7 @@ of one expert that one GEMM program takes. Neighbours: fp8 experts with their ow
 The Gluon schedules come in four sets: the exact 1–16 set (1–2, 4, 8, 12, 16 tokens), the catch-all 1–16 set (the
 same with a `run` that gives any other count up to 16 to the 12-token schedule; run at 5, 6, 10, 15), the exact
 32–256 set (32, 64, 128, 256 rows) and the padding set (the same with a `run` that pads to the next of those rows and
-a K-split front at 256; run at 33 counts from 18 to 240). The exact sets take only their own counts; the padding set
+a K-split front at 256; run at 24 counts from 18 to 240). The exact sets take only their own counts; the padding set
 any up to 256. An entry that sends any count to one schedule must reject counts above the rows its grid covers: a
 front of one 16-row tile leaves rows from 17 unprojected, with no error.
 
@@ -45,20 +45,21 @@ front of one 16-row tile leaves rows from 17 unprojected, with no error.
   `correction_bias` (896); e2m1 gate-up (896 × 768 × 3584) and down (896 × 3584 × 384) with e8m0 per 32, in aiter's
   16-row tiles, scales shuffled 2-D, groups padded to 8 ([triton/gluon/mfma](../triton/gluon/mfma.md) §7); gate-up
   alternates 16 gate and 16 up rows (§ Code 2). Outputs bf16, into the caller's buffers.
-- **Baseline.** SGLang's `KimiK3MoE._forward_fused` up to its all-reduce (0.5.22, 0.5.23) on aiter: merged front GEMM,
+- **Baseline.** SGLang's `KimiK3MoE._forward_fused_hip` up to its all-reduce (1.0.0) on aiter: merged front GEMM,
   shared `SituAndMul` and down GEMM, `biased_grouped_topk`, `fused_moe` at `per_1x32` with `Situv2`. The expert step
   alone in FlyDSL: [cases/fused_moe_situv2_a8w4_dim3584](fused_moe_situv2_a8w4_dim3584.md).
-- **Sizes.** 47 token counts 1–256; no kernel at 4096, 5120, 6144, 8192.
+- **Sizes.** 38 token counts 1–256; no kernel at 4096, 5120, 6144, 8192.
 - **Accuracy.** `bounded`: SQNR ≥ 20 dB on `latent`, 30 dB on `shared`; nothing asked across runs
   ([triton/numerics](../triton/numerics.md) §1). Triton 3.8 or later.
 
 ## Counter-signals
 
-All values here are one run per kernel, the ruler's settings not recorded *(field, E1)*.
+All values here are one run per kernel against SGLang 1.0.0 *(field, E3)*, the catch-all set's *(field, E4)* and those so named from two GPUs.
 
-- **130–240 tokens (padded to 256 rows): 11 of 12 less than 5% faster**, 1.024 at 130 to 1.049 at 192, 1.052 at
-  240; unpadded 256 measured 1.099. Their kernel time barely moves (335.0 µs at 130 to 369.0 at 240, against 359.0 for 256),
-  while the baseline runs the call's own count. What to try (none made or timed):
+- **18–240 tokens (padded to 32, 64, 128 or 256 rows): no gain shown at most counts.** 0.986–1.037, 20 of the 24 counts
+  within 2% of the baseline; 1.036 at 20 and 1.02–1.037 at 200–240 are the most. Two GPUs read 1.001–1.067, both
+  over 1.02 at 11 counts. A call pays for its schedule's rows: 330.0 µs at 130 to 367.0 at 240, against 365.0 for 256 unpadded, and 171.0 at 30 against 173.0 for 32 (different
+  kernels, not paired), while the baseline runs the call's own count. What to try (none made or timed):
   - *Drop the host copies.* `run` (§ Code 1) pads with `torch.cat` and copies `shared` out with `copy_`: two more
     launches, about 2.2 µs each or more with the grid on a tracer that signals only the timed kernels, about 4 µs
     under profiling, estimated ([triton/authoring](../triton/authoring.md) §7,
@@ -69,11 +70,11 @@ All values here are one run per kernel, the ruler's settings not recorded *(fiel
   - Front, latent quantization and shared expert run on every padded row (cost not timed); only routing, jobs and
     reduce stop at `n_valid`.
   - *The front in one launch* (`_m256_shared_split_front` of the exact 32–256 set for the padding set's two,
-    `_shared_finish_router` with `PARTS=1`): measured, in different runs, 369.0 µs at 240 padded vs 359.0 at 256 unpadded, 10 µs
-    less with the one-launch front; time both at one height.
+    `_shared_finish_router` with `PARTS=1`): 367.0 µs at 240 padded with two and 365.0 at 256 unpadded with one, in
+    different runs, show no difference; time both at one height.
   - *A schedule of the call's own height*: none built; `_m256_linear` asserts `M % BM == 0`.
-- **18–120 tokens (padded to 32, 64, 128): 1.066–1.135**; 65 padded to 128 reads 1.072 where 128 reads 1.115, and 30
-  padded to 32 measured 177.0 µs where 32 measured 172.0 (different kernels, not paired).
+- **32–256 rows unpadded: 1.027–1.045, and 1.053–1.095 on two GPUs; 10–16 tokens: 1.024–1.118.** The margin is at 1–8
+  tokens: 1.204–1.387 at 1, 2, 4 and 8 on three launches (1 token 1.307 and 1.308 on two GPUs), 1.221–1.255 at 5 and 6 on seven.
 - **No kernel between 256 and 4096 tokens, nor from 4096.**
 - **The shape is written in, in places unchecked.** Top-16: static assert in the 4-token and 64/128/256-row routers,
   a literal at 8, 12, 16. 1024 key slots asserted at 16 and 64–256 rows. Intermediate 384 asserted at 8 tokens and
@@ -93,11 +94,11 @@ All values here are one run per kernel, the ruler's settings not recorded *(fiel
 
 | Tokens | Set, schedule | Speedup | Gluon launches |
 |---|---|---|---|
-| 1, 2, 4, 8 | exact 1–16, own | 1.511–1.868 | 3 |
-| 5, 6, 10, 15 | catch-all 1–16, the 12-token schedule | 1.181–1.403 | 7 |
-| 12, 16 | exact 1–16, own | 1.229, 1.216 | 7, 5 |
-| 32, 64, 128, 256 | exact 32–256, own | 1.154, 1.14, 1.115, 1.099 | 5, 5, 6, 6 |
-| 18–30, 35–60, 65–120, 130–240 | padding, padded to 32, 64, 128, 256 | 1.104–1.135, 1.08–1.113, 1.066–1.102, 1.024–1.052 | 5, 5, 6, 7 |
+| 1, 2, 4, 8 | exact 1–16, own | 1.204–1.387 | 3 |
+| 5, 6, 10, 15 | catch-all 1–16, the 12-token schedule | 1.024–1.255 | 7 |
+| 12, 16 | exact 1–16, own | 1.103, 1.06 | 7, 5 |
+| 32, 64, 128, 256 | exact 32–256, own | 1.045, 1.027, 1.03, 1.043 | 5, 5, 6, 6 |
+| 18–30, 35–60, 65–120, 130–240 | padding, padded to 32, 64, 128, 256 | 1.0–1.036, 0.988–0.995, 0.986–1.008, 0.996–1.037 | 5, 5, 6, 7 |
 
 Launches by function: 1–2 `_m1_2_front_compact` → `_m1_2_gate_up_and_shared_compact` → `_m1_2_down_and_reduce`;
 4 `_front_decode_4_8` → `_m4_experts_and_shared` → `_m4_down_and_reduce` (8: the same with `_m8_`); 12 `_m12_linear` →
@@ -159,7 +160,9 @@ the four in one launch a rank (256 workgroups of 512): partials pushed to owner 
 summed in rank order, normalized, 56 workgroups up-project 16 columns each by MFMA, result broadcast; every rank gets
 the same bits (`bitwise`, SQNR ≥ 45 dB). Hand-offs are (word, tag) pairs polled until the tag is the launch's, so
 nothing is zeroed between calls; a timed-out wait sets a sticky failure word. Measured 3.082–3.66 at 6–14 rows
-*(field, E2)*, by its small form; its form for 28–128 rows runs at no measured size. Written in: 8
+*(field, E2)*, by its small form; its form for 28–128 rows runs at no measured size. E2's baseline is vLLM 0.34.0's, the
+norm through vLLM's own layer as a bench makes it; vLLM 0.35.0's recipe serves that norm on aiter's kernel. Later runs
+over that tail read lower speedups, not checked again and not given here: do not expect E2's range there. Written in: 8
 ranks, hidden 7168, latent 3584, ≤ 128 rows; peer buffers set up once per device, every rank launching equally often.
 FlyDSL 0.4.2 or later. Collectives: [communication/INDEX](../communication/INDEX.md).
 
@@ -271,9 +274,11 @@ overflow (§ Counter-signals).
 
 ## Result
 
-Nothing was timed for this page. One run per kernel *(field, E1)*: 1.511–1.868 at 1–8 tokens, 1.181–1.403 at
-5–16, 1.099–1.154 on the unpadded 32–256-row schedules, 1.024–1.135 on the 33 padded sizes; the tail 3.082–3.66
-*(field, E2)*. Not timed: schedules against each other at one count, the three arithmetic forms against each other,
+Nothing was timed for this page. One run per kernel *(field, E3)*: 1.204–1.387 at 1, 2, 4 and 8 tokens, 1.103 and
+1.06 at 12 and 16, 1.027–1.045 on the unpadded 32–256-row schedules, 0.986–1.037 on the 24 padded sizes. The tail:
+3.082–3.66 over vLLM 0.34.0's *(field, E2)*, none confirmed over 0.35.0's. The catch-all set on two GPUs: 1.024–1.255 at 5, 6, 10 and 15 *(field, E4)*. The ratios are
+those of the baselines' releases: time both sides again on another. Not timed: schedules against each other at one
+count, the three arithmetic forms against each other,
 any port, the launch count's share of a call.
 
 ## Unverified records
@@ -285,5 +290,6 @@ any port, the launch count's share of a call.
 ## Evidence
 
 - S1 ROCm/aiter@1bba3f6fa:csrc/kernels/topk_softmax_kernels_group.cu:326 `legacy_topk_tie_rank`: equal scores rank by the lane of the register kernel's reduction tree, then the place in the lane, not by expert id
-- E1 [2026-12, gfx950 (MI355X), Triton 3.8 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] tokens: speedup (µs): 1: 1.743 (36.5); 2: 1.868 (41.6); 4: 1.704 (51.0); 5: 1.365 (67.4); 6: 1.403 (72.5); 8: 1.511 (72.1); 10: 1.276 (92.8); 12: 1.229 (107.0); 15: 1.181 (119.0); 16: 1.216 (119.0); 18: 1.134 (134.0); 20: 1.135 (146.0); 24: 1.104 (157.0); 25: 1.13 (158.0); 30: 1.105 (177.0); 32: 1.154 (172.0); 35: 1.113 (193.0); 36: 1.093 (198.0); 40: 1.094 (204.0); 48: 1.1 (222.0); 50: 1.08 (231.0); 56: 1.11 (231.0); 60: 1.086 (248.0); 64: 1.14 (237.0); 65: 1.072 (259.0); 70: 1.07 (267.0); 80: 1.066 (283.0); 90: 1.087 (293.0); 96: 1.097 (294.0); 100: 1.087 (299.0); 110: 1.09 (307.0); 112: 1.102 (304.0); 120: 1.095 (314.0); 128: 1.115 (303.0); 130: 1.024 (335.0); 140: 1.031 (343.0); 144: 1.045 (335.0); 150: 1.032 (343.0); 160: 1.033 (347.0); 176: 1.045 (348.0); 192: 1.049 (353.0); 200: 1.037 (363.0); 208: 1.041 (355.0); 220: 1.048 (366.0); 224: 1.046 (358.0); 240: 1.052 (369.0); 256: 1.099 (359.0); accuracy passed at every size; 4096, 5120, 6144 and 8192 tokens are listed with no kernel and no value (latent MoE layer, model dim 7168, latent dim 3584, 896 routed experts, top-16, intermediate dim 384, shared intermediate dim 768)
-- E2 [2026-12, gfx950 (MI355X), FlyDSL 0.4.2 or later (its version was not recorded), N=1, the speedup over vLLM's tail and the kernel time, one run; the ruler's settings not recorded] rows: speedup (µs): 6: 3.66 (17.7); 8: 3.496 (19.0); 10: 3.354 (20.2); 12: 3.223 (21.3); 14: 3.082 (22.7); accuracy passed at every size (the latent MoE's tail between 8 ranks, hidden 7168, latent 3584)
+- E2 [2026-12, gfx950 (MI355X), FlyDSL 0.4.2 or later (its version was not recorded), N=1, the speedup over vLLM 0.34.0's tail, its norm through vLLM's own layer, and the kernel time, one run; the ruler's settings not recorded] rows: speedup (µs): 6: 3.66 (17.7); 8: 3.496 (19.0); 10: 3.354 (20.2); 12: 3.223 (21.3); 14: 3.082 (22.7); accuracy passed at every size (the latent MoE's tail between 8 ranks, hidden 7168, latent 3584)
+- E3 [2026-12, gfx950 (MI355X), Triton version not recorded, N=1, the speedup over the baseline and the kernel time, one run per kernel, after the baseline's framework moved to SGLang 1.0.0; a kernel tracer that signals only the timed kernels, its other settings not recorded] three of the Gluon sets, tokens: speedup (µs); exact 1–16 set: 1: 1.387 (36.5), 2: 1.361 (41.4), 4: 1.286 (51.5), 8: 1.204 (72.0), 12: 1.103 (101.0), 16: 1.06 (117.0); exact 32–256 set: 32: 1.045 (173.0), 64: 1.027 (239.0), 128: 1.03 (302.0), 256: 1.043 (365.0); padding set: 18: 1.0 (128.0), 20: 1.036 (135.0), 24: 1.007 (148.0), 25: 1.003 (154.0), 30: 1.017 (171.0), 35: 0.992 (188.0), 36: 0.988 (189.0), 40: 0.995 (196.0), 50: 0.994 (217.0), 60: 0.995 (238.0), 65: 0.986 (250.0), 70: 0.986 (256.0), 80: 0.996 (275.0), 90: 0.992 (285.0), 100: 1.0 (296.0), 110: 1.008 (304.0), 120: 1.008 (305.0), 130: 0.999 (330.0), 140: 0.996 (335.0), 150: 1.005 (338.0), 160: 1.004 (341.0), 200: 1.02 (352.0), 220: 1.03 (361.0), 240: 1.037 (367.0); accuracy passed at every size; each set confirmed on two GPUs (2026-12, MI355X, Triton 3.8.0, aiter 0.1.30.post2): the exact 1–16 set within 4%, but 1.307 and 1.308 at 1 token and 1.045 on one GPU at 12; the exact 32–256 set within 4% at 64 and 256, 1.095 and 1.053 at 32, 1.074 and 1.059 at 128; the padding set within 4% at 18, 25, 35, 36 and 40, and 1.001–1.067 over its 24 counts
+- E4 [2026-12, gfx950 (MI355X), Triton 3.8.0, aiter 0.1.30.post2, N=2 GPUs, the speedup over the baseline and the kernel time; each call's kernel time from a kernel trace in a CUDA graph of about 20 ms of calls replayed 10 times, the L2 cache flushed before each call and the flush left out, the median call; the two kernels in a random order in each of three trials on new inputs, the speedup the geometric mean of the trials' ratios, the time their median] the catch-all 1–16 set; tokens: speedup (µs) on each GPU: 5: 1.238 (58.8), 1.221 (59.1); 6: 1.255 (65.3), 1.244 (64.8); 10: 1.118 (87.3), 1.103 (88.3); 15: 1.038 (110.3), 1.024 (112.9)

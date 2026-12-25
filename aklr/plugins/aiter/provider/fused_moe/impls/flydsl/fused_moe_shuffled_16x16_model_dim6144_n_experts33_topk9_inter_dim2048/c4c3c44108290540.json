@@ -157,7 +157,10 @@
     {
       "axes": {
         "n_tokens": 3
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.153,
+      "microseconds": 75.5
     }
   ],
   "layout_variants": {

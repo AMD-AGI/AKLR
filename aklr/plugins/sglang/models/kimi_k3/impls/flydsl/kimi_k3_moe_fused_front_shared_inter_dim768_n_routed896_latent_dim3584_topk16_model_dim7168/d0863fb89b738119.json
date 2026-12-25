@@ -2,7 +2,7 @@
   "schema_version": 5,
   "name": "kimi_k3_moe_fused_front_shared_inter_dim768_n_routed896_latent_dim3584_topk16_model_dim7168",
   "contract_id": "kimi_k3_moe_fused_front@1.0",
-  "description": "Kimi-K3's MoE from its input to its experts' on sglang 1.0.0's ROCm decode path, in one call where sglang makes two with AKLR on (its fp32 front GEMM, then kimi_k3_moe_front_shared): front = float32(x @ front_weight.T), a row [gate | up | router logits | latent], gate and up shared_inter_dim wide. shared_out, routed_input, topk_ids and topk_weights are kimi_k3_moe_front_shared's of that front. A kernel sums the front in its own order, which is all it may differ from sglang's two launches by: the outputs are held to a GEMM's bounds, and the reference's check holds a token's routing to the ranking values within its slack.",
+  "description": "Kimi-K3's MoE from its input to its experts' on sglang 1.0.0's ROCm decode path, in one call where sglang makes two with AKLR on (its fp32 front GEMM, then kimi_k3_moe_front_shared): front = float32(x @ front_weight.T), a row [gate | up | router logits | latent], gate and up shared_inter_dim wide. shared_out, routed_input, topk_ids and topk_weights are kimi_k3_moe_front_shared's of that front. A kernel sums the front in its own order, which is all it may differ from sglang's two launches by: the outputs are held to a GEMM's bounds, and the reference's check holds a token's routing to the ranking values within its slack. Premise: a launch runs on a stream that is not limited to a subset of the GPU's compute units, with no other launch holding compute units for long beside it. Its workgroups wait on one another; where they do not all get to run, it can stop, about 250 to 270 s in, with a write to the null page that ends the process. It does not complete, so it returns no wrong values.",
   "op_type": "kimi_k3",
   "axes": {
     "n_tokens": {
@@ -151,8 +151,8 @@
         "routed_scaling_factor": 1.0
       },
       "accuracy": "passed",
-      "speedup": 1.568,
-      "microseconds": 20.6
+      "speedup": 1.51,
+      "microseconds": 21.6
     },
     {
       "axes": {
@@ -164,8 +164,8 @@
         "routed_scaling_factor": 1.0
       },
       "accuracy": "passed",
-      "speedup": 1.564,
-      "microseconds": 20.9
+      "speedup": 1.513,
+      "microseconds": 21.8
     },
     {
       "axes": {
@@ -177,8 +177,8 @@
         "routed_scaling_factor": 1.0
       },
       "accuracy": "passed",
-      "speedup": 1.571,
-      "microseconds": 21.1
+      "speedup": 1.524,
+      "microseconds": 22.1
     },
     {
       "axes": {
@@ -190,8 +190,8 @@
         "routed_scaling_factor": 1.0
       },
       "accuracy": "passed",
-      "speedup": 1.491,
-      "microseconds": 22.3
+      "speedup": 1.436,
+      "microseconds": 23.6
     },
     {
       "axes": {
@@ -203,8 +203,8 @@
         "routed_scaling_factor": 1.0
       },
       "accuracy": "passed",
-      "speedup": 1.492,
-      "microseconds": 22.7
+      "speedup": 1.426,
+      "microseconds": 24.1
     },
     {
       "axes": {
@@ -216,8 +216,8 @@
         "routed_scaling_factor": 1.0
       },
       "accuracy": "passed",
-      "speedup": 1.555,
-      "microseconds": 22.4
+      "speedup": 1.506,
+      "microseconds": 23.7
     },
     {
       "axes": {
@@ -229,8 +229,8 @@
         "routed_scaling_factor": 1.0
       },
       "accuracy": "passed",
-      "speedup": 1.548,
-      "microseconds": 23.3
+      "speedup": 1.495,
+      "microseconds": 24.6
     }
   ],
   "layout_variants": {

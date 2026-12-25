@@ -51,6 +51,10 @@ def _register() -> None:
         # sglang's own call site of aiter's per-token fp8 GEMM, which an aiter without a plugin interface cannot
         # hand to AKLR
         importlib.import_module(f"{__name__}.aiter_gemm")
+        # K3 / K3.1 layers from o_proj on as one launch, installed at model load unless the monokernel is on
+        importlib.import_module(f"{__name__}.models.kimi_k3.post_attn_route")
+        # the gate-up of K3 / K3.1's large batches, at the calls the module's two callers make
+        importlib.import_module(f"{__name__}.models.kimi_k3.a8w4_gateup_route")
         # declares its steps around SGLang's speculative decoding, which capture-only mode leaves to SGLang
         # (DSpark's are speculative/dspark's, an op package's api module above)
         from aklr.plugins.sglang.speculative import dsa_replay_width  # noqa: F401

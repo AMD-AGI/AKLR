@@ -144,8 +144,8 @@
         "max_seq_len": 1048576
       },
       "accuracy": "passed",
-      "speedup": 1.09,
-      "microseconds": 7.84
+      "speedup": 1.15,
+      "microseconds": 7.82
     },
     {
       "axes": {
@@ -159,8 +159,8 @@
         "max_seq_len": 1048576
       },
       "accuracy": "passed",
-      "speedup": 1.319,
-      "microseconds": 7.84
+      "speedup": 1.305,
+      "microseconds": 7.93
     }
   ],
   "layout_variants": {

@@ -166,7 +166,10 @@
       },
       "scalars": {
         "swiglu_limit": 10.0
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.122,
+      "microseconds": 36.0
     }
   ],
   "layout_variants": {
