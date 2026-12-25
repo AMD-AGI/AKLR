@@ -64,9 +64,6 @@ jobs:
       github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository &&
       (github.event.action != 'labeled' || github.event.label.name == 'ci:eval'))
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: write  # to add labels
     outputs:
       jobs: ${{ steps.plan.outputs.jobs }}
     steps:
@@ -93,19 +90,7 @@ jobs:
           esac
           python .github/scripts/aiter_plugin_ci.py plan --out "$RUNNER_TEMP/plan" "${given[@]}" |
             tee -a "$GITHUB_STEP_SUMMARY"
-          echo "jobs=$(jq -c .jobs "$RUNNER_TEMP/plan/plan.json")" >> "$GITHUB_OUTPUT"
-      # they only tell people which machines the kernels are for. One the repository does not have yet is made
-      - name: label the pull request with the machines
-        if: github.event_name == 'pull_request'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          if jq -e '.labels | length > 0' "$RUNNER_TEMP/plan/plan.json"; then
-            jq '{labels}' "$RUNNER_TEMP/plan/plan.json" |
-              gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/labels" --input - --silent
-          fi
+          echo "jobs=$(< "$RUNNER_TEMP/plan/jobs.json")" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: aiter-plan
@@ -121,36 +106,34 @@ jobs:
         include: ${{ fromJSON(needs.plan-aiter.outputs.jobs) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 1440
-    env:
-      CONTAINER: aklr-ci-${{ github.run_id }}-${{ github.run_attempt }}
+    container:
+      image: ${{ matrix.image }}
+      # for a runner that starts it with docker. One in Kubernetes gives the GPUs by its own settings
+      options: --device=/dev/kfd --device=/dev/dri --ipc=host --security-opt=seccomp=unconfined --ulimit memlock=-1:-1
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - &download_plan
-        uses: actions/download-artifact@v4
+      # into the checkout, which the next job on the machine cleans
+      - uses: actions/download-artifact@v4
         with:
           name: aiter-plan
-          path: ${{ runner.temp }}/plan
+          path: ci-plan
       - name: evaluate the kernels
         env:
           MACHINE: ${{ matrix.machine }}
           ARCH: ${{ matrix.arch }}
-          PLAN: ${{ runner.temp }}/plan
-        run: bash .github/scripts/run_in_container.sh "$CONTAINER" "$MACHINE" "$ARCH" "$PLAN" "$RUNNER_TEMP/reports"
-      - name: remove the container
-        if: always()
-        run: docker rm --force "$CONTAINER"
+        run: bash .github/scripts/evaluate_aiter_plugin.sh "$MACHINE" "$ARCH" ci-plan ci-reports
       - name: show the summary
         if: always()
         env:
           ARTIFACT: aiter-results-${{ matrix.machine }}
-        run: python3 .github/scripts/step_summary.py "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/reports/summary.md" "$ARTIFACT"
+        run: python3 .github/scripts/step_summary.py "$GITHUB_STEP_SUMMARY" ci-reports/summary.md "$ARTIFACT"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: aiter-results-${{ matrix.machine }}
-          path: ${{ runner.temp }}/reports/
+          path: ci-reports/
           retention-days: 90
 
   # A kernel has to be right on every machine, but fast enough on one alone: judged once every machine is done.
@@ -165,7 +148,11 @@ jobs:
           persist-credentials: false
       - *setup_python
       - *install_aklr
-      - *download_plan
+      - &download_plan
+        uses: actions/download-artifact@v4
+        with:
+          name: aiter-plan
+          path: ${{ runner.temp }}/plan
       - &download_results
         uses: actions/download-artifact@v4
         with:

@@ -197,8 +197,7 @@ def plan(paths: list[Path], out: Path, base: str | None, labels: list[str] | Non
 
     kernels-<arch>.txt: the kernels of an arch, one a line.
     comparisons-<machine>.json: what compare finds, by kernel, for each machine a job is on.
-    plan.json: labels, one for each machine, for the pull request to get: they only tell people. And jobs, the
-        evaluations to run, each its machine, arch and runner.
+    jobs.json: the evaluations to run, each its machine, arch, runner and image.
 
     Args:
         paths: The kernel files to choose from, or directories of them.
@@ -210,24 +209,25 @@ def plan(paths: list[Path], out: Path, base: str | None, labels: list[str] | Non
     if base is not None:
         kernels = [kernel for kernel in kernels if is_stale(kernel, find_files_changed_since(base))]
     out.mkdir(parents=True, exist_ok=True)
-    machine_labels, jobs, lines = [], [], []
+    images = json.loads(Path("stack.json").read_text())["aiter_image"]
+    jobs, lines = [], []
     for arch in sorted({kernel.parent.name for kernel in kernels}):
         of_arch = [kernel for kernel in kernels if kernel.parent.name == arch]
         (out / f"kernels-{arch}.txt").write_text("".join(f"{kernel}\n" for kernel in of_arch))
         lines.append(f"- {arch}: {len(of_arch)} kernels")
         for machine in (known for known in Machine if known.arch == arch):
-            machine_labels.append(f"ci:{machine.lower()}")
             if machine not in RUNNERS:
                 state = "not evaluated, CI has no such machine"
             elif labels is not None and EVAL_LABEL not in labels:
                 state = f"not evaluated, add the label `{EVAL_LABEL}` to evaluate"
             else:
                 state = f"evaluated on `{RUNNERS[machine]}`"
-                jobs.append({"machine": machine, "arch": arch, "runner": RUNNERS[machine]})
+                job = {"machine": machine, "arch": arch, "runner": RUNNERS[machine], "image": images[arch]}
+                jobs.append(job)
                 comparisons = {str(kernel): compare(kernel, machine, base) for kernel in of_arch}
                 (out / f"comparisons-{machine}.json").write_text(json.dumps(comparisons) + "\n")
             lines.append(f"  - {machine}: {state}")
-    (out / "plan.json").write_text(json.dumps({"labels": machine_labels, "jobs": jobs}) + "\n")
+    (out / "jobs.json").write_text(json.dumps(jobs) + "\n")
     write_page("aiter kernels to evaluate", "\n".join(lines) or "None: no kernel's results are stale.", {})
     return 0
 

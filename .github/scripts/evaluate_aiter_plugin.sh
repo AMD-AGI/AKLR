@@ -1,15 +1,28 @@
 #!/usr/bin/env bash
-# Evaluate kernels of aklr/plugins/aiter against the aiter that stack.json names, in the container that
-# run_in_container.sh starts.
+# Evaluate kernels of aklr/plugins/aiter against the aiter that stack.json names. It installs both into the
+# environment it runs in: a container of a CI job, in stack.json's aiter_image of the arch.
 #
-# Usage: evaluate_aiter_plugin.sh <machine> <kernels.txt> <comparisons.json> <reports directory>
+# Usage: evaluate_aiter_plugin.sh <machine> <arch> <plan directory> <reports directory>
 set -euo pipefail
+shopt -s nullglob
 
 machine=$1
-kernels=$2
-comparisons=$3
+kernels=$3/kernels-$2.txt
+comparisons=$3/comparisons-$1.json
 reports=$4
 mkdir -p "$reports/results"
+
+# People use this machine too. Sharing a GPU with them gives wrong timings, and may break their work.
+for file in /sys/class/drm/card*/device/mem_info_vram_used; do
+  used=$(($(< "$file") / 1024 ** 2))
+  if ((used > 2048)); then
+    echo "::error::$file: $used MiB are in use, so someone is on this GPU. Run the job again later."
+    exit 1
+  fi
+done
+
+# GitHub's HOME is a directory of the machine, which would keep the kernels compiled for the next job
+export HOME=/root
 
 echo '::group::Install aiter and AKLR'
 aiter=$(python3 -c 'import json; print(json.load(open("stack.json"))["aiter"])')
