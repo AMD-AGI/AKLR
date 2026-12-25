@@ -1,0 +1,248 @@
+{
+  "schema_version": 5,
+  "name": "dsa_dcp_select_compact_world8_topk2048",
+  "contract_id": "dsa_dcp_select_compact@1.0",
+  "description": "SGLang's DCP top-k tail on one rank (srt/layers/attention/dsa/dsa_dcp_sharded_hip.py's DcpTopKHip over dcp_topk_hip.cuh's dcp_global_slots_kernel<8> and dsa_dcp_sharded.py's dcp_localize_compact), one launch in place of two. scores is the all-gather output viewed rank-major [world, n_rows, topk]: rank r's local top-k candidate scores of each row (valid candidates are the first min((global_lens[row] + world - 1 - r) // world, topk) of rank r's row; the rest are ignored). positions is this rank's candidate global position of each row (e <= local top-k index; read only for winners that are this rank's candidates). The global top-k is the topk largest valid keys over all ranks (float32 order, NaN below -inf); ties at the threshold are taken in sglang's thread order: keys ordered by (candidate_index % 1024, candidate_index // 1024) where candidate c = r * topk + e is rank r's candidate e. The selected winners are emitted in that thread order, all keys above the threshold first, then the threshold ties; this rank's winners are those whose candidate rank is this rank and whose widened slot page_table[row, p // span] * span + p % span (span = page_size * world, p = positions[row, e]) is rank's (widened % world == rank), written compacted to the front as widened // world, -1 after them, with counts.",
+  "op_type": "dsa_dcp_select_compact",
+  "axes": {
+    "n_rows": {
+      "type": "var",
+      "description": "Rows of the decode or verify step."
+    },
+    "n_pages": {
+      "type": "var",
+      "description": "Pages of a row's page table."
+    },
+    "world": {
+      "type": "const",
+      "value": 8,
+      "description": "Ranks of the DCP group."
+    },
+    "topk": {
+      "type": "const",
+      "value": 2048,
+      "description": "Candidates of a row each rank brings (sglang's index top-k)."
+    }
+  },
+  "attrs": {
+    "page_size": 64
+  },
+  "inputs": {
+    "scores": {
+      "shape": [
+        "world",
+        "n_rows",
+        "topk"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Every rank's local top-k candidate scores of each row, rank-major (the DCP all-gather)."
+    },
+    "positions": {
+      "shape": [
+        "n_rows",
+        "topk"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "world * page_size * n_pages - 1",
+        "distinct": false
+      },
+      "description": "This rank's global positions of its candidates (the indexer's top-k positions); read for this rank's winning candidates only."
+    },
+    "global_lens": {
+      "shape": [
+        "n_rows"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 16384,
+        "distinct": false
+      },
+      "description": "Each row's global context length: this rank's valid candidates are ceil((len - rank)/world)."
+    },
+    "page_table": {
+      "shape": [
+        "n_rows",
+        "n_pages"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 65535,
+        "distinct": false
+      },
+      "description": "Each row's physical page ids of this rank's page table."
+    },
+    "rank": {
+      "shape": null,
+      "dtype": "int32",
+      "description": "This rank in the DCP group."
+    }
+  },
+  "outputs": {
+    "local_slots": {
+      "shape": [
+        "n_rows",
+        "topk"
+      ],
+      "dtype": "int32",
+      "description": "This rank's winners compacted to the front as local KV slots, -1 after them."
+    },
+    "counts": {
+      "shape": [
+        "n_rows"
+      ],
+      "dtype": "int32",
+      "description": "Each row's number of winners this rank keeps."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_rows": 5,
+        "n_pages": 128
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 10,
+        "n_pages": 128
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 15,
+        "n_pages": 128
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 20,
+        "n_pages": 128
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 25,
+        "n_pages": 128
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 30,
+        "n_pages": 128
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 35,
+        "n_pages": 128
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 40,
+        "n_pages": 128
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 50,
+        "n_pages": 128
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 60,
+        "n_pages": 128
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 70,
+        "n_pages": 128
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 80,
+        "n_pages": 128
+      },
+      "scalars": {
+        "rank": 0
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.4.2"
+    },
+    "author": "kyle-256",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# SPDX-License-Identifier: MIT\n# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.\n\n\"\"\"SGLang's gfx950 DCP sparse-attention top-k tail in one launch: per row, the global top-2048 of the\nworld ranks' local top-2048 candidate scores (rank-major gathered), sglang's exact threshold, tie\nselection and emit order, and this rank's winners compacted to the front as local KV slots, with\ntheir counts.\n\nOne workgroup of 1024 threads a row. Each thread holds world * topk / 1024 keys in registers, mapped\nexactly as sglang's dcp_global_slots_kernel<8> CandidateKeys: candidate c = j * 1024 + tid for\nj = 0 .. world*topk/1024 - 1 (rank c // topk, local e c % topk), valid while e is in rank's first\nmin((global_lens[row] + world - 1 - rank) // world, topk) candidates. The threshold is sglang's\nselect_threshold: 11-bit digits over the ordered key range (k - kmin), with its early stop when the\ndigit bin holds exactly the remaining rank; keys above the threshold prefix come first in thread\n(candidate) order, then the selected threshold-prefix ties in thread order. This rank's winners among\nthem are those whose candidate rank is this rank and whose widened slot page_table[row, p // span] *\nspan + p % span (span = page_size * world) is this rank's (widened % world == rank), written as\nwidened // world.\n\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl._mlir import ir\nfrom flydsl.expr import gpu, range_constexpr, rocdl\nfrom flydsl.expr.llvm import atomic_add\nfrom flydsl.expr.typing import T\n\nTHREADS = 1024\nWAVE = 64\nWAVES = THREADS // WAVE\nBINS = 2048\nINT_MIN = -(2**31)\n\n\n@functools.cache\ndef _build(K, W, PAGE):\n    C = K // THREADS\n    E = W * C\n    WORLD_BITS = W.bit_length() - 1\n    PAGE_BITS = PAGE.bit_length() - 1\n    SPAN = PAGE * W\n    SPAN_BITS = WORLD_BITS + PAGE_BITS\n    SPAN_MASK = SPAN - 1\n\n    @fx.struct\n    class Shared:\n        hist: fx.Array[fx.Int32, BINS, 16]\n        part: fx.Array[fx.Int32, 3 * WAVES, 16]\n        picked: fx.Array[fx.Int32, 4, 16]\n\n    @flyc.kernel(known_block_size=[THREADS, 1, 1])\n    def select_kernel(\n        s_t,\n        p_t,\n        gl_t,\n        pg_t,\n        out_t,\n        c_t,\n        n_rows: fx.Int32,\n        n_pages: fx.Int32,\n        rank: fx.Int32,\n        s_bytes: fx.Int32,\n        p_bytes: fx.Int32,\n        gl_bytes: fx.Int32,\n        pg_bytes: fx.Int32,\n        out_bytes: fx.Int32,\n        c_bytes: fx.Int32,\n    ):\n        row = fx.Int32(fx.block_idx.x)\n        tid = fx.Int32(fx.thread_idx.x)\n        lane = tid % WAVE\n        wave = tid // WAVE\n        zi = fx.Int32(0).ir_value()\n        aux = ir.IntegerAttr.get(T.i32, 0)\n\n        def rsrc(t, nbytes):\n            return rocdl.get_buffer_rsrc(rocdl.make_buffer_ptr(fx.get_iter(t), num_records_bytes=nbytes))\n\n        s_rs, p_rs, gl_rs = rsrc(s_t, s_bytes), rsrc(p_t, p_bytes), rsrc(gl_t, gl_bytes)\n        pg_rs, out_rs, c_rs = rsrc(pg_t, pg_bytes), rsrc(out_t, out_bytes), rsrc(c_t, c_bytes)\n\n        def load(rs, index):\n            return fx.Int32(rocdl.raw_ptr_buffer_load(T.i32, rs, fx.Int32(index * 4).ir_value(), zi, aux=aux))\n\n        def store(value, rs, index):\n            rocdl.raw_ptr_buffer_store(fx.Int32(value).ir_value(), rs, fx.Int32(index * 4).ir_value(), zi, aux=aux)\n\n        def order_key(bits):\n            # sglang's ordered_key (uint32) as signed int32 order key; same order and difference bits\n            key = bits ^ ((bits >> 31) & 0x7FFFFFFF)\n            return ((bits & 0x7FFFFFFF) > 0x7F800000).select(fx.Int32(INT_MIN), key)\n\n        lds = fx.SharedAllocator().allocate(Shared).peek()\n        hist, part, picked = lds.hist, lds.part, lds.picked\n\n        def wave_scan(v):\n            for k in range_constexpr(6):\n                up = gpu.shuffle_up(v, 1 << k, WAVE)\n                v = v + (lane >= (1 << k)).select(fx.Int32(up), fx.Int32(0))\n            return v\n\n        def block_excl(v, part_):\n            inclusive = wave_scan(v)\n            gpu.barrier()\n            if lane == WAVE - 1:\n                part_[wave] = inclusive\n            gpu.barrier()\n            before = fx.Int32(0)\n            total = fx.Int32(0)\n            for w in range_constexpr(WAVES):\n                pw = fx.Int32(part_[w])\n                before = before + (wave > w).select(pw, fx.Int32(0))\n                total = total + pw\n            gpu.barrier()\n            return inclusive - v + before, total\n\n        def high_bits(u, shift, zero):\n            return (shift >= 32).select(zero, u.shrui(fx.min(shift, fx.Int32(31))))\n\n        def uo(a, b):\n            # unsigned uint32 order as signed order: compare a ^ sign vs b ^ sign\n            return (a ^ INT_MIN) > (b ^ INT_MIN)\n\n        gl = load(gl_rs, row)\n        n_own = fx.min((gl + fx.Int32(W - 1) - rank).shrui(fx.Int32(WORLD_BITS)), fx.Int32(K))\n\n        nvalid = fx.Int32(0)\n        for r in range_constexpr(W):\n            nvalid = nvalid + fx.min((gl + fx.Int32(W - 1 - r)).shrui(fx.Int32(WORLD_BITS)), fx.Int32(K))\n\n        # the row's keys, mapped as sglang's CandidateKeys; invalid keys are below every valid one\n        keys, lives = [], []\n        lo = fx.Int32(0x7FFFFFFF)\n        hi = fx.Int32(INT_MIN)\n        for j in range_constexpr(E):\n            rj = (j * THREADS) // K\n            e_j = fx.Int32((j * THREADS) % K) + tid\n            n_r = fx.min((gl + fx.Int32(W - 1 - rj)).shrui(fx.Int32(WORLD_BITS)), fx.Int32(K))\n            live = e_j < n_r\n            bits = load(s_rs, (fx.Int32(rj) * n_rows + row) * K + e_j)\n            key = order_key(bits)\n            keys.append(key)\n            lives.append(live)\n            lo = live.select(fx.min(lo, key), lo)\n            hi = live.select(fx.max(hi, key), hi)\n\n        # block min/max of the valid keys (lo, hi); invalid-only threads keep extremes\n        for k in range_constexpr(6):\n            lo = fx.min(lo, gpu.shuffle_xor(lo, 1 << k, WAVE))\n            hi = fx.max(hi, gpu.shuffle_xor(hi, 1 << k, WAVE))\n        gpu.barrier()\n        if lane == 0:\n            part[wave] = lo\n            part[WAVES + wave] = hi\n        gpu.barrier()\n        kmin = fx.Int32(part[0])\n        kmax = fx.Int32(part[WAVES])\n        for w in range_constexpr(1, WAVES):\n            kmin = fx.min(kmin, fx.Int32(part[w]))\n            kmax = fx.max(kmax, fx.Int32(part[WAVES + w]))\n        gpu.barrier()\n\n        # this rank's own candidates (e = i * THREADS + tid), their positions and slots, read before the select\n        okeys, olive, omod, oslot = [], [], [], []\n        for i in range_constexpr(C):\n            e = fx.Int32(i * THREADS) + tid\n            live = e < n_own\n            bits = load(s_rs, (rank * n_rows + row) * K + e)\n            okeys.append(order_key(bits))\n            olive.append(live)\n            pos = load(p_rs, row * K + e)\n            nonneg = pos >= 0\n            page_idx = fx.min(nonneg.select(pos.shrui(fx.Int32(SPAN_BITS)), fx.Int32(0)), n_pages - 1)\n            page = load(pg_rs, row * n_pages + page_idx)\n            widened = page * fx.Int32(SPAN) + (pos & fx.Int32(SPAN_MASK))\n            omod.append(nonneg & ((widened & fx.Int32(W - 1)) == rank))\n            oslot.append(widened.shrui(fx.Int32(WORLD_BITS)))\n\n        # sglang's select_threshold: 11-bit digits of k - kmin, early stop when a digit bin holds the rank\n        range_bits = kmax - kmin\n        sh_calc = (range_bits == 0).select(fx.Int32(0), fx.Int32(32) - fx.ctlz(range_bits))\n        shift = (nvalid > K).select(sh_calc, fx.Int32(32))\n        prefix = fx.Int32(0)\n        remaining = fx.min(nvalid, fx.Int32(K))\n        active = (nvalid > K) & (sh_calc > 0)\n        while active:\n            width = fx.min(fx.Int32(11), shift)\n            s = shift - width\n            hmask = fx.arith.shli(fx.Int32(1), width) - fx.Int32(1)\n            for q in range_constexpr(BINS // THREADS):\n                hist[q * THREADS + tid] = fx.Int32(0)\n            gpu.barrier()\n            for j in range_constexpr(E):\n                u = keys[j] - kmin\n                hb = high_bits(u, shift, fx.Int32(0))\n                sel = lives[j] & (hb == prefix)\n                if sel:\n                    atomic_add(\n                        hist.ptr + (u.shrui(s) & hmask), fx.Int32(1), syncscope=rocdl.SyncScope.Workgroup\n                    )\n            gpu.barrier()\n            hi_bin = hmask - tid * 2\n            c_hi = (hi_bin >= 0).select(fx.Int32(hist[fx.max(hi_bin, fx.Int32(0))]), fx.Int32(0))\n            c_lo = (hi_bin >= 1).select(fx.Int32(hist[fx.max(hi_bin - 1, fx.Int32(0))]), fx.Int32(0))\n            total_bin = c_hi + c_lo\n            excl, _tot = block_excl(total_bin, part)\n            in_thread = (hi_bin >= 0) & (excl < remaining) & (excl + total_bin >= remaining)\n            in_hi = (excl + c_hi) >= remaining\n            digit_v = in_hi.select(hi_bin, hi_bin - 1)\n            above_v = in_hi.select(excl, excl + c_hi)\n            ind_v = in_hi.select(c_hi, c_lo)\n            if in_thread:\n                picked[0] = digit_v\n                picked[1] = above_v\n                picked[2] = ind_v\n            gpu.barrier()\n            digit = fx.Int32(picked[0])\n            above = fx.Int32(picked[1])\n            in_digit = fx.Int32(picked[2])\n            prefix = fx.arith.shli(prefix, width) | digit\n            remaining = remaining - above\n            shift = s\n            active = (in_digit != remaining) & (s != 0)\n\n        # global equal counts per thread (keys whose m == prefix) in thread and j order, sglang's tie rule\n        eq_by_rank = [fx.Int32(0)] * W\n        for j in range_constexpr(E):\n            rj = (j * THREADS) // K\n            m = high_bits(keys[j] - kmin, shift, fx.Int32(0))\n            is_eq = lives[j] & (m == prefix)\n            eq_by_rank[rj] = eq_by_rank[rj] + is_eq.select(fx.Int32(1), fx.Int32(0))\n        eq_count = fx.Int32(0)\n        for r in range_constexpr(W):\n            eq_count = eq_count + eq_by_rank[r]\n        oe_excl, _total_eq = block_excl(eq_count, part)\n\n        # this rank's winners: m > prefix, then selected m == prefix ties, both in (tid, j) order\n        own_eq, own_g = [], []\n        for i in range_constexpr(C):\n            m = high_bits(okeys[i] - kmin, shift, fx.Int32(0))\n            own_eq.append(olive[i] & (m == prefix))\n            own_g.append(olive[i] & omod[i] & uo(m, prefix))\n        own_t = []\n        for i in range_constexpr(C):\n            eq_before = fx.Int32(0)\n            for rr in range_constexpr(W):\n                eq_before = eq_before + (fx.Int32(rr) < rank).select(eq_by_rank[rr], fx.Int32(0))\n            for ii in range_constexpr(i):\n                eq_before = eq_before + own_eq[ii].select(fx.Int32(1), fx.Int32(0))\n            picked_tie = olive[i] & omod[i] & own_eq[i] & ((oe_excl + eq_before) < remaining)\n            own_t.append(picked_tie)\n\n        g_count = fx.Int32(0)\n        t_count = fx.Int32(0)\n        for i in range_constexpr(C):\n            g_count = g_count + own_g[i].select(fx.Int32(1), fx.Int32(0))\n            t_count = t_count + own_t[i].select(fx.Int32(1), fx.Int32(0))\n        og_excl, own_g_total = block_excl(g_count, part)\n        ot_excl, own_t_total = block_excl(t_count, part)\n        kept = own_g_total + own_t_total\n\n        g_before = fx.Int32(0)\n        t_before = fx.Int32(0)\n        for i in range_constexpr(C):\n            if own_g[i]:\n                store(oslot[i], out_rs, row * K + og_excl + g_before)\n            if own_t[i]:\n                store(oslot[i], out_rs, row * K + own_g_total + ot_excl + t_before)\n            g_before = g_before + own_g[i].select(fx.Int32(1), fx.Int32(0))\n            t_before = t_before + own_t[i].select(fx.Int32(1), fx.Int32(0))\n        for q in range_constexpr(C):\n            c = q * THREADS + tid\n            if c >= kept:\n                store(fx.Int32(-1), out_rs, row * K + c)\n        if tid == 0:\n            store(kept, c_rs, row)\n\n    @flyc.jit\n    def launch(\n        s_t,\n        p_t,\n        gl_t,\n        pg_t,\n        out_t,\n        c_t,\n        n_rows: fx.Int32,\n        n_pages: fx.Int32,\n        rank: fx.Int32,\n        s_bytes: fx.Int32,\n        p_bytes: fx.Int32,\n        gl_bytes: fx.Int32,\n        pg_bytes: fx.Int32,\n        out_bytes: fx.Int32,\n        c_bytes: fx.Int32,\n        stream: fx.Stream,\n    ):\n        select_kernel(\n            s_t, p_t, gl_t, pg_t, out_t, c_t, n_rows, n_pages, rank,\n            s_bytes, p_bytes, gl_bytes, pg_bytes, out_bytes, c_bytes,\n        ).launch(grid=(n_rows, 1, 1), block=(THREADS, 1, 1), stream=stream)\n\n    return launch\n\n\ndef run(\n    *,\n    scores,\n    positions,\n    global_lens,\n    page_table,\n    page_size=64,\n    rank=0,\n    local_slots=None,\n    counts=None,\n):\n    world, n_rows, topk = scores.shape\n    n_pages = page_table.shape[1]\n    assert scores.dtype == torch.float32 and scores.is_contiguous()\n    assert all(\n        isinstance(t, torch.Tensor) and t.dtype == torch.int32 and t.is_contiguous()\n        for t in (positions, global_lens, page_table)\n    )\n    assert topk % THREADS == 0 and page_size & (page_size - 1) == 0\n    assert world & (world - 1) == 0 and world <= 8\n    assert scores.numel() < 2**31 // 4 and page_table.numel() * 4 < 2**31\n    if local_slots is None:\n        local_slots = torch.empty((n_rows, topk), dtype=torch.int32, device=scores.device)\n    if counts is None:\n        counts = torch.empty((n_rows,), dtype=torch.int32, device=scores.device)\n    assert local_slots.shape == (n_rows, topk) and counts.shape == (n_rows,)\n    if n_rows == 0:\n        return\n    _build(topk, world, page_size)(\n        scores.view(torch.int32).view(-1),\n        positions.view(-1),\n        global_lens.view(-1),\n        page_table.view(-1),\n        local_slots.view(-1),\n        counts.view(-1),\n        n_rows,\n        n_pages,\n        int(rank),\n        scores.numel() * 4,\n        positions.numel() * 4,\n        global_lens.numel() * 4,\n        page_table.numel() * 4,\n        local_slots.numel() * 4,\n        counts.numel() * 4,\n        fx.Stream(torch.cuda.current_stream(scores.device)),\n    )\n"
+      }
+    ]
+  }
+}

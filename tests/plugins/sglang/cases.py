@@ -2548,4 +2548,48 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # SGLang's DCP top-k tail under DCP 8: one row, a small page table, sglang's 2048 candidates a rank
+    PointSpec(
+        contract_id="dsa_dcp_select_compact@1.0",
+        axes={"n_rows": 1, "n_pages": 8, "world": 8, "topk": 2048},
+        dtypes={
+            "scores": "float32",
+            "positions": "int32",
+            "global_lens": "int32",
+            "page_table": "int32",
+            "local_slots": "int32",
+            "counts": "int32",
+        },
+        attrs={"page_size": 64},
+        layout_variant_name="row_major",
+    ),
+    # DFlash2 draft grouped convolution (K3.1 draft 448 groups) shrunk to the service 5-row verify batch
+    PointSpec(
+        contract_id="dflash_conv_prepare@1.0",
+        axes={"n_tokens": 5, "hidden_size": 7168, "num_groups": 448, "taps": 2},
+        dtypes={
+            "coeff": "bfloat16",
+            "x": "bfloat16",
+            "base0": "bfloat16",
+            "out": "bfloat16",
+            "d1": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="dflash_conv_finish_add_rmsnorm@1.0",
+        axes={"n_tokens": 5, "hidden_size": 7168, "num_groups": 448, "taps": 2},
+        dtypes={
+            "x": "bfloat16",
+            "d1": "bfloat16",
+            "base1": "bfloat16",
+            "residual": "bfloat16",
+            "weight": "bfloat16",
+            "out": "bfloat16",
+            "residual_out": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
 )

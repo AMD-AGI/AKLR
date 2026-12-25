@@ -2,7 +2,7 @@
   "schema_version": 5,
   "name": "kimi_k3_dcp_verify_exchange_tp_size8_n_heads96_head_dim512",
   "contract_id": "kimi_k3_dcp_verify_exchange@1.0",
-  "description": "The head exchange of Kimi-K3's absorbed MLA target verify under decode context parallelism on the aiter backend, as sglang masks the asm cp round-robin kernel's empty shards and merges the partials (dcp_a2a_lse_reduce: pack, all-to-all, LSE combine), on one rank of the DCP group. Every rank r calls the op once, with its own part, lse and empty. Where rank s's empty[t] holds, its partials of row t are taken as 0 and its LSEs as -1e30. For rank r's heads h (r * heads_per_rank ..) and each row t: l_s = rank s's LSE of (t, h) after its mask, NaN and +inf taken as -inf; m = the maximum over s, 0 where all are -inf; w_s = exp(l_s - m) (exp2 where base_e is false); v = (the sum over s, in rank order, of w_s * part_s[t, h]) / max(the sum over s of w_s, 1), in float32. out[t, h - r * heads_per_rank] = bf16(v); with a gate, bf16(bf16(v) * bf16(sigmoid(gate[t, h - r * heads_per_rank]))), as the o_proj wrapper's output gate rounds.",
+  "description": "The head exchange of Kimi-K3's absorbed MLA target verify under decode context parallelism on the aiter backend, as sglang masks the asm cp round-robin kernel's empty shards and merges the partials (dcp_a2a_lse_reduce: pack, all-to-all, LSE combine), on one rank of the DCP group. Every rank r calls the op once, with its own part, lse and empty. Where rank s's empty[t] holds, its partials of row t are taken as 0 and its LSEs as -1e30. For rank r's heads h (r * heads_per_rank ..) and each row t: l_s = rank s's LSE of (t, h) after its mask, NaN and +inf taken as -inf; m = the maximum over s, 0 where all are -inf; w_s = exp(l_s - m) (exp2 where base_e is false); v = (the sum over s, in rank order, of w_s * part_s[t, h]) / max(the sum over s of w_s, 1), in float32. out[t, h - r * heads_per_rank] = bf16(v); with a gate, bf16(bf16(v) * bf16(sigmoid(gate[t, h - r * heads_per_rank]))), as the o_proj wrapper's output gate rounds. Premise: this op's launches on one GPU run one after another, replays of captured graphs included (a later launch starts after the earlier one has finished, on the same stream or behind an event of it), and every rank of the DCP group makes the calls in the same order. The launch's epoch and peer mailboxes are one per device and group size, so two launches that run at once take the same mailbox tag and can read each other's partials. The kernel for head_dim 128 without a gate checks this: of two launches of it in flight at once on one GPU, at least one fails the wait guard at its workgroups' exit and stops, though a launch that finished first may already have handed its output on. The op's other kernels do not check.",
   "op_type": "kimi_k3",
   "axes": {
     "n_tokens": {
@@ -65,7 +65,7 @@
         "hi": 1,
         "distinct": false
       },
-      "description": "The rows whose shard of the KV cache on this rank is empty (the backend's cprr_empty_rows)."
+      "description": "The rows whose shard of the KV cache on this rank is empty (the backend's cprr_empty_rows). 4-byte aligned: a launch may read whole words, at most 3 bytes past the last row, which it does not use."
     }
   },
   "outputs": {

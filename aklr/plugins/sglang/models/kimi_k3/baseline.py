@@ -448,14 +448,16 @@ class KimiK3DcpVerifyExchangeBaseline(DistOpBaseline):
 
     def baseline(self, *, part, lse, empty, gate=None, tp_size=1, base_e=True, out=None):
         """sglang's masking in place, as its backend masks the verify's outputs (a masked row stays masked),
-        dcp_a2a_lse_reduce, then the gate where one is passed."""
+        dcp_a2a_lse_reduce, then the gate where one is passed. Kimi-K3.1's DSA merge (head_dim 128, no gate) masks
+        nothing: its decode step runs dcp_a2a_lse_reduce alone, and so does this."""
         from sglang.kernels.ops.elementwise import mla_output_gate
         from sglang.srt.layers.dcp import dcp_a2a_lse_reduce
 
         if tp_size > 1 and self._comm is None:
             raise NotImplementedError("sglang's DCP exchange needs its group's communicator")
-        part.masked_fill_(empty[:, None, None], 0.0)
-        lse.masked_fill_(empty[:, None], -1e30)
+        if gate is not None or part.shape[-1] != 128:
+            part.masked_fill_(empty[:, None, None], 0.0)
+            lse.masked_fill_(empty[:, None], -1e30)
         group = _DcpGroup(tp_size, self._comm)
         merged = dcp_a2a_lse_reduce(part, lse, group, is_lse_base_on_e=bool(base_e), comm_backend="a2a")
         if gate is None:
