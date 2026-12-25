@@ -14,6 +14,13 @@ from multiprocessing import get_context
 from pathlib import Path
 from typing import Any
 
+import torch
+from torch._subclasses.fake_tensor import (
+    DataDependentOutputException,
+    DynamicOutputShapeException,
+    FakeTensorMode,
+)
+
 from aklr.core.kernel import Kernel
 from aklr.core.kernel.build import BUILDERS, DslBuilder, artifact_path, write_sources
 from aklr.core.logger import logger
@@ -69,11 +76,21 @@ def _compile(kernels: list[tuple[Kernel, type[Operator]]], directory: Path) -> N
     entry = builder.load(kernel, directory)  # raises here, not in serving, where it cannot be loaded
     if not isinstance(builder, DslBuilder):
         return
+    without_data = FakeTensorMode()  # an entry that reads a tensor's values raises, where it would take any
     for kernel, operator in kernels:
         for workload in kernel.workloads:
             for part in (workload, *_each_size(workload, operator)):
                 for inputs in operator.inputs_from_workload(part, seed=0):
-                    entry(**inputs)
+                    call = {
+                        name: without_data.from_tensor(value) if isinstance(value, torch.Tensor) else value
+                        for name, value in inputs.items()
+                    }
+                    try:
+                        with without_data:
+                            entry(**call)
+                    except (DataDependentOutputException, DynamicOutputShapeException) as error:
+                        # these cannot be passed on to the process that waits
+                        raise RuntimeError(f"{kernel.entry} reads a tensor's values: {error}") from error
     if not any(directory.glob("cache/*/*")):
         raise RuntimeError(f"{kernel.entry} compiles nothing")
 

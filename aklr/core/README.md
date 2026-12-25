@@ -236,7 +236,8 @@ trace 是从枚举不了的那些量里抽出来的点，评测在这些点上�
 
 - 设备取自输入，例如 `a.device`，不写死 `"cuda"`，也不用 `torch.cuda.current_device()`。
 - 只在 `a.is_cuda` 或 `device.type == "cuda"` 的分支里使用 GPU。
-- 按张量的形状、数据类型和 stride 选择版本，不按张量里的值选择。只编译时没有计算，启动写出的张量没有内容。
+- 按张量的形状、数据类型和 stride 选择版本，不按张量里的值选择。`aot build` 传入的是 PyTorch 的 FakeTensor，只有形状、数据类型、stride 和设备，没有数据，所以 `if tensor:`、`int(tensor)`、`.item()` 等读取内容的写法会报错，编译失败。
+- FakeTensor 的 `data_ptr()` 都是 0。可以检查地址是否对齐，但不能比较两个张量的地址来选择版本；只用来检查输入的断言，写成 `assert not a.is_cuda or ...`。
 - 源码按 GPU 的计算单元数选择版本时，在 CPU 上写目标芯片的数量，gfx950 是 256。
 
 `flydsl` 的写法：

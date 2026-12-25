@@ -73,6 +73,17 @@ def launches(a, b, negate=False):
     add[(1,)](a, b, a, a.numel(), a.shape[0], **OPTIONS)
 
 
+def branches_on_values(a, b, negate=False):
+    compiles(a, b)
+    if a.sum():
+        compiles(b, a)
+
+
+def converts_a_value(a, b, negate=False):
+    compiles(a, b)
+    return int(a.sum())
+
+
 def run(a, b, negate=False):
     compiles(a, b)
     return -(a + b) if negate else a + b
@@ -535,6 +546,14 @@ def test_what_a_triton_entry_launches_is_compiled_as_a_warmup_is_and_not_launche
     assert build_ahead(files, here(), aot_dir) == 2
     keys = [path.parent.name for path in (aot_dir / here()).glob("*/cache/*/*.hsaco")]
     assert len(keys) == 2 and len(set(keys)) == 1
+
+
+@needs_triton
+@pytest.mark.parametrize("entry", ["branches_on_values", "converts_a_value"])
+def test_a_triton_entry_that_reads_a_tensors_values_fails(operator, aot_dir, entry):
+    file = put_kernel(operator, "000000b1", triton_file([4], entry))
+    with pytest.raises(RuntimeError, match="reads a tensor's values"):
+        build_ahead([file], here(), aot_dir)
 
 
 @needs_triton

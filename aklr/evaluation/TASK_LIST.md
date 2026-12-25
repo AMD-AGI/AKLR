@@ -37,7 +37,7 @@ Python 源码：
   - 写死的设备：`"cuda"`、`"cuda:0"`、`"hip"` 或编号 `0`。设备取自输入，例如 `a.device`；
   - `.cuda()`、`.pin_memory()`、`pin_memory=`、`.is_pinned()`、`.record_stream()`。
 - 不用这样的分支选择 kernel 的版本，例如 `4 if a.is_cuda else 2`：提前编译的会是另一个版本。
-- 不读取张量的内容：不使用 `.item()`、`.tolist()`、`.cpu()`、`.numpy()`、`.equal()`、`.nonzero()`、`.is_nonzero()`。只编译时没有计算，内容没有意义。`if tensor:`、`int(tensor)` 也不能写，但 `static_check` 查不出来。
+- 不读取张量的内容：不使用 `.item()`、`.tolist()`、`.cpu()`、`.numpy()`、`.equal()`、`.nonzero()`、`.is_nonzero()`。只编译时没有计算，内容没有意义。`if tensor:`、`int(tensor)` 也不能写，`static_check` 查不出来，由 `aot build` 报错。
 - `flyc.compile(...)` 写成 `flyc.compile(...) or (lambda *args: None)`，因为只编译时它返回 `None`。
 - 不使用 `eval`、`exec`、`__import__`；不把 `torch`、`triton`、`flydsl` 模块赋给别的名字或传给函数，否则检查不到用了什么。
 
