@@ -311,7 +311,10 @@
       },
       "scalars": {
         "eps": 9.999999747378752e-06
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.557,
+      "microseconds": 73.6
     },
     {
       "axes": {
@@ -319,7 +322,10 @@
       },
       "scalars": {
         "eps": 9.999999747378752e-06
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.346,
+      "microseconds": 107.0
     }
   ],
   "layout_variants": {
