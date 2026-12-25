@@ -125,16 +125,15 @@ def _add_build_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--disable-jit", action="store_true", help="raise where a kernel cannot be compiled ahead"
     )
-    parser.add_argument("--build-log", type=Path, help="append the seconds each code took, as lines of JSON")
 
 
 def _build(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
-    """Raises where a kernel fails to compile, and then there are no artifacts for the arch."""
+    """Raises where a kernel fails to compile, and then the arch's artifacts are as they were."""
     paths = kernel_files(args.kernels, args.arch)
     if not paths:
         parser.error("no kernel file to compile")
     kernels = [read_kernel(path) for path in paths]
-    count = build_artifacts(kernels, args.arch, AOT_DIR, args.workers, args.disable_jit, args.build_log)
+    count = build_artifacts(kernels, args.arch, AOT_DIR, args.workers, args.disable_jit)
     print(f"{count} codes compiled into {AOT_DIR / args.arch}")  # noqa: T201 - what the command did
     return 0
 

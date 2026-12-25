@@ -8,6 +8,7 @@ import inspect
 import json
 import logging
 import pickle
+import re
 import shutil
 import sys
 import tomllib
@@ -331,11 +332,12 @@ def test_kernel_files_of_one_code_are_compiled_into_one_artifact(operator, aot_d
         ("import os; os.abort()", BrokenProcessPool, "terminated abruptly"),
     ],
 )
-def test_a_code_that_fails_stops_the_build_which_names_it_and_leaves_no_manifest(
+def test_a_code_that_fails_stops_the_build_which_names_it_and_leaves_the_artifacts_as_they_were(
     operator, aot_dir, fake_hip, tmp_path, source, raises, said
 ):
     good = put_kernel(operator, "000000b1", hip())
     build_ahead([good], here(), aot_dir)
+    built = files_in(aot_dir)
     bad = put_kernel(operator, "000000b2", hip(source))
     begun = tmp_path / "begun"
     begun.mkdir()
@@ -347,18 +349,22 @@ def test_a_code_that_fails_stops_the_build_which_names_it_and_leaves_no_manifest
         build_ahead([bad, *waiting], here(), aot_dir, workers=1)
     assert raised.value.__notes__ == ["compiling 000000b2"]
     assert len(list(begun.iterdir())) < len(waiting)  # the pool may have taken a few already
-    assert not (aot_dir / here() / "manifest.json").exists()
+    assert files_in(aot_dir) == built and len(list(aot_dir.iterdir())) == 1
 
 
-def test_an_interrupted_build_begins_no_other_code(operator, aot_dir, fake_hip, monkeypatch):
+def test_an_interrupted_build_begins_no_other_code(operator, aot_dir, fake_hip, monkeypatch, tmp_path):
     def interrupted(compiling):
         raise KeyboardInterrupt
 
     monkeypatch.setattr(aot, "as_completed", interrupted)
-    files = [put_kernel(operator, f"000000c{i}", hip(COMPILES + f"# {i}\n")) for i in range(8)]
+    files = [
+        put_kernel(operator, f"000000c{i}", hip(COMPILES + f"open({str(tmp_path / str(i))!r}, 'w')\n"))
+        for i in range(8)
+    ]
     with pytest.raises(KeyboardInterrupt):
         build_ahead(files, here(), aot_dir, workers=1)
-    assert len(list((aot_dir / here()).iterdir())) < len(files)  # the pool may have taken a few already
+    assert not any(aot_dir.iterdir())
+    assert not (tmp_path / "7").exists()  # the pool may have taken the first few already
 
 
 def test_a_build_replaces_its_archs_artifacts_and_leaves_the_other_archs(operator, aot_dir, fake_hip):
@@ -399,24 +405,29 @@ def test_with_jit_disabled_a_kernel_that_cannot_be_compiled_ahead_is_refused(ope
     assert files_in(aot_dir) == built
 
 
-def test_a_build_logs_the_seconds_of_each_code_where_asked_to(operator, aot_dir, fake_hip, tmp_path):
-    log = tmp_path / "builds.jsonl"
+@needs_triton
+def test_with_jit_disabled_a_kernel_is_refused_where_only_another_of_its_code_has_precompile(
+    operator, aot_dir
+):
+    file = put_kernel(operator, "000000b1", triton_file([4]))
+    left = put_kernel(operator, "000000b2", triton_file([8]) | {"precompile": None})
+    with pytest.raises(ValueError, match=r"cannot be compiled ahead: 000000b2$"):
+        build_ahead([file, left], here(), aot_dir, disable_jit=True)
+
+
+def test_a_build_logs_the_seconds_of_each_code(operator, aot_dir, fake_hip, log):
     files = [put_kernel(operator, f"000000b{i}", hip()) for i in range(2)]  # of one code
-    build_ahead(files, here(), aot_dir, build_log=log)
-    build_ahead(files, here(), aot_dir, build_log=log)
-    lines = [json.loads(line) for line in log.read_text().splitlines()]
-    assert [line["kernels"] for line in lines] == [["000000b0", "000000b1"]] * 2
-    assert all(line["seconds"] >= 0 for line in lines)
+    build_ahead(files, here(), aot_dir)
+    assert re.search(r"kernels 000000b0, 000000b1 are compiled in \d+\.\d s", log.text)
 
 
 def test_the_command_tells_what_was_built_and_raises_where_a_kernel_fails(
-    operator, aot_dir, fake_hip, monkeypatch, capsys, tmp_path
+    operator, aot_dir, fake_hip, monkeypatch, capsys
 ):
-    file, log = put_kernel(operator, "000000b1", hip()), tmp_path / "builds.jsonl"
-    options = ["--kernels", str(file), "--disable-jit", "--build-log", str(log)]
+    file = put_kernel(operator, "000000b1", hip())
+    options = ["--kernels", str(file), "--disable-jit"]
     monkeypatch.setattr(sys, "argv", ["aklr", "build", "--arch", here(), *options])
     assert main() == 0
-    assert log.exists()
     assert f"1 codes compiled into {aot_dir / here()}" in capsys.readouterr().out
     put_kernel(operator, "000000b1", hip("raise ValueError('no such instruction')"))
     with pytest.raises(ValueError, match="no such instruction"):
@@ -727,3 +738,16 @@ def test_a_flydsl_version_is_found_after_the_cache_moves_and_where_it_cannot_be_
     a, b = cpu_call(8)
     assert torch.equal(run(a, b), a + b)
     assert not flydsl_compiles
+
+
+@needs_flydsl
+def test_a_flydsl_version_that_does_not_load_is_compiled_just_in_time(
+    operator, aot_dir, flydsl_cache, flydsl_compiles, log
+):
+    kernel = flydsl_ahead(operator, aot_dir, [4])
+    (version,) = aot_dir.rglob("*.pkl")
+    version.write_bytes(version.read_bytes()[:100])
+    a, b = cpu_call(4)
+    assert torch.equal(build(kernel)(a, b), a + b)
+    assert flydsl_compiles == ["add"]
+    assert f"{version} is compiled ahead, but does not load: " in log.text

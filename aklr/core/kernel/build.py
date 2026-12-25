@@ -124,7 +124,10 @@ class FlydslBuilder(DslBuilder):
             if key not in manager.memory_cache:
                 version = self._find(f"{manager.cache_dir.name}/{manager._cache_file(key).name}")
                 if version is not None:
-                    manager.memory_cache[key] = pickle.loads(version.read_bytes())
+                    try:
+                        manager.memory_cache[key] = pickle.loads(version.read_bytes())
+                    except Exception as error:  # noqa: BLE001 - as in build, compiling does without it
+                        logger.warning("%s is compiled ahead, but does not load: %s", version, error)
             return original_get(manager, key)
 
         JitCacheManager.get = get

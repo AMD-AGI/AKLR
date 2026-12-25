@@ -6,6 +6,7 @@
 import json
 import os
 import shutil
+import tempfile
 import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import replace
@@ -26,45 +27,47 @@ def build_artifacts(
     out: Path,
     workers: int = 8,
     disable_jit: bool = False,
-    build_log: Path | None = None,
 ) -> int:
     """Compiles the kernels, each with its operator, that are for the arch and can be compiled ahead into out,
-    in place of what it holds for the arch. Returns how many codes. Raises where one fails: out then holds
-    nothing that is used for the arch, as its manifest is written last. Raises too where
-    disable_jit and a kernel would be left to JIT. build_log gets a JSON line per code.
+    in place of what it holds for the arch once all are compiled. Returns how many codes. Raises where one
+    fails, or where disable_jit and a kernel would be left to JIT: out is then as it was.
     """
     codes: dict[Path, list[tuple[Kernel, type[Operator]]]] = {}  # the kernels of each code, by artifact_path
+    skipped = []  # the ids of the kernels not compiled ahead
     for kernel, operator in kernels:
         needs_precompile = isinstance(BUILDERS[kernel.language], DslBuilder)
-        if kernel.arch != arch or (needs_precompile and not kernel.precompile):
-            continue
         missed = unsatisfied_requirements(operator.requires) + unsatisfied_requirements(kernel.requires)
-        if missed:
+        if kernel.arch != arch or (needs_precompile and not kernel.precompile):
+            skipped.append(kernel.id)
+        elif missed:
             logger.warning("kernel %s is not compiled ahead: %s", kernel.id, "; ".join(missed))
-            continue
-        codes.setdefault(artifact_path(kernel), []).append((kernel, operator))
-    left = [kernel.id for kernel, _ in kernels if artifact_path(kernel) not in codes]
-    if disable_jit and left:
-        raise ValueError(f"kernels that cannot be compiled ahead: {', '.join(left)}")
-    if (out / arch).exists():
-        shutil.rmtree(out / arch)
-    (out / arch).mkdir(parents=True)
-    pool = ProcessPoolExecutor(workers, get_context("spawn"))
-    try:
-        compiling = {pool.submit(_compile, of_code, out / path): of_code for path, of_code in codes.items()}
-        for compiled in as_completed(compiling):
-            try:
-                seconds = compiled.result()
-            except Exception as error:
-                error.add_note(f"compiling {', '.join(kernel.id for kernel, _ in compiling[compiled])}")
-                raise
-            if build_log:
-                ids = [kernel.id for kernel, _ in compiling[compiled]]
-                with build_log.open("a") as file:
-                    file.write(json.dumps({"kernels": ids, "seconds": round(seconds, 3)}) + "\n")
-    finally:
-        pool.shutdown(cancel_futures=True)  # begins no other, waits for those begun
-    (out / arch / "manifest.json").write_text(json.dumps(toolchain(), indent=2) + "\n")
+            skipped.append(kernel.id)
+        else:
+            codes.setdefault(artifact_path(kernel), []).append((kernel, operator))
+    if disable_jit and skipped:
+        raise ValueError(f"kernels that cannot be compiled ahead: {', '.join(skipped)}")
+    out.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=out) as temporary:
+        built = Path(temporary)
+        pool = ProcessPoolExecutor(workers, get_context("spawn"))
+        try:
+            (built / arch).mkdir()
+            compiling = {
+                pool.submit(_compile, of_code, built / path): of_code for path, of_code in codes.items()
+            }
+            for compiled in as_completed(compiling):
+                ids = ", ".join(kernel.id for kernel, _ in compiling[compiled])
+                try:
+                    seconds = compiled.result()
+                except Exception as error:
+                    error.add_note(f"compiling {ids}")
+                    raise
+                logger.info("kernels %s are compiled in %.1f s", ids, seconds)
+            (built / arch / "manifest.json").write_text(json.dumps(toolchain(), indent=2) + "\n")
+            shutil.rmtree(out / arch, ignore_errors=True)  # there may be none
+            (built / arch).rename(out / arch)
+        finally:
+            pool.shutdown(cancel_futures=True)  # begins no other, waits for those begun
     return len(codes)
 
 
