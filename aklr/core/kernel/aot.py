@@ -64,7 +64,8 @@ def _compile(kernels: list[tuple[Kernel, type[Operator]]], directory: Path) -> f
     """In a process of the pool: compiles one code, that of the kernels, into directory. Returns seconds."""
     started = time.monotonic()
     kernel, _ = kernels[0]
-    _set_target(kernel, directory / "cache")
+    compiled = directory / "compiled"  # the language's own cache, of which the artifact gets a copy
+    _set_target(kernel, compiled)
     write_sources(kernel.sources, directory)
     builder = BUILDERS[kernel.language]
     builder.compile(kernel, directory)
@@ -76,8 +77,13 @@ def _compile(kernels: list[tuple[Kernel, type[Operator]]], directory: Path) -> f
         for workload in kernel.workloads:
             for inputs in operator.inputs_from_workload(workload, seed=0):
                 precompile(**inputs)
-        if not any(directory.glob("cache/*/*")):
+        if not any(compiled.glob("*/*")):
             raise RuntimeError(f"{kernel.precompile} compiles nothing")
+    if compiled.exists():
+        unread = shutil.ignore_patterns("*.lock", "*.source")  # by what loads the artifact
+        # copyfile leaves the modes behind: FlyDSL's cache is its owner's alone, an artifact is for all users
+        shutil.copytree(compiled, directory / "cache", ignore=unread, copy_function=shutil.copyfile)
+        shutil.rmtree(compiled)
     return time.monotonic() - started
 
 

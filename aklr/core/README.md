@@ -453,27 +453,29 @@ aklr/data/aot/
 └── gfx950/
     ├── manifest.json                      编译时的版本：torch、HIP、triton、flydsl。最后写
     └── <代码哈希的前 16 位>/                   源码和编译的结果，与缓存里的目录相同
-        └── cache/                         只有 triton 和 flydsl 有：它们自己的缓存。triton 每个编译好的版本一个目录，
+        └── cache/                         只有 triton 和 flydsl 有：从它们的缓存里复制来的，加载要用的文件。triton 每个编译好的版本一个目录，
                                            flydsl 每个启动函数至少一个目录，每个版本一个 .pkl 文件
 ```
 
-加载 `triton` 的产物时，AKLR 在 Triton 自己的缓存（`$TRITON_CACHE_DIR`，默认是 `~/.triton/cache`）里写入指向产物的索引文件，Triton 就会从产物里读。缓存写不进去时打印警告，当场编译。
+`triton` 和 `flydsl` 的 kernel 在运行中要用某个版本时，AKLR 让它先在自己的产物里找，找到就直接加载；没有时才交给 Triton 或 FlyDSL，由它们查自己的缓存，再当场编译。所以：
 
-加载 `flydsl` 的产物时做法相同：AKLR 在 FlyDSL 自己的缓存（`$FLYDSL_RUNTIME_CACHE_DIR`，默认是 `~/.flydsl/cache`）里为每个 `.pkl` 文件建一个指向产物的符号链接。缓存里已经有同名的文件时不动它：键相同，编译的结果就相同。指向的文件已经不在的旧链接会重建。
+- 加载产物不写任何文件，也不受 `TRITON_CACHE_DIR` 和 `FLYDSL_RUNTIME_CACHE_DIR` 影响。import sglang 或 aiter 会改这两个变量，改了之后产物仍然能找到。
+- 只有 AKLR 的 kernel 会查产物，SGLang、vLLM、aiter 自己的 kernel 不受影响。
+- 当场编译的版本仍然写进 Triton 和 FlyDSL 自己的缓存，那时缓存目录必须可写。没有设置 `FLYDSL_RUNTIME_CACHE_DIR` 时，import aiter 会把 FlyDSL 的缓存改到 aiter 的安装目录下，非 root 用户可能写不了。
 
-没有设置 `FLYDSL_RUNTIME_CACHE_DIR` 时，import aiter 会把 FlyDSL 的缓存从 `~/.flydsl/cache` 改到 aiter 安装目录下的 `jit/flydsl_cache`，SGLang 1.0.0 和 vLLM 0.35.0 的镜像都是这样。用非 root 用户部署时，要把 `FLYDSL_RUNTIME_CACHE_DIR` 设为一个可写的目录，代价是用不上 aiter 自带的 FlyDSL 缓存。
+这是通过替换 Triton 和 FlyDSL 的内部方法实现的，见 `kernel/build.py` 的 `TritonBuilder` 和 `FlydslBuilder`。升级这两个库时，要运行 `tests/core/test_aot.py`。
 
 使用产物的规则：
 
 - 本机的 torch、HIP、triton、flydsl 版本，有一个与这种架构的 `manifest.json` 里的不同时，不使用这种架构的产物，当场编译，日志里有一条警告写明两边的版本。
-- 版本相同不保证命中：`triton` 和 `flydsl` 的缓存的键里还有别的内容，例如 Triton 的安装路径。产物能不能用，以验收为准：在服务的环境里，把 `AKLR_KERNEL_CACHE_DIR`、`TRITON_CACHE_DIR`、`FLYDSL_RUNTIME_CACHE_DIR` 指向空目录，运行 kernel。之后第一个目录仍是空的，Triton 的目录里没有 `.hsaco` 文件，FlyDSL 的目录里 `.pkl` 文件都是符号链接，才说明没有当场编译。
+- 版本相同不保证命中：找 `triton` 和 `flydsl` 的版本用的是它们缓存的键，里面还有别的内容，例如 Triton 的安装路径。产物能不能用，以验收为准：在服务的环境里，把 `AKLR_KERNEL_CACHE_DIR`、`TRITON_CACHE_DIR`、`FLYDSL_RUNTIME_CACHE_DIR` 指向空目录，运行 kernel。之后第一个目录仍是空的，Triton 的目录里没有这个 kernel 的 `.hsaco` 文件，FlyDSL 的目录里没有它的 `.pkl` 文件，才说明没有当场编译。
 - 有产物而 `manifest.json` 缺失或损坏时，打印警告，当场编译。
 - kernel 的代码改动后，哈希不同，原来的产物不再被使用。
 - `hip` 和 `asm` 的产物目录存在，但里面缺少编译的结果时，打印警告，当场编译，编译到缓存里，不会往产物目录里编译。
 - `triton` 或 `flydsl` 的产物里没有某次调用需要的版本时，当场编译这个版本，放进它们自己的缓存。
 - 设置 `AKLR_DISABLE_JIT=1` 时，没有产物、产物的版本不符或者加载不了的 kernel，第一次调用时报错，不当场编译，缓存里以前编译好的也不用。它只看 kernel 有没有可用的产物：`triton` 或 `flydsl` 的产物里缺少某个版本时，仍然当场编译。`aot build` 不受影响。
 
-`aklr/data/aot/` 不提交到 git。构建 wheel 时目录里有产物，产物就会打包进去。加载时用不到的文件不打包，例如 `.o`、`.lock` 和 Triton 的 `.source`，见 `pyproject.toml` 的 `exclude-package-data`。
+`aklr/data/aot/` 不提交到 git。构建 wheel 时，里面的产物会一起打包，只有编译时才用到的文件除外，见 `pyproject.toml` 的 `exclude-package-data`。
 
 ## 4 合格的标准
 

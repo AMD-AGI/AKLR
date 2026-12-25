@@ -9,7 +9,6 @@ import json
 import logging
 import pickle
 import shutil
-import subprocess
 import sys
 import tomllib
 from concurrent.futures.process import BrokenProcessPool
@@ -453,6 +452,18 @@ def test_a_real_kernel_compiled_ahead_is_loaded_and_not_compiled_again(
         assert torch.equal(run(a, b), a + b)
 
 
+@pytest.mark.parametrize(
+    "language", [pytest.param("triton", marks=needs_triton), pytest.param("flydsl", marks=needs_flydsl)]
+)
+def test_an_artifact_has_none_of_the_files_that_only_compiling_needs(operator, aot_dir, language):
+    data = {"triton": triton_file, "flydsl": flydsl_file}[language]([4])
+    build_ahead([put_kernel(operator, "000000b1", data)], here(), aot_dir)
+    (artifact,) = (path for path in (aot_dir / here()).iterdir() if path.is_dir())
+    assert files_in(artifact / "cache")
+    assert not [name for name in files_in(artifact) if name.endswith((".lock", ".source"))]
+    assert {path.name for path in artifact.iterdir()} - {"__pycache__"} == {"kernel.py", "cache"}
+
+
 # ---- triton ----
 
 
@@ -498,7 +509,7 @@ def compiled_ahead(operator, out: Path, rows: list, arch: Arch | None = None) ->
 
 
 def listen(monkeypatch) -> list[bool]:
-    """Whether each function Triton is asked for from now on was in its cache."""
+    """Whether each function Triton's own compile is asked for from now on was in its cache."""
     from triton import knobs
 
     hits = []
@@ -524,7 +535,8 @@ def test_a_triton_kernel_compiled_ahead_and_moved_is_found_in_an_empty_cache(
     for rows in (4, 8):
         a, b = cpu_call(rows)
         assert torch.equal(run(a, b), a + b)
-    assert hits == [True, True]
+    assert not hits  # Triton's own compile is not asked
+    assert not files_in(triton_cache)
     assert str(inspect.signature(run)) == "(a, b, negate=False)"
 
 
@@ -561,11 +573,11 @@ def test_a_triton_version_not_compiled_ahead_is_compiled_just_in_time(
     run = build(kernel)
     run(*cpu_call(4))
     run(*cpu_call(8))
-    assert hits == [True, False]
+    assert hits == [False]
 
 
 @needs_triton
-def test_a_triton_version_whose_code_object_is_missing_is_compiled_just_in_time(
+def test_a_triton_version_whose_code_object_is_missing_is_compiled_just_in_time_once(
     operator, aot_dir, triton_cache, monkeypatch
 ):
     kernel = compiled_ahead(operator, aot_dir, [4])
@@ -573,41 +585,37 @@ def test_a_triton_version_whose_code_object_is_missing_is_compiled_just_in_time(
     code_object.unlink()
     hits = listen(monkeypatch)
     a, b = cpu_call(4)
-    assert torch.equal(build(kernel)(a, b), a + b)
+    for _ in range(2):  # the second as in another process
+        assert torch.equal(build(kernel)(a, b), a + b)
+        _unload(f"_aklr_{artifact_path(kernel).name}")
+    assert hits == [False, True]
+
+
+@needs_triton
+def test_a_triton_version_is_found_after_the_cache_moves_and_where_it_cannot_be_written(
+    operator, aot_dir, triton_cache, monkeypatch, tmp_path
+):
+    kernel = compiled_ahead(operator, aot_dir, [4, 8])
+    hits = listen(monkeypatch)
+    run = build(kernel)
+    run(*cpu_call(4))
+    (tmp_path / "file").touch()
+    monkeypatch.setenv("TRITON_CACHE_DIR", str(tmp_path / "file" / "cache"))  # no directory can be made there
+    a, b = cpu_call(8)
+    assert torch.equal(run(a, b), a + b)
+    assert not hits
+
+
+@needs_triton
+def test_a_triton_function_of_no_kernel_is_not_looked_for_in_what_was_compiled_ahead(
+    operator, aot_dir, triton_cache, monkeypatch, tmp_path
+):
+    build(compiled_ahead(operator, aot_dir, [4]))
+    hits = listen(monkeypatch)
+    (tmp_path / "of_an_engine.py").write_text(TRITON_SOURCE)
+    monkeypatch.syspath_prepend(tmp_path)
+    importlib.import_module("of_an_engine").run(*cpu_call(4))
     assert hits == [False]
-
-
-@needs_triton
-def test_an_artifact_wins_over_what_the_cache_holds_by_the_same_name(operator, aot_dir, triton_cache):
-    kernel = compiled_ahead(operator, aot_dir, [4])
-    (group,) = (aot_dir / artifact_path(kernel) / "cache").glob("*/__grp__*")
-    linked = triton_cache / group.parent.name / group.name
-    linked.parent.mkdir()
-    linked.write_text("half of a gro")
-    build(kernel)
-    paths = json.loads(linked.read_text())["child_paths"].values()
-    assert {Path(path).parent for path in paths} == {group.parent}
-    written = linked.stat().st_mtime_ns
-    build(kernel)
-    assert linked.stat().st_mtime_ns == written  # the same: left as it is
-
-
-@needs_triton
-def test_processes_linking_at_once_leave_every_group_whole(triton_cache, tmp_path):
-    for i in range(50):
-        (tmp_path / f"KEY{i}").mkdir()
-        (tmp_path / f"KEY{i}" / "add.hsaco").touch()
-        (tmp_path / f"KEY{i}" / "__grp__add.json").write_text('{"child_paths": {"add.hsaco": "add.hsaco"}}')
-    link = (
-        "import sys; from pathlib import Path; from aklr.core.kernel.build import TritonBuilder;"
-        " TritonBuilder()._link(Path(sys.argv[1]))"
-    )
-    processes = [subprocess.Popen([sys.executable, "-c", link, str(tmp_path)]) for _ in range(4)]
-    assert [process.wait() for process in processes] == [0] * 4
-    assert files_in(triton_cache) == {f"KEY{i}/__grp__add.json" for i in range(50)}
-    for i in range(50):
-        group = json.loads((triton_cache / f"KEY{i}" / "__grp__add.json").read_text())
-        assert group == {"child_paths": {"add.hsaco": str(tmp_path / f"KEY{i}" / "add.hsaco")}}
 
 
 # ---- flydsl ----
@@ -683,7 +691,7 @@ def test_a_flydsl_kernel_compiled_ahead_and_moved_is_found_in_an_empty_cache(
         a, b = cpu_call(rows)
         assert torch.equal(run(a, b), a + b)
     assert not flydsl_compiles
-    assert versions_in(flydsl_cache) == versions_in(aot_dir / artifact_path(kernel) / "cache")
+    assert not files_in(flydsl_cache)
     assert str(inspect.signature(run)) == "(a, b, negate=False)"
 
 
@@ -697,6 +705,13 @@ def test_a_flydsl_kernel_is_compiled_for_its_arch_whatever_the_environment_names
     (version,) = aot_dir.rglob("*.pkl")
     module = pickle.loads(version.read_bytes())._ir_text  # as MLIR's text, which names the GPU
     assert f'chip = "{here()}"' in module and f'chip = "{another_arch()}"' not in module
+
+
+@needs_flydsl
+def test_a_flydsl_version_compiled_ahead_can_be_read_by_other_users(operator, aot_dir):
+    flydsl_ahead(operator, aot_dir, [4])
+    (version,) = aot_dir.rglob("*.pkl")
+    assert version.stat().st_mode & 0o777 == 0o644
 
 
 @needs_flydsl
@@ -724,34 +739,13 @@ def test_a_flydsl_version_not_compiled_ahead_is_compiled_just_in_time(
 
 
 @needs_flydsl
-def test_a_flydsl_version_in_the_cache_is_left_as_it_is_and_a_dead_link_is_made_anew(
-    operator, aot_dir, flydsl_cache, tmp_path
+def test_a_flydsl_version_is_found_after_the_cache_moves_and_where_it_cannot_be_written(
+    operator, aot_dir, flydsl_cache, flydsl_compiles, monkeypatch, tmp_path
 ):
-    kernel = flydsl_ahead(operator, aot_dir, [4])
-    cache = aot_dir / artifact_path(kernel) / "cache"
-    (version,) = versions_in(cache)
-    linked = flydsl_cache / version
-    linked.parent.mkdir()
-    linked.write_text("compiled just in time")
-    build(kernel)
-    assert linked.read_text() == "compiled just in time"
-    linked.unlink()
-    linked.symlink_to(tmp_path / "removed.pkl")
-    build(kernel)
-    assert linked.resolve() == (cache / version).resolve()
-
-
-@needs_flydsl
-def test_processes_linking_flydsl_versions_at_once_leave_every_link_whole(flydsl_cache, tmp_path):
-    names = {f"add/KEY{i}.pkl" for i in range(50)}
-    (tmp_path / "add").mkdir()
-    for name in names:
-        (tmp_path / name).write_text(name)
-    link = (
-        "import sys; from pathlib import Path; from aklr.core.kernel.build import FlydslBuilder;"
-        " FlydslBuilder()._link(Path(sys.argv[1]))"
-    )
-    processes = [subprocess.Popen([sys.executable, "-c", link, str(tmp_path)]) for _ in range(4)]
-    assert [process.wait() for process in processes] == [0] * 4
-    assert files_in(flydsl_cache) == names
-    assert all((flydsl_cache / name).readlink() == tmp_path / name for name in names)
+    run = build(flydsl_ahead(operator, aot_dir, [4, 8]))
+    run(*cpu_call(4))
+    (tmp_path / "file").touch()
+    monkeypatch.setenv("FLYDSL_RUNTIME_CACHE_DIR", str(tmp_path / "file" / "cache"))
+    a, b = cpu_call(8)
+    assert torch.equal(run(a, b), a + b)
+    assert not flydsl_compiles

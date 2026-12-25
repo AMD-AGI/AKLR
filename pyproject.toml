@@ -46,7 +46,6 @@ aklr = ["data/aot/**"]
 aklr = [
     "data/aot/**/*.pyc",
     "data/aot/**/*.lock",
-    "data/aot/**/*.source",  # triton
     "data/aot/**/*.o",  # hip, asm
     "data/aot/**/build.ninja",  # hip, as are the two below
     "data/aot/**/.ninja_*",
@@ -93,6 +92,7 @@ max-complexity = 15
 
 [tool.mypy]
 files = ["aklr"]
+exclude = ["^aklr/data/aot/"]  # copies of the kernels' sources, where there are any
 python_version = "3.11"  # the oldest Python supported, whichever Python lint runs on
 # aiter, sglang and vLLM are not installed where lint runs
 ignore_missing_imports = true
