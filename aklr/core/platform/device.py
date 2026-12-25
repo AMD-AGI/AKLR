@@ -20,9 +20,11 @@ class Machine(StrEnum):
     known to be on another, though of its arch.
     """
 
+    MI300A = "MI300A"
     MI300X = "MI300X"
     MI308X = "MI308X"
     MI325X = "MI325X"
+    MI350P = "MI350P"
     MI350X = "MI350X"
     MI355X = "MI355X"
 
@@ -32,9 +34,11 @@ class Machine(StrEnum):
 
 
 _ARCH_OF = {
+    Machine.MI300A: Arch.GFX942,
     Machine.MI300X: Arch.GFX942,
     Machine.MI308X: Arch.GFX942,
     Machine.MI325X: Arch.GFX942,
+    Machine.MI350P: Arch.GFX950,
     Machine.MI350X: Arch.GFX950,
     Machine.MI355X: Arch.GFX950,
 }

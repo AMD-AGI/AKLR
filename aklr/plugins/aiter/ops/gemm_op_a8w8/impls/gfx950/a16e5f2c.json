@@ -145,51 +145,6 @@
       "operator": "aiter.gemm_a8w8_blockscale_bpreshuffle@2",
       "axes": {
         "m": {
-          "fixed": 128
-        },
-        "n": {
-          "fixed": 28672
-        },
-        "k": {
-          "fixed": 512
-        },
-        "n_blocks": {
-          "fixed": 224
-        },
-        "k_blocks": {
-          "fixed": 4
-        }
-      },
-      "inputs": {
-        "XQ": {
-          "tensor": {
-            "dtype": "float8_e4m3fn"
-          }
-        },
-        "WQ": {
-          "tensor": {
-            "dtype": "float8_e4m3fn"
-          }
-        },
-        "x_scale": {
-          "tensor": {
-            "dtype": "float32"
-          }
-        },
-        "w_scale": {
-          "tensor": {
-            "dtype": "float32"
-          }
-        },
-        "dtype": {
-          "scalar": "bfloat16"
-        }
-      }
-    },
-    {
-      "operator": "aiter.gemm_a8w8_blockscale_bpreshuffle@2",
-      "axes": {
-        "m": {
           "fixed": 256
         },
         "n": {
