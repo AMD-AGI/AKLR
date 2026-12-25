@@ -42,6 +42,17 @@ flowchart TB
 
 评测和端到端要使用 GPU，耗时也长，所以不是每个 PR 都运行，给 PR 打上对应的标签之后才运行。
 
+急着合入的 PR 可以再打标签 `highest-priority`：它的评测和端到端优先使用 GPU，批量取消 CI 运行时也会跳过它。它不启动任何检查，要与 `ci:eval` 或 `ci:e2e` 一起使用。PR 有新提交时，旧的运行仍然会取消。
+
+来自 fork 的 PR 与 main 上的做法一样：外部贡献者的 PR 要先由有写权限的人在 GitHub 上批准，CI 才会运行；要评测，同样要打 `ci:eval`。
+
+使用 GPU 的 job 用 runner 标签（workflow 里的 `runs-on`）指定机器。标签的格式是 `aklr-gpu-<型号>[-<卡数>]`，不写卡数表示整机。标签只写机器，不写用途和优先级。现在有两个：
+
+| runner 标签 | 机器 |
+|---|---|
+| `aklr-gpu-mi355x` | MI355X 整机，8 张卡 |
+| `aklr-gpu-mi355x-1` | MI355X，1 张卡 |
+
 巡检是指定时检查仓库里已有的 kernel 和结果文件，找出有问题的，清理不再有用的。
 
 ## 2 lint（已实现）
@@ -120,6 +131,8 @@ tests 测框架，见 [../tests/README.md](../tests/README.md)。每个 PR 都�
 
 三个任务都检查正确性，也都测速。`aklr/plugins/aiter` 下的 kernel 在三个任务里都要评测，因为三个镜像里的 aiter 版本可能不同，同一个 kernel 的加速比也可能不同。镜像里的库不满足 kernel 或算子的 `requires` 时，评测会跳过这个 kernel。例如 SGLang 1.0.0 的镜像自带的 aiter 是 0.1.29，所以 SGLang 任务现在会跳过 `aklr/plugins/aiter` 下的 kernel。
 
+每个任务都用整机，单卡和多卡的 kernel 在同一次评测里运行。没有要评测的 kernel 时，不启动这个任务。
+
 ### 5.3 结果只由 CI 写
 
 - PR 上的评测只给出结论，不写结果文件。
@@ -154,11 +167,10 @@ tests 测框架，见 [../tests/README.md](../tests/README.md)。每个 PR 都�
 
 ## 8 还没有定的
 
-- 两个标签的名字：`ci:eval`、`ci:e2e`。
+- 标签 `ci:e2e` 的名字。
 - PR 打了 `ci:e2e` 时运行什么。
 - 怎么判断结果过期：按结果文件里记录的哈希，还是按 PR 改了哪些文件。现在结果文件里只记录了 kernel 源码和 trace 的哈希。
 - `aklr/plugins/aiter` 下的 kernel 在三个镜像里各评测一次，会有三份结果。这三份怎么存，运行时用哪一份。
 - tests 只在一个镜像里运行时，vLLM plugin 的测试会因为没有安装 vLLM 而被跳过。这部分测试在哪里运行，还没有定。
 - 哪些检查必须通过才能合入。
-- 来自 fork 的 PR 怎样才能使用 CI 的 GPU 机器。不能让外部的 PR 不经批准就在这些机器上运行代码。
 - 巡检检查什么、清理什么。
