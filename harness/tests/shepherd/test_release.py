@@ -1229,54 +1229,55 @@ GENERATED_NOTES = """## What's Changed
 * feat: route `@property` by @ann-amd in https://github.com/amd/aklr/pull/1
 * fix: keep @torch.compile out by @bob_amd in https://github.com/amd/aklr/pull/2
 * chore: bump by @dependabot[bot] in https://github.com/amd/aklr/pull/3
+* fix: a mask by @bob_amd in https://github.com/amd/aklr/pull/4
 
 ## New Contributors
 * @bob_amd made their first contribution in https://github.com/amd/aklr/pull/2
+* @dependabot[bot] made their first contribution in https://github.com/amd/aklr/pull/3
+
+**Full Changelog**: https://github.com/amd/aklr/compare/v27.0.0...v27.1.0
 """
 
 
-def test_the_authors_the_safe_output_put_in_backticks_are_mentioned_again(
-    release, tmp_path, capsys, monkeypatch
-):
+def test_the_authors_come_from_githubs_notes_after_what_was_written(release, tmp_path, capsys, monkeypatch):
     monkeypatch.setenv("GITHUB_REPOSITORY", TEST_REPO)
     hub = release.hub
     generated = tmp_path / "generated-notes.md"
     generated.write_text(GENERATED_NOTES)
     number = hub.add_release()
-    hub.write_notes(
-        number,
-        "`linear@1.0` and `@property`, not `@torch` or `@stranger`.\n"
-        "Thanks to `@ann-amd`, `@Bob_amd` and @ann-amd.\n- `@bob_amd` made their first contribution in #2\n",
-    )
+    hub.write_notes(number, "Notes on `linear@1.0`.\n")
     given = ["--release", str(number), "--commit", GREEN_SHA, "--version", VERSION]
     given += ["--generated-notes", str(generated)]
-    assert release.main(["mentions", *given]) == 0
-    assert json.loads(capsys.readouterr().out) == {
-        "release": number,
-        "mentioned": ["Bob_amd", "ann-amd", "bob_amd"],
-    }
-    assert hub.releases[number]["body"] == (
-        "`linear@1.0` and `@property`, not `@torch` or `@stranger`.\n"
-        "Thanks to @ann-amd, @Bob_amd and @ann-amd.\n- @bob_amd made their first contribution in #2\n"
+    assert release.main(["credits", *given]) == 0
+    assert json.loads(capsys.readouterr().out) == {"release": number, "authors": ["bob_amd", "ann-amd"]}
+    written = hub.releases[number]["body"]
+    assert written == (
+        "Notes on `linear@1.0`.\n\n<!-- release-credits -->\n"
+        "### Thanks\n\nThanks to @bob_amd and @ann-amd for their contributions.\n\n"
+        "### New Contributors\n\n- @bob_amd made their first contribution in #2\n\n"
+        "**Full Changelog**: https://github.com/amd/aklr/compare/v27.0.0...v27.1.0\n"
     )
     assert hub.releases[number]["draft"] is True and not hub.tags
-    hub.calls.clear()
-    assert release.main(["mentions", *given]) == 0
-    assert not hub.write_calls()
+    assert release.main(["credits", *given]) == 0
+    assert hub.releases[number]["body"] == written
 
 
-def test_mentions_change_no_release_but_the_draft_this_run_made(release, tmp_path):
+def test_authors_are_added_only_to_the_written_notes_of_the_draft_this_run_made(release, tmp_path):
     hub = release.hub
     generated = tmp_path / "generated-notes.md"
     generated.write_text(GENERATED_NOTES)
     manager = make_manager(release)
-    number = hub.add_release(body="Thanks to `@ann-amd`.\n")
+    number = hub.add_release(body="Notes.\n")
     for commit, version in ((MAIN_SHA, VERSION), (GREEN_SHA, "v27.1.1")):
         with pytest.raises(release.ReleaseError, match="draft"):
-            manager.mentions(number, commit, version, generated)
-    hub.releases[number]["draft"] = False
+            manager.credits(number, commit, version, generated)
+    for body in (release.DRAFT_NOTES_PLACEHOLDER.format(version=VERSION), "", None):
+        hub.releases[number]["body"] = body
+        with pytest.raises(release.ReleaseError, match="notes"):
+            manager.credits(number, GREEN_SHA, VERSION, generated)
+    hub.releases[number].update(body="Notes.\n", draft=False)
     with pytest.raises(release.ReleaseError, match="published"):
-        manager.mentions(number, GREEN_SHA, VERSION, generated)
+        manager.credits(number, GREEN_SHA, VERSION, generated)
     assert not hub.write_calls()
 
 
@@ -1285,7 +1286,7 @@ def test_approval_and_publishing_run_although_the_jobs_of_the_other_phases_were_
     agent's job comes after `validate` and `report`, which a draft run skips."""
     lock = ROOT.parents[2] / ".github/workflows/fortnightly-release.lock.yml"
     jobs = yaml.safe_load(lock.read_text())["jobs"]
-    for name, before in (("mentions", "safe_outputs"), ("approve", "mentions"), ("publish", "approve")):
+    for name, before in (("credits", "safe_outputs"), ("approve", "credits"), ("publish", "approve")):
         assert before in jobs[name]["needs"], name
         assert "!cancelled()" in jobs[name]["if"], name
         for job in (before, "detection"):

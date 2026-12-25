@@ -12,6 +12,7 @@ import sys
 import tempfile
 import urllib.request
 import zipfile
+from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from functools import cache
 from pathlib import Path
@@ -35,7 +36,10 @@ RELEASE_WORKFLOW, RELEASE_ENVIRONMENT, RELEASE_ISSUE_LABEL = (
     "release",
 )
 DRAFT_NOTES_PLACEHOLDER = "The notes of {version} are not written yet."
-GENERATED_AUTHOR_PATTERN = re.compile(r"(?:\bby |^\* )@([\w-]+) (?:in|made) ", re.M)
+CREDITS_MARKER = "<!-- release-credits -->"
+GENERATED_AUTHOR_PATTERN = re.compile(r"^\* .* by @([\w-]+) in \S+$", re.M)
+FIRST_CONTRIBUTION_PATTERN = re.compile(r"^\* @([\w-]+) made their first contribution in \S+/(\d+)$", re.M)
+FULL_CHANGELOG_PATTERN = re.compile(r"^\*\*Full Changelog\*\*: .+$", re.M)
 CHECKSUMS_FILE = "SHA256SUMS"
 ASSET_LABELS = {"wheel": "wheel", "sdist": "source distribution", "checksums": CHECKSUMS_FILE}
 ENTRY_POINT_GROUPS = ("sglang.srt.plugins", "vllm.general_plugins", "aiter.plugins")
@@ -816,29 +820,33 @@ class ReleaseManager:
             )
         return release
 
-    def mentions(self, release_id, commit, version, generated_notes):
-        """gh-aw's update_release puts every @mention in backticks, whatever its `mentions` setting says; take
-        them off the authors GitHub's generated notes name, and off nothing else."""
+    def credits(self, release_id, commit, version, generated_notes):
+        """The authors are GitHub's to name, not the agent's: gh-aw's update_release escapes every @mention."""
         release = self.find_release(release_id, commit, version)
         if not release["draft"]:
             raise ReleaseError(f"release {version} is published: its notes are not changed")
-        authors = {
-            login.lower() for login in GENERATED_AUTHOR_PATTERN.findall(Path(generated_notes).read_text())
-        }
-        mentioned = set()
-
-        def mention(quoted):
-            if quoted[1].lower() not in authors:
-                return quoted[0]
-            mentioned.add(quoted[1])
-            return f"@{quoted[1]}"
-
-        body = re.sub(r"`@([\w-]+)`", mention, release["body"] or "")
-        if mentioned:
-            run_gh(
-                "api", f"repos/{self.repository}/releases/{release_id}", "-X", "PATCH", "-f", f"body={body}"
+        self.require_written_notes(release, version)
+        generated = Path(generated_notes).read_text()
+        authors = [login for login, _ in Counter(GENERATED_AUTHOR_PATTERN.findall(generated)).most_common()]
+        parts = [release["body"].split(CREDITS_MARKER)[0].rstrip() + f"\n\n{CREDITS_MARKER}"]
+        if authors:
+            *others, last = [f"@{login}" for login in authors]
+            named = f"{', '.join(others)} and {last}" if others else last
+            parts[0] += "\n### Thanks"
+            parts.append(f"Thanks to {named} for their contributions.")
+        if newcomers := FIRST_CONTRIBUTION_PATTERN.findall(generated):
+            parts.append("### New Contributors")
+            parts.append(
+                "\n".join(f"- @{login} made their first contribution in #{pull}" for login, pull in newcomers)
             )
-        return {"release": release_id, "mentioned": sorted(mentioned)}
+        parts += FULL_CHANGELOG_PATTERN.findall(generated)
+        body = "\n\n".join(parts) + "\n"
+        run_gh("api", f"repos/{self.repository}/releases/{release_id}", "-X", "PATCH", "-f", f"body={body}")
+        return {"release": release_id, "authors": authors}
+
+    def require_written_notes(self, release, version):
+        if (release["body"] or "").strip() in ("", DRAFT_NOTES_PLACEHOLDER.format(version=version)):
+            raise ReleaseError(f"the notes of the draft release {version} are not written")
 
     def publish(self, release_id, commit, version):
         environment = github_api(f"repos/{self.repository}/environments/{RELEASE_ENVIRONMENT}")
@@ -864,8 +872,7 @@ class ReleaseManager:
         }
         if not release["draft"]:
             return result
-        if (release["body"] or "").strip() in ("", DRAFT_NOTES_PLACEHOLDER.format(version=version)):
-            raise ReleaseError(f"the notes of the draft release {version} are not written")
+        self.require_written_notes(release, version)
         if not all(assets.values()):
             raise ReleaseError(
                 f"the draft release {version} has no {missing_labels(assets)} of version {version[1:]}"
@@ -1048,14 +1055,14 @@ def main(argv=None):
     draft_parser = subparsers.add_parser("draft", help="draft a commit's release with the files built for it")
     draft_parser.add_argument("--previous", help="the newest version tag before this release")
     draft_parser.add_argument("--dist", help="the folder the build left its files in")
-    mentions_parser = subparsers.add_parser(
-        "mentions", help="mention the authors whose handles the safe output put in backticks"
+    credits_parser = subparsers.add_parser(
+        "credits", help="end the draft's notes with the authors GitHub's generated notes name"
     )
-    mentions_parser.add_argument("--generated-notes", required=True, help="the notes GitHub generated")
+    credits_parser.add_argument("--generated-notes", required=True, help="the notes GitHub generated")
     publish_parser = subparsers.add_parser("publish", help="publish the approved draft release")
-    for command in (mentions_parser, publish_parser):
+    for command in (credits_parser, publish_parser):
         command.add_argument("--release", required=True, type=int, help="the draft release's id")
-    for command in (build_parser, draft_parser, mentions_parser, publish_parser):
+    for command in (build_parser, draft_parser, credits_parser, publish_parser):
         command.add_argument("--commit", required=True)
         command.add_argument("--version", required=True)
     perf_parser = subparsers.add_parser(
@@ -1082,9 +1089,7 @@ def main(argv=None):
             "build": lambda: release.build(args.commit, args.version),
             "draft": lambda: release.draft(args.commit, args.version, args.previous, args.dist),
             "perf": lambda: release.perf(args.commit, args.site_data, args.artifacts),
-            "mentions": lambda: release.mentions(
-                args.release, args.commit, args.version, args.generated_notes
-            ),
+            "credits": lambda: release.credits(args.release, args.commit, args.version, args.generated_notes),
             "publish": lambda: release.publish(args.release, args.commit, args.version),
             "report": lambda: release.report(args.run),
         }[args.command]()

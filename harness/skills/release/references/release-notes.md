@@ -111,20 +111,16 @@ section with nothing to say; do not write "None".
    give the range of each group.
 6. **`### Fixes`**: wrong results, crashes and regressions fixed, each by its symptom.
 7. **`### Known issues`**: what a user can run into in this version, and the way around it.
-8. **`### Pull requests and thanks`**: the PR numbers behind the notes, and the people who
-   reported or contributed. Write GitHub handles as plain `@<login>`, never wrapped in backticks.
-9. **`### New Contributors`**: one line for each person GitHub's generated notes list under
-   `## New Contributors`, as `@<login> made their first contribution in #<PR>`. Take the names
-   from there and from nowhere else, without backticks around `@<login>` and without the bots (a
-   login ending in `[bot]`); leave the section out when there are none.
-10. **The last line**, always, with the repository's own owner and name:
-   `**Full Changelog**: https://github.com/<owner>/<repo>/compare/<previous>...<version>`. For the
-   first release, which has no previous tag: `https://github.com/<owner>/<repo>/commits/<version>`.
+8. **`### Pull requests`**: the PR numbers behind the notes.
 
-A patch release stays short: the opening paragraph, `### Fixes`, `### Pull requests and thanks`,
-`### New Contributors` when there is one, and the last line. Add another section only when the
-patch changes what it covers: `### Model performance` only when a model was measured since the
-release it patches, and `### Kernels` only when a kernel was added or withdrawn since then.
+What follows is not written here: `release.py credits` adds `### Thanks`, `### New Contributors` and
+the `**Full Changelog**` line from GitHub's generated notes. Name no author and write no `@<login>`:
+the release workflow's write puts every one in backticks.
+
+A patch release stays short: the opening paragraph, `### Fixes` and `### Pull requests`. Add
+another section only when the patch changes what it covers: `### Model performance` only when a
+model was measured since the release it patches, and `### Kernels` only when a kernel was added or
+withdrawn since then.
 
 ```markdown
 <What this release changes for someone serving a model with AKLR, in two or three sentences.>
@@ -176,15 +172,9 @@ Throughput (total tok/s/GPU, input + output) and interactivity (P90 tok/s/user) 
 
 - **<What happens, and when.>** <The way around it.>
 
-### Pull requests and thanks
+### Pull requests
 
-#<PR>, #<PR>. Thanks to @<login> for <what>.
-
-### New Contributors
-
-- @<login> made their first contribution in #<PR>
-
-**Full Changelog**: https://github.com/<owner>/<repo>/compare/v26.12.1...v27.1.0
+#<PR>, #<PR>.
 ```
 
 ## Rules
@@ -205,8 +195,6 @@ Throughput (total tok/s/GPU, input + output) and interactivity (P90 tok/s/user) 
 - **Write for a user of AKLR**, not for a reviewer of the diff: no file-by-file account, no
   internal renames, no internal validation jargon (such as "demoted as regressed"), and no test
   or CI changes unless a user is affected.
-- **Keep GitHub handles clickable.** Write `@<login>` in plain text, never inside backticks, so
-  GitHub links contributor profiles.
 - **Installing is the GitHub Release's wheel.** Where the notes say how to install, they say to
   download the wheel attached to this release and install that file. They never write
   `pip install aklr`, which installs from an index AKLR is not on.
