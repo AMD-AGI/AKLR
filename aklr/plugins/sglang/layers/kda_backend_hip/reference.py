@@ -14,7 +14,7 @@ import torch.nn.functional as F
 
 from aklr.core.contract.reference import OpReference
 
-__all__ = ["HEAD_DIM", "KdaChainVerifyRingReference"]
+__all__ = ["HEAD_DIM", "KdaChainVerifyRingReference", "KdaChainVerifySnapshotsReference"]
 
 HEAD_DIM = 128  # key and value head width
 _NORM_EPS = 1e-6
@@ -119,3 +119,94 @@ class KdaChainVerifyRingReference(OpReference):
             "output": output.to(torch.bfloat16),
             **{n: t.to(mutable[n].dtype) for n, t in written.items()},
         }
+
+
+class KdaChainVerifySnapshotsReference(OpReference):
+    def reference(
+        self,
+        *,
+        mixed_qkv,
+        conv_weight,
+        conv_state,
+        cache_indices,
+        conv_window,
+        window_indices,
+        a,
+        b,
+        a_log,
+        dt_bias,
+        ssm_state,
+        state_snapshots,
+        scale,
+        lower_bound=None,
+        softplus_beta=None,
+        softplus_threshold=None,
+        **_,
+    ):
+        """The output, then the convolution windows and the state snapshots as the call leaves them;
+        ``state_snapshots_written`` marks the snapshot lines the call writes, the live requests'."""
+        steps, heads = conv_window.shape[1], b.shape[1]
+        slots, lines = cache_indices.tolist(), window_indices.tolist()
+        live = [s for s in slots if s >= 0]
+        if len(set(live)) != len(live) or len(set(lines)) != len(lines):
+            raise ValueError("slots or window lines repeat")
+
+        # .float() may return its input: the mutable tensors are written in copies
+        windows, snapshots = conv_window.float().clone(), state_snapshots.float().clone()
+        x, weight, conv_state, state = (
+            mixed_qkv.float(),
+            conv_weight.float(),
+            conv_state.float(),
+            ssm_state.float(),
+        )
+        g, beta = _gates(a, b, a_log, dt_bias, lower_bound, softplus_beta, softplus_threshold)
+        output = torch.zeros((x.shape[0], heads, HEAD_DIM), device=x.device)
+        written = torch.zeros(snapshots.shape[0], dtype=torch.bool, device=x.device)
+        for r, (slot, line) in enumerate(zip(slots, lines, strict=True)):
+            if slot < 0:
+                continue
+            tokens = slice(r * steps, (r + 1) * steps)
+            inputs = torch.cat((conv_state[slot], x[tokens]))  # (steps + 3, conv_dim), oldest first
+            windows[line] = inputs.unfold(0, 3, 1)[1:].transpose(-1, -2)
+            written[line] = True
+            convolved = F.silu((inputs.unfold(0, 4, 1) * weight).sum(-1)).to(torch.bfloat16).float()
+            q, k, v = convolved.view(steps, 3, heads, HEAD_DIM).unbind(1)
+            q = _l2_normalized(q) * scale
+            k = _l2_normalized(k)
+            s = state[slot]  # (heads, value, key)
+            for t in range(steps):
+                s = s * torch.exp(g[r * steps + t])[:, None, :]
+                update = (v[t] - (s * k[t][:, None, :]).sum(-1)) * beta[r * steps + t][:, None]
+                s = s + update[..., None] * k[t][:, None, :]
+                snapshots[line, t] = s
+                output[r * steps + t] = (s * q[t][:, None, :]).sum(-1)
+        return {
+            "output": output.to(torch.bfloat16),
+            "conv_window": windows.to(conv_window.dtype),
+            "state_snapshots": snapshots.to(state_snapshots.dtype),
+            "state_snapshots_written": written,
+        }
+
+    def check(self, outputs, expected, schema):
+        """Each tensor under its bound, state_snapshots' over the lines the call writes only
+        (``state_snapshots_written``): over the whole pool the untouched lines would dilute it. Those
+        lines word for word as they were."""
+        failures = {}
+        written = expected["state_snapshots_written"]
+        for name, spec in schema.tensors().items():
+            if not spec.error_bounds:
+                continue
+            actual, wanted = outputs[name], expected[name]
+            if name == "state_snapshots":
+                kept = ~written
+                changed = int((actual[kept].view(torch.int32) != wanted[kept].view(torch.int32)).sum())
+                if changed:
+                    failures[name] = (
+                        f"{changed} entries of the {int(kept.sum())} lines no request writes changed"
+                    )
+                    continue
+                actual, wanted = actual[written], wanted[written]
+            is_passed, why = spec.error_bounds[0][1].compare(actual, wanted)
+            if not is_passed:
+                failures[name] = why
+        return failures
