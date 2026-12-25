@@ -17,6 +17,7 @@ from aklr.core.kernel.build import BUILDERS, DslBuilder, artifact_path, write_so
 from aklr.core.logger import logger
 from aklr.core.operator import Operator
 from aklr.core.platform.device import Arch
+from aklr.core.platform.env import build_log
 from aklr.core.platform.versions import toolchain, unsatisfied_requirements
 
 
@@ -49,9 +50,9 @@ def build_artifacts(
             except Exception as error:
                 error.add_note(f"compiling {', '.join(kernel.id for kernel, _ in compiling[compiled])}")
                 raise
-            if log := os.environ.get("AKLR_BUILD_LOG"):
+            if log := build_log():
                 ids = [kernel.id for kernel, _ in compiling[compiled]]
-                with open(log, "a") as file:
+                with log.open("a") as file:
                     file.write(json.dumps({"kernels": ids, "seconds": round(seconds, 3)}) + "\n")
     finally:
         pool.shutdown(cancel_futures=True)  # begins no other, waits for those begun

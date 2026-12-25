@@ -9,7 +9,7 @@ core 定义算子、kernel、结果文件是什么，并在运行时为每一次
 | `operator/` | 算子：接口、Reference、Baseline、Initializer、判据、workload |
 | `kernel/` | kernel：读取和检查 kernel 文件，编译和加载，结果文件，合格的判断。`aot.py` 提前编译 kernel，见 3.6，只由命令使用，运行时不 import 它 |
 | `runtime/` | 运行时：为每一次调用选择 kernel |
-| `platform/` | 本机的信息：GPU 的架构和型号，安装的库的版本，环境变量开关 |
+| `platform/` | 本机的信息：GPU 的架构和型号，安装的库的版本，环境变量（`env.py`） |
 | `logger.py` | 日志 |
 
 ## 1 概念
