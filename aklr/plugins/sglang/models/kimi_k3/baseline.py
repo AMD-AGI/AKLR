@@ -463,7 +463,7 @@ class KimiK3DcpVerifyExchangeBaseline(DistOpBaseline):
     def teardown(self):
         self._comm = None
 
-    def baseline(self, *, part, lse, empty, gate=None, tp_size=1, base_e=True, out=None):
+    def baseline(self, *, part, lse, empty, gate=None, tp_size=1, base_e=True, out=None, storage="row_major"):
         """sglang's masking in place, as its backend masks the verify's outputs (a masked row stays masked),
         dcp_a2a_lse_reduce, then the gate where one is passed. Kimi-K3.1's DSA merge (head_dim 128, no gate) masks
         nothing: its decode step runs dcp_a2a_lse_reduce alone, and so does this."""

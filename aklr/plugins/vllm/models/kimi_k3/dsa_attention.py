@@ -365,6 +365,10 @@ def gated_core(wrapper, gate: torch.Tensor, attend: Callable[[], torch.Tensor]) 
     rows = gate.shape[0]
     size = _padded(rows)
     combined = size is None and rows in _combine_rows()
+    # the combine's op keeps one set of cross-card buffers a card: two micro-batches in flight would share them
+    if combined and ranks.micro_batched():
+        _once("combine stays vLLM's: the step runs as micro-batches")
+        combined = False
     if size is None and not combined:
         return attend() * gate.sigmoid()
     key = id(wrapper)
