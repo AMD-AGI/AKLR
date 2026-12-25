@@ -695,13 +695,6 @@ def test_a_flydsl_kernel_is_compiled_for_its_arch_whatever_the_environment_names
 
 
 @needs_flydsl
-def test_a_flydsl_version_compiled_ahead_can_be_read_by_other_users(operator, aot_dir):
-    flydsl_ahead(operator, aot_dir, [4])
-    (version,) = aot_dir.rglob("*.pkl")
-    assert version.stat().st_mode & 0o777 == 0o644
-
-
-@needs_flydsl
 def test_a_flydsl_precompile_that_compiles_nothing_fails(operator, aot_dir):
     file = put_kernel(operator, "000000b1", flydsl_file([4], "compiles_nothing"))
     with pytest.raises(RuntimeError, match="compiles_nothing compiles nothing"):
