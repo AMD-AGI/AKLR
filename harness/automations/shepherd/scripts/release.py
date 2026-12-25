@@ -35,6 +35,7 @@ RELEASE_WORKFLOW, RELEASE_ENVIRONMENT, RELEASE_ISSUE_LABEL = (
     "release",
 )
 DRAFT_NOTES_PLACEHOLDER = "The notes of {version} are not written yet."
+GENERATED_AUTHOR_PATTERN = re.compile(r"(?:\bby |^\* )@([\w-]+) (?:in|made) ", re.M)
 CHECKSUMS_FILE = "SHA256SUMS"
 ASSET_LABELS = {"wheel": "wheel", "sdist": "source distribution", "checksums": CHECKSUMS_FILE}
 ENTRY_POINT_GROUPS = ("sglang.srt.plugins", "vllm.general_plugins", "aiter.plugins")
@@ -806,6 +807,39 @@ class ReleaseManager:
             "generated_notes": generated,
         }
 
+    def find_release(self, release_id, commit, version):
+        release = github_api(f"repos/{self.repository}/releases/{release_id}")
+        if (release_version(release), release["target_commitish"]) != (version, commit):
+            raise ReleaseError(
+                f"release {release_id} is {release['name'] or release['tag_name']} at "
+                f"{release['target_commitish']}, not the draft of {version} at {commit}"
+            )
+        return release
+
+    def mentions(self, release_id, commit, version, generated_notes):
+        """gh-aw's update_release puts every @mention in backticks, whatever its `mentions` setting says; take
+        them off the authors GitHub's generated notes name, and off nothing else."""
+        release = self.find_release(release_id, commit, version)
+        if not release["draft"]:
+            raise ReleaseError(f"release {version} is published: its notes are not changed")
+        authors = {
+            login.lower() for login in GENERATED_AUTHOR_PATTERN.findall(Path(generated_notes).read_text())
+        }
+        mentioned = set()
+
+        def mention(quoted):
+            if quoted[1].lower() not in authors:
+                return quoted[0]
+            mentioned.add(quoted[1])
+            return f"@{quoted[1]}"
+
+        body = re.sub(r"`@([\w-]+)`", mention, release["body"] or "")
+        if mentioned:
+            run_gh(
+                "api", f"repos/{self.repository}/releases/{release_id}", "-X", "PATCH", "-f", f"body={body}"
+            )
+        return {"release": release_id, "mentioned": sorted(mentioned)}
+
     def publish(self, release_id, commit, version):
         environment = github_api(f"repos/{self.repository}/environments/{RELEASE_ENVIRONMENT}")
         reviewers = [
@@ -819,12 +853,7 @@ class ReleaseManager:
                 f"the environment {RELEASE_ENVIRONMENT} has no required reviewers, so nobody approved this "
                 "release; nothing is published"
             )
-        release = github_api(f"repos/{self.repository}/releases/{release_id}")
-        if (release_version(release), release["target_commitish"]) != (version, commit):
-            raise ReleaseError(
-                f"release {release_id} is {release['name'] or release['tag_name']} at "
-                f"{release['target_commitish']}, not the draft of {version} at {commit}"
-            )
+        release = self.find_release(release_id, commit, version)
         assets = release_assets(release, version)
         result = {
             "published": True,
@@ -1019,9 +1048,14 @@ def main(argv=None):
     draft_parser = subparsers.add_parser("draft", help="draft a commit's release with the files built for it")
     draft_parser.add_argument("--previous", help="the newest version tag before this release")
     draft_parser.add_argument("--dist", help="the folder the build left its files in")
+    mentions_parser = subparsers.add_parser(
+        "mentions", help="mention the authors whose handles the safe output put in backticks"
+    )
+    mentions_parser.add_argument("--generated-notes", required=True, help="the notes GitHub generated")
     publish_parser = subparsers.add_parser("publish", help="publish the approved draft release")
-    publish_parser.add_argument("--release", required=True, type=int, help="the draft release's id")
-    for command in (build_parser, draft_parser, publish_parser):
+    for command in (mentions_parser, publish_parser):
+        command.add_argument("--release", required=True, type=int, help="the draft release's id")
+    for command in (build_parser, draft_parser, mentions_parser, publish_parser):
         command.add_argument("--commit", required=True)
         command.add_argument("--version", required=True)
     perf_parser = subparsers.add_parser(
@@ -1048,6 +1082,9 @@ def main(argv=None):
             "build": lambda: release.build(args.commit, args.version),
             "draft": lambda: release.draft(args.commit, args.version, args.previous, args.dist),
             "perf": lambda: release.perf(args.commit, args.site_data, args.artifacts),
+            "mentions": lambda: release.mentions(
+                args.release, args.commit, args.version, args.generated_notes
+            ),
             "publish": lambda: release.publish(args.release, args.commit, args.version),
             "report": lambda: release.report(args.run),
         }[args.command]()

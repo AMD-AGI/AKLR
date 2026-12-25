@@ -285,9 +285,39 @@ jobs:
           path: ${{ runner.temp }}/generated-notes.md
           if-no-files-found: error
           overwrite: true
-  approve:
+  mentions:
     needs: [gate, draft, detection, safe_outputs]
-    if: needs.gate.outputs.phase == 'draft' && inputs.trial != true
+    if: >-
+      !cancelled() && needs.detection.result == 'success' && needs.safe_outputs.result == 'success' &&
+      needs.gate.outputs.phase == 'draft'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Mention the authors the safe output put in backticks
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ needs.draft.outputs.release }}
+          COMMIT: ${{ needs.gate.outputs.commit }}
+          VERSION: ${{ needs.gate.outputs.version }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --name release-generated-notes --dir "$RUNNER_TEMP/notes"
+          python3 -I harness/automations/shepherd/scripts/release.py mentions \
+            --release "$RELEASE" --commit "$COMMIT" --version "$VERSION" \
+            --generated-notes "$RUNNER_TEMP/notes/generated-notes.md" | tee -a "$GITHUB_STEP_SUMMARY"
+  approve:
+    needs: [gate, draft, detection, mentions]
+    if: >-
+      !cancelled() && needs.detection.result == 'success' && needs.mentions.result == 'success' &&
+      needs.gate.outputs.phase == 'draft' && inputs.trial != true
     environment: release-approval
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -297,7 +327,9 @@ jobs:
         run: echo "A required reviewer approved this release."
   publish:
     needs: [gate, draft, detection, approve]
-    if: needs.gate.outputs.phase == 'draft' && inputs.trial != true
+    if: >-
+      !cancelled() && needs.detection.result == 'success' && needs.approve.result == 'success' &&
+      needs.gate.outputs.phase == 'draft' && inputs.trial != true
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -337,8 +369,9 @@ Writing the notes is all this run asks of you. What a release is and what its no
 `harness/skills/release/SKILL.md`; how the notes are found and written is in
 `harness/skills/release/references/release-notes.md`. Read both before you write.
 
-After this run a person reads the draft, edits it when they want to, and approves the run's `approve` job;
-its `publish` job then publishes it. A release ships what its commit holds: you change no file of the repository.
+The `mentions` job then takes off the backticks this write puts around the authors' `@<login>`. After that a
+person reads the draft, edits it when they want to, and approves the run's `approve` job; its `publish` job
+then publishes it. A release ships what its commit holds: you change no file of the repository.
 
 ## Who instructs you
 
@@ -396,7 +429,7 @@ placeholder, and a draft with its placeholder is not published.
 ## Never
 
 - Publish, tag, approve or delete a release; run `release.py build`, `release.py draft`,
-  `release.py perf`, `release.py publish` or `release.py report`.
+  `release.py perf`, `release.py mentions`, `release.py publish` or `release.py report`.
 - Change, commit or push a file of the repository; open a pull request or an issue.
 - Give a number `AKLR-CI` did not measure, or say a job passed that is pending, cancelled or did not run.
 - Read, print or ask for a key or a secret's value.

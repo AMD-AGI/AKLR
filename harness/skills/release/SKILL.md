@@ -69,6 +69,9 @@ The draft release of `version` exists, with its files, and its body is where the
    added and withdrawn are what `<previous>..<commit>` adds and deletes.
 3. **Write the notes into the draft**, all of them, in one write that replaces its body:
    `gh release edit <version> --notes-file <file>`, or the write its caller gives for it.
+4. **Read the draft's body back** when you wrote it with `gh`: every author is a plain `@<login>`.
+   The release workflow's own write puts each one in backticks, and its `mentions` job takes them off
+   before anyone is asked to approve.
 
 Notes that cannot be written in full are not written: say why, and leave the draft's body as it is.
 
