@@ -5,10 +5,10 @@
 no alt stream, k3_ar_fusion off) for a Kimi-K3 MoE layer from o_proj on in a DSpark verify step, call for call
 as its decode CUDA graph holds them: o_proj (RowParallelLinear without its sum), the layer boundary's sum of
 the attention's output, the bank's MLP-side read (attn_res_hip with the pending output folded in),
-KimiK3MoE._forward_fused's (1.0.0: _forward_fused_hip's) single-collective branch (kimi_k3_latent_moe's
-baseline, then the one sum of the latent and shared partials), then the tail (``_latent_tail``). The group's
-sums take CustomAllreduce's copy-in path: sglang registers the graph's buffers after its capture, which the
-bench's capture does not."""
+KimiK3MoE._forward_fused's (1.0.0: _forward_fused_hip's) single-collective branch (0.5.23's bf16 front:
+kimi_k3_latent_moe's baseline; 1.0.0's fp32 front: ``_fp32_front_moe``; then the one sum of the latent and
+shared partials), then the tail (``_latent_tail``). The group's sums take CustomAllreduce's copy-in path:
+sglang registers the graph's buffers after its capture, which the bench's capture does not."""
 
 from types import SimpleNamespace
 from unittest import mock
@@ -39,6 +39,46 @@ def _latent_tail(latent, norm_weight, eps, up_weight, shared, prefix):
         return tail.k3_latent_tail(latent, norm_weight, eps, up_weight, shared, prefix)
     up = replicated_linear(layernorm.rms_norm(latent, norm_weight, eps), up_weight)
     return kimi_k3._add3(up, shared, prefix, prefetch_bc=True)
+
+
+def _front_fp32(front_weight):
+    """Whether the installed sglang emits the merged front ``front_weight`` in fp32, by its own KimiK3MoE._front_fp32
+    on a MoE eligible for the fused front (as every layer the launch takes is): 1.0.0 on gfx950 with AITER, so the
+    router reads exact logits and the correction bias is not rounded; never 0.5.23 on ROCm."""
+    from sglang.srt.models import kimi_k3
+
+    moe = SimpleNamespace(_eligible_for_fused_front=True, _front_w=front_weight)
+    return kimi_k3.KimiK3MoE._front_fp32.func(moe)
+
+
+def _fp32_front_moe(
+    x, front_weight, correction_bias, w1, w1_scale, w2, w2_scale, shared_w2, topk, latent, shared
+):
+    """_forward_fused_hip's single-collective branch before its sum where the front is in fp32: _fused_front's GEMM
+    into fp32, the shared experts' SiTU launch casting the routed input to bf16 on its way
+    (_forward_shared_casting_routed) and their down GEMM, TopK on the fp32 logits and correction bias, then the
+    experts on the cast input (kimi_k3_latent_moe's, which takes a bf16 front only)."""
+    from sglang.kernels.ops.activation import situ_and_mul
+    from sglang.srt.layers.moe.topk import biased_grouped_topk_gpu
+    from sglang.srt.models import kimi_k3
+
+    from aklr.plugins.sglang.models.kimi_k3.baseline import _experts
+
+    front = kimi_k3._k3_bf16_gemm(x, front_weight, out_dtype=torch.float32)
+    gate_up, logits, z = torch.split(front, (2 * shared_w2.shape[1], w1.shape[0], w2.shape[1]), dim=-1)
+    routed = torch.empty(z.shape, dtype=x.dtype, device=x.device)
+    kimi_k3._k3_bf16_gemm(situ_and_mul(gate_up, None, 4.0, 25.0, (z, routed)), shared_w2, out=shared)
+    weights, ids = biased_grouped_topk_gpu(
+        x,
+        logits,
+        correction_bias,
+        topk,
+        renormalize=True,
+        num_expert_group=1,
+        topk_group=1,
+        routed_scaling_factor=1.0,
+    )
+    _experts(routed, weights, ids, w1, w1_scale, w2, w2_scale, latent)
 
 
 def _chain_verify(mixed, a, b, conv_weight, conv_state, cache_indices, conv_window, window_indices, a_log,
@@ -202,8 +242,7 @@ class Kimik3PostAttnBaseline(DistOpBaseline):
             lambda: torch.cat([shared_gate_up_weight, router_weight, latent_down_weight]),
         )
         partials = x.new_empty(rows * (latent_dim + model_dim))
-        KimiK3LatentMoeBaseline().baseline(
-            hidden_states=x,
+        moe = dict(
             front_weight=front_weight,
             correction_bias=correction_bias,
             w1=w1,
@@ -215,6 +254,10 @@ class Kimik3PostAttnBaseline(DistOpBaseline):
             latent=partials[: rows * latent_dim].view(rows, latent_dim),
             shared=partials[rows * latent_dim :].view(rows, model_dim),
         )
+        if _front_fp32(front_weight):
+            _fp32_front_moe(x, **moe)
+        else:
+            KimiK3LatentMoeBaseline().baseline(hidden_states=x, **moe)
         sums = self._all_reduce(partials, tp_size)
         latent = sums[: rows * latent_dim].view(rows, latent_dim)
         shared = sums[rows * latent_dim :].view(rows, model_dim)

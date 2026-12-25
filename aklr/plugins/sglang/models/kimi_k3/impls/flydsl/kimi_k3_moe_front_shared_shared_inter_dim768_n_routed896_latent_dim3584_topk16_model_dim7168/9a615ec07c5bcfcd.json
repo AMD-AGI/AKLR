@@ -2,7 +2,7 @@
   "schema_version": 5,
   "name": "kimi_k3_moe_front_shared_shared_inter_dim768_n_routed896_latent_dim3584_topk16_model_dim7168",
   "contract_id": "kimi_k3_moe_front_shared@1.0",
-  "description": "What Kimi-K3's MoE does with its float32 front output between the front GEMM and the experts on sglang 1.0.0's ROCm decode path, in one call where sglang makes three (situ_and_mul with the routed input's cast riding it, route_radix4, and the bf16 GEMM of the SiTU product): front's row is [gate | up | router logits | latent], gate and up shared_inter_dim wide. shared_out = bf16(act @ shared_w2.T), act = bf16(beta tanh(g / beta) sigmoid(g) * linear_beta tanh(u / linear_beta)) summed in float32; routed_input = bf16(latent); topk_ids the 16 experts of highest sigmoid(logit) + correction_bias, highest first (equal values in aiter's wave64 traversal order, a NaN below every number), topk_weights their sigmoids times routed_scaling_factor, divided by their sum when renormalize.",
+  "description": "What Kimi-K3's MoE does with its float32 front output between the front GEMM and the experts on sglang 1.0.0's ROCm decode path, in one call where sglang makes three (situ_and_mul with the routed input's cast riding it, its router, and the bf16 GEMM of the SiTU product): front's row is [gate | up | router logits | latent], gate and up shared_inter_dim wide. shared_out = bf16(act @ shared_w2.T), act = bf16(beta tanh(g / beta) sigmoid(g) * linear_beta tanh(u / linear_beta)) summed in float32; routed_input = bf16(latent); topk_ids the 16 experts of highest sigmoid(logit) + correction_bias, highest first (equal values in aiter's wave64 traversal order, a NaN below every number), topk_weights their sigmoids times routed_scaling_factor, divided by their sum when renormalize. The router is aiter's biased_grouped_topk at 64 and 128 rows (Kimi-K3's decode steps, SGLANG_K3_RADIX4_TOPK off) and route_radix4 at every other row count (Kimi-K3.1's).",
   "op_type": "kimi_k3",
   "axes": {
     "n_tokens": {
@@ -137,7 +137,10 @@
         "beta": 4.0,
         "linear_beta": 25.0,
         "routed_scaling_factor": 1.0
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.933,
+      "microseconds": 11.7
     },
     {
       "axes": {
@@ -147,7 +150,10 @@
         "beta": 4.0,
         "linear_beta": 25.0,
         "routed_scaling_factor": 1.0
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.934,
+      "microseconds": 11.8
     },
     {
       "axes": {
@@ -157,7 +163,10 @@
         "beta": 4.0,
         "linear_beta": 25.0,
         "routed_scaling_factor": 1.0
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.534,
+      "microseconds": 11.9
     },
     {
       "axes": {
@@ -167,7 +176,10 @@
         "beta": 4.0,
         "linear_beta": 25.0,
         "routed_scaling_factor": 1.0
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.548,
+      "microseconds": 11.9
     },
     {
       "axes": {
@@ -177,7 +189,10 @@
         "beta": 4.0,
         "linear_beta": 25.0,
         "routed_scaling_factor": 1.0
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.61,
+      "microseconds": 14.3
     },
     {
       "axes": {
@@ -187,7 +202,10 @@
         "beta": 4.0,
         "linear_beta": 25.0,
         "routed_scaling_factor": 1.0
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.61,
+      "microseconds": 14.4
     },
     {
       "axes": {
@@ -197,7 +215,10 @@
         "beta": 4.0,
         "linear_beta": 25.0,
         "routed_scaling_factor": 1.0
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.601,
+      "microseconds": 14.5
     }
   ],
   "layout_variants": {

@@ -32,10 +32,15 @@ OPTIONAL_FIELDS = {
     "loop_hours",
     "max_rounds",
     "roofline_target",
+    "attempts",
+    "problem_set",
+    "model",
 }
 TARGET_FIELDS = {"slug", "schema", "points", "mode", "backend"}
-OPTIONAL_TARGET_FIELDS = {"gpus", "name", "repeat_benchmark"}
+OPTIONAL_TARGET_FIELDS = {"gpus", "name", "repeat_benchmark", "draft"}
+BACKENDS = ("flydsl", "gluon", "triton")
 SCHEMA_PATTERN = re.compile(r"aklr(?:/[A-Za-z0-9_][A-Za-z0-9._-]*)+\.json")
+MODEL_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 SLUG_PATTERN = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
 
@@ -55,6 +60,50 @@ def is_whole_number(value, minimum):
 
 def is_text(value, pattern=None):
     return isinstance(value, str) and bool(value.strip() if pattern is None else pattern.fullmatch(value))
+
+
+def is_draft(target):
+    """Whether a target's `draft` names the schema its rows are drafted from, one of its own variant and language, and
+    rows that hold its scored Points."""
+    draft, schema = target["draft"], target["schema"]
+    if not isinstance(draft, dict) or set(draft) != {"from", "rows"} or not is_text(schema):
+        return False
+    rows, points = draft["rows"], target["points"]
+    if not is_text(draft["from"], SCHEMA_PATTERN) or Path(draft["from"]).parent != Path(schema).parent:
+        return False
+    if not isinstance(rows, list) or not rows or not isinstance(points, list):
+        return False
+    if not all(
+        isinstance(row, dict)
+        and {"axes"} <= set(row) <= {"axes", "scalars"}
+        and isinstance(row["axes"], dict)
+        and isinstance(row.get("scalars") or {}, dict)
+        for row in rows
+    ):
+        return False
+    return all(point in [row["axes"] for row in rows] for point in points)
+
+
+def is_problem_set(request):
+    """Whether `problem_set` says which run set the request's problems and accounts for each target by one of them, and
+    the request says the model its campaigns run: no one wrote this request, so nothing of it is left to a default."""
+    source = request["problem_set"]
+    if not isinstance(source, dict) or set(source) != {"run", "attempt", "sha256", "problems"}:
+        return False
+    problems = source["problems"]
+    return (
+        "model" in request
+        and is_whole_number(source["run"], 1)
+        and is_whole_number(source["attempt"], 1)
+        and is_text(source["sha256"], re.compile(r"[0-9a-f]{64}"))
+        and isinstance(problems, list)
+        and all(
+            isinstance(p, dict) and is_whole_number(p.get("problem"), 1) and is_text(p.get("state"))
+            for p in problems
+        )
+        and {p["slug"] for p in problems if p["state"] == "executable"}
+        == {target["slug"] for target in request["targets"]}
+    )
 
 
 def read_status(request, now):
@@ -97,7 +146,8 @@ def read_status(request, now):
             for points in (target["points"] for target in targets)
         ),
         "target modes": all(is_text(row["mode"]) for row in targets),
-        "target backends": all(row["backend"] in ("flydsl", "gluon", "triton") for row in targets),
+        "target backends": all(row["backend"] in BACKENDS for row in targets),
+        "target drafts": all(is_draft(row) for row in targets if "draft" in row),
         "target gpus": all(is_whole_number(target.get("gpus", 1), 1) for target in targets),
         "target names": all(is_text(target.get("name", "unnamed")) for target in targets),
         "target repeat_benchmark": all(
@@ -112,6 +162,9 @@ def read_status(request, now):
         "loop_hours": type(loop_hours) in (int, float) and loop_hours >= MIN_LOOP_MINUTES / 60,
         "max_rounds": is_whole_number(request.get("max_rounds", 0), 0),
         "roofline_target": type(roofline_target) in (int, float) and 0 <= roofline_target <= 1,
+        "attempts": is_whole_number(request.get("attempts", 1), 1),
+        "model": "model" not in request or is_text(request["model"], MODEL_PATTERN),
+        "problem_set": "problem_set" not in request or is_problem_set(request),
     }
     invalid = [name for name, valid in checks.items() if not valid]
     if invalid:
@@ -220,6 +273,7 @@ def calculate(status, index, issue, now):
         for target in status["targets"]
     }
     finished = set()
+    lost = dict.fromkeys(comparison, 0)  # a target's pods that ended before its loop began
     complete = index["complete"]
     for run_id in sorted(index["campaigns"], key=int):
         record = index["campaigns"][run_id]
@@ -244,6 +298,8 @@ def calculate(status, index, issue, now):
             still_reserved += max((reserved or 0) - used, 0)
             continue
         if record.get("execution_skipped"):
+            for slug in slugs or ():
+                lost[slug] += 1
             continue
         ran_pod = record.get("pod_ready") or used > 0
         success = record.get("conclusion") == "success"
@@ -275,6 +331,7 @@ def calculate(status, index, issue, now):
             if ran is None:  # Older attempts have no start marker.
                 ran = evidence.get("loop_exit_code") is not None or ran_pod or unknown_usage
             if not (ran or success or saved or ended):
+                lost[slug] += 1
                 continue
             resumes.pop(slug, None)
             # One target may finish even if a peer in its pod failed.
@@ -286,6 +343,8 @@ def calculate(status, index, issue, now):
                 blocked.add(slug)
             else:
                 blocked.discard(slug)
+    if "attempts" in status:  # a saved checkpoint is resumed whatever was lost since
+        blocked |= {slug for slug, n in lost.items() if n >= status["attempts"] and slug not in resumes}
     closed = set(status.get("retired", [])) | finished
     open_targets = [target for target in status["targets"] if target["slug"] not in closed]
     unspent = None if gpu_minutes is None else gpu_minutes - gpu_minutes_used

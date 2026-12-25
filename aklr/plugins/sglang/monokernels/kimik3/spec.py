@@ -14,7 +14,12 @@ head stay SGLang's, as does every other step.
 
 SGLang's forward stays in place: each covered layer's ``forward`` is wrapped, and takes the launches only inside a
 routed step (``_Built.forward`` says which). ``kimik3_post_attn`` starts where o_proj would run: after SGLang's
-attention the layer's o_proj hands its input over (``_HandOver``, its quant method) instead of projecting it."""
+attention the layer's o_proj hands its input over (``_HandOver``, its quant method) instead of projecting it.
+
+Kimi-K3.1 (``SPEC_K31``) has Kimi-K3's KDA and MoE layers, so ``kimik3_post_attn`` takes its MoE layers in a DFLASH
+verify step of 5-token chains; its full-attention layers are DSA ones (an indexer), whose attention stays SGLang's. On
+gfx950 SGLang 1.0.0 merges a KDA layer's in-projections into one zero-padded weight (``_qkvgbfa_layer``), whose
+``[q, k, v, g]`` and ``[f_a, b, pad]`` views match ``kimik3_kda_front``'s two inputs (``front_call_args``)."""
 
 from __future__ import annotations
 
@@ -38,6 +43,8 @@ _LOGGER = logging.getLogger(__name__)
 # the rows of a routed step: DSpark's verify of one or two requests, 8 draft tokens each; SGLang's forward runs
 # the others
 ROWS = (8, 16)
+# Kimi-K3.1's: DFLASH's verify of one or two requests, 5 tokens each (the daily recipe's block size)
+ROWS_K31 = (5, 10)
 TP_SIZES = (8,)
 # one workgroup a CU on MI355X
 RESIDENT_BLOCKS = 256
@@ -232,13 +239,11 @@ def layer_call_args(layer) -> dict:
 
 def front_call_args(layer) -> dict | None:
     """Layer's tensors by kimik3_kda_front's names, SGLang's own, or None for a layer the op does not take: a
-    full-attention one, or a KDA one that is not as the op reads it (the in-projection in two weights, no
-    convolution bias, the gate's lower bound, heads alike, an o_norm weight bf16 holds)."""
+    full-attention one, or a KDA one that is not as the op reads it (the in-projection in two weights or SGLang
+    1.0.0's zero-padded ``_qkvgbfa_layer`` whose views match them, no convolution bias, the gate's lower bound,
+    heads alike, an o_norm weight bf16 holds)."""
     attn = layer.self_attn
-    if not hasattr(attn, "qkv_conv1d") or getattr(attn, "_qkvgbfa_layer", None) is not None:
-        return None
-    qkvg, bfa = getattr(attn, "fused_qkvg_proj", None), getattr(attn, "_bfa_w", None)
-    if qkvg is None or bfa is None or not getattr(attn, "use_full_rank_gate", False):
+    if not hasattr(attn, "qkv_conv1d") or not getattr(attn, "use_full_rank_gate", False):
         return None
     kda, heads, width = attn.attn, attn.A_log.numel(), HF_CONFIG["v_head_dim"]
     if (
@@ -248,6 +253,29 @@ def front_call_args(layer) -> dict | None:
         or (kda.head_q_dim, kda.head_k_dim, kda.head_v_dim) != (width, width, width)
     ):
         return None
+    merged = getattr(attn, "_qkvgbfa_layer", None)
+    if merged is not None:
+        mw = getattr(merged, "weight", None)
+        qkvg_rows = 4 * heads * width
+        bfa_rows = (width + heads + 15) // 16 * 16
+        expected_sizes = [3 * heads * width, heads * width, width, heads, bfa_rows - width - heads]
+        sizes = getattr(attn, "_qkvgbfa_sizes", None)
+        if (
+            mw is None
+            or mw.dtype != torch.bfloat16
+            or mw.dim() != 2
+            or not mw.is_contiguous()
+            or mw.shape[0] != qkvg_rows + bfa_rows
+            or sizes is None
+            or list(sizes) != expected_sizes
+        ):
+            return None
+        qkvg_w, bfa_w = mw[:qkvg_rows], mw[qkvg_rows:]
+    else:
+        qkvg, bfa = getattr(attn, "fused_qkvg_proj", None), getattr(attn, "_bfa_w", None)
+        if qkvg is None or bfa is None:
+            return None
+        qkvg_w, bfa_w = qkvg.weight, bfa
     # the op reads o_norm's weight in bf16: 128 values, cast once where the cast keeps them
     onorm = attn.o_norm.weight.to(torch.bfloat16)
     if not torch.equal(onorm.to(attn.o_norm.weight.dtype), attn.o_norm.weight):
@@ -256,8 +284,8 @@ def front_call_args(layer) -> dict | None:
         "res_proj_weight": layer.self_attention_res_proj.weight.view(-1),
         "res_norm_weight": layer.self_attention_res_norm.weight,
         "in_norm_weight": layer.input_layernorm.weight,
-        "qkvg_weight": qkvg.weight,
-        "bfa_weight": bfa,
+        "qkvg_weight": qkvg_w,
+        "bfa_weight": bfa_w,
         "fb_weight": attn.f_b_proj.weight,
         "conv_weight": kda.conv_weights,
         "a_log": attn.A_log.view(-1),
@@ -374,16 +402,17 @@ MLA_KERNEL_HEADS = 128
 
 
 def mla_call_args(layer, tp_size: int) -> dict | None:
-    """Layer's tensors by kimik3_mla_front's names, or None for a layer the op does not take: a KDA one, an MLA one
-    whose decode context parallelism does not span the ``tp_size`` ranks (the launch packs every rank's heads for the
-    verify, which reads its DCP group's), or one that is not as the op reads it (fused_qkv_a, q_b and the output gate
-    in bf16, w_kc, no rotary embedding applied). kc_weight is w_kc with its last two dimensions swapped, made once; the
-    rest are SGLang's own."""
+    """Layer's tensors by kimik3_mla_front's names, or None for a layer the op does not take: a KDA one, a DSA one
+    (Kimi-K3.1's: the launch computes no indexer), an MLA one whose decode context parallelism does not span the
+    ``tp_size`` ranks (the launch packs every rank's heads for the verify, which reads its DCP group's), or one that is
+    not as the op reads it (fused_qkv_a, q_b and the output gate in bf16, w_kc, no rotary embedding applied). kc_weight
+    is w_kc with its last two dimensions swapped, made once; the rest are SGLang's own."""
     attn = layer.self_attn
     qkv_a, q_b = getattr(attn, "fused_qkv_a_proj_with_mqa", None), getattr(attn, "q_b_proj", None)
     g_proj, w_kc = getattr(attn, "g_proj", None), getattr(attn, "w_kc", None)
     if (
-        getattr(attn, "dcp_size", 1) != tp_size
+        getattr(attn, "indexer", None) is not None
+        or getattr(attn, "dcp_size", 1) != tp_size
         or qkv_a is None
         or q_b is None
         or g_proj is None
@@ -529,31 +558,35 @@ def variant_point(rows: int, n_blocks: int, new_block: bool, tp_size: int):
     )
 
 
-def _model_disable_reasons(model, hf_config, copies: dict) -> list[str]:
-    """After load: the covered layers' layouts, the bank's size, and a width at which AKLR serves every layer
-    variant a kernel."""
-    from sglang.srt.runtime_context import get_parallel
+def _model_disable_reasons_at(widths: tuple[int, ...]):
+    """The spec's check after load, at its widths: the covered layers' layouts, the bank's size, and a width at which
+    AKLR serves every layer variant a kernel."""
 
-    backbone = model.language_model.model
-    covered = _covered(backbone)
-    if not covered:
-        return ["no layer with a latent MoE"]
-    if backbone.attn_bank is None:
-        return ["needs the attention-residual bank (attn_res_block_size)"]
-    reasons = [r for i, layer in covered.items() for r in layer_reasons(i, layer)]
-    deepest = max(variant(layer)[0] for layer in covered.values())
-    if deepest > MAX_BLOCKS:
-        reasons.append(f"a layer reads {deepest} bank rows, the launch is built for {MAX_BLOCKS}")
-    if reasons:
-        return reasons
-    unserved = _unserved(covered, ROWS, get_parallel().tp_size)
-    if len(unserved) < len(ROWS):
-        return []
-    return [
-        f"kimik3_post_attn at {rows} rows, {n_blocks} bank rows{' of a starting block' if new_block else ''}: "
-        f"no AKLR kernel serves it ({reason.value}; AKLR_MIN_SPEEDUP=0 serves unmeasured kernels)"
-        for rows, (n_blocks, new_block, reason) in unserved.items()
-    ]
+    def model_disable_reasons(model, hf_config, copies: dict) -> list[str]:
+        from sglang.srt.runtime_context import get_parallel
+
+        backbone = model.language_model.model
+        covered = _covered(backbone)
+        if not covered:
+            return ["no layer with a latent MoE"]
+        if backbone.attn_bank is None:
+            return ["needs the attention-residual bank (attn_res_block_size)"]
+        reasons = [r for i, layer in covered.items() for r in layer_reasons(i, layer)]
+        deepest = max(variant(layer)[0] for layer in covered.values())
+        if deepest > MAX_BLOCKS:
+            reasons.append(f"a layer reads {deepest} bank rows, the launch is built for {MAX_BLOCKS}")
+        if reasons:
+            return reasons
+        unserved = _unserved(covered, widths, get_parallel().tp_size)
+        if len(unserved) < len(widths):
+            return []
+        return [
+            f"kimik3_post_attn at {rows} rows, {n_blocks} bank rows{' of a starting block' if new_block else ''}: "
+            f"no AKLR kernel serves it ({reason.value}; AKLR_MIN_SPEEDUP=0 serves unmeasured kernels)"
+            for rows, (n_blocks, new_block, reason) in unserved.items()
+        ]
+
+    return model_disable_reasons
 
 
 class _HandOver:
@@ -830,7 +863,7 @@ class _Built:
             )
 
     def forward(self, plan, *args, **kwargs):
-        """``KimiK3ForConditionalGeneration.forward`` for a routed verify step."""
+        """The model's own ``forward`` (Kimi-K3's or Kimi-K3.1's) for a routed verify step."""
         rows = plan.key.rows
         self.rows = rows if rows in self.served else None
         try:
@@ -907,33 +940,45 @@ def _build(model, hf_config, ctx) -> _Built:
     return built
 
 
-SPEC = MonoSpec(
-    name="kimik3_aklr",
-    devices={"gfx950": DeviceLimits(widths=ROWS, tp_sizes=TP_SIZES, resident_blocks=RESIDENT_BLOCKS)},
-    # DSpark's verify steps; decode context parallelism, which ends inside the attention the launch starts after
-    features=frozenset({Feature.SPECULATIVE_DECODING, Feature.CONTEXT_PARALLEL}),
-    requires=Requirements(
-        dtypes=frozenset({"bfloat16"}),
-        attention_backends=frozenset({"aiter"}),
-        server_args={
-            # a routed step is DSpark's verify of a request's draft chain
-            "speculative_algorithm": frozenset({"DSPARK"}),
-            # the launches record no expert distribution
-            "expert_distribution_recorder_mode": frozenset({None}),
-            # the launches read the router's ids as the experts' rows: no logical-to-physical map
-            "init_expert_location": frozenset({"trivial"}),
-            "enable_eplb": frozenset({False}),
-            "ep_num_redundant_experts": frozenset({0}),
-        },
-        env={
-            # the launches route with the model's own router
-            "SGLANG_SIMULATE_UNIFORM_EXPERTS": False,
-            "SGLANG_SIMULATE_ROUND_ROBIN_EXPERTS": False,
-        },
-    ),
-    numerics=NUMERICS,
-    model_disable_reasons=_model_disable_reasons,
-    build=_build,
-    api_version=1,  # SGLang's MONOKERNEL_API_VERSION
-    config_disable_reasons=config_disable_reasons,
-)
+def _spec(
+    name: str, widths: tuple[int, ...], algorithm: str, attention: str, features: frozenset
+) -> MonoSpec:
+    """A spec of these launches: routed steps of ``widths`` rows, each the verify of ``algorithm``'s draft chains, on
+    the ``attention`` decode backend (the full-attention layers' own; the KDA layers' is SGLang's linear one)."""
+    return MonoSpec(
+        name=name,
+        devices={"gfx950": DeviceLimits(widths=widths, tp_sizes=TP_SIZES, resident_blocks=RESIDENT_BLOCKS)},
+        # verify steps; decode context parallelism, which ends inside the attention the launch starts after
+        features=frozenset({Feature.SPECULATIVE_DECODING, Feature.CONTEXT_PARALLEL}) | features,
+        requires=Requirements(
+            dtypes=frozenset({"bfloat16"}),
+            attention_backends=frozenset({attention}),
+            server_args={
+                # a routed step is the verify of a request's draft chain
+                "speculative_algorithm": frozenset({algorithm}),
+                # the launches record no expert distribution
+                "expert_distribution_recorder_mode": frozenset({None}),
+                # the launches read the router's ids as the experts' rows: no logical-to-physical map
+                "init_expert_location": frozenset({"trivial"}),
+                "enable_eplb": frozenset({False}),
+                "ep_num_redundant_experts": frozenset({0}),
+            },
+            env={
+                # the launches route with the model's own router
+                "SGLANG_SIMULATE_UNIFORM_EXPERTS": False,
+                "SGLANG_SIMULATE_ROUND_ROBIN_EXPERTS": False,
+            },
+        ),
+        numerics=NUMERICS,
+        model_disable_reasons=_model_disable_reasons_at(widths),
+        build=_build,
+        api_version=1,  # SGLang's MONOKERNEL_API_VERSION
+        config_disable_reasons=config_disable_reasons,
+    )
+
+
+SPEC = _spec("kimik3_aklr", ROWS, "DSPARK", "aiter", frozenset())
+# Kimi-K3.1: SGLang serves its DSA layers on the dsa backend, which it picks for every model with DSA layers (aiter's
+# has no indexer); those layers' attention is SGLang's in a routed step too. Its daily recipe offloads KV to the
+# host (--enable-hierarchical-cache): steps the launches take read the device's pools alone
+SPEC_K31 = _spec("kimik31_aklr", ROWS_K31, "DFLASH", "dsa", frozenset({Feature.KV_OFFLOAD}))

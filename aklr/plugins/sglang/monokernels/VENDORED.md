@@ -1,7 +1,7 @@
 # Vendored kernels
 
-`common/` (the HIP device runtime) and `deepseek_v41/` (the DeepSeek-V4.1-Flash spec, its SGLang glue,
-and the gfx950 K1 / K2 / K2i launches with their host runner) are sgl-amd-mono's
+`common/` (the HIP device runtime) and `deepseek_v41/` (the DeepSeek-V4.1-Flash spec and the gfx950
+K1 / K2 / K2i launches with their host runner) are sgl-amd-mono's
 (https://github.com/sgl-project/sgl-amd-mono) at `48b650ef3c794c4872a83048d5158932e9ac0356` (its main of
 2026-11-29), Apache-2.0: `LICENSE`, `NOTICE`. Portions of it are adapted from ROCm/ATOM (MIT) and from AKLR
 (the glue of sgl-amd-mono#95); each file names its origin in its header. Its tests, its other models and
@@ -9,18 +9,18 @@ the runtime modules DeepSeek-V4.1 does not import (`common/code_addr.py`, `commo
 
 SGLang's `v0.5.23-rocm10-mi35x` image ships sgl-amd-mono at `05e0bb0` (2026-10-23). Since then its main gained,
 for DeepSeek-V4.1: the token-parallel K1 / K2 and the MoE down pipeline, the index query and the DSpark
-captures inside K1, Engram staging, preshuffled MXFP8 attention weights, and sgl-amd-mono#95's glue
-(`deepseek_v41/glue/`, `fused.py`, `draft_sampler.py`, `gfx950/markov`, `gfx950/inject`): a verify step's and
-a draft block's attention metadata in one launch each, the committed KV into every draft stage in one launch,
-the accept without its TP broadcast, the owed mHC post fused into the next launch, the sampled draft's
-Markov block in two launches a step, and prefill indexer kernels compiled once.
+captures inside K1, Engram staging, preshuffled MXFP8 attention weights, and sgl-amd-mono#95's glue. Of that
+glue, the owed mHC post fused into the next launch (`fused.py`) and the sampled draft's Markov block in two
+launches a step (`draft_sampler.py`, `gfx950/markov`) are vendored. Its other pieces (upstream's
+`deepseek_v41/glue/` and `gfx950/inject`) are not: AKLR's `models/deepseek_v41` serves a verify step's and a
+draft block's attention metadata and the committed KV into the draft stages as ops (its DSpark step metadata and
+commit KV inject routes), on SGLang's own forward and the monokernels' alike, and turns SGLang's fused accept tail
+on (its model init route); the prefill indexer kernels compiled once are not carried.
 
-`gfx950/markov/markov.hip` and `gfx950/inject/inject.hip` are HIP C++ built at a server's first start into
-a torch extension (`common/hip_ext.py`: hipcc and torch's headers, as the image has them), cached under
-`SGLANG_AMD_MONO_CACHE_DIR` (default `~/.cache/aklr_monokernels`). A piece of the glue whose kernel does not
-build, or whose first eager call disagrees with SGLang's, keeps SGLang's code and logs why
-(`DSV4.1 glue <piece>: ...`); `SGLANG_AMD_MONO_DSV41_GLUE=0` keeps all of SGLang's, and each piece has a
-switch of its own (the module's `ENV`).
+`gfx950/markov/markov.hip` is HIP C++ built at a server's first start into a torch extension
+(`common/hip_ext.py`: hipcc and torch's headers, as the image has them), cached under `SGLANG_AMD_MONO_CACHE_DIR`
+(default `~/.cache/aklr_monokernels`). A fused launch whose first eager call disagrees with SGLang's on any rank
+(`fused.agreed`), or a Markov block whose kernels do not build or disagree, keeps SGLang's code and logs why.
 
 On top of that commit, `deepseek_v41/` carries sgl-amd-mono#221's items 3, 5, 6, 9 and 10 (its commits
 `3522b23`, `41b8726`, `fda56b7`, `96f9bd7`, `7c18544`; the PR was open at the time): the verify indexer's rows
@@ -30,22 +30,22 @@ source's ratio-2 compressor in K1 (`gfx950/attention/compressor.py`; `_FUSED_COM
 wkv projection split over TP ranks (`spec._engram_kv`, `_ENGRAM_SPLIT`) and the draft's base logits from an
 MXFP8 lm_head copy (`draft_sampler._mxfp8_head`, `_DRAFT_HEAD_MXFP8`). Its items 1, 2 and 4 (the verify head in
 the static graph, on vocab shards) need SGLang hooks 0.5.23 does not have (sgl-project/sglang#53528) and are
-not carried. Six of its switches are on by default here (off upstream; table below).
+not carried. Six of its switches are on here (off upstream; table below).
 
 The files are kept as upstream formats them (ruff skips both directories, `pyproject.toml`), so
 `diff -r <sgl-amd-mono>/sgl_amd_mono/{common,deepseek_v41} .` shows AKLR's changes, each marked `aklr:`:
 
 | file | change |
 |---|---|
-| every file | the package path in the imports (`sgl_amd_mono.` -> `aklr.plugins.sglang.monokernels.`), and in `common/plan.py`'s `_TRACED`, which names the packages hashed into a kernel's JIT cache key; the HIP extensions' names (`aklr_dsv41_markov`, `aklr_dsv41_inject`) and `common/hip_ext.py`'s default cache directory, so that they do not meet sgl-amd-mono's own in one process or cache |
+| every file | the package path in the imports (`sgl_amd_mono.` -> `aklr.plugins.sglang.monokernels.`), and in `common/plan.py`'s `_TRACED`, which names the packages hashed into a kernel's JIT cache key; the HIP extension's name (`aklr_dsv41_markov`) and `common/hip_ext.py`'s default cache directory, so that they do not meet sgl-amd-mono's own in one process or cache |
 | `deepseek_v41/spec.py`, `draft.py` | the specs' names (`deepseek_v41_aklr`, `deepseek_v41_dspark_draft_aklr`) |
 | `deepseek_v41/spec.py` `SPEC.requires`, `_index_plane`, `_build`, `SGLANG_READS`; `gfx950/indexer/{score_fp4,k2i,runner}.py`; `gfx950/runner.py` `precompile` | `SGLANG_HIP_DSV41_INDEX_K_PAGE8` is no longer required off. With it SGLang keeps the ratio-1 index-K pool as aiter's row-group 8-slot pages; K2i's key loads (`score_fp4._keys`) are built for the pool's layout, a compile-time choice (`build_k2i(tokens, page8)`), and both variants are compiled at build |
 | `deepseek_v41/spec.py` `_config_disable_reasons` | a setup on FlyDSL 0.5 or later is refused: it traced a launch again at every call when measured, so each graph capture took minutes (0.4, the image's, keeps a compiled launch) |
 | `deepseek_v41/spec.py` `_warm_normal_moe` | the warm-up runs inside AKLR's `dsv4_moe_experts_route.stand_aside()`: the route serves some of the row counts this warms, and a row it served would leave SGLang's own MoE kernel uncompiled for the extend steps that need it |
-| `deepseek_v41/glue/accept.py` `_sample_len` | SGLang 0.5.23's `sample_simulated_acc_len` takes no generator (upstream follows a later SGLang, and fails on the call at the first simulated step): its two methods are drawn here on the seeded stream every rank shares |
+| `deepseek_v41/spec.py` `_build`; `fused.py` `agreed`; `draft_sampler.py` `install` | without upstream's `glue/`: `_build` installs and prewarms no glue, `fused.py` makes its own first-call verdict on every rank (upstream's `glue.agreed`), and the fused post and the Markov block have no switch (upstream's `SGLANG_AMD_MONO_DSV41_{GLUE,FUSED_POST,MARKOV}`) |
 | `deepseek_v41/draft_sampler.py` `disagrees` | the loop keeps its first disagreement instead of returning on it: `draft_markov_block` enters the shard group's collectives, so every rank runs the same batch sizes and `_factory`'s `agree()` settles the verdict for the group |
 | `deepseek_v41/draft_sampler.py` `disagrees`, `SGLANG_READS` | SGLang 0.5.23 keeps a draft step's logits whole and has no `sharded_accept`: there upstream's Markov kernels, which write the rank's shard, stay off (`_why_not`), and the start-up comparison with SGLang's block reads this rank's columns of SGLang's whole logits. SGLang 1.0.0's `sharded_accept` (on ROCm for a sampled draft on a split vocabulary) hands them the shard-wide step logits they write |
-| `deepseek_v41/gfx950/runner.py` `comp_on`, `iw_split_on`; `spec.py` `_engram_kv`, `_engram_rows`; `draft.py` `_draft_tail`; `draft_sampler.py` `_MXFP8_HEAD` | sgl-amd-mono#221's `SGLANG_AMD_MONO_DSV41_{FUSED_COMPRESSOR,IW_SPLIT,ENGRAM_SPLIT,ENGRAM_ONE,DRAFT_TAIL,DRAFT_HEAD_MXFP8}` are on by default (=0 turns each off); `INDEX_SPLIT` stays off: at concurrency 1 a step has too few rows to split |
+| `deepseek_v41/gfx950/runner.py` `comp_on`, `iw_split_on`; `spec.py` `_engram_kv`, `_engram_rows`; `draft.py` `DRAFT_TAIL`; `draft_sampler.py` `_MXFP8_HEAD` | sgl-amd-mono#221's `SGLANG_AMD_MONO_DSV41_{FUSED_COMPRESSOR,IW_SPLIT,DRAFT_HEAD_MXFP8}` are on by default (=0 turns each off), and its `_{ENGRAM_SPLIT,ENGRAM_ONE,DRAFT_TAIL}` (upstream read through `glue.flag`) are always on, with no switch; `INDEX_SPLIT` stays off: at concurrency 1 a step has too few rows to split |
 | `deepseek_v41/draft.py` `TAIL_KEY`; `gfx950/index_exchange/__init__.py` | the attribute the fused draft tail leaves on the draft model (`_aklr_draft_tail`) and the index exchange's HIP extension (`aklr_dsv41_index_exchange`) are AKLR's names, so that they do not meet sgl-amd-mono's own in one process or cache |
 | `deepseek_v41/draft_sampler.py` `_mxfp8_head`, `SGLANG_READS` | SGLang 0.5.23 has no `--speculative-dspark-lm-head-dtype`: the server argument is read with a default (bf16) and is not pinned |
 | `deepseek_v41/engram_rows.py` `_dequant_rows` | SGLang 0.5.23's `engram_gather` has no `_dequant_rows` (nor MXFP4 tables): the gather uses SGLang's `_dequant_rows` where it is (1.0.0, MXFP4-aware), else keeps its kernel's arithmetic (fp8 e4m3 times the E8M0 scale) in a local helper |

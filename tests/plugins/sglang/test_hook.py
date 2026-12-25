@@ -25,8 +25,7 @@ from aklr.plugins.sglang import hook
 for package in op_packages():
     if package.startswith("aklr.plugins.sglang."):
         importlib.import_module(f"{package}.api")
-for step in ("dsa_replay_width", "dspark_verify_logits", "dsv41_glue"):
-    importlib.import_module(f"aklr.plugins.sglang.speculative.{step}")
+importlib.import_module("aklr.plugins.sglang.speculative.dsa_replay_width")
 DECLARED = hook.routes()  # before any test declares its own
 
 
@@ -317,6 +316,8 @@ def test_only_1_turns_on_the_routes_and_the_monokernel_specs(monkeypatch, regist
         "aklr.plugins.sglang.x.y.api",
         "aklr.plugins.sglang.aiter_gemm",
         "aklr.plugins.sglang.aiter_mhc",
+        "aklr.plugins.sglang.models.kimi_k3.post_attn_route",
+        "aklr.plugins.sglang.models.kimi_k3.a8w4_gateup_route",
     ]
     expected = ["monokernel specs", *routes, "install"] if on else []
     assert register_calls == ["compat sglang", "aklr starts", *expected]

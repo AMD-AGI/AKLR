@@ -1,3 +1,6 @@
 {
-  "dsa_topk_transform_topk2048": ["glm52-fp8/tp8-mi355x-agentx-c10"]
+  "dsa_topk_transform_topk2048": ["glm52-fp8/tp8-mi355x-agentx-c10"],
+  "minimax_m3_moe_wide_shuffled_16x16_model_dim6144_n_experts128_inter_dim768": ["minimax_m3/tp4-mi355x-daily-routes"],
+  "minimax_m3_routed_shared_moe_shuffled_16x16_model_dim6144_n_experts128_topk4_inter_dim768": ["minimax_m3/tp4-mi355x-daily-routes"],
+  "kimi_k3_a8w4_gateup_gate_up_interleaved_hidden3584_n_experts896_inter_dim384_sort_counts2": ["kimi-k3-fp4/tp8-mi355x-random-prefill"]
 }

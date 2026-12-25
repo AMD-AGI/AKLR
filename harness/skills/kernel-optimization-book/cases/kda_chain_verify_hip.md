@@ -11,7 +11,7 @@ hip: "7.0"
 basis: "measured N=1 for the speedups, one run per kernel; the rest is read from the kernels' source"
 measured:
   - {metric: "speedup over SGLang's own HIP kernel for the op (`kda_verify_gfx950` of SGLang 0.5.24.dev809 in ring mode, one launch), one run", value: "1.128–1.393; kernel time 7.7–10.9 µs", gpu: MI355X, workload: "5 tokens a request, 12 heads, 6–20 requests (30–100 tokens), rings of 16 rows", date: "2026-12"}
-  - {metric: "speedup over what SGLang 0.5.23 runs for the op (its convolution update, then its Triton verify kernel: two launches), one run", value: "1.642–3.526; kernel time 8.08–35.1 µs", gpu: MI355X, workload: "8 tokens a request, 12 heads, 1–48 requests (8–384 tokens), rings of 16 rows", date: "2026-12"}
+  - {metric: "speedup over SGLang's convolution update and Triton verify kernel (two launches), one run", value: "3.289–3.526 at 1–5 requests over SGLang 0.5.23's, its path for the op; 1.651–2.956 at 6–48 over 1.0.0's, which on gfx950 tries its HIP kernel first; kernel time 8.08–35.1 µs", gpu: MI355X, workload: "8 tokens a request, 12 heads, 1–48 requests (8–384 tokens), rings of 16 rows", date: "2026-12"}
   - {metric: "speedup over the Triton launch of vLLM's `fused_recurrent_kda` for a speculative window whose states are written, the FlyDSL kernel, one run", value: "1.042–1.638 over 59 sizes; kernel time 5.52–90.5 µs", gpu: MI355X, workload: "12 heads, head dim 128, windows of 5 and 8 tokens, 1–120 sequences", date: "2026-12"}
 ---
 
@@ -41,8 +41,9 @@ two host entries (chains of 5 and of 8 tokens). Related: the recurrence over man
   `ring_k` bf16, `ring_g` fp32 (slots × 12 × L × 128), `ring_beta` fp32; `output` bf16. In the 8-token entry `mixed_qkv`
   is (tokens × 36 × 128) and `b` (tokens × 12 × 1), rows any distance apart.
 - **Baseline.** 5 tokens: SGLang 0.5.24.dev809's `kda_verify_gfx950` with `cache_ring`, one HIP launch that steps
-  the T tokens serially on a state tile (S1). 8 tokens: SGLang 0.5.23's two launches, `causal_conv1d_update`
-  then the Triton verify kernel with the ring write.
+  the T tokens serially on a state tile (S1). 8 tokens: `causal_conv1d_update`
+  then the Triton verify kernel with the ring write, two launches: SGLang 0.5.23's path for the op in E2, SGLang 1.0.0's
+  own two in E4, which it runs on gfx950 only where its `kda_verify_gfx950` declines (S2).
 - **Accuracy.** `bitwise`. Against fp32: `output` 2⁻¹² absolute plus 2⁻¹⁰ + 2⁻⁷ relative, windows equal, `ring_v`
   and `ring_k` 2⁻¹⁶ absolute plus 2⁻⁶ relative, `ring_g` and `ring_beta` 2⁻¹⁶ absolute plus 2⁻¹⁶ relative. Measured sizes: lower-bounded gate (−5), `scale`
   128^−0.5, rings of 16 rows.
@@ -51,16 +52,17 @@ two host entries (chains of 5 and of 8 tokens). Related: the recurrence over man
 
 ## Counter-signals
 
-- **8 tokens, 22 and 44 requests: the time steps where the grid passes a round of 256 CUs** — 14.4 → 23.5 µs from
-  20 to 22 requests, 26.0 → 35.0 from 40 to 44 *(field, E2)*: 240 → 264 and 480 → 528 workgroups (computed from
-  § Code 1; `../gemm/grid_pricing.md` §1). Between steps the time rises 0.9 µs from 22 to 32 requests. To try (not
+- **8 tokens, 22 and 44 requests: the time steps where the grid passes a round of 256 CUs** — 14.3 → 23.4 µs from
+  20 to 22 requests, 26.0 → 34.9 from 40 to 44 *(field, E4)*: 240 → 264 and 480 → 528 workgroups (computed from
+  § Code 1; `../gemm/grid_pricing.md` §1). Between steps the time rises 1.2 µs from 22 to 32 requests. To try (not
   built or timed): a workgroup that takes several (request, head) pairs.
 - **The columns-a-lane switch is two literal request counts (5 and 10)**: 1 column a lane to 5 requests, 2 to 10, 4
   above — at 12 heads the largest batches whose grids (48 and 24 workgroups a request) stay inside 256. At another
-  head count re-derive them. The time steps at both: 8.92 → 10.1 µs (5 → 6 requests) and 10.8 → 12.9 (10 → 12)
-  with 8 tokens *(field, E2)*, 8.35 → 9.55 µs (10 → 11) with 5 *(field, E1)*.
+  head count re-derive them. The time steps at both: 8.92 → 10.1 µs (5 → 6 requests) and 10.9 → 12.9 (10 → 12)
+  with 8 tokens *(field, E2, E4)*, 8.35 → 9.55 µs (10 → 11) with 5 *(field, E1)*.
 - **5 tokens against SGLang's own HIP kernel: 1.128–1.393, lowest at 6 requests** *(field, E1)*.
-  The 8-token 1.642–3.526 are against two launches, one Triton *(field, E2)*: the two do not compare, and neither
+  The 8-token values are against two launches, one Triton: 3.289–3.526 at 1–5 requests over SGLang 0.5.23's *(field, E2)*,
+  1.651–2.956 at 6–48 over 1.0.0's *(field, E4)*. Neither compares with the 5-token ones or with the other, and neither
   kernel was timed on the other's baseline.
 - **The FlyDSL window kernel, 9–16 sequences of 5: 1.042–1.191** (13.4–19.1 µs; 5.52–9.75 at 1–8), lowest 1.042
   at 16 *(field, E3)*. The band threshold (8 → 32 rows at 22 sequences) was not raced at
@@ -234,21 +236,27 @@ One run per kernel (§ Evidence has every size). Workgroups computed at 12 heads
 | HIP, 5 tokens *(field, E1)* | 6–10 (2, 144–240) | 1.128–1.233 | 7.7–8.35 |
 | | 11–16 (4, 132–192) | 1.249–1.267 | 9.55–10.3 |
 | | 17–20 (4, 204–240) | 1.366–1.393 | 10.4–10.9 |
-| HIP, 8 tokens *(field, E2)* | 1–5 (1, 48–240) | 3.289–3.526 | 8.08–8.92 |
-| | 6–10 (2, 144–240) | 2.843–2.967 | 10.1–10.8 |
-| | 12–16 (4, 144–192) | 2.396–2.449 | 12.9–13.6 |
-| | 18, 20 (4, 216, 240) | 2.941, 2.884 | 14.0, 14.4 |
-| | 22–40 (4, 264–480) | 1.788–2.165 | 23.5–26.0 |
-| | 44, 48 (4, 528, 576) | 1.642, 1.658 | 35.0, 35.1 |
+| HIP, 8 tokens, over SGLang 0.5.23's two launches *(field, E2)* | 1–5 (1, 48–240) | 3.289–3.526 | 8.08–8.92 |
+| HIP, 8 tokens, over SGLang 1.0.0's two *(field, E4)* | 6–10 (2, 144–240) | 2.595–2.857 | 10.1–10.9 |
+| | 12–16 (4, 144–192) | 2.43–2.466 | 12.9–13.6 |
+| | 18, 20 (4, 216, 240) | 2.956, 2.9 | 14.0, 14.3 |
+| | 22–40 (4, 264–480) | 1.798–2.164 | 23.4–26.0 |
+| | 44, 48 (4, 528, 576) | 1.651, 1.665 | 34.9, 35.1 |
 | FlyDSL window *(field, E3)* | windows of 5 / 8, 1–120 sequences | 1.042–1.638 | 5.52–90.5 |
 
-The 8-token speedup moves where the kernel's time does not (2.396 at 16 and 2.941 at 18 requests, 13.6 and 14.0 µs;
-1.831 at 32 and 2.165 at 40): that is the baseline's *(field, E2)*. Not timed: either kernel on the other's baseline
-or chain length; the serial recurrence against the solve in one kernel; any port; a second GPU.
+The 8-token speedup moves where the kernel's time does not (2.43 at 16 and 2.956 at 18 requests, 13.6 and 14.0 µs;
+1.823 at 32 and 2.164 at 40): that is the baseline's *(field, E4)*. E4 was read after the baseline's framework moved
+to SGLang 1.0.0, on a tracer that signals only the timed kernels: 2.595–2.622 at 6–8 requests against E2's
+2.893–2.967 at the same times, the baseline's and the timer's move. The values at 1–5 requests are E2's and hold over
+SGLang 0.5.23 alone: E4's run read lower ones there at about the same kernel times, but they were not checked again and
+are not given. Not timed: the 8-token kernel against SGLang 1.0.0's HIP kernel; either kernel on the other's baseline
+or chain length; the serial recurrence against the solve in one kernel; any port; a second GPU, E4's 6–8 requests aside.
 
 ## Evidence
 
 - E1 [2026-12, gfx950 (MI355X), HIP 7.0 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] 5 tokens a request, 12 heads, head dim 128, the lower-bounded gate (−5), `scale` 128^−0.5, 64 slots, 21 window lines, rings of 16 rows, baseline a copy of SGLang 0.5.24.dev809's HIP kernel for the op in ring mode (4 value columns a wave up to two requests, else 8), one launch; requests: speedup (kernel µs): 6: 1.128 (7.7); 7: 1.222 (7.84); 8: 1.23 (8.02); 9: 1.233 (8.2); 10: 1.232 (8.35); 11: 1.259 (9.55); 12: 1.266 (9.64); 13: 1.267 (9.77); 14: 1.266 (9.88); 15: 1.264 (10.0); 16: 1.249 (10.3); 17: 1.393 (10.4); 18: 1.393 (10.5); 19: 1.381 (10.6); 20: 1.366 (10.9); 15 sizes, each at least 5% faster; accuracy passed at every size (Kimi Delta Attention's chain verify with ring writes)
 - E2 [2026-12, gfx950 (MI355X), HIP 7.0 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] 8 tokens a request, 12 heads, head dim 128, the lower-bounded gate (−5), `scale` 128^−0.5, 64 slots, 64 window lines, rings of 16 rows, the convolution input and beta as rows of wider projections, baseline SGLang 0.5.23's dense-chain path: `causal_conv1d_update` with its windows, then its Triton verify kernel with the ring write, two launches; requests: speedup (kernel µs): 1: 3.526 (8.08); 2: 3.471 (8.25); 3: 3.395 (8.48); 4: 3.349 (8.72); 5: 3.289 (8.92); 6: 2.967 (10.1); 7: 2.919 (10.3); 8: 2.893 (10.5); 10: 2.843 (10.8); 12: 2.449 (12.9); 14: 2.431 (13.2); 16: 2.396 (13.6); 18: 2.941 (14.0); 20: 2.884 (14.4); 22: 1.794 (23.5); 24: 1.788 (23.9); 26: 1.799 (23.9); 28: 1.824 (24.0); 30: 1.831 (24.3); 32: 1.831 (24.4); 40: 2.165 (26.0); 44: 1.642 (35.0); 48: 1.658 (35.1); 23 sizes, each at least 5% faster; accuracy passed at every size (Kimi Delta Attention's chain verify with ring writes, 8 tokens a request)
 - S1 sgl-project/sglang@de0f491836:python/sglang/kernels/jit/csrc/attention/kda_verify_gfx950.cuh (read in the copy the 5-token baseline builds, whose device code is stated to be that file's) its header: "Phase 2 runs the T serial steps on a [K, BV] state tile", one wave per (V tile, request, head)
+- S2 sgl-project/sglang@168f85b3a:python/sglang/srt/layers/attention/linear/kda_backend.py:1397 (v1.0.0) a dense chain verify tries `_hip_chain_verify_fn` first, on gfx950 with the Triton verify backend `kda_chain_verify_gfx950` (:546), and the other kernels only when it returns None
 - E3 [2026-12, gfx950 (MI355X), FlyDSL 0.3.4 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] vLLM's speculative window with every token's state written, 12 heads, head dim 128, `scale` 128^−0.5, lower bound −5, baseline the Triton launch of vLLM's `fused_recurrent_kda`; 59 sizes, 1.042–1.638, 5.52–90.5 µs; windows of 5 tokens at 1–48, 64, 96 and 120 sequences: 1.399–1.451 (5.52–9.75 µs) at 1–8, 1.042–1.191 (13.4–19.1 µs) at 9–16, 1.164–1.22 (19.7–23.1 µs) at 17–21, 1.287–1.385 (20.4–25.9 µs) at 22–32, 1.218–1.273 (28.5–39.4 µs) at 33–48, 1.167 (51.0), 1.137 (72.8), 1.12 (90.5) at 64, 96, 120; windows of 8 tokens: 1.542 (6.84), 1.541 (8.07), 1.638 (8.97), 1.612 (9.38), 1.612 (11.1), 1.496 (12.3), 1.116 (20.7), 1.149 (21.7) at 1, 2, 3, 4, 6, 8, 12, 14 sequences; the lowest 1.042 (19.1) at 16 sequences of 5; accuracy passed at every size (KDA speculative window with state writes, FlyDSL)
+- E4 [2026-12, gfx950 (MI355X), HIP version not recorded, N=1, the speedup over the baseline and the kernel time, one run per kernel, after the baseline's framework moved to SGLang 1.0.0; a kernel tracer that signals only the timed kernels, its other settings not recorded] E2's kernel and shapes; requests: speedup (kernel µs): 6: 2.603 (10.1); 7: 2.622 (10.3); 8: 2.595 (10.5); 10: 2.857 (10.9); 12: 2.466 (12.9); 14: 2.442 (13.2); 16: 2.43 (13.6); 18: 2.956 (14.0); 20: 2.9 (14.3); 22: 1.806 (23.4); 24: 1.798 (23.7); 26: 1.811 (23.9); 28: 1.827 (24.0); 30: 1.832 (24.3); 32: 1.823 (24.6); 40: 2.164 (26.0); 44: 1.651 (34.9); 48: 1.665 (35.1); confirmed on two GPUs (2026-12, MI355X, HIP of ROCm 7.15, the baseline on Triton 3.8.0) at 6–8 requests, within 4%; baseline E2's two launches from SGLang 1.0.0; the readings at 1–5 requests, not checked again, are left out

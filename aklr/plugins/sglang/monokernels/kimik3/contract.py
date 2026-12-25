@@ -360,7 +360,12 @@ KIMIK3_KDA_FRONT = OpContract(
         "convolved value (ring_v), convolved key before its normalization (ring_k), g (ring_g) and beta "
         "(ring_beta). core = o * rsqrt(mean(o**2) + eps) * onorm_weight * sigmoid(the head's output "
         "gate), the mean over a head's 128, rounded to bf16. ssm_state, the other ring rows, unindexed "
-        "slots and lines and all other inputs are preserved."
+        "slots and lines and all other inputs are preserved. Preconditions: every window index is "
+        "non-negative; every verify step is followed by the accept commit with at least one token accepted "
+        "for each live request, which overwrites conv_state from conv_window, so the conv_state this call "
+        "leaves is not read back; padding rows use the reserved state slot 0. "
+        "Its launches keep one set of buffers and one epoch a rank: two of them in flight at once on one device stop "
+        "at least one at its workgroups' exit, though the one that got out first may already have handed its output on."
     ),
     op_type="kimik3",
     axes={
@@ -530,7 +535,9 @@ KIMIK3_MLA_FRONT = OpContract(
         "absorbed query q_nope kc_weight[h]^T rounded to bf16. q_packed[t, j] is head j % (n_heads * tp_size) of "
         "the group, rank q's heads from q * n_heads on, computed by rank q from its own call: its absorbed query "
         "then its rope columns, as float8_e4m3fn (round to nearest even). k_nope8 = k_nope and k_pe8 = the rope "
-        "columns of latent as float8_e4m3fn; gate = x g_weight^T rounded to bf16, this rank's heads."
+        "columns of latent as float8_e4m3fn; gate = x g_weight^T rounded to bf16, this rank's heads. "
+        "Its launches keep one set of buffers and one epoch a rank: two of them in flight at once on one device stop "
+        "at least one at its workgroups' exit, though the one that got out first may already have handed its output on."
     ),
     op_type="kimik3",
     axes={
