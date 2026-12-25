@@ -1,0 +1,134 @@
+{
+  "schema_version": 5,
+  "name": "dflash_conv_prepare_hidden_size7168_num_groups448_taps2",
+  "contract_id": "dflash_conv_prepare@1.0",
+  "description": "DFlash2 draft grouped convolution side 0 (input): out[t] = sum_j (base0[j] + delta[t, j, g]) * x[t-j] inside the block, in FP32 with tap 1's product rounded and tap 0's fused into the sum, rounded to bf16; delta is the projection's [side, tap, group] slice rounded bf16. Also returns side-1 deltas d1 in the same layout.",
+  "op_type": "dflash_conv",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Draft rows: batch * block_size (K3.1 recipe, 5..240 in steps of 5)."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 7168,
+      "description": "Draft hidden size, K3.1 DFlash2 7168."
+    },
+    "num_groups": {
+      "type": "const",
+      "value": 448,
+      "description": "Convolution groups, K3.1 7168/16 = 448."
+    },
+    "taps": {
+      "type": "const",
+      "value": 2,
+      "description": "Convolution taps, K3.1 2."
+    },
+    "coeff_cols": {
+      "type": "const",
+      "value": 1792,
+      "description": "Projection columns: 2 * taps * num_groups."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "coeff": {
+      "shape": [
+        "n_tokens",
+        "coeff_cols"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The projection GEMM output [n_tokens, 2*taps*num_groups] bf16 in [side, tap, group] layout."
+    },
+    "x": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Sublayer input rows [n_tokens, hidden_size] bf16."
+    },
+    "base0": {
+      "shape": [
+        "taps",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "One side of the base kernel [taps, hidden_size] bf16."
+    },
+    "block_size": {
+      "shape": null,
+      "dtype": "int32",
+      "description": "Draft block size, K3.1 5."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "The side-0 convolved rows [n_tokens, hidden_size] bf16."
+    },
+    "d1": {
+      "shape": [
+        "n_tokens",
+        "taps",
+        "num_groups"
+      ],
+      "dtype": "bfloat16",
+      "description": "Side-1 deltas bf16."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 5
+      },
+      "scalars": {
+        "block_size": 5
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bounded"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.7"
+    },
+    "author": "inference6",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# SPDX-License-Identifier: MIT\n# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.\n\"\"\"DFlash2 draft grouped convolution side 0 (prepare) for K3.1: hidden 7168 (448 groups of 16), 2 taps, block 5.\n\nSGLang's committed dflash_grouped_conv requires power-of-two num_groups, so K3.1's 448 groups fall back to\ntorch.compile _grouped_conv. This kernel keeps SGLang's FP32 products/sums and single bf16 rounding, and uses\n64-group tiles with a mask (448 = 7 * 64); it also returns the side-1 bf16 deltas.\n\"\"\"\n\nimport torch\nimport triton\nimport triton.language as tl\n\n\n@triton.jit\ndef _conv_prepare_kernel(\n    C, X, BASE, Y, D1,\n    M, block_size,\n    H: tl.constexpr, G: tl.constexpr, GS: tl.constexpr, TAPS: tl.constexpr, BG: tl.constexpr,\n):\n    t = tl.program_id(0)\n    g = tl.program_id(1) * BG + tl.arange(0, BG)\n    gm = g < G\n    c = g[:, None] * GS + tl.arange(0, GS)[None, :]\n    NC: tl.constexpr = 2 * TAPS * G\n    pos = t % block_size\n    for j in tl.static_range(TAPS):\n        d0 = tl.load(C + t * NC + j * G + g, mask=gm, other=0.0)\n        d1 = tl.load(C + t * NC + (TAPS + j) * G + g, mask=gm, other=0.0)\n        d0 = d0.to(tl.bfloat16).to(tl.float32)\n        d1 = d1.to(tl.bfloat16).to(tl.float32)\n        tl.store(D1 + (t * TAPS + j) * G + g, d1.to(D1.dtype.element_ty), mask=gm)\n        coef = tl.load(BASE + j * H + c, mask=gm[:, None], other=0.0).to(tl.float32) + d0[:, None]\n        x = tl.load(X + (t - j) * H + c, mask=(pos >= j) & gm[:, None], other=0.0)\n        x = x.to(tl.float32)\n        if j == 0:\n            coef0 = coef\n            x0 = x\n        else:\n            # Two taps. SGLang's compiled _grouped_conv adds their products in one add and fuses tap 0's multiply\n            # into it; written out, with contraction off at the launch, so no compiler picks tap 1's.\n            acc = tl.math.fma(coef0, x0, coef * x)\n    tl.store(Y + t * H + c, acc.to(Y.dtype.element_ty), mask=gm[:, None])\n\n\ndef conv_prepare(coeff, x, base0, *, block_size, out=None, d1=None):\n    m, h = x.shape\n    num_groups, group_size, taps = 448, 16, 2\n    assert h == 7168 and coeff.shape == (m, 2 * taps * num_groups) and coeff.dtype == torch.bfloat16\n    assert base0.shape == (taps, h)\n    if out is None:\n        out = x.new_empty(x.shape)\n    if d1 is None:\n        d1 = x.new_empty((m, taps, num_groups))\n    bg = 64\n    _conv_prepare_kernel[(m, num_groups // bg)](\n        coeff, x, base0, out, d1, m, block_size,\n        H=h, G=num_groups, GS=group_size, TAPS=taps, BG=bg,\n        num_warps=4,\n        enable_fp_fusion=False,\n    )\n    return out, d1\n\n\ndef run(*, coeff, x, base0, block_size, out, d1):\n    conv_prepare(coeff, x, base0, block_size=block_size, out=out, d1=d1)\n"
+      }
+    ]
+  }
+}

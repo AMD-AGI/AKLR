@@ -18,8 +18,8 @@ attention the layer's o_proj hands its input over (``_HandOver``, its quant meth
 
 Kimi-K3.1 (``SPEC_K31``) has Kimi-K3's KDA and MoE layers, so ``kimik3_post_attn`` takes its MoE layers in a DFLASH
 verify step of 5-token chains; its full-attention layers are DSA ones (an indexer), whose attention stays SGLang's. On
-gfx950 SGLang 1.0.0 merges a KDA layer's in-projections into one weight (``_qkvgbfa_layer``), which ``kimik3_kda_front``
-does not read (``front_call_args``): there its KDA layers' attention stays SGLang's too."""
+gfx950 SGLang 1.0.0 merges a KDA layer's in-projections into one zero-padded weight (``_qkvgbfa_layer``), whose
+``[q, k, v, g]`` and ``[f_a, b, pad]`` views match ``kimik3_kda_front``'s two inputs (``front_call_args``)."""
 
 from __future__ import annotations
 
@@ -239,13 +239,11 @@ def layer_call_args(layer) -> dict:
 
 def front_call_args(layer) -> dict | None:
     """Layer's tensors by kimik3_kda_front's names, SGLang's own, or None for a layer the op does not take: a
-    full-attention one, or a KDA one that is not as the op reads it (the in-projection in two weights, no
-    convolution bias, the gate's lower bound, heads alike, an o_norm weight bf16 holds)."""
+    full-attention one, or a KDA one that is not as the op reads it (the in-projection in two weights or SGLang
+    1.0.0's zero-padded ``_qkvgbfa_layer`` whose views match them, no convolution bias, the gate's lower bound,
+    heads alike, an o_norm weight bf16 holds)."""
     attn = layer.self_attn
-    if not hasattr(attn, "qkv_conv1d") or getattr(attn, "_qkvgbfa_layer", None) is not None:
-        return None
-    qkvg, bfa = getattr(attn, "fused_qkvg_proj", None), getattr(attn, "_bfa_w", None)
-    if qkvg is None or bfa is None or not getattr(attn, "use_full_rank_gate", False):
+    if not hasattr(attn, "qkv_conv1d") or not getattr(attn, "use_full_rank_gate", False):
         return None
     kda, heads, width = attn.attn, attn.A_log.numel(), HF_CONFIG["v_head_dim"]
     if (
@@ -255,6 +253,29 @@ def front_call_args(layer) -> dict | None:
         or (kda.head_q_dim, kda.head_k_dim, kda.head_v_dim) != (width, width, width)
     ):
         return None
+    merged = getattr(attn, "_qkvgbfa_layer", None)
+    if merged is not None:
+        mw = getattr(merged, "weight", None)
+        qkvg_rows = 4 * heads * width
+        bfa_rows = (width + heads + 15) // 16 * 16
+        expected_sizes = [3 * heads * width, heads * width, width, heads, bfa_rows - width - heads]
+        sizes = getattr(attn, "_qkvgbfa_sizes", None)
+        if (
+            mw is None
+            or mw.dtype != torch.bfloat16
+            or mw.dim() != 2
+            or not mw.is_contiguous()
+            or mw.shape[0] != qkvg_rows + bfa_rows
+            or sizes is None
+            or list(sizes) != expected_sizes
+        ):
+            return None
+        qkvg_w, bfa_w = mw[:qkvg_rows], mw[qkvg_rows:]
+    else:
+        qkvg, bfa = getattr(attn, "fused_qkvg_proj", None), getattr(attn, "_bfa_w", None)
+        if qkvg is None or bfa is None:
+            return None
+        qkvg_w, bfa_w = qkvg.weight, bfa
     # the op reads o_norm's weight in bf16: 128 values, cast once where the cast keeps them
     onorm = attn.o_norm.weight.to(torch.bfloat16)
     if not torch.equal(onorm.to(attn.o_norm.weight.dtype), attn.o_norm.weight):
@@ -263,8 +284,8 @@ def front_call_args(layer) -> dict | None:
         "res_proj_weight": layer.self_attention_res_proj.weight.view(-1),
         "res_norm_weight": layer.self_attention_res_norm.weight,
         "in_norm_weight": layer.input_layernorm.weight,
-        "qkvg_weight": qkvg.weight,
-        "bfa_weight": bfa,
+        "qkvg_weight": qkvg_w,
+        "bfa_weight": bfa_w,
         "fb_weight": attn.f_b_proj.weight,
         "conv_weight": kda.conv_weights,
         "a_log": attn.A_log.view(-1),

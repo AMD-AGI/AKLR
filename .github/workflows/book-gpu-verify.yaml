@@ -1,7 +1,7 @@
 name: book-gpu-verify
 # The GPU check of the weekly book change (harness/automations/shepherd, weekly-book-update): no model. When a run of
 # weekly-book-update ends, the claims its agent wrote (book-verify: a manifest and its tests) run on a SaFE GPU node,
-# each on two GPUs, judged by harness/automations/shepherd/scripts/book_verify.py; the results go back to the next
+# each twice on the GPUs it needs, judged by harness/automations/shepherd/scripts/book_verify.py; the results go back to the next
 # run of weekly-book-update as the artifact book-verify-results, and a summary to the book pull request. A run that
 # verified nothing, after a run whose agent wrote no claim, uploads no results: weekly-book-update does not start again.
 # Results whose `outcome` is `infrastructure` (no GPU could be used) start no update either: weekly-book-update's timer
@@ -80,6 +80,11 @@ jobs:
           pr=$(jq -r .number <<< "$pull"); head=$(jq -r .headRefOid <<< "$pull")
           round=$(jq -r '.round // 1' "$BUNDLE/phase.json")
           [[ $round =~ ^[1-9][0-9]*$ ]] || { echo "::error::phase.json gives no round: ${round:0:40}"; exit 1; }
+          expected=$(jq -r '.pr // empty' "$BUNDLE/phase.json")
+          if [[ -n $expected && $expected != "$pr" ]]; then
+            echo "::warning::The draft that requested this retry is no longer open on this branch."
+            out claims=none; exit 0
+          fi
           claims=0
           if [[ -f $BUNDLE/manifest.json ]]; then
             claims=$(jq '.claims | length' "$BUNDLE/manifest.json") ||
@@ -121,7 +126,8 @@ jobs:
     permissions:
       contents: read
       actions: read
-      issues: read
+      # GitHub checks even the skipped set-problems reporter. The GPU job itself requests only read access.
+      issues: write
     uses: ./.github/workflows/run-on-safe.yml
     secrets:
       SHEPHERD_SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}

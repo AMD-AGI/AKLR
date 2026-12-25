@@ -321,11 +321,11 @@ GH_FILES = 100
 
 
 def pr_files(repo: str, pr: dict) -> list[str]:
-    """The files a merged pull request changed: gh's list, or once it holds GH_FILES, GitHub's whole list, paged
+    """The files a merged pull request changed: gh's list, or if absent or full, GitHub's whole list, paged
     (at most 3000). The commit on main does not give them: a merge commit's diff-tree lists nothing, and a rebased
     pull request's last commit only its own files."""
     files = [f["path"] for f in pr.get("files") or []]
-    if len(files) < GH_FILES:
+    if pr.get("files") is not None and len(files) < GH_FILES:
         return files
     return [f["filename"] for f in gh_paged(f"repos/{repo}/pulls/{pr['number']}/files?per_page=100")]
 
@@ -391,7 +391,7 @@ def collect_prs(
 ) -> tuple[list[dict], list[dict]]:
     """The candidates of the window's pull requests into `base` that `ledger` does not list, and the ledger's lines
     for those, to add once the candidates are written, each with why it was not read (`skip`, '' when it was)."""
-    prs = gh_json(
+    query = (
         "pr",
         "list",
         "--repo",
@@ -405,8 +405,21 @@ def collect_prs(
         "--limit",
         str(PR_LIMIT),
         "--json",
-        "number,title,author,mergedAt,body,files",
     )
+    fields = "number,title,author,mergedAt,body"
+    try:
+        prs = gh_json(*query, fields + ",files")
+    except subprocess.CalledProcessError as exc:
+        # A busy week can time out even after retries. Keep the same window and fetch
+        # each PR's files through the paginated endpoint only when we need them.
+        if not re.search(
+            r"\b(502|503|504)\b|timed? ?out|timeout|GraphQL: Something went wrong",
+            exc.stderr or "",
+            re.IGNORECASE,
+        ):
+            raise
+        print("book_weekly.py prs: listing files separately after a failed bulk query", file=sys.stderr)
+        prs = gh_json(*query, fields)
     if len(prs) >= PR_LIMIT:
         raise WindowTooFull(
             f"{len(prs)} pull requests merged into {base} from {since} to {until or 'now'}: gh lists at most "
@@ -974,7 +987,12 @@ def split_digest(text: str) -> dict[str, str]:
 
 CARRIES = 3  # windows a candidate or a claim left open is taken up in, at most
 LEFT_OPEN = ("needs-claim-no-test", "deferred")  # the decisions that leave a candidate open
-UNMEASURED = ("infrastructure", "time-limit", "run-failed")  # why a claim has no measurement (book_verify.py)
+UNMEASURED = (
+    "infrastructure",
+    "time-limit",
+    "run-failed",
+    "incomplete",
+)  # why a claim has no measurement (book_verify.py)
 
 
 def left_open(folder: Path) -> list[dict]:

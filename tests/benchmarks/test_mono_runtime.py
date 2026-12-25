@@ -43,7 +43,7 @@ def test_each_side_runs_its_own_point_in_its_aklr_mode(tmp_path, monkeypatch, ca
     monkeypatch.setattr(runtime, "validate_hardware", lambda observed, expected: None)
     monkeypatch.setattr(runtime, "host_settings", host_settings)
     monkeypatch.setattr(runtime, "check_draft_models", lambda points, hub: None)
-    monkeypatch.setattr(runtime, "prepare_traces", lambda host, points, log: None)
+    monkeypatch.setattr(runtime, "prepare_traces", lambda host, points, log, labels: None)
     monkeypatch.setattr(runtime, "client_packages", lambda host: {})
     monkeypatch.setattr(runtime, "server_packages", lambda framework: {})
     monkeypatch.setattr(runtime, "read_into_page_cache", lambda path, budget_s: (0, 0.0, []))

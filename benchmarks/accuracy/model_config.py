@@ -9,6 +9,8 @@ from pathlib import Path
 import yaml
 from utils.files import read_json
 from utils.gh import ConfigError
+from utils.inferencex import PIN
+from utils.inferencex import client as inferencex_client
 
 APP_DIR = Path(__file__).resolve().parent
 REPO_ROOT = APP_DIR.parents[1]
@@ -86,11 +88,13 @@ def load_config(path: str | Path = DEFAULT_CONFIG) -> dict:
     if not isinstance(config, dict) or not isinstance(config.get("models"), dict):
         raise ConfigError(f"{path} needs a models mapping")
     client = config.get("client")
-    if not isinstance(client, dict) or not all(
-        isinstance(client.get(name), dict) and pinned_sha(client[name].get("sha"))
-        for name in ("inferencex", "lm_eval")
+    if not isinstance(client, dict) or not (
+        isinstance(client.get("lm_eval"), dict) and pinned_sha(client["lm_eval"].get("sha"))
     ):
-        raise ConfigError(f"{path}: client needs inferencex and lm_eval, each with a repo and a 40-hex sha")
+        raise ConfigError(f"{path}: client needs lm_eval with a repo and a 40-hex sha")
+    if "inferencex" in client:
+        raise ConfigError(f"{path}: client.inferencex is the InferenceX checkout {PIN.name} pins; remove it")
+    client["inferencex"] = inferencex_client()
     packages = client.get("packages")
     if not isinstance(packages, list) or not all(pinned_package(package) for package in packages):
         raise ConfigError(f"{path}: client.packages must list name==version pins")

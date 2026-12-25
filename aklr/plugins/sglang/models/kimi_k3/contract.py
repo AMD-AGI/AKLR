@@ -578,12 +578,14 @@ KIMI_K3_MOE_FRONT_SHARED = OpContract(
     description=(
         "What Kimi-K3's MoE does with its float32 front output between the front GEMM and the experts on sglang "
         "1.0.0's ROCm decode path, in one call where sglang makes three (situ_and_mul with the routed input's cast "
-        "riding it, route_radix4, and the bf16 GEMM of the SiTU product): front's row is [gate | up | router "
+        "riding it, its router, and the bf16 GEMM of the SiTU product): front's row is [gate | up | router "
         "logits | latent], gate and up shared_inter_dim wide. shared_out = bf16(act @ shared_w2.T), act = "
         "bf16(beta tanh(g / beta) sigmoid(g) * linear_beta tanh(u / linear_beta)) summed in float32; "
         "routed_input = bf16(latent); topk_ids the 16 experts of highest sigmoid(logit) + correction_bias, "
         "highest first (equal values in aiter's wave64 traversal order, a NaN below every number), topk_weights "
-        "their sigmoids times routed_scaling_factor, divided by their sum when renormalize."
+        "their sigmoids times routed_scaling_factor, divided by their sum when renormalize. The router is "
+        "aiter's biased_grouped_topk at 64 and 128 rows (Kimi-K3's decode steps, "
+        "SGLANG_K3_RADIX4_TOPK off) and route_radix4 at every other row count (Kimi-K3.1's)."
     ),
     op_type="kimi_k3",
     axes={
@@ -630,6 +632,10 @@ KIMI_K3_MOE_FUSED_FRONT = OpContract(
         "front in its own order, which is all it may differ from sglang's two launches by: the outputs are held to "
         "a GEMM's bounds, and the reference's check holds a token's routing to the ranking values within its "
         "slack."
+        " Premise: a launch runs on a stream that is not limited to a subset of the GPU's compute units, with "
+        "no other launch holding compute units for long beside it. Its workgroups wait on one another; where "
+        "they do not all get to run, it can stop, about 250 to 270 s in, with a write to the null page that "
+        "ends the process. It does not complete, so it returns no wrong values."
     ),
     op_type="kimi_k3",
     axes={
@@ -716,6 +722,10 @@ KIMI_K3_MOE_FUSED_FRONT_SORTED = OpContract(
         "topk + slot, num_valid_ids the rows in use and n_tokens. The order of an expert's routes among its rows "
         "is the kernel's (aiter's own sort leaves it to a race), and what lies past the rows in use is not read: "
         "the reference's check accepts any such sort."
+        " Premise: a launch runs on a stream that is not limited to a subset of the GPU's compute units, with "
+        "no other launch holding compute units for long beside it. Its workgroups wait on one another; where "
+        "they do not all get to run, it can stop, about 250 to 270 s in, with a write to the null page that "
+        "ends the process. It does not complete, so it returns no wrong values."
     ),
     op_type="kimi_k3",
     axes={
@@ -796,7 +806,14 @@ KIMI_K3_DCP_VERIFY_EXCHANGE = OpContract(
         "where all are -inf; w_s = exp(l_s - m) (exp2 where base_e is false); v = (the sum over s, in rank "
         "order, of w_s * part_s[t, h]) / max(the sum over s of w_s, 1), in float32. out[t, h - r * "
         "heads_per_rank] = bf16(v); with a gate, bf16(bf16(v) * bf16(sigmoid(gate[t, h - r * "
-        "heads_per_rank]))), as the o_proj wrapper's output gate rounds."
+        "heads_per_rank]))), as the o_proj wrapper's output gate rounds. Premise: this op's launches on one GPU run one "
+        "after another, replays of captured graphs included (a later launch starts after the earlier one has finished, "
+        "on the same stream or behind an event of it), and every rank of the DCP group makes the calls in the same "
+        "order. The launch's epoch and peer mailboxes are one per device and group size, so two launches that run at "
+        "once take the same mailbox tag and can read each other's partials. The kernel for head_dim 128 without a gate "
+        "checks this: of two launches of it in flight at once on one GPU, at least one fails the wait guard at its "
+        "workgroups' exit and stops, though a launch that finished first may already have handed its output on. The "
+        "op's other kernels do not check."
     ),
     op_type="kimi_k3",
     axes={
@@ -843,7 +860,10 @@ KIMI_K3_DCP_VERIFY_EXCHANGE = OpContract(
             distribution=FiniteDistribution(),
         ),
         "empty": TensorSpec(
-            description="The rows whose shard of the KV cache on this rank is empty (the backend's cprr_empty_rows).",
+            description=(
+                "The rows whose shard of the KV cache on this rank is empty (the backend's cprr_empty_rows). "
+                "4-byte aligned: a launch may read whole words, at most 3 bytes past the last row, which it does not use."
+            ),
             shape=("n_tokens",),
             dtype=DTypeSpec(any_of=(DType.BOOL,)),
             distribution=IntRangeDistribution(lo=0, hi=1),

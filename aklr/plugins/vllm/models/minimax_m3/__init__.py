@@ -10,6 +10,7 @@ from aklr.plugins.vllm.models.minimax_m3 import (
     moe_half,
     moe_half384,
     moe_wide,
+    msa,
     post_moe,
     prefill_ar,
 )
@@ -21,6 +22,7 @@ __all__ = [
     "moe_half",
     "moe_half384",
     "moe_wide",
+    "msa",
     "post_moe",
     "prefill_ar",
 ]

@@ -1,9 +1,9 @@
-"""The GPU check of a weekly book change: the claims its agent wrote down, run on two GPUs each and judged by rule.
+"""The GPU check of a weekly book change: the claims its agent wrote down, measured twice and judged by rule.
 
 For each statement of its change that only a GPU can confirm, the agent of weekly-book-update writes a claim into
 `manifest.json` beside its tests: where the change is (the page, its text before and after), how it is measured
 and what the measurement must show. No model reads what is measured: this script runs what the manifest names,
-on two GPUs, and decides by the claim's own conditions.
+twice when resources allow, and decides by the claim's own conditions.
 
     book_verify.py check   --manifest M [--book DIR] [--base REF]   the manifest is well formed, its texts where it says
     book_verify.py run     --manifest M --out DIR [--gpus 0-7] [--minutes 140] [--run-minutes 30]
@@ -27,7 +27,7 @@ An `expect` may take `at`, a validate claim's workloads by axis like `where` (`{
 alone: a sentence that gives a number at one size is checked at that size. An `expect` of op `range`, `bound` [low,
 high], holds when the smallest value lies within `tolerance` (default 4%)
 of `low` and the largest within it of `high`: the values span the stated range. A claim whose new text changes a
-number gives `old_expect`, what the old text's numbers would have to show: a claim both GPUs find meeting its
+number gives `old_expect`, what the old text's numbers would have to show: a claim both runs find meeting its
 `old_expect` as well is NOT_RUN, a check that cannot tell the old text from the new.
 
 `kind` is `validate`: `python -m aklr validate --validators audit,bench --under <under>`, the ruler AKLR's CI times
@@ -35,11 +35,14 @@ with, whose values are lists over the matching workloads (`speedup`, `candidate_
 `python3 <file>` from the manifest's folder, which prints one line `BOOK_VERIFY {"values": {...}}`. An `expect`
 holds for a list when it holds for every element; `op` is one of >=, <=, >, <, ==, within (`bound` [low, high]).
 
-A claim is PASS when both of its runs, each on a GPU of its own, completed and met every `expect`; FAIL when both
+A script declares the number of simultaneous GPUs in test.ranks (default 1). The contract sets it for validate.
+Single-rank checks use two GPUs independently. A multi-rank check has the node to itself and repeats
+in two separate processes, reusing its group when two disjoint groups do not fit. A claim is PASS when both runs
+completed and met every `expect`; FAIL when both
 completed and missed the same one; NOT_RUN otherwise: a run that failed, timed out, matched no workload or gave no
 finite value, an `expect` one met and the other missed, or a claim the time limit left unstarted. Its `cause` tells
 these apart (CAUSES): only `undecided` was measured. The check's `outcome` is `measured` when a claim was; when none
-was, `infrastructure` if no two GPUs could be used, which says nothing of the claims and is tried again
+was, `infrastructure` if the required GPUs were unavailable, which is tried again
 (book_week.py), else `unmeasured`: the tests' own failures, the same on a second try. Each GPU is tried before the
 first claim and after a run that failed on it, and one that does not work takes no more claims: the two left of two
 such pairs go on as one. `results.json` also
@@ -61,7 +64,9 @@ import subprocess
 import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import NamedTuple
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 BOOK = Path("harness/skills/kernel-optimization-book")
@@ -89,6 +94,7 @@ SCRIPT_LINE = "BOOK_VERIFY "
 STATUSES = ("PASS", "FAIL", "NOT_RUN")
 CAUSES = (
     "infrastructure",  # its GPU, or every GPU, could not be used
+    "incomplete",  # only in a partial snapshot, before both results have been recorded
     "time-limit",  # left unstarted, or on one GPU alone, when the time was over
     "run-failed",  # its own test failed, timed out or gave no value, on a GPU that works
     "undecided",  # measured on two GPUs that disagree, or by a check that cannot tell the old text from the new
@@ -250,6 +256,9 @@ def check_test(test, folder):
             return [f"test.under {under} is not a folder of this checkout"]
         problem = check_where(test.get("where", {}))
         return [f"test.where {problem}"] if problem else []
+    ranks = test.get("ranks", 1)
+    if type(ranks) is not int or ranks < 1:
+        return ["test.ranks must be a positive integer"]
     name = test.get("file")
     if not isinstance(name, str) or "/" in name or not name.endswith(".py"):
         return [f"test.file {name!r} is not a .py file beside the manifest"]
@@ -359,10 +368,13 @@ def described(entry, runs=()):
 
 
 def judge(claim, runs):
-    """PASS, FAIL or NOT_RUN for a claim's two runs, and why, by each expect: FAIL when both GPUs miss one, NOT_RUN
+    """PASS, FAIL or NOT_RUN for a claim's two runs, and why, by each expect: FAIL when both runs miss one, NOT_RUN
     when one meets it and the other does not."""
     if len(runs) < 2:
+        if runs and runs[0].get("error"):
+            return "NOT_RUN", str(runs[0]["error"])
         return "NOT_RUN", "left unstarted by the time limit" if not runs else "one run only"
+    units = "runs" if "gpus" in runs[0] else "GPUs"
     failed = [run for run in runs if run.get("error")]
     if failed:
         return "NOT_RUN", f"GPU {failed[0]['gpu']}: {failed[0]['error']}"
@@ -376,16 +388,16 @@ def judge(claim, runs):
     ]
     missed = [entry for entry, count in met if count == 0]
     if missed:
-        return "FAIL", f"both GPUs miss {described(missed[0], runs)}"
+        return "FAIL", f"both {units} miss {described(missed[0], runs)}"
     split = [entry for entry, count in met if count < len(runs)]
     if split:
-        return "NOT_RUN", f"the two GPUs disagree on {described(split[0], runs)}"
+        return "NOT_RUN", f"the two {units} disagree on {described(split[0], runs)}"
     if claim.get("old_expect") and all(meets(run["values"], claim["old_expect"], tolerance) for run in runs):
         return (
             "NOT_RUN",
-            "both GPUs meet the old text's expect too: the check cannot tell the old from the new",
+            f"both {units} meet the old text's expect too: the check cannot tell the old from the new",
         )
-    return "PASS", "both GPUs meet every expect"
+    return "PASS", f"both {units} meet every expect"
 
 
 def cause(claim, runs, dead=False):
@@ -413,25 +425,90 @@ def outcome(entries):
     return "infrastructure" if "infrastructure" in causes else "unmeasured"
 
 
-def validate_values(report, under, where):
+def validation_schemas(under):
+    for path in (REPO_ROOT / under).rglob("*.json"):
+        if path.match("impls/*/*/*.json"):
+            yield path.relative_to(REPO_ROOT).as_posix(), json.loads(path.read_bytes())
+
+
+def expected_points(schemas, where, benches):
+    """Use the benchmark plan's exclusions. Keep identical axes in different schemas distinct."""
+    skipped = {name for bench in benches for name in bench.get("skipped_schemas", {})}
+    points = set()
+    for name, data in schemas:
+        if name in skipped or not data["kernel"]["sources"]:
+            continue
+        for workload in data["workloads"]:
+            axes = workload["axes"]
+            if matches(axes, where):
+                points.add((name, tuple(sorted(axes.items()))))
+    # A filter lists requested axis values. It need not be a Cartesian product.
+    for axis, want in where.items():
+        missing = set(want if isinstance(want, list) else [want]) - {dict(key)[axis] for _, key in points}
+        if missing:
+            raise ValueError(f"no eligible benchmark workloads for {axis}={sorted(missing)}")
+    return points
+
+
+def check_validation_exit(validators, code, where, schemas=()):
+    """A fault in another size can give exit 3, or exit 1 if audit failed too."""
+    aborted = [v for v in validators if v.get("status") == "aborted"]
+    if code not in (0, 1, 3) or (code == 3 and not aborted):
+        raise ValueError(f"validation aborted (exit {code})")
+    for validator in aborted:
+        if validator.get("name") != "bench" or not validator.get("findings"):
+            raise ValueError("validation aborted without a workload-specific bench finding")
+        for finding in validator["findings"]:
+            axes = (finding.get("workload") or {}).get("axes", {})
+            excluded = any(k in axes and not matches(axes, {k: v}) for k, v in where.items())
+            # Under a shared parent, a different operator can use entirely different axes.
+            # An absent axis alone is insufficient. Verify the full workload in its own schema.
+            if not excluded and not matches(axes, where) and axes:
+                excluded = any(
+                    w["axes"] == axes
+                    for path, data in schemas
+                    if path == finding.get("schema_path")
+                    for w in data["workloads"]
+                )
+            if finding.get("code") != "platform_fault" or not excluded:
+                raise ValueError("validation aborted within the claim or at an unknown workload")
+
+
+def validate_values(report, under, where, *, schemas=None):
     """The bench records of a validate report under `under` whose workload matches `where`, as lists."""
     benches = [v for v in report.get("validators", []) if v.get("name") == "bench"]
     records = [r for bench in benches for r in bench.get("records", [])]
-    values = {name: [] for name in VALIDATE_VALUES}
-    workloads = []
+    measured = {}
     for record in records:
         if not str(record.get("schema_path", "")).startswith(under.rstrip("/") + "/"):
             continue
         axes = (record.get("workload") or {}).get("axes", {})
         if not matches(axes, where):
             continue
-        comparison = record.get("comparison")
-        if not comparison:
-            continue
+        key = (record["schema_path"], tuple(sorted(axes.items())))
+        if not record.get("comparison"):
+            raise ValueError(f"no measurement for {key}")
+        if key in measured:
+            raise ValueError(f"duplicate measurement for {key}")
+        measured[key] = record["comparison"]
+    if schemas is not None:
+        expected = expected_points(schemas, where, benches)
+        if missing := expected - measured.keys():
+            raise ValueError(f"{len(missing)} missing measurements, first: {min(missing)}")
+        if extra := measured.keys() - expected:
+            raise ValueError(f"unexpected measurement for {min(extra)}")
+    values = {name: [] for name in VALIDATE_VALUES}
+    workloads = []
+    # A change in completion order must not pair unrelated sizes when checking ties.
+    keys = sorted(measured)
+    if schemas is not None:
+        values["schema_path"] = [name for name, _ in keys]
+    for key in keys:
+        comparison = measured[key]
         values["speedup"].append(comparison["speedup"])
         values["candidate_ms"].append(statistics.median(comparison["candidate_ms"]))
         values["opponent_ms"].append(statistics.median(comparison["opponent_ms"]))
-        workloads.append(axes)
+        workloads.append(dict(key[1]))
     return {**values, "workload": workloads}
 
 
@@ -467,6 +544,10 @@ def script_values(stdout):
     return values
 
 
+class UnconfirmedShutdown(RuntimeError):
+    """The verifier cannot guarantee that every rank has released its devices."""
+
+
 def run_group(command, cwd, env, seconds):
     """A command in a process group of its own, the whole group killed when it outlives `seconds`: what a test
     starts (validate's workers, a kernel's process) must not stay on its GPU for the next claim. returncode None
@@ -480,23 +561,75 @@ def run_group(command, cwd, env, seconds):
         text=True,
         start_new_session=True,
     )
+
+    def signal_group(sig):
+        try:
+            os.killpg(process.pid, sig)
+        except ProcessLookupError:
+            pass
+        except OSError as error:
+            raise UnconfirmedShutdown(f"could not signal the process group: {error}") from error
+
     try:
         stdout, stderr = process.communicate(timeout=seconds)
         return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
     except subprocess.TimeoutExpired:
-        with contextlib.suppress(ProcessLookupError):
-            os.killpg(process.pid, signal.SIGKILL)
-        stdout, stderr = process.communicate()
+        # validate handles TERM by shutting down its ranks, which start their own sessions.
+        signal_group(signal.SIGTERM)
+        try:
+            # The eight-rank executor may wait up to 5 + 2 seconds per rank during shutdown.
+            stdout, stderr = process.communicate(timeout=60)
+        except subprocess.TimeoutExpired as stalled:
+            signal_group(signal.SIGKILL)
+            # A detached rank may still hold the pipes open. Never wait on that rank for EOF.
+            process.stdout.close()
+            process.stderr.close()
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                process.wait(timeout=1)
+            raise UnconfirmedShutdown(
+                "shutdown unconfirmed after 60 s, devices withheld from further checks"
+            ) from stalled
+        # EOF does not mean the group is gone. A child can ignore TERM and redirect both pipes.
+        signal_group(signal.SIGKILL)
         return subprocess.CompletedProcess(command, None, stdout, stderr)
 
 
+def validation_ranks(under):
+    """The full validate invocation runs every schema under this directory. The where filter is applied later."""
+    from aklr.core.contract.registry import ContractRegistry
+
+    registry = ContractRegistry.default()
+    counts = []
+    for name, data in validation_schemas(under):
+        contract = registry.for_schema_json(data)
+        # The rank count is a schema attribute, shared by every workload in the file.
+        point = contract.point_from_json(data, data["workloads"][0]["axes"])
+        ranks = contract.ranks_at(point)
+        if type(ranks) is not int or ranks < 1:
+            raise ValueError(f"invalid rank count in {name}")
+        counts.append(ranks)
+    if not counts:
+        raise ValueError(f"no validation schema under {under}")
+    return max(counts)
+
+
+class Group(NamedTuple):
+    devices: tuple[int, ...]
+    repeat: int
+
+
 def run_one(claim, gpu, folder, out, seconds):
-    """One run of a claim on one GPU: its values, or the error that stopped it."""
+    """A single GPU or one full group per process, with distinct logs and reports even on the same devices."""
     test = claim["test"]
-    log = out / f"{claim['id']}.gpu{gpu}.log"
-    env = {**os.environ, "HIP_VISIBLE_DEVICES": str(gpu), "PYTHONDONTWRITEBYTECODE": "1"}
+    if isinstance(gpu, Group):
+        visible = ",".join(map(str, gpu.devices))
+        tag = f"group{gpu.repeat}"
+    else:
+        visible, tag = str(gpu), f"gpu{gpu}"
+    log = out / f"{claim['id']}.{tag}.log"
+    env = {**os.environ, "HIP_VISIBLE_DEVICES": visible, "PYTHONDONTWRITEBYTECODE": "1"}
     started = time.monotonic()
-    report_dir = out / f"{claim['id']}.gpu{gpu}.validation"
+    report_dir = out / f"{claim['id']}.{tag}.validation"
     if test["kind"] == "validate":
         command = [
             sys.executable,
@@ -512,21 +645,42 @@ def run_one(claim, gpu, folder, out, seconds):
         cwd = REPO_ROOT
     else:
         command, cwd = [sys.executable, str(folder / test["file"])], folder
-    done = run_group(command, cwd, env, seconds)
+    try:
+        done = run_group(command, cwd, env, seconds)
+    except UnconfirmedShutdown as error:
+        # TimeoutExpired retains the partial byte streams, even for a text-mode Popen.
+        partial = error.__cause__
+        if isinstance(partial, subprocess.TimeoutExpired):
+            with contextlib.suppress(OSError):  # never mask the failure that quarantines these devices
+                log.write_bytes((partial.stdout or b"") + b"\n--- stderr\n" + (partial.stderr or b""))
+        raise
     log.write_text(done.stdout + "\n--- stderr\n" + done.stderr)
     if done.returncode is None:
-        return {
-            "gpu": gpu,
-            "seconds": round(time.monotonic() - started),
-            "error": f"no result in {seconds} s",
-        }
+        # Detached ranks need not share the process group or its pipes. A device probe cannot rule them out.
+        raise UnconfirmedShutdown(f"no result in {seconds} s, devices withheld from further checks")
     run = {"gpu": gpu, "seconds": round(time.monotonic() - started)}
     try:
         if test["kind"] == "validate":
             report = json.loads((report_dir / "report.json").read_text())
-            values = validate_values(report, test["under"], test.get("where", {}))
+            validators = report.get("validators", [])
+            where = test.get("where", {})
+            schemas = list(validation_schemas(test["under"]))
+            check_validation_exit(validators, done.returncode, where, schemas)
+            skipped = {
+                name: why
+                for v in validators
+                if v.get("name") == "bench"
+                for name, why in v.get("skipped_schemas", {}).items()
+            }
+            if skipped:
+                run["skipped_schemas"] = skipped
+            try:
+                values = validate_values(report, test["under"], where, schemas=schemas)
+            except ValueError as error:
+                # A log can name a platform fault at an unrelated size. Prefer the selected records.
+                return {**run, "error": str(error)}
             if not values["speedup"]:
-                raise ValueError("no bench record matched under and where")
+                return {**run, "error": "no bench record matched under and where"}
         else:
             if done.returncode != 0:
                 raise ValueError(f"exited {done.returncode}")
@@ -534,6 +688,11 @@ def run_one(claim, gpu, folder, out, seconds):
     except (OSError, ValueError) as error:
         # validate that stopped before its report says why on its last line; a missing file says nothing
         said = done.stderr.strip().splitlines() if done.returncode else []
+        if test["kind"] == "validate" and done.returncode:
+            # A long schema path often precedes the actual fault, followed by a generic workload count.
+            for line in said + done.stdout.splitlines():
+                if "platform_fault" in line:
+                    return {**run, "error": f"exited {done.returncode}: platform_fault {line[-260:]}"}
         return {**run, "error": f"exited {done.returncode}: {said[-1][:300]}" if said else str(error)}
     return {**run, "values": values}
 
@@ -562,16 +721,17 @@ print(json.dumps({"gpu": torch.cuda.get_device_name(0),
 """
 
 
-def probe_platform(gpu):
+def probe_platform(gpu, seconds=None):
     """What the runs on a GPU run on, for the evidence lines: the GPU, ROCm, torch, aiter, FlyDSL and Triton; or, as
     `error`, why the GPU cannot be used."""
     env = {**os.environ, "HIP_VISIBLE_DEVICES": str(gpu)}
-    done = run_group([sys.executable, "-c", PLATFORM_SCRIPT], None, env, PROBE_SECONDS)
+    limit = PROBE_SECONDS if seconds is None else min(PROBE_SECONDS, seconds)
+    done = run_group([sys.executable, "-c", PLATFORM_SCRIPT], None, env, limit)
     if done.returncode == 0:
         with contextlib.suppress(ValueError, IndexError):
             return json.loads(done.stdout.strip().splitlines()[-1])
     if done.returncode is None:
-        return {"error": f"no answer in {PROBE_SECONDS} s"}
+        return {"error": f"no answer in {limit} s"}
     said = done.stderr.strip().splitlines() or [f"exited {done.returncode} and said nothing"]
     return {"error": said[-1][:300]}
 
@@ -593,16 +753,17 @@ def run(
     run_minutes,
     runner=run_one,
     clock=time.monotonic,
-    platform=probe_platform,
+    platform=None,
 ):
-    """Every claim on a pair of the GPUs that work, two runs at once, until the time limit; returns and writes
-    results.json."""
+    """Save single-GPU checks first, then run distributed checks exclusively under the same deadline."""
     out = Path(out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     claims = load_manifest(manifest_path)
     folder = (
         Path(manifest_path).resolve().parent
     )  # a script runs from its own folder: absolute, or it is found twice
+    if len(set(gpus)) != len(gpus):
+        raise ManifestError("duplicate GPU IDs")
     if len(gpus) < 2:
         raise ManifestError("two GPUs at least")
     deadline = clock() + minutes * 60
@@ -610,37 +771,74 @@ def run(
     seen, broken = {}, {}
 
     def works(gpu):
-        found = platform(gpu)
+        left = deadline - clock()
+        if left < 60:
+            return
+        try:
+            found = platform(gpu) if platform is not None else probe_platform(gpu, left)
+        except UnconfirmedShutdown as error:
+            found = {"error": str(error)}
         if found.get("error"):
             broken[gpu] = found["error"]
         else:
             seen[gpu] = found
-        return gpu not in broken
 
-    probes = [threading.Thread(target=works, args=(gpu,)) for gpu in gpus]
-    for thread in probes:
-        thread.start()
-    for thread in probes:
-        thread.join()
-    usable = [gpu for gpu in gpus if gpu not in broken]
-    pairs = [usable[i : i + 2] for i in range(0, len(usable) - 1, 2)]
-    live, alone = {tuple(pair) for pair in pairs}, usable[2 * len(pairs) :]
+    def probe(devices):
+        with ThreadPoolExecutor(max_workers=len(devices)) as pool:
+            list(pool.map(works, devices))
+
+    probe(gpus)
     work = queue.Queue()
+    grouped, blocked = [], {}
     for claim in claims:
-        work.put(claim)
+        test = claim["test"]
+        try:
+            ranks = validation_ranks(test["under"]) if test["kind"] == "validate" else test.get("ranks", 1)
+        except Exception as error:  # noqa: BLE001 -- never guess one rank or lose unrelated claims
+            blocked[claim["id"]] = ("run-failed", f"cannot determine validation ranks: {error}")
+            continue
+        if ranks > len(gpus):
+            # A retry gets the same allocation. Only a loss within that allocation is transient.
+            blocked[claim["id"]] = ("run-failed", f"test needs {ranks} GPUs, configured pool has {len(gpus)}")
+        elif ranks > 1:
+            grouped.append((claim, ranks))
+        else:
+            work.put(claim)
     runs = {claim["id"]: [] for claim in claims}
     lock = threading.Lock()
 
     def one_run(claim, gpu, seconds):
         try:
             result = runner(claim, gpu, folder, out, seconds)
+        except UnconfirmedShutdown as error:
+            # A successful probe cannot establish that detached ranks have left the devices.
+            devices = gpu.devices if isinstance(gpu, Group) else (gpu,)
+            broken.update(dict.fromkeys(devices, str(error)))
+            result = {"gpu": gpu, "error": str(error), "infrastructure": True}
         except Exception as error:  # noqa: BLE001 -- a run that raises is a run that failed, not a lost thread
             result = {"gpu": gpu, "error": f"{type(error).__name__}: {error}"}
-        if result.get("error") and not works(gpu):
-            result.update(infrastructure=True, error=f"{result['error']} (the GPU: {broken[gpu]})")
+        if isinstance(gpu, Group):
+            result.update(gpu=f"group {gpu.repeat}", gpus=list(gpu.devices))
+        if result.get("error") and not result.get("infrastructure"):
+            devices = gpu.devices if isinstance(gpu, Group) else (gpu,)
+            probe(devices)
+            faults = [f"GPU {g}: {broken[g]}" for g in devices if g in broken]
+            if faults:
+                result.update(infrastructure=True, error=f"{result['error']} ({'; '.join(faults)})")
         with lock:
-            runs[claim["id"]].append(result)
+            prior = runs[claim["id"]]
+            if (
+                prior
+                and claim["test"]["kind"] == "validate"
+                and not result.get("error")
+                and not prior[0].get("error")
+            ):
+                before = prior[0]["values"]
+                if any(before.get(k) != result["values"].get(k) for k in ("schema_path", "workload")):
+                    result["error"] = "the two runs measured different schemas or workloads"
+            prior.append(result)
             write(final=False)
+        return not result.get("error")
 
     def pair_after(pair):
         """The pair a worker goes on with when a GPU of its own stopped working: the one left and another left alone,
@@ -675,7 +873,7 @@ def run(
     date = time.strftime("%Y-%m-%d", time.gmtime())
 
     def write(final):
-        """results.json as it stands: after every run, so a job stopped from outside keeps what had finished."""
+        """results.json as it stands: after each run, ready for the runner's next poll."""
         results = {
             "date": date,
             "gpus": gpus,
@@ -692,6 +890,18 @@ def run(
             why = cause(claim, runs[claim["id"]], final and not live)
             if why == "infrastructure" and not runs[claim["id"]]:
                 reason = "no two GPUs could be used: " + "; ".join(f"GPU {g}: {e}" for g, e in broken.items())
+            if claim["id"] in blocked:
+                why, reason = blocked[claim["id"]]
+                status = "NOT_RUN"
+            samples = runs[claim["id"]]
+            if not final and why == "time-limit":
+                # A snapshot can show a queued or running task with no completed run yet.
+                why = "incomplete"
+                reason = f"partial report: {len(samples)} of 2 runs recorded"
+            if len(samples) == 2 and "gpus" in samples[0]:
+                width = len(samples[0]["gpus"])
+                layout = "same group" if samples[0]["gpus"] == samples[1]["gpus"] else "disjoint groups"
+                reason = f"{reason} (two serial {width}-GPU runs, {layout})"
             results["claims"][claim["id"]] = {
                 "status": status,
                 "cause": why,
@@ -700,14 +910,38 @@ def run(
                 "ties": ties(runs[claim["id"]]),
             }
         results["outcome"] = outcome(results["claims"].values())
-        (out / "results.json").write_text(json.dumps(results, indent=2))
+        pending = out / "results.json.tmp"
+        pending.write_text(json.dumps(results, indent=2))
+        pending.replace(out / "results.json")
         return results
 
+    usable = [gpu for gpu in gpus if gpu not in broken]
+    pairs = [usable[i : i + 2] for i in range(0, len(usable) - 1, 2)]
+    live = {tuple(pair) for pair in pairs}
+    alone = usable[2 * len(pairs) :]
     workers = [threading.Thread(target=worker, args=(pair,)) for pair in pairs]
     for thread in workers:
         thread.start()
     for thread in workers:
         thread.join()
+
+    # No pair workers are live during a collective. The prior results survive a stalled rank.
+    if grouped:
+        write(final=False)
+    for claim, ranks in grouped:
+        available = [gpu for gpu in gpus if gpu not in broken]
+        if len(available) < ranks:
+            blocked[claim["id"]] = ("infrastructure", f"need {ranks} GPUs together, {len(available)} usable")
+            continue
+        first = available[:ranks]
+        second = available[ranks : 2 * ranks] if len(available) >= 2 * ranks else first
+        for repeat, devices in enumerate((first, second), 1):
+            left = deadline - clock()
+            if left < 60 or broken.keys() & set(devices):
+                break
+            if not one_run(claim, Group(tuple(devices), repeat), int(min(run_minutes * 60, left))):
+                break  # A failed first run cannot be confirmed by a second.
+
     return write(final=True)
 
 

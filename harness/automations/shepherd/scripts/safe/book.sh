@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
-state=$(mktemp -d)
+if [[ -n ${4:-} ]]; then
+  state=$4
+  mkdir -m 700 "$state"
+else
+  state=$(mktemp -d)
+fi
 cd "$state"
 export TMPDIR=$state HOME=$state/home XDG_CACHE_HOME=$state/cache PYTHONDONTWRITEBYTECODE=1
 export AITER_ROOT_DIR=$state/aiter-root
