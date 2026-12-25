@@ -81,8 +81,6 @@ class DslBuilder(PythonBuilder):
             if not self._hooked:
                 self._hook()
                 self._hooked = True
-        else:
-            self._ahead.pop(_package(directory), None)
         return super().load(kernel, directory)
 
     def _compiled_ahead(self, function: Callable[..., Any]) -> Path | None:
@@ -116,20 +114,18 @@ class TritonBuilder(DslBuilder):
 
 def _triton_compile(cache: Path, compile_now: Callable[..., Any]) -> Callable[..., Any]:
     """Triton's compile, which looks in cache first."""
-    from triton import knobs
     from triton.compiler.compiler import CompiledKernel, get_cache_invalidating_env_vars, make_backend
     from triton.runtime.cache import _base32, get_cache_key
 
     def compile_or_load(src: Any, target: Any, options: dict[str, Any], **kwargs: Any) -> Any:
-        if not knobs.compilation.always_compile and knobs.runtime.add_stages_inspection_hook is None:
-            backend = make_backend(target)
-            parsed = backend.parse_options(options | src.parse_options())
-            key = get_cache_key(src, backend, parsed, env_vars=get_cache_invalidating_env_vars())
-            digest = hashlib.sha256(key.encode()).hexdigest()
-            directory, name = cache / _base32(digest), f"{src.name[:150]}.json"
-            files = {file: directory / file for file in (name, name.removesuffix("json") + "hsaco")}
-            if all(file.is_file() for file in files.values()):
-                return CompiledKernel(src, {file: str(path) for file, path in files.items()}, digest)
+        backend = make_backend(target)
+        parsed = backend.parse_options(options | src.parse_options())
+        key = get_cache_key(src, backend, parsed, env_vars=get_cache_invalidating_env_vars())
+        digest = hashlib.sha256(key.encode()).hexdigest()
+        directory, name = cache / _base32(digest), f"{src.name[:150]}.json"
+        files = {file: directory / file for file in (name, name.removesuffix("json") + "hsaco")}
+        if all(file.is_file() for file in files.values()):
+            return CompiledKernel(src, {file: str(path) for file, path in files.items()}, digest)
         return compile_now(src, target=target, options=options, **kwargs)
 
     return compile_or_load
