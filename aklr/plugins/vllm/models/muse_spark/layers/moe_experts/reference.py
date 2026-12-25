@@ -5,7 +5,7 @@ from typing import Any
 
 import torch
 
-from aklr.core.operator import Reference, SNRCriterion
+from aklr.core.operator import Reference
 from aklr.core.operator.criteria import BF16_SNR
 from aklr.core.operator.reference import Correctness
 
@@ -21,9 +21,8 @@ class MuseSparkExpertsReference(Reference):
     input is quantized to MXFP4. Routes to experts of other GPUs are zeros.
     """
 
-    # The activations are quantized to MXFP4 twice, and a value two right kernels round apart may take another
-    # fp4 code.
-    criteria = {"out": {torch.bfloat16: SNRCriterion(min_db=10)}}
+    # the reference quantizes as the kernels do, so the error of MXFP4 is not in it
+    criteria = {"out": {torch.bfloat16: BF16_SNR}}
 
     def run(
         self,
@@ -49,7 +48,7 @@ class _OwnedRoutesReference(Reference):
     """Of routes this GPU's experts write alone: the others are not checked, as they may hold anything."""
 
     # MuseSparkExpertsReference's
-    criteria = {"out": {torch.bfloat16: SNRCriterion(min_db=10)}}
+    criteria = {"out": {torch.bfloat16: BF16_SNR}}
 
     def check(self, actual: dict[str, Any], expected: dict[str, Any]) -> Correctness:
         """As Reference's, of the routes to this GPU's experts."""
@@ -69,9 +68,6 @@ class MuseSparkOwnedExpertsReference(_OwnedRoutesReference):
 
 class MuseSparkOwnedExpertsMxfp4Reference(_OwnedRoutesReference):
     """MuseSparkExpertsReference's experts on rows given in MXFP4."""
-
-    # the reference quantizes as the kernels do, so the error of MXFP4 is not in it
-    criteria = {"out": {torch.bfloat16: BF16_SNR}}
 
     def run(
         self,
