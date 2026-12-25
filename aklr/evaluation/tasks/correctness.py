@@ -6,6 +6,7 @@ from collections.abc import Callable
 from typing import Any
 
 from aklr.core.kernel import Kernel, TaskResult, build
+from aklr.core.kernel.build import versions_missed
 from aklr.core.operator import Operator, Scalar, Workload
 from aklr.evaluation.tasks.base import Task, call, input_groups
 
@@ -14,7 +15,8 @@ class CorrectnessTask(Task):
     """The kernel against the reference on each group of inputs, and the baseline as well: a baseline that
     disagrees with the reference, or raises, is recorded and reported, someone to find out what is wrong; the
     kernel is judged all the same. A kernel also fails whose function, as built, does not take the operator's
-    inputs, or leaves one out at another value than the operator does.
+    inputs, or leaves one out at another value than the operator does; and one compiled ahead that compiles
+    a version its artifact lacks, as its entry then chose otherwise without a GPU.
     """
 
     name = "correctness"
@@ -22,7 +24,7 @@ class CorrectnessTask(Task):
     def run(self, kernel: Kernel, operator: type[Operator], seeds: list[int]) -> list[TaskResult]:
         function = build(kernel)
         _check_signature(operator, function)
-        return [_check_workload(operator, function, workload, seeds) for workload in kernel.workloads]
+        return [_check_workload(kernel, operator, function, workload, seeds) for workload in kernel.workloads]
 
 
 def _check_signature(operator: type[Operator], function: Callable[..., Any]) -> None:
@@ -51,12 +53,17 @@ def _check_signature(operator: type[Operator], function: Callable[..., Any]) -> 
 
 
 def _check_workload(
-    operator: type[Operator], function: Callable[..., Any], workload: Workload, seeds: list[int]
+    kernel: Kernel,
+    operator: type[Operator],
+    function: Callable[..., Any],
+    workload: Workload,
+    seeds: list[int],
 ) -> TaskResult:
     reference, baseline = operator.reference(), operator.baseline()
     failures, baseline_failures = [], []
     for i, group in enumerate(input_groups(operator, workload, seeds)):
         expected = call(operator, reference.run, group)
+        missed = versions_missed(kernel)
         try:
             actual = call(operator, function, group)
         except Exception as e:  # noqa: BLE001 - a kernel that raises fails the group
@@ -64,6 +71,8 @@ def _check_workload(
         else:
             check = reference.check(actual, expected)
             failures += [f"group {i}: {name}: {failure}" for name, failure in check.failures.items()]
+        if missed := versions_missed(kernel) - missed:
+            failures.append(f"group {i}: compiles {missed} versions that its artifact lacks")
         try:
             baseline_check = reference.check(call(operator, baseline.run, group), expected)
         except Exception as e:  # noqa: BLE001 - the engine's own code fails here: to be looked into

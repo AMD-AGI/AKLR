@@ -6,7 +6,7 @@ import re
 from collections.abc import Iterable, Iterator
 
 from aklr.core.kernel import Kernel, TaskResult
-from aklr.core.operator import Operator
+from aklr.core.operator import DistOperator, Operator
 from aklr.evaluation.tasks.base import Task
 
 # AKLR's own code, and the engines: a kernel calling the function it replaces would be asked for again
@@ -18,6 +18,18 @@ PROCESS_WIDE = (  # each a prefix of what is called
     *("torch.save", "torch.load"),
 )
 PROCESS_WIDE_BUILTINS = ("open", "print", "input", "breakpoint", "exit", "quit")
+# What a triton or flydsl kernel compiles may depend on its inputs alone, their values left out: it is
+# compiled ahead by calling its entry on a machine without a GPU. So it may import what only computes, and
+# ask of the GPU what is answered there as when serving, by aklr/core/kernel/fake_gpu.py.
+DSL_IMPORTED = (
+    *("torch", "triton", "flydsl", "numpy", "__future__", "abc", "bisect", "collections", "contextlib"),
+    *("dataclasses", "enum", "functools", "heapq", "inspect", "itertools", "math", "operator", "re"),
+    *("string", "struct", "types", "typing"),
+)
+DSL_ASKED = (
+    *("torch.cuda.current_device", "torch.cuda.current_stream", "torch.cuda.device"),
+    *("torch.cuda.get_device_properties", "torch.cuda.synchronize", "torch._C._cuda_getCurrentRawStream"),
+)
 # in a hip kernel's sources: what is not code, a macro that registers ops, and the two uses a kernel may make
 HIP_COMMENT_OR_LITERAL = re.compile(
     r"//[^\n]*|/\*.*?\*/|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'", re.DOTALL
@@ -62,6 +74,8 @@ class StaticCheckTask(Task):
       name and in order, and an asm kernel's launch after them, keyword-only; that they import neither
       AKLR nor an engine; and that they leave the process as it was, with no global or nonlocal statement
       and no call in PROCESS_WIDE.
+    - A triton or flydsl kernel's, unless of a DistOperator: that what it compiles can depend on its
+      inputs alone, by importing only DSL_IMPORTED and asking of the GPU only DSL_ASKED.
     - A hip kernel's sources: that they register ops once, in the entry's file and under the name the
       library is built by, as a second registration under one name aborts the process loading it.
     - An asm kernel's assembly: that each file names the kernel's arch as its target; that it reads no
@@ -94,6 +108,8 @@ def _rejections(kernel: Kernel, operator: type[Operator]) -> list[str]:
         rejections += _at(file, _entry(trees[file], name, operator, takes_launch=kernel.language == "asm"))
     for path, tree in trees.items():
         rejections += _at(path, sorted({*_imports(tree), *_process_wide(tree)}))
+        if kernel.language in ("triton", "flydsl") and not issubclass(operator, DistOperator):
+            rejections += _at(path, sorted(set(_beyond_inputs(tree))))
     for path, source in kernel.sources.items():
         if kernel.language == "hip":
             rejections += _at(path, _registrations(source, path == file))
@@ -165,25 +181,37 @@ def _is_instruction_as_words(line: str) -> bool:
 
 
 def _imports(tree: ast.Module) -> Iterator[tuple[int, str]]:
+    for line, module in _modules(tree):
+        if module.partition(".")[0] in NOT_IMPORTED:
+            yield line, f"imports {module}"
+
+
+def _modules(tree: ast.Module) -> Iterator[tuple[int, str]]:
+    """The modules imported, but for the kernel's own."""
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
-            modules = [alias.name for alias in node.names]
+            yield from ((node.lineno, alias.name) for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
-            modules = [node.module]
-        else:
-            continue
-        for module in modules:
-            if module.partition(".")[0] in NOT_IMPORTED:
-                yield node.lineno, f"imports {module}"
+            yield node.lineno, node.module
+
+
+def _beyond_inputs(tree: ast.Module) -> Iterator[tuple[int, str]]:
+    """What a triton or flydsl kernel may not use, as the version it compiles could depend on it."""
+    for line, module in _modules(tree):
+        if module.partition(".")[0] not in (*DSL_IMPORTED, *NOT_IMPORTED):
+            yield line, f"imports {module}, on which what is compiled ahead may not depend"
+    imported = _imported(tree)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute | ast.Name):
+            name = _dotted(node, imported) or ""
+            if name.startswith(("torch.cuda.", "torch._C.")) and not f"{name}.".startswith(
+                tuple(f"{asked}." for asked in DSL_ASKED)
+            ):
+                yield node.lineno, f"uses {name}, on which what is compiled ahead may not depend"
 
 
 def _process_wide(tree: ast.Module) -> Iterator[tuple[int, str]]:
-    imported: dict[str, str] = {}  # a name an import gives another thing -> the thing, such as t -> torch
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            imported |= {alias.asname: alias.name for alias in node.names if alias.asname}
-        elif isinstance(node, ast.ImportFrom) and not node.level:
-            imported |= {alias.asname or alias.name: f"{node.module}.{alias.name}" for alias in node.names}
+    imported = _imported(tree)
     for node in ast.walk(tree):
         if isinstance(node, ast.Global | ast.Nonlocal):
             yield node.lineno, f"a {type(node).__name__.lower()} statement"
@@ -191,6 +219,17 @@ def _process_wide(tree: ast.Module) -> Iterator[tuple[int, str]]:
             called = _dotted(node.func, imported)
             if called is not None and (called in PROCESS_WIDE_BUILTINS or called.startswith(PROCESS_WIDE)):
                 yield node.lineno, f"calls {called}"
+
+
+def _imported(tree: ast.Module) -> dict[str, str]:
+    """The names imports give other things, each -> the thing, such as t -> torch."""
+    imported: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported |= {alias.asname: alias.name for alias in node.names if alias.asname}
+        elif isinstance(node, ast.ImportFrom) and not node.level:
+            imported |= {alias.asname or alias.name: f"{node.module}.{alias.name}" for alias in node.names}
+    return imported
 
 
 def _dotted(node: ast.expr, imported: dict[str, str]) -> str | None:
