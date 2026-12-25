@@ -2776,4 +2776,28 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # DeepSeek-V4-Pro's MegaMoE block at DEP8 shrunk: its router (384 experts, 48 a rank, top 6), the
+    # intermediate size cut to 256, at sglang's c128 / c256 decode capacity
+    PointSpec(
+        contract_id="deepseek_v4_mega_moe_block@1.0",
+        axes={"n_tokens": 4, "model_dim": 1024, "n_routed": 384, "n_experts": 48, "inter_dim": 256},
+        dtypes={
+            "hidden_states": "bfloat16",
+            "router_weight": "bfloat16",
+            "correction_bias": "bfloat16",
+            "dispatch_map": "int64",
+            "num_token_non_padded": "int32",
+            "w1": "float4_e2m1",
+            "w1_scale": "float8_e8m0",
+            "w2": "float4_e2m1",
+            "w2_scale": "float8_e8m0",
+            "shared_w1": "float8_e4m3fn",
+            "shared_w1_scale": "float8_e8m0",
+            "shared_w2": "float8_e4m3fn",
+            "shared_w2_scale": "float8_e8m0",
+            "out": "bfloat16",
+        },
+        attrs={"topk": 6, "ep_size": 8, "capacity": 512},
+        layout_variant_name="gate_up_interleaved",
+    ),
 )
