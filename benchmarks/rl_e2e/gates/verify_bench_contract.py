@@ -8,8 +8,9 @@ this gate reads the run's own records (report.json). Every new or edited point m
 or an incumbent, passed, not demoted, and have a ratio strictly above 1.05.
 
 A point is carried over, and not held to that, only where the base (read through git) holds the same kernel at the
-same axes and scalars and the run's record says so too (`holds`). The report must be of the commit and of the base
-the caller states. `--under` holds a report of `aklr validate --under DIR` to the points under DIR.
+same axes and scalars and the run retained it (its record's threshold is `retain`): a run whose contract changed
+measures the base's points as new ones. The report must be of the commit and of the base the caller states. `--under`
+holds a report of `aklr validate --under DIR` to the points under DIR.
 
 Exit 0 on PASS, 1 on FAIL. Standard library only: ci.yaml's rl-bench-contract runs it on a CPU.
 """
@@ -170,7 +171,7 @@ def judge_points(
             )
             # validation benches no file of the base that was edited around its kernel and workloads
             has_no_bench = record is None and path in in_base and path not in report["bench_paths"]
-            if is_in_base and (has_no_bench or (record is not None and record["holds"] is True)):
+            if is_in_base and (has_no_bench or (record is not None and record["threshold"] == "retain")):
                 carried_over += 1
                 continue
             if record is not None:

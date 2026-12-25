@@ -131,31 +131,16 @@ class OpBench(Registrable):
         runs = []
         for repeat in range(2):
             with FindingCode.CANDIDATE_RAISED.failing_every_rank(f"trial {trial}: repeat {repeat}"):
-                produced = self.candidate.bind(inputs, plan.key.axes, sizes)()
-                runs.append({o: t.clone() if torch.is_tensor(t) else t for o, t in produced.items()})
+                outputs = self.candidate.bind(inputs, plan.key.axes, sizes)()
+                runs.append(
+                    {name: t.contiguous().reshape(-1).view(torch.uint8) for name, t in outputs.items()}
+                )
         with FindingCode.NOT_REPEATABLE.failing_every_rank(f"trial {trial}"):
-            differing = self.unrepeated(*runs)
+            first, second = runs
+            differing = [name for name in first if not torch.equal(first[name], second[name])]
             if differing:
                 detail = f"trial {trial}: two runs on the same inputs differ in {', '.join(differing)}"
                 raise FindingRaised(FindingCode.NOT_REPEATABLE, detail)
-
-    @staticmethod
-    def unrepeated(first: Mapping[str, Any], second: Mapping[str, Any]) -> list[str]:
-        import torch
-
-        def repeats(one: Any, other: Any) -> bool:
-            if not (torch.is_tensor(one) and torch.is_tensor(other)):
-                return type(one) is type(other) and one == other
-            if one.dtype != other.dtype or one.shape != other.shape:
-                return False
-            return torch.equal(
-                one.contiguous().reshape(-1).view(torch.uint8),
-                other.contiguous().reshape(-1).view(torch.uint8),
-            )
-
-        return [o for o in first if o not in second or not repeats(first[o], second[o])] + [
-            o for o in second if o not in first
-        ]
 
     def sampler(self, plan: WorkloadPlan) -> InputSampler:
         return InputSampler(self.candidate.schema, plan.key.axes, plan.trace_calls)

@@ -110,4 +110,4 @@ class BenchValidator(Validator, name="bench"):
                     counted = f"[{done:>{width}}/{len(futures)} {100 * done // len(futures):>3}%]"
                     self.progress.write(f"{counted} {task.summary(task_results)}")
         verdicts = [SchemaVerdict.judge(p, results[p.path], self.profile) for p in plans]
-        return BenchReport.from_verdicts(verdicts, self.profile, env.AKLR_MIN_SPEEDUP if self.timed else None)
+        return BenchReport.from_verdicts(verdicts, self.profile)

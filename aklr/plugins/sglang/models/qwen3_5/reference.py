@@ -731,7 +731,7 @@ def _gated_attention(
     kv_indptr=None,
     kv_indices=None,
     cu_seqlens=None,
-    padding_slot=None,
+    padding_slot=-1,
     **_,
 ):
     """The gated attention (decode, or prefill without kv_indptr) in float32: each query
@@ -741,7 +741,7 @@ def _gated_attention(
     Rounding points: the normalized and the rotated Q and K to BF16 (the tensors sglang
     keeps between its kernels), the keys and values to the pools' dtype (E4M3FN; a BF16 pool
     holds them as they are), and the attention output to BF16. Rows write their slots before
-    any row attends; a row at ``padding_slot`` writes nothing and attends as any row.
+    any row attends; a row at ``padding_slot`` (by default none is) writes nothing.
     """
     qkv_dim, (kv_heads, head_dim) = projected_qkv.shape[1], key_cache.shape[1:]
     kv_width = kv_heads * head_dim
@@ -765,7 +765,7 @@ def _gated_attention(
     pool_dtype = key_cache.dtype
     key_cache = key_cache.float().clone()
     value_cache = value_cache.float().clone()
-    writes = slice(None) if padding_slot is None else cache_locations != padding_slot
+    writes = cache_locations != padding_slot
     key_cache[cache_locations[writes]] = _rounded(keys, pool_dtype)[writes]
     value_cache[cache_locations[writes]] = _rounded(values, pool_dtype)[writes]
 
@@ -828,9 +828,6 @@ class GatedAttentionGroupFp8QuantReference(OpReference):
 
 
 class GatedAttentionReference(OpReference):
-    # the pools' slot whose rows write nothing; None: every row writes its slot
-    padding_slot = None
-
     def reference(self, **call):
         """The gated attention (_gated_attention), decode or prefill, in float32; the gated output,
         each row's heads side by side, then both pools as the call leaves them.
@@ -840,7 +837,7 @@ class GatedAttentionReference(OpReference):
         attention output and the gated output to BF16. Rows write their slots before any row
         attends.
         """
-        product, key_cache, value_cache = _gated_attention(**call, padding_slot=self.padding_slot)
+        product, key_cache, value_cache = _gated_attention(**call)
         return {
             "gated": product.reshape(product.shape[0], -1).to(torch.bfloat16),
             "key_cache": key_cache,
@@ -849,8 +846,6 @@ class GatedAttentionReference(OpReference):
 
 
 class GatedAttentionBf16CacheReference(GatedAttentionReference):
-    """The gated decode on BF16 pools, whose slot 0 is sglang's padding slot: a row there (a CUDA
-    graph's padding row) writes nothing, as sglang's store on these pools skips it, and both pools
-    keep that slot. Such a row attends the slots kv_indices lists for it as any row does."""
-
-    padding_slot = 0
+    def reference(self, **call):
+        """The gated decode on BF16 pools: a row at slot 0, sglang's padding slot, writes nothing."""
+        return super().reference(**call, padding_slot=0)

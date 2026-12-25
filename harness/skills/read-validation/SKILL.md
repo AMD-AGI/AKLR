@@ -28,7 +28,8 @@ Read [references/ruler.md](references/ruler.md) (how a Point is timed and judged
    (`platform_fault`: a Baseline, Incumbent or Reference that raised, a tracer fault, an unreadable
    base file, a GPU not in the kernel's `targets`). `demotions` are Points that failed accuracy
    (`numeric_mismatch`, `wrong_outputs`, `candidate_raised`, `build_failed`, `task_crashed`,
-   `task_timeout`) or performance (`regressed`, `not_faster`); they are written back so dispatch
+   `task_timeout`; under `--check-repeat` also `not_repeatable`) or performance (`regressed`, `not_faster`); they are
+   written back so dispatch
    skips them, and fail nothing by themselves. A `--no-timing` run writes nothing back, so it has
    no demotions: each of these is a finding there.
 3. **Read an accuracy failure.** The detail names each tensor past its bound: a `tolerance` bound gives

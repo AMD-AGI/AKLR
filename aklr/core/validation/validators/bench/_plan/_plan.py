@@ -33,9 +33,6 @@ class WorkloadPlan:
     threshold: Threshold
     admission: Threshold = Threshold.HARD_ENTRY
     trace_calls: tuple[dict[str, Any], ...] = ()
-    is_released: bool = False
-    defends: bool = False
-    holds: bool = False
 
 
 @dataclass(frozen=True)
@@ -127,8 +124,7 @@ class SchemaPlan:
             threshold = (
                 Threshold.HARD_ENTRY if incumbent or (is_released and not defends) else Threshold.RETAIN
             )
-            holds = pool.holds(workload)
-            admission = Threshold.SOFT_ENTRY if holds else Threshold.HARD_ENTRY
+            admission = Threshold.SOFT_ENTRY if pool.holds(workload) else Threshold.HARD_ENTRY
             key = WorkloadKey.from_workload(workload)
             workloads.append(
                 WorkloadPlan(
@@ -137,9 +133,6 @@ class SchemaPlan:
                     threshold=threshold,
                     admission=admission,
                     trace_calls=calls[str(key)],
-                    is_released=is_released,
-                    defends=defends,
-                    holds=holds,
                 )
             )
         return cls(path=path, schema=pool.schema, workloads=tuple(workloads))

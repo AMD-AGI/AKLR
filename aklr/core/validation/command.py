@@ -52,7 +52,7 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument(
         "--check-repeat",
         action="store_true",
-        help="bench: run the kernel twice more on copies of each trial's inputs; outputs that differ in a bit demote the workload",
+        help="bench: run each kernel twice more on a trial's inputs; a bit that differs demotes the workload",
     )
     parser.add_argument(
         "--isolate",

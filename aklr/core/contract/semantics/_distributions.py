@@ -461,12 +461,10 @@ class BoundedCuSeqlensDistribution(Distribution):
 
 
 class PrefixCuSeqlensDistribution(Distribution):
-    """Cumulative row lengths that address the first entries of a longer buffer: from 0, each row
-    ``min_seqlen`` to ``max_seqlen`` entries, the last offset anywhere up to ``limit``, the buffer's
-    length (a decode graph hands one buffer whatever its requests hold). Drawn at ``drawn_seqlen``
-    entries a row on average, or at the ``limit`` that holds fewer: the spare entries are split by
-    weights exp(N(0, 1) clipped to +-2), and a row past ``max_seqlen`` hands its excess to the
-    others by their room."""
+    """Cumulative row lengths into a buffer of ``limit`` entries that the rows need not fill, as a decode graph
+    hands one buffer whatever its requests hold: from 0, each row ``min_seqlen`` to ``max_seqlen`` entries.
+    Drawn as ``cu_seqlens`` at ``drawn_seqlen`` entries a row on average (fewer where the buffer is shorter);
+    a row past ``max_seqlen`` hands its excess to the others by their room."""
 
     kind: Literal["prefix_cu_seqlens"] = "prefix_cu_seqlens"
     min_seqlen: str | int
@@ -481,35 +479,21 @@ class PrefixCuSeqlensDistribution(Distribution):
     def sample(self, shape, dtype, generator):
         import torch
 
-        parts = shape[-1] - 1
-        shortest, longest = self.min_seqlen, self.max_seqlen
-        total = min(self.limit, parts * self.drawn_seqlen)
-        if not (shortest <= self.drawn_seqlen <= longest and parts * shortest <= total):
-            raise ValueError(
-                f"{parts} rows of {shortest} to {longest} entries, {self.drawn_seqlen} on average, "
-                f"in a buffer of {self.limit}"
-            )
-        spare = total - parts * shortest
-        # as CuSeqlensDistribution: rounding is monotone, so the ends stay ordered; the last one pinned
-        weights = torch.randn(parts, generator=generator)
-        shares = weights.clamp(-2, 2).exp().cumsum(0)
-        ends = (shares / shares[-1:] * spare).floor().long().clamp(max=spare)
-        ends[-1:] = spare
-        lengths = [shortest + step for step in torch.cat((ends[:1], ends.diff())).tolist()]
-        # total <= parts * longest: the rows under the longest have room for what the others pass it by
+        rows, longest = shape[-1] - 1, self.max_seqlen
+        if not self.min_seqlen <= self.drawn_seqlen <= longest:
+            raise ValueError(f"rows of {self.min_seqlen} to {longest} do not average {self.drawn_seqlen}")
+        total = min(self.limit, rows * self.drawn_seqlen)
+        filled = CuSeqlensDistribution(min_seqlen=self.min_seqlen, total=total)
+        lengths = filled.sample(shape[-1:], dtype, generator).diff().tolist()
         excess = sum(max(length - longest, 0) for length in lengths)
         if excess:
             lengths = [min(length, longest) for length in lengths]
-            room = sum(longest - length for length in lengths)
+            room = rows * longest - sum(lengths)  # the average is within longest: at least the excess
             lengths = [length + excess * (longest - length) // room for length in lengths]
-            # the shares' rounding: an entry each to the first rows still under the longest
-            left = total - sum(lengths)
-            for row in range(parts):
-                if left and lengths[row] < longest:
-                    lengths[row] += 1
-                    left -= 1
-        offsets = torch.tensor([0, *lengths], device=weights.device).cumsum(0)
-        return offsets.expand(shape).to(torch_dtypes(dtype)[0])
+            left = total - sum(lengths)  # by the division: an entry each to the first rows with room
+            for row in [row for row, length in enumerate(lengths) if length < longest][:left]:
+                lengths[row] += 1
+        return torch.tensor([0, *lengths]).cumsum(0).expand(shape).to(torch_dtypes(dtype)[0])
 
     def contains(self, tensor, dtype):
         steps = tensor.diff(dim=-1)
@@ -522,10 +506,9 @@ class PrefixCuSeqlensDistribution(Distribution):
 
 
 class PaddedSlotsDistribution(Distribution):
-    """Each row's slot of a pool of ``hi`` + 1 slots whose slot 0 is the padding slot: any number of
-    rows name it (a CUDA graph's padding rows all do), and the other rows' slots are distinct.
-    Drawn: distinct slots of [1, ``hi``]; one draw in two then turns its last rows, 1 to half of
-    them, into padding rows, as do the rows a pool of fewer other slots cannot hold."""
+    """Each row's slot in a pool of slots 0 to ``hi``: any number of rows at slot 0, the padding slot every
+    padding row of a CUDA graph names, the others at distinct slots. One draw in two has padding rows, up to
+    half the rows and the last ones; so has a pool with fewer other slots than rows."""
 
     kind: Literal["padded_slots"] = "padded_slots"
     hi: str | int
@@ -539,21 +522,18 @@ class PaddedSlotsDistribution(Distribution):
 
         (rows,) = shape
         half = rows // 2
-        # [0, half): no padding row; [half, 2 * half): 1 to half of them
-        drawn = int(torch.randint(0, 2 * max(half, 1), (), generator=generator))
-        padding = max(drawn - half + 1 if half and drawn >= half else 0, rows - self.hi)
-        slots = torch.zeros(rows, dtype=torch.int64, device=None if generator is None else generator.device)
-        if rows > padding:
-            slots[: rows - padding] = IntRangeDistribution(lo=1, hi=self.hi, distinct=True).sample(
-                (rows - padding,), DType.INT64, generator
-            )
-        return slots.to(torch_dtypes(dtype)[0])
+        # under half: no padding row; from there on, 1 to half of them
+        drawn = int(torch.randint(2 * max(half, 1), (), generator=generator))
+        padding = max(drawn - half + 1 if drawn >= half > 0 else 0, rows - self.hi)
+        slots = torch.zeros(shape, dtype=torch_dtypes(dtype)[0])
+        if live := rows - padding:
+            distinct = IntRangeDistribution(lo=1, hi=self.hi, distinct=True)
+            slots[:live] = distinct.sample((live,), dtype, generator)
+        return slots
 
     def contains(self, tensor, dtype):
-        if not bool(((tensor >= 0) & (tensor <= self.hi)).all()):
-            return False
         live = tensor[tensor != 0]
-        return live.unique().numel() == live.numel()
+        return bool(((tensor >= 0) & (tensor <= self.hi)).all()) and live.unique().numel() == live.numel()
 
 
 class LecunNormalDistribution(Distribution):

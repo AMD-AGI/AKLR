@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import argparse
 import re
-import statistics
 import sys
 from html import escape
 from pathlib import Path
@@ -62,6 +61,19 @@ STEP_PARTS = (
     ("ref_logprob_s", "· reference log-probs", "· 参考 log-prob"),
     ("weight_sync_s", "· weight sync", "· 权重同步"),
 )
+# The checks of gates/pair_verdict.py on a group's page, and what it calls them; METRICS names those of several metrics.
+CHECKS = (
+    ("runs_finished", "Steps finished", "完成的步数"),
+    ("aklr_hooked_and_traced", "AKLR hook lines", "AKLR hook 行数"),
+    ("weight_epochs", "Weight updates seen by AKLR", "AKLR 看到的权重更新次数"),
+    ("weight_update_equal", "Tensors that differ after a weight update", "权重更新后不一致的 tensor"),
+    ("routing_replay_guard", "Routing replay captures the experts", "routing replay 能抓到专家"),
+    ("convergence_screen",),
+    ("tail_window",),
+    ("final_eval", "Eval accuracy after the last step", "最后一步后的评测准确率"),
+    ("rollout_memory", "Rollout GPU memory, GiB", "rollout 显存 GiB"),
+    ("steady_state", "Steady steps in both runs", "两次运行共同的稳态步数"),
+)
 METRICS = {
     "abs_diff": ("Log-prob difference, train against rollout", "训练与 rollout 的 log-prob 差"),
     "train_rollout_kl": ("KL, train against rollout", "训练与 rollout 的 KL"),
@@ -70,7 +82,6 @@ METRICS = {
     "raw_reward": ("Reward, all steps", "Reward，全部步"),
     "reward": ("Reward, last steps", "Reward，最后几步"),
     "kl_loss": ("KL loss, last steps", "KL loss，最后几步"),
-    "loss": ("Loss, last steps", "Loss，最后几步"),
 }
 
 # What is left once a run's own directories are replaced by name (places_of).
@@ -114,51 +125,35 @@ def places_of(summary: dict, run_dir: Path) -> tuple[tuple[str, str], ...]:
 # ------------------------------------------------------------------ a run's results.json
 
 
-def sweep_points(run_dir: Path, stage: dict) -> list[dict]:
-    """The sweep's points, each with its reading and each arm's median tok/s over the cards."""
-    readings = (stage.get("board") or {}).get("points") or {}
-    raw = run_dir / "sweep" / Path(stage.get("raw") or "none").name
-    launches = [launch for r in read_json(raw)["rounds"] for launch in r["launches"]] if raw.is_file() else []
-    points = []
-    for name, reading in readings.items():
-        values = {
-            arm: [run["values_tok_s"][name] for run in launches if run["arm"] == arm and name in run.get("values_tok_s", {})]
-            for arm in ("off", "on")
-        }  # fmt: skip
-        points.append({"name": name, **reading, "tok_s": {arm: statistics.median(v) if v else None for arm, v in values.items()}})  # fmt: skip
-    return points
-
-
 def results_of(summary: dict, item: dict, run_dir: Path, run_id: str) -> dict:
-    """What the site keeps of a run: enough to render its page again."""
-    stages = summary["stages"]
-    sweep, e2e = stages.get("sweep") or {}, stages.get("e2e") or {}
-    kept = ("run_key", "aklr_sha", "image", "aiter_sha", "seed", "topology", "started", "wall_s", "publish")
+    """What the site keeps of a run: enough to render its page again. A run whose AKLR-on arm served nothing that was
+    expected, or nobody knows what, states no "AKLR on against off"."""
+    pair = summary["stages"]["e2e"]["verdict"] or {"checks": {}, "steady": {"steps": []}}
+    states_gain = (
+        summary["verdict"] != "INVALID_NO_TARGET_SERVED" and summary["served"]["state"] != "NOT_JUDGED"
+    )
     results = {
         "schema": SCHEMA,
         **{part: item[part] for part in ("model", "target", "framework")},
-        "run": {"id": run_id, "finished_at": summary["ended"], **{name: summary.get(name) for name in kept}},
-        "verdict": summary["verdict"],
-        "reasons": summary["reasons"],
-        "gain_card_blocked_because": summary.get("gain_card_blocked_because"),
-        "stages": {name: {k: stage.get(k) for k in ("state", "why")} for name, stage in stages.items()},
-        "sweep": {"state": (sweep.get("board") or {}).get("state"), "points": sweep_points(run_dir, sweep)},
-        "pair": e2e.get("pair_verdict"),
-        "served": {
-            k: v for k, v in summary["served"].items() if k in ("state", "registered", "expected_ops")
+        "run": {
+            "id": run_id,
+            "finished_at": summary["ended"],
+            **{
+                name: summary[name]
+                for name in ("aklr_sha", "measured_dir", "image", "topology", "gpu_use_pct")
+            },
         },
-        "contracts": summary["dispatch_table"]["contracts"],
-        "gpu_util_pct": (summary.get("gpu_util") or {}).get("mean_pct_so_far"),
+        "verdict": summary["verdict"],
+        # a red run is complete: measured again with nothing changed it is red again. One cut short is not
+        "complete": summary["verdict"] in ("PASS", "FAIL")
+        and all(stage["state"] != "INCOMPLETE" for stage in summary["stages"].values()),
+        "reasons": summary["reasons"],
+        "steady": pair["steady"] if states_gain and pair["steady"]["steps"] else None,
+        "sweep": summary["stages"]["sweep"]["verdict"] if states_gain else None,
+        "checks": pair["checks"],
+        "contracts": summary["contracts"],
     }
     return sanitize(results, places_of(summary, run_dir))
-
-
-def speeds(results: dict) -> dict | None:
-    """Each arm's means over the common steady steps; None where the run may not state a gain or has none."""
-    if results["gain_card_blocked_because"] or not results["pair"]:
-        return None
-    steady = results["pair"]["reported_not_gated"]["common_legal_steady_steps"]
-    return steady if steady["steps"] else None
 
 
 def ratio(a, b) -> float | None:
@@ -178,34 +173,31 @@ def entry(item: dict, results: dict | None, run_url: str | None) -> dict:
         "aklr_sha": None,
         "run_id": None,
         "run_url": run_url,
-        "error": item.get("error"),
-        "publish": True,
+        "error": item.get("error") or "the run left no verdict",
         "report": False,
     }
     if results is None:
-        row["error"] = row["error"] or "the run left no verdict"
         return row
-    run, found = results["run"], speeds(results)
-    if found:
-        tok, step = (
-            {arm: found[arm][name] for arm in ("off", "on")}
-            for name in ("e2e_effective_tok_per_gpu_s", "global_step_time_mean_s")
+    if results["steady"]:
+        off, on = results["steady"]["off"], results["steady"]["on"]
+        row.update(
+            tok_off=off["tok_per_gpu_s"],
+            tok_on=on["tok_per_gpu_s"],
+            tok_ratio=ratio(on["tok_per_gpu_s"], off["tok_per_gpu_s"]),
+            step_off=off["global_step_time_mean_s"],
+            step_on=on["global_step_time_mean_s"],
+            step_ratio=ratio(off["global_step_time_mean_s"], on["global_step_time_mean_s"]),
         )
-        row.update(tok_off=tok["off"], tok_on=tok["on"], tok_ratio=ratio(tok["on"], tok["off"]),
-                   step_off=step["off"], step_on=step["on"], step_ratio=ratio(step["off"], step["on"]))  # fmt: skip
     row.update(
-        # A red run is complete: measured again with nothing changed it is red again. One cut short is not.
-        complete=results["verdict"] in ("PASS", "FAIL")
-        and all((results["stages"].get(name) or {}).get("state") in ("PASS", "FAIL") for name in ("sweep", "e2e")),
+        complete=results["complete"],
         status=STATUS[results["verdict"]],
-        sweep=None if results["gain_card_blocked_because"] else results["sweep"]["state"],
-        measured_at=run["finished_at"],
-        aklr_sha=run["aklr_sha"],
-        run_id=run["id"],
+        sweep=results["sweep"] and results["sweep"]["state"],
+        measured_at=results["run"]["finished_at"],
+        aklr_sha=results["run"]["aklr_sha"],
+        run_id=results["run"]["id"],
         error="; ".join(results["reasons"]) or None,
-        publish=run["publish"],
         report=True,
-    )  # fmt: skip
+    )
     return row
 
 
@@ -263,7 +255,8 @@ def index_page(entries: list[dict], lang: str, repo_url: str, generated: str, ho
         "main",
     )
     if not rows:
-        rows = [f'<tr><td colspan="{len(headers)}" class="muted">{tr(lang, "No results yet.", "暂无结果。")}</td></tr>']  # fmt: skip
+        nothing = tr(lang, "No results yet.", "暂无结果。")
+        rows = [f'<tr><td colspan="{len(headers)}" class="muted">{nothing}</td></tr>']
     return f"""<div class="page" data-page="{lang}" lang="{tr(lang, "en", "zh-CN")}">
 {header(lang, TITLE[lang], home, HOME[lang], generated)}
 <main><ul>{"".join(f"<li>{item}</li>" for item in LEAD[lang])}</ul>
@@ -290,81 +283,63 @@ def shown(value) -> str:
     return f"{value:.4g}" if isinstance(value, float) else escape(str(value))
 
 
-def check_rows(checks: dict, lang: str) -> list[tuple]:
-    """(what is held, its status, off, on, limit or reason) of every check the recipe asked for."""
+def checks_section(checks: dict, lang: str) -> str:
+    """Every check of gates/pair_verdict.py that CHECKS names, one row a metric where it has several."""
     rows = []
-
-    def add(name: str, en: str, zh: str, off=None, on=None, limit=None) -> None:
-        if check := checks.get(name):
-            passed = check.get("status") or ("PASS" if check["pass"] else "FAIL")
+    for name, *title in CHECKS:
+        check = checks.get(name, {"metrics": {}})
+        found = {name: check} if "metrics" not in check else check["metrics"]
+        for metric, held in found.items():
+            status = held.get("status") or ("PASS" if held["pass"] else "FAIL")
+            limits = held.get("problems") or held.get("limits", held.get("why"))
+            what = tr(lang, *title) if metric == name else label(lang, METRICS, metric)
             rows.append(
-                (tr(lang, en, zh), passed, *(part(check) if part else None for part in (off, on, limit)))
+                f"<tr><td>{what}</td>{td(escape(status), {'FAIL': 'bad', 'PASS': 'good'}.get(status, ''))}"
+                f"<td>{shown(held.get('off'))}</td><td>{shown(held.get('on'))}</td><td>{shown(limits)}</td></tr>"
             )
-
-    def metrics(name: str) -> None:
-        for metric, found in (checks.get(name) or {}).get("metrics", {}).items():
-            off, on = (found.get(arm, found.get(f"{arm}_mean")) for arm in ("off", "on"))
-            rows.append((label(lang, METRICS, metric), found["status"], off, on, found.get("limits")))
-
-    add("1_both_runs_finished", "Steps finished", "完成的步数", lambda c: c["steps_parsed"]["off"],
-        lambda c: c["steps_parsed"]["on"], lambda c: c["steps_wanted"])  # fmt: skip
-    add("2_aklr_hooked_and_traced", "AKLR hook lines", "AKLR hook 行数", lambda c: c["aklr_off_hook_lines"],
-        lambda c: c["hooks"], lambda c: tr(lang, "off = 0, on > 0, traced", "关闭 = 0，开启 > 0，有 trace"))  # fmt: skip
-    add("3_weight_epochs_and_no_traceback", "Weight updates seen by AKLR", "AKLR 看到的权重更新次数", None,
-        lambda c: c["last_epoch"], lambda c: c["expected_epochs"])  # fmt: skip
-    add("9_weight_update_equal", "Tensors that differ after a weight update", "权重更新后不一致的 tensor",
-        lambda c: c["off"]["unequal_tensors"], lambda c: c["on"]["unequal_tensors"], lambda c: 0)  # fmt: skip
-    add("10_routing_replay_guard", "Routing replay captures the experts", "routing replay 能抓到专家", None, None,
-        lambda c: c["problems"])  # fmt: skip
-    metrics("4_convergence_risk_screen")
-    metrics("12_tail_window")
-    add("11_final_eval", "Eval accuracy after the last step", "最后一步后的评测准确率",
-        lambda c: (c["arms"]["off"] or {}).get("accuracy"), lambda c: (c["arms"]["on"] or {}).get("accuracy"),
-        lambda c: c["why"])  # fmt: skip
-    add("7_rollout_peak_hbm", "Rollout GPU memory, GiB", "rollout 显存 GiB", lambda c: c["off"], lambda c: c["on"],
-        lambda c: c["limits"])  # fmt: skip
-    add("5_steady_state", "Steady steps in both runs", "两次运行共同的稳态步数", None,
-        lambda c: len(c["common_legal_steady_steps"]), lambda c: f">= {c['min_steady_steps']}")  # fmt: skip
-    return rows
+    headers = (
+        tr(lang, "Check", "检查"),
+        tr(lang, "Status", "状态"),
+        tr(lang, "Off", "关闭"),
+        tr(lang, "On", "开启"),
+        tr(lang, "Limit or reason", "限值或原因"),
+    )
+    return f"<h2>{tr(lang, 'Training checks', '训练检查')}</h2>\n{table(headers, rows)}" if rows else ""
 
 
-def checks_section(results: dict, lang: str) -> str:
-    if not results["pair"]:
+def speed_section(steady: dict | None, lang: str) -> str:
+    if not steady:
         return ""
-    good = {"FAIL": "bad", "PASS": "good"}
+    off, on, steps = steady["off"], steady["on"], steady["steps"]
     rows = [
-        f"<tr><td>{name}</td>{td(escape(status), good.get(status, ''))}"
-        f"<td>{shown(off)}</td><td>{shown(on)}</td><td>{shown(limit)}</td></tr>"
-        for name, status, off, on, limit in check_rows(results["pair"]["checks"], lang)
-    ]
-    headers = (tr(lang, "Check", "检查"), tr(lang, "Status", "状态"), tr(lang, "Off", "关闭"), tr(lang, "On", "开启"),
-               tr(lang, "Limit or reason", "限值或原因"))  # fmt: skip
-    return f"<h2>{tr(lang, 'Training checks', '训练检查')}</h2>\n{table(headers, rows)}"
-
-
-def speed_section(found: dict, lang: str) -> str:
-    rows = [
-        f"<tr><td>{tr(lang, en, zh)}</td><td>{num(off)}</td><td>{num(on)}</td>"
-        f"<td>{pct(ratio(on, off))}</td></tr>"
+        f"<tr><td>{tr(lang, en, zh)}</td><td>{num(off[name])}</td><td>{num(on[name])}</td>"
+        f"<td>{pct(ratio(on[name], off[name]))}</td></tr>"
         for name, en, zh in STEP_PARTS
-        for off, on in [(found["off"][name], found["on"][name])]
     ]
     headers = (tr(lang, "Seconds a step", "每步秒数"), tr(lang, "Off", "关闭"), tr(lang, "On", "开启"), "Δ")
-    steps = found["steps"]
-    note = tr(lang, f"Means over {len(steps)} steady steps, {steps[0]} to {steps[-1]}.",
-              f"第 {steps[0]} 到 {steps[-1]} 步中 {len(steps)} 个稳态步的均值。")  # fmt: skip
-    return f'<h2>{tr(lang, "Training step", "训练单步")}</h2>\n<p class="muted">{note}</p>\n{table(headers, rows)}'
+    note = tr(
+        lang,
+        f"Means over {len(steps)} steady steps, {steps[0]} to {steps[-1]}.",
+        f"第 {steps[0]} 到 {steps[-1]} 步中 {len(steps)} 个稳态步的均值。",
+    )
+    title = tr(lang, "Training step", "训练单步")
+    return f'<h2>{title}</h2>\n<p class="muted">{note}</p>\n{table(headers, rows)}'
 
 
-def sweep_section(sweep: dict, lang: str) -> str:
-    good = {"REGRESSION": "bad", "GAIN_CONFIRMED": "good"}
-    rows = [
-        f"<tr><td>{escape(point['name'])}</td><td>{num(point['tok_s']['off'])}</td><td>{num(point['tok_s']['on'])}</td>"
-        f"<td>{shown(point.get('delta_pct'))}</td><td>{shown([point.get('ci_lo_pct'), point.get('ci_hi_pct')])}</td>"
-        f"<td>{shown(point.get('mde_pct'))}</td>"
-        f"{td(label(lang, SWEEP_LABELS, point.get('state')), good.get(point.get('state'), ''))}</tr>"
-        for point in sweep["points"]
-    ]
+def sweep_section(sweep: dict | None, lang: str) -> str:
+    rows = []
+    for name, point in sweep["points"].items() if sweep else ():
+        cells = (
+            escape(name),
+            num(point["tok_s"]["off"]),
+            num(point["tok_s"]["on"]),
+            shown(point["delta_pct"]),
+            shown([point["ci_lo_pct"], point["ci_hi_pct"]]),
+            shown(point["mde_pct"]),
+        )
+        state = point["state"]
+        color = {"REGRESSION": "bad", "GAIN_CONFIRMED": "good"}.get(state, "")
+        rows.append(f"<tr>{''.join(map(td, cells))}{td(label(lang, SWEEP_LABELS, state), color)}</tr>")
     headers = (
         tr(lang, "Point", "测点"),
         tr(lang, "Off tok/s", "关闭 tok/s"),
@@ -378,21 +353,25 @@ def sweep_section(sweep: dict, lang: str) -> str:
 
 
 def reward_section(checks: dict, lang: str) -> str:
-    curve = (checks.get("12_tail_window") or {}).get("curve") or []
-    rows = [
-        f"<tr><td>{point['steps'][0]}–{point['steps'][1]}</td><td>{shown(point['off'])}</td><td>{shown(point['on'])}</td></tr>"
-        for point in curve
-    ]
+    rows = []
+    for point in checks.get("tail_window", {}).get("curve", ()):
+        first, last = point["steps"]
+        rows.append(f"<tr>{td(f'{first}–{last}')}{td(shown(point['off']))}{td(shown(point['on']))}</tr>")
     headers = (tr(lang, "Steps", "步"), tr(lang, "Off", "关闭"), tr(lang, "On", "开启"))
     return f"<h2>{tr(lang, 'Mean reward', '平均 reward')}</h2>\n{table(headers, rows)}" if rows else ""
 
 
-def served_section(results: dict, lang: str) -> str:
-    rows = [
-        f"<tr><td><code>{escape(c['contract'])}</code></td><td>{c['served_points']}</td><td>{c['fallback_points']}</td>"
-        f"<td>{'<br>'.join(f'<code>{escape(k)}</code>' for k in c['kernels']) or '—'}</td><td>{shown(c['reasons'])}</td></tr>"
-        for c in results["contracts"]
-    ]
+def served_section(contracts: list[dict], lang: str) -> str:
+    rows = []
+    for contract in contracts:
+        cells = (
+            f"<code>{escape(contract['contract'])}</code>",
+            str(contract["served_points"]),
+            str(contract["fallback_points"]),
+            "<br>".join(f"<code>{escape(kernel)}</code>" for kernel in contract["kernels"]) or "—",
+            shown(contract["reasons"]),
+        )
+        rows.append(f"<tr>{''.join(map(td, cells))}</tr>")
     headers = (
         tr(lang, "Operator", "算子"),
         tr(lang, "Points served", "生效点数"),
@@ -409,51 +388,44 @@ def group_title(results: dict, lang: str) -> str:
 
 
 def group_page(results: dict, row: dict, lang: str, repo_url: str, generated: str) -> str:
-    run, found = results["run"], speeds(results)
-    summary = " · ".join(
-        [f"<strong>{label(lang, STATUS_LABELS, row['status'])}</strong>"]
-        + [
-            f'{name}<strong class="{delta_class(gain)}" style="font-size:24px">{times(gain)} ({pct(gain)})</strong>'
-            for name, gain in (
-                (tr(lang, "Throughput, on / off: ", "吞吐，开启 / 关闭："), row["tok_ratio"]),
-                (tr(lang, "Step speed, off / on: ", "单步速度，关闭 / 开启："), row["step_ratio"]),
+    run = results["run"]
+    summary = [f"<strong>{label(lang, STATUS_LABELS, row['status'])}</strong>"]
+    for name, gain in (
+        (tr(lang, "Throughput, on / off: ", "吞吐，开启 / 关闭："), row["tok_ratio"]),
+        (tr(lang, "Step speed, off / on: ", "单步速度，关闭 / 开启："), row["step_ratio"]),
+    ):
+        if gain is not None:
+            figure = f"{times(gain)} ({pct(gain)})"
+            summary.append(
+                f'{name}<strong class="{delta_class(gain)}" style="font-size:24px">{figure}</strong>'
             )
-            if gain is not None
-        ]
-    )
-    notes = [*results["reasons"], *filter(None, [results["gain_card_blocked_because"]])]
-    warn = (
-        f'<div class="warn"><ul>{"".join(f"<li>{escape(n)}</li>" for n in notes)}</ul></div>' if notes else ""
-    )
-    blocked = results["gain_card_blocked_because"]
+    notes = "".join(f"<li>{escape(reason)}</li>" for reason in results["reasons"])
     sections = (
-        speed_section(found, lang) if found else "",
-        "" if blocked else sweep_section(results["sweep"], lang),
-        checks_section(results, lang),
-        reward_section((results["pair"] or {}).get("checks", {}), lang),
-        served_section(results, lang),
+        speed_section(results["steady"], lang),
+        sweep_section(results["sweep"], lang),
+        checks_section(results["checks"], lang),
+        reward_section(results["checks"], lang),
+        served_section(results["contracts"], lang),
     )
-    used = results["gpu_util_pct"]
-    gpu_use = f"{tr(lang, 'mean GPU use', '平均 GPU 利用率')} {shown(used)}%" if used is not None else ""
-    footer = " · ".join(
-        part
-        for part in (
-            escape(run["finished_at"][:10]),
-            f"AKLR {commit_link(run['aklr_sha'], repo_url)}",
-            f"<code>{escape(run['image'] or '—')}</code>",
-            escape(run["topology"]),
-            gpu_use,
-            run_link(lang, run["id"], row.get("run_url")),
-        )
-        if part
-    )
+    footer = [
+        escape(run["finished_at"][:10]),
+        f"AKLR {commit_link(run['aklr_sha'], repo_url)}",
+        f"<code>{escape(run['image'])}</code>",
+        escape(run["topology"]),
+        run_link(lang, run["id"], row.get("run_url")),
+    ]
+    if run["measured_dir"]:
+        by = tr(lang, "kernels as a validation run measured them", "kernel 按一次 validate 的实测值启用")
+        footer.insert(2, by)
+    if run["gpu_use_pct"] is not None:
+        footer.insert(-1, f"{tr(lang, 'mean GPU use', '平均 GPU 利用率')} {shown(run['gpu_use_pct'])}%")
     depth = len(target_path(*(results[part]["id"] for part in ("model", "target", "framework"))).parts)
     return f"""<div class="page" data-page="{lang}" lang="{tr(lang, "en", "zh-CN")}">
 {header(lang, group_title(results, lang), "../" * depth + "index.html", TITLE[lang], generated)}
-<main>{warn}
-<p class="card">{summary}</p>
+<main>{f'<div class="warn"><ul>{notes}</ul></div>' if notes else ""}
+<p class="card">{" · ".join(summary)}</p>
 {chr(10).join(filter(None, sections))}
-<p class="muted">{footer}</p></main></div>"""
+<p class="muted">{" · ".join(filter(None, footer))}</p></main></div>"""
 
 
 def render_group(results: dict, row: dict, repo_url: str) -> str:
@@ -471,8 +443,8 @@ def read_run(run_dir: Path, item: dict, run_id: str) -> dict | None:
     if not path.is_file():
         return None
     summary = read_json(path)
-    if summary["verdict"] not in STATUS:
-        raise ValueError(f"the run was cut short before its verdict ({summary['verdict']})")
+    if summary["verdict"] not in STATUS:  # run_daily.py writes RUNNING first
+        raise ValueError("the run was ended before its verdict")
     if summary["run_key"] != item["run_key"]:
         raise ValueError("the results were measured for another run key")
     return results_of(summary, item, run_dir, run_id)

@@ -1,6 +1,5 @@
-# The models the daily RL run measures whole, AKLR off against AKLR on, on one 8-GPU node. Whatever shapes a run is in
-# its run key (plan.py).
-schema: rl_e2e/1
+# The models the daily RL run measures, AKLR off against AKLR on, on one 8-GPU node. Whatever shapes a run is in its
+# run key (plan.py).
 
 # The Miles image, pinned by digest. Not in stack.json: a change to that file re-measures every kernel of AKLR.
 image: rocm/sgl-dev:miles-rocm10-mi35x-20261214@sha256:575347c0c913e776bf414575a6b0ebfa8b9f1397a3f29da25d2b92e537cf9691
@@ -11,12 +10,9 @@ models:
     miles_model_key: qwen3.5-35B-A3B
     target: mi355x-8gpu
     topology: fully_async_4p4          # 4 TP1 rollout engines, 4 training GPUs
-    recipe: recipes/qwen35_35b_4p4_async.yaml
+    miles_args: recipes/qwen35_35b_4p4_async.yaml
     weights: {repo: Qwen/Qwen3.5-35B-A3B, revision: 59d61f3ce65a6d9863b86d2e96597125219dc754}
-    dataset: {name: dapo-math-17k, file: dapo-math-17k.jsonl, sha256: cc9c39c2aa19177abe9464741e121cf4cac90fd25484ef3cdf86535101e3a5b6}
-    seed: 1234
-    rollout_seed: 42                   # of the prompts' shuffle: every arm and every run takes them in one order
-    max_response_len: 8192
+    dataset: {name: dapo-math-17k, sha256: cc9c39c2aa19177abe9464741e121cf4cac90fd25484ef3cdf86535101e3a5b6}
 
     daily:
       # one round (an off and an on server, one after the other) on each of the eight cards
@@ -29,20 +25,34 @@ models:
         min_steady_steps: 15           # with the 7-11% spread from step to step, fewer do not show a 1% difference
         max_abs_diff: 0.0080
         max_kl: 0.00030
-        hbm_stat: p95                  # the level held, not one sample of a transient
         max_rollout_hbm_delta_gib: 4.0
         # after the last step alone: an eval holds the engines, and the step after it starts late
         eval:
-          sets: recipes/eval_sets/fixed_eval_math500_v2.json
+          set: recipes/eval_math500_100.json
           delta: 0.05                  # of the problems, on against off
+          rm_type: deepscaler          # the training's own reward model
           # greedy, one sample a problem: its 0 / 1 is then the weights', not the sampler's
-          settings: {temperature: 0.0, n_samples_per_prompt: 1, max_response_len: 8192, rm_type: deepscaler}
+          defaults:
+            {temperature: 0.0, n_samples_per_eval_prompt: 1, max_response_len: 8192, input_key: prompt, label_key: label}
         tail_window: {steps: 10, reward_delta: 0.05, kl_loss_ratio: 1.5}
-      # What the AKLR-on schedulers must serve, by aiter mode (verify_target_served.py judge_expected).
+      # the kernels of a rollout's decode, read at the commit under test (gates/engine_log.py, judge_served): every
+      # AKLR-on scheduler must serve with each that is measured, and serve no contract that has none here
       expect_served:
-        # the GatedDeltaNet output projection's GEMM, at the row counts a rollout's last requests decode at
-        stack:
-          - schema: aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n2048_k4096/87d35e92dce4692c.json
-            workloads: ["m=1", "m=2", "m=4", "m=8"]
-        # the image's own AITER has no plugin interface: nothing may be served
-        image: []
+        - aklr/plugins/aiter/provider/fused_moe_bf16/impls/flydsl/fused_moe_bf16_shuffled_16x16_model_dim2048_n_experts256_topk8_inter_dim512/41be42dc37ea79fe.json
+        - aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k2048/302d10c1e168bd45.json
+        - aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n12288_k2048/47800cd535755940.json
+        - aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n12352_k2048/833cee4625b6bae6.json
+        - aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n2048_k4096/87d35e92dce4692c.json
+        - aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n2048_k4096/c2655a79bf7ca8fc.json
+        - aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n2048_k512/399c89562d648773.json
+        - aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n256_k2048/1ccee90c3b8bb5f3.json
+        - aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n64_k2048/664135880ae3a6c9.json
+        - aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n9216_k2048/16a72d7b607515bb.json
+        - aklr/plugins/aiter/provider/gemm/impls/triton/gemm_n2048_k512/f89d422ced742ec7.json
+        - aklr/plugins/sglang/models/qwen3_5/impls/triton/gated_attention_decode_bf16_cache_max_kv_len32768_qkv_dim9216_n_kv_heads2_head_dim256/3a0d1291b626db77.json
+        - aklr/plugins/sglang/models/qwen3_5/impls/triton/gated_attention_decode_bf16_cache_max_kv_len32768_qkv_dim9216_n_kv_heads2_head_dim256/5ce02bb27292e3bc.json
+        - aklr/plugins/sglang/models/qwen3_5/impls/triton/gated_attention_decode_bf16_cache_qkv_dim9216_n_kv_heads2_head_dim256/5c569de996a7901c.json
+        - aklr/plugins/sglang/models/qwen3_5/impls/triton/gated_attention_decode_bf16_cache_qkv_dim9216_n_kv_heads2_head_dim256/dcac2aae13f3d92e.json
+        - aklr/plugins/sglang/models/qwen3_5/impls/triton/gdn_decode_sliced_n_v_heads32_key_dim128_value_dim128_conv_dim8192/0f2ff78e2100785b.json
+        - aklr/plugins/sglang/models/qwen3_5/impls/triton/gdn_decode_sliced_strided_rows_n_v_heads32_key_dim128_value_dim128_conv_dim8192/22b3a4fe73c9bf3c.json
+        - aklr/plugins/sglang/models/qwen3_5/impls/triton/gdn_decode_sliced_strided_rows_n_v_heads32_key_dim128_value_dim128_conv_dim8192/3932b410ee5c2e6f.json

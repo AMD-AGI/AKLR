@@ -54,9 +54,6 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--work-dir", required=True, help="server logs and AKLR's caches")
     parser.add_argument("--out-json", required=True)
     parser.add_argument("--server-gpu", required=True)
-    parser.add_argument(
-        "--aiter-mode", required=True, choices=("image", "stack"), help="the AKLR arm's AITER"
-    )
     return parser.parse_args()
 
 
@@ -134,13 +131,8 @@ def match(a, b) -> dict:
 def run_arm(args, arm: str, prompts, shape) -> dict:
     work = Path(args.work_dir) / f"routing_replay_{arm}"
     log = work / "server.log"
-    server = Server(
-        args.model_path,
-        log,
-        aklr_env(arm == "on", work, aiter_mode=args.aiter_mode),
-        gpu=args.server_gpu,
-        routing_replay=True,
-    )
+    env = aklr_env(arm == "on", work)
+    server = Server(args.model_path, log, env, gpu=args.server_gpu, routing_replay=True)
     try:
         server.wait_ready()
         rows = routed_experts(server, prompts, shape)
@@ -170,7 +162,7 @@ def verdict(arms: dict, shape: dict) -> dict:
             "same_server_twice": {name: arm["same_server_twice"] for name, arm in arms.items()},
         },
         "3_aklr_hooked_and_left_the_router_to_sglang": {
-            "pass": evidence["hooks"] > 0
+            "pass": bool(evidence["hooks"])
             and not any(route in evidence["routes_served"] for route in MOE_BLOCK_ROUTES)
             and SELECT_EXPERTS not in evidence["plugin_trace"]
             and evidence["failure_lines"] == 0,

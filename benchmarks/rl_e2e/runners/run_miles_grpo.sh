@@ -1,19 +1,18 @@
 #!/usr/bin/env bash
-# One Fully-Async 4+4 GRPO run (Miles, train_async.py) in the Miles image, on all eight cards of a node. Its Miles
-# arguments are recipes/qwen35_35b_4p4_async.yaml's and are changed there too.
+# One Fully-Async 4+4 GRPO run (Miles, train_async.py) in the Miles image, on all eight cards of a node.
 #
 # Called by run_daily.py (runner_env), which sets:
 #   BENCH_ROOT LOCAL_ROOT RUN_LOG_DIR   benchmarks/rl_e2e; node-local weights, data and caches; the logs
-#   RUN_NAME NUM_ROLLOUT                the run's log is RUN_LOG_DIR/RUN_NAME.log
-#   SEED ROLLOUT_SEED MODEL_NAME MILES_MODEL_KEY MAX_RESP_LEN
+#   RUN_NAME                            the run's log is RUN_LOG_DIR/RUN_NAME.log
+#   MODEL_NAME MILES_MODEL_KEY          the weights under LOCAL_ROOT; Miles's name of the model's shape
 #   EXTRA_PYTHONPATH                    first on every process's path: the stack AITER, the eval-score hook
-#   EXTRA_MILES_ARGS                    further Miles arguments (the fixed eval, the weight-update check)
+#   MILES_ARGS                          the recipe's Miles arguments and the run's own
 #   AKLR_ENABLE=0|1                     1: AKLR's SGLang plugin with its routes in the rollout engines, from
 #                                       AKLR_SRC, with AKLR_TRACE, AKLR_AITER_PLUGIN and AKLR_MEASURED_DIR as set
 set -euo pipefail
 
-: "${BENCH_ROOT:?}" "${LOCAL_ROOT:?}" "${RUN_LOG_DIR:?}" "${RUN_NAME:?}" "${NUM_ROLLOUT:?}" "${SEED:?}"
-: "${ROLLOUT_SEED:?}" "${MODEL_NAME:?}" "${MILES_MODEL_KEY:?}" "${MAX_RESP_LEN:?}" "${EXTRA_PYTHONPATH:?}"
+: "${BENCH_ROOT:?}" "${LOCAL_ROOT:?}" "${RUN_LOG_DIR:?}" "${RUN_NAME:?}" "${MODEL_NAME:?}" "${MILES_MODEL_KEY:?}"
+: "${EXTRA_PYTHONPATH:?}" "${MILES_ARGS:?}"
 export AKLR_ENABLE="${AKLR_ENABLE:?}"
 
 MODEL="${LOCAL_ROOT}/${MODEL_NAME}"
@@ -42,15 +41,10 @@ for name in ("torch", "sglang", "aiter", "transformer_engine", "megatron.core", 
         print(name, "unavailable:", error)' || true
 } 2>&1 | tee -a "${ENV_INFO}"
 
-# AKLR as an installed distribution without touching the image: its checkout on PYTHONPATH, and the entry points of
-# its pyproject.toml in a dist-info beside it. An AKLR-off run gets neither.
+# AKLR without installing it: its checkout, and runners/aklr_site with its entry points, on PYTHONPATH. An AKLR-off run
+# gets neither.
 if [[ "${AKLR_ENABLE}" == "1" ]]; then
-  dist="${LOCAL_ROOT}/aklr_site/aklr-0.1.dev0.dist-info"
-  mkdir -p "${dist}"
-  printf 'Metadata-Version: 2.1\nName: aklr\nVersion: 0.1.dev0\n' > "${dist}/METADATA"
-  printf '[sglang.srt.plugins]\naklr = aklr.plugins.sglang:register\n\n[aiter.plugins]\naklr = aklr.plugins.aiter.provider:provider\n' \
-    > "${dist}/entry_points.txt"
-  export AKLR_PYTHONPATH="${AKLR_SRC:?}:${LOCAL_ROOT}/aklr_site"
+  export AKLR_PYTHONPATH="${AKLR_SRC:?}:${BENCH_ROOT}/runners/aklr_site"
   PYTHONPATH="${AKLR_PYTHONPATH}" python3 -c 'import aklr; print("[env] AKLR from", aklr.__file__)' | tee -a "${ENV_INFO}"
 fi
 
@@ -120,78 +114,18 @@ print(json.dumps({"env_vars": {"PYTHONPATH": ":".join(path), **env}}))
 PY
 )
 
-read -ra EXTRA <<< "${EXTRA_MILES_ARGS:-}"
+read -ra RUN_ARGS <<< "${MILES_ARGS}"
 cmd=(
   python3 train_async.py
   "${MODEL_ARGS[@]}"
   --hf-checkpoint "${MODEL}"
   --ref-load "${TORCH_DIST}"
   --prompt-data "${LOCAL_ROOT}/datasets/dapo-math-17k/dapo-math-17k.jsonl"
-  --num-rollout "${NUM_ROLLOUT}"
-  --rollout-max-response-len "${MAX_RESP_LEN}"
-  --seed "${SEED}"
-  --rollout-seed "${ROLLOUT_SEED}"
   --use-tensorboard
   --tb-project-name "${RUN_LOG_DIR}/tb"
   --tb-experiment-name "${RUN_NAME}"
   --save-debug-event-data "${RUN_LOG_DIR}/events_${RUN_NAME}"
-  # miles_args of recipes/qwen35_35b_4p4_async.yaml
-  --actor-num-nodes 1
-  --actor-num-gpus-per-node 4
-  --tensor-model-parallel-size 1
-  --sequence-parallel
-  --pipeline-model-parallel-size 1
-  --context-parallel-size 1
-  --expert-model-parallel-size 4
-  --expert-tensor-parallel-size 1
-  --moe-token-dispatcher-type alltoall
-  --rollout-num-gpus 4
-  --rollout-num-gpus-per-engine 1
-  --fully-async
-  --pause-generation-mode in_place
-  --input-key prompt
-  --label-key label
-  --apply-chat-template
-  --rm-type deepscaler
-  --rollout-temperature 1.0
-  --rollout-shuffle
-  --rollout-batch-size 16
-  --n-samples-per-prompt 8
-  --global-batch-size 128
-  --balance-data
-  --use-rollout-routing-replay
-  --sglang-mem-fraction-static 0.85
-  --sglang-max-running-requests 128
-  --sglang-disable-shared-experts-fusion
-  --recompute-granularity full
-  --recompute-method uniform
-  --recompute-num-layers 1
-  --use-dynamic-batch-size
-  --max-tokens-per-gpu 16384
-  --log-probs-backend torch
-  --log-probs-chunk-size 4096
-  --advantage-estimator grpo
-  --use-kl-loss
-  --kl-loss-coef 0.001
-  --kl-loss-type low_var_kl
-  --entropy-coef 0.00
-  --eps-clip 0.2
-  --eps-clip-high 0.28
-  --optimizer adam
-  --use-distributed-optimizer
-  --lr 1e-6
-  --lr-decay-style constant
-  --weight-decay 0.1
-  --adam-beta1 0.9
-  --adam-beta2 0.98
-  --clip-grad 1.0
-  --attention-dropout 0.0
-  --hidden-dropout 0.0
-  --accumulate-allreduce-grads-in-fp32
-  --attention-softmax-in-fp32
-  --attention-backend flash
-  --check-weight-update-skip-list visual
-  "${EXTRA[@]}"
+  "${RUN_ARGS[@]}"
 )
 {
   echo "[run_miles] Launching ${RUN_NAME}..."

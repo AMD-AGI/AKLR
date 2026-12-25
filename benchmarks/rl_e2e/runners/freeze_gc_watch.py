@@ -38,8 +38,8 @@ def engines_of(text: str) -> list[tuple[str, int]]:
 
 def call(url: str, payload: dict | None = None, timeout: float = 120.0) -> tuple[int, str]:
     """GET, or POST with a payload: (status, reply), status -1 where the engine did not answer."""
-    request = urllib.request.Request(url, data=None if payload is None else json.dumps(payload).encode(),
-                                     headers={"Content-Type": "application/json"})  # fmt: skip
+    data = None if payload is None else json.dumps(payload).encode()
+    request = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             return response.status, response.read().decode(errors="replace")[:300]

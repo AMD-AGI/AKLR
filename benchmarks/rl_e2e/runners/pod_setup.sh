@@ -1,13 +1,13 @@
 # shellcheck shell=bash
 # What an RL job does on its GPU node before and after its run. Sourced by the scripts ci.yaml (rl-mechanism-gate)
-# and rl-daily-ci.yaml hand to .github/scripts/gpu_job.sh, from the root of the checkout, in
-# the Miles image, as root. rl_begin comes first; rl_run runs the job's program; the results under $RL_OUT go back
-# on every way out.
+# and rl-daily-ci.yaml hand to .github/scripts/gpu_job.sh, from the root of the checkout, in the Miles image, as
+# root. rl_begin comes first; rl_run runs the job's program; the results under $RL_OUT go back on every way out.
+# ci.yaml's miles-cpu-compat takes rl_miles_compat alone.
 #
 # Reads REPORTS (gpu_job.sh) and, on storage mounted read-only, RL_SHARED (AKLR_RL_SHARED_DIR; its layout is in
 # benchmarks/rl_e2e/README.md) and RL_HF_HUB (AKLR_SHARED_HF_HUB_DIR, an HF hub cache).
 # Sets RL_SRC (this checkout), RL_BENCH, RL_STATE, RL_LOCAL (node-local: weights, data, caches), RL_OUT,
-# RL_AKLR and RL_AKLR_SHA, RL_SITE and RL_AITER_JIT, RL_GPU_UTIL_LOG.
+# RL_AKLR and RL_AKLR_SHA, RL_SITE and RL_AITER_JIT.
 
 rl_die() { # <message> [<exit code>]
   echo "::error::$1" >&2
@@ -39,7 +39,7 @@ rl_begin() { # <cards>
   local name
   for name in $(env | grep -oE '^NCCL_[A-Z0-9_]+' || true); do unset "$name"; done
 
-  seen=$(find /dev/dri -maxdepth 1 -name 'renderD*' 2> /dev/null | wc -l)
+  seen=$(find /dev/dri -maxdepth 1 -name 'renderD*' 2> /dev/null | wc -l) || true # no /dev/dri: 0
   [[ -e /dev/kfd && $seen -ge $cards ]] || rl_die "the pod sees $seen cards and needs $cards, with /dev/kfd" 2
   {
     echo "cards=$seen driver=$(cat /sys/module/amdgpu/version 2> /dev/null) cpus=$(nproc)" \
@@ -55,10 +55,9 @@ rl_begin() { # <cards>
   GPU_ARCHS=$(python3 -c 'import torch; assert torch.version.hip and torch.cuda.is_available(), "no ROCm GPU"; print(";".join(sorted({torch.cuda.get_device_properties(i).gcnArchName.split(":")[0] for i in range(torch.cuda.device_count())})))')
   export GPU_ARCHS
 
-  RL_GPU_UTIL_LOG=$RL_OUT/gpu_util_job.log
   # once the run has started (rl_run), ten minutes with every card at 0% end the job
   RL_TESTING=$RL_STATE/testing
-  bash "$RL_BENCH/runners/gpu_util_log.sh" "$RL_GPU_UTIL_LOG" "$$" "$RL_TESTING" 10 &
+  bash "$RL_BENCH/runners/gpu_util_log.sh" "$RL_OUT/gpu_util_job.log" "$$" "$RL_TESTING" 10 &
   RL_GPU_UTIL_PID=$!
   bash "$RL_BENCH/runners/mem_monitor.sh" "$RL_OUT/mem_monitor_job.csv" "$$" 10 &
   trap rl_end EXIT
@@ -103,7 +102,7 @@ import yaml
 
 model = yaml.safe_load(open(sys.argv[1]))["models"][sys.argv[2]]
 print(model["weights"]["repo"], model["weights"]["revision"], model["name"], model["dataset"]["sha256"],
-      model["daily"]["e2e"]["eval"]["sets"])
+      model["daily"]["e2e"]["eval"]["set"])
 PY
   ) || rl_die "the recipe does not read as a model $1" 2
   read -r RL_MODEL_REPO RL_MODEL_REV RL_MODEL_NAME RL_DATASET_SHA256 RL_PAIR_EVAL <<< "$line"
@@ -119,9 +118,11 @@ rl_miles_compat() {
   # with the stack AITER's tree, where there is one: it brings the FlyDSL AKLR's builders import
   (cd "$RL_AKLR" && PYTHONPATH=${RL_SITE:-} python3 -m pytest -q -p no:cacheprovider -rs \
     tests/plugins/sglang/test_miles_compat.py) > "$log" 2>&1 || code=$?
+  if [[ $code != 0 ]] || grep -q '^SKIPPED' "$log"; then
+    cat "$log"
+    rl_die "AKLR's Miles drift tests failed in this image, or were skipped in it" 1
+  fi
   tail -n 5 "$log"
-  [[ $code == 0 ]] || rl_die "AKLR's Miles drift tests failed in this image (exit $code): see miles_compat.log" 1
-  ! grep -q '^SKIPPED' "$log" || rl_die "the image's sglang is not a Miles build AKLR knows: see miles_compat.log" 1
 }
 
 rl_stage_stack() { # <aiter commit>
@@ -158,17 +159,6 @@ print("aiter at", origin)
 PY
 }
 
-# The gates' environment: the stack AITER's tree, AKLR's checkout, and its entry points in a directory of their own.
-# An AKLR-off arm drops the last two (gates/gate_common.py, arm_environ).
-rl_gate_env() {
-  local dist=$RL_STATE/aklr_dist/aklr-0.1.dev0.dist-info
-  mkdir -p "$dist"
-  printf 'Metadata-Version: 2.1\nName: aklr\nVersion: 0.1.dev0\n' > "$dist/METADATA"
-  printf '[sglang.srt.plugins]\naklr = aklr.plugins.sglang:register\n\n[aiter.plugins]\naklr = aklr.plugins.aiter.provider:provider\n' \
-    > "$dist/entry_points.txt"
-  export PYTHONPATH=$RL_SITE:$RL_AKLR:$RL_STATE/aklr_dist AITER_JIT_DIR=$RL_AITER_JIT SGLANG_PLUGINS_BASE=sgl_amd_mono
-}
-
 rl_stage_model() { # <hf repo> <revision> <name>: $RL_LOCAL/<name>
   local repo=${1:?} revision=${2:?} name=${3:?} snapshot
   : "${RL_HF_HUB:?set the repository variable AKLR_SHARED_HF_HUB_DIR}"
@@ -177,20 +167,17 @@ rl_stage_model() { # <hf repo> <revision> <name>: $RL_LOCAL/<name>
   bash "$RL_BENCH/runners/copy_weights_nvme.sh" "$snapshot" "$RL_LOCAL/$name" 16 || rl_die "the weights were not copied"
 }
 
-rl_stage_datasets() { # <sha256 of the training set> [<eval manifest> ...]
-  local digest=${1:?} data=$RL_SHARED/datasets manifest
-  shift
+rl_stage_datasets() { # <sha256 of the training set> [<eval manifest>]
+  local digest=${1:?} manifest=${2:-} data=$RL_SHARED/datasets
   [[ -f $data/dapo-math-17k/dapo-math-17k.jsonl ]] || rl_die "no training set under $data/dapo-math-17k"
   cp -r "$data/dapo-math-17k" "$RL_LOCAL/datasets/"
   echo "$digest  $RL_LOCAL/datasets/dapo-math-17k/dapo-math-17k.jsonl" | sha256sum --check --quiet ||
     rl_die "the training set is not the one the recipe names (sha256 $digest)" 1
-  (($# == 0)) && return 0
+  [[ -n $manifest ]] || return 0
   mkdir -p "$RL_LOCAL/datasets/eval"
-  cp "$data"/eval/*.jsonl "$RL_LOCAL/datasets/eval/" || rl_die "no eval sets under $data/eval"
-  for manifest in "$@"; do
-    python3 "$RL_BENCH/eval_sets.py" check --manifest "$RL_BENCH/$manifest" --dir "$RL_LOCAL/datasets/eval" ||
-      rl_die "the eval sets under $data/eval are not $manifest's" 1
-  done
+  cp "$data"/eval/*.jsonl "$RL_LOCAL/datasets/eval/" || rl_die "no eval set under $data/eval"
+  python3 "$RL_BENCH/eval_sets.py" check --manifest "$RL_BENCH/$manifest" --dir "$RL_LOCAL/datasets/eval" ||
+    rl_die "the eval set under $data/eval is not $manifest's" 1
 }
 
 # The run, ended RL_RUN_MARGIN_S before the pod's own limit (TIMEOUT_MINUTES), which kills this script too and would
@@ -212,14 +199,13 @@ rl_run() { # <command ...>
 # (AKLR_MEASURED_DIR) while the commit carries no measurement. A run of another commit is refused.
 rl_measured_dir() { # <validation run>
   local run=${1:?rl_measured_dir <validation run>} measured
-  [[ $run == /* && $run != *..* ]] || rl_die "the validation run is an absolute path on the shared storage, not $run" 2
   [[ -f $run/report.json && -d $run/schemas ]] ||
     rl_die "no validation run at $run: report.json and schemas/, as aklr validate --out writes them" 2
   measured=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("head_sha") or "")' "$run/report.json") ||
     rl_die "$run/report.json does not read" 2
   [[ $measured == "$RL_AKLR_SHA" ]] ||
     rl_die "the validation run at $run measured ${measured:-no commit}, not the commit under test $RL_AKLR_SHA" 2
-  find "$run/schemas" -name '*.json' | grep -q . || rl_die "the validation run at $run wrote no schema" 2
+  [[ -n $(find "$run/schemas" -name '*.json' -print -quit) ]] || rl_die "the validation run at $run wrote no schema" 2
   mkdir -p "$RL_LOCAL/measured"
   cp -r "$run/schemas" "$RL_LOCAL/measured/schemas"
   RL_MEASURED_DIR=$RL_LOCAL/measured/schemas

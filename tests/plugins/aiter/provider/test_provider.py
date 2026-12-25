@@ -592,56 +592,71 @@ def test_a_fused_moe_call_offers_a_run_taking_aiters_contract(aklr_serves, aiter
     inspect.signature(run).bind(*_fused_moe_args())
 
 
-def test_an_unquantized_fused_moe_call_runs_fused_moe_bf16(monkeypatch, aklr_serves, aiter_enums):
-    """bf16 weights, no quantization, SiLU: fused_moe_bf16 computes it, into the caller's buffer."""
+UNQUANTIZED = {}
+MXFP4 = {
+    "w1": torch.zeros(2, 256, 64, dtype=torch.uint8).view(torch.float4_e2m1fn_x2),
+    "quant_type": 1,
+    "w1_scale": torch.zeros(2, 256, 4),
+    "w2_scale": torch.zeros(2, 128, 4),
+}
+
+
+@pytest.mark.parametrize(
+    ("changes", "op"),
+    [
+        (UNQUANTIZED, "fused_moe_bf16"),
+        ({"swiglu_limit": 0.0}, "fused_moe_bf16"),  # vLLM's 0.0 is no limit
+        ({"activation": 2}, "fused_moe"),
+        ({"hidden_states": torch.zeros(4, 128, dtype=torch.float16)}, "fused_moe"),
+        (MXFP4, "fused_moe"),
+        (MXFP4 | {"activation": 1, "beta": 1.0, "linear_beta": 0.0}, "situv2_a4w4_moe"),
+    ],
+    ids=["unquantized", "no_limit", "swiglu", "fp16", "mxfp4", "situv2"],
+)
+def test_a_fused_moe_call_is_asked_of_and_run_by_one_op(monkeypatch, aklr_serves, aiter_enums, changes, op):
+    """Unquantized bf16 experts under SiLU are fused_moe_bf16's, SiTUv2 on MXFP4 activations situv2_a4w4_moe's,
+    everything else fused_moe's."""
     moe = importlib.import_module("aklr.plugins.aiter.provider.fused_moe.selector")
-    calls = []
-    monkeypatch.setattr(moe, "fused_moe_bf16", _api(lambda *a, **k: calls.append((len(a), k)) or "y"))
-    monkeypatch.setattr(moe.fused_moe, "serving", lambda *a, **k: FallbackReason.OUT_OF_CONTRACT)
-    # run drops the sort a caller registered for aiter's own kernel
+    asked, ran = [], []
+    for name in ("fused_moe_bf16", "situv2_a4w4_moe", "fused_moe"):
+        stand_in = _api(lambda *a, _name=name, **k: ran.append((_name, a, k)) or "y")
+        stand_in.serving = lambda *a, _name=name, **k: asked.append((_name, a, k)) or KERNEL
+        monkeypatch.setattr(moe, name, stand_in)
+    # aiter rounds SwiGLU's activations as fused_moe does, and SiTUv2's to MXFP4 (AITER_SITUV2_A4W4)
+    aiters = SimpleNamespace(_SWIGLU_MXFP4_BF16_BOUND=5)
+    if op == "situv2_a4w4_moe":
+        aiters.resolve_activation_dtype = lambda *_, gate_up_interleave=None, **__: torch.float4_e2m1fn_x2
+    monkeypatch.setitem(sys.modules, "aiter.fused_moe", aiters)
+    # run drops the sort registered for aiter's own kernel
     monkeypatch.setitem(sys.modules, "aiter.presorted_moe", SimpleNamespace(pop_presorted_moe=lambda: None))
     out = torch.empty(4, 128, dtype=BF16)
-    args = _fused_moe_args(output=out, dtype=BF16)
+    args = _fused_moe_args(output=out, dtype=BF16, **changes)
     kernel, run = provider.provider.select(SimpleNamespace(name="fused_moe"), args, {})
-    assert kernel is KERNEL
-    assert run(*args) == "y"
-    assert calls == [(5, {"out_dtype": BF16, "out": out})]
+    assert kernel is KERNEL and run(*args) == "y"
+    assert asked == ran  # by identity of the tensors: the op asked is the op run, on the caller's call
+    ((name, tensors, kwargs),) = ran
+    assert name == op and all(given is passed for given, passed in zip(tensors, args[:5], strict=True))
+    assert kwargs["out"] is out and kwargs["out_dtype"] is BF16
 
 
-def test_an_mxfp4_fused_moe_call_runs_fused_moe(monkeypatch, aklr_serves, aiter_enums):
-    """fp4 weights with a scale per 32 stay fused_moe's: fused_moe_bf16 is not asked, and run hands fused_moe
-    the caller's tensors."""
-    moe = importlib.import_module("aklr.plugins.aiter.provider.fused_moe.selector")
-    calls = []
-    monkeypatch.setattr(moe, "fused_moe", _api(lambda *a, **k: calls.append((a, k)) or "y"))
-    monkeypatch.setattr(
-        moe.fused_moe_bf16, "serving", lambda *a, **k: pytest.fail("fused_moe_bf16 was asked")
-    )
-    monkeypatch.setitem(sys.modules, "aiter.presorted_moe", SimpleNamespace(pop_presorted_moe=lambda: None))
-    fp4 = torch.float4_e2m1fn_x2
-    scales = {
-        "w1_scale": torch.zeros(2, 256, 4, dtype=torch.uint8),
-        "w2_scale": torch.zeros(2, 128, 4, dtype=torch.uint8),
-    }
-    args = _fused_moe_args(
-        w1=torch.zeros(2, 256, 64, dtype=torch.uint8).view(fp4),
-        w2=torch.zeros(2, 128, 64, dtype=torch.uint8).view(fp4),
-        quant_type=1,
-        **scales,
-    )
-    kernel, run = provider.provider.select(SimpleNamespace(name="fused_moe"), args, {})
-    assert kernel is KERNEL
-    assert run(*args) == "y"
-    ((tensors, kwargs),) = calls
-    assert all(given is passed for given, passed in zip(tensors, args[:5], strict=True))
-    assert kwargs["w1_scale"] is scales["w1_scale"] and kwargs["w2_scale"] is scales["w2_scale"]
-    assert kwargs["act_quant"] == 4
-
-
-def test_an_unquantized_fused_moe_call_fused_moe_bf16_does_not_take_is_declined(aklr_serves, aiter_enums):
-    """Routing weights applied in stage 1 are aiter's to compute: fused_moe, MXFP4's, is not asked."""
-    args = _fused_moe_args(doweight_stage1=True)
-    assert provider.provider.select(SimpleNamespace(name="fused_moe"), args, {}) is None
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"expert_mask": torch.ones(2, dtype=torch.int32)},
+        {"doweight_stage1": True},
+        {"w1_scale": torch.ones(2, 256, 1)},
+        {"w2_scale": torch.ones(2, 128, 1)},
+        {"num_local_tokens": torch.ones(1, dtype=torch.int32)},
+        {"swiglu_limit": 7.0},
+        {"beta": 1.0},
+        {"linear_beta": 1.0},
+        {"gate_mode": "interleave"},
+    ],
+    ids=lambda changes: next(iter(changes)),
+)
+def test_an_unquantized_fused_moe_call_that_asks_for_more_is_declined(aklr_serves, aiter_enums, changes):
+    """No other op is asked for it: fused_moe's experts are quantized."""
+    assert provider.provider.select(SimpleNamespace(name="fused_moe"), _fused_moe_args(**changes), {}) is None
 
 
 @pytest.mark.parametrize(
@@ -716,15 +731,16 @@ def test_enable_asks_aklr_first_and_keeps_the_providers_enabled(aiter_plugin):
     assert aiter_plugin.status()["enabled"] == ("aklr", "other")
 
 
-def test_status_is_aiters_own_account_of_its_plugin_interface(aiter_plugin):
-    provider.enable("framework")
-    assert provider.status() == aiter_plugin.status()
-    assert provider.status()["enabled"] == ("aklr",)
-
-
-def test_status_is_none_without_a_plugin_interface(monkeypatch):
-    monkeypatch.setitem(sys.modules, "aiter", ModuleType("aiter"))
-    assert provider.status() is None
+def test_aklr_is_enabled_where_aiter_asks_it(monkeypatch, aiter_plugin):
+    assert not provider.is_enabled()
+    provider.enable("test")
+    assert provider.is_enabled()
+    aiter_plugin.kill_switch = True
+    assert not provider.is_enabled()
+    aiter_plugin.kill_switch = False
+    monkeypatch.setitem(sys.modules, "aiter", ModuleType("aiter"))  # an aiter without the interface
+    monkeypatch.delitem(sys.modules, "aiter.plugin")
+    assert not provider.is_enabled()
 
 
 def test_disable_leaves_aklr_out_and_keeps_the_others_in_order(aiter_plugin):
