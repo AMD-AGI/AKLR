@@ -84,6 +84,6 @@ class AklrShortConv(ShortConv):  # type: ignore[misc]  # vLLM is optional
 
     def forward_cuda(self, hidden_states: torch.Tensor, output: torch.Tensor) -> Any:
         call = decode_call(self, hidden_states, output)
-        if call is None or not ShortConvDecode.supports(call):
+        if call is None:
             return ShortConv.forward_cuda(self, hidden_states, output)
         return self._dispatch_decode(*call.values())

@@ -44,8 +44,7 @@ class AklrQwenGatedDeltaNetAttention(QwenGatedDeltaNetAttention):  # type: ignor
     do not call _output_projection and stay so.
 
     A call the operator does not take, such as one through a quantized, LoRA-wrapped or weightless out_proj
-    or of fp16 activations, runs vLLM's method without the dispatcher: under torch.compile the compiler then
-    traces vLLM's method as it would without AKLR, and never asks the operator for outputs it cannot infer.
+    or of fp16 activations, runs vLLM's method.
     """
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -59,8 +58,6 @@ class AklrQwenGatedDeltaNetAttention(QwenGatedDeltaNetAttention):  # type: ignor
 
     def _output_projection(self, core_attn_out: torch.Tensor, z: torch.Tensor) -> torch.Tensor:
         call = output_projection_call(self, core_attn_out, z)
-        if not GDNOutputProjection.supports(call):
-            return QwenGatedDeltaNetAttention._output_projection(self, core_attn_out, z)
         return self._dispatch_output_projection(*call.values())
 
 
@@ -72,7 +69,7 @@ class AklrOlmoHybridGatedDeltaNetAttention(OlmoHybridGatedDeltaNetAttention):  #
     """vLLM's OlmoHybridGatedDeltaNetAttention with the _output_projection it inherits from
     QwenGatedDeltaNetAttention served by AKLR: the kernel picked for a call, else vLLM's own. Its forward,
     vLLM's olmo_hybrid_gdn_full_forward op, runs QwenGatedDeltaNetAttention.forward on this layer, which
-    calls it. A call the operator does not take runs vLLM's method without the dispatcher.
+    calls it. A call the operator does not take runs vLLM's method.
     """
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -86,6 +83,4 @@ class AklrOlmoHybridGatedDeltaNetAttention(OlmoHybridGatedDeltaNetAttention):  #
 
     def _output_projection(self, core_attn_out: torch.Tensor, z: torch.Tensor) -> torch.Tensor:
         call = output_projection_call(self, core_attn_out, z)
-        if not GDNOutputProjection.supports(call):
-            return OlmoHybridGatedDeltaNetAttention._output_projection(self, core_attn_out, z)
         return self._dispatch_output_projection(*call.values())

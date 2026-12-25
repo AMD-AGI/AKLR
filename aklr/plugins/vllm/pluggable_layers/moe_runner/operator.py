@@ -128,5 +128,7 @@ class MoERunnerZeroExpertOutput(Operator):
 
     @classmethod
     def infer_outputs(cls, call: dict[str, Any]) -> dict[str, torch.Tensor]:
+        """The sum in the dtype torch promotes the two to, also of a call left to vLLM."""
         result = call["result"]
-        return {"output": torch.empty(result.shape, dtype=result.dtype, device="meta")}
+        dtype = torch.promote_types(result.dtype, call["zero_expert_output"].dtype)
+        return {"output": torch.empty(result.shape, dtype=dtype, device="meta")}
