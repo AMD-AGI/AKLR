@@ -13,7 +13,7 @@ from multiprocessing import get_context
 from pathlib import Path
 
 from aklr.core.kernel import Kernel
-from aklr.core.kernel.build import BUILDERS, JIT_DISABLED, DslBuilder, artifact_path, write_sources
+from aklr.core.kernel.build import BUILDERS, DslBuilder, artifact_path, write_sources
 from aklr.core.logger import logger
 from aklr.core.operator import Operator
 from aklr.core.platform.device import Arch
@@ -30,8 +30,8 @@ def build_artifacts(
 ) -> int:
     """Compiles the kernels, each with its operator, that are for the arch and can be compiled ahead into out,
     in place of what it holds for the arch. Returns how many codes. Raises where one fails: out then holds
-    nothing that is used for the arch, as its manifest is written last. disable_jit has kernels of the arch
-    raise where they have no artifact to load. build_log gets a line of JSON for each code compiled.
+    nothing that is used for the arch, as its manifest is written last. Raises too where
+    disable_jit and a kernel would be left to JIT. build_log gets a JSON line per code.
     """
     codes: dict[Path, list[tuple[Kernel, type[Operator]]]] = {}  # the kernels of each code, by artifact_path
     for kernel, operator in kernels:
@@ -43,6 +43,9 @@ def build_artifacts(
             logger.warning("kernel %s is not compiled ahead: %s", kernel.id, "; ".join(missed))
             continue
         codes.setdefault(artifact_path(kernel), []).append((kernel, operator))
+    left = [kernel.id for kernel, _ in kernels if artifact_path(kernel) not in codes]
+    if disable_jit and left:
+        raise ValueError(f"kernels that cannot be compiled ahead: {', '.join(left)}")
     if (out / arch).exists():
         shutil.rmtree(out / arch)
     (out / arch).mkdir(parents=True)
@@ -61,8 +64,6 @@ def build_artifacts(
                     file.write(json.dumps({"kernels": ids, "seconds": round(seconds, 3)}) + "\n")
     finally:
         pool.shutdown(cancel_futures=True)  # begins no other, waits for those begun
-    if disable_jit:
-        (out / arch / JIT_DISABLED).touch()
     (out / arch / "manifest.json").write_text(json.dumps(toolchain(), indent=2) + "\n")
     return len(codes)
 

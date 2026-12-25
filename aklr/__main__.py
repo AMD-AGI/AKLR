@@ -123,9 +123,7 @@ def _add_build_arguments(parser: argparse.ArgumentParser) -> None:
         help="kernel files or directories; by default every kernel of the arch",
     )
     parser.add_argument(
-        "--disable-jit",
-        action="store_true",
-        help="have kernels of the arch raise as they run where they have no artifact to load",
+        "--disable-jit", action="store_true", help="raise where a kernel cannot be compiled ahead"
     )
     parser.add_argument("--build-log", type=Path, help="append the seconds each code took, as lines of JSON")
 
