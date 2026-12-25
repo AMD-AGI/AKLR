@@ -1624,6 +1624,7 @@ def test_the_green_runs_reports_are_counted_and_where_nothing_is_published_nothi
             {"name": "audit", "status": "passed"},
             {"name": "bench", "status": "passed", "records": [record({"n": 1}), record({"n": 2})]}
             | {"demotions": [{}]},
+            {"name": "sanitize", "status": "passed", "records": [{"status": "clean", "tool": "rocjitsu"}]},
         ],
     }
     report["validators"][1]["records"].append(record({"n": 3}, "regressed", 0.9))
@@ -1644,7 +1645,7 @@ def test_the_green_runs_reports_are_counted_and_where_nothing_is_published_nothi
         "head_sha": at["commit"],
         "matches_commit": True,
         "hardware": "MI355X",
-        "validators": {"audit": "passed", "bench": "passed"},
+        "validators": {"audit": "passed", "bench": "passed", "sanitize": "passed"},
         "points": 3,
         "passed": 2,
         "demoted": [
