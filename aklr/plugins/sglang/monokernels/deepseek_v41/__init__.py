@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
-"""DeepSeek-V4.1-Flash monokernels (RFC #43949): the spec and its SGLang glue in
-``spec``, and the gfx950 kernels and host runner in ``gfx950``.
+"""DeepSeek-V4.1-Flash monokernels (RFC #43949): the spec in ``spec``, and the gfx950
+kernels and host runner in ``gfx950``. The DSpark step's attention metadata and the
+draft's committed KV are AKLR's ops (``aklr.plugins.sglang.models.deepseek_v41``).
 
 Adapted from vLLM's DeepSeek-V4.1 mono decode, whose shared stages come from
 ROCm/ATOM (https://github.com/ROCm/ATOM) at 97359d6 (MIT License, Copyright (C)

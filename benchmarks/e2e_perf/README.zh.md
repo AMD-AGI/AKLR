@@ -189,12 +189,9 @@ python3 -m e2e_perf report \
 
 ### 3.1 e2e.yaml 字段说明
 
-当前配置（节选）：
+客户端是 [`benchmarks/inferencex.yaml`](../inferencex.yaml) 为所有基准测试固定的 InferenceX commit 中的 `infx.bench_serving`。当前配置（节选）：
 
 ```yaml
-client:
-  repo: SemiAnalysisAI/InferenceX
-  sha: 8f29d8dc12329bb30a0300cd1c31f4e4cc2a19e4
 workloads:
   - id: 8k1k
     isl: 8192
@@ -224,7 +221,6 @@ models:
 
 | 字段 | 说明 |
 | --- | --- |
-| `client.repo` / `client.sha` | 用作客户端的 InferenceX `infx.bench_serving` 所在仓库及固定 commit |
 | `workloads[].id` | workload ID，互不相同，规则与模型 ID 相同 |
 | `workloads[].isl` / `osl` | 随机输入、输出长度（token），正整数 |
 | `workloads[].random_range_ratio` | 传给客户端的 `--random-range-ratio` |
@@ -260,6 +256,10 @@ models:
 | `notes` | 命令来源及所做的修改 |
 
 recipe、权重、workload、客户端或 GPU 后端的任何改动都会改变该组的 run key，下一次定时运行会重新测量它。
+
+每组的 SaFE pod 从 Crusoe 的共享 HF hub 缓存 `/mnt/hf_cache`（`module load hfc` 设为 `HF_HUB_CACHE` 的目录）读取权重和 recipe 用到的草稿模型，以 host path 只读挂载；仓库或草稿模型的 snapshot 缺失时 sweep 失败。在 Crusoe 登录节点上执行 `module load hfc` 后，`hfc <repo>` 申请缓存一个仓库，`hfc --status <repo>` 查看其状态。该缓存每个仓库只存一份，存有任一版本后对任何 revision 都报告就绪，所以 `e2e.yaml` 不固定 revision：sweep 加载缓存中的那一份。
+
+该缓存不写 `refs/`，而离线时 huggingface_hub 只能通过 `refs/main` 解析不带 revision 的仓库名：框架正是这样引用草稿模型的，即使 recipe 固定了草稿模型的 revision，SGLang 也按 `main` 读取它的 config。因此 e2e、mono 和 accuracy 的服务进程通过工作目录中的视图 `hf-hub/` 读取 hub：视图链接 hub 中的各项，并为没有 `refs/main`、只有一个 snapshot 的仓库补一个指向该 snapshot 的 `refs/main`。hub 本身保持只读。
 
 ## 4. 仓库设置
 

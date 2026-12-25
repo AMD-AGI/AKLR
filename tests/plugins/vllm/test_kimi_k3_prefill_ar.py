@@ -79,8 +79,10 @@ def vllm_tp(monkeypatch):
 
 @pytest.fixture
 def op(monkeypatch, vllm_tp):
-    """The op, its kernel's runtime a module of its own whose setup makes a group the entry can watch."""
+    """The op at the int4 codec, its kernel's runtime a module of its own whose setup makes a group the entry can
+    watch."""
     fake = Op()
+    monkeypatch.setattr(prefill_ar, "CODEC", "int4")
     runtime = types.ModuleType(f"{fake.package}.runtime")
     runtime.setup = lambda cpu_group, rank, world, device: SimpleNamespace(wait_seconds=10)
     monkeypatch.setitem(sys.modules, runtime.__name__, runtime)
@@ -90,6 +92,17 @@ def op(monkeypatch, vllm_tp):
 
 def rows(n=ROWS):
     return torch.ones(n, HIDDEN, dtype=BF16)
+
+
+def test_as_shipped_the_prefill_all_reduces_stay_vllms(vllm_tp, monkeypatch):
+    """The default codec is bf16: the entry takes no call, so each runs on vLLM's own path, and one that reached the
+    entry anyway is the TP group's own all-reduce, with the op never asked."""
+    fake = Op()
+    monkeypatch.setattr(all_reduce_pkg, "kimi_k3_all_reduce", fake)
+    x = rows()
+    assert prefill_ar.CODEC == "bf16" and not prefill_ar.takes(ROWS, HIDDEN, BF16)
+    assert torch.equal(prefill_ar.all_reduce(x, "o_proj"), x * 8)
+    assert fake.asked == [] and fake.calls == [] and vllm_tp.gathers == []
 
 
 def test_a_width_agreed_outside_a_capture_is_the_entrys_inside_one(vllm_tp, op):

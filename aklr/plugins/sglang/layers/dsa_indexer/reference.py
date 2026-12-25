@@ -17,7 +17,10 @@ the reference's and its fp8 values half or twice. The outputs are therefore boun
 not per value.
 
 With block-fp8 wq_b and wk (DsaIndexerPrepareFp8Reference), their projections take q_lora and
-x in fp8 per 128-wide group, as sglang's block-fp8 linears do (_block_fp8_project)."""
+x in fp8 per 128-wide group, as sglang's block-fp8 linears do (_block_fp8_project).
+
+The K-pool indexer (DsaKpoolIndexerPrepareReference) has no RoPE, keeps its head gate in float32
+and returns its key after the LayerNorm, in bf16, beside the compress gate's score."""
 
 import torch
 
@@ -33,6 +36,7 @@ __all__ = [
     "DsaIndexerNopeTailReference",
     "DsaIndexerPrepareFp8Reference",
     "DsaIndexerPrepareReference",
+    "DsaKpoolIndexerPrepareReference",
     "fp8_scales",
     "k_norm",
     "key_columns",
@@ -382,3 +386,36 @@ class DsaIndexerNopeTailReference(_IndexKCacheReference):
                 "index_k_cache": "a stored scale or a byte no key of this rank owns differs",
             }
         return failures
+
+
+class DsaKpoolIndexerPrepareReference(OpReference):
+    def reference(
+        self,
+        *,
+        x,
+        q_lora,
+        wq_b,
+        wk,
+        compress_gate,
+        weights_proj,
+        k_norm_weight,
+        k_norm_bias,
+        k_norm_eps,
+        **_,
+    ):
+        """Each query head bf16(q_lora wq_b^T), its Hadamard transform times HEAD_DIM^-0.5 rounded
+        to bf16, over its scale; head_weights (x weights_proj^T) * n_heads^-0.5 * that scale *
+        HEAD_DIM^-0.5 in float32; the key bf16(LayerNorm(bf16(x wk^T))) and the gate score
+        bf16(x compress_gate^T)."""
+        n_heads = weights_proj.shape[0]
+        q = _project(q_lora.float(), wq_b.float()).reshape(-1, n_heads, HEAD_DIM)
+        q = _bf16(_hadamard(q) * HEAD_DIM**-0.5)
+        q_scales = fp8_scales(q)
+        gate = (x.float() @ weights_proj.float().mT) * n_heads**-0.5
+        key = k_norm(_project(x.float(), wk.float()), k_norm_weight, k_norm_bias, k_norm_eps)
+        return {
+            "q_fp8": (q / q_scales[..., None]).to(torch.float8_e4m3fn),
+            "head_weights": gate * q_scales * HEAD_DIM**-0.5,
+            "index_key": key.to(torch.bfloat16),
+            "gate_score": (x.float() @ compress_gate.float().mT).to(torch.bfloat16),
+        }

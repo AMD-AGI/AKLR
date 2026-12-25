@@ -103,6 +103,12 @@ carry a NaN differently, so inject one into K and one into V once. Remove the pr
 
 Zeros can mean *the write went somewhere else*: rule that out before you debug the compute.
 
+### Launched or loaded on another GPU
+- Enter the input's device (`with torch.cuda.device(x.device)`) before anything launches or compiles:
+  `torch.cuda.current_stream()` is the calling thread's GPU, whichever device the tensors are on.
+- FlyDSL loads a module on the current GPU, not on the stream's; harmless with one GPU per process, wrong where a thread
+  drives several.
+
 ### Wrong stride
 A wrong output stride sends every store with a non-zero index along that axis to the
 wrong address, while index 0 lands right: print `output.stride()` and the intermediates' strides.

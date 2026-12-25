@@ -1,8 +1,6 @@
 # Daily end-to-end performance. Each model × target × framework group is measured on its own, AKLR off
 # then AKLR on on the same machine, and serves with recipes/<family>/<target>/<framework>/serving.<model>.json.
-client: # Only InferenceX's infx.bench_serving, at a pinned commit.
-  repo: SemiAnalysisAI/InferenceX
-  sha: 8f29d8dc12329bb30a0300cd1c31f4e4cc2a19e4
+# The client is InferenceX's infx.bench_serving, at the commit benchmarks/inferencex.yaml pins.
 workloads: # Each mode's server runs every workload in order, each at every concurrency of its model.
   - id: 8k1k
     isl: 8192
@@ -55,6 +53,19 @@ models:
           gpu_arch: gfx950
           gpu_count: 8
         frameworks: [vllm, sglang]
+  minimaxm31flash-fp4:
+    display_name: MiniMax-M3.1-Flash MXFP4
+    family: MiniMax
+    weights:
+      repo: amd/MiniMax-M3.1-Flash-Quark-MXFP4
+    concurrency: [1, 2, 8, 16, 48]
+    targets:
+      mi355x:
+        hardware:
+          gpu_name_pattern: '\bMI355X\b'
+          gpu_arch: gfx950
+          gpu_count: 8
+        frameworks: [vllm]
   dsv41flash-fp4-tp4:
     display_name: DeepSeek-V4.1-Flash MXFP4
     family: DeepSeek

@@ -157,6 +157,9 @@ def test_a_validate_run_gives_the_matching_workloads_values(bv):
         "workload": [{"m": 8}],
     }
     assert len(bv.validate_values(report, under, {})["speedup"]) == 2
+    schema = {"kernel": {"sources": ["k"]}, "workloads": [{"axes": {"m": m}} for m in (8, 16)]}
+    with pytest.raises(ValueError, match="missing measurements"):
+        bv.validate_values(report, under, {"m": [8, 16]}, schemas=[(record["schema_path"], schema)])
 
 
 def test_a_size_the_two_gpus_put_on_both_sides_of_a_bound_is_a_tie(bv):
@@ -213,7 +216,7 @@ def test_every_claim_runs_on_a_pair_until_the_time_limit(bv, tmp_path):
         30,
         runner=runner,
         clock=lambda: now[0],
-        platform=lambda: {"gpu": "x"},
+        platform=lambda gpu: {"gpu": "x"},
     )
     statuses = {cid: entry["status"] for cid, entry in results["claims"].items()}
     assert statuses == {"c0": "PASS", "c1": "FAIL", "c2": "NOT_RUN"}
@@ -319,7 +322,7 @@ def test_a_manifest_named_from_the_checkout_runs_its_scripts_from_their_folder(b
     write_manifest(folder, [claim()])
     (folder / "c1.py").write_text('print("BOOK_VERIFY " + \'{"values": {"ratio": 1.1}}\')\n')
     monkeypatch.chdir(tmp_path / "checkout")
-    results = bv.run(Path(".book-verify/manifest.json"), Path("out"), [0, 1], 10, 1, platform=lambda: {})
+    results = bv.run(Path(".book-verify/manifest.json"), Path("out"), [0, 1], 10, 1, platform=lambda gpu: {})
     assert results["claims"]["c1"]["status"] == "PASS", results["claims"]["c1"]
 
 
@@ -345,7 +348,7 @@ def test_the_results_hold_the_platform_the_date_and_the_ruler_of_the_runs(bv, tm
         10,
         1,
         runner=lambda c, gpu, folder, out, seconds: {"gpu": gpu, "values": {"ratio": 1.1}},
-        platform=lambda: {"gpu": "AMD Instinct MI355X", "rocm": "7.1"},
+        platform=lambda gpu: {"gpu": "AMD Instinct MI355X", "rocm": "7.1"},
     )
     assert results["platform"] == {"gpu": "AMD Instinct MI355X", "rocm": "7.1"}
     assert len(results["date"]) == 10 and "L2 cache flushed" in results["ruler"]["validate"]
@@ -421,7 +424,7 @@ def test_a_run_that_raises_is_a_failed_run_and_a_value_that_is_no_number_ties_no
             raise AttributeError("'list' object has no attribute 'get'")
         return {"gpu": gpu, "values": {"ratio": 1.1, "speedup": [1.1, None]}}
 
-    results = bv.run(path, tmp_path / "out", [0, 1], 10, 1, runner=runner, platform=lambda: {})
+    results = bv.run(path, tmp_path / "out", [0, 1], 10, 1, runner=runner, platform=lambda gpu: {})
     assert (
         results["claims"]["c1"]["status"] == "NOT_RUN"
         and "AttributeError" in results["claims"]["c1"]["reason"]
@@ -456,7 +459,9 @@ def test_a_run_that_outlives_its_time_takes_what_it_started_with_it(bv, tmp_path
     script = tmp_path / "slow.py"
     script.write_text(
         "import subprocess, sys, time\n"
-        f"child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+        "child = subprocess.Popen([sys.executable, '-c', "
+        "'import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(10)'], "
+        "stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n"
         f"open({str(pid_file)!r}, 'w').write(str(child.pid))\n"
         "time.sleep(60)\n"
     )
@@ -476,7 +481,7 @@ def test_the_results_are_written_after_every_run(bv, tmp_path):
         seen.append(json.loads(results.read_text())["complete"] if results.exists() else None)
         return {"gpu": gpu, "values": {"ratio": 1.1}}
 
-    results = bv.run(path, tmp_path / "out", [0, 1], 10, 1, runner=runner, platform=lambda: {})
+    results = bv.run(path, tmp_path / "out", [0, 1], 10, 1, runner=runner, platform=lambda gpu: {})
     assert results["complete"] is True and False in seen
 
 
@@ -601,3 +606,141 @@ def test_book_job_reads_only_the_returned_results_and_logs(tmp_path):
     collect(packed.getvalue(), results)
     assert sorted(p.name for p in results.iterdir()) == ["results.json", "test.log"]
     assert (tmp_path / "outside.log").read_bytes() == b"ok"
+
+
+def handed(folder, **phase):
+    (folder / "phase.json").write_text(json.dumps({"phase": "open", "round": 1, **phase}))
+
+
+def test_gpus_that_cannot_be_used_measure_nothing_and_say_so_apart_from_the_claims(
+    bv, tmp_path, monkeypatch, capsys
+):
+    path = write_manifest(tmp_path / "v", [claim("c1"), claim("c2")], ["c1", "c2"])
+    handed(path.parent, attempt=2, claims_run=70)
+    monkeypatch.setattr(bv, "PLATFORM_SCRIPT", 'assert False, "torch sees no GPU"')
+    monkeypatch.setattr(bv, "run_one", lambda *args: pytest.fail("a claim ran on a GPU that does not work"))
+    assert bv.main(["run", "--manifest", str(path), "--out", str(tmp_path / "out"), "--gpus", "0-3"]) == 1
+    assert "no claim was measured: infrastructure" in capsys.readouterr().err
+    results = json.loads((tmp_path / "out/results.json").read_text())
+    assert (results["outcome"], results["attempt"], results["claims_run"]) == ("infrastructure", 2, 70)
+    assert results["complete"] and results["platform"] == {}
+    for entry in results["claims"].values():
+        assert (entry["status"], entry["cause"], entry["runs"]) == ("NOT_RUN", "infrastructure", [])
+        assert "GPU 3: AssertionError: torch sees no GPU" in entry["reason"]
+
+
+def test_a_gpu_that_stops_working_takes_no_more_claims_and_the_others_go_on(bv, tmp_path):
+    claims = [claim(f"c{n}") for n in range(4)]
+    path = write_manifest(tmp_path / "v", claims, [f"c{n}" for n in range(4)])
+    down, ran = set(), []
+
+    def runner(c, gpu, folder, out, seconds):
+        ran.append((c["id"], gpu))
+        if gpu == 3:
+            down.add(gpu)
+            return {"gpu": gpu, "error": "exited -6"}
+        time.sleep(0.05)
+        return {"gpu": gpu, "values": {"ratio": 1.1}}
+
+    def platform(gpu):
+        return {"error": "HSA_STATUS_ERROR"} if gpu in down | {4} else {"gpu": f"card {gpu}"}
+
+    results = bv.run(path, tmp_path / "out", [0, 1, 2, 3, 4, 5], 10, 1, runner=runner, platform=platform)
+    # GPU 4 never worked, so 5 waits for a partner: 2, once 3 stopped under a claim, the one claim not measured
+    assert {gpu for _, gpu in ran} <= {0, 1, 2, 3, 5} and sum(gpu == 3 for _, gpu in ran) == 1
+    causes = [entry["cause"] for entry in results["claims"].values()]
+    assert sorted(causes, key=str) == [None, None, None, "infrastructure"]
+    assert results["outcome"] == "measured" and results["broken"].keys() == {3, 4}
+
+
+def test_a_claim_not_run_says_why_and_only_a_measured_one_counts_as_measured(bv, tmp_path):
+    good, bad = {"gpu": 0, "values": {"ratio": 1.1}}, {"gpu": 1, "values": {"ratio": 1.0}}
+    failed = {"gpu": 1, "error": "exited 1"}
+    assert bv.cause(claim(), [good, good]) is None and bv.cause(claim(), [bad, bad]) is None
+    assert bv.cause(claim(), [good, bad]) == "undecided"  # both GPUs measured it, and disagree
+    assert bv.cause({**claim(), "old_expect": claim()["expect"]}, [good, good]) == "undecided"
+    assert bv.cause(claim(), [good, failed]) == "run-failed"
+    assert bv.cause(claim(), [good, {"gpu": 1, "values": {}}]) == "run-failed"
+    assert bv.cause(claim(), []) == bv.cause(claim(), [good]) == "time-limit"
+    assert bv.cause(claim(), [], dead=True) == "infrastructure"
+
+    # working GPUs and tests that all fail: a second try would fail as the first, so it is not the infrastructure
+    path = write_manifest(tmp_path / "v", [claim()])
+    results = bv.run(
+        path,
+        tmp_path / "out",
+        [0, 1],
+        10,
+        1,
+        runner=lambda c, gpu, *_: {**failed, "gpu": gpu},
+        platform=lambda gpu: {},
+    )
+    assert results["outcome"] == "unmeasured" and results["attempt"] == 1
+    assert bv.outcome([]) == "none"
+
+
+def test_a_validate_run_that_leaves_no_report_gives_its_own_last_word(bv, tmp_path, monkeypatch):
+    done = subprocess.CompletedProcess([], 2, "", "usage: aklr\naklr validate: error: no visible device\n")
+    monkeypatch.setattr(bv, "run_group", lambda *args: done)
+    test = {"kind": "validate", "under": "aklr/plugins/x"}
+    run = bv.run_one({"id": "c1", "test": test}, 0, tmp_path, tmp_path, 60)
+    assert run["error"] == "exited 2: aklr validate: error: no visible device"
+
+
+def test_a_probe_says_what_stopped_it_and_does_not_wait_for_ever(bv, monkeypatch):
+    monkeypatch.setattr(
+        bv, "PLATFORM_SCRIPT", 'import os; print(\'{"gpu": "\' + os.environ["HIP_VISIBLE_DEVICES"] + \'"}\')'
+    )
+    assert bv.probe_platform(5) == {"gpu": "5"}
+    monkeypatch.setattr(bv, "PLATFORM_SCRIPT", "raise SystemExit(3)")
+    assert bv.probe_platform(5) == {"error": "exited 3 and said nothing"}
+    monkeypatch.setattr(bv, "PLATFORM_SCRIPT", "import time; time.sleep(60)")
+    monkeypatch.setattr(bv, "PROBE_SECONDS", 0.3)
+    assert bv.probe_platform(5) == {"error": "no answer in 0.3 s"}
+
+
+def test_the_gpus_left_of_two_pairs_go_on_as_one(bv, tmp_path):
+    claims = [claim(f"c{n}") for n in range(5)]
+    path = write_manifest(tmp_path / "v", claims, [f"c{n}" for n in range(5)])
+    down, ran = set(), []
+
+    def runner(c, gpu, folder, out, seconds):
+        ran.append((c["id"], gpu))
+        if gpu in (0, 3):  # one of each pair stops under its first claim, the first GPU of all among them
+            down.add(gpu)
+            return {"gpu": gpu, "error": "exited -6"}
+        return {"gpu": gpu, "values": {"ratio": 1.1}}
+
+    def platform(gpu):
+        return {"error": "HSA_STATUS_ERROR"} if gpu in down else {"gpu": f"card {gpu}", "rocm": "10.0"}
+
+    results = bv.run(path, tmp_path / "out", [0, 1, 2, 3], 10, 1, runner=runner, platform=platform)
+    causes = [entry["cause"] for entry in results["claims"].values()]
+    assert sorted(causes, key=str) == [None, None, None, "infrastructure", "infrastructure"]
+    assert {gpu for name, gpu in ran if results["claims"][name]["status"] == "PASS"} == {1, 2}
+    # what passed keeps the machine it passed on, though the GPU asked first stopped later
+    assert results["outcome"] == "measured" and results["platform"] == {"gpu": "card 0", "rocm": "10.0"}
+
+
+def test_multi_gpu_claims_run_twice_at_full_width(bv, tmp_path, monkeypatch):
+    monkeypatch.setattr(bv, "validation_ranks", lambda _: 8)
+    tp8 = claim(
+        "tp8",
+        test={"kind": "validate", "under": "aklr/plugins/fixture"},
+        expect=[{"value": "speedup", "op": ">=", "bound": 1.05}],
+    )
+    tp4 = claim("tp4", test={"kind": "script", "file": "tp4.py", "ranks": 4})
+    path = write_manifest(tmp_path / "v", [tp8, tp4], ["tp4"])
+    gpus = list(range(8))
+
+    def runner(c, group, folder, out, seconds):
+        return {"values": {"speedup": [1.2], "ratio": 1.1}}
+
+    result = bv.run(path, tmp_path / "out", gpus, 10, 1, runner=runner, platform=lambda _: {})
+    entries = result["claims"]
+    assert entries["tp8"]["status"] == entries["tp4"]["status"] == "PASS"
+    assert [r["gpus"] for r in entries["tp8"]["runs"]] == [gpus, gpus]
+    assert [r["gpus"] for r in entries["tp4"]["runs"]] == [gpus[:4], gpus[4:]]
+    small = bv.run(path, tmp_path / "small", gpus[:2], 10, 1, runner=runner, platform=lambda _: {})
+    assert small["outcome"] == "unmeasured"
+    assert all(c["cause"] == "run-failed" and not c["runs"] for c in small["claims"].values())

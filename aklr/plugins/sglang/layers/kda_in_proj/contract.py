@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""Kimi-K3's KDA input projection on one rank as sglang runs it when its merged in-projection is off: the stretch of KimiK3DeltaAttention.forward_qkvbfg_fused that AKLR runs as one op."""
+"""Kimi-K3's KDA input projection on one rank as sglang runs it in separate launches (its merged in-projection off, or past that projection's token limit): the stretch of KimiK3DeltaAttention.forward_qkvbfg_fused that AKLR runs as one op."""
 
 from aklr.core.contract.op import OpContract
 from aklr.core.contract.semantics import (
@@ -26,10 +26,10 @@ __all__ = ["CONTRACTS", "KIMI_K3_KDA_IN_PROJ", "KIMI_K3_KDA_IN_PROJ_FA"]
 
 KIMI_K3_KDA_IN_PROJ = OpContract(
     contract_id="kimi_k3_kda_in_proj@1.0",
-    description="Kimi-K3's KDA input projection on one rank as sglang runs it when its merged in-projection is off: qkvg = x @ w_qkvg^T and bfa = x @ w_bfa^T, each rounded to bf16 (w_bfa is [f_a | b | zero pad]), and forget_gate = bfa[:, :fa_dim] @ w_fb^T rounded to bf16 (f_b applied to the bf16 f_a).",
+    description="Kimi-K3's KDA input projection on one rank as sglang runs it in separate launches (its merged in-projection off, or past that projection's token limit): qkvg = x @ w_qkvg^T and bfa = x @ w_bfa^T, each rounded to bf16 (w_bfa is [f_a | b | zero pad]), and forget_gate = bfa[:, :fa_dim] @ w_fb^T rounded to bf16 (f_b applied to the bf16 f_a).",
     op_type="kda_in_proj",
     axes={
-        "n_tokens": axis("Rows of x.", 1, 256, is_var=True),
+        "n_tokens": axis("Rows of x.", 1, 384, is_var=True),
         "model_dim": axis("Hidden size (7168 on Kimi-K3).", 64, 16384, multiple_of=64),
         "qkvg_dim": axis("This rank's q, k, v and g columns (6144 at TP8).", 16, 32768, multiple_of=16),
         "bfa_dim": axis(

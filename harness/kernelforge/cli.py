@@ -77,6 +77,13 @@ def _only_off(name: str):
     return check
 
 
+def _skill_folders(_context, _parameter, value):
+    missing = [folder for folder in value if not (Path(folder) / "SKILL.md").is_file()]
+    if missing:
+        raise click.BadParameter(f"no SKILL.md in {', '.join(missing)}")
+    return value
+
+
 def _one_lane(_context, _parameter, value):
     if value != 1:
         raise click.BadParameter("this engine runs one agent a round: give --lanes 1")
@@ -107,13 +114,23 @@ def _one_lane(_context, _parameter, value):
 @click.option(
     "--paired-keep", is_flag=True, help="Time each candidate in pairs beside the kernel kept so far"
 )
-@click.option("--early-stop", is_flag=True, help="Stop after a run of rounds that kept nothing")
+@click.option(
+    "--early-stop",
+    is_flag=True,
+    help="Stop once the rounds that timed a candidate in the last --early-stop-window-hours of their time raised "
+    "the best score by less than --early-stop-min-gain",
+)
+@click.option(
+    "--early-stop-window-hours", default=3.0, show_default=True, type=click.FloatRange(min=0.0, min_open=True)
+)
+@click.option("--early-stop-min-gain", default=0.02, show_default=True, type=click.FloatRange(min=0.0))
 @click.option(
     "--skill-dir",
     "skill_dirs",
     multiple=True,
     type=click.Path(exists=True, file_okay=False, resolve_path=True),
-    help="A folder holding a SKILL.md the agents read. Repeatable",
+    callback=_skill_folders,
+    help="A folder holding a SKILL.md, inlined in every round's program. Repeatable",
 )
 @click.option(
     "--baseline-json",
@@ -175,6 +192,8 @@ def forge_loop(**options) -> None:
         gpu_target=options["gpu_target"] or "",
         paired_keep=options["paired_keep"],
         early_stop=options["early_stop"],
+        early_stop_window_hours=options["early_stop_window_hours"],
+        early_stop_min_gain=options["early_stop_min_gain"],
         skill_dirs=tuple(options["skill_dirs"]),
         baseline_json=options["baseline_json"] or "",
         max_hours=options["max_hours"],
@@ -255,9 +274,10 @@ def forge_say(workspace: str, clear: bool, message: tuple[str, ...]) -> None:
 )
 @click.option(
     "--verify-below",
-    default=None,
+    default=0.02,
+    show_default=True,
     type=click.FloatRange(min=0.0),
-    help="Accepted for compatibility: this engine times every kept round",
+    help="Time again a round whose recorded paired lower bound gains less than this; others are priced from it",
 )
 @click.option(
     "--gpus",
@@ -276,7 +296,7 @@ def forge_ablate(
     pairs: int,
     null_control_pairs: int,
     max_hours: float,
-    verify_below: float | None,
+    verify_below: float,
     gpus: str,
     bench_timeout_sec: int,
 ) -> None:
@@ -294,6 +314,7 @@ def forge_ablate(
             max_hours=max_hours,
             gpus=tuple(parse_cards(gpus)),
             timeout_sec=bench_timeout_sec,
+            verify_below=verify_below,
         )
     except CampaignLockError as error:
         raise click.ClickException(f"{error}: stop forge-loop before ablating") from error

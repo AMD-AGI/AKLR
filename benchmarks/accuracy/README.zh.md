@@ -252,9 +252,10 @@ python3 -m accuracy report \
 
 ### 4.1 accuracy.yaml 字段
 
+GSM8K 的任务和 chat-completions 补丁（`infx/evals`）来自 [`benchmarks/inferencex.yaml`](../inferencex.yaml) 为所有基准测试固定的 InferenceX commit。
+
 | 字段 | 说明 |
 | --- | --- |
-| `client.inferencex.repo` / `sha` | InferenceX 仓库和固定 commit：GSM8K 的任务和 chat-completions 补丁（`infx/evals`） |
 | `client.lm_eval.repo` / `sha` | lm-evaluation-harness 及 InferenceX 固定的 commit；RULER 的 NIAH 任务也来自它 |
 | `client.packages` | 与 lm-eval 一起安装的 `name==version` 固定版本：NIAH 生成器用到、lm-eval 未固定的 `wonderwords` 和 `nltk` |
 | `client.nltk_data.repo` / `sha` / `punkt_tab_sha256` | nltk_data 的 commit 和 `punkt_tab` 的校验和；NIAH 的 essay haystack 用它分句 |

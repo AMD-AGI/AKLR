@@ -190,12 +190,9 @@ python3 -m e2e_perf report \
 
 ### 3.1 e2e.yaml Fields
 
-The current configuration, abridged:
+The client is InferenceX's `infx.bench_serving` at the commit [`benchmarks/inferencex.yaml`](../inferencex.yaml) pins for every benchmark. The current configuration, abridged:
 
 ```yaml
-client:
-  repo: SemiAnalysisAI/InferenceX
-  sha: 8f29d8dc12329bb30a0300cd1c31f4e4cc2a19e4
 workloads:
   - id: 8k1k
     isl: 8192
@@ -225,7 +222,6 @@ models:
 
 | Field | Description |
 | --- | --- |
-| `client.repo` / `client.sha` | InferenceX repository and pinned commit whose `infx.bench_serving` is the client |
 | `workloads[].id` | Workload ID, distinct, with the same rules as model IDs |
 | `workloads[].isl` / `osl` | Random input and output lengths in tokens; positive integers |
 | `workloads[].random_range_ratio` | Passed to the client's `--random-range-ratio` |
@@ -262,7 +258,9 @@ Add an entry under `models:` in `e2e.yaml` in the shape above, then add one reci
 
 Any change to a recipe, the weights, the workloads, the client or the GPU backend changes the group's run key, so the next scheduled run measures it again.
 
-Each group's SaFE pod reads the weights, and any draft a recipe pins, from Crusoe's shared HF hub cache `/mnt/hf_cache` (what `module load hfc` sets as `HF_HUB_CACHE`), mounted read-only as a host path; the sweep fails when the repository, or a pinned draft's snapshot, is missing. On a Crusoe login node, `module load hfc`, then `hfc <repo>` requests a repository and `hfc --status <repo>` reports it. The cache holds one copy of a repository and answers ready for any revision once it holds one, which is why `e2e.yaml` pins none: the sweep loads whichever copy the cache holds.
+Each group's SaFE pod reads the weights, and any draft model a recipe names, from Crusoe's shared HF hub cache `/mnt/hf_cache` (what `module load hfc` sets as `HF_HUB_CACHE`), mounted read-only as a host path; the sweep fails when the repository, or a draft's snapshot, is missing. On a Crusoe login node, `module load hfc`, then `hfc <repo>` requests a repository and `hfc --status <repo>` reports it. The cache holds one copy of a repository and answers ready for any revision once it holds one, which is why `e2e.yaml` pins none: the sweep loads whichever copy the cache holds.
+
+The cache writes no `refs/`, and offline, huggingface_hub resolves a repository named without a revision only through its `refs/main`: the frameworks name draft models that way, and SGLang reads a draft's config at `main` even when the recipe pins its revision. So the e2e, mono and accuracy servers read the hub through a view in the work directory, `hf-hub/`, that links the hub's entries and gives a repository with no `refs/main` and a single snapshot a `refs/main` that names it. The hub itself stays read-only.
 
 ## 4. Repository Settings
 
