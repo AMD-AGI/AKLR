@@ -4,7 +4,6 @@
 import contextlib
 import copy
 import math
-import statistics
 import weakref
 from collections.abc import Callable
 from functools import cache, partial
@@ -16,9 +15,7 @@ import torch
 from aklr.core.operator import Baseline
 from aklr.core.operator.baseline import (
     MAX_ROTATED_COPIES,
-    REPLAYS,
     ROTATING_BUFFER_MB,
-    WARMUP_CALLS,
     Performance,
 )
 from aklr.plugins.sglang.monokernels.kimi_k3.mla.reference import EPS, PADDING_ENTRY, sizes
@@ -177,34 +174,12 @@ class KimiK3MlaBaseline(Baseline):
         return values * torch.sigmoid(gate)
 
     def profile(self, fn: Callable[..., Any], inputs: dict[str, Any]) -> Performance:
-        """fn(**inputs) timed as Baseline.profile times it, but on rotated's copies, not on copies of the
-        inputs whole: with the KV cache copied there would be one, its request's entries read from the
-        GPU's cache every time. Every copy is called before the graph is captured, so what a first call
-        makes once is not in the graph.
+        """As Baseline's, of a call on each of rotated's copies: with the KV cache copied there would be one,
+        its request's entries read from the GPU's cache every time.
         """
         copies = self.rotated(inputs)
-        count = len(copies)
-        stream = torch.cuda.Stream()
-        stream.wait_stream(torch.cuda.current_stream())
-        with torch.cuda.stream(stream):
-            for i in range(max(WARMUP_CALLS, count)):
-                fn(**copies[i % count])
-        graph = torch.cuda.CUDAGraph()
-        with torch.cuda.graph(graph, stream=stream):
-            results = [fn(**each) for each in copies]
-        del results
-        graph.replay()
-        events = [
-            (torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True))
-            for _ in range(REPLAYS)
-        ]
-        for start, end in events:
-            start.record()
-            graph.replay()
-            end.record()
-        torch.cuda.synchronize()
-        ms = statistics.median(start.elapsed_time(end) for start, end in events) / count
-        return Performance(ms=ms, metrics=self.metrics(inputs, ms))
+        timed = super().profile(lambda **_: [fn(**each) for each in copies], inputs)
+        return Performance(ms=timed.ms / len(copies), metrics=timed.metrics)
 
     def rotated(self, inputs: dict[str, Any]) -> list[dict[str, Any]]:
         """The inputs as many times as it takes for what a call reads, the layer's weights, the step's
