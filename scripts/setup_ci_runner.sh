@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Set up this machine as a runner of the evaluation of aklr/plugins/aiter. It runs as a systemd service of the
-# user who runs this script, who must be able to use docker.
+# Set up this machine as a runner of CI's GPU jobs, which each take the whole machine. It runs as a systemd
+# service of the user who runs this script, who must be able to use docker.
 #
 # The registration token is read from stdin and kept nowhere:
 #   gh api -X POST repos/AMD-AGI/AKLR/actions/runners/registration-token --jq .token |
 #       ssh <machine> bash setup_ci_runner.sh <label>
 set -euo pipefail
 
-label=${1:?usage: setup_ci_runner.sh <label>, such as aklr-aiter-mi355x}
+label=${1:?usage: setup_ci_runner.sh <label>, such as aklr-gpu-mi355x}
 read -r token
 
 version=2.339.1

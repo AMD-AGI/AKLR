@@ -30,8 +30,8 @@ from aklr.core.kernel.result import MIN_SPEEDUP
 from aklr.core.platform.device import Machine
 
 PLUGIN = Path("aklr/plugins/aiter")
-# the runner of each machine CI has. scripts/setup_ci_runner.sh sets one up
-RUNNERS = {Machine.MI300X: "aklr-aiter-mi300x", Machine.MI355X: "aklr-aiter-mi355x"}
+# the label of the runner of each machine CI has. scripts/setup_ci_runner.sh sets one up
+RUNNERS = {Machine.MI300X: "aklr-gpu-mi300x", Machine.MI355X: "aklr-gpu-mi355x"}
 EVAL_LABEL = "ci:eval"
 DEFINITION = ("operator.py", "reference.py", "baseline.py", "initializer.py")
 # What an existing workload needs, less than MIN_SPEEDUP: timings vary, and a kernel near it is not to fail
