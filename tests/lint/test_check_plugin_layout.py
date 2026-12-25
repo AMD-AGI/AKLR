@@ -30,6 +30,7 @@ layout = load("scripts/lint/check_plugin_layout.py")
 
 P = "aklr/plugins"
 K, L, M = f"{P}/sglang/kernels", f"{P}/sglang/layers", f"{P}/sglang/models"
+MONO = f"{P}/sglang/monokernels"
 SPARSE = f"{K}/attention/dsa/sparse"  # sglang/kernels/ops/attention/dsa/sparse.py
 MACHINES = {"MI300X": "gfx942", "MI355X": "gfx950"}
 
@@ -72,10 +73,16 @@ GOOD = {
     f"{M}/glm53/layers/moe/__init__.py": "",
     f"{M}/glm53/layers/moe/operator.py": "",
     f"{M}/glm53/layers/moe/impls/gfx950/00000003.json": "",
-    # declared by a call in the unit's __init__.py; choose.py is the module's own, so the framework's
-    f"{P}/sglang/monokernels/choose.py": "",
-    f"{P}/sglang/monokernels/glm53/__init__.py": 'sgl_monokernel(architecture="Glm", version="==1")\n',
-    f"{P}/sglang/monokernels/glm53/spec.py": "",
+    # a model of its own files and its blocks alone, declared by a call in its __init__.py; choose.py is the
+    # module's own, so the framework's
+    f"{MONO}/choose.py": "",
+    f"{MONO}/glm53/__init__.py": 'sgl_monokernel(architecture="Glm", version="==1")\n',
+    f"{MONO}/glm53/spec.py": "",
+    f"{MONO}/glm53/draft.py": "",
+    f"{MONO}/glm53/check.py": "",
+    f"{MONO}/glm53/embed/__init__.py": "",
+    f"{MONO}/glm53/embed/operator.py": "",
+    f"{MONO}/glm53/embed/impls/gfx950/00000006.json": "",
     # an engine that is a module, laid out by aiter's source files
     f"{P}/aiter/provider.py": "",
     f"{P}/aiter/ops/__init__.py": "",
@@ -136,7 +143,7 @@ def test_a_directory_of_no_engine_or_no_module_is_refused(file, told):
             {f"{M}/qwen/__init__.py": "", f"{M}/qwen/blocks.py": ""},
             [f"{M}/qwen/: a directory here has a model.py"],
         ),
-        ({f"{P}/sglang/monokernels/qwen/__init__.py": ""}, [f"{P}/sglang/monokernels/qwen/: a directory"]),
+        ({f"{MONO}/qwen/__init__.py": ""}, [f"{MONO}/qwen/: a directory here has a __init__.py"]),
     ],
 )
 def test_by_default_a_directory_under_a_module_is_a_unit_that_declares(added, told):
@@ -154,6 +161,28 @@ def test_a_unit_that_is_an_operators_directory_has_an_operator():
         )
     )
     assert line.startswith(f"{L}/activation/: a directory here is an operator's")
+
+
+@pytest.mark.parametrize(
+    ("added", "told"),
+    [
+        ({f"{MONO}/glm53/weights.py": ""}, f"{MONO}/glm53/weights.py: a model's directory holds __init__.py"),
+        # kernels in no block, so with no evaluation
+        (
+            {f"{MONO}/glm53/gfx950/moe.py": "", f"{MONO}/glm53/gfx950/stages/gemv.py": ""},
+            f"{MONO}/glm53/gfx950/: a directory of a model is a block's",
+        ),
+        # a block at a deeper level
+        (
+            {f"{MONO}/glm53/layers/__init__.py": "", f"{MONO}/glm53/layers/moe/__init__.py": ""}
+            | {f"{MONO}/glm53/layers/moe/operator.py": ""},
+            f"{MONO}/glm53/layers/: a directory of a model is a block's",
+        ),
+    ],
+)
+def test_a_mono_kernels_model_holds_its_own_files_and_its_blocks_alone(added, told):
+    (line,) = wrong(added)
+    assert line.startswith(told)
 
 
 OPS = "sglang.kernels.ops."

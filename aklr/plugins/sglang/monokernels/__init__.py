@@ -26,7 +26,8 @@ class SglMonokernel:
     architecture: str  # the model's HF architecture
     # its HF model type: sglang finds a spec registered with one before a spec for the architecture alone
     model_type: str
-    version: str  # the sglang versions the spec is written for, as a requires has them: "==1.0.0"
+    # the sglang versions the spec is written for, as a requires has them: "==1.0.0" or ">=1.0.0,<=1.0.1"
+    version: str
     spec: str = "spec"  # the module of the directory that holds its spec: <package>.<spec>:SPEC
 
     @property

@@ -78,8 +78,7 @@ def choose_kernels(operator: type[Operator], calls: Mapping[str, dict[str, Any]]
             raise RuntimeError(
                 f"{text}. AKLR does not leave a step it took to sglang's own code. AKLR_LOG_LEVEL=INFO logs"
                 f" how the kernels were read; {CHECK_ENV}=1 starts the server on sglang's own code, to"
-                " compare"
-                " with it the kernels there are."
+                " compare with it the kernels there are."
             )
         logger.warning(text, rank=0)
 
@@ -135,7 +134,7 @@ def _missing_kernel_reason(operator: type[Operator], call: dict[str, Any]) -> st
     return "; ".join(told) or f"there is no kernel of it in {directory / 'impls' / arch(device)}"
 
 
-def evaluated_sizes(operator: type[DistOperator], device: torch.device) -> dict[str, int]:
+def evaluated_sizes(operator: type[Operator], device: torch.device) -> dict[str, int]:
     """The axes the operator's kernels on the device were evaluated at one size of, and that size. A call
     that stands for a step's takes them for what sglang sizes by its server (a cache, a table), which the
     runtime picks a kernel by, though the kernel reads it whatever its size: the operator's fingerprint
