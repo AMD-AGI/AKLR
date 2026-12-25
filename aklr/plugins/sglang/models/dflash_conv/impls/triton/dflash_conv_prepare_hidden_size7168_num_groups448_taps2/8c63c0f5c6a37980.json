@@ -97,7 +97,10 @@
       },
       "scalars": {
         "block_size": 5
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 2.437,
+      "microseconds": 2.55
     }
   ],
   "layout_variants": {

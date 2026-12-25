@@ -126,7 +126,10 @@
       "scalars": {
         "eps": 9.999999747378752e-06,
         "block_size": 5
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.764,
+      "microseconds": 4.81
     }
   ],
   "layout_variants": {

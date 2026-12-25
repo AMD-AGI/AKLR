@@ -169,7 +169,10 @@
         "n_tokens": 16384,
         "sort_rows": 319488,
         "sort_blocks": 4992
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.076,
+      "microseconds": 675.0
     }
   ],
   "layout_variants": {

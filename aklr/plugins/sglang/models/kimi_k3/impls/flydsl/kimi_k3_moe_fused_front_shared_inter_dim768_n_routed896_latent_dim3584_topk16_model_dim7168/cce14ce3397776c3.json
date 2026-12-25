@@ -149,7 +149,10 @@
         "beta": 4.0,
         "linear_beta": 25.0,
         "routed_scaling_factor": 1.0
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.37,
+      "microseconds": 24.7
     },
     {
       "axes": {
@@ -159,7 +162,10 @@
         "beta": 4.0,
         "linear_beta": 25.0,
         "routed_scaling_factor": 1.0
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.295,
+      "microseconds": 33.1
     }
   ],
   "layout_variants": {
