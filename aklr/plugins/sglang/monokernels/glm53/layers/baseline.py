@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-import weakref
 from types import SimpleNamespace
 from typing import Any
 
@@ -22,7 +21,6 @@ from aklr.plugins.sglang.monokernels.glm53.layers.reference import (
     ROUTED_SCALE,
     SHUFFLED,
     SM_SCALE,
-    VERIFY_ROWS,
 )
 
 WEIGHT_BLOCK_SIZE = [128, 128]  # the fp8 linears' weight_block_size
@@ -31,14 +29,10 @@ WEIGHT_BLOCK_SIZE = [128, 128]  # the fp8 linears' weight_block_size
 class Glm53LayerBaseline(DistBaseline):
     """Any of GLM-5.3's three kinds of decoder layer as sglang v1.0.0's DeepseekV2DecoderLayer.forward runs it
     in a decode or verify step on a server of several ranks with the cookbook's options (--dsa-decode-backend
-    triton, an fp8 KV cache, SGLANG_OPT_USE_TOPK_V2=false) and aiter v0.1.30's wheel:
-    the functions its modules
-    call, in their order, on the operator's tensors. Which kind is read off the inputs: the indexer runs
-    where the layer is given no topk_indices, the experts where it has them, else the dense MLP.
-
-    The indexer is the one such a server runs: aiter's fused fp8 writer, aiter's paged MQA logits and
-    sgl-kernel's fused top-k. sglang's gfx950 fused indexer, which stores Hadamard-rotated keys, is off
-    there: it finds no aiter headers beside the wheel.
+    triton, an fp8 KV cache, SGLANG_OPT_USE_TOPK_V2=false) and aiter v0.1.30 with its C++ headers: the
+    functions its modules call, in their order, on the operator's tensors. Which kind is read off the inputs:
+    the indexer runs where the layer is given no topk_indices, the experts where it has them, else the dense
+    MLP. The indexer is sglang's gfx950 fused one, which it compiles against aiter's headers.
 
     A server's layer takes the stream as the last layer left it, the ranks' MLP outputs not yet summed, and
     its first launch sums them, adds the residual and normalizes; it leaves its own MLP outputs to the next
@@ -46,9 +40,9 @@ class Glm53LayerBaseline(DistBaseline):
     and the MLP outputs are summed by one more fused all-reduce whose norm nobody reads: a small launch more
     than a server's layer.
 
-    What a server derives once a step for all its layers is not this layer's work: the tables _step derives
-    are derived once for each page table given, and the longest context, which a server knows on the host,
-    is read from positions, in a CUDA graph's capture the last call's before it.
+    What a server derives once is not this layer's work: the fused indexer, with its copies of k_norm in fp32,
+    is made once for each k_norm_weight given, and the longest context, which a server knows on the host, is
+    read from positions, in a CUDA graph's capture the last call's before it.
 
     setup makes the group as a server makes its own, with the communicators a server's has, patches aiter's
     MoE sort for small batches as sglang's aiter runner does at its start, and makes the KV cache's scale the
@@ -59,7 +53,7 @@ class Glm53LayerBaseline(DistBaseline):
     group: Any = None
     k_scale: Any = None
     longest: int = INDEX_TOPK
-    steps: dict[int, tuple[Any, int, tuple[Any, ...]]] = {}
+    indexers: dict[int, Any] = {}  # by the id of the k_norm_weight each holds
 
     @classmethod
     def setup(cls) -> None:
@@ -75,7 +69,7 @@ class Glm53LayerBaseline(DistBaseline):
 
     @classmethod
     def teardown(cls) -> None:
-        cls.steps.clear()
+        cls.indexers.clear()
         cls.group.destroy()
         cls.group = cls.k_scale = None
 
@@ -123,116 +117,52 @@ class Glm53LayerBaseline(DistBaseline):
         return fused
 
     def _index(self, c: dict[str, Any], x: torch.Tensor, q_lora: torch.Tensor) -> torch.Tensor:
-        """Indexer.forward_cuda on aiter's fused fp8 writer (_aiter_fused_fp8_prepare_and_store), then
-        _get_topk_paged: the rows' keys written, their top-k slots returned. The index scores are a verify
-        step's, the rows four a request, where the rows come by fours, else a decode step's, a request a
-        row. The rotary tables are the indexer's own where the layer is given them, else sglang's views of
-        the attention's.
-        """
-        from sgl_kernel import fast_topk_transform_fused
-        from sglang.kernels.ops.attention.dsa.fp8_fused_writer_hip import aiter_fused_fp8_qk_write
-        from sglang.kernels.ops.attention.dsa.paged_mqa_logits import (
-            aiter_paged_mqa_logits,
-            aiter_paged_mqa_logits_verify,
-        )
-        from sglang.srt.layers.quantization.unquant import UnquantizedLinearMethod
-
-        index_heads = c["weights_proj_weight"].shape[0]
-        cache, page_table, seq_lens = c["index_k_cache"], c["page_table"], c["seq_lens"]
-        rows = x.shape[0]
-        query = _linear(q_lora, c["wq_b_weight"], c["wq_b_scale"]).view(rows, index_heads, INDEX_DIM)
-        key = _linear(x, c["wk_weight"], c["wk_scale"])
-        gates_raw = UnquantizedLinearMethod().apply(SimpleNamespace(weight=c["weights_proj_weight"]), x)
-        q_fp8 = torch.empty_like(query, dtype=FP8)
-        gates = torch.empty_like(gates_raw, dtype=torch.float32)
-        aiter_fused_fp8_qk_write(
-            query,
-            q_fp8,
-            gates_raw,
-            gates,
-            key,
-            cache.view(-1, INDEX_PAGE, INDEX_DIM + 4).view(FP8),
-            c["out_cache_loc"],
-            c["k_norm_weight"],
-            c["k_norm_bias"],
-            c["positions"],
-            c["index_cos"] if "index_cos" in c else c["cos_cache"].view(-1, ROPE_DIM // 2),
-            c["index_sin"] if "index_sin" in c else c["sin_cache"].view(-1, ROPE_DIM // 2),
-            INDEX_EPS,
-            128,
-            "ue8m0",
-            INDEX_DIM**-0.5 * index_heads**-0.5,
-            preshuffle=True,
-            is_neox=False,
-            compute_all_q_rope=True,
-        )
-        page_table_1, cu_seqlens_q, request_lens, request_tables, schedule = self._step(page_table, seq_lens)
-        pages = cache.view(-1, INDEX_PAGE, 1, INDEX_DIM + 4)
-        widest = page_table.shape[1] * INDEX_PAGE
-        if request_lens is not None:
-            logits = aiter_paged_mqa_logits_verify(
-                q_fp8,
-                pages,
-                gates,
-                request_lens,
-                request_tables,
-                widest,
-                q_offset=rows,
-                B=rows // VERIFY_ROWS,
-                next_n=VERIFY_ROWS,
-                kv_block_size=INDEX_PAGE,
-            )
-        else:
-            logits = aiter_paged_mqa_logits(
-                q_fp8,
-                pages,
-                gates,
-                seq_lens,
-                page_table,
-                widest,
-                preshuffle=True,
-                kv_block_size=INDEX_PAGE,
-                persistent_schedule=schedule,
-            )
-        return fast_topk_transform_fused(
-            score=logits,
-            lengths=seq_lens,
-            page_table_size_1=page_table_1,
-            cu_seqlens_q=cu_seqlens_q,
-            topk=INDEX_TOPK,
-            row_starts=None,
+        """Indexer._gfx950_fused_decode: the rows' keys written, their top-k slots returned."""
+        cache, page_table = c["index_k_cache"].view(FP8), c["page_table"]
+        fused = self.indexers.get(id(c["k_norm_weight"])) or self._fused_indexer(c)
+        if not fused.ensure_workspace(
+            device=x.device, max_cols=page_table.shape[1] * INDEX_PAGE, fp8_dtype=FP8
+        ):
+            raise NotImplementedError("sglang's fused indexer has no workspace of this page table's width")
+        return fused.run(
+            x=x,
+            q_lora=q_lora,
+            positions=c["positions"],
+            out_cache_loc=c["out_cache_loc"],
+            kv_cache=cache.view(-1, INDEX_PAGE, INDEX_DIM + 4),
+            kv_cache_read=cache,
+            seqlens_int32=c["seq_lens"],
+            row_ends_int32=c["seq_lens"],
+            page_table_64=page_table,
+            rows=x.shape[0],
         )
 
     @classmethod
-    def _step(cls, page_table: torch.Tensor, seq_lens: torch.Tensor) -> tuple[Any, ...]:
-        """What a server derives once a step, for all its layers, from the tables given: the table of every
-        position's KV slot (page_table_1, the fused top-k's), the rows' offsets among themselves, and, of a
-        verify step, each request's length and page table (verify_paged_mqa_logits'), of a decode step,
-        aiter's schedule (paged_logits_persistent_schedule's); None each where the step is the other.
-        Derived once for a page table and held while it lives.
-        """
-        from sglang.kernels.ops.attention.dsa.paged_mqa_logits import (
-            aiter_paged_mqa_logits_persistent_schedule,
+    def _fused_indexer(cls, c: dict[str, Any]) -> Any:
+        """sglang's Gfx950FusedIndexer of an Indexer with c's weights, and the workspace it runs in."""
+        from sglang.srt.layers.attention.dsa.gfx950_fused_indexer import (
+            Gfx950FusedIndexer,
+            prealloc_workspace,
         )
+        from sglang.srt.layers.quantization.unquant import UnquantizedLinearMethod
 
-        held = cls.steps.get(id(page_table))
-        if held is not None and held[0]() is page_table and held[1] == page_table._version:
-            return held[2]
-        rows, widest = page_table.shape[0], page_table.shape[1] * INDEX_PAGE
-        at = torch.arange(widest, device=page_table.device, dtype=torch.int32)
-        page_table_1 = page_table[:, at // INDEX_PAGE] * INDEX_PAGE + at % INDEX_PAGE
-        cu_seqlens_q = torch.arange(rows + 1, device=page_table.device, dtype=torch.int32)
-        request_lens = request_tables = schedule = None
-        if rows % VERIFY_ROWS == 0:
-            request_lens = seq_lens.reshape(-1)[VERIFY_ROWS - 1 : rows : VERIFY_ROWS].contiguous()
-            request_tables = page_table[:rows:VERIFY_ROWS].contiguous()
-        else:
-            schedule = aiter_paged_mqa_logits_persistent_schedule(seq_lens, widest)
-        derived = (page_table_1, cu_seqlens_q, request_lens, request_tables, schedule)
-        for key in [key for key, (table, _, _) in cls.steps.items() if table() is None]:
-            del cls.steps[key]
-        cls.steps[id(page_table)] = (weakref.ref(page_table), page_table._version, derived)
-        return derived
+        gates = SimpleNamespace(weight=c["weights_proj_weight"])
+        indexer = SimpleNamespace(
+            n_heads=c["weights_proj_weight"].shape[0],
+            softmax_scale=INDEX_DIM**-0.5,
+            wq_b=_Fp8Linear(c["wq_b_weight"], c["wq_b_scale"]),
+            wk=_Fp8Linear(c["wk_weight"], c["wk_scale"]),
+            _project_head_gates=lambda x: UnquantizedLinearMethod().apply(gates, x),
+            k_norm=SimpleNamespace(
+                weight=c["k_norm_weight"], bias=c["k_norm_bias"], variance_epsilon=INDEX_EPS
+            ),
+            rotary_emb=SimpleNamespace(cos_cache=c["cos_cache"], sin_cache=c["sin_cache"]),
+        )
+        prealloc_workspace(
+            device=c["page_table"].device, max_cols=c["page_table"].shape[1] * INDEX_PAGE, fp8_dtype=FP8
+        )
+        fused = cls.indexers[id(c["k_norm_weight"])] = Gfx950FusedIndexer(indexer)
+        return fused
 
     def _attention(
         self,
@@ -293,6 +223,16 @@ class Glm53LayerBaseline(DistBaseline):
         )
         out = rocm_absorb_v_bmm(attn, attended.view(-1, heads, kv_lora))
         return _linear(out, c["o_weight"], c["o_scale"])
+
+
+class _Fp8Linear:
+    """A block-fp8 ReplicatedLinear, as the fused indexer calls it."""
+
+    def __init__(self, weight: torch.Tensor, scale: torch.Tensor) -> None:
+        self.weight, self.scale = weight, scale
+
+    def __call__(self, x: torch.Tensor) -> tuple[torch.Tensor, None]:
+        return _linear(x, self.weight, self.scale), None
 
 
 def _linear(x: torch.Tensor, weight: torch.Tensor, scale: torch.Tensor) -> torch.Tensor:

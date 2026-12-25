@@ -6,16 +6,14 @@ check: after a verify step it runs a draft extend step, of that step's rows, the
 row a request. sglang's mono-kernel entry hands a spec a server's verify steps alone, so none of the draft's.
 So, as sgl-amd-mono does, the draft model's forward is wrapped when this is built: a draft extend step,
 and a draft decode step that carries the draft extend step's top-k, of up to 16 rows (SERVED_ROWS), is run
-here,
-any other by the forward it wraps, sglang's own.
+here, any other by the forward it wraps, sglang's own.
 
 A step run here is sglang's forward of the draft model, part by part: the layer's input (the token
 embedding, enorm, hnorm and eh_proj) and the layer, each by AKLR's kernel of it, then the final norm and
 the logits processor, which are sglang's own. A step taken is never left to sglang's own entry or layer:
 where a kernel is missing or cannot run, the server stops with an error that tells why, most when it
-starts. With the check switch on (AKLR_PLUGIN_SGLANG_MONO_CHECK=1)
-the steps are run
-by check.py's CheckedDraftMonoRunner instead.
+starts. With the check switch on (AKLR_PLUGIN_SGLANG_MONO_CHECK=1) the steps are run by check.py's
+CheckedDraftMonoRunner instead.
 """
 
 import functools
@@ -56,7 +54,7 @@ from aklr.plugins.sglang.monokernels.glm53.spec import (
 
 class DraftMonoRunner:
     """What runs the draft model's steps: DeepseekV3ForCausalLMNextN.forward and the
-    DeepseekModelNextN.forward it calls, as sglang 1.0.0 has them (a test tells when they change), without
+    DeepseekModelNextN.forward it calls, as sglang 1.0.0, the one version declared, has them, without
     the branches no step taken here runs:
     - an idle step, a step of multimodal embeddings: not taken (_supports_step);
     - an NPU's rotation of the hidden states, a ReplicatedLinear eh_proj (a quark checkpoint's): sglang
@@ -242,7 +240,7 @@ def model_disable_reasons(model: Any, hf_config: Any, copies: dict) -> list[str]
     return reasons
 
 
-# the most a kernel may be from sglang's own, which sums in another order; the worst layer served was 0.24
+# the most a kernel may be from sglang's own, which sums in another order; the worst layer served was 0.347
 NUMERICS = Numerics(
     kind=NumericsKind.TOLERANCE,
     bounds={"entry.out.max_abs": 0.02, "layer.out.rel": 0.35},
