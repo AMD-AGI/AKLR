@@ -122,7 +122,10 @@
         "n_seqs": 1,
         "n_offsets": 2,
         "n_lines": 64
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.966,
+      "microseconds": 49.7
     },
     {
       "axes": {
@@ -130,7 +133,10 @@
         "n_seqs": 2,
         "n_offsets": 3,
         "n_lines": 64
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 2.789,
+      "microseconds": 76.7
     }
   ],
   "layout_variants": {

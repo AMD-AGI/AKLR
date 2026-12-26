@@ -319,7 +319,9 @@ jobs:
             # shellcheck disable=SC2086 # PLUGINS is a list of flags
             python3 -m aklr validate "${flags[@]}" $PLUGINS --out "$reports/validation-report" \
               2>&1 | tee "$state/validation-report.log" || plugins=$?
-            python3 -m aklr validate "${flags[@]}" --under aklr/plugins/aiter --no-timing --out "$reports/validation-check" \
+            # Not sanitized or verified again: aiter-test does both.
+            python3 -m aklr validate "${flags[@]}" --under aklr/plugins/aiter --validators audit,bench --no-timing \
+              --out "$reports/validation-check" \
               2>&1 | tee "$state/validation-check.log" || ops=$?
             echo '::endgroup::'
             # The log ends with the second validation's conclusion: repeat what failed in each.
@@ -379,7 +381,8 @@ jobs:
           retention-days: 90
 
   # sglang-test: the sglang image as it ships, AKLR alone installed. Its plugins are timed against
-  # sglang's own code; aklr/plugins/aiter is built and checked only, its timing being aiter-test's.
+  # sglang's own code; aklr/plugins/aiter is built and checked for accuracy only: timing,
+  # sanitize and verify are aiter-test's.
   # aklr/plugins/vllm is vllm-test's.
   sglang-test:
     needs: code-lint
@@ -409,7 +412,7 @@ jobs:
           retention-days: 90
 
   # vllm-test: the vllm image as it ships, AKLR alone installed. aklr/plugins/vllm is timed in it;
-  # aklr/plugins/aiter is built and checked only, as in sglang-test.
+  # aklr/plugins/aiter is built and checked for accuracy only, as in sglang-test.
   vllm-test:
     needs: code-lint
     if: needs.code-lint.outputs.gpu_enabled == 'true'

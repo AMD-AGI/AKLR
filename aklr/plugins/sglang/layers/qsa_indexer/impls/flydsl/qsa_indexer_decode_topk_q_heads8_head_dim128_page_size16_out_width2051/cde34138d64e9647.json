@@ -143,7 +143,7 @@
         "max_pages": 4096
       },
       "accuracy": "passed",
-      "speedup": 4.26,
+      "speedup": 4.29,
       "microseconds": 20.7
     },
     {
@@ -153,8 +153,8 @@
         "max_pages": 4096
       },
       "accuracy": "passed",
-      "speedup": 5.172,
-      "microseconds": 22.4
+      "speedup": 5.2,
+      "microseconds": 22.2
     },
     {
       "axes": {
@@ -163,7 +163,7 @@
         "max_pages": 4096
       },
       "accuracy": "passed",
-      "speedup": 4.793,
+      "speedup": 4.8,
       "microseconds": 27.1
     },
     {
@@ -173,8 +173,8 @@
         "max_pages": 4096
       },
       "accuracy": "passed",
-      "speedup": 5.793,
-      "microseconds": 27.9
+      "speedup": 5.784,
+      "microseconds": 27.7
     },
     {
       "axes": {
@@ -183,8 +183,8 @@
         "max_pages": 4096
       },
       "accuracy": "passed",
-      "speedup": 4.511,
-      "microseconds": 36.4
+      "speedup": 4.487,
+      "microseconds": 36.7
     },
     {
       "axes": {
@@ -193,8 +193,8 @@
         "max_pages": 4096
       },
       "accuracy": "passed",
-      "speedup": 5.447,
-      "microseconds": 34.3
+      "speedup": 5.461,
+      "microseconds": 34.4
     },
     {
       "axes": {
@@ -203,8 +203,8 @@
         "max_pages": 4096
       },
       "accuracy": "passed",
-      "speedup": 5.307,
-      "microseconds": 38.2
+      "speedup": 5.321,
+      "microseconds": 38.4
     },
     {
       "axes": {
@@ -213,8 +213,8 @@
         "max_pages": 4096
       },
       "accuracy": "passed",
-      "speedup": 6.431,
-      "microseconds": 38.8
+      "speedup": 6.426,
+      "microseconds": 39.3
     },
     {
       "axes": {
@@ -223,8 +223,8 @@
         "max_pages": 4096
       },
       "accuracy": "passed",
-      "speedup": 5.326,
-      "microseconds": 47.8
+      "speedup": 5.365,
+      "microseconds": 46.9
     },
     {
       "axes": {
@@ -233,8 +233,8 @@
         "max_pages": 4096
       },
       "accuracy": "passed",
-      "speedup": 6.078,
-      "microseconds": 48.2
+      "speedup": 6.122,
+      "microseconds": 48.1
     },
     {
       "axes": {
@@ -243,8 +243,8 @@
         "max_pages": 4096
       },
       "accuracy": "passed",
-      "speedup": 5.744,
-      "microseconds": 56.4
+      "speedup": 5.781,
+      "microseconds": 56.5
     },
     {
       "axes": {
@@ -253,8 +253,8 @@
         "max_pages": 4096
       },
       "accuracy": "passed",
-      "speedup": 9.854,
-      "microseconds": 57.9
+      "speedup": 9.877,
+      "microseconds": 57.6
     },
     {
       "axes": {
@@ -263,8 +263,8 @@
         "max_pages": 4096
       },
       "accuracy": "passed",
-      "speedup": 7.718,
-      "microseconds": 74.9
+      "speedup": 7.599,
+      "microseconds": 75.2
     },
     {
       "axes": {
@@ -273,8 +273,8 @@
         "max_pages": 4096
       },
       "accuracy": "passed",
-      "speedup": 7.352,
-      "microseconds": 80.0
+      "speedup": 7.375,
+      "microseconds": 79.5
     },
     {
       "axes": {
@@ -283,8 +283,8 @@
         "max_pages": 4096
       },
       "accuracy": "passed",
-      "speedup": 7.816,
-      "microseconds": 79.0
+      "speedup": 7.758,
+      "microseconds": 78.9
     },
     {
       "axes": {
@@ -293,8 +293,8 @@
         "max_pages": 4096
       },
       "accuracy": "passed",
-      "speedup": 8.292,
-      "microseconds": 76.6
+      "speedup": 8.231,
+      "microseconds": 76.4
     },
     {
       "axes": {
@@ -303,8 +303,8 @@
         "max_pages": 4096
       },
       "accuracy": "passed",
-      "speedup": 6.764,
-      "microseconds": 94.1
+      "speedup": 6.72,
+      "microseconds": 95.9
     },
     {
       "axes": {
@@ -313,8 +313,8 @@
         "max_pages": 4096
       },
       "accuracy": "passed",
-      "speedup": 6.825,
-      "microseconds": 93.7
+      "speedup": 6.759,
+      "microseconds": 94.4
     },
     {
       "axes": {
@@ -323,8 +323,8 @@
         "max_pages": 4096
       },
       "accuracy": "passed",
-      "speedup": 8.372,
-      "microseconds": 97.9
+      "speedup": 8.394,
+      "microseconds": 97.6
     },
     {
       "axes": {
@@ -333,8 +333,8 @@
         "max_pages": 4096
       },
       "accuracy": "passed",
-      "speedup": 10.457,
-      "microseconds": 94.7
+      "speedup": 10.315,
+      "microseconds": 96.4
     },
     {
       "axes": {
@@ -343,8 +343,8 @@
         "max_pages": 4096
       },
       "accuracy": "passed",
-      "speedup": 8.467,
-      "microseconds": 113.0
+      "speedup": 8.263,
+      "microseconds": 115.0
     },
     {
       "axes": {
@@ -353,8 +353,8 @@
         "max_pages": 4096
       },
       "accuracy": "passed",
-      "speedup": 8.716,
-      "microseconds": 121.0
+      "speedup": 8.601,
+      "microseconds": 122.0
     },
     {
       "axes": {
@@ -363,8 +363,8 @@
         "max_pages": 4096
       },
       "accuracy": "passed",
-      "speedup": 8.418,
-      "microseconds": 132.0
+      "speedup": 8.231,
+      "microseconds": 134.0
     },
     {
       "axes": {
@@ -373,8 +373,8 @@
         "max_pages": 4096
       },
       "accuracy": "passed",
-      "speedup": 8.554,
-      "microseconds": 140.0
+      "speedup": 8.343,
+      "microseconds": 143.0
     },
     {
       "axes": {
@@ -383,7 +383,7 @@
         "max_pages": 4096
       },
       "accuracy": "passed",
-      "speedup": 7.951,
+      "speedup": 7.884,
       "microseconds": 154.0
     },
     {
@@ -393,8 +393,8 @@
         "max_pages": 4096
       },
       "accuracy": "passed",
-      "speedup": 7.794,
-      "microseconds": 163.0
+      "speedup": 7.844,
+      "microseconds": 162.0
     },
     {
       "axes": {
@@ -403,8 +403,8 @@
         "max_pages": 4096
       },
       "accuracy": "passed",
-      "speedup": 7.973,
-      "microseconds": 172.0
+      "speedup": 7.807,
+      "microseconds": 180.0
     },
     {
       "axes": {
@@ -413,8 +413,8 @@
         "max_pages": 4096
       },
       "accuracy": "passed",
-      "speedup": 8.012,
-      "microseconds": 193.0
+      "speedup": 8.348,
+      "microseconds": 183.0
     }
   ],
   "layout_variants": {
