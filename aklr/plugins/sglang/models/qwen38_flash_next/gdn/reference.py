@@ -25,7 +25,7 @@ IN_TWO_PARTS = SNRCriterion(min_db=58)
 
 
 class Qwen38GdnVerifyReference(Reference):
-    """The layer in torch, in fp64 but where sglang rounds, a token of every request at a time. sglang's
+    """The layer in torch, in fp32, rounded where sglang rounds, a token of every request at a time. sglang's
     convolution rounds each tap's product to bf16, so this does: a record's low parts hang on it.
     """
 
@@ -83,20 +83,20 @@ class Qwen38GdnVerifyReference(Reference):
         conv_state[slots] = tokens[..., -history:]
         conv_window[window_indices[live].long()] = tokens[..., 1:]
         products = (tokens.unfold(2, history + 1, 1).float() * conv_weight[:, None].float()).to(BF16)
-        convolved = torch.nn.functional.silu(products.double().sum(-1)).to(BF16).double()
+        convolved = torch.nn.functional.silu(products.float().sum(-1)).to(BF16).float()
         q, k, v = _heads(convolved.transpose(1, 2), k_heads, v_heads, key_dim, value_dim)
         q, k = _normalized(q), _normalized(k)
-        b, a = ba.unflatten(0, (-1, steps))[live].double().chunk(2, dim=-1)
+        b, a = ba.unflatten(0, (-1, steps))[live].float().chunk(2, dim=-1)
         g, beta = _log_decay(a, a_log, dt_bias), b.sigmoid()
 
-        state = delta_state[slots].double()
+        state = delta_state[slots].float()
         first, count = cache_base[rows].long(), write_pos[rows].long()
         for record in range(int(count.max()) if len(live) else 0):
             held = (record < count)[:, None]
             at = (first + record) % ring_len
-            d = ring_d[rows, :, at].double() + ring_d_low[rows, :, at].double()
-            key = ring_k[rows, :, at].double() + ring_k_low[rows, :, at].double()
-            decay = torch.where(held, ring_g[rows, :, at].double(), 0.0)
+            d = ring_d[rows, :, at].float() + ring_d_low[rows, :, at].float()
+            key = ring_k[rows, :, at].float() + ring_k_low[rows, :, at].float()
+            decay = torch.where(held, ring_g[rows, :, at], 0.0)
             state = _advanced(state, decay, torch.where(held[..., None], d, 0.0), key)
         for step in range(steps):
             decayed = state * torch.exp(g[:, step])[..., None, None]
@@ -106,10 +106,10 @@ class Qwen38GdnVerifyReference(Reference):
             stored = count + step < ring_len
             at_rings = (rows[stored], slice(None), (first + count + step)[stored] % ring_len)
             for high, low, value in ((ring_d, ring_d_low, d), (ring_k, ring_k_low, k[:, step])):
-                value = value[stored].float()
+                value = value[stored]
                 high[at_rings] = value.to(BF16)
                 low[at_rings] = (value - value.to(BF16).float()).to(BF16)
-            ring_g[at_rings] = g[stored, step].float()
+            ring_g[at_rings] = g[stored, step]
         return _projected_out(core.flatten(0, 1), qkvz[:, channels:], norm_weight, eps, out_weight, out_scale)
 
     def check(self, actual: dict[str, Any], expected: dict[str, Any]) -> Correctness:
@@ -136,7 +136,7 @@ class Qwen38GdnVerifyReference(Reference):
 
 
 class Qwen38GdnPrefillReference(Reference):
-    """The layer in torch, in fp64 but where sglang rounds, a token of every sequence at a time."""
+    """The layer in torch, in fp32, rounded where sglang rounds, a token of every sequence at a time."""
 
     criteria = {
         "output": {BF16: SNRCriterion(min_db=30)},
@@ -170,8 +170,8 @@ class Qwen38GdnPrefillReference(Reference):
         v_heads, value_dim, key_dim = delta_state.shape[1:]
         k_heads = (channels - v_heads * value_dim) // (2 * key_dim)
         qkvz = _fp8_linear(hidden_states, _unshuffled(qkvz_weight), qkvz_scale)
-        b, a = _fp8_linear(hidden_states, ba_weight, ba_scale).double().chunk(2, dim=-1)
-        g, beta = _log_decay(a, a_log, dt_bias), b.sigmoid().to(BF16).double()
+        b, a = _fp8_linear(hidden_states, ba_weight, ba_scale).float().chunk(2, dim=-1)
+        g, beta = _log_decay(a, a_log, dt_bias), b.sigmoid().to(BF16).float()
         core = torch.empty(hidden_states.shape[0], v_heads, value_dim, dtype=BF16)
 
         slots, starts = cache_indices.long(), cu_seqlens[:-1].long()
@@ -179,25 +179,25 @@ class Qwen38GdnPrefillReference(Reference):
         prefix = has_prefix.nonzero().flatten()
         before = torch.zeros(len(lengths), channels, history, dtype=BF16)
         before[prefix] = conv_state[slots[prefix]]
-        state = torch.zeros(len(lengths), v_heads, value_dim, key_dim, dtype=torch.float64)
-        state[prefix] = delta_state[slots[prefix]].double()
+        state = torch.zeros(len(lengths), v_heads, value_dim, key_dim)
+        state[prefix] = delta_state[slots[prefix]].float()
         # what is stored: a sequence's states, after so many of its tokens, in a slot
         stores = list(zip(range(len(lengths)), lengths, slots.tolist(), strict=True))
         if snapshot_slots is not None and snapshot_tokens is not None:
             taken = zip(range(len(lengths)), snapshot_tokens.tolist(), snapshot_slots.tolist(), strict=True)
             stores += [store for store in taken if store[1] >= 0]
 
-        convolved = torch.empty(hidden_states.shape[0], channels, dtype=torch.float64)
+        convolved = torch.empty(hidden_states.shape[0], channels)
         for index, length in enumerate(lengths):
             begin = int(starts[index])
             tokens = torch.cat((before[index], qkvz[begin : begin + length, :channels].T), dim=1)
             summed = torch.einsum("cti,ci->tc", tokens.unfold(1, history + 1, 1).float(), conv_weight.float())
-            convolved[begin : begin + length] = torch.nn.functional.silu(summed).to(BF16).double()
+            convolved[begin : begin + length] = torch.nn.functional.silu(summed).to(BF16).float()
             for of, after, slot in stores:
                 if of == index:
                     conv_state[slot] = tokens[:, after : after + history]
         q, k, v = _heads(convolved, k_heads, v_heads, key_dim, value_dim)
-        q, k = _normalized(q).to(BF16).double(), _normalized(k).to(BF16).double()
+        q, k = _normalized(q).to(BF16).float(), _normalized(k).to(BF16).float()
 
         order = torch.tensor(sorted(range(len(lengths)), key=lambda index: -lengths[index]))
         for token in range(max(lengths)):
@@ -226,12 +226,12 @@ def _fp8_linear(x: torch.Tensor, weight: torch.Tensor, weight_scale: torch.Tenso
     scale a row [n, 1].
     """
     x = x.float()
-    # In fp64 first: torch divides an fp32 tensor by a number as a product with its inverse, a bit off
-    # triton's quotient, and a code half way between two then falls on the other side.
+    # By a tensor: torch divides by a number as a product with its inverse, a bit off triton's quotient, and a
+    # code half way between two then falls on the other side.
     largest = x.abs().amax(-1, keepdim=True).clamp(min=1e-10)
-    scale = (largest.double() / torch.finfo(FP8_DTYPE).max).float()
+    scale = largest / torch.full_like(largest, torch.finfo(FP8_DTYPE).max)
     codes = (x * scale.reciprocal()).to(FP8_DTYPE)
-    return (codes.double() @ weight.double().T * scale.double() * weight_scale.double().T).to(BF16)
+    return (codes.float() @ weight.float().T * scale * weight_scale.T).to(BF16)
 
 
 def _heads(
@@ -251,7 +251,7 @@ def _normalized(x: torch.Tensor) -> torch.Tensor:
 
 
 def _log_decay(a: torch.Tensor, a_log: torch.Tensor, dt_bias: torch.Tensor) -> torch.Tensor:
-    return -torch.exp(a_log.double()) * torch.nn.functional.softplus(a + dt_bias.double())
+    return -torch.exp(a_log) * torch.nn.functional.softplus(a + dt_bias.float())
 
 
 def _of_value_heads(x: torch.Tensor, v_heads: int) -> torch.Tensor:
@@ -279,7 +279,7 @@ def _projected_out(
     out_scale: torch.Tensor,
 ) -> torch.Tensor:
     """The output of the heads' outputs [m, v_heads, value_dim] and the gate's rows."""
-    core = core.double()
-    normed = core / torch.sqrt(core.square().mean(-1, keepdim=True) + eps) * norm_weight.double()
-    gated = (normed * z.double().sigmoid().view_as(core)).to(BF16)
+    core = core.float()
+    normed = core / torch.sqrt(core.square().mean(-1, keepdim=True) + eps) * norm_weight.float()
+    gated = (normed * z.float().sigmoid().view_as(core)).to(BF16)
     return _fp8_linear(gated.flatten(1), _unshuffled(out_weight), out_scale)
