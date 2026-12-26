@@ -57,6 +57,9 @@
    "PYTHONNOUSERSITE": "1",
    "SGLANG_AITER_HONOR_EXPLICIT_MEM_FRACTION": "1",
    "SGLANG_AITER_K3_OPT": "1",
+   "SGLANG_SIMULATE_ACC_LEN": "3.84",
+   "SGLANG_SIMULATE_ACC_METHOD": "match-expected",
+   "SGLANG_SIMULATE_ACC_TOKEN_MODE": "real-draft-token",
    "SGLANG_TIMEOUT_KEEP_ALIVE": "900",
    "SGLANG_USE_AITER": "1"
   }
@@ -66,5 +69,5 @@
   "poll_s": 10,
   "point_timeout_s": 3600
  },
- "notes": "The SGLang cookbook's MI355X command for Kimi-K3 (DSpark block 7), as AgentX serves it: with SGLANG_AITER_HONOR_EXPLICIT_MEM_FRACTION, without which SGLang 0.5.23 scales --mem-fraction-static 0.85 to 0.7225 under the AITER backend and does not start; TP8, DCP8. Both modes serve on stack.json's AITER, which has the aiter.plugin AKLR serves AITER's ops through (the install gives SGLang 0.5.23's SiTU call the weights' gate/up layout that AITER reads, as sgl-project/sglang#51000 does); the hub holds RadixArk/Kimi-K3-DSpark beside the model."
+ "notes": "The SGLang cookbook's MI355X command for Kimi-K3 (DSpark block 7), as AgentX serves it: with SGLANG_AITER_HONOR_EXPLICIT_MEM_FRACTION, without which SGLang 0.5.23 scales --mem-fraction-static 0.85 to 0.7225 under the AITER backend and does not start; TP8, DCP8. Both modes serve on stack.json's AITER, which has the aiter.plugin AKLR serves AITER's ops through (the install gives SGLang 0.5.23's SiTU call the weights' gate/up layout that AITER reads, as sgl-project/sglang#51000 does); the hub holds RadixArk/Kimi-K3-DSpark beside the model. Simulated acceptance at InferenceX's golden acceptance length 3.84 of 7 draft tokens (kimi-k3__dspark__kimi-k3-dspark__probabilistic-default at InferenceX 70180aff, the value its build_overrides sets for this command), as InferenceX's throughput runs: the target does not check the drafts, so both modes accept the same number of tokens a step."
 }
