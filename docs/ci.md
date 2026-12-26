@@ -52,7 +52,7 @@ flowchart TB
 
 ## 3 改动检查（已实现）
 
-改动检查是单独的一项，不在上面的流程里。每个 PR 都运行，它的结果不影响其他检查。它定义在 `.github/workflows/change-check.yaml`，检查的逻辑在 `.github/scripts/check_changes.py`。只由 workflow 调用的脚本都放在 `.github/scripts/` 下。
+改动检查是单独的一项，不在上面的流程里。要合入 `main` 或 `refactor/main` 的 PR 都运行，它的结果不影响其他检查。它定义在 `.github/workflows/change-check.yaml`，检查的逻辑在 `.github/scripts/check_changes.py`。只由 workflow 调用的脚本都放在 `.github/scripts/` 下。
 
 它只是提醒 reviewer：这个 PR 动了一般不该动的文件，需要留意。现阶段它不拦合入，改动该不该有，由 reviewer 判断。以后可能改成拦合入。
 
@@ -62,7 +62,7 @@ flowchart TB
 - 结果文件：算子目录或模型目录里 `results/` 下的文件。
 - symlink（指向另一个文件或目录的链接）和 submodule，不管在哪个目录。一个名叫 `results` 的 symlink 可以指向别的目录，运行时就会把那个目录里的文件当成结果文件读取。
 
-workflow 和脚本用的都是目标分支上的那一份，不用 PR 自己带的。这样 PR 不能通过修改它们来关掉提醒。
+脚本用的是目标分支上的那一份，不用 PR 自己带的，这样 PR 改了脚本也不影响这次检查。workflow 用的是 PR 里的，PR 改了它时，reviewer 能在改动里看到。
 
 在本地运行同样的检查：
 

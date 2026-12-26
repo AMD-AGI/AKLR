@@ -3,10 +3,12 @@ name: change-check
 # Tells a reviewer that a pull request changes the framework or a result file. It is apart from the other
 # checks, and it does not keep a pull request from merging: docs/ci.md.
 #
-# pull_request_target runs this file and the script as the base branch has them, so a pull request cannot
-# turn the check off. The pull request's commits are fetched to list its files. Nothing of them is run.
+# Not pull_request_target: GitHub runs that from the default branch alone, whatever branch a pull request
+# is for. The script is run as the base branch has it. The pull request's commits are fetched to list its
+# files. Nothing of them is run.
 on:
-  pull_request_target:
+  pull_request:
+    branches: [main, refactor/main]
 
 permissions:
   contents: read
@@ -17,6 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.base_ref }}
           # the whole history: the files are those changed since the pull request left the base branch
           fetch-depth: 0
       - name: fetch the pull request's commits
