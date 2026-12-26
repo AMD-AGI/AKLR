@@ -40,6 +40,11 @@ HIP 源码：
 
    例外只有一条指令：`v_mfma_scale_f32_16x16x128_f8f6f4`。ROCm 的汇编器写不出它的全部内容，所以它可以写成 `.long`，并在同一行的注释里写出这条指令。`static_check` 会核对这几个数字确实是这条指令的编码。
 
+`triton` 和 `flydsl` 的 kernel 的源码，多卡算子的除外。编译哪个版本只能由输入决定，原因见 [../core/README.md](../core/README.md) 第 3.4.1 节：
+
+9. 只 import `torch`、`triton`、`flydsl`、`numpy`，和标准库里只做计算的模块，例如 `functools`、`math`。完整的名单是 `static_check.py` 的 `DSL_IMPORTED`。
+10. `torch.cuda` 里只使用 `current_device`、`current_stream`、`device`、`get_device_properties`、`synchronize`。完整的名单是 `static_check.py` 的 `DSL_ASKED`。
+
 ### 1.2 correctness
 
 在每组输入上运行 kernel 和 Reference，由 Reference 判定 kernel 的结果是否正确。
@@ -48,6 +53,7 @@ HIP 源码：
 
 - kernel 的结果与 Reference 不一致。
 - kernel 运行时报错。
+- kernel 有提前编译的产物，但用到了产物里没有的版本。
 - kernel 的入口函数与算子的定义不一致：参数的名字、顺序，或者可以不传的参数的默认值。
 
 这个 task 也会运行 Baseline，并用同样的方法判定它的结果。Baseline 的结果不对或运行报错时，结果里会记下来，报告里标出 `CHECK`，需要有人去查原因。这不影响这个 task 对 kernel 的判定。

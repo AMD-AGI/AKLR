@@ -56,6 +56,20 @@ REJECTED = {  # what static_check says of a kernel -> the kernel
     "calls print": HEAD + "    print(a)\n    return a + b\n",
     "a global statement": "CALLS = 0\n" + HEAD + "    global CALLS\n    CALLS += 1\n    return a + b\n",
 }
+DSL_PASSED = [  # what a triton or flydsl kernel may use
+    "import functools\nimport torch\n" + HEAD + "    torch.cuda.current_stream(a.device)\n    return a + b\n",
+    "import torch\n"
+    + HEAD
+    + "    n = torch.cuda.get_device_properties(0).multi_processor_count\n    return a\n",
+]
+DSL_REJECTED = {  # what static_check says of one that uses what it may not -> the kernel
+    "imports os": "import os\n" + SOURCE,
+    "imports time": "from time import time_ns\n" + SOURCE,
+    "uses torch.cuda.mem_get_info": "from torch import cuda as c\n" + HEAD + "    return c.mem_get_info()\n",
+    "uses torch.cuda.memory_allocated": "from torch.cuda import memory_allocated\n"
+    + HEAD
+    + "    return memory_allocated()\n",
+}
 HIP_REJECTED = {  # what it says of a hip kernel -> the kernel
     "TORCH_LIBRARY other than as": HIP_SOURCE.replace(
         "TORCH_LIBRARY_EXPAND(TORCH_EXTENSION_NAME", "TORCH_LIBRARY(sum"
@@ -100,6 +114,14 @@ def test_static_check_fails_a_kernel_by_its_sources_alone(operator):
     right, *rejected = of_sources("static_check", operator, [SOURCE, *REJECTED.values()])
     assert right.passed
     for result, said in zip(rejected, REJECTED, strict=True):
+        assert not result.passed
+        assert said in result.reason
+
+
+def test_static_check_fails_a_dsl_kernel_that_asks_for_more_than_its_inputs(operator):
+    assert all(result.passed for result in of_sources("static_check", operator, DSL_PASSED))
+    rejected = of_sources("static_check", operator, list(DSL_REJECTED.values()))
+    for result, said in zip(rejected, DSL_REJECTED, strict=True):
         assert not result.passed
         assert said in result.reason
 

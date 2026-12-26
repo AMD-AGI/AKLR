@@ -80,13 +80,27 @@ def _plain(trace: str, step: list[list[int]], ranks: int, rank: int, drawn: torc
     }
 
 
+def _no_schedule() -> dict[str, Any]:
+    """The schedule's tensors on the CPU, where aiter makes none: a kernel is only compiled there, and only
+    aiter's own reads them.
+    """
+    schedule = {name: torch.zeros(1, dtype=torch.int32) for name in SCHEDULE}
+    return schedule | {
+        "work_meta_data": torch.zeros(1, dtype=torch.uint64),
+        "work_info_set": torch.zeros(1, 1, dtype=torch.int32),
+        "reduce_final_map": torch.zeros(1, 1, dtype=torch.int32),
+    }
+
+
 def _sparse_schedule(inputs: dict[str, Any], longest: int) -> dict[str, torch.Tensor]:
     """aiter's schedule for these inputs, as the engine makes it for sparse attention:
     buffers sized once for MAX_ROWS rows, filled for this call's rows.
     """
+    q, kv = inputs["q"], inputs["kv_buffer"]
+    if not q.is_cuda:
+        return _no_schedule()
     from aiter import get_mla_metadata_info_v1, get_mla_metadata_v1  # on use: AKLR also loads without aiter
 
-    q, kv = inputs["q"], inputs["kv_buffer"]
     sizes = get_mla_metadata_info_v1(
         MAX_ROWS, 1, q.shape[1], q.dtype, kv.dtype, is_sparse=True, fast_mode=True
     )
@@ -123,9 +137,11 @@ def _plain_schedule(inputs: dict[str, Any]) -> dict[str, Any]:
     as many parts a request at most as the GPU has CUs, which it passes as num_kv_splits too, round robin
     with context parallel.
     """
+    q, kv, queries = inputs["q"], inputs["kv_buffer"], inputs["max_seqlen_q"]
+    if not q.is_cuda:
+        return _no_schedule() | {"num_kv_splits": 1}
     from aiter import get_mla_metadata_info_v1, get_mla_metadata_v1  # on use: AKLR also loads without aiter
 
-    q, kv, queries = inputs["q"], inputs["kv_buffer"], inputs["max_seqlen_q"]
     requests = inputs["kv_indptr"].shape[0] - 1
     splits = torch.cuda.get_device_properties(q.device).multi_processor_count
     sizes = get_mla_metadata_info_v1(

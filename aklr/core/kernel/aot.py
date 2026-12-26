@@ -8,6 +8,7 @@ import os
 import shutil
 import tempfile
 import time
+from collections.abc import Iterator
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import replace
 from multiprocessing import get_context
@@ -15,10 +16,13 @@ from pathlib import Path
 
 from aklr.core.kernel import Kernel
 from aklr.core.kernel.build import BUILDERS, DslBuilder, artifact_path, write_sources
+from aklr.core.kernel.fake_gpu import call_without_data, use_fake_gpu
 from aklr.core.logger import logger
-from aklr.core.operator import Operator
+from aklr.core.operator import DistOperator, FixedValue, Operator, RangeValue, Workload
 from aklr.core.platform.device import Arch
 from aklr.core.platform.versions import toolchain, unsatisfied_requirements
+
+MAX_SIZES = 64  # of a range compiled at every size
 
 
 def build_artifacts(
@@ -37,9 +41,9 @@ def build_artifacts(
     for kernel, operator in kernels:
         if kernel.arch != arch:
             continue
-        needs_precompile = isinstance(BUILDERS[kernel.language], DslBuilder)
+        by_calling = isinstance(BUILDERS[kernel.language], DslBuilder)
         missed = unsatisfied_requirements(operator.requires) + unsatisfied_requirements(kernel.requires)
-        if needs_precompile and not kernel.precompile:
+        if by_calling and issubclass(operator, DistOperator):
             skipped.append(kernel.id)
         elif missed:
             logger.warning("kernel %s is not compiled ahead: %s", kernel.id, "; ".join(missed))
@@ -79,20 +83,28 @@ def _compile(kernels: list[tuple[Kernel, type[Operator]]], directory: Path) -> f
     started = time.monotonic()
     kernel, _ = kernels[0]
     compiled = directory / "compiled"  # the language's own cache, of which the artifact gets a copy
-    _set_target(kernel, compiled)
-    write_sources(kernel.sources, directory)
     builder = BUILDERS[kernel.language]
+    by_calling = isinstance(builder, DslBuilder)
+    if by_calling:
+        os.environ |= {
+            "TRITON_CACHE_DIR": str(compiled),
+            "TRITON_STORE_BINARY_ONLY": "1",
+            "FLYDSL_RUNTIME_CACHE_DIR": str(compiled),
+            "FLYDSL_GPU_ARCH": kernel.arch,
+        }
+        os.environ.pop("ARCH", None)  # some versions of FlyDSL prefer it to FLYDSL_GPU_ARCH
+        use_fake_gpu(kernel.language, Arch(kernel.arch))
+    write_sources(kernel.sources, directory)
     builder.compile(kernel, directory)
-    for kernel, operator in kernels:
-        if kernel.precompile is None:
-            builder.load(kernel, directory)  # raises here, not in serving, where it cannot be loaded
-            continue
-        precompile = builder.load(replace(kernel, entry=kernel.precompile), directory)
-        for workload in kernel.workloads:
-            for inputs in operator.inputs_from_workload(workload, seed=0):
-                precompile(**inputs)
+    entry = builder.load(kernel, directory)  # raises here, not in serving, where it cannot be loaded
+    if by_calling:
+        for kernel, operator in kernels:
+            for workload in kernel.workloads:
+                for part in (workload, *_each_size(workload, operator)):
+                    for inputs in operator.inputs_from_workload(part, seed=0):
+                        call_without_data(entry, inputs)
         if not any(compiled.glob("*/*")):
-            raise RuntimeError(f"{kernel.precompile} compiles nothing")
+            raise RuntimeError(f"{kernel.entry} compiles nothing")
     if compiled.exists():
         unread = shutil.ignore_patterns("*.lock", "*.source", "__grp__*")  # by what loads the artifact
         # copyfile leaves the modes behind: FlyDSL's cache is its owner's alone, an artifact is for all users
@@ -101,37 +113,15 @@ def _compile(kernels: list[tuple[Kernel, type[Operator]]], directory: Path) -> f
     return time.monotonic() - started
 
 
-def _set_target(kernel: Kernel, cache: Path) -> None:
-    """Has the kernel's language compile for its arch, launch nothing, and keep what it compiles in cache."""
-    os.environ |= {
-        "TRITON_CACHE_DIR": str(cache),
-        "TRITON_STORE_BINARY_ONLY": "1",
-        "FLYDSL_RUNTIME_CACHE_DIR": str(cache),
-        "FLYDSL_GPU_ARCH": kernel.arch,
-        "COMPILE_ONLY": "1",  # else FlyDSL launches what is given addresses in place of tensors
-    }
-    os.environ.pop("ARCH", None)  # some versions of FlyDSL prefer it to FLYDSL_GPU_ARCH
-    if kernel.language == "triton":
-        _set_triton_driver(kernel.arch)
-
-
-def _set_triton_driver(arch: str) -> None:
-    """Gives Triton a driver that names the arch, where its own asks the GPU."""
-    from triton.backends.amd.driver import HIPDriver
-    from triton.backends.compiler import GPUTarget
-    from triton.runtime.driver import driver
-
-    class CompilingDriver(HIPDriver):
-        def __init__(self) -> None:
-            """Not HIPDriver's, which loads the HIP runtime."""
-
-        def get_current_target(self) -> GPUTarget:
-            return GPUTarget("hip", str(arch), 64)
-
-        def get_current_device(self) -> int:
-            return 0
-
-        def get_current_stream(self, device: int) -> int:
-            return 0
-
-    driver.set_active(CompilingDriver())
+def _each_size(workload: Workload, operator: type[Operator]) -> Iterator[Workload]:
+    """The workload at each size of its range, where it has one of MAX_SIZES or fewer and is otherwise fixed
+    in full: its test inputs are of some sizes only, and a kernel may be compiled another way for each.
+    """
+    ranges = {name: value for name, value in workload.axes.items() if isinstance(value, RangeValue)}
+    if len(ranges) == 1:
+        ((name, value),) = ranges.items()
+        if value.max - value.min < MAX_SIZES:
+            for size in range(value.min, value.max + 1):
+                sized = replace(workload, axes=workload.axes | {name: FixedValue(size=size)}, traces=[])
+                if operator.is_fixed(sized):
+                    yield sized

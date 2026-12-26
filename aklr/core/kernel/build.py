@@ -70,6 +70,7 @@ class DslBuilder(PythonBuilder):
 
     def __init__(self) -> None:
         self._artifacts: dict[str, Path] = {}  # the caches compiled ahead, by the kernel's directory
+        self.missed = 0  # the versions asked for that no artifact has, or not one that loads
 
     def load(self, kernel: Kernel, directory: Path) -> Callable[..., Any]:
         cache = directory / "cache"
@@ -78,6 +79,10 @@ class DslBuilder(PythonBuilder):
                 self._wrap_cache_manager()
             self._artifacts[directory.name] = cache
         return super().load(kernel, directory)
+
+    def has_artifact(self, name: str) -> bool:
+        """Whether a kernel compiled ahead was loaded from the directory of that name."""
+        return name in self._artifacts
 
     def _find(self, path: str) -> Path | None:
         """What was compiled ahead at path, which has a key of all it was compiled from, so any kernel's is
@@ -111,7 +116,15 @@ class TritonBuilder(DslBuilder):
                     return types.SimpleNamespace(get_group=lambda _: files)
                 except Exception as error:  # noqa: BLE001 - as in build, compiling does without it
                     logger.warning("%s is compiled ahead, but does not load: %s", directory, error)
-            return manager_class(key, **kwargs)
+            own = manager_class(key, **kwargs)
+            original_get_group = own.get_group
+
+            def get_group(metadata: str) -> Any:  # asked for versions alone, not for Triton's launchers
+                self.missed += 1
+                return original_get_group(metadata)
+
+            own.get_group = get_group
+            return own
 
         knobs.cache.manager_class = manager
 
@@ -134,6 +147,8 @@ class FlydslBuilder(DslBuilder):
                         manager.memory_cache[key] = pickle.loads(version.read_bytes())
                     except Exception as error:  # noqa: BLE001 - as in build, compiling does without it
                         logger.warning("%s is compiled ahead, but does not load: %s", version, error)
+                if key not in manager.memory_cache:
+                    self.missed += 1
             return original_get(manager, key)
 
         JitCacheManager.get = get
@@ -311,6 +326,14 @@ def build(kernel: Kernel) -> Callable[..., Any]:
         write_sources(kernel.sources, directory)
     builder.compile(kernel, directory)
     return builder.load(kernel, directory)
+
+
+def versions_missed(kernel: Kernel) -> int:
+    """How many versions were asked for so far that the artifacts lack, 0 where the kernel has loaded none."""
+    builder = BUILDERS[kernel.language]
+    if isinstance(builder, DslBuilder) and builder.has_artifact(artifact_path(kernel).name):
+        return builder.missed
+    return 0
 
 
 def artifact_path(kernel: Kernel) -> Path:
