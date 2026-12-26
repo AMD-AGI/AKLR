@@ -16,6 +16,9 @@ from aklr.plugins.sglang.models.deepseek_v41.contract import (
     DEEPSEEK_V41_HC_BOUNDARY,
     DEEPSEEK_V41_HC_BOUNDARY_POST,
     DEEPSEEK_V41_HC_SINKHORN,
+    DEEPSEEK_V41_RMSNORM_SINKHORN,
+    DEEPSEEK_V41_RMSNORM_SINKHORN_FP8_GRID,
+    DEEPSEEK_V41_RMSNORM_SINKHORN_MXFP8,
     DEEPSEEK_V41_VERIFY_METADATA,
     DEEPSEEK_V41_WO_A_MXFP8,
 )
@@ -31,6 +34,9 @@ __all__ = [
     "deepseek_v41_hc_boundary",
     "deepseek_v41_hc_boundary_post",
     "deepseek_v41_hc_sinkhorn",
+    "deepseek_v41_rmsnorm_sinkhorn",
+    "deepseek_v41_rmsnorm_sinkhorn_fp8_grid",
+    "deepseek_v41_rmsnorm_sinkhorn_mxfp8",
     "deepseek_v41_verify_metadata",
     "deepseek_v41_wo_a_mxfp8",
     "is_dsv41_flash",
@@ -62,6 +68,69 @@ def deepseek_v41_hc_sinkhorn(
     hc_eps,
     k,
     sinkhorn_iters=20,
+    pre=None,
+    post=None,
+    comb=None,
+): ...
+
+
+@api(DEEPSEEK_V41_RMSNORM_SINKHORN)
+def deepseek_v41_rmsnorm_sinkhorn(
+    x,
+    weight,
+    part_mix,
+    part_sq,
+    hc_scale,
+    hc_base,
+    k,
+    sinkhorn_iters=20,
+    eps=1e-6,
+    rms_eps=1e-6,
+    hc_eps=1e-6,
+    normed=None,
+    pre=None,
+    post=None,
+    comb=None,
+): ...
+
+
+@api(DEEPSEEK_V41_RMSNORM_SINKHORN_FP8_GRID)
+def deepseek_v41_rmsnorm_sinkhorn_fp8_grid(
+    x,
+    weight,
+    part_mix,
+    part_sq,
+    hc_scale,
+    hc_base,
+    k,
+    sinkhorn_iters=20,
+    eps=1e-6,
+    rms_eps=1e-6,
+    hc_eps=1e-6,
+    normed=None,
+    fake_quantized=None,
+    pre=None,
+    post=None,
+    comb=None,
+): ...
+
+
+@api(DEEPSEEK_V41_RMSNORM_SINKHORN_MXFP8)
+def deepseek_v41_rmsnorm_sinkhorn_mxfp8(
+    x,
+    weight,
+    part_mix,
+    part_sq,
+    hc_scale,
+    hc_base,
+    k,
+    sinkhorn_iters=20,
+    eps=1e-6,
+    rms_eps=1e-6,
+    hc_eps=1e-6,
+    normed=None,
+    quantized=None,
+    scales=None,
     pre=None,
     post=None,
     comb=None,
@@ -330,16 +399,63 @@ def _hc_mix_reduce_sinkhorn_vec(
     )
 
 
+def _norm_with_coefficients(x, weight, eps, c, *, emit_fp8, fake_quant):
+    """sglang's (quant, norm) of the norm launch that hosts the pending coefficients ``c``, from the op for the
+    outputs the call asks for; the coefficients land in ``c``'s own pre / post / comb. Or why it does not run."""
+    from sglang.kernels.ops.quantization.mxfp8_amd_gfx95 import Fp8GridActivation, Mxfp8Activation
+    from sglang.srt.runtime_context import get_exec
+
+    # the op sums the slices in an order of its own, the same at every batch size, but not sglang's
+    if get_exec().deterministic.enable_deterministic_inference:
+        return FallbackReason.OUT_OF_CONTRACT
+    op = (
+        deepseek_v41_rmsnorm_sinkhorn_mxfp8
+        if fake_quant and emit_fp8
+        else deepseek_v41_rmsnorm_sinkhorn_fp8_grid
+        if fake_quant
+        else deepseek_v41_rmsnorm_sinkhorn
+    )
+    out = op(
+        x,
+        weight,
+        c.part_mix,
+        c.part_sq,
+        c.hc_scale,
+        c.hc_base,
+        k=c.k,
+        sinkhorn_iters=c.sinkhorn_iters,
+        eps=eps,
+        rms_eps=c.rms_eps,
+        hc_eps=c.hc_eps,
+        pre=c._pre,
+        post=c._post,
+        comb=c._comb,
+    )
+    if isinstance(out, FallbackReason):
+        return out
+    c.materialized = True
+    normed, *quant = out[:-3]
+    if not fake_quant:
+        return None, normed
+    return (Mxfp8Activation(*quant) if emit_fp8 else Fp8GridActivation(*quant)), normed
+
+
 @sglang_route(
     "sglang.kernels.ops.layernorm.mhc_boundary_hip.rmsnorm_with_sinkhorn",
     versions=_VERSIONS,
     around=True,
 )
 def _rmsnorm_with_sinkhorn(orig, x, weight, eps, coefficients, *, emit_fp8=False, fake_quant=True):
-    """From ``MIN_FUSED_NORM_ROWS`` rows, the pending coefficients through the op first; sglang's launch then finds
-    them materialized and runs the norm alone. Below it, or where the op does not run, sglang's fused launch."""
+    """With the coefficients pending: below ``MIN_FUSED_NORM_ROWS`` rows (the decode's and the verify's), the norm
+    and the coefficients through one deepseek_v41_rmsnorm_sinkhorn op, by the outputs the call asks for; from it,
+    the coefficients through deepseek_v41_hc_sinkhorn first, and sglang's launch then finds them materialized and
+    runs the norm alone. Where the op does not run, sglang's fused launch."""
     c = coefficients
-    if not c.materialized and c.num_rows >= MIN_FUSED_NORM_ROWS:
+    if not c.materialized and c.num_rows < MIN_FUSED_NORM_ROWS:
+        out = _norm_with_coefficients(x, weight, eps, c, emit_fp8=emit_fp8, fake_quant=fake_quant)
+        if not isinstance(out, FallbackReason):
+            return out
+    elif not c.materialized:
         reason = _coefficients(
             c.part_mix,
             c.part_sq,

@@ -1,0 +1,182 @@
+{
+  "schema_version": 5,
+  "name": "deepseek_v41_hc_boundary_post_hc_mult4_hidden_size5120_n_mix24_n_slices80",
+  "contract_id": "deepseek_v41_hc_boundary_post@1.0",
+  "description": "With the pending post of x: residual_out[:, k] = post[k] * x + sum_j comb[j, k] * residual[:, j] (fp32, multiplies and adds in that order, none contracted), rounded to bf16; then y, part_mix and part_sq as deepseek_v41_hc_boundary's on residual_out.",
+  "op_type": "deepseek_v41",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows in this call."
+    },
+    "hc_mult": {
+      "type": "const",
+      "value": 4,
+      "description": "Residual copies: 4."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 5120,
+      "description": "Hidden size, a multiple of the slice width."
+    },
+    "n_mix": {
+      "type": "const",
+      "value": 24,
+      "description": "Mixing coefficients per row: (2 + hc_mult) * hc_mult."
+    },
+    "n_slices": {
+      "type": "const",
+      "value": 80,
+      "description": "Partials per row: hidden columns of every copy in slices of hidden_size // n_slices."
+    },
+    "flat_size": {
+      "type": "const",
+      "value": 20480,
+      "description": "Columns of hc_fn: hc_mult * hidden_size."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "x": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The sublayer's output rows."
+    },
+    "residual": {
+      "shape": [
+        "n_tokens",
+        "hc_mult",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The residual copies."
+    },
+    "post": {
+      "shape": [
+        "n_tokens",
+        "hc_mult"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The pending post per copy."
+    },
+    "comb": {
+      "shape": [
+        "n_tokens",
+        "hc_mult",
+        "hc_mult"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The pending comb, [j, k] mixes copy j into copy k."
+    },
+    "pre_prev": {
+      "shape": [
+        "n_tokens",
+        "hc_mult"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The previous pre: each copy's collapse weight."
+    },
+    "hc_fn": {
+      "shape": [
+        "n_mix",
+        "flat_size"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The mixing projection, fp32."
+    }
+  },
+  "outputs": {
+    "residual_out": {
+      "shape": [
+        "n_tokens",
+        "hc_mult",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "The residual copies after the post, bf16."
+    },
+    "y": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "The collapse sum_k pre[k] * copy_k (fp32 in copy order), bf16."
+    },
+    "part_mix": {
+      "shape": [
+        "n_slices",
+        "n_tokens",
+        "n_mix"
+      ],
+      "dtype": "float32",
+      "description": "Per slice s: sum over its columns of every copy of copy * hc_fn, fp32."
+    },
+    "part_sq": {
+      "shape": [
+        "n_slices",
+        "n_tokens"
+      ],
+      "dtype": "float32",
+      "description": "Per slice s: sum over its columns of every copy of copy**2, fp32."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 288
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8.0"
+    },
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"DeepSeek-V4's mHC sublayer boundary: per BLOCK_M rows and SLICE-wide hidden slice, apply the pending post to each\nresidual copy, collapse the copies into y and write the slice's mixing and square partials. The fp32 mixing dot runs\nas two bf16 MFMAs over hc_fn split into its truncated upper half w_hi and the bf16-rounded rest w_lo.\"\"\"\n\nimport triton\nimport triton.language as tl\n\n\n@triton.jit(do_not_specialize=[\"M\"])\ndef _boundary_kernel(\n    x_ptr,\n    res_ptr,\n    post_ptr,\n    comb_ptr,\n    pre_ptr,\n    w_ptr,\n    res_out_ptr,\n    y_ptr,\n    part_mix_ptr,\n    part_sq_ptr,\n    M,\n    H: tl.constexpr,\n    MIX: tl.constexpr,\n    MIX_PAD: tl.constexpr,\n    BLOCK_M: tl.constexpr,\n    SLICE: tl.constexpr,\n    CHUNK: tl.constexpr,\n    HAS_POST: tl.constexpr,\n    HAS_COMBINE: tl.constexpr,\n    EVEN_M: tl.constexpr,\n):\n    pid_m = tl.program_id(0)\n    pid_s = tl.program_id(1)\n    offs_m = (pid_m * BLOCK_M + tl.arange(0, BLOCK_M)).to(tl.int64)\n    if EVEN_M:\n        mask_m = tl.full([BLOCK_M], 1, tl.int1)\n    else:\n        mask_m = offs_m < M\n    m2 = mask_m[:, None]\n    offs_n = tl.arange(0, MIX_PAD)\n    mask_n = offs_n < MIX\n    cj = tl.arange(0, 4)\n    cc = tl.arange(0, 16)\n    if HAS_POST:\n        post_t = tl.load(post_ptr + offs_m[:, None] * 4 + cj[None, :], mask=m2, other=0.0)\n        comb_t = tl.load(comb_ptr + offs_m[:, None] * 16 + cc[None, :], mask=m2, other=0.0)\n    if HAS_COMBINE:\n        pre_t = tl.load(pre_ptr + offs_m[:, None] * 4 + cj[None, :], mask=m2, other=0.0)\n    acc = tl.zeros([BLOCK_M, MIX_PAD], dtype=tl.float32)\n    sq = tl.zeros([BLOCK_M, CHUNK], dtype=tl.float32)\n    for c in tl.static_range(SLICE // CHUNK):\n        offs_h = pid_s * SLICE + c * CHUNK + tl.arange(0, CHUNK)\n        r_off = offs_m[:, None] * (4 * H) + offs_h[None, :]\n        if HAS_POST:\n            xa = tl.load(\n                x_ptr + offs_m[:, None] * H + offs_h[None, :], mask=m2, other=0.0, cache_modifier=\".cg\"\n            ).to(tl.float32)\n            r0 = tl.load(res_ptr + r_off, mask=m2, other=0.0, cache_modifier=\".cg\").to(tl.float32)\n            r1 = tl.load(res_ptr + r_off + H, mask=m2, other=0.0, cache_modifier=\".cg\").to(tl.float32)\n            r2 = tl.load(res_ptr + r_off + 2 * H, mask=m2, other=0.0, cache_modifier=\".cg\").to(tl.float32)\n            r3 = tl.load(res_ptr + r_off + 3 * H, mask=m2, other=0.0, cache_modifier=\".cg\").to(tl.float32)\n        y = tl.zeros([BLOCK_M, CHUNK], dtype=tl.float32)\n        for k in tl.static_range(4):\n            if HAS_POST:\n                pk = tl.sum(tl.where((cj == k)[None, :], post_t, 0.0), axis=1)\n                c0 = tl.sum(tl.where((cc == k)[None, :], comb_t, 0.0), axis=1)\n                c1 = tl.sum(tl.where((cc == 4 + k)[None, :], comb_t, 0.0), axis=1)\n                c2 = tl.sum(tl.where((cc == 8 + k)[None, :], comb_t, 0.0), axis=1)\n                c3 = tl.sum(tl.where((cc == 12 + k)[None, :], comb_t, 0.0), axis=1)\n                v = xa * pk[:, None]\n                v += r0 * c0[:, None]\n                v += r1 * c1[:, None]\n                v += r2 * c2[:, None]\n                v += r3 * c3[:, None]\n                vb = v.to(tl.bfloat16)\n            else:\n                vb = tl.load(res_ptr + r_off + k * H, mask=m2, other=0.0)\n            xt = vb.to(tl.float32)\n            if HAS_COMBINE:\n                pp = tl.sum(tl.where((cj == k)[None, :], pre_t, 0.0), axis=1)\n                y += pp[:, None] * xt\n            w = tl.load(\n                w_ptr + offs_n[None, :] * (4 * H) + k * H + offs_h[:, None], mask=mask_n[None, :], other=0.0\n            )\n            # truncation keeps w's upper 16 bits, so w - w_hi is exact in fp32\n            w_hi = w.to(tl.bfloat16, fp_downcast_rounding=\"rtz\")\n            w_lo = (w - w_hi.to(tl.float32)).to(tl.bfloat16)\n            acc = tl.dot(vb, w_hi, acc)\n            acc = tl.dot(vb, w_lo, acc)\n            if HAS_POST:\n                tl.store(res_out_ptr + r_off + k * H, vb, mask=m2, cache_modifier=\".cs\")\n            sq = tl.fma(xt, xt, sq)\n        if HAS_COMBINE:\n            tl.store(\n                y_ptr + offs_m[:, None] * H + offs_h[None, :],\n                y.to(tl.bfloat16),\n                mask=m2,\n                cache_modifier=\".cs\",\n            )\n    tl.store(\n        part_mix_ptr + (pid_s * M + offs_m[:, None]) * MIX + offs_n[None, :], acc, mask=m2 & mask_n[None, :]\n    )\n    tl.store(part_sq_ptr + pid_s * M + offs_m, tl.sum(sq, axis=1), mask=mask_m)\n\n\n# slice width -> BLOCK_M, CHUNK, num_warps, num_stages, as the fp32-dot kernel before this one picked them (32 columns\n# on one warp). Measured on MI355X against it (aklr validate, with a pending post): 288 rows 14.1 -> 12.6 us,\n# 8192 rows 246 -> 213 us, 16384 rows 492 -> 435 us; sglang 16.2 / 321 / 549 us.\n_CONFIGS = {32: (16, 32, 1, 1), 64: (16, 64, 2, 1)}\n\n\ndef _run(residual, pre_prev, hc_fn, y, part_mix, part_sq, x, post, comb, residual_out):\n    has_post, has_combine = x is not None, pre_prev is not None\n    m, _, h = residual.shape\n    slices, _, mix = part_mix.shape\n    bm, chunk, warps, stages = _CONFIGS.get(h // slices, (16, 64, 2, 1))\n    _boundary_kernel[(triton.cdiv(m, bm), slices)](\n        x if has_post else residual,\n        residual,\n        post if has_post else part_sq,\n        comb if has_post else part_sq,\n        pre_prev if has_combine else part_sq,\n        hc_fn,\n        residual_out if has_post else part_sq,\n        y if has_combine else part_sq,\n        part_mix,\n        part_sq,\n        m,\n        H=h,\n        MIX=mix,\n        MIX_PAD=32,\n        BLOCK_M=bm,\n        SLICE=h // slices,\n        CHUNK=chunk,\n        HAS_POST=has_post,\n        HAS_COMBINE=has_combine,\n        EVEN_M=m % bm == 0,\n        num_warps=warps,\n        num_stages=stages,\n        enable_fp_fusion=False,\n    )\n\n\ndef run(*, x, residual, post, comb, pre_prev, hc_fn, part_mix, part_sq, residual_out, y):\n    _run(residual, pre_prev, hc_fn, y, part_mix, part_sq, x, post, comb, residual_out)\n"
+      }
+    ]
+  }
+}
