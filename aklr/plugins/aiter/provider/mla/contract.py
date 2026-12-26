@@ -17,6 +17,7 @@ from aklr.core.contract.semantics import (
     LogUniformDistribution,
     SqnrBound,
     ToleranceBound,
+    tolerance,
 )
 from aklr.core.contract.spec import (
     AttrSpec,
@@ -37,6 +38,7 @@ from aklr.plugins.aiter.provider.mla.baseline import (
     Fp8PagedMqaLogitsBaseline,
     Fp8PagedMqaLogitsVerifyBaseline,
     MlaDecodeFwdBaseline,
+    MlaDecodeFwdBf16Baseline,
     MlaDecodeFwdCprrBaseline,
 )
 from aklr.plugins.aiter.provider.mla.reference import (
@@ -53,6 +55,7 @@ __all__ = [
     "FP8_PAGED_MQA_LOGITS",
     "FP8_PAGED_MQA_LOGITS_VERIFY",
     "MLA_DECODE_FWD",
+    "MLA_DECODE_FWD_BF16",
     "MLA_DECODE_FWD_CPRR",
 ]
 
@@ -616,6 +619,73 @@ MLA_DECODE_FWD = OpContract(
     baseline=MlaDecodeFwdBaseline(),
 )
 
+MLA_DECODE_FWD_BF16 = OpContract(
+    contract_id="mla_decode_fwd_bf16@1.0",
+    description=(
+        "BF16 MLA decode, one query of 64 heads per request and one KV head. Request b reads "
+        "kv_indices[kv_indptr[b]:kv_indptr[b + 1]] from a token-major pool. Logits are "
+        "q . row * sm_scale over all 512 or 576 values; V is always row[:512]. "
+        "A request reading no row has zero output and -inf LSE."
+    ),
+    op_type="mla",
+    axes={
+        "batch": MLA_DECODE_FWD.axes["batch"],
+        "n_heads": axis("Query heads sharing one KV head.", 64, 64),
+        "qk_head_dim": axis(
+            "Values participating in QK, including any separate RoPE tail.", 512, 576, multiple_of=64
+        ),
+        "n_slots": MLA_DECODE_FWD.axes["n_slots"],
+        # Capacity influences the split policy: do not serve unmeasured lengths via any_size.
+        "n_indices": axis("Capacity of the int32 slot index array.", 1, 2**30 - 1, is_var=True),
+        "n_offsets": MLA_DECODE_FWD.axes["n_offsets"],
+    },
+    constraints=("n_offsets == batch + 1", "n_indices >= batch"),
+    inputs={
+        "q": TensorSpec(
+            description="One query row per request and head.",
+            shape=("batch", "n_heads", "qk_head_dim"),
+            dtype=DTypeSpec(any_of=(DType.BFLOAT16,)),
+            distribution=_FINITE_DISTRIBUTION,
+        ),
+        "kv_buffer": TensorSpec(
+            description="One BF16 row per slot, with the same width as Q.",
+            shape=("n_slots", 1, 1, "qk_head_dim"),
+            dtype=DTypeSpec(any_of=(DType.BFLOAT16,)),
+            distribution=_FINITE_DISTRIBUTION,
+            lifetime="weight",
+        ),
+        "kv_indptr": TensorSpec(
+            description="Offsets of each request in kv_indices, then the end of the live entries.",
+            shape=("n_offsets",),
+            dtype=_INT32,
+            # Draw exactly 640 slots per query when capacity is batch * 640.
+            distribution=BoundedCuSeqlensDistribution(
+                total="n_indices", max_seqlen="ceil_div(n_indices, batch)"
+            ),
+        ),
+        "kv_indices": MLA_DECODE_FWD.inputs["kv_indices"],
+        "sm_scale": ScalarSpec(
+            description="Multiplies every logit.",
+            dtype=DType.FLOAT32,
+            interval=_POSITIVE_FLOAT32,
+            default=512**-0.5,
+            present_when="True",
+        ),
+    },
+    outputs={
+        "o": TensorSpec(
+            description="Softmax-weighted sum of the read values.",
+            shape=("batch", "n_heads", 512),
+            dtype=DTypeSpec(any_of=(DType.BFLOAT16,)),
+            error_bounds=tolerance(DType.BFLOAT16),
+        ),
+        "lse": MLA_DECODE_FWD.outputs["lse"],
+    },
+    layout_variants=MLA_DECODE_FWD.layout_variants,
+    reference=MlaDecodeFwdReference(),
+    baseline=MlaDecodeFwdBf16Baseline(),
+)
+
 # Bench draws every request the same shard of ceil_div(n_indices, batch) rows here and the
 # global length whose round robin puts exactly that many on rank 0, its last token included.
 _SHARD_ROWS = "ceil_div(n_indices, batch)"
@@ -743,6 +813,7 @@ CONTRACTS = (
     FLASH_MLA_WITH_KVCACHE,
     FP8_PAGED_MQA_LOGITS,
     MLA_DECODE_FWD,
+    MLA_DECODE_FWD_BF16,
     FP8_PAGED_MQA_LOGITS_VERIFY,
     MLA_DECODE_FWD_CPRR,
 )

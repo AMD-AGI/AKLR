@@ -537,6 +537,63 @@ def test_mla_decode_fwd_hands_aklr_the_pool_and_aiters_o(monkeypatch, aklr_serve
     assert kwargs == {"sm_scale": 576**-0.5, "o": call["o"]}
 
 
+def _bf16_call(width=512, **changes):
+    return {
+        **_call("mla_decode_fwd"),
+        "q": torch.zeros(2, 64, width, dtype=BF16),
+        "kv_buffer": torch.zeros(8, 1, 1, width, dtype=BF16),
+        "o": torch.empty(2, 64, 512, dtype=BF16),
+        "q_scale": None,
+        "kv_scale": None,
+        **changes,
+    }
+
+
+@pytest.mark.parametrize(
+    ("width", "scale", "want_lse"), [(512, None, True), (576, None, True), (576, 0.07, False)]
+)
+def test_bf16_decode_passes_original_tensors_and_scale(monkeypatch, aklr_serves, width, scale, want_lse):
+    call = _bf16_call(width, sm_scale=scale, return_lse=want_lse)
+    asked = []
+    api = _Api(lambda *a, o, **k: (o, "lse"))
+    api.serving = lambda *a, **k: asked.append((a, k)) or KERNEL
+    monkeypatch.setattr(mla, "mla_decode_fwd_bf16", api)
+    _, run = _select("mla_decode_fwd", call)
+    o, lse = run(*_args("mla_decode_fwd", call), **_kwargs("mla_decode_fwd", call))
+    assert o is call["o"] and lse == ("lse" if want_lse else None)
+    assert len(asked) == len(api.calls) == 1
+    for args, kwargs in (asked[0], api.calls[0]):
+        expected = (call[name] for name in ("q", "kv_buffer", "kv_indptr", "kv_indices"))
+        assert all(a is e for a, e in zip(args, expected, strict=True))
+        assert kwargs == {"sm_scale": width**-0.5 if scale is None else scale, "o": call["o"]}
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"q_scale": torch.ones(1)},
+        {"kv_scale": torch.ones(1)},
+        {"kv_buffer": torch.zeros(8, 1, 1, 576, dtype=BF16)},
+        {"kv_buffer": torch.zeros(8, 1, 1, 512, dtype=FP8)},
+        {"q": torch.zeros(2, 16, 512, dtype=BF16)},
+        {"q": torch.zeros(2, 64, 576, dtype=BF16)[..., :512]},
+        {"o": torch.empty(2 * 64 * 512 + 1, dtype=BF16)[1:].view(2, 64, 512)},
+        {"kv_indices": torch.zeros(8, dtype=torch.int64)},
+        {"max_seqlen_q": 2},
+        {"return_logits": True},
+        {"g_kv_indptr": torch.zeros(3, dtype=I32)},
+        {"cp_world_size": 2},
+    ],
+)
+def test_bf16_decode_declines_incompatible_aiter_calls(aklr_serves, changes):
+    assert _select("mla_decode_fwd", _bf16_call(**changes)) is None
+
+
+def test_bf16_decode_respects_dispatch_fallback(monkeypatch, aklr_serves):
+    _answer(monkeypatch, FallbackReason.NO_WORKLOAD)
+    assert _select("mla_decode_fwd", _bf16_call()) is None
+
+
 def _cprr_call(**changes):
     """vLLM's verify under decode context parallelism: 2 requests of 1 + 2 draft tokens each, rank 3 of 8."""
     z = torch.zeros
