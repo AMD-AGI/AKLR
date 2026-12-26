@@ -1,0 +1,276 @@
+{
+  "schema_version": 5,
+  "name": "mla_decode_fwd_bf16_n_heads64_qk_head_dim576",
+  "contract_id": "mla_decode_fwd_bf16@1.0",
+  "description": "BF16 MLA decode, one query of 64 heads per request and one KV head. Request b reads kv_indices[kv_indptr[b]:kv_indptr[b + 1]] from a token-major pool. Logits are q . row * sm_scale over all 512 or 576 values; V is always row[:512]. A request reading no row has zero output and -inf LSE.",
+  "op_type": "mla",
+  "axes": {
+    "batch": {
+      "type": "var",
+      "description": "Requests, one query each."
+    },
+    "n_heads": {
+      "type": "const",
+      "value": 64,
+      "description": "Query heads sharing one KV head."
+    },
+    "qk_head_dim": {
+      "type": "const",
+      "value": 576,
+      "description": "Values participating in QK, including any separate RoPE tail."
+    },
+    "n_slots": {
+      "type": "var",
+      "description": "Rows of the KV pool."
+    },
+    "n_indices": {
+      "type": "var",
+      "description": "Capacity of the int32 slot index array."
+    },
+    "n_offsets": {
+      "type": "var",
+      "description": "Entries of kv_indptr: batch + 1."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "q": {
+      "shape": [
+        "batch",
+        "n_heads",
+        "qk_head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "One query row per request and head."
+    },
+    "kv_buffer": {
+      "shape": [
+        "n_slots",
+        1,
+        1,
+        "qk_head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "One BF16 row per slot, with the same width as Q."
+    },
+    "kv_indptr": {
+      "shape": [
+        "n_offsets"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "bounded_cu_seqlens",
+        "total": "n_indices",
+        "max_seqlen": "ceil_div(n_indices, batch)"
+      },
+      "description": "Offsets of each request in kv_indices, then the end of the live entries."
+    },
+    "kv_indices": {
+      "shape": [
+        "n_indices"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_slots - 1",
+        "distinct": false
+      },
+      "description": "Pool rows, each request's back to back."
+    },
+    "sm_scale": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Multiplies every logit."
+    }
+  },
+  "outputs": {
+    "o": {
+      "shape": [
+        "batch",
+        "n_heads",
+        512
+      ],
+      "dtype": "bfloat16",
+      "description": "Softmax-weighted sum of the read values."
+    },
+    "lse": {
+      "shape": [
+        "batch",
+        "n_heads"
+      ],
+      "dtype": "float32",
+      "description": "Natural log-sum-exp of the scaled logits."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "batch": 1,
+        "n_slots": 1048576,
+        "n_indices": 640,
+        "n_offsets": 2
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "batch": 4,
+        "n_slots": 1048576,
+        "n_indices": 2560,
+        "n_offsets": 5
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "batch": 8,
+        "n_slots": 1048576,
+        "n_indices": 5120,
+        "n_offsets": 9
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "batch": 9,
+        "n_slots": 1048576,
+        "n_indices": 5760,
+        "n_offsets": 10
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "batch": 16,
+        "n_slots": 1048576,
+        "n_indices": 10240,
+        "n_offsets": 17
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "batch": 32,
+        "n_slots": 1048576,
+        "n_indices": 20480,
+        "n_offsets": 33
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "batch": 48,
+        "n_slots": 1048576,
+        "n_indices": 30720,
+        "n_offsets": 49
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "batch": 63,
+        "n_slots": 1048576,
+        "n_indices": 40320,
+        "n_offsets": 64
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "batch": 64,
+        "n_slots": 1048576,
+        "n_indices": 40960,
+        "n_offsets": 65
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "batch": 96,
+        "n_slots": 1048576,
+        "n_indices": 61440,
+        "n_offsets": 97
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "batch": 128,
+        "n_slots": 1048576,
+        "n_indices": 81920,
+        "n_offsets": 129
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    },
+    {
+      "axes": {
+        "batch": 192,
+        "n_slots": 1048576,
+        "n_indices": 122880,
+        "n_offsets": 193
+      },
+      "scalars": {
+        "sm_scale": 0.04419417306780815
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.5.3"
+    },
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# SPDX-License-Identifier: MIT\n# Copyright (C) 2024-2026, Advanced Micro Devices, Inc. All rights reserved.\n\n\"\"\"gfx950 BF16 MLA decode: 64 Q heads, 1 KV head, one query per batch, page size 1.\n\n    S   = (q[b] @ K^T) * sm_scale      q[b]: [64, D], K = kv[idx]: [kv_len, D]\n    out = softmax(S) @ K[:, :512]       per head\n    lse = logsumexp(S)                  natural log\n\nD is fixed at 576 for this schema. QK uses the entire row. One CTA handles\none sequence or a contiguous range of its KV tiles. Only the split path needs\na second launch to merge normalized BF16 partials and FP32 softmax statistics.\n512 threads = 8 waves:\n  * waves 0-3 (producers): wave hg computes S for heads 16hg .. 16hg + 15 over a\n    32-token tile (Q in VGPRs as the MFMA B operand), runs the online softmax in\n    the log2 domain with a wave-uniform lazy rescale, and writes bf16 P and\n    alpha into a double-buffered LDS exchange.\n  * waves 4-7 (consumers): wave cw owns output dims 128cw .. 128cw + 127 for all\n    64 heads, so each V^T fragment feeds 4 MFMAs. They also gather the KV tiles.\nEach KV row is gathered once into an NSTAGE-deep LDS ring and is shared by all\n64 heads. Dims 0..511 of row r go to a [row][1 KiB] main region, 16 B chunk\nc at c ^ (r % 16), and, for D=576, dims 512..575 to a [row][128 B] tail\nregion, chunk c at c ^ ((r / 2) % 8). Packed 1152 B rows made the QK and V^T\nreads bank-conflict. A consumer wave takes one\nDMA per main row plus one for the tails of its 8 rows if D=576. The DMAs take a 64-bit\naddress per lane (global_load_lds), so KV pools larger than 4 GiB are addressed\ndirectly. Q is staged the same way through two ring stages that are idle until\nthe first barrier. The slot ids of a tile are loaded with scalar loads one tile\nahead; tokens past the end of the sequence read the last valid row, which is\ncached, instead of the next batch's rows.\n\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl._mlir.dialects import llvm as _llvm\nfrom flydsl.compiler.kernel_function import CompilationContext\nfrom flydsl.expr import const_expr, gpu, range_constexpr, rocdl\nfrom flydsl.expr.typing import T\n\nNHEAD = 64\nQK_DIM = 576\nV_DIM = 512\nMAIN_BYTES = V_DIM * 2  # dims 0..511 of a row; also one output row\nTAIL_BYTES = 64 * 2  # dims 512..575, only for the 576-wide specialization\nWAVE = 64\nNUM_WAVES = 8\nBLOCK_THREADS = WAVE * NUM_WAVES\nTILE = 32\nNSTAGE = 4\nLOG2E = 1.4426950408889634\nLN2 = 0.6931471805599453\nQK_MAIN_STEPS = V_DIM // 32  # steps 0..15 read the main region, 16..17 the tail\nQK_CHAINS = 2\nDPW = V_DIM // 4  # output dims per consumer wave\nPV_MBLK = DPW // 16\nRESCALE_TAU = 8.0  # lazy rescale threshold, log2 units\nROWS_PER_WAVE = TILE // (NUM_WAVES // 2)\nDMA_BYTES = WAVE * 16\nTAIL_CHUNKS = TAIL_BYTES // 16\nassert MAIN_BYTES == DMA_BYTES and ROWS_PER_WAVE * TAIL_BYTES == DMA_BYTES\n\nTILE_MAIN = TILE * MAIN_BYTES\nTILE_TAIL = TILE * TAIL_BYTES\nTAIL_OFF = NSTAGE * TILE_MAIN\n# Q staging: ring stages NSTAGE - 2 and NSTAGE - 1 are not written before the\n# first barrier.\nQ_OFF = (NSTAGE - 2) * TILE_MAIN\nQ_TAIL_OFF = TAIL_OFF + (NSTAGE - 2) * TILE_TAIL\nassert NHEAD * MAIN_BYTES <= 2 * TILE_MAIN and NHEAD * TAIL_BYTES <= 2 * TILE_TAIL\nXB_P = 4 * WAVE * 16  # P fragments: [hg][lane] 16 B\nXB_PAR = XB_P + 4 * WAVE * 4  # + alpha: [hg][lane] 4 B\n\n\ndef _raw(v):\n    return v.ir_value() if hasattr(v, \"ir_value\") else v\n\n\ndef _gptr(base, elem_ty, align):\n    ty = fx.PointerType.get(elem_ty.ir_type, fx.AddressSpace.Global, align)\n    return fx.recast_iter(ty, base)\n\n\ndef _exp2(x):\n    return fx.Float32(rocdl.exp2(T.f32, _raw(x)))\n\n\n@functools.cache\ndef build_mla_decode_qh64(device_index: int, num_splits: int):\n    \"\"\"Specialize by device and split count, never by scale or live KV length.\"\"\"\n    del device_index\n    assert num_splits >= 1\n    has_tail = QK_DIM == 576\n    QK_STEPS = QK_DIM // 32\n    # vmcnt must match the exact number of outstanding DMAs per wave.\n    VM_PER_TILE = ROWS_PER_WAVE + int(has_tail)\n    XB_OFF = TAIL_OFF + (NSTAGE * TILE_TAIL if has_tail else 0)\n    L_OFF = XB_OFF + 2 * XB_PAR\n    LDS_BYTES = L_OFF + 4 * WAVE * 4\n    assert LDS_BYTES <= 160 * 1024, LDS_BYTES\n\n    @fx.struct\n    class SharedStorage:\n        buf: fx.Array[fx.Int32, LDS_BYTES // 4, 16]\n\n    @flyc.kernel(known_block_size=(BLOCK_THREADS, 1, 1))\n    def mla_decode_qh64_kernel(\n        q_ptr: fx.Pointer,\n        kv_ptr: fx.Pointer,\n        kv_indptr_ptr: fx.Pointer,\n        kv_indices_ptr: fx.Pointer,\n        out_ptr: fx.Pointer,\n        lse_ptr: fx.Pointer,\n        n_idx: fx.Int32,\n        scale_log2e: fx.Float32,\n    ):\n        tid = fx.Int32(gpu.thread_id(\"x\"))\n        lane = tid % WAVE\n        warp = fx.Int32(rocdl.readfirstlane(T.i32, _raw(tid // WAVE)))\n        hg = warp % 4\n        th = warp // 4\n        g = lane // 16\n        s = lane % 16\n        b = fx.Int32(gpu.block_id(\"x\"))\n\n        q = _gptr(q_ptr, fx.BFloat16, 16)\n        kv = _gptr(kv_ptr, fx.BFloat16, 16)\n        kv_indptr = _gptr(kv_indptr_ptr, fx.Int32, 4)\n        kv_indices = _gptr(kv_indices_ptr, fx.Int32, 4)\n        v4_bf16 = fx.Vector.make_type(4, fx.BFloat16)\n        # Reads past the end of kv_indices return 0, a valid slot.\n        kvi_buf = rocdl.make_buffer_ptr(\n            kv_indices, num_records_bytes=fx.Int64(n_idx) * fx.Int64(4)\n        )\n\n        def dma16(m0_val, src, policy):\n            # Raw LDS DMA: the load-to-LDS intrinsics make LLVM wait vmcnt(0)\n            # before every later ds_read. Count vmcnt explicitly instead.\n            _llvm.inline_asm(\n                res=None,\n                operands_=[_raw(m0_val), _raw(fx.to_llvm_ptr(src))],\n                asm_string=\"s_mov_b32 m0, $0\\n\\ts_nop 0\\n\\t\"\n                \"global_load_lds_dwordx4 $1, off\" + policy,\n                constraints=\"s,v,~{m0},~{memory}\",\n                has_side_effects=True,\n            )\n\n        def tail_swz(r):\n            return (r // 2) % TAIL_CHUNKS\n\n        def tail_dma_lane(row0):\n            # Lane l of a tail DMA over rows row0 .. row0 + 7: its row (relative\n            # to row0) and the element offset of the chunk it fetches.\n            rl = lane // TAIL_CHUNKS\n            c = (lane % TAIL_CHUNKS) ^ tail_swz(row0 + rl)\n            return rl, V_DIM + c * 8\n\n        lds = fx.SharedAllocator().allocate(SharedStorage).peek()\n        lds_base = fx.recast_iter(fx.Uint8, lds.buf.ptr)\n        lds_addr0 = fx.Int32(fx.ptrtoint(lds.buf.ptr))\n\n        def lds_ptr(byte_off, elem_ty):\n            p = fx.add_offset(lds_base, fx.make_int_tuple(byte_off))\n            ptr_ty = fx.PointerType.get(elem_ty.ir_type, fx.AddressSpace.Shared, 4)\n            return fx.recast_iter(ptr_ty, p)\n\n        def lds_load_vec(byte_off, elem_ty, n):\n            return fx.ptr_load(\n                lds_ptr(byte_off, elem_ty), result_type=fx.Vector.make_type(n, elem_ty)\n            )\n\n        def lds_load(byte_off, elem_ty):\n            return fx.ptr_load(lds_ptr(byte_off, elem_ty))\n\n        def lds_store(byte_off, elem_ty, value):\n            fx.ptr_store(value, lds_ptr(byte_off, elem_ty))\n\n        kv_start = fx.ptr_load(fx.add_offset(kv_indptr, b))\n        kv_end = fx.ptr_load(fx.add_offset(kv_indptr, b + 1))\n        seq_len = kv_end - kv_start\n        num_tiles = (seq_len + (TILE - 1)) // TILE\n        part = fx.Int32(gpu.block_id(\"y\"))\n        out_row = b\n        if const_expr(num_splits > 1):\n            # Partition whole tiles on-device. The captured grid stays fixed\n            # when a replay changes lengths or has fewer tiles than splits.\n            first = (num_tiles * part) // num_splits\n            end = (num_tiles * (part + 1)) // num_splits\n            kv_start = kv_start + first * TILE\n            seq_len = fx.min(seq_len, end * TILE) - first * TILE\n            num_tiles = end - first\n            out_row = b * num_splits + part\n        last_tok = seq_len - 1\n\n        head = hg * 16 + s\n        is_qk = th == 0\n        cw = warp - 4  # consumer-wave index, valid for th == 1\n\n        def qk_off(k, main_row, tail_row):\n            # LDS offset of lane (g, s)'s 8 dims of k-step k; main_row and\n            # tail_row locate row s (row % 16 == s) in the two regions.\n            if const_expr(k < QK_MAIN_STEPS):\n                off = main_row + ((4 * k + g) ^ s) * 16\n            else:\n                off = tail_row + ((4 * (k - QK_MAIN_STEPS) + g) ^ tail_swz(s)) * 16\n            return off\n\n        xb_p = XB_OFF + hg * (WAVE * 16) + lane * 16\n        xb_a = XB_OFF + XB_P + hg * (WAVE * 4) + lane * 4\n        neg_inf = fx.Float32(float(\"-inf\"))\n        zero_f = fx.Float32(0.0)\n        one_f = fx.Float32(1.0)\n        out16 = _gptr(out_ptr, fx.BFloat16, 16)\n\n        def store_stats(h, m, denom):\n            if const_expr(num_splits > 1):\n                # Adjacent pairs for all splits of a head: [B, H, S, 2].\n                stats = _gptr(lse_ptr, fx.Float32, 8)\n                pos = (b * NHEAD + h) * num_splits + part\n                fx.ptr_store(\n                    fx.Vector.from_elements([m, denom], dtype=fx.Float32),\n                    fx.add_offset(stats, pos * 2),\n                )\n            else:\n                lse = _gptr(lse_ptr, fx.Float32, 4)\n                val = (denom > zero_f).select((m + fx.log2(denom)) * LN2, neg_inf)\n                fx.ptr_store(val, fx.add_offset(lse, b * NHEAD + h))\n\n        def store_rows(row0, nrows, stride, wv):\n            # Staged bf16 O rows row0 + k * stride + wv -> global, 16 B per lane.\n            for k in range_constexpr(nrows):\n                row = row0 + k * stride + wv\n                ov = lds_load_vec(\n                    ((row0 + k * stride) // 32) * TILE_MAIN\n                    + (row % 32) * MAIN_BYTES\n                    + ((lane ^ (row % 16)) * 16),\n                    fx.BFloat16,\n                    8,\n                )\n                fx.generic_store(\n                    fx.add_offset(\n                        out16,\n                        fx.Int64(out_row * NHEAD + row) * V_DIM + fx.Int64(lane * 8),\n                    ),\n                    ov,\n                    nontemporal=num_splits == 1,\n                )\n\n        if seq_len == 0:\n            # Uniform across the CTA. Never dereference an inactive index or\n            # multiply a stale (possibly NaN) KV row by zero on a short replay.\n            if tid < NHEAD:\n                store_stats(tid, neg_inf, zero_f)\n            zeros = fx.Vector.filled(8, 0.0, fx.BFloat16)\n            for r in range_constexpr(NHEAD // NUM_WAVES):\n                lds_store((r * BLOCK_THREADS + tid) * 16, fx.BFloat16, zeros)\n            rocdl.s_waitcnt(lgkmcnt=0)\n        elif is_qk:\n            # ---- producer wave: S = K Q^T (32 tokens x 16 heads), online softmax ----\n            # The wave's 16 Q rows go through LDS in the KV layout (16 main\n            # DMAs + 2 optional tail DMAs), then are read back as the\n            # MFMA B operand.\n            q_blk = fx.add_offset(q, fx.Int64(b * NHEAD + hg * 16) * QK_DIM)\n            q_main = Q_OFF + hg * (16 * MAIN_BYTES)\n            q_tail = Q_TAIL_OFF + hg * (16 * TAIL_BYTES)\n            for r in range_constexpr(16):\n                dma16(\n                    lds_addr0 + q_main + r * MAIN_BYTES,\n                    fx.add_offset(q_blk, r * QK_DIM + (lane ^ r) * 8),\n                    \"\",\n                )\n            if const_expr(has_tail):\n                for t in range_constexpr(2):\n                    rl, eoff = tail_dma_lane(8 * t)\n                    dma16(\n                        lds_addr0 + q_tail + t * DMA_BYTES,\n                        fx.add_offset(q_blk, (8 * t + rl) * QK_DIM + eoff),\n                        \"\",\n                    )\n            rocdl.s_waitcnt(vmcnt=0)\n            q_regs = [\n                fx.Vector(\n                    lds_load_vec(\n                        qk_off(k, q_main + s * MAIN_BYTES, q_tail + s * TAIL_BYTES),\n                        fx.BFloat16,\n                        8,\n                    )\n                )\n                for k in range_constexpr(QK_STEPS)\n            ]\n            # Q is in VGPRs before the barrier; tile NSTAGE - 2 overwrites it.\n            rocdl.s_waitcnt(lgkmcnt=0)\n            rocdl.s_barrier()\n\n            def qk_softmax(tile_idx, stage, par, m_old, l_old):\n                chains = []\n                for h in range_constexpr(2):\n                    main_row = stage * TILE_MAIN + (16 * h + s) * MAIN_BYTES\n                    tail_row = TAIL_OFF + stage * TILE_TAIL + (16 * h + s) * TAIL_BYTES\n                    accs = [\n                        fx.Vector.filled(4, 0.0, fx.Float32)\n                        for _ in range_constexpr(QK_CHAINS)\n                    ]\n                    for k in range_constexpr(QK_STEPS):\n                        a = fx.Vector(\n                            lds_load_vec(qk_off(k, main_row, tail_row), fx.BFloat16, 8)\n                        )\n                        ci = k % QK_CHAINS\n                        accs[ci] = fx.Vector(\n                            rocdl.mfma_f32_16x16x32_bf16(\n                                T.f32x4, [a, q_regs[k], accs[ci], 0, 0, 0]\n                            )\n                        )\n                    acc = accs[0]\n                    for ci in range_constexpr(1, QK_CHAINS):\n                        acc = acc + accs[ci]\n                    chains.append(acc)\n                tile_tok = tile_idx * TILE\n                scores = []\n                for h in range_constexpr(2):\n                    for v in range_constexpr(4):\n                        scores.append(\n                            ((tile_tok + 16 * h + 4 * g + v) < seq_len).select(\n                                chains[h][v] * scale_log2e, neg_inf\n                            )\n                        )\n                tmax = scores[0]\n                for e in range_constexpr(1, 8):\n                    tmax = fx.maxnumf(tmax, scores[e])\n                tmax = fx.maxnumf(tmax, tmax.shuffle_xor(16, WAVE))\n                tmax = fx.maxnumf(tmax, tmax.shuffle_xor(32, WAVE))\n                # Move the running max only when a head grows by > RESCALE_TAU.\n                need = tmax > (m_old + RESCALE_TAU)\n                any_need = fx.Int64(rocdl.ballot(T.i64, _raw(need))) != fx.Int64(0)\n                m_new = any_need.select(fx.maxnumf(m_old, tmax), m_old)\n                alpha = any_need.select(_exp2(m_old - m_new), one_f)\n                m_safe = (m_new > neg_inf).select(m_new, zero_f)\n                probs = [_exp2(scores[e] - m_safe) for e in range_constexpr(8)]\n                psum = ((probs[0] + probs[1]) + (probs[2] + probs[3])) + (\n                    (probs[4] + probs[5]) + (probs[6] + probs[7])\n                )\n                l_new = l_old * alpha + psum\n                p_op = fx.Vector.from_elements(probs, dtype=fx.Float32).to(fx.BFloat16)\n                lds_store(xb_p + par * XB_PAR, fx.BFloat16, p_op)\n                lds_store(xb_a + par * XB_PAR, fx.Float32, alpha)\n                return m_new, l_new\n\n            m0, l0 = qk_softmax(fx.Int32(0), fx.Int32(0), fx.Int32(0), neg_inf, zero_f)\n            for it, state in range(\n                fx.Int32(0), num_tiles - 1, fx.Int32(1), init=[m0, l0]\n            ):\n                i = fx.Int32(it)\n                rocdl.s_waitcnt(lgkmcnt=0)\n                rocdl.s_barrier()\n                m1, l1 = qk_softmax(\n                    i + 1, (i + 1) % NSTAGE, (i + 1) % 2, state[0], state[1]\n                )\n                results = yield [m1, l1]\n            m_w = results[0]\n            l_w = results[1]\n            # Pairs with the consumers' last PV step.\n            rocdl.s_waitcnt(lgkmcnt=0)\n            rocdl.s_barrier()\n            l_w = l_w + l_w.shuffle_xor(16, WAVE)\n            l_w = l_w + l_w.shuffle_xor(32, WAVE)\n            lds_store(L_OFF + hg * (WAVE * 4) + lane * 4, fx.Float32, l_w)\n            rocdl.s_waitcnt(lgkmcnt=0)\n            rocdl.s_barrier()\n            if lane < 16:\n                store_stats(head, m_w, l_w)\n        else:\n            # ---- consumer wave: O = alpha * O + P V (64 heads x 128 dims), KV DMA ----\n            # V^T source of lane (g, s): token 4g + s // 4 (+16), dims 16m + 4(s % 4).\n            tr_t = 4 * g + s // 4\n            tr_c = (s % 4) // 2\n            tr_lane_off = tr_t * MAIN_BYTES + cw * (DPW * 2) + (s % 2) * 8\n            xb_p0 = XB_OFF + lane * 16\n            xb_a0 = XB_OFF + XB_P + lane * 4\n            last_slot = rocdl.s_buffer_load(kvi_buf, kv_start + last_tok, count=4)[0]\n            row0 = cw * ROWS_PER_WAVE\n            main_eoff = [\n                (lane ^ ((row0 + rr) % 16)) * 8 for rr in range_constexpr(ROWS_PER_WAVE)\n            ]\n            if const_expr(has_tail):\n                tail_rl, tail_eoff = tail_dma_lane(row0)\n\n            def load_slots(tile_idx):\n                # The slots are first used in issue_tile: a use right after an\n                # s_buffer_load makes LLVM wait lgkmcnt(0) there, serializing\n                # the loads.\n                slots = []\n                for qv in range_constexpr(ROWS_PER_WAVE // 4):\n                    t0 = tile_idx * TILE + row0 + 4 * qv\n                    vv = rocdl.s_buffer_load(kvi_buf, kv_start + t0, count=4)\n                    slots += [vv[e] for e in range_constexpr(4)]\n                return slots\n\n            def issue_tile(tile_idx, slots):\n                # Tokens past the end read the last valid row, so the DMAs\n                # issued beyond the last tile hit the cache instead of DRAM.\n                t0 = tile_idx * TILE + row0\n                rows = [\n                    ((t0 + rr) <= last_tok).select(slots[rr], last_slot)\n                    for rr in range_constexpr(ROWS_PER_WAVE)\n                ]\n                stage = tile_idx % NSTAGE\n                main_lds = lds_addr0 + stage * TILE_MAIN + row0 * MAIN_BYTES\n                for rr in range_constexpr(ROWS_PER_WAVE):\n                    src = fx.add_offset(\n                        kv,\n                        fx.Int64(rows[rr]) * fx.Int64(QK_DIM) + fx.Int64(main_eoff[rr]),\n                    )\n                    dma16(main_lds + rr * MAIN_BYTES, src, \" nt\")\n                if const_expr(has_tail):\n                    tail_slot = rows[0]\n                    for rr in range_constexpr(1, ROWS_PER_WAVE):\n                        tail_slot = (tail_rl == rr).select(rows[rr], tail_slot)\n                    src = fx.add_offset(\n                        kv, fx.Int64(tail_slot) * fx.Int64(QK_DIM) + fx.Int64(tail_eoff)\n                    )\n                    dma16(\n                        lds_addr0 + TAIL_OFF + stage * TILE_TAIL + row0 * TAIL_BYTES,\n                        src,\n                        \" nt\",\n                    )\n\n            def pv_step(i, o_acc, slots):\n                # Tile i + 1 landed (own rows); the barrier publishes all rows + P(i).\n                rocdl.s_waitcnt(vmcnt=(NSTAGE - 3) * VM_PER_TILE, lgkmcnt=0)\n                rocdl.s_barrier()\n                issue_tile(i + (NSTAGE - 1), slots)\n                par = i % 2\n                p_ops = [\n                    fx.Vector(\n                        lds_load_vec(\n                            xb_p0 + par * XB_PAR + hb * (WAVE * 16), fx.BFloat16, 8\n                        )\n                    )\n                    for hb in range_constexpr(4)\n                ]\n                alphas = [\n                    fx.Float32(\n                        lds_load(xb_a0 + par * XB_PAR + hb * (WAVE * 4), fx.Float32)\n                    )\n                    for hb in range_constexpr(4)\n                ]\n                need = ((alphas[0] != one_f) | (alphas[1] != one_f)) | (\n                    (alphas[2] != one_f) | (alphas[3] != one_f)\n                )\n                any_need = fx.Int64(rocdl.ballot(T.i64, _raw(need))) != fx.Int64(0)\n                o_run = o_acc\n                if any_need:\n                    o_run = [\n                        o_acc[j] * alphas[j // PV_MBLK]\n                        for j in range_constexpr(4 * PV_MBLK)\n                    ]\n                so = (i % NSTAGE) * TILE_MAIN + tr_lane_off\n                new_o = [None] * (4 * PV_MBLK)\n                for m in range_constexpr(PV_MBLK):\n                    cv = 2 * m + tr_c\n                    parts = []\n                    for h in range_constexpr(2):\n                        off = so + h * (16 * MAIN_BYTES) + ((cv ^ tr_t) * 16)\n                        v = rocdl.ds_read_tr16_b64(\n                            v4_bf16, _raw(fx.to_llvm_ptr(lds_ptr(off, fx.BFloat16)))\n                        ).result\n                        parts.append(fx.Vector(v))\n                    av = parts[0].shuffle(parts[1], [0, 1, 2, 3, 4, 5, 6, 7])\n                    for hb in range_constexpr(4):\n                        j = hb * PV_MBLK + m\n                        new_o[j] = fx.Vector(\n                            rocdl.mfma_f32_16x16x32_bf16(\n                                T.f32x4, [av, p_ops[hb], o_run[j], 0, 0, 0]\n                            )\n                        )\n                # Slot ids of the tile the next step issues.\n                return new_o, load_slots(i + NSTAGE)\n\n            # Tile NSTAGE - 2 lands in the Q staging area, so it is issued\n            # after the first barrier, once the producers hold Q in VGPRs.\n            pro_slots = [load_slots(fx.Int32(st)) for st in range_constexpr(NSTAGE)]\n            rocdl.s_waitcnt(lgkmcnt=0)\n            for st in range_constexpr(NSTAGE - 2):\n                issue_tile(fx.Int32(st), pro_slots[st])\n            rocdl.s_waitcnt(vmcnt=(NSTAGE - 3) * VM_PER_TILE, lgkmcnt=0)\n            rocdl.s_barrier()\n            issue_tile(fx.Int32(NSTAGE - 2), pro_slots[NSTAGE - 2])\n            slots_next = pro_slots[NSTAGE - 1]\n            init = [\n                fx.Vector.filled(4, 0.0, fx.Float32)\n                for _ in range_constexpr(4 * PV_MBLK)\n            ] + slots_next\n            nacc = 4 * PV_MBLK\n            for it, state in range(fx.Int32(0), num_tiles, fx.Int32(1), init=init):\n                o_in = [fx.Vector(state[j]) for j in range_constexpr(nacc)]\n                sl_in = [state[nacc + j] for j in range_constexpr(ROWS_PER_WAVE)]\n                o_nx, sl_nx = pv_step(fx.Int32(it), o_in, sl_in)\n                results = yield o_nx + sl_nx\n            o_w = [fx.Vector(results[j]) for j in range_constexpr(nacc)]\n            # Drain the DMAs issued past the last tile before reusing the ring.\n            rocdl.s_waitcnt(vmcnt=0)\n            rocdl.s_waitcnt(lgkmcnt=0)\n            rocdl.s_barrier()\n\n            # Normalized bf16 O -> LDS ring stages 0 and 1, [head][512] rows,\n            # 16 B chunk XOR (head % 16).\n            for hb in range_constexpr(4):\n                l_w = fx.Float32(\n                    lds_load(L_OFF + hb * (WAVE * 4) + lane * 4, fx.Float32)\n                )\n                inv_l = (l_w > zero_f).select(one_f / l_w, zero_f)\n                o_lds_row = (\n                    (hb // 2) * TILE_MAIN\n                    + ((hb % 2) * 16 + s) * MAIN_BYTES\n                    + (g % 2) * 8\n                )\n                for m in range_constexpr(PV_MBLK):\n                    c16 = cw * (DPW // 8) + 2 * m + g // 2\n                    lds_store(\n                        o_lds_row + ((c16 ^ s) * 16),\n                        fx.BFloat16,\n                        (o_w[hb * PV_MBLK + m] * inv_l).to(fx.BFloat16),\n                    )\n            rocdl.s_waitcnt(lgkmcnt=0)\n\n        # ---- epilogue: all 8 waves write O as full 1 KiB rows ----\n        rocdl.s_barrier()\n        store_rows(0, NHEAD // NUM_WAVES // 2, NUM_WAVES, warp)\n        store_rows(32, NHEAD // NUM_WAVES // 2, NUM_WAVES, warp)\n\n    @flyc.jit\n    def launch_mla_decode_qh64(\n        q_ptr: fx.Pointer,\n        kv_ptr: fx.Pointer,\n        kv_indptr_ptr: fx.Pointer,\n        kv_indices_ptr: fx.Pointer,\n        out_ptr: fx.Pointer,\n        lse_ptr: fx.Pointer,\n        n_idx: fx.Int32,\n        scale_log2e: fx.Float32,\n        batch: fx.Int32,\n        stream: fx.Stream = fx.Stream(None),  # noqa: B008\n    ):\n        with CompilationContext.compile_hints({\"fastmath\": \"contract\"}):\n            mla_decode_qh64_kernel(\n                q_ptr, kv_ptr, kv_indptr_ptr, kv_indices_ptr, out_ptr, lse_ptr, n_idx, scale_log2e\n            ).launch(\n                grid=(batch, num_splits, 1), block=(BLOCK_THREADS, 1, 1), stream=stream\n            )\n\n    return launch_mla_decode_qh64\n\n\n@functools.cache\ndef build_mla_decode_qh64_merge(num_splits: int, device_index: int):\n    \"\"\"One CTA per (sequence, head). Rescale each split to a common log2 max.\"\"\"\n    del device_index\n    threads = 128\n    vec = V_DIM // threads\n\n    @flyc.kernel(known_block_size=(threads, 1, 1))\n    def mla_decode_qh64_merge(\n        partial_ptr: fx.Pointer,\n        stats_ptr: fx.Pointer,\n        out_ptr: fx.Pointer,\n        lse_ptr: fx.Pointer,\n    ):\n        tid = fx.Int32(gpu.thread_id(\"x\"))\n        h = fx.Int32(gpu.block_id(\"x\"))\n        b = fx.Int32(gpu.block_id(\"y\"))\n        row = b * NHEAD + h\n        partial = _gptr(partial_ptr, fx.BFloat16, vec * 2)\n        stats = _gptr(stats_ptr, fx.Float32, 8)\n        out = _gptr(out_ptr, fx.BFloat16, vec * 2)\n        lse = _gptr(lse_ptr, fx.Float32, 4)\n        neg_inf = fx.Float32(float(\"-inf\"))\n        zero = fx.Float32(0.0)\n        pair_type = fx.Vector.make_type(2, fx.Float32)\n        value_type = fx.Vector.make_type(vec, fx.BFloat16)\n        pairs = []\n        values = []\n        for sp in range_constexpr(num_splits):\n            p = fx.add_offset(stats, (row * num_splits + sp) * 2)\n            pairs.append(fx.Vector(fx.ptr_load(p, result_type=pair_type)))\n            src_row = (b * num_splits + sp) * NHEAD + h\n            src = fx.Int64(src_row) * V_DIM + fx.Int64(tid * vec)\n            v = fx.ptr_load(fx.add_offset(partial, src), result_type=value_type)\n            values.append(fx.Vector(v).to(fx.Float32))\n        m = pairs[0][0]\n        for sp in range_constexpr(1, num_splits):\n            m = fx.maxnumf(m, pairs[sp][0])\n        # Empty splits contribute zero; avoid -inf - -inf for an empty sequence.\n        m_safe = (m > neg_inf).select(m, zero)\n        acc = fx.Vector.filled(vec, 0.0, fx.Float32)\n        denom = zero\n        for sp in range_constexpr(num_splits):\n            weight = pairs[sp][1] * _exp2(pairs[sp][0] - m_safe)\n            acc = acc + values[sp] * weight\n            denom = denom + weight\n        inv = (denom > zero).select(fx.Float32(1.0) / denom, zero)\n        dst = fx.Int64(row) * V_DIM + fx.Int64(tid * vec)\n        fx.ptr_store((acc * inv).to(fx.BFloat16), fx.add_offset(out, dst))\n        if tid == 0:\n            val = (denom > zero).select((m_safe + fx.log2(denom)) * LN2, neg_inf)\n            fx.ptr_store(val, fx.add_offset(lse, row))\n\n    @flyc.jit\n    def launch(\n        partial_ptr: fx.Pointer,\n        stats_ptr: fx.Pointer,\n        out_ptr: fx.Pointer,\n        lse_ptr: fx.Pointer,\n        batch: fx.Int32,\n        stream: fx.Stream = fx.Stream(None),  # noqa: B008\n    ):\n        with CompilationContext.compile_hints({\"fastmath\": \"contract\"}):\n            mla_decode_qh64_merge(partial_ptr, stats_ptr, out_ptr, lse_ptr).launch(\n                grid=(NHEAD, batch, 1), block=(threads, 1, 1), stream=stream\n            )\n\n    return launch\n\n\ndef run(*, q, kv_buffer, kv_indptr, kv_indices, sm_scale, o, lse):\n    \"\"\"Launch on the caller's stream. Only a split call allocates partials.\"\"\"\n    assert q.shape[-1] == kv_buffer.shape[-1] == QK_DIM\n    batch = q.shape[0]\n    # These workloads have capacity for 640 entries per request. The device\n    # partitions each live length into 32-token tiles again on every replay.\n    splits = 8 if batch <= 8 else 4 if batch < 64 else 1\n    device = q.device\n    stream = fx.Stream(torch.cuda.current_stream(device).cuda_stream)\n    partial, stats = o, lse\n    if splits > 1:\n        partial = q.new_empty((batch, splits, NHEAD, V_DIM))\n        stats = lse.new_empty((batch, NHEAD, splits, 2))\n    launch = build_mla_decode_qh64(device.index, splits)\n    launch(\n        flyc.from_c_void_p(fx.BFloat16, q.data_ptr()),\n        flyc.from_c_void_p(fx.BFloat16, kv_buffer.data_ptr()),\n        flyc.from_c_void_p(fx.Int32, kv_indptr.data_ptr()),\n        flyc.from_c_void_p(fx.Int32, kv_indices.data_ptr()),\n        flyc.from_c_void_p(fx.BFloat16, partial.data_ptr()),\n        flyc.from_c_void_p(fx.Float32, stats.data_ptr()),\n        kv_indices.numel(),\n        float(sm_scale) * LOG2E,\n        batch,\n        stream,\n    )\n    if splits > 1:\n        merge = build_mla_decode_qh64_merge(splits, device.index)\n        merge(\n            flyc.from_c_void_p(fx.BFloat16, partial.data_ptr()),\n            flyc.from_c_void_p(fx.Float32, stats.data_ptr()),\n            flyc.from_c_void_p(fx.BFloat16, o.data_ptr()),\n            flyc.from_c_void_p(fx.Float32, lse.data_ptr()),\n            batch,\n            stream,\n        )\n"
+      }
+    ]
+  }
+}

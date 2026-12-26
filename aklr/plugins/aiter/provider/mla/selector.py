@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""aiter's MLA decode ops, served by AKLR's ``aklr.plugins.aiter.provider.mla``: ``mla_decode_fwd`` (aiter's ASM decode)
-by ``mla_decode_fwd``, ``mla_paged_decode`` (the decode mode of aiter's ``mla_gluon``) by
+"""aiter's MLA decode ops, served by AKLR's ``aklr.plugins.aiter.provider.mla``: ``mla_decode_fwd``
+by the fp8 or bf16 decode contracts, ``mla_paged_decode`` (the decode mode of aiter's ``mla_gluon``) by
 ``flash_mla_with_kvcache``'s dense pool, and ``fp8_paged_mqa_logits`` (aiter's
 ``deepgemm_fp8_paged_mqa_logits``) by ``fp8_paged_mqa_logits``, or, for a target verify's rows AKLR has no
 kernel for as rows, by ``fp8_paged_mqa_logits_verify``."""
@@ -20,6 +20,7 @@ from aklr.plugins.aiter.provider.mla.api import (
     fp8_paged_mqa_logits,
     fp8_paged_mqa_logits_verify,
     mla_decode_fwd,
+    mla_decode_fwd_bf16,
     mla_decode_fwd_cprr,
 )
 
@@ -28,7 +29,7 @@ _KV_CACHE_FORMATS = {torch.bfloat16: "bf16", torch.float8_e4m3fn: "fp8_e4m3"}
 
 
 def _sm_scale(q, sm_scale):
-    """aiter's default: one over the root of the 576 values a logit sums over."""
+    """aiter's default: one over the square root of the QK width."""
     return q.shape[-1] ** -0.5 if sm_scale is None else float(sm_scale)
 
 
@@ -74,7 +75,7 @@ def _select_mla_decode_fwd(args, kwargs):
         kv_csr_layout,
         _fast_mode,
     ) = args
-    # a page-size-1 pool of token-major rows, its lse returned. aiter's schedule (work and reduce maps,
+    # A page-size-1 pool of token-major rows. aiter's schedule (work and reduce maps,
     # splits, batch and fast modes) only orders its own kernel's work. The keyword-only tensors are
     # aiter's NVFP4 path
     if (
@@ -84,17 +85,48 @@ def _select_mla_decode_fwd(args, kwargs):
         or logit_cap > 0
         or num_kv_splits_indptr is not None
         or return_logits
-        or not return_lse
-        or q_scale is None
-        or kv_scale is None
         or kv_layout != "token_major"
         or seq_lens is not None
         or page_table is not None
         or kv_csr_layout != "page"
         or q.dim() != 3
+        or kv_indptr is None
+        or kv_indptr.dim() != 1
     ):
         return None
     batch = kv_indptr.shape[0] - 1
+    if q.dtype == torch.bfloat16:
+        width = q.shape[-1]
+        if (
+            q_scale is not None
+            or kv_scale is not None
+            or g_kv_indptr is not None
+            or cp_world_size != 1
+            or max_seqlen_q != 1
+            or isinstance(max_seqlen_q, bool)
+            or isinstance(sm_scale, torch.Tensor)
+            or width not in (512, 576)
+            or q.shape != (batch, 64, width)
+            or kv_buffer.shape[1:] != (1, 1, width)
+            or o.shape != (batch, 64, _LATENT)
+            or kv_indices is None
+            or kv_indices.dim() != 1
+            or kv_indices.dtype != torch.int32
+            or kv_indptr.dtype != torch.int32
+            or not all(t.dtype == torch.bfloat16 and t.data_ptr() % 16 == 0 for t in (q, kv_buffer, o))
+            or not all(
+                t.device == q.device and t.is_contiguous() for t in (q, kv_buffer, o, kv_indptr, kv_indices)
+            )
+        ):
+            return None
+        return offer(
+            mla_decode_fwd_bf16.serving(
+                q, kv_buffer, kv_indptr, kv_indices, sm_scale=_sm_scale(q, sm_scale), o=o
+            ),
+            _run_mla_decode_fwd,
+        )
+    if not return_lse or q_scale is None or kv_scale is None:
+        return None
     sm_scale = _sm_scale(q, sm_scale)
     # one query a request: causal has no effect on it, nor cp_rank without context parallelism
     if g_kv_indptr is None and cp_world_size == 1:
@@ -207,6 +239,9 @@ def _run_mla_decode_fwd(
     nvfp4_lse=None,
 ):
     sm_scale = _sm_scale(q, sm_scale)
+    if q.dtype == torch.bfloat16:
+        _, lse = served(mla_decode_fwd_bf16(q, kv_buffer, kv_indptr, kv_indices, sm_scale=sm_scale, o=o))
+        return o, lse if return_lse else None
     cprr = _cprr_call(
         q,
         kv_buffer,
