@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """The Qwen3.8-Flash-Next gfx950 monokernel spec on CPU, ported from sgl-amd-mono's
-test/unit/test_qwen38_flash_next_spec.py (``VENDORED.md``) to its public seams: the
+test/unit/test_qwen38_flash_next_spec.py to its public seams: the
 configurations it refuses before load, the layer views it refuses after load (meta
 tensors of the real shapes), the verify widths it serves on the NEXTN recipe (aklr:
 1 or 2 requests), its launch plan, and the start-up refusal of a width AKLR serves no kernel. SGLang checks

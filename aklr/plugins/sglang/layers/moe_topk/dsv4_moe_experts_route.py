@@ -55,7 +55,7 @@ _aside: ContextVar[bool] = ContextVar("aklr_dsv4_moe_experts_aside", default=Fal
 @contextlib.contextmanager
 def stand_aside():
     """Leave every call of the block to SGLang, so that the kernels it runs are the ones compiled.
-    The monokernel's warm-up (``monokernels/deepseek_v41/spec.py``) asks for this: it runs SGLang's
+    The monokernel's warm-up (``monokernels/deepseek_v41_flash/spec.py``) asks for this: it runs SGLang's
     own MoE once per row count so that no later step compiles those kernels, and a row count this
     route served would leave SGLang's uncompiled for it."""
     token = _aside.set(True)

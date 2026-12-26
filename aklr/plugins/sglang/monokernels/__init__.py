@@ -4,7 +4,7 @@
 """AKLR's monokernels for SGLang's --enable-amd-monokernel, in place of sgl-amd-mono's: one package
 per model, its spec (``spec.py``) running each decoder layer as one call of a layer op (``glm53``), as a
 call or two of its layer ops (``kimik3``), the whole model as a few calls of its layer-group ops
-(``qwen38_flash_next``), as the launches vendored from sgl-amd-mono (``deepseek_v41``; ``VENDORED.md``), or as
+(``qwen38_flash_next``), as one or two calls of its layer ops a decoder layer (``deepseek_v41_flash``), or as
 SGLang's forward with its small kernels fused by glue pieces
 (``deepseek_v4_pro``). A spec is registered only on the SGLang releases it was tested on, as a route is hooked."""
 
@@ -40,11 +40,11 @@ SPECS = {
     ),
     "Qwen4ExpForCausalLMMTP": ("aklr.plugins.sglang.monokernels.qwen38_flash_next.draft:SPEC", ("1.0.0",)),
     "DeepseekV4ForCausalLM": {
-        "deepseek_v41": ("aklr.plugins.sglang.monokernels.deepseek_v41.spec:SPEC", ("0.5.23", "1.0.0")),
+        "deepseek_v41": ("aklr.plugins.sglang.monokernels.deepseek_v41_flash.spec:SPEC", ("1.0.0",)),
         "deepseek_v4": ("aklr.plugins.sglang.monokernels.deepseek_v4_pro.spec:SPEC", ("0.5.23", "1.0.0")),
     },
     "DeepseekV4ForCausalLMDSpark": {
-        "deepseek_v41": ("aklr.plugins.sglang.monokernels.deepseek_v41.draft:SPEC", ("0.5.23", "1.0.0")),
+        "deepseek_v41": ("aklr.plugins.sglang.monokernels.deepseek_v41_flash.draft:SPEC", ("1.0.0",)),
         "deepseek_v4": ("aklr.plugins.sglang.monokernels.deepseek_v4_pro.draft:SPEC", ("0.5.23", "1.0.0")),
     },
 }

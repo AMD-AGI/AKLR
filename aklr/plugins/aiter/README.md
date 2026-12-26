@@ -417,9 +417,12 @@ def run(*, a, b, trans_b, bias, out_dtype, out):
   loaded into the HIP runtime that torch uses, once per device, on the first launch on that device.
 - `launch(grid, block, kernarg)` launches on the device's current stream. `kernarg` holds the kernel's explicit
   arguments, laid out as the code object expects; HIP fills in the hidden arguments.
-- The launcher only supports regular launches through `hipModuleLaunchKernel`. Cooperative launches, cluster
-  launches, and memory shared between ranks are not supported; kernels that need them require changes to
-  `aklr/core/jit/hsaco.py`, or for shared memory, to the op's `OpBaseline.setup`.
+- The launcher only supports regular launches through `hipModuleLaunchKernel`. Cooperative launches and cluster
+  launches are not supported; kernels that need them require changes to `aklr/core/jit/hsaco.py`.
+- Memory shared between ranks (the code objects of a `ranks` contract exchanging values in one launch):
+  `hsaco.peer_buffer(nbytes, device, name=...)` makes a named uncached buffer on each rank of torch.distributed's
+  default group and maps it into every rank (`PeerBuffer.bytes`, this rank's; `PeerBuffer.addresses`, every rank's
+  address of its own, int64 on the device), at its first call on a device: a collective, outside a capture.
 - `requires` pins the HIP that loads the code objects, such as `{"hip": ">=7.15"}`.
 - Sources are audited like other Python kernels (SA0–SA5), then by SC1–SC2
   (`aklr/core/validation/validators/audit/_hsaco.py`), so that kernel code reaches the GPU only through the launcher.
