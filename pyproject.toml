@@ -47,7 +47,7 @@ line-length = 110
 # docs/code_style.md, section 2, tells what each group is for
 select = [
     "E", "W", "F", "I", "B", "N", "A", "UP", "SIM", "C4", "PIE", "RET", "RUF", "BLE", "ERA", "T20", "ANN",
-    "C90", "D209", "PGH003", "PGH004",
+    "C90", "D209", "PGH003", "PGH004", "TID252",
 ]
 ignore = [
     # ANN401: an object of an engine's (sglang, vLLM, aiter) has no type to import where lint runs.
@@ -63,6 +63,9 @@ ignore = [
     # SIM905: a table of expected words is easier to read as one string split.
     "SIM905",
 ]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"  # the default refuses `from ..a` alone, not `from .a`
 
 [tool.ruff.lint.mccabe]
 max-complexity = 15

@@ -88,6 +88,12 @@ def _linear_outputs(x: torch.Tensor, weight: torch.Tensor, partitions: int = 1) 
     return {"output": torch.empty(shape, dtype=x.dtype, device="meta")}
 
 
+def _quantized_by_type(call: dict[str, Any], name: str) -> dict[str, Any]:
+    """The call, with the input of this name by its type where it is neither a tensor nor None."""
+    value = call[name]
+    return call if value is None or isinstance(value, torch.Tensor) else call | {name: type(value)}
+
+
 class ReplicatedLinear(Operator):
     """The forward of vLLM's ReplicatedLinear with an unquantized weight."""
 
@@ -126,6 +132,13 @@ class ReplicatedLinear(Operator):
     def infer_outputs(cls, call: dict[str, Any]) -> dict[str, torch.Tensor]:
         """Only the linear result is present for supported calls."""
         return _linear_outputs(call["x"], call["weight"])
+
+    @classmethod
+    def fingerprint(cls, call: dict[str, Any]) -> tuple[Any, ...]:
+        """As Operator's, with an x that vLLM has quantized already by its type: the object, a
+        QuantizedActivation, has no hash, and supports takes none.
+        """
+        return super().fingerprint(_quantized_by_type(call, "x"))
 
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
@@ -193,6 +206,13 @@ class ColumnParallelLinear(DistOperator):
         """Only the linear result is present for supported calls."""
         partitions = call["tp_size"] if call["gather_output"] else 1
         return _linear_outputs(call["input_"], call["weight"], partitions)
+
+    @classmethod
+    def fingerprint(cls, call: dict[str, Any]) -> tuple[Any, ...]:
+        """As DistOperator's, with an input_ that vLLM has quantized already by its type: the object, a
+        QuantizedActivation, has no hash, and supports takes none.
+        """
+        return super().fingerprint(_quantized_by_type(call, "input_"))
 
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
@@ -266,6 +286,13 @@ class RowParallelLinear(DistOperator):
     def infer_outputs(cls, call: dict[str, Any]) -> dict[str, torch.Tensor]:
         """Only the linear result is present for supported calls."""
         return _linear_outputs(call["input_"], call["weight"])
+
+    @classmethod
+    def fingerprint(cls, call: dict[str, Any]) -> tuple[Any, ...]:
+        """As DistOperator's, with an input_ that vLLM has quantized already by its type: the object, a
+        QuantizedActivation, has no hash, and supports takes none.
+        """
+        return super().fingerprint(_quantized_by_type(call, "input_"))
 
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:

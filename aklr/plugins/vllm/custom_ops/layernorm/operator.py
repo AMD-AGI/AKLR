@@ -97,9 +97,15 @@ class RMSNorm(Operator):
 
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
-        """As Operator's, and variance_size_override is None or names from 1 to all of x's columns."""
-        variance_size = call["variance_size_override"]
-        return super().supports(call) and (variance_size is None or 1 <= variance_size <= call["x"].shape[1])
+        """As Operator's, residual is of x's dtype, as vLLM may return it written in place, and
+        variance_size_override is None or names from 1 to all of x's columns.
+        """
+        if not super().supports(call):
+            return False
+        x, residual, variance_size = call["x"], call["residual"], call["variance_size_override"]
+        return (residual is None or residual.dtype == x.dtype) and (
+            variance_size is None or 1 <= variance_size <= x.shape[1]
+        )
 
 
 class GemmaRMSNorm(Operator):
