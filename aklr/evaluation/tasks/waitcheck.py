@@ -22,7 +22,6 @@ from aklr.evaluation.tasks.base import Task, call, input_groups
 TOOL = "rj_waitcheck"  # ROCm's, which scripts/install_rocjitsu.sh installs
 # the files with a language's compiled code: a hip library holds its code objects, and the tool finds them
 CODE_OBJECTS = {"triton": "*.hsaco", "flydsl": "*.hsaco", "hip": "*.so", "asm": "kernel.co"}
-TIMEOUT_S = 120  # for one code object
 # where each language keeps what it compiles
 CACHES = ("AKLR_KERNEL_CACHE_DIR", "TRITON_CACHE_DIR", "FLYDSL_RUNTIME_CACHE_DIR")
 CLEAN, HAZARDS = 0, 4  # what the tool exits with; anything else is a code object it could not check
@@ -133,24 +132,14 @@ def check_code_objects(tool: str, code_objects: list[Path], arch: str) -> tuple[
     hazards: list[str] = []
     unchecked: list[str] = []
     for path in code_objects:
-        try:
-            done = subprocess.run(
-                [tool, "--target", arch, str(path)],
-                capture_output=True,
-                text=True,
-                check=False,
-                timeout=TIMEOUT_S,
-            )
-        except subprocess.TimeoutExpired:
-            unchecked.append(f"{TOOL} was not done in {TIMEOUT_S} s")
-            continue
+        done = subprocess.run(
+            [tool, "--target", arch, str(path)], capture_output=True, text=True, check=False
+        )
         if done.returncode == HAZARDS:
             # a hazard's line is <file>:<target>:kernel=<name>@<where>: missing <wait> before <use>
-            found = [line.partition(":kernel=")[2] for line in done.stdout.splitlines() if ":kernel=" in line]
-            hazards += found or [f"{TOOL} found a hazard and did not say which"]
+            hazards += re.findall(":kernel=(.*)", done.stdout) or [done.stdout]
         elif done.returncode != CLEAN:
-            said = (done.stderr or done.stdout).strip().splitlines()
-            unchecked.append(said[-1] if said else f"{TOOL} exited with {done.returncode}")
+            unchecked.append((done.stderr or done.stdout).strip().rpartition("\n")[2])
         try:
             hazards += writes_before_barriers(path, arch)
         except (ValueError, subprocess.CalledProcessError) as error:

@@ -25,7 +25,6 @@ TOOL = "rocjitsu"  # ROCm's emulator of a GPU, which scripts/install_rocjitsu.sh
 CONFIGS = {"gfx942": "gfx942_cdna3", "gfx950": "gfx950_mi350x"}  # the emulator's name of a GPU of each arch
 # a report's first line names the kernel and its symbol in the compiled code, its second says what raced
 RACE = re.compile(r"^RACE kernel=(.*?) symbol=(\S+) .*\n(.*)$", re.MULTILINE)
-ERROR = re.compile(r"^Traceback .*\n(?:\s.*\n)*(\S.*)$", re.MULTILINE)  # Python's; the first line it says
 
 
 @dataclasses.dataclass
@@ -103,12 +102,8 @@ class RaceTask(Task):
                 emulators[key] = _start(kernel.arch, mode)
             before = len(emulators[key].reports)
             emulators[key].session.run(call_kernel, timeout=TIMEOUT_S)
-        except TimeoutError:
-            error = f"not done in {TIMEOUT_S} s"
-        except rocjitsu.RemoteError as e:  # what the kernel raised
-            error = (ERROR.findall(e.remote_traceback) or [str(e)])[-1]
-        except rocjitsu.WorkerError as e:  # the process died
-            error = " ... ".join(dict.fromkeys(str(e).strip().splitlines()[i] for i in (0, -1)))
+        except (TimeoutError, rocjitsu.RemoteError, rocjitsu.WorkerError) as e:  # it raised, or died
+            error = str(e).strip().rpartition("\n")[2]
         if key not in emulators:  # it did not start
             return None, f"not checked: {error}"
         emulator = emulators[key]
