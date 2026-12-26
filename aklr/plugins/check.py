@@ -36,6 +36,7 @@ from aklr.core.operator import (
     Operator,
     RangeValue,
     Reference,
+    Scalar,
     Tensor,
     Workload,
 )
@@ -64,8 +65,10 @@ class _NotCheckedError(Exception):
     """The check cannot be made on this machine. The message says why."""
 
 
-def check() -> Iterator[CheckResult]:
-    """Checks every plugin, whether or not its operators have kernels. Yields each result once it is known."""
+def check(*, gpu: bool = False) -> Iterator[CheckResult]:
+    """Checks every plugin, whether or not its operators have kernels. Yields each result once it is known.
+    With gpu the engines run as well: registration and takeover. Without it no engine is loaded.
+    """
     operators: list[type[Operator]] = []
     for file in sorted(PLUGINS.rglob("operator.py")):
         name = ".".join(("aklr.plugins", *file.relative_to(PLUGINS).with_suffix("").parts))
@@ -83,7 +86,7 @@ def check() -> Iterator[CheckResult]:
         yield _run_check(operator.name, "definition", _check_definition, operator)
     for operator in operators:
         yield _run_check(operator.name, "call", _check_call, operator)
-    for engine in ENGINES:
+    for engine in ENGINES if gpu else ():
         yield from _check_engine(engine, [op for op in operators if _engine_of(op) == engine])
 
 
@@ -149,6 +152,8 @@ def _check_definition(operator: type[Operator]) -> None:
     _check_criteria_dtypes(operator)
     _check_workload_files(operator)
     _check_dispatcher_calls(operator)
+    _check_fallback_defaults(operator)
+    _check_baseline_method(operator, Path(inspect.getfile(operator.baseline)))
 
 
 def _check_signatures(operator: type[Operator]) -> None:
@@ -292,6 +297,104 @@ def _dispatcher_calls(scope: ast.Module | ast.ClassDef, operator_name: str) -> l
         and not any(isinstance(arg, ast.Starred) for arg in node.args)
         and all(keyword.arg for keyword in node.keywords)
     ]
+
+
+def _check_fallback_defaults(operator: type[Operator]) -> None:
+    """A dispatcher's fallback leaves out each optional input at the value the operator does. Read from the
+    source: a fallback that is not a lambda or a function of the file is left to the takeover check.
+
+    Wrong:  inputs = {"x": ..., "scale": optional}, fallback=lambda x, scale: ...
+    Right:  fallback=lambda x, scale=None: ...
+    Why:    torch.compile leaves out the arguments at the end that equal their defaults.
+    """
+    if not _has_custom_op(operator):
+        return
+    for file in sorted(Path(inspect.getfile(operator)).parent.glob("*.py")):
+        source = file.read_text()
+        if "dispatcher" not in source:
+            continue
+        tree = ast.parse(source)
+        functions = [node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)]
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and _makes_dispatcher(node, operator.__name__):
+                fallback = _written_fallback(node, functions)
+                error = _wrong_default(operator, fallback.args) if fallback else ""
+                if error:
+                    raise ValueError(f"{file.name}:{node.lineno}: the fallback's {error}")
+
+
+def _written_fallback(
+    made: ast.Call, functions: list[ast.FunctionDef]
+) -> ast.FunctionDef | ast.Lambda | None:
+    """The fallback of dispatcher(operator, fallback): a lambda, or the function of the name that is defined
+    last before it. None where the file does not write it out.
+    """
+    given = [*made.args[1:2], *(keyword.value for keyword in made.keywords if keyword.arg == "fallback")]
+    if given and isinstance(given[0], ast.Lambda):
+        return given[0]
+    name = ast.unparse(given[0]) if given else ""
+    before = [function for function in functions if function.name == name and function.lineno < made.lineno]
+    return max(before, key=lambda function: function.lineno, default=None)
+
+
+def _wrong_default(operator: type[Operator], parameters: ast.arguments) -> str:
+    """The first parameter that does not stand for its optional input when left out, and why; "" for none."""
+    names = [parameter.arg for parameter in (*parameters.posonlyargs, *parameters.args)]
+    without_default = len(names) - len(parameters.defaults)
+    for place, (name, arg) in enumerate(zip(names, operator.definition.inputs.values(), strict=False)):
+        if not arg.optional:
+            continue
+        expected = arg.default if isinstance(arg, Scalar) else None
+        if place < without_default:
+            return f"{name!r} has no default, the operator leaves it out at {expected!r}"
+        default = parameters.defaults[place - without_default]
+        if isinstance(default, ast.Constant) and default.value != expected:
+            return f"{name!r} is {default.value!r} by default, the operator leaves it out at {expected!r}"
+    return ""
+
+
+def _check_baseline_method(operator: type[Operator], baseline_file: Path) -> None:
+    """The baseline calls a method that the operator's subclass takes over. Read from the source, the
+    functions of the file that the baseline uses included.
+
+    Wrong:  the subclass overrides forward_native, the baseline calls forward_static
+    Why:    what is timed may leave out a part of what the kernel replaces, and vLLM may change one alone.
+    """
+    methods = _methods_taken_over(operator)
+    tree = ast.parse(baseline_file.read_text())
+    defined = {node.name: node for node in tree.body if isinstance(node, ast.ClassDef | ast.FunctionDef)}
+    unread, used = [operator.baseline.__name__], set()
+    while unread:
+        node = defined.pop(unread.pop(), None)
+        for part in ast.walk(node) if node else ():
+            if isinstance(part, ast.Name):
+                unread.append(part.id)
+            elif isinstance(part, ast.Attribute):  # a call, or the method taken for one
+                used.add(part.attr)
+    if methods and not methods & used:
+        names = ", ".join(sorted(methods))
+        raise ValueError(f"{operator.baseline.__name__} calls none of {names}, which the plugin takes over")
+
+
+def _methods_taken_over(operator: type[Operator]) -> set[str]:
+    """The engine's methods overridden by the subclasses that name the operator: those declared for a target,
+    in the operator's directory.
+    """
+    methods = set()
+    for file in sorted(Path(inspect.getfile(operator)).parent.glob("*.py")):
+        for node in ast.parse(file.read_text()).body:
+            if not isinstance(node, ast.ClassDef) or not any(map(_names_target, node.decorator_list)):
+                continue
+            names = {part.attr for part in ast.walk(node) if isinstance(part, ast.Attribute)}
+            names |= {part.id for part in ast.walk(node) if isinstance(part, ast.Name)}
+            if operator.__name__ in names:
+                methods |= {part.name for part in node.body if isinstance(part, ast.FunctionDef)}
+    return {name for name in methods if not name.startswith("__")}
+
+
+def _names_target(decorator: ast.expr) -> bool:
+    """Whether a decorator declares a class for one of the engine's, as vllm_custom_op(target=...)."""
+    return isinstance(decorator, ast.Call) and any(word.arg == "target" for word in decorator.keywords)
 
 
 def _makes_dispatcher(value: ast.expr, operator_name: str) -> bool:
@@ -805,7 +908,7 @@ def _as_subclass(subclass: type, layer: Any) -> Any:
 
 
 class _BaselineError(_NotCheckedError):
-    """The baseline does not get to the engine's method."""
+    """The baseline raises, before it gets to the engine's method or in it."""
 
 
 def _at_engine_call(
@@ -1021,7 +1124,8 @@ def _uninitialized_memory_filled() -> Iterator[None]:
 
 def _changed_inputs(operator: type[Operator], inputs: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """The inputs with one of them changed, by the change in words: "bias = None" for a tensor, and for a
-    scalar a value the definition leaves out, "num_fused_shared_experts = 1".
+    scalar a value the definition leaves out, "num_fused_shared_experts = 1". And with every bfloat16 tensor
+    in float16, where the definition leaves that out: a server may run a model in either.
     """
     changed = {}
     for name, arg in operator.definition.inputs.items():
@@ -1038,6 +1142,14 @@ def _changed_inputs(operator: type[Operator], inputs: dict[str, Any]) -> dict[st
         for other in values:
             if isinstance(arg, Tensor) or other not in arg.values:
                 changed[f"{name} = {other}"] = inputs | {name: other}
+    halves = {
+        name: value.to(torch.float16)
+        for name, value in inputs.items()
+        if isinstance(value, torch.Tensor) and value.dtype == torch.bfloat16
+    }
+    dtypes = [arg.dtypes for name, arg in operator.definition.inputs.items() if name in halves]  # type: ignore[union-attr]  # those of tensors
+    if any(torch.float16 not in allowed for allowed in dtypes):
+        changed["bfloat16 as float16"] = inputs | halves
     return changed
 
 

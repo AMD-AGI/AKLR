@@ -5,6 +5,7 @@
 
 import contextlib
 import copy
+import dataclasses
 import inspect
 import json
 import os
@@ -183,6 +184,79 @@ def test_a_dispatchers_calls_are_judged_only_where_the_source_tells_which_it_is(
         check._check_dispatcher_calls(operator)
 
 
+@pytest.mark.parametrize(
+    ("fallback", "error"),
+    [
+        ("lambda a, b, negate=False: a", None),
+        ("lambda a, b, *held: a", None),
+        ("super().forward", None),  # the engine's: not in the source
+        ("lambda a, b, negate: a", "'negate' has no default"),
+        ("lambda a, b, negate=True: a", "'negate' is True by default"),
+        ("native", "'negate' has no default"),
+    ],
+)
+def test_a_fallback_leaves_out_the_optional_inputs_as_the_operator_does(operator, fallback, error):
+    (Path(inspect.getfile(operator)).parent / "layer.py").write_text(
+        f"""class Ours(Engines):
+    def __init__(self):
+        def native(a, b, negate):
+            return a
+
+        self._dispatch = dispatcher(operator.{operator.__name__}, fallback={fallback})
+"""
+    )
+    with pytest.raises(ValueError, match=error) if error else contextlib.nullcontext():
+        check._check_fallback_defaults(operator)
+
+
+@pytest.mark.parametrize(
+    ("body", "right"),
+    [
+        ("return Engines.forward_hip(None, a, b)", True),
+        ("return helper(a, b)", True),
+        ("forward = Engines.forward_hip; return forward(None, a, b)", True),
+        ("return Engines.forward_static(a, b)", False),
+        ("return a + b  # as forward_hip", False),
+    ],
+)
+def test_a_baseline_that_does_not_call_the_method_taken_over_fails(operator, body, right):
+    """As vLLM's DeepseekScalingRotaryEmbedding: forward_native is taken over, forward_static was timed."""
+    directory = Path(inspect.getfile(operator)).parent
+    (directory / "layer.py").write_text(
+        f"""@vllm_custom_op(target="vllm.layers.Engines", version="==1")
+class Ours(Engines):
+    def __init__(self):
+        self._dispatch = dispatcher(operator.{operator.__name__}, fallback=super().forward_hip)
+
+    def forward_hip(self, a, b):
+        return self._dispatch(a, b)
+"""
+    )
+    baseline = directory / "timed.py"
+    baseline.write_text(
+        f"""def helper(a, b):
+    return Engines.forward_hip(None, a, b)
+
+class {operator.baseline.__name__}(Baseline):
+    def run(self, a, b, negate=False):
+        {body}
+"""
+    )
+    with contextlib.nullcontext() if right else pytest.raises(ValueError, match="calls none of forward_hip"):
+        check._check_baseline_method(operator, baseline)
+
+
+def test_an_operator_no_class_serves_needs_no_method_in_its_baseline(operator):
+    check._check_baseline_method(operator, Path(inspect.getfile(operator)))
+
+
+def test_without_gpu_no_engine_is_loaded(monkeypatch):
+    monkeypatch.setattr(check, "PLUGINS", Path("/nowhere"))
+    monkeypatch.setattr(check, "_check_engine", lambda engine, operators: iter([engine]))
+    assert list(check.check()) == []
+    assert list(check.check(gpu=True)) == list(check.ENGINES)
+
+
 def test_a_static_run_takes_no_self(operator, monkeypatch):
     monkeypatch.setattr(operator.reference, "run", staticmethod(lambda a, b, negate=False: a + b))
     check._check_signatures(operator)
@@ -285,6 +359,7 @@ class SubclassCheck:
 
     def __init__(self, operator, monkeypatch):
         self.operator, self.monkeypatch = operator, monkeypatch
+        self.dtype = torch.float32
 
     def error(self, forward, engine=Engines, layer=None, init=None, change="") -> str:
         """What is wrong with a subclass with this forward, "" for nothing."""
@@ -295,7 +370,8 @@ class SubclassCheck:
         layer = engine() if layer is None else layer
         run = lambda self, a, b, negate=False: engine.forward(layer, a, b, negate=negate)  # noqa: E731 - as a method
         self.monkeypatch.setattr(self.operator.baseline, "run", run)
-        group = {"a": torch.ones(2, 3), "b": torch.ones(2, 3), "negate": False}
+        ones = torch.ones(2, 3, dtype=self.dtype)
+        group = {"a": ones, "b": ones.clone(), "negate": False}
         try:
             check._check_subclasses(self.operator, (cls,), group, change)
         except ValueError as e:
@@ -334,6 +410,41 @@ def test_none_for_an_argument_the_engine_declares_optional_is_the_engines_where_
     forward = lambda self, a, b, *, negate: choose(a, b, negate)  # noqa: E731 - as a method
     assert subclass.error(forward, change="b = None") == ""
     assert subclass.error(forward, change="a = None") == ""  # the engine does not take that
+
+
+def in_bf16(operator, monkeypatch) -> None:
+    """Has the made-up operator take and return bfloat16 alone."""
+    definition = operator.definition
+    inputs = {
+        name: dataclasses.replace(arg, dtypes=(torch.bfloat16,)) if isinstance(arg, Tensor) else arg
+        for name, arg in definition.inputs.items()
+    }
+    outputs = {"y": dataclasses.replace(definition.outputs["y"], dtypes=(torch.bfloat16,))}
+    narrowed = dataclasses.replace(definition, inputs=inputs, outputs=outputs)
+    monkeypatch.setattr(operator, "definition", narrowed)
+
+
+def test_a_dtype_left_to_the_engine_fails_where_infer_outputs_gives_the_operators(
+    operator, subclass, monkeypatch
+):
+    """As vLLM's DeepseekScalingRotaryEmbedding: float16 is the engine's, and bfloat16 was inferred."""
+    in_bf16(operator, monkeypatch)
+    subclass.dtype = torch.bfloat16
+    choose = dispatcher(operator, fallback=lambda a, b, negate=False: Engines().forward(a, b, negate=negate))
+    forward = lambda self, a, b, *, negate: choose(a, b, negate)  # noqa: E731 - as a method
+    change = "bfloat16 as float16"
+    assert f"{change}, compiled" in subclass.error(forward, change=change)
+    monkeypatch.setattr(operator, "infer_outputs", lambda call: {"y": call["a"].to("meta")})
+    assert subclass.error(forward, change=change) == ""
+
+
+def test_only_a_dtype_the_operator_does_not_take_is_a_change(operator, monkeypatch):
+    group = {"a": torch.ones(2, 3), "b": torch.ones(2, 3), "negate": False}
+    assert "bfloat16 as float16" not in check._changed_inputs(operator, group)
+    in_bf16(operator, monkeypatch)
+    group |= {"a": group["a"].bfloat16(), "b": group["b"].bfloat16()}
+    changed = check._changed_inputs(operator, group)["bfloat16 as float16"]
+    assert changed["a"].dtype == changed["b"].dtype == torch.float16
 
 
 def test_a_subclass_that_leaves_the_call_to_the_engine_is_not_checked_with_a_kernel(subclass):
