@@ -17,48 +17,17 @@ from vllm.models.minimax_m3.amd.glue.carry import Mxfp8Carry
 from vllm.models.minimax_m3.amd.glue.decode import SIDE_STREAM_MAX_ROWS
 from vllm.models.minimax_m3.amd.glue.runtime import M3Glue
 from vllm.models.minimax_m3.amd.glue.shared import FUSED_SWIGLU, SharedWeights, shared_decode, swiglu_params
-from vllm.models.minimax_m3.amd.model import MiniMaxM3MoE
 from vllm.v1.worker.ubatching import dbo_enabled
 
 from aklr.core.runtime import dispatcher
-from aklr.plugins.vllm.models.minimax_m3.choose import choose_kernel, tp_disable_reasons
+from aklr.plugins.vllm.models.minimax_m3.choose import choose_kernel
 from aklr.plugins.vllm.models.minimax_m3.layers.attention_norm.operator import MiniMaxM3AttentionNorm
+from aklr.plugins.vllm.models.minimax_m3.layers.fused_moe.layer import AklrMiniMaxM3MoE
 from aklr.plugins.vllm.models.minimax_m3.layers.moe_front.operator import MiniMaxM3MoEFront
 from aklr.plugins.vllm.models.minimax_m3.layers.moe_half.operator import MiniMaxM3MoEHalf
 from aklr.plugins.vllm.models.minimax_m3.layers.moe_tail.operator import MiniMaxM3MoETail
 
 GLUE_ROWS = 256  # the most rows vLLM's decode glue and its experts on bf16 rows are for
-
-
-class AklrMiniMaxM3MoE(MiniMaxM3MoE):  # type: ignore[misc]  # vLLM's class
-    """vLLM's MoE of MiniMax-M3, whose output can also be had before the sum over the GPUs."""
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-        self.experts.moe_config.skip_final_all_reduce = True
-
-    def partial(
-        self, hidden_states: torch.Tensor, shared_prequant: QuantizedActivation | None = None
-    ) -> torch.Tensor:
-        """This GPU's part of forward's output."""
-        return super().forward(hidden_states, shared_prequant)  # type: ignore[no-any-return]  # vLLM's
-
-    def forward(
-        self, hidden_states: torch.Tensor, shared_prequant: QuantizedActivation | None = None
-    ) -> torch.Tensor:
-        """vLLM's MiniMaxM3MoE.forward."""
-        return tensor_model_parallel_all_reduce(self.partial(hidden_states, shared_prequant))  # type: ignore[no-any-return]  # vLLM's
-
-    @classmethod
-    def config_disable_reasons(cls, vllm_config: Any) -> list[str]:
-        """Reasons why this class does not support a server of this config."""
-        parallel = vllm_config.parallel_config
-        reasons = tp_disable_reasons(vllm_config)
-        if parallel.enable_expert_parallel or parallel.enable_eplb:
-            reasons.append("expert parallel is on")
-        if parallel.use_sequence_parallel_moe:
-            reasons.append("the MoE is sequence-parallel")
-        return reasons
 
 
 class AklrMiniMaxM3DecodeMoEHalf:

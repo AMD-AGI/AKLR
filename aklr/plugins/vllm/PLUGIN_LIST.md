@@ -173,6 +173,8 @@ MTP 和 DSpark 是草稿模型，架构名和主模型不同，所以单独登�
 | decode 的 routed experts 和 shared expert | `vllm.minimax_m3_moe_half@1` | `models/minimax_m3/layers/moe_half/` |
 | MoE 后段：多卡求和、残差相加、下一层的输入 norm，多卡 | `vllm.minimax_m3_moe_tail@1` | `models/minimax_m3/layers/moe_tail/` |
 | attention 之后的多卡求和、残差相加和 norm，多卡 | `vllm.minimax_m3_attention_norm@1` | `models/minimax_m3/layers/attention_norm/` |
+| shared expert 融合进 routed experts 的 MoE，权重是 MXFP4 | `vllm.minimax_m3_fused_moe@1` | `models/minimax_m3/layers/fused_moe/` |
+| decode 的稀疏 attention：索引打分、选块、attention | `vllm.minimax_m3_sparse_decode@1` | `models/minimax_m3/layers/sparse_attention/` |
 
 `models/muse_spark/` 里已有的块：
 

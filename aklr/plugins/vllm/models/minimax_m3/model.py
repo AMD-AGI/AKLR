@@ -58,7 +58,6 @@ from vllm.models.minimax_m3.amd.model import (
     MiniMaxM3MLP,
     MiniMaxM3Model,
     MiniMaxM3MoE,
-    MiniMaxM3SparseAttention,
     MiniMaxM3SparseForCausalLM,
     MiniMaxM3SparseForConditionalGeneration,
     _can_fuse_input_norm_mxfp8,
@@ -96,13 +95,12 @@ from vllm.v1.kv_cache_interface import get_kv_quant_mode
 
 from aklr.core.logger import logger as aklr_logger
 from aklr.plugins.vllm.models import vllm_model
+from aklr.plugins.vllm.models.minimax_m3.layers.fused_moe.layer import AklrMiniMaxM3MoE
 from aklr.plugins.vllm.models.minimax_m3.layers.gemma_rms_norm.layer import (
     MiniMAXGemmaRMSNorm as AklrMiniMAXGemmaRMSNorm,
 )
-from aklr.plugins.vllm.models.minimax_m3.layers.moe_half.layer import (
-    AklrMiniMaxM3DecodeMoEHalf,
-    AklrMiniMaxM3MoE,
-)
+from aklr.plugins.vllm.models.minimax_m3.layers.moe_half.layer import AklrMiniMaxM3DecodeMoEHalf
+from aklr.plugins.vllm.models.minimax_m3.layers.sparse_attention.layer import AklrMiniMaxM3SparseAttention
 from aklr.plugins.vllm.models.minimax_m3.layers.vision_mlp.layer import (
     AklrMiniMaxVLMultiModalProjector,
     AklrMiniMaxVLPatchMerger,
@@ -139,7 +137,7 @@ class AklrMiniMaxM3DecoderLayer(MiniMaxM3DecoderLayer):  # type: ignore[misc]  #
         is_sparse_attention_layer = force_sparse_attn or layer_id in _sparse_attention_layer_ids(config)
 
         if is_sparse_attention_layer:
-            self.self_attn = MiniMaxM3SparseAttention(
+            self.self_attn = AklrMiniMaxM3SparseAttention(
                 config=config,
                 layer_id=layer_id,
                 quant_config=quant_config,
