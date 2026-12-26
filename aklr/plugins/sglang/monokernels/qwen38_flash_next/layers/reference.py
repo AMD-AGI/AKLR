@@ -64,23 +64,23 @@ def fp8_linear(x: torch.Tensor, weight: torch.Tensor, weight_scale: torch.Tensor
     """x @ weight.T in bf16, of x [rows, k] taken in fp8 at a scale a row and an fp8 weight [n, k], row by
     row, at a scale a row [n, 1].
     """
-    # In fp64 first: torch divides an fp32 tensor by a number as a product with its inverse, a bit off
-    # triton's quotient, and a code half way between two then falls on the other side.
+    # By a tensor: torch divides by a number as a product with its inverse, a bit off triton's quotient, and a
+    # code half way between two then falls on the other side.
     largest = x.abs().amax(-1, keepdim=True).clamp(min=1e-10)
-    scale = (largest.double() / FP8_MAX).float()
-    codes = (x * scale.reciprocal()).to(FP8).double()
-    return bf16(codes @ weight.double().T * scale.double() * weight_scale.double().T)
+    scale = largest / torch.full_like(largest, FP8_MAX)
+    codes = (x * scale.reciprocal()).to(FP8).float()
+    return bf16(codes @ weight.float().T * scale * weight_scale.T)
 
 
 def gdn(c: dict[str, Any], x: torch.Tensor) -> torch.Tensor:
-    """The gated delta net on the mixed input, in fp64 but where sglang rounds, a token of every request at a
-    time. The output of padding is 0.
+    """The gated delta net on the mixed input, in fp32, rounded where sglang rounds, a token of every request
+    at a time. The output of padding is 0.
     """
     channels, history = c["conv_state"].shape[1:]
     v_heads, value_dim, key_dim = c["ssm_state"].shape[1:]
     requests, tokens = len(c["cache_indices"]), c["ssm_window"].shape[1]
     qkvz = fp8_linear(x, unshuffled(c["qkvz_weight"]), c["qkvz_scale"])
-    b, a = fp8_linear(x, c["ba_weight"], c["ba_scale"]).double().unflatten(0, (requests, tokens)).chunk(2, -1)
+    b, a = fp8_linear(x, c["ba_weight"], c["ba_scale"]).unflatten(0, (requests, tokens)).chunk(2, -1)
 
     live = (c["cache_indices"] >= 0).nonzero().flatten()
     slots, lines = c["cache_indices"][live].long(), c["window_indices"][live].long()
@@ -88,25 +88,25 @@ def gdn(c: dict[str, Any], x: torch.Tensor) -> torch.Tensor:
     seen = torch.cat((c["conv_state"][slots].float(), projected), dim=2)  # [requests, channels, tokens]
     c["conv_window"][lines] = seen[..., 1:].to(torch.bfloat16)
     convolved = (seen.unfold(2, history + 1, 1) * c["conv_weight"][:, None].float()).sum(-1)
-    convolved = bf16(torch.nn.functional.silu(convolved)).double().transpose(1, 2)
+    convolved = bf16(torch.nn.functional.silu(convolved)).transpose(1, 2)
     qk_width = (channels - v_heads * value_dim) // 2
     q, k, v = convolved.split((qk_width, qk_width, v_heads * value_dim), dim=-1)
     q, k = _of_value_heads(q, v_heads, key_dim), _of_value_heads(k, v_heads, key_dim)
     v = v.unflatten(-1, (v_heads, value_dim))
-    g = -torch.exp(c["a_log"].double()) * torch.nn.functional.softplus(a[live] + c["dt_bias"].double())
+    g = -torch.exp(c["a_log"]) * torch.nn.functional.softplus(a[live] + c["dt_bias"].float())
     beta = b[live].sigmoid()
 
-    core = torch.zeros(requests, tokens, v_heads, value_dim, dtype=torch.float64)
-    state = c["ssm_state"][slots].double()
+    core = torch.zeros(requests, tokens, v_heads, value_dim)
+    state = c["ssm_state"][slots].float()
     for t in range(tokens):
         state = state * torch.exp(g[:, t])[..., None, None]
         d = beta[:, t, :, None] * (v[:, t] - (state @ k[:, t, ..., None])[..., 0])
         state = state + d[..., None] * k[:, t, :, None]
         c["ssm_window"][lines, t] = state.to(c["ssm_window"].dtype)
-        core[live, t] = bf16((state @ q[:, t, ..., None])[..., 0] * key_dim**-0.5).double()
+        core[live, t] = bf16((state @ q[:, t, ..., None])[..., 0] * key_dim**-0.5)
     core = core.flatten(0, 1)
-    z = qkvz[:, channels:].double().sigmoid().view_as(core)
-    normed = core * (core.square().mean(-1, keepdim=True) + EPS).rsqrt() * c["head_norm_weight"].double()
+    z = qkvz[:, channels:].sigmoid().view_as(core)
+    normed = core * (core.square().mean(-1, keepdim=True) + EPS).rsqrt() * c["head_norm_weight"].float()
     return fp8_linear(bf16(normed * z).flatten(1), unshuffled(c["o_weight"]), c["o_scale"])
 
 
