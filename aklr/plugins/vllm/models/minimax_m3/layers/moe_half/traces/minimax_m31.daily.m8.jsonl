@@ -1,0 +1,4 @@
+{"model": "amd/MiniMax-M3.1-Flash-Quark-MXFP4", "run": "vLLM 0.35.0 TP4 on 4x MI355X, the daily recipe (DSpark, synthetic acceptance: 7 drafts, 8 rows a request), AKLR off, --enable-return-routed-experts (prefix caching on), 2026-12-13: every decode MoE call's routes recorded, 60 calls of 1140 (57 layers x 20 steps) a width, seeded", "experts": 128, "topk": 4, "model_dim": 6144}
+[[32, 24, 48, 77], [32, 49, 24, 21], [24, 116, 70, 75], [116, 11, 70, 112], [116, 11, 126, 24], [17, 11, 1, 70], [116, 24, 17, 79], [68, 24, 87, 11]]
+[[109, 20, 119, 73], [92, 109, 102, 44], [119, 97, 23, 98], [30, 71, 101, 56], [9, 101, 73, 45], [23, 5, 73, 101], [127, 23, 71, 119], [20, 0, 101, 72]]
+[[46, 37, 61, 78], [88, 28, 75, 122], [36, 99, 122, 127], [113, 3, 100, 61], [119, 27, 100, 76], [36, 108, 28, 114], [72, 114, 124, 89], [113, 3, 96, 31]]

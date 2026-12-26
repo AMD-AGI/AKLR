@@ -57,10 +57,4 @@ class AklrFusedTopKRouter(FusedTopKRouter):  # type: ignore[misc]  # vLLM's clas
             indices_type,
             input_ids,
         )
-        # Elsewhere vLLM's outputs need not be what the dispatcher's custom op declares: int64 ids or padding
-        # rows from the forward context. vLLM computes those calls outside the dispatcher.
-        if not operator.FusedTopKRouter.supports(operator.FusedTopKRouter.definition.bind(call, {})):
-            return FusedTopKRouter._compute_routing(  # type: ignore[no-any-return]  # vLLM's method
-                self, hidden_states, router_logits, indices_type, input_ids=input_ids
-            )
         return self._dispatch(*call)  # type: ignore[no-any-return]  # the dispatcher returns the outputs

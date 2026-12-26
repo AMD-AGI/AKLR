@@ -22,9 +22,9 @@ class AklrBailingMoELinearAttention(BailingMoELinearAttention):  # type: ignore[
     for the decode tokens of a mixed step; prefill and the layer's projections, norms and rotary embedding
     stay vLLM's.
 
-    A call the operator does not take, such as one of speculative decoding, runs vLLM's method on the
-    layer's own attn_metadata. One it takes reads only state_indices_tensor_d, num_decode_tokens and
-    num_decodes of it, so the dispatcher's fallback runs vLLM's method on those.
+    A step of speculative decoding, whose state_indices_tensor_d has two dims, or one without that tensor
+    runs vLLM's method on the layer's own attn_metadata. Of any other the method reads only
+    state_indices_tensor_d, num_decode_tokens and num_decodes, so the dispatcher's fallback runs it on those.
     """
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -55,23 +55,20 @@ class AklrBailingMoELinearAttention(BailingMoELinearAttention):  # type: ignore[
         state_indices_tensor: torch.Tensor,
         attn_metadata: Any,
     ) -> torch.Tensor:
-        call = BailingLinearAttentionDecode.definition.bind(
-            (
-                q,
-                k,
-                v,
-                kv_cache,
-                self.tp_slope,
-                getattr(attn_metadata, "state_indices_tensor_d", None),
-                attn_metadata.num_decode_tokens,
-                attn_metadata.num_decodes,
-            ),
-            {},
-        )
-        if not BailingLinearAttentionDecode.supports(call):
+        indices = getattr(attn_metadata, "state_indices_tensor_d", None)
+        if indices is None or indices.dim() != 1:
             return BailingMoELinearAttention._decode_infer(
                 self, q, k, v, kv_cache, state_indices_tensor, attn_metadata
             )
-        hidden = self._dispatch_decode(*call.values())
+        hidden = self._dispatch_decode(
+            q,
+            k,
+            v,
+            kv_cache,
+            self.tp_slope,
+            indices,
+            attn_metadata.num_decode_tokens,
+            attn_metadata.num_decodes,
+        )
         # Evaluation takes out alone or as a tuple of one; vLLM's callers take the tensor
         return hidden[0] if isinstance(hidden, tuple) else hidden

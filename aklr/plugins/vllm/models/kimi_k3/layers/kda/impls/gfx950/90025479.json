@@ -1,0 +1,1998 @@
+{
+  "operator": "vllm.kimi_k3_kda_pre_fp8@1",
+  "description": "The layer up to o_proj in one launch: a grid of persistent workgroups, one a CU, that run the residual, the projection, the convolution, the recurrence and the gated norm, and hand their results on through tagged words in device memory. A wait that is not over after 60 seconds stores to address 0: the GPU faults there and the process ends.",
+  "authors": [
+    "kyle-256"
+  ],
+  "arch": "gfx950",
+  "workloads": [
+    {
+      "operator": "vllm.kimi_k3_kda_pre_fp8@1",
+      "axes": {
+        "m": {
+          "fixed": 5
+        },
+        "requests": {
+          "fixed": 1
+        },
+        "heads": {
+          "fixed": 12
+        },
+        "slot_rows": {
+          "fixed": 3324
+        },
+        "qkv": {
+          "fixed": 4608
+        },
+        "d": {
+          "fixed": 128
+        },
+        "projection": {
+          "fixed": 1536
+        },
+        "columns": {
+          "fixed": 6288
+        },
+        "taps": {
+          "fixed": 4
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "b": {
+          "fixed": 8
+        },
+        "unit": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "prefix": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "delta": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "res_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "res_qk_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "in_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "in_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "f_b_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "conv_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "a_log": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "dt_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "state_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "num_accepted_tokens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "lower_bound": {
+          "scalar": -5.0
+        },
+        "norm_eps": {
+          "scalar": 1e-05
+        },
+        "num_blocks": {
+          "scalar": 1
+        },
+        "write_block": {
+          "scalar": false
+        },
+        "eps": {
+          "scalar": 1e-05
+        }
+      },
+      "traces": [
+        "traces/whole_rows.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_kda_pre_fp8@1",
+      "axes": {
+        "m": {
+          "fixed": 5
+        },
+        "requests": {
+          "fixed": 1
+        },
+        "heads": {
+          "fixed": 12
+        },
+        "slot_rows": {
+          "fixed": 3324
+        },
+        "qkv": {
+          "fixed": 4608
+        },
+        "d": {
+          "fixed": 128
+        },
+        "projection": {
+          "fixed": 1536
+        },
+        "columns": {
+          "fixed": 6288
+        },
+        "taps": {
+          "fixed": 4
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "b": {
+          "fixed": 8
+        },
+        "unit": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "prefix": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "delta": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "res_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "res_qk_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "in_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "in_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "f_b_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "conv_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "a_log": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "dt_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "state_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "num_accepted_tokens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "lower_bound": {
+          "scalar": -5.0
+        },
+        "norm_eps": {
+          "scalar": 1e-05
+        },
+        "num_blocks": {
+          "scalar": 1
+        },
+        "write_block": {
+          "scalar": true
+        },
+        "eps": {
+          "scalar": 1e-05
+        }
+      },
+      "traces": [
+        "traces/whole_rows.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_kda_pre_fp8@1",
+      "axes": {
+        "m": {
+          "fixed": 5
+        },
+        "requests": {
+          "fixed": 1
+        },
+        "heads": {
+          "fixed": 12
+        },
+        "slot_rows": {
+          "fixed": 3324
+        },
+        "qkv": {
+          "fixed": 4608
+        },
+        "d": {
+          "fixed": 128
+        },
+        "projection": {
+          "fixed": 1536
+        },
+        "columns": {
+          "fixed": 6288
+        },
+        "taps": {
+          "fixed": 4
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "b": {
+          "fixed": 8
+        },
+        "unit": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "prefix": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "delta": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "res_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "res_qk_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "in_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "in_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "f_b_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "conv_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "a_log": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "dt_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "state_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "num_accepted_tokens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "lower_bound": {
+          "scalar": -5.0
+        },
+        "norm_eps": {
+          "scalar": 1e-05
+        },
+        "num_blocks": {
+          "scalar": 2
+        },
+        "write_block": {
+          "scalar": false
+        },
+        "eps": {
+          "scalar": 1e-05
+        }
+      },
+      "traces": [
+        "traces/whole_rows.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_kda_pre_fp8@1",
+      "axes": {
+        "m": {
+          "fixed": 5
+        },
+        "requests": {
+          "fixed": 1
+        },
+        "heads": {
+          "fixed": 12
+        },
+        "slot_rows": {
+          "fixed": 3324
+        },
+        "qkv": {
+          "fixed": 4608
+        },
+        "d": {
+          "fixed": 128
+        },
+        "projection": {
+          "fixed": 1536
+        },
+        "columns": {
+          "fixed": 6288
+        },
+        "taps": {
+          "fixed": 4
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "b": {
+          "fixed": 8
+        },
+        "unit": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "prefix": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "delta": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "res_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "res_qk_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "in_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "in_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "f_b_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "conv_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "a_log": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "dt_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "state_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "num_accepted_tokens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "lower_bound": {
+          "scalar": -5.0
+        },
+        "norm_eps": {
+          "scalar": 1e-05
+        },
+        "num_blocks": {
+          "scalar": 2
+        },
+        "write_block": {
+          "scalar": true
+        },
+        "eps": {
+          "scalar": 1e-05
+        }
+      },
+      "traces": [
+        "traces/whole_rows.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_kda_pre_fp8@1",
+      "axes": {
+        "m": {
+          "fixed": 5
+        },
+        "requests": {
+          "fixed": 1
+        },
+        "heads": {
+          "fixed": 12
+        },
+        "slot_rows": {
+          "fixed": 3324
+        },
+        "qkv": {
+          "fixed": 4608
+        },
+        "d": {
+          "fixed": 128
+        },
+        "projection": {
+          "fixed": 1536
+        },
+        "columns": {
+          "fixed": 6288
+        },
+        "taps": {
+          "fixed": 4
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "b": {
+          "fixed": 8
+        },
+        "unit": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "prefix": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "delta": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "res_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "res_qk_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "in_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "in_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "f_b_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "conv_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "a_log": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "dt_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "state_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "num_accepted_tokens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "lower_bound": {
+          "scalar": -5.0
+        },
+        "norm_eps": {
+          "scalar": 1e-05
+        },
+        "num_blocks": {
+          "scalar": 3
+        },
+        "write_block": {
+          "scalar": false
+        },
+        "eps": {
+          "scalar": 1e-05
+        }
+      },
+      "traces": [
+        "traces/whole_rows.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_kda_pre_fp8@1",
+      "axes": {
+        "m": {
+          "fixed": 5
+        },
+        "requests": {
+          "fixed": 1
+        },
+        "heads": {
+          "fixed": 12
+        },
+        "slot_rows": {
+          "fixed": 3324
+        },
+        "qkv": {
+          "fixed": 4608
+        },
+        "d": {
+          "fixed": 128
+        },
+        "projection": {
+          "fixed": 1536
+        },
+        "columns": {
+          "fixed": 6288
+        },
+        "taps": {
+          "fixed": 4
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "b": {
+          "fixed": 8
+        },
+        "unit": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "prefix": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "delta": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "res_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "res_qk_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "in_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "in_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "f_b_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "conv_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "a_log": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "dt_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "state_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "num_accepted_tokens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "lower_bound": {
+          "scalar": -5.0
+        },
+        "norm_eps": {
+          "scalar": 1e-05
+        },
+        "num_blocks": {
+          "scalar": 3
+        },
+        "write_block": {
+          "scalar": true
+        },
+        "eps": {
+          "scalar": 1e-05
+        }
+      },
+      "traces": [
+        "traces/whole_rows.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_kda_pre_fp8@1",
+      "axes": {
+        "m": {
+          "fixed": 5
+        },
+        "requests": {
+          "fixed": 1
+        },
+        "heads": {
+          "fixed": 12
+        },
+        "slot_rows": {
+          "fixed": 3324
+        },
+        "qkv": {
+          "fixed": 4608
+        },
+        "d": {
+          "fixed": 128
+        },
+        "projection": {
+          "fixed": 1536
+        },
+        "columns": {
+          "fixed": 6288
+        },
+        "taps": {
+          "fixed": 4
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "b": {
+          "fixed": 8
+        },
+        "unit": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "prefix": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "delta": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "res_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "res_qk_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "in_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "in_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "f_b_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "conv_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "a_log": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "dt_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "state_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "num_accepted_tokens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "lower_bound": {
+          "scalar": -5.0
+        },
+        "norm_eps": {
+          "scalar": 1e-05
+        },
+        "num_blocks": {
+          "scalar": 4
+        },
+        "write_block": {
+          "scalar": false
+        },
+        "eps": {
+          "scalar": 1e-05
+        }
+      },
+      "traces": [
+        "traces/whole_rows.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_kda_pre_fp8@1",
+      "axes": {
+        "m": {
+          "fixed": 5
+        },
+        "requests": {
+          "fixed": 1
+        },
+        "heads": {
+          "fixed": 12
+        },
+        "slot_rows": {
+          "fixed": 3324
+        },
+        "qkv": {
+          "fixed": 4608
+        },
+        "d": {
+          "fixed": 128
+        },
+        "projection": {
+          "fixed": 1536
+        },
+        "columns": {
+          "fixed": 6288
+        },
+        "taps": {
+          "fixed": 4
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "b": {
+          "fixed": 8
+        },
+        "unit": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "prefix": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "delta": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "res_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "res_qk_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "in_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "in_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "f_b_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "conv_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "a_log": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "dt_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "state_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "num_accepted_tokens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "lower_bound": {
+          "scalar": -5.0
+        },
+        "norm_eps": {
+          "scalar": 1e-05
+        },
+        "num_blocks": {
+          "scalar": 4
+        },
+        "write_block": {
+          "scalar": true
+        },
+        "eps": {
+          "scalar": 1e-05
+        }
+      },
+      "traces": [
+        "traces/whole_rows.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_kda_pre_fp8@1",
+      "axes": {
+        "m": {
+          "fixed": 5
+        },
+        "requests": {
+          "fixed": 1
+        },
+        "heads": {
+          "fixed": 12
+        },
+        "slot_rows": {
+          "fixed": 3324
+        },
+        "qkv": {
+          "fixed": 4608
+        },
+        "d": {
+          "fixed": 128
+        },
+        "projection": {
+          "fixed": 1536
+        },
+        "columns": {
+          "fixed": 6288
+        },
+        "taps": {
+          "fixed": 4
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "b": {
+          "fixed": 8
+        },
+        "unit": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "prefix": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "delta": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "res_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "res_qk_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "in_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "in_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "f_b_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "conv_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "a_log": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "dt_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "state_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "num_accepted_tokens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "lower_bound": {
+          "scalar": -5.0
+        },
+        "norm_eps": {
+          "scalar": 1e-05
+        },
+        "num_blocks": {
+          "scalar": 5
+        },
+        "write_block": {
+          "scalar": false
+        },
+        "eps": {
+          "scalar": 1e-05
+        }
+      },
+      "traces": [
+        "traces/whole_rows.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_kda_pre_fp8@1",
+      "axes": {
+        "m": {
+          "fixed": 5
+        },
+        "requests": {
+          "fixed": 1
+        },
+        "heads": {
+          "fixed": 12
+        },
+        "slot_rows": {
+          "fixed": 3324
+        },
+        "qkv": {
+          "fixed": 4608
+        },
+        "d": {
+          "fixed": 128
+        },
+        "projection": {
+          "fixed": 1536
+        },
+        "columns": {
+          "fixed": 6288
+        },
+        "taps": {
+          "fixed": 4
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "b": {
+          "fixed": 8
+        },
+        "unit": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "prefix": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "delta": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "res_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "res_qk_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "in_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "in_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "f_b_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "conv_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "a_log": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "dt_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "state_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "num_accepted_tokens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "lower_bound": {
+          "scalar": -5.0
+        },
+        "norm_eps": {
+          "scalar": 1e-05
+        },
+        "num_blocks": {
+          "scalar": 5
+        },
+        "write_block": {
+          "scalar": true
+        },
+        "eps": {
+          "scalar": 1e-05
+        }
+      },
+      "traces": [
+        "traces/whole_rows.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_kda_pre_fp8@1",
+      "axes": {
+        "m": {
+          "fixed": 5
+        },
+        "requests": {
+          "fixed": 1
+        },
+        "heads": {
+          "fixed": 12
+        },
+        "slot_rows": {
+          "fixed": 3324
+        },
+        "qkv": {
+          "fixed": 4608
+        },
+        "d": {
+          "fixed": 128
+        },
+        "projection": {
+          "fixed": 1536
+        },
+        "columns": {
+          "fixed": 6288
+        },
+        "taps": {
+          "fixed": 4
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "b": {
+          "fixed": 8
+        },
+        "unit": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "prefix": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "delta": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "res_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "res_qk_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "in_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "in_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "f_b_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "conv_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "a_log": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "dt_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "state_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "num_accepted_tokens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "lower_bound": {
+          "scalar": -5.0
+        },
+        "norm_eps": {
+          "scalar": 1e-05
+        },
+        "num_blocks": {
+          "scalar": 6
+        },
+        "write_block": {
+          "scalar": false
+        },
+        "eps": {
+          "scalar": 1e-05
+        }
+      },
+      "traces": [
+        "traces/whole_rows.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_kda_pre_fp8@1",
+      "axes": {
+        "m": {
+          "fixed": 5
+        },
+        "requests": {
+          "fixed": 1
+        },
+        "heads": {
+          "fixed": 12
+        },
+        "slot_rows": {
+          "fixed": 3324
+        },
+        "qkv": {
+          "fixed": 4608
+        },
+        "d": {
+          "fixed": 128
+        },
+        "projection": {
+          "fixed": 1536
+        },
+        "columns": {
+          "fixed": 6288
+        },
+        "taps": {
+          "fixed": 4
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "b": {
+          "fixed": 8
+        },
+        "unit": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "prefix": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "delta": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "res_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "res_qk_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "in_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "in_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "f_b_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "conv_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "a_log": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "dt_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "state_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "num_accepted_tokens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "lower_bound": {
+          "scalar": -5.0
+        },
+        "norm_eps": {
+          "scalar": 1e-05
+        },
+        "num_blocks": {
+          "scalar": 6
+        },
+        "write_block": {
+          "scalar": true
+        },
+        "eps": {
+          "scalar": 1e-05
+        }
+      },
+      "traces": [
+        "traces/whole_rows.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_kda_pre_fp8@1",
+      "axes": {
+        "m": {
+          "fixed": 5
+        },
+        "requests": {
+          "fixed": 1
+        },
+        "heads": {
+          "fixed": 12
+        },
+        "slot_rows": {
+          "fixed": 3324
+        },
+        "qkv": {
+          "fixed": 4608
+        },
+        "d": {
+          "fixed": 128
+        },
+        "projection": {
+          "fixed": 1536
+        },
+        "columns": {
+          "fixed": 6288
+        },
+        "taps": {
+          "fixed": 4
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "b": {
+          "fixed": 8
+        },
+        "unit": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "prefix": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "delta": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "res_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "res_qk_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "in_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "in_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "f_b_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "conv_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "a_log": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "dt_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "state_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "num_accepted_tokens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "lower_bound": {
+          "scalar": -5.0
+        },
+        "norm_eps": {
+          "scalar": 1e-05
+        },
+        "num_blocks": {
+          "scalar": 7
+        },
+        "write_block": {
+          "scalar": false
+        },
+        "eps": {
+          "scalar": 1e-05
+        }
+      },
+      "traces": [
+        "traces/whole_rows.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_kda_pre_fp8@1",
+      "axes": {
+        "m": {
+          "fixed": 5
+        },
+        "requests": {
+          "fixed": 1
+        },
+        "heads": {
+          "fixed": 12
+        },
+        "slot_rows": {
+          "fixed": 3324
+        },
+        "qkv": {
+          "fixed": 4608
+        },
+        "d": {
+          "fixed": 128
+        },
+        "projection": {
+          "fixed": 1536
+        },
+        "columns": {
+          "fixed": 6288
+        },
+        "taps": {
+          "fixed": 4
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "b": {
+          "fixed": 8
+        },
+        "unit": {
+          "fixed": 1
+        }
+      },
+      "inputs": {
+        "prefix": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "delta": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "blocks": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "res_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "res_qk_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "input_norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "in_weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "in_scale": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "f_b_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "conv_weight": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "a_log": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "dt_bias": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "state_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "num_accepted_tokens": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "lower_bound": {
+          "scalar": -5.0
+        },
+        "norm_eps": {
+          "scalar": 1e-05
+        },
+        "num_blocks": {
+          "scalar": 7
+        },
+        "write_block": {
+          "scalar": true
+        },
+        "eps": {
+          "scalar": 1e-05
+        }
+      },
+      "traces": [
+        "traces/whole_rows.jsonl"
+      ]
+    }
+  ],
+  "language": "flydsl",
+  "requires": {
+    "flydsl": ">=0.5.3"
+  },
+  "entry": "kernel.py::run",
+  "sources": {
+    "buffer_ops.py": "# SPDX-License-Identifier: Apache-2.0\n# Copyright (c) 2025 FlyDSL Project Contributors\n# Modifications Copyright (C) 2026 Advanced Micro Devices, Inc.\n\n# Adapted from aiter/ops/flydsl/kernels/buffer_ops.py: the functions the kernel uses, for gfx9 alone.\n\n\"\"\"AMD buffer loads and stores.\"\"\"\n\nfrom __future__ import annotations\n\nimport inspect\n\nimport flydsl.expr as fx\nfrom flydsl._mlir import ir\nfrom flydsl._mlir.dialects import llvm\nfrom flydsl._mlir.extras import types as T\nfrom flydsl.expr.meta import dsl_loc_tracing\n\n# FlyDSL changed raw buffer cache policy from an i32 operand to an enum attribute.\n_RAW_PTR_BUFFER_AUX_IS_ATTRIBUTE = (\n    inspect.signature(fx.rocdl.RawPtrBufferLoadOp).parameters[\"aux\"].kind is inspect.Parameter.KEYWORD_ONLY\n)\n\nBUFFER_FLAGS = (7 << 12) | (4 << 15)  # of a gfx9 buffer descriptor: a format a raw access ignores\n\n\ndef _unwrap_value(value):\n    \"\"\"Recursively unwrap ArithValue or similar wrappers to get the actual MLIR value.\n\n    Handles:\n    - FlyDSL ArithValue (has ._value)\n    - flyc DSL Numeric like fx.Int32 (has .ir_value() method)\n    - flyc ArithValue (is already ir.Value subclass)\n    \"\"\"\n    # DSL Numeric (Int32, Float32, etc.) — use ir_value() to materialize\n    if hasattr(value, \"ir_value\") and not isinstance(value, ir.Value):\n        return value.ir_value()\n    max_depth = 10  # Safety limit\n    depth = 0\n    while depth < max_depth and not isinstance(value, ir.Value):\n        if hasattr(value, \"_value\"):\n            value = value._value\n        elif hasattr(value, \"value\"):\n            value = value.value\n        else:\n            break\n        depth += 1\n    return value\n\n\n@dsl_loc_tracing\ndef _ptr8_to_v4i32(ptr8_val) -> ir.Value:\n    \"\"\"Reinterpret a buffer resource (!llvm.ptr<8>) as a <4 x i32> vector.\n\n    Required by the scalar ``s.buffer.load`` intrinsic, whose resource operand is\n    a v4i32 rather than the opaque buffer pointer used by the vector path.\n    \"\"\"\n    i128_ty = ir.IntegerType.get_signless(128)\n    v4i32_ty = ir.VectorType.get([4], ir.IntegerType.get_signless(32))\n    i128_val = llvm.ptrtoint(i128_ty, _unwrap_value(ptr8_val))\n    return llvm.bitcast(v4i32_ty, i128_val)\n\n\n@dsl_loc_tracing\ndef create_buffer_resource_from_addr(\n    addr_i64: ir.Value,\n    *,\n    num_records_bytes: int | ir.Value | None = None,\n) -> ir.Value:\n    \"\"\"Create AMD buffer resource descriptor from a raw i64 device address.\n\n    Useful when working with runtime pointer arrays (e.g. IPC-mapped addresses\n    or device-side pointer tables) where no fly.memref is available.\n    The full address is encoded as the buffer base; callers should pass\n    byte offset 0 to buffer_load / buffer_store.\n\n    Args:\n        addr_i64: Raw 64-bit device address (i64 MLIR value).\n        num_records_bytes: Optional buffer size in bytes for hardware OOB checking.\n\n    Returns:\n        ROCDL buffer resource descriptor (!llvm.ptr<8>).\n\n    Example:\n        >>> rsrc = create_buffer_resource_from_addr(raw_addr_i64)\n        >>> data = buffer_load(rsrc, i32_zero, vec_width=4, dtype=T.i32)\n    \"\"\"\n    addr_i64 = _unwrap_value(addr_i64)\n    ptr_type = fx.PointerType.get(T.i8(), fx.AddressSpace.Generic, 1)\n    base_ptr = fx.to_llvm_ptr(fx.inttoptr(ptr_type, addr_i64))\n    flags = fx.Int32(BUFFER_FLAGS).ir_value()\n    stride = fx.Int16(0).ir_value()\n    if num_records_bytes is None:\n        num_records = fx.Int64(0xFFFFFFFF).ir_value()\n    elif isinstance(num_records_bytes, int):\n        nbytes = max(0, min(int(num_records_bytes), 0xFFFFFFFF))\n        num_records = fx.Int64(nbytes).ir_value()\n    else:\n        num_records = fx.Int64(_unwrap_value(num_records_bytes)).ir_value()\n    rsrc_type = ir.Type.parse(\"!llvm.ptr<8>\")\n    return fx.rocdl.make_buffer_rsrc(rsrc_type, base_ptr, stride, num_records, flags)\n\n\n@dsl_loc_tracing\ndef buffer_load(\n    rsrc: ir.Value,\n    offset: ir.Value,\n    vec_width: int = 4,\n    dtype=None,\n    mask: ir.Value | None = None,\n    cache_modifier: int = 0,\n    soffset_bytes: int | ir.Value | None = None,\n    is_scalar: bool = False,\n) -> ir.Value:\n    \"\"\"AMD buffer load operation.\n\n    Load data from global memory using buffer descriptor and offset.\n    Uses hardware-level bounds checking and vectorization.\n\n    Args:\n        rsrc: Buffer resource descriptor (!llvm.ptr<8>)\n        offset: Offset in elements (i32 type)\n        vec_width: Vector width (1, 2, or 4)\n        dtype: Element data type (None for f32, or ir.F32Type, etc.)\n        mask: Optional mask for predicated load (i1 type)\n        cache_modifier: Cache control flags (0 for default)\n        soffset_bytes: Optional scalar offset (in BYTES) added by the buffer instruction (soffset).\n                      Use this to fold small constant deltas into the instruction instead of emitting\n                      extra VGPR address arithmetic.\n        is_scalar: Emit a uniform/SGPR scalar load (llvm.amdgcn.s.buffer.load) instead of the\n                      vector buffer load. Use only for wave-uniform addresses to route through the\n                      SMEM cache and land the result directly in SGPRs. Restricted to vec_width 1, 4, 8 or 16;\n                      dtype is forced to i32 (the result is raw i32 dwords). mask and soffset_bytes\n                      are not supported in this mode and raise ValueError if provided.\n\n    Returns:\n        Loaded data (scalar or vector depending on vec_width)\n\n    Example:\n        >>> # Load 4xf32\n        >>> data = buffer_load(rsrc, offset, vec_width=4)\n        >>>\n        >>> # Load with mask\n        >>> data = buffer_load(rsrc, offset, vec_width=4, mask=valid)\n    \"\"\"\n    # Scalar (uniform) loads return raw i32 dwords; force the element type so the\n    # element->byte offset math below uses 4 and the result type is i32 / v4i32.\n    if is_scalar:\n        if vec_width not in (1, 4, 8, 16):\n            raise ValueError(\n                f\"buffer_load(is_scalar=True): unsupported vec_width={vec_width}\"\n            )\n        if mask is not None or soffset_bytes is not None:\n            raise ValueError(\n                \"buffer_load(is_scalar=True) does not support mask or soffset_bytes\"\n            )\n        dtype = T.i32()\n    # Default dtype to f32\n    elif dtype is None:\n        dtype = T.f32()\n    # Accept DSL Numeric class (e.g. fx.Int32) as dtype: unwrap to ir.Type\n    elif hasattr(dtype, \"ir_type\"):\n        dtype = dtype.ir_type\n\n    # Buffer offsets truncate wider integers and sign-extend narrower ones.\n    offset = fx.Int32(_unwrap_value(offset))\n\n    # IMPORTANT: Buffer load offset is in BYTES, not elements!\n    # For vec4xf32, each element is 4 bytes, so multiply offset by 4\n    element_bytes = dtype.width // 8\n    offset = offset * element_bytes\n\n    # Apply mask by setting invalid offsets to max\n    if mask is not None:\n        offset = fx.Boolean(_unwrap_value(mask)).select(offset, 0x7FFFFFFF)\n\n    # Create vector type\n    if vec_width == 1:\n        result_type = dtype\n    else:\n        result_type = ir.VectorType.get([vec_width], dtype)\n\n    # Scalar/uniform load path: emit s.buffer.load with a v4i32 resource and the\n    # byte offset computed above. Returns i32 (vec_width 1) or v4i32 / v8i32.\n    if is_scalar:\n        rsrc_v4 = _ptr8_to_v4i32(rsrc)\n        cache_policy = fx.Int32(cache_modifier).ir_value()\n        suffix = \"i32\" if vec_width == 1 else f\"v{vec_width}i32\"\n        return llvm.call_intrinsic(\n            result_type,\n            f\"llvm.amdgcn.s.buffer.load.{suffix}\",\n            [rsrc_v4, offset.ir_value(), cache_policy],\n            [],\n            [],\n        )\n\n    # Create instruction offset and aux flags\n    soffset = fx.Int32(\n        0 if soffset_bytes is None else _unwrap_value(soffset_bytes)\n    ).ir_value()\n    aux = (\n        ir.IntegerAttr.get(ir.IntegerType.get_signless(32), cache_modifier)\n        if _RAW_PTR_BUFFER_AUX_IS_ATTRIBUTE\n        else fx.Int32(cache_modifier).ir_value()\n    )\n\n    # Emit buffer load\n    return fx.rocdl.raw_ptr_buffer_load(\n        result_type,\n        rsrc,\n        offset.ir_value(),\n        soffset,\n        aux=aux,\n    )\n\n\n@dsl_loc_tracing\ndef buffer_store(\n    data: ir.Value,\n    rsrc: ir.Value,\n    offset: ir.Value,\n    mask: ir.Value | None = None,\n    cache_modifier: int = 0,\n    *,\n    soffset_bytes: int | ir.Value | None = None,\n    offset_is_bytes: bool = False,\n):\n    \"\"\"AMD buffer store operation.\n\n    Store data to global memory using buffer descriptor and offset.\n\n    Args:\n        data: Data to store (scalar or vector)\n        rsrc: Buffer resource descriptor (!llvm.ptr<8>)\n        offset: Offset in elements (i32 type)\n        mask: Optional mask for predicated store (i1 type)\n        cache_modifier: Cache control flags (0 for default)\n\n    Example:\n        >>> buffer_store(data, rsrc, offset)\n        >>>\n        >>> # Store with mask\n        >>> buffer_store(data, rsrc, offset, mask=valid)\n    \"\"\"\n    data = _unwrap_value(data)\n    rsrc = _unwrap_value(rsrc)\n    offset = fx.Int32(_unwrap_value(offset))\n\n    # IMPORTANT: RawPtrBufferStoreOp offset is in BYTES.\n    # For backward compat, `buffer_store()` accepts element offsets by default\n    # and scales them to bytes. Set `offset_is_bytes=True` to skip scaling.\n    if not offset_is_bytes:\n        # Get element size from data type\n        data_type = data.type\n        if hasattr(data_type, \"element_type\"):  # Vector type\n            element_type = data_type.element_type\n        else:  # Scalar type\n            element_type = data_type\n        element_bytes = element_type.width // 8\n        offset = offset * element_bytes\n\n    # Apply mask by setting invalid offsets to max\n    if mask is not None:\n        offset = fx.Boolean(_unwrap_value(mask)).select(offset, 0x7FFFFFFF)\n\n    # Create instruction offset (soffset) and aux flags\n    soffset = fx.Int32(\n        0 if soffset_bytes is None else _unwrap_value(soffset_bytes)\n    ).ir_value()\n    aux = (\n        ir.IntegerAttr.get(ir.IntegerType.get_signless(32), cache_modifier)\n        if _RAW_PTR_BUFFER_AUX_IS_ATTRIBUTE\n        else fx.Int32(cache_modifier).ir_value()\n    )\n\n    # Emit buffer store\n    fx.rocdl.raw_ptr_buffer_store(\n        data,\n        rsrc,\n        offset.ir_value(),\n        soffset,\n        aux=aux,\n    )\n",
+    "gemv.py": "# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: Copyright contributors to the vLLM project\n#\n# Copyright (c) 2026, Advanced Micro Devices, Inc. All rights reserved.\n#\n# Adapted from vLLM (https://github.com/vllm-project/vllm)\n# Source: vllm/models/kimi_k3/amd/specialized_decode/mono/stages/gemv.py, as in vLLM 0.0.0+kk31.020490a (the Kimi-K3.1-Pro image)\n# Modified by Advanced Micro Devices, Inc. for the AKLR project.\n# Modified for aklr/plugins/vllm/models/kimi_k3 (kimi_k3_kda_pre): sibling modules imported from the one\n# directory the kernel's sources are\n#\n# This file is distributed under the Apache License 2.0 (see LICENSE-APACHE),\n# not the MIT license that covers the rest of AKLR (see LICENSE).\n\"\"\"bf16 GEMV pieces the K3 mono kernels share: 16 weight rows a task against up\nto 16 token rows in LDS, one ``mfma_f32_16x16x32_bf16`` per 32 K.\n\nK is walked in 128-wide chunks, wave w taking chunks w, w + 8, ...; a lane reads\n64 contiguous bytes of its row a chunk (4 dwordx4 at q 32 + g 8 elements: lane\ngroup g = lane / 16), and the token rows are read at the same K. The K order\ninside a chunk is a permutation both operands share, so the dot is unchanged.\n\"\"\"\n\nimport flydsl.expr as fx\nfrom flydsl.expr import gpu, range_constexpr\nfrom flydsl.expr.typing import T\n\nfrom . import buffer_ops as bo\nfrom .ops import CM_DEV, CM_NT, mfma_bf16, rsrc, traced\nfrom .plan import THREADS, WAVES\n\nROWS = 16\nKCH = 128\nLDS_PAD = 8  # bf16 a padded token row\nTILE = 16  # token rows an MFMA's B operand holds\nXTILE_BYTES = 116 * 1024  # a tile of x rows in LDS at most\n\n\ndef tile_rows(k):\n    \"\"\"Token rows an LDS tile of K = ``k`` (padded) bf16 rows holds: 16, or 8\n    for the 7168-wide rows (16 of them are 229 KB).\"\"\"\n    n = TILE\n    while n > 1 and n * (k + LDS_PAD) * 2 > XTILE_BYTES:\n        n //= 2\n    return n\n\n\ndef token_tiles(s, n=TILE):\n    \"\"\"(first token, rows) of each tile of ``n`` rows over S = ``s``.\"\"\"\n    return [(t0, min(n, s - t0)) for t0 in range(0, s, n)]\n\n\ndef chunks(k):\n    \"\"\"A wave's K chunks for K = ``k``: (count a wave, total).\"\"\"\n    n = k // KCH\n    return (n + WAVES - 1) // WAVES, n\n\n\ndef loads(lane, wave, w, row0, k, nt=True, ldk=None, k0=0):\n    \"\"\"This wave's operands of weight rows ``row0`` .. + 16 (row-major, ``ldk``\n    bf16 a row at ``w``, K columns ``k0`` .. ``k0 + k``): a list a chunk\n    (clamped into K: ``mfmas`` zeroes the extra).\"\"\"\n    per, n = chunks(k)\n    ldk = k if ldk is None else ldk\n    r_w = rsrc(w)\n    row = row0 + lane % ROWS\n    g = lane // ROWS\n    out = []\n    for i in range(per):\n        ch = fx.min(wave + WAVES * i, n - 1)\n        base = (row * ldk + k0 + ch * KCH + g * 8) // 2\n        out.append(\n            [\n                fx.Vector(\n                    bo.buffer_load(\n                        r_w,\n                        base + 16 * q,\n                        vec_width=4,\n                        dtype=T.i32,\n                        cache_modifier=CM_NT if nt else 0,\n                    )\n                )\n                for q in range(4)\n            ]\n        )\n    return out\n\n\ndef mfmas(lane, wave, xl, xrow, k, s, ops):\n    \"\"\"``loads``' operands against token rows 0 .. s - 1 of the LDS rows ``xl``\n    (``xrow`` bf16 a row) -> this wave's 16x16 accumulator.\"\"\"\n    per, n = chunks(k)\n    g = lane // ROWS\n    t = fx.min(lane % ROWS, s - 1)\n    acc = fx.Vector.filled(4, 0.0, fx.Float32)\n    for i in range_constexpr(per):\n        ch = wave + WAVES * i\n        live = ch < n\n        kk = fx.min(ch, n - 1) * KCH + g * 8\n        for q in range_constexpr(4):\n            xb = fx.Vector(\n                fx.ptr_load(\n                    xl + (t * xrow + kk + 32 * q) // 2,\n                    result_type=fx.Vector.make_type(4, fx.Int32),\n                )\n            )\n            if const_live(per, n):\n                xb = fx.Vector.from_elements(\n                    [live.select(xb[d], fx.Int32(0)) for d in range(4)], fx.Int32\n                )\n            acc = mfma_bf16(\n                ops[i][q].bitcast(fx.BFloat16), xb.bitcast(fx.BFloat16), acc\n            )\n    return acc\n\n\ndef const_live(per, n):\n    \"\"\"Whether some wave's last chunk is past K (its MFMA must add zero).\"\"\"\n    return per * WAVES != n\n\n\n@traced\ndef rows_to_lds(tid, src, k, s, xl, xrow, cm=0, ldk=None, k0=0, t0=0):\n    \"\"\"Columns k0 .. k0 + k of token rows t0 .. t0 + s - 1 of the bf16 [S, ldk]\n    at ``src`` -> LDS rows 0 .. s - 1 (``xrow`` a row), 16 B a lane.\"\"\"\n    ldk = k if ldk is None else ldk\n    words = s * k // 8\n    for i in range_constexpr((words + THREADS - 1) // THREADS):\n        e = fx.min(tid + THREADS * i, words - 1)\n        t = e // (k // 8)\n        kk = e % (k // 8) * 8\n        v = fx.Vector(\n            bo.buffer_load(\n                rsrc(src),\n                ((t0 + t) * ldk + k0 + kk) // 2,\n                vec_width=4,\n                dtype=T.i32,\n                cache_modifier=cm,\n            )\n        )\n        if tid + THREADS * i < words:\n            fx.ptr_store(v, xl + (t * xrow + kk) // 2)\n    gpu.barrier()\n\n\ndef dev_rows_to_lds(tid, src, k, s, xl, xrow, t0=0):\n    \"\"\"``rows_to_lds`` at device scope: rows another CTA of this launch wrote.\"\"\"\n    rows_to_lds(tid, src, k, s, xl, xrow, CM_DEV, t0=t0)\n",
+    "kda.py": "# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: Copyright contributors to the vLLM project\n#\n# Copyright (c) 2026, Advanced Micro Devices, Inc. All rights reserved.\n#\n# Adapted from vLLM (https://github.com/vllm-project/vllm)\n# Source: vllm/models/kimi_k3/amd/specialized_decode/mono/attention/kda.py, as in vLLM 0.0.0+kk31.020490a (the Kimi-K3.1-Pro image)\n# Modified by Advanced Micro Devices, Inc. for the AKLR project.\n# Modified for aklr/plugins/vllm/models/kimi_k3 (kimi_k3_kda_pre): sibling modules imported from the one directory the\n# kernel's sources are; the mailbox tag is the device's, a word the launch moves on itself (launch_tag, arrive, tag_on),\n# where upstream's is a step epoch its host bumps once a step and the launch's slot in the step; the launcher's compiled\n# call from this package's launch.py; the in-projection's x rows in LDS 10 at a time, where upstream's are 8: at 10 rows\n# one tile, not 8 + 2; the attention-residual slice's loads, every item's, issued ahead of its first store; each\n# in-projection workgroup reading x from its own place on; an fp8 in-projection (kimi_k3_kda_pre_fp8: vLLM's\n# fp8_per_channel linear, the weight in aiter's 16 x 16 preshuffle, x quantized per token as vLLM's attn_res quantizes\n# it, 16x16x128 fp8 MFMAs, the products scaled per token and per row); the x rows at the scratch's start in every build,\n# below every build's mailbox pairs (scratch_layout); a wait that is not over\n# after WAIT_SECONDS stops the process; the slots' pitches 64-bit arguments; a build's bank rows\n# at most MAX_NBLOCKS, the scratch's\n#\n# This file is distributed under the Apache License 2.0 (see LICENSE-APACHE),\n# not the MIT license that covers the rest of AKLR (see LICENSE).\n\"\"\"K1 ``kda_pre``: one Kimi-K3 KDA layer from the AttnRes seam to the gated core\noutput, for a spec-verify step (R requests x L tokens, S = R L rows).\n\nOne launch a layer, ``BLOCKS`` CTAs x ``THREADS`` threads, in three roles so that\nno CTA that polls a mailbox has weight loads in flight (a poll's load retires\nbehind every earlier load):\n\n    attn CTAs 0 .. 55   slice (128 hidden columns each): prefix (+ delta) ->\n                        bf16 prefix out, per-source partial sum of squares and\n                        qk dot (PART); gate (token t on CTA t): softmax weights\n                        (WGT); mix: the softmax mix, its partial sum of squares\n                        (MSQ), every slice's -> output RMSNorm -> bf16 x rows\n                        (plain device-scope stores, an XRDY flag a slice)\n    gemv CTAs 56 ..     in_proj, two 16-row groups each: the first group's\n                        weights issued at kernel start, the second's as x lands\n                        -> q|k|v|g|f_a|beta (PROJ). An fp8 build (``fp8``)\n                        quantizes the x rows per token in LDS first, as\n                        vLLM's attn_res does for its fp8 linear\n    kda tasks           (R x 12 heads x 8 v-chunks) on CTAs 0 ..: inputs that\n                        need no hand-off loaded first (metadata, conv windows of\n                        the head's q / k and the task's v, state rows, f_b\n                        rows), then one PROJ poll batch a thread (conv input,\n                        f_a, beta), the conv of the head's q / k in every task,\n                        f_b MFMA + lower-bound gate, l2norm, the recurrence on\n                        16 state rows (a state a token written), partial norms\n                        (ONRM), gated RMSNorm -> core_out; the owned channels'\n                        conv state is written after the head's norm, when every\n                        chunk task has read its window\n\nRounding follows the original path where it is elementwise (the AttnRes prefix\nadd, every bf16 hand-off between the original kernels); split-K reductions\ndiffer only in their order.\n\"\"\"\n\nimport math\nfrom dataclasses import astuple, dataclass\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl._mlir import ir\nfrom flydsl._mlir.dialects import llvm\nfrom flydsl.expr import arith as fa\nfrom flydsl.expr import const_expr, gpu, range_constexpr, rocdl\nfrom flydsl.expr.typing import Int32, Int64, T\n\nfrom . import buffer_ops as bo\nfrom .ops import (\n    CM_DEV,\n    CM_NT,\n    bf_hi,\n    bf_lo,\n    butterfly,\n    fp8_pack4,\n    hw_exp2,\n    hw_rsq,\n    ld_dev,\n    ld_i32,\n    memrealtime,\n    mfma_bf16,\n    mfma_f8,\n    row_sum,\n    rsrc,\n    traced,\n    update_dpp_i32,\n    uniform,\n    wave_max,\n)\nfrom .plan import (\n    BLOCKS,\n    THREADS,\n    WAVES,\n    first_task,\n    pair_layout,\n)\nfrom .sync import WAIT_TICKS, Mailbox, publish, sreg, stop\nfrom .gemv import token_tiles\n\nHIDDEN = 7168\nNA = 56  # attn CTAs\nCOLS = HIDDEN // NA  # 128 columns a slice\nQC = COLS // 4  # threads a (token, source) row: 4 columns each\nGSL = 7  # slices a gate / mix-norm thread sums (NA = 8 x 7)\nHD = 128\nNH = 12  # local heads at TP8\nPROJ = NH * HD  # 1536\nQKV = 3 * PROJ\nG2_0 = QKV\nFA_0 = G2_0 + PROJ  # 6144\nBETA_0 = FA_0 + HD  # 6272\nNPROJ = 6288  # in_proj rows a rank holds (6284 + 4 pad)\nROWS = 16\nGEMV_TASKS = NPROJ // ROWS  # 393\nGEMV_CTAS = (GEMV_TASKS + 1) // 2  # 197\nKCH = 128  # K a chunk: 4 MFMAs of 32\nNKCH = HIDDEN // KCH  # 56\nPER_WAVE = NKCH // WAVES  # 7\nVCH = 16  # state rows a KDA task\nNVCH = HD // VCH  # 8\nCONV_W = 4\nLOG2E = 1.0 / math.log(2.0)\nLDS_PAD = 8  # bf16 a padded x row\nMAX_S = 64  # rows a launch\n# bank rows a build's mix reads at most: the device's scratch is laid out for this many (kernel.State)\nMAX_NBLOCKS = 8\n# the scratch's plain bf16 x rows below this in every build, every build's mailbox pairs at or past it\nX_END = MAX_S * HIDDEN * 2\nXT = 10  # x rows a gemv tile: 10 padded 7168-wide rows are 143,520 B of LDS, the launch's 151,832 in all (a\n# CU's 163,840); 11 exceed it\n# An fp8 build's x rows in LDS: 7168 E4M3 and 16 B, a row's 16 B lanes over every bank\nXROW8 = HIDDEN + 16\nQWORDS = HIDDEN // 8  # 16 B loads of a bf16 x row\nFP8_MAX = 448.0  # float8_e4m3fn's largest: vLLM's get_fp8_min_max() on gfx950\n# a 16-row group's bytes of an fp8 in_proj in aiter's shuffle_weight 16 x 16 tiles: K by 32 bytes, each of the\n# 16 rows' 32 as two 16 B halves, half by half (a 128-wide chunk 2 KB)\nFP8_GROUP = ROWS * HIDDEN\n# x rows up to which every chunk of an fp8 build's second weight group is in flight under the rows'\n# quantization; past it none is, before the rows are quantized (at 10 rows the rows' 72 registers beside 3 chunks\n# of group 1's spill)\nFP8_HELD = 5\n# every source's slice in LDS up to this; past it the prefix only\nVALS_BYTES = 96 * 1024\nMSQ0 = 1024  # red: the mix's sums of squares (the weights below)\nTM_S = 10  # token-major attn units (``stage_gate_local``) up to this many rows\nTM_WOFF = 256  # red: a token-major CTA's two tokens' gate weights (past its 2 x 8 nq polled partials)\n# The source and mixed-row norms scale values by 2**-48 before squaring and\n# scale eps by 2**-96 alike: a power of two is exact on normal values, and the\n# fp32 sum-of-squares overflow point moves from about 2**57.6 to about 2**105.6.\nNORM_SCALE = 2.0**-48\nNORM_SCALE2 = 2.0**-96\n\nassert NA + GEMV_CTAS <= BLOCKS and NA == 8 * GSL\n# the gemv role's row-group map (q, k, f_a in each CTA's first group; v, gate, beta in its second) needs 200 CTAs\nassert BLOCKS - NA >= 2 * NH * HD // ROWS + HD // ROWS and GEMV_TASKS - 1 == (BETA_0 // ROWS)\nassert 2 * (2 * NH * HD // ROWS) + HD // ROWS + 1 == GEMV_TASKS\n\nREGIONS = (\"part\", \"wgt\", \"xrdy\", \"proj\", \"qk\", \"onrm\", \"mixsq\")\nTAG_BATCH = 14  # tagged-row specs a poll batch (56 registers; ``poll_rows_to_lds``)\n\n\n@dataclass(frozen=True)\nclass KdaPreBuild:\n    tokens: int  # S\n    qlen: int  # L, tokens a request\n    nblocks: int  # AttnRes block sources (the prefix is one more)\n    delta: bool\n    state_len: int  # conv state entries: CONV_W - 1 + num_spec\n    eps: float = 1e-5  # AttnRes norm\n    out_eps: float = 1e-5  # input_layernorm\n    onorm_eps: float = 1e-5\n    lower_bound: float = -5.0\n    write_idx: int = -1  # a block-write layer's block: the updated prefix stored there\n    kda0: int = 0  # the first KDA task's CTA\n    # Per-token recurrent-state snapshots (S*NH*64 KB a layer) stored\n    # non-temporal + device scope: they stream out instead of sitting dirty in\n    # L2 and draining at kernel end (~1.3 us a launch). Bit-exact.\n    stream_states: bool = False\n    # in_proj (s <= XT): group 1's first ``inproj`` K chunks (of 7) issued before\n    # the XRDY poll (they land about as x does), the rest to 4 after x lands,\n    # then after group 0. 1 GPU, 68 layers cold: 0 -> 3 is -1.5 us a layer\n    inproj: int = 3\n    # in_proj weights loaded as whole 128 B lines (8 rows x 128 B an instruction,\n    # not 16 x 64 B), traded into the MFMA layout by DPP: same operands. A CU\n    # streams 90 MB / 197 CTAs in 14.9 us so, 21.4 us in half lines (1 GPU)\n    lines: bool = True\n    # in_proj float8_e4m3fn per output row (vLLM's fp8_per_channel: w_in in\n    # aiter's shuffle_weight 16 x 16 tiles, its fp32 scale a row at w_in_scale),\n    # x quantized per token as vLLM's attn_res does: s = max(max |x|, 1e-10) /\n    # 448 (times the float32 1 / 448), x * (1 / s) to E4M3. A lane's 32 B of a\n    # chunk are two 16 B halves of its row (whole 128 B lines a load, no DPP),\n    # one 16x16x128 fp8 MFMA; (sum * s) * w_scale rounded to bf16\n    fp8: bool = False\n    # state rows a KDA task (16, 32 or 64): a thread owns vch / 16 rows; the\n    # ONRM partials stay NVCH = 8 of 16 rows a head whatever the width\n    vch: int = 16\n\n\ndef scratch_layout(key: KdaPreBuild) -> dict:\n    \"\"\"The build's regions of the device's scratch, name -> (byte offset, bytes). Every build shares that scratch,\n    never zeroed, and a consumer takes a mailbox pair once its tag word holds the launch's tag. So the one region of\n    plain words, the bf16 x rows, is at the scratch's start in every build, below X_END, and every build's pairs\n    are at or past X_END: no build's x words lie in any build's pairs, and a tag word only ever holds a launch's\n    tag. A build reads x only after its own launch's XRDY pairs, so only x its launch wrote.\"\"\"\n    s, ns = key.tokens, key.nblocks + 1\n    assert s % key.qlen == 0 and s <= MAX_S\n    pairs = {\n        \"part\": NA * s * part_words(ns),\n        \"wgt\": s * (ns + 2),\n        \"xrdy\": NA,\n        \"proj\": s * NPROJ,\n        \"qk\": s * NH * 2 * HD,\n        \"onrm\": s * NH * NVCH,\n        \"mixsq\": NA * s,\n    }\n    lay = pair_layout(pairs.items(), start=X_END)\n    lay[\"x\"] = (0, s * HIDDEN * 2)\n    assert lay[\"x\"][1] <= X_END <= min(o for name, (o, _) in lay.items() if name != \"x\"), lay\n    return lay\n\n\ndef scratch_bytes(key: KdaPreBuild) -> int:\n    return max(o + n for o, n in scratch_layout(key).values())\n\n\n# kernel.State.seq: the next launch's tag, then the count of the launch's workgroups that have read this one's\nSEQ_WORDS = 2\n\n\ndef launch_tag(seq):\n    \"\"\"This launch's mailbox tag: word 0 of ``seq``, read past the caches, which the launch moves on itself once\n    every one of its workgroups has read it (``arrive``, ``tag_on``), so launches that follow each other on a device\n    never share a tag, whichever queue they run on, and a tag comes back only 2**32 - 1 launches on. Never 0, the\n    word unwritten memory holds (the state starts it at 1). Upstream tags a launch with its step's epoch, which its\n    host bumps once a step, and the launch's slot in the step; an AKLR op is called once a launch and has no step.\n    The word is the device's, so every kernel that shares the scratch reads and moves the same one. A wave's own\n    load, not waited for here: its first hand-off waits for it, behind the loads it issued first.\"\"\"\n    return fx.Int32(ld_dev(seq, 0))\n\n\n@traced\ndef arrive(seq, tid):\n    \"\"\"This workgroup has read the launch's tag: one more on word 1 of ``seq`` (its first thread's add at device\n    scope, nothing returned, so nothing waits on it). Called after the workgroup's first hand-off, which used the\n    tag: the add issues after the tag's load has landed.\"\"\"\n    if fx.Int32(tid) == fx.Int32(0):\n        ptr = llvm.IntToPtrOp(ir.Type.parse(\"!llvm.ptr<1>\"), fx.arith.unwrap(fx.Int64(seq) + fx.Int64(4))).result\n        llvm.AtomicRMWOp(\n            llvm.AtomicBinOp.add,\n            ptr,\n            fx.Int32(1).ir_value(),\n            llvm.AtomicOrdering.monotonic,\n            syncscope=\"agent\",\n            alignment=4,\n        )\n\n\n@traced\ndef tag_on(seq, tag, tid, bid, last):\n    \"\"\"The next launch's tag (this one's plus one, past 0), by workgroup ``last`` (the grid's last to take KDA\n    tasks: at its end it is idle) once every workgroup has arrived: none still reads this launch's tag, and none of\n    the next launch's runs before this launch ends. The arrivals restart at 0. A wait past WAIT_SECONDS (a\n    workgroup that never arrived) stops the process.\"\"\"\n    if (fx.Int32(bid) == fx.Int32(last)) & (fx.Int32(tid) == fx.Int32(0)):\n        t0 = memrealtime()\n        while fx.Int32(ld_dev(seq, 1)) < fx.Int32(BLOCKS):\n            rocdl.s_sleep(1)\n            if memrealtime() - t0 > fx.Int64(WAIT_TICKS):\n                stop()\n        nxt = tag + fx.Int32(1)\n        bo.buffer_store(fx.Int32(0), rsrc(seq), 1, cache_modifier=CM_DEV)\n        bo.buffer_store((nxt == fx.Int32(0)).select(fx.Int32(1), nxt), rsrc(seq), 0, cache_modifier=CM_DEV)\n\n\ndef part_words(ns):\n    \"\"\"PART words a (slice, token): ns (sum of squares, qk dot) pairs.\"\"\"\n    return ns * 2\n\n\ndef vals_all(s, ns, extra=0):\n    \"\"\"Whether every (token, source)'s slice stays in LDS ``vals`` (else the\n    prefix only; ``stage_mix`` re-reads the blocks), ``extra`` bytes beside it.\"\"\"\n    return s * ns * COLS * 4 + extra <= VALS_BYTES\n\n\ndef vals_words(s, ns, extra=0):\n    return s * (ns if vals_all(s, ns, extra) else 1) * COLS\n\n\ndef ld_bf(ptr, i, cm=0):\n    return fx.Float32(\n        fx.BFloat16(\n            bo.buffer_load(rsrc(ptr), i, vec_width=1, dtype=T.bf16, cache_modifier=cm)\n        )\n    )\n\n\ndef ld_bf4(ptr, i):\n    \"\"\"bf16 elements i .. i + 4 (i a multiple of 4) as four f32.\"\"\"\n    w = fx.Vector(bo.buffer_load(rsrc(ptr), i // 2, vec_width=2, dtype=T.i32))\n    return [bf_lo(w[0]), bf_hi(w[0]), bf_lo(w[1]), bf_hi(w[1])]\n\n\ndef bf4_words(v):\n    \"\"\"Four f32 -> two words of packed bf16.\"\"\"\n    return fx.Vector.from_elements(v, fx.Float32).to(fx.BFloat16).bitcast(fx.Int32)\n\n\ndef ld_f32(ptr, i):\n    return fx.Float32(bo.buffer_load(rsrc(ptr), i, vec_width=1, dtype=T.f32))\n\n\ndef bf16r(v):\n    return fx.Float32(fx.Float32(v).to(fx.BFloat16))\n\n\ndef sigmoid(z):\n    return fx.Float32(1.0) / (fx.Float32(1.0) + hw_exp2(z * fx.Float32(-LOG2E)))\n\n\ndef f32_of(w):\n    return w.bitcast(fx.Float32)\n\n\ndef sum_polled(vals):\n    acc = f32_of(vals[0][0])\n    for k in range(1, len(vals)):\n        acc = acc + f32_of(vals[k][0])\n    return acc\n\n\n# ---------------------------------------------------------------- attn CTAs\ndef slice_unit(c, task, row, tm):\n    \"\"\"Item row ``row`` (local unit, source) of attn CTA ``task`` -> (token, source, slice). Canonical: the CTA's\n    slice is ``task``, its units every token. Token-major (``c[\"tm\"]``): unit u = task S + row // NS is token\n    u // NA's slice u % NA.\"\"\"\n    ns = c[\"NS\"]\n    r = row // ns\n    src = row % ns\n    if const_expr(tm):\n        u = task * c[\"S\"] + r\n        return u // NA, src, u % NA\n    return r, src, task\n\n\n@traced\ndef stage_slice(c, task):\n    \"\"\"Columns 128 task ..: every token's sources into LDS ``vals`` (4 columns a\n    thread), the prefix (+ delta) rounded to bf16 and stored back, per-(token,\n    source) partial sum of squares and qk dot -> PART.\"\"\"\n    s, ns, nb, tid, lane = c[\"S\"], c[\"NS\"], c[\"NB\"], c[\"tid\"], c[\"lane\"]\n    a = c[\"args\"]\n    tm = c.get(\"tm\", False)\n    n = s * ns * QC  # threads' work items\n    # every item's loads issued ahead of the first item's stores: LLVM keeps a load behind an earlier store\n    # to a buffer it may alias (the prefix, the bank), so an item's loads went out only once the item before\n    # had its own back, a memory latency an item\n    held = []\n    for i in range_constexpr((n + THREADS - 1) // THREADS):\n        e = fx.min(tid + THREADS * i, n - 1)\n        row = e // QC\n        t, src, sl = slice_unit(c, task, row, tm)\n        col = sl * COLS + (e % QC) * 4\n        blk = ld_bf4(\n            a[\"blocks\"], t * a[\"blk_sm\"] + fx.min(src, nb - 1) * a[\"blk_sr\"] + col\n        )\n        pre = ld_bf4(a[\"prefix\"], t * HIDDEN + col)\n        w = ld_bf4(a[\"ares_nw\"], col)\n        q = ld_bf4(a[\"ares_qk\"], col)\n        dl = None\n        if const_expr(c[\"delta\"] and c.get(\"delta_lds\") is None):\n            dl = ld_bf4(a[\"delta\"], t * HIDDEN + col)\n        held.append((blk, pre, w, q, dl))\n    for i in range_constexpr((n + THREADS - 1) // THREADS):\n        e = fx.min(tid + THREADS * i, n - 1)\n        live = (tid + THREADS * i) < n\n        row = e // QC  # (token, source)\n        t, src, sl = slice_unit(c, task, row, tm)\n        col = sl * COLS + (e % QC) * 4\n        is_pre = src == nb\n        blk, pre = held[i][0], held[i][1]\n        if const_expr(c[\"delta\"]):\n            if const_expr(c.get(\"delta_lds\") is not None):\n                # the delta reduced into LDS first (K2a: the all-reduced o_proj)\n                dl = [\n                    fx.ptr_load(c[\"delta_lds\"] + (t * COLS + (e % QC) * 4 + j))\n                    for j in range(4)\n                ]\n            else:\n                dl = held[i][4]\n            if const_expr(c.get(\"reset\", False)):\n                # a block-write layer's MLP seam: the prefix restarts at the\n                # attention's output (the input prefix is not read)\n                pre = dl\n            else:\n                pre = [bf16r(pre[j] + dl[j]) for j in range(4)]\n            if live & is_pre:\n                bo.buffer_store(\n                    bf4_words(pre), rsrc(a[\"prefix\"]), (t * HIDDEN + col) // 2\n                )\n        if const_expr(c.get(\"write_idx\", -1) >= 0):  # noqa: SIM102 (traced: `and` does not combine traced values)\n            # the block-write layer's attention seam: the updated prefix is\n            # block write_idx\n            if live & is_pre:\n                bo.buffer_store(\n                    bf4_words(pre),\n                    rsrc(a[\"blocks\"]),\n                    (t * a[\"blk_sm\"] + c[\"write_idx\"] * a[\"blk_sr\"] + col) // 2,\n                )\n        v = [\n            live.select(is_pre.select(pre[j], blk[j]), fx.Float32(0.0))\n            for j in range(4)\n        ]\n        w, q = held[i][2], held[i][3]\n        # a thread past the end holds a clamped copy of the last element: it\n        # must not store (it raced the owner with zeros)\n        if const_expr(c[\"vals_all\"]):\n            if live:\n                for j in range_constexpr(4):\n                    fx.ptr_store(v[j], c[\"vals\"] + (row * COLS + (e % QC) * 4 + j))\n        else:\n            if live & is_pre:\n                for j in range_constexpr(4):\n                    fx.ptr_store(v[j], c[\"vals\"] + (t * COLS + (e % QC) * 4 + j))\n        vs = [v[j] * fx.Float32(NORM_SCALE) for j in range(4)]\n        sq = vs[0] * vs[0] + vs[1] * vs[1] + vs[2] * vs[2] + vs[3] * vs[3]\n        dt = (\n            vs[0] * (w[0] * q[0])\n            + vs[1] * (w[1] * q[1])\n            + vs[2] * (w[2] * q[2])\n            + vs[3] * (w[3] * q[3])\n        )\n        sq = butterfly(sq, (16, 8, 4, 2, 1))\n        dt = butterfly(dt, (16, 8, 4, 2, 1))\n        if live & (lane % 32 == 0):\n            at = (sl * s + t) * part_words(ns) + src * 2\n            c[\"put\"](c[\"part\"], at, sq)\n            c[\"put\"](c[\"part\"], at + 1, dt)\n    gpu.barrier()\n\n\n@traced\ndef stage_gate(c, t):\n    \"\"\"Token t: the 56 slices' partials -> source weights e_s and their sum.\"\"\"\n    s, ns, tid, lane, wave, red = (\n        c[\"S\"],\n        c[\"NS\"],\n        c[\"tid\"],\n        c[\"lane\"],\n        c[\"wave\"],\n        c[\"red\"],\n    )\n    nq = part_words(ns)\n    assert 8 * nq <= THREADS\n    if tid < 8 * nq:\n        g = tid // nq\n        q = tid % nq\n        vals = c[\"poll\"]([(c[\"part\"], ((g * GSL + k) * s + t) * nq + q, 1) for k in range(GSL)])\n        fx.ptr_store(sum_polled(vals), red + (g * nq + q))\n    gpu.barrier()\n    if wave == 0:\n        val = gate_math(c, red)\n        if lane < ns + 2:\n            c[\"put\"](c[\"wgt\"], t * (ns + 2) + lane, val)\n    gpu.barrier()\n\n\ndef gate_math(c, red):\n    \"\"\"One wave: a token's 8 x nq summed partials at ``red`` -> lane < ns: e_s, lane ns: their sum;\n    lane ns + 1 is a placeholder (stage_mix reduces the mixed row's squares itself).\"\"\"\n    ns, lane = c[\"NS\"], c[\"lane\"]\n    nq = part_words(ns)\n    src = fx.min(lane, ns - 1)\n    sq = fx.ptr_load(red + src * 2)\n    dt = fx.ptr_load(red + src * 2 + 1)\n    for g in range_constexpr(1, 8):\n        sq = sq + fx.ptr_load(red + (g * nq + src * 2))\n        dt = dt + fx.ptr_load(red + (g * nq + src * 2 + 1))\n    rstd = hw_rsq(sq * fx.Float32(1.0 / HIDDEN) + fx.Float32(c[\"eps\"] * NORM_SCALE2))\n    logit = dt * rstd * fx.Float32(LOG2E)\n    logit = (lane < ns).select(logit, fx.Float32(-3.0e38))\n    m = wave_max(logit)\n    ex = (lane < ns).select(hw_exp2(logit - m), fx.Float32(0.0))\n    den = butterfly(ex, (32, 16, 8, 4, 2, 1))\n    return (lane < ns).select(ex, (lane == ns).select(den, fx.Float32(1.0)))\n\n@traced\ndef stage_gate_local(c, bid):\n    \"\"\"Token-major attn CTA ``bid``: the gates of its units' 1 or 2 tokens (T0 = bid S // NA, T0 + 1), each from\n    its 56 slices' partials -> red + TM_WOFF + (token - T0) (NS + 2): e_s, their sum, the mix's rstd.\"\"\"\n    s, ns, tid, lane, wave, red = c[\"S\"], c[\"NS\"], c[\"tid\"], c[\"lane\"], c[\"wave\"], c[\"red\"]\n    nq = part_words(ns)\n    assert 8 * nq <= 128 and 2 * 8 * nq <= TM_WOFF and TM_WOFF + 2 * (ns + 2) <= MSQ0\n    t0 = (bid * s) // NA\n    two = ((bid * s + s - 1) // NA) != t0\n    ti = tid // 128\n    qq = tid % 128\n    if (qq < 8 * nq) & ((ti == 0) | ((ti == 1) & two)):\n        g = qq // nq\n        q = qq % nq\n        t = t0 + ti\n        vals = c[\"poll\"]([(c[\"part\"], ((g * GSL + k) * s + t) * nq + q, 1) for k in range(GSL)])\n        fx.ptr_store(sum_polled(vals), red + (ti * 8 * nq + g * nq + q))\n    gpu.barrier()\n    if (wave == 0) | ((wave == 2) & two):\n        wi = wave // 2\n        val = gate_math(c, red + wi * (8 * nq))\n        if lane < ns + 2:\n            fx.ptr_store(val, red + (TM_WOFF + wi * (ns + 2) + lane))\n    gpu.barrier()\n\n\ndef mix_src(c, t, src, cc, c0):\n    \"\"\"Token t's source ``src``, slice columns cc .. cc + 4: from ``vals``, or\n    (prefix only in LDS) a block re-read from ``blocks`` -- the same bf16 values\n    ``stage_slice`` read.\"\"\"\n    if const_expr(c[\"vals_all\"]):\n        return [\n            fx.ptr_load(c[\"vals\"] + ((t * c[\"NS\"] + src) * COLS + cc + j))\n            for j in range(4)\n        ]\n    if const_expr(src == c[\"NB\"]):\n        return [fx.ptr_load(c[\"vals\"] + (t * COLS + cc + j)) for j in range(4)]\n    a = c[\"args\"]\n    col = c0 + cc\n    return ld_bf4(a[\"blocks\"], t * a[\"blk_sm\"] + src * a[\"blk_sr\"] + col)\n\n\n@traced\ndef stage_mix(c, task):\n    \"\"\"Columns 128 task ..: the softmax mix of the sources (4 columns a thread,\n    16 tokens a round), its sum of squares reduced over the 56 slices, then\n    bf16 x = mixed rstd wn -> the plain x rows, and the slice's XRDY flag.\"\"\"\n    s, ns, tid, lane, red = c[\"S\"], c[\"NS\"], c[\"tid\"], c[\"lane\"], c[\"red\"]\n    a = c[\"args\"]\n    c0 = task * COLS\n    nw = s * (ns + 2)\n    assert nw <= MSQ0\n    # read here, not in a traced branch (a method call on ``c`` there makes\n    # FlyDSL carry ``c`` as branch state)\n    tag_x = c.get(\"tag_x\", False)\n    tpr = THREADS // QC  # tokens a round\n    cc = (tid % QC) * 4\n    tm = c.get(\"tm\", False)\n    if const_expr(tm):\n        # token-major: one round, the weights already in red (``stage_gate_local``)\n        assert s <= tpr\n        tr = tid // QC\n        ul = fx.min(tr, s - 1)\n        u = task * s + ul\n        tok = u // NA\n        c0 = (u % NA) * COLS\n        sl = u % NA\n        wbase = TM_WOFF + (tok != (task * s) // NA).select(fx.Int32(ns + 2), fx.Int32(0))\n    else:\n        sl = task\n    wn = ld_bf4(a[\"in_nw\"], c0 + cc)\n    if const_expr(not tm):\n        for i in range_constexpr((nw + THREADS - 1) // THREADS):\n            w = tid + THREADS * i\n            if w < nw:\n                v = c[\"poll\"]([(c[\"wgt\"], w, 1)])[0][0]\n                fx.ptr_store(f32_of(v), red + w)\n        gpu.barrier()\n    rounds = []\n    for rr in range_constexpr((s + tpr - 1) // tpr):\n        tr = rr * tpr + tid // QC\n        mine = tr < s\n        t = fx.min(tr, s - 1)\n        lt = t  # the unit's vals row\n        wo = t * (ns + 2)\n        if const_expr(tm):\n            t = tok\n            wo = wbase\n        mixed = [fx.Float32(0.0) for _ in range(4)]\n        for src in range_constexpr(ns):\n            wt = fx.ptr_load(red + (wo + src))\n            v = mix_src(c, lt, src, cc, c0)\n            mixed = [mixed[j] + wt * v[j] for j in range(4)]\n        den = fx.ptr_load(red + (wo + ns))\n        den_scaled = den * fx.Float32(1.0 / NORM_SCALE)\n        mixed = [mixed[j] / den_scaled for j in range(4)]\n        # the mixed row's sum of squares: a direct sum, not the sources' Gram\n        sq = (\n            mixed[0] * mixed[0]\n            + mixed[1] * mixed[1]\n            + mixed[2] * mixed[2]\n            + mixed[3] * mixed[3]\n        )\n        sq = butterfly(sq, (16, 8, 4, 2, 1))\n        if mine & (lane % QC == 0):\n            c[\"put\"](c[\"mixsq\"], sl * s + t, sq)\n        rounds.append((mine, t, sl, mixed))\n    gpu.barrier()\n    if tid < 8 * s:\n        g = tid // s\n        tt = tid % s\n        vals = c[\"poll\"]([(c[\"mixsq\"], (g * GSL + k) * s + tt, 1) for k in range(GSL)])\n        fx.ptr_store(sum_polled(vals), red + (MSQ0 + g * s + tt))\n    gpu.barrier()\n    for mine, t, sl, mixed in rounds:\n        tot = fx.ptr_load(red + (MSQ0 + t))\n        for g in range_constexpr(1, 8):\n            tot = tot + fx.ptr_load(red + (MSQ0 + g * s + t))\n        r = hw_rsq(tot * fx.Float32(1.0 / HIDDEN) + fx.Float32(c[\"out_eps\"] * NORM_SCALE2))\n        xw = bf4_words([mixed[j] * r * wn[j] for j in range(4)])\n        if mine:\n            at = (t * HIDDEN + c0 + cc) // 2\n            if const_expr(tag_x):\n                # K2 (``layer.OPT_TAG_X``): the rows also as tagged pairs,\n                # which the router and latent GEMVs poll (no XRDY wait)\n                c[\"put_words\"](c[\"xt\"], at, [xw[0], xw[1]])\n            bo.buffer_store(xw, rsrc(c[\"xbuf\"]), at, cache_modifier=CM_DEV)\n    publish(c[\"put\"], c[\"xrdy\"], task, fx.Int32(1), tid == 0)\n    gpu.barrier()\n\n@traced\ndef poll_rows_to_lds(c, region, k, n, xl, xrow, ldk, k0, t0):\n    \"\"\"``gemv.rows_to_lds`` from tagged pairs: columns k0 .. k0 + k of rows\n    t0 .. t0 + n of the [S, ldk] bf16 rows a producer put as (word, tag) pairs\n    into ``region``, polled (two pairs a spec, every thread's specs one batch)\n    -> LDS rows 0 .. n - 1.\"\"\"\n    tid = c[\"tid\"]\n    quads = n * k // 4  # 4 bf16 = 2 pairs a spec\n    per = (quads + THREADS - 1) // THREADS\n    # a batch at most TAG_BATCH specs (4 registers each), stored before the next\n    for b0 in range_constexpr(0, per, TAG_BATCH):\n        ii = list(range(b0, min(per, b0 + TAG_BATCH)))\n        es = [fx.min(tid + THREADS * i, quads - 1) for i in ii]\n        tk = [(e // (k // 4), e % (k // 4) * 4) for e in es]\n        got = c[\"poll\"](\n            [(region, ((t0 + t) * ldk + k0 + kk) // 2, 2) for t, kk in tk],\n            batch=len(ii),\n        )\n        for j in range_constexpr(len(ii)):\n            t, kk = tk[j]\n            if tid + THREADS * ii[j] < quads:\n                fx.ptr_store(\n                    fx.Vector.from_elements(got[j], fx.Int32), xl + (t * xrow + kk) // 2\n                )\n    gpu.barrier()\n\n\n@traced\ndef stage_gates(c, bid):\n    \"\"\"The gates of tokens bid, bid + 56, .. (< S) on attn CTA ``bid``.\"\"\"\n    s = c[\"S\"]\n    for rr in range_constexpr((s + NA - 1) // NA):\n        if bid + NA * rr < s:\n            stage_gate(c, bid + NA * rr)\n\n\n# ---------------------------------------------------------------- gemv CTAs\ndef gemv_loads(c, rg, chunks):\n    \"\"\"This wave's weight operands of rows 16 rg .. for its K chunks ``chunks``\n    (indices into wave, wave + 8, ..): a lane 64 contiguous bytes of its row a\n    chunk (4 dwordx4). ``rg`` past the last group loads the last group.\n    ``c[\"lines\"]``: the same bytes as whole lines (``line_ops`` trades them).\"\"\"\n    lane, wave = c[\"lane\"], c[\"wave\"]\n    r_w = rsrc(c[\"args\"][\"w_in\"])\n    rg = fx.min(rg, GEMV_TASKS - 1)\n    lines = c.get(\"lines\", False)\n    if lines:\n        # load (h, a): rows 8 a + lane % 8, K 64 h + 32 (lane % 16 / 8) + 8 g\n        row = rg * ROWS + lane % 8\n        ko = (lane % ROWS) // 8 * 32 + (lane // ROWS) * 8\n    else:\n        row = rg * ROWS + lane % ROWS\n        ko = (lane // ROWS) * 8\n    out = []\n    for i in chunks:\n        k = (wave + WAVES * i) * KCH + ko\n        if const_expr(lines):\n            offs = [\n                ((row + 8 * a) * HIDDEN + k + 64 * h) // 2\n                for h in range(2)\n                for a in range(2)\n            ]\n        else:\n            base = (row * HIDDEN + k) // 2  # dwords\n            offs = [base + 16 * q for q in range(4)]\n        out.append(\n            [\n                fx.Vector(\n                    bo.buffer_load(\n                        r_w,\n                        o,\n                        vec_width=4,\n                        dtype=T.i32,\n                        cache_modifier=CM_NT,\n                    )\n                )\n                for o in offs\n            ]\n        )\n    return out\n\n\ndef line_ops(ld):\n    \"\"\"A chunk's whole-line loads [(h, a) = (0, 0), (0, 1), (1, 0), (1, 1)] ->\n    the 4 MFMA operands: q = 2 h takes row r < 8 from (h, 0) and r >= 8 from\n    (h, 1) lane r - 8 (row_shr:8 into banks 2, 3); q = 2 h + 1 row r < 8 from\n    (h, 0) lane r + 8 (row_shl:8 into banks 0, 1), r >= 8 from (h, 1).\"\"\"\n    out = []\n    for h in range(2):\n        lo, hi = ld[2 * h], ld[2 * h + 1]\n        q0 = [\n            fx.Int32(update_dpp_i32(lo[e], hi[e], 0x118, 0xF, 0xC, False))\n            for e in range(4)\n        ]\n        q1 = [\n            fx.Int32(update_dpp_i32(hi[e], lo[e], 0x108, 0xF, 0x3, False))\n            for e in range(4)\n        ]\n        out += [\n            fx.Vector.from_elements(q0, fx.Int32),\n            fx.Vector.from_elements(q1, fx.Int32),\n        ]\n    return out\n\n\n@traced\ndef wait_x(c, s=0):\n    \"\"\"Every slice's x ready (XRDY, W5). X1: no x-max msq poll here; x-max is computed\n    locally in load_x_fp8 from each CTA's own x rows.\"\"\"\n    if c[\"tid\"] < NA:\n        c[\"poll\"]([(c[\"xrdy\"], c[\"tid\"], 1)])\n    gpu.barrier()\n\n\n@traced\ndef load_x(c, t0, n):\n    \"\"\"The bf16 x rows t0 .. t0 + n into LDS rows 0 .. (rows padded).\"\"\"\n    tid = c[\"tid\"]\n    words = n * HIDDEN // 8  # 16 B chunks\n    row = HIDDEN + LDS_PAD\n    # every workgroup from its own place in x, 4 KB on from the workgroup before's (the same chunks, the\n    # same LDS rows): the 197 workgroups' reads of one 143 KB spread over memory's channels, not all of them on\n    # the same lines at once\n    rot = (c[\"bid\"] * 256) % words\n    for i in range_constexpr((words + THREADS - 1) // THREADS):\n        e = fx.min(tid + THREADS * i, words - 1) + rot\n        e = (e >= words).select(e - words, e)\n        v = fx.Vector(\n            bo.buffer_load(\n                rsrc(c[\"xbuf\"]),\n                (t0 * (HIDDEN // 8) + e) * 4,\n                vec_width=4,\n                dtype=T.i32,\n                cache_modifier=CM_DEV,\n            )\n        )\n        t = e // (HIDDEN // 8)\n        k = e % (HIDDEN // 8) * 8\n        if tid + THREADS * i < words:\n            fx.ptr_store(v, c[\"xl\"] + (t * row + k) // 2)\n    gpu.barrier()\n\n\n@traced\ndef stage_gemv(c, rg, ops, t0, n):\n    \"\"\"Rows 16 rg .. of in_proj against the LDS x (tokens t0 .. t0 + n) -> bf16\n    PROJ.\"\"\"\n    tid, lane, wave, red = c[\"tid\"], c[\"lane\"], c[\"wave\"], c[\"red\"]\n    g = lane // ROWS\n    t = fx.min(lane % ROWS, n - 1)\n    row = HIDDEN + LDS_PAD\n    acc = fx.Vector.filled(4, 0.0, fx.Float32)\n    for i in range_constexpr(PER_WAVE):\n        k = (wave + WAVES * i) * KCH + g * 8\n        opi = line_ops(ops[i]) if const_expr(c.get(\"lines\", False)) else ops[i]\n        for q in range_constexpr(4):\n            xb = fx.Vector(\n                fx.ptr_load(\n                    c[\"xl\"] + (t * row + k + 32 * q) // 2,\n                    result_type=fx.Vector.make_type(4, fx.Int32),\n                )\n            )\n            acc = mfma_bf16(opi[q].bitcast(fx.BFloat16), xb.bitcast(fx.BFloat16), acc)\n    fx.ptr_store(acc, red + (wave * 64 + lane) * 4)\n    gpu.barrier()\n    if (tid < ROWS * n) & (rg < GEMV_TASKS):\n        r = tid % ROWS\n        tt = tid // ROWS\n        v = bf16r(row_sum(red, r, tt))\n        c[\"put\"](c[\"proj\"], (t0 + tt) * NPROJ + rg * ROWS + r, v)\n    gpu.barrier()\n\n\n# ------------------------------------------------- gemv CTAs, fp8 in_proj\ndef gemv_loads_fp8(c, rg, chunks):\n    \"\"\"``gemv_loads`` of an fp8 in_proj in aiter's 16 x 16 preshuffle: lane\n    (row i = lane % 16, g = lane / 16) takes K 32 g .. 32 g + 32 of a chunk,\n    its row's two 16 B halves of that K block (an instruction 8 whole 128 B\n    lines): the 8 dwords of a 16x16x128 MFMA operand. ``rg`` past the last\n    group loads the last group.\"\"\"\n    if not chunks:\n        return []\n    lane, wave = c[\"lane\"], c[\"wave\"]\n    r_w = rsrc(c[\"args\"][\"w_in\"])\n    rg = fx.min(rg, GEMV_TASKS - 1)\n    first = rg * FP8_GROUP + (lane // ROWS) * 512 + (lane % ROWS) * 16\n    out = []\n    for i in chunks:\n        at = first + (wave + WAVES * i) * (KCH * ROWS)\n        out.append(\n            [\n                fx.Vector(\n                    bo.buffer_load(\n                        r_w,\n                        (at + 256 * h) // 4,\n                        vec_width=4,\n                        dtype=T.i32,\n                        cache_modifier=CM_NT,\n                    )\n                )\n                for h in range(2)\n            ]\n        )\n    return out\n\n\ndef abs_max8(v):\n    \"\"\"|max| of the 8 bf16 of a 16 B load (4 words), as f32.\"\"\"\n    m = fx.Float32(0.0)\n    for d in range(4):\n        lo = ((v[d] & fx.Int32(0x7FFF)) << 16).bitcast(fx.Float32)\n        hi = (v[d] & fx.Int32(0x7FFF0000)).bitcast(fx.Float32)\n        m = fx.max(m, fx.max(lo, hi))\n    return m\n\n\n@traced\ndef load_x_fp8(c, t0, n, rg=0, chunks=(), dst=0, scaled=False):\n    \"\"\"The bf16 x rows t0 .. t0 + n quantized per token into LDS rows 0 .. (``XROW8`` bytes a row), as vLLM's\n    attn_res quantizes its out for an fp8 linear: s = max(max |x|, 1e-10) * (1 / 448), E4M3(clamp(x * (1 / s),\n    -448, 448)) to nearest even, every product and the reciprocal rounded to float32; each row's s to ``xs``.\n    Returns the weight operands of group ``rg``'s ``chunks`` (``gemv_loads_fp8``), issued right behind the rows'\n    loads: in flight under the quantization (a wave's loads retire in order: issued before the rows', they would\n    hold the rows back).\n\n    A row's |max| (X1): this CTA's own loaded x rows, via ``xmax`` LDS and CTA barriers; no\n    mailbox poll (wait_x polls only XRDY).\"\"\"\n    tid, lane, wave = c[\"tid\"], c[\"lane\"], c[\"wave\"]\n    words = n * QWORDS\n    rounds = (words + THREADS - 1) // THREADS\n    # as load_x: every workgroup from its own place in x\n    rot = (c[\"bid\"] * 256) % words\n\n    def at(i):\n        # round i's load of this thread: its 16 B of x (the last one past the end), rotated\n        e = fx.min(tid + THREADS * i, words - 1) + rot\n        return (e >= words).select(e - words, e)\n\n    held = []\n    for i in range_constexpr(rounds):\n        held.append(\n            fx.Vector(\n                bo.buffer_load(\n                    rsrc(c[\"xbuf\"]),\n                    (t0 * QWORDS + at(i)) * 4,\n                    vec_width=4,\n                    dtype=T.i32,\n                    cache_modifier=CM_DEV,\n                )\n            )\n        )\n    # the weights' loads behind every row's: LLVM would mix them in, and a row's load then waits on them\n    rocdl.sched_barrier(0)\n    ops = gemv_loads_fp8(c, rg, chunks)\n    # X1: local x-max from this CTA's own x rows (same as main's load_x_fp8):\n    # wave max -> xmax LDS -> CTA barrier -> per-row max -> xs/xinv -> CTA barrier.\n    slots = rounds * WAVES\n    for i in range_constexpr(rounds):\n        m = wave_max(abs_max8(held[i]))\n        if lane == 0:\n            fx.ptr_store(m, c[\"xmax\"] + (i * WAVES + wave))\n    gpu.barrier()\n    for rr in range_constexpr((n + WAVES - 1) // WAVES):\n        t = wave + WAVES * rr\n        m = fx.Float32(0.0)\n        for j in range_constexpr((slots + 63) // 64):\n            sl = fx.min(lane + 64 * j, slots - 1)\n            e = fx.min((sl % WAVES) * 64 + (sl // WAVES) * THREADS, words - 1) + rot\n            e = (e >= words).select(e - words, e)\n            got = fx.ptr_load(c[\"xmax\"] + sl)\n            m = fx.max(m, (e // QWORDS == t).select(got, fx.Float32(0.0)))\n        m = wave_max(m)\n        scale = fx.max(m, fx.Float32(1e-10)) * fx.Float32(1.0 / FP8_MAX)\n        if (lane == 0) & (t < n):\n            fx.ptr_store(scale, c[\"xs\"] + (t + dst))\n            fx.ptr_store(fx.Float32(1.0) / scale, c[\"xinv\"] + (t + dst))\n    gpu.barrier()\n    for i in range_constexpr(rounds):\n        e, v = at(i), held[i]\n        # the round's row: its wave's lanes' one (a scalar)\n        t = uniform(e) // QWORDS\n        inv = fx.ptr_load(c[\"xinv\"] + (t + dst))\n        # clamped by maxnum / minnum (one v_med3_f32), no NaN to keep\n        q = [\n            fx.Float32(fa.minnumf(fa.maxnumf(f * inv, fx.Float32(-FP8_MAX)), fx.Float32(FP8_MAX)))\n            for d in range(4)\n            for f in (bf_lo(v[d]), bf_hi(v[d]))\n        ]\n        w = fx.Vector.from_elements([fp8_pack4(*q[:4]), fp8_pack4(*q[4:])], fx.Int32)\n        if tid + THREADS * i < words:\n            fx.ptr_store(w, c[\"xl\"] + ((t + dst) * XROW8 + (e - t * QWORDS) * 8) // 4)\n    gpu.barrier()\n    return ops\n\n\n@traced\ndef load_x_fp8_tiles(c, s, tile):\n    \"\"\"``load_x_fp8(scaled=True)`` over every ``tile``-row tile of rows 0 .. s, pipelined: the next tile's round i\n    issued right behind this tile's round i's quantization, so a tile's loads are in flight under the one before's\n    quantization while the rows held stay one tile's. One barrier at the end.\"\"\"\n    tid, wave = c[\"tid\"], c[\"wave\"]\n    tiles = list(token_tiles(s, tile))\n\n    def at_fn(n):\n        words = n * QWORDS\n        rot = (c[\"bid\"] * 256) % words\n\n        def at(i):\n            e = fx.min(tid + THREADS * i, words - 1) + rot\n            return (e >= words).select(e - words, e)\n\n        return words, (words + THREADS - 1) // THREADS, at\n\n    def issue(t0, at, i):\n        return fx.Vector(\n            bo.buffer_load(\n                rsrc(c[\"xbuf\"]),\n                (t0 * QWORDS + at(i)) * 4,\n                vec_width=4,\n                dtype=T.i32,\n                cache_modifier=CM_DEV,\n            )\n        )\n\n    t0, n = tiles[0]\n    words, rounds, at = at_fn(n)\n    held = [issue(t0, at, i) for i in range_constexpr(rounds)]\n    lane, wave = c[\"lane\"], c[\"wave\"]\n    for k in range_constexpr(len(tiles)):\n        t0, n = tiles[k]\n        words, rounds, at = at_fn(n)\n        rot = (c[\"bid\"] * 256) % words\n        slots = rounds * WAVES\n        # X1: local x-max for this tile from held rows (no msq poll)\n        for i in range_constexpr(rounds):\n            m = wave_max(abs_max8(held[i]))\n            if lane == 0:\n                fx.ptr_store(m, c[\"xmax\"] + (i * WAVES + wave))\n        gpu.barrier()\n        for rr in range_constexpr((n + WAVES - 1) // WAVES):\n            t = wave + WAVES * rr\n            m = fx.Float32(0.0)\n            for j in range_constexpr((slots + 63) // 64):\n                sl = fx.min(lane + 64 * j, slots - 1)\n                e = fx.min((sl % WAVES) * 64 + (sl // WAVES) * THREADS, words - 1) + rot\n                e = (e >= words).select(e - words, e)\n                got = fx.ptr_load(c[\"xmax\"] + sl)\n                m = fx.max(m, (e // QWORDS == t).select(got, fx.Float32(0.0)))\n            m = wave_max(m)\n            scale = fx.max(m, fx.Float32(1e-10)) * fx.Float32(1.0 / FP8_MAX)\n            if (lane == 0) & (t < n):\n                fx.ptr_store(scale, c[\"xs\"] + (t + t0))\n                fx.ptr_store(fx.Float32(1.0) / scale, c[\"xinv\"] + (t + t0))\n        gpu.barrier()\n        nxt = []\n        if const_expr(k + 1 < len(tiles)):\n            nt0, nn = tiles[k + 1]\n            nwords, nrounds, nat = at_fn(nn)\n        for i in range_constexpr(rounds):\n            e, v = at(i), held[i]\n            t = uniform(e) // QWORDS\n            inv = fx.ptr_load(c[\"xinv\"] + (t + t0))\n            q = [\n                fx.Float32(fa.minnumf(fa.maxnumf(f * inv, fx.Float32(-FP8_MAX)), fx.Float32(FP8_MAX)))\n                for d in range(4)\n                for f in (bf_lo(v[d]), bf_hi(v[d]))\n            ]\n            w = fx.Vector.from_elements([fp8_pack4(*q[:4]), fp8_pack4(*q[4:])], fx.Int32)\n            if tid + THREADS * i < words:\n                fx.ptr_store(w, c[\"xl\"] + ((t + t0) * XROW8 + (e - t * QWORDS) * 8) // 4)\n            if const_expr(k + 1 < len(tiles)):\n                if const_expr(i < nrounds):\n                    nxt.append(issue(nt0, nat, i))\n        if const_expr(k + 1 < len(tiles)):\n            for i in range_constexpr(rounds, nrounds):\n                nxt.append(issue(nt0, nat, i))\n        held = nxt\n    gpu.barrier()\n\n\n@traced\ndef stage_gemv_fp8(c, rg, ops, t0, n, w_scale):\n    \"\"\"``stage_gemv`` of an fp8 in_proj (``gemv_loads_fp8``) against the LDS x\n    rows ``load_x_fp8`` quantized: a 16x16x128 MFMA a chunk, row r of token tt\n    (sum * xs[tt]) * ``w_scale`` (this thread's row's) rounded to bf16.\"\"\"\n    tid, lane, wave, red = c[\"tid\"], c[\"lane\"], c[\"wave\"], c[\"red\"]\n    g = lane // ROWS\n    t = fx.min(lane % ROWS, n - 1)\n    acc = fx.Vector.filled(4, 0.0, fx.Float32)\n    for i in range_constexpr(PER_WAVE):\n        at = (t * XROW8 + (wave + WAVES * i) * KCH + g * 32) // 4\n        xs = [\n            fx.Vector(\n                fx.ptr_load(\n                    c[\"xl\"] + (at + 4 * h),\n                    result_type=fx.Vector.make_type(4, fx.Int32),\n                )\n            )\n            for h in range(2)\n        ]\n        a = fx.Vector.from_elements([ops[i][h][d] for h in range(2) for d in range(4)], fx.Int32)\n        b = fx.Vector.from_elements([xs[h][d] for h in range(2) for d in range(4)], fx.Int32)\n        acc = mfma_f8(a, b, acc)\n    fx.ptr_store(acc, red + (wave * 64 + lane) * 4)\n    gpu.barrier()\n    if (tid < ROWS * n) & (rg < GEMV_TASKS):\n        r = tid % ROWS\n        tt = tid // ROWS\n        v = bf16r((row_sum(red, r, tt) * fx.ptr_load(c[\"xs\"] + tt)) * w_scale)\n        c[\"put\"](c[\"proj\"], (t0 + tt) * NPROJ + rg * ROWS + r, v)\n    gpu.barrier()\n\n\n@traced\ndef stage_gemv_fp8_pair(c, rg0, ops0, rg1, ops1, n, ws0, ws1):\n    \"\"\"Two ``stage_gemv_fp8`` groups (t0 = 0) in one pass: each chunk's x read from LDS once for both groups' MFMAs\n    (two independent accumulators, each in its own order), both stored, one barrier; threads 0 .. 255 reduce and\n    put group 0, threads 256 .. 511 group 1. Bit-identical to the two stages back to back.\"\"\"\n    tid, lane, wave, red, red1 = c[\"tid\"], c[\"lane\"], c[\"wave\"], c[\"red\"], c[\"red1\"]\n    assert ROWS * n <= 256 and THREADS >= 512\n    g = lane // ROWS\n    t = fx.min(lane % ROWS, n - 1)\n    acc0 = fx.Vector.filled(4, 0.0, fx.Float32)\n    acc1 = fx.Vector.filled(4, 0.0, fx.Float32)\n    for i in range_constexpr(PER_WAVE):\n        at = (t * XROW8 + (wave + WAVES * i) * KCH + g * 32) // 4\n        xs = [\n            fx.Vector(\n                fx.ptr_load(\n                    c[\"xl\"] + (at + 4 * h),\n                    result_type=fx.Vector.make_type(4, fx.Int32),\n                )\n            )\n            for h in range(2)\n        ]\n        b = fx.Vector.from_elements([xs[h][d] for h in range(2) for d in range(4)], fx.Int32)\n        a0 = fx.Vector.from_elements([ops0[i][h][d] for h in range(2) for d in range(4)], fx.Int32)\n        acc0 = mfma_f8(a0, b, acc0)\n        a1 = fx.Vector.from_elements([ops1[i][h][d] for h in range(2) for d in range(4)], fx.Int32)\n        acc1 = mfma_f8(a1, b, acc1)\n    fx.ptr_store(acc0, red + (wave * 64 + lane) * 4)\n    fx.ptr_store(acc1, red1 + (wave * 64 + lane) * 4)\n    gpu.barrier()\n    if (tid < ROWS * n) & (rg0 < GEMV_TASKS):\n        r = tid % ROWS\n        tt = tid // ROWS\n        v = bf16r((row_sum(red, r, tt) * fx.ptr_load(c[\"xs\"] + tt)) * ws0)\n        c[\"put\"](c[\"proj\"], tt * NPROJ + rg0 * ROWS + r, v)\n    if (tid >= 256) & (tid < 256 + ROWS * n) & (rg1 < GEMV_TASKS):\n        u = tid - 256\n        r1 = u % ROWS\n        t1 = u // ROWS\n        v1 = bf16r((row_sum(red1, r1, t1) * fx.ptr_load(c[\"xs\"] + t1)) * ws1)\n        c[\"put\"](c[\"proj\"], t1 * NPROJ + rg1 * ROWS + r1, v1)\n    gpu.barrier()\n\n\ndef gemv(c, rg, ops, t0, n, w_scale):\n    \"\"\"``stage_gemv``, or with ``w_scale`` (an fp8 build's row scale) ``stage_gemv_fp8``.\"\"\"\n    if w_scale is None:\n        stage_gemv(c, rg, ops, t0, n)\n    else:\n        stage_gemv_fp8(c, rg, ops, t0, n, w_scale)\n\n\n# ---------------------------------------------------------------- kda\n# lanes a state row in the recurrence, by the task's rows: a thread holds 32 / LPR column groups of 4\nKDA_LPR = {16: 32, 32: 16, 64: 8}\n\n\ndef recur_map(c):\n    \"\"\"The recurrence's thread map: (its state rows within the task, its k column offsets). Group m of lane l is\n    the butterfly's original lane l + (0, 16, 8, 24)[m], so the sums keep the 32-lane tree's order.\"\"\"\n    VCH, tid = c[\"VCH\"], c[\"tid\"]\n    LPR = KDA_LPR[VCH]\n    G = 32 // LPR\n    RW = THREADS // LPR\n    l = tid % LPR\n    rows = [tid // LPR + RW * r for r in range(max(VCH // RW, 1))]\n    cols = [(l + mo) * 4 for mo in (0, 16, 8, 24)[:G]]\n    return rows, cols\n\n\ndef kda_stage(c, req, h, ch):\n    \"\"\"The task's inputs that need no hand-off, issued before its first poll:\n    metadata, the owned channels' conv window / weights, the initial state rows,\n    the f_b rows of this wave and the per-head constants.\"\"\"\n    L, sl, tid, lane, wave = c[\"L\"], c[\"SL\"], c[\"tid\"], c[\"lane\"], c[\"wave\"]\n    VCH = c[\"VCH\"]\n    a = c[\"args\"]\n    k = {}\n    # every value a buffer resource is built on wave-uniform (else a waterfall)\n    # every metadata load issued before the first wait: one cold hop, not two\n    raw_acc = ld_i32(a[\"num_acc\"], req)\n    raw_slots = [ld_i32(a[\"st_idx\"], req * a[\"st_stride\"] + j) for j in range(L)]\n    k[\"acc_idx\"] = uniform(raw_acc) - 1\n    k[\"slots\"] = [uniform(v) for v in raw_slots]\n    k[\"slot_c\"] = k[\"slots\"][0]\n    # num_accepted_tokens is 1 .. L: the start slot is one of the L loaded\n    slot0 = k[\"slots\"][0]\n    for j in range(1, L):\n        slot0 = (k[\"acc_idx\"] == j).select(k[\"slots\"][j], slot0)\n    k[\"slot0\"] = slot0\n    # conv: thread < 48 owns channel (part, d)\n    ct = fx.min(tid, 3 * VCH - 1)\n    part = ct // VCH\n    chan = part * PROJ + h * HD + ch * VCH + ct % VCH\n    cs = a[\"conv_st\"] + fx.Int64(fx.max(k[\"slot_c\"], 0)) * fx.Int64(a[\"cs_seq\"]) * 2\n    co = chan * a[\"cs_dim\"]  # the channel's first entry (bf16 elements)\n    k[\"cs\"], k[\"co\"], k[\"chan\"], k[\"part\"] = cs, co, chan, part\n    # conv input of every thread: tid < 256 the head's q / k channel (part, d),\n    # tid >= 256 the task's v channel (clamped duplicates past 272)\n    qk_t = tid < 2 * HD\n    cpart = fx.min(tid // HD, 1)\n    cd = tid % HD\n    vi = fx.min(fx.max(tid - 2 * HD, 0), VCH - 1)\n    cchan = qk_t.select(\n        cpart * PROJ + h * HD + cd, 2 * PROJ + h * HD + ch * VCH + vi\n    )\n    k[\"qk_t\"], k[\"cpart\"], k[\"cd\"], k[\"cchan\"] = qk_t, cpart, cd, cchan\n    k[\"ccw\"] = fx.Vector(\n        bo.buffer_load(rsrc(a[\"conv_w\"]), cchan * CONV_W, vec_width=4, dtype=T.f32)\n    )\n    k[\"cwin\"] = [\n        ld_bf(cs, cchan * a[\"cs_dim\"] + (k[\"acc_idx\"] + j) * a[\"cs_tok\"])\n        for j in range(CONV_W - 1)\n    ]\n    k[\"old\"] = [\n        ld_bf(cs, co + (k[\"acc_idx\"] + 1 + j) * a[\"cs_tok\"]) for j in range(sl - L)\n    ]\n    # recurrence: thread -> state rows / k column groups (recur_map)\n    rows, cols = recur_map(c)\n    k[\"head_off\"] = [\n        [(h * HD + ch * VCH + rw) * HD + cl for cl in cols] for rw in rows\n    ]\n    base0 = a[\"rstate\"] + fx.Int64(fx.max(k[\"slot0\"], 0)) * fx.Int64(a[\"rs_seq\"]) * 4\n    rb = rsrc(base0)\n    k[\"st\"] = [\n        [fx.Vector(bo.buffer_load(rb, ho, vec_width=4, dtype=T.f32)) for ho in hr]\n        for hr in k[\"head_off\"]\n    ]\n    # f_b: wave w's rows 16 w .. of head h, a lane 64 B of its row\n    fr = h * HD + wave * 16 + lane % 16\n    fb = (fr * HD + (lane // 16) * 32) // 2\n    k[\"fb\"] = [\n        fx.Vector(bo.buffer_load(rsrc(a[\"w_fb\"]), fb + 4 * q, vec_width=4, dtype=T.i32))\n        for q in range(4)\n    ]\n    k[\"on_w\"] = ld_bf(a[\"on_w\"], ch * VCH + tid % VCH)\n    k[\"aa\"] = hw_exp2(ld_f32(a[\"a_log\"], h) * fx.Float32(LOG2E))\n    k[\"dtb\"] = [\n        ld_f32(a[\"dt_bias\"], h * HD + wave * 16 + 4 * (lane // 16) + i)\n        for i in range(4)\n    ]\n    return k\n\n\n@traced\ndef kda_cstore(c, k):\n    \"\"\"Owned channels: the spec conv update -> new conv state at the first\n    token's slot. Run after the head's norm: every chunk of the head has then\n    read its conv window.\"\"\"\n    L, sl, tid = c[\"L\"], c[\"SL\"], c[\"tid\"]\n    VCH = c[\"VCH\"]\n    a = c[\"args\"]\n    if tid < 3 * VCH:\n        rs = rsrc(k[\"cs\"])\n        if k[\"slot_c\"] > 0:\n            for j in range_constexpr(sl):\n                if const_expr(j < sl - L):\n                    nv = k[\"old\"][j]\n                else:\n                    nv = fx.ptr_load(c[\"xraw\"] + ((j - (sl - L)) * 3 * VCH + tid))\n                bo.buffer_store(\n                    fx.Float32(nv).to(fx.BFloat16), rs, k[\"co\"] + j * a[\"cs_tok\"]\n                )\n    gpu.barrier()\n\n\n@traced\ndef kda_gates(c, k, req, h, ch):\n    \"\"\"One poll batch a thread: its conv input's L tokens, f_a and beta. The\n    head's q / k (and the task's v) conv in LDS; g1 = f_b f_a by MFMA (a wave 16\n    rows) -> lower-bound gate -> decay in LDS; q / k l2-normed (q scaled).\"\"\"\n    L, tid, lane, wave = c[\"L\"], c[\"tid\"], c[\"lane\"], c[\"wave\"]\n    VCH = c[\"VCH\"]\n    n_fa = L * HD\n    per = (n_fa + THREADS - 1) // THREADS\n    fa_e = [fx.min(tid + THREADS * i, n_fa - 1) for i in range(per)]\n    # only the specs a thread stores are waited for (and loaded): clamped v\n    # duplicates, the clamped f_a entry and beta past token L - 1 load nothing\n    conv_on = tid < 2 * HD + VCH\n    got = c[\"poll\"](\n        [(c[\"proj\"], (req * L + j) * NPROJ + k[\"cchan\"], 1) for j in range(L)]\n        + [(c[\"proj\"], (req * L + e // HD) * NPROJ + FA_0 + e % HD, 1) for e in fa_e]\n        + [(c[\"proj\"], (req * L + fx.min(tid, L - 1)) * NPROJ + BETA_0 + h, 1)],\n        active=[conv_on] * L\n        + [\n            True if (THREADS - 1) + THREADS * i < n_fa else (tid + THREADS * i < n_fa)\n            for i in range(per)\n        ]\n        + [tid < L],\n        nbytes=c[\"S\"] * NPROJ * 8,\n    )\n    xv = [f32_of(got[j][0]) for j in range(L)]\n    seq = k[\"cwin\"] + xv\n    qk_t, cpart, cd = k[\"qk_t\"], k[\"cpart\"], k[\"cd\"]\n    is_v = (tid >= 2 * HD) & (tid < 2 * HD + VCH)\n    own = (qk_t & (cd // VCH == ch)) | is_v\n    xi = qk_t.select(cpart * VCH + cd % VCH, 2 * VCH + fx.max(tid - 2 * HD, 0))\n    for j in range_constexpr(L):\n        acc = fx.Float32(0.0)\n        for q in range_constexpr(CONV_W):\n            acc = acc + k[\"ccw\"][q] * seq[j + q]\n        o = acc * sigmoid(acc)  # float32, as aiter's fused decode keeps it\n        if qk_t:\n            fx.ptr_store(o, c[\"qkl\"] + ((2 * j + cpart) * HD + cd))\n        if is_v:\n            fx.ptr_store(o, c[\"vloc\"] + (j * VCH + tid - 2 * HD))\n        if own:\n            fx.ptr_store(xv[j], c[\"xraw\"] + (j * 3 * VCH + xi))\n    for i in range_constexpr(per):\n        if tid + THREADS * i < n_fa:\n            fx.ptr_store(f32_of(got[L + i][0]), c[\"fa\"] + fa_e[i])\n    if tid < L:\n        fx.ptr_store(sigmoid(f32_of(got[L + per][0])), c[\"beta\"] + tid)\n    gpu.barrier()\n    # g1 rows 16 wave .. x tokens: A = f_b rows (staged), B = f_a [token][K]\n    t = fx.min(lane % 16, L - 1)\n    acc = fx.Vector.filled(4, 0.0, fx.Float32)\n    for q in range_constexpr(4):\n        kb = (lane // 16) * 32 + 8 * q\n        xs = [fx.ptr_load(c[\"fa\"] + (t * HD + kb + e)) for e in range(8)]\n        xb = fx.Vector.from_elements(xs, fx.Float32).to(fx.BFloat16)\n        acc = mfma_bf16(k[\"fb\"][q].bitcast(fx.BFloat16), xb, acc)\n    for i in range_constexpr(4):\n        kk = wave * 16 + 4 * (lane // 16) + i\n        g = bf16r(acc[i]) + k[\"dtb\"][i]\n        gate = fx.Float32(c[\"lb\"]) * sigmoid(k[\"aa\"] * g)\n        if lane % 16 < L:\n            fx.ptr_store(hw_exp2(gate * fx.Float32(LOG2E)), c[\"decay\"] + (t * HD + kk))\n    # l2norm: q / k row r (2 L rows of 128) on wave r % 8\n    for rr in range_constexpr((2 * L + WAVES - 1) // WAVES):\n        row = fx.min(wave + WAVES * rr, 2 * L - 1)\n        x0 = fx.ptr_load(c[\"qkl\"] + (row * HD + lane))\n        x1 = fx.ptr_load(c[\"qkl\"] + (row * HD + 64 + lane))\n        ss = butterfly(x0 * x0 + x1 * x1, (32, 16, 8, 4, 2, 1))\n        sc = hw_rsq(ss + fx.Float32(1e-6))\n        sc = (row % 2 == 0).select(sc * fx.Float32(HD**-0.5), sc)\n        if wave + WAVES * rr < 2 * L:\n            fx.ptr_store(x0 * sc, c[\"qkl\"] + (row * HD + lane))\n            fx.ptr_store(x1 * sc, c[\"qkl\"] + (row * HD + 64 + lane))\n    gpu.barrier()\n\n\n@traced\ndef kda_recur(c, k, req, h, ch):\n    \"\"\"State rows 16 ch .. of head h: the recurrence over the L tokens, a state\n    written a token, bf16 outputs to LDS ``ol`` and their partial norms (ONRM).\"\"\"\n    L, tid = c[\"L\"], c[\"tid\"]\n    VCH = c[\"VCH\"]\n    LPR = KDA_LPR[VCH]\n    a = c[\"args\"]\n    rows, cols = recur_map(c)\n    R, G = len(rows), len(cols)\n    offs = tuple(o for o in (16, 8, 4, 2, 1) if o < LPR)\n    live0 = k[\"slot0\"] > 0\n    stv = [\n        [\n            [live0.select(k[\"st\"][r][m][e], fx.Float32(0.0)) for e in range(4)]\n            for m in range(G)\n        ]\n        for r in range(R)\n    ]\n\n    def gsum(ps):\n        # the butterfly's top levels (offsets 16, 8 >= LPR) as register adds, in its tree order\n        if G == 1:\n            return ps[0]\n        if G == 2:\n            return ps[0] + ps[1]\n        return (ps[0] + ps[1]) + (ps[2] + ps[3])\n\n    def ld4(ptr, i):\n        # one ds_read_b128: the 4 floats of a column group (16-byte aligned, cols are multiples of 4)\n        v = fx.Vector(fx.ptr_load(ptr + i, result_type=fx.Vector.make_type(4, fx.Float32)))\n        return [v[e] for e in range(4)]\n\n    for j in range_constexpr(L):\n        qv = [ld4(c[\"qkl\"], (2 * j) * HD + cl) for cl in cols]\n        kv = [ld4(c[\"qkl\"], (2 * j + 1) * HD + cl) for cl in cols]\n        dk = [ld4(c[\"decay\"], j * HD + cl) for cl in cols]\n        bj = fx.ptr_load(c[\"beta\"] + j)\n        os_ = []\n        for r in range_constexpr(R):\n            sr = [[stv[r][m][e] * dk[m][e] for e in range(4)] for m in range(G)]\n            ps = [\n                sr[m][0] * kv[m][0] + sr[m][1] * kv[m][1] + sr[m][2] * kv[m][2]\n                + sr[m][3] * kv[m][3]\n                for m in range(G)\n            ]\n            p = butterfly(gsum(ps), offs)\n            vn = (fx.ptr_load(c[\"vloc\"] + (j * VCH + rows[r])) - p) * bj\n            sr = [[sr[m][e] + vn * kv[m][e] for e in range(4)] for m in range(G)]\n            os2 = [\n                sr[m][0] * qv[m][0] + sr[m][1] * qv[m][1] + sr[m][2] * qv[m][2]\n                + sr[m][3] * qv[m][3]\n                for m in range(G)\n            ]\n            o = butterfly(gsum(os2), offs)  # float32, as aiter's fused decode keeps it\n            os_.append(live0.select(o, fx.Float32(0.0)))\n            stv[r] = sr\n        slot = k[\"slots\"][j]\n        if (slot > 0) & live0:\n            dst = rsrc(a[\"rstate\"] + fx.Int64(slot) * fx.Int64(a[\"rs_seq\"]) * 4)\n            for r in range_constexpr(R):\n                for m in range_constexpr(G):\n                    bo.buffer_store(\n                        fx.Vector.from_elements(stv[r][m], fx.Float32),\n                        dst,\n                        k[\"head_off\"][r][m],\n                        cache_modifier=c[\"st_cm\"],\n                    )\n        # every lane of a row group holds the same butterfly result: all store it (no divergent branch)\n        for r in range_constexpr(R):\n            fx.ptr_store(os_[r], c[\"ol\"] + (j * VCH + rows[r]))\n    gpu.barrier()\n    # NSUB sub-partials of 16 rows a token: ONRM keeps NVCH = 8 a head\n    NSUB = VCH // 16\n    if tid < L * NSUB:\n        jj = tid // NSUB\n        sub = tid % NSUB\n        ss = fx.Float32(0.0)\n        for e in range_constexpr(16):\n            x = fx.ptr_load(c[\"ol\"] + (jj * VCH + 16 * sub + e))\n            ss = ss + x * x\n        c[\"put\"](c[\"onrm\"], ((req * NH + h) * L + jj) * NVCH + ch * NSUB + sub, ss)\n    gpu.barrier()\n\n\n@traced\ndef kda_norm(c, req, h, ch, onw):\n    \"\"\"Rows 16 ch ..: gated RMSNorm over the head's 128 (every chunk's partial)\n    -> core_out.\"\"\"\n    L, tid = c[\"L\"], c[\"tid\"]\n    VCH = c[\"VCH\"]\n    a = c[\"args\"]\n    if tid < L * VCH:\n        j = tid // VCH\n        e = tid % VCH\n        vr = ch * VCH + e\n        got = c[\"poll\"](\n            [(c[\"onrm\"], ((req * NH + h) * L + j) * NVCH + q, 1) for q in range(NVCH)]\n            + [(c[\"proj\"], (req * L + j) * NPROJ + G2_0 + h * HD + vr, 1)]\n        )\n        ss = sum_polled(got[:NVCH])\n        r = hw_rsq(ss * fx.Float32(1.0 / HD) + fx.Float32(c[\"onorm_eps\"]))\n        y = (\n            fx.ptr_load(c[\"ol\"] + (j * VCH + e))\n            * r\n            * onw\n            * sigmoid(f32_of(got[NVCH][0]))\n        )\n        bo.buffer_store(\n            y.to(fx.BFloat16), rsrc(a[\"core_out\"]), (req * L + j) * PROJ + h * HD + vr\n        )\n    gpu.barrier()\n\n\n@traced\ndef kda_tasks(c):\n    s, L, tid, bid = c[\"S\"], c[\"L\"], c[\"tid\"], c[\"bid\"]\n    NT = HD // c[\"VCH\"]\n    for task in range(first_task(bid, c[\"kda0\"]), (s // L) * NH * NT, BLOCKS):\n        req = task // (NH * NT)\n        h = (task // NT) % NH\n        ch = task % NT\n        k = kda_stage(c, req, h, ch)\n        kda_gates(c, k, req, h, ch)\n        kda_recur(c, k, req, h, ch)\n        kda_norm(c, req, h, ch, k[\"on_w\"])\n        kda_cstore(c, k)\n\n\n# ---------------------------------------------------------------- kernel\n_BUILDS: dict = {}\n\n\ndef build(key: KdaPreBuild):\n    if key in _BUILDS:\n        return _BUILDS[key]\n    s, L = key.tokens, key.qlen\n    ns = key.nblocks + 1\n    lay = scratch_layout(key)\n    xrow = HIDDEN + LDS_PAD\n    assert 1 <= s <= MAX_S and L <= 16 and 1 <= key.nblocks <= MAX_NBLOCKS\n    # the mix re-reads blocks 0 .. nblocks - 1: none may be this launch's write\n    assert vals_all(s, ns) or key.write_idx < 0 or key.write_idx >= key.nblocks\n\n    @fx.struct\n    class AttnLds:\n        vals: fx.Array[fx.Float32, vals_words(s, ns), 16]\n\n    if key.fp8:\n        # a tile's quantized rows, each load round's |max| a wave, the rows' scales and their reciprocals\n        @fx.struct\n        class GemvLds:\n            xl: fx.Array[fx.Int32, min(s, XT) * XROW8 // 4, 16]\n            xmax: fx.Array[fx.Float32, -(-min(s, XT) * QWORDS // THREADS) * WAVES, 16]\n            xs: fx.Array[fx.Float32, XT, 16]\n            xinv: fx.Array[fx.Float32, XT, 16]\n            # group 1's MFMA accumulators in the fused two-group stage (group 0's in Smem.red)\n            red1: fx.Array[fx.Float32, WAVES * 64 * 4, 16]\n\n    else:\n\n        @fx.struct\n        class GemvLds:\n            xl: fx.Array[fx.Int32, min(s, XT) * xrow // 2, 16]\n\n    @fx.struct\n    class KdaLds:\n        fa: fx.Array[fx.Float32, L * HD, 16]\n        qkl: fx.Array[fx.Float32, L * 2 * HD, 16]\n        decay: fx.Array[fx.Float32, L * HD, 16]\n        vloc: fx.Array[fx.Float32, L * key.vch, 16]\n        ol: fx.Array[fx.Float32, L * key.vch, 16]\n        xraw: fx.Array[fx.Float32, L * 3 * key.vch, 16]\n        beta: fx.Array[fx.Float32, 16, 16]\n\n    @fx.union\n    class RoleLds:\n        attn: AttnLds\n        gemv: GemvLds\n        kda: KdaLds\n\n    @fx.struct\n    class Smem:\n        red: fx.Array[fx.Float32, WAVES * 64 * 4, 16]\n\n    keyed = astuple(key)  # FlyDSL keys a build on the scalars it closes over, not on a dataclass\n    name = (\n        f\"k3_mono_kda_pre_s{s}_l{L}_nb{key.nblocks}_d{int(key.delta)}\"\n        + (\"_ns\" if key.stream_states else \"\")\n        + f\"_ip{key.inproj}\"\n        + (\"_ln\" if key.lines else \"\")\n        + (\"_f8\" if key.fp8 else \"\")\n        + (f\"_v{key.vch}\" if key.vch != 16 else \"\")\n    )\n    # the in_proj's loads, x rows and MFMAs: an fp8 build's own\n    loads = gemv_loads_fp8 if key.fp8 else gemv_loads\n    rows_in = load_x_fp8 if key.fp8 else load_x\n\n    @flyc.kernel(name=name, known_block_size=[THREADS, 1, 1])\n    def kda_pre(\n        prefix: Int64,\n        delta: Int64,\n        blocks: Int64,\n        blk_sm: Int32,\n        blk_sr: Int32,\n        ares_nw: Int64,\n        ares_qk: Int64,\n        in_nw: Int64,\n        w_in: Int64,\n        w_in_scale: Int64,\n        w_fb: Int64,\n        conv_w: Int64,\n        conv_st: Int64,\n        cs_seq: Int64,\n        cs_dim: Int32,\n        cs_tok: Int32,\n        a_log: Int64,\n        dt_bias: Int64,\n        on_w: Int64,\n        rstate: Int64,\n        rs_seq: Int64,\n        st_idx: Int64,\n        st_stride: Int32,\n        num_acc: Int64,\n        core_out: Int64,\n        scratch: Int64,\n        seq: Int64,\n    ):\n        _ = keyed\n        tid = fx.thread_idx.x\n        bid = fx.block_idx.x\n        alloc = fx.SharedAllocator()\n        lds = alloc.allocate(Smem).peek()\n        role = alloc.allocate(RoleLds)\n        al, gl, kl = role.attn.peek(), role.gemv.peek(), role.kda.peek()\n        tag = launch_tag(seq)\n        mb = Mailbox(tag)\n        c = {\n            \"S\": s,\n            \"L\": L,\n            \"NS\": ns,\n            \"NB\": key.nblocks,\n            \"SL\": key.state_len,\n            \"tid\": tid,\n            \"bid\": bid,\n            \"lane\": tid % 64,\n            \"wave\": tid // 64,\n            \"delta\": key.delta,\n            \"eps\": key.eps,\n            \"out_eps\": key.out_eps,\n            \"onorm_eps\": key.onorm_eps,\n            \"lb\": key.lower_bound,\n            \"kda0\": key.kda0,\n            \"VCH\": key.vch,\n            \"write_idx\": key.write_idx,\n            \"st_cm\": (CM_NT | CM_DEV) if key.stream_states else 0,\n            \"vals_all\": vals_all(s, ns),\n            # token-major attn units (CTA bid: units bid s .. bid s + s - 1, unit u = token u // NA's slice\n            # u % NA): a CTA's 1 or 2 tokens' gates computed locally from PART, no WGT hop\n            \"tm\": s <= TM_S and vals_all(s, ns) and key.write_idx < 0,\n            \"lines\": key.lines,\n            \"fp8\": key.fp8,\n            \"put\": mb.put,\n            \"poll\": mb.poll,\n            \"red\": lds.red.ptr,\n            \"vals\": al.vals.ptr,\n            \"xl\": gl.xl.ptr,\n            \"fa\": kl.fa.ptr,\n            \"qkl\": kl.qkl.ptr,\n            \"decay\": kl.decay.ptr,\n            \"vloc\": kl.vloc.ptr,\n            \"ol\": kl.ol.ptr,\n            \"xraw\": kl.xraw.ptr,\n            \"beta\": kl.beta.ptr,\n            \"xbuf\": scratch + fx.Int64(lay[\"x\"][0]),\n            \"args\": {\n                \"prefix\": prefix,\n                \"delta\": delta,\n                \"blocks\": blocks,\n                \"blk_sm\": blk_sm,\n                \"blk_sr\": blk_sr,\n                \"ares_nw\": ares_nw,\n                \"ares_qk\": ares_qk,\n                \"in_nw\": in_nw,\n                \"w_in\": w_in,\n                \"w_in_scale\": w_in_scale,\n                \"w_fb\": w_fb,\n                \"conv_w\": conv_w,\n                \"conv_st\": conv_st,\n                \"cs_seq\": cs_seq,\n                \"cs_dim\": cs_dim,\n                \"cs_tok\": cs_tok,\n                \"a_log\": a_log,\n                \"dt_bias\": dt_bias,\n                \"on_w\": on_w,\n                \"rstate\": rstate,\n                \"rs_seq\": rs_seq,\n                \"st_idx\": st_idx,\n                \"st_stride\": st_stride,\n                \"num_acc\": num_acc,\n                \"core_out\": core_out,\n            },\n        }\n        if const_expr(key.fp8):\n            c[\"xmax\"], c[\"xs\"], c[\"xinv\"] = gl.xmax.ptr, gl.xs.ptr, gl.xinv.ptr\n            c[\"red1\"] = gl.red1.ptr\n        for region in REGIONS:\n            c[region] = sreg(scratch, lay[region][0], region)\n        tm_on = c[\"tm\"]\n        if bid < NA:\n            stage_slice(c, bid)\n            if const_expr(tm_on):\n                stage_gate_local(c, bid)\n            else:\n                stage_gates(c, bid)\n            stage_mix(c, bid)\n        if bid >= NA:\n            gi = bid - NA\n            # group 0 of the first 192 CTAs: every q and k row group, of the next 8 f_a's; group 1: v, the output\n            # gate and beta. Each head's q, k and f_a so land with the CTAs' first group; past these, no group\n            # (loads clamp to the last group, the put is skipped)\n            n_qk = 2 * PROJ // ROWS  # 192\n            fa_rg = FA_0 // ROWS  # 384\n            n_fa = HD // ROWS  # 8\n            gem = fx.Int32(GEMV_TASKS)\n            rg0 = (gi < n_qk).select(gi, (gi < n_qk + n_fa).select(gi - n_qk + fa_rg, gem))\n            rg1 = (gi < n_qk).select(gi + n_qk, (gi == n_qk).select(fx.Int32(GEMV_TASKS - 1), gem))\n            ops0 = loads(c, rg0, range(PER_WAVE))\n            # group 1's first ``pre`` chunks in flight before the XRDY poll\n            pre = key.inproj if s <= XT else 0\n            ops1 = loads(c, rg1, range(pre))\n            # an fp8 build's row scales: this thread's row of each group (its output's in stage_gemv_fp8)\n            ws = (None, None)\n            if const_expr(key.fp8):\n                ws = tuple(ld_f32(w_in_scale, fx.min(rg * ROWS + tid % ROWS, NPROJ - 1)) for rg in (rg0, rg1))\n            wait_x(c, s if (key.fp8 and s <= XT) else 0)\n            if const_expr(FP8_HELD < s <= XT and key.fp8):\n                # every tile of FP8_HELD rows quantized into its own LDS rows (group 1 in flight under them), each\n                # group's MFMAs over all s rows\n                load_x_fp8_tiles(c, s, FP8_HELD)\n                ops1 = ops1 + loads(c, rg1, range(pre, PER_WAVE))\n                stage_gemv_fp8_pair(c, rg0, ops0, rg1, ops1, s, ws[0], ws[1])\n            elif const_expr(s <= XT and key.fp8):\n                # the rest of group 1 in flight under the x rows' quantization (FP8_HELD), else as load_x's\n                early = PER_WAVE if s <= FP8_HELD else pre\n                ops1 = ops1 + load_x_fp8(c, 0, s, rg1, range(pre, early), scaled=True)\n                ops1 = ops1 + loads(c, rg1, range(early, max(early, 4)))\n                ops1 = ops1 + loads(c, rg1, range(max(early, 4), PER_WAVE))\n                stage_gemv_fp8_pair(c, rg0, ops0, rg1, ops1, s, ws[0], ws[1])\n            elif const_expr(s <= XT):\n                rows_in(c, 0, s)\n                # the second group's first half in flight under the first's MFMAs\n                ops1 = ops1 + loads(c, rg1, range(pre, max(pre, 4)))\n                gemv(c, rg0, ops0, 0, s, ws[0])\n                ops1 = ops1 + loads(c, rg1, range(max(pre, 4), PER_WAVE))\n                gemv(c, rg1, ops1, 0, s, ws[1])\n            else:\n                # x a tile of XT rows at a time (an fp8 build's FP8_HELD: its quantization holds a tile's rows in\n                # registers beside the group's weights), a group's weights held over them\n                tile = FP8_HELD if key.fp8 else XT\n                for t0, n in token_tiles(s, tile):\n                    rows_in(c, t0, n)\n                    gemv(c, rg0, ops0, t0, n, ws[0])\n                ops1 = loads(c, rg1, range(PER_WAVE))\n                for t0, n in token_tiles(s, tile):\n                    rows_in(c, t0, n)\n                    gemv(c, rg1, ops1, t0, n, ws[1])\n        # its role's hand-offs used the tag: it has been read\n        arrive(seq, tid)\n        kda_tasks(c)\n        tag_on(\n            seq, tag, tid, bid, (key.kda0 + BLOCKS - 1) % BLOCKS)\n\n    @flyc.jit\n    def launch(\n        prefix: Int64,\n        delta: Int64,\n        blocks: Int64,\n        blk_sm: Int32,\n        blk_sr: Int32,\n        ares_nw: Int64,\n        ares_qk: Int64,\n        in_nw: Int64,\n        w_in: Int64,\n        w_in_scale: Int64,\n        w_fb: Int64,\n        conv_w: Int64,\n        conv_st: Int64,\n        cs_seq: Int64,\n        cs_dim: Int32,\n        cs_tok: Int32,\n        a_log: Int64,\n        dt_bias: Int64,\n        on_w: Int64,\n        rstate: Int64,\n        rs_seq: Int64,\n        st_idx: Int64,\n        st_stride: Int32,\n        num_acc: Int64,\n        core_out: Int64,\n        scratch: Int64,\n        seq: Int64,\n        stream: fx.Stream,\n    ):\n        _ = keyed\n        kda_pre(\n            prefix,\n            delta,\n            blocks,\n            blk_sm,\n            blk_sr,\n            ares_nw,\n            ares_qk,\n            in_nw,\n            w_in,\n            w_in_scale,\n            w_fb,\n            conv_w,\n            conv_st,\n            cs_seq,\n            cs_dim,\n            cs_tok,\n            a_log,\n            dt_bias,\n            on_w,\n            rstate,\n            rs_seq,\n            st_idx,\n            st_stride,\n            num_acc,\n            core_out,\n            scratch,\n            seq,\n        ).launch(grid=(BLOCKS,), block=(THREADS,), stream=stream)\n\n    # compiled once: every call of a jit function traces its Python again\n    _BUILDS[key] = flyc.compile(launch, *(0,) * 27, fx.Stream(None), compile_only=True)\n    return _BUILDS[key]\n\n\ndef ptr(t):\n    return 0 if t is None else t.data_ptr()\n\n\ndef kda_pre(\n    key: KdaPreBuild,\n    *,\n    prefix,\n    delta,\n    blocks,\n    ares_nw,\n    ares_qk,\n    in_nw,\n    w_in,\n    w_fb,\n    conv_w,\n    conv_state,\n    a_log,\n    dt_bias,\n    on_w,\n    rstate,\n    st_idx,\n    num_acc,\n    core_out,\n    scratch,\n    seq,\n    w_in_scale=None,\n):\n    \"\"\"Host launcher. ``conv_state`` [slots, dim, state_len] or a transposed view\n    of [slots, state_len, dim] (strides read); ``rstate`` [slots, 12, 128, 128]\n    fp32; ``st_idx`` [R, >= L] int32; ``scratch`` the rank's, never zeroed\n    ``seq`` the device's tag word and its arrivals\n    (``launch_tag``), int32 [SEQ_WORDS]. An fp8 build's\n    ``w_in`` [6288, 7168] float8_e4m3fn in aiter's 16 x 16 preshuffle, its\n    ``w_in_scale`` [6288, 1] float32.\"\"\"\n    f = build(key)\n    f(\n        prefix.data_ptr(),\n        ptr(delta),\n        blocks.data_ptr(),\n        blocks.stride(0),\n        blocks.stride(1),\n        ares_nw.data_ptr(),\n        ares_qk.data_ptr(),\n        in_nw.data_ptr(),\n        w_in.data_ptr(),\n        ptr(w_in_scale),\n        w_fb.data_ptr(),\n        conv_w.data_ptr(),\n        conv_state.data_ptr(),\n        conv_state.stride(0),\n        conv_state.stride(1),\n        conv_state.stride(2),\n        a_log.data_ptr(),\n        dt_bias.data_ptr(),\n        on_w.data_ptr(),\n        rstate.data_ptr(),\n        rstate.stride(0),\n        st_idx.data_ptr(),\n        st_idx.stride(0),\n        num_acc.data_ptr(),\n        core_out.data_ptr(),\n        scratch.data_ptr(),\n        seq.data_ptr(),\n        fx.Stream(torch.cuda.current_stream()),\n    )\n",
+    "kernel.py": "###############################################################################\n# SPDX-License-Identifier: Apache-2.0\n#\n# Copyright (c) 2026, Advanced Micro Devices, Inc. All rights reserved.\n# Copyright contributors to the vLLM project\n#\n# Adapted from vLLM (https://github.com/vllm-project/vllm)\n# Source: vllm/models/kimi_k3/amd/specialized_decode/runtime/layers.py (WholeLayer._k1_key, WholeLayer.launch: a\n# KDA layer's tensors as K1's launch takes them), as in vLLM 0.0.0+kk31.020490a (the Kimi-K3.1-Pro image)\n# Modified by Advanced Micro Devices, Inc. for the AKLR project.\n# Modified for aklr/plugins/vllm/models/kimi_k3 (kimi_k3_kda_pre): the op's entry on the op's tensors, the two\n# states as views of the one tensor the op takes them in, the device's buffers from this package's runtime, the\n# build compiled before its first launch; an fp8 in-projection with its row scales (kimi_k3_kda_pre_fp8)\n#\n# This file is distributed under the Apache License 2.0 (see LICENSE-APACHE),\n# not the MIT license that covers the rest of AKLR (see LICENSE).\n###############################################################################\n\n\"\"\"``run`` at Kimi-K3's TP8 shapes, a step of up to kda.MAX_S rows that verifies drafts, in one launch (kda.py). The in-projection is vLLM's fp8_per_channel linear: its\nweight float8_e4m3fn in aiter's shuffle_weight 16 x 16 tiles, a float32 scale a row (``in_scale``), the x rows\nquantized per token in the launch.\n\nEvery workgroup of a persistent grid, one a CU, runs the stages that fall on it: the attention side's\nattention-residual read (the pending output folded into the stream, the bank's rows and the stream scored, mixed\nand normalized; a starting block's row written), the in-projection against the mixed rows, and for each request,\nhead and 16 state rows the causal convolution, the gates, the delta rule over the request's tokens from the state of\nits accepted token, every token's state written to its slot, and the gated output norm. A stage hands its results\non through tagged mailboxes in device memory past every cache. One rank's own: nothing crosses the group.\n\nThe launch is the K1 MonoKernel of vLLM's Kimi-K3 specialized decode (Apache-2.0), which came from ROCm/ATOM (MIT,\nAdvanced Micro Devices), with these changes: a launch tags its hand-offs with the device's tag word, which it moves on\nitself, where the host's step epoch and the launch's slot in the step did; the options the daily recipe's measurement\nran with (K2SYNC's cheap waits, KDAK1's streamed state stores) are fixed on.\"\"\"\n\nimport functools\nfrom typing import NamedTuple\n\nimport torch\n\nfrom .kda import (\n    CONV_W,\n    HD,\n    MAX_NBLOCKS,\n    MAX_S,\n    NA,\n    NH,\n    SEQ_WORDS,\n    THREADS,\n    XT,\n    KdaPreBuild,\n    kda_pre,\n    scratch_bytes,\n)\n\n\ndef kda_width(rows, steps):\n    \"\"\"State rows a KDA task: the narrowest of 16, 32, 64 whose tasks all fit on the attn CTAs (idle in the in_proj poll),\n    within the norm's L x vch and the conv's 3 x vch threads; else 16 a task.\"\"\"\n    ok = [w for w in (16, 32, 64) if steps * w <= THREADS and 3 * w <= THREADS]\n    for w in ok:\n        if (rows // steps) * NH * (HD // w) <= NA:\n            return w\n    return 16\n\n\ndef state_views(states):\n    \"\"\"The two states a slot's rows of ``states`` hold, as views at its slots' pitch: (the convolution inputs,\n    [slots, state_len, 3 * NH * HD] bf16; the recurrent states, [slots, NH * HD, HD] float32, two of the rows'\n    bf16 words a value). vLLM keeps the two in one pool, a slot's recurrent states right after its convolution\n    inputs, and the op takes the pool's rows as they lie: the launch reads and writes both through these.\"\"\"\n    slots, slot_rows, width = states.shape\n    state_len, left = divmod(slot_rows - 2 * NH * HD, 3 * NH)\n    # each slot's rows dense, the slots any distance apart\n    assert states.dtype == torch.bfloat16 and width == HD and states.stride()[1:] == (HD, 1), states.stride()\n    assert left == 0 and state_len >= 1, slot_rows\n    channels, pitch, first = 3 * NH * HD, states.stride(0), states.storage_offset()\n    # a float32 is two words: the slots a whole number of float32 apart, the recurrent states on one\n    assert pitch % 2 == 0 and (first + state_len * channels) % 2 == 0, (pitch, first)\n    conv = states.as_strided((slots, state_len, channels), (pitch, channels, 1), first)\n    recurrent = states.as_strided((slots, NH * HD, 2 * HD), (pitch, 2 * HD, 1), first + state_len * channels)\n    return conv, recurrent.view(torch.float32)\n\n\nclass State(NamedTuple):\n    scratch: torch.Tensor  # the mailboxes and the x rows, never zeroed\n    seq: torch.Tensor  # the next launch's tag and the workgroups that have read this one's (kda.launch_tag)\n\n\n@functools.cache\ndef _state(device):\n    \"\"\"What the launches on a device share.\"\"\"\n    widest = KdaPreBuild(tokens=MAX_S, qlen=MAX_S, nblocks=MAX_NBLOCKS, delta=True, state_len=CONV_W - 1 + MAX_S)\n    # from 1: unwritten memory holds 0\n    seq = torch.tensor([1] + [0] * (SEQ_WORDS - 1), dtype=torch.int32, device=device)\n    return State(torch.zeros(scratch_bytes(widest), dtype=torch.uint8, device=device), seq)\n\n\ndef run(\n    prefix,\n    delta,\n    blocks,\n    res_norm_weight,\n    res_qk_weight,\n    input_norm_weight,\n    in_weight,\n    in_scale,\n    f_b_weight,\n    states,\n    conv_weight,\n    a_log,\n    dt_bias,\n    norm_weight,\n    state_indices,\n    num_accepted_tokens,\n    lower_bound,\n    norm_eps,\n    num_blocks,\n    write_block,\n    eps,\n):\n    \"\"\"The layer up to o_proj: its input new; the prefix, a starting block's rows and the slots' states in place.\"\"\"\n    rows, requests = len(prefix), len(num_accepted_tokens)\n    steps = rows // requests\n    assert rows == requests * steps and state_indices.is_contiguous()\n    conv_state, state_cache = state_views(states)\n    state = _state(prefix.device)\n    out = prefix.new_empty((rows, NH * HD))\n    kda_pre(\n        KdaPreBuild(\n            tokens=rows,\n            qlen=steps,\n            nblocks=num_blocks,\n            delta=True,\n            state_len=conv_state.shape[1],\n            eps=eps,\n            out_eps=eps,\n            onorm_eps=norm_eps,\n            lower_bound=lower_bound,\n            write_idx=num_blocks if write_block else -1,\n            stream_states=True,\n            fp8=True,\n            # up to XT rows all 7 of group 1's chunks are issued before the wait for x\n            inproj=7 if rows <= XT else 3,\n            vch=kda_width(rows, steps),\n        ),\n        prefix=prefix,\n        delta=delta,\n        blocks=blocks,\n        ares_nw=res_norm_weight,\n        ares_qk=res_qk_weight,\n        in_nw=input_norm_weight,\n        w_in=in_weight,\n        w_in_scale=in_scale,\n        w_fb=f_b_weight,\n        conv_w=conv_weight,\n        # [slots, channels, entries]: a view, whose strides the launch reads\n        conv_state=conv_state.transpose(-1, -2),\n        a_log=a_log,\n        dt_bias=dt_bias,\n        on_w=norm_weight,\n        rstate=state_cache,\n        st_idx=state_indices.view(requests, steps),\n        num_acc=num_accepted_tokens,\n        core_out=out,\n        scratch=state.scratch,\n        seq=state.seq,\n    )\n    return out\n",
+    "ops.py": "# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: Copyright contributors to the vLLM project\n# Adapted from ROCm/ATOM (https://github.com/ROCm/ATOM) at a526f0d, MIT License,\n# Copyright (C) 2026, Advanced Micro Devices, Inc.:\n# atom/mono/device/ops.py\n#\n# Copyright (c) 2026, Advanced Micro Devices, Inc. All rights reserved.\n#\n# Adapted from vLLM (https://github.com/vllm-project/vllm)\n# Source: vllm/models/kimi_k3/amd/specialized_decode/mono/common/ops.py, as in vLLM 0.0.0+kk31.020490a (the Kimi-K3.1-Pro image)\n# Modified by Advanced Micro Devices, Inc. for the AKLR project.\n# Modified for aklr/plugins/vllm/models/kimi_k3 (kimi_k3_kda_pre): sibling modules imported from the one\n# directory the kernel's sources are; the 16x16x128 fp8 MFMA (mfma_f8) of vLLM 0.34.0's mono/attention/mla_attn.py\n#\n# This file is distributed under the Apache License 2.0 (see LICENSE-APACHE),\n# not the MIT license that covers the rest of AKLR (see LICENSE).\n\"\"\"Device-side primitives of the mono kernels: wave reductions and shuffles, the\napproximate hardware math, bf16 / fp8 packing, buffer resources, the\nexecution-model constants and the kernel symbol naming.\n\nPorted from the FlyDSL GLM-5 layer kernel (ROCm/FlyDSL branch\n``glm5-mla-moe-layer-monokernel`` @ 1e28fd8a,\n``kernels/mla_moe_layer/shared_reuse_moe_kernel.py``).\n\nEvery function is traced inside a ``@flyc.kernel`` body.\n\nRaw boundaries kept, for want of an equivalent on the pinned FlyDSL:\n``buffer_ops`` loads / stores (the kernels take raw Int64 addresses, no tensors\nfor ``make_buffer_tensor``); raw MFMA intrinsics (hand-laid operands: permlane\ntransposes, fp8 packing, MXFP4 scales); the LLVM intrinsics here (``expect``,\n``s_memrealtime``, the approximate rsq / rcp / exp2) and the struct unpacking of\n``permlane*_swap``.\n\"\"\"\n\nfrom __future__ import annotations\n\nimport flydsl.expr as fx\nfrom flydsl._mlir import ir\nfrom flydsl._mlir.dialects import llvm\nfrom flydsl.compiler.ast_rewriter import ASTRewriter\nfrom flydsl.expr import gpu, range_constexpr, rocdl\nfrom flydsl.expr import math as fmath\nfrom flydsl.expr.typing import T, as_ir_value\n\nfrom . import buffer_ops as bo\nfrom .plan import THREADS, WAVES\n\n# gfx95x cache policy bits (LLVM CPol): SC0 = 1, SC1 = 16. SC1 alone is device\n# scope (past the per-XCD caches); SC0 | SC1 is system scope (peers over XGMI).\nCM_DEV = 16\n\n\nCM_SYS = 17\n\n\n# NT = 2: nontemporal. A weight a layer reads once streams past the caches it\n# would only evict the step's reused data from (K2b at 48 rows: 143 -> 133 us)\nCM_NT = 2\n\n\ndef rsrc(addr, nbytes=None):\n    return bo.create_buffer_resource_from_addr(addr, num_records_bytes=nbytes)\n\n\ndef update_dpp_i32(old, src, dpp_ctrl, row_mask, bank_mask, bound_ctrl):\n    \"\"\"llvm.amdgcn.update.dpp.i32.\"\"\"\n    values = (fx.Int32(old).ir_value(), fx.Int32(src).ir_value())\n    return rocdl.update_dpp(fx.Int32.ir_type, *values, dpp_ctrl, row_mask, bank_mask, bound_ctrl)\n\n\ndef permlane_swap(off, x, y):\n    \"\"\"v_permlane{32,16}_swap on registers (x, y): off 32 trades x's upper-half\n    lanes with y's lower-half lanes; off 16 trades x's odd 16-lane rows with y's\n    even rows (each within its half). -> (x', y').\"\"\"\n    swap = rocdl.permlane32_swap if off == 32 else rocdl.permlane16_swap\n    pr = swap(\n        llvm.StructType.get_literal([T.i32, T.i32]),\n        as_ir_value(fx.Int32(x)),\n        as_ir_value(fx.Int32(y)),\n        False,\n        False,\n    )\n    return tuple(fx.Int32(llvm.extractvalue(T.i32, pr, [j])) for j in range(2))\n\n\ndef lane_gather(v, src_lane):\n    \"\"\"Lane ``src_lane``'s value of v, a source lane a lane (ds_bpermute).\"\"\"\n    return fx.Int32(\n        rocdl.ds_bpermute(T.i32, fx.Int32(src_lane) * 4, fx.Int32(v).ir_value())\n    )\n\n\ndef readlane(v, src_lane):\n    \"\"\"Lane ``src_lane``'s value of v (wave-uniform).\"\"\"\n    bits = v.bitcast(fx.Int32) if isinstance(v, fx.Float32) else fx.Int32(v)\n    r = fx.Int32(rocdl.readlane(T.i32, bits, fx.Int32(src_lane)))\n    return r.bitcast(fx.Float32) if isinstance(v, fx.Float32) else r\n\n\ndef memrealtime():\n    \"\"\"s_memrealtime: the 100 MHz device clock (no FlyDSL wrapper).\"\"\"\n    return fx.Int64(llvm.call_intrinsic(T.i64, \"llvm.amdgcn.s.memrealtime\", [], [], []))\n\n\ndef unlikely(cond):\n    \"\"\"``cond`` marked cold (llvm.expect): LLVM lays the branch out of the hot\n    path. A rare path's code inline among the hot stages costs them even when it\n    never runs (the long-context selection: S = 16, 3k context +1.4 us).\"\"\"\n    return fx.Boolean(\n        llvm.call_intrinsic(\n            ir.IntegerType.get_signless(1),\n            \"llvm.expect.i1\",\n            [as_ir_value(cond), as_ir_value(fx.Boolean(False))],\n            [],\n            [],\n        )\n    )\n\n\ndef fresh(v):\n    \"\"\"``v`` (a per-lane Int32) through an opaque move, here: the lane math built\n    on it is computed at its use, where LLVM would otherwise hoist it out of a task\n    loop or CSE it across stages into registers held for the whole kernel (spills,\n    and a kernel with scratch is refused: ``runtime.widths``).\"\"\"\n    return fx.Int32(\n        llvm.inline_asm(\n            T.i32, [fx.Int32(v).ir_value()], \"v_mov_b32 $0, $1\", \"=v,v\",\n            has_side_effects=True,\n        )\n    )  # fmt: skip\n\n\ndef uniform(v):\n    return fx.Int32(rocdl.readfirstlane(T.i32, fx.Int32(v).ir_value()))\n\n\ndef _hw_f32(name, x):\n    return fx.Float32(\n        llvm.call_intrinsic(T.f32, name, [fx.Float32(x).ir_value()], [], [])\n    )\n\n\ndef hw_rsq(x):\n    \"\"\"v_rsq_f32 (~1 ulp, no libm range fixups).\"\"\"\n    return _hw_f32(\"llvm.amdgcn.rsq.f32\", x)\n\n\ndef hw_rcp(x):\n    return _hw_f32(\"llvm.amdgcn.rcp.f32\", x)\n\n\ndef hw_exp2(x):\n    return _hw_f32(\"llvm.amdgcn.exp2.f32\", x)\n\n\ndef div_rn(x, d, r):\n    \"\"\"``x / d`` rounded to nearest, bit-identical to the IEEE division, given\n    ``r = 1.0 / d`` from one true division per divisor (Markstein: a quotient\n    within 1 ulp plus its exact fma residual times RN(1/d) rounds correctly).\"\"\"\n    q = x * r\n    return fx.Float32(fmath.fma(fx.Float32(fmath.fma(-q, d, x)), r, q))\n\n\ndef xshfl(v, off):\n    \"\"\"Value of lane ``lane ^ off``: offsets 32 / 16 via v_permlane*_swap, in-row\n    offsets via DPP (VALU latency, not LDS). Powers of two only: any other\n    offset would take the lane ^ 1 path.\"\"\"\n    assert off in (1, 2, 4, 8, 16, 32), off\n    if off >= 16:\n        return v.shuffle_xor(off, 64)\n    is_f = isinstance(v, fx.Float32)\n    x = v.bitcast(fx.Int32) if is_f else fx.Int32(v)\n    if off == 8:\n        y = fx.Int32(update_dpp_i32(x, x, 0x118, 0xF, 0xC, False))\n        y = fx.Int32(update_dpp_i32(y, x, 0x108, 0xF, 0x3, False))\n    elif off == 4:\n        y = fx.Int32(update_dpp_i32(x, x, 0x114, 0xF, 0xA, False))\n        y = fx.Int32(update_dpp_i32(y, x, 0x104, 0xF, 0x5, False))\n    elif off == 2:\n        y = fx.Int32(update_dpp_i32(x, x, 0x4E, 0xF, 0xF, False))\n    else:\n        y = fx.Int32(update_dpp_i32(x, x, 0xB1, 0xF, 0xF, False))\n    return y.bitcast(fx.Float32) if is_f else y\n\n\ndef xred(v, off, op):\n    \"\"\"op(v, lane ^ off) for a symmetric op; 32 / 16 take both halves of one swap.\"\"\"\n    if off < 16:\n        return op(v, xshfl(v, off))\n    is_f = isinstance(v, fx.Float32)\n    x = v.bitcast(fx.Int32) if is_f else fx.Int32(v)\n    a, b = permlane_swap(off, x, x)\n    if is_f:\n        return op(a.bitcast(fx.Float32), b.bitcast(fx.Float32))\n    return op(type(v)(a), type(v)(b))\n\n\ndef _add(a, b):\n    return a + b\n\n\ndef butterfly(v, offsets, op=_add):\n    \"\"\"Butterfly reduction over the given xor offsets, in the given order.\n\n    The order is the numerical contract: the aiter per-head norm reduces 32\n    lanes with offsets 16, 8, 4, 2, 1, and matching it keeps rstd bit-exact.\"\"\"\n    for off in offsets:\n        v = xred(v, off, op)\n    return v\n\n\ndef wave_sum(v):\n    return butterfly(v, (32, 16, 8, 4, 2, 1))\n\n\ndef traced(fn):\n    \"\"\"Apply flydsl's AST rewriting to a helper, so its ``while`` / ``if`` over\n    traced values lower to scf ops. Kernels rewrite only their own body.\"\"\"\n    return ASTRewriter.transform(fn)\n\n\ndef wave_max(v):\n    return butterfly(v, (32, 16, 8, 4, 2, 1), fx.max)\n\n\n@traced\ndef block_max(v, lane, wave, red):\n    \"\"\"Max of v over the CTA's WAVES waves; ``red`` needs WAVES words.\"\"\"\n    wv = wave_max(v)\n    gpu.barrier()\n    if lane == 0:\n        fx.ptr_store(wv, red + wave)\n    gpu.barrier()\n    t = fx.ptr_load(red + 0)\n    for w in range_constexpr(1, WAVES):\n        t = fx.max(t, fx.ptr_load(red + w))\n    gpu.barrier()\n    return t\n\n\ndef row_shr(v, lane, k):\n    \"\"\"DPP row_shr:k of an f32: lane - k of the same 16-lane row, else 0.\"\"\"\n    moved = lane_gather(v.bitcast(fx.Int32), fx.max(lane - k, 0)).bitcast(fx.Float32)\n    return fx.Float32((lane % 16 >= k).select(moved, fx.Float32(0.0)))\n\n\ndef _xpartner(v, off, lane):\n    \"\"\"Lane ``lane ^ off``'s v: DPP within a row, v_permlane*_swap across rows\n    (``xshfl`` takes ``shuffle_xor`` there).\"\"\"\n    if off < 16:\n        return xshfl(v, off)\n    a, b = permlane_swap(off, v, v)\n    return ((lane & off) != 0).select(a, b)\n\n\ndef wave_incl_scan(v, lane):\n    \"\"\"Inclusive prefix sum of an Int32 over the wave, in lane order.\"\"\"\n    blk = v\n    for off in (1, 2, 4, 8, 16, 32):\n        o = _xpartner(blk, off, lane)\n        v = v + ((lane & off) != 0).select(o, 0)\n        blk = blk + o\n    return v\n\n\n@traced\ndef block_excl_scan(v, lane, wave, buf):\n    \"\"\"(exclusive prefix of v over the CTA in thread order, CTA total); ``buf``\n    needs WAVES words.\"\"\"\n    incl = wave_incl_scan(v, lane)\n    gpu.barrier()\n    if lane == 63:\n        fx.ptr_store(incl, buf + wave)\n    gpu.barrier()\n    off = fx.Int32(0)\n    tot = fx.Int32(0)\n    for w in range_constexpr(WAVES):\n        cnt = fx.ptr_load(buf + w)\n        off = off + (w < wave).select(cnt, 0)\n        tot = tot + cnt\n    return incl - v + off, tot\n\n\ndef global_load(addr, words=1, nt=False):\n    \"\"\"``words`` i32 (1, 2 or 4) at the 64-bit global address ``addr``. A pool\n    past 4 GiB is reached only this way: a buffer load's offset (index x stride\n    included) is 32 bits. ``nt``: nontemporal.\"\"\"\n    i32 = ir.IntegerType.get_signless(32)\n    ty = i32 if words == 1 else ir.VectorType.get([words], i32)\n    ptr = llvm.IntToPtrOp(ir.Type.parse(\"!llvm.ptr<1>\"), as_ir_value(fx.Int64(addr)))\n    return llvm.LoadOp(\n        ty, ptr.result, alignment=4 * words, nontemporal=nt or None\n    ).result\n\n\ndef ld_i32(ptr, i):\n    \"\"\"Word ``i`` of a buffer, a plain Int32 load.\"\"\"\n    return fx.Int32(bo.buffer_load(rsrc(ptr), i, vec_width=1, dtype=T.i32))\n\n\ndef row_live(batch_ids, k):\n    \"\"\"Whether row k of the step is a request's: its ``batch_id_per_q_token``\n    entry, -1 on a CUDA-graph pad row (wave-uniform for a uniform k). A pad row\n    runs like any other but joins no decision another row's work depends on.\"\"\"\n    return uniform(ld_i32(batch_ids, k)) >= 0\n\n\ndef ld_dev(ptr, i, words=1):\n    \"\"\"``words`` i32 (1, 2 or 4) of a buffer from word ``i``, at device scope\n    (past the per-XCD L2).\"\"\"\n    return bo.buffer_load(\n        rsrc(ptr), i, vec_width=words, dtype=T.i32, cache_modifier=CM_DEV\n    )\n\n\nLOAD_BATCH = 4  # rounds of a strided loop whose loads go out together\n\n\n@traced\ndef batched_rounds(tid, n, load, use, batch=LOAD_BATCH):\n    \"\"\"A CTA's strided loop over elements v = tid + THREADS i < n (n a Python\n    int): ``load(v)`` of ``batch`` rounds issued before any ``use(v, loaded)``.\n    A round whose ``use`` stores to global memory keeps the next round's loads\n    behind it (they may alias), so the rounds' loads would go out in series. A\n    round past n loads element n - 1 (in range) and uses nothing.\"\"\"\n    rounds = -(-n // THREADS)\n    for b0 in range_constexpr(0, rounds, batch):\n        idx = range(b0, min(b0 + batch, rounds))\n        got = [load(fx.min(tid + THREADS * i, n - 1)) for i in idx]\n        for i, g in zip(idx, got):\n            v = tid + THREADS * i\n            if v < n:\n                use(v, g)\n\n\ndef rows_to_lds(tid, src, rows, row_words, dst, dst_row):\n    \"\"\"``rows`` rows of ``row_words`` words (a multiple of 4) read at device scope\n    from address ``src`` -> LDS ``dst``, a row every ``dst_row`` words: 16 B a\n    lane, the loads batched (``batched_rounds``).\"\"\"\n    assert row_words % 4 == 0, row_words\n    batched_rounds(\n        tid, rows * row_words // 4,\n        lambda v: fx.Vector(ld_dev(src, v * 4, 4)),\n        lambda v, w: fx.ptr_store(\n            w, dst + (v * 4 // row_words * dst_row + v * 4 % row_words)\n        ),\n    )  # fmt: skip\n\n\ndef mfma_bf16(a, b, c):\n    return fx.Vector(rocdl.mfma_f32_16x16x32_bf16(T.vec(4, T.f32), [a, b, c]))\n\n\ndef row_sum(red, r, t, waves=None):\n    \"\"\"Row r, token t of the waves' 16x16 MFMA accumulators (wave w's at ``red``\n    + (w * 64 + lane) * 4), summed in wave order from 0 (``waves``: which, in\n    order; all of them by default).\"\"\"\n    tot = fx.Float32(0.0)\n    for w in waves if waves is not None else range(WAVES):\n        tot = tot + fx.ptr_load(red + ((w * 64 + 16 * (r // 4) + t) * 4 + r % 4))\n    return tot\n\n\ndef mfma_fp8(a, b, c):\n    \"\"\"16x16x32 fp8 x fp8 MFMA, unscaled: ``a`` / ``b`` an i64 of 8 E4M3 each.\"\"\"\n    return fx.Vector(\n        rocdl.mfma_f32_16x16x32_fp8_fp8(T.vec(4, T.f32), [a, b, c, 0, 0, 0])\n    )\n\n\ndef mfma_f8(a, b, c):\n    \"\"\"16x16x128 E4M3 x E4M3 MFMA, unscaled (scale operands 0: LLVM's\n    v_mfma_f32_16x16x128_f8f6f4): ``a`` / ``b`` 8 dwords.\"\"\"\n    zero = as_ir_value(fx.Int32(0))\n    return fx.Vector(\n        rocdl.mfma_scale_f32_16x16x128_f8f6f4(\n            T.vec(4, T.f32),\n            [as_ir_value(a), as_ir_value(b), as_ir_value(c), 0, 0, 0, zero, 0, zero],\n        )\n    )\n\n\ndef ballot(pred):\n    \"\"\"The wave's lanes where ``pred`` holds, a bit a lane.\"\"\"\n    return fx.Int64(rocdl.ballot(T.i64, as_ir_value(pred)))\n\n\ndef popcount(x):\n    return fx.Int32(fx.ctpop(x))\n\n\ndef lanes_below(bal, lane):\n    \"\"\"How many of the lanes in ballot ``bal`` are below ``lane``.\"\"\"\n    return popcount(bal & ((fx.Int64(1) << fx.Int64(lane)) - 1))\n\n\ndef load_ptr64(table, i):\n    \"\"\"Entry ``i`` of an i64 table in memory, wave-uniform (each half through\n    ``uniform``): a peer's buffer base, a kernel argument block's pointer.\"\"\"\n    pw = fx.Vector(bo.buffer_load(rsrc(table), i * 2, vec_width=2, dtype=T.i32))\n    return (fx.Int64(uniform(pw[1])) << 32) | fx.Int64(fx.Uint32(uniform(pw[0])))\n\n\ndef fp8x8_bf16_pk(words):\n    \"\"\"Eight fp8 of two dwords -> bf16 MFMA operand (exact) by\n    v_cvt_scalef32_pk_bf16_fp8 (scale 1), two values an instruction.\"\"\"\n    out = []\n    for w in words:\n        for hi in (False, True):\n            p = rocdl.cvt_scalef32_pk_bf16_fp8(\n                T.bf16x2, as_ir_value(fx.Int32(w)), as_ir_value(fx.Float32(1.0)), hi\n            )\n            out.append(fx.Vector(p).bitcast(fx.Int32)[0])\n    return fx.Vector.from_elements(out, fx.Int32).bitcast(fx.BFloat16)\n\n\ndef bf16_round(a):\n    return fx.Float32(fx.Float32(a).to(fx.BFloat16))\n\n\ndef bf16_pair(a, b):\n    \"\"\"Two f32 -> one f32-typed word holding (bf16(a), bf16(b)).\"\"\"\n    return (\n        fx.Vector.from_elements([a, b], fx.Float32)\n        .to(fx.BFloat16)\n        .bitcast(fx.Float32)[0]\n    )\n\n\ndef lds_bytes(struct) -> int:\n    \"\"\"The LDS an ``fx.struct`` class takes, alignment included.\"\"\"\n    return struct.__dsl_size_of__()\n\n\ndef bf_lo(w):\n    \"\"\"The f32 of a packed bf16 pair word's low half.\"\"\"\n    return (w << 16).bitcast(fx.Float32)\n\n\ndef bf_hi(w):\n    \"\"\"The f32 of a packed bf16 pair word's high half.\"\"\"\n    return (w & fx.Int32(-65536)).bitcast(fx.Float32)\n\n\ndef bf2_f32(w):\n    \"\"\"Packed bf16 pair word -> (f32 low, f32 high).\"\"\"\n    return bf_lo(w), bf_hi(w)\n\n\ndef fp8_pack4(a, b, c, d):\n    \"\"\"Four f32 (already in range) -> one dword of four E4M3 bytes, RNE.\"\"\"\n    lo = fx.Int32(rocdl.cvt_pk_fp8_f32(T.i32, a, b, fx.Int32(0), False))\n    return fx.Int32(rocdl.cvt_pk_fp8_f32(T.i32, c, d, lo, True))\n",
+    "plan.py": "# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: Copyright contributors to the vLLM project\n# Adapted from ROCm/ATOM (https://github.com/ROCm/ATOM) at a526f0d, MIT License,\n# Copyright (C) 2026, Advanced Micro Devices, Inc.:\n# atom/mono/plan/build_key.py\n# atom/mono/plan/execution.py\n# atom/mono/plan/layout.py\n# atom/mono/runtime/abi.py\n# atom/mono/plan/trace.py\n#\n# Copyright (c) 2026, Advanced Micro Devices, Inc. All rights reserved.\n#\n# Adapted from vLLM (https://github.com/vllm-project/vllm)\n# Source: vllm/models/kimi_k3/amd/specialized_decode/mono/common/plan.py, as in vLLM 0.0.0+kk31.020490a (the Kimi-K3.1-Pro image)\n# Modified by Advanced Micro Devices, Inc. for the AKLR project.\n# Modified for aklr/plugins/vllm/models/kimi_k3 (kimi_k3_kda_pre): sibling modules imported from the one\n# directory the kernel's sources are; the kernel's sources hashed from the one directory they are in; the\n# build keys and the trace recorder left out\n#\n# This file is distributed under the Apache License 2.0 (see LICENSE-APACHE),\n# not the MIT license that covers the rest of AKLR (see LICENSE).\n\"\"\"The grid a launch runs on, and how its mailbox regions are laid out.\"\"\"\n\nfrom enum import Enum\n\n# The execution model every mono kernel is written for.\n#\n# One CTA per CU of an MI355X, all of them co-resident -- a spin wait on another\n# CTA can only make progress if that CTA is running, so no GPU\n# with another CU count will do -- and THREADS threads each.\n#\n\nBLOCKS = 256\nTHREADS = 512\nWAVES = THREADS // 64\n\n\ndef first_task(bid, base):\n    \"\"\"CTA ``bid``'s first task of a stage placed from CTA ``base`` (any count of\n    CTAs past 0: placements that add task counts run past the grid), then every\n    BLOCKS-th.\"\"\"\n    return (bid - base % BLOCKS + BLOCKS) % BLOCKS\n\n\nPAIR_BYTES = 8  # a (value, tag) pair\n\n\ndef pair_layout(items, align: int = PAIR_BYTES, start: int = 0) -> dict:\n    \"\"\"``items`` (name, pairs) laid out in order: name -> (byte offset, bytes),\n    each region from an ``align``-byte boundary at or past ``start``.\"\"\"\n    out, off = {}, start\n    for name, pairs in items:\n        off = (off + align - 1) // align * align\n        out[name] = (off, pairs * PAIR_BYTES)\n        off += pairs * PAIR_BYTES\n    return out\n\n\nclass Space(Enum):\n    SCRATCH = \"scratch\"  # this GPU's memory: device-scope hand-off between CTAs\n    PEER = \"peer\"  # a peer-symmetric region: system-scope hand-off between GPUs\n",
+    "sync.py": "# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: Copyright contributors to the vLLM project\n# Adapted from ROCm/ATOM (https://github.com/ROCm/ATOM) at a526f0d, MIT License,\n# Copyright (C) 2026, Advanced Micro Devices, Inc.:\n# atom/mono/device/sync.py\n#\n# Copyright (c) 2026, Advanced Micro Devices, Inc. All rights reserved.\n#\n# Adapted from vLLM (https://github.com/vllm-project/vllm)\n# Source: vllm/models/kimi_k3/amd/specialized_decode/mono/common/sync.py, as in vLLM 0.0.0+kk31.020490a (the Kimi-K3.1-Pro image)\n# Modified by Advanced Micro Devices, Inc. for the AKLR project.\n# Modified for aklr/plugins/vllm/models/kimi_k3 (kimi_k3_kda_pre): sibling modules imported from the one\n# directory the kernel's sources are; a wait that is not over\n# after WAIT_SECONDS stops the process, where upstream records it and goes on\n#\n# This file is distributed under the Apache License 2.0 (see LICENSE-APACHE),\n# not the MIT license that covers the rest of AKLR (see LICENSE).\n\"\"\"The tagged mailbox: hand-offs between the CTAs of one GPU (device scope) and\nbetween GPUs (system scope), every address a named region (``Addr``) recorded\nwhen the kernel is traced (``trace``).\"\"\"\n\nfrom __future__ import annotations\n\nfrom dataclasses import dataclass\n\nimport flydsl.expr as fx\nfrom flydsl.expr import const_expr, gpu, range_constexpr, rocdl\nfrom flydsl.expr.typing import T\n\nfrom . import buffer_ops as bo\nfrom .ops import CM_DEV, CM_SYS, bf16_pair, memrealtime, rsrc, traced, uniform\nfrom .plan import Space\n\nPOLL_MAX = 12  # mailbox specs polled per batch (bounds live registers)\n\nWAIT_SECONDS = 60  # a wait that is not over by then stops the process\nWAIT_TICKS = WAIT_SECONDS * 100_000_000  # s_memrealtime runs at 100 MHz\n# a pending wait reads the clock this often, not every poll: the poll loop is then the payload loads alone\nCHECK_POLLS = 64\n\n\n@traced\ndef stop():\n    \"\"\"A store to address 0: the GPU faults, and the process ends.\"\"\"\n    bo.buffer_store(fx.Int32(1), rsrc(fx.Int64(0)), 0, cache_modifier=CM_SYS)\n\n\n@traced\ndef _spin(load_all, pending):\n    \"\"\"Re-issue ``load_all`` until ``pending`` clears. The clock is read every CHECK_POLLS polls alone, and the wait\n    runs from the first such read: one that is not over after WAIT_SECONDS stops the process. A side-effecting op in\n    the loop keeps the loads from being hoisted.\"\"\"\n    v = load_all()\n    polls = fx.Int32(0)\n    t0 = fx.Int64(0)\n    while pending(v):\n        rocdl.s_sleep(1)\n        v = load_all()\n        polls = uniform(polls + 1)\n        if (polls & (CHECK_POLLS - 1)) == 0:\n            now = memrealtime()\n            t0 = (polls == CHECK_POLLS).select(now, t0)\n            if now - t0 > fx.Int64(WAIT_TICKS):\n                stop()\n    return v\n\n\n@dataclass(frozen=True)\nclass Addr:\n    \"\"\"A mailbox region's address: the region's name and space, recorded when the\n    kernel is traced (``trace``), and the traced address. The space also\n    sets the hand-off's scope: device for SCRATCH, system for PEER.\"\"\"\n\n    region: str\n    space: Space\n    value: object\n\n\ndef sreg(base, offset, region):\n    \"\"\"Scratch region ``region`` at byte ``offset`` of ``base``.\"\"\"\n    return Addr(region, Space.SCRATCH, base + fx.Int64(offset))\n\n\ndef preg(base, offset, region):\n    \"\"\"Peer-symmetric region ``region`` at byte ``offset`` of a rank's buffer\n    ``base``.\"\"\"\n    return Addr(region, Space.PEER, base + fx.Int64(offset))\n\n\ndef shift(a, delta):\n    \"\"\"``a`` moved by ``delta`` bytes (a traced or Python integer), same region.\"\"\"\n    return Addr(a.region, a.space, a.value + delta)\n\n\n# the store / load cache policy of a hand-off in each space\n_SCOPE_CM = {Space.SCRATCH: CM_DEV, Space.PEER: CM_SYS}\n\n\nclass Mailbox:\n    \"\"\"Tagged-pair hand-off between CTAs (device scope) and GPUs (system scope).\n\n    Every 32-bit value is stored next to this launch's tag; a consumer\n    polls the payload until all tags match, so a hand-off costs one round trip\n    (no store drain, no separate flag). The tag is the launch's own, so a pair from an earlier launch never\n    carries it. Every address is an ``Addr``: its space picks the scope.\n    \"\"\"\n\n    def __init__(self, tag):\n        self.tag = tag\n\n    def put(self, a, i, v):\n        bits = v.bitcast(fx.Int32) if isinstance(v, fx.Float32) else fx.Int32(v)\n        bo.buffer_store(\n            fx.Vector.from_elements([bits, self.tag], fx.Int32),\n            rsrc(a.value),\n            i * 2,\n            cache_modifier=_SCOPE_CM[a.space],\n        )\n\n    def put_bf(self, a, i, vs):\n        \"\"\"Elements i .. i+len(vs) (2 or 4, i aligned) as packed bf16 pairs, one\n        store.\"\"\"\n        words = []\n        for j in range_constexpr(len(vs) // 2):\n            words += [bf16_pair(vs[2 * j], vs[2 * j + 1]).bitcast(fx.Int32), self.tag]\n        bo.buffer_store(\n            fx.Vector.from_elements(words, fx.Int32),\n            rsrc(a.value),\n            i,\n            cache_modifier=_SCOPE_CM[a.space],\n        )\n\n    def put_words(self, a, i, words):\n        \"\"\"Raw 32-bit words (1 or 2) at pairs i.. as (word, tag). Integer payloads\n        (fp8 words) must come this way: through an f32 value a NaN bit pattern is\n        not kept.\"\"\"\n        vals = []\n        for w in words:\n            vals += [fx.Int32(w), self.tag]\n        bo.buffer_store(\n            fx.Vector.from_elements(vals, fx.Int32),\n            rsrc(a.value),\n            i * 2,\n            cache_modifier=_SCOPE_CM[a.space],\n        )\n\n    def poll(self, specs, batch=POLL_MAX, active=None, nbytes=None):\n        \"\"\"Batched poll of pairs ``specs`` = [(Addr, pair index, npairs in {1, 2})],\n        all of one space.\n\n        All pairs are re-loaded together while any tag is stale, so a batch costs\n        one round trip after its last producer lands. Returns the value words.\n\n        ``active`` (with ``nbytes``, the region's size from each spec's base):\n        a per-spec lane predicate; an inactive spec is loaded past ``nbytes``\n        (a range-checked buffer load: 0, no memory access) and not waited\n        for, its words are undefined.\"\"\"\n        if const_expr(len(specs) == 0):\n            return []\n        if const_expr(len(specs) > batch):\n            assert active is None\n            return self.poll(specs[:batch], batch) + self.poll(specs[batch:], batch)\n        spaces = {a.space for a, _, _ in specs}\n        assert len(spaces) == 1, f\"one poll batch spans {spaces}\"\n        cm = _SCOPE_CM[spaces.pop()]\n        bases = [a.value for a, _, _ in specs]\n        tag = self.tag\n        acts = active if active is not None else [True] * len(specs)\n        oob = None if nbytes is None else fx.Int32(nbytes // 4)\n\n        def load_all():\n            words = []\n            for b, (_, i, n), act in zip(bases, specs, acts):\n                off = fx.Int32(i) * 2\n                if const_expr(act is not True):\n                    off = act.select(off, oob)\n                w = fx.Vector(\n                    bo.buffer_load(\n                        rsrc(b, nbytes),\n                        off,\n                        vec_width=2 * n,\n                        dtype=T.i32,\n                        cache_modifier=cm,\n                    )\n                )\n                words += [w[e] for e in range(2 * n)]\n            return fx.Vector.from_elements(words, fx.Int32)\n\n        nw = sum(2 * n for _, _, n in specs)\n        wact = []\n        for act, (_, _, n) in zip(acts, specs):\n            wact += [act] * n\n\n        def pending(v):\n            bad = None\n            for q in range_constexpr(nw // 2):\n                b = v[2 * q + 1] != tag\n                if const_expr(wact[q] is not True):\n                    b = b & wact[q]\n                bad = b if bad is None else (bad | b)\n            return bad\n\n        v = _spin(load_all, pending)\n        outs, e = [], 0\n        for _, _, n in specs:\n            outs.append([v[e + 2 * q] for q in range(n)])\n            e += 2 * n\n        return outs\n\n\n@traced\ndef publish(put, a, i, v, who):\n    \"\"\"This CTA's plain stores made readable by every CTA, then (thread ``who``)\n    the mailbox pair (``a``, i) := v. The stores are drained first: a flag may\n    not overtake the data it announces, and a workgroup-scope release fence does\n    not wait for them (LLVM's AMDGPU memory model omits vmcnt outside tgsplit\n    mode: the workgroup's waves share one CU, the readers here do not).\"\"\"\n    rocdl.s_waitcnt(vmcnt=0)\n    gpu.barrier()\n    if who:\n        put(a, i, v)\n"
+  }
+}

@@ -162,6 +162,27 @@ MTP 和 DSpark 是草稿模型，架构名和主模型不同，所以单独登�
 |---|---|---|
 | latent MoE 的 shared experts | `vllm.kimi_k3_shared_experts@1` | `models/kimi_k3/layers/shared_experts/` |
 | latent MoE 的 routed experts 输出变换 | `vllm.kimi_k3_routed_output_transform@1` | `models/kimi_k3/layers/routed_output_transform/` |
+| attention residual，两种：输出 bf16、输出 FP8 | `vllm.kimi_k3_attn_res@1`、`vllm.kimi_k3_attn_res_fp8@1` | `models/kimi_k3/layers/attn_res/` |
+| KDA attention 的草稿验证步，投影之后到 o_proj 之前，AITER 的融合 kernel 可用时 | `vllm.kimi_k3_kda_core@1` | `models/kimi_k3/layers/kda/` |
+| 同上，从 f_b_proj 之后开始，AITER 的融合 kernel 不支持状态池的间距时 | `vllm.kimi_k3_kda_verify@1` | `models/kimi_k3/layers/kda/` |
+| KDA 层从 attention residual 到 o_proj 之前，草稿验证步：输入投影是 bf16、是 FP8 | `vllm.kimi_k3_kda_pre@1`、`vllm.kimi_k3_kda_pre_fp8@1` | `models/kimi_k3/layers/kda/` |
+| KDA attention，带 prefill 的步里草稿窗口的递推，在卷积之后 | `vllm.kimi_k3_kda_windows@1` | `models/kimi_k3/layers/kda/` |
+| KDA attention，带 prefill 的步里 prompt 的递推，可以在中途存 checkpoint，在卷积之后 | `vllm.kimi_k3_kda_prefill@1` | `models/kimi_k3/layers/kda/` |
+| DSA indexer 的两个投影：key 和各个 head 的权重 | `vllm.kimi_k3_dsa_indexer_kv@1` | `models/kimi_k3/layers/dsa_indexer_kv/` |
+| DSA 含 prefill 的步，各卡候选 token 的合并，多卡 | `vllm.kimi_k3_dsa_topk_merge@1` | `models/kimi_k3/layers/dsa_topk_merge/` |
+| 同上，候选收集完之后的选取，单卡 | `vllm.kimi_k3_dsa_topk_select@1` | `models/kimi_k3/layers/dsa_topk_merge/` |
+| DSA 纯 decode 的步，从各卡的分数选出本卡要读的 KV 行 | `vllm.kimi_k3_dsa_dcp_select@1` | `models/kimi_k3/layers/dsa_dcp_select/` |
+| DSA 含 prefill 的步的 sparse attention，读本卡的那部分 KV | `vllm.kimi_k3_dsa_sparse_mla@1` | `models/kimi_k3/layers/dsa_sparse_mla/` |
+| DSA 的 sparse MLA 连同多卡合并和投影，prefill 的行分给各卡算，多卡 | `vllm.kimi_k3_dsa_token_shard@1` | `models/kimi_k3/layers/dsa_sparse_mla/` |
+| MLA 层 attention 之前的部分：attention residual、投影、norm 和各卡的 query，KV 分在各卡时，多卡 | `vllm.kimi_k3_mla_front@1` | `models/kimi_k3/layers/mla_front/` |
+| 同上，用于 DSA 层，另外输出 indexer 的输入，多卡 | `vllm.kimi_k3_dsa_front@1` | `models/kimi_k3/layers/mla_front/` |
+| MLA 层和 DSA 层的 attention，KV 分在各卡时的合并，多卡 | `vllm.kimi_k3_dcp_combine@1` | `models/kimi_k3/layers/dcp_combine/` |
+| 同上，连同前面的 value 投影和后面的输出 gate，只用于 DSA 层，多卡 | `vllm.kimi_k3_dcp_combine_gate@1` | `models/kimi_k3/layers/dcp_combine/` |
+| latent MoE 的前段：router、选专家、routed experts 的降维投影 | `vllm.kimi_k3_latent_moe_front@1` | `models/kimi_k3/layers/latent_moe_front/` |
+| latent MoE 的后段：两次多卡求和、norm、升维投影，多卡 | `vllm.kimi_k3_latent_moe_tail@1` | `models/kimi_k3/layers/latent_moe_tail/` |
+| latent MoE 的后段：两次多卡求和之间的 norm 和升维投影，单卡 | `vllm.kimi_k3_latent_up_proj@1` | `models/kimi_k3/layers/latent_moe_tail/` |
+| latent MoE 的后段里，长 prefill 步的多卡求和，多卡 | `vllm.kimi_k3_all_reduce@1` | `models/kimi_k3/layers/all_reduce/` |
+| 带 latent MoE 的层从 o_proj 到结尾：投影、attention residual 和整个 MoE，routed experts 是 MXFP4，多卡 | `vllm.kimi_k3_layer_post@1` | `models/kimi_k3/layers/layer_post/` |
 
 `models/minimax_m3/` 里已有的块：
 
@@ -169,6 +190,16 @@ MTP 和 DSpark 是草稿模型，架构名和主模型不同，所以单独登�
 |---|---|---|
 | Gemma RMSNorm，可以连同前面的残差相加 | `vllm.minimax_m3_gemma_rms_norm@1` | `models/minimax_m3/layers/gemma_rms_norm/` |
 | 视觉塔的 GELU MLP | `vllm.minimax_m3_vl_gelu_mlp@1` | `models/minimax_m3/layers/vision_mlp/` |
+| MoE 前段：多卡求和、残差相加、norm、router、选专家和排序，多卡 | `vllm.minimax_m3_moe_front@1` | `models/minimax_m3/layers/moe_front/` |
+| decode 的 routed experts 和 shared expert | `vllm.minimax_m3_moe_half@1` | `models/minimax_m3/layers/moe_half/` |
+| MoE 后段：多卡求和、残差相加、下一层的输入 norm，多卡 | `vllm.minimax_m3_moe_tail@1` | `models/minimax_m3/layers/moe_tail/` |
+| attention 之后的多卡求和、残差相加和 norm，多卡 | `vllm.minimax_m3_attention_norm@1` | `models/minimax_m3/layers/attention_norm/` |
+| shared expert 融合进 routed experts 的 MoE，权重是 MXFP4 | `vllm.minimax_m3_fused_moe@1` | `models/minimax_m3/layers/fused_moe/` |
+| decode 的稀疏 attention：索引打分、选块、attention | `vllm.minimax_m3_sparse_decode@1` | `models/minimax_m3/layers/sparse_attention/` |
+| NVFP4 缓存的稀疏 attention：索引打分和选块，两种：单卡、多卡分着算 | `vllm.minimax_m3_nvfp4_index_topk@1`、`vllm.minimax_m3_nvfp4_index_topk_cp@1` | `models/minimax_m3/layers/nvfp4_attention/` |
+| NVFP4 缓存的稀疏 attention：attention 的前段 | `vllm.minimax_m3_nvfp4_attention_front@1` | `models/minimax_m3/layers/nvfp4_attention/` |
+| NVFP4 缓存的稀疏 attention：整个 decode | `vllm.minimax_m3_nvfp4_sparse_decode@1` | `models/minimax_m3/layers/nvfp4_attention/` |
+| DSpark 草稿模型：MLP 的激活和 MXFP8 量化 | `vllm.minimax_m3_dspark_swiglu_mxfp8@1` | `models/minimax_m3/layers/dspark_swiglu_mxfp8/` |
 
 `models/muse_spark/` 里已有的块：
 

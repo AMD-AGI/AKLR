@@ -9,7 +9,10 @@ They are built as vLLM 0.35.0 builds them (vllm/models/minimax_m3/amd/model.py, 
 common/dspark.py and common/vision_tower.py), but for the Gemma RMS norms (layers/gemma_rms_norm) and the
 vision tower's projector and patch merger where a GPU holds them whole (layers/vision_mlp), which are AKLR's.
 The rest is vLLM's: the attention, the MLP and MoE, the vision transformer, the forwards, the mono and
-specialized decodes, and the loading of the weights.
+specialized decodes, and the loading of the weights. Where AKLR has kernels, its are the MoE layers' decode
+steps on several GPUs (layers/moe_half), the fused MoE (layers/fused_moe), the sparse attention
+(layers/sparse_attention, layers/nvfp4_attention) and the activation of the DSpark draft's MLP
+(layers/dspark_swiglu_mxfp8).
 """
 
 from functools import partial
@@ -20,9 +23,15 @@ from torch import nn
 from vllm._aiter_ops import rocm_aiter_ops
 from vllm.config import CacheConfig, VllmConfig, get_current_vllm_config
 from vllm.distributed import get_pp_group, get_tensor_model_parallel_world_size, in_single_pp_stage
+from vllm.model_executor.layers.fused_allreduce_gemma_rms_norm import (
+    allreduce_gemma_rms_norm_mxfp8,
+    fused_allreduce_gemma_rms_norm,
+)
+from vllm.model_executor.layers.fusion.quant_activation import QuantizedActivation
 from vllm.model_executor.layers.linear import ReplicatedLinear
 from vllm.model_executor.layers.logits_processor import LogitsProcessor
 from vllm.model_executor.layers.quantization import QuantizationConfig
+from vllm.model_executor.layers.quantization.utils.quant_utils import kMxfp8Dynamic
 from vllm.model_executor.layers.vocab_parallel_embedding import ParallelLMHead, VocabParallelEmbedding
 from vllm.model_executor.models.qwen3_dflash import _resolve_layer_attention
 from vllm.model_executor.models.utils import (
@@ -38,6 +47,7 @@ from vllm.model_executor.models.utils import (
 )
 from vllm.model_executor.models.vision import is_vit_use_data_parallel
 from vllm.models.minimax_m3.amd.glue import M3Glue
+from vllm.models.minimax_m3.amd.glue.carry import Mxfp8Carry
 from vllm.models.minimax_m3.amd.indexer_msa import (
     MiniMaxM3IndexerMSAImpl,
     msa_indexer_cp_enabled,
@@ -50,7 +60,6 @@ from vllm.models.minimax_m3.amd.model import (
     MiniMaxM3MLP,
     MiniMaxM3Model,
     MiniMaxM3MoE,
-    MiniMaxM3SparseAttention,
     MiniMaxM3SparseForCausalLM,
     MiniMaxM3SparseForConditionalGeneration,
     _can_fuse_input_norm_mxfp8,
@@ -67,12 +76,12 @@ from vllm.models.minimax_m3.amd.mtp import (
     _build_sparse_indexer_context,
     _SparseIndexerContext,
 )
+from vllm.models.minimax_m3.amd.ops import gemma_fused_add_rmsnorm_mxfp8
 from vllm.models.minimax_m3.amd.ops.sparse_pa import ASM_PAGE_SIZE
 from vllm.models.minimax_m3.common.dspark import (
     MiniMaxM3DSparkAttention,
     MiniMaxM3DSparkDecoderLayer,
     MiniMaxM3DSparkForCausalLM,
-    MiniMaxM3DSparkMLP,
     MiniMaxM3DSparkModel,
 )
 from vllm.models.minimax_m3.common.sparse_attention import minimax_m3_use_aiter_sparse_pa
@@ -85,10 +94,15 @@ from vllm.models.minimax_m3.common.vision_tower import (
 from vllm.platforms import current_platform
 from vllm.v1.kv_cache_interface import get_kv_quant_mode
 
+from aklr.core.logger import logger as aklr_logger
 from aklr.plugins.vllm.models import vllm_model
+from aklr.plugins.vllm.models.minimax_m3.layers.dspark_swiglu_mxfp8.layer import AklrMiniMaxM3DSparkMLP
+from aklr.plugins.vllm.models.minimax_m3.layers.fused_moe.layer import AklrMiniMaxM3MoE
 from aklr.plugins.vllm.models.minimax_m3.layers.gemma_rms_norm.layer import (
     MiniMAXGemmaRMSNorm as AklrMiniMAXGemmaRMSNorm,
 )
+from aklr.plugins.vllm.models.minimax_m3.layers.moe_half.layer import AklrMiniMaxM3DecodeMoEHalf
+from aklr.plugins.vllm.models.minimax_m3.layers.sparse_attention.layer import AklrMiniMaxM3SparseAttention
 from aklr.plugins.vllm.models.minimax_m3.layers.vision_mlp.layer import (
     AklrMiniMaxVLMultiModalProjector,
     AklrMiniMaxVLPatchMerger,
@@ -96,8 +110,8 @@ from aklr.plugins.vllm.models.minimax_m3.layers.vision_mlp.layer import (
 
 
 class AklrMiniMaxM3DecoderLayer(MiniMaxM3DecoderLayer):  # type: ignore[misc]  # vLLM's class
-    """A decoder layer: its attention, its MoE or dense MLP, and its two norms, AKLR's. Its forward is
-    vLLM's.
+    """A decoder layer: its attention, its MoE or dense MLP, and its two norms, AKLR's, as what follows the
+    attention in a decode step on several GPUs is. The rest of its forward is vLLM's.
     """
 
     def __init__(
@@ -125,7 +139,7 @@ class AklrMiniMaxM3DecoderLayer(MiniMaxM3DecoderLayer):  # type: ignore[misc]  #
         is_sparse_attention_layer = force_sparse_attn or layer_id in _sparse_attention_layer_ids(config)
 
         if is_sparse_attention_layer:
-            self.self_attn = MiniMaxM3SparseAttention(
+            self.self_attn = AklrMiniMaxM3SparseAttention(
                 config=config,
                 layer_id=layer_id,
                 quant_config=quant_config,
@@ -150,7 +164,8 @@ class AklrMiniMaxM3DecoderLayer(MiniMaxM3DecoderLayer):  # type: ignore[misc]  #
         # `block_sparse_moe` -- matching the checkpoint's naming.
         self.is_moe_layer = force_moe or _is_moe_layer(config, layer_id)
         if self.is_moe_layer:
-            self.block_sparse_moe = MiniMaxM3MoE(
+            can_be_ours = not AklrMiniMaxM3MoE.config_disable_reasons(get_current_vllm_config())
+            self.block_sparse_moe = (AklrMiniMaxM3MoE if can_be_ours else MiniMaxM3MoE)(
                 config=config,
                 layer_id=layer_id,
                 quant_config=quant_config,
@@ -178,6 +193,70 @@ class AklrMiniMaxM3DecoderLayer(MiniMaxM3DecoderLayer):  # type: ignore[misc]  #
             ffn_mlp.fuse_act_quant_mxfp8 = _can_fuse_input_norm_mxfp8(ffn_mlp.down_proj)
         if self.fuse_post_norm_mxfp8:
             logger.info_once("Fusing post_attention_layernorm with the FFN gate_up_proj's MXFP8 input quant")
+        self._decode_moe_half = AklrMiniMaxM3DecodeMoEHalf(self)
+
+    def forward(
+        self,
+        positions: torch.Tensor,
+        hidden_states: torch.Tensor | Mxfp8Carry,
+        residual: torch.Tensor | None,
+    ) -> tuple[torch.Tensor | Mxfp8Carry, torch.Tensor]:
+        """vLLM's MiniMaxM3DecoderLayer.forward, but for what AklrMiniMaxM3DecodeMoEHalf takes."""
+        attn_input: torch.Tensor | QuantizedActivation
+        if isinstance(hidden_states, Mxfp8Carry):
+            attn_input = QuantizedActivation(
+                hidden_states.x_q,
+                hidden_states.x_s,
+                torch.bfloat16,
+                hidden_states.x_q.shape,
+                kMxfp8Dynamic,
+            )
+            residual = hidden_states.res_local
+        elif residual is None:
+            residual = hidden_states
+            attn_input = self.input_layernorm(hidden_states)
+        elif self.fuse_input_norm_mxfp8:
+            x_q, x_scale, residual = gemma_fused_add_rmsnorm_mxfp8(
+                hidden_states,
+                residual,
+                self.input_layernorm.weight,
+                self.input_layernorm.variance_epsilon,
+            )
+            attn_input = QuantizedActivation(
+                x_q, x_scale, hidden_states.dtype, hidden_states.shape, kMxfp8Dynamic
+            )
+        else:
+            attn_input, residual = self.input_layernorm(hidden_states, residual)
+        hidden_states = self.self_attn(positions=positions, hidden_states=attn_input)
+
+        half = self._decode_moe_half.run(hidden_states, residual)
+        if half is not None:
+            return half
+        if self._m3_glue is not None:
+            glued = self._m3_glue.moe_half(self, hidden_states, residual)
+            if glued is not None:
+                return glued  # type: ignore[no-any-return]  # vLLM's
+
+        ffn = self.block_sparse_moe if self.is_moe_layer else self.mlp
+        if self.fuse_post_norm_mxfp8:
+            # None when a fused all-reduce + norm kernel applies: that path keeps the linear's own quant
+            fused = allreduce_gemma_rms_norm_mxfp8(
+                hidden_states,
+                residual,
+                self.post_attention_layernorm,
+                return_normed=self.is_moe_layer,
+            )
+            if fused is not None:
+                x_q, x_scale, normed, residual = fused
+                qa = QuantizedActivation(x_q, x_scale, hidden_states.dtype, x_q.shape, kMxfp8Dynamic)
+                if self.is_moe_layer:
+                    assert normed is not None
+                    return ffn(normed, shared_prequant=qa), residual
+                return ffn(qa), residual
+        hidden_states, residual = fused_allreduce_gemma_rms_norm(
+            hidden_states, residual, self.post_attention_layernorm
+        )
+        return ffn(hidden_states), residual
 
 
 class AklrMiniMaxM3Model(MiniMaxM3Model):  # type: ignore[misc]  # vLLM's class
@@ -301,6 +380,14 @@ class AklrMiniMaxM3Model(MiniMaxM3Model):  # type: ignore[misc]  # vLLM's class
 
         # MiniMax-M3.1 TP4 glue paths (glue/): None where they do not apply
         self.m3_glue = M3Glue.create(self, vllm_config)
+        reasons = M3Glue._refusals(self, vllm_config)
+        if reasons:
+            aklr_logger.info(
+                "%s has vLLM's decode MoE, not %s: %s",
+                type(self).__name__,
+                AklrMiniMaxM3DecodeMoEHalf.__name__,
+                "; ".join(reasons),
+            )
 
 
 @vllm_model(architecture="MiniMaxM3SparseForCausalLM", version="==0.35.0")
@@ -453,7 +540,7 @@ class AklrMiniMaxM3DSparkDecoderLayer(MiniMaxM3DSparkDecoderLayer):  # type: ign
         quant_config: QuantizationConfig | None = None,
         prefix: str = "",
     ) -> None:
-        # vLLM's MiniMaxM3DSparkDecoderLayer.__init__, but for the class of the two norms
+        # vLLM's MiniMaxM3DSparkDecoderLayer.__init__, but for the class of the MLP and of the two norms
         nn.Module.__init__(self)
         if not getattr(config, "dspark_use_dense_ffn", False):
             raise NotImplementedError("MiniMax DSpark supports dense FFN drafts only.")
@@ -471,7 +558,7 @@ class AklrMiniMaxM3DSparkDecoderLayer(MiniMaxM3DSparkDecoderLayer):  # type: ign
             prefix=f"{prefix}.self_attn",
             query_pre_quantized=str(kv_cache_dtype).startswith("fp8"),
         )
-        self.mlp = MiniMaxM3DSparkMLP(config, quant_config, prefix=f"{prefix}.mlp")
+        self.mlp = AklrMiniMaxM3DSparkMLP(config, quant_config, prefix=f"{prefix}.mlp")
         hidden_size, eps = config.hidden_size, config.rms_norm_eps
         self.input_layernorm = AklrMiniMAXGemmaRMSNorm(hidden_size, eps=eps)
         self.post_attention_layernorm = AklrMiniMAXGemmaRMSNorm(hidden_size, eps=eps)

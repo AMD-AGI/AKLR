@@ -6,7 +6,14 @@ its decoder layers and their MoE, and the MTP draft model, its predictor and its
 
 They are built as vLLM 0.35.0 builds them (vllm/models/kimi_k3/amd/linear.py and mtp.py), but for the parts
 AKLR has a class of its own for. Such a part is AKLR's in a server the class supports, and vLLM's in any
-other. The rest is vLLM's: the forwards and the loading of the weights.
+other. The attention residuals (layers/attn_res), a KDA layer's step that verifies drafts, with the residual
+before it, and its recurrences in a step with prefills (layers/kda), two projections of a DSA layer's indexer
+(layers/dsa_indexer_kv), under context parallel decode what comes before an MLA layer's or a DSA layer's
+attention (layers/mla_front), the choice of its tokens, the attention and its merge (layers/dsa_topk_merge,
+dsa_dcp_select, dsa_sparse_mla and dcp_combine), the first and the last step of the latent MoE
+(layers/latent_moe_front, latent_moe_tail and all_reduce) and a layer with that MoE from its attention's
+o_proj on (layers/layer_post) are AKLR's where it has a kernel. The rest is vLLM's:
+the forwards and the loading of the weights.
 
 vLLM's KimiK3ForConditionalGeneration, which KimiK3ForConditionalGeneration and
 KimiK31ForConditionalGeneration name, builds its language model by the architecture KimiLinearForCausalLM
@@ -16,25 +23,32 @@ without a class of its own.
 
 import copy
 from collections import Counter
+from typing import Any
 
 import torch
 from torch import nn
-from vllm.config import VllmConfig, get_current_vllm_config
+from vllm.config import CacheConfig, VllmConfig, get_current_vllm_config
 from vllm.distributed import get_pp_group, get_tensor_model_parallel_world_size
 from vllm.model_executor.layers.fused_moe import FusedMoEFactory
 from vllm.model_executor.layers.fused_moe.router.gate_linear import GateLinear
 from vllm.model_executor.layers.layernorm import RMSNorm
-from vllm.model_executor.layers.linear import ColumnParallelLinear, ReplicatedLinear
+from vllm.model_executor.layers.linear import (
+    ColumnParallelLinear,
+    KimiK3MergedQKVGateLinear,
+    MergedColumnParallelLinear,
+    ReplicatedLinear,
+    RowParallelLinear,
+)
 from vllm.model_executor.layers.logits_processor import LogitsProcessor
 from vllm.model_executor.layers.mamba.gdn.kimi_gdn_linear_attn import (
     KimiGatedDeltaNetAttention as KimiLinearGatedDeltaNetAttention,
 )
+from vllm.model_executor.layers.mla import MLAModules
 from vllm.model_executor.layers.quantization.base_config import QuantizationConfig
 from vllm.model_executor.layers.vocab_parallel_embedding import ParallelLMHead, VocabParallelEmbedding
 from vllm.model_executor.models.utils import PPMissingLayer, make_layers, maybe_prefix
-from vllm.models.kimi_k3.amd.dsa import KimiK3DSAAttention
+from vllm.models.kimi_k3.amd.dsa import KimiK3DSAAttention, yarn_get_mscale
 from vllm.models.kimi_k3.amd.kda import KimiK3DeltaAttention
-from vllm.models.kimi_k3.amd.latent_moe_runner import ROCmLatentMoERunner
 from vllm.models.kimi_k3.amd.linear import (
     KimiDecoderLayer,
     KimiLinearForCausalLM,
@@ -52,11 +66,21 @@ from vllm.models.kimi_k3.amd.mtp import (
     SharedHead,
 )
 from vllm.models.kimi_k3.amd.specialized_decode.runtime import specialized_decode_config
+from vllm.sequence import IntermediateTensors
 from vllm.transformers_utils.configs.kimi_linear import KimiLinearConfig
 from vllm.utils.math_utils import cdiv
 
 from aklr.core.logger import logger
 from aklr.plugins.vllm.models import vllm_model
+from aklr.plugins.vllm.models.kimi_k3.layers.attn_res.layer import AklrAttnRes
+from aklr.plugins.vllm.models.kimi_k3.layers.dcp_combine.layer import AklrKimiK3MLAWrapper
+from aklr.plugins.vllm.models.kimi_k3.layers.dsa_indexer_kv.layer import AklrKimiK3DSAIndexer
+from aklr.plugins.vllm.models.kimi_k3.layers.dsa_sparse_mla.layer import AklrKimiK3DSAWrapper
+from aklr.plugins.vllm.models.kimi_k3.layers.kda.layer import AklrKimiK3DeltaAttention
+from aklr.plugins.vllm.models.kimi_k3.layers.latent_moe_front.layer import AklrLatentMoEFront
+from aklr.plugins.vllm.models.kimi_k3.layers.latent_moe_tail.layer import AklrLatentMoERunner
+from aklr.plugins.vllm.models.kimi_k3.layers.layer_post.layer import AklrLayerPost
+from aklr.plugins.vllm.models.kimi_k3.layers.mla_front.layer import AklrMLAFront
 from aklr.plugins.vllm.models.kimi_k3.layers.routed_output_transform.layer import (
     AklrKimiRoutedOutputTransform,
 )
@@ -72,7 +96,8 @@ ROUTED_OUTPUT_TRANSFORMS = (AklrKimiRoutedOutputTransform,)
 
 class AklrKimiMoE(KimiMoE):  # type: ignore[misc]  # vLLM's class, not installed where lint runs
     """A decoder layer's MoE: its gate, its shared experts, its latent projections, its routed output
-    transform and its routed experts. Its forward and its processing of the loaded weights are vLLM's.
+    transform and its routed experts. Its processing of the loaded weights is vLLM's, and so is its forward
+    where AKLR has no kernel for the MoE's front.
     """
 
     def __init__(
@@ -82,7 +107,8 @@ class AklrKimiMoE(KimiMoE):  # type: ignore[misc]  # vLLM's class, not installed
         prefix: str = "",
         layer_idx: int = 0,
     ) -> None:
-        # vLLM's KimiMoE.__init__, but for the classes of the shared experts and the routed output transform
+        # vLLM's KimiMoE.__init__, but for the classes of the shared experts, the routed output transform and
+        # the runner
         torch.nn.Module.__init__(self)
         hidden_size = config.hidden_size
         moe_intermediate_size = config.moe_intermediate_size
@@ -238,7 +264,7 @@ class AklrKimiMoE(KimiMoE):  # type: ignore[misc]  # vLLM's class, not installed
             routed_scaling_factor=self.routed_scaling_factor,
             routed_input_transform=self.routed_expert_down_proj,
             routed_output_transform=self.routed_output_transform,
-            runner_cls=ROCmLatentMoERunner if self.use_latent_moe else None,
+            runner_cls=AklrLatentMoERunner if self.use_latent_moe else None,
         )
         moe_parallel = self.experts.moe_config.moe_parallel_config
         if (
@@ -255,11 +281,374 @@ class AklrKimiMoE(KimiMoE):  # type: ignore[misc]  # vLLM's class, not installed
                 if getattr(param, "fill_on_reload", False):
                     param.data.zero_()
         self.merged_front_weight: torch.Tensor | None = None
+        self._front = AklrLatentMoEFront(self) if self.use_latent_moe else None
+
+    def forward(self, hidden_states: torch.Tensor) -> torch.Tensor:
+        """vLLM's KimiMoE.forward."""
+        out = None if self._front is None else self._front.run(hidden_states)
+        return super().forward(hidden_states) if out is None else out  # type: ignore[no-any-return]  # vLLM's
+
+    def is_routed_as_the_operators(self) -> bool:
+        """Whether vLLM routes its tokens and projects them to the latent width as AKLR's operators do."""
+        return self._front is not None and self._front.is_the_operators()
+
+
+class AklrKimiMLAAttention(KimiMLAAttention):  # type: ignore[misc]  # vLLM's class
+    """An MLA layer's attention: its projections and its MLA, whose merge under context parallel decode is
+    AKLR's. Its forward is vLLM's.
+    """
+
+    def __init__(
+        self,
+        config: KimiLinearConfig,
+        hidden_size: int,
+        num_heads: int,
+        qk_nope_head_dim: int,
+        qk_rope_head_dim: int,
+        v_head_dim: int,
+        q_lora_rank: int | None,
+        kv_lora_rank: int,
+        use_nope: bool = False,
+        cache_config: CacheConfig | None = None,
+        quant_config: QuantizationConfig | None = None,
+        prefix: str = "",
+        **kwargs: Any,
+    ) -> None:
+        # vLLM's KimiMLAAttention.__init__, but for the class of the wrapper
+        torch.nn.Module.__init__(self)
+        self.hidden_size = hidden_size
+        self.qk_nope_head_dim = qk_nope_head_dim
+        self.qk_rope_head_dim = qk_rope_head_dim
+        self.qk_head_dim = qk_nope_head_dim + qk_rope_head_dim
+        self.v_head_dim = v_head_dim
+        self.q_lora_rank = q_lora_rank
+        self.kv_lora_rank = kv_lora_rank
+        self.num_heads = num_heads
+        tp_size = get_tensor_model_parallel_world_size()
+        self.num_local_heads = num_heads // tp_size
+        self.scaling = self.qk_head_dim**-0.5
+        self.use_nope = use_nope
+        assert self.use_nope is True
+        assert num_heads % tp_size == 0
+        self.use_output_gate = config.mla_use_output_gate
+        if self.q_lora_rank is not None and self.use_output_gate:
+            self.fused_qkv_a_proj = KimiK3MergedQKVGateLinear(
+                hidden_size=self.hidden_size,
+                q_lora_rank=self.q_lora_rank,
+                kv_lora_rank=self.kv_lora_rank,
+                qk_rope_head_dim=self.qk_rope_head_dim,
+                total_num_heads=num_heads,
+                v_head_dim=self.v_head_dim,
+                bias=False,
+                quant_config=quant_config,
+                prefix=f"{prefix}.fused_qkv_a_proj",
+            )
+        elif self.q_lora_rank is not None:
+            self.fused_qkv_a_proj = MergedColumnParallelLinear(
+                self.hidden_size,
+                [self.q_lora_rank, self.kv_lora_rank + self.qk_rope_head_dim],
+                bias=False,
+                quant_config=quant_config,
+                prefix=f"{prefix}.fused_qkv_a_proj",
+                disable_tp=True,
+            )
+        else:
+            self.kv_a_proj_with_mqa = ReplicatedLinear(
+                self.hidden_size,
+                self.kv_lora_rank + self.qk_rope_head_dim,
+                bias=False,
+                quant_config=quant_config,
+                prefix=f"{prefix}.kv_a_proj_with_mqa",
+            )
+        if self.q_lora_rank is not None:
+            self.q_a_layernorm = RMSNorm(
+                self.q_lora_rank,
+                eps=config.rms_norm_eps,
+            )
+            self.q_b_proj = ColumnParallelLinear(
+                self.q_lora_rank,
+                self.num_heads * self.qk_head_dim,
+                bias=False,
+                quant_config=quant_config,
+                prefix=f"{prefix}.q_b_proj",
+            )
+        else:
+            self.q_proj = ColumnParallelLinear(
+                self.hidden_size,
+                self.num_heads * self.qk_head_dim,
+                bias=False,
+                quant_config=quant_config,
+                prefix=f"{prefix}.q_proj",
+            )
+        self.kv_a_layernorm = RMSNorm(
+            self.kv_lora_rank,
+            eps=config.rms_norm_eps,
+        )
+        self.kv_b_proj = ColumnParallelLinear(
+            self.kv_lora_rank,
+            self.num_heads * (self.qk_nope_head_dim + self.v_head_dim),
+            bias=False,
+            quant_config=quant_config,
+            prefix=f"{prefix}.kv_b_proj",
+        )
+        self.o_proj = RowParallelLinear(
+            self.num_heads * self.v_head_dim,
+            self.hidden_size,
+            bias=False,
+            quant_config=quant_config,
+            prefix=f"{prefix}.o_proj",
+        )
+
+        if self.use_output_gate and self.q_lora_rank is None:
+            projection_size = self.num_heads * self.v_head_dim
+            self.g_proj = ColumnParallelLinear(
+                self.hidden_size,
+                projection_size,
+                bias=False,
+                quant_config=quant_config,
+                prefix=f"{prefix}.g_proj",
+            )
+
+        mla_modules = MLAModules(
+            kv_a_layernorm=self.kv_a_layernorm,
+            kv_b_proj=self.kv_b_proj,
+            rotary_emb=None,
+            o_proj=self.o_proj,
+            fused_qkv_a_proj=self.fused_qkv_a_proj if self.q_lora_rank is not None else None,
+            kv_a_proj_with_mqa=self.kv_a_proj_with_mqa if self.q_lora_rank is None else None,
+            q_a_layernorm=self.q_a_layernorm if self.q_lora_rank is not None else None,
+            q_b_proj=self.q_b_proj if self.q_lora_rank is not None else None,
+            q_proj=self.q_proj if self.q_lora_rank is None else None,
+            indexer=None,
+            is_sparse=False,
+            topk_indices_buffer=None,
+            g_proj=getattr(self, "g_proj", None),
+        )
+        self.mla_attn = AklrKimiK3MLAWrapper(
+            self.hidden_size,
+            self.num_local_heads,
+            self.scaling,
+            self.qk_nope_head_dim,
+            self.qk_rope_head_dim,
+            self.v_head_dim,
+            self.q_lora_rank,
+            self.kv_lora_rank,
+            mla_modules,
+            cache_config,
+            quant_config,
+            prefix,
+        )
+
+
+class AklrKimiK3DSAAttention(KimiK3DSAAttention):  # type: ignore[misc]  # vLLM's class
+    """A DSA layer's attention in Kimi-K3.1: its projections, its indexer and its sparse MLA, both
+    AKLR's. Its forward is vLLM's.
+    """
+
+    def __init__(
+        self,
+        config: KimiLinearConfig,
+        hidden_size: int,
+        num_heads: int,
+        qk_nope_head_dim: int,
+        qk_rope_head_dim: int,
+        v_head_dim: int,
+        q_lora_rank: int | None,
+        kv_lora_rank: int,
+        cache_config: CacheConfig | None = None,
+        quant_config: QuantizationConfig | None = None,
+        prefix: str = "",
+        reduce_results: bool = True,
+        topk_indices_buffer: torch.Tensor | None = None,
+    ) -> None:
+        # vLLM's KimiK3DSAAttention.__init__, but for the classes of the indexer and of the wrapper
+        torch.nn.Module.__init__(self)
+        if config.dsa_config is None:
+            raise ValueError("dsa_config is required for KimiK3DSAAttention")
+        vllm_config = get_current_vllm_config()
+        parallel_config = vllm_config.parallel_config
+        if parallel_config.prefill_context_parallel_size > 1:
+            raise NotImplementedError("Kimi-K3.1 DSA on ROCm does not support prefill context parallelism.")
+        self.hidden_size = hidden_size
+        self.qk_nope_head_dim = qk_nope_head_dim
+        self.qk_rope_head_dim = qk_rope_head_dim
+        self.qk_head_dim = qk_nope_head_dim + qk_rope_head_dim
+        self.v_head_dim = v_head_dim
+
+        self.q_lora_rank = q_lora_rank
+        self.kv_lora_rank = kv_lora_rank
+
+        self.num_heads = num_heads
+        tp_size = get_tensor_model_parallel_world_size()
+        if num_heads % tp_size > 0:
+            num_padded_heads = (num_heads + tp_size - 1) // tp_size * tp_size
+            logger.warning(
+                f"DSA num_heads {num_heads} is not divisible by tp_size "
+                f"{tp_size}, will pad to {num_padded_heads} heads"
+            )
+            self.num_heads = num_padded_heads
+        self.num_local_heads = self.num_heads // tp_size
+
+        self.scaling = self.qk_head_dim**-0.5
+
+        if self.q_lora_rank is not None:
+            self.fused_qkv_a_proj = MergedColumnParallelLinear(
+                self.hidden_size,
+                [self.q_lora_rank, self.kv_lora_rank + self.qk_rope_head_dim],
+                bias=False,
+                quant_config=quant_config,
+                prefix=f"{prefix}.fused_qkv_a_proj",
+                disable_tp=True,
+            )
+            self.q_a_layernorm = RMSNorm(self.q_lora_rank, eps=config.rms_norm_eps)
+            self.q_b_proj = ColumnParallelLinear(
+                self.q_lora_rank,
+                self.num_heads * self.qk_head_dim,
+                bias=False,
+                quant_config=quant_config,
+                prefix=f"{prefix}.q_b_proj",
+            )
+        else:
+            self.kv_a_proj_with_mqa = ReplicatedLinear(
+                self.hidden_size,
+                self.kv_lora_rank + self.qk_rope_head_dim,
+                bias=False,
+                quant_config=quant_config,
+                prefix=f"{prefix}.kv_a_proj_with_mqa",
+            )
+            self.q_proj = ColumnParallelLinear(
+                self.hidden_size,
+                self.num_heads * self.qk_head_dim,
+                bias=False,
+                quant_config=quant_config,
+                prefix=f"{prefix}.q_proj",
+            )
+        self.kv_a_layernorm = RMSNorm(self.kv_lora_rank, eps=config.rms_norm_eps)
+        self.kv_b_proj = ColumnParallelLinear(
+            self.kv_lora_rank,
+            self.num_heads * (self.qk_nope_head_dim + self.v_head_dim),
+            bias=False,
+            quant_config=quant_config,
+            prefix=f"{prefix}.kv_b_proj",
+        )
+        self.o_proj = RowParallelLinear(
+            self.num_heads * self.v_head_dim,
+            self.hidden_size,
+            bias=False,
+            reduce_results=reduce_results,
+            quant_config=quant_config,
+            prefix=f"{prefix}.o_proj",
+        )
+
+        # NoPE-only: the production caller asserts mla_use_nope before
+        # building this class; re-assert for direct construction.
+        if not config.mla_use_nope:
+            raise NotImplementedError("Kimi-K3.1 DSA on ROCm is NoPE-only (requires mla_use_nope)")
+        self.rotary_emb = None
+        # The YaRN mscale adjustment also runs under NoPE (it rescales the
+        # attention softmax, independent of rotary application); nvidia/dsa.py
+        # applies it identically.
+        rope_parameters: dict = dict(getattr(config, "rope_parameters", None) or {})
+        if rope_parameters.get("rope_type") not in (None, "default"):
+            mscale_all_dim = rope_parameters.get("mscale_all_dim", False)
+            scaling_factor = rope_parameters["factor"]
+            mscale = yarn_get_mscale(scaling_factor, float(mscale_all_dim))
+            self.scaling = self.scaling * mscale * mscale
+
+        if config.mla_use_output_gate:
+            self.g_proj = ColumnParallelLinear(
+                self.hidden_size,
+                self.v_head_dim * self.num_heads,
+                bias=False,
+                quant_config=quant_config,
+                prefix=f"{prefix}.g_proj",
+            )
+
+        dsa_config = config.dsa_config
+        self.index_topk = dsa_config.index_topk
+        self.index_head_dim = dsa_config.index_head_dim
+        self.index_num_heads = dsa_config.index_num_heads
+        if dsa_config.index_rope_dim != 0:
+            raise NotImplementedError(
+                "Kimi-K3.1 DSA on ROCm requires index_rope_dim == 0 "
+                f"(got {dsa_config.index_rope_dim}); the index_rope path is not "
+                "ported yet."
+            )
+
+        if topk_indices_buffer is None:
+            raise ValueError(
+                "KimiK3DSAAttention requires the model-level topk_indices_buffer created by KimiLinearModel"
+            )
+        self.topk_indices_buffer = topk_indices_buffer
+
+        # Kimi-K3.1 has no index-share mechanism: every DSA layer builds
+        # its own indexer; fail loudly on configs that ask for it.
+        if getattr(dsa_config, "index_topk_freq", 1) not in (None, 1):
+            raise NotImplementedError(
+                "Kimi-K3.1 DSA does not support index_topk_freq != 1 "
+                f"(index share), got {dsa_config.index_topk_freq}."
+            )
+
+        index_q_input_size = self.q_lora_rank if self.q_lora_rank is not None else self.hidden_size
+        self.dsa_indexer = AklrKimiK3DSAIndexer(
+            vllm_config=vllm_config,
+            hidden_size=self.hidden_size,
+            index_q_input_size=index_q_input_size,
+            index_head_dim=self.index_head_dim,
+            index_num_heads=self.index_num_heads,
+            index_topk=self.index_topk,
+            rms_norm_eps=config.rms_norm_eps,
+            index_k_norm_type=dsa_config.index_k_norm_type,
+            cache_config=cache_config,
+            quant_config=quant_config,
+            topk_indices_buffer=self.topk_indices_buffer,
+            prefix=f"{prefix}.dsa_indexer",
+        )
+
+        # The fp8_ds_mla normalization happens at config-verification time
+        # (see the KimiK3 verifier in vllm/model_executor/models/config.py):
+        # the runner resolves kv_cache_dtype from cache_config.cache_dtype
+        # before the model is built; changing it inside the model would make
+        # the spec dtype (bf16) inconsistent with the fp8_ds_mla page size.
+
+        mla_modules = MLAModules(
+            kv_a_layernorm=self.kv_a_layernorm,
+            kv_b_proj=self.kv_b_proj,
+            rotary_emb=self.rotary_emb,
+            o_proj=self.o_proj,
+            fused_qkv_a_proj=self.fused_qkv_a_proj if self.q_lora_rank is not None else None,
+            kv_a_proj_with_mqa=self.kv_a_proj_with_mqa if self.q_lora_rank is None else None,
+            q_a_layernorm=self.q_a_layernorm if self.q_lora_rank is not None else None,
+            q_b_proj=self.q_b_proj if self.q_lora_rank is not None else None,
+            q_proj=self.q_proj if self.q_lora_rank is None else None,
+            g_proj=self.g_proj if (hasattr(self, "g_proj")) else None,
+            indexer=self.dsa_indexer,
+            indexer_rotary_emb=self.rotary_emb,
+            is_sparse=True,
+            topk_indices_buffer=self.topk_indices_buffer,
+        )
+        # Of the plain wrapper, not the AMD KimiK3MultiHeadLatentAttentionWrapper:
+        # its fused decode Q-prep path writes dense 576-wide rows, which the
+        # 656-byte fp8_ds_mla records cannot take.
+        self.mla_attn = AklrKimiK3DSAWrapper(
+            self.hidden_size,
+            self.num_local_heads,
+            self.scaling,
+            self.qk_nope_head_dim,
+            self.qk_rope_head_dim,
+            self.v_head_dim,
+            self.q_lora_rank,
+            self.kv_lora_rank,
+            mla_modules,
+            cache_config,
+            quant_config,
+            prefix,
+        )
 
 
 class AklrKimiDecoderLayer(KimiDecoderLayer):  # type: ignore[misc]  # vLLM's class
-    """A decoder layer: its attention, its MoE or dense MLP, its norms and its attention residuals. Its
-    forward is vLLM's.
+    """A decoder layer: its attention, its MoE or dense MLP, its norms and its attention residuals, which are
+    AKLR's. The rest of its forward is vLLM's.
     """
 
     def __init__(
@@ -269,7 +658,7 @@ class AklrKimiDecoderLayer(KimiDecoderLayer):  # type: ignore[misc]  # vLLM's cl
         prefix: str = "",
         topk_indices_buffer: torch.Tensor | None = None,
     ) -> None:
-        # vLLM's KimiDecoderLayer.__init__, but for the class of the MoE
+        # vLLM's KimiDecoderLayer.__init__, but for the classes of the KDA and the DSA attention and the MoE
         torch.nn.Module.__init__(self)
         self.hidden_size = config.hidden_size
         self.layer_idx = int(prefix.rsplit(".", 1)[1])
@@ -286,7 +675,7 @@ class AklrKimiDecoderLayer(KimiDecoderLayer):  # type: ignore[misc]  # vLLM's cl
             kda_config = config.linear_attn_config
             assert kda_config is not None
             if kda_config.get("use_full_rank_gate", False):
-                self.self_attn = KimiK3DeltaAttention(
+                self.self_attn = AklrKimiK3DeltaAttention(
                     config,
                     vllm_config,
                     prefix=f"{prefix}.self_attn",
@@ -309,7 +698,7 @@ class AklrKimiDecoderLayer(KimiDecoderLayer):  # type: ignore[misc]  # vLLM's cl
             assert kv_lora_rank is not None
             assert mla_use_nope, "Kimi-K3 MLA (MultiHeadLatentAttention) is NoPE-only"
             if config.is_dsa_layer(layer_idx):
-                self.self_attn = KimiK3DSAAttention(
+                self.self_attn = AklrKimiK3DSAAttention(
                     config=config,
                     hidden_size=self.hidden_size,
                     num_heads=config.num_attention_heads,
@@ -324,7 +713,7 @@ class AklrKimiDecoderLayer(KimiDecoderLayer):  # type: ignore[misc]  # vLLM's cl
                     topk_indices_buffer=topk_indices_buffer,
                 )
             else:
-                self.self_attn = KimiMLAAttention(
+                self.self_attn = AklrKimiMLAAttention(
                     layer_idx=layer_idx,
                     hidden_size=self.hidden_size,
                     num_heads=config.num_attention_heads,
@@ -390,11 +779,97 @@ class AklrKimiDecoderLayer(KimiDecoderLayer):  # type: ignore[misc]  # vLLM's cl
                 quant_config=None,
                 prefix=f"{prefix}.mlp_res_proj",
             )
+            self._attn_res = AklrAttnRes()
+            is_mla = isinstance(self.self_attn, (AklrKimiMLAAttention, AklrKimiK3DSAAttention))
+            self._front = AklrMLAFront(self, vllm_config) if is_mla else None
+            is_latent = isinstance(self.mlp, AklrKimiMoE) and self.mlp.use_latent_moe
+            self._post = AklrLayerPost(self, vllm_config) if is_latent else None
+
+    def forward_attn_residual(
+        self,
+        positions: torch.Tensor,
+        hidden_states: torch.Tensor,
+        block_residual: torch.Tensor,
+        prefix_delta: torch.Tensor | None,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        # vLLM's, but for the attention residuals, the attention's front and what comes after its core
+        prefix_sum = hidden_states
+        core = self._attention_core(positions, prefix_sum, block_residual, prefix_delta)
+        if core is not None and self._post is not None:
+            post = self._post.run(core, prefix_sum, block_residual)
+            if post is not None:
+                prefix_sum, hidden_states = post
+                return prefix_sum, block_residual, hidden_states
+        if core is None:
+            attended = self._attend_residual(positions, prefix_sum, block_residual, prefix_delta)
+        else:
+            attended = self.self_attn.o_proj(core)[0]
+        if self.is_block_write_layer:
+            prefix_sum, prefix_delta = attended, None
+        else:
+            prefix_delta = attended
+
+        mlp_valid_blocks = self.prev_valid_blocks + (1 if self.is_block_write_layer else 0)
+        hidden_states = self._attn_res(
+            prefix_sum,
+            block_residual,
+            self.mlp_res_proj,
+            self.mlp_res_norm,
+            mlp_valid_blocks,
+            delta=prefix_delta,
+            output_norm=self.post_attention_layernorm,
+            quant_key=(self.mlp.get_input_quant_key() if isinstance(self.mlp, KimiMLP) else None),
+        )
+
+        hidden_states = self.mlp(hidden_states)
+        return prefix_sum, block_residual, hidden_states
+
+    def _attention_core(
+        self,
+        positions: torch.Tensor,
+        prefix: torch.Tensor,
+        blocks: torch.Tensor,
+        delta: torch.Tensor | None,
+    ) -> torch.Tensor | None:
+        """o_proj's input, of the attention on the residual before it, by AKLR's kernels; None where it has
+        none, before anything is launched. Writes prefix and blocks as the residual does.
+        """
+        if self._front is not None:
+            return self._front.run(positions, prefix, blocks, delta)
+        if isinstance(self.self_attn, AklrKimiK3DeltaAttention):
+            return self.self_attn.run_from_residual(self, prefix, blocks, delta)
+        return None
+
+    def _attend_residual(
+        self,
+        positions: torch.Tensor,
+        prefix: torch.Tensor,
+        blocks: torch.Tensor,
+        delta: torch.Tensor | None,
+    ) -> torch.Tensor:
+        """vLLM's attention on the residual before it; writes prefix and blocks as the residual does."""
+        attention_quant_key = (
+            self.self_attn.get_input_quant_key()
+            if isinstance(self.self_attn, (KimiK3DeltaAttention, KimiMLAAttention))
+            else None
+        )
+        hidden_states = self._attn_res(
+            prefix,
+            blocks,
+            self.self_attention_res_proj,
+            self.self_attention_res_norm,
+            self.prev_valid_blocks,
+            delta=delta,
+            output_norm=self.input_layernorm,
+            write_block=self.is_block_write_layer,
+            quant_key=attention_quant_key,
+        )
+        return self._run_self_attn(positions, hidden_states)  # type: ignore[no-any-return]  # vLLM's
 
 
 class AklrKimiLinearModel(KimiLinearModel):  # type: ignore[misc]  # vLLM's class
     """The text model inside: the embedding, the decoder layers, the final norm and the output attention
-    residual. Its forward and its loading of the weights are vLLM's.
+    residual, which is AKLR's. The rest of its forward and its loading of the weights are vLLM's.
     """
 
     def __init__(self, *, vllm_config: VllmConfig, prefix: str = "") -> None:
@@ -482,7 +957,90 @@ class AklrKimiLinearModel(KimiLinearModel):  # type: ignore[misc]  # vLLM's clas
             "num_attention_heads must be divisible by world_size"
         )
         self.max_num_batched_tokens = vllm_config.scheduler_config.max_num_batched_tokens
+        self._attn_res = AklrAttnRes()
         _log_what_is_built(self, vllm_config)
+
+    def forward(
+        self,
+        input_ids: torch.Tensor | None,
+        positions: torch.Tensor,
+        intermediate_tensors: IntermediateTensors | None,
+        inputs_embeds: torch.Tensor | None = None,
+        step: Any = None,  # specialized_decode's plan
+        **kwargs: Any,
+    ) -> torch.Tensor | IntermediateTensors | tuple[torch.Tensor, list[torch.Tensor]]:
+        # vLLM's KimiLinearModel.forward, but for the output attention residual
+        if get_pp_group().is_first_rank:
+            hidden_states = self.embed_input_ids(input_ids) if inputs_embeds is None else inputs_embeds
+            residual = None
+        else:
+            assert intermediate_tensors is not None
+            hidden_states = intermediate_tensors["hidden_states"]
+            residual = intermediate_tensors["residual"]
+
+        aux_hidden_states = self._maybe_add_hidden_state([], self.start_layer, hidden_states, residual)
+
+        if self.config.attn_res_block_size is None:
+            for layer_idx, layer in enumerate(
+                self.layers[self.start_layer : self.end_layer],
+                start=self.start_layer,
+            ):
+                hidden_states, residual = layer(
+                    positions=positions,
+                    hidden_states=hidden_states,
+                    residual=residual,
+                )
+                self._maybe_add_hidden_state(aux_hidden_states, layer_idx + 1, hidden_states, residual)
+
+            if not get_pp_group().is_last_rank:
+                return IntermediateTensors({"hidden_states": hidden_states, "residual": residual})
+
+            # NOTE: the final norm is applied in compute_logits instead of here.
+            if residual is not None:
+                hidden_states = hidden_states + residual
+            if aux_hidden_states:
+                return hidden_states, aux_hidden_states
+            return hidden_states
+
+        attn_res_block_num = cdiv(self.end_layer, self.config.attn_res_block_size)
+        block_residual = self._new_block_residual(hidden_states, attn_res_block_num)
+        if residual is not None:
+            block_residual[:, : residual.size(1), :].copy_(residual)
+        residual = block_residual
+        prefix_delta = None
+
+        for layer_idx, layer in enumerate(
+            self.layers[self.start_layer : self.end_layer],
+            start=self.start_layer,
+        ):
+            kernel = step.layer(layer_idx) if step is not None else None
+            hidden_states, residual, prefix_delta = (kernel or layer)(
+                positions, hidden_states, residual, prefix_delta
+            )
+            if (layer_idx + 1) in self.aux_hidden_state_layers:
+                self._maybe_add_hidden_state(
+                    aux_hidden_states,
+                    layer_idx + 1,
+                    hidden_states + prefix_delta,
+                    residual,
+                )
+
+        if not get_pp_group().is_last_rank:
+            hidden_states = hidden_states + prefix_delta
+            return IntermediateTensors({"hidden_states": hidden_states, "residual": residual})
+
+        hidden_states = self._attn_res(
+            hidden_states,
+            residual,
+            self.output_attn_res_proj,
+            self.output_attn_res_norm,
+            attn_res_block_num,
+            delta=prefix_delta,
+        )
+        # NOTE: the final norm is applied in compute_logits instead of here.
+        if aux_hidden_states:
+            return hidden_states, aux_hidden_states
+        return hidden_states
 
 
 # Kimi-Linear has the same architecture, so it is built of this class too: its blocks check its config.

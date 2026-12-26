@@ -53,6 +53,7 @@ def check(files: dict[Path, str]) -> list[str]:
         *check_reference_independence(files),
         *check_lazy_engine_imports(files),
         *check_unit_boundaries(files),
+        *check_dispatcher_callers(files),
     ]
 
 
@@ -994,6 +995,35 @@ def _may_load(name: str) -> bool:
     is_relative = name.startswith(".")
     is_standard = name.split(".")[0] in sys.stdlib_module_names
     return is_relative or is_standard or _is_in_module(name, _LOAD_TIME_MODULES)
+
+
+# ---- dispatchers: is what an operator supports asked in one place? ----
+
+_DISPATCHER = "aklr.core.runtime.dispatcher"
+
+
+def check_dispatcher_callers(files: dict[Path, str]) -> list[str]:
+    """A file that makes a dispatcher leaves it to ask the operator's supports.
+
+    Wrong:  if not operator.GELU.supports(call): return super().forward(x)
+            return self._dispatch(x)
+    Right:  return self._dispatch(x)
+    Why:    the dispatcher asks it, in compiled code too, and else runs the engine's own function.
+    """
+    errors = []
+    for path, tree in _parse(files).items():
+        if not path.is_relative_to(PLUGINS):
+            continue
+        imported = _imported_names_of(tree)
+        calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)]
+        if not any(_full_name(call.func, imported) == _DISPATCHER for call in calls):
+            continue
+        errors += [
+            f"{path}:{call.lineno}: leave supports to the dispatcher, which asks it for each call"
+            for call in calls
+            if isinstance(call.func, ast.Attribute) and call.func.attr == "supports"
+        ]
+    return errors
 
 
 # ---- boundaries: does each directory keep to its own code? ----
