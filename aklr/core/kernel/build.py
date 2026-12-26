@@ -83,7 +83,8 @@ class DslBuilder(PythonBuilder):
         """What was compiled ahead at path, which has a key of all it was compiled from, so any kernel's is
         right.
         """
-        return next((found for cache in self._artifacts.values() if (found := cache / path).exists()), None)
+        caches = list(self._artifacts.values())  # a copy: another thread may be loading a kernel
+        return next((found for cache in caches if (found := cache / path).exists()), None)
 
     @abstractmethod
     def _wrap_cache_manager(self) -> None:
@@ -102,10 +103,15 @@ class TritonBuilder(DslBuilder):
         def manager(key: str, **kwargs: bool) -> Any:
             """The cache of one version. kwargs ask for the one Triton dumps to, or overrides from."""
             directory = None if kwargs or knobs.compilation.always_compile else self._find(key)
-            files = {file.name: str(file) for file in directory.iterdir()} if directory else {}
-            if len(files) < 2:
-                return manager_class(key, **kwargs)
-            return types.SimpleNamespace(get_group=lambda metadata: files)
+            if directory is not None:
+                try:
+                    (metadata,), (code_object,) = directory.glob("*.json"), directory.glob("*.hsaco")
+                    json.loads(metadata.read_text())
+                    files = {file.name: str(file) for file in (metadata, code_object)}
+                    return types.SimpleNamespace(get_group=lambda _: files)
+                except Exception as error:  # noqa: BLE001 - as in build, compiling does without it
+                    logger.warning("%s is compiled ahead, but does not load: %s", directory, error)
+            return manager_class(key, **kwargs)
 
         knobs.cache.manager_class = manager
 

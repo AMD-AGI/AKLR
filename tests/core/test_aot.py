@@ -415,6 +415,24 @@ def test_with_jit_disabled_a_kernel_is_refused_where_only_another_of_its_code_ha
         build_ahead([file, left], here(), aot_dir, disable_jit=True)
 
 
+def test_with_jit_disabled_the_kernels_of_other_archs_are_not_refused(operator, aot_dir, fake_hip):
+    files = [
+        put_kernel(operator, f"000000b{i}", hip(arch=arch)) for i, arch in enumerate((here(), another_arch()))
+    ]
+    assert build_ahead(files, here(), aot_dir, disable_jit=True) == 1
+
+
+def test_a_build_replaces_artifacts_it_cannot_delete_file_by_file(operator, aot_dir, fake_hip):
+    old = put_kernel(operator, "000000b1", hip())
+    build_ahead([old], here(), aot_dir)
+    (aot_dir / artifact_path(read_kernel(old)[0])).chmod(0o555)
+    new = put_kernel(operator, "000000b2", hip(COMPILES + "#\n"))
+    build_ahead([new], here(), aot_dir)
+    left = {path.name for path in (aot_dir / here()).iterdir()}
+    assert left == {"manifest.json", artifact_path(read_kernel(new)[0]).name}
+    assert len(list(aot_dir.iterdir())) == 1
+
+
 def test_a_build_logs_the_seconds_of_each_code(operator, aot_dir, fake_hip, log):
     files = [put_kernel(operator, f"000000b{i}", hip()) for i in range(2)]  # of one code
     build_ahead(files, here(), aot_dir)
@@ -597,6 +615,20 @@ def test_a_triton_version_whose_code_object_is_missing_is_compiled_just_in_time_
         assert torch.equal(build(kernel)(a, b), a + b)
         _unload(f"_aklr_{artifact_path(kernel).name}")
     assert hits == [False, True]
+
+
+@needs_triton
+def test_a_triton_version_that_does_not_load_is_compiled_just_in_time(
+    operator, aot_dir, triton_cache, monkeypatch, log
+):
+    kernel = compiled_ahead(operator, aot_dir, [4])
+    (metadata,) = (aot_dir / artifact_path(kernel) / "cache").rglob("*.json")
+    metadata.write_text(metadata.read_text()[:20])
+    hits = listen(monkeypatch)
+    a, b = cpu_call(4)
+    assert torch.equal(build(kernel)(a, b), a + b)
+    assert hits == [False]
+    assert f"{metadata.parent} is compiled ahead, but does not load: " in log.text
 
 
 @needs_triton

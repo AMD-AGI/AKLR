@@ -35,9 +35,11 @@ def build_artifacts(
     codes: dict[Path, list[tuple[Kernel, type[Operator]]]] = {}  # the kernels of each code, by artifact_path
     skipped = []  # the ids of the kernels not compiled ahead
     for kernel, operator in kernels:
+        if kernel.arch != arch:
+            continue
         needs_precompile = isinstance(BUILDERS[kernel.language], DslBuilder)
         missed = unsatisfied_requirements(operator.requires) + unsatisfied_requirements(kernel.requires)
-        if kernel.arch != arch or (needs_precompile and not kernel.precompile):
+        if needs_precompile and not kernel.precompile:
             skipped.append(kernel.id)
         elif missed:
             logger.warning("kernel %s is not compiled ahead: %s", kernel.id, "; ".join(missed))
@@ -64,7 +66,8 @@ def build_artifacts(
                     raise
                 logger.info("kernels %s are compiled in %.1f s", ids, seconds)
             (built / arch / "manifest.json").write_text(json.dumps(toolchain(), indent=2) + "\n")
-            shutil.rmtree(out / arch, ignore_errors=True)  # there may be none
+            if (out / arch).exists():
+                (out / arch).rename(built / "replaced")  # deleted with built
             (built / arch).rename(out / arch)
         finally:
             pool.shutdown(cancel_futures=True)  # begins no other, waits for those begun
