@@ -17,6 +17,7 @@ from vllm.forward_context import in_piecewise_cudagraph
 from vllm.model_executor.layers.attention import MLAAttention
 from vllm.model_executor.layers.mla import MLAModules, MultiHeadLatentAttentionWrapper
 from vllm.model_executor.layers.quantization.base_config import QuantizationConfig
+from vllm.model_executor.utils import refill_derived
 from vllm.models.kimi_k3.amd.mla import KimiK3MultiHeadLatentAttentionWrapper
 from vllm.v1.attention.ops.dcp import (
     _V_UP_PROJ_FIRST_MIN_TOKENS,
@@ -113,6 +114,7 @@ class AklrMLAAttention(MLAAttention):  # type: ignore[misc]  # vLLM's class
     """vLLM's, but for the manager of its merge under DCP."""
 
     dcp_manager: Any  # vLLM's, None without DCP
+    w_uk: torch.Tensor | None = None  # W_UK_T with its last two dimensions swapped, under DCP
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -131,6 +133,13 @@ class AklrMLAAttention(MLAAttention):  # type: ignore[misc]  # vLLM's class
                 is_lse_base_on_e=vllm.is_lse_base_on_e,
                 use_pcp=self.use_pcp,
             )
+
+    def process_weights_after_loading(self) -> None:
+        super().process_weights_after_loading()
+        w_uk_t = getattr(self, "W_UK_T", None)
+        if self.dcp_manager is not None and w_uk_t is not None:
+            # refilled in place where the weights are loaded again: captured graphs hold its address
+            refill_derived(self, "w_uk", w_uk_t.transpose(1, 2).contiguous())
 
 
 class AklrMLAWrapper(MultiHeadLatentAttentionWrapper):  # type: ignore[misc]  # vLLM's class

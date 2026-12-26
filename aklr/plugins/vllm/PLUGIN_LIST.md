@@ -173,6 +173,8 @@ MTP 和 DSpark 是草稿模型，架构名和主模型不同，所以单独登�
 | DSA 纯 decode 的步，从各卡的分数选出本卡要读的 KV 行 | `vllm.kimi_k3_dsa_dcp_select@1` | `models/kimi_k3/layers/dsa_dcp_select/` |
 | DSA 含 prefill 的步的 sparse attention，读本卡的那部分 KV | `vllm.kimi_k3_dsa_sparse_mla@1` | `models/kimi_k3/layers/dsa_sparse_mla/` |
 | DSA 的 sparse MLA 连同多卡合并和投影，prefill 的行分给各卡算，多卡 | `vllm.kimi_k3_dsa_token_shard@1` | `models/kimi_k3/layers/dsa_sparse_mla/` |
+| MLA 层 attention 之前的部分：attention residual、投影、norm 和各卡的 query，KV 分在各卡时，多卡 | `vllm.kimi_k3_mla_front@1` | `models/kimi_k3/layers/mla_front/` |
+| 同上，用于 DSA 层，另外输出 indexer 的输入，多卡 | `vllm.kimi_k3_dsa_front@1` | `models/kimi_k3/layers/mla_front/` |
 | MLA 层和 DSA 层的 attention，KV 分在各卡时的合并，多卡 | `vllm.kimi_k3_dcp_combine@1` | `models/kimi_k3/layers/dcp_combine/` |
 | 同上，连同前面的 value 投影和后面的输出 gate，只用于 DSA 层，多卡 | `vllm.kimi_k3_dcp_combine_gate@1` | `models/kimi_k3/layers/dcp_combine/` |
 | latent MoE 的前段：router、选专家、routed experts 的降维投影 | `vllm.kimi_k3_latent_moe_front@1` | `models/kimi_k3/layers/latent_moe_front/` |

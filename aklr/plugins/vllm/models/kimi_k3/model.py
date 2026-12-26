@@ -8,9 +8,10 @@ They are built as vLLM 0.35.0 builds them (vllm/models/kimi_k3/amd/linear.py and
 AKLR has a class of its own for. Such a part is AKLR's in a server the class supports, and vLLM's in any
 other. The attention residuals (layers/attn_res), a KDA layer's step that verifies drafts and its
 recurrences in a step with prefills (layers/kda), two projections of a DSA layer's indexer
-(layers/dsa_indexer_kv), under context parallel decode the choice of its tokens, its attention and the merge
-of it and of an MLA layer's (layers/dsa_topk_merge, dsa_dcp_select, dsa_sparse_mla and dcp_combine) and the
-first and the last step of the latent MoE (layers/latent_moe_front, latent_moe_tail and all_reduce) are
+(layers/dsa_indexer_kv), under context parallel decode what comes before an MLA layer's or a DSA layer's
+attention (layers/mla_front), the choice of its tokens, the attention and its merge (layers/dsa_topk_merge,
+dsa_dcp_select, dsa_sparse_mla and dcp_combine) and the first and the last step of the latent MoE
+(layers/latent_moe_front, latent_moe_tail and all_reduce) are
 AKLR's where it has a kernel. The rest is vLLM's: the forwards and the loading of the weights.
 
 vLLM's KimiK3ForConditionalGeneration, which KimiK3ForConditionalGeneration and
@@ -77,6 +78,7 @@ from aklr.plugins.vllm.models.kimi_k3.layers.dsa_sparse_mla.layer import AklrKim
 from aklr.plugins.vllm.models.kimi_k3.layers.kda.layer import AklrKimiK3DeltaAttention
 from aklr.plugins.vllm.models.kimi_k3.layers.latent_moe_front.layer import AklrLatentMoEFront
 from aklr.plugins.vllm.models.kimi_k3.layers.latent_moe_tail.layer import AklrLatentMoERunner
+from aklr.plugins.vllm.models.kimi_k3.layers.mla_front.layer import AklrMLAFront
 from aklr.plugins.vllm.models.kimi_k3.layers.routed_output_transform.layer import (
     AklrKimiRoutedOutputTransform,
 )
@@ -772,6 +774,8 @@ class AklrKimiDecoderLayer(KimiDecoderLayer):  # type: ignore[misc]  # vLLM's cl
                 prefix=f"{prefix}.mlp_res_proj",
             )
             self._attn_res = AklrAttnRes()
+            is_mla = isinstance(self.self_attn, (AklrKimiMLAAttention, AklrKimiK3DSAAttention))
+            self._front = AklrMLAFront(self, vllm_config) if is_mla else None
 
     def forward_attn_residual(
         self,
@@ -780,35 +784,13 @@ class AklrKimiDecoderLayer(KimiDecoderLayer):  # type: ignore[misc]  # vLLM's cl
         block_residual: torch.Tensor,
         prefix_delta: torch.Tensor | None,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        # vLLM's, but for the attention residuals
+        # vLLM's, but for the attention residuals and for the attention's front
         prefix_sum = hidden_states
-        attention_quant_key = (
-            self.self_attn.get_input_quant_key()
-            if isinstance(self.self_attn, (KimiK3DeltaAttention, KimiMLAAttention))
-            else None
-        )
-        hidden_states = self._attn_res(
-            prefix_sum,
-            block_residual,
-            self.self_attention_res_proj,
-            self.self_attention_res_norm,
-            self.prev_valid_blocks,
-            delta=prefix_delta,
-            output_norm=self.input_layernorm,
-            write_block=self.is_block_write_layer,
-            quant_key=attention_quant_key,
-        )
-
+        attended = self._attend_residual(positions, prefix_sum, block_residual, prefix_delta)
         if self.is_block_write_layer:
-            prefix_sum = None
-
-        hidden_states = self._run_self_attn(positions, hidden_states)
-
-        if prefix_sum is None:
-            prefix_sum = hidden_states
-            prefix_delta = None
+            prefix_sum, prefix_delta = attended, None
         else:
-            prefix_delta = hidden_states
+            prefix_delta = attended
 
         mlp_valid_blocks = self.prev_valid_blocks + (1 if self.is_block_write_layer else 0)
         hidden_states = self._attn_res(
@@ -824,6 +806,35 @@ class AklrKimiDecoderLayer(KimiDecoderLayer):  # type: ignore[misc]  # vLLM's cl
 
         hidden_states = self.mlp(hidden_states)
         return prefix_sum, block_residual, hidden_states
+
+    def _attend_residual(
+        self,
+        positions: torch.Tensor,
+        prefix: torch.Tensor,
+        blocks: torch.Tensor,
+        delta: torch.Tensor | None,
+    ) -> torch.Tensor:
+        """The attention on the residual before it; writes prefix and blocks as the residual does."""
+        core = None if self._front is None else self._front.run(positions, prefix, blocks, delta)
+        if core is not None:
+            return self.self_attn.o_proj(core)[0]  # type: ignore[no-any-return]  # untyped here
+        attention_quant_key = (
+            self.self_attn.get_input_quant_key()
+            if isinstance(self.self_attn, (KimiK3DeltaAttention, KimiMLAAttention))
+            else None
+        )
+        hidden_states = self._attn_res(
+            prefix,
+            blocks,
+            self.self_attention_res_proj,
+            self.self_attention_res_norm,
+            self.prev_valid_blocks,
+            delta=delta,
+            output_norm=self.input_layernorm,
+            write_block=self.is_block_write_layer,
+            quant_key=attention_quant_key,
+        )
+        return self._run_self_attn(positions, hidden_states)  # type: ignore[no-any-return]  # vLLM's
 
 
 class AklrKimiLinearModel(KimiLinearModel):  # type: ignore[misc]  # vLLM's class

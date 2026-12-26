@@ -112,3 +112,28 @@ def aiter_on() -> Iterator[None]:
         stack.enter_context(set_env_var("VLLM_ROCM_USE_AITER", "1"))
         rocm_aiter_ops.refresh_env_variables()
         yield
+
+
+def rms_norm(rows: torch.Tensor, weight: torch.Tensor, eps: float) -> torch.Tensor:
+    """vLLM's RMSNorm of the rows, by the implementation a server's config picks: AITER's."""
+    # on use: AKLR also loads without vLLM
+    from vllm import ir
+
+    norm, config = _rms_norm_module(len(weight), eps)
+    norm.weight.data = weight
+    with (
+        config.kernel_config.ir_op_priority.set_priority(),
+        ir.enable_torch_wrap(config.compilation_config.ir_enable_torch_wrap),
+    ):
+        return norm(rows)  # type: ignore[no-any-return]  # vLLM's
+
+
+@functools.cache
+def _rms_norm_module(size: int, eps: float) -> tuple[Any, Any]:
+    # on use: AKLR also loads without vLLM
+    from vllm.config import VllmConfig, set_current_vllm_config
+    from vllm.model_executor.layers.layernorm import RMSNorm
+
+    config = VllmConfig()
+    with torch.device("cpu"), set_current_vllm_config(config):
+        return RMSNorm(size, eps=eps), config
