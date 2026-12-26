@@ -423,8 +423,9 @@ def test_kernels_that_cannot_be_compiled_ahead_are_left_out(operator, dist_opera
     files.append(put_kernel(dist_operator, "000000e1", of_several_gpus))
     assert build_ahead(files, here(), aot_dir) == 0
     assert files_in(aot_dir) == {f"{here()}/manifest.json"}
-    (warning,) = [record.message for record in log.records if record.levelname == "WARNING"]
-    assert warning.startswith("kernel 000000b1 is not compiled ahead: ") and "is not >=99" in warning
+    unmet, dist = [record.message for record in log.records if record.levelname == "WARNING"]
+    assert unmet.startswith("kernel 000000b1 is not compiled ahead: ") and "is not >=99" in unmet
+    assert dist == "kernel 000000e1 is not compiled ahead: its entry is called on several GPUs"
 
 
 @pytest.mark.parametrize(("sizes", "each"), [((3, 9), range(3, 10)), ((1, 64), range(1, 65)), ((1, 65), ())])

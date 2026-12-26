@@ -372,7 +372,7 @@ python3 -m aklr build --arch gfx950
 规则：
 
 - 编译和运行要用同一个镜像。库的版本或安装路径不同，产物可能用不上。
-- 多卡算子的 `triton` 和 `flydsl` kernel，以及本机不满足 `requires` 的 kernel，会跳过。
+- 多卡算子的 `triton` 和 `flydsl` kernel，以及本机不满足 `requires` 的 kernel，会跳过，日志里有警告。
 - `triton` 和 `flydsl` 的 kernel 用每条 workload 的测试输入各调用一次入口。workload 只有一个维度是范围，并且不超过 64 个大小时，每个大小也各调用一次。
 - 入口读取张量里的值，或者什么都没有编译，算编译失败。
 - 全部编译成功后，才替换这种架构原来的全部产物。有一个 kernel 编译失败，命令就报错退出，原来的产物不变。

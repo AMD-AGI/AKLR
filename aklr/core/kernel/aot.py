@@ -22,7 +22,7 @@ from aklr.core.operator import DistOperator, FixedValue, Operator, RangeValue, W
 from aklr.core.platform.device import Arch
 from aklr.core.platform.versions import toolchain, unsatisfied_requirements
 
-MAX_SIZES = 64  # of a range compiled at every size
+_MAX_SIZES = 64  # of a range compiled at every size
 
 
 def build_artifacts(
@@ -41,87 +41,89 @@ def build_artifacts(
     for kernel, operator in kernels:
         if kernel.arch != arch:
             continue
-        by_calling = isinstance(BUILDERS[kernel.language], DslBuilder)
-        missed = unsatisfied_requirements(operator.requires) + unsatisfied_requirements(kernel.requires)
-        if by_calling and issubclass(operator, DistOperator):
-            skipped.append(kernel.id)
-        elif missed:
-            logger.warning("kernel %s is not compiled ahead: %s", kernel.id, "; ".join(missed))
+        reasons = unsatisfied_requirements(operator.requires) + unsatisfied_requirements(kernel.requires)
+        if issubclass(operator, DistOperator) and isinstance(BUILDERS[kernel.language], DslBuilder):
+            reasons.append("its entry is called on several GPUs")
+        if reasons:
+            logger.warning("kernel %s is not compiled ahead: %s", kernel.id, "; ".join(reasons))
             skipped.append(kernel.id)
         else:
             codes.setdefault(artifact_path(kernel), []).append((kernel, operator))
     if disable_jit and skipped:
-        raise ValueError(f"kernels that cannot be compiled ahead: {', '.join(skipped)}")
+        raise ValueError(
+            f"with JIT disabled, leave out the kernels that cannot be compiled ahead: {', '.join(skipped)}"
+        )
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out) as temporary:
         built = Path(temporary)
+        (built / arch).mkdir()
         pool = ProcessPoolExecutor(workers, get_context("spawn"))
         try:
-            (built / arch).mkdir()
             compiling = {
                 pool.submit(_compile, of_code, built / path): of_code for path, of_code in codes.items()
             }
-            for compiled in as_completed(compiling):
-                ids = ", ".join(kernel.id for kernel, _ in compiling[compiled])
+            for done in as_completed(compiling):
+                ids = ", ".join(kernel.id for kernel, _ in compiling[done])
                 try:
-                    seconds = compiled.result()
+                    seconds = done.result()
                 except Exception as error:
                     error.add_note(f"compiling {ids}")
                     raise
                 logger.info("kernels %s are compiled in %.1f s", ids, seconds)
-            (built / arch / "manifest.json").write_text(json.dumps(toolchain(), indent=2) + "\n")
-            if (out / arch).exists():
-                (out / arch).rename(built / "replaced")  # deleted with built
-            (built / arch).rename(out / arch)
         finally:
             pool.shutdown(cancel_futures=True)  # begins no other, waits for those begun
+        (built / arch / "manifest.json").write_text(json.dumps(toolchain(), indent=2) + "\n")
+        if (out / arch).exists():
+            (out / arch).rename(built / "replaced")  # deleted with built
+        (built / arch).rename(out / arch)
     return len(codes)
 
 
 def _compile(kernels: list[tuple[Kernel, type[Operator]]], directory: Path) -> float:
     """In a process of the pool: compiles one code, that of the kernels, into directory. Returns seconds."""
     started = time.monotonic()
-    kernel, _ = kernels[0]
+    code = kernels[0][0]  # any of the kernels
+    builder = BUILDERS[code.language]
+    write_sources(code.sources, directory)
+    if not isinstance(builder, DslBuilder):
+        builder.compile(code, directory)
+        builder.load(code, directory)  # raises here, not in serving, where it cannot be loaded
+        return time.monotonic() - started
     compiled = directory / "compiled"  # the language's own cache, of which the artifact gets a copy
-    builder = BUILDERS[kernel.language]
-    by_calling = isinstance(builder, DslBuilder)
-    if by_calling:
-        os.environ |= {
-            "TRITON_CACHE_DIR": str(compiled),
-            "TRITON_STORE_BINARY_ONLY": "1",
-            "FLYDSL_RUNTIME_CACHE_DIR": str(compiled),
-            "FLYDSL_GPU_ARCH": kernel.arch,
-        }
-        os.environ.pop("ARCH", None)  # some versions of FlyDSL prefer it to FLYDSL_GPU_ARCH
-        use_fake_gpu(kernel.language, Arch(kernel.arch))
-    write_sources(kernel.sources, directory)
-    builder.compile(kernel, directory)
-    entry = builder.load(kernel, directory)  # raises here, not in serving, where it cannot be loaded
-    if by_calling:
-        for kernel, operator in kernels:
-            for workload in kernel.workloads:
-                for part in (workload, *_each_size(workload, operator)):
-                    for inputs in operator.inputs_from_workload(part, seed=0):
-                        call_without_data(entry, inputs)
-        if not any(compiled.glob("*/*")):
-            raise RuntimeError(f"{kernel.entry} compiles nothing")
-    if compiled.exists():
-        unread = shutil.ignore_patterns("*.lock", "*.source", "__grp__*")  # by what loads the artifact
-        # copyfile leaves the modes behind: FlyDSL's cache is its owner's alone, an artifact is for all users
-        shutil.copytree(compiled, directory / "cache", ignore=unread, copy_function=shutil.copyfile)
-        shutil.rmtree(compiled)
+    os.environ |= {
+        "TRITON_CACHE_DIR": str(compiled),
+        "TRITON_STORE_BINARY_ONLY": "1",
+        "FLYDSL_RUNTIME_CACHE_DIR": str(compiled),
+        "FLYDSL_GPU_ARCH": code.arch,
+    }
+    os.environ.pop("ARCH", None)  # some versions of FlyDSL prefer it to FLYDSL_GPU_ARCH
+    use_fake_gpu(code.language, Arch(code.arch))
+    entry = builder.load(code, directory)
+    for kernel, operator in kernels:
+        for workload in kernel.workloads:
+            for part in (workload, *_each_size(workload, operator)):
+                for inputs in operator.inputs_from_workload(part, seed=0):
+                    call_without_data(entry, inputs)
+    if not any(compiled.glob("*/*")):
+        raise RuntimeError(f"{code.entry} compiles nothing")
+    unread = shutil.ignore_patterns("*.lock", "*.source", "__grp__*")  # by what loads the artifact
+    # copyfile leaves the modes behind: FlyDSL's cache is its owner's alone, an artifact is for all users
+    shutil.copytree(compiled, directory / "cache", ignore=unread, copy_function=shutil.copyfile)
+    shutil.rmtree(compiled)
     return time.monotonic() - started
 
 
 def _each_size(workload: Workload, operator: type[Operator]) -> Iterator[Workload]:
-    """The workload at each size of its range, where it has one of MAX_SIZES or fewer and is otherwise fixed
+    """The workload at each size of its range, where it has one of _MAX_SIZES or fewer and is otherwise fixed
     in full: its test inputs are of some sizes only, and a kernel may be compiled another way for each.
     """
-    ranges = {name: value for name, value in workload.axes.items() if isinstance(value, RangeValue)}
-    if len(ranges) == 1:
-        ((name, value),) = ranges.items()
-        if value.max - value.min < MAX_SIZES:
-            for size in range(value.min, value.max + 1):
-                sized = replace(workload, axes=workload.axes | {name: FixedValue(size=size)}, traces=[])
-                if operator.is_fixed(sized):
-                    yield sized
+    ranges = [(name, value) for name, value in workload.axes.items() if isinstance(value, RangeValue)]
+    if len(ranges) != 1:
+        return
+    name, value = ranges[0]
+    if value.max - value.min >= _MAX_SIZES:
+        return
+    for size in range(value.min, value.max + 1):
+        sized = replace(workload, axes=workload.axes | {name: FixedValue(size=size)}, traces=[])
+        if operator.is_fixed(sized):
+            yield sized

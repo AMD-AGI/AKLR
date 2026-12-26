@@ -34,10 +34,9 @@ class Builder(ABC):
     language can be built once it has a Builder in BUILDERS.
     """
 
-    def compile(self, kernel: Kernel, directory: Path) -> None:  # noqa: B027 - not every language needs it
-        """Compiles the kernel's sources in directory, where they are not compiled yet. Does nothing for a
-        language that compiles as its kernels run.
-        """
+    @abstractmethod
+    def compile(self, kernel: Kernel, directory: Path) -> None:
+        """Compiles the kernel's sources in directory, where they are not compiled yet."""
 
     @abstractmethod
     def load(self, kernel: Kernel, directory: Path) -> Callable[..., Any]:
@@ -69,31 +68,37 @@ class DslBuilder(PythonBuilder):
     """
 
     def __init__(self) -> None:
-        self._artifacts: dict[str, Path] = {}  # the caches compiled ahead, by the kernel's directory
+        self.artifacts: dict[str, Path] = {}  # the caches compiled ahead, by the kernel's directory
         self.missed = 0  # the versions asked for that no artifact has, or not one that loads
+
+    def compile(self, kernel: Kernel, directory: Path) -> None:
+        """Nothing: the language compiles as the kernel runs."""
 
     def load(self, kernel: Kernel, directory: Path) -> Callable[..., Any]:
         cache = directory / "cache"
         if cache.is_dir():  # compiled ahead
-            if not self._artifacts:
+            if not self.artifacts:
                 self._wrap_cache_manager()
-            self._artifacts[directory.name] = cache
+            self.artifacts[directory.name] = cache
         return super().load(kernel, directory)
 
-    def has_artifact(self, name: str) -> bool:
-        """Whether a kernel compiled ahead was loaded from the directory of that name."""
-        return name in self._artifacts
-
-    def _find(self, path: str) -> Path | None:
-        """What was compiled ahead at path, which has a key of all it was compiled from, so any kernel's is
-        right.
+    def _load_version(self, path: str, read: Callable[[Path], Any]) -> Any:
+        """What read makes of the version compiled ahead at path in a cache, None where there is none or it
+        does not load. The path has a key of all the version was compiled from, so any kernel's is right.
         """
-        caches = list(self._artifacts.values())  # a copy: another thread may be loading a kernel
-        return next((found for cache in caches if (found := cache / path).exists()), None)
+        caches = list(self.artifacts.values())  # a copy: another thread may be loading a kernel
+        version = next((cache / path for cache in caches if (cache / path).exists()), None)
+        if version is None:
+            return None
+        try:
+            return read(version)
+        except Exception as error:  # noqa: BLE001 - as in build, compiling does without it
+            logger.warning("%s is compiled ahead, but does not load: %s", version, error)
+            return None
 
     @abstractmethod
     def _wrap_cache_manager(self) -> None:
-        """Has the language's cache manager look in the artifacts first, by _find, from now on."""
+        """Has the language's cache manager ask _load_version first, from now on."""
 
 
 class TritonBuilder(DslBuilder):
@@ -105,17 +110,17 @@ class TritonBuilder(DslBuilder):
 
         manager_class = knobs.cache.manager_class or FileCacheManager
 
+        def read(version: Path) -> dict[str, str]:  # as Triton's own get_group gives them
+            (metadata,), (code_object,) = version.glob("*.json"), version.glob("*.hsaco")
+            json.loads(metadata.read_text())
+            return {file.name: str(file) for file in (metadata, code_object)}
+
         def manager(key: str, **kwargs: bool) -> Any:
             """The cache of one version. kwargs ask for the one Triton dumps to, or overrides from."""
-            directory = None if kwargs or knobs.compilation.always_compile else self._find(key)
-            if directory is not None:
-                try:
-                    (metadata,), (code_object,) = directory.glob("*.json"), directory.glob("*.hsaco")
-                    json.loads(metadata.read_text())
-                    files = {file.name: str(file) for file in (metadata, code_object)}
+            if not kwargs and not knobs.compilation.always_compile:
+                files = self._load_version(key, read)
+                if files is not None:
                     return types.SimpleNamespace(get_group=lambda _: files)
-                except Exception as error:  # noqa: BLE001 - as in build, compiling does without it
-                    logger.warning("%s is compiled ahead, but does not load: %s", directory, error)
             own = manager_class(key, **kwargs)
             original_get_group = own.get_group
 
@@ -141,14 +146,12 @@ class FlydslBuilder(DslBuilder):
 
         def get(manager: Any, key: str) -> Any:
             if key not in manager.memory_cache:
-                version = self._find(f"{manager.cache_dir.name}/{manager._cache_file(key).name}")
-                if version is not None:
-                    try:
-                        manager.memory_cache[key] = pickle.loads(version.read_bytes())
-                    except Exception as error:  # noqa: BLE001 - as in build, compiling does without it
-                        logger.warning("%s is compiled ahead, but does not load: %s", version, error)
-                if key not in manager.memory_cache:
+                path = f"{manager.cache_dir.name}/{manager._cache_file(key).name}"
+                compiled = self._load_version(path, lambda file: pickle.loads(file.read_bytes()))
+                if compiled is None:
                     self.missed += 1
+                else:
+                    manager.memory_cache[key] = compiled
             return original_get(manager, key)
 
         JitCacheManager.get = get
@@ -307,13 +310,13 @@ BUILDERS: dict[str, Builder] = {
 
 
 def build(kernel: Kernel) -> Callable[..., Any]:
-    """The kernel's entry, ready to call, loaded by its language's Builder: from aot_directory where it was
+    """The kernel's entry, ready to call, loaded by its language's Builder: from its artifact where it was
     compiled ahead and loads. Else its sources are written once to a directory named after its code_hash,
     under $AKLR_KERNEL_CACHE_DIR (~/.cache/aklr/kernels by default), and compiled there.
     """
     builder = BUILDERS[kernel.language]
     try:
-        directory = aot_directory(kernel)
+        directory = _artifact_directory(kernel)
         if directory is not None:
             entry = builder.load(kernel, directory)
             logger.info("kernel %s is compiled ahead", kernel.id)
@@ -321,7 +324,7 @@ def build(kernel: Kernel) -> Callable[..., Any]:
     except Exception as error:  # noqa: BLE001 - whatever is wrong with an artifact, compiling does without it
         logger.warning("kernel %s is compiled ahead, but does not load: %s", kernel.id, error)
     root = Path(os.environ.get("AKLR_KERNEL_CACHE_DIR", Path.home() / ".cache" / "aklr" / "kernels"))
-    directory = root / kernel.code_hash()[:16]
+    directory = root / artifact_path(kernel).name
     if not directory.exists():
         write_sources(kernel.sources, directory)
     builder.compile(kernel, directory)
@@ -331,24 +334,25 @@ def build(kernel: Kernel) -> Callable[..., Any]:
 def versions_missed(kernel: Kernel) -> int:
     """How many versions were asked for so far that the artifacts lack, 0 where the kernel has loaded none."""
     builder = BUILDERS[kernel.language]
-    if isinstance(builder, DslBuilder) and builder.has_artifact(artifact_path(kernel).name):
+    if isinstance(builder, DslBuilder) and artifact_path(kernel).name in builder.artifacts:
         return builder.missed
     return 0
 
 
 def artifact_path(kernel: Kernel) -> Path:
-    """Where in AOT_DIR the kernel's code compiled ahead is. The last part names what is loaded from it, so
-    it is as in the cache.
+    """Where in AOT_DIR the kernel's code compiled ahead is. The last part names what is loaded from it, and
+    its directory in the cache too.
     """
     return Path(kernel.arch, kernel.code_hash()[:16])
 
 
-def aot_directory(kernel: Kernel) -> Path | None:
+def _artifact_directory(kernel: Kernel) -> Path | None:
     """The directory of the kernel's code compiled ahead, None where there is none this process can use."""
     directory = AOT_DIR / artifact_path(kernel)
     if not directory.is_dir():
         return None
-    built, here = json.loads((AOT_DIR / kernel.arch / "manifest.json").read_text()), toolchain()
+    built = json.loads((AOT_DIR / kernel.arch / "manifest.json").read_text())
+    here = toolchain()
     if built != here:
         logger.warning("kernels compiled ahead are not used: of %s, here is %s", built, here, once=True)
         return None
