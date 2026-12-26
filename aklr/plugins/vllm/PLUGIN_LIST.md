@@ -169,6 +169,10 @@ MTP 和 DSpark 是草稿模型，架构名和主模型不同，所以单独登�
 |---|---|---|
 | Gemma RMSNorm，可以连同前面的残差相加 | `vllm.minimax_m3_gemma_rms_norm@1` | `models/minimax_m3/layers/gemma_rms_norm/` |
 | 视觉塔的 GELU MLP | `vllm.minimax_m3_vl_gelu_mlp@1` | `models/minimax_m3/layers/vision_mlp/` |
+| MoE 前段：多卡求和、残差相加、norm、router、选专家和排序，多卡 | `vllm.minimax_m3_moe_front@1` | `models/minimax_m3/layers/moe_front/` |
+| decode 的 routed experts 和 shared expert | `vllm.minimax_m3_moe_half@1` | `models/minimax_m3/layers/moe_half/` |
+| MoE 后段：多卡求和、残差相加、下一层的输入 norm，多卡 | `vllm.minimax_m3_moe_tail@1` | `models/minimax_m3/layers/moe_tail/` |
+| attention 之后的多卡求和、残差相加和 norm，多卡 | `vllm.minimax_m3_attention_norm@1` | `models/minimax_m3/layers/attention_norm/` |
 
 `models/muse_spark/` 里已有的块：
 
