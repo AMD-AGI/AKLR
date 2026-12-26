@@ -45,6 +45,7 @@ import torch.distributed as dist
 
 from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.runtime.dispatch import FallbackReason, api
+from aklr.plugins.vllm import ranks
 from aklr.plugins.vllm.models.kimi_k3.dsa_front.contract import KIMI_K3_DSA_FRONT
 from aklr.plugins.vllm.models.kimi_k3.mla_front import failstop
 from aklr.plugins.vllm.models.kimi_k3.mla_front.api import _all_ranks, _db, _rep, _step_seconds
@@ -317,6 +318,11 @@ def front(model, i: int, positions, prefix, bank, delta):
     where the layer's front is vLLM's own (its check runs here, at an eager call)."""
     layer = model.layers[i]
     if getattr(getattr(getattr(layer, "self_attn", None), "mla_attn", None), "indexer", None) is None:
+        return None
+    if ranks.micro_batched():
+        _once(
+            "declines: the step runs as micro-batches, two launches in flight at once on one card's buffers"
+        )
         return None
     capturing = torch.cuda.is_current_stream_capturing()
     st = _LAYERS.get(id(layer))

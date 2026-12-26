@@ -13,7 +13,7 @@ from aklr.core.contract.registry import ContractRegistry
 from aklr.core.runtime.builder import Runnable, RunnableMetadata
 from aklr.core.runtime.dispatch import DispatchTable, FallbackReason
 
-_GATED = "sglang/models/kimi_k3/impls/flydsl/kimi_k3_dcp_verify_exchange_tp_size8_gate_n_heads96_head_dim128/"
+_GATED = "sglang/models/kimi_k3/impls/flydsl/kimi_k3_dcp_verify_exchange_tp_size8_gate_strided_rows_n_heads96_head_dim128/"
 
 
 def _schema(name: str):
@@ -48,12 +48,13 @@ def _call(rows: int):
         "tp_size": 8,
         "base_e": True,
         "out": torch.empty(rows, 12, 128, dtype=torch.bfloat16),
+        "storage": "strided_rows",  # as the route names it
     }
 
 
 def test_rows_past_128_are_the_new_schemas_and_8_rows_stay_unserved(monkeypatch):
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
-    old, new = _schema("3cfe5d5832d6ea1d.json"), _schema("57684386971f1634.json")
+    old, new = _schema("65c74df659fe0a47.json"), _schema("e2779e7b584d228e.json")
     contract = ContractRegistry.default().get("kimi_k3_dcp_verify_exchange@1.0")
     table = DispatchTable.from_schemas(
         contract,
@@ -61,7 +62,7 @@ def test_rows_past_128_are_the_new_schemas_and_8_rows_stay_unserved(monkeypatch)
         [(old, _runnable(old, "up_to_128"), old.workloads), (new, _runnable(new, "past_128"), new.workloads)],
         min_speedup=1.05,
     )
-    for rows in (16, 64, 128):
+    for rows in (5, 10, 16, 64, 128):
         assert table.lookup(_call(rows))[2].metadata.misc == {"tag": "up_to_128"}
     for rows in (144, 256, 384):
         assert table.lookup(_call(rows))[2].metadata.misc == {"tag": "past_128"}
