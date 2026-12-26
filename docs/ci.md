@@ -120,7 +120,18 @@ tests 测框架，见 [../tests/README.md](../tests/README.md)。每个 PR 都�
 
 三个任务都检查正确性，也都测速。`aklr/plugins/aiter` 下的 kernel 在三个任务里都要评测，因为三个镜像里的 aiter 版本可能不同，同一个 kernel 的加速比也可能不同。镜像里的库不满足 kernel 或算子的 `requires` 时，评测会跳过这个 kernel。例如 SGLang 1.0.0 的镜像自带的 aiter 是 0.1.29，所以 SGLang 任务现在会跳过 `aklr/plugins/aiter` 下的 kernel。
 
-### 5.3 结果只由 CI 写
+### 5.3 先提前编译，再评测
+
+每个任务先在自己的镜像里提前编译要评测的 kernel，再用编译好的产物评测，这样测到的就是发布之后用户运行的代码。要编译的 kernel 用 `--kernels` 给出：
+
+```bash
+python3 -m aklr build --arch <架构> --kernels <要评测的 kernel>
+python3 -m aklr evaluate --kernels <要评测的 kernel> --out <目录>
+```
+
+没有写 `precompile` 的 `triton` 和 `flydsl` kernel 不会提前编译，评测时当场编译。提前编译见 [../aklr/core/README.md](../aklr/core/README.md) 第 3.6 节。
+
+### 5.4 结果只由 CI 写
 
 - PR 上的评测只给出结论，不写结果文件。
 - PR 合入之后再评测一次，由机器人把结果文件写回仓库。

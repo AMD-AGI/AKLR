@@ -48,7 +48,7 @@ def evaluate(
     repeats seeds are drawn from seed, each making a group of inputs or more per workload. Where no task
     needs a GPU, as static_check alone, devices may be empty, and every kernel is checked.
     """
-    read = [_read_kernel(path) for path in paths]
+    read = [read_kernel(path) for path in paths]
     operators = {kernel.id: operator for kernel, operator in read}
     kernels = [kernel for kernel, _ in read]
     if len(operators) < len(kernels):
@@ -95,7 +95,7 @@ def evaluate(
             yield dataclasses.replace(unfilled[kernel.id], results=results)
 
 
-def _read_kernel(path: Path) -> tuple[Kernel, type[Operator]]:
+def read_kernel(path: Path) -> tuple[Kernel, type[Operator]]:
     """The kernel in the file at path, and its operator: the one the file names, defined in the operator.py
     of the operator's directory, in whose impls/<arch>/ the file is, arch the kernel's.
     """

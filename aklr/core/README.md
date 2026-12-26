@@ -7,7 +7,7 @@ core 定义算子、kernel、结果文件是什么，并在运行时为每一次
 | 文件或目录 | 内容 |
 |---|---|
 | `operator/` | 算子：接口、Reference、Baseline、Initializer、判据、workload |
-| `kernel/` | kernel：读取和检查 kernel 文件，编译和加载，结果文件，合格的判断 |
+| `kernel/` | kernel：读取和检查 kernel 文件，编译、提前编译和加载，结果文件，合格的判断 |
 | `runtime/` | 运行时：为每一次调用选择 kernel |
 | `platform/` | 本机的信息：GPU 的架构和型号，安装的库的版本，环境变量开关 |
 | `logger.py` | 日志 |
@@ -191,7 +191,10 @@ class Sum(Operator):
 | `language` | 写 kernel 用的语言，见 3.4 | `triton`、`flydsl`、`hip`、`asm` 之一 |
 | `requires` | 需要的库和版本，例如 `{"triton": ">=3.8"}` | 必须写 `language` 这一项的版本。源码用到的其他库，也把版本写在这里 |
 | `entry` | 入口，写成 `文件::函数`，见 3.3 | 文件在 `sources` 里 |
+| `precompile` | 提前编译时调用的函数，写成 `文件::函数`，见 3.4.1 | 可以不写。只用于 `triton` 和 `flydsl` |
 | `sources` | 源码。一个字典，键是文件名，值是文件的内容 | 路径不能是绝对路径，不能含 `..` |
+
+不能有表里没有的字段。
 
 ### 3.2 workload
 
@@ -245,6 +248,50 @@ trace 是从枚举不了的那些量里抽出来的点，评测在这些点上�
 2. **入口**：`entry` 指向的文件里的一个顶层函数，例如 `kernel.py::run`。
 3. **`requires`**：例如 `{"triton": ">=3.8"}`、`{"flydsl": ">=0.5.1"}`。版本是指安装的 pip 包的版本。
 4. **规则**：源码能被解析；不 import `aklr`、`aiter`、`sglang`、`vllm`；不影响整个进程，例如不修改 torch 的全局设置，不读写文件，不 `print`。这是 `static_check` 的第 1 到 4 条。
+5. **`precompile`**：可以不写，需要提前编译（见 3.6）时才写。`triton` 和 `flydsl` 的 kernel 在运行时才编译，一份源码可能编译出几个版本，AKLR 不知道有哪些，所以由 kernel 自己提供一个函数来编译它们。`triton` 用 `warmup` 编译：
+
+   ```python
+   import torch
+   import triton
+   import triton.language as tl
+
+
+   @triton.jit
+   def add(a, b, y, n, BLOCK: tl.constexpr):
+       i = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
+       tl.store(y + i, tl.load(a + i, mask=i < n) + tl.load(b + i, mask=i < n), mask=i < n)
+
+
+   def launch_of(a, b, y):
+       n = a.numel()
+       block = 1024 if n >= 65536 else 256
+       return (triton.cdiv(n, block),), (a, b, y, n, block)
+
+
+   def run(a, b):
+       y = torch.empty_like(a)
+       grid, args = launch_of(a, b, y)
+       add[grid](*args)
+       return y
+
+
+   def precompile(a, b):
+       grid, args = launch_of(a, b, torch.empty_like(a))
+       add.warmup(*args, grid=grid)
+   ```
+
+   `flydsl` 用 `flyc.compile` 编译，第一个参数是 `@flyc.jit` 的函数，后面是启动它时的参数，其中 stream 写 `fx.Stream(None)`：
+
+   ```python
+   def precompile(a, b):
+       flyc.compile(add, *launch_of(a, b, torch.empty_like(a)), fx.Stream(None))
+   ```
+
+   这个函数的规则：
+   - 参数与入口相同。提前编译时，每组测试输入调用它一次，张量都在 CPU 上，不能依赖张量里的值。
+   - 编译 workload 会用到的所有版本。例如上面的 `n` 是范围，并且跨过 65536 时，两种 `BLOCK` 都要编译。
+   - 只编译，不启动 kernel，不使用 GPU。
+   - 不能用于多卡算子。
 
 #### 3.4.2 `hip`
 
@@ -331,13 +378,57 @@ trace 是从枚举不了的那些量里抽出来的点，评测在这些点上�
 
 ### 3.5 编译和缓存
 
-kernel 在第一次被调用时编译。源码写到 `$AKLR_KERNEL_CACHE_DIR` 下，默认是 `~/.cache/aklr/kernels`，每个 kernel 一个目录，目录名取自 kernel 代码的哈希。
+kernel 在第一次被调用时编译，提前编译过的除外，见 3.6。源码写到 `$AKLR_KERNEL_CACHE_DIR` 下，默认是 `~/.cache/aklr/kernels`，每个 kernel 一个目录，目录名取自 kernel 代码的哈希。
 
 | 语言 | 编译的结果放在哪里 |
 |---|---|
 | `triton`、`flydsl` | 它们自己的缓存 |
 | `hip` | 这个 kernel 的目录下。torch 或 ROCm 的版本变了，会重新编译 |
 | `asm` | 这个 kernel 的目录下。ROCm 的版本变了，会重新汇编 |
+
+### 3.6 提前编译
+
+kernel 第一次被调用时要等它编译完。提前编译好，运行时就直接加载，不用等。编译的结果称为产物，放在 `aklr/data/aot/` 下，构建 wheel 时一起打包。
+
+提前编译一种架构的 kernel，不需要 GPU：
+
+```bash
+python3 -m aklr build --arch gfx950
+```
+
+参数：
+
+| 参数 | 含义 | 默认值 |
+|---|---|---|
+| `--arch` | GPU 架构，`gfx942` 或 `gfx950` | 必填 |
+| `--kernels` | 要编译的 kernel 文件或目录，可以给多个 | `aklr/plugins` 下这种架构的所有 kernel |
+| `--workers` | 同时编译几份代码。内存不够时调小 | `8` |
+| `--disable-jit` | 有 kernel 不能提前编译就报错，不留到运行时编译 | 关闭 |
+
+规则：
+
+- 编译和运行要用同一个镜像。库的版本或安装路径不同，产物可能用不上。
+- `hip` 和 `asm` 的 kernel 都能提前编译，`triton` 和 `flydsl` 的要写 `precompile`，见 3.4.1。没有写的，以及本机不满足 `requires` 的，会跳过。
+- 全部编译成功后，才替换这种架构原来的全部产物。有一个 kernel 编译失败，命令就报错退出，原来的产物不变。
+- 每份代码的编译耗时写在 INFO 级别的日志里，设 `AKLR_LOG_LEVEL=INFO` 才显示。
+
+产物的目录：
+
+```
+aklr/data/aot/gfx950/
+├── manifest.json     编译时 torch、HIP、triton、flydsl 的版本
+└── <哈希>/            一份代码的源码和编译的结果。目录名取自 kernel 代码的哈希，代码相同的 kernel 共用一份
+    └── cache/        triton 和 flydsl 编译出的各个版本
+```
+
+下面的情况用不上产物，kernel 仍然在第一次被调用时编译：
+
+| 情况 | 说明 |
+|---|---|
+| 没有这份代码的产物 | kernel 的代码改动后，哈希不同，要重新提前编译 |
+| 本机的 torch、HIP、triton 或 flydsl 的版本与 `manifest.json` 不同 | 日志里有警告 |
+| 产物加载时报错 | 日志里有警告 |
+| `triton` 或 `flydsl` 的产物里没有这次调用要用的版本 | 只编译缺少的版本，日志里没有提示 |
 
 ## 4 合格的标准
 

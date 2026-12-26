@@ -54,6 +54,20 @@ def test_a_kernel_file_written_wrong_is_refused(operator, change):
         Kernel.from_json("000000a1", operator, kernel_file([workload(4)]) | change)
 
 
+def test_precompile_is_read_and_written_back_and_is_not_in_the_code_hash(operator):
+    data = kernel_file([workload(4)])
+    with_it = Kernel.from_json("000000a1", operator, data | {"precompile": "kernel.py::any_name"})
+    assert with_it.to_json() == data | {"precompile": "kernel.py::any_name"}
+    assert with_it.code_hash() == Kernel.from_json("000000a1", operator, data).code_hash()
+    flydsl = {"language": "flydsl", "requires": {"flydsl": ">=0"}, "precompile": "kernel.py::run"}
+    assert Kernel.from_json("000000a1", operator, data | flydsl).precompile == "kernel.py::run"
+
+
+def test_an_unknown_field_is_refused_by_its_name(operator):
+    with pytest.raises(ValueError, match=r"a kernel has no \['precompiled'\]"):
+        Kernel.from_json("000000a1", operator, kernel_file([workload(4)]) | {"precompiled": "kernel.py::run"})
+
+
 def test_an_id_that_is_not_8_hex_digits_is_refused(operator):
     with pytest.raises(ValueError, match="id 'a1' is not 8 hex digits"):
         Kernel.from_json("a1", operator, kernel_file([workload(4)]))

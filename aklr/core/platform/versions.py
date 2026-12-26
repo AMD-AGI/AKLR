@@ -56,6 +56,18 @@ def _can_build(language: str) -> bool:
     return rocm is not None and Path(rocm, "bin", "hipcc").is_file() and cpp_extension.is_ninja_available()
 
 
+def toolchain() -> dict[str, str | None]:
+    """The versions of what compiled code depends on, None for what is not here. torch's and HIP's are whole,
+    with the build they are of.
+    """
+    return {
+        "torch": str(torch.__version__),
+        "hip": torch.version.hip,
+        "triton": version("triton"),
+        "flydsl": version("flydsl"),
+    }
+
+
 def unsatisfied_requirements(requires: dict[str, str]) -> list[str]:
     """What the installed libraries miss of requires, such as "aiter 0.1.29 is not ==0.1.30"; empty when
     they meet it. Versions are compared whole, whichever packaging is installed: 0.1.28.post1 is not

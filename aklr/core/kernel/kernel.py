@@ -4,7 +4,7 @@
 import hashlib
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from pathlib import PurePosixPath
 from typing import Any
 
@@ -35,12 +35,17 @@ class Kernel:
     requires: dict[str, str]  # library -> version specifier, such as {"triton": ">=3.8"}
     entry: str  # file::function, called as the operator's function is
     sources: dict[str, str]  # file -> source
+    # file::function, called as entry is, that compiles what entry launches; None: not compiled ahead
+    precompile: str | None = None
 
     @classmethod
     def from_json(cls, kernel_id: str, operator: type[Operator], data: dict[str, Any]) -> "Kernel":
         """A kernel from JSON, every field checked. Whoever reads the file adds its path to what is raised."""
         if not re.fullmatch(r"[0-9a-f]{8}", kernel_id):
             raise ValueError(f"id {kernel_id!r} is not 8 hex digits")
+        unknown = set(data) - {field.name for field in fields(cls) if field.name != "id"}
+        if unknown:
+            raise ValueError(f"a kernel has no {sorted(unknown)}")
         if data["operator"] != operator.name:
             raise ValueError(f"a kernel of {data['operator']}, not {operator.name}")
         authors = data["authors"]
@@ -57,6 +62,7 @@ class Kernel:
             requires=data["requires"],
             entry=data["entry"],
             sources=data["sources"],
+            precompile=data.get("precompile"),
         )
         if not kernel.description:
             raise ValueError("the description is empty")
@@ -77,6 +83,7 @@ class Kernel:
         return kernel
 
     def to_json(self) -> dict[str, Any]:
+        precompile = {} if self.precompile is None else {"precompile": self.precompile}
         return {
             "operator": self.operator,
             "description": self.description,
@@ -86,12 +93,14 @@ class Kernel:
             "language": self.language,
             "requires": self.requires,
             "entry": self.entry,
+            **precompile,
             "sources": self.sources,
         }
 
     def code_hash(self) -> str:
-        """sha256 of the kernel's code, its workloads left out: adding one keeps the others' results. Results
-        are checked against it, and build names its directory after it.
+        """sha256 of the kernel's code, its workloads left out: adding one keeps the others' results. So is
+        precompile, which changes nothing of a call. Results are checked against it, and build names its
+        directory after it.
         """
         code = json.dumps([self.language, self.requires, self.entry, self.sources], sort_keys=True)
         return hashlib.sha256(code.encode()).hexdigest()
