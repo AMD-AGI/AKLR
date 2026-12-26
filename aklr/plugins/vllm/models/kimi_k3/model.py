@@ -6,8 +6,8 @@ its decoder layers and their MoE, and the MTP draft model, its predictor and its
 
 They are built as vLLM 0.35.0 builds them (vllm/models/kimi_k3/amd/linear.py and mtp.py), but for the parts
 AKLR has a class of its own for. Such a part is AKLR's in a server the class supports, and vLLM's in any
-other. The attention residuals (layers/attn_res), a KDA layer's step that verifies drafts and its
-recurrences in a step with prefills (layers/kda), two projections of a DSA layer's indexer
+other. The attention residuals (layers/attn_res), a KDA layer's step that verifies drafts, with the residual
+before it, and its recurrences in a step with prefills (layers/kda), two projections of a DSA layer's indexer
 (layers/dsa_indexer_kv), under context parallel decode what comes before an MLA layer's or a DSA layer's
 attention (layers/mla_front), the choice of its tokens, the attention and its merge (layers/dsa_topk_merge,
 dsa_dcp_select, dsa_sparse_mla and dcp_combine) and the first and the last step of the latent MoE
@@ -815,7 +815,11 @@ class AklrKimiDecoderLayer(KimiDecoderLayer):  # type: ignore[misc]  # vLLM's cl
         delta: torch.Tensor | None,
     ) -> torch.Tensor:
         """The attention on the residual before it; writes prefix and blocks as the residual does."""
-        core = None if self._front is None else self._front.run(positions, prefix, blocks, delta)
+        core = None
+        if self._front is not None:
+            core = self._front.run(positions, prefix, blocks, delta)
+        elif isinstance(self.self_attn, AklrKimiK3DeltaAttention):
+            core = self.self_attn.run_from_residual(self, prefix, blocks, delta)
         if core is not None:
             return self.self_attn.o_proj(core)[0]  # type: ignore[no-any-return]  # untyped here
         attention_quant_key = (

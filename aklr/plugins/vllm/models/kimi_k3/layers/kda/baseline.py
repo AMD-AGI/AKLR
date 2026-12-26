@@ -141,6 +141,117 @@ class KimiK3KDAVerifyBaseline(Baseline):
         return {"GB/s": _state_bytes(inputs) / ms / 1e6}
 
 
+class KimiK3KDAPreBaseline(Baseline):
+    """vLLM's attn_res, input projection and f_b_proj, then AITER's fused step where it takes the state
+    pool, else vLLM's own, as KimiDecoderLayer and KimiK3DeltaAttention call them in a step that verifies
+    drafts alone.
+    """
+
+    def run(
+        self,
+        prefix: torch.Tensor,
+        delta: torch.Tensor,
+        blocks: torch.Tensor,
+        res_norm_weight: torch.Tensor,
+        res_qk_weight: torch.Tensor,
+        input_norm_weight: torch.Tensor,
+        in_weight: torch.Tensor,
+        f_b_weight: torch.Tensor,
+        states: torch.Tensor,
+        conv_weight: torch.Tensor,
+        a_log: torch.Tensor,
+        dt_bias: torch.Tensor,
+        norm_weight: torch.Tensor,
+        state_indices: torch.Tensor,
+        num_accepted_tokens: torch.Tensor,
+        lower_bound: float,
+        norm_eps: float,
+        num_blocks: int,
+        write_block: bool,
+        eps: float,
+    ) -> torch.Tensor:
+        weights = (res_norm_weight, res_qk_weight, input_norm_weight)
+        residual = (prefix, delta, blocks, weights, num_blocks, write_block, eps)
+        with aiter_on():
+            # on use: AKLR also loads without vLLM
+            from vllm.model_executor.layers.utils import dispatch_unquantized_gemm
+
+            projected = dispatch_unquantized_gemm()(None, _residual(*residual), in_weight, None)
+        held = (
+            states,
+            conv_weight,
+            a_log,
+            dt_bias,
+            norm_weight,
+            state_indices,
+            num_accepted_tokens,
+            lower_bound,
+            norm_eps,
+        )
+        return _attend(projected, f_b_weight, held)
+
+    def metrics(self, inputs: dict[str, Any], ms: float) -> dict[str, float]:
+        """TFLOPS of the two projections."""
+        weights = inputs["in_weight"].numel() + inputs["f_b_weight"].numel()
+        return {"TFLOPS": 2 * len(inputs["prefix"]) * weights / ms / 1e9}
+
+
+class KimiK3KDAPreFp8Baseline(Baseline):
+    """As KimiK3KDAPreBaseline's, but for the residual's FP8 output and AITER's FP8 projection of it."""
+
+    def run(
+        self,
+        prefix: torch.Tensor,
+        delta: torch.Tensor,
+        blocks: torch.Tensor,
+        res_norm_weight: torch.Tensor,
+        res_qk_weight: torch.Tensor,
+        input_norm_weight: torch.Tensor,
+        in_weight: torch.Tensor,
+        in_scale: torch.Tensor,
+        f_b_weight: torch.Tensor,
+        states: torch.Tensor,
+        conv_weight: torch.Tensor,
+        a_log: torch.Tensor,
+        dt_bias: torch.Tensor,
+        norm_weight: torch.Tensor,
+        state_indices: torch.Tensor,
+        num_accepted_tokens: torch.Tensor,
+        lower_bound: float,
+        norm_eps: float,
+        num_blocks: int,
+        write_block: bool,
+        eps: float,
+    ) -> torch.Tensor:
+        weights = (res_norm_weight, res_qk_weight, input_norm_weight)
+        residual = (prefix, delta, blocks, weights, num_blocks, write_block, eps)
+        with aiter_on():
+            # on use: AKLR also loads without vLLM
+            from vllm._aiter_ops import rocm_aiter_ops
+
+            codes, scale = _residual(*residual, quant_dtype=torch.float8_e4m3fn)
+            projected = rocm_aiter_ops.preshuffled_per_token_w8a8_gemm(
+                codes, in_weight, scale, in_scale, None, torch.bfloat16
+            )
+        held = (
+            states,
+            conv_weight,
+            a_log,
+            dt_bias,
+            norm_weight,
+            state_indices,
+            num_accepted_tokens,
+            lower_bound,
+            norm_eps,
+        )
+        return _attend(projected, f_b_weight, held)
+
+    def metrics(self, inputs: dict[str, Any], ms: float) -> dict[str, float]:
+        """TFLOPS of the two projections."""
+        weights = inputs["in_weight"].numel() + inputs["f_b_weight"].numel()
+        return {"TFLOPS": 2 * len(inputs["prefix"]) * weights / ms / 1e9}
+
+
 class KimiK3KDAWindowsBaseline(Baseline):
     """vLLM's fused_recurrent_kda, as KimiK3DeltaAttention._forward calls it for a step's drafts."""
 
@@ -241,6 +352,46 @@ class KimiK3KDAPrefillBaseline(Baseline):
     def metrics(self, inputs: dict[str, Any], ms: float) -> dict[str, float]:
         """Millions of tokens a second."""
         return {"Mtok/s": len(inputs["q"]) / ms / 1e3}
+
+
+def _residual(
+    prefix: torch.Tensor,
+    delta: torch.Tensor,
+    blocks: torch.Tensor,
+    weights: tuple[torch.Tensor, torch.Tensor, torch.Tensor],
+    num_blocks: int,
+    write_block: bool,
+    eps: float,
+    quant_dtype: torch.dtype | None = None,
+) -> Any:
+    # on use: AKLR also loads without vLLM
+    from vllm.models.kimi_k3.amd.ops.attn_res import attn_res
+
+    write_idx = num_blocks if write_block else -1
+    return attn_res(prefix, delta, blocks, *weights, num_blocks, write_idx, eps, eps, quant_dtype=quant_dtype)
+
+
+def _attend(
+    projected: torch.Tensor,
+    f_b_weight: torch.Tensor,
+    held: tuple[Any, ...],
+) -> torch.Tensor:
+    """The step on the input projection's rows. held are its inputs from states on."""
+    # on use: AKLR also loads without vLLM
+    from vllm.model_executor.layers.utils import dispatch_unquantized_gemm
+
+    (projection, d), heads, states = f_b_weight.shape, len(held[2]), held[0]
+    # AITER's kernel takes recurrent states a whole number of rows of d float32 apart
+    if states.stride(0) % (2 * d) == 0:
+        return KimiK3KDACoreBaseline().run(projected, f_b_weight, *held)
+    mixed_qkv, output_gate, f_a, beta = projected[:, : 4 * projection + d + heads].split(
+        (3 * projection, projection, d, heads), dim=-1
+    )
+    with aiter_on():
+        g = dispatch_unquantized_gemm()(None, f_a, f_b_weight, None)
+    out = torch.empty((len(projected), projection), dtype=projected.dtype, device=projected.device)
+    KimiK3KDAVerifyBaseline().run(mixed_qkv, g, beta, output_gate, out, *held)
+    return out
 
 
 def _state_bytes(inputs: dict[str, Any]) -> int:

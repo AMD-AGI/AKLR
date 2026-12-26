@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""Kimi-K3's KDA attention on AMD GPUs: its step that verifies drafts one launch, and its recurrences in a
-step with prefills a launch or a few each, where AKLR has a kernel.
+"""Kimi-K3's KDA attention on AMD GPUs: its step that verifies drafts one launch, with the attention residual
+before it where AKLR has a kernel for both, and its recurrences in a step with prefills a launch or a few
+each, where AKLR has a kernel.
 """
 
 from typing import Any
@@ -11,6 +12,9 @@ import torch
 from vllm import envs
 from vllm.compilation.breakable_cudagraph import eager_break_during_capture
 from vllm.forward_context import get_forward_context
+from vllm.model_executor.kernels.linear.scaled_mm.aiter import (
+    AiterPreshuffledPerTokenFp8ScaledMMLinearKernel,
+)
 from vllm.model_executor.layers.linear import UnquantizedLinearMethod
 from vllm.model_executor.layers.mamba.mamba_utils import is_conv_state_dim_first
 from vllm.model_executor.layers.mamba.ops.causal_conv1d import causal_conv1d_fn, causal_conv1d_update
@@ -23,7 +27,9 @@ from vllm.v1.attention.backends.gdn_attn import GDNAttentionMetadata
 from aklr.core.runtime import dispatcher, select
 from aklr.plugins.vllm.models.kimi_k3.layers.kda.operator import (
     KimiK3KDACore,
+    KimiK3KDAPre,
     KimiK3KDAPrefill,
+    KimiK3KDAPreFp8,
     KimiK3KDAVerify,
     KimiK3KDAWindows,
 )
@@ -40,6 +46,8 @@ class AklrKimiK3DeltaAttention(KimiK3DeltaAttention):  # type: ignore[misc]  # v
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self._core = dispatcher(KimiK3KDACore, fallback=lambda *inputs: None)
+        self._pre = dispatcher(KimiK3KDAPre, fallback=lambda *inputs: None)
+        self._pre_fp8 = dispatcher(KimiK3KDAPreFp8, fallback=lambda *inputs: None)
 
         # by the operator's names: the dispatcher may pass the inputs by name. The step's are dropped: vLLM's
         # method reads them again from the same forward context
@@ -63,6 +71,37 @@ class AklrKimiK3DeltaAttention(KimiK3DeltaAttention):  # type: ignore[misc]  # v
             )
 
         self._verify = dispatcher(KimiK3KDAVerify, fallback=original)
+
+    def run_from_residual(
+        self, layer: Any, prefix: torch.Tensor, blocks: torch.Tensor, delta: torch.Tensor | None
+    ) -> torch.Tensor | None:
+        """o_proj's input from what the decoder layer's attention residual reads, which writes prefix and
+        blocks; None where the step is not the operators' or no kernel is picked, before anything is written.
+        """
+        projection = self.in_proj_qkvgfab
+        norms = (layer.self_attention_res_norm, layer.input_layernorm)
+        if (
+            delta is None
+            or envs.VLLM_USE_BREAKABLE_CUDAGRAPH  # as in _run_core
+            or envs.VLLM_BATCH_INVARIANT
+            or norms[0].variance_epsilon != norms[1].variance_epsilon
+            or projection.bias is not None
+            or not isinstance(self.f_b_proj.quant_method, UnquantizedLinearMethod)
+        ):
+            return None
+        held = self._held(len(prefix))
+        if held is None:
+            return None
+        residual = (prefix, delta, blocks, norms[0].weight, layer.self_attention_res_proj.weight.squeeze(0))
+        scalars = (layer.prev_valid_blocks, layer.is_block_write_layer, norms[0].variance_epsilon)
+        rest = (self.f_b_proj.weight, *held, *scalars)
+        if isinstance(projection.quant_method, UnquantizedLinearMethod):
+            return self._pre(*residual, norms[1].weight, projection.weight, *rest)
+        kernel = getattr(projection.quant_method, "fp8_linear", None)
+        if isinstance(kernel, AiterPreshuffledPerTokenFp8ScaledMMLinearKernel):
+            weights = (projection.weight, projection.weight_scale)
+            return self._pre_fp8(*residual, norms[1].weight, *weights, *rest)
+        return None
 
     def forward(self, hidden_states: Any, positions: torch.Tensor) -> torch.Tensor:
         # vLLM's, but for the first two lines after the projection

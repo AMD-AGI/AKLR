@@ -10,6 +10,7 @@ import torch
 from aklr.core.operator import FixedValue, Initializer, ScalarValue, TensorValue, Workload
 
 ALIGNMENT = 16  # vLLM pads the input projection's rows to a multiple of this
+TILE = 16  # the rows and columns of a tile of AITER's shuffle_weight
 CHUNK = 64  # tokens: vLLM keeps a state at a multiple of these
 
 
@@ -45,6 +46,42 @@ class KimiK3KDACoreInitializer(Initializer):
             "projected": torch.randn(sizes["m"], sizes["columns"], generator=draw).to(torch.bfloat16),
             "f_b_weight": weight.to(torch.bfloat16),
         }
+
+
+class KimiK3KDAPreInitializer(KimiK3KDACoreInitializer):
+    """As KimiK3KDACoreInitializer's; the rows of the residual are N(0, 1) too, its scores' weight and the
+    input projection's N(0, 1 / fan-in), and its norms' weights 1 + N(0, 0.1).
+    """
+
+    def _projections(self, sizes: dict[str, int], draw: torch.Generator) -> dict[str, torch.Tensor]:
+        m, h, projection, d = (sizes[name] for name in ("m", "h", "projection", "d"))
+        made = {
+            "prefix": torch.randn(m, h, generator=draw),
+            "delta": torch.randn(m, h, generator=draw),
+            "blocks": torch.randn(m, sizes["b"], h, generator=draw),
+            "res_norm_weight": 1 + 0.1 * torch.randn(h, generator=draw),
+            "res_qk_weight": torch.randn(h, generator=draw) / h**0.5,
+            "input_norm_weight": 1 + 0.1 * torch.randn(h, generator=draw),
+            "f_b_weight": torch.randn(projection, d, generator=draw) / d**0.5,
+        }
+        in_weight = torch.randn(sizes["columns"], h, generator=draw) / h**0.5
+        return {name: values.to(torch.bfloat16) for name, values in made.items()} | self._in(in_weight)
+
+    def _in(self, weight: torch.Tensor) -> dict[str, torch.Tensor]:
+        """The input projection's inputs."""
+        return {"in_weight": weight.to(torch.bfloat16)}
+
+
+class KimiK3KDAPreFp8Initializer(KimiK3KDAPreInitializer):
+    """As KimiK3KDAPreInitializer's, the input projection's weight quantized as vLLM does it at loading: each
+    row by its largest magnitude, then in the tiles of AITER's shuffle_weight.
+    """
+
+    def _in(self, weight: torch.Tensor) -> dict[str, torch.Tensor]:
+        rows, columns = weight.shape
+        scale = weight.abs().amax(-1, keepdim=True) / torch.finfo(torch.float8_e4m3fn).max
+        tiles = (weight / scale).to(torch.float8_e4m3fn).view(rows // TILE, TILE, columns // TILE, TILE)
+        return {"in_weight": tiles.transpose(1, 2).reshape(rows, columns), "in_scale": scale}
 
 
 class KimiK3KDAVerifyInitializer(KimiK3KDACoreInitializer):

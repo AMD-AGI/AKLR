@@ -165,6 +165,7 @@ MTP 和 DSpark 是草稿模型，架构名和主模型不同，所以单独登�
 | attention residual，两种：输出 bf16、输出 FP8 | `vllm.kimi_k3_attn_res@1`、`vllm.kimi_k3_attn_res_fp8@1` | `models/kimi_k3/layers/attn_res/` |
 | KDA attention 的草稿验证步，投影之后到 o_proj 之前，AITER 的融合 kernel 可用时 | `vllm.kimi_k3_kda_core@1` | `models/kimi_k3/layers/kda/` |
 | 同上，从 f_b_proj 之后开始，AITER 的融合 kernel 不支持状态池的间距时 | `vllm.kimi_k3_kda_verify@1` | `models/kimi_k3/layers/kda/` |
+| KDA 层从 attention residual 到 o_proj 之前，草稿验证步：输入投影是 bf16、是 FP8 | `vllm.kimi_k3_kda_pre@1`、`vllm.kimi_k3_kda_pre_fp8@1` | `models/kimi_k3/layers/kda/` |
 | KDA attention，带 prefill 的步里草稿窗口的递推，在卷积之后 | `vllm.kimi_k3_kda_windows@1` | `models/kimi_k3/layers/kda/` |
 | KDA attention，带 prefill 的步里 prompt 的递推，可以在中途存 checkpoint，在卷积之后 | `vllm.kimi_k3_kda_prefill@1` | `models/kimi_k3/layers/kda/` |
 | DSA indexer 的两个投影：key 和各个 head 的权重 | `vllm.kimi_k3_dsa_indexer_kv@1` | `models/kimi_k3/layers/dsa_indexer_kv/` |

@@ -6,8 +6,8 @@ from typing import Any
 
 import torch
 
-from aklr.core.operator import Reference
-from aklr.core.operator.criteria import BF16_SNR, SNRCriterion
+from aklr.core.operator import EqualCriterion, Reference
+from aklr.core.operator.criteria import BF16_SNR, Criterion, SNRCriterion
 from aklr.core.operator.reference import Correctness
 
 L2_EPS = 1e-6  # under the root of q's and k's norms
@@ -22,34 +22,30 @@ OUT_SNR = SNRCriterion(min_db=35)
 class _KDAReference(Reference):
     """The step in float32, token by token, rounded to bf16 where vLLM rounds: g and out."""
 
+    conv_criterion: Criterion = EqualCriterion()  # the convolution's inputs are copies of the call's
+    state_criterion: Criterion = STATE_SNR
+
     def check(self, actual: dict[str, Any], expected: dict[str, Any]) -> Correctness:
-        """The states are judged one by one: the convolution's inputs are copies, equal to the bit, as is
-        every slot the step does not write; the recurrent states it writes are judged as float32.
+        """The states are judged one by one, each in its own dtype: the slots the step writes by their
+        criterion, the others equal to the bit.
         """
         judged = super().check(actual | {"states": expected["states"]}, expected)
         failures = dict(judged.failures)
         heads = len(expected["a_log"])
-        (conv, recurrent), (conv_right, recurrent_right) = (
-            split_states(made["states"], heads) for made in (actual, expected)
-        )
-        if not torch.equal(conv, conv_right):
-            failures["states"] = "the convolution's inputs differ"
+        made, right = (split_states(call["states"], heads) for call in (actual, expected))
         accepted = expected["num_accepted_tokens"].long()
         indices = expected["state_indices"].view(len(accepted), -1).long()
         is_live = indices.gather(1, accepted[:, None] - 1).flatten() > 0
-        written = indices[is_live].flatten()
-        written = written[written > 0]
-        kept = torch.ones(len(recurrent), dtype=torch.bool, device=written.device).index_fill(
-            0, written, False
-        )
-        if not torch.equal(recurrent[kept], recurrent_right[kept]):
-            failures["states"] = "a slot the step does not write changed"
-        if len(written):
-            error = recurrent[written] - recurrent_right[written]
-            noise = error.double().square().sum()
-            ratio = recurrent_right[written].double().square().sum() / noise if noise else torch.inf
-            if not float(ratio) >= 10 ** (STATE_SNR.min_db / 10):
-                failures["states"] = f"the recurrent states are under {STATE_SNR.min_db} dB"
+        written = (indices[:, 0], indices[is_live].flatten())
+        names = ("the convolution's inputs", "the recurrent states")
+        criteria = (self.conv_criterion, self.state_criterion)
+        for name, one, other, slots, criterion in zip(names, made, right, written, criteria, strict=True):
+            slots = slots[slots > 0]
+            kept = torch.ones(len(one), dtype=torch.bool, device=slots.device).index_fill(0, slots, False)
+            if not torch.equal(one[kept], other[kept]):
+                failures["states"] = f"{name}: a slot the step does not write changed"
+            elif len(slots) and (reason := criterion.compare(one[slots], other[slots])[1]):
+                failures["states"] = f"{name}: {reason}"
         return Correctness(metrics=judged.metrics, failures=failures)
 
 
@@ -70,13 +66,18 @@ class KimiK3KDACoreReference(_KDAReference):
         lower_bound: float,
         norm_eps: float,
     ) -> torch.Tensor:
-        heads, projection, d = len(a_log), len(f_b_weight), f_b_weight.shape[1]
-        mixed_qkv, output_gate, f_a, beta = projected[:, : 4 * projection + d + heads].split(
-            (3 * projection, projection, d, heads), dim=-1
+        held = (
+            states,
+            conv_weight,
+            a_log,
+            dt_bias,
+            norm_weight,
+            state_indices,
+            num_accepted_tokens,
+            lower_bound,
+            norm_eps,
         )
-        g = (f_a.float() @ f_b_weight.float().T).to(torch.bfloat16)
-        held = (states, conv_weight, a_log, dt_bias, norm_weight, state_indices, num_accepted_tokens)
-        return _step(mixed_qkv, g, beta, output_gate, *held, lower_bound, norm_eps)
+        return _project_and_step(projected, f_b_weight, held)
 
 
 class KimiK3KDAVerifyReference(_KDAReference):
@@ -101,6 +102,132 @@ class KimiK3KDAVerifyReference(_KDAReference):
     ) -> None:
         held = (states, conv_weight, a_log, dt_bias, norm_weight, state_indices, num_accepted_tokens)
         core_attn_out.copy_(_step(mixed_qkv, g, beta, output_gate, *held, lower_bound, norm_eps))
+
+
+FP8_MAX = 448.0  # the largest float8_e4m3fn
+TILE = 16  # the rows and columns of a tile of AITER's shuffle_weight
+# x a bf16 step from the right one moves codes of its row, and where it is the row's largest most of them: by
+# the reference's own arithmetic out is then 33 to 37 dB off and the states 34 dB or more. x left in bf16
+# gives an out under 30 dB, and codes rounded toward zero one under 23 dB
+PRE_FP8_SNR = SNRCriterion(min_db=32)
+# The projection's rows are a call's own, and a sum next to a bf16 midpoint rounds either way. By the
+# reference's own arithmetic, x computed in float64 leaves the recurrent states down to 59 dB off and x a bf16
+# step off in 2e-4 of its elements 53 dB, the convolution's inputs 65 dB or more. Partial sums rounded to
+# bf16, or a projection rounded toward zero, leave them 42 to 50 dB and under 54 dB
+PRE_CONV_SNR = SNRCriterion(min_db=60)
+PRE_STATE_SNR = SNRCriterion(min_db=50)
+RESIDUAL_WRITTEN: dict[str, dict[Any, Criterion]] = {
+    "prefix": {torch.bfloat16: EqualCriterion()},
+    "blocks": {torch.bfloat16: EqualCriterion()},
+}
+
+
+class KimiK3KDAPreReference(_KDAReference):
+    """The residual and the projection in float32, rounded to bf16 where vLLM rounds, then the step."""
+
+    criteria = RESIDUAL_WRITTEN | {
+        "out": {torch.bfloat16: OUT_SNR},
+        "states": {torch.bfloat16: PRE_STATE_SNR},
+    }
+    conv_criterion = PRE_CONV_SNR
+    state_criterion = PRE_STATE_SNR
+
+    def run(
+        self,
+        prefix: torch.Tensor,
+        delta: torch.Tensor,
+        blocks: torch.Tensor,
+        res_norm_weight: torch.Tensor,
+        res_qk_weight: torch.Tensor,
+        input_norm_weight: torch.Tensor,
+        in_weight: torch.Tensor,
+        f_b_weight: torch.Tensor,
+        states: torch.Tensor,
+        conv_weight: torch.Tensor,
+        a_log: torch.Tensor,
+        dt_bias: torch.Tensor,
+        norm_weight: torch.Tensor,
+        state_indices: torch.Tensor,
+        num_accepted_tokens: torch.Tensor,
+        lower_bound: float,
+        norm_eps: float,
+        num_blocks: int,
+        write_block: bool,
+        eps: float,
+    ) -> torch.Tensor:
+        weights = (res_norm_weight, res_qk_weight, input_norm_weight)
+        x = _residual(prefix, delta, blocks, weights, num_blocks, write_block, eps)
+        projected = (x @ in_weight.float().T).to(torch.bfloat16)
+        held = (
+            states,
+            conv_weight,
+            a_log,
+            dt_bias,
+            norm_weight,
+            state_indices,
+            num_accepted_tokens,
+            lower_bound,
+            norm_eps,
+        )
+        return _project_and_step(projected, f_b_weight, held)
+
+
+class KimiK3KDAPreFp8Reference(_KDAReference):
+    """As KimiK3KDAPreReference, but for the projection: its input quantized in float32 as vLLM's attn_res
+    does, its products summed in float32.
+    """
+
+    criteria = RESIDUAL_WRITTEN | {
+        "out": {torch.bfloat16: PRE_FP8_SNR},
+        "states": {torch.bfloat16: PRE_FP8_SNR},
+    }
+    conv_criterion = PRE_FP8_SNR
+    state_criterion = PRE_FP8_SNR
+
+    def run(
+        self,
+        prefix: torch.Tensor,
+        delta: torch.Tensor,
+        blocks: torch.Tensor,
+        res_norm_weight: torch.Tensor,
+        res_qk_weight: torch.Tensor,
+        input_norm_weight: torch.Tensor,
+        in_weight: torch.Tensor,
+        in_scale: torch.Tensor,
+        f_b_weight: torch.Tensor,
+        states: torch.Tensor,
+        conv_weight: torch.Tensor,
+        a_log: torch.Tensor,
+        dt_bias: torch.Tensor,
+        norm_weight: torch.Tensor,
+        state_indices: torch.Tensor,
+        num_accepted_tokens: torch.Tensor,
+        lower_bound: float,
+        norm_eps: float,
+        num_blocks: int,
+        write_block: bool,
+        eps: float,
+    ) -> torch.Tensor:
+        weights = (res_norm_weight, res_qk_weight, input_norm_weight)
+        x = _residual(prefix, delta, blocks, weights, num_blocks, write_block, eps)
+        scale = x.abs().amax(-1, keepdim=True).clamp(min=1e-10) * (1 / FP8_MAX)
+        codes = (x * (1 / scale)).clamp(-FP8_MAX, FP8_MAX).to(torch.float8_e4m3fn).float()
+        rows, columns = in_weight.shape
+        tiles = in_weight.float().view(rows // TILE, columns // TILE, TILE, TILE)
+        weight = tiles.transpose(1, 2).reshape(rows, columns)
+        projected = (codes @ weight.T * scale * in_scale.T).to(torch.bfloat16)
+        held = (
+            states,
+            conv_weight,
+            a_log,
+            dt_bias,
+            norm_weight,
+            state_indices,
+            num_accepted_tokens,
+            lower_bound,
+            norm_eps,
+        )
+        return _project_and_step(projected, f_b_weight, held)
 
 
 class _RecurrenceReference(Reference):
@@ -269,6 +396,41 @@ def split_states(states: torch.Tensor, heads: int) -> tuple[torch.Tensor, torch.
     conv = states.as_strided((count, inputs, channels), (pitch, channels, 1), start)
     words = states.as_strided((count, heads * d, 2 * d), (pitch, 2 * d, 1), start + inputs * channels)
     return conv, words.view(torch.float32).unflatten(1, (heads, d))
+
+
+def _residual(
+    prefix: torch.Tensor,
+    delta: torch.Tensor,
+    blocks: torch.Tensor,
+    weights: tuple[torch.Tensor, torch.Tensor, torch.Tensor],
+    num_blocks: int,
+    write_block: bool,
+    eps: float,
+) -> torch.Tensor:
+    """x, rounded to bf16, in float32; writes prefix and blocks."""
+    norm_weight, qk_weight, output_norm_weight = weights
+    prefix.copy_(prefix.float() + delta.float())
+    if write_block:
+        blocks[:, num_blocks] = prefix
+    rows = torch.cat((blocks[:, :num_blocks], prefix[:, None]), dim=1).float()
+    scores = (rows @ (norm_weight.float() * qk_weight.float())) * (rows.square().mean(-1) + eps).rsqrt()
+    mix = (scores.softmax(-1).unsqueeze(-1) * rows).sum(1)
+    scale = (mix.square().mean(-1, keepdim=True) + eps).rsqrt()
+    return (mix * scale * output_norm_weight.float()).to(torch.bfloat16).float()
+
+
+def _project_and_step(
+    projected: torch.Tensor,
+    f_b_weight: torch.Tensor,
+    held: tuple[Any, ...],
+) -> torch.Tensor:
+    """f_b_proj on the input projection's rows, then the step. held are its inputs from states on."""
+    (projection, d), heads = f_b_weight.shape, len(held[2])
+    mixed_qkv, output_gate, f_a, beta = projected[:, : 4 * projection + d + heads].split(
+        (3 * projection, projection, d, heads), dim=-1
+    )
+    g = (f_a.float() @ f_b_weight.float().T).to(torch.bfloat16)
+    return _step(mixed_qkv, g, beta, output_gate, *held)
 
 
 def _step(

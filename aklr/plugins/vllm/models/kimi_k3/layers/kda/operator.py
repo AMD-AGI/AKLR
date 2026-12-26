@@ -1,24 +1,32 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
+from typing import Any
+
 import torch
 
 from aklr.core.operator import Axis, Definition, Operator, Scalar, Tensor
 from aklr.plugins.vllm.models.kimi_k3.layers.kda.baseline import (
     KimiK3KDACoreBaseline,
+    KimiK3KDAPreBaseline,
     KimiK3KDAPrefillBaseline,
+    KimiK3KDAPreFp8Baseline,
     KimiK3KDAVerifyBaseline,
     KimiK3KDAWindowsBaseline,
 )
 from aklr.plugins.vllm.models.kimi_k3.layers.kda.initializer import (
     KimiK3KDACoreInitializer,
     KimiK3KDAPrefillInitializer,
+    KimiK3KDAPreFp8Initializer,
+    KimiK3KDAPreInitializer,
     KimiK3KDAVerifyInitializer,
     KimiK3KDAWindowsInitializer,
 )
 from aklr.plugins.vllm.models.kimi_k3.layers.kda.reference import (
     KimiK3KDACoreReference,
     KimiK3KDAPrefillReference,
+    KimiK3KDAPreFp8Reference,
+    KimiK3KDAPreReference,
     KimiK3KDAVerifyReference,
     KimiK3KDAWindowsReference,
 )
@@ -33,6 +41,9 @@ columns = Axis(name="columns", description="columns of the input projection's ro
 taps = Axis(name="taps", description="the short convolution's width")
 slots = Axis(name="slots", description="slots of the state pool")
 slot_rows = Axis(name="slot_rows", description="a slot's rows of d bf16 words")
+h = Axis(name="h", description="hidden size")
+b = Axis(name="b", description="blocks the residual has room for")
+unit = Axis(name="unit", description="1")
 bounds = Axis(name="bounds", description="the requests' starts and the end of the last")
 
 BF16 = (torch.bfloat16,)
@@ -132,6 +143,116 @@ class KimiK3KDAVerify(Operator):
     reference = KimiK3KDAVerifyReference
     baseline = KimiK3KDAVerifyBaseline
     initializer = KimiK3KDAVerifyInitializer
+
+
+RESIDUAL = (
+    "p = prefix + delta rounded to bf16, which prefix then holds; with write_block, blocks[:, num_blocks]"
+    " holds p too. A row r of blocks[:, :num_blocks] and p scores sum(r * res_norm_weight * res_qk_weight) *"
+    " rsqrt(mean(r ** 2) + eps), and mix is the rows weighted by the softmax of their scores. x = mix *"
+    " rsqrt(mean(mix ** 2) + eps) * input_norm_weight, in float32 up to its rounding to bf16"
+)
+PROJECTED = (
+    "Its columns are the q, k and v channels, then every head's output gate, f_a of d columns, a beta per"
+    " head, and padding. g = f_a @ f_b_weight.T, rounded to bf16"
+)
+RESIDUAL_INPUTS: dict[str, Tensor | Scalar] = {
+    "prefix": Tensor(
+        shape=(m, h), dtypes=BF16, description="the sum of this block's layer outputs", mutable=True
+    ),
+    "delta": Tensor(shape=(m, h), dtypes=BF16, description="the layer output prefix does not have yet"),
+    "blocks": Tensor(shape=(m, b, h), dtypes=BF16, description="the sums of the blocks before", mutable=True),
+    "res_norm_weight": Tensor(
+        shape=(h,), dtypes=BF16, description="self_attention_res_norm.weight: the score norm's"
+    ),
+    "res_qk_weight": Tensor(shape=(h,), dtypes=BF16, description="self_attention_res_proj's one row"),
+    "input_norm_weight": Tensor(shape=(h,), dtypes=BF16, description="input_layernorm.weight"),
+}
+F_B_WEIGHT = Tensor(shape=(projection, d), dtypes=BF16, description="f_b_proj.weight")
+RESIDUAL_SCALARS: dict[str, Tensor | Scalar] = {
+    "num_blocks": Scalar(type=int, description="the blocks written so far"),
+    "write_block": Scalar(type=bool, description="whether p is written as a block"),
+    "eps": Scalar(type=float, description="the variance_epsilon of the residual's two norms"),
+}
+
+
+class KimiK3KDAPre(Operator):
+    """A KDA layer of Kimi-K3 up to o_proj, in a step that verifies drafts alone: the attention residual, the
+    input projection and the attention.
+    """
+
+    name = "vllm.kimi_k3_kda_pre@1"
+    requires = {"vllm": "==0.35.0"}
+    definition = Definition(
+        description=(
+            f"{RESIDUAL}. projected = x @ in_weight.T, rounded to bf16. {PROJECTED}. {STATES} A request whose"
+            f" slots are 0 (vLLM's padding) returns zeros and writes nothing. {STEP}. This is"
+            " vLLM's attn_res, then its KimiK3DeltaAttention.forward up to o_proj"
+            " (vllm/models/kimi_k3/amd/kda.py)"
+        ),
+        inputs={
+            **RESIDUAL_INPUTS,
+            "in_weight": Tensor(shape=(columns, h), dtypes=BF16, description="in_proj_qkvgfab.weight"),
+            "f_b_weight": F_B_WEIGHT,
+            **INPUTS,
+            **RESIDUAL_SCALARS,
+        },
+        outputs={"out": OUT},
+    )
+
+    reference = KimiK3KDAPreReference
+    baseline = KimiK3KDAPreBaseline
+    initializer = KimiK3KDAPreInitializer
+
+    @classmethod
+    def supports(cls, call: dict[str, Any]) -> bool:
+        """Whether blocks has room for the blocks read and written."""
+        return super().supports(call) and _has_room(call)
+
+
+class KimiK3KDAPreFp8(Operator):
+    """KimiK3KDAPre with an input projection that vLLM quantizes to FP8 at loading (fp8_per_channel)."""
+
+    name = "vllm.kimi_k3_kda_pre_fp8@1"
+    requires = {"vllm": "==0.35.0"}
+    definition = Definition(
+        description=(
+            f"{RESIDUAL}. x is quantized a row at a time in float32: s = max(max |x|, 1e-10) * (1 / 448),"
+            " codes = x * (1 / s) clamped to +-448 and rounded to e4m3. projected = (codes @ in_weight.T,"
+            f" summed in float32) * s * in_scale, rounded to bf16. {PROJECTED}. {STATES} A request whose"
+            f" slots are 0 (vLLM's padding) returns zeros and writes nothing. {STEP}. This is vLLM's attn_res"
+            " with its FP8 output, then its KimiK3DeltaAttention.forward up to o_proj, the projection AITER's"
+            " gemm_a8w8_bpreshuffle (vllm/models/kimi_k3/amd/kda.py)"
+        ),
+        inputs={
+            **RESIDUAL_INPUTS,
+            "in_weight": Tensor(
+                shape=(columns, h),
+                dtypes=(torch.float8_e4m3fn,),
+                description="in_proj_qkvgfab.weight as AITER's shuffle_weight leaves it: in tiles of 16 x 16,"
+                " a row of tiles after another, each tile row by row",
+            ),
+            "in_scale": Tensor(
+                shape=(columns, unit), dtypes=FP32, description="in_proj_qkvgfab.weight_scale"
+            ),
+            "f_b_weight": F_B_WEIGHT,
+            **INPUTS,
+            **RESIDUAL_SCALARS,
+        },
+        outputs={"out": OUT},
+    )
+
+    reference = KimiK3KDAPreFp8Reference
+    baseline = KimiK3KDAPreFp8Baseline
+    initializer = KimiK3KDAPreFp8Initializer
+
+    @classmethod
+    def supports(cls, call: dict[str, Any]) -> bool:
+        """Whether blocks has room for the blocks read and written."""
+        return super().supports(call) and _has_room(call)
+
+
+def _has_room(call: dict[str, Any]) -> bool:
+    return bool(0 <= call["num_blocks"] <= call["blocks"].shape[1] - call["write_block"])
 
 
 RECURRENCE = (
