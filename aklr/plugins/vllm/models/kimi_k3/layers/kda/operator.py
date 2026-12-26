@@ -1,0 +1,127 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
+
+import torch
+
+from aklr.core.operator import Axis, Definition, Operator, Scalar, Tensor
+from aklr.plugins.vllm.models.kimi_k3.layers.kda.baseline import (
+    KimiK3KDACoreBaseline,
+    KimiK3KDAVerifyBaseline,
+)
+from aklr.plugins.vllm.models.kimi_k3.layers.kda.initializer import (
+    KimiK3KDACoreInitializer,
+    KimiK3KDAVerifyInitializer,
+)
+from aklr.plugins.vllm.models.kimi_k3.layers.kda.reference import (
+    KimiK3KDACoreReference,
+    KimiK3KDAVerifyReference,
+)
+
+m = Axis(name="m", description="tokens, request by request")
+requests = Axis(name="requests", description="requests, each of m / requests tokens")
+heads = Axis(name="heads", description="this GPU's KDA heads")
+d = Axis(name="d", description="head_dim: the keys, and the values, of a head")
+projection = Axis(name="projection", description="heads * d")
+qkv = Axis(name="qkv", description="3 * heads * d: the q, k and v channels")
+columns = Axis(name="columns", description="columns of the input projection's rows")
+taps = Axis(name="taps", description="the short convolution's width")
+slots = Axis(name="slots", description="slots of the state pool")
+slot_rows = Axis(name="slot_rows", description="a slot's rows of d bf16 words")
+
+BF16 = (torch.bfloat16,)
+FP32 = (torch.float32,)
+I32 = (torch.int32,)
+
+STATES = (
+    "states holds the two states of a slot, one after the other, in rows of d bf16 words: its convolution "
+    "inputs, a row of qkv channels a token (the two before its last step's tokens, then theirs), then "
+    "each head's recurrent state S[value, key] in float32. A request's tokens are the one after its "
+    "accepted token, then its drafts; n = num_accepted_tokens is the count its last step accepted, and "
+    "its start slot that of its token n - 1. The convolution's history is the three inputs n - 1 to n + 1 "
+    "of its first token's slot."
+)
+STEP = (
+    "x = silu(the sum of a channel's four inputs * conv_weight), in float32, split into q, k and v; q and "
+    "k are l2-normalized with 1e-6 under the root and q is multiplied by d ** -0.5. Token by token from "
+    "the start slot's state: S = S * exp(gate) along the keys, gate = lower_bound * sigmoid(exp(A_log) * "
+    "(g + dt_bias)); S += (sigmoid(beta) * (v - S @ k)) outer k; o = S @ q, and S is written to the "
+    "token's slot. The first token's slot takes the last two of the history and the tokens' own inputs. "
+    "out = o * rsqrt(mean(o ** 2) + norm_eps) * norm_weight * sigmoid(the output gate), rounded to bf16. "
+    "Other slots keep their values"
+)
+INPUTS: dict[str, Tensor | Scalar] = {
+    "states": Tensor(
+        shape=(slots, slot_rows, d),
+        dtypes=BF16,
+        description="the layer's slots of the state pool, any distance apart",
+        mutable=True,
+    ),
+    "conv_weight": Tensor(
+        shape=(qkv, taps), dtypes=FP32, description="conv1d.weight, the oldest input's first"
+    ),
+    "a_log": Tensor(shape=(heads,), dtypes=FP32, description="A_log"),
+    "dt_bias": Tensor(shape=(projection,), dtypes=FP32, description="dt_bias"),
+    "norm_weight": Tensor(shape=(d,), dtypes=BF16, description="o_norm.weight"),
+    "state_indices": Tensor(shape=(m,), dtypes=I32, description="each token's slot, request by request"),
+    "num_accepted_tokens": Tensor(shape=(requests,), dtypes=I32, description="1 to m / requests"),
+    "lower_bound": Scalar(type=float, description="gate_lower_bound"),
+    "norm_eps": Scalar(type=float, description="o_norm.eps"),
+}
+OUT = Tensor(shape=(m, projection), dtypes=BF16, description="o_proj's input", mutable=True)
+
+
+class KimiK3KDACore(Operator):
+    """Kimi-K3's KDA between its input projection and o_proj, in a step that verifies drafts alone."""
+
+    name = "vllm.kimi_k3_kda_core@1"
+    requires = {"vllm": "==0.35.0"}
+    definition = Definition(
+        description=(
+            "projected is in_proj_qkvgfab's output: the q, k and v channels, then every head's output "
+            "gate, f_a of d columns, a beta per head, and padding. g = f_a @ f_b_weight.T, rounded to "
+            f"bf16. {STATES} A request whose start slot is 0 (vLLM's padding) returns zeros and writes "
+            f"nothing. {STEP}. This is vLLM's f_b_proj and rocm_aiter_ops.kda_fused_recurrent_spec_decode "
+            "in KimiK3DeltaAttention.forward (vllm/models/kimi_k3/amd/kda.py)"
+        ),
+        inputs={
+            "projected": Tensor(shape=(m, columns), dtypes=BF16, description="in_proj_qkvgfab's output"),
+            "f_b_weight": Tensor(shape=(projection, d), dtypes=BF16, description="f_b_proj.weight"),
+            **INPUTS,
+        },
+        outputs={"out": OUT},
+    )
+
+    reference = KimiK3KDACoreReference
+    baseline = KimiK3KDACoreBaseline
+    initializer = KimiK3KDACoreInitializer
+
+
+class KimiK3KDAVerify(Operator):
+    """The same step after f_b_proj, for a state pool AITER's fused kernel does not take: Kimi-K3.1's."""
+
+    name = "vllm.kimi_k3_kda_verify@1"
+    requires = {"vllm": "==0.35.0"}
+    definition = Definition(
+        description=(
+            f"{STATES} Slot 0 is vLLM's null block, no request's: what a window of it returns and leaves "
+            f"there is unspecified. {STEP}. This is what vLLM's KimiK3DeltaAttention._forward "
+            "(vllm/models/kimi_k3/amd/kda.py) runs for a step that verifies drafts alone where the "
+            "recurrent states are no whole number of rows apart: causal_conv1d_update, fused_recurrent_kda "
+            "and o_norm"
+        ),
+        inputs={
+            "mixed_qkv": Tensor(shape=(m, qkv), dtypes=BF16, description="the projected q, k and v"),
+            "g": Tensor(shape=(m, projection), dtypes=BF16, description="f_b_proj's output"),
+            "beta": Tensor(shape=(m, heads), dtypes=BF16, description="the raw write strength"),
+            "output_gate": Tensor(shape=(m, projection), dtypes=BF16, description="the raw output gate"),
+            "core_attn_out": Tensor(
+                shape=(m, projection), dtypes=BF16, description="where out is written", mutable=True
+            ),
+            **INPUTS,
+        },
+        outputs={},
+    )
+
+    reference = KimiK3KDAVerifyReference
+    baseline = KimiK3KDAVerifyBaseline
+    initializer = KimiK3KDAVerifyInitializer

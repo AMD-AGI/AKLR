@@ -64,7 +64,7 @@ class KimiK3TpBaseline(DistBaseline):
         size = sum(v.nbytes for v in inputs.values() if isinstance(v, torch.Tensor))
         count = min(math.ceil(ROTATING_BUFFER_MB * 2**20 / size), MAX_ROTATED_COPIES)
         copies = [copy.deepcopy(inputs) for _ in range(count)]
-        stream = _capture_stream()
+        stream = capture_stream()
         stream.wait_stream(torch.cuda.current_stream())
         with torch.cuda.stream(stream):
             for i in range(max(WARMUP_CALLS, count)):
@@ -92,7 +92,7 @@ class KimiK3TpBaseline(DistBaseline):
 
 
 @functools.cache
-def _capture_stream() -> torch.cuda.Stream:
+def capture_stream() -> torch.cuda.Stream:
     """The one stream every graph of the process is captured on. vLLM's wvSplitKrc keeps a workspace for
     each stream a graph is captured on, 8 at the most, and raises at the ninth.
     """

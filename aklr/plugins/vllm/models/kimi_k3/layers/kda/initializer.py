@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
+
+import json
+from pathlib import Path
+from typing import Any
+
+import torch
+
+from aklr.core.operator import FixedValue, Initializer, ScalarValue, Workload
+
+ALIGNMENT = 16  # vLLM pads the input projection's rows to a multiple of this
+
+
+class KimiK3KDACoreInitializer(Initializer):
+    """One group of inputs a pool of the workload's traces, which say how many slots a pool has past the null
+    slot and the tokens' own, and how many bf16 words a slot has past its states. Those of Kimi-K3.1's pool,
+    which the DSA layers share, put the states half a row of 128 float32 off whole rows, as 128 words do:
+
+        {"spare_slots": 1, "gap": 128}
+
+    Every token's slot is its own, drawn from 1 on, and the accepted counts are drawn from 1 to a request's
+    tokens. The rows, the states, the bias and the taps are N(0, 1), the weight of f_b_proj N(0, 1 / fan-in),
+    A_log the log of 1 to 16 drawn evenly, as KDA starts from, and the norm's weight 1 + N(0, 0.1).
+    """
+
+    def generate(self, workload: Workload, seed: int) -> list[dict[str, Any]]:
+        if not workload.traces:
+            raise NotImplementedError("how many slots a state pool has is in a trace")
+        sizes = {name: value.size for name, value in workload.axes.items() if isinstance(value, FixedValue)}
+        draw = torch.Generator(device=torch.get_default_device()).manual_seed(seed)
+        scalars = {name: v.value for name, v in workload.inputs.items() if isinstance(v, ScalarValue)}
+        groups = []
+        for trace in workload.traces:
+            for line in (Path(__file__).parent / trace).read_text().splitlines():
+                made = self._projections(sizes, draw) | _held(sizes, json.loads(line), draw) | scalars
+                groups.append({name: made[name] for name in self.definition.inputs})
+        return groups
+
+    def _projections(self, sizes: dict[str, int], draw: torch.Generator) -> dict[str, torch.Tensor]:
+        projection, d = sizes["projection"], sizes["d"]
+        weight = torch.randn(projection, d, generator=draw) / d**0.5
+        return {
+            "projected": torch.randn(sizes["m"], sizes["columns"], generator=draw).to(torch.bfloat16),
+            "f_b_weight": weight.to(torch.bfloat16),
+        }
+
+
+class KimiK3KDAVerifyInitializer(KimiK3KDACoreInitializer):
+    """As KimiK3KDACoreInitializer's: q, k and v, the output gate and beta are columns of one projection's
+    rows, and g is as wide as f_b_proj makes it of rows and a weight like that one's.
+    core_attn_out starts as NaN.
+    """
+
+    def _projections(self, sizes: dict[str, int], draw: torch.Generator) -> dict[str, torch.Tensor]:
+        rows, projection, heads, d = (sizes[name] for name in ("m", "projection", "heads", "d"))
+        columns = -(-(4 * projection + d + heads) // ALIGNMENT) * ALIGNMENT
+        projected = torch.randn(rows, columns, generator=draw).to(torch.bfloat16)
+        used = projected[:, : 4 * projection + d + heads]
+        mixed_qkv, output_gate, _, beta = used.split((3 * projection, projection, d, heads), dim=-1)
+        g = torch.randn(rows, projection, generator=draw).to(torch.bfloat16)
+        return {
+            "mixed_qkv": mixed_qkv,
+            "g": g,
+            "beta": beta,
+            "output_gate": output_gate,
+            "core_attn_out": torch.full((rows, projection), torch.nan, dtype=torch.bfloat16),
+        }
+
+
+def _held(sizes: dict[str, int], pool: dict[str, int], draw: torch.Generator) -> dict[str, torch.Tensor]:
+    """The states, the weights and each token's slot."""
+    rows, requests, heads, d = (sizes[name] for name in ("m", "requests", "heads", "d"))
+    slots, slot_rows = 1 + rows + pool["spare_slots"], sizes["slot_rows"]
+    conv_words = (slot_rows - 2 * heads * d) * d
+    conv = torch.randn(slots, conv_words, generator=draw).to(torch.bfloat16)
+    recurrent = torch.randn(slots, heads * d * d, generator=draw).view(torch.bfloat16)
+    states = torch.cat((conv, recurrent, conv.new_zeros(slots, pool["gap"])), dim=-1)
+    order = torch.randperm(slots - 1, generator=draw, device=draw.device) + 1
+    return {
+        "states": states[:, : slot_rows * d].unflatten(-1, (slot_rows, d)),
+        "conv_weight": torch.randn(sizes["qkv"], sizes["taps"], generator=draw),
+        "a_log": (1 + 15 * torch.rand(heads, generator=draw)).log(),
+        "dt_bias": torch.randn(sizes["projection"], generator=draw),
+        "norm_weight": (1 + 0.1 * torch.randn(d, generator=draw)).to(torch.bfloat16),
+        "state_indices": order[:rows].int(),
+        "num_accepted_tokens": torch.randint(1, rows // requests + 1, (requests,), generator=draw).int(),
+    }
