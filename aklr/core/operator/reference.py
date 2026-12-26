@@ -8,6 +8,7 @@ from typing import Any
 import torch
 
 from aklr.core.operator.criteria import Criterion
+from aklr.core.operator.utils import Hashed
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -22,7 +23,7 @@ class Correctness:
         return not self.failures
 
 
-class Reference(ABC):
+class Reference(Hashed, ABC):
     """The right answer of an operator, and the check of a kernel's tensors against it."""
 
     criteria: dict[str, dict[torch.dtype, Criterion]]  # by a tensor's name, then its dtype

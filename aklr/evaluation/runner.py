@@ -12,6 +12,7 @@ import sys
 from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 
 import aklr.plugins
 from aklr.core.kernel import Kernel, KernelResults, TaskResult, WorkloadResult
@@ -71,7 +72,7 @@ def evaluate(
             machine=tested_on,
             seed=seed,
             repeats=repeats,
-            hashes={"kernel": kernel.code_hash(), "traces": _trace_hashes(kernel, operators[kernel.id])},
+            hashes=hashes_of(kernel, operators[kernel.id]),
             results=(),
         )
         for kernel in kernels
@@ -180,6 +181,20 @@ def _check_criteria(operator: type[Operator]) -> None:
 def _devices_needed(kernel: Kernel, operator: type[Operator]) -> int:
     """How many devices the kernel takes at once: of a DistOperator, the most ranks of its workloads."""
     return max(map(_ranks, kernel.workloads)) if issubclass(operator, DistOperator) else 1
+
+
+def hashes_of(kernel: Kernel, operator: type[Operator]) -> dict[str, Any]:
+    """What the kernel's results hang on, hashed: its code, that of its operator and of the classes the
+    operator names, and the traces of its workloads.
+    """
+    return {
+        "kernel": kernel.code_hash(),
+        "operator": operator.code_hash(),
+        "reference": operator.reference.code_hash(),
+        "baseline": operator.baseline.code_hash(),
+        "initializer": operator.initializer.code_hash(),
+        "traces": _trace_hashes(kernel, operator),
+    }
 
 
 def _trace_hashes(kernel: Kernel, operator: type[Operator]) -> dict[str, str]:
