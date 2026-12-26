@@ -239,7 +239,10 @@
       "scalars": {
         "routed_scaling_factor": 2.5,
         "swiglu_limit": 10.0
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.218,
+      "microseconds": 332.0
     },
     {
       "axes": {
@@ -248,7 +251,10 @@
       "scalars": {
         "routed_scaling_factor": 2.5,
         "swiglu_limit": 10.0
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.219,
+      "microseconds": 493.0
     }
   ],
   "layout_variants": {
