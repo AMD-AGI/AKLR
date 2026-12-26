@@ -6,7 +6,8 @@ its decoder layers and their MoE, and the MTP draft model, its predictor and its
 
 They are built as vLLM 0.35.0 builds them (vllm/models/kimi_k3/amd/linear.py and mtp.py), but for the parts
 AKLR has a class of its own for. Such a part is AKLR's in a server the class supports, and vLLM's in any
-other. The rest is vLLM's: the forwards and the loading of the weights.
+other. The attention residuals (layers/attn_res) and the last step of the latent MoE (layers/latent_moe_tail)
+are AKLR's where it has a kernel. The rest is vLLM's: the forwards and the loading of the weights.
 
 vLLM's KimiK3ForConditionalGeneration, which KimiK3ForConditionalGeneration and
 KimiK31ForConditionalGeneration name, builds its language model by the architecture KimiLinearForCausalLM
@@ -16,6 +17,7 @@ without a class of its own.
 
 import copy
 from collections import Counter
+from typing import Any
 
 import torch
 from torch import nn
@@ -34,7 +36,6 @@ from vllm.model_executor.layers.vocab_parallel_embedding import ParallelLMHead, 
 from vllm.model_executor.models.utils import PPMissingLayer, make_layers, maybe_prefix
 from vllm.models.kimi_k3.amd.dsa import KimiK3DSAAttention
 from vllm.models.kimi_k3.amd.kda import KimiK3DeltaAttention
-from vllm.models.kimi_k3.amd.latent_moe_runner import ROCmLatentMoERunner
 from vllm.models.kimi_k3.amd.linear import (
     KimiDecoderLayer,
     KimiLinearForCausalLM,
@@ -52,11 +53,14 @@ from vllm.models.kimi_k3.amd.mtp import (
     SharedHead,
 )
 from vllm.models.kimi_k3.amd.specialized_decode.runtime import specialized_decode_config
+from vllm.sequence import IntermediateTensors
 from vllm.transformers_utils.configs.kimi_linear import KimiLinearConfig
 from vllm.utils.math_utils import cdiv
 
 from aklr.core.logger import logger
 from aklr.plugins.vllm.models import vllm_model
+from aklr.plugins.vllm.models.kimi_k3.layers.attn_res.layer import AklrAttnRes
+from aklr.plugins.vllm.models.kimi_k3.layers.latent_moe_tail.layer import AklrLatentMoERunner
 from aklr.plugins.vllm.models.kimi_k3.layers.routed_output_transform.layer import (
     AklrKimiRoutedOutputTransform,
 )
@@ -82,7 +86,8 @@ class AklrKimiMoE(KimiMoE):  # type: ignore[misc]  # vLLM's class, not installed
         prefix: str = "",
         layer_idx: int = 0,
     ) -> None:
-        # vLLM's KimiMoE.__init__, but for the classes of the shared experts and the routed output transform
+        # vLLM's KimiMoE.__init__, but for the classes of the shared experts, the routed output transform and
+        # the runner
         torch.nn.Module.__init__(self)
         hidden_size = config.hidden_size
         moe_intermediate_size = config.moe_intermediate_size
@@ -238,7 +243,7 @@ class AklrKimiMoE(KimiMoE):  # type: ignore[misc]  # vLLM's class, not installed
             routed_scaling_factor=self.routed_scaling_factor,
             routed_input_transform=self.routed_expert_down_proj,
             routed_output_transform=self.routed_output_transform,
-            runner_cls=ROCmLatentMoERunner if self.use_latent_moe else None,
+            runner_cls=AklrLatentMoERunner if self.use_latent_moe else None,
         )
         moe_parallel = self.experts.moe_config.moe_parallel_config
         if (
@@ -258,8 +263,8 @@ class AklrKimiMoE(KimiMoE):  # type: ignore[misc]  # vLLM's class, not installed
 
 
 class AklrKimiDecoderLayer(KimiDecoderLayer):  # type: ignore[misc]  # vLLM's class
-    """A decoder layer: its attention, its MoE or dense MLP, its norms and its attention residuals. Its
-    forward is vLLM's.
+    """A decoder layer: its attention, its MoE or dense MLP, its norms and its attention residuals, which are
+    AKLR's. The rest of its forward is vLLM's.
     """
 
     def __init__(
@@ -390,11 +395,64 @@ class AklrKimiDecoderLayer(KimiDecoderLayer):  # type: ignore[misc]  # vLLM's cl
                 quant_config=None,
                 prefix=f"{prefix}.mlp_res_proj",
             )
+            self._attn_res = AklrAttnRes()
+
+    def forward_attn_residual(
+        self,
+        positions: torch.Tensor,
+        hidden_states: torch.Tensor,
+        block_residual: torch.Tensor,
+        prefix_delta: torch.Tensor | None,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        # vLLM's, but for the attention residuals
+        prefix_sum = hidden_states
+        attention_quant_key = (
+            self.self_attn.get_input_quant_key()
+            if isinstance(self.self_attn, (KimiK3DeltaAttention, KimiMLAAttention))
+            else None
+        )
+        hidden_states = self._attn_res(
+            prefix_sum,
+            block_residual,
+            self.self_attention_res_proj,
+            self.self_attention_res_norm,
+            self.prev_valid_blocks,
+            delta=prefix_delta,
+            output_norm=self.input_layernorm,
+            write_block=self.is_block_write_layer,
+            quant_key=attention_quant_key,
+        )
+
+        if self.is_block_write_layer:
+            prefix_sum = None
+
+        hidden_states = self._run_self_attn(positions, hidden_states)
+
+        if prefix_sum is None:
+            prefix_sum = hidden_states
+            prefix_delta = None
+        else:
+            prefix_delta = hidden_states
+
+        mlp_valid_blocks = self.prev_valid_blocks + (1 if self.is_block_write_layer else 0)
+        hidden_states = self._attn_res(
+            prefix_sum,
+            block_residual,
+            self.mlp_res_proj,
+            self.mlp_res_norm,
+            mlp_valid_blocks,
+            delta=prefix_delta,
+            output_norm=self.post_attention_layernorm,
+            quant_key=(self.mlp.get_input_quant_key() if isinstance(self.mlp, KimiMLP) else None),
+        )
+
+        hidden_states = self.mlp(hidden_states)
+        return prefix_sum, block_residual, hidden_states
 
 
 class AklrKimiLinearModel(KimiLinearModel):  # type: ignore[misc]  # vLLM's class
     """The text model inside: the embedding, the decoder layers, the final norm and the output attention
-    residual. Its forward and its loading of the weights are vLLM's.
+    residual, which is AKLR's. The rest of its forward and its loading of the weights are vLLM's.
     """
 
     def __init__(self, *, vllm_config: VllmConfig, prefix: str = "") -> None:
@@ -482,7 +540,90 @@ class AklrKimiLinearModel(KimiLinearModel):  # type: ignore[misc]  # vLLM's clas
             "num_attention_heads must be divisible by world_size"
         )
         self.max_num_batched_tokens = vllm_config.scheduler_config.max_num_batched_tokens
+        self._attn_res = AklrAttnRes()
         _log_what_is_built(self, vllm_config)
+
+    def forward(
+        self,
+        input_ids: torch.Tensor | None,
+        positions: torch.Tensor,
+        intermediate_tensors: IntermediateTensors | None,
+        inputs_embeds: torch.Tensor | None = None,
+        step: Any = None,  # specialized_decode's plan
+        **kwargs: Any,
+    ) -> torch.Tensor | IntermediateTensors | tuple[torch.Tensor, list[torch.Tensor]]:
+        # vLLM's KimiLinearModel.forward, but for the output attention residual
+        if get_pp_group().is_first_rank:
+            hidden_states = self.embed_input_ids(input_ids) if inputs_embeds is None else inputs_embeds
+            residual = None
+        else:
+            assert intermediate_tensors is not None
+            hidden_states = intermediate_tensors["hidden_states"]
+            residual = intermediate_tensors["residual"]
+
+        aux_hidden_states = self._maybe_add_hidden_state([], self.start_layer, hidden_states, residual)
+
+        if self.config.attn_res_block_size is None:
+            for layer_idx, layer in enumerate(
+                self.layers[self.start_layer : self.end_layer],
+                start=self.start_layer,
+            ):
+                hidden_states, residual = layer(
+                    positions=positions,
+                    hidden_states=hidden_states,
+                    residual=residual,
+                )
+                self._maybe_add_hidden_state(aux_hidden_states, layer_idx + 1, hidden_states, residual)
+
+            if not get_pp_group().is_last_rank:
+                return IntermediateTensors({"hidden_states": hidden_states, "residual": residual})
+
+            # NOTE: the final norm is applied in compute_logits instead of here.
+            if residual is not None:
+                hidden_states = hidden_states + residual
+            if aux_hidden_states:
+                return hidden_states, aux_hidden_states
+            return hidden_states
+
+        attn_res_block_num = cdiv(self.end_layer, self.config.attn_res_block_size)
+        block_residual = self._new_block_residual(hidden_states, attn_res_block_num)
+        if residual is not None:
+            block_residual[:, : residual.size(1), :].copy_(residual)
+        residual = block_residual
+        prefix_delta = None
+
+        for layer_idx, layer in enumerate(
+            self.layers[self.start_layer : self.end_layer],
+            start=self.start_layer,
+        ):
+            kernel = step.layer(layer_idx) if step is not None else None
+            hidden_states, residual, prefix_delta = (kernel or layer)(
+                positions, hidden_states, residual, prefix_delta
+            )
+            if (layer_idx + 1) in self.aux_hidden_state_layers:
+                self._maybe_add_hidden_state(
+                    aux_hidden_states,
+                    layer_idx + 1,
+                    hidden_states + prefix_delta,
+                    residual,
+                )
+
+        if not get_pp_group().is_last_rank:
+            hidden_states = hidden_states + prefix_delta
+            return IntermediateTensors({"hidden_states": hidden_states, "residual": residual})
+
+        hidden_states = self._attn_res(
+            hidden_states,
+            residual,
+            self.output_attn_res_proj,
+            self.output_attn_res_norm,
+            attn_res_block_num,
+            delta=prefix_delta,
+        )
+        # NOTE: the final norm is applied in compute_logits instead of here.
+        if aux_hidden_states:
+            return hidden_states, aux_hidden_states
+        return hidden_states
 
 
 # Kimi-Linear has the same architecture, so it is built of this class too: its blocks check its config.

@@ -162,6 +162,9 @@ MTP 和 DSpark 是草稿模型，架构名和主模型不同，所以单独登�
 |---|---|---|
 | latent MoE 的 shared experts | `vllm.kimi_k3_shared_experts@1` | `models/kimi_k3/layers/shared_experts/` |
 | latent MoE 的 routed experts 输出变换 | `vllm.kimi_k3_routed_output_transform@1` | `models/kimi_k3/layers/routed_output_transform/` |
+| attention residual，两种：输出 bf16、输出 FP8 | `vllm.kimi_k3_attn_res@1`、`vllm.kimi_k3_attn_res_fp8@1` | `models/kimi_k3/layers/attn_res/` |
+| latent MoE 的后段：两次多卡求和、norm、升维投影，多卡 | `vllm.kimi_k3_latent_moe_tail@1` | `models/kimi_k3/layers/latent_moe_tail/` |
+| latent MoE 的后段：两次多卡求和之间的 norm 和升维投影，单卡 | `vllm.kimi_k3_latent_up_proj@1` | `models/kimi_k3/layers/latent_moe_tail/` |
 
 `models/minimax_m3/` 里已有的块：
 

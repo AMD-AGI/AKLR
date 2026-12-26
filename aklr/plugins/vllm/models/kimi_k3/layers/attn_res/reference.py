@@ -22,27 +22,27 @@ class KimiK3AttnResReference(Reference):
     def run(
         self,
         prefix: torch.Tensor,
-        delta: torch.Tensor | None,
         blocks: torch.Tensor,
         norm_weight: torch.Tensor,
         qk_weight: torch.Tensor,
-        output_norm_weight: torch.Tensor | None,
         num_blocks: int,
         write_block: bool,
         eps: float,
         output_norm_eps: float,
+        delta: torch.Tensor | None = None,
+        output_norm_weight: torch.Tensor | None = None,
     ) -> torch.Tensor:
         return _attn_res(
             prefix,
-            delta,
             blocks,
             norm_weight,
             qk_weight,
-            output_norm_weight,
             num_blocks,
             write_block,
             eps,
             output_norm_eps,
+            delta,
+            output_norm_weight,
         )
 
 
@@ -61,27 +61,27 @@ class KimiK3AttnResFp8Reference(Reference):
     def run(
         self,
         prefix: torch.Tensor,
-        delta: torch.Tensor | None,
         blocks: torch.Tensor,
         norm_weight: torch.Tensor,
         qk_weight: torch.Tensor,
-        output_norm_weight: torch.Tensor | None,
         num_blocks: int,
         write_block: bool,
         eps: float,
         output_norm_eps: float,
+        delta: torch.Tensor | None = None,
+        output_norm_weight: torch.Tensor | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         rows = _attn_res(
             prefix,
-            delta,
             blocks,
             norm_weight,
             qk_weight,
-            output_norm_weight,
             num_blocks,
             write_block,
             eps,
             output_norm_eps,
+            delta,
+            output_norm_weight,
         ).float()
         scale = rows.abs().amax(-1, keepdim=True).clamp(min=1e-10) * (1 / FP8_MAX)
         return (rows * (1 / scale)).clamp(-FP8_MAX, FP8_MAX).to(torch.float8_e4m3fn), scale
@@ -89,15 +89,15 @@ class KimiK3AttnResFp8Reference(Reference):
 
 def _attn_res(
     prefix: torch.Tensor,
-    delta: torch.Tensor | None,
     blocks: torch.Tensor,
     norm_weight: torch.Tensor,
     qk_weight: torch.Tensor,
-    output_norm_weight: torch.Tensor | None,
     num_blocks: int,
     write_block: bool,
     eps: float,
     output_norm_eps: float,
+    delta: torch.Tensor | None,
+    output_norm_weight: torch.Tensor | None,
 ) -> torch.Tensor:
     if delta is not None:
         prefix.copy_(prefix.float() + delta.float())

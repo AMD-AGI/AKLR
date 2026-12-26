@@ -5,7 +5,7 @@ from typing import Any
 
 import torch
 
-from aklr.core.operator import FixedValue, Initializer, ScalarValue, Workload
+from aklr.core.operator import FixedValue, Initializer, ScalarValue, TensorValue, Workload
 
 
 class KimiK3AttnResInitializer(Initializer):
@@ -29,6 +29,8 @@ class KimiK3AttnResInitializer(Initializer):
         for name, value in workload.inputs.items():
             if isinstance(value, ScalarValue):
                 made[name] = value.value
+            elif value == TensorValue(dtype=None):
+                made[name] = None
             else:
                 scale = h**-0.5 if name == "qk_weight" else 1.0
                 made[name] = (scale * torch.randn(shapes[name], generator=draw)).to(torch.bfloat16)

@@ -14,15 +14,15 @@ class KimiK3AttnResBaseline(Baseline):
     def run(
         self,
         prefix: torch.Tensor,
-        delta: torch.Tensor | None,
         blocks: torch.Tensor,
         norm_weight: torch.Tensor,
         qk_weight: torch.Tensor,
-        output_norm_weight: torch.Tensor | None,
         num_blocks: int,
         write_block: bool,
         eps: float,
         output_norm_eps: float,
+        delta: torch.Tensor | None = None,
+        output_norm_weight: torch.Tensor | None = None,
     ) -> torch.Tensor:
         # on use: AKLR also loads without vLLM
         from vllm.models.kimi_k3.amd.ops.attn_res import attn_res
@@ -51,15 +51,15 @@ class KimiK3AttnResFp8Baseline(Baseline):
     def run(
         self,
         prefix: torch.Tensor,
-        delta: torch.Tensor | None,
         blocks: torch.Tensor,
         norm_weight: torch.Tensor,
         qk_weight: torch.Tensor,
-        output_norm_weight: torch.Tensor | None,
         num_blocks: int,
         write_block: bool,
         eps: float,
         output_norm_eps: float,
+        delta: torch.Tensor | None = None,
+        output_norm_weight: torch.Tensor | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         # on use: AKLR also loads without vLLM
         from vllm.models.kimi_k3.amd.ops.attn_res import attn_res
