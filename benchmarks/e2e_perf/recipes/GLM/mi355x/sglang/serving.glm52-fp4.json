@@ -28,6 +28,18 @@
    "0.80",
    "--watchdog-timeout",
    "1200",
+   "--max-running-requests",
+   "96",
+   "--cuda-graph-max-bs-decode",
+   "96",
+   "--speculative-algorithm",
+   "EAGLE",
+   "--speculative-eagle-topk",
+   "1",
+   "--speculative-num-draft-tokens",
+   "6",
+   "--speculative-num-steps",
+   "5",
    "--host",
    "127.0.0.1",
    "--port",
@@ -35,7 +47,10 @@
   ],
   "env": {
    "HF_HUB_OFFLINE": "1",
-   "SGLANG_OPT_USE_TOPK_V2": "1"
+   "SGLANG_OPT_USE_TOPK_V2": "1",
+   "SGLANG_SIMULATE_ACC_LEN": "3.61",
+   "SGLANG_SIMULATE_ACC_METHOD": "match-expected",
+   "SGLANG_SIMULATE_ACC_TOKEN_MODE": "real-draft-token"
   }
  },
  "runtime": {
@@ -43,5 +58,5 @@
   "poll_s": 10,
   "point_timeout_s": 3600
  },
- "notes": "The reviewed SGLang command with MTP removed and the radix cache disabled; TP8."
+ "notes": "The reviewed SGLang command with the radix cache disabled; TP8. MTP as every GLM-5.2 lane of InferenceX at 70180aff: benchmarks/single_node/srt-slurm-recipes/glm5.2/sglang/mi355x-fp4-mtp/agentic.yaml serves it (EAGLE, 5 steps, top-k 1, 6 draft tokens), at InferenceX's golden acceptance length 3.61 of 5 speculative tokens (infx/golden_al_distribution/glm-5.2-fp8__mtp__native__default-default.yaml, thinking on; measured on GLM-5.2 FP8, used for MXFP4 too, as the mono and AgentX recipes do), so the target does not check the drafts and the row measures speed, not accuracy. Admission and decode graphs 96, 2x the highest daily concurrency, so every concurrency decodes in a captured graph. Unchanged from the lane: the triton DSA backends, 131072-token prefill chunks, mem-fraction-static 0.80 and SGLANG_OPT_USE_TOPK_V2=1 (the lane: tilelang, 32768, 0.85, false)."
 }

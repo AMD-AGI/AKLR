@@ -30,6 +30,14 @@
    "1200",
    "--context-length",
    "132096",
+   "--speculative-algorithm",
+   "EAGLE",
+   "--speculative-eagle-topk",
+   "1",
+   "--speculative-num-draft-tokens",
+   "6",
+   "--speculative-num-steps",
+   "5",
    "--host",
    "127.0.0.1",
    "--port",
@@ -45,5 +53,5 @@
   "poll_s": 10,
   "suite_timeout_s": 14400
  },
- "notes": "The e2e SGLang recipe (serving.glm52-fp8.json) with --context-length 132096 (128K plus headroom) added so NIAH reaches 128K; TP8, no MTP, radix cache disabled."
+ "notes": "The e2e SGLang recipe (serving.glm52-fp8.json) with --context-length 132096 (128K plus headroom) added so NIAH reaches 128K; TP8, radix cache disabled. MTP as the e2e recipe serves it (EAGLE, 5 steps, top-k 1, 6 draft tokens), with the target verifying every draft: the e2e recipe's simulated acceptance and its admission are left out, so the suites score what speculative decoding returns."
 }
