@@ -1,0 +1,1160 @@
+{
+  "operator": "sglang.dot_scaled_mxfp8_blockscaled_linear@1",
+  "description": "A weight of 6144 x 1536 at 1 to 32 and 65 to 16384 rows: six designs by the count of rows, after main's kernels for sglang at 4 rows (03e0e7a8), 8 and 16 (26f8a49c), 24 and 32 (b84904b3), 128 and 256 (30d09671), 512 and 1024 (ce07e855), 2048 (9094e6a4) and 4096 and more (a42886cc), the row count now an argument",
+  "authors": [
+    "openai",
+    "xiaobochen-amd"
+  ],
+  "arch": "gfx950",
+  "workloads": [
+    {
+      "operator": "sglang.dot_scaled_mxfp8_blockscaled_linear@1",
+      "axes": {
+        "m": {
+          "fixed": 2
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 1536
+        },
+        "k_blocks": {
+          "fixed": 48
+        }
+      },
+      "inputs": {
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "input_scale": {
+          "tensor": null
+        },
+        "bias": {
+          "tensor": null
+        },
+        "output_dtype": {
+          "scalar": null
+        }
+      }
+    },
+    {
+      "operator": "sglang.dot_scaled_mxfp8_blockscaled_linear@1",
+      "axes": {
+        "m": {
+          "fixed": 4
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 1536
+        },
+        "k_blocks": {
+          "fixed": 48
+        }
+      },
+      "inputs": {
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "input_scale": {
+          "tensor": null
+        },
+        "bias": {
+          "tensor": null
+        },
+        "output_dtype": {
+          "scalar": null
+        }
+      }
+    },
+    {
+      "operator": "sglang.dot_scaled_mxfp8_blockscaled_linear@1",
+      "axes": {
+        "m": {
+          "fixed": 8
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 1536
+        },
+        "k_blocks": {
+          "fixed": 48
+        }
+      },
+      "inputs": {
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "input_scale": {
+          "tensor": null
+        },
+        "bias": {
+          "tensor": null
+        },
+        "output_dtype": {
+          "scalar": null
+        }
+      }
+    },
+    {
+      "operator": "sglang.dot_scaled_mxfp8_blockscaled_linear@1",
+      "axes": {
+        "m": {
+          "fixed": 12
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 1536
+        },
+        "k_blocks": {
+          "fixed": 48
+        }
+      },
+      "inputs": {
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "input_scale": {
+          "tensor": null
+        },
+        "bias": {
+          "tensor": null
+        },
+        "output_dtype": {
+          "scalar": null
+        }
+      }
+    },
+    {
+      "operator": "sglang.dot_scaled_mxfp8_blockscaled_linear@1",
+      "axes": {
+        "m": {
+          "fixed": 16
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 1536
+        },
+        "k_blocks": {
+          "fixed": 48
+        }
+      },
+      "inputs": {
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "input_scale": {
+          "tensor": null
+        },
+        "bias": {
+          "tensor": null
+        },
+        "output_dtype": {
+          "scalar": null
+        }
+      }
+    },
+    {
+      "operator": "sglang.dot_scaled_mxfp8_blockscaled_linear@1",
+      "axes": {
+        "m": {
+          "fixed": 24
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 1536
+        },
+        "k_blocks": {
+          "fixed": 48
+        }
+      },
+      "inputs": {
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "input_scale": {
+          "tensor": null
+        },
+        "bias": {
+          "tensor": null
+        },
+        "output_dtype": {
+          "scalar": null
+        }
+      }
+    },
+    {
+      "operator": "sglang.dot_scaled_mxfp8_blockscaled_linear@1",
+      "axes": {
+        "m": {
+          "fixed": 32
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 1536
+        },
+        "k_blocks": {
+          "fixed": 48
+        }
+      },
+      "inputs": {
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "input_scale": {
+          "tensor": null
+        },
+        "bias": {
+          "tensor": null
+        },
+        "output_dtype": {
+          "scalar": null
+        }
+      }
+    },
+    {
+      "operator": "sglang.dot_scaled_mxfp8_blockscaled_linear@1",
+      "axes": {
+        "m": {
+          "fixed": 128
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 1536
+        },
+        "k_blocks": {
+          "fixed": 48
+        }
+      },
+      "inputs": {
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "input_scale": {
+          "tensor": null
+        },
+        "bias": {
+          "tensor": null
+        },
+        "output_dtype": {
+          "scalar": null
+        }
+      }
+    },
+    {
+      "operator": "sglang.dot_scaled_mxfp8_blockscaled_linear@1",
+      "axes": {
+        "m": {
+          "fixed": 256
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 1536
+        },
+        "k_blocks": {
+          "fixed": 48
+        }
+      },
+      "inputs": {
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "input_scale": {
+          "tensor": null
+        },
+        "bias": {
+          "tensor": null
+        },
+        "output_dtype": {
+          "scalar": null
+        }
+      }
+    },
+    {
+      "operator": "sglang.dot_scaled_mxfp8_blockscaled_linear@1",
+      "axes": {
+        "m": {
+          "fixed": 512
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 1536
+        },
+        "k_blocks": {
+          "fixed": 48
+        }
+      },
+      "inputs": {
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "input_scale": {
+          "tensor": null
+        },
+        "bias": {
+          "tensor": null
+        },
+        "output_dtype": {
+          "scalar": null
+        }
+      }
+    },
+    {
+      "operator": "sglang.dot_scaled_mxfp8_blockscaled_linear@1",
+      "axes": {
+        "m": {
+          "fixed": 1024
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 1536
+        },
+        "k_blocks": {
+          "fixed": 48
+        }
+      },
+      "inputs": {
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "input_scale": {
+          "tensor": null
+        },
+        "bias": {
+          "tensor": null
+        },
+        "output_dtype": {
+          "scalar": null
+        }
+      }
+    },
+    {
+      "operator": "sglang.dot_scaled_mxfp8_blockscaled_linear@1",
+      "axes": {
+        "m": {
+          "fixed": 2048
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 1536
+        },
+        "k_blocks": {
+          "fixed": 48
+        }
+      },
+      "inputs": {
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "input_scale": {
+          "tensor": null
+        },
+        "bias": {
+          "tensor": null
+        },
+        "output_dtype": {
+          "scalar": null
+        }
+      }
+    },
+    {
+      "operator": "sglang.dot_scaled_mxfp8_blockscaled_linear@1",
+      "axes": {
+        "m": {
+          "fixed": 4096
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 1536
+        },
+        "k_blocks": {
+          "fixed": 48
+        }
+      },
+      "inputs": {
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "input_scale": {
+          "tensor": null
+        },
+        "bias": {
+          "tensor": null
+        },
+        "output_dtype": {
+          "scalar": null
+        }
+      }
+    },
+    {
+      "operator": "sglang.dot_scaled_mxfp8_blockscaled_linear@1",
+      "axes": {
+        "m": {
+          "fixed": 8192
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 1536
+        },
+        "k_blocks": {
+          "fixed": 48
+        }
+      },
+      "inputs": {
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "input_scale": {
+          "tensor": null
+        },
+        "bias": {
+          "tensor": null
+        },
+        "output_dtype": {
+          "scalar": null
+        }
+      }
+    },
+    {
+      "operator": "sglang.dot_scaled_mxfp8_blockscaled_linear@1",
+      "axes": {
+        "m": {
+          "fixed": 16384
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 1536
+        },
+        "k_blocks": {
+          "fixed": 48
+        }
+      },
+      "inputs": {
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "input_scale": {
+          "tensor": null
+        },
+        "bias": {
+          "tensor": null
+        },
+        "output_dtype": {
+          "scalar": null
+        }
+      }
+    },
+    {
+      "operator": "sglang.dot_scaled_mxfp8_blockscaled_linear@1",
+      "axes": {
+        "m": {
+          "range": [
+            1,
+            16
+          ]
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 1536
+        },
+        "k_blocks": {
+          "fixed": 48
+        }
+      },
+      "inputs": {
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "input_scale": {
+          "tensor": null
+        },
+        "bias": {
+          "tensor": null
+        },
+        "output_dtype": {
+          "scalar": null
+        }
+      },
+      "traces": [
+        "traces/m_1_16.json"
+      ]
+    },
+    {
+      "operator": "sglang.dot_scaled_mxfp8_blockscaled_linear@1",
+      "axes": {
+        "m": {
+          "range": [
+            17,
+            32
+          ]
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 1536
+        },
+        "k_blocks": {
+          "fixed": 48
+        }
+      },
+      "inputs": {
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "input_scale": {
+          "tensor": null
+        },
+        "bias": {
+          "tensor": null
+        },
+        "output_dtype": {
+          "scalar": null
+        }
+      },
+      "traces": [
+        "traces/m_17_32.json"
+      ]
+    },
+    {
+      "operator": "sglang.dot_scaled_mxfp8_blockscaled_linear@1",
+      "axes": {
+        "m": {
+          "range": [
+            65,
+            128
+          ]
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 1536
+        },
+        "k_blocks": {
+          "fixed": 48
+        }
+      },
+      "inputs": {
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "input_scale": {
+          "tensor": null
+        },
+        "bias": {
+          "tensor": null
+        },
+        "output_dtype": {
+          "scalar": null
+        }
+      },
+      "traces": [
+        "traces/m_65_128.json"
+      ]
+    },
+    {
+      "operator": "sglang.dot_scaled_mxfp8_blockscaled_linear@1",
+      "axes": {
+        "m": {
+          "range": [
+            129,
+            256
+          ]
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 1536
+        },
+        "k_blocks": {
+          "fixed": 48
+        }
+      },
+      "inputs": {
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "input_scale": {
+          "tensor": null
+        },
+        "bias": {
+          "tensor": null
+        },
+        "output_dtype": {
+          "scalar": null
+        }
+      },
+      "traces": [
+        "traces/m_129_256.json"
+      ]
+    },
+    {
+      "operator": "sglang.dot_scaled_mxfp8_blockscaled_linear@1",
+      "axes": {
+        "m": {
+          "range": [
+            257,
+            512
+          ]
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 1536
+        },
+        "k_blocks": {
+          "fixed": 48
+        }
+      },
+      "inputs": {
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "input_scale": {
+          "tensor": null
+        },
+        "bias": {
+          "tensor": null
+        },
+        "output_dtype": {
+          "scalar": null
+        }
+      },
+      "traces": [
+        "traces/m_257_512.json"
+      ]
+    },
+    {
+      "operator": "sglang.dot_scaled_mxfp8_blockscaled_linear@1",
+      "axes": {
+        "m": {
+          "range": [
+            513,
+            1024
+          ]
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 1536
+        },
+        "k_blocks": {
+          "fixed": 48
+        }
+      },
+      "inputs": {
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "input_scale": {
+          "tensor": null
+        },
+        "bias": {
+          "tensor": null
+        },
+        "output_dtype": {
+          "scalar": null
+        }
+      },
+      "traces": [
+        "traces/m_513_1024.json"
+      ]
+    },
+    {
+      "operator": "sglang.dot_scaled_mxfp8_blockscaled_linear@1",
+      "axes": {
+        "m": {
+          "range": [
+            1025,
+            2048
+          ]
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 1536
+        },
+        "k_blocks": {
+          "fixed": 48
+        }
+      },
+      "inputs": {
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "input_scale": {
+          "tensor": null
+        },
+        "bias": {
+          "tensor": null
+        },
+        "output_dtype": {
+          "scalar": null
+        }
+      },
+      "traces": [
+        "traces/m_1025_2048.json"
+      ]
+    },
+    {
+      "operator": "sglang.dot_scaled_mxfp8_blockscaled_linear@1",
+      "axes": {
+        "m": {
+          "range": [
+            2049,
+            4096
+          ]
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 1536
+        },
+        "k_blocks": {
+          "fixed": 48
+        }
+      },
+      "inputs": {
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "input_scale": {
+          "tensor": null
+        },
+        "bias": {
+          "tensor": null
+        },
+        "output_dtype": {
+          "scalar": null
+        }
+      },
+      "traces": [
+        "traces/m_2049_4096.json"
+      ]
+    },
+    {
+      "operator": "sglang.dot_scaled_mxfp8_blockscaled_linear@1",
+      "axes": {
+        "m": {
+          "range": [
+            4097,
+            8192
+          ]
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 1536
+        },
+        "k_blocks": {
+          "fixed": 48
+        }
+      },
+      "inputs": {
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "input_scale": {
+          "tensor": null
+        },
+        "bias": {
+          "tensor": null
+        },
+        "output_dtype": {
+          "scalar": null
+        }
+      },
+      "traces": [
+        "traces/m_4097_8192.json"
+      ]
+    },
+    {
+      "operator": "sglang.dot_scaled_mxfp8_blockscaled_linear@1",
+      "axes": {
+        "m": {
+          "range": [
+            8193,
+            16384
+          ]
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 1536
+        },
+        "k_blocks": {
+          "fixed": 48
+        }
+      },
+      "inputs": {
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "input_scale": {
+          "tensor": null
+        },
+        "bias": {
+          "tensor": null
+        },
+        "output_dtype": {
+          "scalar": null
+        }
+      },
+      "traces": [
+        "traces/m_8193_16384.json"
+      ]
+    }
+  ],
+  "language": "triton",
+  "requires": {
+    "triton": ">=3.8"
+  },
+  "entry": "kernel.py::run",
+  "sources": {
+    "few.py": "# Created by OpenAI\n\"\"\"sglang's dense MXFP8 linear, (n, k) = (6144, 1536), for 1 to 16 rows, in one launch over a window of 4, 8 or 16 rows\n(_decode, _decode8, _stripes): a workgroup quantizes the activations for itself and multiplies them by some columns, in\npieces of K that it adds in LDS or, for 4 rows, across lanes. The rows past the last are read as the last or, by the\nbound of the input buffer, as zeros; the bound of the output buffer drops them.\n\"\"\"\nimport torch\nimport triton\nfrom triton.language import core\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd import AMDMFMALayout, cdna4\n\n\n@gluon.jit\ndef _packed_max(x, y):\n    return gl.inline_asm_elementwise(\"v_pk_max_u16 $0, $1, $2\", \"=v,v,v\", [x, y], gl.uint32, True, 1)\n\n\n@gluon.jit\ndef _encode(x, GROUPS: gl.constexpr):\n    \"\"\"Encode independent 32-BF16 groups; leave the FP8 payload in dwords.\"\"\"\n    lo, hi = gl.split(x.to(gl.uint16, bitcast=True).reshape(GROUPS, 16, 2))\n    pairs = lo.to(gl.uint32) | (hi.to(gl.uint32) << 16)\n    # Smallest biased BF16 peak that yields the production scale floor.\n    floor: gl.constexpr = (19 * 128 + 993) << 16\n    pk = gl.reduce((pairs & 0x7fff7fff).reshape(GROUPS, 4, 4), 2, _packed_max)\n    peak = gl.maximum(gl.maximum(pk << 16, pk), floor)\n    # In BF16 units, subtract 8 exponents and carry at significands > 1.75.\n    # Only the exponent field of this word is used by the scaled convert.\n    bits = gl.max(peak, 1) - (993 << 16)\n    a, b = gl.split(pairs.reshape(GROUPS, 8, 2))\n    scale = gl.convert_layout(bits, gl.SliceLayout(1, a.type.layout))\n    quant = gl.inline_asm_elementwise(\n        \"v_cvt_scalef32_pk_fp8_bf16 $0, $1, $3\\n\"\n        \"v_cvt_scalef32_pk_fp8_bf16 $0, $2, $3 op_sel:[0,0,1]\",\n        \"=&v,v,v,v\", [a, b, scale[:, None]], gl.uint32, True, 1)\n    return quant, (bits >> 23).to(gl.uint8)\n\n\n@core.extern\ndef _quad_move(x, pattern, _semantic=None):\n    i = core.int32\n    return core.extern_elementwise(\"\", \"\", [x, pattern, 15, 15, True],\n                                  {(i, i, i, i, core.int1): (\"llvm.amdgcn.mov.dpp.i32\", i)},\n                                  is_pure=True, _semantic=_semantic)\n\n\n@gluon.jit\ndef _diagonal(acc, M: gl.constexpr):\n    # Sum the four matched K folds from the diagonal of the MFMA block.\n    cols: gl.constexpr = 16 * gl.num_warps()\n    lay: gl.constexpr = gl.BlockedLayout([4, 1], [4, 16], [1, gl.num_warps()], [1, 0])\n    vs = gl.convert_layout(acc, lay).reshape(M, 4, cols).permute(0, 2, 1)\n    even, odd = gl.split(vs.reshape(M, cols, 2, 2))\n    a, c = gl.split(even)\n    b, d = gl.split(odd)\n    ac = a + _quad_move(c.to(gl.int32, bitcast=True), 0x4e).to(gl.float32, bitcast=True)\n    bd = b + _quad_move(d.to(gl.int32, bitcast=True), 0x4e).to(gl.float32, bitcast=True)\n    return ac + _quad_move(bd.to(gl.int32, bitcast=True), 0xb1).to(gl.float32, bitcast=True)\n\n\n@gluon.jit\ndef _load_four(X, rows):\n    # Each wave handles one row.\n    lay: gl.constexpr = gl.BlockedLayout([1, 8], [1, 64], [4, 1], [1, 0])\n    row = gl.arange(0, 4, layout=gl.SliceLayout(1, lay))\n    k = gl.arange(0, 512, layout=gl.SliceLayout(0, lay))\n    offset = (gl.minimum(row, rows - 1) * 1536)[:, None] + k[None, :]\n    raw = ()\n    for panel in gl.static_range(3):\n        raw += (gl.load(X + (offset + panel * 512)).reshape(64, 32),)\n    return raw\n\n\n@gluon.jit\ndef _exchange_four(raw, ad: gl.constexpr, sa: gl.constexpr):\n    # Interleave complete 32-byte groups across virtual rows in LDS.\n    buf = gl.allocate_shared_memory(gl.float8e4nv, (16, 16, 32),\n                                    gl.SwizzledSharedLayout(1, 1, 1, [2, 1, 0]))\n    mem = buf.permute((1, 0, 2)).reshape((16, 512))\n    packed = 0\n    for panel in gl.static_range(3):\n        words, e = _encode(raw[panel], 64)\n        halves = gl.join(words.to(gl.uint16), (words >> 16).to(gl.uint16))\n        b = gl.join(halves.to(gl.uint8), (halves >> 8).to(gl.uint8))\n        tile = b.reshape(4, 4, 4, 32).permute(0, 2, 1, 3).reshape(16, 128)\n        mem.slice(panel * 128, 128, 1).store(tile.to(gl.float8e4nv, bitcast=True))\n        packed |= e.to(gl.uint32) << (8 * panel)\n    ebuf = gl.allocate_shared_memory(gl.uint32, (16, 4),\n                                     gl.SwizzledSharedLayout(1, 1, 1, [0, 1]),\n                                     packed.reshape(4, 4, 4).permute(0, 2, 1).reshape(16, 4))\n    acts = ()\n    for panel in gl.static_range(3):\n        acts += (mem.slice(panel * 128, 128, 1).load(ad),)\n    return acts, ebuf.load(sa)\n\n\n@gluon.jit\ndef _channel_pair(slot):\n    # Reverse the two wave bits before using them to permute the four\n    # channel pairs. The same permutation maps loads and packed stores.\n    wave = slot // 16\n    bank = (wave // 2) + 2 * (wave % 2)\n    return wave * 4 + ((slot // 4 % 4) ^ bank)\n\n\n@gluon.jit\ndef _four_offsets(layout: gl.constexpr, unit: gl.constexpr):\n    slot = gl.arange(0, 64, layout=gl.SliceLayout(1, layout))\n    k = gl.arange(0, 4 * unit, layout=gl.SliceLayout(0, layout))\n    pair = _channel_pair(slot)\n    group = pair * 96 + slot % 4\n    return (group[:, None] + (k // unit * 4)[None, :]) * unit + (k % unit)[None, :]\n\n\n@gluon.jit(do_not_specialize=[\"rows\"])\ndef _decode(X, W, S, Y, rows, N: gl.constexpr):\n    M: gl.constexpr = 4\n    mma: gl.constexpr = AMDMFMALayout(4, [16, 16, 128], False, [1, 4])\n    ad: gl.constexpr = gl.DotOperandLayout(0, mma, 16)\n    bd: gl.constexpr = gl.DotOperandLayout(1, mma, 16)\n    sa: gl.constexpr = cdna4.get_mfma_scale_layout(ad, [4 * M, 4])\n    sb: gl.constexpr = cdna4.get_mfma_scale_layout(bd, [64, 4])\n    wl: gl.constexpr = gl.BlockedLayout([1, 16], [16, 4], [4, 1], [0, 1])\n    raw = _load_four(X, rows)\n    pid = gl.program_id(0).to(gl.uint32)\n    base = pid * 32\n    wo = _four_offsets(wl, 32)\n    so = _four_offsets(sb, 1)\n    weights = ()\n    scales = ()\n    # Panel i // 2 of K, strip i % 2: the even or the odd channels.\n    for i in gl.static_range(6):\n        if i == 5:\n            acts, exps = _exchange_four(raw, ad, sa)\n            scales_a = (exps.to(gl.uint8), (exps >> 8).to(gl.uint8), (exps >> 16).to(gl.uint8))\n        groups = i % 2 * 48 + i // 2 * 16\n        b = gl.load(W + base * 1536 + (wo + groups * 32))\n        weights += (gl.convert_layout(b.T, bd, assert_trivial=True),)\n        scales += (gl.load(S + base * 48 + (so + groups)),)\n    result = ()\n    for strip in gl.static_range(2):\n        acc = gl.full((4 * M, 64), 0., gl.float32, mma)\n        for p in gl.static_range(3):\n            acc = cdna4.mfma_scaled(acts[p], scales_a[p], \"e4m3\",\n                                    weights[2 * p + strip], scales[2 * p + strip], \"e4m3\", acc)\n        result += (_diagonal(acc, M),)\n    # Lane zero in each quad has the diagonal sums for adjacent channels.\n    pair = gl.inline_asm_elementwise(\"v_cvt_pk_bf16_f32 $0, $1, $2\", \"=v,v,v\",\n                                     [result[0], result[1]], gl.uint32, True, 1)\n    r = gl.arange(0, M, layout=gl.SliceLayout(1, pair.type.layout))\n    slot = gl.arange(0, 64, layout=gl.SliceLayout(0, pair.type.layout))\n    offset = (r * (N // 2))[:, None] + (base // 2 + _channel_pair(slot))[None, :]\n    valid = (slot % 4 == 0)[None, :] & (r < rows)[:, None]\n    cdna4.buffer_store(pair, Y.to(gl.pointer_type(gl.uint32)), offset, valid, cache=\".wt\")\n\n\n@gluon.constexpr_function\ndef _absmax16(src, dst, floor):\n    code = []\n    for j in range(0, 8, 2):\n        code.append(f\"v_lshlrev_b64 v[{dst+j}:{dst+j+1}], 16, v[{src+j}:{src+j+1}]\")\n    for j in range(0, 8, 2):\n        code.append(f\"v_max3_f32 v{dst+j}, |v{src+j}|, |v{src+j+1}|, |v{dst+j}|\")\n    code.extend([\n        f\"v_max3_f32 v{dst}, v{dst}, |v{dst+1}|, v{dst+2}\",\n        f\"v_max3_f32 v{dst+3}, |v{dst+3}|, v{dst+4}, |v{dst+5}|\",\n        f\"v_max3_f32 v{dst+6}, v{dst+6}, |v{dst+7}|, {floor}\",\n        f\"v_max3_f32 v{dst}, v{dst}, v{dst+3}, v{dst+6}\",\n    ])\n    return code\n\n\n@gluon.constexpr_function\ndef _m8_program():\n    \"\"\"Each of three waves owns an 8x8 output panel and quantizes a K512 shard.\n\n    Compute the first local window while producing quantized packets in LDS.\n    Overlap the second local MFMA with the first peer read after the barrier.\n    \"\"\"\n    retired = [None]\n    code = []\n    emit = code.append\n\n    def block(instructions):\n        code.extend(line.strip() for line in instructions.strip().splitlines())\n\n    def span(reg, count):\n        return f\"v[{reg}:{reg+count-1}]\"\n\n    # v16:27 first hold lane indices, then the three MFMA accumulators.\n    # v28:59 are the two BF16 input windows. Once the first window is\n    # quantized its 16 registers can hold the next two weight panels.\n    weights = ((60, 68, 76), (28, 36, 84))\n    vm = {}\n    retired[0] = 0\n\n    def load(token, dst, count, address, offset):\n        emit(f\"global_load_dwordx{count} {span(dst,count)}, {address} offset:{offset}\")\n        vm[token] = len(vm) + 1\n\n    def wait(token):\n        seq = vm[token]\n        if seq > retired[0]:\n            emit(f\"s_waitcnt vmcnt({len(vm)-seq})\")\n            retired[0] = seq\n\n    def activations(t):\n        for h in range(2):\n            for j in range(2):\n                offset = 256*(1-t)+512*h+16*j\n                emit(f\"buffer_load_dwordx4 {span(28+16*t+8*h+4*j,4)}, v7, s[64:67], 0 offen offset:{offset}\")\n                vm['x',t,h,j] = len(vm) + 1\n\n    def load_weights(window, shards):\n        # Shard zero is local; s39:s41 list the three K offsets in cyclic order.\n        for shard in shards:\n            # The two K windows have independent cache hints. Stream the later\n            # window so that loading it does not evict the first window.\n            policy = \" nt\" if window == 1 else \"\"\n            for half in range(2):\n                dst = weights[window][shard] + 4 * half\n                offset = 128 * (1 - window) + 256 * half\n                emit(f\"buffer_load_dwordx4 {span(dst,4)}, v9, s[44:47], s{39+shard} offen offset:{offset}{policy}\")\n                vm['w', window, shard, half] = len(vm) + 1\n\n    # A row is three 512-wide shards. Factor that row/shard coordinate\n    # before converting it to byte offsets for X, W and their scales.\n    # Get BF16 packets in flight before computing the weight and scale addresses.\n    block(\"\"\"\n        s_cmp_ge_u32 s52, 3\n        s_cbranch_scc1 8f\n        s_mov_b64 s[64:65], $3\n        s_mov_b32 s66, $10\n        s_mov_b32 s67, 0x27000\n        v_bfe_u32 v18, $6, 3, 3\n        v_and_b32_e32 v19, 7, $6\n        v_mad_u32_u24 v7, v18, 3, s52\n        v_lshl_or_b32 v7, v7, 5, v19\n        v_lshlrev_b32_e32 v7, 5, v7\n    \"\"\")\n    activations(0)\n    block(\"\"\"\n        s_lshl_b32 s39, s52, 9\n        s_add_u32 s40, s39, 512\n        s_cmp_eq_u32 s40, 1536\n        s_cselect_b32 s40, 0, s40\n        s_add_u32 s41, s40, 512\n        s_cmp_eq_u32 s41, 1536\n        s_cselect_b32 s41, 0, s41\n    \"\"\")\n\n    # Native folded coordinates: lane parity selects a K half; each\n    # lane supplies one E8M0 scale byte to the matrix instruction.\n    block(\"\"\"\n        v_and_b32_e32 v21, 1, $6\n        v_bfe_u32 v20, $6, 4, 2\n        v_bfe_u32 v16, $6, 1, 3\n        v_and_b32_e32 v5, 2, v20\n        v_lshl_add_u32 v17, v21, 1, v20\n        v_add_u32_e32 v17, v17, v5\n        v_mul_u32_u24_e32 v6, 3, v16\n        v_lshrrev_b32_e32 v5, 1, v20\n        v_lshl_or_b32 v8, v6, 1, v5\n        v_lshlrev_b32_e32 v8, 3, v8\n        s_and_b32 s58, $7, 7\n        s_lshr_b32 s59, $7, 3\n        s_lshl_b32 s58, s58, 5\n        s_add_u32 s58, s58, s59\n        s_mul_i32 s57, s58, 48\n        s_mul_i32 s58, s58, 36864\n        s_mul_i32 s55, s52, 12288\n        s_add_u32 s58, s58, s55\n        s_lshr_b32 s59, s58, 5\n        s_mov_b64 s[48:49], $5\n        s_add_u32 s48, s48, s59\n        s_addc_u32 s49, s49, 0\n    \"\"\")\n    block(\"\"\"\n        v_bfe_u32 v10, $6, 4, 1\n        v_lshlrev_b32_e32 v10, 1, v10\n        v_max_u32 v10, v21, v10\n        v_add_u32_e32 v10, s52, v10\n        v_subrev_u32_e32 v5, 3, v10\n        v_min_u32_e32 v10, v5, v10\n        s_movk_i32 s55, 16\n        v_mad_u32_u24 v8, v10, s55, v8\n    \"\"\")\n    load(('s',0), 92, 2, \"v8, s[48:49]\", 0)\n\n    block(\"\"\"\n        v_lshl_or_b32 v9, v6, 5, v17\n        v_lshlrev_b32_e32 v9, 4, v9\n        s_mov_b64 s[44:45], $4\n        s_add_u32 s44, s44, s58\n        s_addc_u32 s45, s45, 0\n        s_mov_b32 s46, -1\n        s_mov_b32 s47, 0x27000\n    \"\"\")\n    load_weights(0, (0,))\n\n    # Set up the activation packet and scale exchanges between loader lanes.\n    block(\"\"\"\n        v_and_b32_e32 v11, 1, v18\n        v_and_b32_e32 v5, 2, v20\n        v_lshl_add_u32 v10, v11, 1, v20\n        v_add_u32_e32 v10, v10, v5\n        v_lshl_or_b32 v12, v19, 3, v10\n        v_and_b32_e32 v5, 1, v20\n        v_lshl_or_b32 v13, v5, 1, v21\n        v_lshrrev_b32_e32 v6, 1, v20\n        v_lshl_or_b32 v10, v5, 1, v11\n        v_lshl_or_b32 v5, v10, 1, v6\n        v_lshlrev_b32_e32 v13, 3, v13\n        v_lshl_or_b32 v14, v19, 3, v5\n        v_lshlrev_b32_e32 v14, 2, v14\n    \"\"\")\n\n    activations(1)\n    # Each producer has four 1-KiB FP8 packet planes; the E8M0 records\n    # follow at byte 12288. XOR the row into the packet index on both sides.\n    block(\"\"\"\n        v_and_b32_e32 v5, 63, $6\n        v_xor_b32_e32 v5, v5, v18\n        v_xor_b32_e32 v6, v12, v19\n        v_lshl_or_b32 v5, s52, 8, v5\n        v_lshlrev_b32_e32 v5, 4, v5\n        v_lshlrev_b32_e32 v6, 4, v6\n        v_and_b32_e32 v12, 63, $6\n        v_lshl_or_b32 v12, s52, 7, v12\n        v_lshlrev_b32_e32 v12, 2, v12\n    \"\"\")\n    for p in range(3):\n        emit(f\"v_lshl_add_u32 v{124+p}, s{39+p}, 3, v6\")\n        emit(f\"v_add_u32_e32 v{127+p}, s{39+p}, v14\")\n    def local_read(t):\n        for h in range(2):\n            emit(f\"ds_read_b128 {span(104+4*h,4)}, v124 offset:{t*2048+h*1024}\")\n        emit(f\"ds_read_b32 v117, v127 offset:{12288+t*256}\")\n\n    for t in range(2):\n        raw = 28 + 16*t\n        if t == 0:\n            maxima0 = _absmax16(raw, 104, \"s61\")\n            maxima1 = _absmax16(raw+8, 112, \"s61\")\n            wait(('x',0,0,1))\n            emit(\"s_mov_b32 s61, 0x0d800000\")\n            code.extend(maxima0[:8])\n            wait(('x',0,1,1))\n            code.extend(maxima1[:8])\n            for i in range(8, len(maxima0)):\n                emit(maxima0[i])\n                emit(maxima1[i])\n\n        # One partner exchange computes both block-32 maxima. Subtracting\n        # the packed bias encodes ceil(log2(amax / 448)) in BF16 exponent bits.\n        if t == 0:\n            emit(\"s_mov_b32 s56, 0x07060302\")\n        # Reduce the second window's peaks during the first local LDS reads.\n        lo, hi = (104, 112) if t == 0 else (94, 96)\n        emit(f\"v_perm_b32 v113, v{hi}, v{lo}, s56\")\n        block(\"\"\"\n            s_nop 1\n            v_mov_b32_dpp v114, v113 quad_perm:[1,0,3,2] row_mask:0xf bank_mask:0xf\n            v_pk_max_u16 v113, v113, v114\n            v_subrev_u32_e32 v113, 0x03e103e1, v113\n            v_lshlrev_b32_e32 v115, 16, v113\n        \"\"\")\n        if t == 0:\n            emit(\"v_lshl_add_u32 v15, v21, 4, 7\")\n        emit(\"v_lshrrev_b32_e32 v117, v15, v113\")\n        wait(('s',0))\n        for panel, loader in enumerate((0,1,16)):\n            emit(f\"ds_swizzle_b32 v{118+3*t+panel}, v{93-t} offset:{14 | (loader << 5)}\")\n        emit(f\"ds_write_b32 v12, v117 offset:{12288+t*256}\")\n        for h in range(2):\n            dst, src = 104 + 4*h, raw + 8*h\n            for j in range(4):\n                emit(f\"v_cvt_scalef32_pk_fp8_bf16 v{dst+j}, v{src+2*j}, v{113 if h else 115}\")\n            for j in range(4):\n                emit(f\"v_cvt_scalef32_pk_fp8_bf16 v{dst+j}, v{src+2*j+1}, v{113 if h else 115} op_sel:[0,0,1]\")\n            if t == 0 and h == 0:\n                # Issue the peer shards while converting the other local packet.\n                load_weights(1, (0,))\n                load_weights(0, (1, 2))\n            if t == 1 and h == 0:\n                load_weights(1, (1, 2))\n            emit(f\"ds_write_b128 v5, {span(dst,4)} offset:{t*2048+h*1024}\")\n\n        # The local shard can begin accumulating while the other two\n        # producers are still quantizing. No cross-wave read precedes the join.\n        if t == 0:\n            local_read(t)\n            wait(('x',1,0,1))\n            code.extend(_absmax16(44, 94, \"s61\"))\n            wait(('x',1,1,1))\n            code.extend(_absmax16(52, 96, \"s61\"))\n            emit(\"s_waitcnt lgkmcnt(0)\")\n            emit(\"v_lshrrev_b32_e32 v118, v13, v118\")\n            wait(('w',0,0,1))\n            emit(f\"v_mfma_scale_f32_16x16x128_f8f6f4 v[16:19], {span(weights[0][0],8)}, v[104:111], 0, v118, v117 op_sel_hi:[0,0,0]\")\n\n    # Publish the activation packets and finish the scale shuffles before\n    # extracting their bytes. Peer data will not be read until after the join.\n    emit(\"s_waitcnt lgkmcnt(0)\")\n    for reg in (119, 120, 121, 122, 123):\n        emit(f\"v_lshrrev_b32_e32 v{reg}, v13, v{reg}\")\n    block(\"\"\"\n        8:\n        s_barrier\n        s_cmp_ge_u32 s52, 3\n        s_cbranch_scc1 9f\n    \"\"\")\n    # Double-buffer the peer reads. Each MFMA accumulator holds one K512 subtotal.\n    def fetch(t, p, b):\n        for h in range(2):\n            emit(f\"ds_read_b128 {span(44+8*b+4*h,4)}, v{124+p} offset:{t*2048+h*1024}\")\n        emit(f\"ds_read_b32 v{94+b}, v{127+p} offset:{12288+t*256}\")\n\n    # Start the first peer load alongside the second local window. Only\n    # the local operands have to be ready for this MFMA.\n    local_read(1)\n    fetch(0, 1, 0)\n    emit(\"s_waitcnt lgkmcnt(3)\")\n    wait(('w',1,0,1))\n    emit(f\"v_mfma_scale_f32_16x16x128_f8f6f4 v[16:19], {span(weights[1][0],8)}, v[104:111], v[16:19], v121, v117 op_sel_hi:[0,0,0]\")\n    for i in range(4):\n        t, p, b = i // 2, 1 + i % 2, i % 2\n        if i < 3:\n            fetch((i + 1) // 2, 1 + (i + 1) % 2, 1 - b)\n        emit(f\"s_waitcnt lgkmcnt({3 if i < 3 else 0})\")\n        wait(('w',t,p,1))\n        acc = span(16+4*p,4)\n        emit(f\"v_mfma_scale_f32_16x16x128_f8f6f4 {acc}, {span(weights[t][p],8)}, \"\n             f\"{span(44+b*8,8)}, {acc if t else '0'}, v{118+3*t+p}, v{94+b} op_sel_hi:[0,0,0]\")\n    block(\"\"\"\n        v_bfe_u32 v45, $6, 3, 3\n        v_and_b32_e32 v49, 7, $6\n        v_lshl_add_u32 v45, s52, 3, v45\n        s_movk_i32 s60, 6144\n        v_mad_u32_u24 v50, v49, s60, v45\n        v_lshl_add_u32 v50, v50, 1, s57\n    \"\"\")\n    for p in range(3):\n        b = 16+4*p\n        if p == 2:\n            emit(\"s_nop 1\")\n        emit(f\"v_add_f32_dpp v{60+p}, v{b+1}, v{b} row_ror:8 row_mask:0xf bank_mask:0x3\")\n        emit(f\"v_add_f32_dpp v{60+p}, v{b+2}, v{b+3} row_ror:8 row_mask:0xf bank_mask:0xc\")\n    block(\"\"\"\n        v_add_f32_e32 v60, v60, v61\n        v_add_f32_e32 v60, v60, v62\n        v_cvt_pk_bf16_f32 v60, v60, v60\n        s_mov_b64 s[68:69], $8\n        s_mov_b32 s70, $11\n        s_mov_b32 s71, 0x27000\n        buffer_store_short v60, v50, s[68:71], 0 offen\n        9:\n    \"\"\")\n    constraints = [f\"=&{{v{i}}}\" for i in range(16,19)]\n    constraints += [\"s\", \"s\", \"s\", \"v\", \"s\", \"s\", \"{s52}\", \"s\", \"s\", \"~{s56}\", \"~{s57}\", \"~{s60}\", \"~{s61}\"]\n    constraints += [f\"~{{s{i}}}\" for i in (39,40,41,44,45,46,47,48,49,55,58,59,*range(64,72))]\n    constraints += [f\"~{{v{i}}}\" for i in range(19,130)]\n    constraints += [f\"~{{v{i}}}\" for i in range(5,16)]\n    constraints += [\"~{scc}\", \"~{vcc}\", \"~{memory}\"]\n    return \"\\n\\t\".join(code), \",\".join(constraints), (gl.float32,) * 3\n\n\n@gluon.jit(do_not_specialize=[\"rows\"])\ndef _decode8(X, W, S, Y, rows):\n    layout: gl.constexpr = gl.BlockedLayout([1], [64], [4], [0])\n    tid = gl.arange(0,256,layout=layout)\n    lds: gl.constexpr = gl.SwizzledSharedLayout(1, 1, 1, [0])\n    packets = gl.allocate_shared_memory(gl.uint32, [3 * (4 * 64 * 4 + 2 * 64)], lds)\n    args = (X.to(gl.uint64), W.to(gl.uint64), S.to(gl.uint64), tid,\n            gl.program_id(0), Y.to(gl.uint64), tid // 64, rows * 3072, rows * 12288)\n    program: gl.constexpr = _m8_program()\n    gl.inline_asm_elementwise(program[0], program[1], args, dtype=program[2], is_pure=False, pack=1)\n    packets._keep_alive()\n\n\nclass _Wave:\n    \"\"\"Build a wave's instruction stream, including its VMEM retirement points.\"\"\"\n    def __init__(self):\n        self.lines = []\n        self.next_reg = 8\n        self.loads = 0\n        self.ready = 0\n        self.tickets = {}\n\n    def alloc(self, size=1):\n        if size >= 4:\n            self.next_reg = (self.next_reg + 3) // 4 * 4\n        start = self.next_reg\n        self.next_reg += size\n        return start\n\n    def load(self, key, inst):\n        self.lines.append(inst)\n        self.loads += 1\n        self.tickets[key] = self.loads\n\n    def wait(self, key):\n        ticket = self.tickets[key]\n        if ticket > self.ready:\n            self.lines.append(f\"s_waitcnt vmcnt({min(63, self.loads - ticket)})\")\n            self.ready = ticket\n\n    def finish(self, inputs, sgprs):\n        clobber = [f\"~{{v{i}}}\" for i in range(8, self.next_reg)]\n        clobber += [f\"~{{s{i}}}\" for i in sgprs] + [\"~{scc}\", \"~{memory}\"]\n        return \"\\n\".join(self.lines), \",\".join([inputs] + clobber)\n\n\n@triton.constexpr_function\ndef _regs(i, n):\n    return f\"v[{i}:{i+n-1}]\"\n\n\n@triton.constexpr_function\ndef _peak_parts(prog, a, lo, hi, tmp):\n    emit = prog.lines.append\n    for j in range(0, 8, 2):\n        emit(f\"v_lshlrev_b64 {_regs(tmp+j,2)}, 16, {_regs(a+j,2)}\")\n\n    def maximum(dst, x, y, z):\n        emit(f\"v_max3_f32 v{dst}, |v{x}|, |v{y}|, |v{z}|\")\n\n    maximum(tmp, tmp, a+1, tmp+2)\n    maximum(tmp+1, tmp+1, a+2, tmp+3)\n    maximum(tmp+7, tmp+7, a, a+6)\n    maximum(tmp+4, tmp+4, a+3, a+5)\n    maximum(tmp+5, tmp+5, a+4, tmp+6)\n    maximum(hi, tmp+4, tmp+5, a+7)\n    maximum(lo, tmp, tmp+1, tmp+7)\n\n\n@triton.constexpr_function\ndef _stripe_wave_bytes(rows, panels):\n    # Two slots for the weights and for the activations.\n    return 256 + 2 * 128 * (panels * 16 + 2 * rows)\n\n\n@triton.constexpr_function\ndef _stripe_program(rows, panels, order):\n    \"\"\"Each of four waves accumulates three K128 windows per column panel.\"\"\"\n    prog = _Wave()\n    alloc, emit = prog.alloc, prog.lines.append\n    k = 1536\n    xp, sp, wp, tid, wave = \"$1\", \"$2\", \"$3\", \"$4\", \"$5\"\n    yp, col = \"$6\", \"$7\"\n    xo, wo, so, wl, wh, xa, x1, x2, row, wrow, group, bits, kbase = [f\"v{alloc()}\" for _ in range(13)]\n    xr = (xa, x1, x2, so)\n    x = [alloc(16) for _ in range(3)]\n    scales = [alloc(4) for _ in range(panels)]\n    q, sx, tmp = alloc(8), alloc(), alloc(8)\n    peak = alloc(2)\n    select01, select2 = alloc(), alloc()\n    scale_addr, w_hi_addr, xodd = [f\"v{alloc()}\" for _ in range(3)]\n    x_tile = rows*256\n    w_base = 256\n    x_base = w_base + 2*panels*2048\n\n    def lds_slot(t):\n        return t % 2\n\n    wave_bytes = _stripe_wave_bytes(rows, panels)\n\n    def weight_swizzle(dst, src):\n        # Spread adjacent row pairs of K16 packets over distinct bank groups.\n        return f\"v_and_b32 {dst}, 6, {src}\"\n\n    def issue_x(t):\n        slot = order[t]\n        emit(f\"s_add_u32 m0, s52, {x_base+lds_slot(t)*x_tile-slot*256}\\ns_nop 0\")\n        for j in range(rows//4):\n            addr = (xo, xodd)[j%2]\n            off = f\"s{62+j}\" if j else \"0\"\n            prog.load((\"x\",t), f\"buffer_load_dwordx4 {addr}, s[48:51], {off} offen offset:{slot*256+j*1024} lds\")\n\n    def issue_w(t):\n        slot = order[t]\n        for p0 in range(0,panels,2):\n            emit(f\"s_add_u32 m0, s52, {w_base+(lds_slot(t)*panels+p0)*2048-slot*128}\\ns_nop 0\")\n            # Group both halves of the first complete panel so its LDS\n            # gather can start before the second panel finishes arriving.\n            requests = [(j,p) for p in range(p0,p0+2) for j in (0,1)]\n            for j, p in requests:\n                # Stream staggered physical windows.\n                hint = \" nt\" if (slot + p) % 3 == 2 else \"\"\n                addr = (wo, w_hi_addr)[j]\n                imm = (2*(p%2)+j)*1024 + slot*128\n                prog.load((\"w\", t, p), f\"global_load_lds_dwordx4 {addr}, s[{40+2*p}:{41+2*p}] offset:{imm}{hint}\")\n\n    def read_x(t, start=0, stop=4):\n        prog.wait((\"x\",t))\n        for j in range(start, stop):\n            addr = xr[j]\n            emit(f\"ds_read_b128 {_regs(x[t]+4*j,4)}, {addr} offset:{x_base+lds_slot(t)*x_tile}\")\n\n    emit(f\"\"\"s_mul_i32 s57, {wave}, 384\n        v_mov_b32 {kbase}, s57\n        s_movk_i32 s58, 1536\n        s_mov_b32 s53, m0\n        s_mul_i32 s52, {wave}, {wave_bytes}\n        s_mov_b64 s[48:49], {xp}\n        s_mov_b32 s50, $8\n        s_mov_b32 s51, 0x27000\"\"\")\n    for j in range(1, rows//4):\n        emit(f\"s_mov_b32 s{62+j}, {j*(4*k*2-1024)}\")\n    emit(f\"\"\"v_bfe_u32 {group}, {tid}, 4, 2\n        v_mad_u32_u24 {xo}, {group}, s58, {kbase}\n        v_and_b32 {bits}, 15, {tid}\n        v_xor_b32 {bits}, {group}, {bits}\n        v_lshl_or_b32 {xo}, {bits}, 3, {xo}\n        v_lshlrev_b32 {xo}, 1, {xo}\n        v_xor_b32 {xodd}, 64, {xo}\"\"\")\n    issue_x(0)\n    emit(f\"\"\"v_and_b32 {row}, 15, {tid}\n        s_mul_i32 s59, {wave}, 12\n        s_mul_i32 s54, {col}, 48\n        s_add_u32 s59, s59, s54\n        v_mad_u32_u24 {scale_addr}, {row}, 48, s59\"\"\")\n\n    def issue_scale(p):\n        prog.load((\"s\",p), f\"global_load_dwordx3 {_regs(scales[p],3)}, {scale_addr}, {sp} offset:{p*768}\")\n\n    for p in range(panels):\n        issue_scale(p)\n    emit(f\"\"\"s_mov_b64 s[40:41], {wp}\n        s_lshl_b32 s46, s54, 5\n        s_add_u32 s40, s46, s40\n        s_addc_u32 s41, s41, 0\"\"\")\n    for p in range(1, panels):\n        emit(f\"s_add_u32 s{40+2*p}, s40, {p*16*k-(p%2)*2048}\\ns_addc_u32 s{41+2*p}, s41, 0\")\n    emit(f\"\"\"v_bfe_u32 {wrow}, {tid}, 3, 3\n        v_mad_u32_u24 {wo}, {wrow}, s58, {kbase}\n        {weight_swizzle(wl, wrow)}\n        v_xor_b32 {bits}, {tid}, {wl}\n        v_and_b32 {bits}, 7, {bits}\n        v_lshl_or_b32 {wo}, {bits}, 4, {wo}\n        v_add_u32 {w_hi_addr}, {8*k-1024}, {wo}\"\"\")\n    issue_w(0)\n    issue_x(1)\n\n    emit(f\"\"\"s_mov_b32 s55, 0x0d800000\n        s_mov_b32 s60, 0xffff0000\n        s_mov_b32 s61, s60\n        {weight_swizzle(wl, row)}\n        v_xor_b32 {wl}, {group}, {wl}\n        v_lshl_or_b32 {wl}, {row}, 3, {wl}\n        v_lshl_add_u32 {wl}, {wl}, 4, s52\n        v_xor_b32 {wh}, 64, {wl}\n        v_and_b32 {bits}, 7, {row}\"\"\")\n    # Gather each lane's native K16+K16 MFMA packet, 64 elements apart.\n    emit(f\"v_lshlrev_b32 {xa}, 1, {group}\")\n    emit(f\"v_xor_b32 {xa}, {xa}, {bits}\")\n    emit(f\"\"\"v_mul_u32_u24 v{select01}, 257, {group}\n        v_add_u32 v{select01}, 0x400, v{select01}\n        v_lshlrev_b32 v{select2}, 16, {group}\n        v_or_b32 v{select2}, 0x0504, v{select2}\"\"\")\n    emit(f\"v_lshl_or_b32 {xa}, {row}, 4, {xa}\\nv_lshl_add_u32 {xa}, {xa}, 4, s52\")\n    emit(f\"v_xor_b32 {x1}, 16, {xa}\")\n    emit(f\"v_add_u32 {x2}, 128, {xa}\")\n    emit(f\"v_add_u32 {so}, 128, {x1}\")\n\n    def extract_scales(p):\n        prog.wait((\"s\",p))\n        ws = scales[p]\n        emit(f\"v_perm_b32 v{ws}, v{ws+1}, v{ws}, v{select01}\")\n        emit(f\"v_perm_b32 v{ws}, v{ws}, v{ws+2}, v{select2}\")\n\n    def read_weight(t, p):\n        prog.wait((\"w\",t,p))\n        for j, addr in enumerate((wl, wh)):\n            emit(f\"ds_read_b128 a[{p*8+4*j}:{p*8+4*j+3}], {addr} offset:{w_base+(lds_slot(t)*panels+p)*2048}\")\n\n    def half_peak(t, half):\n        if half == 0:\n            _peak_parts(prog, x[t], peak, peak+1, tmp)\n            emit(f\"v_max3_f32 v{peak}, v{peak}, v{peak+1}, s55\")\n        else:\n            _peak_parts(prog, x[t]+8, tmp+4, tmp+5, tmp)\n            emit(f\"v_max3_f32 v{peak+1}, v{tmp+4}, v{tmp+5}, s55\")\n\n    first_panels = panels - 1\n    read_x(0, 0, 2)\n    issue_w(1)\n    read_x(0, 2, 4)\n    def retire_panel(p):\n        # Four output waves, two consecutive BF16 values per lane.\n        if p == 0:\n            emit(f\"\"\"s_mov_b32 m0, s53\n                v_and_b32 {kbase}, 63, {tid}\n                v_lshlrev_b32 {so}, 2, {group}\n                v_xor_b32 {wo}, {kbase}, {so}\n                v_lshl_add_u32 {wo}, {wo}, 4, s52\n                v_bfe_u32 {bits}, {tid}, 1, 2\n                v_bfe_u32 {row}, {tid}, 3, 4\n                v_lshl_or_b32 {wl}, {bits}, 4, {row}\n                v_lshlrev_b32 {so}, 2, {bits}\n                v_xor_b32 {wl}, {wl}, {so}\"\"\")\n        else:\n            a0, a1 = \"a[16:19]\", \"a[20:23]\"\n            emit(f\"\"\"s_lshr_b32 s59, {wave}, 1\n                ds_write_b128 {wo}, {a0}\n                v_and_b32 {wh}, 1, {tid}\n                v_lshl_or_b32 {wl}, {wl}, 1, {wh}\n                s_lshl_b32 s58, s59, 10\n                v_lshl_add_u32 {wl}, {wl}, 3, s58\n                v_add_u32 {wh}, {2*wave_bytes}, {wl}\n                s_lshl_b32 s59, s59, 5\n                s_lshl1_add_u32 s59, {col}, s59\n                v_mul_u32_u24 {xo}, 12288, {row}\n                v_add_u32 {xo}, s59, {xo}\n                v_and_b32 {so}, 7, {tid}\n                v_lshl_add_u32 {xo}, {so}, 2, {xo}\n                ds_write_b128 {wo}, {a1} offset:1024\"\"\")\n    for t in range(3):\n        if t == 0:\n            for p in range(first_panels):\n                read_weight(0,p)\n            outstanding = 2*first_panels + 2\n            emit(f\"s_waitcnt lgkmcnt({outstanding})\")\n            half_peak(0,0)\n            for p in range(first_panels,panels):\n                read_weight(0,p)\n            for p in range(panels):\n                extract_scales(p)\n            emit(f\"s_waitcnt lgkmcnt({2*(panels-first_panels)})\")\n            # Both halves of the first activation gather have now retired;\n            # the remaining LDS reads, if any, belong to the weight region.\n            issue_x(2)\n            half_peak(0,1)\n        else:\n            # Reserve one weight read to cover the last scale-transfer hazard.\n            ready_panels = panels - 1 if t == 2 else panels\n            for p in range(ready_panels):\n                read_weight(t, p)\n        # Independent LDS reads fill both two-state VALU -> PERMLANE gaps.\n        if t == 0:\n            read_x(1, 0, 2)\n        emit(f\"v_permlane16_swap_b32 v{peak}, v{peak+1}\")\n        emit(f\"v_max_f32 v{peak}, v{peak}, v{peak+1}\")\n        emit(f\"v_add_u32 v{tmp}, 0xfc1f0000, v{peak}\")\n        emit(f\"v_mov_b32 v{tmp+1}, v{tmp}\")\n        if t < 2:\n            read_x(t+1, 2 if t == 0 else 0, 4)\n        else:\n            read_weight(t, panels-1)\n        emit(f\"v_permlane16_swap_b32 v{tmp}, v{tmp+1}\")\n        for j in range(2):\n            select = \" op_sel:[0,0,1]\" if j else \"\"\n            for b in range(8):\n                emit(f\"v_cvt_scalef32_pk_fp8_bf16 v{q+b}, v{x[t]+2*b+j}, v{tmp+b//4}{select}\")\n        emit(f\"v_permlane32_swap_b32 v{tmp}, v{tmp+1}\")\n        emit(f\"v_cndmask_b32 v{sx}, v{tmp}, v{tmp+1}, s[60:61]\")\n        emit(f\"v_lshrrev_b32 v{sx}, 23, v{sx}\")\n        # The four reads of the next BF16 window are not MFMA inputs yet.\n        pending_x = 4 if t < 2 else 0\n        emit(f\"s_waitcnt lgkmcnt({pending_x})\")\n\n        # At this point all weight reads from slot zero have retired. Only\n        # the next activation gather may still be pending.\n        if t == 0:\n            issue_w(2)\n        for p in range(panels):\n            ws = scales[p]\n            byte = order[t]\n            select = f\" op_sel:[{byte%2},0,0] op_sel_hi:[{byte//2},0,0]\" if byte else \"\"\n            ar = 8*panels + 4*p\n            d = f\"a[{ar}:{ar+3}]\"\n            c = d if t else \"0\"\n            emit(f\"v_mfma_scale_f32_16x16x128_f8f6f4 {d}, a[{p*8}:{p*8+7}], {_regs(q,8)}, \"\n                 f\"{c}, v{ws}, v{sx}{select}\")\n            if t == 2:\n                retire_panel(p)\n            if t+1 < 3 and p < 2:\n                emit(f\"s_waitcnt lgkmcnt({2 if p == 0 else 0})\")\n                half_peak(t+1,p)\n    emit(\"s_waitcnt lgkmcnt(0)\\ns_barrier\")\n    base = x[0]\n    for j in range(4):\n        addr = wl if j < 2 else wh\n        emit(f\"ds_read_b64 {_regs(base+j*2,2)}, {addr} offset:{j%2*wave_bytes}\")\n    for j in range(1,4):\n        emit(f\"s_waitcnt lgkmcnt({3-j})\")\n        emit(f\"v_pk_add_f32 {_regs(base,2)}, {_regs(base,2)}, {_regs(base+j*2,2)}\")\n    emit(f\"v_cvt_pk_bf16_f32 v{base}, v{base}, v{base+1}\")\n    emit(f\"s_mov_b64 s[40:41], {yp}\\ns_mov_b32 s42, $9\\ns_mov_b32 s43, 0x27000\")\n    emit(f\"buffer_store_dword v{base}, {xo}, s[40:43], 0 offen nt\")\n    emit(\"v_mov_b32 $0, 0\")\n    asm, constraints = prog.finish(\"=&v,s,s,s,v,s,s,s,s,s\", (*range(40,62), *range(63,62+rows//4)))\n    constraints += \",\" + \",\".join(f\"~{{a{i}}}\" for i in range(12*panels))\n    return asm, constraints\n\n\n@gluon.jit\ndef _stripe_body(args, ROWS: gl.constexpr, PANELS: gl.constexpr, ORDER: gl.constexpr):\n    program: gl.constexpr = _stripe_program(ROWS, PANELS, ORDER)\n    gl.inline_asm_elementwise(program[0], program[1], args, gl.uint32, is_pure=False, pack=1)\n\n\n@gluon.jit(do_not_specialize=[\"rows\"])\ndef _stripes(X, W, S, Y, rows, ROWS: gl.constexpr, PANELS: gl.constexpr):\n    pid = gl.program_id(0).to(gl.uint32)\n    local = pid // 8\n    # Adjacent XCDs visit adjacent 32-column strips.\n    tile_arg = pid*32\n    tid = gl.arange(0,256,layout=gl.BlockedLayout([1],[64],[4],[0]))\n    alternate = (local // 2) & 1\n    order: gl.constexpr = (0, 2, 1)\n    args = (X.to(gl.int64), S.to(gl.int64), W.to(gl.int64),\n            tid, tid//64, Y.to(gl.int64), tile_arg, rows * 3072, rows * 12288)\n    words: gl.constexpr = _stripe_wave_bytes(ROWS, PANELS)\n    arena = gl.allocate_shared_memory(gl.float32, [words], gl.SwizzledSharedLayout(1, 1, 1, [0]))\n    first: gl.constexpr = (1, 0, 2)\n    if alternate:\n        _stripe_body(args, ROWS, PANELS, order)\n    else:\n        _stripe_body(args, ROWS, PANELS, first)\n    arena._keep_alive()\n\n\ndef linear(input, weight, weight_scale):\n    rows, n = input.shape[0], weight.shape[0]\n    out = torch.empty((rows, n), dtype=torch.bfloat16, device=input.device)\n    if rows <= 4:\n        _decode[(n // 32,)](input, weight, weight_scale, out, rows, n, num_warps=4,\n                            llvm_fn_attrs=\"amdgpu-sched-strategy=iterative-ilp,target-features=-packed-fp32-ops\")\n    elif rows <= 8:\n        _decode8[(n // 24,)](input, weight, weight_scale, out, rows, num_warps=4)\n    else:\n        _stripes[(n // 32,)](input, weight, weight_scale, out, rows, 16, 2, num_warps=4)\n    return out\n",
+    "kernel.py": "\"\"\"sglang's dense MXFP8 linear, (n, k) = (6144, 1536), for 1 to 32 and 65 to 16384 rows: each part for the rows it is\nfastest at. All of them round the rows up to a window or whole tiles, so that a new count compiles nothing.\n\"\"\"\n\nfrom . import few, lap, pair, panel, quarter, ring\n\nPARTS = ((16, few), (32, pair), (256, ring), (1024, quarter), (2048, panel), (16384, lap))  # to how many rows\n\n\ndef run(input, weight, weight_scale, input_scale=None, bias=None, output_dtype=None):\n    part = next(part for last, part in PARTS if input.shape[0] <= last)\n    return part.linear(input, weight, weight_scale)\n",
+    "lap.py": "# Created by OpenAI\n\"\"\"sglang's dense MXFP8 linear, (n, k) = (6144, 1536), for 2049 to 16384 rows, in two launches: _prepare quantizes the\nactivations and puts them and the weight's scales in the order the MFMAs read them; then a workgroup of _project makes\nR laps of 512 rows by 192 columns, a wave 4 bands of 32 rows a lap, and streams the weight once through LDS for each\nlap. The rows past the last, up to a whole tile, are packed as the last, and dropped by the bound of the output buffer.\n\"\"\"\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd import cdna4\n\n\n@gluon.jit\ndef _exponent(peak):\n    return gl.maximum((peak.to(gl.int32) + 31) >> 7, 27) - 8\n\n\n@gluon.jit\ndef _pmax(a, b):\n    return gl.inline_asm_elementwise(\"v_pk_max_u16 $0,$1,$2\", \"=v,v,v\", [a, b], gl.uint32, True, 1)\n\n\n@gluon.constexpr_function\ndef _packet(tm):\n    return tm * (4096 + 128)\n\n\n@gluon.jit\ndef _pack_k32(word, TEAM: gl.constexpr):\n    # Each 64-bit word holds four BF16s. One lane team owns a complete\n    # K32 group; reduce locally with packed maxima, then across the team.\n    lo, hi = word.to(gl.uint32), (word >> 32).to(gl.uint32)\n    peak2 = gl.reduce(_pmax(lo & 0x7fff7fff, hi & 0x7fff7fff), 1, _pmax)\n    peak = gl.maximum(peak2 >> 16, peak2 & 65535)\n    peak = gl.inline_asm_elementwise(\n        \"s_nop 2\\nv_max_u32_dpp $0,$1,$1 quad_perm:[1,0,3,2]\", \"=v,v\", [peak], gl.uint32, True, 1)\n    if TEAM == 4:\n        peak = gl.inline_asm_elementwise(\n            \"s_nop 2\\nv_max_u32_dpp $0,$1,$1 quad_perm:[2,3,0,1]\", \"=v,v\", [peak], gl.uint32, True, 1)\n    exponent = _exponent(peak.to(gl.int32))\n    values = gl.inline_asm_elementwise(\n        \"v_cvt_scalef32_pk_fp8_bf16 $0, $1, $3\\n\"\n        \"v_cvt_scalef32_pk_fp8_bf16 $0, $2, $3 op_sel:[0,0,1]\",\n        \"=&v,v,v,v\", [lo, hi, (exponent << 23)[:, None]], gl.uint32, True, 1)\n    return values, exponent.to(gl.uint32)\n\n\n@gluon.jit\ndef _pack_activation(X, Q, rows, panel, chunk, K: gl.constexpr, R: gl.constexpr):\n    TEAM: gl.constexpr = 4 if R == 4 else 2\n    WORDS: gl.constexpr = 8 // TEAM\n    waves: gl.constexpr = gl.num_warps()\n    ly: gl.constexpr = gl.BlockedLayout([1, WORDS], [64, 1], [waves, 1], [1, 0])\n    tid = gl.arange(0, waves * 64, layout=gl.SliceLayout(1, ly))\n    j = gl.arange(0, WORDS, layout=gl.SliceLayout(0, ly))\n    wave_panel = panel * waves + tid // 64\n    row = wave_panel % 4 * 8 + tid // TEAM % 8\n    field = tid // (TEAM * 8) % 2\n    tile = wave_panel // 16\n    band = wave_panel // 4 % 4\n    if R == 2:\n        physical = tile // 4 * 512 + band * 128 + tile % 4 * 32 + row\n    else:\n        physical = tile // 4 * 512 + band * 128 + tile % 4 + row * 4\n\n    xbase = (X + chunk * 256).to(gl.pointer_type(gl.uint64))\n    rowword = gl.minimum(physical, rows - 1) * (K // 4) + field * 8 + tid % TEAM * WORDS\n    for si in gl.static_range(TEAM // 2):\n        sub = tid // 32 % 2 if TEAM == 2 else si\n        slab = chunk * 2 + sub\n        dest = tile\n        if R > 1:\n            # The delayed start of a band wraps its first slabs into the\n            # following lap, including the wrap from the last lap to zero.\n            lap = tile // 4 % R\n            dest = gl.where(slab < band, tile + gl.where(lap + 1 == R, -4 * (R - 1), 4), tile)\n        packet = (dest * (K // 128) + slab) * _packet(4)\n        qoff = (packet // 4 + band * 512 + row * 4 + field * 256\n                + tid % TEAM // (TEAM // 2) * 128 + tid % (TEAM // 2) * WORDS)\n        base = (rowword + sub * 32)[:, None] + j[None, :]\n        words = (cdna4.buffer_load(xbase, base), cdna4.buffer_load(xbase, base + 16))\n        selector = gl.full([64 * waves], 0, gl.uint32, layout=gl.SliceLayout(1, ly))\n        for part in gl.static_range(2):\n            values, exponent = _pack_k32(words[part], TEAM)\n            selector |= exponent << (part * 8)\n            cdna4.buffer_store(values, Q.to(gl.pointer_type(gl.uint32)), (qoff + part * 2048)[:, None] + j[None, :])\n        idx = (packet + 16384) // 2 + (field * 32 + row) * 4 + band\n        cdna4.buffer_store(selector.to(gl.uint16), Q.to(gl.pointer_type(gl.uint16)), idx, tid % TEAM == 0)\n\n\n@gluon.jit\ndef _store_scale_word(SB, word, col, slab, valid, K: gl.constexpr):\n    # Even K32 exponents form one u16 selector, odd exponents the other.\n    # The projection consumes 192 of each per K128 slab.\n    pair = gl.inline_asm_elementwise(\"v_perm_b32 $0,$1,$1,$2\", \"=v,v,s\",\n                                     [word, 0x03010200], gl.uint32, True, 1)\n    offset = (col // 192 * (K // 128) + slab) * 384 + col % 192\n    cdna4.buffer_store(pair.to(gl.uint16), SB, offset, valid)\n    cdna4.buffer_store((pair >> 16).to(gl.uint16), SB, offset + 192, valid)\n\n\n@gluon.jit\ndef _weight_scales(WS, SB, job, K: gl.constexpr):\n    ly: gl.constexpr = gl.BlockedLayout([1, 1], [8, 8], [gl.num_warps(), 1], [1, 0])\n    col = job * 32 + gl.arange(0, 32, layout=gl.SliceLayout(1, ly))[:, None]\n    slab = gl.arange(0, 16, layout=gl.SliceLayout(0, ly))[None, :]  # K // 128 are 12\n    word = cdna4.buffer_load(WS.to(gl.pointer_type(gl.uint32)), col * (K // 128) + slab, slab < K // 128, 0)\n    _store_scale_word(SB, word, col, slab, slab < K // 128, K)\n\n\n@gluon.constexpr_function\ndef _counter(emit, name, limit):\n    \"\"\"Number memory operations in issue order; a wait retires a prefix.\"\"\"\n    class Counter:\n        issued = 0\n        retired = 0\n\n        def issue(self, count=1):\n            self.issued += count\n            return self.issued\n\n        def wait(self, ticket):\n            if ticket > self.retired:\n                outstanding = min(self.issued - ticket, limit)\n                emit(f\"s_waitcnt {name}({outstanding})\")\n                self.retired = self.issued - outstanding\n    return Counter()\n\n\n@gluon.constexpr_function\ndef _weight_stream(emit, vm, ds, fragment, addr, k, tn, order, passes):\n    \"\"\"Plan K128 slab residency, then emit copies and K64 fragment reads.\"\"\"\n    one_pass = passes == 1\n    early_fill = passes == 2\n    slots = [slab % 6 if one_pass or slab < 3 else 3 + slab % 3 for slab in order]\n    resident = [None] * 6\n    refill = []\n    for slab, slot in zip(order, slots):\n        refill.append(resident[slot] != slab)\n        resident[slot] = slab\n\n    # A refill is issued while consuming the slab two visits before it.\n    # 'read' issues before its MFMA, 'advance' after it. For two passes,\n    # use both issue points in the first K64 instead of spreading across two.\n    copies = {}\n    for visit in range(2, len(order)):\n        if refill[visit]:\n            assert slots[visit] not in slots[visit - 2:visit]\n            for band in range(tn):\n                half, pair = divmod(band, tn // 2)\n                phase = 'advance' if one_pass or (early_fill and half) else 'read'\n                step = 2 * (visit - 2) + (0 if early_fill else half)\n                copies[phase, step, 2 * pair] = (visit, band)\n\n    for band in range(tn):\n        row = band // 2 * 2 + band % 2 * 16 * tn\n        emit(f\"s_mov_b32 s{33+band}, {row * k}\")\n    published = [0] * len(order)\n    last_read = [0] * 6\n\n    def copy(visit, band):\n        src = order[visit] * 128\n        dst = (slots[visit] * tn + band) * 4096\n        if dst < src:\n            emit(f\"s_add_u32 s61, s{33+band}, {src}\")\n            emit(f\"s_add_u32 m0, $10, {dst}\\ns_nop 0\")  # a wait state before m0 is read\n            emit(\"buffer_load_dwordx4 $8, s[44:47], s61 offen lds\")\n        else:\n            emit(f\"s_add_u32 m0, $10, {dst - src}\\ns_nop 0\")\n            emit(f\"buffer_load_dwordx4 $8, s[44:47], s{33+band} offen offset:{src} lds\")\n        published[visit] = vm.issue()\n\n    def issue_at(phase, step, band):\n        transfer = copies.get((phase, step, band))\n        if transfer is not None:\n            copy(*transfer)\n\n    def prime(visit):\n        for band in range(tn):\n            copy(visit, band)\n\n    def read(step, band):\n        visit, half = divmod(step, 2)\n        slot = slots[visit]\n        if half == 0 and band == 0:\n            ahead = visit + 2\n            evict = ahead < len(order) and refill[ahead]\n            if refill[visit]:\n                vm.wait(published[visit])\n            if evict:\n                ds.wait(last_read[slots[ahead]])\n            if refill[visit] or evict:\n                emit(\"s_barrier\")\n        issue_at('read', step, band)\n        offset = (slot * tn + band // 2 * 2) * 4096 + band % 2 * 256 + half * 512\n        page, imm = divmod(offset, 65536)\n        for h in range(2):\n            emit(f\"ds_read_b128 {fragment(band, h)}, v{addr+page*2+h} offset:{imm}\")\n        last_read[slot] = ds.issue(2)\n        return last_read[slot]\n\n    def advance(step, band):\n        issue_at('advance', step, band)\n\n    return prime, read, advance\n\n\n@gluon.constexpr_function\ndef _traversal(bands, slabs, passes):\n    \"\"\"Plan weight slab visits and the band MFMA panels that consume them.\n\n    A panel is (shared K64 step, M band, M pass, K64 steps into its dot).\n    Keeping both clocks avoids recovering accumulator lifetimes from LDS order.\n    \"\"\"\n    sweep = 2 * slabs\n    forward = list(range(slabs))\n    if passes == 1:\n        # Bands start together; insert four idle K64 steps per band halfway\n        # through. Only the upper half of W must be revisited during the drain.\n        delay = 4\n        steps = sweep + (bands - 1) * delay\n        high = forward[slabs // 2:]\n        order = forward + [high[i % len(high)] for i in range((steps - sweep) // 2)]\n    else:\n        pinned = bands - 1\n        reverse = forward[:pinned] + forward[pinned:][::-1]\n        order = []\n        for lap in range(passes):\n            order.extend(reverse if lap % 2 else forward)\n        order.extend(forward[:pinned])\n\n    panels = []\n    for lap in range(passes):\n        for band in range(bands):\n            for local in range(sweep):\n                if passes == 1:\n                    step = local if local < slabs else local + band * delay\n                else:\n                    step = lap * sweep + 2 * band + local\n                panels.append((step, band, lap, local))\n\n    def issue_order(panel):\n        step, band, lap, local = panel\n        # Finish a retiring accumulator early and reinitialize it late to\n        # maximize the writeback window without stalling other MFMAs.\n        if passes > 1 and local == sweep - 1:\n            return step, -1\n        if lap and local == 0:\n            return step, bands\n        return step, band\n\n    panels.sort(key=issue_order)\n    return order, panels\n\n\n@gluon.constexpr_function\ndef _writeback_schedule(panels, columns, slabs):\n    \"\"\"Assign each output row to an MFMA tick after completion and before reuse.\"\"\"\n    first_use = {}\n    completed = []\n    for index, (_, band, lap, local) in enumerate(panels):\n        if local == 0:\n            first_use[lap, band] = index * columns\n        if local == 2 * slabs - 1:\n            # Allow two independent MFMAs after the last result was issued.\n            completed.append(((index + 1) * columns + 2, lap, band))\n\n    rows = 16\n    write_at = {}\n    for index, (start, lap, band) in enumerate(completed):\n        next_store = completed[index + 1][0] if index + 1 < len(completed) else start + rows\n        reuse = first_use.get((lap + 1, band), next_store)\n        window = min(next_store, reuse) - start\n        assert window >= rows\n        span = min(window - 1, 33)\n        for row in range(rows):\n            write_at[start + row * span // (rows - 1)] = lap, band, row\n    return write_at\n\n\n@gluon.constexpr_function\ndef _wave_program(k, n, r, bands):\n    # Each of four waves owns 4 M bands, or a single one, by six N bands of 32x32 MFMAs.\n    tm, tn, waves = 4, 6, 4\n    slabs = k // 128\n    order, panels = _traversal(bands, slabs, r)\n    write_at = _writeback_schedule(panels, tn, slabs)\n    pages = triton.cdiv(6 * tn * 4096, 65536)\n    cap = 224\n    acc_count = max(16 * bands * tn - cap, 0)\n    depth = min((256 - acc_count) // 8 - tn, 12)\n    scale_width = 6\n    temp = cap + 2 * scale_width\n    addr = temp + tn // 2 + 2\n    store_addr = addr + 2 * pages\n    assert store_addr < 248\n    code = []\n    emit = code.append\n    vm = _counter(emit, \"vmcnt\", 63)\n    ds = _counter(emit, \"lgkmcnt\", 15)\n\n    def operand(slot, half=None):\n        reg = acc_count + slot * 8 + (half or 0) * 4\n        return f\"a[{reg}:{reg + (7 if half is None else 3)}]\"\n\n    def accumulator(m, b):\n        return ((b % 2 * bands + bands - 1 - m) * (tn // 2) + b // 2) * 16\n\n    def descriptor(base, arg, size=\"0x7ffffffe\"):\n        emit(f\"s_mov_b64 s[{base}:{base+1}], ${arg}\")\n        emit(f\"s_mov_b32 s{base+2}, {size}\")\n        emit(f\"s_mov_b32 s{base+3}, 0x27000\")\n\n    # Issue the first W slab before setting up any A, scale, or output state.\n    descriptor(44, 2)\n    emit(\"s_mov_b32 s62, m0\")\n    prime, load_b, advance = _weight_stream(emit, vm, ds, operand, addr, k, tn, order, r)\n    prime(0)\n    descriptor(40, 1)\n    descriptor(48, 3)\n    descriptor(52, 4, \"$13\")\n    # Initialize each K64 packet displacement at first use and reuse its SGPR\n    # across passes. A data and selector prefetches advance independently.\n    known = set()\n    lap_for = {40: 0, 56: 0}\n    emit(\"s_mov_b64 s[56:57], s[40:41]\")\n    emit(\"s_mov_b64 s[58:59], s[42:43]\")\n    emit(\"s_mov_b32 s60, 4096\")\n    emit(\"s_mov_b32 s39, 8192\")\n\n    def address(v, part, desc):\n        lap = v // slabs % r\n        if lap != lap_for[desc]:\n            diff = (lap - lap_for[desc]) * waves * slabs * _packet(tm)\n            emit(f\"s_add_u32 s{desc}, s{desc}, {diff & 0xffffffff}\")\n            emit(f\"s_addc_u32 s{desc+1}, s{desc+1}, {-1 if diff < 0 else 0}\")\n            lap_for[desc] = lap\n        key = 2 * order[v] + part\n        if key == 0:\n            return \"0\"\n        reg = 65 + key\n        if key not in known:\n            emit(f\"s_mov_b32 s{reg},{order[v]*_packet(tm) + part*tm*2048}\")\n            known.add(key)\n        return f\"s{reg}\"\n\n    def load_a(i):\n        step, m, _, _ = panels[i]\n        v,part = divmod(step,2)\n        sr = address(v, part, 40)\n        for h in range(2):\n            emit(f\"buffer_load_dwordx4 {operand(tn + i % depth, h)}, ${5 if m < 2 else 12}, \"\n                 f\"s[40:43], {sr} offen offset:{m%2*2048+h*1024}\")\n        return vm.issue(2)\n\n    def write_row(lap, m, i):\n        for pair in range(tn // 2):\n            lo = accumulator(m, 2 * pair) + i\n            hi = accumulator(m, 2 * pair + 1) + i\n            if hi >= cap:\n                emit(f\"v_accvgpr_read_b32 v{temp + 3}, a{hi-cap}\")\n                hi = temp + 3\n            emit(f\"v_cvt_pk_bf16_f32 v{temp+pair}, v{lo}, v{hi}\")\n        if i == 0:\n            row = lap * 512 + m * 128\n            emit(f\"v_add_u32 v{store_addr}, {row * 2 * n}, $7\")\n        if lap == 0 and m == 0:\n            pitch = 1 if r == 2 else 4\n            emit(f\"s_mov_b32 s{16+i}, {(i // 4 * 8 + i % 4) * pitch * 2 * n}\")\n        emit(f\"buffer_store_dwordx3 v[{temp}:{temp+2}], v{store_addr}, s[52:55], s{16+i} offen nt\")\n        emit(\"s_nop 1\")  # before the stored registers are written again\n\n    def scale_base(v):\n        return cap + v % 2 * scale_width\n\n    def fetch_scales(v):\n        reg = scale_base(v)\n        sr = address(v, 0, 56)\n        # a u16 a band; of a single one no more, or the last tile's would reach past the end of the buffer\n        a_scales = f\"dwordx2 v[{reg}:{reg+1}]\" if bands > 1 else f\"ushort v{reg}\"\n        emit(f\"buffer_load_{a_scales}, $6, s[56:59], {sr} offen\")\n        off = order[v] * tn * 128\n        sb = [\"0\", \"s60\", \"s39\"][off//4096]\n        emit(f\"buffer_load_dwordx3 v[{reg+2}:{reg+4}], $11, s[48:51], {sb} offen offset:{off%4096}\")\n        return vm.issue(2)\n\n    for p in range(pages):\n        for h in range(2):\n            dst = f\"v{addr + 2*p + h}\"\n            emit(f\"v_xor_b32 {dst}, {h*32}, $9\")\n            if p:\n                emit(f\"v_add_u32 {dst}, {65536*p}, {dst}\")\n    a_ticket = [load_a(i) for i in range(depth)]\n    scales = fetch_scales(0)\n    prime(1)\n    b_ticket = [load_b(0, b) for b in range(tn)]\n    wait_group = 3 if r == 2 else 2\n    tick = 0\n    for index, (step, m, _, local) in enumerate(panels):\n        v, part = divmod(step, 2)\n        first = index == 0 or step != panels[index-1][0]\n        last = index + 1 < len(panels) and step != panels[index+1][0]\n        if first and part == 0:\n            vm.wait(scales)\n            if v + 1 < len(order):\n                scales = fetch_scales(v + 1)\n        reg = scale_base(v)\n        a = index % depth\n        vm.wait(a_ticket[a])\n        for b in range(tn):\n            if tick in write_at:\n                write_row(*write_at[tick])\n            ds.wait(b_ticket[(b // wait_group + 1) * wait_group - 1])\n            c = accumulator(m, b)\n            dst = f\"v[{c}:{c+15}]\" if c < cap else f\"a[{c-cap}:{c-cap+15}]\"\n            emit(f\"v_mfma_scale_f32_32x32x64_f8f6f4 {dst}, {operand(tn+a)}, {operand(b)}, \"\n                 f\"{dst if local else '0'}, v{reg+m//2}, v{reg+tm//2+b//2} \"\n                 f\"op_sel:[{part},{part},0] op_sel_hi:[{m%2},{b%2},0]\")\n            if first:\n                advance(step, b)\n            if last:\n                b_ticket[b] = load_b(step + 1, b)\n            tick += 1\n        if index + depth < len(panels):\n            a_ticket[a] = load_a(index + depth)\n    code.extend([\"s_nop 15\", \"s_nop 15\"])\n    for t in range(tick, max(write_at) + 1):\n        if t in write_at:\n            write_row(*write_at[t])\n    emit(\"s_mov_b32 m0, s62\")\n    cons = [\"=v\"] + [\"s\"] * 4 + [\"v\"] * 5 + [\"s\", \"v\", \"v\", \"s\", \"s\"]\n    cons += [f\"~{{s{i}}}\" for i in (*range(16, 32), *range(33, 63), *range(66, 89))]\n    cons += [f\"~{{v{i}}}\" for i in range(store_addr + 1)]\n    cons += [f\"~{{a{i}}}\" for i in range(256)]\n    return \"\\n\".join(code), \",\".join(cons + [\"~{scc}\", \"~{memory}\"])\n\n\n@gluon.constexpr_function\ndef _programs(k, n, r):\n    \"\"\"The program of a tile of r laps, or, where $14 is not negative, of a single band.\"\"\"\n    laps, constraints = _wave_program(k, n, r, 4)\n    band, _ = _wave_program(k, n, 1, 1)\n    return \"\\n\".join((\"s_cmp_ge_i32 $14, 0\", \"s_cbranch_scc1 8f\", laps, \"s_branch 9f\", \"8:\", band, \"9:\")), constraints\n\n\n@gluon.jit(do_not_specialize=[\"rows\", \"laps\", \"bands\"])\ndef _project(Q, W, SB, Y, rows, laps, bands, N: gl.constexpr, K: gl.constexpr, R: gl.constexpr):\n    \"\"\"The tiles of R laps, 4 bands of 128 rows each; after them, those of a single band.\"\"\"\n    pid = gl.program_id(0)\n    wide: gl.constexpr = N // 192\n    high = laps // R\n    block = pid // 8 + pid % 8 * (high * wide // 8)\n    group = 2 - high % 2\n    rest = pid // 8 - high * wide // 8\n    single = rest >= 0\n    lap = gl.where(single, laps + rest % bands // 4, (block // (wide * group) * group + block % group) * R)\n    band = gl.where(single, rest % bands % 4, 0)\n    n0 = gl.where(single, pid % 8 * (wide // 8) + rest // bands, block // group % wide) * 192\n    pitch = gl.where(single, 1, 32 if R == 2 else 1)\n    tid = gl.arange(0, 256, layout=gl.BlockedLayout([1], [64], [4], [0]))\n    wave, lane = tid // 64, tid % 64\n    # Each direct-to-LDS write covers half of a column pair. The reads use\n    # the inverse swizzle. The arena requires no zeroing.\n    arena = gl.allocate_shared_memory(gl.uint32, [6 * 6 * 32, 32],\n                                      layout=gl.SwizzledSharedLayout(1, 1, 1, [0]))\n    row = wave * 4 + lane // 4 % 4\n    copy_addr = (row * 6 + lane // 16 % 2) * K + (lane // 32 * 4 + (lane % 4 ^ (row // 4 % 4))) * 16\n    br = lane % 32\n    ds_addr = br // 4 * 1024 + br % 4 * 64 + (lane // 32 ^ (br // 4 % 4)) * 16\n    out_row = lap * 512 + band * 128 + wave * pitch\n    lane_row = lane // 32 * gl.where(pitch == 32, 4, 16)\n    asm: gl.constexpr = _programs(K, N, R)\n    args = ((Q + (lap * 4 + wave) * (K // 128) * _packet(4)).to(gl.uint64), (W + n0 * K).to(gl.uint64),\n            (SB + n0 * (K // 64)).to(gl.uint64), (Y + out_row * N + n0).to(gl.uint64),\n            lane * 16 + band * 2048, lane * 8 + 16384 + band * 2, (lane_row * N + br * 6) * 2,\n            copy_addr, ds_addr, wave * 1024, lane * 12, lane * 16 + 4096,\n            gl.maximum((rows - out_row) * N - n0, 0) * 2, rest)\n    gl.inline_asm_elementwise(asm[0], asm[1], args, dtype=gl.int32, is_pure=False, pack=1)\n    arena._keep_alive()\n\n\n@gluon.jit(do_not_specialize=[\"rows\", \"laps\", \"extra\"])\ndef _prepare(X, WS, Q, SB, rows, laps, extra, N: gl.constexpr, K: gl.constexpr, R: gl.constexpr):\n    pid = gl.program_id(0)\n    xcd, rank = pid % 8, pid // 8\n    chunks: gl.constexpr = K // 256\n    panels, more = laps * 8 // gl.num_warps(), extra * 8 // gl.num_warps()\n    if rank < N // 256:\n        parts: gl.constexpr = 4 if R == 1 else 2\n        job = xcd % parts * (N // (32 * parts)) + rank * (8 // parts) + xcd // parts\n        _weight_scales(WS, SB, job, K)\n    elif rank < N // 256 + panels * chunks:\n        rank -= N // 256\n        _pack_activation(X, Q, rows, xcd * panels + rank // chunks, chunks - 1 - rank % chunks, K, R)\n    else:\n        rank -= N // 256 + panels * chunks\n        _pack_activation(X + laps * 512 * K, Q + laps * 4 * (K // 128) * _packet(4), rows - laps * 512,\n                         xcd * more + rank // chunks, chunks - 1 - rank % chunks, K, 1)\n\n\ndef linear(input, weight, weight_scale):\n    rows, k = input.shape\n    n, device = weight.shape[0], input.device\n    out = torch.empty((rows, n), dtype=torch.bfloat16, device=device)\n    # A round is 256 workgroups, as many as there are compute units: 4096 rows a lap. A few bands more\n    # go to tiles of one band; more than that, to longer tiles.\n    r, bands = rows // 4096, triton.cdiv(rows % 4096, 128)\n    if r == 0 or bands > (12 if r == 1 else 16):\n        r, bands = triton.cdiv(rows, 4096), 0\n    laps = 8 * r if bands else triton.cdiv(rows, 512 * r) * r\n    extra = triton.cdiv(bands, 4)\n    q = torch.empty(((laps + extra) * 4, k // 128, _packet(4)), device=device, dtype=torch.uint8)\n    sb = torch.empty((n, k // 64), device=device, dtype=torch.uint16)\n    warps = 8 if r == 4 else 4\n    _prepare[(n // 32 + (laps + extra) * 64 // warps * (k // 256),)](\n        input, weight_scale, q, sb, rows, laps, extra, n, k, r, num_warps=warps)\n    _project[((laps // r + bands) * (n // 192),)](\n        q, weight, sb, out, rows, laps, max(bands, 1), n, k, r, num_warps=4)\n    return out\n",
+    "pair.py": "# Created by OpenAI\n\"\"\"sglang's dense MXFP8 linear, (n, k) = (6144, 1536), for 17 to 32 rows, in one launch over a window of 24 or 32 rows:\na workgroup makes 12 or 16 of them, half the window, by 48 columns. Each of its 4 waves quantizes and multiplies a\nquarter of K, and the quarters are added in LDS. The bounds of the buffers make the rows past the last zeros and drop\nwhat comes of them.\n\"\"\"\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n\nclass _Wave:\n    \"\"\"Allocate inline-assembly temporaries and track outstanding vector loads.\"\"\"\n    def __init__(self):\n        self.lines = []\n        self.next_reg = 8\n        self.loads = 0\n        self.ready = 0\n        self.tickets = {}\n\n    def alloc(self, size=1):\n        if size >= 4:\n            self.next_reg = (self.next_reg + 3) // 4 * 4\n        start = self.next_reg\n        self.next_reg += size\n        return start\n\n    def load(self, key, inst):\n        self.lines.append(inst)\n        self.loads += 1\n        self.tickets[key] = self.loads\n\n    def wait(self, key):\n        ticket = self.tickets[key]\n        if ticket > self.ready:\n            self.lines.append(f\"s_waitcnt vmcnt({min(63, self.loads - ticket)})\")\n            self.ready = ticket\n\n    def finish(self, inputs, sgprs):\n        clobber = [f\"~{{v{i}}}\" for i in range(8, self.next_reg)]\n        clobber += [f\"~{{s{i}}}\" for i in sgprs] + [\"~{scc}\", \"~{memory}\"]\n        return \"\\n\".join(self.lines), \",\".join([inputs] + clobber)\n\n\n@triton.constexpr_function\ndef _regs(i, n):\n    return f\"v[{i}:{i+n-1}]\"\n\n\n@triton.constexpr_function\ndef _peak16(prog, a, peak, tmp, prior=None):\n    emit = prog.lines.append\n    def unpack(j):\n        emit(f\"v_lshlrev_b64 {_regs(tmp+j,2)}, 16, {_regs(a+j,2)}\")\n\n    # Comparing the upper halfwords suffices; low mantissa bits are\n    # discarded before the FP32 power of two is formed.\n    def maximum(dst, x, y, z):\n        emit(f\"v_max3_f32 v{dst}, |v{x}|, |v{y}|, |v{z}|\")\n\n    unpack(0)\n    unpack(2)\n    maximum(tmp+1, tmp, a, tmp+1)\n    unpack(4)\n    maximum(tmp+2, a+1, tmp+2, a+2)\n    unpack(6)\n    maximum(tmp+4, tmp+3, a+3, tmp+4)\n    maximum(tmp+5, a+4, tmp+5, a+5)\n    maximum(tmp+7, tmp+6, a+6, tmp+7)\n    maximum(tmp+4, tmp+1, tmp+2, tmp+4)\n    maximum(peak, tmp+5, tmp+7, a+7)\n    # The second half can incorporate the first half's peak in this max3.\n    third = \"s55\" if prior is None else f\"v{prior}\"\n    emit(f\"v_max3_f32 v{peak}, v{tmp+4}, v{peak}, {third}\")\n\n\n@triton.constexpr_function\ndef _stripe_program(rows, panels, order):\n    \"\"\"Four waves cooperate on a column tile, one K384 shard per wave.\"\"\"\n    prog = _Wave()\n    alloc, emit = prog.alloc, prog.lines.append\n    k, n = 1536, 6144\n    xp, sp, wp, tid, wave, yp, tile_arg = \"$1\", \"$2\", \"$3\", \"$4\", \"$5\", \"$6\", \"$7\"\n    # tile_arg: the program ID for 12 rows, the first column for 16.\n    col = tile_arg\n    xo, wo, so, wl, wh, xa, shift, x1, x2, row, wrow, group, bits, kbase = [f\"v{alloc()}\" for _ in range(14)]\n    xr = (xa, x1, x2, so)\n    # Only the current and following activation packets overlap in registers.\n    even_packet, odd_packet = alloc(16), alloc(16)\n    x = (even_packet, odd_packet, even_packet)\n    # LDS can feed the matrix register file directly. Leave the regular\n    # VGPR file for the BF16 packets, the quantizer and its accumulators.\n    def weight_regs(panel, half=0, count=8):\n        first = 8*panel + 4*half\n        return f\"a[{first}:{first+count-1}]\"\n\n    scales = [alloc(4) for _ in range(panels)]\n    q, sx, tmp = alloc(8), alloc(), alloc(8)\n    acc = [alloc(4) for _ in range(panels)]\n    peak = alloc(2)\n    select01 = alloc()\n    select2 = alloc() if rows == 16 else None\n    scale_addr, w_hi_addr, xodd = [f\"v{alloc()}\" for _ in range(3)]\n    # The two stripes of 16 rows take even and odd rows, those of 12\n    # consecutive ones.\n    interleaved = rows == 16\n    row_step = 8 if interleaved else 4\n    # The global-to-LDS instruction adds its immediate to *both*\n    # addresses. Leave room for the first window's compensation in m0.\n    # W2 is issued after the first set of MFMAs on 12 rows, so slot 0\n    # is free for reuse. Both the weight and activation arenas then fit\n    # in less than half of a CU's LDS, even with the leading padding.\n    w_slots = 2 if rows == 12 else 3\n    pad = 256\n    x_tile = rows*256\n    x_base = pad + w_slots*panels*2048\n    wave_bytes = x_base + 2*x_tile\n\n    # The scalar offsets include the K shard; lane arithmetic is in 16-byte parcels.\n    def issue_x(t):\n        emit(f\"s_add_u32 m0, s52, {x_base+(t%2)*x_tile-order[t]*256}\\ns_nop 0\")\n        for j in range(rows//4):\n            addr = (xo, xodd)[j%2]\n            off = f\"s{62+j}\" if j else \"s57\"\n            prog.load((\"x\",t), f\"buffer_load_dwordx4 {addr}, s[48:51], {off} offen offset:{order[t]*256+j*1024} lds\")\n\n    def issue_w(t):\n        # On 12 rows stream just the middle window, so that\n        # fetching it need not displace both neighboring weight windows.\n        hint = \" nt\" if t == 1 and rows == 12 else \"\"\n        halves = (1, 0) if rows == 12 else (0, 1)\n        for p in range(panels):\n            if p%2 == 0:\n                emit(f\"s_add_u32 m0, s52, {pad+(t%w_slots)*panels*2048-order[t]*128+(p//2)*4096}\\ns_nop 0\")\n            for j in halves:\n                addr = (wo, w_hi_addr)[j]\n                imm = (2*(p%2)+j)*1024+order[t]*128\n                off = \"s46\" if not p else f\"s{43+p}\"\n                prog.load((\"w\",t,p), f\"buffer_load_dwordx4 {addr}, s[40:43], {off} offen offset:{imm}{hint} lds\")\n\n    def read_x(t, start=0, stop=4):\n        prog.wait((\"x\",t))\n        for j in range(start, stop):\n            addr = xr[j]\n            emit(f\"ds_read_b128 {_regs(x[t]+4*j,4)}, {addr} offset:{x_base+(t%2)*x_tile}\")\n\n    emit(f\"\"\"s_mul_i32 s57, {wave}, 768\n        s_movk_i32 s58, {384 if interleaved else 192}\n        s_mov_b32 s53, m0\n        s_mul_i32 s52, {wave}, {wave_bytes}\n        s_mov_b64 s[48:49], {xp}\n        s_mov_b32 s50, $8\n        s_mov_b32 s51, 0x27000\"\"\")\n    if rows == 12:\n        emit(f\"s_bitcmp1_b32 {col}, 3\\ns_cselect_b32 s54, {12*k*2}, 0\\ns_add_u32 s57, s54, s57\")\n    for j in range(1, rows//4):\n        emit(f\"s_add_u32 s{62+j}, s57, {j*(row_step*k*2-1024)}\")\n    emit(f\"\"\"v_bfe_u32 {group}, {tid}, 4, 2\n        v_lshlrev_b32 {wrow}, 1, {group}\n        v_xor_b32 {bits}, {wrow}, {tid}\n        v_and_b32 {bits}, 15, {bits}\n        v_mad_u32_u24 {xo}, {group}, s58, {bits}\n        v_lshlrev_b32 {xo}, 4, {xo}\n        v_xor_b32 {xodd}, 16, {xo}\"\"\")\n    phase_start = len(prog.lines)\n    issue_x(0)\n    issue_x(1)\n    if rows == 12:\n        # The tile calculation can run after both X windows are in flight.\n        emit(f\"\"\"s_and_b32 s56, {tile_arg}, 7\n            s_lshr_b32 s54, {tile_arg}, 4\n            s_mul_i32 s59, s56, 3\n            s_add_u32 s54, s54, s59\n            s_and_b32 s54, s54, 15\n            s_lshl4_add_u32 s56, s56, s54\"\"\")\n        col = \"s56\"\n    # The scale row stride is 48 bytes. 12 rows' tile index counts 48 columns.\n    col_scale_stride = 48 * (48 if rows == 12 else 1)\n    emit(f\"\"\"v_and_b32 {row}, 15, {tid}\n        s_mul_i32 s59, {wave}, 12\n        s_mul_i32 s54, {col}, {col_scale_stride}\n        s_add_u32 s59, s59, s54\n        v_mad_u32_u24 {scale_addr}, {row}, 48, s59\"\"\")\n\n    def issue_scale(p):\n        prog.load((\"s\",p), f\"global_load_dwordx3 {_regs(scales[p],3)}, {scale_addr}, {sp} offset:{p*768}\")\n\n    for p in range(panels):\n        issue_scale(p)\n    emit(f\"\"\"s_mov_b64 s[40:41], {wp}\n        s_lshl_b32 s46, s59, 5\"\"\")\n    emit(f\"s_mov_b32 s42, {n*k}\\ns_mov_b32 s43, 0x27000\")\n    for p in range(1, panels):\n        emit(f\"s_add_u32 s{43+p}, s46, {p*16*k-(p%2)*2048}\")\n    emit(f\"\"\"v_bfe_u32 {wrow}, {tid}, 3, 3\n        s_movk_i32 s58, 96\n        v_xor_b32 {bits}, {tid}, {wrow}\n        v_and_b32 {bits}, 7, {bits}\n        v_mad_u32_u24 {wo}, {wrow}, s58, {bits}\n        v_lshlrev_b32 {wo}, 4, {wo}\n        v_add_u32 {w_hi_addr}, {8*k-1024}, {wo}\"\"\")\n    # Keep the initial VMEM queue short. Later packets can travel while\n    # the first packet is being quantized and multiplied.\n    issue_w(0)\n    full_stripe = rows == 16\n\n    # Reverse the two K-group lane bits when reading X. A single\n    # permlane16 swap per packet now suffices to arrange quantized data.\n    # The inverse permutation for the single-byte scale is performed during\n    # the packed conversions rather than routing eight data registers.\n    emit(f\"\"\"s_mov_b32 s55, 0x0d800000\n        s_mov_b32 s60, 0xffff0000\n        s_mov_b32 s61, s60\n        v_xor_b32 {wl}, {group}, {row}\n        v_and_b32 {wl}, 7, {wl}\n        v_lshl_or_b32 {wl}, {row}, 3, {wl}\n        v_lshl_add_u32 {wl}, {wl}, 4, s52\n        v_xor_b32 {wh}, 64, {wl}\n        v_lshlrev_b32 {shift}, 3, {group}\n        v_and_b32 {bits}, 3, {row}\n        v_bfe_u32 {wrow}, {row}, 2, 1\n        v_lshl_or_b32 {bits}, {bits}, 1, {wrow}\n        v_bfrev_b32 {xa}, {tid}\n        v_bfe_u32 {xa}, {xa}, 26, 2\n        v_lshlrev_b32 {xa}, 2, {xa}\n        v_xor_b32 {xa}, {xa}, {bits}\"\"\")\n    # Each lane takes the byte for its K-group. Pack the first two (or all\n    # three) window scales so later MFMAs only change the operand selector.\n    emit(f\"v_mul_u32_u24 v{select01}, 257, {group}\\nv_add_u32 v{select01}, 0x400, v{select01}\")\n    if rows == 16:\n        emit(f\"v_lshlrev_b32 v{select2}, 16, {group}\\nv_or_b32 v{select2}, 0x0504, v{select2}\")\n\n    xrow = row\n    if rows == 12:\n        # Padded MFMA rows still read initialized, in-bounds data.\n        emit(f\"v_min_u32 {wrow}, 11, {row}\")\n        xrow = wrow\n    emit(f\"v_lshl_or_b32 {xa}, {xrow}, 4, {xa}\\nv_lshl_add_u32 {xa}, {xa}, 4, s52\")\n    for j in range(1,4):\n        emit(f\"v_xor_b32 {xr[j]}, {j*16}, {xa}\")\n\n    def extract_scales(p):\n        prog.wait((\"s\",p))\n        ws = scales[p]\n        emit(f\"v_perm_b32 v{ws}, v{ws+1}, v{ws}, v{select01}\")\n        if rows == 12:\n            emit(f\"v_lshrrev_b32 v{ws+2}, {shift}, v{ws+2}\")\n        else:\n            emit(f\"v_perm_b32 v{ws}, v{ws}, v{ws+2}, v{select2}\")\n\n    def read_weight(t, p):\n        prog.wait((\"w\",t,p))\n        if t == 0 and rows == 12:\n            extract_scales(p)\n        for j, addr in enumerate((wl, wh)):\n            emit(f\"ds_read_b128 {weight_regs(p,j,4)}, {addr} offset:{pad+((t%w_slots)*panels+p)*2048}\")\n\n    def finish_panel(p):\n        # Schedule address calculations in the matrix result latency. The\n        # first panel can write its partial while the last panel computes.\n        if p == 0:\n            emit(f\"\"\"s_mov_b32 m0, s53\n                v_and_b32 {kbase}, 63, {tid}\n                v_lshlrev_b32 {so}, 2, {group}\n                v_xor_b32 {wo}, {kbase}, {so}\n                v_lshl_add_u32 {wo}, {wo}, 4, s52\"\"\")\n        if p == 1:\n            emit(f\"\"\"v_and_b32 {bits}, 3, {tid}\n                v_bfe_u32 {row}, {tid}, 2, 4\n                v_lshl_or_b32 {wl}, {bits}, 4, {row}\n                s_lshl_b32 s59, {wave}, 10\"\"\")\n            emit(f\"\"\"v_lshlrev_b32 {so}, 2, {bits}\n                v_xor_b32 {wl}, {wl}, {so}\n                v_lshl_add_u32 {wl}, {wl}, 4, s59\"\"\")\n            emit(f\"\"\"v_mul_u32_u24 {xo}, {24576 if interleaved else 12288}, {row}\n                s_lshl_b32 s59, {wave}, 5\"\"\")\n            emit(f\"ds_write_b128 {wo}, {_regs(acc[0],4)}\")\n        if rows == 12 and p == 0:\n            emit(\"s_mul_i32 s56, s56, 48\")\n        if rows == 12 and p == 1:\n            emit(f\"\"\"s_bitcmp1_b32 {tile_arg}, 3\n                s_cselect_b32 s54, {12*n*2}, 0\n                s_mov_b64 s[40:41], {yp}\n                s_add_u32 s40, s54, s40\n                s_addc_u32 s41, 0, s41\n                s_sub_u32 s42, $9, s54\n                s_min_u32 s42, s42, {rows*n*2}\"\"\")\n        if p == panels - 1:\n            emit(f\"\"\"s_lshl1_add_u32 s59, {col}, s59\n                v_add_u32 {xo}, s59, {xo}\n                v_lshl_add_u32 {xo}, {bits}, 3, {xo}\n                v_add_u32 {wh}, {2*wave_bytes}, {wl}\n                s_nop 6\"\"\")  # with the first write, the last MFMA's 12 wait states\n            for panel in range(1, panels):\n                emit(f\"ds_write_b128 {wo}, {_regs(acc[panel],4)} offset:{panel*1024}\")\n\n    # Issue the second weight window between the two halves of X0.\n    # Drain all reads of X0 before its LDS slot can be reused for X2.\n    first_panels = panels if full_stripe else 0\n    if rows == 12:\n        first_panels = 1 if order[0] else 2\n    read_x(0, 0, 2)\n    issue_w(1)\n    read_x(0, 2, 4)\n    for t in range(3):\n        if t == 0:\n            for p in range(first_panels):\n                read_weight(0,p)\n            outstanding = 2*first_panels\n            emit(f\"s_waitcnt lgkmcnt({outstanding})\")\n            if full_stripe:\n                issue_x(2)\n            _peak16(prog, x[0], peak, tmp)\n            if not full_stripe:\n                issue_x(2)\n            for p in range(first_panels,panels):\n                read_weight(0,p)\n            if not full_stripe:\n                emit(f\"s_waitcnt lgkmcnt({2*(panels-first_panels)})\")\n            _peak16(prog, x[0]+8, peak+1, tmp, peak)\n        else:\n            for p in range(panels):\n                read_weight(t,p)\n        if t+1 < 3:\n            read_x(t+1)\n        # Add 31 BF16 mantissa units so that only values strictly above\n        # the E4M3 mantissa threshold increment the shared exponent.\n        emit(f\"\"\"v_add_u32 v{tmp}, 0xfc1f0000, v{peak+1}\n            v_lshrrev_b32 v{sx}, 23, v{tmp}\n            v_mov_b32 v{tmp+1}, v{sx}\"\"\")\n        for j in range(2):\n            select = \" op_sel:[0,0,1]\" if j else \"\"\n            for b in range(8):\n                emit(f\"v_cvt_scalef32_pk_fp8_bf16 v{q+b}, v{x[t]+2*b+j}, v{tmp}{select}\")\n                if j == 0:\n                    if b == 2:\n                        emit(f\"v_permlane16_swap_b32 v{sx}, v{tmp+1}\")\n                    elif b == 5:\n                        emit(f\"v_permlane32_swap_b32 v{sx}, v{tmp+1}\")\n                    elif b == 7:\n                        emit(f\"v_cndmask_b32 v{sx}, v{sx}, v{tmp+1}, s[60:61]\")\n                if j == 1 and b >= 6:\n                    emit(f\"v_permlane16_swap_b32 v{q+b-6}, v{q+b-2}\")\n        for b in (2,3):\n            emit(f\"v_permlane16_swap_b32 v{q+b}, v{q+b+4}\")\n        emit(\"s_waitcnt lgkmcnt(0)\")\n\n        for p in range(panels):\n            if t == 0 and rows == 16:\n                extract_scales(p)\n            kt = order[t]\n            byte = kt if kt < 2 or rows == 16 else 0\n            ws = scales[p] if byte else scales[p]+kt\n            select = f\" op_sel:[{byte%2},0,0] op_sel_hi:[{byte//2},0,0]\" if byte else \"\"\n            d = _regs(acc[p],4)\n            c = d if t else \"0\"\n            emit(f\"v_mfma_scale_f32_16x16x128_f8f6f4 {d}, {weight_regs(p)}, {_regs(q,8)}, \"\n                 f\"{c}, v{ws}, v{sx}{select}\")\n            if t == 2:\n                finish_panel(p)\n            if t == 0 and p == 2:\n                issue_w(2)\n            if t+1 < 3 and p < 2:\n                _peak16(prog, x[t+1]+8*p, peak+p, tmp, peak if p else None)\n\n    phase_end = len(prog.lines)\n    emit(f\"s_waitcnt lgkmcnt(0)\\ns_barrier\\ns_cmp_ge_u32 {wave}, {panels}\\ns_cbranch_scc1 3f\")\n    base = x[0]\n    for j in range(4):\n        addr = wl if j < 2 else wh\n        emit(f\"ds_read_b128 {_regs(base+4*j,4)}, {addr} offset:{j%2*wave_bytes}\")\n    for i in range(1,4):\n        emit(f\"s_waitcnt lgkmcnt({3-i})\")\n        for b in (0,2):\n            emit(f\"v_pk_add_f32 {_regs(base+b,2)}, {_regs(base+b,2)}, {_regs(base+4*i+b,2)}\")\n    for j in range(2):\n        emit(f\"v_cvt_pk_bf16_f32 v{base+j}, v{base+2*j}, v{base+2*j+1}\")\n    if rows == 12:\n        emit(f\"\"\"buffer_store_dwordx2 {_regs(base,2)}, {xo}, s[40:43], 0 offen\"\"\")\n    else:\n        emit(f\"s_mov_b64 s[40:41], {yp}\\ns_mov_b32 s42, $9\\ns_mov_b32 s43, 0x27000\")\n        emit(f\"buffer_store_dwordx2 {_regs(base,2)}, {xo}, s[40:43], 0 offen\")\n    emit(\"3:\\nv_mov_b32 $0, 0\")\n    asm, constraints = prog.finish(\"=&v,s,s,s,v,s,s,s,s,s\", (*range(40,62), *range(63,62+rows//4)))\n    constraints += \"\".join(f\",~{{a{i}}}\" for i in range(8*panels))\n    if rows == 12:\n        head = \"\\n\".join(prog.lines[:phase_start])\n        body = \"\\n\".join(prog.lines[phase_start:phase_end])\n        join = \"\\n\".join(prog.lines[phase_end:])\n        return (head, body, join), constraints, wave_bytes\n    return asm, constraints, wave_bytes\n\n\n@triton.constexpr_function\ndef _stripe_pair(primary, staggered):\n    # The low bit of (pid // 16 + 3 * (pid % 8)) selects K order.\n    # All four waves take the same scalar branch. Only the code between\n    # the first X load and the final partial write differs by phase.\n    head, body, join = primary[0]\n    select = \"s_lshr_b32 s54, $7, 4\\ns_xor_b32 s54, s54, $7\\ns_bitcmp1_b32 s54, 0\\ns_cbranch_scc1 8f\"\n    return \"\\n\".join((head, select, body, \"s_branch 9f\", \"8:\", staggered[0][1], \"9:\", join))\n\n\n@gluon.jit(do_not_specialize=[\"rows\"])\ndef _stripes(X, W, S, Y, rows, ROWS: gl.constexpr, PANELS: gl.constexpr):\n    pid = gl.program_id(0).to(gl.uint32)\n    tid = gl.arange(0, 256, layout=gl.BlockedLayout([1], [64], [4], [0]))\n    phase = 0\n    if ROWS == 12:\n        args = (X.to(gl.int64), S.to(gl.int64), W.to(gl.int64),\n                tid % 64, tid // 64, Y.to(gl.int64), pid, rows * 3072, rows * 12288)\n        order_a: gl.constexpr = (0, 1, 2)\n        order_b: gl.constexpr = (1, 2, 0)\n    else:\n        xcd, local = pid % 8, pid // 8\n        m0 = local % 2\n        tile = (local // 2 + 3*xcd) % 16\n        n0 = (16*xcd + tile) * 48\n        args = ((X + m0*1536).to(gl.int64), S.to(gl.int64), W.to(gl.int64),\n                tid, tid//64, (Y + m0*6144).to(gl.int64), n0,\n                (rows - m0) * 3072, (rows - m0) * 12288)\n        phase = tile & 4\n        order_a: gl.constexpr = (1, 2, 0)\n        order_b: gl.constexpr = (2, 0, 1)\n    a: gl.constexpr = _stripe_program(ROWS, PANELS, order_a)\n    b: gl.constexpr = _stripe_program(ROWS, PANELS, order_b)\n    arena = gl.allocate_shared_memory(gl.uint32, [a[2]], gl.SwizzledSharedLayout(1, 1, 1, [0]))\n    if ROWS == 12:\n        code: gl.constexpr = _stripe_pair(a, b)\n        gl.inline_asm_elementwise(code, a[1], args, dtype=gl.uint32, is_pure=False, pack=1)\n    elif phase == 0:\n        gl.inline_asm_elementwise(a[0], a[1], args, dtype=gl.uint32, is_pure=False, pack=1)\n    else:\n        gl.inline_asm_elementwise(b[0], b[1], args, dtype=gl.uint32, is_pure=False, pack=1)\n    arena._keep_alive()\n\n\ndef linear(input, weight, weight_scale):\n    rows, n = input.shape[0], weight.shape[0]\n    out = torch.empty((rows, n), dtype=torch.bfloat16, device=input.device)\n    _stripes[(2 * (n // 48),)](input, weight, weight_scale, out, rows, 12 if rows <= 24 else 16, 3, num_warps=4)\n    return out\n",
+    "panel.py": "# Created by OpenAI\n\"\"\"sglang's dense MXFP8 linear, (n, k) = (6144, 1536), for 1025 to 2048 rows, in two launches: _prepare quantizes the\nactivations and puts them and the weight's scales in the order the MFMAs read them; then a workgroup of _project makes\na tile of 256 rows by 3 panels of 64 columns, whose waves share the weight through LDS. The rows past the last, up to a\nwhole tile, are packed as the last, and not stored.\n\"\"\"\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd import AMDMFMALayout, cdna4\n\n\n@gluon.jit\ndef _pack_weight_scales(WS, packed, K: gl.constexpr):\n    layout: gl.constexpr = gl.BlockedLayout([1, 4], [64, 1], [1, 1], [1, 0])\n    lane = gl.arange(0, 64, layout=gl.SliceLayout(1, layout))\n    col = gl.arange(0, 4, layout=gl.SliceLayout(0, layout))\n    src = WS.to(gl.pointer_type(gl.uint32))\n    dst = packed.to(gl.pointer_type(gl.uint32))\n    # Interleave two weight rows: the accumulator can store their adjacent\n    # BF16 outputs as one DWORD. A half-wave selects one K-group parity.\n    pair = (lane % 32) * (K // 64)\n    choose = 0x06020400 + (lane // 32) * 0x01010101\n    for packet in gl.static_range(K // 512):\n        off = pair[:, None] + col[None, :] + packet * 4\n        even = cdna4.buffer_load(src, off)\n        odd = cdna4.buffer_load(src, off + K // 128)\n        dense = gl.inline_asm_elementwise(\n            \"v_perm_b32 $0, $1, $2, $3\", \"=v,v,v,v\",\n            [odd, even, choose[:, None]], gl.uint32, is_pure=True, pack=1)\n        cdna4.buffer_store(dense, dst, lane[:, None] * 4 + col[None, :] + packet * 256)\n\n\n@gluon.jit\ndef _pair_max(x, y):\n    return gl.inline_asm_elementwise(\"v_pk_max_u16 $0, $1, $2\", \"=v,v,v\", [x, y],\n                                     gl.uint32, is_pure=True, pack=1)\n\n\n@gluon.jit\ndef _quantize(raw):\n    lo = raw.to(gl.uint32)\n    hi = (raw >> 32).to(gl.uint32)\n    mag = _pair_max(lo & 0x7fff7fff, hi & 0x7fff7fff)\n    mag = gl.reduce(mag, 1, _pair_max)\n    peak = gl.maximum(mag >> 16, mag & 0xffff).to(gl.int32)\n    # BF16 magnitude bits give ceil(log2(peak/448)) directly; 19\n    # accounts for the minimum peak in the quantization contract.\n    exp = gl.maximum(((peak + 31) >> 7) - 8, 19)\n    q = gl.inline_asm_elementwise(\n        \"v_cvt_scalef32_pk_fp8_bf16 $0, $1, $3\\n\"\n        \"v_cvt_scalef32_pk_fp8_bf16 $0, $2, $3 op_sel:[0,0,1]\",\n        \"=&v,v,v,v\", [lo, hi, (exp << 23)[:, None]], gl.uint32, is_pure=True, pack=1)\n    return q, exp.to(gl.uint8)\n\n\n@gluon.jit\ndef _pack_stripe(X, A, S, rows, tile, K: gl.constexpr, BM: gl.constexpr, WIDTH: gl.constexpr):\n    # A stripe covers part of a 512-K scale packet. For a 256-row tile it\n    # draws row pairs from the two 128-row repeats of the same MFMA lanes.\n    ROWS: gl.constexpr = 8\n    repeats: gl.constexpr = BM // 128\n    groups: gl.constexpr = WIDTH // 32\n    stripes_per_packet: gl.constexpr = 512 // WIDTH\n    row_stripes: gl.constexpr = BM // ROWS\n    layout: gl.constexpr = gl.BlockedLayout([1, 4], [32, 2], [1, 1], [1, 0])\n    idx = gl.arange(0, ROWS * groups, layout=gl.SliceLayout(1, layout))\n    word = gl.arange(0, 8, layout=gl.SliceLayout(0, layout))\n    macro = tile // (row_stripes * (K // WIDTH))\n    job = tile % (row_stripes * (K // WIDTH))\n    stripe = job // stripes_per_packet % row_stripes\n    chunk = job // (row_stripes * stripes_per_packet) * stripes_per_packet + job % stripes_per_packet\n    inner = idx % ROWS\n    r = stripe * (ROWS // repeats) + inner // repeats + inner % repeats * 128\n    row = macro * BM + r\n    kg = chunk * groups + idx // ROWS\n    src = (gl.minimum(row, rows - 1) * (K // 4) + kg * 8)[:, None] + word[None, :]\n    q, exponent = _quantize(cdna4.buffer_load(X.to(gl.pointer_type(gl.uint64)), src))\n\n    first = macro % (K // 512)\n    packet = (chunk // stripes_per_packet + K // 512 - first) % (K // 512)\n    pk = (packet * 16 + kg % 16)[:, None] * 8 + word[None, :]\n    base = macro * (BM * K // 4) + r // 32 * 1024 + r % 32 * 4\n    dst = base[:, None] + pk // 32 * (BM * 32) + pk % 32 // 4 * 128 + pk % 4\n    cdna4.buffer_store(q, A.to(gl.pointer_type(gl.uint32)), dst, cache=\".wt\")\n\n    # Reorder exponents in registers so consecutive K steps and M repeats\n    # are written as one vector rather than a set of scattered byte stores.\n    vec: gl.constexpr = groups // 2 * repeats\n    height: gl.constexpr = 2 * ROWS // repeats\n    scales = gl.permute(gl.reshape(exponent, (groups // 2, 2, ROWS // repeats, repeats)), (2, 1, 0, 3))\n    sl: gl.constexpr = gl.BlockedLayout([1, vec], [64, 1], [1, 1], [1, 0])\n    vals = gl.convert_layout(gl.reshape(scales, (height, vec)), sl)\n    si = gl.arange(0, height, layout=gl.SliceLayout(1, sl))\n    sj = gl.arange(0, vec, layout=gl.SliceLayout(0, sl))\n    sr = stripe * (ROWS // repeats) + si // 2\n    lane = sr // 32 * 64 + si % 2 * 32 + sr % 32\n    scale_base = macro * BM * (K // 32) + packet * BM * 16\n    off = (lane * (repeats * 8) + chunk % stripes_per_packet * vec)[:, None] + sj[None, :]\n    cdna4.buffer_store(vals, S + scale_base, off, cache=\".wt\")\n\n\n@gluon.jit(do_not_specialize=[\"rows\", \"tiles\"])\ndef _prepare(X, WS, A, S, rows, tiles, N: gl.constexpr, K: gl.constexpr, BM: gl.constexpr, DIES_N: gl.constexpr,\n             WIDTH: gl.constexpr):\n    pid = gl.program_id(0)\n    die, rank = pid % 8, pid // 8\n    if pid < N // 64:\n        # The XCDs that read a panel's scales in the projection share the packing of it.\n        panel = (die % DIES_N * (N // (64 * DIES_N)) + die // DIES_N * (N // 512) + rank) * 64\n        _pack_weight_scales(WS + panel * (K // 32), S + (tiles * BM + panel) * (K // 32), K)\n    else:\n        tile = die * (tiles * (BM // 64) * (K // WIDTH)) + rank - N // 512\n        _pack_stripe(X, A, S, rows, tile, K, BM, WIDTH)\n\n\n@gluon.constexpr_function\ndef _packet_layout(height, waves, sf):\n    size = height // (32 * waves) * 8\n    return gl.DistributedLinearLayout([[1 << i] for i in range(size.bit_length() - 1)],\n                                      [[size << i] for i in range(6)],\n                                      [[r // 32 % waves * 64 * size] for r, _ in sf.warp_bases], [], [height * 16])\n\n\n@gluon.jit\ndef _read_scales(ptr, H: gl.constexpr, WAVES: gl.constexpr, SF: gl.constexpr):\n    rep: gl.constexpr = H // (32 * WAVES)\n    flat: gl.constexpr = _packet_layout(H, WAVES, SF)\n    off = gl.arange(0, H * 16, layout=flat)\n    raw = cdna4.buffer_load(ptr, off)\n    view = gl.permute(gl.reshape(raw, (WAVES * 64, 8, rep)), (0, 2, 1))\n    result = ()\n    for j in gl.static_range(8):\n        part = view\n        for b in gl.static_range(3):\n            halves = gl.split(gl.reshape(part, (WAVES * 64, rep, 4 >> b, 2)))\n            part = halves[(j >> b) & 1]\n        reg = gl.reshape(part, (WAVES, 2, 32, rep))\n        tile = gl.reshape(gl.permute(reg, (3, 0, 2, 1)), (H, 2))\n        result += (gl.convert_layout(tile, SF),)\n    return result\n\n\n@gluon.jit\ndef _scale_packet(ap, bp, packet: gl.constexpr, first, K: gl.constexpr, BM: gl.constexpr,\n                  P: gl.constexpr, sa: gl.constexpr, sb: gl.constexpr):\n    a = _read_scales(ap + packet * BM * 16, BM, 4, sa)\n    b = ()\n    for p in gl.static_range(P):\n        ptr = bp[p] + ((packet + first) % (K // 512)) * 1024\n        b += (_read_scales(ptr, 64, 1, sb),)\n    return a, b\n\n\n@gluon.constexpr_function\ndef _copy_layout(shared):\n    basis = shared.offset_bases\n    return gl.DistributedLinearLayout(basis[:4] + basis[12:], basis[4:10], basis[10:12], [], shared.shape)\n\n\n@gluon.jit\ndef _weight_offsets(K: gl.constexpr, layout: gl.constexpr):\n    c = gl.arange(0, 64, layout=gl.SliceLayout(0, layout))\n    k = gl.arange(0, 128, layout=gl.SliceLayout(1, layout))\n    return (c % 32 * 2 + c // 32)[None, :] * K + k[:, None]\n\n\n@gluon.constexpr_function\ndef _store_layout(layout):\n    regs = sorted(layout.reg_bases, key=lambda b: (b[0] != 0, b[0] + b[1]))\n    return gl.DistributedLinearLayout(regs, layout.lane_bases, layout.warp_bases, [], layout.shape)\n\n\n@gluon.jit\ndef _ordered_mfma(a, sa, b, sb, acc):\n    value = cdna4.mfma_scaled(a, sa, \"e4m3\", b, sb, \"e4m3\", acc)\n    return gl.inline_asm_elementwise(\"; MFMA\", \"=v,0\", [value], gl.float32, is_pure=False, pack=1)\n\n\n@gluon.jit\ndef _prefetch(slot, weights, off, tile: gl.constexpr, first, K: gl.constexpr):\n    packet: gl.constexpr = 4\n    k0 = (tile[0] // packet + first) % (K // 512) * 512 + tile[0] % packet * 128\n    cdna4.async_copy.buffer_load_to_shared(slot, weights[tile[1]] + k0, off)\n    cdna4.async_copy.commit_group()\n\n\n@gluon.constexpr_function\ndef _panel_order(slabs, panels, drain):\n    # The final slabs are panel-major, so completed panels can write back\n    # while the others finish.\n    body = []\n    for slab in range(slabs - drain):\n        body.extend((slab, p) for p in range(panels))\n    return tuple(body + [(slab, p) for p in range(panels) for slab in range(slabs - drain, slabs)])\n\n\n@gluon.constexpr_function\ndef _read_plan(order):\n    # Events are in K64-fragment time, not K128-slab time. A is loaded once\n    # per fragment, ahead of whichever panel first needs it.\n    count = max(k for k, p in order) + 1\n    first_use = [next(i for i, (slab, p) in enumerate(order) if k == slab) for k in range(count)]\n    events = [[] for i in range(2 * len(order))]\n    for k in range(count):\n        for half in range(2):\n            when = 2 * first_use[k-1] + half if k else 0\n            events[when].append(2 * k + half)\n    return tuple(tuple(e) for e in events)\n\n\n@gluon.jit\ndef _store(acc, out, left, N: gl.constexpr, BM: gl.constexpr):\n    INNER: gl.constexpr = 8\n    values = gl.reshape(gl.permute(gl.reshape(acc, (BM, 2, 32)), (0, 2, 1)), (BM, 64))\n    ol: gl.constexpr = _store_layout(gl.to_linear_layout(values.type.layout, [BM, 64]))\n    cast = gl.convert_layout(values, ol).to(gl.bfloat16)\n    chunk_rows: gl.constexpr = 4 * INNER\n    chunks: gl.constexpr = BM // chunk_rows\n    blocks = gl.reshape(cast, (BM // 128, 4, 32 // INNER, INNER, 64))\n    chunks_last = gl.reshape(gl.permute(blocks, (1, 3, 4, 0, 2)), (chunk_rows, 64, chunks))\n    for i in gl.static_range(chunks):\n        tile = chunks_last\n        for j in gl.static_range(chunks.bit_length() - 1):\n            tile = gl.split(gl.reshape(tile, (chunk_rows, 64, chunks >> (j + 1), 2)))[(i >> j) & 1]\n        tile = gl.reshape(tile, (chunk_rows, 64))\n        layout: gl.constexpr\n        layout = tile.type.layout\n        r = gl.arange(0, chunk_rows, layout=gl.SliceLayout(1, layout))\n        c = gl.arange(0, 64, layout=gl.SliceLayout(0, layout))\n        first = i // (32 // INNER) * 128 + i % (32 // INNER) * INNER\n        r = r // INNER * 32 + r % INNER\n        keep = (first + r < left)[:, None]\n        cdna4.buffer_store(tile, out + first * N, (r * N)[:, None] + c[None, :], keep, cache=\".cs\")\n\n\n@gluon.jit\ndef _dense(ap, asp, wp, bsp, out, left, first, K: gl.constexpr, N: gl.constexpr,\n           BM: gl.constexpr, P: gl.constexpr):\n    DEPTH: gl.constexpr = 3  # slabs of the weight in LDS\n    HOLD: gl.constexpr = 1  # fragments an MFMA is behind the read of its weight\n    DRAIN: gl.constexpr = 6  # slabs at the end that go panel by panel\n    mma: gl.constexpr = AMDMFMALayout(4, [32, 32, 64], False, [4, 1])\n    ad: gl.constexpr = gl.DotOperandLayout(0, mma, 16)\n    bd: gl.constexpr = gl.DotOperandLayout(1, mma, 16)\n    sa: gl.constexpr = cdna4.get_mfma_scale_layout(ad, [BM, 2])\n    sb: gl.constexpr = cdna4.get_mfma_scale_layout(bd, [64, 2])\n    sh: gl.constexpr = cdna4.compute_efficient_padded_shared_layout(bd, [128, 64], gl.float8e4nv)\n    bo = _weight_offsets(K, _copy_layout(sh))\n    weights = ()\n    scales = ()\n    outputs = ()\n    accs = ()\n    for p in gl.static_range(P):\n        col = p * 64\n        weights += (wp + col * K,)\n        scales += (bsp + col * (K // 32),)\n        outputs += (out + col,)\n        accs += (gl.full((BM, 64), 0., gl.float32, layout=mma),)\n    order: gl.constexpr = _panel_order(K // 128, P, DRAIN)\n    reads: gl.constexpr = _read_plan(order)\n    lead: gl.constexpr = DEPTH - 1\n    buf = ()\n    for i in gl.static_range(DEPTH):\n        buf += (gl.allocate_shared_memory(gl.float8e4nv, [128, 64], sh),)\n    for i in gl.static_range(min(lead, len(order))):\n        _prefetch(buf[i], weights, bo, order[i], first, K)\n    r = gl.arange(0, BM, layout=gl.SliceLayout(1, ad))\n    k = gl.arange(0, 64, layout=gl.SliceLayout(0, ad))\n    ao = (r // 32 * 4096 + r % 32 * 16)[:, None] + (k // 16 * 512 + k % 16)[None, :]\n    # In-flight global A reads, LDS B fragments, and MFMA issue have\n    # different lead distances. Their schedules are fixed at compile time.\n    av = ()\n    for i in gl.static_range(len(reads[0])):\n        ak: gl.constexpr\n        ak = reads[0][i]\n        av += (cdna4.buffer_load(ap, ao + ak // 2 * (BM * 128) + ak % 2 * 2048),)\n    asc = ()\n    bsc = ()\n    for q in gl.static_range(K // 512):\n        a, b = _scale_packet(asp, scales, q, first, K, BM, P, sa, sb)\n        asc += (a,)\n        bsc += (b,)\n    bv = ()\n    for t in gl.static_range(len(order) * 2 + HOLD):\n        if t < len(order) * 2:\n            step: gl.constexpr\n            slab: gl.constexpr\n            p: gl.constexpr\n            step = t // 2\n            slab, p = order[step]\n            if t % 2 == 0:\n                # This wait covers incoming copies. The barrier also retires\n                # the previous round of LDS reads before a slot is reused.\n                cdna4.async_copy.wait_group(min(DEPTH - 2, len(order) - 1 - step))\n                gl.barrier()\n                if step + lead < len(order):\n                    _prefetch(buf[(step + lead) % DEPTH], weights, bo, order[step + lead], first, K)\n            if t != 0:\n                for i in gl.static_range(len(reads[t])):\n                    ak: gl.constexpr\n                    ak = reads[t][i]\n                    av += (cdna4.buffer_load(ap, ao + ak // 2 * (BM * 128) + ak % 2 * 2048),)\n            frag = buf[step % DEPTH].slice((t % 2) * 64, 64, 0)\n            bv += (cdna4.async_copy.load_shared_relaxed(frag, bd),)\n        if t >= HOLD:\n            at: gl.constexpr\n            n: gl.constexpr\n            kt: gl.constexpr\n            at, n = order[(t - HOLD) // 2]\n            kt = 2 * at + (t - HOLD) % 2\n            v = _ordered_mfma(av[kt], asc[kt // 8][kt % 8], bv[t - HOLD], bsc[kt // 8][n][kt % 8], accs[n])\n            if kt + 1 == K // 64:\n                _store(v, outputs[n], left, N, BM)\n            accs = accs[:n] + (v,) + accs[n + 1:]\n\n\n@gluon.jit(do_not_specialize=[\"rows\", \"tiles\"])\ndef _project(A, S, W, O, rows, tiles, N: gl.constexpr, K: gl.constexpr, BM: gl.constexpr, P: gl.constexpr,\n             DIES_N: gl.constexpr):\n    pid = gl.program_id(0).to(gl.uint32)\n    die, rank = pid % 8, pid // 8\n    down = tiles // (8 // DIES_N)\n    cols: gl.constexpr = N // (64 * P) // DIES_N\n    row = rank // cols\n    tn = die % DIES_N * cols + rank % cols\n    row = gl.where(down == 4, (row + 2 * tn) % 4, row)\n    tm = die // DIES_N * down + row\n    m0, n0 = tm * BM, tn * (P * 64)\n    first = tm % (K // 512)\n    _dense(A + m0 * K, S + m0 * (K // 32), W + n0 * K, S + (tiles * BM + n0) * (K // 32), O + m0 * N + n0,\n           rows - m0.to(gl.int32), first, K, N, BM, P)\n\n\ndef linear(input, weight, weight_scale):\n    rows, k = input.shape\n    n, device = weight.shape[0], input.device\n    out = torch.empty((rows, n), dtype=torch.bfloat16, device=device)\n    bm, panels, width = 256, 3, 256\n    tiles = triton.cdiv(rows, bm)\n    dies_n = 8 if tiles % 2 else 4\n    a = torch.empty(tiles * bm * k, dtype=weight.dtype, device=device)\n    s = torch.empty((tiles * bm + n) * (k // 32), dtype=torch.uint8, device=device)\n    _prepare[(n // 64 + tiles * (bm // 8) * (k // width),)](\n        input, weight_scale, a, s, rows, tiles, n, k, bm, dies_n, width, num_warps=1)\n    _project[(tiles * (n // (64 * panels)),)](\n        a, s, weight, out, rows, tiles, n, k, bm, panels, dies_n, num_warps=4)\n    return out\n",
+    "quarter.py": "# Created by OpenAI\n\"\"\"sglang's dense MXFP8 linear, (n, k) = (6144, 1536), for 257 to 1024 rows, in two launches over a window of M rows,\n512 or 1024: _pack_activations quantizes the activations and puts them and their scales in the order the MFMAs read\nthem; then a workgroup of _project_packed makes a tile of M / 4 rows by 3 strips of 32 columns, whose waves share the\nweight through LDS. The rows past the last are packed as the last, and not stored.\n\"\"\"\nimport torch\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd import AMDMFMALayout, cdna4\nfrom triton.experimental.gluon.language.amd.cdna4 import async_copy\n\n\n@gluon.jit\ndef _idx(size: gl.constexpr, axis: gl.constexpr, layout: gl.constexpr):\n    return gl.arange(0, size, layout=gl.SliceLayout(1 - axis, layout))\n\n\n@gluon.jit\ndef _pkmax(a, b):\n    return gl.inline_asm_elementwise(\"v_pk_max_u16 $0, $1, $2\", \"=v,v,v\",\n                                     [a, b], gl.uint32, is_pure=True, pack=1)\n\n\n@gluon.jit\ndef _quant(pairs):\n    \"\"\"Reduce 16 packed BF16 pairs per scale; encode four FP8 values per word.\"\"\"\n    ng: gl.constexpr = pairs.shape[0]\n    mx = gl.reduce(pairs & 0x7fff7fff, 1, _pkmax)\n    peak = gl.maximum(mx & 65535, mx >> 16).to(gl.int32)\n    # Carry across the exponent precisely above 448's normalized significand.\n    exponent = gl.maximum((peak - 993) >> 7, 19)\n    lo, hi = gl.split(pairs.reshape((ng, 8, 2)))\n    scale = gl.convert_layout(exponent << 23, gl.SliceLayout(1, lo.type.layout))\n    words = gl.inline_asm_elementwise(\n        \"v_cvt_scalef32_pk_fp8_bf16 $0, $1, $3\\n\"\n        \"v_cvt_scalef32_pk_fp8_bf16 $0, $2, $3 op_sel:[0,0,1]\",\n        \"=&v,v,v,v\", [lo, hi, scale[:, None]], gl.uint32, is_pure=True, pack=1)\n    return words, exponent.to(gl.uint8)\n\n\n@gluon.jit\ndef _bytes(word):\n    h = gl.join(word.to(gl.uint16), (word >> 16).to(gl.uint16))\n    return gl.join(h.to(gl.uint8), (h >> 8).to(gl.uint8))\n\n\n@gluon.constexpr_function\ndef _word_layout(native, length):\n    def extend(bases):\n        return [[r, k * length] for r, k in bases]\n    regs = [[0, 1 << i] for i in range(length.bit_length() - 1)]\n    return gl.DistributedLinearLayout(regs + extend(native.reg_bases), extend(native.lane_bases),\n                                      extend(native.warp_bases), [], [native.shape[0], native.shape[1] * length])\n\n\n@gluon.jit\ndef _perm(a, b, control):\n    return gl.inline_asm_elementwise(\"v_perm_b32 $0, $2, $1, $3\", \"=v,v,v,v\",\n                                     [a, b, control], gl.uint32, is_pure=True, pack=1)\n\n\n@gluon.jit\ndef _eight(word, dot: gl.constexpr):\n    rows: gl.constexpr = word.shape[0]\n    scales = _bytes(word).permute(0, 2, 3, 1).reshape((rows, 8))\n    return gl.convert_layout(scales, cdna4.get_mfma_scale_layout(dot, [rows, 8]))\n\n\n@gluon.jit\ndef _scale_load(S, rows: gl.constexpr, native: gl.constexpr, origin, size: gl.constexpr):\n    layout: gl.constexpr = _word_layout(native, size)\n    r = origin + _idx(rows, 0, layout)\n    offsets = (r * (2 * size))[:, None] + _idx(2 * size, 1, layout)[None, :]\n    return cdna4.buffer_load(S, offsets)\n\n\n@gluon.jit\ndef _scale_bundle(S, rows: gl.constexpr, dot: gl.constexpr, origin, total: gl.constexpr):\n    native: gl.constexpr = cdna4.get_mfma_scale_layout(dot, [rows, 2])\n    head = _scale_load(S, rows, native, origin, 4)\n    tail = _scale_load(S + total * 8, rows, native, origin, 2)\n    ev, od = gl.split(head.reshape((rows, 2, 2, 2)))\n    s0, s2 = gl.split(ev)\n    s1, s3 = gl.split(od)\n    s4, s5 = gl.split(tail.reshape((rows, 2, 2)))\n    return (_eight(gl.convert_layout(s0, native), dot), _eight(gl.convert_layout(s1, native), dot),\n            _eight(gl.convert_layout(s2, native), dot), _eight(gl.convert_layout(s3, native), dot),\n            _eight(gl.convert_layout(s4, native), dot), _eight(gl.convert_layout(s5, native), dot))\n\n\n@gluon.jit\ndef _partition():\n    # Four row partitions, with neighboring XCDs covering column strips.\n    pid = gl.program_id(0).to(gl.uint32)\n    return pid // 4 % 4, pid // 16 * 4 + pid % 4\n\n\n@gluon.jit\ndef _packet(row, fragment, H: gl.constexpr, MEDIUM: gl.constexpr):\n    \"\"\"Index a 16-byte fragment inside one activation row partition.\"\"\"\n    if MEDIUM:\n        # 64 rows by 128 K per record. Eight neighboring rows fill one line.\n        record = fragment // 8 * (H // 64) + row // 64\n        inside = ((row % 64 // 8) * 8 + fragment % 8) * 8 + row % 8\n        return record * 512 + inside\n    else:\n        # Relative to the row partition. A K256 page contains consecutive\n        # 32-row records; both halves of a wave fetch a dense row strip.\n        return ((fragment // 16 * (H // 32) + row // 32) * 512\n                + fragment % 16 * 32 + row % 32)\n\n\n@gluon.jit(do_not_specialize=[\"rows\"])\ndef _pack_activations(X, P, rows, M: gl.constexpr, K: gl.constexpr):\n    \"\"\"Quantize four rows by 512 of K, or, where M is 1024, by all of it.\"\"\"\n    H: gl.constexpr = M // 4\n    INTER: gl.constexpr = 2 if M == 512 else 1\n    part, local = _partition()\n    row0 = part * H + local % (H // 4) * 4\n    page = local // (H // 4)\n    io: gl.constexpr = gl.BlockedLayout([1, 8], [32, 2], [2, 1], [1, 0])\n    g, w = _idx(64, 0, io), _idx(16, 1, io)\n    row = row0 + g // INTER % 4\n    source = gl.minimum(row, rows - 1)\n    local_group = g // (4 * INTER) * INTER + g % INTER\n    pages: gl.constexpr = K // 512 if M == 1024 else 1\n    tiles = ()\n    for i in gl.static_range(pages):\n        tiles += (cdna4.buffer_load(X.to(gl.pointer_type(gl.uint32)),\n                                    (source * (K // 2) + (page + i) * 256 + local_group * 16)[:, None] + w[None, :]),)\n    for i in gl.static_range(pages):\n        q, e = _quant(tiles[i])\n        group = (page + i) * 16 + local_group\n        payload = (P + part * H * K).to(gl.pointer_type(gl.uint32))\n        qr = gl.convert_layout(row % H, gl.SliceLayout(1, q.type.layout))[:, None]\n        qg = gl.convert_layout(group, gl.SliceLayout(1, q.type.layout))[:, None]\n        d = _idx(8, 1, q.type.layout)[None, :]\n        offset = _packet(qr, qg * 2 + d // 4, H, M == 512) * 4 + d % 4\n        cdna4.buffer_store(q, payload, offset, cache=\".wt\")\n\n        # Per row and K-lane parity there are six scale words. Separate the\n        # aligned four-word prefix and two-word suffix for 128-/64-bit reads.\n        lane = row * 2 + group % 2\n        step = group // 8\n        word = gl.where(step < 4, lane * 4 + step, M * 8 + lane * 2 + step - 4)\n        cdna4.buffer_store(e, P + M * K, word * 4 + group % 8 // 2, cache=\".wt\")\n\n\n@gluon.jit\ndef _panel_word(S, col: gl.constexpr, start: gl.constexpr, K: gl.constexpr, bd: gl.constexpr):\n    layout: gl.constexpr = cdna4.get_mfma_scale_layout(bd, [32, 2])\n    r = col + _idx(32, 0, layout)\n    pair = cdna4.buffer_load(S.to(gl.pointer_type(gl.uint64)), r * (K // 256) + start // 256)\n    ctrl = _idx(2, 1, layout) * 0x01010101 + 0x06040200\n    return _perm(pair.to(gl.uint32)[:, None], (pair >> 32).to(gl.uint32)[:, None], ctrl[None, :])\n\n\n@gluon.jit\ndef _copy_panels(W, ring, offsets, step: gl.constexpr, stride: gl.constexpr):\n    linear: gl.constexpr = gl.SwizzledSharedLayout(1, 1, 1, [0, 1])\n    for j in gl.static_range(3):\n        buf = ring[step % 2 * 3 + j]._reinterpret(layout=linear)\n        # The three streamed panels share one buffer descriptor.\n        async_copy.buffer_load_to_shared(buf, W, offsets + step * 256 + j * stride, cache_modifier=\".cv\")\n    async_copy.commit_group()\n\n\n@gluon.jit(do_not_specialize=[\"rows\"])\ndef _project_packed(P, W, S, Y, rows, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr):\n    H: gl.constexpr = M // 4\n    STRIPE: gl.constexpr = 4\n    steps: gl.constexpr = K // 256\n    nw: gl.constexpr = gl.num_warps()\n    mf: gl.constexpr = AMDMFMALayout(4, [32, 32, 64], False, [nw, 1])\n    ad: gl.constexpr = gl.DotOperandLayout(0, mf, 16)\n    bd: gl.constexpr = gl.DotOperandLayout(1, mf, 16)\n    pm, pn = _partition()\n    col = (pn // STRIPE * (3 * STRIPE) + pn % STRIPE) * 32\n    W += col * K\n    S += col * (K // 32)\n    Y += pm * (H * N) + col\n    swizzle: gl.constexpr = gl.SwizzledSharedLayout(16, 1, 16, [0, 1])\n    io: gl.constexpr = gl.BlockedLayout([16, 1], [16, 4], [1, nw], [0, 1])\n    k, c = _idx(256, 0, io), _idx(32, 1, io)\n    ks = k[:, None] ^ (c % 16 * 16)[None, :]\n    bo = gl.max_contiguous(gl.multiple_of(ks, (16, 1)), (16, 1)) + (c * K)[None, :]\n    ring = ()\n    for i in gl.static_range(6):\n        ring += (gl.allocate_shared_memory(gl.float8e4nv, [256, 32], swizzle),)\n    _copy_panels(W, ring, bo, 0, STRIPE * 32 * K)\n\n    if M == 512:\n        _copy_panels(W, ring, bo, 1, STRIPE * 32 * K)\n\n    values = (P + pm * (H * K)).to(gl.pointer_type(gl.float8e4nv))\n    asc = _scale_bundle((P + M * K).to(gl.pointer_type(gl.uint32)), H, ad, pm * H, M)\n    bsc = ()\n    for t in gl.static_range(steps):\n        for j in gl.static_range(3):\n            bsc += (_eight(_panel_word(S, j * STRIPE * 32, t * 256, K, bd), bd),)\n\n    al: gl.constexpr = gl.to_linear_layout(ad, [H, 256])\n    r, ak = _idx(H, 0, al)[:, None], _idx(256, 1, al)[None, :]\n    offset = _packet(r, ak // 16, H, M == 512) * 16 + ak % 16\n    acc = (gl.full((H, 32), 0, gl.float32, mf),) * 3\n    for t in gl.static_range(steps):\n        a = gl.convert_layout(cdna4.buffer_load(values + t * (H * 256), offset), ad)\n        async_copy.wait_group(1 if t == 0 and M == 512 else 0)\n        gl.barrier()\n        rhs = ()\n        for j in gl.static_range(3):\n            if j == 1 and t + 1 < steps and (M != 512 or t > 0):\n                _copy_panels(W, ring, bo, t + 1, STRIPE * 32 * K)\n            rhs += (async_copy.load_shared_relaxed(ring[t % 2 * 3 + j], bd),)\n        for j in gl.static_range(3):\n            if M == 512 and j == 2:\n                # Overlap the last panel's MFMA with the next K step's reads.\n                if t:\n                    value = cdna4.mfma_scaled(last_a, asc[t - 1], \"e4m3\", last_b,\n                                              bsc[t * 3 - 1], \"e4m3\", acc[j])\n                    acc = acc[:j] + (value,)\n                last_a, last_b = a, rhs[j]\n            else:\n                value = cdna4.mfma_scaled(a, asc[t], \"e4m3\", rhs[j], bsc[t * 3 + j], \"e4m3\", acc[j])\n                acc = acc[:j] + (value,) + acc[j + 1:]\n    if M == 512:\n        value = cdna4.mfma_scaled(last_a, asc[-1], \"e4m3\", last_b, bsc[-1], \"e4m3\", acc[-1])\n        acc = acc[:2] + (value,)\n\n    rr, cc = _idx(H, 0, mf), _idx(32, 1, mf)\n    for j in gl.static_range(3):\n        cdna4.buffer_store(acc[j].to(gl.bfloat16), Y + j * STRIPE * 32,\n                           (rr * N)[:, None] + cc[None, :], (pm * H + rr < rows)[:, None], cache=\".wt\")\n\n\ndef linear(input, weight, weight_scale):\n    rows, k = input.shape\n    n, device = weight.shape[0], input.device\n    out = torch.empty((rows, n), dtype=torch.bfloat16, device=device)\n    m = 512 if rows <= 512 else 1024\n    packed = torch.empty(m * (k + k // 32), device=device, dtype=torch.uint8)\n    _pack_activations[(m // 4 * (1 if m == 1024 else k // 512),)](input, packed, rows, m, k, num_warps=2)\n    _project_packed[(4 * (n // 96),)](packed, weight, weight_scale, out, rows, m, n, k, num_warps=4,\n                                      llvm_fn_attrs=\"amdgpu-sched-strategy=iterative-ilp\")\n    return out\n",
+    "ring.py": "# Created by OpenAI\n\"\"\"sglang's dense MXFP8 linear, (n, k) = (6144, 1536), for 65 to 256 rows, in one launch over a window of 128 or 256\nrows: a workgroup quantizes 32 rows once and multiplies them by 3 tiles of 32 or 64 columns, whose weight goes through\na ring in LDS; its waves split K in 2. The rows past the last are read as the last, and not stored.\n\"\"\"\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd import AMDMFMALayout, cdna4\n\n# Each workgroup accumulates three N fragments over six K256 panels.\n_N = gl.constexpr(6144)\n_K = gl.constexpr(1536)\n_PANELS = _K // 256\n_SCALE_STRIDE = _K // 32  # E8M0 bytes per weight row\n\n\n@gluon.jit\ndef _max_packed_bf16_bits(a, b):\n    return gl.inline_asm_elementwise(\"v_pk_max_u16 $0, $1, $2\", \"=v,0,v\",\n                                     [a, b], dtype=gl.uint32, is_pure=True, pack=1)\n\n\n@gluon.jit\ndef _analyze_block_scales(x, PACKED: gl.constexpr = False):\n    \"\"\"Measure BF16 magnitudes, keeping the original pairs for packed conversion.\"\"\"\n    BM: gl.constexpr = x.shape[0]\n    TK: gl.constexpr = x.shape[1]\n    groups: gl.constexpr = TK // 32\n    lo, hi = gl.split(x.to(gl.uint16, bitcast=True).reshape((BM, groups, 16, 2)))\n    pairs = lo.to(gl.uint32) | (hi.to(gl.uint32) << 16)\n    if PACKED:\n        magnitude = pairs & 0x7fff7fff\n        peak = gl.reduce(magnitude.reshape((BM, groups, 2, 8)), 3, _max_packed_bf16_bits)\n        peak = gl.maximum(peak >> 16, peak & 0xffff)\n        # Keep this max and the exponent thresholds in BF16 integer units; their\n        # FP32 mantissa bits would otherwise be identically zero.\n        floor: gl.constexpr = ((19 + 8) << 7) - 31\n        top = gl.max(gl.maximum(peak, floor), 2)\n        adjusted = ((top.to(gl.int32) + (31 - 8 * 128)) << 16)\n    else:\n        # The upper BF16 is already in FP32 exponent position. The other\n        # 16 bits can break ties but never carry into the E8M0 exponent.\n        high = gl.abs(pairs.to(gl.float32, bitcast=True))\n        low = gl.abs((pairs << 16).to(gl.float32, bitcast=True))\n        # Compare each pair before the block maximum.\n        local = gl.max(gl.maximum(high, low).reshape((BM, groups, 2, 8)), 3)\n        # Clamp before the cross-lane max, which can use an integer DPP instruction.\n        # Scale exponent = ceil(log2(amax / 448)), with amax floored at\n        # 1e-30. Adding 31 to the BF16 mantissa carries just above 1.75.\n        floor_bits: gl.constexpr = ((19 + 8) << 23) - (31 << 16)\n        maximum = gl.max(gl.maximum(local.to(gl.uint32, bitcast=True), floor_bits), 2).to(gl.int32)\n        adjusted = maximum + ((31 - 8 * 128) << 16)\n    return pairs, adjusted\n\n\n@gluon.jit\ndef _encode_block_values(pairs, adjusted, SEPARATE: gl.constexpr, RAW_SCALE: gl.constexpr = False):\n    BM: gl.constexpr = pairs.shape[0]\n    groups: gl.constexpr = pairs.shape[1]\n    exponent = adjusted >> 23\n    first, second = gl.split(pairs.reshape((BM, groups, 8, 2)))\n    scale_layout: gl.constexpr = gl.SliceLayout(2, first.type.layout)\n    # The scaled conversion reads the exponent field of the FP32 operand.\n    scale = gl.convert_layout(adjusted if RAW_SCALE else adjusted & 0x7f800000, scale_layout)\n    if SEPARATE:\n        # Expose the low-pair conversions to the scheduler independently of\n        # the high-pair conversions which finish the same output dwords.\n        low_pair = gl.inline_asm_elementwise(\n            \"v_cvt_scalef32_pk_fp8_bf16 $0, $1, $2\",\n            \"=v,v,v\", [first, scale[:, :, None]], dtype=gl.uint32, is_pure=True, pack=1,\n        )\n        fp8x4 = gl.inline_asm_elementwise(\n            \"v_cvt_scalef32_pk_fp8_bf16 $0, $2, $3 op_sel:[0,0,1]\",\n            \"=v,0,v,v\", [low_pair, second, scale[:, :, None]], dtype=gl.uint32, is_pure=True, pack=1,\n        )\n    else:\n        fp8x4 = gl.inline_asm_elementwise(\n            \"v_cvt_scalef32_pk_fp8_bf16 $0, $1, $3\\n\"\n            \"v_cvt_scalef32_pk_fp8_bf16 $0, $2, $3 op_sel:[0,0,1]\",\n            \"=&v,v,v,v\", [first, second, scale[:, :, None]],\n            dtype=gl.uint32, is_pure=True, pack=1,\n        )\n    halves = gl.join(fp8x4.to(gl.uint16), (fp8x4 >> 16).to(gl.uint16))\n    values = gl.join(halves.to(gl.uint8), (halves >> 8).to(gl.uint8))\n    return values.reshape((BM, 32 * groups)).to(gl.float8e4nv, bitcast=True), exponent.to(gl.uint8)\n\n\n@gluon.jit\ndef _writeback(partials, buffers, Y, rows, m0, start, roll, M: gl.constexpr, BM: gl.constexpr,\n               BN: gl.constexpr, NW: gl.constexpr):\n    # Reuse retired weight slots for the medium and wide reductions.\n    vec: gl.constexpr = 4 if M == 256 else 2\n    red: gl.constexpr = gl.BlockedLayout([2, 1, vec], [1, 4, 16], [1, NW, 1], [2, 1, 0])\n    shared: gl.constexpr = gl.SwizzledSharedLayout(4, 1, BN // 4, [2, 1, 0])\n    exchange = ()\n    for f in gl.static_range(3):\n        # The last panel only uses slots 3, 4 and 5. The barrier\n        # at its start retired slots 0 through 2 for all waves.\n        exchange += (buffers[f]._reinterpret(dtype=gl.float32, shape=[2, BM, BN], layout=shared),)\n        exchange[f].store(partials[f])\n    gl.barrier()\n    ol: gl.constexpr = gl.SliceLayout(0, red)\n    r = gl.arange(0, BM, layout=gl.SliceLayout(1, ol))\n    c = gl.arange(0, BN, layout=gl.SliceLayout(0, ol))\n    fragments = ()\n    for f in gl.static_range(3):\n        fragments += (exchange[f].load(red),)\n    for f in gl.static_range(3):\n        out = gl.sum(fragments[f], 0).to(gl.bfloat16)\n        frag = 2 - f if M == 256 else f\n        if M == 256 and f == 0:\n            frag -= roll * 3\n        if M == 256:\n            # The wrapped fragment can precede start. Adjust the pointer,\n            # not the unsigned offsets of the buffer-store instruction.\n            base = Y + m0 * _N + (start + frag * BN)\n            offset = r[:, None] * _N + c[None, :]\n        else:\n            base = Y + m0 * _N + start\n            offset = r[:, None] * _N + c[None, :] + frag * BN\n        cdna4.buffer_store(out, base, offset, (m0 + r < rows)[:, None], cache=\".wt\")\n\n\n@gluon.jit\ndef _stage_a(pairs, adjusted, values, scales):\n    q, s = _encode_block_values(pairs, adjusted, True)\n    values.store(q)\n    scales.store(s)\n\n\n@gluon.jit\ndef _read_a(values, scales, mma: gl.constexpr):\n    # The two K=128 strips in a panel feed independent MFMA accumulators.\n    rows: gl.constexpr = values.shape[0]\n    al: gl.constexpr = gl.DotOperandLayout(0, mma, 16)\n    asl: gl.constexpr = gl.to_linear_layout(gl.DotOperandLayout(0, mma, 1), [2, rows, 4])\n    a = values.reshape((rows, 2, 128)).permute((1, 0, 2)).load(al)\n    sa = scales.reshape((rows, 2, 4)).permute((1, 0, 2)).load(asl)\n    return a, sa\n\n\n@gluon.jit\ndef _weight_offsets(BN: gl.constexpr, NW: gl.constexpr, GAP: gl.constexpr, flip):\n    # Assign one contiguous LDS stripe to each wave. Move the XOR swizzle\n    # into the source addresses so the destination needs no permutation.\n    stripe: gl.constexpr = BN * 256 // NW\n    layout: gl.constexpr = gl.BlockedLayout([1, 16], [1, 64], [NW, 1], [1, 0])\n    wave = gl.arange(0, NW, layout=gl.SliceLayout(1, layout))\n    elem = gl.arange(0, stripe, layout=gl.SliceLayout(0, layout))\n    i = (wave[:, None] * stripe + elem[None, :]).reshape((BN * 256,))\n    row = i // 128 % BN\n    half = i // (128 * BN)\n    k = (half ^ flip) * (GAP * 128) + ((i % 128) ^ ((row % 8) * 16))\n    return gl.max_contiguous(gl.multiple_of(row * _K + k, 16), 16)\n\n\n@gluon.jit\ndef _strip(p: gl.constexpr, stagger):\n    # The two K partitions in a panel are 256 elements apart. Work through\n    # the three 512-element blocks, then return for their other K128 strips.\n    return (p % 3) * 4 + ((p // 3) ^ stagger)\n\n\n@gluon.jit\ndef _enqueue(slots, source, i: gl.constexpr):\n    \"\"\"Queue a fragment as one waitable group.\"\"\"\n    base, offsets, shift, roll = source\n    BN: gl.constexpr = offsets.numel // 256\n    strip = _strip(i // 3, shift)\n    fragment = 2 - i % 3\n    dst = slots[i % 6]\n    address = offsets + fragment * (BN * _K)\n    # Only the first issued fragment can wrap around the three\n    # N bands. Adjust its scalar base, preserving the vector offsets.\n    origin = base - roll * (3 * BN * _K) if i % 3 == 0 else base\n    cdna4.async_copy.global_load_to_shared(dst, origin + strip * 128 + address)\n    cdna4.async_copy.commit_group()\n\n\n@gluon.jit\ndef _wave_control(instruction: gl.constexpr):\n    gl.inline_asm_elementwise(instruction, \"=v,~{memory}\", [], dtype=gl.int32, is_pure=False, pack=1)\n\n\n@gluon.jit\ndef _wait_stream(seq: gl.constexpr):\n    # At a panel boundary the CTA wait already covered the first fragment.\n    # Elsewhere each wave reads only its own 2 KiB stripe. One newer copy\n    # accounts for two 16-byte VMEM instructions per lane.\n    if seq % 3:\n        _wave_control(\"s_waitcnt vmcnt(0)\" if seq == 3 * _PANELS - 1 else \"s_waitcnt vmcnt(2)\")\n\n\n@gluon.jit(do_not_specialize=[\"rows\"])\ndef _projection(X, W, WS, Y, rows, M: gl.constexpr, BM: gl.constexpr, BN: gl.constexpr):\n    NW: gl.constexpr = 8\n    SLOTS: gl.constexpr = 6\n    pid = gl.program_id(0).to(gl.uint32)\n    gl.assume(pid < 256)\n    # Place all row tiles for one weight stripe on the same XCD.\n    row_tile = pid // 8 % 8\n    n_tile = pid % 8 * 4 + pid // 64\n    # Stagger K on both row and column tiles within each XCD.\n    shift = (row_tile ^ n_tile) % 2\n    GAP: gl.constexpr = 2\n    # Swap the two K partitions across row pairs. Fold\n    # the swap into A, W and scale offsets once, outside the panel loop.\n    flip = (row_tile >> 1) & 1\n    m0 = row_tile * BM\n    n0 = 3 * n_tile * BN\n    waves_n: gl.constexpr = BN // 16\n    mma: gl.constexpr = AMDMFMALayout(4, [16, 16, 128], True, [2, NW // (2 * waves_n), waves_n])\n    bl: gl.constexpr = gl.DotOperandLayout(1, mma, 16)\n    bsl: gl.constexpr = gl.to_linear_layout(gl.DotOperandLayout(1, mma, 1), [2, 4, BN])\n\n    xl: gl.constexpr = gl.BlockedLayout([1, 16], [4, 16], [NW, 1], [1, 0])\n    r = gl.arange(0, BM, layout=gl.SliceLayout(1, xl))\n    k = gl.arange(0, 256, layout=gl.SliceLayout(0, xl))\n    k = ((k // 128) ^ flip) * (GAP * 128) + k % 128\n    xp = X + (gl.minimum(m0 + r, rows - 1)[:, None] * _K + k[None, :])\n    # Start the second group of four wide row tiles one fragment farther\n    # along N: their traversal is (0,2,1) instead of (2,1,0).\n    roll = (row_tile // 4).to(gl.int32)\n    start = n0.to(gl.int32) + roll * BN\n    source = (W + start * _K, _weight_offsets(BN, NW, GAP, flip), shift, roll)\n    flat: gl.constexpr = gl.SwizzledSharedLayout(1, 1, 1, [0])\n    planar: gl.constexpr = gl.SwizzledSharedLayout(16, 1, 8, [2, 1, 0])\n    weights, aq, asc = (), (), ()\n    for _ in gl.static_range(SLOTS):\n        weights += (gl.allocate_shared_memory(gl.float8e4nv, [BN * 256], flat),)\n    for _ in gl.static_range(2):\n        aq += (gl.allocate_shared_memory(gl.float8e4nv, [BM, 256], gl.SwizzledSharedLayout(16, 1, 16, [1, 0])),)\n        asc += (gl.allocate_shared_memory(gl.uint8, [BM, 8], gl.SwizzledSharedLayout(1, 1, 1, [1, 0])),)\n\n    # Derive the linear lane assignment from the scale operand itself.\n    template = gl.full((2, 4, BN), 0, gl.uint8, layout=bsl)\n    flat_template = template.permute((2, 0, 1)).reshape((BN * 8,))\n    scale_layout: gl.constexpr = flat_template.type.layout\n    scale_bytes: gl.constexpr = 3 * BN * _SCALE_STRIDE\n    span: gl.constexpr = 16384  # scale_bytes, up to a power of two\n    si = gl.arange(0, span, layout=gl.BlockedLayout([16], [64], [NW], [0]))\n    table = gl.allocate_shared_memory(gl.uint8, [span], flat)\n    table.store(gl.load(WS + n0 * _SCALE_STRIDE + si, si < scale_bytes, 0))\n    local = gl.arange(0, BN * 8, layout=scale_layout)\n    sid = local // 8 * _SCALE_STRIDE + ((local % 8 // 4) ^ flip) * (GAP * 4) + local % 4\n\n    x = gl.load(xp + _strip(0, shift) * 128)\n    acc = ()\n    for f in gl.static_range(3):\n        acc += (gl.full((2, BM, BN), 0, gl.float32, layout=mma),)\n    # The weight streams two fragments ahead, one group at a time.\n    for f in gl.static_range(2):\n        _enqueue(weights, source, f)\n    pairs, adjusted = _analyze_block_scales(x, True)\n    for p in gl.static_range(_PANELS):\n        if p + 1 < _PANELS:\n            x = gl.load(xp + _strip(p + 1, shift) * 128)\n        _stage_a(pairs, adjusted, aq[p % 2], asc[p % 2])\n        cdna4.async_copy.wait_group(1)\n        gl.barrier()\n        updated = ()\n        for f in gl.static_range(3):\n            _wait_stream(p * 3 + f)\n            if p * 3 + f + 2 < 3 * _PANELS:\n                _enqueue(weights, source, p * 3 + f + 2)\n            if f == 0:\n                a, sa = _read_a(aq[p % 2], asc[p % 2], mma)\n            slot = weights[(p * 3 + f) % 6]._reinterpret(shape=[2, BN, 128], layout=planar)\n            b = cdna4.async_copy.load_shared_relaxed(slot.permute((0, 2, 1)), bl)\n            addr = sid + _strip(p, shift) * 4 + (2 - f) * BN * _SCALE_STRIDE\n            addr += roll * ((-2 if f == 0 else 1) * BN * _SCALE_STRIDE)\n            sb = table.gather(addr, 0).reshape((BN, 2, 4)).permute((1, 0, 2))\n            if f == 0:\n                _wave_control(\"s_setprio 1\")\n            if f == 2 and p + 1 < _PANELS:\n                # Move the next block's max reduction off the critical path\n                # from the panel barrier to the MFMA.\n                pairs, adjusted = _analyze_block_scales(x, True)\n            updated += (cdna4.mfma_scaled(a, sa, \"e4m3\", b, sb, \"e4m3\", acc[f]),)\n        _wave_control(\"s_setprio 0\")\n        acc = updated\n    _writeback(acc, weights, Y, rows, m0, start, roll, M, BM, BN, NW)\n\n\n@gluon.constexpr_function\ndef _row_layout(layout, split, rows, groups):\n    def flatten(bases):\n        return [[c, s * groups + g] for s, g, c in bases]\n    return gl.DistributedLinearLayout(flatten(layout.reg_bases), flatten(layout.lane_bases),\n                                      flatten(layout.warp_bases), [], [rows, split * groups])\n\n\n@gluon.constexpr_function\ndef _planar_layout(rows_per_group):\n    # Within a group of rows, store all of the low K halves followed by all\n    # of the high halves. XOR the 16-byte sectors inside each 128-byte run.\n    def decode(address):\n        row = address // (256 * rows_per_group) * rows_per_group + address // 128 % rows_per_group\n        plane = address // (128 * rows_per_group) % 2\n        col = plane * 128 + ((address % 128) ^ (16 * (row % 8)))\n        return [row, col]\n\n    return gl.SharedLinearLayout([decode(1 << bit) for bit in range(13)], [], 16)\n\n\n@gluon.jit\ndef _read_scale(table, sid, panel, fragment: gl.constexpr, BN: gl.constexpr, bsl: gl.constexpr):\n    offset = sid + panel * 8 + fragment * BN * 48\n    scale = table.gather(offset.reshape((BN * 8,)), 0)\n    return gl.convert_layout(scale.reshape((BN, 2, 4)).permute((1, 2, 0)), bsl)\n\n\n@gluon.jit\ndef _medium_copy(base, offsets, slots, index: gl.constexpr, BN: gl.constexpr):\n    dest = slots[index % 6]._reinterpret(shape=[8192], layout=gl.SwizzledSharedLayout(1, 1, 1, [0]))\n    cdna4.async_copy.buffer_load_to_shared(dest, base + (index % 3) * BN * _K,\n                                          offsets + (index // 3) * 256)\n\n\n@gluon.jit(do_not_specialize=[\"rows\"])\ndef _medium(X, W, WS, Y, rows, M: gl.constexpr, BM: gl.constexpr, BN: gl.constexpr):\n    WM: gl.constexpr = 2\n    WN: gl.constexpr = BN // 16\n    NW: gl.constexpr = 2 * WM * WN\n    TN: gl.constexpr = 3 * BN\n    MT: gl.constexpr = triton.cdiv(M, BM)\n    NT: gl.constexpr = _N // TN\n    pid = gl.program_id(0).to(gl.uint32)\n    gl.assume(pid < MT * NT)\n    row = pid // 16 % MT\n    col = pid % 16 + pid // (16 * MT) * 16\n    m0 = row * BM\n    n0 = col * TN\n    wbase = W + n0 * 1536\n    sbase = WS + n0 * 48\n\n    mma: gl.constexpr = AMDMFMALayout(4, [16, 16, 128], True, [2, WM, WN])\n    al: gl.constexpr = gl.DotOperandLayout(0, mma, 16)\n    bl: gl.constexpr = gl.DotOperandLayout(1, mma, 16)\n    asl: gl.constexpr = gl.to_linear_layout(gl.DotOperandLayout(0, mma, 1), [2, BM, 4])\n    bsl: gl.constexpr = gl.to_linear_layout(gl.DotOperandLayout(1, mma, 1), [2, 4, BN])\n    vl: gl.constexpr = gl.BlockedLayout([1, 16], [4, 16], [NW, 1], [1, 0])\n    xr = gl.arange(0, BM, layout=gl.SliceLayout(1, vl))[:, None]\n    xr = gl.minimum(m0 + xr, rows - 1)\n    k = gl.arange(0, 256, layout=gl.SliceLayout(0, vl))[None, :]\n    xoff = xr * 1536 + k\n\n    a_vec: gl.constexpr = 32\n    a_shared: gl.constexpr = gl.SwizzledSharedLayout(a_vec, 1, 256 // a_vec, [1, 0])\n    group: gl.constexpr = 8\n    weight_layout: gl.constexpr = _planar_layout(group)\n    address = gl.arange(0, 8192, layout=gl.BlockedLayout([16], [64], [NW], [0]))\n    wr = address // (256 * group) * group + address // 128 % group\n    plane = address // (128 * group) % 2\n    wk = plane * 128 + ((address % 128) ^ ((wr % 8) * 16))\n    woff = gl.max_contiguous(gl.multiple_of(wr * 1536 + wk, 16), 16)\n\n    weights = ()\n    activations = ()\n    a_scales = ()\n    for j in gl.static_range(6):\n        weights += (gl.allocate_shared_memory(gl.float8e4nv, [BN, 256], weight_layout),)\n    for j in gl.static_range(2):\n        activations += (gl.allocate_shared_memory(gl.float8e4nv, [BM, 256], a_shared),)\n        a_scales += (gl.allocate_shared_memory(gl.uint8, [BM, 8], gl.SwizzledSharedLayout(1, 1, 1, [1, 0])),)\n\n    sl: gl.constexpr = _row_layout(bsl, 2, BN, 4)\n    sr = gl.arange(0, BN, layout=gl.SliceLayout(1, sl))\n    sg = gl.arange(0, 8, layout=gl.SliceLayout(0, sl))\n    sid = sr[:, None] * 48 + sg[None, :]\n    size: gl.constexpr = TN * 48\n    span: gl.constexpr = 8192  # size, up to a power of two\n    table = gl.allocate_shared_memory(gl.uint8, [span], gl.SwizzledSharedLayout(1, 1, 1, [0]))\n    vi = gl.arange(0, span, layout=gl.BlockedLayout([16], [64], [NW], [0]))\n    xs = (gl.load(X + xoff),)\n    idx = gl.minimum(vi // 512, size // 512 - 1) * 512 + vi % 512\n    raw = gl.load(sbase + idx)\n\n    for f in gl.static_range(3):\n        _medium_copy(wbase, woff, weights, f, BN)\n    cdna4.async_copy.commit_group()\n    acc = ()\n    for f in gl.static_range(3):\n        acc += (gl.full((2, BM, BN), 0, gl.float32, layout=mma),)\n    for p in gl.static_range(6):\n        if p < 5:\n            xs += (gl.load(X + xoff + (p + 1) * 256),)\n        pairs, adjusted = _analyze_block_scales(xs[p])\n        q, s = _encode_block_values(pairs, adjusted, False, True)\n        activations[p % 2].store(q)\n        a_scales[p % 2].store(s)\n        if p == 0:\n            table.store(raw)\n        cdna4.async_copy.wait_group(0)\n        gl.barrier()\n        a = activations[p % 2].reshape((BM, 2, 128)).permute((1, 0, 2)).load(al)\n        sa = a_scales[p % 2].reshape((BM, 2, 4)).permute((1, 0, 2)).load(asl)\n        if p < 5:\n            for t in gl.static_range(3):\n                _medium_copy(wbase, woff, weights, (p + 1) * 3 + t, BN)\n            cdna4.async_copy.commit_group()\n        _wave_control(\"s_setprio 1\")\n        bs, ss = (), ()\n        for t in gl.static_range(3):\n            slot = weights[(p * 3 + t) % 6]\n            wb = slot.reshape((BN, 2, 128)).permute((1, 2, 0))\n            bs += (cdna4.async_copy.load_shared_relaxed(wb, bl),)\n            ss += (_read_scale(table, sid, p, t, BN, bsl),)\n        _wave_control(\"s_setprio 0\")\n        updated = ()\n        for t in gl.static_range(3):\n            updated += (cdna4.mfma_scaled(a, sa, \"e4m3\", bs[t], ss[t].permute((0, 2, 1)),\n                                          \"e4m3\", acc[t]),)\n        acc = updated\n    _writeback(acc, weights, Y, rows, m0, n0, 0, M, BM, BN, NW)\n\n\ndef linear(input, weight, weight_scale):\n    rows = input.shape[0]\n    out = torch.empty((rows, weight.shape[0]), dtype=torch.bfloat16, device=input.device)\n    if rows <= 128:\n        _medium[(256,)](input, weight, weight_scale, out, rows, 128, 32, 32, num_warps=8,\n                        llvm_fn_attrs=\"amdgpu-sched-strategy=iterative-ilp\")\n    else:\n        _projection[(256,)](input, weight, weight_scale, out, rows, 256, 32, 64, num_warps=8)\n    return out\n"
+  }
+}
