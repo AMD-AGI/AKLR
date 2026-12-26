@@ -1,29 +1,32 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""The indexer of a DSA layer of Kimi-K3.1 on AMD GPUs, its key and its heads' weights one launch where AKLR
-has a kernel.
+"""The indexer of a DSA layer of Kimi-K3.1 on AMD GPUs. Its key and its heads' weights are one launch, and the
+GPUs' candidates of a step with prefills are merged (layers/dsa_topk_merge), where AKLR has a kernel.
 """
 
 from typing import Any
 
 import torch
+from vllm.config import get_current_vllm_config
 from vllm.distributed import get_dcp_group
 from vllm.model_executor.layers.linear import UnquantizedLinearMethod
 from vllm.models.kimi_k3.amd.dsa import KimiK3DSAIndexer
 
 from aklr.core.runtime import dispatcher
 from aklr.plugins.vllm.models.kimi_k3.layers.dsa_indexer_kv.operator import KimiK3DSAIndexerKV
+from aklr.plugins.vllm.models.kimi_k3.layers.dsa_topk_merge.layer import AklrTopkMerge
 
 
 class AklrKimiK3DSAIndexer(KimiK3DSAIndexer):  # type: ignore[misc]  # vLLM's class
-    """vLLM's KimiK3DSAIndexer, but for wk_index and wv_index, which the operator computes together. The
-    query, the scores and the choice of the tokens are vLLM's.
+    """vLLM's KimiK3DSAIndexer, but for wk_index and wv_index, which the operator computes together, and for
+    the merge of the GPUs' candidates. The query, the scores and each GPU's own candidates are vLLM's.
     """
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self._kv = dispatcher(KimiK3DSAIndexerKV, fallback=self._vllm_kv)
+        self._merge = AklrTopkMerge(get_current_vllm_config())
 
     def forward(
         self,
@@ -32,7 +35,7 @@ class AklrKimiK3DSAIndexer(KimiK3DSAIndexer):  # type: ignore[misc]  # vLLM's cl
         positions: torch.Tensor | None = None,
         rotary_emb: torch.nn.Module | None = None,
     ) -> torch.Tensor:
-        # vLLM's, but for the two lines of index_k and index_v
+        # vLLM's, but for index_k, index_v and the operator called under DCP
         if index_q_input is None:
             # q_lora_rank is None: MultiHeadLatentAttention.forward_native
             # passes q_c=None, so the indexer query reads hidden_states.
@@ -63,7 +66,7 @@ class AklrKimiK3DSAIndexer(KimiK3DSAIndexer):  # type: ignore[misc]  # vLLM's cl
         indexer_op = self.indexer_op
         assert indexer_op is not None
         if self.dcp_scores is not None:
-            torch.ops.vllm.kimi_dcp_score_indexer(
+            self._merge.index(
                 hidden_states,
                 q_fp8,
                 index_k,

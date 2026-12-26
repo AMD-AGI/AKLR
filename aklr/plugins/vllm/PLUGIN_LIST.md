@@ -166,6 +166,13 @@ MTP 和 DSpark 是草稿模型，架构名和主模型不同，所以单独登�
 | KDA attention 的草稿验证步，投影之后到 o_proj 之前，AITER 的融合 kernel 可用时 | `vllm.kimi_k3_kda_core@1` | `models/kimi_k3/layers/kda/` |
 | 同上，从 f_b_proj 之后开始，AITER 的融合 kernel 不支持状态池的间距时 | `vllm.kimi_k3_kda_verify@1` | `models/kimi_k3/layers/kda/` |
 | DSA indexer 的两个投影：key 和各个 head 的权重 | `vllm.kimi_k3_dsa_indexer_kv@1` | `models/kimi_k3/layers/dsa_indexer_kv/` |
+| DSA 含 prefill 的步，各卡候选 token 的合并，多卡 | `vllm.kimi_k3_dsa_topk_merge@1` | `models/kimi_k3/layers/dsa_topk_merge/` |
+| 同上，候选收集完之后的选取，单卡 | `vllm.kimi_k3_dsa_topk_select@1` | `models/kimi_k3/layers/dsa_topk_merge/` |
+| DSA 纯 decode 的步，从各卡的分数选出本卡要读的 KV 行 | `vllm.kimi_k3_dsa_dcp_select@1` | `models/kimi_k3/layers/dsa_dcp_select/` |
+| DSA 含 prefill 的步的 sparse attention，读本卡的那部分 KV | `vllm.kimi_k3_dsa_sparse_mla@1` | `models/kimi_k3/layers/dsa_sparse_mla/` |
+| DSA 的 sparse MLA 连同多卡合并和投影，prefill 的行分给各卡算，多卡 | `vllm.kimi_k3_dsa_token_shard@1` | `models/kimi_k3/layers/dsa_sparse_mla/` |
+| MLA 层和 DSA 层的 attention，KV 分在各卡时的合并，多卡 | `vllm.kimi_k3_dcp_combine@1` | `models/kimi_k3/layers/dcp_combine/` |
+| 同上，连同前面的 value 投影和后面的输出 gate，只用于 DSA 层，多卡 | `vllm.kimi_k3_dcp_combine_gate@1` | `models/kimi_k3/layers/dcp_combine/` |
 | latent MoE 的前段：router、选专家、routed experts 的降维投影 | `vllm.kimi_k3_latent_moe_front@1` | `models/kimi_k3/layers/latent_moe_front/` |
 | latent MoE 的后段：两次多卡求和、norm、升维投影，多卡 | `vllm.kimi_k3_latent_moe_tail@1` | `models/kimi_k3/layers/latent_moe_tail/` |
 | latent MoE 的后段：两次多卡求和之间的 norm 和升维投影，单卡 | `vllm.kimi_k3_latent_up_proj@1` | `models/kimi_k3/layers/latent_moe_tail/` |
