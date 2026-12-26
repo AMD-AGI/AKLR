@@ -8,11 +8,21 @@ the post_attn_norm, add_attn and pre_ffn_norm that vLLM's norm_residual_then_nor
 from typing import Any
 
 import torch
-from vllm.models.muse_spark.amd.model import MuseSparkDecoderLayer, TokenShard, norm_residual_then_norm
+from vllm.models.muse_spark.amd.model import (
+    MuseSparkDecoderLayer,
+    MuseSparkMoE,
+    TokenShard,
+    norm_residual_then_norm,
+)
 from vllm.models.muse_spark.common.layers import MuseSparkResidualStream
 
 from aklr.core.runtime import dispatcher
 from aklr.plugins.vllm.models.muse_spark.layers.attention_boundary import operator
+from aklr.plugins.vllm.models.muse_spark.layers.moe.layer import AklrMuseSparkMoE, AklrMuseSparkTpMoE
+
+# AKLR's MoE classes. A decoder layer is built with the first that has no reason against the server's config,
+# else with vLLM's MuseSparkMoE.
+MOES = (AklrMuseSparkTpMoE, AklrMuseSparkMoE)
 
 # Above this hidden size vLLM's boundary is not one kernel: it rounds the post-norm to bf16 before the add
 FUSED_BOUNDARY_MAX_HIDDEN = 8192
@@ -20,8 +30,9 @@ FUSED_BOUNDARY_MAX_HIDDEN = 8192
 
 class AklrMuseSparkDecoderLayer(MuseSparkDecoderLayer):  # type: ignore[misc]  # vLLM's class
     """vLLM's decoder layer of the Muse Spark text model, the boundary after its attention served by AKLR:
-    the kernel picked for a call, else vLLM's norm_residual_then_norm. The attention, the feed-forward and
-    the boundary after the feed-forward, which the next layer or the model blends, are vLLM's.
+    the kernel picked for a call, else vLLM's norm_residual_then_norm. The MoE is AKLR's in the servers one of
+    MOES supports. The attention and the boundary after the feed-forward, which the next layer or the model
+    blends, are vLLM's.
     """
 
     def __init__(self, vllm_config: Any, prefix: str = "") -> None:
@@ -36,6 +47,11 @@ class AklrMuseSparkDecoderLayer(MuseSparkDecoderLayer):  # type: ignore[misc]  #
                 out_dtype=self.default_dtype,
             ),
         )
+
+    def moe_cls(self, vllm_config: Any, layer_idx: int, prefix: str = "") -> MuseSparkMoE:
+        """What vLLM's constructor calls to build the layer's MoE, vLLM's class there."""
+        moe = next((moe for moe in MOES if not moe.config_disable_reasons(vllm_config)), MuseSparkMoE)
+        return moe(vllm_config=vllm_config, layer_idx=layer_idx, prefix=prefix)
 
     def after_attention(
         self,
