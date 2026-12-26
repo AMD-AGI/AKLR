@@ -2,12 +2,12 @@
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
 """GLM-5.3 as AKLR builds it on AMD GPUs: the model vLLM registers, the model inside it and its decoder
-layers.
+layers, and the MTP draft vLLM builds of the same checkpoint, whose layer is such a decoder layer.
 
-They are built as vLLM 0.35.0 builds them (vllm/models/deepseek_v32/amd/model.py), but for the parts AKLR
-has a class of its own for. Such a part is AKLR's in a server the class supports, and vLLM's in any other.
-With --monokernel the model hands its decode steps to its mono kernel (mono/spec.py). The rest is vLLM's:
-the other forwards and the loading of the weights.
+They are built as vLLM 0.35.0 builds them (vllm/models/deepseek_v32/amd/model.py and amd/mtp.py), but for
+the parts AKLR has a class of its own for. Such a part is AKLR's in a server the class supports, and
+vLLM's in any other. With --monokernel the model hands its decode steps to its mono kernel (mono/spec.py).
+The rest is vLLM's: the other forwards and the loading of the weights.
 """
 
 from collections import Counter
@@ -17,13 +17,16 @@ import torch
 from vllm.config import VllmConfig
 from vllm.distributed import get_pp_group, get_tensor_model_parallel_rank
 from vllm.model_executor.layers.layernorm import RMSNorm
+from vllm.model_executor.layers.logits_processor import LogitsProcessor
 from vllm.model_executor.layers.vocab_parallel_embedding import VocabParallelEmbedding
+from vllm.model_executor.models.deepseek_mtp import SharedHead
 from vllm.model_executor.models.deepseek_v2 import DeepseekV2MLP, DeepseekV2MoE
 from vllm.model_executor.models.utils import (
     PPMissingLayer,
     get_fused_shared_expert_layers,
     make_empty_intermediate_tensors_factory,
     make_layers,
+    maybe_prefix,
     pp_topk_buffers,
 )
 from vllm.models.deepseek_v32.amd.model import (
@@ -31,11 +34,17 @@ from vllm.models.deepseek_v32.amd.model import (
     DeepseekV32ForCausalLM,
     DeepseekV32Model,
 )
+from vllm.models.deepseek_v32.amd.mtp import (
+    DeepseekV32MTP,
+    DeepseekV32MultiTokenPredictor,
+    DeepseekV32MultiTokenPredictorLayer,
+)
 from vllm.models.deepseek_v32.amd.rocm import DeepseekV32MLAAttention
 from vllm.platforms import current_platform
 
 from aklr.core.logger import logger
 from aklr.plugins.vllm.models import vllm_model
+from aklr.plugins.vllm.models.glm53.layers.mlp.layer import AklrGlm53MLPFp8
 from aklr.plugins.vllm.models.glm53.layers.moe.layer import AklrGlm53MoEFp8, AklrGlm53MoEMxfp4
 from aklr.plugins.vllm.models.glm53.mono import spec as mono_spec
 
@@ -54,7 +63,7 @@ class AklrGlm53DecoderLayer(DeepseekV32DecoderLayer):  # type: ignore[misc]  # v
         config: Any = None,
         topk_indices_buffer: torch.Tensor | None = None,
     ) -> None:
-        # vLLM's DeepseekV32DecoderLayer.__init__, but for the class of the MoE
+        # vLLM's DeepseekV32DecoderLayer.__init__, but for the classes of the MoE and the dense MLP
         torch.nn.Module.__init__(self)
 
         if config is None:
@@ -98,7 +107,8 @@ class AklrGlm53DecoderLayer(DeepseekV32DecoderLayer):  # type: ignore[misc]  # v
             else:
                 moe_cfg.skip_final_all_reduce = True
         else:
-            self.mlp = DeepseekV2MLP(
+            mlp = DeepseekV2MLP if AklrGlm53MLPFp8.config_disable_reasons(vllm_config) else AklrGlm53MLPFp8
+            self.mlp = mlp(
                 hidden_size=config.hidden_size,
                 intermediate_size=config.intermediate_size,
                 hidden_act=config.hidden_act,
@@ -212,6 +222,14 @@ class AklrGlm53Model(DeepseekV32Model):  # type: ignore[misc]  # vLLM's class
                     moe.__name__,
                     "; ".join(moe.config_disable_reasons(vllm_config)),
                 )
+        mlp_reasons = AklrGlm53MLPFp8.config_disable_reasons(vllm_config)
+        if mlp_reasons:
+            logger.info(
+                "%s has vLLM's dense MLP, not %s: %s",
+                type(self).__name__,
+                AklrGlm53MLPFp8.__name__,
+                "; ".join(mlp_reasons),
+            )
         inside = [module for module in self.modules() if module is not self]
         ours = Counter(
             type(module).__name__ for module in inside if type(module).__module__.startswith("aklr.")
@@ -226,3 +244,87 @@ class AklrGlm53ForCausalLM(DeepseekV32ForCausalLM):  # type: ignore[misc]  # vLL
     """What vLLM builds for the architecture GlmMoeDsaForCausalLM."""
 
     model_cls = AklrGlm53Model
+
+
+class AklrGlm53MultiTokenPredictorLayer(DeepseekV32MultiTokenPredictorLayer):  # type: ignore[misc]  # vLLM's class
+    """An MTP layer: its norms, projection, shared head and decoder layer. Its forward is vLLM's."""
+
+    def __init__(self, vllm_config: VllmConfig, prefix: str) -> None:
+        # vLLM's DeepseekV32MultiTokenPredictorLayer.__init__, but for the class of the decoder layer
+        torch.nn.Module.__init__(self)
+        assert vllm_config.speculative_config is not None
+        config = vllm_config.speculative_config.draft_model_config.hf_config
+        self.config = config
+        quant_config = vllm_config.quant_config
+
+        self.enorm = RMSNorm(config.hidden_size, eps=config.rms_norm_eps)
+        self.hnorm = RMSNorm(config.hidden_size, eps=config.rms_norm_eps)
+        self.eh_proj = torch.nn.Linear(config.hidden_size * 2, config.hidden_size, bias=False)
+
+        topk_indices_buffer = torch.empty(
+            vllm_config.scheduler_config.max_num_batched_tokens,
+            config.index_topk,
+            dtype=torch.int32,
+            device=current_platform.device_type,
+        )
+        self.shared_head = SharedHead(config=config, prefix=prefix, quant_config=quant_config)
+        self.mtp_block = AklrGlm53DecoderLayer(
+            vllm_config,
+            prefix,
+            config=config,
+            topk_indices_buffer=topk_indices_buffer,
+        )
+
+
+class AklrGlm53MultiTokenPredictor(DeepseekV32MultiTokenPredictor):  # type: ignore[misc]  # vLLM's class
+    """The MTP layers, the embedding and the logits processor. Its forward and logits are vLLM's."""
+
+    def __init__(self, *, vllm_config: VllmConfig, prefix: str = "") -> None:
+        # vLLM's DeepseekV32MultiTokenPredictor.__init__, but for the class of the MTP layers
+        torch.nn.Module.__init__(self)
+        config = vllm_config.model_config.hf_config
+        self.mtp_start_layer_idx = config.num_hidden_layers
+        self.num_mtp_layers = config.num_nextn_predict_layers
+        self.layers = torch.nn.ModuleDict(
+            {
+                str(idx): AklrGlm53MultiTokenPredictorLayer(vllm_config, f"{prefix}.layers.{idx}")
+                for idx in range(
+                    self.mtp_start_layer_idx,
+                    self.mtp_start_layer_idx + self.num_mtp_layers,
+                )
+            }
+        )
+        self.embed_tokens = VocabParallelEmbedding(
+            config.vocab_size,
+            config.hidden_size,
+            prefix=maybe_prefix(prefix, "embed_tokens"),
+        )
+        self.logits_processor = LogitsProcessor(config.vocab_size)
+
+
+# vLLM builds this architecture for the MTP draft of a GLM-5.2 or GLM-5.3 checkpoint, and of a DeepSeek-V3.2
+# one (config/speculative.py). AKLR's blocks in its decoder layer each check the server's config as in the
+# model: a DeepSeek-V3.2 draft, routed by 8 groups, gets vLLM's MoE.
+@vllm_model(architecture="DeepseekV32MTPModel", version="==0.35.0")
+class AklrGlm53MTP(DeepseekV32MTP):  # type: ignore[misc]  # vLLM's class
+    """What vLLM builds for the architecture DeepseekV32MTPModel. Its forward, logits and weight loading are
+    vLLM's.
+    """
+
+    def __init__(self, *, vllm_config: VllmConfig, prefix: str = "") -> None:
+        # vLLM's DeepseekV32MTP.__init__, but for the class of the predictor inside
+        super(DeepseekV32MTP, self).__init__()
+        self.config = vllm_config.model_config.hf_config
+        self.quant_config = vllm_config.quant_config
+        self.model = AklrGlm53MultiTokenPredictor(
+            vllm_config=vllm_config, prefix=maybe_prefix(prefix, "model")
+        )
+        self.set_moe_parameters()
+        self.make_empty_intermediate_tensors = make_empty_intermediate_tensors_factory(
+            ["hidden_states", "residual"], self.config.hidden_size
+        )
+        self.fused_shared_expert_layers = get_fused_shared_expert_layers(
+            self,
+            DeepseekV2MoE,
+            enable_eplb=vllm_config.parallel_config.enable_eplb,
+        )

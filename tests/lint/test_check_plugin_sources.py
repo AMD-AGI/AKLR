@@ -703,3 +703,25 @@ def test_a_file_that_loads_without_an_engine_is_no_finding(code):
 )
 def test_an_engine_a_file_loads_through_a_call_is_found(code):
     assert sources.check_lazy_engine_imports({INITIALIZER: code})
+
+
+@pytest.mark.parametrize(
+    ("load", "make"),
+    [
+        ("from aklr.core.runtime import dispatcher", "dispatcher"),
+        ("from aklr.core.runtime import dispatcher as pick", "pick"),
+        ("from aklr.core import runtime", "runtime.dispatcher"),
+    ],
+)
+def test_a_file_that_makes_a_dispatcher_does_not_ask_supports(load, make):
+    path = Path("aklr/plugins/vllm/custom_ops/act/custom_op.py")
+    code = f"{load}\nrun = {make}(Act, fallback=act)\ndef forward(x):\n"
+    assert not sources.check_dispatcher_callers({path: code + "    return run(x)\n"})
+    asks = code + "    return run(x) if Act.supports({'x': x}) else act(x)\n"
+    (error,) = sources.check_dispatcher_callers({path: asks})
+    assert error.startswith(f"{path}:4:")
+
+
+def test_a_file_that_makes_no_dispatcher_may_ask_supports():
+    path = Path("aklr/plugins/vllm/models/m/choose.py")
+    assert not sources.check_dispatcher_callers({path: "def why(call):\n    return Act.supports(call)\n"})

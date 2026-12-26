@@ -16,7 +16,7 @@ vLLM 按类名替换，所以所有用到这个类的模型都受影响。只替
 
 下面以 `gate_linear/` 为例，它接管 vLLM 的 `GateLinear`。
 
-**第 1 步：建目录。** vLLM 的一个文件对应这里的一个目录，名字相同。这个文件里的类共用这个目录：
+**第 1 步：建目录。** vLLM 的一个文件对应这里的一个目录，名字相同。这个文件里的类共用这个目录。复用已有算子的类和该算子放在一起，例如 `LogitsProcessor` 的本地投影使用 `linear/` 的 `ReplicatedLinear`：
 
 ```
 pluggable_layers/gate_linear/    对应 vllm/model_executor/layers/fused_moe/router/gate_linear.py
@@ -36,7 +36,7 @@ pluggable_layers/gate_linear/    对应 vllm/model_executor/layers/fused_moe/rou
 **第 2 步：写算子，以及它的 Reference、Baseline、Initializer。** 写法见 [../../../core/README.md](../../../core/README.md) 第 2 节。这里有三点要注意：
 
 - 算子的输入，要包括计算用到的全部东西：被接管的方法的参数，以及计算时从对象上读取的权重和配置。例如 `GateLinear` 的算子，输入是 `forward` 的参数 `x`，加上对象上的 `weight`、`bias`、`out_dtype`、`return_bias`。
-- Baseline 调用 vLLM 原来的方法。
+- Baseline 调用 vLLM 原来的方法。vLLM 会按是否打开 AITER 选实现的，在 `run` 里自己设置，结束时还原，写法见 [`glm53/layers/mlp/baseline.py`](../models/glm53/layers/mlp/baseline.py)。
 - `operator.py`、`baseline.py` 等文件不在文件开头 import `vllm`，需要时写在函数里面。在没有安装 vLLM 的环境里，这些文件也会被 import，例如在 SGLang 的镜像里评测全部 kernel 时。所以子类不能写在 `operator.py` 里，要单独放在 `pluggable_layer.py` 里。
 
 **第 3 步：写子类。** 子类写在 `pluggable_layer.py` 里，用 `@vllm_pluggable_layer` 声明它代替 vLLM 的哪个类：
@@ -46,20 +46,18 @@ pluggable_layers/gate_linear/    对应 vllm/model_executor/layers/fused_moe/rou
     target="vllm.model_executor.layers.fused_moe.router.gate_linear.GateLinear", version="==0.35.0"
 )
 class AklrGateLinear(GateLinear):
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self._dispatch = dispatcher(
-            operator.GateLinear,
-            fallback=lambda x, weight, bias, out_dtype, return_bias: GateLinear.forward(self, x),
-        )
-
     def forward(self, x):
-        return self._dispatch(x, getattr(self, "weight", None), self.bias, self.out_dtype, self.return_bias)
+        args = (x, getattr(self, "weight", None), self.bias, self.out_dtype, self.return_bias)
+        choice = select(operator.GateLinear, args, {})
+        if choice is None:
+            return GateLinear.forward(self, x)
+        output = _kernel_output(choice.run(*args))
+        return (output, None) if self.return_bias else output
 ```
 
 - `target`：vLLM 的类，写成“定义它的 Python 模块.类名”。
 - `version`：这个子类适用于哪些版本的 vLLM。vLLM 的版本不符时不登记，日志里写明原因。
-- `dispatcher` 负责选择 kernel。`fallback` 是这个对象原来的方法，没有合格的 kernel 时运行它。每个对象创建一个 `dispatcher`。
+- `GateLinear` 用 `select` 选择 kernel，以便只在命中时处理可选输出。评测允许省略末尾的 `None`。[这里的 _kernel_output](gate_linear/pluggable_layer.py) 取出输出张量，再由层按 `return_bias` 还原返回格式。未命中时直接调用原方法。
 - `forward` 里，`x` 来自方法的参数，其余的输入从对象上原样读取。
 
 **第 4 步：写 kernel，并评测。** kernel 文件放在 `impls/<架构>/` 下，格式见 [../../../core/README.md](../../../core/README.md) 第 3 节。评测的方法见 [../../../evaluation/README.md](../../../evaluation/README.md)。
@@ -88,11 +86,12 @@ plugin 加载时检查每个子类。下面任何一项不满足就报错，vLLM
 
 这些框架不检查，由 review 检查：
 
-1. 重写的方法里只有一句：调用 `dispatcher`。前后不加别的代码。
-2. 传给算子的只能是这个方法的参数，或者对象上原样的属性，包括它包含的 module 上的属性，例如 `self.gate.weight`。不能先加工再传。
+1. 普通调用直接使用 `dispatcher`。依赖运行时状态的方法可以先提取本次调用的参数并判断支持范围，再分发一次。需要单独处理 kernel 的可选输出、保留 vLLM 原有的图捕获边界，或 dispatcher 的图算子无法表达返回值与可写输入的别名关系时，使用 `select`，未命中和编译时走原方法。回退必须在首次写入或通信之前决定。
+2. 输入可以来自原方法参数、对象属性（如 `self.gate.weight`）、当前 ForwardContext 或共享缓冲区。只提取必要的张量、视图和标量，保留存储关系，避免数值计算、复制和设备同步。运行时依赖必须显式建模，离线评测能从输入恢复原生调用并验证状态写回。
 3. 重写的方法要整个接管，算子负责这个方法里的全部步骤。例如 `RowParallelLinear.forward` 依次是：按卡切分输入，做 GEMM，在第 0 张卡上加 bias，多卡之间 all-reduce。算子要负责这全部四步。只替换其中某一步的，不用这种接管方式。
 4. 不修改构造和权重加载。`__init__` 里只多创建一个 `dispatcher`。这也是 vLLM 对层类的要求：子类继承原来的类，构造参数和权重加载的方式不变。
 5. 重写哪个方法，由这个算子自己决定。层类的 `forward` 就是它的实现，没有按硬件分发，所以一般重写 `forward`。
+6. 接管线性层（继承 vLLM 的 `LinearBase`）时，算子要重写 `fingerprint`，把不是张量的输入换成它的类型，写法见 [linear/operator.py](linear/operator.py)。vLLM 的融合 kernel 会把已经量化好的输入放在 `QuantizedActivation` 对象里传给线性层，它不能哈希，默认的 `fingerprint` 会让 `select` 报错。换成类型之后，`supports` 会拒绝这次调用，运行 vLLM 的原方法。
 
 ### 3.3 支持多个版本的 vLLM
 
@@ -117,13 +116,13 @@ if not unsatisfied_requirements({"vllm": "==0.35.0"}):
 
 1. plugin 加载时，检查每个声明的子类，用 vLLM 的 `PluggableLayer.register_oot` 登记。
 2. vLLM 创建模型时，每创建一个 `GateLinear`，实际创建的是 `AklrGateLinear`。
-3. 每次调用被重写的方法，`dispatcher` 根据这次调用的输入选 kernel。选到了就运行 kernel；选不到就运行这个对象原来的方法，与没有安装 AKLR 时相同。怎么选，见 [../../../core/README.md](../../../core/README.md) 第 5 节。
+3. 每次调用被重写的方法，`dispatcher` 或 `select` 根据这次调用的输入选 kernel。选到了就运行 kernel；选不到就运行这个对象原来的方法，与没有安装 AKLR 时相同。怎么选，见 [../../../core/README.md](../../../core/README.md) 第 5 节。
 
 别的模型也会用到 `AklrGateLinear`。它们没有合格的 kernel 时，运行的是原来的方法。
 
 ### 4.2 带多卡通信的层
 
-vLLM 里层的 `forward` 常常带有多卡通信，例如 `RowParallelLinear.forward` 是 GEMM 加 all-reduce。这种层用 core 的多卡算子（`DistOperator`）来接管，见 [../../../core/README.md](../../../core/README.md) 第 2.5 节。子类的写法不变：vLLM 的每张卡是一个进程，各自创建自己的对象，各自调用 `dispatcher`。
+vLLM 里层的 `forward` 常常带有多卡通信，例如 `RowParallelLinear.forward` 是 GEMM 加 all-reduce。这种层用 core 的多卡算子（`DistOperator`）来接管，见 [../../../core/README.md](../../../core/README.md) 第 2.5 节。vLLM 的每张卡是一个进程，各自创建自己的对象，各自选择 kernel。
 
 要求是各张卡的选择必须相同：要么都运行 kernel，要么都运行原来的方法。各张卡的输入不完全相同时，例如 `RowParallelLinear` 只在第 0 张卡上加 bias，算子的定义要保证这种差别不会让各张卡选出不同的结果。
 
