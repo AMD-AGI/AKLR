@@ -10,6 +10,7 @@ from typing import Any
 import torch
 from vllm.config import get_current_vllm_config
 from vllm.distributed import get_tensor_model_parallel_rank, tensor_model_parallel_all_reduce
+from vllm.model_executor.layers.fused_moe.runner.shared_experts import SharedExpertsOrder
 from vllm.models.kimi_k3.amd.latent_moe_runner import ROCmLatentMoERunner
 
 from aklr.core.runtime import dispatcher
@@ -33,6 +34,46 @@ class AklrLatentMoERunner(ROCmLatentMoERunner):  # type: ignore[misc]  # vLLM's 
             or self.moe_config.skip_final_all_reduce
         )
         self._up_proj = dispatcher(KimiK3LatentUpProj, fallback=self._vllm_up_proj)
+
+    def can_forward_routed(self) -> bool:
+        """Whether _fused_forward is what forward_routed does for rows already projected and routed."""
+        method = self._quant_method
+        return (
+            self._tail_shardable
+            and not self._fused_output_is_reduced
+            and self.gate is None
+            and not self.do_naive_dispatch_combine
+            and not method.is_monolithic
+            and not method.has_unpadded_output
+            and method.topk_indices_dtype in (None, torch.int32)
+        )
+
+    def forward_routed(
+        self, latent_rows: torch.Tensor, hidden_states: torch.Tensor, weights: torch.Tensor, ids: torch.Tensor
+    ) -> torch.Tensor:
+        """_fused_forward past the routed experts' input projection and the router: latent_rows are the routed
+        experts' input, hidden_states the shared experts', weights and ids each token's routes.
+        """
+        # what the router's select_experts tells of its choice
+        if self.router.capture_fn is not None:
+            self.router.capture_fn(ids)
+        if self.router._routing_replay_out is not None:
+            self.router._routing_replay_out[: len(ids)].copy_(ids.to(torch.int16))
+        # _forward_impl and _apply_quant_method
+        self.routed_experts._ensure_moe_quant_config_init()
+        shared = self._shared_experts
+        is_overlapping = shared.maybe_forward_async(hidden_states)
+        self._maybe_apply_shared_experts(hidden_states, SharedExpertsOrder.NO_OVERLAP)
+        fused_output = self.routed_experts.forward_modular(
+            x=latent_rows,
+            topk_weights=weights,
+            topk_ids=ids,
+            shared_experts=shared,
+            shared_experts_input=hidden_states,
+        )
+        if is_overlapping:
+            shared.wait()
+        return self._shard_up_proj_tail(fused_output, shared.output, None)
 
     def _shard_up_proj_tail(
         self, fused_output: torch.Tensor, shared_output: torch.Tensor, trunc_size: int | None

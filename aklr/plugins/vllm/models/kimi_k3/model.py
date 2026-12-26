@@ -6,8 +6,9 @@ its decoder layers and their MoE, and the MTP draft model, its predictor and its
 
 They are built as vLLM 0.35.0 builds them (vllm/models/kimi_k3/amd/linear.py and mtp.py), but for the parts
 AKLR has a class of its own for. Such a part is AKLR's in a server the class supports, and vLLM's in any
-other. The attention residuals (layers/attn_res) and the last step of the latent MoE (layers/latent_moe_tail)
-are AKLR's where it has a kernel. The rest is vLLM's: the forwards and the loading of the weights.
+other. The attention residuals (layers/attn_res) and the first and the last step of the latent MoE
+(layers/latent_moe_front and latent_moe_tail) are AKLR's where it has a kernel. The rest is vLLM's: the
+forwards and the loading of the weights.
 
 vLLM's KimiK3ForConditionalGeneration, which KimiK3ForConditionalGeneration and
 KimiK31ForConditionalGeneration name, builds its language model by the architecture KimiLinearForCausalLM
@@ -60,6 +61,7 @@ from vllm.utils.math_utils import cdiv
 from aklr.core.logger import logger
 from aklr.plugins.vllm.models import vllm_model
 from aklr.plugins.vllm.models.kimi_k3.layers.attn_res.layer import AklrAttnRes
+from aklr.plugins.vllm.models.kimi_k3.layers.latent_moe_front.layer import AklrLatentMoEFront
 from aklr.plugins.vllm.models.kimi_k3.layers.latent_moe_tail.layer import AklrLatentMoERunner
 from aklr.plugins.vllm.models.kimi_k3.layers.routed_output_transform.layer import (
     AklrKimiRoutedOutputTransform,
@@ -76,7 +78,8 @@ ROUTED_OUTPUT_TRANSFORMS = (AklrKimiRoutedOutputTransform,)
 
 class AklrKimiMoE(KimiMoE):  # type: ignore[misc]  # vLLM's class, not installed where lint runs
     """A decoder layer's MoE: its gate, its shared experts, its latent projections, its routed output
-    transform and its routed experts. Its forward and its processing of the loaded weights are vLLM's.
+    transform and its routed experts. Its processing of the loaded weights is vLLM's, and so is its forward
+    where AKLR has no kernel for the MoE's front.
     """
 
     def __init__(
@@ -260,6 +263,12 @@ class AklrKimiMoE(KimiMoE):  # type: ignore[misc]  # vLLM's class, not installed
                 if getattr(param, "fill_on_reload", False):
                     param.data.zero_()
         self.merged_front_weight: torch.Tensor | None = None
+        self._front = AklrLatentMoEFront(self) if self.use_latent_moe else None
+
+    def forward(self, hidden_states: torch.Tensor) -> torch.Tensor:
+        """vLLM's KimiMoE.forward."""
+        out = None if self._front is None else self._front.run(hidden_states)
+        return super().forward(hidden_states) if out is None else out  # type: ignore[no-any-return]  # vLLM's
 
 
 class AklrKimiDecoderLayer(KimiDecoderLayer):  # type: ignore[misc]  # vLLM's class
