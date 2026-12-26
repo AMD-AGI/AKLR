@@ -10,9 +10,10 @@ other. The attention residuals (layers/attn_res), a KDA layer's step that verifi
 before it, and its recurrences in a step with prefills (layers/kda), two projections of a DSA layer's indexer
 (layers/dsa_indexer_kv), under context parallel decode what comes before an MLA layer's or a DSA layer's
 attention (layers/mla_front), the choice of its tokens, the attention and its merge (layers/dsa_topk_merge,
-dsa_dcp_select, dsa_sparse_mla and dcp_combine) and the first and the last step of the latent MoE
-(layers/latent_moe_front, latent_moe_tail and all_reduce) are
-AKLR's where it has a kernel. The rest is vLLM's: the forwards and the loading of the weights.
+dsa_dcp_select, dsa_sparse_mla and dcp_combine), the first and the last step of the latent MoE
+(layers/latent_moe_front, latent_moe_tail and all_reduce) and a layer with that MoE from its attention's
+o_proj on (layers/layer_post) are AKLR's where it has a kernel. The rest is vLLM's:
+the forwards and the loading of the weights.
 
 vLLM's KimiK3ForConditionalGeneration, which KimiK3ForConditionalGeneration and
 KimiK31ForConditionalGeneration name, builds its language model by the architecture KimiLinearForCausalLM
@@ -78,6 +79,7 @@ from aklr.plugins.vllm.models.kimi_k3.layers.dsa_sparse_mla.layer import AklrKim
 from aklr.plugins.vllm.models.kimi_k3.layers.kda.layer import AklrKimiK3DeltaAttention
 from aklr.plugins.vllm.models.kimi_k3.layers.latent_moe_front.layer import AklrLatentMoEFront
 from aklr.plugins.vllm.models.kimi_k3.layers.latent_moe_tail.layer import AklrLatentMoERunner
+from aklr.plugins.vllm.models.kimi_k3.layers.layer_post.layer import AklrLayerPost
 from aklr.plugins.vllm.models.kimi_k3.layers.mla_front.layer import AklrMLAFront
 from aklr.plugins.vllm.models.kimi_k3.layers.routed_output_transform.layer import (
     AklrKimiRoutedOutputTransform,
@@ -285,6 +287,10 @@ class AklrKimiMoE(KimiMoE):  # type: ignore[misc]  # vLLM's class, not installed
         """vLLM's KimiMoE.forward."""
         out = None if self._front is None else self._front.run(hidden_states)
         return super().forward(hidden_states) if out is None else out  # type: ignore[no-any-return]  # vLLM's
+
+    def is_routed_as_the_operators(self) -> bool:
+        """Whether vLLM routes its tokens and projects them to the latent width as AKLR's operators do."""
+        return self._front is not None and self._front.is_the_operators()
 
 
 class AklrKimiMLAAttention(KimiMLAAttention):  # type: ignore[misc]  # vLLM's class
@@ -776,6 +782,8 @@ class AklrKimiDecoderLayer(KimiDecoderLayer):  # type: ignore[misc]  # vLLM's cl
             self._attn_res = AklrAttnRes()
             is_mla = isinstance(self.self_attn, (AklrKimiMLAAttention, AklrKimiK3DSAAttention))
             self._front = AklrMLAFront(self, vllm_config) if is_mla else None
+            is_latent = isinstance(self.mlp, AklrKimiMoE) and self.mlp.use_latent_moe
+            self._post = AklrLayerPost(self, vllm_config) if is_latent else None
 
     def forward_attn_residual(
         self,
@@ -784,9 +792,18 @@ class AklrKimiDecoderLayer(KimiDecoderLayer):  # type: ignore[misc]  # vLLM's cl
         block_residual: torch.Tensor,
         prefix_delta: torch.Tensor | None,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        # vLLM's, but for the attention residuals and for the attention's front
+        # vLLM's, but for the attention residuals, the attention's front and what comes after its core
         prefix_sum = hidden_states
-        attended = self._attend_residual(positions, prefix_sum, block_residual, prefix_delta)
+        core = self._attention_core(positions, prefix_sum, block_residual, prefix_delta)
+        if core is not None and self._post is not None:
+            post = self._post.run(core, prefix_sum, block_residual)
+            if post is not None:
+                prefix_sum, hidden_states = post
+                return prefix_sum, block_residual, hidden_states
+        if core is None:
+            attended = self._attend_residual(positions, prefix_sum, block_residual, prefix_delta)
+        else:
+            attended = self.self_attn.o_proj(core)[0]
         if self.is_block_write_layer:
             prefix_sum, prefix_delta = attended, None
         else:
@@ -807,6 +824,22 @@ class AklrKimiDecoderLayer(KimiDecoderLayer):  # type: ignore[misc]  # vLLM's cl
         hidden_states = self.mlp(hidden_states)
         return prefix_sum, block_residual, hidden_states
 
+    def _attention_core(
+        self,
+        positions: torch.Tensor,
+        prefix: torch.Tensor,
+        blocks: torch.Tensor,
+        delta: torch.Tensor | None,
+    ) -> torch.Tensor | None:
+        """o_proj's input, of the attention on the residual before it, by AKLR's kernels; None where it has
+        none, before anything is launched. Writes prefix and blocks as the residual does.
+        """
+        if self._front is not None:
+            return self._front.run(positions, prefix, blocks, delta)
+        if isinstance(self.self_attn, AklrKimiK3DeltaAttention):
+            return self.self_attn.run_from_residual(self, prefix, blocks, delta)
+        return None
+
     def _attend_residual(
         self,
         positions: torch.Tensor,
@@ -814,14 +847,7 @@ class AklrKimiDecoderLayer(KimiDecoderLayer):  # type: ignore[misc]  # vLLM's cl
         blocks: torch.Tensor,
         delta: torch.Tensor | None,
     ) -> torch.Tensor:
-        """The attention on the residual before it; writes prefix and blocks as the residual does."""
-        core = None
-        if self._front is not None:
-            core = self._front.run(positions, prefix, blocks, delta)
-        elif isinstance(self.self_attn, AklrKimiK3DeltaAttention):
-            core = self.self_attn.run_from_residual(self, prefix, blocks, delta)
-        if core is not None:
-            return self.self_attn.o_proj(core)[0]  # type: ignore[no-any-return]  # untyped here
+        """vLLM's attention on the residual before it; writes prefix and blocks as the residual does."""
         attention_quant_key = (
             self.self_attn.get_input_quant_key()
             if isinstance(self.self_attn, (KimiK3DeltaAttention, KimiMLAAttention))

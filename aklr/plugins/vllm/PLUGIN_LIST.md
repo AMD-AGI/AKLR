@@ -182,6 +182,7 @@ MTP 和 DSpark 是草稿模型，架构名和主模型不同，所以单独登�
 | latent MoE 的后段：两次多卡求和、norm、升维投影，多卡 | `vllm.kimi_k3_latent_moe_tail@1` | `models/kimi_k3/layers/latent_moe_tail/` |
 | latent MoE 的后段：两次多卡求和之间的 norm 和升维投影，单卡 | `vllm.kimi_k3_latent_up_proj@1` | `models/kimi_k3/layers/latent_moe_tail/` |
 | latent MoE 的后段里，长 prefill 步的多卡求和，多卡 | `vllm.kimi_k3_all_reduce@1` | `models/kimi_k3/layers/all_reduce/` |
+| 带 latent MoE 的层从 o_proj 到结尾：投影、attention residual 和整个 MoE，routed experts 是 MXFP4，多卡 | `vllm.kimi_k3_layer_post@1` | `models/kimi_k3/layers/layer_post/` |
 
 `models/minimax_m3/` 里已有的块：
 

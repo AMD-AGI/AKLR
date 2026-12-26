@@ -29,7 +29,7 @@ class AklrLatentMoERunner(ROCmLatentMoERunner):  # type: ignore[misc]  # vLLM's 
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        self._is_whole = not (
+        self.is_summed_over_the_ranks = not (
             tp_disable_reasons(get_current_vllm_config())
             or self.moe_config.is_sequence_parallel
             or self.moe_config.skip_final_all_reduce
@@ -90,7 +90,7 @@ class AklrLatentMoERunner(ROCmLatentMoERunner):  # type: ignore[misc]  # vLLM's 
         if not self._up_proj_preshard:
             weight = weight.narrow(0, start, size)
         held = (weight, norm.weight, norm.variance_epsilon)
-        if self._is_whole:
+        if self.is_summed_over_the_ranks:
             # WORKAROUND: select, not a dispatcher: every GPU must pick alike, and vLLM's tail takes other
             # arguments. To go once select picks for all the GPUs of a DistOperator.
             call = (fused_output.contiguous(), shared_output.contiguous(), *held)
@@ -100,7 +100,7 @@ class AklrLatentMoERunner(ROCmLatentMoERunner):  # type: ignore[misc]  # vLLM's 
                 return out if trunc_size is None else out[..., :trunc_size]  # type: ignore[no-any-return]  # Any
         latent = all_reduce(fused_output)
         self._up_proj(latent, shared_output.narrow(-1, start, size), *held)
-        if self._is_whole:
+        if self.is_summed_over_the_ranks:
             out = all_reduce(shared_output)
             return out if trunc_size is None else out[..., :trunc_size]
         return self._maybe_reduce_final_output(  # type: ignore[no-any-return]  # vLLM's

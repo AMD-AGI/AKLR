@@ -30,7 +30,7 @@ class AklrLatentMoEFront:
     def run(self, hidden_states: torch.Tensor) -> torch.Tensor | None:
         """KimiMoE.forward's output; None where the layer is vLLM's, before anything is launched."""
         moe = self._moe
-        if self._is_merged(len(hidden_states)) or not self._is_the_operators():
+        if self._is_merged(len(hidden_states)) or not self.is_the_operators():
             return None
         router = moe.experts.router
         front = self._front(
@@ -55,7 +55,7 @@ class AklrLatentMoEFront:
         threshold = envs.VLLM_SHARED_EXPERTS_STREAM_TOKEN_THRESHOLD
         return bool(envs.VLLM_DISABLE_SHARED_EXPERTS_STREAM or rows > threshold)
 
-    def _is_the_operators(self) -> bool:
+    def is_the_operators(self) -> bool:
         """Whether what vLLM computes for this layer is what the operator does, and its runner goes on from it
         as forward_routed does. Read at the call: the experts' kernel is picked after the weights are loaded.
         """
