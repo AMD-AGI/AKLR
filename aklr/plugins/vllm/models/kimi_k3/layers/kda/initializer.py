@@ -7,9 +7,10 @@ from typing import Any
 
 import torch
 
-from aklr.core.operator import FixedValue, Initializer, ScalarValue, Workload
+from aklr.core.operator import FixedValue, Initializer, ScalarValue, TensorValue, Workload
 
 ALIGNMENT = 16  # vLLM pads the input projection's rows to a multiple of this
+CHUNK = 64  # tokens: vLLM keeps a state at a multiple of these
 
 
 class KimiK3KDACoreInitializer(Initializer):
@@ -66,6 +67,86 @@ class KimiK3KDAVerifyInitializer(KimiK3KDACoreInitializer):
             "output_gate": output_gate,
             "core_attn_out": torch.full((rows, projection), torch.nan, dtype=torch.bfloat16),
         }
+
+
+class KimiK3KDAWindowsInitializer(Initializer):
+    """The drawing of KimiK3KDACoreInitializer: g as what f_b_proj makes, small, so that dt_bias and A_log set
+    how long a channel keeps its state. A trace's line is a call: its axes, and the float32 words between the
+    recurrent states of two slots, which are the convolution's.
+    """
+
+    def generate(self, workload: Workload, seed: int) -> list[dict[str, Any]]:
+        return [self._call(point, seed) for point in _points(workload)]
+
+    def _call(self, point: dict[str, Any], seed: int) -> dict[str, Any]:
+        draw = torch.Generator(device=torch.get_default_device()).manual_seed(seed)
+        m, requests = point["m"], point["requests"]
+        order = torch.randperm(point["slots"] - 1, generator=draw) + 1
+        call = _recurrence(point, draw) | {
+            "state_indices": order[:m].int(),
+            "num_accepted_tokens": torch.randint(1, m // requests + 1, (requests,), generator=draw).int(),
+            "convolved": torch.randn(m, 3 * point["projection"], generator=draw).to(torch.bfloat16),
+            "lower_bound": point["lower_bound"],
+        }
+        return {name: call[name] for name in self.definition.inputs}
+
+
+class KimiK3KDAPrefillInitializer(KimiK3KDAWindowsInitializer):
+    """As the windows'. The requests share the tokens evenly, and every second one starts from its slot's
+    state. With checkpoints, each request keeps its state at the last multiple of 64 inside it.
+    """
+
+    def _call(self, point: dict[str, Any], seed: int) -> dict[str, Any]:
+        draw = torch.Generator(device=torch.get_default_device()).manual_seed(seed)
+        m, requests, heads = point["m"], point["requests"], point["heads"]
+        order = (torch.randperm(point["slots"] - 1, generator=draw) + 1).int()
+        starts = torch.arange(requests + 1) * m // requests
+        made = _recurrence(point, draw)
+        q, k, v = (torch.randn(m, heads, point["d"], generator=draw).to(torch.bfloat16) for _ in "qkv")
+        call = made | {
+            "q": q,
+            "k": k,
+            "v": v,
+            "g": made["g"].view(q.shape),
+            "state_indices": order[:requests],
+            "has_initial_state": torch.arange(requests) % 2 == 0,
+            "starts": starts.int(),
+            "lower_bound": point["lower_bound"],
+            "out": torch.zeros_like(q),
+            "checkpoint_offsets": None,
+            "checkpoint_indices": None,
+        }
+        if point["checkpoint_offsets"] is not None:
+            call["checkpoint_offsets"] = ((starts.diff() - 1) // CHUNK * CHUNK).int()
+            call["checkpoint_indices"] = order[requests : 2 * requests]
+        return {name: call[name] for name in self.definition.inputs}
+
+
+def _recurrence(point: dict[str, Any], draw: torch.Generator) -> dict[str, torch.Tensor]:
+    """The gates, their weights and the recurrent states."""
+    m, heads, projection, d = (point[name] for name in ("m", "heads", "projection", "d"))
+    pool = torch.randn(point["slots"], projection * d + point["gap"], generator=draw)
+    beta = torch.randn(m, heads + ALIGNMENT, generator=draw).to(torch.bfloat16)
+    return {
+        "g": (torch.randn(m, projection, generator=draw) / d**0.5).to(torch.bfloat16),
+        "beta": beta[:, :heads],  # columns of the input projection's rows
+        "recurrent": pool[:, : projection * d].unflatten(1, (projection, d)),
+        "a_log": (1 + 15 * torch.rand(heads, generator=draw)).log(),
+        "dt_bias": torch.randn(projection, generator=draw),
+    }
+
+
+def _points(workload: Workload) -> list[dict[str, Any]]:
+    """The axes and the scalars of each test call, and the dtypes of its tensors: the workload's, with the
+    axes of a line of its traces.
+    """
+    fixed: dict[str, Any] = {n: v.size for n, v in workload.axes.items() if isinstance(v, FixedValue)}
+    fixed |= {name: v.value for name, v in workload.inputs.items() if isinstance(v, ScalarValue)}
+    fixed |= {name: v.dtype for name, v in workload.inputs.items() if isinstance(v, TensorValue)}
+    lines = [
+        line for trace in workload.traces for line in (Path(__file__).parent / trace).read_text().splitlines()
+    ]
+    return [json.loads(line) | fixed for line in lines]
 
 
 def _held(sizes: dict[str, int], pool: dict[str, int], draw: torch.Generator) -> dict[str, torch.Tensor]:

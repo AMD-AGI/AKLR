@@ -165,6 +165,8 @@ MTP 和 DSpark 是草稿模型，架构名和主模型不同，所以单独登�
 | attention residual，两种：输出 bf16、输出 FP8 | `vllm.kimi_k3_attn_res@1`、`vllm.kimi_k3_attn_res_fp8@1` | `models/kimi_k3/layers/attn_res/` |
 | KDA attention 的草稿验证步，投影之后到 o_proj 之前，AITER 的融合 kernel 可用时 | `vllm.kimi_k3_kda_core@1` | `models/kimi_k3/layers/kda/` |
 | 同上，从 f_b_proj 之后开始，AITER 的融合 kernel 不支持状态池的间距时 | `vllm.kimi_k3_kda_verify@1` | `models/kimi_k3/layers/kda/` |
+| KDA attention，带 prefill 的步里草稿窗口的递推，在卷积之后 | `vllm.kimi_k3_kda_windows@1` | `models/kimi_k3/layers/kda/` |
+| KDA attention，带 prefill 的步里 prompt 的递推，可以在中途存 checkpoint，在卷积之后 | `vllm.kimi_k3_kda_prefill@1` | `models/kimi_k3/layers/kda/` |
 | DSA indexer 的两个投影：key 和各个 head 的权重 | `vllm.kimi_k3_dsa_indexer_kv@1` | `models/kimi_k3/layers/dsa_indexer_kv/` |
 | DSA 含 prefill 的步，各卡候选 token 的合并，多卡 | `vllm.kimi_k3_dsa_topk_merge@1` | `models/kimi_k3/layers/dsa_topk_merge/` |
 | 同上，候选收集完之后的选取，单卡 | `vllm.kimi_k3_dsa_topk_select@1` | `models/kimi_k3/layers/dsa_topk_merge/` |
@@ -176,6 +178,7 @@ MTP 和 DSpark 是草稿模型，架构名和主模型不同，所以单独登�
 | latent MoE 的前段：router、选专家、routed experts 的降维投影 | `vllm.kimi_k3_latent_moe_front@1` | `models/kimi_k3/layers/latent_moe_front/` |
 | latent MoE 的后段：两次多卡求和、norm、升维投影，多卡 | `vllm.kimi_k3_latent_moe_tail@1` | `models/kimi_k3/layers/latent_moe_tail/` |
 | latent MoE 的后段：两次多卡求和之间的 norm 和升维投影，单卡 | `vllm.kimi_k3_latent_up_proj@1` | `models/kimi_k3/layers/latent_moe_tail/` |
+| latent MoE 的后段里，长 prefill 步的多卡求和，多卡 | `vllm.kimi_k3_all_reduce@1` | `models/kimi_k3/layers/all_reduce/` |
 
 `models/minimax_m3/` 里已有的块：
 

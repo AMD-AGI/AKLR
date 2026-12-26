@@ -9,12 +9,13 @@ from typing import Any
 
 import torch
 from vllm.config import get_current_vllm_config
-from vllm.distributed import get_tensor_model_parallel_rank, tensor_model_parallel_all_reduce
+from vllm.distributed import get_tensor_model_parallel_rank
 from vllm.model_executor.layers.fused_moe.runner.shared_experts import SharedExpertsOrder
 from vllm.models.kimi_k3.amd.latent_moe_runner import ROCmLatentMoERunner
 
 from aklr.core.runtime import dispatcher
 from aklr.plugins.vllm.models.kimi_k3.choose import choose_kernel, tp_disable_reasons
+from aklr.plugins.vllm.models.kimi_k3.layers.all_reduce.layer import all_reduce
 from aklr.plugins.vllm.models.kimi_k3.layers.latent_moe_tail.operator import (
     KimiK3LatentMoETail,
     KimiK3LatentUpProj,
@@ -22,8 +23,8 @@ from aklr.plugins.vllm.models.kimi_k3.layers.latent_moe_tail.operator import (
 
 
 class AklrLatentMoERunner(ROCmLatentMoERunner):  # type: ignore[misc]  # vLLM's class
-    """vLLM's runner. Its tail is one kernel of every GPU, else vLLM's two all-reduces about the kernel of
-    one GPU, else vLLM's.
+    """vLLM's runner. Its tail is one kernel of every GPU, else two all-reduces about the kernel of one GPU,
+    each AKLR's or vLLM's.
     """
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -97,8 +98,11 @@ class AklrLatentMoERunner(ROCmLatentMoERunner):  # type: ignore[misc]  # vLLM's 
             if choice is not None:
                 out = choice.run(*call)
                 return out if trunc_size is None else out[..., :trunc_size]  # type: ignore[no-any-return]  # Any
-        latent = tensor_model_parallel_all_reduce(fused_output)
+        latent = all_reduce(fused_output)
         self._up_proj(latent, shared_output.narrow(-1, start, size), *held)
+        if self._is_whole:
+            out = all_reduce(shared_output)
+            return out if trunc_size is None else out[..., :trunc_size]
         return self._maybe_reduce_final_output(  # type: ignore[no-any-return]  # vLLM's
             shared_output, trunc_size, output_is_reduced=False
         )

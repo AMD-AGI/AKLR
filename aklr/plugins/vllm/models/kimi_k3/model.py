@@ -6,12 +6,12 @@ its decoder layers and their MoE, and the MTP draft model, its predictor and its
 
 They are built as vLLM 0.35.0 builds them (vllm/models/kimi_k3/amd/linear.py and mtp.py), but for the parts
 AKLR has a class of its own for. Such a part is AKLR's in a server the class supports, and vLLM's in any
-other. The attention residuals (layers/attn_res), a KDA layer's step that verifies drafts (layers/kda), two
-projections of a DSA layer's indexer (layers/dsa_indexer_kv), under context parallel decode the choice of its
-tokens, its attention and the merge of it and of an MLA layer's (layers/dsa_topk_merge, dsa_dcp_select,
-dsa_sparse_mla and dcp_combine) and the first and the last
-step of the latent MoE (layers/latent_moe_front and latent_moe_tail) are AKLR's where it has a kernel. The
-rest is vLLM's: the forwards and the loading of the weights.
+other. The attention residuals (layers/attn_res), a KDA layer's step that verifies drafts and its
+recurrences in a step with prefills (layers/kda), two projections of a DSA layer's indexer
+(layers/dsa_indexer_kv), under context parallel decode the choice of its tokens, its attention and the merge
+of it and of an MLA layer's (layers/dsa_topk_merge, dsa_dcp_select, dsa_sparse_mla and dcp_combine) and the
+first and the last step of the latent MoE (layers/latent_moe_front, latent_moe_tail and all_reduce) are
+AKLR's where it has a kernel. The rest is vLLM's: the forwards and the loading of the weights.
 
 vLLM's KimiK3ForConditionalGeneration, which KimiK3ForConditionalGeneration and
 KimiK31ForConditionalGeneration name, builds its language model by the architecture KimiLinearForCausalLM

@@ -6,15 +6,21 @@ import torch
 from aklr.core.operator import Axis, Definition, Operator, Scalar, Tensor
 from aklr.plugins.vllm.models.kimi_k3.layers.kda.baseline import (
     KimiK3KDACoreBaseline,
+    KimiK3KDAPrefillBaseline,
     KimiK3KDAVerifyBaseline,
+    KimiK3KDAWindowsBaseline,
 )
 from aklr.plugins.vllm.models.kimi_k3.layers.kda.initializer import (
     KimiK3KDACoreInitializer,
+    KimiK3KDAPrefillInitializer,
     KimiK3KDAVerifyInitializer,
+    KimiK3KDAWindowsInitializer,
 )
 from aklr.plugins.vllm.models.kimi_k3.layers.kda.reference import (
     KimiK3KDACoreReference,
+    KimiK3KDAPrefillReference,
     KimiK3KDAVerifyReference,
+    KimiK3KDAWindowsReference,
 )
 
 m = Axis(name="m", description="tokens, request by request")
@@ -27,6 +33,7 @@ columns = Axis(name="columns", description="columns of the input projection's ro
 taps = Axis(name="taps", description="the short convolution's width")
 slots = Axis(name="slots", description="slots of the state pool")
 slot_rows = Axis(name="slot_rows", description="a slot's rows of d bf16 words")
+bounds = Axis(name="bounds", description="the requests' starts and the end of the last")
 
 BF16 = (torch.bfloat16,)
 FP32 = (torch.float32,)
@@ -125,3 +132,101 @@ class KimiK3KDAVerify(Operator):
     reference = KimiK3KDAVerifyReference
     baseline = KimiK3KDAVerifyBaseline
     initializer = KimiK3KDAVerifyInitializer
+
+
+RECURRENCE = (
+    "q, k and v are what the short convolution gives, and each head's recurrent state S[value, key] is d rows"
+    " of a slot of recurrent. q and k are l2-normalized with 1e-6 under the root and q is multiplied by d **"
+    " -0.5. Token by token: S = S * exp(gate) along the keys, gate = lower_bound * sigmoid(exp(A_log) * (g +"
+    " dt_bias)); S += (sigmoid(beta) * (v - S @ k)) outer k; out = S @ q, rounded to bf16."
+)
+RECURRENT = Tensor(
+    shape=(slots, projection, d),
+    dtypes=FP32,
+    description="the layer's recurrent states in the state pool, their slots any distance apart",
+    mutable=True,
+)
+A_LOG = Tensor(shape=(heads,), dtypes=FP32, description="A_log")
+DT_BIAS = Tensor(shape=(projection,), dtypes=FP32, description="dt_bias")
+LOWER_BOUND = Scalar(type=float, description="gate_lower_bound")
+
+
+class KimiK3KDAWindows(Operator):
+    """The recurrence alone, over the drafts to verify in a step that also has prefills."""
+
+    name = "vllm.kimi_k3_kda_windows@1"
+    requires = {"vllm": "==0.35.0"}
+    definition = Definition(
+        description=(
+            f"{RECURRENCE} A request has m / requests tokens, 16 at the most: the one after its accepted"
+            " token, then its drafts. It starts from the state of its token num_accepted_tokens - 1, and each"
+            " token's S is written to its slot. A request whose start slot is 0 (vLLM's padding) returns"
+            " zeros and writes nothing, and nothing is written to slot 0. This is vLLM's fused_recurrent_kda"
+            " with num_accepted_tokens (vllm/models/kimi_k3/amd/ops/third_party/kda)"
+        ),
+        inputs={
+            "convolved": Tensor(shape=(m, qkv), dtypes=BF16, description="q, then k, then v"),
+            "g": Tensor(shape=(m, projection), dtypes=BF16, description="f_b_proj's output"),
+            "beta": Tensor(shape=(m, heads), dtypes=BF16, description="the raw write strength"),
+            "recurrent": RECURRENT,
+            "a_log": A_LOG,
+            "dt_bias": DT_BIAS,
+            "state_indices": INPUTS["state_indices"],
+            "num_accepted_tokens": INPUTS["num_accepted_tokens"],
+            "lower_bound": LOWER_BOUND,
+        },
+        outputs={"out": Tensor(shape=(m, projection), dtypes=BF16, description="S @ q", mutable=True)},
+    )
+
+    reference = KimiK3KDAWindowsReference
+    baseline = KimiK3KDAWindowsBaseline
+    initializer = KimiK3KDAWindowsInitializer
+
+
+class KimiK3KDAPrefill(Operator):
+    """The recurrence alone, over the prompts of a step."""
+
+    name = "vllm.kimi_k3_kda_prefill@1"
+    requires = {"vllm": "==0.35.0"}
+    definition = Definition(
+        description=(
+            f"{RECURRENCE} Request r has the tokens starts[r] to starts[r + 1]. It starts from its slot's"
+            " state where has_initial_state, else from 0, and leaves its last S there. Where its"
+            " checkpoint_offsets is a positive multiple of 64 below its length and its checkpoint_indices is"
+            " positive, S after that many tokens is written to that slot too. This is vLLM's"
+            " chunk_kda_prefill (vllm/models/kimi_k3/amd/ops/kda_prefill.py)"
+        ),
+        inputs={
+            "q": Tensor(shape=(m, heads, d), dtypes=BF16, description="each head's query"),
+            "k": Tensor(shape=(m, heads, d), dtypes=BF16, description="each head's key"),
+            "v": Tensor(shape=(m, heads, d), dtypes=BF16, description="each head's value"),
+            "g": Tensor(shape=(m, heads, d), dtypes=BF16, description="f_b_proj's output"),
+            "beta": Tensor(shape=(m, heads), dtypes=BF16, description="the raw write strength"),
+            "recurrent": RECURRENT,
+            "a_log": A_LOG,
+            "dt_bias": DT_BIAS,
+            "state_indices": Tensor(shape=(requests,), dtypes=I32, description="each request's slot"),
+            "has_initial_state": Tensor(
+                shape=(requests,), dtypes=(torch.bool,), description="whether its slot has a state of it"
+            ),
+            "starts": Tensor(
+                shape=(bounds,), dtypes=I32, description="each request's first token, then the last one's end"
+            ),
+            "lower_bound": LOWER_BOUND,
+            "out": Tensor(shape=(m, heads, d), dtypes=BF16, description="S @ q", mutable=True),
+            "checkpoint_offsets": Tensor(
+                shape=(requests,),
+                dtypes=I32,
+                description="tokens before the state to keep, 0 for none",
+                optional=True,
+            ),
+            "checkpoint_indices": Tensor(
+                shape=(requests,), dtypes=I32, description="the slot to keep it in", optional=True
+            ),
+        },
+        outputs={},
+    )
+
+    reference = KimiK3KDAPrefillReference
+    baseline = KimiK3KDAPrefillBaseline
+    initializer = KimiK3KDAPrefillInitializer

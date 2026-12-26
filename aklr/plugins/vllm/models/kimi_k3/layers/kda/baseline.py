@@ -141,6 +141,108 @@ class KimiK3KDAVerifyBaseline(Baseline):
         return {"GB/s": _state_bytes(inputs) / ms / 1e6}
 
 
+class KimiK3KDAWindowsBaseline(Baseline):
+    """vLLM's fused_recurrent_kda, as KimiK3DeltaAttention._forward calls it for a step's drafts."""
+
+    def run(
+        self,
+        convolved: torch.Tensor,
+        g: torch.Tensor,
+        beta: torch.Tensor,
+        recurrent: torch.Tensor,
+        a_log: torch.Tensor,
+        dt_bias: torch.Tensor,
+        state_indices: torch.Tensor,
+        num_accepted_tokens: torch.Tensor,
+        lower_bound: float,
+    ) -> torch.Tensor:
+        # on use: AKLR also loads without vLLM
+        from vllm.models.kimi_k3.amd.ops.third_party.kda import fused_recurrent_kda
+
+        rows, heads, d = len(g), len(a_log), recurrent.shape[2]
+        indices = state_indices.view(len(num_accepted_tokens), -1)
+        q, k, v = (x.view(1, rows, heads, d) for x in convolved.split(heads * d, dim=-1))
+        out, _ = fused_recurrent_kda(
+            q=q,
+            k=k,
+            v=v,
+            raw_g=g.view(1, rows, heads, d),
+            raw_beta=beta[None],
+            A_log=a_log,
+            dt_bias=dt_bias,
+            lower_bound=lower_bound,
+            initial_state=recurrent.unflatten(1, (heads, d)),
+            cu_seqlens=_starts(rows, len(indices), g.device),
+            ssm_state_indices=indices,
+            num_accepted_tokens=num_accepted_tokens,
+            uniform_sequence_length=indices.shape[1],
+        )
+        return out.view(rows, heads * d)  # type: ignore[no-any-return]  # vLLM's
+
+    def metrics(self, inputs: dict[str, Any], ms: float) -> dict[str, float]:
+        """GB/s of the recurrent states written."""
+        return {"GB/s": 4 * len(inputs["g"]) * inputs["recurrent"][0].numel() / ms / 1e6}
+
+
+class KimiK3KDAPrefillBaseline(Baseline):
+    """vLLM's chunk_kda_prefill as KimiK3DeltaAttention._forward calls it, on the backend it picks by default:
+    the fused one for checkpoints, else AITER's where it has one.
+    """
+
+    def run(
+        self,
+        q: torch.Tensor,
+        k: torch.Tensor,
+        v: torch.Tensor,
+        g: torch.Tensor,
+        beta: torch.Tensor,
+        recurrent: torch.Tensor,
+        a_log: torch.Tensor,
+        dt_bias: torch.Tensor,
+        state_indices: torch.Tensor,
+        has_initial_state: torch.Tensor,
+        starts: torch.Tensor,
+        lower_bound: float,
+        out: torch.Tensor,
+        checkpoint_offsets: torch.Tensor | None = None,
+        checkpoint_indices: torch.Tensor | None = None,
+    ) -> None:
+        with aiter_on():
+            # on use: AKLR also loads without vLLM
+            from vllm._aiter_ops import rocm_aiter_ops
+            from vllm.models.kimi_k3.amd.ops.kda_prefill import chunk_kda_prefill
+
+            gluon = checkpoint_offsets is None and rocm_aiter_ops.is_kda_gluon_prefill_available()
+            chunk_indices, chunk_offsets = _chunks(starts, len(q))
+            states = recurrent.unflatten(1, q.shape[1:])
+            chunk_kda_prefill(
+                q=q[None],
+                k=k[None],
+                v=v[None],
+                raw_g=g[None],
+                raw_beta=beta[None],
+                A_log=a_log,
+                g_bias=dt_bias,
+                lower_bound=lower_bound,
+                state_cache=states,
+                state_indices=state_indices,
+                has_initial_state=has_initial_state,
+                use_qk_l2norm_in_kernel=True,
+                cu_seqlens=starts,
+                chunk_indices=chunk_indices,
+                chunk_offsets=chunk_offsets,
+                backend="gluon" if gluon else "fused",
+                out=out[None],
+                checkpoint_state=None if checkpoint_offsets is None else states,
+                checkpoint_offsets=checkpoint_offsets,
+                checkpoint_state_indices=checkpoint_indices,
+            )
+
+    def metrics(self, inputs: dict[str, Any], ms: float) -> dict[str, float]:
+        """Millions of tokens a second."""
+        return {"Mtok/s": len(inputs["q"]) / ms / 1e3}
+
+
 def _state_bytes(inputs: dict[str, Any]) -> int:
     d = len(inputs["norm_weight"])
     return 4 * len(inputs["state_indices"]) * len(inputs["a_log"]) * d * d
@@ -163,6 +265,23 @@ def _by_width(conv_weight: torch.Tensor) -> torch.Tensor:
 def _starts(rows: int, requests: int, device: torch.device) -> torch.Tensor:
     """spec_query_start_loc, which vLLM makes once a step."""
     return torch.arange(0, rows + 1, rows // requests, dtype=torch.int32, device=device)
+
+
+_chunks_of: dict[tuple[int, int], tuple[torch.Tensor, torch.Tensor]] = {}  # by the requests and the tokens
+
+
+def _chunks(starts: torch.Tensor, rows: int) -> tuple[torch.Tensor, torch.Tensor]:
+    """chunk_indices and chunk_offsets, which vLLM makes once a step from starts on the host. A graph can
+    not read starts: in its capture they are those of the call before it, whose starts are the same.
+    """
+    # on use: AKLR also loads without vLLM
+    from vllm.models.kimi_k3.amd.kda_metadata import prepare_chunk_metadata_device
+    from vllm.third_party.flash_linear_attention.ops.utils import FLA_CHUNK_SIZE
+
+    key = (len(starts), rows)
+    if not torch.cuda.is_current_stream_capturing():
+        _chunks_of[key] = prepare_chunk_metadata_device(starts, starts.cpu(), FLA_CHUNK_SIZE)
+    return _chunks_of[key]
 
 
 @functools.cache

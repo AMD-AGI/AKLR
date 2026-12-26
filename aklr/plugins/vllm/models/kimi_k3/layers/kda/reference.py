@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
+from collections.abc import Iterator
 from typing import Any
 
 import torch
 
 from aklr.core.operator import Reference
-from aklr.core.operator.criteria import SNRCriterion
+from aklr.core.operator.criteria import BF16_SNR, SNRCriterion
 from aklr.core.operator.reference import Correctness
 
 L2_EPS = 1e-6  # under the root of q's and k's norms
@@ -102,6 +103,161 @@ class KimiK3KDAVerifyReference(_KDAReference):
         core_attn_out.copy_(_step(mixed_qkv, g, beta, output_gate, *held, lower_bound, norm_eps))
 
 
+class _RecurrenceReference(Reference):
+    """The recurrence in float32, token by token, out rounded to bf16."""
+
+    def check(self, actual: dict[str, Any], expected: dict[str, Any]) -> Correctness:
+        """Only the slots the call writes are judged by the criterion; the others are equal to the bit."""
+        judged = super().check(actual | {"recurrent": expected["recurrent"]}, expected)
+        failures = dict(judged.failures)
+        made, right = actual["recurrent"], expected["recurrent"]
+        written = self._written(expected).unique()
+        kept = torch.ones(len(right), dtype=torch.bool, device=right.device).index_fill(0, written, False)
+        if not torch.equal(made[kept], right[kept]):
+            failures["recurrent"] = "a slot the step does not write changed"
+        states = super().check(
+            {name: value for name, value in expected.items() if name != "recurrent"}
+            | {"recurrent": made[written]},
+            expected | {"recurrent": right[written]},
+        )
+        return Correctness(metrics=judged.metrics | states.metrics, failures=failures | dict(states.failures))
+
+    def _written(self, call: dict[str, Any]) -> torch.Tensor:
+        """The slots the call writes."""
+        raise NotImplementedError
+
+
+class KimiK3KDAWindowsReference(_RecurrenceReference):
+    criteria = {"out": {torch.bfloat16: BF16_SNR}, "recurrent": {torch.float32: STATE_SNR}}
+
+    def run(
+        self,
+        convolved: torch.Tensor,
+        g: torch.Tensor,
+        beta: torch.Tensor,
+        recurrent: torch.Tensor,
+        a_log: torch.Tensor,
+        dt_bias: torch.Tensor,
+        state_indices: torch.Tensor,
+        num_accepted_tokens: torch.Tensor,
+        lower_bound: float,
+    ) -> torch.Tensor:
+        heads, d = len(a_log), recurrent.shape[2]
+        out = torch.zeros((len(g), heads, d), dtype=torch.float32, device=g.device)
+        q, k, v = convolved.float().unflatten(1, (3, heads, d)).unbind(1)
+        decay, strength = _gates(g, beta, a_log, dt_bias, lower_bound)
+        states = recurrent.unflatten(1, (heads, d))
+        window = len(g) // len(num_accepted_tokens)
+        slots = state_indices.view(-1, window).tolist()
+        for request, accepted in enumerate(num_accepted_tokens.tolist()):
+            mine, rows = slots[request], slice(request * window, (request + 1) * window)
+            if mine[accepted - 1] <= 0:
+                continue
+            state = states[mine[accepted - 1]].clone()
+            tokens = _walk(q[rows], k[rows], v[rows], decay[rows], strength[rows], state)
+            for token, (result, state) in enumerate(tokens):
+                out[rows.start + token] = result
+                if mine[token] > 0:
+                    states[mine[token]] = state
+        return out.flatten(1).to(torch.bfloat16)
+
+    def _written(self, call: dict[str, Any]) -> torch.Tensor:
+        accepted = call["num_accepted_tokens"].long()
+        indices = call["state_indices"].view(len(accepted), -1).long()
+        is_live = indices.gather(1, accepted[:, None] - 1).flatten() > 0
+        written = indices[is_live].flatten()
+        return written[written > 0]
+
+
+class KimiK3KDAPrefillReference(_RecurrenceReference):
+    # the kernels, as vLLM's, take the tokens in chunks: their operands and the maps between are bf16
+    criteria = {
+        "out": {torch.bfloat16: SNRCriterion(min_db=40)},
+        "recurrent": {torch.float32: SNRCriterion(min_db=40)},
+    }
+
+    def run(
+        self,
+        q: torch.Tensor,
+        k: torch.Tensor,
+        v: torch.Tensor,
+        g: torch.Tensor,
+        beta: torch.Tensor,
+        recurrent: torch.Tensor,
+        a_log: torch.Tensor,
+        dt_bias: torch.Tensor,
+        state_indices: torch.Tensor,
+        has_initial_state: torch.Tensor,
+        starts: torch.Tensor,
+        lower_bound: float,
+        out: torch.Tensor,
+        checkpoint_offsets: torch.Tensor | None = None,
+        checkpoint_indices: torch.Tensor | None = None,
+    ) -> None:
+        states = recurrent.unflatten(1, q.shape[1:])
+        q, k, v = q.float(), k.float(), v.float()
+        decay, strength = _gates(g.flatten(1), beta, a_log, dt_bias, lower_bound)
+        slots, edges = state_indices.tolist(), starts.tolist()
+        kept = _checkpoints(checkpoint_offsets, checkpoint_indices, starts)
+        for request, (slot, resumes) in enumerate(zip(slots, has_initial_state.tolist(), strict=True)):
+            rows = slice(edges[request], edges[request + 1])
+            state = states[slot].clone() if resumes else torch.zeros_like(states[slot])
+            tokens = _walk(q[rows], k[rows], v[rows], decay[rows], strength[rows], state)
+            for token, (result, state) in enumerate(tokens, 1):
+                out[rows.start + token - 1] = result
+                if (request, token) in kept:
+                    states[kept[request, token]] = state
+            states[slot] = state
+
+    def _written(self, call: dict[str, Any]) -> torch.Tensor:
+        kept = _checkpoints(call["checkpoint_offsets"], call["checkpoint_indices"], call["starts"])
+        own = call["state_indices"].long()
+        return torch.cat((own, torch.tensor(list(kept.values()), dtype=torch.int64, device=own.device)))
+
+
+CHUNK = 64  # tokens: vLLM keeps a state at a multiple of these
+
+
+def _checkpoints(
+    offsets: torch.Tensor | None, indices: torch.Tensor | None, starts: torch.Tensor
+) -> dict[tuple[int, int], int]:
+    """The slot of each state to keep, by its request and the tokens before it."""
+    if offsets is None or indices is None:
+        return {}
+    each = zip(offsets.tolist(), indices.tolist(), starts.diff().tolist(), strict=True)
+    return {
+        (request, offset): slot
+        for request, (offset, slot, length) in enumerate(each)
+        if 0 < offset < length and offset % CHUNK == 0 and slot > 0
+    }
+
+
+def _gates(
+    g: torch.Tensor, beta: torch.Tensor, a_log: torch.Tensor, dt_bias: torch.Tensor, lower_bound: float
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """What a token leaves of the state along the keys, and the strength it writes with."""
+    raw = (g.float() + dt_bias).unflatten(-1, (len(a_log), -1))
+    return (lower_bound * (a_log.exp()[:, None] * raw).sigmoid()).exp(), beta.float().sigmoid()
+
+
+def _walk(
+    q: torch.Tensor,
+    k: torch.Tensor,
+    v: torch.Tensor,
+    decay: torch.Tensor,
+    strength: torch.Tensor,
+    state: torch.Tensor,
+) -> Iterator[tuple[torch.Tensor, torch.Tensor]]:
+    """Each token's S @ q and the state after it, from the state before the first."""
+    q, k = (y * (y.square().sum(-1, keepdim=True) + L2_EPS).rsqrt() for y in (q, k))
+    q = q * q.shape[-1] ** -0.5
+    for token in range(len(q)):
+        state = state * decay[token][:, None, :]
+        delta = strength[token][:, None] * (v[token] - (state @ k[token][..., None])[..., 0])
+        state = state + delta[..., None] * k[token][:, None, :]
+        yield (state @ q[token][..., None])[..., 0], state
+
+
 def split_states(states: torch.Tensor, heads: int) -> tuple[torch.Tensor, torch.Tensor]:
     """Views of the two states: the convolution's inputs (slot, input, channel) in bf16 and the recurrent
     states (slot, head, value, key) in float32.
@@ -133,10 +289,7 @@ def _step(
     heads, d = len(a_log), len(norm_weight)
     conv, recurrent = split_states(states, heads)
     out = torch.zeros((len(mixed_qkv), heads, d), dtype=torch.float32, device=mixed_qkv.device)
-    decay = (
-        lower_bound * (a_log.exp()[:, None] * (g.float() + dt_bias).unflatten(-1, (heads, d))).sigmoid()
-    ).exp()
-    strength = beta.float().sigmoid()
+    decay, strength = _gates(g, beta, a_log, dt_bias, lower_bound)
     window = len(mixed_qkv) // len(num_accepted_tokens)
     slots = state_indices.view(-1, window).tolist()
     for request, accepted in enumerate(num_accepted_tokens.tolist()):
@@ -150,15 +303,10 @@ def _step(
             conv[mine[0]] = inputs[1:]
         x = torch.nn.functional.silu((inputs.float().unfold(0, HISTORY + 1, 1) * conv_weight).sum(-1))
         q, k, v = x.unflatten(-1, (3, heads, d)).unbind(1)
-        q, k = (y * (y.square().sum(-1, keepdim=True) + L2_EPS).rsqrt() for y in (q, k))
-        q = q * d**-0.5
-        for token in range(window):
-            row = first + token
-            state = state * decay[row][:, None, :]
-            delta = strength[row][:, None] * (v[token] - (state @ k[token][..., None])[..., 0])
-            state = state + delta[..., None] * k[token][:, None, :]
-            out[row] = (state @ q[token][..., None])[..., 0]
+        rows = slice(first, first + window)
+        for token, (result, after) in enumerate(_walk(q, k, v, decay[rows], strength[rows], state)):
+            out[first + token] = result
             if mine[token] > 0:
-                recurrent[mine[token]] = state
+                recurrent[mine[token]] = after
     out = out * (out.square().mean(-1, keepdim=True) + norm_eps).rsqrt() * norm_weight.float()
     return (out.flatten(1) * output_gate.float().sigmoid()).to(torch.bfloat16)
