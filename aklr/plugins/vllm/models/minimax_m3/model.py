@@ -9,8 +9,10 @@ They are built as vLLM 0.35.0 builds them (vllm/models/minimax_m3/amd/model.py, 
 common/dspark.py and common/vision_tower.py), but for the Gemma RMS norms (layers/gemma_rms_norm) and the
 vision tower's projector and patch merger where a GPU holds them whole (layers/vision_mlp), which are AKLR's.
 The rest is vLLM's: the attention, the MLP and MoE, the vision transformer, the forwards, the mono and
-specialized decodes, and the loading of the weights; the MoE layers' decode steps on several GPUs are AKLR's
-where it has kernels (layers/moe_half).
+specialized decodes, and the loading of the weights. Where AKLR has kernels, its are the MoE layers' decode
+steps on several GPUs (layers/moe_half), the fused MoE (layers/fused_moe), the sparse attention
+(layers/sparse_attention, layers/nvfp4_attention) and the activation of the DSpark draft's MLP
+(layers/dspark_swiglu_mxfp8).
 """
 
 from functools import partial
@@ -80,7 +82,6 @@ from vllm.models.minimax_m3.common.dspark import (
     MiniMaxM3DSparkAttention,
     MiniMaxM3DSparkDecoderLayer,
     MiniMaxM3DSparkForCausalLM,
-    MiniMaxM3DSparkMLP,
     MiniMaxM3DSparkModel,
 )
 from vllm.models.minimax_m3.common.sparse_attention import minimax_m3_use_aiter_sparse_pa
@@ -95,6 +96,7 @@ from vllm.v1.kv_cache_interface import get_kv_quant_mode
 
 from aklr.core.logger import logger as aklr_logger
 from aklr.plugins.vllm.models import vllm_model
+from aklr.plugins.vllm.models.minimax_m3.layers.dspark_swiglu_mxfp8.layer import AklrMiniMaxM3DSparkMLP
 from aklr.plugins.vllm.models.minimax_m3.layers.fused_moe.layer import AklrMiniMaxM3MoE
 from aklr.plugins.vllm.models.minimax_m3.layers.gemma_rms_norm.layer import (
     MiniMAXGemmaRMSNorm as AklrMiniMAXGemmaRMSNorm,
@@ -538,7 +540,7 @@ class AklrMiniMaxM3DSparkDecoderLayer(MiniMaxM3DSparkDecoderLayer):  # type: ign
         quant_config: QuantizationConfig | None = None,
         prefix: str = "",
     ) -> None:
-        # vLLM's MiniMaxM3DSparkDecoderLayer.__init__, but for the class of the two norms
+        # vLLM's MiniMaxM3DSparkDecoderLayer.__init__, but for the class of the MLP and of the two norms
         nn.Module.__init__(self)
         if not getattr(config, "dspark_use_dense_ffn", False):
             raise NotImplementedError("MiniMax DSpark supports dense FFN drafts only.")
@@ -556,7 +558,7 @@ class AklrMiniMaxM3DSparkDecoderLayer(MiniMaxM3DSparkDecoderLayer):  # type: ign
             prefix=f"{prefix}.self_attn",
             query_pre_quantized=str(kv_cache_dtype).startswith("fp8"),
         )
-        self.mlp = MiniMaxM3DSparkMLP(config, quant_config, prefix=f"{prefix}.mlp")
+        self.mlp = AklrMiniMaxM3DSparkMLP(config, quant_config, prefix=f"{prefix}.mlp")
         hidden_size, eps = config.hidden_size, config.rms_norm_eps
         self.input_layernorm = AklrMiniMAXGemmaRMSNorm(hidden_size, eps=eps)
         self.post_attention_layernorm = AklrMiniMAXGemmaRMSNorm(hidden_size, eps=eps)

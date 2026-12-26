@@ -3,12 +3,16 @@
 
 """The sparse attention of a MiniMax-M3 decoder layer."""
 
+from typing import Any
+
 import torch
 from vllm.config import CUDAGraphMode
 from vllm.forward_context import get_forward_context
+from vllm.model_executor.layers.fusion.quant_activation import QuantizedActivation
 from vllm.models.minimax_m3.amd.model import MiniMaxM3SparseAttention
 
 from aklr.core.runtime import select
+from aklr.plugins.vllm.models.minimax_m3.layers.nvfp4_attention.layer import AklrMiniMaxM3Nvfp4Attention
 from aklr.plugins.vllm.models.minimax_m3.layers.sparse_attention.operator import MiniMaxM3SparseDecode
 
 
@@ -16,6 +20,19 @@ class AklrMiniMaxM3SparseAttention(MiniMaxM3SparseAttention):  # type: ignore[mi
     """vLLM's sparse attention of MiniMax-M3, with a step of decoding requests alone served by AKLR where it
     has a kernel, from the index's scores to the attention's output. The rest is vLLM's.
     """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._nvfp4 = AklrMiniMaxM3Nvfp4Attention(self) if self.use_nvfp4_kv else None
+
+    def forward(
+        self, positions: torch.Tensor, hidden_states: torch.Tensor | QuantizedActivation
+    ) -> torch.Tensor:
+        """vLLM's MiniMaxM3SparseAttention.forward."""
+        output = None if self._nvfp4 is None else self._nvfp4.forward(positions, hidden_states)
+        if output is None:
+            return super().forward(positions, hidden_states)  # type: ignore[no-any-return]  # vLLM's
+        return output
 
     def _run_attention(
         self,

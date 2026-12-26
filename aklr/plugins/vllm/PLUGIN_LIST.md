@@ -175,6 +175,10 @@ MTP 和 DSpark 是草稿模型，架构名和主模型不同，所以单独登�
 | attention 之后的多卡求和、残差相加和 norm，多卡 | `vllm.minimax_m3_attention_norm@1` | `models/minimax_m3/layers/attention_norm/` |
 | shared expert 融合进 routed experts 的 MoE，权重是 MXFP4 | `vllm.minimax_m3_fused_moe@1` | `models/minimax_m3/layers/fused_moe/` |
 | decode 的稀疏 attention：索引打分、选块、attention | `vllm.minimax_m3_sparse_decode@1` | `models/minimax_m3/layers/sparse_attention/` |
+| NVFP4 缓存的稀疏 attention：索引打分和选块，两种：单卡、多卡分着算 | `vllm.minimax_m3_nvfp4_index_topk@1`、`vllm.minimax_m3_nvfp4_index_topk_cp@1` | `models/minimax_m3/layers/nvfp4_attention/` |
+| NVFP4 缓存的稀疏 attention：attention 的前段 | `vllm.minimax_m3_nvfp4_attention_front@1` | `models/minimax_m3/layers/nvfp4_attention/` |
+| NVFP4 缓存的稀疏 attention：整个 decode | `vllm.minimax_m3_nvfp4_sparse_decode@1` | `models/minimax_m3/layers/nvfp4_attention/` |
+| DSpark 草稿模型：MLP 的激活和 MXFP8 量化 | `vllm.minimax_m3_dspark_swiglu_mxfp8@1` | `models/minimax_m3/layers/dspark_swiglu_mxfp8/` |
 
 `models/muse_spark/` 里已有的块：
 
