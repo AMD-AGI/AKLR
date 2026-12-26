@@ -588,7 +588,13 @@
     "by_name": {
       "row_major": {
         "layouts": {},
-        "detect_facts": []
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "part.is_strided_rows",
+            "expected_value": false
+          }
+        ]
       }
     }
   },

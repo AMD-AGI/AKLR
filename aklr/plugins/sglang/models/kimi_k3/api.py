@@ -8,11 +8,14 @@ import logging
 import weakref
 from typing import NamedTuple
 
+from torch.utils.weak import WeakTensorKeyDictionary
+
 from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route, sglang_version, sglang_version_matches
 from aklr.plugins.sglang.layers.mla_decode.api import dcp_target_verify
 from aklr.plugins.sglang.models import moe_blocks
+from aklr.plugins.sglang.models.forward_mla_rocm.api import mla_v_project, mla_v_project_lse
 from aklr.plugins.sglang.models.kimi_k3 import failstop
 from aklr.plugins.sglang.models.kimi_k3.baseline import FUSED_FRONT_AITER_ROWS
 from aklr.plugins.sglang.models.kimi_k3.collectives import kimi_k3_all_gather, kimi_k3_reduce_scatter
@@ -123,7 +126,7 @@ def kimi_k3_latent_moe(
 
 
 @api(KIMI_K3_MLA_VC_OUTPUT_GATE)
-def kimi_k3_mla_vc_output_gate(latent, vc_weight, gate, output=None): ...
+def kimi_k3_mla_vc_output_gate(latent, vc_weight, gate, output=None, fp32_sigmoid=False): ...
 
 
 @api(KIMI_K3_MLA_VERIFY_Q)
@@ -1168,7 +1171,8 @@ def _forward_absorb_rocm_core(
     q = torch.cat([q_nope_out, q_pe], dim=-1)
     k = torch.cat([k_nope, k_pe], dim=-1)
     latent = self.attn_mqa(q, k, k_nope, forward_batch, save_kv_cache=True).view(-1, heads, rank)
-    gated = _vc_gated(self, latent, vc_weight, "in the plain absorbed core")
+    # the op reads dense rows, and sglang's aiter backend hands 12 heads as a slice of the 16 it pads them to
+    gated = _vc_gated(self, latent.contiguous(), vc_weight, "in the plain absorbed core")
     if gated is None:
         from sglang.srt.models.deepseek_common.attention_forward_methods import forward_mla_rocm
 
@@ -1313,7 +1317,10 @@ def _dcp_verify_tail(attn, q, k_pe, k_nope, forward_batch):
         _UNMASKED.pop(backend, None)
     attn_output = attn_output.view(-1, attn.num_local_heads * attn.dcp_size, attn.kv_lora_rank)
     if plan is not None and plan.weights is not None:
-        output, _ = attn.o_proj(_project_first(attn, attn_output, lse, plan))
+        projected = _project_first_by_op(attn, attn_output, lse, plan)
+        if projected is None:
+            projected = _project_first(attn, attn_output, lse, plan)
+        output, _ = attn.o_proj(projected)
         return output
     if plan is not None:
         plan.call["part"].copy_(attn_output)
@@ -1353,6 +1360,9 @@ def _dcp_verify_tail(attn, q, k_pe, k_nope, forward_batch):
 # every rank's W_UV of an MLA attention, [the group's heads, kv_lora_rank, v_head_dim] in rank order, by the
 # attention: gathered at the first eager step whose exchange projects first (False: not to be had, _gather_w_uv)
 _GROUP_W_UV: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
+# those weights as mla_v_project_lse and mla_v_project take them, [heads, v_head_dim, kv_lora_rank] dense, by the
+# gathered tensor
+_W_UV_ROWS = WeakTensorKeyDictionary()
 # the backends whose next DCP target verify leaves its empty-shard masking to kimi_k3_dcp_verify_exchange
 _UNMASKED: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 # the exchange's calls served outside a graph capture, (device, rows, kind, base_e): each once, on every rank alike,
@@ -1483,6 +1493,14 @@ def _gather_w_uv(attn, group, heads):
     if not bool(held.item()):
         weights = False
     _GROUP_W_UV[attn] = weights
+    if weights is not False:
+        # copied here, where every attention's eager step comes: the route serves an eager exchange of a row count once
+        # a process, for whichever attention asks first, and a captured step cannot copy. Finished before it is kept,
+        # so every stream reads it whole.
+        rows = weights.transpose(1, 2).contiguous()
+        if rows.is_cuda:
+            torch.cuda.current_stream(rows.device).synchronize()
+        _W_UV_ROWS[weights] = rows
     return weights
 
 
@@ -1506,6 +1524,45 @@ def _project_first(attn, attn_output, lse, plan: _Plan):
     call = plan.call
     torch.bmm(attn_output.transpose(0, 1), plan.weights, out=call["part"].transpose(0, 1))
     call["lse"].copy_(lse)
+    # the o_proj wrapper gates only while _gate_hidden_states is set: the exchange takes the gate
+    gate = attn._compute_output_gate(attn._gate_hidden_states)
+    attn._gate_hidden_states = None
+    call["gate"] = gate.contiguous().view(call["out"].shape)
+    return _exchanged(plan).flatten(1)
+
+
+# how the route declares attn_output's and lse's rows to mla_v_project_lse: any distance apart, which dense ones are too
+_ROWS_APART = "strided_rows"
+
+
+def _project_first_by_op(attn, attn_output, lse, plan: _Plan):
+    """_project_first with the projection into the exchange's part by an op: mla_v_project_lse, which writes the
+    exchange's LSEs too, else mla_v_project and the copy. mla_v_project reads dense partials only, so it takes a
+    verify sglang does not head-pad (96 gathered heads at up to 6 tokens a request); a padded one's partials are
+    slices. None where neither takes the call: nothing is consumed then, and the gate is still pending."""
+    rows = _W_UV_ROWS.get(plan.weights)
+    if rows is None:
+        return None
+    call = plan.call
+    both = mla_v_project_lse(
+        attn_output=attn_output,
+        w_vc=rows,
+        lse=lse,
+        storage=_ROWS_APART,
+        output=call["part"],
+        lse_out=call["lse"],
+    )
+    if not isinstance(both, FallbackReason):
+        _serves("mla_v_project_lse before the DCP verify exchange")
+    else:
+        alone = mla_v_project(attn_output=attn_output, w_vc=rows, output=call["part"])
+        if isinstance(alone, FallbackReason):
+            _once(
+                f"no op before the DCP verify exchange: mla_v_project_lse {both.value}, mla_v_project {alone.value}"
+            )
+            return None
+        _serves("mla_v_project before the DCP verify exchange")
+        call["lse"].copy_(lse)
     # the o_proj wrapper gates only while _gate_hidden_states is set: the exchange takes the gate
     gate = attn._compute_output_gate(attn._gate_hidden_states)
     attn._gate_hidden_states = None

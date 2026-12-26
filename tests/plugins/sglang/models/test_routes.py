@@ -557,7 +557,7 @@ class GatedMla(AbsorbedMla):
         generator = torch.Generator().manual_seed(0)
         draw = lambda *shape: torch.randn(shape, generator=generator).to(torch.bfloat16)
         self.w_vc, self.latent = draw(2, 4, 3), draw(5, 2, 4)
-        self.gate, self.gate_inputs = draw(5, 6), []
+        self.gate, self.gate_inputs, self.kv_writes = draw(5, 6), [], []
         self._latent_layout, self._gate_layout = latent_layout, gate_layout
 
         def o_proj(x):
@@ -570,6 +570,7 @@ class GatedMla(AbsorbedMla):
         self.o_proj = o_proj
 
     def attn_mqa(self, q, k, k_nope, forward_batch, save_kv_cache):
+        self.kv_writes.append(save_kv_cache)
         return laid_out(self.latent.flatten(1), self._latent_layout)
 
     def _compute_output_gate(self, hidden_states):
@@ -579,14 +580,15 @@ class GatedMla(AbsorbedMla):
 
 @pytest.mark.parametrize(
     ("latent_layout", "gate_layout", "served"),
-    [("dense", "dense", 1), ("misaligned", "dense", 0), ("dense", "misaligned", 0), ("padded", "dense", 0)],
-    ids=["op", "latent off 16 bytes", "gate off 16 bytes", "latent rows padded"],
+    [("dense", "dense", 1), ("padded", "dense", 1), ("misaligned", "dense", 0), ("dense", "misaligned", 0)],
+    ids=["op", "latent heads padded", "latent off 16 bytes", "gate off 16 bytes"],
 )
-def test_an_absorbed_mla_core_whose_tensors_the_output_gate_op_does_not_take_is_still_sglangs(
+def test_an_absorbed_mla_core_gives_its_output_gated_once_however_its_tensors_are_laid_out(
     monkeypatch, latent_layout, gate_layout, served
 ):
     """The op is asked about stand-ins before the attention, whose output and gate need not be laid out as they
-    are: the core then gives sglang's value absorption and gate, computed once, and no step fails."""
+    are. The op takes the heads sglang slices from aiter's padded output (12 of 16 at TP8 without DCP); on a tensor it
+    declines the core gives sglang's value absorption and gate. The KV is written and the gate computed once."""
     attention = "sglang.srt.models.deepseek_common.attention_forward_methods"
     stand_in_modules(
         monkeypatch,
@@ -620,6 +622,7 @@ def test_an_absorbed_mla_core_whose_tensors_the_output_gate_op_does_not_take_is_
     torch.testing.assert_close(out, want)
     # a gate left pending would be applied again by o_proj
     assert op.served == served and len(attn.gate_inputs) == 1
+    assert attn.kv_writes == [True]
 
 
 MLA_PREFILL_CORE = ROUTES["sglang.srt.models.kimi_k3.KimiK3MLAAttention.forward_normal_core"]

@@ -36,19 +36,26 @@ from aklr.plugins.vllm.models.kimi_k3.layer_post.api import (
     Plan,
     aiter_moe_choice,
     batched_referee,
+    calls_of,
     check_verdict,
+    first_gemm_gaps,
     graph_route,
     in_projection,
     layer_check,
+    linear_by_rows,
     moe_bounds,
     reference_moe,
+    reference_rows,
+    reference_stream,
     repeated_layer,
     repeats,
     served_rows,
     step_reason,
     step_verdict,
+    uncommitted_reason,
 )
 from aklr.plugins.vllm.models.kimi_k3.layer_post.contract import KIMI_K3_LAYER_POST
+from aklr.plugins.vllm.models.kimi_k3.mla_front.contract import KIMI_K3_MLA_FRONT
 from tests.op_case import OpCase
 
 # at collection, as the plugin does in each worker: importing them declares the routes
@@ -1046,10 +1053,73 @@ def test_the_checks_line_counts_a_kda_layer_on_vllms_own_attention_as_kda():
 
 def test_the_route_takes_the_committed_rows_and_runs_the_kda_launch_where_its_schemas_hold_the_rows():
     """The route takes the verify steps of the rows kimi_k3_layer_post's schemas hold: one request's and two
-    requests', 5 and 10 with Kimi-K3's recipe's four drafts, 7 and 14 with Kimi-K3.1's six. A KDA layer's attention
-    runs on kimi_k3_kda_pre at the taken rows its schemas hold too (Kimi-K3's one request, Kimi-K3.1's one and two),
-    behind vLLM's own KDA attention at the others."""
-    assert served_rows() == (frozenset({5, 7, 10, 14}), frozenset({5, 7, 14}))
+    requests', 5 and 10 with Kimi-K3's recipe's four drafts, 7 and 14 with Kimi-K3.1's six, and one request's 8 with
+    Kimi-K3's seven DSpark drafts. A KDA layer's attention runs on kimi_k3_kda_pre at the taken rows its schemas hold
+    too (Kimi-K3's one request at 5 and 8, Kimi-K3.1's one and two), behind vLLM's own KDA attention at the others: a
+    step of those rows is still the route's."""
+    assert served_rows() == (frozenset({5, 7, 8, 10, 14}), frozenset({5, 7, 8, 14}))
+
+
+def test_kimi_k3s_eight_row_kda_launch_is_the_five_row_kernel_at_seven_drafts_slot_width():
+    """With seven drafts vLLM keeps 10 rows of convolution state a slot (two, then the step's eight) where four drafts
+    keep 7, so a slot is 3432 words, not 3324: each 8-row kimi_k3_kda_pre scenario is of 3432 words, its one file the
+    kernel of the 5-row scenario of 3324."""
+    scenarios = {}
+    for path in committed_schema_paths(op_dir(KIMI_K3_KDA_PRE.op_package)):
+        scenarios.setdefault(path.parent.name, []).append(json.loads(path.read_text()))
+    eight = {name: schemas for name, schemas in scenarios.items() if "slot_rows3432" in name}
+    assert len(eight) == 15
+    for name, schemas in eight.items():
+        [schema] = schemas
+        [five] = scenarios[name.replace("slot_rows3432", "slot_rows3324")]
+        assert [workload["axes"]["n_tokens"] for workload in schema["workloads"]] == [8], name
+        assert (schema["contract_id"], schema["kernel"]) == (five["contract_id"], five["kernel"]), name
+
+
+@pytest.mark.parametrize("contract", [KIMI_K3_LAYER_POST, KIMI_K3_MLA_FRONT], ids=["layer_post", "mla_front"])
+def test_kimi_k3s_eight_row_steps_run_the_five_row_kernels_from_files_of_their_own(contract):
+    """Kimi-K3 with seven DSpark drafts verifies 8 rows a step. Each scenario's 8-row schema is a file of its own with
+    the kernel of the schema holding 5 and 10 rows: a schema file's name hashes its workloads with its kernel, so a
+    workload added to that file would rename it and drop its measurements."""
+    scenarios = {}
+    for path in committed_schema_paths(op_dir(contract.op_package)):
+        schema = json.loads(path.read_text())
+        rows = [workload["axes"]["n_tokens"] for workload in schema["workloads"]]
+        scenarios.setdefault(path.parent.name, []).append((rows, schema["kernel"]))
+    eight = {name: files for name, files in scenarios.items() if any(8 in rows for rows, _ in files)}
+    assert len(eight) == 15
+    for name, files in eight.items():
+        [(rows, kernel)] = [file for file in files if 8 in file[0]]
+        [(five_rows, five_kernel)] = [file for file in files if 5 in file[0]]
+        assert (rows, five_rows) == ([8], [5, 10]) and kernel == five_kernel, name
+
+
+@pytest.mark.parametrize(
+    ("attn_metadata", "rows", "said"),
+    [
+        ({"layers.0.self_attn": verify_step(window=6)}, 6, "a verify step of 6 rows"),
+        ({"layers.0.self_attn": verify_step(window=6)}, 8, None),
+        ({"layers.0.self_attn": verify_step(window=8)}, 8, None),
+        ({"layers.0.self_attn": verify_step(window=6, num_prefills=1)}, 6, None),
+        ({"layers.0.self_attn": verify_step(window=6, spec_sequence_masks=None)}, 6, None),
+        ({"layers.0.self_attn": SimpleNamespace()}, 6, None),
+        (None, 6, None),
+    ],
+    ids=[
+        "rows_no_schema_holds",
+        "a_step_of_other_rows_than_its_metadata",
+        "rows_a_schema_holds",
+        "with_a_prefill",
+        "plain_decodes",
+        "no_kda_metadata",
+        "no_metadata_by_layer",
+    ],
+)
+def test_the_route_says_the_rows_of_a_verify_step_it_has_no_schema_of(attn_metadata, rows, said):
+    """A verify step of whole requests at rows no layer schema holds goes back to vLLM before anything is agreed, so
+    the route names its rows once; a step that is not such a step, or one of held rows, gets no line."""
+    line = uncommitted_reason(attn_metadata, rows, frozenset({5, 7, 8, 10, 14}))
+    assert line is None if said is None else said in line
 
 
 @pytest.mark.parametrize(
@@ -1886,11 +1956,34 @@ class _CountingMoe(SimpleNamespace):
         return 2 * rows
 
 
-@pytest.mark.parametrize("plan", [MLA, DSA], ids=["kimi_k3", "kimi_k3_1"])
-def test_a_layers_check_of_a_two_request_step_runs_vllms_moe_on_the_checked_rows_alone(plan, monkeypatch):
-    """A layer's check of the step that is the checked step's rows twice over tells its reference so: for either
-    model vLLM's MoE runs once, on the checked step's 5 rows, repeated."""
-    rows, hidden, experts, i = ROWS.shape[0], 8, 32, 2
+@pytest.mark.parametrize(
+    ("plan", "rows", "times", "ran", "repeated", "projected"),
+    [
+        (MLA, 5, 2, [5], 5, []),
+        (DSA, 5, 2, [5], 5, []),
+        (MLA, 8, 1, [5, 5], 0, [5, 5, 8]),
+        (DSA, 8, 1, [8, 5, 5], 0, []),
+        (MLA, 8, 2, [5, 5], 8, [5, 5, 8]),
+    ],
+    ids=["kimi_k3_5_twice", "kimi_k3_1_5_twice", "kimi_k3_8", "kimi_k3_1_8", "kimi_k3_8_twice"],
+)
+def test_a_layers_check_runs_vllms_moe_on_the_rows_it_tells_its_reference(
+    plan, rows, times, ran, repeated, projected, monkeypatch
+):
+    """A layer's check tells its reference which rows to run: of a step that is the checked step's rows twice over,
+    for either model, those rows alone, repeated; of Kimi-K3's 8 rows, in calls of 5 rows. Where the MoE's reference
+    is split, the stream is also measured against vLLM's o_proj of the checked step's rows, in the same calls and in
+    one call. This stand-in kernel's MoE output is under its bound, so Kimi-K3.1's layer of 8 rows is looked at again
+    in calls of 5 rows (``batched_referee``)."""
+    hidden, experts, i = 8, 32, 2
+    ran_o_proj = []
+
+    class OProj:
+        weight = torch.ones(hidden, hidden)
+
+        def __call__(self, x):
+            ran_o_proj.append(x.shape[0])
+            return x, None
 
     def weight(*shape):
         return SimpleNamespace(weight=torch.ones(*shape))
@@ -1914,7 +2007,7 @@ def test_a_layers_check_of_a_two_request_step_runs_vllms_moe_on_the_checked_rows
     )
     layer = SimpleNamespace(
         mlp=mlp,
-        self_attn=SimpleNamespace(o_proj=weight(hidden, hidden)),
+        self_attn=SimpleNamespace(o_proj=OProj()),
         mlp_res_proj=weight(1, hidden),
         mlp_res_norm=weight(hidden),
         post_attention_layernorm=weight(hidden),
@@ -1949,9 +2042,160 @@ def test_a_layers_check_of_a_two_request_step_runs_vllms_moe_on_the_checked_rows
         states=(),
     )
     layer_kernels.forget()
-    check = repeated_layer(model, plan, record, 2, True)
+    check = repeated_layer(model, plan, record, times, True)
     layer_kernels.forget()
-    assert mlp.ran == [rows] and check.repeated == rows
+    assert mlp.ran == ran and check.repeated == repeated and ran_o_proj == projected
+    measured = [
+        (what, bound) for what, bound, _ in check.gaps if what.startswith("the stream on the kernels'")
+    ]
+    assert measured == (
+        [
+            ("the stream on the kernels' own input", None),
+            ("the stream on the kernels' own input, vLLM's o_proj in one call", 40.0),
+        ]
+        if projected
+        else []
+    )
+
+
+@pytest.mark.parametrize(
+    ("count", "times", "at_once", "ran", "repeated"),
+    [
+        (8, 1, 5, [5, 5], 0),
+        (9, 1, 5, [5, 5], 0),
+        (5, 1, 5, [5], 0),
+        (16, 2, 5, [5, 5], 8),
+        (8, 1, 0, [8], 0),
+    ],
+    ids=["eight_rows", "nine_rows", "five_rows", "eight_rows_twice_over", "one_call"],
+)
+def test_the_reference_runs_vllms_moe_a_few_rows_a_call(count, times, at_once, ran, repeated, monkeypatch):
+    """Told how many rows a call takes, the reference runs vLLM's MoE on that many at a time, every call full, and
+    returns every row's own output in the rows' order."""
+    calls = []
+    context = ModuleType("vllm.forward_context")
+    context.get_forward_context = lambda: SimpleNamespace(is_padding=None)
+    monkeypatch.setitem(sys.modules, "vllm", ModuleType("vllm"))
+    monkeypatch.setitem(sys.modules, context.__name__, context)
+    layer = SimpleNamespace(mlp=lambda x: calls.append(x.shape[0]) or 2 * x)
+    first = torch.arange(count // times * 4, dtype=torch.float32).view(count // times, 4)
+    rows = first.repeat(times, 1)
+    out, said = reference_moe(layer, rows, times, None, at_once)
+    assert calls == ran and said == repeated and torch.equal(out, 2 * rows)
+
+
+@pytest.mark.parametrize("new_block", [False, True], ids=["inside_a_block", "new_block"])
+def test_the_reference_stream_is_vllms_o_proj_a_few_rows_a_call_on_the_handed_stream(new_block):
+    """The reference stream is vLLM's o_proj of the handed o_proj input, every call full, added to the handed stream;
+    where the layer starts a block it is o_proj's output alone and the handed stream is not read."""
+    calls = []
+    layer = SimpleNamespace(
+        self_attn=SimpleNamespace(o_proj=lambda x: (calls.append(x.shape[0]) or 3 * x, None)),
+        is_block_write_layer=new_block,
+    )
+    core = torch.arange(32, dtype=torch.float32).view(8, 4)
+    stream = torch.full((8, 4), float("nan")) if new_block else torch.ones(8, 4)
+    got = reference_stream(layer, core, stream, 5)
+    assert calls == [5, 5] and torch.equal(got, 3 * core if new_block else 1 + 3 * core)
+
+
+@pytest.mark.parametrize(
+    ("step_off", "same_off", "whole_off", "is_ok"),
+    [
+        (0.005, 0.1, 0.0001, True),
+        (0.005, 0.0001, 0.1, False),
+        (0.03, 0.0001, 0.0001, False),
+        (0.005, None, None, True),
+        (0.03, None, None, False),
+    ],
+    ids=["split_apart", "one_call_apart", "step_apart", "no_reference_within", "no_reference_apart"],
+)
+def test_the_stream_is_held_to_vllms_o_proj_in_one_call_on_the_kernels_input(
+    step_off, same_off, whole_off, is_ok
+):
+    """The stream is held by its bound to vLLM's own step's and to vLLM's o_proj in one call on the kernels' own
+    input; how far it is from that o_proj a few rows a call is reported beside them and decides nothing."""
+    stream = torch.arange(1.0, 65.0).view(8, 8)
+    bank = torch.ones(8, 1, 8)
+    ours, theirs = [stream, bank, stream], [stream * (1 + step_off), bank, stream]
+    same = None if same_off is None else stream * (1 + same_off)
+    whole = None if whole_off is None else stream * (1 + whole_off)
+    check = layer_check(1, ours, theirs, same_input=stream, same_stream=same, whole_stream=whole)
+    ok, measured = check_verdict([check], MLA)
+    assert ok is is_ok
+    assert ("the stream on the kernels' own input" in measured) is (same_off is not None)
+    assert ("vLLM's o_proj in one call" in measured) is (whole_off is not None)
+
+
+@pytest.mark.parametrize(("at_once", "ran"), [(5, [5, 5]), (0, [8])], ids=["split", "as_it_is"])
+def test_o_proj_runs_a_few_rows_a_call_for_the_block_whoever_calls_it(at_once, ran):
+    """For the block o_proj runs a few rows a call through every module that holds it, returns every row's own
+    output, and is as it was after the block, one that raised too."""
+    calls = []
+
+    class OProj(torch.nn.Module):
+        def forward(self, x):
+            calls.append(x.shape[0])
+            return 3 * x, None
+
+    o_proj = OProj()
+    holder = torch.nn.Module()
+    holder.o_proj = o_proj
+    rows = torch.arange(32, dtype=torch.float32).view(8, 4)
+    with pytest.raises(KeyError), linear_by_rows(o_proj, at_once):
+        assert torch.equal(holder.o_proj(rows)[0], 3 * rows)
+        raise KeyError
+    assert calls == ran
+    calls.clear()
+    holder.o_proj(rows)
+    assert calls == [8] and "forward" not in vars(o_proj)
+
+
+@pytest.mark.parametrize(
+    ("scale", "is_ok"),
+    [(1.0, True), (1.001, True), (1.1, False)],
+    ids=["equal", "a_thousandth_off", "a_tenth_large"],
+)
+def test_the_first_gemm_in_one_call_is_held_to_the_streams_bound_and_the_layer_with_it_to_none(scale, is_ok):
+    """What an MLA layer of 6 to 9 rows adds: its first GEMM's output on the kernels' side against vLLM's in one call
+    is held to 40 dB; the kernels' stream against vLLM's layer with that GEMM in one call is only measured."""
+    stream, bank = torch.ones(8, 8), torch.ones(8, 2, 8)
+    check = layer_check(1, [stream, bank, stream], [stream, bank, stream])
+    added = first_gemm_gaps(scale * stream, stream, stream, 2 * stream)
+    check = type(check)(check.layer, (*check.gaps, *added), *check[2:])
+    plan = Plan(frozenset(), 1e-5, 0.0, "layers.1.self_attn", "MLA", frozenset({2}))
+    is_passed, measured = check_verdict([check], plan)
+    assert is_passed == is_ok
+    assert "the first GEMM on the kernels' own input, vLLM's in one call " in measured
+    if is_ok:
+        assert "the stream against vLLM's layer with its first GEMM in one call 6.0 dB" in measured
+
+
+def test_calls_of_keeps_copies_of_every_call_for_the_block_alone():
+    """The check reads the attention's GEMM as the last of the kernels' side's calls of it: every call's input and
+    first output are copied, in order, and none after the block."""
+
+    class Linear(torch.nn.Module):
+        def forward(self, x):
+            return 3 * x, None
+
+    linear, rows = Linear(), torch.ones(2, 4)
+    with calls_of(linear) as calls:
+        linear(rows)
+        rows.mul_(2)
+        linear(rows)
+    linear(rows)
+    assert [(x[0, 0].item(), y[0, 0].item()) for x, y in calls] == [(1.0, 3.0), (2.0, 6.0)]
+
+
+@pytest.mark.parametrize(
+    ("plan", "count", "at_once"),
+    [(MLA, 5, 0), (MLA, 6, 5), (MLA, 8, 5), (MLA, 9, 5), (MLA, 10, 0), (DSA, 7, 0), (DSA, 8, 0)],
+    ids=["k3_5", "k3_6", "k3_8", "k3_9", "k3_10", "k3_1_7", "k3_1_8"],
+)
+def test_only_kimi_k3s_reference_between_5_and_10_rows_is_split(plan, count, at_once):
+    """Kimi-K3's check of 6 to 9 rows runs vLLM's MoE 5 rows a call; every other step's runs it in one call."""
+    assert reference_rows(plan, count) == at_once
 
 
 @pytest.mark.parametrize(
@@ -2065,7 +2309,9 @@ def decoder(monkeypatch, fake):
     made inside it, and what a callee another route of AKLR's is hooked on returned there, ``aklr(inside)`` from
     the route and ``aiter(inside)`` from vLLM's own; vLLM's own forward, which the hook runs for a step the route
     hands back, and which stands in for vLLM's own run of a PIECEWISE graph as well)."""
-    context = SimpleNamespace(is_padding=None, attn_metadata=None, cudagraph_runtime_mode="NONE")
+    context = SimpleNamespace(
+        is_padding=None, attn_metadata=None, cudagraph_runtime_mode="NONE", ubatch_slices=None
+    )
     answers = []
     layer_kernels.forget()
     monkeypatch.setitem(aiter_provider.SELECTORS, "rmsnorm", (2, lambda args, kwargs: "aklr's"))
@@ -2093,6 +2339,29 @@ def decoder(monkeypatch, fake):
     monkeypatch.setattr(layer_kernels, "original", lambda route: vllms_forward)
     yield route_of("vllm.models.kimi_k3.amd.linear.KimiLinearModel.forward"), context, answers, vllms_forward
     layer_kernels.forget()
+
+
+@pytest.mark.parametrize("micro", [False, True])
+def test_the_layer_kernels_leave_a_step_run_as_micro_batches_to_vllm(decoder, monkeypatch, micro):
+    route = decoder[0]
+    read = []
+
+    class Context:
+        """A step of a PIECEWISE graph, which the route leaves once it is past the micro-batch check."""
+
+        attn_metadata = {}
+        ubatch_slices = [slice(0, 5)] if micro else None
+
+        @property
+        def cudagraph_runtime_mode(self):
+            read.append(True)
+            return "PIECEWISE"
+
+    monkeypatch.setattr(sys.modules["vllm.forward_context"], "get_forward_context", Context)
+    rows = torch.arange(5)  # one request's verify step, which the committed schemas hold
+    assert route(SimpleNamespace(), rows, rows, None) is FallbackReason.OUT_OF_CONTRACT
+    # one buffer a card: a step run as micro-batches is vLLM's before the route reads the step's graph mode
+    assert bool(read) is not micro
 
 
 def route_of(callee):
@@ -2506,22 +2775,25 @@ def test_below_8_rows_the_mla_fronts_value_projection_and_gate_are_a_point_of_sg
     a step (one request's 5 rows) the projection and the gate are kimi_k3_mla_vc_output_gate, SGLang's Kimi-K3 op,
     which AKLR loads in a vLLM process as it is. Its committed schemas run 1, 2, 4, 8, .. rows: the front hands it the
     step's 5 rows in 8 (the latent's and the gate's), and this rank's heads of W_UV dense as the op takes them; the 5
-    rows alone, or the heads as a view of vLLM's W_UV, are not a Point of them."""
+    rows alone, or the heads as a view of vLLM's W_UV, are not a Point of them. 8 rows are a Point both with the
+    sigmoid rounded to bf16 and left in float32 (``fp32_sigmoid``, vLLM's gate with its AITER ops)."""
     from aklr.plugins.sglang.models.kimi_k3.contract import KIMI_K3_MLA_VC_OUTPUT_GATE
 
     op = KeyedOp(KIMI_K3_MLA_VC_OUTPUT_GATE, "kimi_k3_mla_vc_output_gate")
     rank = 3
     heads = torch.randn(96, 512, 128).bfloat16()[rank * 12 : (rank + 1) * 12]
 
-    def call(rows, vc_weight):
+    def call(rows, vc_weight, fp32_sigmoid=False):
         return {
             "latent": torch.empty(rows, 12, 512, dtype=torch.bfloat16),
             "vc_weight": vc_weight,
             "gate": torch.empty(rows, 12 * 128, dtype=torch.bfloat16),
             "output": None,
+            "fp32_sigmoid": fp32_sigmoid,
         }
 
     assert not isinstance(op.serving(**call(8, heads.transpose(1, 2).contiguous())), FallbackReason)
+    assert not isinstance(op.serving(**call(8, heads.transpose(1, 2).contiguous(), True)), FallbackReason)
     assert op.serving(**call(5, heads.transpose(1, 2).contiguous())) is FallbackReason.NO_WORKLOAD
     assert op.serving(**call(8, heads.transpose(1, 2))) is FallbackReason.OUT_OF_CONTRACT
 
