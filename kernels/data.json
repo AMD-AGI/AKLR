@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "commit": "e54247bce869eb5c1230a69b5875e1bd0baec731",
- "generated_at": "2026-12-26T14:20:08Z",
+ "commit": "7e611810d209b56c82b94a94b0e76da10cbd927f",
+ "generated_at": "2026-12-26T15:15:00Z",
  "contracts": [
   {
    "contract_id": "add_attn_res@1.0",
@@ -15251,11 +15251,16 @@
     "out.dtype": "bfloat16",
     "layout": "shuffled_16x16"
    },
-   "measured": null,
+   "measured": {
+    "run_id": "51958167495",
+    "measured_at": "2026-12-26T15:13:47Z",
+    "commit": "d7946b7db0ad6d17f1d9daa6abf3cfb09958a6d5",
+    "hardware": "MI355X"
+   },
    "group": "sglang.layers.block_fp8_linear",
-   "status": "not-measured",
-   "served": 0,
-   "geomean": null,
+   "status": "partial",
+   "served": 72,
+   "geomean": 1.2367187610757708,
    "points": [
     {
      "dims": {
@@ -15264,13 +15269,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.189,
+     "microseconds": 22.0,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -15280,13 +15288,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.193,
+     "microseconds": 21.9,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -15296,13 +15307,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.21,
+     "microseconds": 22.1,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -15312,13 +15326,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.199,
+     "microseconds": 22.4,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -15328,13 +15345,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.068,
+     "microseconds": 25.3,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -15344,13 +15364,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.093,
+     "microseconds": 24.8,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -15360,13 +15383,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.11,
+     "microseconds": 25.1,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -15376,13 +15402,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.119,
+     "microseconds": 25.0,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -15392,13 +15421,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.102,
+     "microseconds": 25.8,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -15408,13 +15440,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.091,
+     "microseconds": 26.6,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -15424,13 +15459,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.097,
+     "microseconds": 26.6,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -15440,13 +15478,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.117,
+     "microseconds": 26.4,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -15456,13 +15497,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.063,
+     "microseconds": 27.6,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -15472,13 +15516,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.14,
+     "microseconds": 26.7,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -15488,13 +15535,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.138,
+     "microseconds": 27.4,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -15504,13 +15554,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.142,
+     "microseconds": 27.7,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -15520,7 +15573,7 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
+     "reason": "not_qualified",
      "kernel": null,
      "language": null,
      "path": null,
@@ -15536,7 +15589,7 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
+     "reason": "not_qualified",
      "kernel": null,
      "language": null,
      "path": null,
@@ -15552,7 +15605,7 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
+     "reason": "not_qualified",
      "kernel": null,
      "language": null,
      "path": null,
@@ -15568,7 +15621,7 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
+     "reason": "not_qualified",
      "kernel": null,
      "language": null,
      "path": null,
@@ -15584,7 +15637,7 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
+     "reason": "not_qualified",
      "kernel": null,
      "language": null,
      "path": null,
@@ -15600,7 +15653,7 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
+     "reason": "not_qualified",
      "kernel": null,
      "language": null,
      "path": null,
@@ -15616,7 +15669,7 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
+     "reason": "not_qualified",
      "kernel": null,
      "language": null,
      "path": null,
@@ -15632,7 +15685,7 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
+     "reason": "not_qualified",
      "kernel": null,
      "language": null,
      "path": null,
@@ -15648,7 +15701,7 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
+     "reason": "not_qualified",
      "kernel": null,
      "language": null,
      "path": null,
@@ -15664,7 +15717,7 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
+     "reason": "not_qualified",
      "kernel": null,
      "language": null,
      "path": null,
@@ -15680,7 +15733,7 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
+     "reason": "not_qualified",
      "kernel": null,
      "language": null,
      "path": null,
@@ -15696,7 +15749,7 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
+     "reason": "not_qualified",
      "kernel": null,
      "language": null,
      "path": null,
@@ -15712,7 +15765,7 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
+     "reason": "not_qualified",
      "kernel": null,
      "language": null,
      "path": null,
@@ -15728,7 +15781,7 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
+     "reason": "not_qualified",
      "kernel": null,
      "language": null,
      "path": null,
@@ -15744,7 +15797,7 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
+     "reason": "not_qualified",
      "kernel": null,
      "language": null,
      "path": null,
@@ -15760,7 +15813,7 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
+     "reason": "not_qualified",
      "kernel": null,
      "language": null,
      "path": null,
@@ -15776,7 +15829,7 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
+     "reason": "not_qualified",
      "kernel": null,
      "language": null,
      "path": null,
@@ -15792,7 +15845,7 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
+     "reason": "not_qualified",
      "kernel": null,
      "language": null,
      "path": null,
@@ -15808,13 +15861,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.085,
+     "microseconds": 50.5,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -15824,13 +15880,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.082,
+     "microseconds": 51.0,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -15840,13 +15899,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.086,
+     "microseconds": 51.1,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -15856,13 +15918,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.14,
+     "microseconds": 53.6,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -15872,13 +15937,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.091,
+     "microseconds": 60.0,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -15888,13 +15956,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.18,
+     "microseconds": 59.2,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -15904,13 +15975,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.143,
+     "microseconds": 59.8,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -15920,13 +15994,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.162,
+     "microseconds": 60.1,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -15936,13 +16013,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.167,
+     "microseconds": 60.3,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -15952,13 +16032,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.182,
+     "microseconds": 61.8,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -15968,13 +16051,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.173,
+     "microseconds": 64.6,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -15984,13 +16070,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.168,
+     "microseconds": 65.1,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -16000,13 +16089,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.149,
+     "microseconds": 67.0,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -16016,13 +16108,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.21,
+     "microseconds": 74.8,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -16032,13 +16127,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.531,
+     "microseconds": 74.4,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -16048,13 +16146,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.545,
+     "microseconds": 74.2,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -16064,13 +16165,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.389,
+     "microseconds": 73.3,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -16080,13 +16184,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.465,
+     "microseconds": 77.7,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -16096,13 +16203,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.331,
+     "microseconds": 91.3,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -16112,13 +16222,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.065,
+     "microseconds": 108.0,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -16128,13 +16241,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.059,
+     "microseconds": 108.0,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -16144,7 +16260,7 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
+     "reason": "not_qualified",
      "kernel": null,
      "language": null,
      "path": null,
@@ -16160,13 +16276,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.291,
+     "microseconds": 110.0,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -16176,13 +16295,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.29,
+     "microseconds": 110.0,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -16192,13 +16314,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.152,
+     "microseconds": 111.0,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -16208,13 +16333,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.405,
+     "microseconds": 112.0,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -16224,13 +16352,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.405,
+     "microseconds": 112.0,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -16240,13 +16371,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.401,
+     "microseconds": 112.0,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -16256,13 +16390,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.266,
+     "microseconds": 125.0,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -16272,13 +16409,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.263,
+     "microseconds": 126.0,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -16288,13 +16428,16 @@
       "k": "16384",
       "w_scale.dtype": "float8_e8m0"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+     "language": "flydsl",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/flydsl/block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384/a18b6b9c128ea861.json",
+     "speedup": 1.242,
+     "microseconds": 129.0,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+     },
      "candidates": 1
     },
     {
@@ -16304,13 +16447,16 @@
       "k": "7168",
       "w_scale.dtype": "float32"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_shuffled_16x16_n2048_k7168",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/triton/block_fp8_linear_shuffled_16x16_n2048_k7168/80f489f92ac89f22.json",
+     "speedup": 1.386,
+     "microseconds": 7.71,
+     "requires": {
+      "aiter": ">=0.1.29",
+      "triton": ">=3.8"
+     },
      "candidates": 1
     },
     {
@@ -16320,13 +16466,16 @@
       "k": "7168",
       "w_scale.dtype": "float32"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_shuffled_16x16_n2048_k7168",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/triton/block_fp8_linear_shuffled_16x16_n2048_k7168/80f489f92ac89f22.json",
+     "speedup": 1.378,
+     "microseconds": 7.94,
+     "requires": {
+      "aiter": ">=0.1.29",
+      "triton": ">=3.8"
+     },
      "candidates": 1
     },
     {
@@ -16336,13 +16485,16 @@
       "k": "7168",
       "w_scale.dtype": "float32"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_shuffled_16x16_n2048_k7168",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/triton/block_fp8_linear_shuffled_16x16_n2048_k7168/80f489f92ac89f22.json",
+     "speedup": 1.507,
+     "microseconds": 7.92,
+     "requires": {
+      "aiter": ">=0.1.29",
+      "triton": ">=3.8"
+     },
      "candidates": 1
     },
     {
@@ -16352,13 +16504,16 @@
       "k": "7168",
       "w_scale.dtype": "float32"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_shuffled_16x16_n2048_k7168",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/triton/block_fp8_linear_shuffled_16x16_n2048_k7168/80f489f92ac89f22.json",
+     "speedup": 1.467,
+     "microseconds": 8.32,
+     "requires": {
+      "aiter": ">=0.1.29",
+      "triton": ">=3.8"
+     },
      "candidates": 1
     },
     {
@@ -16368,13 +16523,16 @@
       "k": "7168",
       "w_scale.dtype": "float32"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_shuffled_16x16_n2048_k7168",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/triton/block_fp8_linear_shuffled_16x16_n2048_k7168/80f489f92ac89f22.json",
+     "speedup": 1.16,
+     "microseconds": 11.0,
+     "requires": {
+      "aiter": ">=0.1.29",
+      "triton": ">=3.8"
+     },
      "candidates": 1
     },
     {
@@ -16384,13 +16542,16 @@
       "k": "7168",
       "w_scale.dtype": "float32"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_shuffled_16x16_n2048_k7168",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/triton/block_fp8_linear_shuffled_16x16_n2048_k7168/80f489f92ac89f22.json",
+     "speedup": 1.162,
+     "microseconds": 11.2,
+     "requires": {
+      "aiter": ">=0.1.29",
+      "triton": ">=3.8"
+     },
      "candidates": 1
     },
     {
@@ -16400,13 +16561,16 @@
       "k": "7168",
       "w_scale.dtype": "float32"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_shuffled_16x16_n2048_k7168",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/triton/block_fp8_linear_shuffled_16x16_n2048_k7168/80f489f92ac89f22.json",
+     "speedup": 1.142,
+     "microseconds": 11.4,
+     "requires": {
+      "aiter": ">=0.1.29",
+      "triton": ">=3.8"
+     },
      "candidates": 1
     },
     {
@@ -16416,13 +16580,16 @@
       "k": "7168",
       "w_scale.dtype": "float32"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_shuffled_16x16_n2048_k7168",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/triton/block_fp8_linear_shuffled_16x16_n2048_k7168/80f489f92ac89f22.json",
+     "speedup": 1.129,
+     "microseconds": 11.5,
+     "requires": {
+      "aiter": ">=0.1.29",
+      "triton": ">=3.8"
+     },
      "candidates": 1
     },
     {
@@ -16432,7 +16599,7 @@
       "k": "7168",
       "w_scale.dtype": "float32"
      },
-     "reason": "not_measured",
+     "reason": "not_qualified",
      "kernel": null,
      "language": null,
      "path": null,
@@ -16448,7 +16615,7 @@
       "k": "7168",
       "w_scale.dtype": "float32"
      },
-     "reason": "not_measured",
+     "reason": "not_qualified",
      "kernel": null,
      "language": null,
      "path": null,
@@ -16464,7 +16631,7 @@
       "k": "7168",
       "w_scale.dtype": "float32"
      },
-     "reason": "not_measured",
+     "reason": "not_qualified",
      "kernel": null,
      "language": null,
      "path": null,
@@ -16480,7 +16647,7 @@
       "k": "7168",
       "w_scale.dtype": "float32"
      },
-     "reason": "not_measured",
+     "reason": "not_qualified",
      "kernel": null,
      "language": null,
      "path": null,
@@ -16496,13 +16663,16 @@
       "k": "7168",
       "w_scale.dtype": "float32"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_shuffled_16x16_n2048_k7168",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/triton/block_fp8_linear_shuffled_16x16_n2048_k7168/80f489f92ac89f22.json",
+     "speedup": 1.229,
+     "microseconds": 13.0,
+     "requires": {
+      "aiter": ">=0.1.29",
+      "triton": ">=3.8"
+     },
      "candidates": 1
     },
     {
@@ -16512,13 +16682,16 @@
       "k": "7168",
       "w_scale.dtype": "float32"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_shuffled_16x16_n2048_k7168",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/triton/block_fp8_linear_shuffled_16x16_n2048_k7168/80f489f92ac89f22.json",
+     "speedup": 1.367,
+     "microseconds": 14.5,
+     "requires": {
+      "aiter": ">=0.1.29",
+      "triton": ">=3.8"
+     },
      "candidates": 1
     },
     {
@@ -16528,13 +16701,16 @@
       "k": "7168",
       "w_scale.dtype": "float32"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_shuffled_16x16_n2048_k7168",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/triton/block_fp8_linear_shuffled_16x16_n2048_k7168/80f489f92ac89f22.json",
+     "speedup": 1.702,
+     "microseconds": 15.2,
+     "requires": {
+      "aiter": ">=0.1.29",
+      "triton": ">=3.8"
+     },
      "candidates": 1
     },
     {
@@ -16544,13 +16720,16 @@
       "k": "7168",
       "w_scale.dtype": "float32"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_shuffled_16x16_n2048_k7168",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/triton/block_fp8_linear_shuffled_16x16_n2048_k7168/80f489f92ac89f22.json",
+     "speedup": 1.476,
+     "microseconds": 15.4,
+     "requires": {
+      "aiter": ">=0.1.29",
+      "triton": ">=3.8"
+     },
      "candidates": 1
     },
     {
@@ -16560,13 +16739,16 @@
       "k": "7168",
       "w_scale.dtype": "float32"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_shuffled_16x16_n2048_k7168",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/triton/block_fp8_linear_shuffled_16x16_n2048_k7168/80f489f92ac89f22.json",
+     "speedup": 1.314,
+     "microseconds": 15.6,
+     "requires": {
+      "aiter": ">=0.1.29",
+      "triton": ">=3.8"
+     },
      "candidates": 1
     },
     {
@@ -16576,13 +16758,16 @@
       "k": "7168",
       "w_scale.dtype": "float32"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_shuffled_16x16_n2048_k7168",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/triton/block_fp8_linear_shuffled_16x16_n2048_k7168/80f489f92ac89f22.json",
+     "speedup": 1.428,
+     "microseconds": 16.1,
+     "requires": {
+      "aiter": ">=0.1.29",
+      "triton": ">=3.8"
+     },
      "candidates": 1
     },
     {
@@ -16592,13 +16777,16 @@
       "k": "7168",
       "w_scale.dtype": "float32"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_shuffled_16x16_n2048_k7168",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/triton/block_fp8_linear_shuffled_16x16_n2048_k7168/80f489f92ac89f22.json",
+     "speedup": 1.604,
+     "microseconds": 16.3,
+     "requires": {
+      "aiter": ">=0.1.29",
+      "triton": ">=3.8"
+     },
      "candidates": 1
     },
     {
@@ -16608,13 +16796,16 @@
       "k": "7168",
       "w_scale.dtype": "float32"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_shuffled_16x16_n2048_k7168",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/triton/block_fp8_linear_shuffled_16x16_n2048_k7168/80f489f92ac89f22.json",
+     "speedup": 1.257,
+     "microseconds": 16.3,
+     "requires": {
+      "aiter": ">=0.1.29",
+      "triton": ">=3.8"
+     },
      "candidates": 1
     },
     {
@@ -16624,13 +16815,16 @@
       "k": "7168",
       "w_scale.dtype": "float32"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_shuffled_16x16_n2048_k7168",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/triton/block_fp8_linear_shuffled_16x16_n2048_k7168/80f489f92ac89f22.json",
+     "speedup": 1.217,
+     "microseconds": 22.6,
+     "requires": {
+      "aiter": ">=0.1.29",
+      "triton": ">=3.8"
+     },
      "candidates": 1
     },
     {
@@ -16640,13 +16834,16 @@
       "k": "7168",
       "w_scale.dtype": "float32"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_shuffled_16x16_n2048_k7168",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/triton/block_fp8_linear_shuffled_16x16_n2048_k7168/80f489f92ac89f22.json",
+     "speedup": 1.527,
+     "microseconds": 22.8,
+     "requires": {
+      "aiter": ">=0.1.29",
+      "triton": ">=3.8"
+     },
      "candidates": 1
     },
     {
@@ -16656,7 +16853,7 @@
       "k": "7168",
       "w_scale.dtype": "float32"
      },
-     "reason": "not_measured",
+     "reason": "not_qualified",
      "kernel": null,
      "language": null,
      "path": null,
@@ -16672,13 +16869,16 @@
       "k": "7168",
       "w_scale.dtype": "float32"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_shuffled_16x16_n2048_k7168",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/triton/block_fp8_linear_shuffled_16x16_n2048_k7168/80f489f92ac89f22.json",
+     "speedup": 1.199,
+     "microseconds": 23.4,
+     "requires": {
+      "aiter": ">=0.1.29",
+      "triton": ">=3.8"
+     },
      "candidates": 1
     },
     {
@@ -16688,13 +16888,16 @@
       "k": "7168",
       "w_scale.dtype": "float32"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_shuffled_16x16_n2048_k7168",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/triton/block_fp8_linear_shuffled_16x16_n2048_k7168/80f489f92ac89f22.json",
+     "speedup": 1.412,
+     "microseconds": 24.2,
+     "requires": {
+      "aiter": ">=0.1.29",
+      "triton": ">=3.8"
+     },
      "candidates": 1
     },
     {
@@ -16704,13 +16907,16 @@
       "k": "7168",
       "w_scale.dtype": "float32"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_shuffled_16x16_n2048_k7168",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/triton/block_fp8_linear_shuffled_16x16_n2048_k7168/80f489f92ac89f22.json",
+     "speedup": 1.417,
+     "microseconds": 24.9,
+     "requires": {
+      "aiter": ">=0.1.29",
+      "triton": ">=3.8"
+     },
      "candidates": 1
     },
     {
@@ -16720,13 +16926,16 @@
       "k": "7168",
       "w_scale.dtype": "float32"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_shuffled_16x16_n2048_k7168",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/triton/block_fp8_linear_shuffled_16x16_n2048_k7168/80f489f92ac89f22.json",
+     "speedup": 1.074,
+     "microseconds": 25.4,
+     "requires": {
+      "aiter": ">=0.1.29",
+      "triton": ">=3.8"
+     },
      "candidates": 1
     },
     {
@@ -16736,13 +16945,16 @@
       "k": "7168",
       "w_scale.dtype": "float32"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_shuffled_16x16_n2048_k7168",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/triton/block_fp8_linear_shuffled_16x16_n2048_k7168/80f489f92ac89f22.json",
+     "speedup": 1.379,
+     "microseconds": 25.9,
+     "requires": {
+      "aiter": ">=0.1.29",
+      "triton": ">=3.8"
+     },
      "candidates": 1
     },
     {
@@ -16752,13 +16964,16 @@
       "k": "7168",
       "w_scale.dtype": "float32"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_shuffled_16x16_n2048_k7168",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/triton/block_fp8_linear_shuffled_16x16_n2048_k7168/80f489f92ac89f22.json",
+     "speedup": 1.127,
+     "microseconds": 27.9,
+     "requires": {
+      "aiter": ">=0.1.29",
+      "triton": ">=3.8"
+     },
      "candidates": 1
     },
     {
@@ -16768,13 +16983,16 @@
       "k": "7168",
       "w_scale.dtype": "float32"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_shuffled_16x16_n2048_k7168",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/triton/block_fp8_linear_shuffled_16x16_n2048_k7168/80f489f92ac89f22.json",
+     "speedup": 1.106,
+     "microseconds": 28.8,
+     "requires": {
+      "aiter": ">=0.1.29",
+      "triton": ">=3.8"
+     },
      "candidates": 1
     },
     {
@@ -16784,7 +17002,7 @@
       "k": "7168",
       "w_scale.dtype": "float32"
      },
-     "reason": "not_measured",
+     "reason": "not_qualified",
      "kernel": null,
      "language": null,
      "path": null,
@@ -16800,13 +17018,16 @@
       "k": "7168",
       "w_scale.dtype": "float32"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "block_fp8_linear_shuffled_16x16_n2048_k7168",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/block_fp8_linear/impls/triton/block_fp8_linear_shuffled_16x16_n2048_k7168/80f489f92ac89f22.json",
+     "speedup": 1.326,
+     "microseconds": 31.5,
+     "requires": {
+      "aiter": ">=0.1.29",
+      "triton": ">=3.8"
+     },
      "candidates": 1
     },
     {
@@ -16816,7 +17037,7 @@
       "k": "7168",
       "w_scale.dtype": "float32"
      },
-     "reason": "not_measured",
+     "reason": "not_qualified",
      "kernel": null,
      "language": null,
      "path": null,
@@ -16832,7 +17053,7 @@
       "k": "7168",
       "w_scale.dtype": "float32"
      },
-     "reason": "not_measured",
+     "reason": "not_qualified",
      "kernel": null,
      "language": null,
      "path": null,
@@ -16848,7 +17069,7 @@
       "k": "7168",
       "w_scale.dtype": "float32"
      },
-     "reason": "not_measured",
+     "reason": "not_qualified",
      "kernel": null,
      "language": null,
      "path": null,
