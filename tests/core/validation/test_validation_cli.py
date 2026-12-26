@@ -2,37 +2,11 @@
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
 import json
-import subprocess
 
 import pytest
 
+from aklr.core.validation import command
 from aklr.core.validation.command import main
-
-
-@pytest.fixture
-def empty_repo(tmp_path, monkeypatch):
-    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    subprocess.run(
-        [
-            "git",
-            "-C",
-            str(tmp_path),
-            "-c",
-            "user.name=Test",
-            "-c",
-            "user.email=test@example.invalid",
-            "-c",
-            "commit.gpgsign=false",
-            "commit",
-            "--allow-empty",
-            "-qm",
-            "empty repository",
-        ],
-        check=True,
-    )
-    (tmp_path / "aklr/plugins").mkdir(parents=True)  # the scope lists the op directories
-    monkeypatch.chdir(tmp_path)
-    return tmp_path
 
 
 def _statuses(directory):
@@ -52,6 +26,13 @@ def test_empty_validation_skips_every_validator(empty_repo):
         ("sanitize", "skipped"),
         ("verify", "skipped"),
     ]
+
+
+def test_a_validation_uses_the_prebuilt_kernels(empty_repo, monkeypatch):
+    used = []
+    monkeypatch.setattr(command, "use_prebuilt", lambda: used.append("prebuilt"))
+    assert main(["--devices", "0", "--out", str(empty_repo / "report")]) == 0
+    assert used == ["prebuilt"]
 
 
 @pytest.mark.parametrize(

@@ -25,6 +25,7 @@ Variables owned by other projects (SGLang's, vLLM's and aiter's switches, the ve
 |---|---|---|---|
 | `AKLR_SOFT_MIN_SPEEDUP` | `float` | `1.03` | Validation only: the least speedup over its opponent at which a kernel file the base already holds stays admitted (Soft Entry), a finite number at most 1.05 (the Hard Entry); dispatch does not read it. |
 | `AKLR_MEASURED_DIR` | `Path \| None` | unset | A directory laid out like the checkout whose schemas replace the committed ones they name, e.g. the schemas/ directory a validation run writes. Unset serves the committed schemas. |
+| `AKLR_REQUIRE_PREBUILT` | `Path \| None` | unset | Validation only: the `--report` of the `python -m aklr aot` that compiled the run's kernels. A candidate the bench would have to compile is then a platform fault, unless the report has it unsupported; the Baseline still compiles. |
 
 ## Kernel cache
 

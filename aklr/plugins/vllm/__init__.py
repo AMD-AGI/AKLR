@@ -11,6 +11,7 @@ import pkgutil
 from collections.abc import Callable
 from typing import Any
 
+from aklr.core.aot import use_prebuilt
 from aklr.core.contract.locate import op_packages
 from aklr.core.platform import env
 from aklr.core.runtime import _vllm_hook_registry as _hooks
@@ -48,6 +49,8 @@ def register() -> None:
 def _register() -> None:
     # Validate switches before changing any framework bindings.
     aiter_plugin, all_disabled = env.AKLR_AITER_PLUGIN, env.all_disabled()
+    if not all_disabled:
+        use_prebuilt()
     if aiter_plugin == "capture":
         # the sglang plugin's: it enables AKLR around sglang's decode CUDA graph captures
         raise ValueError("AKLR_AITER_PLUGIN=capture: the vllm plugin has no capture-only mode; use 1 or 0")

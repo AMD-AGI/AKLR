@@ -57,6 +57,15 @@ git clone https://github.com/AMD-AGI/AKLR.git && cd AKLR
 pip install -e .
 ```
 
+A kernel compiles at its first call. To compile them ahead of time instead, on a machine that needs no GPU, make a wheel in the same image and install it beside AKLR:
+
+```bash
+python -m aklr aot --under aklr/plugins/aiter --root /tmp/aklr-aot --wheel dist   # gfx950/MI355X; --target for another
+pip install --no-index --no-compile dist/aklr_prebuilt-*.whl
+```
+
+The SGLang and vLLM plugins and `aklr validate` then use the wheel's directory as the kernel cache, unless `AKLR_KERNEL_CACHE_DIR`, `TRITON_CACHE_DIR` or `FLYDSL_RUNTIME_CACHE_DIR` names another. It must be writable: a kernel the wheel lacks compiles into it. The wheel installs only beside the AKLR, torch, Triton and FlyDSL that compiled it, and has no kernel that runs on several ranks or plans on the GPU.
+
 ## Usage
 
 SGLang loads AKLR at startup and, with `AKLR_SGLANG_PLUGIN=1`, runs AKLR's kernels through the SGLang plugin. vLLM also loads AKLR, but no vLLM code calls AKLR's ops yet. Other code calls aiter's functions: with `AKLR_AITER_PLUGIN=1` aiter asks AKLR's provider (`aklr/plugins/aiter/provider`) about each call it routes, and runs its own kernel for a call AKLR declines.

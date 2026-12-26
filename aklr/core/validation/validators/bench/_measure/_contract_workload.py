@@ -75,7 +75,7 @@ class ContractWorkload:
             for name in self.distributions
         )
 
-    def draw(self, input_set: str, device: Any, rank: int = 0) -> dict[str, Any]:
+    def draw(self, input_set: str, device: Any, rank: int = 0, *, draws_data: bool = True) -> dict[str, Any]:
         return semantics.row_major_inputs(
             self.schema_json,
             self.workload_json,
@@ -83,6 +83,7 @@ class ContractWorkload:
             input_set=input_set,
             device=str(device),
             rank=rank,
+            draws_data=draws_data,
         ) | self.workload_json.get("scalars", {})
 
     def assemble_call(self, row_major_args: Mapping[str, Any], device: str | torch.device) -> dict[str, Any]:

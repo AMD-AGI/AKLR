@@ -345,6 +345,14 @@ def test_the_compat_patches_apply_with_aklr_on_or_off(monkeypatch, register_call
     assert register_calls[0] == "compat sglang"
 
 
+@pytest.mark.parametrize("disabled", ["0", "1"])
+def test_the_prebuilt_kernels_are_used_unless_aklr_is_off(monkeypatch, register_calls, disabled):
+    monkeypatch.setattr(plugin, "use_prebuilt", lambda: register_calls.append("prebuilt"))
+    monkeypatch.setenv("AKLR_DISABLE", disabled)
+    plugin.register()
+    assert ("prebuilt" in register_calls) == (disabled == "0")
+
+
 def test_any_other_switch_value_ends_the_process(monkeypatch, register_calls):
     monkeypatch.setenv("AKLR_SGLANG_PLUGIN", "true")
     with pytest.raises(SystemExit, match="AKLR_SGLANG_PLUGIN"):

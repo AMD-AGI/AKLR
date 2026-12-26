@@ -6,16 +6,17 @@ from __future__ import annotations
 
 import hashlib
 import math
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
+from aklr.core.aot import Toolchain
 from aklr.core.validation.validators._extract._extractor import IsaExtractor
 from aklr.core.validation.validators._extract._launch import KernelLaunch
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from aklr.core.contract.op import OpContract
-    from aklr.core.runtime.builder import Runnable
+    from aklr.core.platform.device import DeviceTarget
 
 __all__ = ["TritonIsaExtractor"]
 
@@ -37,26 +38,13 @@ class TritonIsaExtractor(IsaExtractor, name="triton"):
         super().__init__(schema_file, schema_path, directory, first, count)
         self._recorded: list[tuple[Any, list[int], tuple[Any, ...]]] = []
 
-    def _install(self, schema: OpContract) -> None:
-        from triton.compiler.compiler import CompiledKernel
+    @contextmanager
+    def _compiling(self, target: DeviceTarget) -> Iterator[str]:
+        def record(kernel: Any, grid: tuple[int, int, int], args: tuple[Any, ...]) -> None:
+            self._recorded.append((kernel, list(grid), args))
 
-        recorded = self._recorded
-
-        def run(kernel: Any) -> Any:
-            def record(grid_x: int, grid_y: int, grid_z: int, *launcher: Any) -> None:
-                recorded.append((kernel, [grid_x, grid_y, grid_z], launcher[6:]))
-
-            return record
-
-        CompiledKernel.run = property(run)
-        CompiledKernel.launch_metadata = lambda kernel, grid, stream, *args: None
-
-    def _built(self, runnable: Runnable) -> None:
-        from triton.backends.compiler import GPUTarget
-        from triton.runtime import driver
-
-        target = GPUTarget("hip", self._arch, 64)
-        driver.active.get_current_target = lambda: target
+        with Toolchain.resolve("triton").compile_only(target, record):
+            yield "cpu"
 
     def _launches(self, tensors: dict[str, Any], mutable: set[str]) -> list[dict[str, Any]]:
         launches = []

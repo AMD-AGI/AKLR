@@ -17,6 +17,7 @@ from aklr.core.validation._execution import RunnerCrashed, TaskTimeout
 from aklr.core.validation.validators.bench._measure._built_kernel import BuiltKernel
 from aklr.core.validation.validators.bench._measure._contract_workload import ContractWorkload
 from aklr.core.validation.validators.bench._measure._op_bench import OpBench
+from aklr.core.validation.validators.bench._measure._prebuilt import prebuilt
 from aklr.core.validation.validators.bench._measure._profile import MeasurementProfile
 from aklr.core.validation.validators.bench._measure._result import WorkloadResult
 from aklr.core.validation.validators.report._finding import FindingCode, FindingRaised, Outcome
@@ -95,7 +96,8 @@ class BenchTask:
                 return TypeAdapter(list[WorkloadResult]).dump_json(results).decode()
             try:
                 with FindingCode.BUILD_FAILED.failing_every_rank("building the Candidate"):
-                    candidate = BuiltKernel.build(self.schema, device)
+                    with prebuilt(self.schema_path, self.schema.kernel.language):
+                        candidate = BuiltKernel.build(self.schema, device)
             except FindingRaised as failure:
                 results = self.failed(failure.code, failure.detail)
             else:

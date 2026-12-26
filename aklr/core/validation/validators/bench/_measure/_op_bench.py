@@ -19,6 +19,7 @@ from aklr.core.validation.validators.bench._measure._built_kernel import BuiltKe
 from aklr.core.validation.validators.bench._measure._contract_workload import ContractWorkload
 from aklr.core.validation.validators.bench._measure._input_sampler import InputSampler
 from aklr.core.validation.validators.bench._measure._output_check import OutputCheck
+from aklr.core.validation.validators.bench._measure._prebuilt import prebuilt
 from aklr.core.validation.validators.bench._measure._profile import MeasurementProfile
 from aklr.core.validation.validators.bench._measure._result import WorkloadResult
 from aklr.core.validation.validators.report._finding import FindingCode, FindingRaised
@@ -118,7 +119,9 @@ class OpBench(Registrable):
             del input_sets
             with FindingCode.CANDIDATE_RAISED.failing_every_rank(f"trial {trial}"):
                 bound = self.candidate.bind(inputs, plan.key.axes, sizes)
-                output_check.verify(reference_outputs, bound(), trial)
+                with prebuilt(self.schema_path, schema.kernel.language):
+                    outputs = bound()
+                output_check.verify(reference_outputs, outputs, trial)
             yield inputs
 
     def sampler(self, plan: WorkloadPlan) -> InputSampler:

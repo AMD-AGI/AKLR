@@ -12,13 +12,14 @@ import signal
 import struct
 import subprocess
 import traceback
+from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from aklr.core.common import Registrable
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
 
     from aklr.core.contract.op import OpContract
     from aklr.core.contract.spec import KernelSpec
@@ -52,7 +53,19 @@ class IsaExtractor(Registrable):
         return next((target for target in kernel.targets or () if target.arch is not None), None)
 
     def _install(self, schema: OpContract) -> None:
-        raise NotImplementedError
+        pass
+
+    @contextmanager
+    def _compiling(self, target: DeviceTarget) -> Iterator[str]:
+        import torch
+
+        from aklr.core.aot import gpu_host
+
+        if torch.cuda.is_available():
+            yield "cuda"
+        else:
+            with gpu_host(target):
+                yield "cpu"
 
     def _built(self, runnable: Runnable) -> None:
         pass
@@ -136,36 +149,32 @@ class IsaExtractor(Registrable):
                 try:
                     ctypes.CDLL(None).prctl(PR_SET_PDEATHSIG, signal.SIGKILL)
                     signal.alarm(WORKLOAD_TIMEOUT_SECONDS)
-                    device = "cuda" if torch.cuda.is_available() else "cpu"
-                    if device == "cpu":
-                        torch.cuda.current_stream = lambda device=None: None
-                        torch.cuda.current_device = lambda: 0
-                        torch._C._cuda_getCurrentRawStream = lambda index=0: 0
                     contract = ContractRegistry.default().get(schema.contract_id)
                     self._where = self._directory / re.sub(r"[^\w=,.-]", "_", axes_text(workload.axes))
                     mutable = set(contract.mutable_tensors)
                     self._uninitialized = set(contract.allocated_outputs)
                     tensors: dict[str, Any] = {}
                     failure = None
-                    try:
-                        drawn = ContractWorkload.of(schema, workload.axes)
-                        call = drawn.assemble_call(drawn.draw("trial 0", device), device)
-                        for output in contract.allocated_outputs:
-                            dtype = semantics.torch_dtypes(drawn.point.dtypes[output])[0]
-                            call[output] = torch.empty(
-                                contract.storage_shape_of(output, drawn.point), dtype=dtype, device=device
-                            )
-                        tensors = {name: value for name, value in call.items() if torch.is_tensor(value)}
-                        runnable = BuilderRegistry.get_instance().build(schema)
-                        self._built(runnable)
-                        runnable(**call)
-                    except Exception as e:  # noqa: BLE001
-                        message = " ".join(str(e).split())[:300]
-                        failure = {"failure": f"extract: {type(e).__name__}: {message}"}
-                    launched: list[dict[str, Any]] = []
-                    for fields in self._launches(tensors, mutable):
-                        if fields not in launched:
-                            launched.append(fields)
+                    with self._compiling(target) as device:
+                        try:
+                            drawn = ContractWorkload.of(schema, workload.axes)
+                            call = drawn.assemble_call(drawn.draw("trial 0", device), device)
+                            for output in contract.allocated_outputs:
+                                dtype = semantics.torch_dtypes(drawn.point.dtypes[output])[0]
+                                call[output] = torch.empty(
+                                    contract.storage_shape_of(output, drawn.point), dtype=dtype, device=device
+                                )
+                            tensors = {name: value for name, value in call.items() if torch.is_tensor(value)}
+                            runnable = BuilderRegistry.get_instance().build(schema)
+                            self._built(runnable)
+                            runnable(**call)
+                        except Exception as e:  # noqa: BLE001
+                            message = " ".join(str(e).split())[:300]
+                            failure = {"failure": f"extract: {type(e).__name__}: {message}"}
+                        launched: list[dict[str, Any]] = []
+                        for fields in self._launches(tensors, mutable):
+                            if fields not in launched:
+                                launched.append(fields)
                     if failure is not None:
                         launched.append(failure)
                     nothing = {"failure": f"extract: the call launched no {self.LANGUAGE} kernel"}

@@ -8,9 +8,11 @@ from concurrent.futures import Future
 from pathlib import Path
 
 import pytest
+import torch
 from pydantic import TypeAdapter
 
 from aklr.core.contract.op import OpContract
+from aklr.core.contract.semantics import Deepseekv4Fp8KvCacheDistribution, FiniteDistribution
 from aklr.core.contract.spec import WorkloadSpec
 from aklr.core.platform import toolchain
 from aklr.core.platform.device import DeviceTarget
@@ -764,3 +766,23 @@ def test_a_trial_draws_its_workloads_own_scalars() -> None:
     schema = case.contract.narrow(case.point, workloads=[workload], kernel=_kernel())
     inputs = InputSampler(schema, workload.axes).draw(0, 0, "cpu")
     assert inputs["epsilon"] == workload.scalars["epsilon"] != 1e-6
+
+
+@pytest.mark.parametrize("contract_id", ["mega_moe@1.0", "fp8_paged_mqa_logits@1.0"])
+def test_a_draw_without_data_keeps_the_shapes_and_the_indices(
+    contract_id: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    schema = OpCase.of(contract_id).schema()
+    axes = schema.workloads[0].axes
+    drawn = InputSampler(schema, axes).draw(0, 0, "cpu")
+    for distribution in (FiniteDistribution, Deepseekv4Fp8KvCacheDistribution):
+        monkeypatch.setattr(distribution, "sample", lambda *_: pytest.fail("data was drawn"))
+    inputs = InputSampler(schema, axes, draws_data=False).draw(0, 0, "cpu")
+    assert inputs.keys() == drawn.keys()
+    for name, value in inputs.items():
+        if not torch.is_tensor(value):
+            assert value == drawn[name]
+            continue
+        assert (value.shape, value.dtype) == (drawn[name].shape, drawn[name].dtype)
+        is_data = value.is_floating_point() or value.dtype in (torch.int8, torch.uint8)
+        assert is_data or torch.equal(value, drawn[name])

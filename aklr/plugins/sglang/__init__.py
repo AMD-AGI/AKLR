@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import importlib
 
+from aklr.core.aot import use_prebuilt
 from aklr.core.contract.locate import op_packages
 from aklr.core.platform import env
 from aklr.core.runtime.dispatch import register_sglang_plugin
@@ -27,6 +28,8 @@ def register() -> None:
 
 def _register() -> None:
     aiter_plugin, all_disabled = env.AKLR_AITER_PLUGIN, env.all_disabled()
+    if not all_disabled:
+        use_prebuilt()
     # fixes of the code sglang serves on, with AKLR on or off: AKLR_COMPAT_PATCHES=none runs it as installed
     compat.apply("sglang")
     register_sglang_plugin()
