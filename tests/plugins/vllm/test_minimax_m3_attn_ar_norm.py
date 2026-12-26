@@ -105,7 +105,7 @@ def test_the_route_is_on_the_decoder_layers_binding_with_vllms_parameters_for_vl
     import inspect
 
     assert ROUTE.caller == f"{MODEL}.MiniMaxM3DecoderLayer.forward"
-    assert ROUTE.versions == ("0.35.0",)
+    assert ROUTE.versions == ("0.35.0", "0.36.0")
     assert list(inspect.signature(ROUTE.route).parameters) == VLLM_PARAMS
 
 

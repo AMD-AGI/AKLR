@@ -19,7 +19,7 @@ _MODULE = "vllm.models.minimax_m3.amd.ops.nvfp4_sparse_decode.host"
 _CALLER = (
     "vllm.models.minimax_m3.amd.sparse_attention_nvfp4.MiniMaxM3SparseRocmNvfp4Impl.forward_decode_mxfp8"
 )
-_VERSIONS = ("0.35.0",)
+_VERSIONS = ("0.35.0", "0.36.0")
 _GROUP = "m3_nvfp4_sparse_decode"
 
 

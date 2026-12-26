@@ -19,7 +19,7 @@ from aklr.plugins.vllm.models.muse_spark import api
 DECLARED = {declared.callee: declared.route for declared in hook.routes()}
 POOL = DECLARED["vllm.models.muse_spark.amd.model.MuseSparkMoE._pool"]
 DEFER_NORM = DECLARED["vllm.models.muse_spark.amd.model.fused_rmsnorm_expand"]
-EXPERTS_APPLY = DECLARED["vllm.models.muse_spark.amd.muse_moe_runner.MuseSparkAiterExperts.apply"]
+EXPERTS_APPLY = DECLARED["vllm.models.muse_spark.amd.muse_moe_runner.MuseSparkAiterRouteExperts.apply"]
 BF16 = torch.bfloat16
 # a step of 4 rows over a group of 2 ranks, 2 rows a rank; rows of 64 values, 34 bytes packed
 TP, STEP_ROWS, RANK_ROWS, POOLED, TOPK = 2, 4, 2, 64, 2
@@ -87,7 +87,7 @@ class MuseSparkMoE:
 
 
 class Experts(SimpleNamespace):
-    """vLLM's MuseSparkAiterExperts of an expert-parallel MoE without tensor parallelism, as the experts' route
+    """vLLM's MuseSparkAiterRouteExperts of an expert-parallel MoE without tensor parallelism, as the experts' route
     reads it; ``parked``: the route buffer it was handed to return, ``parked_mask``: the mask beside it."""
 
     def _park_route_output(self, output, expert_map=None):

@@ -40,9 +40,13 @@ __all__ = [
 ]
 
 _LOGGER = logging.getLogger(__name__)
-_VERSIONS = ("0.35.0",)
-# the routes whose callee and its call are vLLM 0.34.0's on vLLM 0.35.0 too
-_BOTH = ("0.34.0", "0.35.0")
+_VERSIONS = ("0.35.0", "0.36.0")
+# the routes whose callee and its call are vLLM 0.34.0's on vLLM 0.35.0 and 0.36.0 too
+_BOTH = ("0.34.0", "0.35.0", "0.36.0")
+# the routes whose callee vLLM 0.36.0 changed: the pooling takes the pre-FFN norm's FP8 rows (fp8_act), and the
+# experts a route a row are MuseSparkAiterRouteExperts (0.35.0's MuseSparkAiterExperts, now the base of its MXFP4,
+# FP8 and gfx1250 W4A4 experts)
+_036 = ("0.36.0",)
 _NORM_EXPERTS_GROUP = "muse_spark.norm_experts"
 # set on the pooled rows whose pre-expert norm the experts apply: (weight, eps, gain_center)
 _DEFERRED_NORM = "_aklr_muse_deferred_norm"
@@ -102,7 +106,7 @@ def muse_spark_moe(
 @vllm_route(
     "vllm.model_executor.layers.linear.ReplicatedLinear.forward",
     "vllm.models.muse_spark.amd.model.MuseSparkTorchLinearMethod.apply",
-    versions=("0.33.0rc1.dev910", "0.33.0", "0.34.0", "0.35.0"),
+    versions=("0.33.0rc1.dev910", "0.33.0", "0.34.0", "0.35.0", "0.36.0"),
 )
 def _torch_linear(self, layer, x, bias=None):
     """The MoE pooler and unpooler, which vLLM runs through F.linear, as aiter's GEMM, which AKLR's aiter
@@ -143,9 +147,9 @@ def _torch_linear(self, layer, x, bias=None):
 @vllm_route(
     "vllm.models.muse_spark.amd.model.MuseSparkMoE.forward",
     "vllm.models.muse_spark.amd.model.MuseSparkMoE._pool",
-    versions=_VERSIONS,
+    versions=_036,
 )
-def _pool(self, hidden_states, shard=None):
+def _pool(self, hidden_states, shard=None, fp8_act=None):
     """vLLM 0.35.0's pooling of a layer's MoE (the pooler, then the pre-expert norm) under TP8, from SHARDED_ROWS'
     to LAST_ROWS' rows of a step that is not token-sharded: the pooler as this rank's eighth through torch's GEMM
     and the TP all-gather (_tp_shard), as on 0.34.0, then vLLM's own pooling of the pooled rows. vLLM 0.35.0 gives
@@ -154,9 +158,13 @@ def _pool(self, hidden_states, shard=None):
     this call is told: that step is vLLM's, or where muse_spark_moe_owned serves the layer's experts,
     ``_pool_quantized``'s; any other pooler or call is vLLM's. vLLM's decode MoE (a step of up to 2048 rows on a
     layer with MXFP4 experts) calls the pooler itself and not this function: the shard takes the layers and steps
-    it leaves, and a step AKLR's fused MoE ops run, which pool through this function."""
+    it leaves, and a step AKLR's fused MoE ops run, which pool through this function. vLLM 0.36.0 hands an FP8
+    pooler (its online fp8_per_channel) the pre-FFN norm's per-token FP8 rows and scales (``fp8_act``): that
+    pooling is vLLM's."""
     import torch.nn.functional as F
 
+    if fp8_act is not None:
+        return FallbackReason.OUT_OF_CONTRACT
     if shard is not None:
         return _pool_quantized(self, hidden_states, shard)
     pooler = getattr(self, "pooler", None)
@@ -447,7 +455,7 @@ def _combine_hidden_states(self, hidden_states):
 @vllm_route(
     "vllm.models.muse_spark.amd.model.MuseSparkMoE._pool",
     "vllm.models.muse_spark.amd.model.fused_rmsnorm_expand",
-    versions=_VERSIONS,
+    versions=_036,
     group=_NORM_EXPERTS_GROUP,
 )
 def _defer_norm(x, weight, eps, gain_center, input_scale, repeats):
@@ -518,8 +526,8 @@ def _would_serve(x, weight, eps, gain_center, layer) -> bool | None:
 
 @vllm_route(
     "vllm.model_executor.layers.fused_moe.modular_kernel.FusedMoEKernelModularImpl._fused_experts",
-    "vllm.models.muse_spark.amd.muse_moe_runner.MuseSparkAiterExperts.apply",
-    versions=_VERSIONS,
+    "vllm.models.muse_spark.amd.muse_moe_runner.MuseSparkAiterRouteExperts.apply",
+    versions=_036,
     group=_NORM_EXPERTS_GROUP,
 )
 def _experts_apply(
@@ -708,8 +716,8 @@ def _finalize_map(experts, expert_mask):
 
 @vllm_route(
     "vllm.model_executor.layers.fused_moe.modular_kernel.FusedMoEKernelModularImpl._finalize",
-    "vllm.models.muse_spark.amd.muse_moe_runner.MuseSparkAiterExperts.finalize_weight_and_reduce_impl",
-    versions=_VERSIONS,
+    "vllm.models.muse_spark.amd.muse_moe_runner.MuseSparkAiterRouteExperts.finalize_weight_and_reduce_impl",
+    versions=_036,
     group=_NORM_EXPERTS_GROUP,
 )
 def _finalize_impl(self):

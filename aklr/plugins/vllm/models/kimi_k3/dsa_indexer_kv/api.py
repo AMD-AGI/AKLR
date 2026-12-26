@@ -95,7 +95,7 @@ def _check(indexer, x: torch.Tensor) -> bool:
 @vllm_route(
     "vllm.model_executor.layers.mla.MultiHeadLatentAttentionWrapper.forward",
     "vllm.models.kimi_k3.amd.dsa.KimiK3DSAIndexer.forward",
-    versions=("0.35.0",),
+    versions=("0.35.0", "0.36.0"),
 )
 def _forward(self, hidden_states, index_q_input, positions=None, rotary_emb=None):
     """vLLM's indexer forward with wk_index and wv_index given by the op: inside a capture at rows an eager call

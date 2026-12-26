@@ -22,10 +22,12 @@ CALLEE = "vllm.model_executor.layers.attention.mla_attention.MLAAttention.forwar
 
 
 class ROCMAiterMLASparseImpl:
-    """A stand-in with the name of the impl the route takes."""
+    """A stand-in with the name of the impl the route takes, over vLLM's fp8_ds_mla cache, without sinks."""
 
     dcp_world_size = WORLD
     scale = 0.072
+    kv_cache_dtype = "fp8_ds_mla"
+    sinks = None
 
     def __init__(self):
         self.topk_indices_buffer = torch.zeros((16, TOPK), dtype=torch.int32)
@@ -163,6 +165,26 @@ def test_a_mixed_step_hands_the_op_its_prefill_requests_alone(seen):
 )
 def test_what_every_rank_has_alike_declines_before_the_group(seen, changed):
     layer, q, kv_cache, metadata, out = layer_and_step(seen, api.MIN_TOKENS, **changed)
+    assert FORWARD_IMPL(layer, q, None, None, kv_cache, metadata, out) is FallbackReason.OUT_OF_CONTRACT
+    assert seen.calls == [] and seen.served == 0
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"kv_cache_dtype": "fp8"},
+        {"kv_cache_dtype": "auto"},
+        {"sinks": torch.zeros(HEADS)},
+        {"use_hisparse": True},
+    ],
+    ids=["plain_fp8_rows", "bf16_rows", "sinks", "hisparse"],
+)
+def test_what_vllm_036_builds_the_impl_with_under_dcp_besides_fp8_ds_mla_is_vllms(seen, changed):
+    """vLLM 0.35.0 built the sparse impl under DCP only over fp8_ds_mla without sinks; 0.36.0 also over plain
+    576-wide rows (its LSE-merge DCP path), with sinks, and with HiSparse: none is the op's records or attention."""
+    layer, q, kv_cache, metadata, out = layer_and_step(seen, api.MIN_TOKENS)
+    for name, value in changed.items():
+        setattr(layer.impl, name, value)
     assert FORWARD_IMPL(layer, q, None, None, kv_cache, metadata, out) is FallbackReason.OUT_OF_CONTRACT
     assert seen.calls == [] and seen.served == 0
 

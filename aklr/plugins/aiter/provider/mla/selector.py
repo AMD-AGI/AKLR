@@ -36,7 +36,9 @@ def _sm_scale(q, sm_scale):
 _NVFP4 = ("q_aux", "kv_aux", "nvfp4_params", "nvfp4_lse")
 
 
-@selector("mla_decode_fwd")
+# aiter's contract v2 (aiter 42154d8e) adds the keyword-only has_partials: False says the schedule has no split rows,
+# which only lets aiter's kernel skip their reduce. AKLR's kernel, with its own schedule, computes the same either way
+@selector("mla_decode_fwd", version=2)
 def _select_mla_decode_fwd(args, kwargs):
     (
         q,
@@ -205,6 +207,7 @@ def _run_mla_decode_fwd(
     kv_aux=None,
     nvfp4_params=None,
     nvfp4_lse=None,
+    has_partials=True,
 ):
     sm_scale = _sm_scale(q, sm_scale)
     cprr = _cprr_call(
@@ -287,9 +290,11 @@ def _flash_mla_call(
     }
 
 
-@selector("mla_paged_decode")
+# aiter's contract v2 (aiter 42154d8e) adds q_scale, the dequant scale of an fp8 query (1.0 for a bf16 one)
+@selector("mla_paged_decode", version=2)
 def _select_mla_paged_decode(args, kwargs):
-    # min_kv_seq_len only promises aiter's kernel a lower bound; return_lse only drops the lse
+    # min_kv_seq_len only promises aiter's kernel a lower bound; return_lse only drops the lse. AKLR's kernel
+    # applies no query scale: a call with one is aiter's
     (
         q_nope,
         q_pe,
@@ -304,7 +309,10 @@ def _select_mla_paged_decode(args, kwargs):
         kv_scale,
         _min_kv_seq_len,
         _return_lse,
+        q_scale,
     ) = args
+    if q_scale != 1.0:
+        return None
     call = _flash_mla_call(
         q_nope, q_pe, kv_c, page_table, seq_info, sm_scale, k_pe, kv_pe_offset, use_2d_view, kv_scale
     )
@@ -329,6 +337,7 @@ def _run_mla_paged_decode(
     kv_scale,
     min_kv_seq_len,
     return_lse,
+    q_scale,
 ):
     call_args, call_kwargs = _flash_mla_call(
         q_nope, q_pe, kv_c, page_table, seq_info, sm_scale, k_pe, kv_pe_offset, use_2d_view, kv_scale

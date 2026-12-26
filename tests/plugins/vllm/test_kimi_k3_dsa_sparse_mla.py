@@ -79,10 +79,14 @@ def k31_call(**changes):
         {"heads": 128},
         {"dcp_world_size": 1},
         {"qk_rope_head_dim": 0},
+        {"use_hisparse": True},
+        {"sinks": torch.zeros(api.HEADS)},
     ],
-    ids=["16_heads", "128_heads", "no_dcp", "no_rope"],
+    ids=["16_heads", "128_heads", "no_dcp", "no_rope", "hisparse", "sinks"],
 )
 def test_another_model_goes_back_to_vllm_before_any_tensor_is_made(op, no_allocation, changes):
+    """vLLM 0.36.0 builds the impl under DCP with attention sinks too, and with HiSparse (top-k resolved into a hot
+    buffer, through the backend's common path): neither is the op's."""
     impl, q, pool, metadata = k31_call(**changes)
     no_allocation()
     assert FORWARD_MQA(impl, q, pool, metadata, None) is FallbackReason.OUT_OF_CONTRACT

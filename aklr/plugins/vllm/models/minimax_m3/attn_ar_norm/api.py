@@ -35,7 +35,7 @@ from aklr.plugins.vllm.models.minimax_m3.attn_ar_norm.contract import MINIMAX_M3
 __all__ = ["forget", "minimax_m3_attn_ar_norm", "peer_group", "serve", "step_out_of_contract"]
 
 _LOGGER = logging.getLogger(__name__)
-_VERSIONS = ("0.35.0",)
+_VERSIONS = ("0.35.0", "0.36.0")
 _WHAT = "MiniMax-M3 attention all-reduce and norm"
 _ID = MINIMAX_M3_ATTN_AR_NORM.contract_id
 _SEEN: set[str] = set()

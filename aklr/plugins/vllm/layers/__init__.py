@@ -5,7 +5,6 @@
 ``model_executor/layers`` and ``v1/attention``."""
 
 from aklr.plugins.vllm.layers import (
-    aiter_fa_metadata,
     dcp,
     fused_moe_router,
     mla_query_heads,
@@ -14,7 +13,6 @@ from aklr.plugins.vllm.layers import (
 )
 
 __all__ = [
-    "aiter_fa_metadata",
     "dcp",
     "fused_moe_router",
     "mla_query_heads",

@@ -191,28 +191,6 @@ shuffle; inside a graph capture, a tile not yet run eagerly gives way to the gro
 tile. Checked against aiter's row-major batched GEMM
 in `tests/plugins/sglang/models/test_deepseek_v4_wo_a_fp8_preshuffled.py` (gfx950) and by running the model.
 
-## vLLM's AITER flash-attention metadata, a route with no op behind it
-
-`vllm/layers/aiter_fa_metadata.py` (vLLM 0.34.0 and 0.35.0, any model whose attention runs on vLLM's ROCm AITER
-flash-attention backend, `AiterFlashAttentionMetadataBuilder`). For a batch with prompt rows vLLM's `build` copies
-the batch's sequence lengths from the device (`seq_lens.cpu()`), which waits for everything the device has queued:
-under async scheduling, for the step before. It reads the copy on the prompt rows alone, where the lengths are on
-the host already (`seq_lens_cpu_upper_bound`, which vLLM documents as precise for prefill rows). The route runs
-vLLM's `build` with that bound in the place of the device lengths and hands the device lengths on to the metadata:
-it changes when the host waits, not what is computed, so it has no contract and no `aklr validate`.
-
-- Taken: an eager batch in vLLM's order whose rows past the decodes are all longer than the builder's
-  `reorder_batch_threshold` and reported by the runner as prefilling (`is_prefilling`), with decodes of more than
-  one row or none. Left to vLLM: a batch with no prompt row (vLLM makes no copy there), decodes of one row beside
-  prompt rows (their sliding-window table reads the device lengths), a graph capture, the batches vLLM makes up for
-  warm-up and profiling, and a speculator's builder (it reports no row as prefilling).
-- Each builder's first batch the route can take is compared with vLLM's copy, once; a difference turns the route
-  off for that builder. Later batches rest on vLLM's statement about the bound.
-- Where it pays: steps that mix decode rows with a chunk of a prompt under async scheduling and speculative
-  decoding (Muse Spark at 48 requests, MI355X x8, TP8). A server that has no such step sees no change.
-- `AKLR_DISABLE=vllm_aiter_fa_host_seq_lens@1.0` turns it off (the id names the route for that alone). Tests:
-  `tests/plugins/vllm/test_aiter_fa_metadata.py`.
-
 ## Muse Spark's sharded pooler, unpooler and draft fc on vLLM, routes with no op behind them
 
 `vllm/models/muse_spark/_tp_shard.py`, reached from the pooler's route: on vLLM 0.34.0 the one on its PyTorch
@@ -265,8 +243,8 @@ changes which GEMMs and which of vLLM's collectives run, not what they compute, 
   parallelism), each rank's pooler and unpooler get that rank's own rows, and the route leaves them whole without
   a check: it takes the MoE's projections only in a forward that carries no `dp_metadata`, which also leaves data
   parallelism alone (not run). The draft's fc reads the target's hidden states, the same on every rank.
-- Run on vLLM 0.34.0 and 0.35.0; on another release (the pooler's GEMM route is hooked on 0.33 too) every rank
-  multiplies the whole weight.
+- Run on vLLM 0.34.0 and 0.35.0, and declared on 0.36.0, where what it reads of vLLM is unchanged; on another
+  release (the pooler's GEMM route is hooked on 0.33 too) every rank multiplies the whole weight.
 - On vLLM 0.35.0 the pooler on MI355X goes through vLLM's default GEMM, which `_torch_linear` does not see, so the
   route is on `MuseSparkMoE._pool`: 72 to 512 rows, the shard through torch's `F.linear`. vLLM tells that call
   whether the step's residual stream is cut by token over the ranks (an eager step of
@@ -276,7 +254,8 @@ changes which GEMMs and which of vLLM's collectives run, not what they compute, 
   ops run pools through `_pool` and is sharded too. The skinny shard at 16 to 32 rows and the unpooler's shard are
   0.34.0's alone: `_pool` asks for no skinny shard, and the unpooler goes through vLLM's default GEMM too. The
   row counts and the times above were measured on 0.34.0, where the whole pooler was AKLR's kernel, and not again
-  on 0.35.0.
+  on 0.35.0. vLLM 0.36.0 keeps the route there; an FP8 pooler (its online `fp8_per_channel`), which `_pool` is
+  handed the pre-FFN norm's FP8 rows for (`fp8_act`), stays vLLM's.
 - The sharded projection is bitwise the same on every rank, and one bf16 rounding from F.linear's (0.03% of the
   outputs differ by one step).
 - `AKLR_DISABLE=muse_spark_tp_shard@1.0` turns it off (the id names the route for that alone; it has no contract).
@@ -296,7 +275,8 @@ bias) is vLLM's.
 ## Muse Spark's residual stream kept by rows on vLLM, a route with no op behind it
 
 `vllm/models/muse_spark/_row_stream.py`, a route on `LlamaForCausalLM.forward -> MuseSparkModel.forward` (vLLM
-0.34.0 and 0.35.0, where a step vLLM shards by token itself or runs as `decode_moe` stays vLLM's, TP8 with expert parallelism). A step that carries a chunk of a prompt (8192 rows with
+0.34.0 to 0.36.0, where a step vLLM shards by token itself or runs as `decode_moe` stays vLLM's, and so does a model with
+0.36.0's FP8 QKV projection, `o_proj`, pooler or unpooler, TP8 with expert parallelism). A step that carries a chunk of a prompt (8192 rows with
 `--max-num-batched-tokens 8192`) is eager and bound by the device, and under TP8 every rank holds the whole
 residual stream: after each of a layer's two all-reduces every rank repeats the same work on all the rows (the
 boundary norm, the router and the pooler after the attention's; the unpooler and the next boundary norm after the
@@ -418,8 +398,8 @@ not what is computed, so it has no contract and no `aklr validate`.
 
 ## Muse Spark's token-sharded attention with every rank's weights on vLLM, a route with no op behind it
 
-`vllm/models/muse_spark/_shard_attention.py`, a route on `MuseSparkAttention.forward` (vLLM 0.35.0, TP with expert
-parallelism). From vLLM 0.35.0 an eager step that carries a chunk of a prompt keeps the residual stream by token
+`vllm/models/muse_spark/_shard_attention.py`, a route on `MuseSparkAttention.forward` (vLLM 0.35.0 and 0.36.0, TP with
+expert parallelism; vLLM 0.36.0's FP8 QKV projection runs `forward_fp8`, not this function). From vLLM 0.35.0 an eager step that carries a chunk of a prompt keeps the residual stream by token
 across the ranks (`TokenShard`), and a layer's attention all-gathers [n, 8192] before its QKV projection and
 reduce-scatters [n, 8192] after `o_proj`. Where every rank holds every rank's QKV, O-gate and `o_proj` weights, a
 rank projects its own rows for every rank's heads in one GEMM, and the ranks exchange [n, 1280] and [n, 1024]

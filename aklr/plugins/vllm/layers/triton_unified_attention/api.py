@@ -51,7 +51,7 @@ def _batch_invariant() -> bool:
 @vllm_route(
     "vllm.v1.attention.backends.triton_attn.TritonAttentionImpl.forward",
     "vllm.v1.attention.backends.triton_attn.unified_attention",
-    versions=("0.35.0",),
+    versions=("0.35.0", "0.36.0"),
 )
 def _unified_attention(
     q,

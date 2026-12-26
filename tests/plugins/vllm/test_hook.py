@@ -655,7 +655,7 @@ def test_the_layer_kernels_take_the_decoders_forward_on_the_vllms_their_layers_a
     callee = "vllm.models.kimi_k3.amd.linear.KimiLinearModel.forward"
     (declaration,) = [d for d in DECLARED if d.callee == callee]
     assert declaration.caller == "vllm.models.kimi_k3.amd.linear.KimiLinearForCausalLM.forward"
-    assert declaration.versions == ("0.0.0+kk31.020490a.rocm100.rocm100", "0.34.0", "0.35.0")
+    assert declaration.versions == ("0.0.0+kk31.020490a.rocm100.rocm100", "0.34.0", "0.35.0", "0.36.0")
 
 
 def test_the_layer_kernels_routes_on_vllms_graph_machinery_are_on_the_kimi_k31_image_alone():
@@ -2677,10 +2677,10 @@ def o_proj_route(monkeypatch):
     return route, seen
 
 
-def test_the_o_proj_route_is_on_vllm_0_34_0_and_0_35_0_where_the_decoder_layer_calls_its_attention():
+def test_the_o_proj_route_is_on_vllm_0_34_0_to_0_36_0_where_the_decoder_layer_calls_its_attention():
     declared = [d for d in hook.routes() if d.callee == RUN_SELF_ATTN]
     assert [(d.caller.rsplit(".", 1)[-1], d.versions) for d in declared] == [
-        ("forward_attn_residual", ("0.34.0", "0.35.0"))
+        ("forward_attn_residual", ("0.34.0", "0.35.0", "0.36.0"))
     ]
 
 

@@ -102,7 +102,7 @@ def test_the_routes_are_one_group_with_the_decode_indexers_on_its_forward_for_vl
         assert (
             route.caller == "vllm.models.minimax_m3.amd.indexer_nvfp4.MiniMaxM3IndexerRocmNvfp4Impl.forward"
         )
-        assert route.versions == ("0.35.0",) and route.group == "m3_nvfp4_index_topk_decode"
+        assert route.versions == ("0.35.0", "0.36.0") and route.group == "m3_nvfp4_index_topk_decode"
 
 
 def test_the_push_waits_for_the_top_k_and_the_op_takes_both(routes):

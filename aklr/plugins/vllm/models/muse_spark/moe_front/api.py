@@ -33,12 +33,13 @@ from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm import ranks
 from aklr.plugins.vllm.hook import original, vllm_route
+from aklr.plugins.vllm.models.muse_spark._fp8 import fp8_dense
 from aklr.plugins.vllm.models.muse_spark.moe_front.contract import MUSE_SPARK_MOE_FRONT
 
 __all__ = ["Front", "committed_rows", "forget", "front", "muse_spark_moe_front"]
 
 _LOGGER = logging.getLogger(__name__)
-_VERSIONS = ("0.35.0",)
+_VERSIONS = ("0.35.0", "0.36.0")
 _WHAT = "Muse Spark MoE front"
 _ID = MUSE_SPARK_MOE_FRONT.contract_id
 _IN_A_CAPTURE = "first reached inside a graph capture: the peer memory is set up outside one"
@@ -164,6 +165,8 @@ def front(moe, hidden_states) -> Front | FallbackReason:
             "LoRA on the router or pooler",
             any(hasattr(getattr(moe, name), "base_layer") for name in ("router", "pooler")),
         ),
+        # vLLM 0.36.0's online FP8 of the pooler: its weight is not the bf16 matrix the op takes
+        ("an FP8 pooler", fp8_dense(getattr(moe, "pooler", None))),
     )
     failed = [name for name, bad in checks if bad]
     if failed:

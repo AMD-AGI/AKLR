@@ -182,7 +182,7 @@ def ops(monkeypatch):
 def test_the_route_is_declared_on_vllm_0_35():
     (declared,) = (declared for declared in hook.routes() if declared.callee == CALLEE)
     assert declared.caller == "vllm.models.minimax_m3.amd.model.MiniMaxM3SparseAttention.forward"
-    assert declared.versions == ("0.35.0",)
+    assert declared.versions == ("0.35.0", "0.36.0")
 
 
 def test_the_route_takes_vllms_parameters():

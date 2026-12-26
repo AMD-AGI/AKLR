@@ -36,7 +36,7 @@ __all__ = ["kimi_k3_kda_spec_fused"]
 _LOGGER = logging.getLogger(__name__)
 _MODULE = "vllm.models.kimi_k3.amd.kda.KimiK3DeltaAttention"
 _CALLER = "vllm.models.kimi_k3.amd.kda.KimiK3DeltaAttention.forward"
-_VERSIONS = ("0.35.0",)
+_VERSIONS = ("0.35.0", "0.36.0")
 _SEEN: set[str] = set()
 
 

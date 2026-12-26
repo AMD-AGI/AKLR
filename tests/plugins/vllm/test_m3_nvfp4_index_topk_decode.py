@@ -67,7 +67,7 @@ def test_the_routes_are_one_group_on_the_indexers_forward_for_vllm_0_35():
         assert (
             route.caller == "vllm.models.minimax_m3.amd.indexer_nvfp4.MiniMaxM3IndexerRocmNvfp4Impl.forward"
         )
-        assert route.versions == ("0.35.0",)
+        assert route.versions == ("0.35.0", "0.36.0")
 
 
 def test_the_scorers_call_waits_for_the_top_k_and_the_op_takes_both(calls):

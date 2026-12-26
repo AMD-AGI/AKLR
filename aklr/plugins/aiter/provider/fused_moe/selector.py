@@ -19,8 +19,9 @@ from aklr.plugins.aiter.provider.fused_moe.reference import SWIGLU_BF16_ROWS
 from aklr.plugins.aiter.provider.situv2_a4w4_moe.api import situv2_a4w4_moe
 
 
-# aiter's contract v2 adds w1_global_scale and w2_global_scale (NVFP4 weights); v1 is not superseded
-@selector("fused_moe", version=2)
+# aiter's contract v2 adds w1_global_scale and w2_global_scale (NVFP4 weights); v3 (aiter 42154d8e) the post-GEMM2
+# RMSNorm of each route (post_gemm2_rms_weight, its eps, a zero-centred weight). Neither older one is superseded
+@selector("fused_moe", version=3)
 def _select_fused_moe(args, kwargs):
     (
         hidden_states,
@@ -65,11 +66,15 @@ def _select_fused_moe(args, kwargs):
         deterministic,
         w1_global_scale,
         w2_global_scale,
+        post_gemm2_rms_weight,
+        _post_gemm2_rms_eps,
+        _post_gemm2_rms_zero_centered,
     ) = args
     # block_size_M other than -1 pins aiter's tile; the stage-2 scatter (ep_*) writes the rows into the peers'
     # buffers, where AKLR returns them; deterministic asks for a fixed order of the top-k sums, which AKLR's
     # is not; a global scale makes fp4x2 weights NVFP4 (E4M3 scales per 16, times the expert's), where AKLR's
-    # fp4 is MXFP4. aiter's sorting policy only schedules its own sort, the HERD routing factor only scales
+    # fp4 is MXFP4; a post-GEMM2 RMSNorm weight normalizes each route before the top-k sum, which AKLR's
+    # fused_moe does not (its eps and zero-centring mean nothing without the weight). aiter's sorting policy only schedules its own sort, the HERD routing factor only scales
     # herd_topk's candidates, and splitk asks aiter for a split of K, which moves only the order of the sums.
     if (
         block_size_M != -1
@@ -93,6 +98,7 @@ def _select_fused_moe(args, kwargs):
         or deterministic
         or w1_global_scale is not None
         or w2_global_scale is not None
+        or post_gemm2_rms_weight is not None
     ):
         return None
     a4w4 = _situv2_a4w4_kwargs(
@@ -288,6 +294,9 @@ def _run_fused_moe(
     deterministic,
     w1_global_scale,
     w2_global_scale,
+    post_gemm2_rms_weight,
+    post_gemm2_rms_eps,
+    post_gemm2_rms_zero_centered,
 ):
     # first, so that no failure below leaves it registered
     _drop_presort()

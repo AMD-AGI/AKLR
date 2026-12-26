@@ -1,6 +1,6 @@
 {
   "sglang_image": "lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e",
-  "vllm_image": "vllm/vllm-openai-rocm:v0.35.0-rocm101@sha256:6735b43d690efc66934ccd55485913b68350de626b832b07cd27f53763256ea7",
+  "vllm_image": "vllm/vllm-openai-rocm:v0.36.0-rocm101@sha256:84d624a56f77ef63dbe36063550838b510e7e7f088a00643669f1b4b56a044f1",
   "aiter_image": "lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e",
-  "aiter": "1bba3f6fa03caf95ebc0001ecc570151de82b412"
+  "aiter": "42154d8ee0a79aebe95ca621e9dbeac515eb36d5"
 }

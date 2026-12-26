@@ -63,7 +63,7 @@ def tp(monkeypatch):
 
 def test_the_route_is_on_the_tp_groups_device_communicator_for_vllm_0_35():
     assert ROUTE.caller == "vllm.distributed.parallel_state.GroupCoordinator._all_reduce_out_place"
-    assert ROUTE.versions == ("0.35.0",)
+    assert ROUTE.versions == ("0.35.0", "0.36.0")
 
 
 def test_a_minimax_prefill_all_reduce_takes_the_op_at_the_codec(tp):
