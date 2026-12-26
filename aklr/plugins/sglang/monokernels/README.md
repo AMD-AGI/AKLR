@@ -166,7 +166,7 @@ class Glm53Embed(DistOperator):
 
 **第 2 步：写 Reference、Baseline、Initializer。** 一般的写法见 [../../../core/README.md](../../../core/README.md) 第 2 节。这里的要求：
 
-- Reference 给出正确的结果。用算子自己的精度来计算：SGLang 用 bf16，Reference 就用 bf16。这个精度无法计算时，才用 fp32。
+- Reference 给出正确的结果。用什么精度计算，见 [../../../core/README.md](../../../core/README.md) 第 2.3 节。
 - Reference 里还要写判据（`criteria`），也就是 kernel 的结果离它多远算正确。数值的旁边要写明依据，例如 SGLang 自己的代码离 Reference 有多远。
 - 如果块的输出里带着原样传下去的输入，只比较块自己算出来的部分。例如一层的输出等于输入加上这一层算出来的部分，比较的是后者。
 - Baseline 调用 SGLang 自己的函数。它需要的通信环境在 `setup` 里建立，在 `teardown` 里拆除。
