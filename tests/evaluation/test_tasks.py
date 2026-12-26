@@ -1,27 +1,44 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""The five tasks, each on kernels of the made-up operator: what it passes and what it fails."""
+"""The tasks, each on kernels of the made-up operator: what it passes and what it fails."""
 
+import importlib.util
+import pickle
+import shutil
+import tempfile
+from pathlib import Path
+
+import pytest
 import torch
 
 from aklr.core.kernel import Kernel, TaskResult
+from aklr.core.kernel.build import BUILDERS, AsmBuilder
 from aklr.core.operator import Operator
 from aklr.evaluation.runner import evaluate_kernel
-from aklr.evaluation.tasks import TASKS
+from aklr.evaluation.tasks import TASKS, waitcheck
+from aklr.evaluation.tasks.race import _Emulator, on_device, read_reports
+from aklr.evaluation.tasks.waitcheck import (
+    CODE_OBJECTS,
+    check_code_objects,
+    write_flydsl_code_objects,
+    writes_before_barriers,
+)
 from tests.fake_op.kernels import (
     ASM_ENTRY,
     ASM_SOURCE,
+    DIST_SOURCE,
     HEAD,
     HIP_REGISTRATION,
     HIP_SOURCE,
     SOURCE,
     asm_kernel_file,
+    dist_workload,
     hip_kernel_file,
     kernel_file,
     workload,
 )
-from tests.machine import needs_gpu
+from tests.machine import needs_asm, needs_gpu, needs_gpus, needs_hip
 
 ROWS = 2**20  # 32 MB an input: a timing rotates through 16 copies of them, not through millions
 
@@ -31,7 +48,7 @@ def results(task: str, operator: type[Operator], kernels: list[dict]) -> list[li
     devices = [torch.cuda.current_device()] if TASKS[task].needs_gpu else []
     found = []
     for i, data in enumerate(kernels):
-        kernel = Kernel.from_json(f"000000c{i}", operator, data)
+        kernel = Kernel.from_json(f"{0xC0 + i:08x}", operator, data)
         of_workloads = evaluate_kernel(kernel, operator, [TASKS[task]], devices, seeds=[0])
         found.append([result.tasks[0] for result in of_workloads])
     return found
@@ -54,6 +71,11 @@ REJECTED = {  # what static_check says of a kernel -> the kernel
     + "    seed(0)\n    return a + b\n",
     "calls torch.save": "import torch.cuda\n" + HEAD + "    torch.save(a, 'a.pt')\n    return a + b\n",
     "calls print": HEAD + "    print(a)\n    return a + b\n",
+    "calls eval": HEAD + "    return eval('a + b')\n",
+    "calls __import__": HEAD + "    __import__('aiter')\n    return a + b\n",
+    "calls importlib.import_module": "import importlib\n"
+    + HEAD
+    + "    importlib.import_module('aiter')\n    return a + b\n",
     "a global statement": "CALLS = 0\n" + HEAD + "    global CALLS\n    CALLS += 1\n    return a + b\n",
 }
 HIP_REJECTED = {  # what it says of a hip kernel -> the kernel
@@ -65,6 +87,31 @@ HIP_REJECTED = {  # what it says of a hip kernel -> the kernel
         HIP_REGISTRATION, "// TORCH_LIBRARY_EXPAND(TORCH_EXTENSION_NAME, m)\n"
     ),
 }
+HIP_LAUNCH = "    hipLaunchKernelGGL("
+
+
+def hip_with(lines: str, before: str = HIP_LAUNCH) -> str:
+    """The made-up kernel's hip source, with lines put before another."""
+    return HIP_SOURCE.replace(before, lines + before)
+
+
+HIP_REFUSED = {  # what it says of a hip kernel that does what the process or a later call would notice
+    "uses hipDeviceSynchronize": hip_with("    (void)hipDeviceSynchronize();\n"),
+    "uses hipMalloc": hip_with("    void* p; (void)hipMalloc(&p, 4);\n"),
+    "uses hipMemcpy": hip_with("    (void)hipMemcpy(nullptr, nullptr, 0, hipMemcpyDeviceToDevice);\n"),
+    "uses getenv": hip_with('    (void)getenv("X");\n'),
+    "between calls: static int calls =": hip_with("static int calls = 0;\n", "at::Tensor run("),
+    "between calls: __device__ int calls;": hip_with("__device__ int calls;\n", "__global__"),
+    "between calls: thread_local": hip_with("thread_local int calls = 0;\n", "at::Tensor run("),
+}
+HIP_PASSED = [  # hip that static_check has nothing against
+    hip_with("    // hipMalloc, printf\n"),
+    hip_with("    (void)hipMemcpyAsync(nullptr, nullptr, 0, hipMemcpyDeviceToDevice, nullptr);\n"),
+    hip_with(
+        "static constexpr int kSize = 8;\nstatic inline int twice(int x) { return 2 * x; }\n", "__global__"
+    ),
+    hip_with("__device__ float half(float x) { const float y = x / 2; return y; }\n", "__global__"),
+]
 ASM_ENTRY_REJECTED = {  # what it says of an asm kernel's entry -> the entry
     "the operator's inputs, then launch": ASM_ENTRY.replace(", *, launch):", "):"),
     "must take launch keyword-only": ASM_ENTRY.replace(", *, launch):", ", launch=None):"),
@@ -111,6 +158,15 @@ def test_static_check_fails_a_hip_kernel_that_registers_ops_otherwise_than_once_
     (right,), *rejected = results("static_check", operator, kernels)
     assert right.passed
     for (result,), said in zip(rejected, HIP_REJECTED, strict=True):
+        assert not result.passed
+        assert said in result.reason
+
+
+def test_static_check_fails_a_hip_kernel_that_reaches_the_process_or_keeps_a_variable(operator):
+    passed = [hip_kernel_file([workload(4)], source) for source in HIP_PASSED]
+    assert [result.reason for (result,) in results("static_check", operator, passed)] == [None] * len(passed)
+    refused = [hip_kernel_file([workload(4)], source) for source in HIP_REFUSED.values()]
+    for (result,), said in zip(results("static_check", operator, refused), HIP_REFUSED, strict=True):
         assert not result.passed
         assert said in result.reason
 
@@ -194,3 +250,304 @@ def test_performance_times_the_kernel_and_the_baseline(operator):
     assert faster.passed is None and slower.passed is None  # measured, not judged
     assert faster.metrics["kernel_ms"] < faster.metrics["baseline_ms"]
     assert slower.metrics["kernel_ms"] > slower.metrics["baseline_ms"]
+
+
+HAZARD = "/k.co:gfx942[0]:kernel=sum@.text+0x0:.text+0x14: missing s_waitcnt lgkmcnt(0) before use of s2"
+
+
+@pytest.mark.parametrize(
+    ("script", "passed", "said"),
+    [
+        ("exit 0", True, None),
+        (f"echo '{HAZARD}'; exit 4", False, "sum@.text+0x0:.text+0x14: missing s_waitcnt lgkmcnt(0)"),
+        ("echo 'unknown instruction' >&2; exit 1", None, "not checked: 1 of 1 code objects: unknown instr"),
+    ],
+)
+def test_waitcheck_goes_by_what_the_tool_says_of_a_code_object(tmp_path, monkeypatch, script, passed, said):
+    monkeypatch.setattr(waitcheck, "writes_before_barriers", lambda code_object, arch: [])
+    tool = tmp_path / "rj_waitcheck"
+    tool.write_text(f"#!/bin/sh\n{script}\n")
+    tool.chmod(0o755)
+    verdict, reason = check_code_objects(str(tool), [Path("kernel.co")], "gfx942")
+    assert verdict is passed
+    assert reason is None if said is None else said in reason
+
+
+def test_waitcheck_passes_no_kernel_that_compiled_to_no_code_object():
+    verdict, reason = check_code_objects("rj_waitcheck", [], "gfx942")
+    assert verdict is None and reason.startswith("not checked")
+
+
+def test_waitcheck_does_not_check_a_kernel_without_the_tool(operator, monkeypatch):
+    monkeypatch.setenv("PATH", "")
+    kernel = Kernel.from_json("000000c0", operator, kernel_file([workload(4)]))
+    (result,) = TASKS["waitcheck"].run(kernel, operator, [0])
+    assert result.passed is None
+    assert "PATH" in result.reason
+
+
+def test_waitcheck_knows_the_compiled_files_of_every_language():
+    assert CODE_OBJECTS.keys() == BUILDERS.keys()
+
+
+class FlydslVersion:
+    """What FlyDSL's cache holds of a version it compiled, as far as waitcheck reads it."""
+
+    def __init__(self, module: str) -> None:
+        self._ir_text = module
+
+
+@pytest.mark.parametrize("before", ["bin = ", ""])  # FlyDSL 0.4's, and 0.5's
+def test_waitcheck_reads_the_code_objects_in_flydsls_cache(tmp_path, before):
+    code = r'"\7FELF\\41\22\00"'
+    module = f'gpu.binary @kernels [#gpu.object<#rocdl.target<chip = "gfx950">, {before}{code}>]'
+    for name in ("one", "two"):
+        (tmp_path / f"{name}.lock").touch()
+        (tmp_path / f"{name}.pkl").write_bytes(pickle.dumps(FlydslVersion(module)))
+    write_flydsl_code_objects(tmp_path)
+    written = [path.read_bytes() for path in tmp_path.glob("*.hsaco")]
+    assert written == [b'\x7fELF\\41"\0'] * 2
+
+
+@pytest.mark.parametrize("module", [None, "gpu.binary @kernels []"])
+def test_waitcheck_tells_of_flydsl_code_it_cannot_read(tmp_path, module):
+    (tmp_path / "one.lock").touch()
+    if module is not None:
+        (tmp_path / "one.pkl").write_bytes(pickle.dumps(FlydslVersion(module)))
+    with pytest.raises(ValueError, match="FlyDSL"):
+        write_flydsl_code_objects(tmp_path)
+
+
+needs_waitcheck = pytest.mark.skipif(shutil.which("rj_waitcheck") is None, reason="needs rj_waitcheck")
+
+
+@needs_gpu
+@needs_waitcheck
+@pytest.mark.parametrize(
+    "kernel_file_of",
+    [pytest.param(hip_kernel_file, marks=needs_hip), pytest.param(asm_kernel_file, marks=needs_asm)],
+)
+def test_waitcheck_passes_a_right_kernel(operator, kernel_file_of):
+    ((result,),) = results("waitcheck", operator, [kernel_file_of([workload(4)])])
+    assert result.passed, result.reason
+
+
+DIST_TRITON_SOURCE = """import torch.distributed as dist
+import triton
+import triton.language as tl
+
+
+@triton.jit
+def _copy(x, y, n):
+    i = tl.program_id(0) * 32 + tl.arange(0, 32)
+    tl.store(y + i, tl.load(x + i, mask=i < n), mask=i < n)
+
+
+def run(x):
+    y = x.new_empty(x.shape)
+    _copy[((x.numel() + 31) // 32,)](x, y, x.numel())
+    dist.all_reduce(y)
+    return y
+"""
+
+
+@needs_gpus(2)
+@needs_waitcheck
+@pytest.mark.parametrize(
+    "source, passed, said",
+    [
+        (DIST_TRITON_SOURCE, True, None),
+        (DIST_SOURCE, None, "compiled to no code object"),
+        (DIST_SOURCE.replace("return y", "raise ValueError('no')"), None, "compiling the kernel"),
+    ],
+)
+def test_waitcheck_goes_by_rank_0_for_a_kernel_of_several_gpus(dist_operator, source, passed, said):
+    kernel = Kernel.from_json("000000c0", dist_operator, kernel_file([dist_workload(2)], source))
+    (result,) = evaluate_kernel(kernel, dist_operator, [TASKS["waitcheck"]], [0, 1], seeds=[0])
+    assert result.tasks[0].passed is passed, result.tasks[0].reason
+    assert said is None or said in result.tasks[0].reason
+
+
+@needs_asm
+@needs_waitcheck
+def test_waitcheck_fails_code_that_misses_a_wait(operator, tmp_path):
+    first_wait = "    s_waitcnt lgkmcnt(0)\n    v_cmp_gt_i32"
+    assert first_wait in ASM_SOURCE
+    missing = ASM_SOURCE.replace(first_wait, "    v_cmp_gt_i32")
+    kernel = Kernel.from_json("000000c0", operator, asm_kernel_file([workload(4)], source=missing))
+    (tmp_path / "kernel.s").write_text(kernel.sources["kernel.s"])
+    AsmBuilder()._assemble(kernel, tmp_path, tmp_path / "kernel.co")  # only assembled: never run
+    tool = shutil.which("rj_waitcheck")
+    verdict, reason = check_code_objects(tool, [tmp_path / "kernel.co"], kernel.arch)
+    assert verdict is False
+    assert "missing s_waitcnt lgkmcnt(0)" in reason
+
+
+LOOP = """    s_mov_b32 s6, 2
+again:
+    s_barrier
+    ds_write_b32 v0, v1
+{wait}    s_sub_u32 s6, s6, 1
+    s_cmp_lg_u32 s6, 0
+    s_cbranch_scc1 again
+"""
+
+
+@needs_asm
+@pytest.mark.parametrize(
+    ("code", "missing"),
+    [
+        ("    ds_write_b32 v0, v1\n    s_barrier\n", 1),
+        ("    ds_write_b32 v0, v1\n    s_waitcnt vmcnt(0)\n    s_barrier\n", 1),
+        ("    ds_write_b32 v0, v1\n    s_waitcnt lgkmcnt(0)\n    s_barrier\n", 0),
+        ("    ds_write_b32 v0, v1\n    ds_read_b32 v2, v0\n    s_waitcnt lgkmcnt(1)\n    s_barrier\n", 0),
+        ("    ds_read_b32 v2, v0\n    ds_write_b32 v0, v1\n    s_waitcnt lgkmcnt(1)\n    s_barrier\n", 1),
+        ("    ds_read_b32 v2, v0\n    s_barrier\n", 0),  # reads are left in flight on purpose
+        (LOOP.format(wait=""), 1),  # only on the way back to the loop's head
+        (LOOP.format(wait="    s_waitcnt lgkmcnt(0)\n"), 0),
+    ],
+)
+def test_waitcheck_finds_a_write_to_lds_not_waited_for_at_a_barrier(operator, tmp_path, code, missing):
+    source = ASM_SOURCE.replace("done:\n", f"done:\n{code}")
+    kernel = Kernel.from_json("000000c0", operator, asm_kernel_file([workload(4)], source=source))
+    (tmp_path / "kernel.s").write_text(kernel.sources["kernel.s"])
+    AsmBuilder()._assemble(kernel, tmp_path, tmp_path / "kernel.co")  # only assembled: never run
+    found = writes_before_barriers(tmp_path / "kernel.co", kernel.arch)
+    assert len(found) == missing
+
+
+def race_of(kernel: str, symbol: str = "_Zsum") -> str:
+    """What the emulator reports of a race in a kernel of this name, _Zsum its symbol where the kernel
+    compiled it.
+    """
+    return (
+        f"RACE kernel={kernel} symbol={symbol} dispatch=2 type=LDS access=read reg=508 conflict=RAW\n"
+        "Race on LDS byte 508 [workgroup (0, 0, 0), wave 0, lane 0]: read-after-write (RAW).\nEND_RACE\n"
+    )
+
+
+@pytest.mark.parametrize(
+    "reports, error, passed, said",
+    [
+        ("", None, True, None),
+        (race_of("sum"), None, False, "sum: Race on LDS byte 508"),
+        (race_of("sum") * 5, None, False, "; and 2 more"),
+        (race_of("void ns::sum<4, (Kind)1>(int*)"), None, False, "Race"),
+        (race_of("?", "?"), None, False, "?: Race"),  # one that cannot be told is taken for the kernel's
+        (race_of("sum"), "not done", False, "sum: Race"),  # found before it died
+        (race_of("made_up_at_run_time"), None, False, "made_up_at_run_time: Race"),
+        (race_of("Cijk_Alik", "Cijk_Alik"), None, True, "not its own: Cijk_Alik"),
+        (race_of("Cijk_Alik", "Cijk_Alik"), "not done", None, "not checked: not done"),
+        ("", "ValueError: no", None, "not checked: ValueError: no"),
+    ],
+)
+def test_race_goes_by_what_the_emulator_reports_of_the_kernels_own_code(
+    reports, error, passed, said, tmp_path
+):
+    (tmp_path / "kernel.hsaco").write_bytes(b"\x7fELF\0_Zsum\0_Zsum.kd\0")
+    verdict, reason = read_reports(reports, tmp_path, error)
+    assert verdict is passed
+    assert reason is None if said is None else said in reason
+
+
+def test_race_does_not_take_the_reports_for_what_was_compiled():
+    emulator = _Emulator(None, tempfile.TemporaryDirectory())
+    (Path(emulator.directory.name) / "race.log").write_text(race_of("Cijk_Alik", "Cijk_Alik"))
+    assert read_reports(emulator.reports, emulator.compiled, None)[0] is True
+
+
+@pytest.mark.parametrize(
+    "module, passed",
+    [
+        (r'"\7FELF\00made\5Fup\00"', False),  # the symbol is in the code, not in the file as it is
+        (r'"\7FELF\00other\00"', True),
+        (None, False),  # FlyDSL did not keep it, so it may be the kernel's
+    ],
+)
+def test_race_finds_the_code_that_flydsl_compiled(tmp_path, module, passed):
+    cache = tmp_path / "FLYDSL_RUNTIME_CACHE_DIR"
+    cache.mkdir()
+    (cache / "one.lock").touch()
+    if module is not None:
+        (cache / "one.pkl").write_bytes(pickle.dumps(FlydslVersion(module)))
+    assert read_reports(race_of("made_up", "made_up"), tmp_path, None)[0] is passed
+
+
+def test_race_moves_inputs_as_they_were_made():
+    base = torch.arange(24.0).view(4, 6)
+    base.is_shuffled = True
+    moved = on_device({"a": base, "b": base.t()[1:], "n": 3, "none": None}, torch.device("cpu"))
+    assert moved["n"] == 3 and moved["none"] is None and moved["a"].is_shuffled
+    assert moved["b"].stride() == (1, 6) and torch.equal(moved["b"], base.t()[1:])
+    moved["a"].zero_()
+    assert not moved["b"].any()  # they share their storage
+    assert base.any()  # and not with those they were made from
+
+
+def test_race_does_not_check_a_kernel_without_the_tool(operator, monkeypatch):
+    monkeypatch.setenv("PATH", "")
+    (result,) = TASKS["race"].run(
+        Kernel.from_json("000000c0", operator, kernel_file([workload(4)])), operator, [0]
+    )
+    assert result.passed is None
+    assert "PATH" in result.reason
+
+
+HIP_RACE = HIP_SOURCE.replace(  # each thread passes its index through shared memory, to be read by another
+    "    if (i < n)",
+    "    __shared__ int64_t shared[256];\n    shared[threadIdx.x] = i;\n    BARRIER\n"
+    "    if (shared[255 - threadIdx.x] < 0) return;\n    if (i < n)",
+)
+
+
+needs_rocjitsu = pytest.mark.skipif(
+    shutil.which("rocjitsu") is None or importlib.util.find_spec("rocjitsu") is None,
+    reason="needs rocjitsu and its Python API",
+)
+
+
+@needs_hip
+@needs_rocjitsu
+@pytest.mark.parametrize("barrier, passed", [("__syncthreads();", True), ("", False)])
+def test_race_fails_threads_that_share_memory_without_a_barrier(operator, barrier, passed):
+    source = HIP_RACE.replace("BARRIER", barrier)
+    assert "shared[" in source
+    kernel = Kernel.from_json("000000c0", operator, hip_kernel_file([workload(256)], source=source))
+    (result,) = TASKS["race"].run(kernel, operator, [0])
+    assert result.passed is passed, result.reason
+    assert passed or "read-after-write" in result.reason
+
+
+@needs_hip
+@needs_rocjitsu
+def test_race_checks_the_next_kernel_after_one_that_raises_or_dies(operator):
+    raises = HEAD + "    raise ValueError('no')\n"
+    dies = "import os\n" + HEAD + "    os.abort()\n"
+    kernels = [
+        kernel_file([workload(4)], raises),
+        kernel_file([workload(4)], dies),
+        hip_kernel_file([workload(4)]),
+    ]
+    (raised,), (died,), (right,) = results("race", operator, kernels)
+    assert raised.passed is None and "ValueError: no" in raised.reason
+    assert died.passed is None and died.reason.startswith("not checked")
+    assert right.passed, right.reason
+
+
+@needs_hip
+@needs_rocjitsu
+@pytest.mark.parametrize("barrier, passed", [("__syncthreads();", True), ("", False)])
+def test_race_runs_a_kernel_of_several_gpus_on_as_many_ranks(dist_operator, barrier, passed):
+    source = HIP_RACE.replace("BARRIER", barrier)
+    for of_two, of_one in (
+        ("const at::Tensor& a, const at::Tensor& b, bool negate) {", "const at::Tensor& a) {"),
+        ("b.data_ptr<float>()", "a.data_ptr<float>()"),
+        ("negate ? -1.0f : 1.0f", "1.0f"),
+        ("Tensor a, Tensor b, bool negate=False", "Tensor x"),
+    ):
+        assert of_two in source
+        source = source.replace(of_two, of_one)
+    kernel = Kernel.from_json("000000c0", dist_operator, hip_kernel_file([dist_workload(2)], source))
+    (result,) = evaluate_kernel(kernel, dist_operator, [TASKS["race"]], [], seeds=[0])
+    assert result.tasks[0].passed is passed, result.tasks[0].reason
+    assert passed or "read-after-write" in result.tasks[0].reason

@@ -11,13 +11,17 @@ from aklr.evaluation.tasks.base import Task
 
 # AKLR's own code, and the engines: a kernel calling the function it replaces would be asked for again
 NOT_IMPORTED = ("aklr", "aiter", "sglang", "vllm")
-# calls whose effect is the whole process's: torch's settings and random state, files, the terminal, exiting
+# calls whose effect is the whole process's: torch's settings and random state, files, the terminal, exiting;
+# and those that run code or import a module this check does not see
 PROCESS_WIDE = (  # each a prefix of what is called
     *("torch.set_", "torch.cuda.set_", "torch.use_deterministic_algorithms", "torch.cuda.stream"),
     *("torch.manual_seed", "torch.seed", "torch.cuda.manual_seed", "torch.cuda.seed"),
-    *("torch.save", "torch.load"),
+    *("torch.save", "torch.load", "importlib."),
 )
-PROCESS_WIDE_BUILTINS = ("open", "print", "input", "breakpoint", "exit", "quit")
+PROCESS_WIDE_BUILTINS = (
+    *("open", "print", "input", "breakpoint", "exit", "quit"),
+    *("eval", "exec", "compile", "__import__", "globals", "vars"),
+)
 # in a hip kernel's sources: what is not code, a macro that registers ops, and the two uses a kernel may make
 HIP_COMMENT_OR_LITERAL = re.compile(
     r"//[^\n]*|/\*.*?\*/|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'", re.DOTALL
@@ -27,6 +31,20 @@ HIP_EXPAND = re.compile(
     r"#\s*define\s+TORCH_LIBRARY_EXPAND\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*TORCH_LIBRARY\s*\(\s*\1\s*,\s*\2\s*\)"
 )
 HIP_REGISTRATION = re.compile(r"\bTORCH_LIBRARY_EXPAND\s*\(\s*TORCH_EXTENSION_NAME\s*,\s*\w+\s*\)")
+# what it may not use: calls that wait for the GPU, allocate, launch by other means than a stream's order, or
+# reach the environment, files, the terminal or the process; and variables that outlive a call
+HIP_REFUSED = re.compile(
+    r"\b(?:hip(?:DeviceSynchronize|StreamSynchronize|EventSynchronize|SetDevice"
+    r"|DeviceReset|DeviceEnablePeerAccess|LaunchHostFunc|StreamAddCallback)"
+    r"|hip(?:Malloc|Free|HostMalloc|HostFree|ExtMalloc|Ipc|StreamCreate|Graph|Module)\w*"
+    r"|hip(?:Memcpy|Memset)(?!\w*Async)\w*(?=\s*\()|cuda[A-Z]\w*"
+    r"|getenv|secure_getenv|setenv|putenv|system|popen|fopen|freopen|dlopen"
+    r"|printf|fprintf|puts|cout|cerr|clog|exit|quick_exit|abort)\b"
+)
+HIP_STATE = re.compile(
+    r"\b(?:__managed__|thread_local)\b"
+    r"|\b(?:static|__device__)\b(?![^;{}()]*\b(?:const|constexpr|operator)\b)[^;{}()]*[;=]"
+)
 # In an asm kernel's assembly: what is not code, the metadata, which is YAML, the directive that names the
 # GPU the assembly is for, and a directive, after the labels of its line.
 ASM_COMMENT = re.compile(r"/\*.*?\*/|//[^\n]*|;[^\n]*", re.DOTALL)
@@ -63,7 +81,8 @@ class StaticCheckTask(Task):
       AKLR nor an engine; and that they leave the process as it was, with no global or nonlocal statement
       and no call in PROCESS_WIDE.
     - A hip kernel's sources: that they register ops once, in the entry's file and under the name the
-      library is built by, as a second registration under one name aborts the process loading it.
+      library is built by, as a second registration under one name aborts the process loading it; that
+      they use nothing in HIP_REFUSED; and that they keep no variable from one call to the next.
     - An asm kernel's assembly: that each file names the kernel's arch as its target; that it reads no
       other file; and that it is written as instructions, not as data, but for the instructions of
       ASM_WRITTEN_AS_WORDS, whose words are checked to be theirs.
@@ -96,7 +115,7 @@ def _rejections(kernel: Kernel, operator: type[Operator]) -> list[str]:
         rejections += _at(path, sorted({*_imports(tree), *_process_wide(tree)}))
     for path, source in kernel.sources.items():
         if kernel.language == "hip":
-            rejections += _at(path, _registrations(source, path == file))
+            rejections += _at(path, [*_registrations(source, path == file), *_hip_refused(source)])
         if kernel.language == "asm" and path.endswith(".s"):
             rejections += _at(path, _assembly(source, kernel.arch))
     return rejections
@@ -134,6 +153,14 @@ def _registrations(source: str, is_entry: bool) -> Iterator[tuple[int, str]]:
             yield _line(code, found.start()), f"{found[0]} other than as {registered} in the entry's file"
     if is_entry and len(registrations) != 1:
         yield 1, f"registers ops {len(registrations)} times, not once, by {registered}"
+
+
+def _hip_refused(source: str) -> Iterator[tuple[int, str]]:
+    code = HIP_COMMENT_OR_LITERAL.sub(_blank, source)
+    for found in HIP_REFUSED.finditer(code):
+        yield _line(code, found.start()), f"uses {found[0]}"
+    for found in HIP_STATE.finditer(code):
+        yield _line(code, found.start()), f"keeps a variable between calls: {' '.join(found[0].split())}"
 
 
 def _assembly(source: str, arch: str) -> Iterator[tuple[int, str]]:

@@ -32,8 +32,8 @@ kernel 评测完，打印它的报告，每条 workload 一行：
 
 ```
 kernel 32f29bb3 on gfx942 (MI300X), seed 0, repeats 3
-m=1  n=6144  k=2048  n_blocks=48  k_blocks=16  static_check pass  correctness pass  cudagraph pass  torch_compile pass  performance measured  1.52x  qualified
-m=2  n=6144  k=2048  n_blocks=48  k_blocks=16  static_check pass  correctness pass  cudagraph pass  torch_compile pass  performance measured  1.51x  qualified
+m=1  n=6144  k=2048  n_blocks=48  k_blocks=16  static_check pass  correctness pass  cudagraph pass  torch_compile pass  waitcheck pass  race pass  performance measured  1.52x  qualified
+m=2  n=6144  k=2048  n_blocks=48  k_blocks=16  static_check pass  correctness pass  cudagraph pass  torch_compile pass  waitcheck pass  race pass  performance measured  1.51x  qualified
 ...
 ```
 
@@ -49,8 +49,8 @@ python3 -m aklr evaluate --tasks static_check \
 
 | 参数 | 含义 | 默认值 |
 |---|---|---|
-| `--kernels` | 要评测的 kernel 文件或目录，可以给多个。给目录时，评测它下面所有的 `impls/<架构>/*.json` | `aklr/plugins` 下所有适用于本机 GPU 架构的 kernel。只运行 `static_check` 时是所有架构的 kernel |
-| `--tasks` | 要运行的 task，用逗号分隔，按给出的顺序运行 | 全部 5 个 |
+| `--kernels` | 要评测的 kernel 文件或目录，可以给多个。给目录时，评测它下面所有的 `impls/<架构>/*.json` | `aklr/plugins` 下所有适用于本机 GPU 架构的 kernel。只运行不需要 GPU 的 task 时是所有架构的 kernel |
+| `--tasks` | 要运行的 task，用逗号分隔，按给出的顺序运行 | 全部 7 个 |
 | `--devices` | 使用哪几张 GPU，例如 `4,5,6,7` | 全部 |
 | `--seed` | 随机种子 | `0` |
 | `--repeats` | 使用几个种子。每个种子为每条 workload 生成至少一组输入 | `1` |
@@ -60,16 +60,16 @@ kernel 文件必须放在算子目录的 `impls/<架构>/` 下，目录名里的
 
 ## 2 Task
 
-一个 kernel 依次经过 5 个 task：`static_check`、`correctness`、`cudagraph`、`torch_compile`、`performance`。
+一个 kernel 依次经过 7 个 task：`static_check`、`correctness`、`cudagraph`、`torch_compile`、`waitcheck`、`race`、`performance`。
 
-前 4 个给出通过或不通过，`performance` 只给出耗时。只有 `static_check` 不需要 GPU。
+前 6 个给出通过或不通过，`performance` 只给出耗时。`static_check` 和 `race` 不需要 GPU。
 
 每个 task 检查什么，以及计划中的 task，见 [TASK_LIST.md](TASK_LIST.md)。
 
 ## 3 评测的过程
 
 1. 读入全部 kernel 文件。有 kernel 文件写得不对，或者有两个 kernel 的编号相同，直接报错退出，不评测任何 kernel。在一次评测里编号不能重复，即使这两个 kernel 属于不同的算子或不同的 GPU 架构。
-2. 跳过本机无法评测的 kernel，并打印原因。有两种情况：kernel 的架构与本机 GPU 不同；kernel 或算子声明的 `requires` 本机不满足。所有 kernel 都被跳过时，报错退出。只运行 `static_check` 时不跳过任何 kernel。
+2. 跳过本机无法评测的 kernel，并打印原因。有两种情况：kernel 的架构与本机 GPU 不同；kernel 或算子声明的 `requires` 本机不满足。所有 kernel 都被跳过时，报错退出。只运行不需要 GPU 的 task 时不跳过任何 kernel。
 3. 检查剩下的 kernel。下面任何一项有问题，直接报错退出，不评测任何 kernel：
    - 算子的 Reference 比较的张量，与算子定义里会被写入的张量不一致。会被写入的张量是指所有输出，以及被原地修改的输入。
    - kernel 的 workload 引用的 trace 文件不存在。
@@ -79,7 +79,7 @@ kernel 文件必须放在算子目录的 `impls/<架构>/` 下，目录名里的
    - 一条 workload 的 `ranks` 是它需要的 GPU 数量。评测在 `--devices` 的前 `ranks` 张 GPU 上各启动一个进程，这些进程组成一个 torch.distributed 进程组，其中每个进程称为一个 rank。
    - 每个进程开始时调用 Reference 和 Baseline 的 `setup()`，全部 task 通过后调用 `teardown()`。
    - 所有 rank 都通过，这条 workload 才算通过。耗时取最慢的 rank。
-6. 每个 kernel 按顺序经过各个 task。`static_check` 在主进程里运行，其余 task 在一个新的进程里运行，每个 kernel 一个进程。
+6. 每个 kernel 按顺序经过各个 task。`static_check` 在主进程里运行，`race` 在模拟 GPU 的进程里运行，其余 task 在一个新的进程里运行，每个 kernel 一个进程。
 7. 一个 kernel 在某个 task 上只要有一条 workload 没通过，就不再运行后面的 task。
 8. 一个 kernel 在一个 task 上最多运行 30 分钟。进程报错、意外退出或超时，在这个进程里评测的 workload 在这个 task 上都记为不通过，原因写进报告。
 9. 报告和结果文件不等全部 kernel 结束才写：kernel 按顺序评测完一个，就写出一个。
@@ -98,7 +98,7 @@ kernel 文件必须放在算子目录的 `impls/<架构>/` 下，目录名里的
 第一行是 kernel 的编号、架构、GPU 型号、种子和 `--repeats`。之后每条 workload 一行，从左到右依次是：
 
 - workload 的各个维度，例如 `m=1`、`m=17..32`（范围）。如果这个 kernel 的各条 workload 在某个输入上不同，例如数据类型，这个输入也显示在这里。
-- 每个 task 的结论：`pass`、`FAIL`，`performance` 是 `measured` 或 `not measured`，它运行时报错则是 `FAIL`。没有运行的 task 不显示。
+- 每个 task 的结论：`pass`、`FAIL`，`performance` 是 `measured` 或 `not measured`，它运行时报错则是 `FAIL`。`waitcheck` 和 `race` 没能检查时也是 `not measured`。没有运行的 task 不显示。
 - 加速比，例如 `1.52x`。没有测出耗时时不显示。
 - `qualified` 或 `not qualified`：这个 kernel 在这条 workload 上能不能被运行时使用。这一列是按 core 的规则算出来的，不是 evaluation 判定的。
 
@@ -106,15 +106,15 @@ kernel 文件必须放在算子目录的 `impls/<架构>/` 下，目录名里的
 
 ```
 kernel 86f75258 on gfx942 (MI300X), seed 0, repeats 3
-m=1  n=3072  static_check pass  correctness pass  cudagraph pass  torch_compile pass  performance measured  1.01x  not qualified
-m=2  n=3072  static_check pass  correctness pass  cudagraph pass  torch_compile pass  performance measured  1.46x  qualified
+m=1  n=3072  static_check pass  correctness pass  cudagraph pass  torch_compile pass  waitcheck pass  race pass  performance measured  1.01x  not qualified
+m=2  n=3072  static_check pass  correctness pass  cudagraph pass  torch_compile pass  waitcheck pass  race pass  performance measured  1.46x  qualified
 ...
 ```
 
 task 没通过时，原因写在这条 workload 的下方。Baseline 的结果不对或运行报错时，下方还会多一行 `CHECK`。例如下面这条 workload，kernel 是对的，Baseline 的结果与 Reference 不一致：
 
 ```
-m=1  n=3072  k=6144  n_blocks=24  k_blocks=48  static_check pass  correctness pass  cudagraph pass  torch_compile pass  performance measured  1.35x  qualified
+m=1  n=3072  k=6144  n_blocks=24  k_blocks=48  static_check pass  correctness pass  cudagraph pass  torch_compile pass  waitcheck pass  race pass  performance measured  1.35x  qualified
     correctness: group 0: the baseline's out: 98 against ToleranceCriterion(atol=0.01, rtol=0.01); ...
     correctness: CHECK: the baseline is wrong or raised, to be looked into
 ```
