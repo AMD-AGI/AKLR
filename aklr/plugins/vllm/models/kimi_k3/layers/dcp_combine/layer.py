@@ -40,6 +40,7 @@ class AklrMLADCPManager(MLADCPManager):  # type: ignore[misc]  # vLLM's class
     def __init__(self, vllm_config: Any, **kwargs: Any) -> None:
         super().__init__(vllm_config=vllm_config, **kwargs)
         self._gate: torch.Tensor | None = None  # the gate of the call under way
+        self._gated_rows = 0  # the first rows of its output that hold the gate
         # the kernels take the ranks of torch.distributed's default group as those of the DCP group
         is_whole = self.group.world_size == vllm_config.parallel_config.tensor_parallel_size
         if (
@@ -52,12 +53,14 @@ class AklrMLADCPManager(MLADCPManager):  # type: ignore[misc]  # vLLM's class
 
     def offer_gate(self, gate: torch.Tensor) -> None:
         """Hands the next merge the output gate, to be applied with it."""
-        self._gate = gate
+        self._gate, self._gated_rows = gate, 0
 
-    def take_gate(self) -> bool:
-        """Whether the merge since has applied the gate."""
-        is_applied, self._gate = self._gate is None, None
-        return is_applied
+    def take_gate(self) -> int:
+        """How many of the output's first rows the merge since has applied the gate to: vLLM merges a step's
+        decode rows, which come first, and may attend to its prefill rows without a merge.
+        """
+        self._gate = None
+        return self._gated_rows
 
     def _combine(
         self,
@@ -76,7 +79,7 @@ class AklrMLADCPManager(MLADCPManager):  # type: ignore[misc]  # vLLM's class
             choice = choose_kernel(KimiK3DCPCombineGate, gated)
             if choice is not None:
                 choice.run(*gated)
-                self._gate = None
+                self._gate, self._gated_rows = None, len(partials)
                 return
         # vLLM's dcp_a2a_v_up_proj_lse_reduce, but for the merge
         rows, heads, latent = partials.shape
@@ -233,7 +236,10 @@ class AklrMLAWrapper(MultiHeadLatentAttentionWrapper):  # type: ignore[misc]  # 
             return out if gate is None else out * gate.sigmoid()
         manager.offer_gate(gate)
         out = self.mla_attn(*args, **kwargs)
-        return out if manager.take_gate() else out * gate.sigmoid()
+        gated_rows = manager.take_gate()
+        if gated_rows < len(out):
+            out[gated_rows:] *= gate[gated_rows:].sigmoid()
+        return out
 
 
 class AklrKimiK3MLAWrapper(KimiK3MultiHeadLatentAttentionWrapper, AklrMLAWrapper):  # type: ignore[misc]  # vLLM's class

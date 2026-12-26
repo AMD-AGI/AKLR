@@ -114,7 +114,9 @@ class AklrMiniMaxM3Nvfp4Attention:
     def _attend(
         self, decode: Any, q: torch.Tensor, topk_ids: torch.Tensor | None
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        """The attention's output in MXFP8. topk_ids None: the blocks are in vLLM's buffer."""
+        """The attention's output in MXFP8, of q with its heads apart or in one row. topk_ids None: the blocks
+        are in vLLM's buffer.
+        """
         layer, impl = self._layer, self._layer.impl
         buffer = layer.topk_indices_buffer[:, : len(q)]
         inputs = (
@@ -137,8 +139,9 @@ class AklrMiniMaxM3Nvfp4Attention:
             buffer.copy_(topk_ids)
         if choice is not None:
             return choice.run(*inputs)  # type: ignore[no-any-return]  # a kernel's
-        out_q = q.new_empty(q.shape, dtype=torch.float8_e4m3fn)
-        out_scale = q.new_empty((len(q), q.shape[1] // 32), dtype=torch.uint8)
+        width = impl.num_heads * impl.head_size
+        out_q = q.new_empty((len(q), width), dtype=torch.float8_e4m3fn)
+        out_scale = q.new_empty((len(q), width // 32), dtype=torch.uint8)
         impl.forward_decode_mxfp8(layer, q, layer.kv_cache, out_q, out_scale)
         return out_q, out_scale
 

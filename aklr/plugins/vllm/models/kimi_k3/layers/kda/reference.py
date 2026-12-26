@@ -111,11 +111,9 @@ TILE = 16  # the rows and columns of a tile of AITER's shuffle_weight
 # gives an out under 30 dB, and codes rounded toward zero one under 23 dB
 PRE_FP8_SNR = SNRCriterion(min_db=32)
 # The projection's rows are a call's own, and a sum next to a bf16 midpoint rounds either way. By the
-# reference's own arithmetic, x computed in float64 leaves the recurrent states down to 59 dB off and x a bf16
-# step off in 2e-4 of its elements 53 dB, the convolution's inputs 65 dB or more. Partial sums rounded to
-# bf16, or a projection rounded toward zero, leave them 42 to 50 dB and under 54 dB
+# reference's own arithmetic, x computed in float64, or a bf16 step off in 2e-4 of its elements, leaves the
+# convolution's inputs 65 dB or more. Partial sums rounded to bf16 leave them 42 to 50 dB
 PRE_CONV_SNR = SNRCriterion(min_db=60)
-PRE_STATE_SNR = SNRCriterion(min_db=50)
 RESIDUAL_WRITTEN: dict[str, dict[Any, Criterion]] = {
     "prefix": {torch.bfloat16: EqualCriterion()},
     "blocks": {torch.bfloat16: EqualCriterion()},
@@ -127,10 +125,9 @@ class KimiK3KDAPreReference(_KDAReference):
 
     criteria = RESIDUAL_WRITTEN | {
         "out": {torch.bfloat16: OUT_SNR},
-        "states": {torch.bfloat16: PRE_STATE_SNR},
+        "states": {torch.bfloat16: STATE_SNR},
     }
     conv_criterion = PRE_CONV_SNR
-    state_criterion = PRE_STATE_SNR
 
     def run(
         self,

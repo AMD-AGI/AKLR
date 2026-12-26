@@ -190,6 +190,7 @@ class AklrKimiK3DSAAttention(AklrMLAAttention):
             self._may_share_rows
             and metadata is not None
             and 0 < metadata.num_prefills <= MAX_REQUESTS
+            and metadata.prefill is not None  # without it vLLM leaves prefill_max_seq_len at 0, not measured
             and metadata.num_prefills * metadata.prefill_max_seq_len <= MAX_POSITIONS
             and metadata.cp_kv_cache_interleave_size == 1
             and getattr(metadata, "shardq", None) is None

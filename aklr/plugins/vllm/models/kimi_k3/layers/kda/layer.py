@@ -136,8 +136,8 @@ class AklrKimiK3DeltaAttention(KimiK3DeltaAttention):  # type: ignore[misc]  # v
         step = metadata.get(self.prefix) if isinstance(metadata, dict) else None
         if isinstance(step, GDNAttentionMetadata) and step.num_prefills and self.gate_lower_bound is not None:
             return self._forward_prefills(step, mixed_qkv, g1, g2, beta, core_attn_out)
-        held = None if self._is_aiter_fused() else self._held(len(mixed_qkv))
-        if held is None:
+        held = self._held(len(mixed_qkv))
+        if held is None or self._is_aiter_fused(held[0]):
             return KimiK3DeltaAttention._forward(self, mixed_qkv, g1, g2, beta, core_attn_out)
         self._verify(mixed_qkv, g1[0].flatten(1), beta[0], g2.flatten(1), core_attn_out[0].flatten(1), *held)
         return None
@@ -378,19 +378,22 @@ class AklrKimiK3DeltaAttention(KimiK3DeltaAttention):  # type: ignore[misc]  # v
         """o_proj's input; None where the step is not the operator's or no kernel is picked. A breakable graph
         chooses again at each replay, which only _forward does.
         """
-        if envs.VLLM_USE_BREAKABLE_CUDAGRAPH or not self._is_aiter_fused():
+        if envs.VLLM_USE_BREAKABLE_CUDAGRAPH:
             return None
         if not isinstance(self.f_b_proj.quant_method, UnquantizedLinearMethod):
             return None
         held = self._held(len(projected))
-        return None if held is None else self._core(projected, self.f_b_proj.weight, *held)
+        if held is None or not self._is_aiter_fused(held[0]):
+            return None
+        return self._core(projected, self.f_b_proj.weight, *held)
 
-    def _is_aiter_fused(self) -> bool:
-        """Whether vLLM's _forward runs AITER's fused kernel in a step that verifies drafts alone."""
-        recurrent = self.kv_cache[1]
+    def _is_aiter_fused(self, states: torch.Tensor) -> bool:
+        """Whether vLLM's _forward runs AITER's fused kernel in a step that verifies drafts alone. states are
+        _held's: vLLM binds the layer's cache after it has measured its memory in a step without metadata.
+        """
+        pitch = states.stride(0) // 2  # in float32, the recurrent states' dtype
         return bool(
-            self.use_aiter_decode
-            and (self.aiter_supports_strided_state or recurrent.stride(0) % recurrent.shape[-1] == 0)
+            self.use_aiter_decode and (self.aiter_supports_strided_state or pitch % states.shape[-1] == 0)
         )
 
     def _held(self, rows: int) -> tuple[Any, ...] | None:
