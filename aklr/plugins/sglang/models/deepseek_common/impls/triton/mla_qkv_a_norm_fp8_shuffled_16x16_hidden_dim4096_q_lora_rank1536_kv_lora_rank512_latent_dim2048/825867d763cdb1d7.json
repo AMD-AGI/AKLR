@@ -1,0 +1,419 @@
+{
+  "schema_version": 5,
+  "name": "mla_qkv_a_norm_fp8_shuffled_16x16_hidden_dim4096_q_lora_rank1536_kv_lora_rank512_latent_dim2048",
+  "contract_id": "mla_qkv_a_norm_fp8@1.0",
+  "description": "sglang's qkv_a projection and latent RMSNorms of an MLA attention with a compressed query and a block-fp8 checkpoint, on one rank, and q_b_proj's input quantization: each token's hidden state, quantized per 128-wide group to fp8 at max(amax, 1e-10) / 448, times w_qkv_a at its scale per 128 x 128 block, the qkv latent; its first q_lora_rank columns, q's latent, and its next kv_lora_rank columns, the KV latent, each times rsqrt(mean(x**2) + eps) of its own columns and its norm weight; its last columns, the RoPE key, as projected. q's normalized latent, rounded to bf16, also quantized per 128-wide group to fp8 at max(amax, 1e-10) / 448, its scales group by group.",
+  "op_type": "deepseek_common",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens in this call."
+    },
+    "hidden_dim": {
+      "type": "const",
+      "value": 4096,
+      "description": "The hidden size: the projection's reduction."
+    },
+    "q_lora_rank": {
+      "type": "const",
+      "value": 1536,
+      "description": "q's latent: the qkv latent's first part."
+    },
+    "kv_lora_rank": {
+      "type": "const",
+      "value": 512,
+      "description": "The KV latent: the qkv latent's next part."
+    },
+    "latent_dim": {
+      "type": "const",
+      "value": 2048,
+      "description": "A qkv latent row: q's latent, the KV latent, then the RoPE key."
+    },
+    "rope_dim": {
+      "type": "const",
+      "value": 0,
+      "description": "The RoPE key: the qkv latent's last part."
+    },
+    "hidden_groups": {
+      "type": "const",
+      "value": 32,
+      "description": "128-wide groups of the hidden size."
+    },
+    "latent_blocks": {
+      "type": "const",
+      "value": 16,
+      "description": "128-row blocks of w_qkv_a."
+    },
+    "q_groups": {
+      "type": "const",
+      "value": 12,
+      "description": "128-wide groups of q's latent."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "hidden_states": {
+      "shape": [
+        "n_tokens",
+        "hidden_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each token's hidden state, the attention's input."
+    },
+    "w_qkv_a": {
+      "shape": [
+        "latent_dim",
+        "hidden_dim"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 4096
+      },
+      "description": "fused_qkv_a_proj_with_mqa's weight: row c gives the qkv latent's column c."
+    },
+    "w_qkv_a_scale": {
+      "shape": [
+        "latent_blocks",
+        "hidden_groups"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -3,
+        "log2_hi": 0
+      },
+      "description": "w_qkv_a's dequant scale per 128 x 128 block (its weight_scale_inv)."
+    },
+    "q_norm_weight": {
+      "shape": [
+        "q_lora_rank"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -1,
+        "log2_hi": "0.58"
+      },
+      "description": "q_a_layernorm's weight, one per column of q's latent."
+    },
+    "kv_norm_weight": {
+      "shape": [
+        "kv_lora_rank"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -1,
+        "log2_hi": "0.58"
+      },
+      "description": "kv_a_layernorm's weight, one per column of the KV latent."
+    },
+    "eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to each mean square: both norms' variance_epsilon."
+    }
+  },
+  "outputs": {
+    "q_latent": {
+      "shape": [
+        "n_tokens",
+        "q_lora_rank"
+      ],
+      "dtype": "bfloat16",
+      "description": "Each token's q latent, normalized: the indexer's input."
+    },
+    "q_fp8": {
+      "shape": [
+        "n_tokens",
+        "q_lora_rank"
+      ],
+      "dtype": "float8_e4m3fn",
+      "description": "q_latent's fp8 codes, per 128-wide group: q_b_proj's input."
+    },
+    "q_scale": {
+      "shape": [
+        "q_groups",
+        "n_tokens"
+      ],
+      "dtype": "float32",
+      "description": "q_fp8's scale per group, group-major (row g holds group g of every token): transposed, the column-major scale aiter's preshuffled GEMM reads."
+    },
+    "kv_latent": {
+      "shape": [
+        "n_tokens",
+        "kv_lora_rank"
+      ],
+      "dtype": "bfloat16",
+      "description": "Each token's KV latent, normalized: its KV cache row's latent part."
+    },
+    "k_rope": {
+      "shape": [
+        "n_tokens",
+        "rope_dim"
+      ],
+      "dtype": "bfloat16",
+      "description": "Each token's RoPE key as projected, before RoPE."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 808
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 1616
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 2048
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 2312
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 2424
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 3200
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 3232
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 3584
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 3968
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 4040
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 4096
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 4352
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 4736
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 4848
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 5544
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 5656
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 5888
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 6016
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 6272
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 6464
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 6656
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 7040
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 7424
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 7808
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 8080
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 8192
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "shuffled_16x16": {
+        "layouts": {
+          "w_qkv_a": {
+            "kind": "preshuffle",
+            "tile": [16, 16]
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "w_qkv_a.is_shuffled",
+            "expected_value": true
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "Anthropic",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "_wide.py",
+        "content": "# Created by OpenAI; the projections over the whole K by Anthropic\n\"\"\"Any row count: the rows quantized once into a packed fp8 panel, then an LDS-pipelined\nprojection over the whole K, one output tile per program, written in bf16.\"\"\"\n\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n\n@gluon.jit\ndef _tile_ids(M: gl.constexpr, N: gl.constexpr, BM: gl.constexpr, BN: gl.constexpr, STRIPES: gl.constexpr):\n    total: gl.constexpr = M // BM * (N // BN)\n    pid = gl.program_id(0).to(gl.uint32)\n    pid = pid % STRIPES * (total // STRIPES) + gl.minimum(pid % STRIPES, total % STRIPES) + pid // STRIPES\n    return (pid // (N // BN), pid % (N // BN))\n\n\n@gluon.jit\ndef _enqueue(amem, bmem, abase, wbase, ao, bo, GROUP: gl.constexpr, STAGES: gl.constexpr, PANEL: gl.constexpr):\n    slot: gl.constexpr = GROUP % STAGES\n    gl.amd.cdna4.async_copy.buffer_load_to_shared(amem.index(slot), abase + GROUP * (16 * PANEL), ao)\n    gl.amd.cdna4.async_copy.buffer_load_to_shared(bmem.index(slot), wbase + GROUP * (16 * PANEL), bo)\n    gl.amd.cdna4.async_copy.commit_group()\n\n\n@gluon.jit\ndef _read_panel(amem, bmem, abase, wbase, ao, bo, INDEX: gl.constexpr, PANELS: gl.constexpr, STAGES: gl.constexpr, MMA: gl.constexpr, PANEL: gl.constexpr):\n    gl.amd.cdna4.async_copy.wait_group(min(STAGES - 1, PANELS - INDEX - 1))\n    a = gl.amd.cdna4.async_copy.load_shared_relaxed(amem.index(INDEX % STAGES), gl.DotOperandLayout(0, MMA, 16))\n    b = gl.amd.cdna4.async_copy.load_shared_relaxed(bmem.index(INDEX % STAGES).permute((1, 0)), gl.DotOperandLayout(1, MMA, 16))\n    gl.barrier()\n    if INDEX + STAGES < PANELS:\n        _enqueue(amem, bmem, abase, wbase, ao, bo, INDEX + STAGES, STAGES, PANEL)\n    return (a, b)\n\n\n@gluon.jit\ndef _store_latent(acc, P, pm, first, N: gl.constexpr, BM: gl.constexpr, BN: gl.constexpr, VEC: gl.constexpr):\n    COL_LANES: gl.constexpr = min(BN // VEC, 8)\n    layout: gl.constexpr = gl.BlockedLayout([1, VEC], [64 // COL_LANES, COL_LANES], [gl.num_warps(), 1], [1, 0])\n    value = gl.convert_layout(acc.to(P.dtype.element_ty), layout)\n    r = pm * BM + gl.arange(0, BM, gl.SliceLayout(1, layout))\n    c = first + gl.arange(0, BN, gl.SliceLayout(0, layout))\n    gl.amd.cdna4.buffer_store(value, P, r[:, None] * N + c[None, :], cache='.wt')\n\n\n@triton.constexpr_function\ndef _packed_shared(outer, panel):\n    return gl.SharedLinearLayout([[0, bit] for bit in (1, 2, 4, 8)] + [[1 << bit, 0] for bit in range(outer.bit_length() - 1)] + [[0, 1 << bit] for bit in range(4, panel.bit_length() - 1)])\n\n\n@gluon.jit\ndef _panel_offset(row, k, K: gl.constexpr):\n    return row // 16 * K * 16 + k // 16 * 256 + row % 16 * 16 + k % 16\n\n\n@gluon.jit\ndef _packed_tile(OUTER: gl.constexpr, K: gl.constexpr, PANEL: gl.constexpr):\n    ROW_LANES: gl.constexpr = min(OUTER, 64)\n    VEC: gl.constexpr = min(16, PANEL * ROW_LANES // (64 * gl.num_warps()))\n    layout: gl.constexpr = gl.BlockedLayout([1, VEC], [ROW_LANES, 64 // ROW_LANES], [1, gl.num_warps()], [0, 1] if ROW_LANES < 64 else [1, 0])\n    row = gl.arange(0, OUTER, gl.SliceLayout(1, layout))\n    k = gl.arange(0, PANEL, gl.SliceLayout(0, layout))\n    return _panel_offset(row[:, None], k[None, :], K)\n\n\n@gluon.jit\ndef _quantize_wide(X, A, S, M: gl.constexpr, K: gl.constexpr, SX: gl.constexpr, LIVE_M: gl.constexpr, GW: gl.constexpr=2, RT: gl.constexpr=4, ADJACENT: gl.constexpr=0):\n    \"\"\"RT rows per wave of GW 128-wide K groups per program; a row tile's programs follow one\n    another if ADJACENT, else a K slab's.\"\"\"\n    R: gl.constexpr = RT * gl.num_warps()\n    layout: gl.constexpr = gl.BlockedLayout([1, 2 * RT * GW], [RT, 64 // RT], [gl.num_warps(), 1], [1, 0])\n    pid = gl.program_id(0).to(gl.uint32)\n    if ADJACENT:\n        tile, group = (pid // (K // (128 * GW)), pid % (K // (128 * GW)))\n    else:\n        tile, group = (pid % (M // R), pid // (M // R))\n    rows = tile * R + gl.arange(0, R, gl.SliceLayout(1, layout))\n    k = group * (128 * GW) + gl.arange(0, 128 * GW, gl.SliceLayout(0, layout))\n    x = gl.amd.cdna4.buffer_load(X, rows[:, None] * SX + k[None, :], rows[:, None] < LIVE_M, 0.0).to(gl.float32)\n    x = gl.reshape(x, (R, GW, 128))\n    scale = gl.maximum(gl.max(gl.abs(x), 2), 1e-10) * (1.0 / 448.0)\n    value = (x * gl.div_rn(1.0, scale)[:, :, None]).to(A.dtype.element_ty)\n    value = gl.reshape(value, (R, 128 * GW))\n    gl.amd.cdna4.buffer_store(value, A, _panel_offset(rows[:, None], k[None, :], K), cache='.wt')\n    sr = gl.convert_layout(rows, gl.SliceLayout(1, scale.type.layout))\n    sg = group * GW + gl.arange(0, GW, gl.SliceLayout(0, scale.type.layout))\n    gl.amd.cdna4.buffer_store(scale, S, sg[None, :] * M + sr[:, None], cache='.wt')\n\n\n@gluon.jit\ndef _project_lds(A, AS, W, WS, P, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr, BM: gl.constexpr, BN: gl.constexpr, WM: gl.constexpr, WN: gl.constexpr, STAGES: gl.constexpr=2, MI: gl.constexpr=32, STRIPES: gl.constexpr=8):\n    gl.static_assert(K % 128 == 0 and M % BM == 0 and (N % BN == 0))\n    gl.static_assert(BM % 32 == 0 and (BN == 64 or BN == 128))\n    GROUPS: gl.constexpr = K // 128\n    gl.static_assert((STAGES >= 1) & (STAGES <= GROUPS))\n    pm, pn = _tile_ids(M, N, BM, BN, STRIPES)\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(version=4, instr_shape=[MI, MI, 2048 // MI], transposed=True, warps_per_cta=[WM, WN])\n    rows = pm * BM + gl.arange(0, BM, gl.SliceLayout(1, mma))\n    abase, wbase = (A + pm * BM * K, W + pn * BN * K)\n    sa, sw = ((), ())\n    for i in gl.static_range(GROUPS):\n        sa += (gl.amd.cdna4.buffer_load(AS, i * M + rows),)\n        sw += (gl.load(WS + pn * BN // 128 * (K // 128) + i),)\n    ao, bo = (_packed_tile(BM, K, 128), _packed_tile(BN, K, 128))\n    amem = gl.allocate_shared_memory(A.dtype.element_ty, (STAGES, BM, 128), _packed_shared(BM, 128))\n    bmem = gl.allocate_shared_memory(W.dtype.element_ty, (STAGES, BN, 128), _packed_shared(BN, 128))\n    for i in gl.static_range(STAGES):\n        _enqueue(amem, bmem, abase, wbase, ao, bo, i, STAGES, 128)\n    zero = gl.zeros((BM, BN), gl.float32, mma)\n    acc = zero\n    for i in gl.static_range(GROUPS):\n        a, b = _read_panel(amem, bmem, abase, wbase, ao, bo, i, GROUPS, STAGES, mma, 128)\n        dot = gl.amd.cdna4.mfma_scaled(a, None, 'e4m3', b, None, 'e4m3', zero)\n        acc = gl.fma(dot, (sa[i] * sw[i])[:, None], acc)\n        acc = gl.inline_asm_elementwise('', '=v,0,~{memory}', [acc], dtype=gl.float32, is_pure=False, pack=1)\n    _store_latent(acc, P, pm, pn * BN, N, BM, BN, 8)\n\n\n@triton.constexpr_function\ndef _blocked_shared(outer, block):\n    # the packed bytes of each block of rows contiguous: a block reads as a (block, 128) packed tile\n    low = block.bit_length() - 1\n    return gl.SharedLinearLayout([[0, bit] for bit in (1, 2, 4, 8)] + [[1 << bit, 0] for bit in range(low)] + [[0, 16 << bit] for bit in range(3)] + [[1 << bit, 0] for bit in range(low, outer.bit_length() - 1)])\n\n\n@gluon.jit\ndef _blocked_tile(OUTER: gl.constexpr, K: gl.constexpr, BLOCK: gl.constexpr):\n    # the copy's lanes in the order of a block's bytes\n    K_LANES: gl.constexpr = 64 // BLOCK\n    K_WARPS: gl.constexpr = 8 // K_LANES\n    layout: gl.constexpr = gl.BlockedLayout([1, 16], [BLOCK, K_LANES], [gl.num_warps() // K_WARPS, K_WARPS], [0, 1])\n    row = gl.arange(0, OUTER, gl.SliceLayout(1, layout))\n    k = gl.arange(0, 128, gl.SliceLayout(0, layout))\n    return _panel_offset(row[:, None], k[None, :], K)\n\n\n@gluon.jit\ndef _block_scales(AS, ws, rows, GROUP: gl.constexpr, M: gl.constexpr, K: gl.constexpr, WIDE: gl.constexpr):\n    # K group GROUP's row scales, then each of the tile's WIDE weight scales\n    out = (gl.amd.cdna4.buffer_load(AS, GROUP * M + rows),)\n    for q in gl.static_range(WIDE):\n        out += (gl.load(ws + q * (K // 128) + GROUP),)\n    return out\n\n\n@gluon.jit\ndef _enqueue_rows(amem, abase, ao, GROUP: gl.constexpr, STAGES: gl.constexpr):\n    gl.amd.cdna4.async_copy.buffer_load_to_shared(amem.index(GROUP % STAGES), abase + GROUP * 2048, ao)\n    gl.amd.cdna4.async_copy.commit_group()\n\n\n@gluon.jit\ndef _enqueue_columns(bmem, base, bo, GROUP: gl.constexpr, STAGES: gl.constexpr):\n    gl.amd.cdna4.async_copy.buffer_load_to_shared(bmem.index(GROUP % STAGES), base + GROUP * 2048, bo)\n    gl.amd.cdna4.async_copy.commit_group()\n\n\n@triton.constexpr_function\ndef _younger(groups, stages, copies, group, copy):\n    # the copies committed after copy number `copy` of K group `group`, at the time it is read\n    return min(groups, group + stages) * copies + (copy if group + stages < groups else 0) - (group * copies + copy) - 1\n\n\n@gluon.jit\ndef _project_blocks(A, AS, W, WS, P, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr, BM: gl.constexpr, BN: gl.constexpr, WM: gl.constexpr, PB: gl.constexpr, STAGES: gl.constexpr, MI: gl.constexpr, CB: gl.constexpr=64, STRIPES: gl.constexpr=8):\n    \"\"\"A BM x BN output tile per program, its waves stacked along the rows and its columns in\n    blocks of PB, each inside the 128 columns of one weight scale. A wave folds its rows' blocks\n    one after another off a ring of STAGES LDS buffer sets: the rows' set is refilled as soon as\n    it is read, and the columns' CB at a time, as soon as their last block is read, so that each\n    copy has STAGES K groups to land.\"\"\"\n    gl.static_assert(K % 128 == 0 and M % BM == 0 and (N % BN == 0) and (BN % 128 == 0) and (128 % CB == 0) and (CB % PB == 0))\n    GROUPS: gl.constexpr = K // 128\n    BLOCKS: gl.constexpr = BN // PB\n    PER: gl.constexpr = CB // PB\n    COPIES: gl.constexpr = 1 + BN // CB\n    gl.static_assert((STAGES >= 1) & (STAGES <= GROUPS))\n    pm, pn = _tile_ids(M, N, BM, BN, STRIPES)\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(version=4, instr_shape=[MI, MI, 2048 // MI], transposed=True, warps_per_cta=[WM, 1])\n    rows = pm * BM + gl.arange(0, BM, gl.SliceLayout(1, mma))\n    abase, wbase = (A + pm * BM * K, W + pn * BN * K)\n    ws = WS + pn * (BN // 128) * (K // 128)\n    ao, bo = (_packed_tile(BM, K, 128), _blocked_tile(CB, K, PB))\n    amem = gl.allocate_shared_memory(A.dtype.element_ty, (STAGES, BM, 128), _packed_shared(BM, 128))\n    bmems = ()\n    views = ()\n    for q in gl.static_range(BN // CB):\n        bmem = gl.allocate_shared_memory(W.dtype.element_ty, (STAGES, CB, 128), _blocked_shared(CB, PB))\n        bmems += (bmem,)\n        views += (bmem._reinterpret(W.dtype.element_ty, (STAGES * PER, PB, 128), _packed_shared(PB, 128)),)\n    # a group's scales are loaded ahead of its copies and first used after them, so that waiting for them waits\n    # for no later copy\n    scales = ()\n    for i in gl.static_range(STAGES):\n        scales += (_block_scales(AS, ws, rows, i, M, K, BN // 128),)\n        _enqueue_rows(amem, abase, ao, i, STAGES)\n        for q in gl.static_range(BN // CB):\n            _enqueue_columns(bmems[q], wbase + q * CB * K, bo, i, STAGES)\n    zero = gl.zeros((BM, PB), gl.float32, mma)\n    accs = ()\n    for p in gl.static_range(BLOCKS):\n        accs += (zero,)\n    for i in gl.static_range(GROUPS):\n        # copies are committed in the order (K group, rows then each CB of columns); a read waits for its own\n        gl.amd.cdna4.async_copy.wait_group(_younger(GROUPS, STAGES, COPIES, i, 0))\n        a = gl.amd.cdna4.async_copy.load_shared_relaxed(amem.index(i % STAGES), gl.DotOperandLayout(0, mma, 16))\n        if i + STAGES < GROUPS:\n            gl.barrier()\n            scales += (_block_scales(AS, ws, rows, i + STAGES, M, K, BN // 128),)\n            _enqueue_rows(amem, abase, ao, i + STAGES, STAGES)\n        folded = ()\n        for p in gl.static_range(BLOCKS):\n            if p % PER == 0:\n                gl.amd.cdna4.async_copy.wait_group(_younger(GROUPS, STAGES, COPIES, i, 1 + p // PER))\n            b = gl.amd.cdna4.async_copy.load_shared_relaxed(views[p // PER].index(i % STAGES * PER + p % PER).permute((1, 0)), gl.DotOperandLayout(1, mma, 16))\n            if p % PER == PER - 1 and i + STAGES < GROUPS:\n                gl.barrier()\n                _enqueue_columns(bmems[p // PER], wbase + p // PER * CB * K, bo, i + STAGES, STAGES)\n            dot = gl.amd.cdna4.mfma_scaled(a, None, 'e4m3', b, None, 'e4m3', zero)\n            acc = gl.fma(dot, (scales[i][0] * scales[i][1 + p * PB // 128])[:, None], accs[p])\n            folded += (gl.inline_asm_elementwise('', '=v,0,~{memory}', [acc], dtype=gl.float32, is_pure=False, pack=1),)\n        accs = folded\n    for p in gl.static_range(BLOCKS):\n        _store_latent(accs[p], P, pm, pn * BN + p * PB, N, BM, PB, 8)\n\n\n@gluon.jit\ndef _scale_products(AS, ws, rows, GROUP: gl.constexpr, M: gl.constexpr, K: gl.constexpr, WIDE: gl.constexpr):\n    # the products of K group GROUP's row scales and each of the tile's WIDE weight scales\n    out = ()\n    sa = gl.amd.cdna4.buffer_load(AS, GROUP * M + rows)\n    for q in gl.static_range(WIDE):\n        out += (sa * gl.load(ws + q * (K // 128) + GROUP),)\n    return out\n\n\n@triton.constexpr_function\ndef _pending(groups, chunks, group, step):\n    # at sync `step` of K group `group`: the copies committed after the one that must have landed (the next\n    # chunk of this group, or at the last step the next group's rows and first chunk)\n    more = group + 1 < groups\n    if step + 1 < chunks:\n        return chunks - 2 - step + ((1 + step) if more and step > 0 else 0)\n    return chunks - 2 if more else 0\n\n\n@triton.constexpr_function\ndef _before(block, blocks):\n    return (block + blocks - 1) % blocks\n\n\n@gluon.jit\ndef _project_pipe(A, AS, W, WS, P, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr, BM: gl.constexpr, BN: gl.constexpr, WM: gl.constexpr, PB: gl.constexpr, CB: gl.constexpr, STRIPES: gl.constexpr=8):\n    \"\"\"A BM x BN output tile per program, its waves stacked along the rows, its columns in blocks\n    of PB and chunks of CB. One LDS buffer for the rows and one per chunk of columns, each\n    refilled for the next K group once every wave has read it: the waves meet once per chunk,\n    after reading it, when each one's copies of what is read next have landed, and refill what\n    was just read (with the first chunk, the rows). A block's product is folded into its\n    accumulator once the next block's MFMAs are issued.\"\"\"\n    GROUPS: gl.constexpr = K // 128\n    CHUNKS: gl.constexpr = BN // CB\n    PER: gl.constexpr = CB // PB\n    BLOCKS: gl.constexpr = BN // PB\n    gl.static_assert(K % 128 == 0 and M % BM == 0 and (N % BN == 0) and (BN % 128 == 0) and (128 % CB == 0) and (CB % PB == 0) and (CHUNKS >= 2))\n    pm, pn = _tile_ids(M, N, BM, BN, STRIPES)\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(version=4, instr_shape=[32, 32, 64], transposed=True, warps_per_cta=[WM, 1])\n    rows = pm * BM + gl.arange(0, BM, gl.SliceLayout(1, mma))\n    abase, wbase = (A + pm * BM * K, W + pn * BN * K)\n    ws = WS + pn * (BN // 128) * (K // 128)\n    ao, bo = (_packed_tile(BM, K, 128), _blocked_tile(CB, K, PB))\n    amem = gl.allocate_shared_memory(A.dtype.element_ty, (1, BM, 128), _packed_shared(BM, 128))\n    bmems = ()\n    views = ()\n    for q in gl.static_range(CHUNKS):\n        bmem = gl.allocate_shared_memory(W.dtype.element_ty, (1, CB, 128), _blocked_shared(CB, PB))\n        bmems += (bmem,)\n        views += (bmem._reinterpret(W.dtype.element_ty, (PER, PB, 128), _packed_shared(PB, 128)),)\n    scales = ()\n    scales += _scale_products(AS, ws, rows, 0, M, K, BN // 128)\n    _enqueue_rows(amem, abase, ao, 0, 1)\n    for q in gl.static_range(CHUNKS):\n        _enqueue_columns(bmems[q], wbase + q * CB * K, bo, 0, 1)\n    gl.amd.cdna4.async_copy.wait_group(CHUNKS - 1)\n    gl.barrier()\n    zero = gl.zeros((BM, PB), gl.float32, mma)\n    accs = ()\n    for p in gl.static_range(BLOCKS):\n        accs += (zero,)\n    for i in gl.static_range(GROUPS):\n        a = gl.amd.cdna4.async_copy.load_shared_relaxed(amem.index(0), gl.DotOperandLayout(0, mma, 16))\n        for q in gl.static_range(CHUNKS):\n            bs = ()\n            for p in gl.static_range(PER):\n                bs += (gl.amd.cdna4.async_copy.load_shared_relaxed(views[q].index(p).permute((1, 0)), gl.DotOperandLayout(1, mma, 16)),)\n            if q + 1 < CHUNKS or i + 1 < GROUPS:\n                gl.amd.cdna4.async_copy.wait_group(_pending(GROUPS, CHUNKS, i, q))\n                gl.barrier()\n            if i + 1 < GROUPS:\n                if q == 0:\n                    scales += _scale_products(AS, ws, rows, i + 1, M, K, BN // 128)\n                    _enqueue_rows(amem, abase, ao, i + 1, 1)\n                _enqueue_columns(bmems[q], wbase + q * CB * K, bo, i + 1, 1)\n            for p in gl.static_range(PER):\n                dot = gl.amd.cdna4.mfma_scaled(a, None, 'e4m3', bs[p], None, 'e4m3', zero)\n                if i + q + p > 0:\n                    ready = gl.inline_asm_elementwise('', '=v,0,v,~{memory}', [held, dot], dtype=gl.float32, is_pure=False, pack=1)\n                    acc = gl.fma(ready, held_scale[:, None], accs[_before(q * PER + p, BLOCKS)])\n                    acc = gl.inline_asm_elementwise('', '=v,0,~{memory}', [acc], dtype=gl.float32, is_pure=False, pack=1)\n                    folded = ()\n                    for j in gl.static_range(BLOCKS):\n                        if j == _before(q * PER + p, BLOCKS):\n                            folded += (acc,)\n                        else:\n                            folded += (accs[j],)\n                    accs = folded\n                held = dot\n                held_scale = scales[i * (BN // 128) + (q * CB + p * PB) // 128]\n    acc = gl.fma(held, held_scale[:, None], accs[BLOCKS - 1])\n    for p in gl.static_range(BLOCKS - 1):\n        _store_latent(accs[p], P, pm, pn * BN + p * PB, N, BM, PB, 8)\n    _store_latent(acc, P, pm, pn * BN + (BLOCKS - 1) * PB, N, BM, PB, 8)\n"
+      },
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI for GLM-5.3 FP8 (6144 -> 2048 + 512 + 64); its widths made arguments, and its prefill tiles, by Anthropic\n\"\"\"qkv_a projection, latent RMSNorms and q_b_proj's input quantization for a block-fp8 MLA\n(GLM-5.3-Flash FP8: 4096 -> 1536 + 512, no RoPE key) at prefill row counts on gfx950, any TP size\n(the projection is replicated).\n\nThree launches. The first quantizes each token's hidden state (a multiple of 2048 wide) per\n128-wide group to fp8 into a packed panel, its rows padded with zeros to a whole tile. The second\nmultiplies the panel with the preshuffled fp8 fused_qkv_a_proj_with_mqa weight at its 128 x 128\nblock scales, one output tile per program over the whole K, both operands copied into LDS a K\ngroup or two ahead of their MFMAs, the K groups summed in order in fp32, and writes the qkv latent\n(a power of two wide) in bf16; the tile and how its waves share it follow the row count. The third\nreads a few rows of the latent once, normalizes q's columns and the KV latent's by their own rms\nand norm weight (fp32, written in bf16), and quantizes the bf16 q latent per 128-wide group to fp8\nwith its scales group-major, the layout aiter's preshuffled q_b_proj GEMM reads. The shapes of the\nfirst and third launches' programs follow the row count too.\n\nEvery scratch buffer is allocated in the call and written by an earlier launch before it is read.\n\"\"\"\n\nimport torch\nimport triton\nimport triton.language as tl\n\nfrom ._wide import _project_blocks, _project_lds, _project_pipe, _quantize_wide\n\n\n@triton.jit\ndef _finish_rows(P, QG, KG, QO, QF, QS, KO, n_tokens, eps, Q: tl.constexpr, KV: tl.constexpr, N: tl.constexpr, R: tl.constexpr):\n    \"\"\"R rows of the bf16 qkv latent (q's columns, then the KV latent's), read once: each part\n    normalized by its own rms and weight, and q quantized per 128-wide group.\"\"\"\n    rows = tl.program_id(0) * R + tl.arange(0, R)\n    live = (rows < n_tokens)[:, None]\n    col = tl.arange(0, N)\n    is_q = (col < Q)[None, :]\n    x = tl.load(P + rows[:, None] * N + col[None, :]).to(tl.float32)\n    square = x * x\n    inv_q = tl.rsqrt(tl.sum(tl.where(is_q, square, 0.0), 1) / Q + eps)\n    inv_kv = tl.rsqrt(tl.sum(tl.where(is_q, 0.0, square), 1) / KV + eps)\n    gamma = tl.where(col < Q, tl.load(QG + col, mask=col < Q, other=0.0), tl.load(KG + col - Q, mask=col >= Q, other=0.0))\n    y = (x * tl.where(is_q, inv_q[:, None], inv_kv[:, None]) * gamma.to(tl.float32)[None, :]).to(tl.bfloat16)\n    tl.store(QO + rows[:, None] * Q + col[None, :], y, mask=is_q & live)\n    tl.store(KO + rows[:, None] * KV + col[None, :] - Q, y, mask=(col >= Q)[None, :] & live)\n    grouped = tl.reshape(y.to(tl.float32), (R, N // 128, 128))\n    scale = tl.maximum(tl.max(tl.abs(grouped), 2), 1e-10) * (1.0 / 448.0)\n    codes = grouped * tl.math.div_rn(tl.full((R, N // 128), 1.0, tl.float32), scale)[:, :, None]\n    codes = tl.reshape(codes, (R, N)).to(QF.dtype.element_ty)\n    tl.store(QF + rows[:, None] * Q + col[None, :], codes, mask=is_q & live)\n    group = tl.arange(0, N // 128)\n    tl.store(QS + group[None, :] * n_tokens + rows[:, None], scale, mask=(group < Q // 128)[None, :] & live)\n\n\n@triton.jit\ndef _finish_chunks(P, QG, KG, QO, QF, QS, KO, n_tokens, eps, Q: tl.constexpr, KV: tl.constexpr, N: tl.constexpr, R: tl.constexpr):\n    \"\"\"R rows of the bf16 qkv latent (q's columns, three times as many as the KV latent's after\n    them) in KV-wide chunks, read once: each part normalized by its own rms and weight, and q\n    quantized per 128-wide group. Every eighth program (the ones an XCD gets) takes an eighth of\n    the rows in order, the eighths the projection's stripes of tiles cover; rows past the last\n    repeat it.\"\"\"\n    total = (n_tokens + R - 1) // R\n    pid = tl.program_id(0)\n    first = pid % 8 * (total // 8) + tl.minimum(pid % 8, total % 8) + pid // 8\n    rows = tl.minimum(first * R + tl.arange(0, R), n_tokens - 1)\n    col = tl.arange(0, KV)\n    at = rows[:, None] * N + col[None, :]\n    x0 = tl.load(P + at).to(tl.float32)\n    x1 = tl.load(P + at + KV).to(tl.float32)\n    x2 = tl.load(P + at + 2 * KV).to(tl.float32)\n    xk = tl.load(P + at + Q).to(tl.float32)\n    inv_q = tl.rsqrt((tl.sum(x0 * x0, 1) + tl.sum(x1 * x1, 1) + tl.sum(x2 * x2, 1)) / Q + eps)[:, None]\n    inv_kv = tl.rsqrt(tl.sum(xk * xk, 1) / KV + eps)[:, None]\n    tl.store(KO + rows[:, None] * KV + col[None, :], (xk * inv_kv * tl.load(KG + col).to(tl.float32)[None, :]).to(tl.bfloat16))\n    group = tl.arange(0, KV // 128)\n    for chunk in tl.static_range(3):\n        x = x0\n        if chunk == 1:\n            x = x1\n        if chunk == 2:\n            x = x2\n        to = rows[:, None] * Q + col[None, :] + chunk * KV\n        y = (x * inv_q * tl.load(QG + col + chunk * KV).to(tl.float32)[None, :]).to(tl.bfloat16)\n        tl.store(QO + to, y)\n        grouped = tl.reshape(y.to(tl.float32), (R, KV // 128, 128))\n        scale = tl.maximum(tl.max(tl.abs(grouped), 2), 1e-10) * (1.0 / 448.0)\n        codes = grouped * tl.math.div_rn(tl.full((R, KV // 128), 1.0, tl.float32), scale)[:, :, None]\n        tl.store(QF + to, tl.reshape(codes, (R, KV)).to(QF.dtype.element_ty))\n        tl.store(QS + (group[None, :] + chunk * (KV // 128)) * n_tokens + rows[:, None], scale)\n\n\n# first row count -> the projection's tile: (\"lds\", BM, BN, waves along M, waves along N, stages),\n# (\"blocks\", BM, BN, waves, block columns, stages) or (\"pipe\", BM, BN, waves, block columns, chunk\n# columns, waves per EU, LLVM function attributes); the quantization's (128-wide K groups and rows\n# per wave of a program, whether a row tile's programs follow one another, waves per EU); the\n# finish's (rows per program, waves, whether it reads KV-wide chunks, waves per EU)\n_SHAPES = (\n    (0, (\"lds\", 64, 64, 2, 2, 2), (2, 4, 0, 0), (2, 4, 0, 0)),\n    (1024, (\"lds\", 128, 128, 2, 2, 2), (2, 4, 0, 0), (2, 4, 0, 0)),\n    (4224, (\"blocks\", 128, 128, 4, 32, 1), (2, 4, 0, 0), (2, 4, 0, 0)),\n    (5120, (\"blocks\", 128, 128, 4, 32, 1), (1, 8, 1, 6), (1, 1, 1, 10)),\n    (6144, (\"pipe\", 256, 128, 4, 32, 32, 2, \"amdgpu-agpr-alloc=0\"), (1, 8, 1, 6), (1, 1, 1, 10)),\n)\n# Warps of the quantization kernel\n_QUANT_WARPS = 1\n\n\ndef _shape(m):\n    chosen = _SHAPES[0]\n    for shape in _SHAPES:\n        if m >= shape[0]:\n            chosen = shape\n    return chosen[1:]\n\n\ndef _project(hidden, weight, scales):\n    \"\"\"Quantize the rows into a panel and project it; returns the bf16 qkv latent, its rows\n    padded to a whole tile.\"\"\"\n    m, k = hidden.shape\n    n = weight.shape[0]\n    tile, (gw, rt, adjacent, quant_per_eu), _ = _shape(m)\n    bm = tile[1]\n    rows = triton.cdiv(m, bm) * bm\n    panel = torch.empty((rows, k), device=hidden.device, dtype=weight.dtype)\n    panel_scales = torch.empty((k // 128, rows), device=hidden.device, dtype=torch.float32)\n    latent = torch.empty((rows, n), device=hidden.device, dtype=torch.bfloat16)\n    _quantize_wide[rows // (rt * _QUANT_WARPS) * (k // (128 * gw)),](\n        hidden, panel, panel_scales, rows, k, hidden.stride(0), m, gw, rt, adjacent, num_warps=_QUANT_WARPS, waves_per_eu=quant_per_eu\n    )\n    if tile[0] == \"lds\":\n        _, bm, bn, wm, wn, stages = tile\n        _project_lds[rows // bm * (n // bn),](\n            panel, panel_scales, weight, scales, latent, rows, n, k, bm, bn, wm, wn, stages, num_warps=wm * wn, waves_per_eu=0\n        )\n    elif tile[0] == \"pipe\":\n        _, bm, bn, wm, pb, cb, per_eu, attrs = tile\n        _project_pipe[rows // bm * (n // bn),](\n            panel, panel_scales, weight, scales, latent, rows, n, k, bm, bn, wm, pb, cb, num_warps=wm, waves_per_eu=per_eu, llvm_fn_attrs=attrs\n        )\n    else:\n        _, bm, bn, wm, pb, stages = tile\n        _project_blocks[rows // bm * (n // bn),](\n            panel, panel_scales, weight, scales, latent, rows, n, k, bm, bn, wm, pb, stages, 32, num_warps=wm, waves_per_eu=0\n        )\n    return latent\n\n\ndef run(\n    *,\n    hidden_states,\n    w_qkv_a,\n    w_qkv_a_scale,\n    q_norm_weight,\n    kv_norm_weight,\n    eps,\n    q_latent,\n    q_fp8,\n    q_scale,\n    kv_latent,\n    k_rope,\n):\n    \"\"\"Writes q_latent, q_fp8, q_scale, kv_latent and k_rope from sglang's tensors.\"\"\"\n    m, k = hidden_states.shape\n    q, kv, rope = q_latent.shape[1], kv_latent.shape[1], k_rope.shape[1]\n    assert w_qkv_a.shape == (q + kv + rope, k) and k % 2048 == 0 and (q + kv + rope) % 128 == 0 and q % 128 == 0\n    assert hidden_states.stride(1) == 1 and w_qkv_a_scale.is_contiguous()\n    latent = _project(hidden_states, w_qkv_a, w_qkv_a_scale)\n    assert rope == 0 and (q + kv) & (q + kv - 1) == 0\n    finish_rows, finish_warps, chunks, finish_per_eu = _shape(m)[2]\n    if chunks:\n        assert q == 3 * kv\n        _finish_chunks[triton.cdiv(m, finish_rows),](\n            latent, q_norm_weight, kv_norm_weight, q_latent, q_fp8, q_scale, kv_latent, m, eps, q, kv, q + kv,\n            finish_rows, num_warps=finish_warps, enable_fp_fusion=False, waves_per_eu=finish_per_eu,\n        )\n        return\n    _finish_rows[triton.cdiv(m, finish_rows),](\n        latent, q_norm_weight, kv_norm_weight, q_latent, q_fp8, q_scale, kv_latent, m, eps, q, kv, q + kv,\n        finish_rows, num_warps=finish_warps, enable_fp_fusion=False, waves_per_eu=finish_per_eu,\n    )\n"
+      }
+    ]
+  }
+}

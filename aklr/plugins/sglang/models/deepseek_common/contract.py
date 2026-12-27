@@ -82,7 +82,7 @@ MLA_QKV_A_NORM = OpContract(
             "The RoPE key: the qkv latent's last part.", "latent_dim - q_lora_rank - kv_lora_rank"
         ),
     },
-    constraints=("rope_dim >= 1",),
+    constraints=("rope_dim >= 0",),
     inputs={
         "hidden_states": TensorSpec(
             description="Each token's hidden state, the attention's input.",
@@ -190,7 +190,7 @@ MLA_QKV_A_NORM_FP8 = OpContract(
         "latent_blocks": derived_axis("128-row blocks of w_qkv_a.", "ceil_div(latent_dim, 128)"),
         "q_groups": derived_axis("128-wide groups of q's latent.", "q_lora_rank // 128"),
     },
-    constraints=("rope_dim >= 1",),
+    constraints=("rope_dim >= 0",),
     inputs={
         "hidden_states": TensorSpec(
             description="Each token's hidden state, the attention's input.",

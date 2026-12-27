@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""Route: DeepSeek-V4.1's MoE experts as one ``fused_moe`` call of AKLR's own.
+"""Route: sglang's aiter MoE runner. DeepSeek-V4.1's MoE experts as one ``fused_moe`` call of
+AKLR's own, and GLM-5.3-Flash's fp8 experts on a rank of an expert-parallel group as one
+``fp8_moe_experts_ep`` call, or one ``fp8_moe_experts_ep_shared`` call where the MoE block offers
+its shard of the shared expert for the call to add.
 
 ``fused_moe@1.0`` is an op of the AITER provider, which AKLR serves through ``aiter.plugin``. The
 AITER the DeepSeek-V4.1 recipes serve on (the SGLang image's) has no such plugin, so no call of
@@ -9,7 +12,7 @@ aiter's fused MoE reaches AKLR there, and the layer that weighs most in a decode
 aiter alone. This route takes the call on SGLang's side instead: ``AiterRunnerCore.run`` hands its
 expert weights, routing and tokens to the same op, and returns what it returns.
 
-Only the plain DeepSeek-V4.1 call is taken: MXFP4 experts with gate and up rows interleaved, a
+Of DeepSeek-V4.1 only the plain call is taken: MXFP4 experts with gate and up rows interleaved, a
 clamped SwiGLU, bf16 tokens aiter quantizes to MXFP8, no bias, no activation scale from a
 dispatcher, and no output buffer of a peer's arena. Either every expert is on this rank, or, under
 expert parallelism over four ranks with SGLang's standard dispatcher, the target's 96 of 384 routed
@@ -19,6 +22,13 @@ shared expert only without expert parallelism (``shared_experts_fusion_disable_r
 ids. MORI's EP fields (a dispatcher's activation scale, the rows it received), other
 expert-parallel sizes, DSpark's draft experts under expert parallelism, SiTUv2 and gpt-oss's
 separated gate stay on sglang.
+
+A call that is not DeepSeek-V4.1's is offered to ``fp8_moe_experts_ep``
+(``layers/moe_fp8_experts/api.py``, which says which call is its own): fp8 experts with a scale
+per 128x128 block, separated gate and up rows, and the expert mask of one rank's block of an
+expert-parallel group. A target takes one route, so both ops' calls are told apart here. No call
+is both: DeepSeek-V4.1's has MXFP4 experts (a scale per 1x32) and interleaved rows, expert-parallel
+or not.
 
 SGLang pads each rank's intermediate size up to a multiple of 128 for the fp4 kernels (``fp8.py``,
 ``layer.intermediate_pad``) and zeroes both the padded weights and their scales, then tells aiter
@@ -45,6 +55,7 @@ from contextvars import ContextVar
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.aiter.provider.fused_moe.api import fused_moe
 from aklr.plugins.sglang.hook import sglang_route
+from aklr.plugins.sglang.layers.moe_fp8_experts import api as moe_fp8_experts
 
 __all__ = ["stand_aside"]
 
@@ -154,36 +165,53 @@ def _falls_back(self, runner_input, quant_info, hooks) -> bool:
 @sglang_route("sglang.srt.layers.moe.moe_runner.aiter.AiterRunnerCore.run", versions=("0.5.23", "1.0.0"))
 def _aiter_runner_run(self, runner_input, quant_info, running_state, hooks=None):
     """DeepSeek-V4.1's MoE experts as one ``fused_moe`` op call, rank-local or under expert
-    parallelism, returned as an ``AiterRunnerOutput``; every other call of sglang's aiter runner stays
-    on sglang."""
+    parallelism, and GLM-5.3-Flash's as one ``fp8_moe_experts_ep`` call (``fp8_moe_experts_ep_shared``
+    with a shared expert's shard its block offers), returned as an ``AiterRunnerOutput``; every
+    other call of sglang's aiter runner stays on sglang."""
     from sglang.srt.layers.moe.moe_runner.aiter import AiterRunnerOutput
 
     if _aside.get() or _deterministic():
         return FallbackReason.OUT_OF_CONTRACT
-    if _falls_back(self, runner_input, quant_info, hooks):
-        return FallbackReason.OUT_OF_CONTRACT
-    arguments = {
-        "hidden_states": runner_input.hidden_states,
-        "w1": quant_info.w13_weight,
-        "w2": quant_info.w2_weight,
-        "topk_weights": runner_input.topk_weights,
-        "topk_ids": runner_input.topk_ids,
-        "activation": "silu",
-        "quant_type": "per_1x32",
-        "doweight_stage1": quant_info.doweight_stage1,
-        "w1_scale": quant_info.w13_scale,
-        "w2_scale": quant_info.w2_scale,
-        "swiglu_limit": quant_info.swiglu_limit,
-        "gate_mode": "interleave",
-    }
-    if quant_info.expert_mask is not None:
-        arguments["expert_mask"] = quant_info.expert_mask
-    reason = fused_moe.fallback_reason(**arguments)
+    offer = None
+    if not _falls_back(self, runner_input, quant_info, hooks):
+        op, arguments = (
+            fused_moe,
+            {
+                "hidden_states": runner_input.hidden_states,
+                "w1": quant_info.w13_weight,
+                "w2": quant_info.w2_weight,
+                "topk_weights": runner_input.topk_weights,
+                "topk_ids": runner_input.topk_ids,
+                "activation": "silu",
+                "quant_type": "per_1x32",
+                "doweight_stage1": quant_info.doweight_stage1,
+                "w1_scale": quant_info.w13_scale,
+                "w2_scale": quant_info.w2_scale,
+                "swiglu_limit": quant_info.swiglu_limit,
+                "gate_mode": "interleave",
+            },
+        )
+        if quant_info.expert_mask is not None:
+            arguments["expert_mask"] = quant_info.expert_mask
+    else:
+        op = moe_fp8_experts.fp8_moe_experts_ep
+        arguments = moe_fp8_experts.aiter_runner_arguments(self, runner_input, quant_info, hooks)
+        if arguments is None:
+            return FallbackReason.OUT_OF_CONTRACT
+        offered = moe_fp8_experts.shared_expert_arguments(arguments)
+        if offered is not None:
+            with_shard = moe_fp8_experts.fp8_moe_experts_ep_shared
+            # a shard the op does not add stays the block's to add: the experts go alone
+            if with_shard.fallback_reason(**offered[1]) is None:
+                offer, (op, arguments) = offered[0], (with_shard, offered[1])
+    reason = op.fallback_reason(**arguments)
     if reason is not None:
         return reason
     # first, so that no failure below leaves it registered for aiter's next call
     _drop_presort()
-    out = fused_moe(**arguments)
+    out = op(**arguments)
     if isinstance(out, FallbackReason):
         return out
+    if offer is not None:
+        offer.taken = True
     return AiterRunnerOutput(hidden_states=out)

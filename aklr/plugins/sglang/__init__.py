@@ -49,8 +49,10 @@ def _register() -> None:
             if package.startswith(f"{__name__}."):
                 importlib.import_module(f"{package}.api")
         # sglang's own call site of aiter's per-token fp8 GEMM, which an aiter without a plugin interface cannot
-        # hand to AKLR
+        # hand to AKLR,
         importlib.import_module(f"{__name__}.aiter_gemm")
+        # and of aiter's mHC pre, post and fused post + pre
+        importlib.import_module(f"{__name__}.aiter_mhc")
         # K3 / K3.1 layers from o_proj on as one launch, installed at model load unless the monokernel is on
         importlib.import_module(f"{__name__}.models.kimi_k3.post_attn_route")
         # the gate-up of K3 / K3.1's large batches, at the calls the module's two callers make

@@ -81,11 +81,11 @@ def ops(monkeypatch):
     return SimpleNamespace(decode=decode, prefill=prefill, verify=verify)
 
 
-def call(backend, tokens):
-    q_all = torch.randn(tokens, HEADS, WIDTH, dtype=torch.bfloat16)
-    kv_cache = torch.zeros(SLOTS, 1, WIDTH, dtype=torch.float8_e4m3fn)
-    page_table_1 = torch.randint(0, SLOTS, (tokens, TOPK), dtype=torch.int32)
-    output = ROUTES[TARGET](backend, q_all, kv_cache, LATENT, page_table_1, 0.0625)
+def call(backend, tokens, width=WIDTH, latent=LATENT, topk=TOPK):
+    q_all = torch.randn(tokens, HEADS, width, dtype=torch.bfloat16)
+    kv_cache = torch.zeros(SLOTS, 1, width, dtype=torch.float8_e4m3fn)
+    page_table_1 = torch.randint(0, SLOTS, (tokens, topk), dtype=torch.int32)
+    output = ROUTES[TARGET](backend, q_all, kv_cache, latent, page_table_1, 0.0625)
     return output, q_all, kv_cache, page_table_1
 
 
@@ -148,6 +148,38 @@ def test_a_speculative_step_runs_sparse_mla_verify(sglang, ops):
     call(sglang.backend, 3)
     assert not ops.decode.calls and not ops.prefill.calls
     assert ops.verify.calls[0]["native"] == "tilelang"
+    # GLM-5's rows: 512 latent values, then 64 RoPE values
+    assert ops.verify.calls[0]["rope_dim"] == 64
+
+
+def test_a_speculative_step_on_rows_without_a_rope_part_runs_sparse_mla_verify(sglang, ops):
+    """GLM-5.3-Flash: qk_rope_head_dim 0, so v_head_dim is the row's 512 values, and KPool's 3 tail entries
+    follow the top 2048 (a top-k of 67 here)."""
+    sglang.backend, sglang.algorithm = Backend([1, 1, 1], 9000), "EAGLE"
+    output, q_all, _, page_table_1 = call(sglang.backend, 3, width=512, latent=512, topk=67)
+    ((kwargs,),) = [ops.verify.calls]
+    assert not ops.decode.calls and not ops.prefill.calls
+    assert kwargs["native"] == "tilelang" and kwargs["rope_dim"] == 0 and kwargs["sm_scale"] == 0.0625
+    assert torch.equal(kwargs["q"].float(), q_all.to(torch.float8_e4m3fn).float())
+    assert kwargs["kv_cache"].shape == (SLOTS, 512) and kwargs["topk_indices"] is page_table_1
+    assert output.shape == (3, HEADS, 512)
+
+
+@pytest.mark.parametrize("extend_lens", [[1, 1, 1], [3]], ids=["decode", "extend"])
+def test_rows_without_a_rope_part_stay_with_sglang_outside_speculative_decoding(sglang, ops, extend_lens):
+    """dsa_sparse_mla_decode's and dsa_sparse_mla_prefill's rows end in 64 RoPE values."""
+    sglang.backend = Backend(extend_lens, seq_lens_sum=9000)
+    output, *_ = call(sglang.backend, 3, width=512, latent=512)
+    assert output is FallbackReason.OUT_OF_CONTRACT
+    assert not ops.decode.calls and not ops.prefill.calls and not ops.verify.calls
+
+
+def test_a_latent_that_leaves_another_tail_stays_with_sglang(sglang, ops):
+    """A row is its latent, then 64 RoPE values or none."""
+    sglang.backend, sglang.algorithm = Backend([1, 1, 1], 9000), "EAGLE"
+    output, *_ = call(sglang.backend, 3, width=576, latent=448)
+    assert output is FallbackReason.OUT_OF_CONTRACT
+    assert not ops.verify.calls
 
 
 def test_a_decode_context_parallel_rank_stays_with_sglang(sglang, ops):
