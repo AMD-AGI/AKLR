@@ -11,12 +11,12 @@
   "id": "sglang"
  },
  "run": {
-  "started_at": "2026-12-25T01:49:36Z",
-  "finished_at": "2026-12-25T06:05:59Z",
+  "started_at": "2026-12-27T17:08:06Z",
+  "finished_at": "2026-12-27T21:01:43Z",
   "completed": true,
   "error": null,
-  "run_key": "883fe9a7c80be311376c15b323a179d7ab6b906ad950cefcc6ec7d91c6bd0651",
-  "reference_key": "6123f70877c0a6036e9f0d7b0d64aca5dcdb287ad2b3f48ae0f265adab9020b3",
+  "run_key": "bfd031fd722b8980f93b5e55a525439930d22949bb920c2e770067d68a780cb3",
+  "reference_key": "af3cb775ba5229caefe20df392e93ac9fa8dda43f4c50b3a1324ab98eb286c73",
   "image": {
    "run": "lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e"
   },
@@ -87,14 +87,14 @@
   },
   "concurrency": 48,
   "max_model_len": 132096,
-  "recipe_sha256": "1d702ce33b03556dc23bb080851d2e767de8fdb8fa9f1ad17ca4dc9bbf65e59e",
+  "recipe_sha256": "8981742332e17dcaea99e995a748693dd0f0bf46c5a69538e771f1a026b67c8b",
   "recipe_path": "benchmarks/accuracy/recipes/GLM/mi355x/sglang/accuracy.glm52-fp8.json",
   "gpus": 8,
-  "id": "51512565638",
-  "attempt_id": "41f049c535694f98adb84fe5dd38b2a4",
-  "aklr_sha": "27506e4dd5c8f6b5d9425091b33cff06fe2a6d0d",
+  "id": "52059110827",
+  "attempt_id": "a72529d2d6c24395b9f1940424a6cd60",
+  "aklr_sha": "a323d155c1c83984b6d0c872b79d10fa45aec4ea",
   "source_dirty": false,
-  "host": "aklr-51512565638-1-sweep-1-c5694df8f-9qh6m",
+  "host": "aklr-52059110827-1-sweep-1-685f6d589c-bkxgr",
   "execution": {
    "image_reference": "lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e",
    "image_id": "sha256:540f395f30fe967ddb9601e5e88f7c094a851d5dc5da20d8ee8aea49863aa51a",
@@ -305,7 +305,7 @@
     "AKLR_SGLANG_PLUGIN": "0",
     "AKLR_AITER_PLUGIN": "0"
    },
-   "kv_tokens": 3050496,
+   "kv_tokens": 2966976,
    "niah_concurrency": {
     "8192": 8,
     "32768": 8,
@@ -318,20 +318,20 @@
       "status": "ok",
       "error": null,
       "conc": 48,
-      "started_at": "2026-12-25T02:05:56Z",
-      "score": 97.119,
+      "started_at": "2026-12-27T17:24:37Z",
+      "score": 96.8158,
       "other": {
-       "flexible-extract": 97.119
+       "flexible-extract": 96.8916
       },
       "samples": 1319,
-      "elapsed_s": 687.9
+      "elapsed_s": 357.8
      },
      "niah": {
       "8192": {
        "status": "ok",
        "error": null,
        "conc": 8,
-       "started_at": "2026-12-25T02:17:24Z",
+       "started_at": "2026-12-27T17:30:34Z",
        "score": 100.0,
        "tasks": {
         "niah_single_2": 100.0,
@@ -339,13 +339,13 @@
         "niah_multivalue": 100.0
        },
        "samples": 300,
-       "elapsed_s": 161.0
+       "elapsed_s": 138.2
       },
       "32768": {
        "status": "ok",
        "error": null,
        "conc": 8,
-       "started_at": "2026-12-25T02:20:05Z",
+       "started_at": "2026-12-27T17:32:53Z",
        "score": 100.0,
        "tasks": {
         "niah_single_2": 100.0,
@@ -353,13 +353,13 @@
         "niah_multivalue": 100.0
        },
        "samples": 300,
-       "elapsed_s": 464.6
+       "elapsed_s": 448.6
       },
       "131072": {
        "status": "ok",
        "error": null,
        "conc": 8,
-       "started_at": "2026-12-25T02:27:50Z",
+       "started_at": "2026-12-27T17:40:21Z",
        "score": 100.0,
        "tasks": {
         "niah_single_2": 100.0,
@@ -367,7 +367,7 @@
         "niah_multivalue": 100.0
        },
        "samples": 300,
-       "elapsed_s": 2175.9
+       "elapsed_s": 2212.0
       }
      }
     },
@@ -377,20 +377,20 @@
       "status": "ok",
       "error": null,
       "conc": 48,
-      "started_at": "2026-12-25T03:04:05Z",
-      "score": 96.6641,
+      "started_at": "2026-12-27T18:17:13Z",
+      "score": 97.0432,
       "other": {
-       "flexible-extract": 96.8158
+       "flexible-extract": 97.5739
       },
       "samples": 1319,
-      "elapsed_s": 733.1
+      "elapsed_s": 333.7
      },
      "niah": {
       "8192": {
        "status": "ok",
        "error": null,
        "conc": 8,
-       "started_at": "2026-12-25T03:16:18Z",
+       "started_at": "2026-12-27T18:22:47Z",
        "score": 100.0,
        "tasks": {
         "niah_single_2": 100.0,
@@ -398,13 +398,13 @@
         "niah_multivalue": 100.0
        },
        "samples": 300,
-       "elapsed_s": 157.5
+       "elapsed_s": 135.4
       },
       "32768": {
        "status": "ok",
        "error": null,
        "conc": 8,
-       "started_at": "2026-12-25T03:18:56Z",
+       "started_at": "2026-12-27T18:25:02Z",
        "score": 100.0,
        "tasks": {
         "niah_single_2": 100.0,
@@ -412,13 +412,13 @@
         "niah_multivalue": 100.0
        },
        "samples": 300,
-       "elapsed_s": 463.9
+       "elapsed_s": 447.9
       },
       "131072": {
        "status": "ok",
        "error": null,
        "conc": 8,
-       "started_at": "2026-12-25T03:26:40Z",
+       "started_at": "2026-12-27T18:32:30Z",
        "score": 100.0,
        "tasks": {
         "niah_single_2": 100.0,
@@ -426,7 +426,7 @@
         "niah_multivalue": 100.0
        },
        "samples": 300,
-       "elapsed_s": 2174.4
+       "elapsed_s": 2210.9
       }
      }
     },
@@ -436,20 +436,20 @@
       "status": "ok",
       "error": null,
       "conc": 48,
-      "started_at": "2026-12-25T04:02:54Z",
-      "score": 97.119,
+      "started_at": "2026-12-27T19:09:21Z",
+      "score": 96.5883,
       "other": {
-       "flexible-extract": 97.2707
+       "flexible-extract": 96.6641
       },
       "samples": 1319,
-      "elapsed_s": 675.6
+      "elapsed_s": 352.6
      },
      "niah": {
       "8192": {
        "status": "ok",
        "error": null,
        "conc": 8,
-       "started_at": "2026-12-25T04:14:10Z",
+       "started_at": "2026-12-27T19:15:14Z",
        "score": 100.0,
        "tasks": {
         "niah_single_2": 100.0,
@@ -457,13 +457,13 @@
         "niah_multivalue": 100.0
        },
        "samples": 300,
-       "elapsed_s": 160.3
+       "elapsed_s": 134.5
       },
       "32768": {
        "status": "ok",
        "error": null,
        "conc": 8,
-       "started_at": "2026-12-25T04:16:50Z",
+       "started_at": "2026-12-27T19:17:28Z",
        "score": 100.0,
        "tasks": {
         "niah_single_2": 100.0,
@@ -471,13 +471,13 @@
         "niah_multivalue": 100.0
        },
        "samples": 300,
-       "elapsed_s": 466.1
+       "elapsed_s": 447.9
       },
       "131072": {
        "status": "ok",
        "error": null,
        "conc": 8,
-       "started_at": "2026-12-25T04:24:36Z",
+       "started_at": "2026-12-27T19:24:56Z",
        "score": 100.0,
        "tasks": {
         "niah_single_2": 100.0,
@@ -485,14 +485,14 @@
         "niah_multivalue": 100.0
        },
        "samples": 300,
-       "elapsed_s": 2170.6
+       "elapsed_s": 2208.5
       }
      }
     }
    ],
    "error": null,
-   "started_at": "2026-12-25T01:50:05Z",
-   "finished_at": "2026-12-25T05:00:53Z"
+   "started_at": "2026-12-27T17:08:35Z",
+   "finished_at": "2026-12-27T20:01:46Z"
   },
   "daily": {
    "mode": "enabled",
@@ -502,7 +502,7 @@
     "AKLR_SGLANG_PLUGIN": "1",
     "AKLR_AITER_PLUGIN": "1"
    },
-   "kv_tokens": 3050496,
+   "kv_tokens": 2966976,
    "niah_concurrency": {
     "8192": 8,
     "32768": 8,
@@ -515,20 +515,20 @@
       "status": "ok",
       "error": null,
       "conc": 48,
-      "started_at": "2026-12-25T05:08:39Z",
-      "score": 96.74,
+      "started_at": "2026-12-27T20:09:07Z",
+      "score": 96.4367,
       "other": {
-       "flexible-extract": 97.1948
+       "flexible-extract": 96.8158
       },
       "samples": 1319,
-      "elapsed_s": 667.6
+      "elapsed_s": 358.8
      },
      "niah": {
       "8192": {
        "status": "ok",
        "error": null,
        "conc": 8,
-       "started_at": "2026-12-25T05:19:47Z",
+       "started_at": "2026-12-27T20:15:06Z",
        "score": 100.0,
        "tasks": {
         "niah_single_2": 100.0,
@@ -536,13 +536,13 @@
         "niah_multivalue": 100.0
        },
        "samples": 300,
-       "elapsed_s": 148.7
+       "elapsed_s": 129.7
       },
       "32768": {
        "status": "ok",
        "error": null,
        "conc": 8,
-       "started_at": "2026-12-25T05:22:16Z",
+       "started_at": "2026-12-27T20:17:16Z",
        "score": 100.0,
        "tasks": {
         "niah_single_2": 100.0,
@@ -550,13 +550,13 @@
         "niah_multivalue": 100.0
        },
        "samples": 300,
-       "elapsed_s": 452.5
+       "elapsed_s": 445.2
       },
       "131072": {
        "status": "ok",
        "error": null,
        "conc": 8,
-       "started_at": "2026-12-25T05:29:48Z",
+       "started_at": "2026-12-27T20:24:41Z",
        "score": 100.0,
        "tasks": {
         "niah_single_2": 100.0,
@@ -564,14 +564,14 @@
         "niah_multivalue": 100.0
        },
        "samples": 300,
-       "elapsed_s": 2164.5
+       "elapsed_s": 2216.4
       }
      }
     }
    ],
    "error": null,
-   "started_at": "2026-12-25T05:00:53Z",
-   "finished_at": "2026-12-25T06:05:59Z"
+   "started_at": "2026-12-27T20:01:46Z",
+   "finished_at": "2026-12-27T21:01:43Z"
   }
  }
 }
