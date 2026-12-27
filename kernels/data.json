@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "commit": "7e611810d209b56c82b94a94b0e76da10cbd927f",
- "generated_at": "2026-12-26T15:15:00Z",
+ "commit": "a323d155c1c83984b6d0c872b79d10fa45aec4ea",
+ "generated_at": "2026-12-27T03:15:10Z",
  "contracts": [
   {
    "contract_id": "add_attn_res@1.0",
@@ -308440,7 +308440,7 @@
    "op_package": "aklr.plugins.sglang.layers.mxfp8_bf16_linear",
    "baseline": "sglang 1.0.0's dot_scaled_mxfp8_blockscaled_linear (kernels/ops/gemm/mxfp8_amd_gfx95.py), what Fp8LinearMethod.apply calls for a bf16 input on gfx950: its Triton MXFP8 quantization of x, then its Triton tl.dot_scaled GEMM in 64 x 64 (or 128) x 128 tiles",
    "min_speedup": 1.05,
-   "kernels": 205,
+   "kernels": 208,
    "fixed": {
     "x.dtype": "bfloat16",
     "weight.dtype": "float8_e4m3fn",
@@ -308448,15 +308448,15 @@
     "out.dtype": "bfloat16"
    },
    "measured": {
-    "run_id": "51516404836",
-    "measured_at": "2026-12-24T13:21:37Z",
-    "commit": "60b36e75576063661d0c340c08843280b9391e95",
+    "run_id": "52040490762",
+    "measured_at": "2026-12-27T03:13:51Z",
+    "commit": "b03968671cdef7bc402b7f1088b666334b3b3b69",
     "hardware": "MI355X"
    },
    "group": "sglang.layers.mxfp8_bf16_linear",
    "status": "ok",
-   "served": 147,
-   "geomean": 3.807684724934278,
+   "served": 182,
+   "geomean": 3.5990593491804663,
    "points": [
     {
      "dims": {
@@ -310381,6 +310381,108 @@
     },
     {
      "dims": {
+      "m": "72",
+      "n": "6144",
+      "k": "384"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_bf16_linear_n6144_k384",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_bf16_linear/impls/triton/mxfp8_bf16_linear_n6144_k384/4630d2c0cbfb4e21.json",
+     "speedup": 1.825,
+     "microseconds": 4.21,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "80",
+      "n": "6144",
+      "k": "384"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_bf16_linear_n6144_k384",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_bf16_linear/impls/triton/mxfp8_bf16_linear_n6144_k384/4630d2c0cbfb4e21.json",
+     "speedup": 1.834,
+     "microseconds": 4.2,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "88",
+      "n": "6144",
+      "k": "384"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_bf16_linear_n6144_k384",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_bf16_linear/impls/triton/mxfp8_bf16_linear_n6144_k384/4630d2c0cbfb4e21.json",
+     "speedup": 1.819,
+     "microseconds": 4.24,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "96",
+      "n": "6144",
+      "k": "384"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_bf16_linear_n6144_k384",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_bf16_linear/impls/triton/mxfp8_bf16_linear_n6144_k384/4630d2c0cbfb4e21.json",
+     "speedup": 1.917,
+     "microseconds": 4.03,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "104",
+      "n": "6144",
+      "k": "384"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_bf16_linear_n6144_k384",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_bf16_linear/impls/triton/mxfp8_bf16_linear_n6144_k384/4630d2c0cbfb4e21.json",
+     "speedup": 1.831,
+     "microseconds": 4.25,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "112",
+      "n": "6144",
+      "k": "384"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_bf16_linear_n6144_k384",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_bf16_linear/impls/triton/mxfp8_bf16_linear_n6144_k384/4630d2c0cbfb4e21.json",
+     "speedup": 1.837,
+     "microseconds": 4.26,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
       "m": "120",
       "n": "6144",
       "k": "384"
@@ -310582,6 +310684,74 @@
       "triton": ">=3.8"
      },
      "candidates": 2
+    },
+    {
+     "dims": {
+      "m": "12",
+      "n": "6144",
+      "k": "384"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_bf16_linear_n6144_k384",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_bf16_linear/impls/triton/mxfp8_bf16_linear_n6144_k384/df8f781815e20c15.json",
+     "speedup": 1.828,
+     "microseconds": 3.89,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "40",
+      "n": "6144",
+      "k": "384"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_bf16_linear_n6144_k384",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_bf16_linear/impls/triton/mxfp8_bf16_linear_n6144_k384/df8f781815e20c15.json",
+     "speedup": 1.852,
+     "microseconds": 3.99,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "48",
+      "n": "6144",
+      "k": "384"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_bf16_linear_n6144_k384",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_bf16_linear/impls/triton/mxfp8_bf16_linear_n6144_k384/df8f781815e20c15.json",
+     "speedup": 1.929,
+     "microseconds": 3.92,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "56",
+      "n": "6144",
+      "k": "384"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_bf16_linear_n6144_k384",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_bf16_linear/impls/triton/mxfp8_bf16_linear_n6144_k384/df8f781815e20c15.json",
+     "speedup": 1.881,
+     "microseconds": 4.11,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
     },
     {
      "dims": {
@@ -310871,6 +311041,431 @@
       "triton": ">=3.8"
      },
      "candidates": 2
+    },
+    {
+     "dims": {
+      "m": "12",
+      "n": "768",
+      "k": "6144"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_bf16_linear_n768_k6144",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_bf16_linear/impls/triton/mxfp8_bf16_linear_n768_k6144/7ceabcf04cd9657a.json",
+     "speedup": 3.411,
+     "microseconds": 12.3,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "40",
+      "n": "768",
+      "k": "6144"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_bf16_linear_n768_k6144",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_bf16_linear/impls/triton/mxfp8_bf16_linear_n768_k6144/7ceabcf04cd9657a.json",
+     "speedup": 3.342,
+     "microseconds": 12.7,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "48",
+      "n": "768",
+      "k": "6144"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_bf16_linear_n768_k6144",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_bf16_linear/impls/triton/mxfp8_bf16_linear_n768_k6144/7ceabcf04cd9657a.json",
+     "speedup": 3.475,
+     "microseconds": 12.3,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "56",
+      "n": "768",
+      "k": "6144"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_bf16_linear_n768_k6144",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_bf16_linear/impls/triton/mxfp8_bf16_linear_n768_k6144/7ceabcf04cd9657a.json",
+     "speedup": 3.393,
+     "microseconds": 12.6,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "72",
+      "n": "768",
+      "k": "6144"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_bf16_linear_n768_k6144",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_bf16_linear/impls/triton/mxfp8_bf16_linear_n768_k6144/7ceabcf04cd9657a.json",
+     "speedup": 3.367,
+     "microseconds": 12.6,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "80",
+      "n": "768",
+      "k": "6144"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_bf16_linear_n768_k6144",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_bf16_linear/impls/triton/mxfp8_bf16_linear_n768_k6144/7ceabcf04cd9657a.json",
+     "speedup": 3.416,
+     "microseconds": 12.4,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "88",
+      "n": "768",
+      "k": "6144"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_bf16_linear_n768_k6144",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_bf16_linear/impls/triton/mxfp8_bf16_linear_n768_k6144/7ceabcf04cd9657a.json",
+     "speedup": 3.363,
+     "microseconds": 12.6,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "96",
+      "n": "768",
+      "k": "6144"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_bf16_linear_n768_k6144",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_bf16_linear/impls/triton/mxfp8_bf16_linear_n768_k6144/7ceabcf04cd9657a.json",
+     "speedup": 3.416,
+     "microseconds": 12.4,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "104",
+      "n": "768",
+      "k": "6144"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_bf16_linear_n768_k6144",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_bf16_linear/impls/triton/mxfp8_bf16_linear_n768_k6144/7ceabcf04cd9657a.json",
+     "speedup": 3.37,
+     "microseconds": 12.6,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "112",
+      "n": "768",
+      "k": "6144"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_bf16_linear_n768_k6144",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_bf16_linear/impls/triton/mxfp8_bf16_linear_n768_k6144/7ceabcf04cd9657a.json",
+     "speedup": 3.396,
+     "microseconds": 12.5,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "136",
+      "n": "768",
+      "k": "6144"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_bf16_linear_n768_k6144",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_bf16_linear/impls/triton/mxfp8_bf16_linear_n768_k6144/7ceabcf04cd9657a.json",
+     "speedup": 3.365,
+     "microseconds": 12.7,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "144",
+      "n": "768",
+      "k": "6144"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_bf16_linear_n768_k6144",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_bf16_linear/impls/triton/mxfp8_bf16_linear_n768_k6144/7ceabcf04cd9657a.json",
+     "speedup": 3.411,
+     "microseconds": 12.5,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "152",
+      "n": "768",
+      "k": "6144"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_bf16_linear_n768_k6144",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_bf16_linear/impls/triton/mxfp8_bf16_linear_n768_k6144/7ceabcf04cd9657a.json",
+     "speedup": 3.315,
+     "microseconds": 12.8,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "160",
+      "n": "768",
+      "k": "6144"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_bf16_linear_n768_k6144",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_bf16_linear/impls/triton/mxfp8_bf16_linear_n768_k6144/7ceabcf04cd9657a.json",
+     "speedup": 3.397,
+     "microseconds": 12.4,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "168",
+      "n": "768",
+      "k": "6144"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_bf16_linear_n768_k6144",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_bf16_linear/impls/triton/mxfp8_bf16_linear_n768_k6144/7ceabcf04cd9657a.json",
+     "speedup": 3.408,
+     "microseconds": 12.6,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "176",
+      "n": "768",
+      "k": "6144"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_bf16_linear_n768_k6144",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_bf16_linear/impls/triton/mxfp8_bf16_linear_n768_k6144/7ceabcf04cd9657a.json",
+     "speedup": 3.414,
+     "microseconds": 12.6,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "184",
+      "n": "768",
+      "k": "6144"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_bf16_linear_n768_k6144",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_bf16_linear/impls/triton/mxfp8_bf16_linear_n768_k6144/7ceabcf04cd9657a.json",
+     "speedup": 3.374,
+     "microseconds": 12.7,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "192",
+      "n": "768",
+      "k": "6144"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_bf16_linear_n768_k6144",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_bf16_linear/impls/triton/mxfp8_bf16_linear_n768_k6144/7ceabcf04cd9657a.json",
+     "speedup": 3.417,
+     "microseconds": 12.7,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "200",
+      "n": "768",
+      "k": "6144"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_bf16_linear_n768_k6144",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_bf16_linear/impls/triton/mxfp8_bf16_linear_n768_k6144/7ceabcf04cd9657a.json",
+     "speedup": 3.335,
+     "microseconds": 12.7,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "208",
+      "n": "768",
+      "k": "6144"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_bf16_linear_n768_k6144",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_bf16_linear/impls/triton/mxfp8_bf16_linear_n768_k6144/7ceabcf04cd9657a.json",
+     "speedup": 3.334,
+     "microseconds": 12.7,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "216",
+      "n": "768",
+      "k": "6144"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_bf16_linear_n768_k6144",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_bf16_linear/impls/triton/mxfp8_bf16_linear_n768_k6144/7ceabcf04cd9657a.json",
+     "speedup": 3.292,
+     "microseconds": 12.9,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "224",
+      "n": "768",
+      "k": "6144"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_bf16_linear_n768_k6144",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_bf16_linear/impls/triton/mxfp8_bf16_linear_n768_k6144/7ceabcf04cd9657a.json",
+     "speedup": 3.332,
+     "microseconds": 12.8,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "232",
+      "n": "768",
+      "k": "6144"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_bf16_linear_n768_k6144",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_bf16_linear/impls/triton/mxfp8_bf16_linear_n768_k6144/7ceabcf04cd9657a.json",
+     "speedup": 3.285,
+     "microseconds": 12.8,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "240",
+      "n": "768",
+      "k": "6144"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_bf16_linear_n768_k6144",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_bf16_linear/impls/triton/mxfp8_bf16_linear_n768_k6144/7ceabcf04cd9657a.json",
+     "speedup": 3.331,
+     "microseconds": 12.8,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "248",
+      "n": "768",
+      "k": "6144"
+     },
+     "reason": "served",
+     "kernel": "mxfp8_bf16_linear_n768_k6144",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mxfp8_bf16_linear/impls/triton/mxfp8_bf16_linear_n768_k6144/7ceabcf04cd9657a.json",
+     "speedup": 3.263,
+     "microseconds": 13.2,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
     },
     {
      "dims": {
