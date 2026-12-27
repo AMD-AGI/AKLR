@@ -146,14 +146,18 @@ document.addEventListener("click", function (event) {
 <body>
 <div class="page" data-page="en" lang="en">
 <header><div class="top"><h1>Kimi-K3 MXFP4 · sglang · Mono kernel</h1><div class="lang-switch" role="group" aria-label="Language"><button type="button" data-set-lang="en" aria-pressed="true">EN</button><button type="button" data-set-lang="zh" aria-pressed="false">中文</button></div></div>
-<div class="meta"><a href="../../../../../../index.html?lang=en">← Mono kernel</a> · 2026-12-27T01:53:39Z</div></header>
+<div class="meta"><a href="../../../../../../index.html?lang=en">← Mono kernel</a> · 2026-12-27T01:54:07Z</div></header>
 <main>
 <p class="card">Throughput, AKLR / framework: <strong>—</strong> · Interactivity, AKLR / framework: <strong>—</strong></p>
 <div class="card" style="overflow-x:auto"><table><thead><tr><th>Side</th><th>AKLR</th><th>Status</th><th>Total tok/s/GPU</th><th>P90 tok/s/user</th><th>Requests</th></tr></thead>
-<tbody><tr><td>Framework's mono kernel</td><td>off</td><td>OK<br><span class="muted"></span></td><td>1846.2</td><td>147.1</td><td>155</td></tr><tr><td>AKLR's mono kernel</td><td>on</td><td>Failed<br><span class="muted">RuntimeError: server exited with code -9 before ready</span></td><td>—</td><td>—</td><td>—</td></tr></tbody></table></div>
-<details class="card" open style="margin-top:16px"><summary>AKLR's mono kernel: server.log, its last 40 lines</summary><pre style="margin:8px 0 0;overflow-x:auto"><code>RuntimeError: kimi_k3_mla_vc_output_gate declined after the gate: FallbackReason.OUT_OF_CONTRACT
+<tbody><tr><td>Framework's mono kernel</td><td>off</td><td>OK<br><span class="muted"></span></td><td>1846.2</td><td>149.3</td><td>155</td></tr><tr><td>AKLR's mono kernel</td><td>on</td><td>Failed<br><span class="muted">RuntimeError: server exited with code -9 before ready</span></td><td>—</td><td>—</td><td>—</td></tr></tbody></table></div>
+<details class="card" open style="margin-top:16px"><summary>AKLR's mono kernel: server.log, its last 40 lines</summary><pre style="margin:8px 0 0;overflow-x:auto"><code>  File &quot;/tmp/tmp.HbogLu373a/cache/aklr-kernels/flydsl/_aklr_flydsl_f9ba00735306f00b/kernel.py&quot;, line 30, in &lt;module&gt;
+    from .mega_moe_stage1 import run_mega_moe_stage1
+  File &quot;/tmp/tmp.HbogLu373a/cache/aklr-kernels/flydsl/_aklr_flydsl_f9ba00735306f00b/mega_moe_stage1.py&quot;, line 9, in &lt;module&gt;
+    from flydsl.compiler.jit_function import _jit_function_cache_key
+ImportError: cannot import name &#x27;_jit_function_cache_key&#x27; from &#x27;flydsl.compiler.jit_function&#x27; (/opt/venv/lib/python3.12/site-packages/flydsl/compiler/jit_function.py)
 
-During handling of the above exception, another exception occurred:
+The above exception was the direct cause of the following exception:
 
 Traceback (most recent call last):
   File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 7168, in run_scheduler_process
@@ -161,36 +165,32 @@ Traceback (most recent call last):
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 634, in __init__
     self.init_model_worker()
-  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 1219, in init_model_worker
-    self.init_all_cuda_graphs()
-  File &quot;/opt/venv/lib/python3.12/site-packages/torch/utils/_contextlib.py&quot;, line 124, in decorate_context
-    return func(*args, **kwargs)
-           ^^^^^^^^^^^^^^^^^^^^^
-  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 1197, in init_all_cuda_graphs
-    self.tp_worker.init_cuda_graphs()
-  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/tp_worker.py&quot;, line 438, in init_cuda_graphs
-    self.model_runner.init_cuda_graphs(
-  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/model_runner.py&quot;, line 1280, in init_cuda_graphs
-    capture = capture_cuda_graphs(
-              ^^^^^^^^^^^^^^^^^^^^
-  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/model_runner_components/cuda_graph_setup.py&quot;, line 453, in capture_cuda_graphs
-    decode = capture_decode_graph(
-             ^^^^^^^^^^^^^^^^^^^^^
-  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/model_runner_components/cuda_graph_setup.py&quot;, line 847, in capture_decode_graph
-    runner = GraphRunnerCls(model_runner)
-             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/runner/decode_cuda_graph_runner.py&quot;, line 689, in __init__
-    raise Exception(
-Exception: Capture cuda graph failed: kimi_k3_mla_vc_output_gate declined after the gate: FallbackReason.OUT_OF_CONTRACT
-Possible solutions:
-1. set --mem-fraction-static to a smaller value (e.g., 0.8 or 0.7)
-2. set --cuda-graph-max-bs-decode to a smaller value (e.g., 16)
-3. disable decode CUDA graph by --cuda-graph-backend-decode=disabled. (Not recommended. Huge performance loss)
-Open an issue on GitHub https://github.com/sgl-project/sglang/issues/new/choose 
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 1203, in init_model_worker
+    self.init_tp_model_worker()
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 1106, in init_tp_model_worker
+    self.tp_worker = TpModelWorker(**worker_kwargs)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/tp_worker.py&quot;, line 322, in __init__
+    self._init_model_runner()
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/tp_worker.py&quot;, line 490, in _init_model_runner
+    self._model_runner = ModelRunner(
+                         ^^^^^^^^^^^^
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/model_runner.py&quot;, line 499, in __init__
+    self.init_torch_distributed()
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/plugins/hook_registry.py&quot;, line 378, in wrapper
+    modified = hook(result, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/tmp/tmpi4ejhnft/src/aklr/core/runtime/dispatch/_sglang.py&quot;, line 19, in &lt;lambda&gt;
+    lambda result, *args, **kwargs: DispatcherRegistry.default().init_once(),
+                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/tmp/tmpi4ejhnft/src/aklr/core/runtime/dispatch/_registry.py&quot;, line 187, in init_once
+    self.init()
+  File &quot;/tmp/tmpi4ejhnft/src/aklr/core/runtime/dispatch/_registry.py&quot;, line 129, in init
+    raise BuildError(f&quot;{path}: {e} ({hint})&quot;) from e.__cause__
+aklr.core.runtime.builder.builder.BuildError: /tmp/tmpi4ejhnft/src/aklr/plugins/sglang/layers/mega_moe_flydsl/impls/flydsl/deepseek_v4_mega_moe_block_capacity1024_dispatch_map_int64_gate_up_interleaved_model_dim7168_n_routed384_n_experts48_inter_dim3072/cffbcd06954df024.json: cannot import kernel.py::run: ImportError: cannot import name &#x27;_jit_function_cache_key&#x27; from &#x27;flydsl.compiler.jit_function&#x27; (/opt/venv/lib/python3.12/site-packages/flydsl/compiler/jit_function.py) (flydsl 0.5.3 here; AKLR_DISABLE=deepseek_v4_mega_moe_block@1.0 turns this op off)
 
-
-[2026-12-24 14:50:08] Received sigquit from a child process. It usually means the child failed.
-[2026-12-24 14:50:08] kill_process_tree called: parent_pid=55265, include_parent=True, pid=55265</code></pre></details>
+[2026-12-27 01:18:10] Received sigquit from a child process. It usually means the child failed.
+[2026-12-27 01:18:10] kill_process_tree called: parent_pid=55581, include_parent=True, pid=55581</code></pre></details>
 <h2>Server launch</h2>
 <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px">
 <span class="muted" style="margin-right:8px">− framework only · + AKLR only</span>
@@ -317,17 +317,21 @@ python3 \
 <span class="muted">  --tp-size 8</span>
 <span class="muted">  --trust-remote-code</span>
 <span class="muted">  --enable-amd-monokernel</span></code></pre></div>
-<p class="muted">2026-12-24 · AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/32592f0b9d64ba470084310db8022549932c5c4a"><code>32592f0b9d</code></a> · <code>lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e</code> · aklr-51359521358-1-mono-4-8586c447bf-6t84j · <a href="https://github.com/AMD-AGI/AKLR/actions/runs/51359521358">run 51359521358</a></p></main></div>
+<p class="muted">2026-12-27 · AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/e54247bce869eb5c1230a69b5875e1bd0baec731"><code>e54247bce8</code></a> · <code>lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e</code> · aklr-51963050687-1-mono-4-58778c4b96-rz58p · <a href="https://github.com/AMD-AGI/AKLR/actions/runs/51963050687">run 51963050687</a></p></main></div>
 <div class="page" data-page="zh" lang="zh-CN">
 <header><div class="top"><h1>Kimi-K3 MXFP4 · sglang · Mono kernel</h1><div class="lang-switch" role="group" aria-label="语言"><button type="button" data-set-lang="en" aria-pressed="false">EN</button><button type="button" data-set-lang="zh" aria-pressed="true">中文</button></div></div>
-<div class="meta"><a href="../../../../../../index.html?lang=zh">← Mono kernel</a> · 2026-12-27T01:53:39Z</div></header>
+<div class="meta"><a href="../../../../../../index.html?lang=zh">← Mono kernel</a> · 2026-12-27T01:54:07Z</div></header>
 <main>
 <p class="card">吞吐，AKLR / 框架：<strong>—</strong> · 交互速度，AKLR / 框架：<strong>—</strong></p>
 <div class="card" style="overflow-x:auto"><table><thead><tr><th>侧</th><th>AKLR</th><th>状态</th><th>总 tok/s/GPU</th><th>P90 tok/s/user</th><th>请求数</th></tr></thead>
-<tbody><tr><td>框架的 mono kernel</td><td>关闭</td><td>全部成功<br><span class="muted"></span></td><td>1846.2</td><td>147.1</td><td>155</td></tr><tr><td>AKLR 的 mono kernel</td><td>开启</td><td>失败<br><span class="muted">RuntimeError: server exited with code -9 before ready</span></td><td>—</td><td>—</td><td>—</td></tr></tbody></table></div>
-<details class="card" open style="margin-top:16px"><summary>AKLR 的 mono kernel: server.log 最后 40 行</summary><pre style="margin:8px 0 0;overflow-x:auto"><code>RuntimeError: kimi_k3_mla_vc_output_gate declined after the gate: FallbackReason.OUT_OF_CONTRACT
+<tbody><tr><td>框架的 mono kernel</td><td>关闭</td><td>全部成功<br><span class="muted"></span></td><td>1846.2</td><td>149.3</td><td>155</td></tr><tr><td>AKLR 的 mono kernel</td><td>开启</td><td>失败<br><span class="muted">RuntimeError: server exited with code -9 before ready</span></td><td>—</td><td>—</td><td>—</td></tr></tbody></table></div>
+<details class="card" open style="margin-top:16px"><summary>AKLR 的 mono kernel: server.log 最后 40 行</summary><pre style="margin:8px 0 0;overflow-x:auto"><code>  File &quot;/tmp/tmp.HbogLu373a/cache/aklr-kernels/flydsl/_aklr_flydsl_f9ba00735306f00b/kernel.py&quot;, line 30, in &lt;module&gt;
+    from .mega_moe_stage1 import run_mega_moe_stage1
+  File &quot;/tmp/tmp.HbogLu373a/cache/aklr-kernels/flydsl/_aklr_flydsl_f9ba00735306f00b/mega_moe_stage1.py&quot;, line 9, in &lt;module&gt;
+    from flydsl.compiler.jit_function import _jit_function_cache_key
+ImportError: cannot import name &#x27;_jit_function_cache_key&#x27; from &#x27;flydsl.compiler.jit_function&#x27; (/opt/venv/lib/python3.12/site-packages/flydsl/compiler/jit_function.py)
 
-During handling of the above exception, another exception occurred:
+The above exception was the direct cause of the following exception:
 
 Traceback (most recent call last):
   File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 7168, in run_scheduler_process
@@ -335,36 +339,32 @@ Traceback (most recent call last):
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 634, in __init__
     self.init_model_worker()
-  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 1219, in init_model_worker
-    self.init_all_cuda_graphs()
-  File &quot;/opt/venv/lib/python3.12/site-packages/torch/utils/_contextlib.py&quot;, line 124, in decorate_context
-    return func(*args, **kwargs)
-           ^^^^^^^^^^^^^^^^^^^^^
-  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 1197, in init_all_cuda_graphs
-    self.tp_worker.init_cuda_graphs()
-  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/tp_worker.py&quot;, line 438, in init_cuda_graphs
-    self.model_runner.init_cuda_graphs(
-  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/model_runner.py&quot;, line 1280, in init_cuda_graphs
-    capture = capture_cuda_graphs(
-              ^^^^^^^^^^^^^^^^^^^^
-  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/model_runner_components/cuda_graph_setup.py&quot;, line 453, in capture_cuda_graphs
-    decode = capture_decode_graph(
-             ^^^^^^^^^^^^^^^^^^^^^
-  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/model_runner_components/cuda_graph_setup.py&quot;, line 847, in capture_decode_graph
-    runner = GraphRunnerCls(model_runner)
-             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/runner/decode_cuda_graph_runner.py&quot;, line 689, in __init__
-    raise Exception(
-Exception: Capture cuda graph failed: kimi_k3_mla_vc_output_gate declined after the gate: FallbackReason.OUT_OF_CONTRACT
-Possible solutions:
-1. set --mem-fraction-static to a smaller value (e.g., 0.8 or 0.7)
-2. set --cuda-graph-max-bs-decode to a smaller value (e.g., 16)
-3. disable decode CUDA graph by --cuda-graph-backend-decode=disabled. (Not recommended. Huge performance loss)
-Open an issue on GitHub https://github.com/sgl-project/sglang/issues/new/choose 
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 1203, in init_model_worker
+    self.init_tp_model_worker()
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py&quot;, line 1106, in init_tp_model_worker
+    self.tp_worker = TpModelWorker(**worker_kwargs)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/tp_worker.py&quot;, line 322, in __init__
+    self._init_model_runner()
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/managers/tp_worker.py&quot;, line 490, in _init_model_runner
+    self._model_runner = ModelRunner(
+                         ^^^^^^^^^^^^
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/model_executor/model_runner.py&quot;, line 499, in __init__
+    self.init_torch_distributed()
+  File &quot;/sgl-workspace/sglang/python/sglang/srt/plugins/hook_registry.py&quot;, line 378, in wrapper
+    modified = hook(result, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/tmp/tmpi4ejhnft/src/aklr/core/runtime/dispatch/_sglang.py&quot;, line 19, in &lt;lambda&gt;
+    lambda result, *args, **kwargs: DispatcherRegistry.default().init_once(),
+                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/tmp/tmpi4ejhnft/src/aklr/core/runtime/dispatch/_registry.py&quot;, line 187, in init_once
+    self.init()
+  File &quot;/tmp/tmpi4ejhnft/src/aklr/core/runtime/dispatch/_registry.py&quot;, line 129, in init
+    raise BuildError(f&quot;{path}: {e} ({hint})&quot;) from e.__cause__
+aklr.core.runtime.builder.builder.BuildError: /tmp/tmpi4ejhnft/src/aklr/plugins/sglang/layers/mega_moe_flydsl/impls/flydsl/deepseek_v4_mega_moe_block_capacity1024_dispatch_map_int64_gate_up_interleaved_model_dim7168_n_routed384_n_experts48_inter_dim3072/cffbcd06954df024.json: cannot import kernel.py::run: ImportError: cannot import name &#x27;_jit_function_cache_key&#x27; from &#x27;flydsl.compiler.jit_function&#x27; (/opt/venv/lib/python3.12/site-packages/flydsl/compiler/jit_function.py) (flydsl 0.5.3 here; AKLR_DISABLE=deepseek_v4_mega_moe_block@1.0 turns this op off)
 
-
-[2026-12-24 14:50:08] Received sigquit from a child process. It usually means the child failed.
-[2026-12-24 14:50:08] kill_process_tree called: parent_pid=55265, include_parent=True, pid=55265</code></pre></details>
+[2026-12-27 01:18:10] Received sigquit from a child process. It usually means the child failed.
+[2026-12-27 01:18:10] kill_process_tree called: parent_pid=55581, include_parent=True, pid=55581</code></pre></details>
 <h2>服务器启动</h2>
 <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px">
 <span class="muted" style="margin-right:8px">− 仅框架 · + 仅 AKLR</span>
@@ -491,6 +491,6 @@ python3 \
 <span class="muted">  --tp-size 8</span>
 <span class="muted">  --trust-remote-code</span>
 <span class="muted">  --enable-amd-monokernel</span></code></pre></div>
-<p class="muted">2026-12-24 · AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/32592f0b9d64ba470084310db8022549932c5c4a"><code>32592f0b9d</code></a> · <code>lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e</code> · aklr-51359521358-1-mono-4-8586c447bf-6t84j · <a href="https://github.com/AMD-AGI/AKLR/actions/runs/51359521358">运行 51359521358</a></p></main></div>
+<p class="muted">2026-12-27 · AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/e54247bce869eb5c1230a69b5875e1bd0baec731"><code>e54247bce8</code></a> · <code>lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e</code> · aklr-51963050687-1-mono-4-58778c4b96-rz58p · <a href="https://github.com/AMD-AGI/AKLR/actions/runs/51963050687">运行 51963050687</a></p></main></div>
 <div id="point-tooltip" class="point-tooltip" role="tooltip" hidden></div>
 </body></html>

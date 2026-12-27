@@ -6,18 +6,16 @@
   "zh": "Mono kernel"
  },
  "path": "index.html",
- "updated_at": "2026-12-24T14:51:52Z",
+ "updated_at": "2026-12-27T01:55:01Z",
  "last_run": {
-  "run_id": "51359521358",
-  "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/51359521358",
-  "commit": "32592f0b9d64ba470084310db8022549932c5c4a",
+  "run_id": "51963050687",
+  "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/51963050687",
+  "commit": "e54247bce869eb5c1230a69b5875e1bd0baec731",
   "ref": "refs/heads/main",
   "event": "schedule"
  },
  "targets": 6,
  "status_counts": {
-  "partial": 3,
-  "ok": 2,
-  "failed": 1
+  "partial": 6
  }
 }

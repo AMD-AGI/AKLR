@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "updated_at": "2026-12-24T14:51:52Z",
+ "updated_at": "2026-12-27T01:55:01Z",
  "groups": {
   "glm52-fp8/mi355x/sglang": {
    "key": "glm52-fp8/mi355x/sglang",
@@ -20,27 +20,27 @@
     "baseline",
     "aklr"
    ],
-   "run_key": "bff5b542293e380fadad10c3ed63a1ee7c1a6a5105ee4329fc9dca51bbc93c88",
+   "run_key": "5510e15f1c9c1036e24f08262ad8e86963edbdeebd454b29660b68b9de97c062",
    "complete": true,
    "status": "partial",
    "baseline_tput_per_gpu": null,
    "baseline_p90_full_response_intvty": null,
-   "aklr_tput_per_gpu": 2443.36061,
-   "aklr_p90_full_response_intvty": 266.6666666666667,
+   "aklr_tput_per_gpu": 2446.15565,
+   "aklr_p90_full_response_intvty": 262.4671916010499,
    "tput_ratio": null,
    "intvty_ratio": null,
-   "measured_at": "2026-12-24T00:28:58Z",
-   "aklr_sha": "32592f0b9d64ba470084310db8022549932c5c4a",
-   "run_id": "51359521358",
-   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/51359521358",
+   "measured_at": "2026-12-26T21:09:10Z",
+   "aklr_sha": "e54247bce869eb5c1230a69b5875e1bd0baec731",
+   "run_id": "51963050687",
+   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/51963050687",
    "error": "framework side, known: power-of-two draft widths only, in SGLang 1.0.0's sgl-amd-mono a04ceab (fixed in 968a59a): RuntimeError: server exited with code -9 before ready",
    "gpus": 8,
    "image": "lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e",
    "report": true,
    "source": {
-    "run_id": "51359521358",
-    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/51359521358",
-    "commit": "32592f0b9d64ba470084310db8022549932c5c4a",
+    "run_id": "51963050687",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/51963050687",
+    "commit": "e54247bce869eb5c1230a69b5875e1bd0baec731",
     "ref": "refs/heads/main",
     "event": "schedule"
    }
@@ -63,27 +63,27 @@
     "baseline",
     "aklr"
    ],
-   "run_key": "b43bee0a74265854645877416be8c32290270f41aa4a98aad6fc341d5a4fcccf",
+   "run_key": "dcb694fa0b5e3f441ed33631c34f799c5dabe709da0423b23978b2274a238160",
    "complete": true,
    "status": "partial",
    "baseline_tput_per_gpu": null,
    "baseline_p90_full_response_intvty": null,
-   "aklr_tput_per_gpu": 5843.95113,
-   "aklr_p90_full_response_intvty": 793.6507936507936,
+   "aklr_tput_per_gpu": 5778.80689,
+   "aklr_p90_full_response_intvty": 806.4516129032259,
    "tput_ratio": null,
    "intvty_ratio": null,
-   "measured_at": "2026-12-23T23:08:10Z",
-   "aklr_sha": "32592f0b9d64ba470084310db8022549932c5c4a",
-   "run_id": "51359521358",
-   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/51359521358",
+   "measured_at": "2026-12-26T19:53:27Z",
+   "aklr_sha": "e54247bce869eb5c1230a69b5875e1bd0baec731",
+   "run_id": "51963050687",
+   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/51963050687",
    "error": "framework side, known: no tensor_entry on the DSpark draft sampler, in SGLang 1.0.0's sgl-amd-mono a04ceab (fixed in 596a3f2): RuntimeError: server exited with code -9 before ready",
    "gpus": 4,
    "image": "lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e",
    "report": true,
    "source": {
-    "run_id": "51359521358",
-    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/51359521358",
-    "commit": "32592f0b9d64ba470084310db8022549932c5c4a",
+    "run_id": "51963050687",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/51963050687",
+    "commit": "e54247bce869eb5c1230a69b5875e1bd0baec731",
     "ref": "refs/heads/main",
     "event": "schedule"
    }
@@ -130,6 +130,15 @@
     "commit": "32592f0b9d64ba470084310db8022549932c5c4a",
     "ref": "refs/heads/main",
     "event": "schedule"
+   },
+   "last_attempt": {
+    "status": "partial",
+    "error": "AKLR side: RuntimeError: server exited with code -9 before ready",
+    "run_key": "a1c6f007afbad6ed6422af0b37cfe0b6a82f7b8fa45d486d8430608e0829be47",
+    "run_id": "51963050687",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/51963050687",
+    "commit": "e54247bce869eb5c1230a69b5875e1bd0baec731",
+    "at": "2026-12-27T01:55:01Z"
    }
   },
   "kimik3-fp4/mi355x/vllm": {
@@ -174,6 +183,15 @@
     "commit": "32592f0b9d64ba470084310db8022549932c5c4a",
     "ref": "refs/heads/main",
     "event": "schedule"
+   },
+   "last_attempt": {
+    "status": "partial",
+    "error": "AKLR side: RuntimeError: server exited with code 1 before ready",
+    "run_key": "5a96dcc6e3b1a173c591093631d1a808b1bf66ab48408321302b5d0b92375e16",
+    "run_id": "51963050687",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/51963050687",
+    "commit": "e54247bce869eb5c1230a69b5875e1bd0baec731",
+    "at": "2026-12-27T01:55:01Z"
    }
   },
   "kimik3-fp4/mi355x/sglang": {
@@ -195,27 +213,27 @@
     "baseline",
     "aklr"
    ],
-   "run_key": "158ecca647f70e771da919f8e00388c602612cc8d2b5e3fc00f712de27b9b234",
+   "run_key": "adcc280b059c24b635ed8a946672d5c2a016ea91ddb019c61b27f6c3b877943e",
    "complete": false,
    "status": "partial",
-   "baseline_tput_per_gpu": 1846.23761,
-   "baseline_p90_full_response_intvty": 147.05882352941177,
+   "baseline_tput_per_gpu": 1846.19062,
+   "baseline_p90_full_response_intvty": 149.2537313432836,
    "aklr_tput_per_gpu": null,
    "aklr_p90_full_response_intvty": null,
    "tput_ratio": null,
    "intvty_ratio": null,
-   "measured_at": "2026-12-24T14:50:11Z",
-   "aklr_sha": "32592f0b9d64ba470084310db8022549932c5c4a",
-   "run_id": "51359521358",
-   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/51359521358",
+   "measured_at": "2026-12-27T01:18:14Z",
+   "aklr_sha": "e54247bce869eb5c1230a69b5875e1bd0baec731",
+   "run_id": "51963050687",
+   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/51963050687",
    "error": "AKLR side: RuntimeError: server exited with code -9 before ready",
    "gpus": 8,
    "image": "lmsysorg/sglang:v1.0.0-rocm10-mi35x@sha256:d7a39c6a632637e2a058ee96125deda3bc2972596bb2639cc0d101f68f3b366e",
    "report": true,
    "source": {
-    "run_id": "51359521358",
-    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/51359521358",
-    "commit": "32592f0b9d64ba470084310db8022549932c5c4a",
+    "run_id": "51963050687",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/51963050687",
+    "commit": "e54247bce869eb5c1230a69b5875e1bd0baec731",
     "ref": "refs/heads/main",
     "event": "schedule"
    }
@@ -263,13 +281,13 @@
     "event": "schedule"
    },
    "last_attempt": {
-    "status": "failed",
-    "error": "framework side: RuntimeError: server exited with code 1 before ready; AKLR side: RuntimeError: server exited with code 1 before ready",
-    "run_key": "d813d54544b1dcfc40519e9ae3651c4d2b164ee3220558162df2d64f48d6ceed",
-    "run_id": "51359521358",
-    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/51359521358",
-    "commit": "32592f0b9d64ba470084310db8022549932c5c4a",
-    "at": "2026-12-24T14:51:52Z"
+    "status": "partial",
+    "error": "AKLR side: RuntimeError: server exited with code 1 before ready",
+    "run_key": "a0eb35af2bb9b49691201d1169c6f82ebcf1d334493d0b59f4c4b3e0be5aac7f",
+    "run_id": "51963050687",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/51963050687",
+    "commit": "e54247bce869eb5c1230a69b5875e1bd0baec731",
+    "at": "2026-12-27T01:55:01Z"
    }
   }
  }
