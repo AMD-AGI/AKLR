@@ -19,8 +19,8 @@ PROCESS_WIDE = (  # each a prefix of what is called
 )
 PROCESS_WIDE_BUILTINS = ("open", "print", "input", "breakpoint", "exit", "quit")
 # What a triton or flydsl kernel compiles may depend on its inputs alone, their values left out: it is
-# compiled ahead by calling its entry on a machine without a GPU. So it may import what only computes, and
-# ask of the GPU what is answered there as when serving, by aklr/core/kernel/fake_gpu.py.
+# compiled ahead by calling its entry on an emulated GPU. So it may import what only computes, and ask of the
+# GPU what that answers as the one serving does.
 DSL_IMPORTED = (
     *("torch", "triton", "flydsl", "numpy", "__future__", "abc", "bisect", "collections", "contextlib"),
     *("dataclasses", "enum", "functools", "heapq", "inspect", "itertools", "math", "operator", "re"),

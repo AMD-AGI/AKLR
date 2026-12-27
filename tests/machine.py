@@ -5,10 +5,12 @@
 
 import functools
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import pytest
 import torch
+from torch.utils import cpp_extension
 
 from aklr.core.platform.versions import version
 from aklr.evaluation.processes import TIMEOUT_S, Processes
@@ -24,6 +26,10 @@ needs_triton = pytest.mark.skipif(
 )
 needs_flydsl = pytest.mark.skipif(
     version("flydsl") is None, reason="needs FlyDSL, which compiles without a GPU"
+)
+needs_emulator = pytest.mark.skipif(
+    not Path(cpp_extension.ROCM_HOME or "/opt/rocm", "bin", "mirage").is_file(),
+    reason="needs mirage, of ROCm's SDK, which emulates a GPU",
 )
 needs_gpu = pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a GPU")
 needs_hip = pytest.mark.skipif(

@@ -5,7 +5,9 @@
 
 import json
 import os
+import pickle
 import shutil
+import sys
 import tempfile
 import time
 from collections.abc import Iterator
@@ -16,10 +18,10 @@ from pathlib import Path
 
 from aklr.core.kernel import Kernel
 from aklr.core.kernel.build import BUILDERS, DslBuilder, artifact_path, write_sources
-from aklr.core.kernel.fake_gpu import call_without_data, use_fake_gpu
 from aklr.core.logger import logger
 from aklr.core.operator import DistOperator, FixedValue, Operator, RangeValue, Workload
 from aklr.core.platform.device import Arch
+from aklr.core.platform.emulator import run_emulated
 from aklr.core.platform.versions import toolchain, unsatisfied_requirements
 
 _MAX_SIZES = 64  # of a range compiled at every size
@@ -42,8 +44,6 @@ def build_artifacts(
         if kernel.arch != arch:
             continue
         reasons = unsatisfied_requirements(operator.requires) + unsatisfied_requirements(kernel.requires)
-        if issubclass(operator, DistOperator) and isinstance(BUILDERS[kernel.language], DslBuilder):
-            reasons.append("its entry is called on several GPUs")
         if reasons:
             logger.warning("kernel %s is not compiled ahead: %s", kernel.id, "; ".join(reasons))
             skipped.append(kernel.id)
@@ -90,27 +90,48 @@ def _compile(kernels: list[tuple[Kernel, type[Operator]]], directory: Path) -> f
         builder.load(code, directory)  # raises here, not in serving, where it cannot be loaded
         return time.monotonic() - started
     compiled = directory / "compiled"  # the language's own cache, of which the artifact gets a copy
-    os.environ |= {
+    env = os.environ | {
+        "PYTHONPATH": os.pathsep.join(sys.path),
         "TRITON_CACHE_DIR": str(compiled),
         "TRITON_STORE_BINARY_ONLY": "1",
         "FLYDSL_RUNTIME_CACHE_DIR": str(compiled),
         "FLYDSL_GPU_ARCH": code.arch,
     }
-    os.environ.pop("ARCH", None)  # some versions of FlyDSL prefer it to FLYDSL_GPU_ARCH
-    use_fake_gpu(code.language, Arch(code.arch))
-    entry = builder.load(code, directory)
+    env.pop("ARCH", None)  # some versions of FlyDSL prefer it to FLYDSL_GPU_ARCH
+    calls: dict[int, list[tuple[Kernel, type[Operator], list[Workload]]]] = {}  # by the number of GPUs
     for kernel, operator in kernels:
-        for workload in kernel.workloads:
-            for part in (workload, *_each_size(workload, operator)):
-                for inputs in operator.inputs_from_workload(part, seed=0):
-                    call_without_data(entry, inputs)
-    if not any(compiled.glob("*/*")):
+        parts = [
+            part for workload in kernel.workloads for part in (workload, *_each_size(workload, operator))
+        ]
+        for gpus in {_gpus(part, operator) for part in parts}:
+            of_gpus = [part for part in parts if _gpus(part, operator) == gpus]
+            calls.setdefault(gpus, []).append((kernel, operator, of_gpus))
+    for gpus, called in calls.items():
+        (directory / "calls.pkl").write_bytes(pickle.dumps(called))
+        command = [sys.executable, "-m", "aklr.core.kernel.compile_ahead", str(directory)]
+        run_emulated(command, Arch(code.arch), gpus, env)
+    (directory / "calls.pkl").unlink()
+    # not Triton's own library, which is there too
+    versions = {file.parent for file in compiled.glob("*/*") if file.suffix in (".hsaco", ".pkl")}
+    if not versions:
         raise RuntimeError(f"{code.entry} compiles nothing")
     unread = shutil.ignore_patterns("*.lock", "*.source", "__grp__*")  # by what loads the artifact
     # copyfile leaves the modes behind: FlyDSL's cache is its owner's alone, an artifact is for all users
-    shutil.copytree(compiled, directory / "cache", ignore=unread, copy_function=shutil.copyfile)
+    for version in versions:
+        shutil.copytree(
+            version, directory / "cache" / version.name, ignore=unread, copy_function=shutil.copyfile
+        )
     shutil.rmtree(compiled)
     return time.monotonic() - started
+
+
+def _gpus(workload: Workload, operator: type[Operator]) -> int:
+    """How many GPUs compute the workload together."""
+    if not issubclass(operator, DistOperator):
+        return 1
+    ranks = workload.axes["ranks"]
+    assert isinstance(ranks, FixedValue)  # DistOperator takes no other
+    return ranks.size
 
 
 def _each_size(workload: Workload, operator: type[Operator]) -> Iterator[Workload]:

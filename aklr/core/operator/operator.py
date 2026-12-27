@@ -42,12 +42,12 @@ class Operator:
 
     @classmethod
     def fingerprint(cls, call: dict[str, Any]) -> tuple[Any, ...]:
-        """What the runtime keeps a call's kernel by: each tensor as _tensor_key has it, each other input
+        """What the runtime keeps a call's kernel by: each tensor as tensor_key has it, each other input
         as it is. An operator overrides this for an input that changes from call to call yet picks no
         kernel: it puts None in its place, then calls this.
         """
         return tuple(
-            _tensor_key(value) if isinstance(value, torch.Tensor) else value for value in call.values()
+            tensor_key(value) if isinstance(value, torch.Tensor) else value for value in call.values()
         )
 
     @classmethod
@@ -240,7 +240,7 @@ class DistOperator(Operator):
         return super().axis_sizes(call) | {"ranks": cls._ranks(call)}
 
 
-def _tensor_key(tensor: torch.Tensor) -> tuple[Any, ...]:
+def tensor_key(tensor: torch.Tensor) -> tuple[Any, ...]:
     """What of a tensor goes into a fingerprint."""
     attributes = tensor.__dict__
     return (

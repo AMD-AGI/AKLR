@@ -247,7 +247,7 @@ trace 是从枚举不了的那些量里抽出来的点，评测在这些点上�
 2. **入口**：`entry` 指向的文件里的一个顶层函数，例如 `kernel.py::run`。
 3. **`requires`**：例如 `{"triton": ">=3.8"}`、`{"flydsl": ">=0.5.1"}`。版本是指安装的 pip 包的版本。
 4. **规则**：源码能被解析；不 import `aklr`、`aiter`、`sglang`、`vllm`；不影响整个进程，例如不修改 torch 的全局设置，不读写文件，不 `print`。这是 `static_check` 的第 1 到 4 条。
-5. **编译哪个版本只由输入的形状、数据类型、stride 等决定**，不能由张量里的值、环境变量、显存用量等决定。`triton` 和 `flydsl` 的 kernel 在运行时才编译，一份源码可能编译出几个版本。提前编译（见 3.6）时，AKLR 在没有 GPU 的机器上调用入口，传入的张量显示在 `cuda:0` 上，但没有数据，入口启动什么就编译什么。例如：
+5. **编译哪个版本只由输入的形状、数据类型、stride 等决定**，不能由张量里的值、环境变量、显存用量等决定。`triton` 和 `flydsl` 的 kernel 在运行时才编译，一份源码可能编译出几个版本。提前编译（见 3.6）时，AKLR 在模拟的 GPU 上调用入口，传入的张量没有数据，入口启动什么就编译什么，不真正启动。例如：
 
    ```python
    def run(a, b):
@@ -255,7 +255,7 @@ trace 是从枚举不了的那些量里抽出来的点，评测在这些点上�
        block = 1024 if a.max() > 1 else 256  # 不可以：由张量里的值决定，提前编译时报错
    ```
 
-   `static_check` 的第 9、10 条检查一部分，其余的由提前编译和评测检查，见 3.6。多卡算子的 kernel 不提前编译，不受这一条约束。
+   `static_check` 的第 9、10 条检查一部分，其余的由提前编译和评测检查，见 3.6。多卡算子的 kernel 要互相交换地址等信息，可以读取这些值，不检查这一条。
 
 #### 3.4.2 `hip`
 
@@ -354,7 +354,7 @@ kernel 在第一次被调用时编译，提前编译过的除外，见 3.6。源
 
 kernel 第一次被调用时要等它编译完。提前编译好，运行时就直接加载，不用等。编译的结果称为产物，放在 `aklr/data/aot/` 下，构建 wheel 时一起打包。
 
-提前编译一种架构的 kernel，不需要 GPU：
+提前编译一种架构的 kernel，不需要 GPU。`triton` 和 `flydsl` 的 kernel 在 rocJITsu 模拟的 GPU 上编译，rocJITsu 由 ROCm 的 pip 包 `rocm-sdk-devel` 自带：
 
 ```bash
 python3 -m aklr build --arch gfx950
@@ -372,9 +372,9 @@ python3 -m aklr build --arch gfx950
 规则：
 
 - 编译和运行要用同一个镜像。库的版本或安装路径不同，产物可能用不上。
-- 多卡算子的 `triton` 和 `flydsl` kernel，以及本机不满足 `requires` 的 kernel，会跳过，日志里有警告。
-- `triton` 和 `flydsl` 的 kernel 用每条 workload 的测试输入各调用一次入口。workload 只有一个维度是范围，并且不超过 64 个大小时，每个大小也各调用一次。
-- 入口读取张量里的值，或者什么都没有编译，算编译失败。
+- 本机不满足 `requires` 的 kernel 会跳过，日志里有警告。
+- `triton` 和 `flydsl` 的 kernel 用每条 workload 的测试输入各调用一次入口，形状、数据类型等都相同的只调用一次。workload 只有一个维度是范围，并且不超过 64 个大小时，每个大小也各调用一次。多卡算子的 kernel 按 workload 的 `ranks` 起同样多的进程，每个进程一张模拟的 GPU。
+- 入口读取张量里的值（多卡算子的 kernel 除外），或者什么都没有编译，算编译失败。
 - 全部编译成功后，才替换这种架构原来的全部产物。有一个 kernel 编译失败，命令就报错退出，原来的产物不变。
 - 每份代码的编译耗时写在 INFO 级别的日志里，设 `AKLR_LOG_LEVEL=INFO` 才显示。
 

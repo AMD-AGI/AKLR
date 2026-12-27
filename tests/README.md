@@ -12,7 +12,7 @@ tests 只测框架：core、evaluation，plugins 里各算子共用的部分，�
 | `lint/` | `scripts/lint/` 下脚本的测试。目前有目录规则的检查 `check_plugin_layout.py`，用测试里造出来的目录树 |
 | `fake_op/` | 假算子：`Sum` 是单卡算子，`AllSum` 是多卡算子。`kernels.py` 里是生成它们的 kernel 文件和结果文件的函数 |
 | `conftest.py` | 公共的 fixture。`operator` 和 `dist_operator` 把假算子放进一个临时的算子目录；kernel 也编译到临时目录里，不使用 `~/.cache/aklr/kernels` 里已有的缓存 |
-| `machine.py` | 测试对机器的要求：需要 GPU、需要几张 GPU、需要能编译 HIP、需要能汇编、需要 Triton、需要 FlyDSL |
+| `machine.py` | 测试对机器的要求：需要 GPU、需要几张 GPU、需要能编译 HIP、需要能汇编、需要 Triton、需要 FlyDSL、需要能模拟 GPU |
 
 ## 1 运行
 
