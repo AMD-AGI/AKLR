@@ -9,18 +9,26 @@ values, raw keys, gates and betas go to the slot's ring and its convolution wind
 request's line, from which sglang's commit folds the accepted prefix.
 
 A model is a scenario: Kimi-K3.1-Pro at TP8 has 12 KDA heads a rank and verifies chains of 5
-tokens."""
+tokens.
+
+kda_chain_verify_snapshots is the same verify in sglang's per-step snapshot mode, what it runs
+without that flag: no ring; each token's state goes to the request's line of the snapshot pool,
+from which sglang's commit copies the accepted token's. GLM-5.3-Flash at TP4 has 16 KDA heads a
+rank and verifies chains of 6 tokens."""
 
 from aklr.core.contract.op import OpContract
 from aklr.core.contract.semantics import (
     DType,
     FiniteDistribution,
     IntRangeDistribution,
+    SqnrBound,
+    StridedRows,
     ToleranceBound,
 )
 from aklr.core.contract.spec import (
     CompareSpec,
     DTypeSpec,
+    LayoutFact,
     LayoutVariant,
     LayoutVariantsSpec,
     ScalarSpec,
@@ -29,10 +37,17 @@ from aklr.core.contract.spec import (
     axis,
     derived_axis,
 )
-from aklr.plugins.sglang.layers.kda_backend_hip.baseline import KdaChainVerifyRingBaseline
-from aklr.plugins.sglang.layers.kda_backend_hip.reference import HEAD_DIM, KdaChainVerifyRingReference
+from aklr.plugins.sglang.layers.kda_backend_hip.baseline import (
+    KdaChainVerifyRingBaseline,
+    KdaChainVerifySnapshotsBaseline,
+)
+from aklr.plugins.sglang.layers.kda_backend_hip.reference import (
+    HEAD_DIM,
+    KdaChainVerifyRingReference,
+    KdaChainVerifySnapshotsReference,
+)
 
-__all__ = ["CONTRACTS", "KDA_CHAIN_VERIFY_RING"]
+__all__ = ["CONTRACTS", "KDA_CHAIN_VERIFY_RING", "KDA_CHAIN_VERIFY_SNAPSHOTS"]
 
 _BF16 = DTypeSpec(any_of=(DType.BFLOAT16,))
 _FP32 = DTypeSpec(any_of=(DType.FLOAT32,))
@@ -46,6 +61,16 @@ _CONVOLVED = ToleranceBound(absolute_tolerance=2**-16, relative_tolerance=2**-7 
 # FP32 gates: a + dt_bias rounds to FP32 before exp(a_log) scales it, and exp is a hardware
 # approximation; an FP32 transcription of sglang's kernel stays within 1e-5 of the float64 gates.
 _GATE = ToleranceBound(absolute_tolerance=2**-16, relative_tolerance=2**-16)
+# The states a call writes, as a whole. They are FP32 recurrences from the convolved keys and values,
+# and a kernel that rounds one of those to the other BF16 neighbour (see _CONVOLVED) is as right as
+# the reference: a key's move (its ulp over the key's norm) times each value row's update goes to
+# that key's column of the token's state and of the chain's later ones. sglang's kernel does so to
+# about 2 in 100000 keys and values, and single entries then differ from the reference by up to
+# 1e-2 (states of rms 0.2) while the written states stay above 90 dB on validation's draws at 3 to
+# 48 requests of 6 tokens and 16 heads; without those keys and values they are above 140 dB. One
+# key of 8 to 16 doing so in the first token of a lone request leaves about 64 dB. An entry-wise
+# bound wide enough for such entries would pass every entry off by a quarter of the states' rms.
+_SNAPSHOTS = SqnrBound(min_sqnr_db=60.0)
 
 
 def _tensor(
@@ -60,6 +85,22 @@ def _tensor(
         error_bounds=() if bound is None else bound,
         lifetime=lifetime,
     )
+
+
+# What a live request's tokens go through, in either mode.
+_CHAIN = (
+    "A live request's convolution input is conv_state[s]'s three rows, oldest first, "
+    "then its tokens: token t's channel c is SiLU of the exact sum of the four inputs ending at "
+    "it times conv_weight[c], oldest first, rounded to BF16, and conv_window[window_indices[r], "
+    "t] takes the last three inputs, oldest first. Head h takes the token's query, key and "
+    "value channels: q is L2-normalized (epsilon 1e-6 added to the sum of squares) and "
+    "multiplied by scale, k is L2-normalized. The gate is g = lower_bound * "
+    "sigmoid(exp(a_log[h]) * (a + dt_bias[h])), or without a lower bound -exp(a_log[h]) times "
+    "softplus of a + dt_bias[h] at softplus_beta, linear where softplus_beta times its input "
+    "exceeds softplus_threshold; beta = sigmoid(b). From S = ssm_state[s, h] ([value, key]), "
+    "each token in turn: S = S * exp(g) along the key, S = S + ((v - S k) * beta) outer k, "
+    "output = S q"
+)
 
 
 def _ring(description, shape, dtype, bound):
@@ -80,17 +121,7 @@ KDA_CHAIN_VERIFY_RING = OpContract(
         "Kimi-K3's KDA chain verify in ReplaySSM ring mode. Request r verifies tokens r * T to "
         "r * T + T - 1 (T = n_verify_tokens) from its distinct slot s = cache_indices[r]; a "
         "request whose slot is -1 is padding: it changes no slot or line, and its output is "
-        "zero. A live request's convolution input is conv_state[s]'s three rows, oldest first, "
-        "then its tokens: token t's channel c is SiLU of the exact sum of the four inputs ending at "
-        "it times conv_weight[c], oldest first, rounded to BF16, and conv_window[window_indices[r], "
-        "t] takes the last three inputs, oldest first. Head h takes the token's query, key and "
-        "value channels: q is L2-normalized (epsilon 1e-6 added to the sum of squares) and "
-        "multiplied by scale, k is L2-normalized. The gate is g = lower_bound * "
-        "sigmoid(exp(a_log[h]) * (a + dt_bias[h])), or without a lower bound -exp(a_log[h]) times "
-        "softplus of a + dt_bias[h] at softplus_beta, linear where softplus_beta times its input "
-        "exceeds softplus_threshold; beta = sigmoid(b). From S = ssm_state[s, h] ([value, key]), "
-        "each token in turn: S = S * exp(g) along the key, S = S + ((v - S k) * beta) outer k, "
-        "output = S q. Rows 0 to T - 1 of slot s's rings take each token's convolved value "
+        "zero. " + _CHAIN + ". Rows 0 to T - 1 of slot s's rings take each token's convolved value "
         "(ring_v), convolved key before its normalization (ring_k), g (ring_g) and beta "
         "(ring_beta). ssm_state, conv_state, the other ring rows, unindexed slots and lines and "
         "all other inputs are preserved."
@@ -226,4 +257,57 @@ KDA_CHAIN_VERIFY_RING = OpContract(
     baseline=KdaChainVerifyRingBaseline(),
 )
 
-CONTRACTS = (KDA_CHAIN_VERIFY_RING,)
+
+def _storage_facts(value: str) -> tuple[LayoutFact, ...]:
+    return (LayoutFact(location="arg", name="storage", expected_value=value),)
+
+
+def _snapshots(ring: OpContract) -> OpContract:
+    """The ring contract's operands without the rings and their axis, and state_snapshots."""
+    inputs = {name: spec for name, spec in ring.inputs.items() if not name.startswith("ring_")}
+    ordered = {}
+    for name, spec in inputs.items():
+        ordered[name] = spec
+        if name == "ssm_state":
+            ordered["state_snapshots"] = _tensor(
+                "State snapshots: a live request's line holds, after each of its tokens, the recurrent state, "
+                "value dimension first.",
+                ("n_lines", "n_verify_tokens", "n_heads", HEAD_DIM, HEAD_DIM),
+                _FP32,
+                mutable=True,
+                bound=_SNAPSHOTS,
+            )
+    fields = {name: getattr(ring, name) for name in type(ring).model_fields}
+    fields.update(
+        contract_id="kda_chain_verify_snapshots@1.0",
+        description=(
+            "The KDA chain verify in per-step snapshot mode, as sglang runs it without "
+            "--enable-linear-replayssm-spec (GLM-5.3-Flash's). Request r verifies tokens r * T to "
+            "r * T + T - 1 (T = n_verify_tokens) from its distinct slot s = cache_indices[r]; a "
+            "request whose slot is -1 is padding: it changes no line, and its output is zero. "
+            + _CHAIN
+            + ", and state_snapshots[window_indices[r], t, h] takes S. ssm_state, conv_state, the "
+            "lines no live request indexes and all other inputs are preserved."
+        ),
+        axes={name: spec for name, spec in ring.axes.items() if name != "ring_len"},
+        constraints=tuple(c for c in ring.constraints if "ring_len" not in c),
+        inputs=ordered,
+        layout_variants=LayoutVariantsSpec(
+            by_name={
+                "row_major": LayoutVariant(detect_facts=_storage_facts("row_major")),
+                # sglang's: the convolution input and beta column ranges of its fused projection's output
+                "strided_rows": LayoutVariant(
+                    layouts={"mixed_qkv": StridedRows(), "b": StridedRows()},
+                    detect_facts=_storage_facts("strided_rows"),
+                ),
+            }
+        ),
+        reference=KdaChainVerifySnapshotsReference(),
+        baseline=KdaChainVerifySnapshotsBaseline(),
+    )
+    return OpContract(**fields)
+
+
+KDA_CHAIN_VERIFY_SNAPSHOTS = _snapshots(KDA_CHAIN_VERIFY_RING)
+
+CONTRACTS = (KDA_CHAIN_VERIFY_RING, KDA_CHAIN_VERIFY_SNAPSHOTS)
