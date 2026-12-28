@@ -70,6 +70,14 @@ class GateLinear(Operator):
     initializer = GateLinearInitializer
 
     @classmethod
+    def fingerprint(cls, call: dict[str, Any]) -> tuple[Any, ...]:
+        """As Operator's, with an x that vLLM has quantized already by its type: a QuantizedActivation has no
+        hash, and supports takes none.
+        """
+        x = call["x"]
+        return super().fingerprint(call if isinstance(x, torch.Tensor) else call | {"x": type(x)})
+
+    @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
         """As Operator's, and the layer has no bias."""
         return super().supports(call) and call["bias"] is None

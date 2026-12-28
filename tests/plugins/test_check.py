@@ -5,6 +5,7 @@
 
 import contextlib
 import copy
+import dataclasses
 import inspect
 import json
 import os
@@ -286,7 +287,7 @@ class SubclassCheck:
     def __init__(self, operator, monkeypatch):
         self.operator, self.monkeypatch = operator, monkeypatch
 
-    def error(self, forward, engine=Engines, layer=None, init=None, change="") -> str:
+    def error(self, forward, engine=Engines, layer=None, init=None, change="", dtype=torch.float32) -> str:
         """What is wrong with a subclass with this forward, "" for nothing."""
         engine = type("Engine", (engine,), dict(vars(engine)))  # its methods are watched from here on
         members = {"forward": forward} | ({"__init__": init} if init else {})
@@ -295,7 +296,8 @@ class SubclassCheck:
         layer = engine() if layer is None else layer
         run = lambda self, a, b, negate=False: engine.forward(layer, a, b, negate=negate)  # noqa: E731 - as a method
         self.monkeypatch.setattr(self.operator.baseline, "run", run)
-        group = {"a": torch.ones(2, 3), "b": torch.ones(2, 3), "negate": False}
+        a = torch.ones(2, 3, dtype=dtype)
+        group = {"a": a, "b": a.clone(), "negate": False}
         try:
             check._check_subclasses(self.operator, (cls,), group, change)
         except ValueError as e:
@@ -326,13 +328,13 @@ def test_a_subclass_that_keeps_from_the_dispatcher_what_the_operator_does_not_ta
     assert subclass.error(forward, change="b = None") == ""
 
 
-def test_none_for_an_argument_the_engine_declares_optional_fails_where_infer_outputs_reads_it(
+def test_none_for_an_argument_the_engine_declares_optional_is_the_engines_where_infer_outputs_reads_it(
     operator, subclass, monkeypatch
 ):
     monkeypatch.setattr(operator, "infer_outputs", lambda call: {"y": call["b"].to("meta")})
     choose = dispatcher(operator, fallback=lambda a, b, negate=False: Engines().forward(a, b, negate=negate))
     forward = lambda self, a, b, *, negate: choose(a, b, negate)  # noqa: E731 - as a method
-    assert "b = None, compiled" in subclass.error(forward, change="b = None")
+    assert subclass.error(forward, change="b = None") == ""
     assert subclass.error(forward, change="a = None") == ""  # the engine does not take that
 
 
@@ -340,6 +342,71 @@ def test_a_subclass_that_leaves_the_call_to_the_engine_is_not_checked_with_a_ker
     forward = lambda self, a, b, *, negate: Engines.forward(self, a, b, negate=negate)  # noqa: E731 - as a method
     with pytest.raises(check._NotCheckedError, match="leaves the call to the engine"):
         subclass.error(forward)
+
+
+@pytest.fixture
+def served(operator):
+    """A forward that hands each call to a dispatcher of the made-up operator."""
+    choose = dispatcher(operator, fallback=lambda a, b, negate=False: Engines().forward(a, b, negate=negate))
+    return lambda self, a, b, *, negate: choose(a, b, negate)
+
+
+def test_the_changes_are_those_an_engine_may_make(operator, monkeypatch):
+    a = torch.ones(2, 3, dtype=torch.bfloat16)
+    inputs = {"a": a, "b": a.float(), "negate": False}
+    served = ["torch.bfloat16 as torch.float16", "torch.bfloat16 as torch.float32"]
+    of_a, of_b = ["a = None", "a[None]"], ["b = None", "b[None]"]
+    changes = check._changed_inputs(operator, inputs)
+    assert list(changes) == [*of_a, "a as torch.float32", *of_b, *served]
+    assert changes["a[None]"]["a"].shape == (1, 2, 3)
+    dtypes = lambda change: (changes[change]["a"].dtype, changes[change]["b"].dtype)  # noqa: E731 - short
+    assert dtypes(served[0]) == (torch.float16, torch.float32)
+    allow(operator, monkeypatch, torch.float32, torch.float16)
+    changes = check._changed_inputs(operator, inputs)
+    assert "b as torch.float16" in changes and "b as torch.bfloat16" not in changes
+
+
+def allow(operator, monkeypatch, *dtypes):
+    """Has the made-up operator take a and b in these dtypes."""
+    inputs = operator.definition.inputs
+    for name in ("a", "b"):
+        monkeypatch.setitem(inputs, name, dataclasses.replace(inputs[name], dtypes=dtypes))
+
+
+@pytest.mark.parametrize(
+    ("change", "dtype"),
+    [("torch.bfloat16 as torch.float16", torch.bfloat16), ("a[None]", torch.float32)],
+)
+def test_a_call_the_definition_does_not_allow_that_is_compiled_as_the_operators_fails(
+    operator, subclass, served, monkeypatch, change, dtype
+):
+    outputs = {"y": torch.empty(2, 3, device="meta")}
+    monkeypatch.setattr(operator, "infer_outputs", lambda call: outputs)
+    assert subclass.error(served, change=change, dtype=dtype) == ""
+    monkeypatch.setattr(operator, "matches_definition", lambda call: True)
+    monkeypatch.setattr(operator, "supports", lambda call: False)
+    assert "torch.compile was told" in subclass.error(served, change=change, dtype=dtype)
+
+
+def test_outputs_inferred_wrong_for_a_call_only_supports_refuses_fail(
+    operator, subclass, served, monkeypatch
+):
+    allow(operator, monkeypatch, torch.float32, torch.float16)
+    monkeypatch.setattr(operator, "supports", lambda call: call["a"].dtype == call["b"].dtype)
+    monkeypatch.setattr(operator, "infer_outputs", lambda call: {"y": call["a"].to("meta")})
+    change = "a as torch.float16"
+    assert "torch.compile was told" in subclass.error(served, change=change)
+    promoted = lambda call: {"y": (call["a"] + call["b"]).to("meta")}  # noqa: E731 - as a method
+    monkeypatch.setattr(operator, "infer_outputs", promoted)
+    assert subclass.error(served, change=change) == ""
+
+
+def test_a_fingerprint_that_raises_for_a_call_the_operator_does_not_support_fails(
+    operator, subclass, served, monkeypatch
+):
+    monkeypatch.setattr(operator, "fingerprint", lambda call: (call["b"].shape,))
+    assert subclass.error(served) == ""
+    assert "has no attribute 'shape'" in subclass.error(served, change="b = None")
 
 
 def test_a_subclass_whose_fallback_is_not_the_engines_fails(operator, subclass):

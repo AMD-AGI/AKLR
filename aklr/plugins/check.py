@@ -619,10 +619,13 @@ def _check_takeover(operator: type[Operator], number: int, change: str) -> None:
     _watch_engine_methods(_engine_of(operator))
     with _gpu_or_fake_tensors():
         inputs = _make_inputs(operator, _smallest_workloads(operator)[number])
-    if takeover.subclasses:
-        _check_subclasses(operator, takeover.subclasses, inputs, change)
-    else:
-        _check_function(operator, inputs)
+    try:
+        if takeover.subclasses:
+            _check_subclasses(operator, takeover.subclasses, inputs, change)
+        else:
+            _check_function(operator, inputs)
+    finally:
+        torch.cuda.synchronize()  # a kernel that faults brings the process down now, not in the next case
 
 
 def _check_function(operator: type[Operator], inputs: dict[str, Any]) -> None:
@@ -1020,24 +1023,46 @@ def _uninitialized_memory_filled() -> Iterator[None]:
 
 
 def _changed_inputs(operator: type[Operator], inputs: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """The inputs with one of them changed, by the change in words: "bias = None" for a tensor, and for a
-    scalar a value the definition leaves out, "num_fused_shared_experts = 1".
+    """The inputs with one change, by the change in words:
+
+    - a tensor that is None, "bias = None", or has one more dim, "x[None]";
+    - a tensor in another floating dtype the definition allows, "x as torch.float16";
+    - a scalar with a value the definition leaves out, "num_fused_shared_experts = 1";
+    - all tensors of a half precision in another dtype, "torch.bfloat16 as torch.float16", as in a server
+      started so. Those in float32 stay: a model keeps them so whatever its dtype.
     """
+    half, floating = (torch.float16, torch.bfloat16), (torch.float16, torch.bfloat16, torch.float32)
     changed = {}
     for name, arg in operator.definition.inputs.items():
         value = inputs[name]
-        values: list[Any] = []
         if isinstance(arg, Tensor):
-            values = [] if value is None else [None]
-        elif arg.values and arg.type is bool:
+            if value is not None:
+                changed[f"{name} = None"] = inputs | {name: None}
+                changed[f"{name}[None]"] = inputs | {name: value[None]}
+                for other in floating:
+                    if value.dtype in floating and other != value.dtype and other in arg.dtypes:
+                        changed[f"{name} as {other}"] = inputs | {name: value.to(other)}
+            continue
+        values: list[Any] = []
+        if arg.values and arg.type is bool:
             values = [not value]
         elif arg.values and arg.type is int:
             values = [max(arg.values) + 1]
         elif arg.values and arg.type is torch.dtype:
             values = [torch.bfloat16, torch.float32]
         for other in values:
-            if isinstance(arg, Tensor) or other not in arg.values:
+            if other not in arg.values:
                 changed[f"{name} = {other}"] = inputs | {name: other}
+    for dtype in half:
+        tensors = {
+            name: value
+            for name, value in inputs.items()
+            if isinstance(value, torch.Tensor) and value.dtype == dtype
+        }
+        for other in floating:
+            if tensors and other != dtype:
+                converted = {name: value.to(other) for name, value in tensors.items()}
+                changed[f"{dtype} as {other}"] = inputs | converted
     return changed
 
 
@@ -1105,7 +1130,9 @@ def _reference_as_kernel(operator: type[Operator], form: int = 0) -> Iterator[li
 
 @contextlib.contextmanager
 def _runtime_picks(operator: type[Operator], choice: Choice | None) -> Iterator[None]:
-    """Meanwhile the runtime picks this for the calls the operator supports. Its tables are put back after."""
+    """Meanwhile the runtime picks this for the calls the operator supports. It takes the operator to have
+    kernels, so it asks its fingerprint for each call too. Its tables are put back after.
+    """
     choose = dispatch._choose
 
     def choose_ours(asked: type[Operator], call: dict[str, Any], device: torch.device) -> Choice | None:
@@ -1116,7 +1143,7 @@ def _runtime_picks(operator: type[Operator], choice: Choice | None) -> Iterator[
     with (
         mock.patch.object(dispatch, "_choose", choose_ours),
         mock.patch.object(dispatch, "_choices", OrderedDict()),
-        mock.patch.dict(dispatch._has_kernels, {operator: choice is not None}),
+        mock.patch.dict(dispatch._has_kernels, {operator: True}),
     ):
         yield
 

@@ -74,11 +74,4 @@ class AklrFusedTopKBiasRouter(FusedTopKBiasRouter):  # type: ignore[misc]  # vLL
             self._hash_indices_table,
             self.bias_vl,
         )
-        # Elsewhere vLLM's outputs need not be what the dispatcher's custom op declares: int64 ids, padding
-        # rows from the forward context, or hash and vision routing. vLLM computes those calls outside the
-        # dispatcher.
-        if not operator.FusedTopKBiasRouter.supports(operator.FusedTopKBiasRouter.definition.bind(call, {})):
-            return FusedTopKBiasRouter._compute_routing(  # type: ignore[no-any-return]  # vLLM's method
-                self, hidden_states, router_logits, indices_type, input_ids=input_ids
-            )
         return self._dispatch(*call)  # type: ignore[no-any-return]  # the dispatcher returns the outputs

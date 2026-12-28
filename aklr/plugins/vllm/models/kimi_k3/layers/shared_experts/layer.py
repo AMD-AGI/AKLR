@@ -29,10 +29,11 @@ class AklrKimiK3SharedExperts(KimiMLP):  # type: ignore[misc]  # vLLM's class, n
         )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
+        # a quantized linear may have no weight: None, which the operator does not take
         return self._dispatch(
             x,
-            self.gate_up_proj.weight,
-            self.down_proj.weight,
+            getattr(self.gate_up_proj, "weight", None),
+            getattr(self.down_proj, "weight", None),
             self.act_fn.beta,
             self.act_fn.linear_beta,
             self.down_proj.reduce_results,

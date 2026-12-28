@@ -82,3 +82,49 @@ class MlaDecodeFwdBaseline(Baseline):
                 inputs | {"q": inputs["q"].clone(), "o": inputs["o"].clone(), "kv_indices": kv_indices}
             )
         return copies
+
+
+class MlaDecodeFwdV4NmBaseline(Baseline):
+    """aiter's mla_decode_fwd_v4_nm."""
+
+    def run(self, **inputs: Any) -> tuple[torch.Tensor, torch.Tensor]:
+        from aiter.mla import mla_decode_fwd_v4_nm  # on use: AKLR also loads without aiter
+
+        return mla_decode_fwd_v4_nm(**inputs)
+
+    def profile(self, fn: Callable[..., Any], inputs: dict[str, Any]) -> Performance:
+        """As Baseline's. Where the inputs have no split of the KV, it is the one aiter picks for the longest
+        request, as aiter tells a caller that captures a CUDA graph to pick it.
+        """
+        from aiter.mla import get_mla_v4_nm_num_kv_splits  # on use: AKLR also loads without aiter
+
+        if inputs["num_kv_splits"] is None:
+            requests = inputs["qo_indptr"].shape[0] - 1
+            longest = int(inputs["kv_indptr"].diff().max())
+            parts = get_mla_v4_nm_num_kv_splits(requests, inputs["q"].shape[1], longest)
+            offsets = torch.arange(requests + 1, dtype=torch.int32, device=inputs["q"].device) * parts
+            inputs = inputs | {"num_kv_splits": parts, "split_indptr": offsets}
+        return super().profile(fn, inputs)
+
+
+class MlaDecodeFwdV4NmPsBaseline(Baseline):
+    """aiter's mla_decode_fwd_v4_nm_ps, with a workspace of its own where the inputs have none."""
+
+    def run(self, **inputs: Any) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:
+        # on use: AKLR also loads without aiter
+        from aiter.mla import get_mla_v4_nm_ps_workspace, mla_decode_fwd_v4_nm_ps
+
+        if inputs["workspace"] is None:
+            inputs = inputs | {"workspace": get_mla_v4_nm_ps_workspace(inputs["q_packed"].device)}
+        return mla_decode_fwd_v4_nm_ps(**inputs)
+
+    def profile(self, fn: Callable[..., Any], inputs: dict[str, Any]) -> Performance:
+        """As Baseline's, with one workspace for every call where the inputs have none, as an engine has: the
+        calls of a graph run one after another, and none is made while a CUDA graph is captured.
+        """
+        from aiter.mla import get_mla_v4_nm_ps_workspace  # on use: AKLR also loads without aiter
+
+        if inputs["workspace"] is not None:
+            return super().profile(fn, inputs)
+        workspace = get_mla_v4_nm_ps_workspace(inputs["q_packed"].device)
+        return super().profile(lambda **call: fn(**call | {"workspace": workspace}), inputs)

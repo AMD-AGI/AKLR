@@ -10,7 +10,8 @@ from aklr.core.operator import FixedValue, Initializer, ScalarValue, Workload
 
 class Mxfp4IndexerInitializer(Initializer):
     """Synthetic disjoint shuffled pages, packed queries and scales as in vLLM's _queries.
-    Keys are synthetic MXFP4 codes with the same exponent range. The last page is partially filled.
+    Keys are synthetic MXFP4 codes with the same exponent range. The last page is partially filled. A row
+    has no more keys than its pages hold and max_model_len allows.
     """
 
     def generate(self, workload: Workload, seed: int) -> list[dict[str, Any]]:
@@ -31,10 +32,11 @@ class Mxfp4IndexerInitializer(Initializer):
             return torch.randint(122, 130, shape, generator=gen, dtype=torch.uint8)
 
         table = torch.randperm(pages, generator=gen, dtype=torch.int32)[: rows * cols].view(rows, cols)
-        lengths = torch.randint(1, cols * entries + 1, (rows,), generator=gen, dtype=torch.int32)
-        lengths[0] = cols * entries - 3
+        most_keys = min(cols * entries, scalars["max_model_len"])
+        lengths = torch.randint(1, most_keys + 1, (rows,), generator=gen, dtype=torch.int32)
+        lengths[0] = max(1, most_keys - 3)
         if rows > 1:
-            lengths[1] = min(17, cols * entries)
+            lengths[1] = min(17, most_keys)
         cache = torch.cat([packed((pages, entries * 64)), scales((pages, entries * 4))], dim=1)
         pool = sizes.get("pool")
         inputs = {

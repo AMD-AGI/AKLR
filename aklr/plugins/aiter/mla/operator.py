@@ -1,15 +1,29 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
+import math
+from collections.abc import Mapping
 from typing import Any
 
 import torch
 
 from aklr.core.operator import Axis, Definition, Operator, Scalar, Tensor
 from aklr.plugins.aiter import aiter_op
-from aklr.plugins.aiter.mla.baseline import MlaDecodeFwdBaseline
-from aklr.plugins.aiter.mla.initializer import MlaDecodeFwdInitializer
-from aklr.plugins.aiter.mla.reference import MlaDecodeFwdReference
+from aklr.plugins.aiter.mla.baseline import (
+    MlaDecodeFwdBaseline,
+    MlaDecodeFwdV4NmBaseline,
+    MlaDecodeFwdV4NmPsBaseline,
+)
+from aklr.plugins.aiter.mla.initializer import (
+    MlaDecodeFwdInitializer,
+    MlaDecodeFwdV4NmInitializer,
+    MlaDecodeFwdV4NmPsInitializer,
+)
+from aklr.plugins.aiter.mla.reference import (
+    MlaDecodeFwdReference,
+    MlaDecodeFwdV4NmPsReference,
+    MlaDecodeFwdV4NmReference,
+)
 
 FP8 = (torch.float8_e4m3fn, torch.float8_e4m3fnuz)  # gfx950's fp8, and gfx942's: aiter takes an arch's own
 BF16 = (torch.bfloat16,)
@@ -38,7 +52,22 @@ reduce_rows = Axis(name="reduce_rows", description="rows of reduce_final_map")
 reduce_fields = Axis(name="reduce_fields", description="values of a row of reduce_final_map")
 partials = Axis(name="partials", description="entries of reduce_partial_map")
 
-SCHEDULE = "aiter's schedule of this call, made by get_mla_metadata_v1; a kernel with its own may ignore it: "
+# the v4 nm layout: a query or a KV entry is a row of fp8 with its scales and a row of its RoPE part
+d_packed = Axis(name="d_packed", description="bytes of a packed row: 448 values, 14 of scales, padding")
+d_out = Axis(name="d_out", description="values of an output, 512: 448, then the 64 of the RoPE part")
+d_rope = Axis(name="d_rope", description="values of the RoPE part: 64")
+output_rows = Axis(name="output_rows", description="rows of the output, at least the queries")
+kv_offsets = Axis(name="kv_offsets", description="entries of kv_indptr, at least the requests + 1")
+split_offsets = Axis(name="split_offsets", description="entries of split_indptr")
+last_pages = Axis(name="last_pages", description="entries of kv_last_page_lens")
+scratch_values = Axis(name="scratch_values", description="values of the scratch of the outputs, 0 with gaps")
+scratch_lse = Axis(name="scratch_lse", description="values of the scratch of their lse, 0 with gaps")
+d_lse = Axis(name="d_lse", description="values of a part's lse: 1")
+
+PACKED = 512
+ROPE = 64
+PS_HEADS = 128
+PS_MAX_ROWS = 32768
 
 
 def fixed_scalar(value: object, description: str) -> Scalar:
@@ -51,6 +80,37 @@ def fixed_scalar(value: object, description: str) -> Scalar:
 def unused_scalar(description: str) -> Scalar:
     """A parameter of the function taken only left out, None: what it is for, this operator does not do."""
     return Scalar(type=type(None), values=(None,), description=description, optional=True, default=None)
+
+
+def _is_dense(value: Any) -> bool:
+    return isinstance(value, torch.Tensor) and value.is_contiguous()
+
+
+def _flat(tensor: Any) -> Any:
+    """A view with one axis, or the tensor as it is where it has gaps."""
+    return tensor.view(-1) if _is_dense(tensor) else tensor
+
+
+def _flat_scratch(tensor: Any) -> Any:
+    """As _flat, but one with gaps reads as of no values: a kernel has no room to count on there."""
+    if isinstance(tensor, torch.Tensor) and not tensor.is_contiguous():
+        return tensor.new_empty(0)
+    return _flat(tensor)
+
+
+def _flatten_leading_axes(tensor: Any) -> Any:
+    """A view of the rows, the axes before the last as one, or the tensor as it is where it has gaps."""
+    return tensor.flatten(0, -2) if _is_dense(tensor) and tensor.dim() > 1 else tensor
+
+
+def _match_leading_axes(packed: Any, tensor: Any, *last: int) -> Any:
+    """A view of the tensor that belongs to packed's rows: packed's axes before its last, then last. The
+    tensor as it is where it has gaps or another number of values.
+    """
+    if not isinstance(packed, torch.Tensor) or not _is_dense(tensor):
+        return tensor
+    shape = (*packed.shape[:-1], *last)
+    return tensor.view(shape) if tensor.numel() == math.prod(shape) else tensor
 
 
 @aiter_op(target="mla_decode_fwd", op_version=1, version=">=0.1.30", path="aiter/mla.py")
@@ -116,31 +176,53 @@ class MlaDecodeFwd(Operator):
             "logit_cap": fixed_scalar(0.0, "no cap on the scores"),
             "num_kv_splits": Scalar(
                 type=int,
-                description=SCHEDULE + "the most parts a request's KV is computed in",
+                description="aiter's schedule of this call, made by get_mla_metadata_v1; a kernel with its"
+                " own may ignore it: the most parts a request's KV is computed in",
                 optional=True,
                 default=None,
             ),
             "num_kv_splits_indptr": unused_scalar("with num_kv_splits"),
             "work_meta_data": Tensor(
-                shape=(work_meta,), dtypes=(torch.uint64,), description=SCHEDULE + "its header", optional=True
+                shape=(work_meta,),
+                dtypes=(torch.uint64,),
+                description="aiter's schedule of this call, made by get_mla_metadata_v1; a kernel with its"
+                " own may ignore it: its header",
+                optional=True,
             ),
             "work_indptr": Tensor(
-                shape=(work_groups,), dtypes=INT32, description=SCHEDULE + "its works by group", optional=True
+                shape=(work_groups,),
+                dtypes=INT32,
+                description="aiter's schedule of this call, made by get_mla_metadata_v1; a kernel with its"
+                " own may ignore it: its works by group",
+                optional=True,
             ),
             "work_info_set": Tensor(
-                shape=(works, work_fields), dtypes=INT32, description=SCHEDULE + "its works", optional=True
+                shape=(works, work_fields),
+                dtypes=INT32,
+                description="aiter's schedule of this call, made by get_mla_metadata_v1; a kernel with its"
+                " own may ignore it: its works",
+                optional=True,
             ),
             "reduce_indptr": Tensor(
-                shape=(reduce_groups,), dtypes=INT32, description=SCHEDULE + "the parts by row", optional=True
+                shape=(reduce_groups,),
+                dtypes=INT32,
+                description="aiter's schedule of this call, made by get_mla_metadata_v1; a kernel with its"
+                " own may ignore it: the parts by row",
+                optional=True,
             ),
             "reduce_final_map": Tensor(
                 shape=(reduce_rows, reduce_fields),
                 dtypes=INT32,
-                description=SCHEDULE + "where a row's parts are merged to",
+                description="aiter's schedule of this call, made by get_mla_metadata_v1; a kernel with its"
+                " own may ignore it: where a row's parts are merged to",
                 optional=True,
             ),
             "reduce_partial_map": Tensor(
-                shape=(partials,), dtypes=INT32, description=SCHEDULE + "the parts to merge", optional=True
+                shape=(partials,),
+                dtypes=INT32,
+                description="aiter's schedule of this call, made by get_mla_metadata_v1; a kernel with its"
+                " own may ignore it: the parts to merge",
+                optional=True,
             ),
             "q_scale": Tensor(shape=(), dtypes=FP32, description="q's scale: q is q * q_scale"),
             "kv_scale": Tensor(shape=(), dtypes=FP32, description="kv_buffer's scale"),
@@ -220,3 +302,265 @@ class MlaDecodeFwd(Operator):
             return False
         ranks = call["cp_world_size"]
         return call["cp_rank"] < ranks and (call["g_kv_indptr"] is None) == (ranks == 1)
+
+
+class _V4NmDefinition(Definition):
+    """aiter goes by a tensor's last axis or by how many values it has, not by all of its axes. So one passed
+    with other axes than its input is defined with reads as one with these. A kernel gets it as passed.
+    """
+
+    def bind(self, args: tuple[Any, ...], kwargs: Mapping[str, Any]) -> dict[str, Any]:
+        call = super().bind(args, kwargs)
+        for name in ("sink", "kv_indptr", "kv_page_indices", "split_indptr", "kv_last_page_lens"):
+            call[name] = _flat(call[name])
+        for name in ("logits", "attn_lse"):
+            call[name] = _flat_scratch(call[name])
+        call["qrope"] = _match_leading_axes(call["q"], call["qrope"], ROPE)
+        call["kvrope"] = _match_leading_axes(call["kv_buffer"], call["kvrope"], ROPE)
+        return call
+
+
+class _V4NmPsDefinition(Definition):
+    """As _V4NmDefinition. An lse without return_lse reads as none: aiter drops it unread."""
+
+    def bind(self, args: tuple[Any, ...], kwargs: Mapping[str, Any]) -> dict[str, Any]:
+        call = super().bind(args, kwargs)
+        for name in ("sink", "kv_indptr", "kv_page_indices"):
+            call[name] = _flat(call[name])
+        for name in ("kv_packed", "kv_rope"):
+            call[name] = _flatten_leading_axes(call[name])
+        call["q_rope"] = _match_leading_axes(call["q_packed"], call["q_rope"], ROPE)
+        call["lse"] = _match_leading_axes(call["q_packed"], call["lse"]) if call["return_lse"] else None
+        return call
+
+
+@aiter_op(target="mla_decode_fwd_v4_nm", op_version=1, version=">=0.1.30,<0.1.32", path="aiter/mla.py")
+class MlaDecodeFwdV4Nm(Operator):
+    """aiter's MLA attention of a decode step with an attention sink, over packed fp8 KV."""
+
+    name = "aiter.mla_decode_fwd_v4_nm@1"
+    requires = {"aiter": ">=0.1.30,<0.1.32"}
+    definition = _V4NmDefinition(
+        description=(
+            "output[t, h] = the sum over the entries of t's request of p * entry, p being the softmax of q[t,"
+            " h] @ entry / sqrt(512) with sink[h] as one more score, whose p is of no entry. A query sees"
+            " every entry of its request. What the rows of a request of no entry hold is not defined."
+            " A row of the packed fp8 is 448 values, then the e8m0 scale of each 64 of them, twice over; the"
+            " 64 bf16 of the RoPE part, kept apart, come after them, 512 values in all, and a KV entry is"
+            " its own value. Returns output[:, None], the output as of one part, which a caller may read in"
+            " its place, and None. aiter where it splits the KV returns its scratch of the parts instead. A"
+            " kernel gets the tensors with the axes and the gaps the caller passed them with: output may"
+            " have gaps"
+        ),
+        inputs={
+            "q": Tensor(shape=(n_tokens, heads, d_packed), dtypes=FP8, description="queries, packed"),
+            "qrope": Tensor(shape=(n_tokens, heads, d_rope), dtypes=BF16, description="their RoPE part"),
+            "kv_buffer": Tensor(
+                shape=(pages, page_tokens, kv_heads, d_packed),
+                dtypes=FP8,
+                description="the KV cache, packed: all of it, whatever the call reads. An entry is a row,"
+                " counted through the pages whatever they hold",
+            ),
+            "kvrope": Tensor(
+                shape=(pages, page_tokens, kv_heads, d_rope), dtypes=BF16, description="its RoPE part"
+            ),
+            "output": Tensor(
+                shape=(output_rows, heads, d_out),
+                dtypes=BF16,
+                description="the output, written: row t for row t of q, and no row that qo_indptr leaves out",
+                mutable=True,
+            ),
+            "qo_indptr": Tensor(
+                shape=(requests_plus_one,),
+                dtypes=INT32,
+                description="request b's queries: rows qo_indptr[b]:qo_indptr[b + 1] of q; it may have more",
+            ),
+            "kv_indptr": Tensor(
+                shape=(kv_offsets,),
+                dtypes=INT32,
+                description="request b's entries: kv_page_indices[kv_indptr[b]:kv_indptr[b + 1]]",
+            ),
+            "kv_page_indices": Tensor(
+                shape=(kv_entries,), dtypes=INT32, description="rows of the KV cache, request after request"
+            ),
+            "max_seqlen_q": Scalar(type=int, description="the most queries of a request"),
+            "sink": Tensor(shape=(heads,), dtypes=FP32, description="score of each head's sink"),
+            "split_indptr": Tensor(
+                shape=(split_offsets,),
+                dtypes=INT32,
+                description="for aiter's kernel: the parts of each request's KV; it does not set the result",
+                optional=True,
+            ),
+            "sm_scale": Scalar(
+                type=float, description="not read: the scores' factor is 1 / sqrt(512)", optional=True
+            ),
+            "out_16_nosplit": Scalar(type=int, description="not read", optional=True, default=0),
+            "num_kv_splits": Scalar(
+                type=int,
+                description="for aiter's kernel: the most parts of a request's KV; it does not set the"
+                " result",
+                optional=True,
+            ),
+            "logits": Tensor(
+                shape=(scratch_values,),
+                dtypes=(*FP32, *BF16),
+                description="scratch of aiter's kernel",
+                optional=True,
+                mutable=True,
+            ),
+            "attn_lse": Tensor(
+                shape=(scratch_lse,),
+                dtypes=FP32,
+                description="scratch of aiter's kernel",
+                optional=True,
+                mutable=True,
+            ),
+            "kv_last_page_lens": Tensor(
+                shape=(last_pages,),
+                dtypes=INT32,
+                description="not read: kv_indptr counts entries",
+                optional=True,
+            ),
+        },
+        outputs={
+            "partial_output": Tensor(
+                shape=(output_rows, splits, heads, d_out),
+                dtypes=(*BF16, *FP32),
+                description="of one part, the output again; of more, scratch",
+                mutable=True,
+            ),
+            "partial_lse": Tensor(
+                shape=(output_rows, splits, heads, d_lse),
+                dtypes=FP32,
+                description="scratch: the lse of each part",
+                optional=True,
+                mutable=True,
+            ),
+        },
+    )
+    reference = MlaDecodeFwdV4NmReference
+    baseline = MlaDecodeFwdV4NmBaseline
+    initializer = MlaDecodeFwdV4NmInitializer
+
+    @classmethod
+    def supports(cls, call: dict[str, Any]) -> bool:
+        """Also what the Definition cannot say: the queries and the KV are of the packed layout, without gaps,
+        the KV of one head.
+        """
+        if not super().supports(call):
+            return False
+        packed = ("q", "qrope", "kv_buffer", "kvrope", "sink")
+        return (
+            (call["q"].shape[2], call["qrope"].shape[2]) == (PACKED, ROPE)
+            and call["kv_buffer"].shape[2] == 1
+            and all(call[name].is_contiguous() for name in packed)
+        )
+
+    @classmethod
+    def infer_outputs(cls, call: dict[str, Any]) -> dict[str, torch.Tensor]:
+        """The output as of one part, without the scratch."""
+        rows, n_heads, columns = call["output"].shape
+        return {"partial_output": torch.empty(rows, 1, n_heads, columns, dtype=torch.bfloat16, device="meta")}
+
+
+@aiter_op(target="mla_decode_fwd_v4_nm_ps", op_version=1, version=">=0.1.30,<0.1.32", path="aiter/mla.py")
+class MlaDecodeFwdV4NmPs(Operator):
+    """aiter's MLA attention of a decode step with an attention sink, over packed fp8 KV, in one launch."""
+
+    name = "aiter.mla_decode_fwd_v4_nm_ps@1"
+    requires = {"aiter": ">=0.1.30,<0.1.32"}
+    definition = _V4NmPsDefinition(
+        description=(
+            "out[t, h] = the sum over the entries of query t of p * entry, p being the softmax of q[t, h] @"
+            " entry / sqrt(512) with sink[h] as one more score, whose p is of no entry; lse[t, h] is the log"
+            " of the softmax's sum, the sink's part included. A query of no entry has its rows not written."
+            " A row of the packed fp8 is 448 values, then the e8m0 scale of each 64 of them, twice over; the"
+            " 64 bf16 of the RoPE part, kept apart, come after them, 512 values in all, and a KV entry is"
+            " its own value. Returns out, or (out, lse) with return_lse, each the one given or a new tensor."
+            " A kernel gets the tensors with the axes the caller passed them with"
+        ),
+        inputs={
+            "q_packed": Tensor(shape=(n_tokens, heads, d_packed), dtypes=FP8, description="queries, packed"),
+            "q_rope": Tensor(shape=(n_tokens, heads, d_rope), dtypes=BF16, description="their RoPE part"),
+            "kv_packed": Tensor(shape=(pages, d_packed), dtypes=FP8, description="the KV cache, packed"),
+            "kv_rope": Tensor(shape=(pages, d_rope), dtypes=BF16, description="its RoPE part"),
+            "kv_indptr": Tensor(
+                shape=(kv_offsets,),
+                dtypes=INT32,
+                description="query t's entries: kv_page_indices[kv_indptr[t]:kv_indptr[t + 1]]",
+            ),
+            "kv_page_indices": Tensor(
+                shape=(kv_entries,), dtypes=INT32, description="rows of the KV cache, query after query"
+            ),
+            "sink": Tensor(shape=(heads,), dtypes=FP32, description="score of each head's sink"),
+            # an object of the caller's; int because torch.compile takes only types of torch's schemas
+            "workspace": Scalar(
+                type=int, description="scratch of aiter's kernel: a workload does not write it", optional=True
+            ),
+            "out": Tensor(
+                shape=(n_tokens, heads, d_out),
+                dtypes=BF16,
+                description="where the output goes; None is a new tensor",
+                optional=True,
+                mutable=True,
+            ),
+            "return_lse": Scalar(
+                type=bool, description="whether lse is returned", optional=True, default=False
+            ),
+            "lse": Tensor(
+                shape=(n_tokens, heads),
+                dtypes=FP32,
+                description="where lse goes with return_lse, None a new tensor; not read without: a workload"
+                " then writes None",
+                optional=True,
+                mutable=True,
+            ),
+        },
+        outputs={
+            "out": Tensor(
+                shape=(n_tokens, heads, d_out), dtypes=BF16, description="the output", mutable=True
+            ),
+            "lse": Tensor(
+                shape=(n_tokens, heads),
+                dtypes=FP32,
+                description="log of the sum of the scores' exponentials, with return_lse",
+                optional=True,
+                mutable=True,
+            ),
+        },
+    )
+    reference = MlaDecodeFwdV4NmPsReference
+    baseline = MlaDecodeFwdV4NmPsBaseline
+    initializer = MlaDecodeFwdV4NmPsInitializer
+
+    @classmethod
+    def fingerprint(cls, call: dict[str, Any]) -> tuple[Any, ...]:
+        # its type: it holds tensors, which are not hashable by what they are
+        return super().fingerprint(call | {"workspace": type(call["workspace"])})
+
+    @classmethod
+    def supports(cls, call: dict[str, Any]) -> bool:
+        """Also what the Definition cannot say: the rows are of the packed layout and of 128 heads, no more
+        than aiter takes, no tensor has gaps, and there are offsets for each query.
+        """
+        if not super().supports(call):
+            return False
+        rows, n_heads, columns = call["q_packed"].shape
+        out = call["out"]
+        return (
+            (n_heads, columns, call["q_rope"].shape[2]) == (PS_HEADS, PACKED, ROPE)
+            and (call["kv_packed"].shape[1], call["kv_rope"].shape[1]) == (PACKED, ROPE)
+            and (out is None or out.shape[2] == PACKED)
+            and rows <= PS_MAX_ROWS
+            and all(value.is_contiguous() for value in call.values() if isinstance(value, torch.Tensor))
+            and call["kv_indptr"].shape[0] >= rows + 1
+        )
+
+    @classmethod
+    def infer_outputs(cls, call: dict[str, Any]) -> dict[str, torch.Tensor]:
+        """lse is among them with return_lse only."""
+        rows, n_heads, columns = call["q_packed"].shape
+        outputs = {"out": torch.empty(rows, n_heads, columns, dtype=torch.bfloat16, device="meta")}
+        if call["return_lse"]:
+            outputs["lse"] = torch.empty(rows, n_heads, dtype=torch.float32, device="meta")
+        return outputs

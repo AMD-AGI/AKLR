@@ -30,9 +30,10 @@ class AklrKimiRoutedOutputTransform(KimiRoutedOutputTransform):  # type: ignore[
 
     def forward(self, hidden_states: torch.Tensor) -> torch.Tensor:
         norm = self.norm
+        # a quantized linear may have no weight: None, which the operator does not take
         return self._dispatch(
             hidden_states,
-            self.up_proj.weight,
+            getattr(self.up_proj, "weight", None),
             self.row_sharded,
             self.up_proj.quant_method.__class__.__name__,
             None if norm is None else norm.weight,

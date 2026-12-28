@@ -19,8 +19,8 @@ class AklrZeroExpertRouter(ZeroExpertRouter):  # type: ignore[misc]  # vLLM's cl
     gives the zero experts' output that this assigns to the router as vLLM does, else vLLM's own method.
 
     It picks with select itself rather than through a dispatcher: the zero experts' output is state on the
-    router, which a dispatcher's custom op cannot assign. Under torch.compile select picks nothing, so vLLM's
-    method is traced.
+    router, which a dispatcher's custom op cannot assign. vLLM calls this inside its moe_forward op, so
+    a compiled model still picks a kernel at each call.
     """
 
     def _compute_routing(

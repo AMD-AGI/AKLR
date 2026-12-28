@@ -383,7 +383,7 @@ plugin 主要通过两个接口使用运行时，都在 `aklr.core.runtime` 里�
 模型被 torch.compile 编译时：
 
 - `select` 在编译的过程中返回 `None`。
-- `dispatcher` 返回的函数在编译过的代码里是一个 torch 自定义算子，所以仍然是每次调用时选 kernel。有可选输出的算子包装不成自定义算子，编译过的代码里运行 `fallback`。
+- `dispatcher` 返回的函数在编译过的代码里是一个 torch 自定义算子，所以仍然是每次调用时选 kernel。不符合接口的调用，以及有可选输出的算子，在编译过的代码里运行 `fallback`。
 
 接口里有“写入并返回的输入”的算子不能用 `dispatcher`，会报 `NotImplementedError`，要用 `select`。
 

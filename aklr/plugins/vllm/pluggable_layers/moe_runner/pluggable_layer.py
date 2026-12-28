@@ -34,7 +34,7 @@ class AklrMoERunner(MoERunner):  # type: ignore[misc]  # vLLM's class, not insta
             MoERunner._maybe_apply_routed_scale_to_output(self, shared_output, fused_output)
 
         def vllm_zero_expert_output(result: torch.Tensor, zero_expert_output: torch.Tensor) -> torch.Tensor:
-            return MoERunner._maybe_add_zero_expert_output(self, result)  # type: ignore[no-any-return]  # vLLM's
+            return result + zero_expert_output  # vLLM's method, which takes the second from the router
 
         self._dispatch_routed_scale = dispatcher(operator.MoERunnerRoutedScale, fallback=vllm_routed_scale)
         self._dispatch_zero_expert_output = dispatcher(
@@ -46,29 +46,18 @@ class AklrMoERunner(MoERunner):  # type: ignore[misc]  # vLLM's class, not insta
         shared_output: torch.Tensor | None,
         fused_output: torch.Tensor,
     ) -> tuple[torch.Tensor | None, torch.Tensor]:
+        if self.routed_scaling_factor == 1.0:  # there is nothing to scale
+            return shared_output, fused_output
         call = (fused_output, self.routed_scaling_factor, self.routed_scale_mode.value, shared_output)
-        # A scale of 1.0 writes nothing; vLLM keeps it, and strided tensors, out of the custom op.
-        if not operator.MoERunnerRoutedScale.supports(
-            operator.MoERunnerRoutedScale.definition.bind(call, {})
-        ):
-            return MoERunner._maybe_apply_routed_scale_to_output(  # type: ignore[no-any-return]  # vLLM's method
-                self, shared_output, fused_output
-            )
         # the operator writes one of the two in place; vLLM's method returns both, the same tensors
         self._dispatch_routed_scale(*call)
         return shared_output, fused_output
 
     def _maybe_add_zero_expert_output(self, result: torch.Tensor) -> torch.Tensor:
-        zero_expert_output = (
-            self.router._zero_expert_output if isinstance(self.router, ZeroExpertRouter) else None
-        )
-        call = (result, zero_expert_output)
-        # without a ZeroExpertRouter holding its output, vLLM's method returns result or fails as it does
-        if not operator.MoERunnerZeroExpertOutput.supports(
-            operator.MoERunnerZeroExpertOutput.definition.bind(call, {})
-        ):
+        added = self.router._zero_expert_output if isinstance(self.router, ZeroExpertRouter) else None
+        if added is None:  # there is nothing to add
             return MoERunner._maybe_add_zero_expert_output(self, result)  # type: ignore[no-any-return]  # vLLM's
-        output = self._dispatch_zero_expert_output(*call)
+        output = self._dispatch_zero_expert_output(result, added)
         # what reading the router's zero_expert_output does, which a kernel's call leaves to its caller
         self.router._zero_expert_output = None
         return output  # type: ignore[no-any-return]  # the dispatcher returns the output

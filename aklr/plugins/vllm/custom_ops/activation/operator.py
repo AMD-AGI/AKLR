@@ -540,4 +540,9 @@ class XIELU(Operator):
 
     @classmethod
     def infer_outputs(cls, call: dict[str, Any]) -> dict[str, torch.Tensor]:
-        return {"out": torch.empty_like(call["input"], device="meta")}
+        """out in the dtype torch promotes input and the parameters to, also of a call left to vLLM; the
+        buffers have no dims and leave it.
+        """
+        parameters = torch.promote_types(call["alpha_p"].dtype, call["alpha_n"].dtype)
+        dtype = torch.promote_types(call["input"].dtype, parameters)
+        return {"out": torch.empty_like(call["input"], dtype=dtype, device="meta")}

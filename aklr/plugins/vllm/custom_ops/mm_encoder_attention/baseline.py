@@ -2,6 +2,7 @@
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
 import functools
+from contextlib import ExitStack
 from typing import Any
 
 import torch
@@ -25,7 +26,7 @@ def _attention(heads: int, width: int, scale: float, kv_heads: int) -> tuple[Any
 
 
 class AttentionBaseline(Baseline):
-    """Use the engine's default ROCm vision attention backend for bf16."""
+    """vLLM's MMEncoderAttention.forward_cuda on the bf16 backend a ROCm server with AITER on picks."""
 
     def run(
         self,
@@ -40,5 +41,14 @@ class AttentionBaseline(Baseline):
         *args: Any,
         **kwargs: Any,
     ) -> torch.Tensor:
-        layer, forward = _attention(num_heads, head_size, scale, num_kv_heads)
-        return forward(layer, query, key, value)
+        # on use: AKLR also loads without vLLM
+        from vllm._aiter_ops import rocm_aiter_ops
+        from vllm.utils.system_utils import set_env_var
+
+        # vLLM caches what it reads: restore the environment, then refresh the cache
+        with ExitStack() as stack:
+            stack.callback(rocm_aiter_ops.refresh_env_variables)
+            stack.enter_context(set_env_var("VLLM_ROCM_USE_AITER", "1"))
+            rocm_aiter_ops.refresh_env_variables()
+            layer, forward = _attention(num_heads, head_size, scale, num_kv_heads)
+            return forward(layer, query, key, value)

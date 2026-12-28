@@ -23,8 +23,9 @@ class AklrAiterSharedRoutedFusedMoERouter(AiterSharedRoutedFusedMoERouter):  # t
     a call, which writes the routed slots of vLLM's shared AITER top-k buffer in place, else vLLM's method.
 
     It picks with select itself rather than through a dispatcher: vLLM's method returns views of the buffer
-    it writes, which a dispatcher's custom op cannot return. Under torch.compile select picks nothing, so
-    vLLM's method is traced. The buffer is read at each call from vLLM's module global, which vLLM owns.
+    it writes, which a dispatcher's custom op cannot return. vLLM calls this inside its moe_forward op, so
+    a compiled model still picks a kernel at each call. The buffer is read at each call from vLLM's module
+    global, which vLLM owns.
     """
 
     def _compute_routing(

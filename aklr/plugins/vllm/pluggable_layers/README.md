@@ -91,6 +91,7 @@ plugin 加载时检查每个子类。下面任何一项不满足就报错，vLLM
 3. 重写的方法要整个接管，算子负责这个方法里的全部步骤。例如 `RowParallelLinear.forward` 依次是：按卡切分输入，做 GEMM，在第 0 张卡上加 bias，多卡之间 all-reduce。算子要负责这全部四步。只替换其中某一步的，不用这种接管方式。
 4. 不修改构造和权重加载。`__init__` 里只多创建一个 `dispatcher`。这也是 vLLM 对层类的要求：子类继承原来的类，构造参数和权重加载的方式不变。
 5. 重写哪个方法，由这个算子自己决定。层类的 `forward` 就是它的实现，没有按硬件分发，所以一般重写 `forward`。
+6. 接管线性层（继承 vLLM 的 `LinearBase`）时，算子要重写 `fingerprint`，把不是张量的输入换成它的类型，写法见 [linear/operator.py](linear/operator.py)。vLLM 的融合 kernel 会把已经量化好的输入放在 `QuantizedActivation` 对象里传给线性层，它不能哈希，默认的 `fingerprint` 会让 `select` 报错。换成类型之后，`supports` 会拒绝这次调用，运行 vLLM 的原方法。
 
 ### 3.3 支持多个版本的 vLLM
 
