@@ -45,8 +45,8 @@ def _check_kernel(
     if shutil.which("rj_waitcheck") is None:
         return None, "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
     devices = [torch.cuda.current_device()]
+    torch.cuda.empty_cache()  # the new processes need room for the inputs once more
     if issubclass(operator, DistOperator):
-        torch.cuda.empty_cache()  # the new processes need room for the inputs once more
         of_ranks: list[int] = [0] * torch.distributed.get_world_size()
         torch.distributed.all_gather_object(of_ranks, devices[0])
         devices = of_ranks
@@ -85,7 +85,8 @@ def _compile(kernel: Kernel, operator: type[Operator], seeds: list[int], directo
 def write_flydsl_code_objects(cache: Path) -> None:
     """Writes the code objects FlyDSL keeps inside its .pkl files to files of their own, beside them.
 
-    Raises ValueError where FlyDSL compiled something and did not keep it: only its .lock is there.
+    Raises ValueError where FlyDSL compiled something that cannot be read: it did not keep it, and only its
+    .lock is there, or its process died while it wrote the .pkl.
     """
     for lock in cache.rglob("*.lock"):
         artifact = lock.with_suffix(".pkl")
@@ -95,7 +96,10 @@ def write_flydsl_code_objects(cache: Path) -> None:
         from flydsl._mlir.dialects import gpu
 
         with ir.Context():
-            module = ir.Module.parse(pickle.loads(artifact.read_bytes()).ir)
+            try:
+                module = ir.Module.parse(pickle.loads(artifact.read_bytes()).ir)
+            except (pickle.UnpicklingError, EOFError, AttributeError, ImportError, ir.MLIRError) as e:
+                raise ValueError(f"what FlyDSL compiled for {lock.parent.name} cannot be read: {e}") from e
             binaries = [op for op in module.body.operations if op.name == "gpu.binary"]
             objects = [item for op in binaries for item in ir.ArrayAttr(op.attributes["objects"])]
             for i, item in enumerate(objects):
@@ -122,7 +126,7 @@ def check_code_objects(directory: Path, arch: str) -> tuple[bool | None, str | N
         error = done.stderr.strip().rpartition("\n")[2]
     try:
         hazards += writes_before_barriers(directory, arch)
-    except (ValueError, subprocess.CalledProcessError) as e:
+    except (ValueError, OSError, subprocess.CalledProcessError) as e:
         error = error or str(e)
     if hazards:
         more = f"; and {len(hazards) - 3} more" if len(hazards) > 3 else ""
@@ -152,9 +156,11 @@ def writes_before_barriers(directory: Path, arch: str) -> list[str]:
 
 
 def _unwaited_barriers(disassembly: str) -> list[str]:
-    """Follows every path through the code, counting what was issued since the last write to LDS.
+    """Follows every path through the code, counting the LDS operations issued since the last write to LDS.
 
-    lgkmcnt(n) waits for all but the last n operations, so it covers the write if n is not above that count.
+    They end in order, so lgkmcnt(n), which leaves n operations at most, covers the write if n is not above
+    that count. Loads of other kinds use the counter too, but may end before the write. A FLAT store may be to
+    LDS, and ends in no order with the others: only lgkmcnt(0) covers it.
     """
     code: list[tuple[str, str]] = []  # an instruction, and where it is
     labels: dict[str, int] = {}  # the index in code of what follows a label
@@ -170,7 +176,7 @@ def _unwaited_barriers(disassembly: str) -> list[str]:
     found, seen = set(), set()
     paths: list[tuple[int, int | None]] = [(start, None) for start in labels.values()]
     while paths:
-        i, since = paths.pop()  # since: None where no write to LDS is in flight
+        i, since = paths.pop()  # since: None where no write to LDS is in flight, -1 where a FLAT one is
         if (i, since) in seen or i >= len(code):
             continue
         seen.add((i, since))
@@ -178,12 +184,12 @@ def _unwaited_barriers(disassembly: str) -> list[str]:
         name, _, operand = instruction.partition(" ")
         wait = re.search(r"lgkmcnt\((\d+)\)", instruction)
         if re.match(r"ds_(?!read|gws|nop|permute|bpermute|swizzle|consume|append)", name):
-            since = 0
-        elif since is not None and wait and int(wait[1]) <= since:
+            since = -1 if since == -1 else 0
+        elif re.match(r"flat_(?!load)", name):
+            since = -1
+        elif since is not None and wait and int(wait[1]) <= max(since, 0):
             since = None
-        elif since is not None and name.startswith(
-            ("ds_", "flat_", "s_load", "s_buffer_load", "s_dcache", "s_memtime", "s_sendmsg")
-        ):
+        elif since is not None and since >= 0 and name.startswith("ds_"):
             since = min(since + 1, 14)  # the counter's limit: lgkmcnt(15) does not wait
         elif since is not None and name == "s_barrier":
             found.add(f"{where}: missing s_waitcnt lgkmcnt(0) between a write to LDS and s_barrier")

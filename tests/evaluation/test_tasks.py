@@ -7,6 +7,7 @@ import importlib.util
 import pickle
 import shutil
 import tempfile
+import threading
 from pathlib import Path
 
 import pytest
@@ -17,7 +18,7 @@ from aklr.core.kernel.build import AsmBuilder
 from aklr.core.operator import Operator
 from aklr.evaluation.runner import evaluate_kernel
 from aklr.evaluation.tasks import TASKS, waitcheck
-from aklr.evaluation.tasks.race import _Emulator, on_device, read_reports
+from aklr.evaluation.tasks.race import RaceTask, _Emulator, on_device, read_reports
 from aklr.evaluation.tasks.waitcheck import (
     check_code_objects,
     write_flydsl_code_objects,
@@ -72,6 +73,12 @@ REJECTED = {  # what static_check says of a kernel -> the kernel
     "calls print": HEAD + "    print(a)\n    return a + b\n",
     "calls eval": HEAD + "    return eval('a + b')\n",
     "calls __import__": HEAD + "    __import__('aiter')\n    return a + b\n",
+    "calls builtins.eval": "from builtins import eval as run_text\n"
+    + HEAD
+    + "    return run_text('a + b')\n",
+    "calls builtins.__import__": "import builtins\n"
+    + HEAD
+    + "    builtins.__import__('aiter')\n    return a + b\n",
     "calls importlib.import_module": "import importlib\n"
     + HEAD
     + "    importlib.import_module('aiter')\n    return a + b\n",
@@ -100,6 +107,11 @@ HIP_REFUSED = {  # what it says of a hip kernel that does what the process or a 
     "uses hipMemcpy": hip_with("    (void)hipMemcpy(nullptr, nullptr, 0, hipMemcpyDeviceToDevice);\n"),
     "uses getenv": hip_with('    (void)getenv("X");\n'),
     "between calls: static int calls =": hip_with("static int calls = 0;\n", "at::Tensor run("),
+    "between calls: static int calls{": hip_with("static int calls{0};\n", "at::Tensor run("),
+    "between calls: static Calls calls(3": hip_with("static Calls calls(3);\n", "at::Tensor run("),
+    "between calls: static int in_a_macro;": hip_with(
+        "#define COUNT \\\n    static int in_a_macro;\n", "__global__"
+    ),
     "between calls: __device__ int calls;": hip_with("__device__ int calls;\n", "__global__"),
     "between calls: thread_local": hip_with("thread_local int calls = 0;\n", "at::Tensor run("),
 }
@@ -109,6 +121,10 @@ HIP_PASSED = [  # hip that static_check has nothing against
     hip_with(
         "static constexpr int kSize = 8;\nstatic inline int twice(int x) { return 2 * x; }\n", "__global__"
     ),
+    hip_with("    static __shared__ int values[4];\n", "    if (i < n)"),  # a workgroup's, gone with it
+    hip_with("#define DEVICE __device__ __forceinline__\nusing Rows = int;\n", "__global__"),
+    hip_with("#define DEVICE __device__ \\\n    __forceinline__\nstruct Rows { int n; };\n", "__global__"),
+    hip_with("static int twice(int x);\n__device__ int half(int x);\n", "__global__"),
     hip_with("__device__ float half(float x) { const float y = x / 2; return y; }\n", "__global__"),
 ]
 ASM_ENTRY_REJECTED = {  # what it says of an asm kernel's entry -> the entry
@@ -275,6 +291,16 @@ def test_waitcheck_goes_by_what_the_tool_says(tmp_path, monkeypatch, script, pas
     assert reason is None if said is None else said in reason
 
 
+def test_waitcheck_does_not_check_code_without_llvm_objdump(tmp_path, monkeypatch):
+    (tmp_path / "rj_waitcheck").write_text("#!/bin/sh\n")
+    (tmp_path / "rj_waitcheck").chmod(0o755)
+    (tmp_path / "kernel.so").touch()
+    monkeypatch.setenv("PATH", str(tmp_path), prepend=":")
+    monkeypatch.setattr(waitcheck, "rocm_llvm_bin", lambda: tmp_path)
+    verdict, reason = check_code_objects(tmp_path, "gfx942")
+    assert verdict is None and "llvm-objdump" in reason
+
+
 def test_waitcheck_does_not_check_a_kernel_without_the_tool(operator, monkeypatch):
     monkeypatch.setenv("PATH", "")
     kernel = Kernel.from_json("000000c0", operator, kernel_file([workload(4)]))
@@ -303,12 +329,13 @@ def test_waitcheck_reads_the_code_objects_in_flydsls_cache(tmp_path, before):
     assert written == [b'\x7fELF\\41"\0'] * 2
 
 
-@pytest.mark.parametrize("module", [None, "module {}"])
+@pytest.mark.parametrize("module", [None, "module {}", "not MLIR", b"cut sho"])
 def test_waitcheck_tells_of_flydsl_code_it_cannot_read(tmp_path, module):
     (tmp_path / "one.lock").touch()
     if module is not None:
         pytest.importorskip("flydsl")
-        (tmp_path / "one.pkl").write_bytes(pickle.dumps(FlydslVersion(module)))
+        kept = module if isinstance(module, bytes) else pickle.dumps(FlydslVersion(module))
+        (tmp_path / "one.pkl").write_bytes(kept)
     with pytest.raises(ValueError, match="FlyDSL"):
         write_flydsl_code_objects(tmp_path)
 
@@ -332,6 +359,15 @@ def test_waitcheck_passes_no_kernel_that_compiled_to_no_code_object(tmp_path):
 def test_waitcheck_passes_a_right_kernel(operator, kernel_file_of):
     ((result,),) = results("waitcheck", operator, [kernel_file_of([workload(4)])])
     assert result.passed, result.reason
+
+
+@needs_gpu
+@needs_waitcheck
+def test_waitcheck_leaves_its_process_the_memory_earlier_tasks_are_done_with(operator):
+    torch.empty(2**30, dtype=torch.uint8, device="cuda")
+    assert torch.cuda.memory_reserved() >= 2**30
+    TASKS["waitcheck"].run(Kernel.from_json("000000c0", operator, kernel_file([workload(4)])), operator, [0])
+    assert torch.cuda.memory_reserved() < 2**30
 
 
 DIST_TRITON_SOURCE = """import torch.distributed as dist
@@ -359,7 +395,7 @@ def run(x):
     "source, passed, said",
     [
         (DIST_TRITON_SOURCE, True, None),
-        (DIST_SOURCE, None, "not checked: no "),
+        (DIST_SOURCE, None, "no matching code objects"),
         (DIST_SOURCE.replace("return y", "raise ValueError('no')"), None, "compiling the kernel"),
     ],
 )
@@ -404,6 +440,19 @@ again:
         ("    ds_write_b32 v0, v1\n    ds_read_b32 v2, v0\n    s_waitcnt lgkmcnt(1)\n    s_barrier\n", 0),
         ("    ds_read_b32 v2, v0\n    ds_write_b32 v0, v1\n    s_waitcnt lgkmcnt(1)\n    s_barrier\n", 1),
         ("    ds_read_b32 v2, v0\n    s_barrier\n", 0),  # reads are left in flight on purpose
+        ("    flat_store_dword v[2:3], v1\n    s_barrier\n", 1),  # it may be to LDS
+        ("    flat_store_dword v[2:3], v1\n    s_waitcnt lgkmcnt(0)\n    s_barrier\n", 0),
+        (
+            "    flat_store_dword v[2:3], v1\n    ds_read_b32 v2, v0\n"
+            "    s_waitcnt lgkmcnt(1)\n    s_barrier\n",
+            1,
+        ),
+        # a load of another kind may end before the write, though issued after it
+        (
+            "    ds_write_b32 v0, v1\n    s_load_dword s6, s[0:1], 0\n"
+            "    s_waitcnt lgkmcnt(1)\n    s_barrier\n",
+            1,
+        ),
         (LOOP.format(wait=""), 1),  # only on the way back to the loop's head
         (LOOP.format(wait="    s_waitcnt lgkmcnt(0)\n"), 0),
     ],
@@ -519,6 +568,21 @@ def test_race_fails_threads_that_share_memory_without_a_barrier(operator, barrie
     (result,) = TASKS["race"].run(kernel, operator, [0])
     assert result.passed is passed, result.reason
     assert passed or "read-after-write" in result.reason
+
+
+@needs_rocjitsu
+def test_race_ends_a_threads_emulator_with_the_thread(operator):
+    kernel = Kernel.from_json("000000c0", operator, kernel_file([workload(4)]))
+    task, sessions = RaceTask(), []
+
+    def check() -> None:
+        task.run(kernel, operator, [0])
+        sessions.extend(emulator.session for emulator in task._of_thread.__dict__.values())
+
+    thread = threading.Thread(target=check)
+    thread.start()
+    thread.join()
+    assert [session.closed for session in sessions] == [True]
 
 
 @needs_hip

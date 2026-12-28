@@ -8,6 +8,7 @@ import re
 import sys
 import tempfile
 import threading
+import weakref
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -119,6 +120,7 @@ def _start(preset: str, mode: str) -> _Emulator:
     emulator.session = rocjitsu.Session(
         config, mode=mode, env=environment, capture_output=True, startup_timeout=300
     )
+    weakref.finalize(emulator, emulator.session.close)  # with its thread, before its directory goes
     return emulator
 
 

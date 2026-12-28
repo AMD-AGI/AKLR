@@ -88,17 +88,18 @@ def _sparse_schedule(inputs: dict[str, Any], longest: int) -> dict[str, torch.Te
     from aiter import get_mla_metadata_info_v1, get_mla_metadata_v1  # on use: AKLR also loads without aiter
 
     q, kv = inputs["q"], inputs["kv_buffer"]
+    device = q.device if q.is_cuda else torch.device("cuda")
     sizes = get_mla_metadata_info_v1(
         MAX_ROWS, 1, q.shape[1], q.dtype, kv.dtype, is_sparse=True, fast_mode=True
     )
     buffers = {
-        name: torch.empty(size, dtype=dtype, device="cuda")
+        name: torch.empty(size, dtype=dtype, device=device)
         for name, (size, dtype) in zip(SCHEDULE, sizes, strict=True)
     }
     get_mla_metadata_v1(
-        inputs["qo_indptr"].cuda(),
-        inputs["kv_indptr"].cuda(),
-        inputs["kv_last_page_lens"].cuda(),
+        inputs["qo_indptr"].to(device),
+        inputs["kv_indptr"].to(device),
+        inputs["kv_last_page_lens"].to(device),
         q.shape[1],
         1,
         True,
@@ -128,8 +129,9 @@ def _plain_schedule(inputs: dict[str, Any]) -> dict[str, Any]:
     from aiter import get_mla_metadata_info_v1, get_mla_metadata_v1  # on use: AKLR also loads without aiter
 
     q, kv, queries = inputs["q"], inputs["kv_buffer"], inputs["max_seqlen_q"]
+    device = q.device if q.is_cuda else torch.device("cuda")
     requests = inputs["kv_indptr"].shape[0] - 1
-    splits = torch.cuda.get_device_properties().multi_processor_count
+    splits = torch.cuda.get_device_properties(device).multi_processor_count
     sizes = get_mla_metadata_info_v1(
         requests,
         queries,
@@ -141,13 +143,13 @@ def _plain_schedule(inputs: dict[str, Any]) -> dict[str, Any]:
         max_split_per_batch=splits,
     )
     buffers = {
-        name: torch.empty(size, dtype=dtype, device="cuda")
+        name: torch.empty(size, dtype=dtype, device=device)
         for name, (size, dtype) in zip(SCHEDULE, sizes, strict=True)
     }
     get_mla_metadata_v1(
-        inputs["qo_indptr"].cuda(),
-        inputs["kv_indptr"].cuda(),
-        inputs["kv_last_page_lens"].cuda(),
+        inputs["qo_indptr"].to(device),
+        inputs["kv_indptr"].to(device),
+        inputs["kv_last_page_lens"].to(device),
         q.shape[1],
         1,
         False,

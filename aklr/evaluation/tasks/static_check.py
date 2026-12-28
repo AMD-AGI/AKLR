@@ -43,8 +43,10 @@ HIP_REFUSED = re.compile(
 )
 HIP_STATE = re.compile(
     r"\b(?:__managed__|thread_local)\b"
-    r"|\b(?:static|__device__)\b(?![^;{}()]*\b(?:const|constexpr|operator)\b)[^;{}()]*[;=]"
+    r"|\b(?:static|__device__)\b(?![^;{}()]*\b(?:const|constexpr|operator|__shared__|alignas)\b)"
+    r"[^;{}()]*(?:[;=]|\w\s*\{|\w\s*\(\s*[-.\d])"  # x; x = 0; x{0}; x(0), where f(int) is a function
 )
+HIP_DIRECTIVE = re.compile(r"^[ \t]*#(?:.*\\\n)*.*$", re.MULTILINE)
 # In an asm kernel's assembly: what is not code, the metadata, which is YAML, the directive that names the
 # GPU the assembly is for, and a directive, after the labels of its line.
 ASM_COMMENT = re.compile(r"/\*.*?\*/|//[^\n]*|;[^\n]*", re.DOTALL)
@@ -159,6 +161,7 @@ def _hip_refused(source: str) -> Iterator[tuple[int, str]]:
     code = HIP_COMMENT_OR_LITERAL.sub(_blank, source)
     for found in HIP_REFUSED.finditer(code):
         yield _line(code, found.start()), f"uses {found[0]}"
+    code = HIP_DIRECTIVE.sub(r"\g<0>)", code)  # a declaration does not go on after a directive's line
     for found in HIP_STATE.finditer(code):
         yield _line(code, found.start()), f"keeps a variable between calls: {' '.join(found[0].split())}"
 
@@ -216,7 +219,10 @@ def _process_wide(tree: ast.Module) -> Iterator[tuple[int, str]]:
             yield node.lineno, f"a {type(node).__name__.lower()} statement"
         elif isinstance(node, ast.Call):
             called = _dotted(node.func, imported)
-            if called is not None and (called in PROCESS_WIDE_BUILTINS or called.startswith(PROCESS_WIDE)):
+            if called is None:
+                continue
+            is_builtin = called.removeprefix("builtins.") in PROCESS_WIDE_BUILTINS
+            if is_builtin or called.startswith(PROCESS_WIDE):
                 yield node.lineno, f"calls {called}"
 
 
