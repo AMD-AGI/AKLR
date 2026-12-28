@@ -27,6 +27,8 @@ CI_WORKFLOW, GPU_JOBS = "ci.yaml", ("aiter-test", "sglang-test", "vllm-test")
 SHEPHERD_APP_LOGIN = "aklr-shepherd[bot]"
 BOT_LOGINS = (SHEPHERD_APP_LOGIN, "github-actions[bot]")
 UPGRADE_GREEN_LINE = "Stack upgrade: CI is green on {head}"
+UPGRADE_OWNER_LABEL = "shepherd:needs-owner"
+UPGRADE_OWNER_LINE = "Stack upgrade: needs an owner on {head}, run {run} attempt {attempt}"
 VERSION_TAG_PATTERN = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
 UNTAGGED_PREFIX = "untagged-"
 RELEASE_WORKFLOW, RELEASE_ENVIRONMENT, RELEASE_ISSUE_LABEL = (
@@ -666,6 +668,11 @@ class ReleaseManager:
             elif event["event"] == "review_request_removed":
                 requested_reviewers.pop(reviewer["login"], None)
         behind = github_api(f"repos/{self.repository}/compare/{base['ref']}...{head}")["behind_by"]
+        if summary:
+            summary["attempt"] = run["run_attempt"]
+        handed_over = bool(summary) and UPGRADE_OWNER_LINE.format(
+            head=head[:12], run=summary["id"], attempt=summary["attempt"]
+        ) in self.get_bot_comment_lines(pr_number)
         return {
             "pr": pull["number"],
             "head": head,
@@ -675,6 +682,8 @@ class ReleaseManager:
             "run": summary,
             "jobs": jobs,
             "green": green,
+            "needs_owner": any(label["name"] == UPGRADE_OWNER_LABEL for label in pull["labels"]),
+            "handed_over": handed_over,
             "reviewers": list(requested_reviewers),
         }
 

@@ -72,6 +72,7 @@ class FakeGitHub:
         }
         run["head_sha"], run["head_branch"] = head, where.get("branch", UPGRADE_BRANCH)
         run["actor"] = {"login": where.get("actor", "somebody")}
+        run["run_attempt"] = where.get("attempt", 1)
         self.runs.setdefault(head, []).append(run)
         self.jobs[run["id"]] = dict.fromkeys(GPU_JOBS, "success") if jobs is None else jobs
         return run["id"]
@@ -569,11 +570,14 @@ def test_green_is_a_successful_run_on_the_head_whose_three_gpu_jobs_ran_and_pass
     result = make_manager(release).status(7)
     assert result["run"] == {
         "id": 103, "url": f"https://github.com/{TEST_REPO}/actions/runs/103", "status": "completed",
-        "conclusion": "success",
+        "conclusion": "success", "attempt": 1,
     }  # fmt: skip
     assert result["jobs"] == dict.fromkeys(GPU_JOBS, "success") and result["green"] is True
     assert (result["pr"], result["head"]) == (7, HEAD_SHA)
-    assert set(result) == {"pr", "head", "draft", "conflict", "behind", "run", "jobs", "green", "reviewers"}
+    assert set(result) == {
+        "pr", "head", "draft", "conflict", "behind", "run", "jobs", "green", "needs_owner", "handed_over",
+        "reviewers",
+    }  # fmt: skip
     hub.add_ci_run(conclusion="success", number=4, jobs={"aiter-test": "success", "sglang-test": "success"})
     result = make_manager(release).status(7)
     assert result["jobs"]["vllm-test"] is None and result["green"] is False
@@ -667,6 +671,30 @@ def test_the_status_says_whether_the_pull_request_is_still_a_draft(release):
     hub.add_pull(8)
     assert make_manager(release).status(7)["draft"] is True
     assert make_manager(release).status(8)["draft"] is False
+    assert not hub.write_calls()
+
+
+def test_a_red_run_is_handed_to_the_owners_once_for_each_attempt(release):
+    hub = release.hub
+    line = "Stack upgrade: needs an owner on {}, run {} attempt {}"
+
+    def handed():
+        result = make_manager(release).status(7)
+        return result["needs_owner"], result["handed_over"]
+
+    hub.add_pull()
+    assert handed() == (False, False)
+    run = hub.add_ci_run(conclusion="failure", jobs=ONE_RED)
+    assert make_manager(release).status(7)["run"]["attempt"] == 1
+    assert handed() == (False, False)
+    hub.add_comment(7, line.format(HEAD_SHA[:12], run, 1) + "\n\nSomebody else.", "somebody")
+    hub.add_comment(7, line.format("9" * 12, run, 1) + "\n\nAn earlier head.")
+    assert handed() == (False, False)
+    hub.add_comment(7, line.format(HEAD_SHA[:12], run, 1) + "\n\n@a @b the node crashed.")
+    hub.pulls[7]["labels"].append("shepherd:needs-owner")
+    assert handed() == (True, True)
+    hub.runs[HEAD_SHA][0]["run_attempt"] = 2
+    assert handed() == (True, False)
     assert not hub.write_calls()
 
 
