@@ -378,11 +378,11 @@ trace 是从枚举不了的那些量里抽出来的点，评测在这些点上�
 
 ### 3.5 编译和缓存
 
-kernel 在第一次被调用时编译，提前编译过的除外，见 3.6。源码写到 `$AKLR_KERNEL_CACHE_DIR` 下，默认是 `~/.cache/aklr/kernels`，每个 kernel 一个目录，目录名取自 kernel 代码的哈希。
+kernel 在第一次被调用时编译，提前编译过的除外，见 3.6。提前编译用的也是下面的目录。源码写到 `$AKLR_KERNEL_CACHE_DIR` 下，默认是 `~/.cache/aklr/kernels`，每个 kernel 一个目录，目录名取自 kernel 代码的哈希。
 
 | 语言 | 编译的结果放在哪里 |
 |---|---|
-| `triton`、`flydsl` | 它们自己的缓存 |
+| `triton`、`flydsl` | 它们自己的缓存。提前编译时，放在这个 kernel 的目录下 |
 | `hip` | 这个 kernel 的目录下。torch 或 ROCm 的版本变了，会重新编译 |
 | `asm` | 这个 kernel 的目录下。ROCm 的版本变了，会重新汇编 |
 
@@ -410,7 +410,8 @@ python3 -m aklr build --arch gfx950
 - 编译和运行要用同一个镜像。库的版本或安装路径不同，产物可能用不上。
 - `hip` 和 `asm` 的 kernel 都能提前编译，`triton` 和 `flydsl` 的要写 `precompile`，见 3.4.1。没有写的，以及本机不满足 `requires` 的，会跳过。
 - 全部编译成功后，才替换这种架构原来的全部产物。有一个 kernel 编译失败，命令就报错退出，原来的产物不变。
-- 每份代码的编译耗时写在 INFO 级别的日志里，设 `AKLR_LOG_LEVEL=INFO` 才显示。
+- 编译过的不重复编译。编译的结果留在 `$AKLR_KERNEL_CACHE_DIR` 里，见 3.5，再复制到产物里。`triton` 和 `flydsl` 按版本判断，增加一条 workload 只编译新增的版本。产物只包含这次用到的版本。要全部重新编译，先删除这个目录。
+- 每份代码的编译耗时，以及有几个版本以前编译过，写在 INFO 级别的日志里，设 `AKLR_LOG_LEVEL=INFO` 才显示。
 
 产物的目录：
 
