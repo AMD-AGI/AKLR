@@ -35,8 +35,6 @@ from aklr.plugins.vllm.models.kimi_k3.layers.kda.operator import (
     KimiK3KDAWindows,
 )
 
-MAX_WINDOW = 16  # KimiK3KDAWindows's bound on a request's tokens
-
 
 class AklrKimiK3DeltaAttention(KimiK3DeltaAttention):  # type: ignore[misc]  # vLLM's class
     """vLLM's KimiK3DeltaAttention, but for a step that verifies drafts alone, windows of one length: AKLR's
@@ -282,7 +280,7 @@ class AklrKimiK3DeltaAttention(KimiK3DeltaAttention):  # type: ignore[misc]  # v
         if length is not None and rows != requests * length:
             length = None
         windows, accepted = step.spec_state_indices_tensor, step.num_accepted_tokens
-        if length is not None and length <= MAX_WINDOW:
+        if length is not None:
             call = (
                 convolved,
                 g[0].flatten(1),

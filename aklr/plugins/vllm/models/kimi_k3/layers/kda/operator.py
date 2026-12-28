@@ -50,6 +50,7 @@ bounds = Axis(name="bounds", description="the requests' starts and the end of th
 BF16 = (torch.bfloat16,)
 FP32 = (torch.float32,)
 I32 = (torch.int32,)
+MAX_WINDOW = 16  # the most tokens of a request the kernels of KimiK3KDAWindows take
 
 STATES = (
     "states holds the two states of a slot, one after the other, in rows of d bf16 words: its convolution "
@@ -356,8 +357,16 @@ class KimiK3KDAWindows(Operator):
 
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
-        """Whether the tensors are contiguous, but for the distance between the rows and between the slots."""
-        return super().supports(call) and is_dense(call, convolved=1, g=1, beta=1, recurrent=1)
+        """Whether every request has as many rows, MAX_WINDOW at the most, and the tensors are contiguous, but
+        for the distance between the rows and between the slots.
+        """
+        rows, requests = len(call["convolved"]), len(call["num_accepted_tokens"])
+        return (
+            super().supports(call)
+            and 0 < requests <= rows <= MAX_WINDOW * requests
+            and rows % requests == 0
+            and is_dense(call, convolved=1, g=1, beta=1, recurrent=1)
+        )
 
 
 class KimiK3KDAPrefill(Operator):
