@@ -11,8 +11,8 @@ on:
       kernels:
         description: >-
           Kernel files, or directories to evaluate the kernels of that have no results or stale ones, under
-          aklr/plugins/aiter, separated by spaces
-        default: aklr/plugins/aiter
+          aklr/plugins/aiter or aklr/plugins/vllm, separated by spaces
+        default: aklr/plugins/aiter aklr/plugins/vllm
 
 permissions:
   contents: read
@@ -49,8 +49,7 @@ jobs:
       - uses: actions/checkout@v4
       - *setup_python
       # static_check runs no kernel and needs no GPU, so torch for CPUs will do
-      - &install_aklr
-        run: |
+      - run: |
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
           python -m pip install -e .
       - name: check the plugins' contracts, with or without kernels
@@ -61,159 +60,26 @@ jobs:
       - name: fail if a kernel failed it
         run: python .github/scripts/failed_tasks.py "$RUNNER_TEMP/static_check" | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # this job and those after it: docs/ci.md, section 5
-  plan-aiter:
+  # docs/ci.md, section 5
+  aiter:
     needs: static-check
     # not for a fork, whose code is not to run on CI's machines, nor for a label other than ci:eval
     if: >-
       github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository &&
       (github.event.action != 'labeled' || github.event.label.name == 'ci:eval'))
-    runs-on: ubuntu-latest
-    outputs:
-      jobs: ${{ steps.plan.outputs.jobs }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - *setup_python
-      - *install_aklr
-      - name: choose the kernels and the machines
-        id: plan
-        env:
-          EVENT: ${{ github.event_name }}
-          BEFORE: ${{ github.event.before }}
-          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
-          KERNELS: ${{ inputs.kernels }}
-        run: |
-          case $EVENT in
-            # HEAD merges the pull request into its base branch, which is the first parent
-            pull_request) given=(--base "$(git rev-parse HEAD^1)" --labels "$LABELS" aklr/plugins/aiter) ;;
-            push) given=(--base "$BEFORE" aklr/plugins/aiter) ;;
-            workflow_dispatch) read -ra given <<< "$KERNELS" ;;
-          esac
-          python .github/scripts/aiter_plugin_ci.py plan --out "$RUNNER_TEMP/plan" "${given[@]}" |
-            tee -a "$GITHUB_STEP_SUMMARY"
-          echo "jobs=$(< "$RUNNER_TEMP/plan/jobs.json")" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: aiter-plan
-          path: ${{ runner.temp }}/plan/
+    uses: ./.github/workflows/plugin-eval.yaml
+    with:
+      plugin: aiter
+      kernels: ${{ inputs.kernels }}
+    secrets: inherit  # publish's, which are of its environment
 
-  aiter-plugin-test:
-    name: aiter-plugin-test (${{ matrix.machine }})
-    needs: plan-aiter
-    if: needs.plan-aiter.outputs.jobs != '[]'
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.plan-aiter.outputs.jobs) }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 1440
-    container:
-      image: ${{ matrix.image }}
-      # a runner in Kubernetes goes by its own settings instead
-      options: --device=/dev/kfd --device=/dev/dri --ipc=host --security-opt=seccomp=unconfined --ulimit memlock=-1:-1
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      # into the checkout, which the next job on the machine cleans
-      - uses: actions/download-artifact@v4
-        with:
-          name: aiter-plan
-          path: ci-plan
-      - name: evaluate the kernels
-        env:
-          MACHINE: ${{ matrix.machine }}
-        run: bash .github/scripts/evaluate_aiter_plugin.sh "$MACHINE" ci-plan ci-reports
-      - name: show the summary
-        if: always()
-        env:
-          ARTIFACT: aiter-results-${{ matrix.machine }}
-        run: python3 .github/scripts/step_summary.py "$GITHUB_STEP_SUMMARY" ci-reports/summary.md "$ARTIFACT"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: aiter-results-${{ matrix.machine }}
-          path: ci-reports/
-          retention-days: 90
-
-  # A kernel has to be right on every machine, but fast enough on one alone: judged once every machine is done.
-  aiter-plugin-speed:
-    needs: aiter-plugin-test
+  vllm:
+    needs: static-check
     if: >-
-      !cancelled() && contains(fromJSON('["success", "failure"]'), needs.aiter-plugin-test.result)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - *setup_python
-      - *install_aklr
-      - &download_plan
-        uses: actions/download-artifact@v4
-        with:
-          name: aiter-plan
-          path: ${{ runner.temp }}/plan
-      - &download_results
-        uses: actions/download-artifact@v4
-        with:
-          pattern: aiter-results-*
-          path: ${{ runner.temp }}/results
-      - name: fail if a kernel is fast enough on no machine
-        run: |
-          python .github/scripts/aiter_plugin_ci.py judge-speed "$RUNNER_TEMP/plan" "$RUNNER_TEMP/results" |
-            tee -a "$GITHUB_STEP_SUMMARY"
-
-  # Writes the results into the repository, by a pull request of the bot's: refactor/main takes no push.
-  publish-aiter:
-    needs: aiter-plugin-test
-    if: >-
-      !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/refactor/main' &&
-      contains(fromJSON('["success", "failure"]'), needs.aiter-plugin-test.result)
-    runs-on: ubuntu-latest
-    environment: kernel-perf-bot
-    steps:
-      - uses: actions/create-github-app-token@v2
-        id: bot
-        with:
-          app-id: ${{ secrets.AKLR_BOT_APP_ID }}
-          private-key: ${{ secrets.AKLR_BOT_PRIVATE_KEY }}
-          permission-contents: write
-          permission-pull-requests: write
-      - uses: actions/checkout@v4
-        with:
-          ref: refactor/main  # as it is now, not as it was evaluated
-          fetch-depth: 0
-          token: ${{ steps.bot.outputs.token }}
-      - *setup_python
-      - *install_aklr
-      - *download_plan
-      - *download_results
-      - name: put the results in their directories
-        run: |
-          python .github/scripts/aiter_plugin_ci.py publish "$RUNNER_TEMP/plan" "$RUNNER_TEMP/results" "$GITHUB_SHA" |
-            tee "$RUNNER_TEMP/published.md" | tee -a "$GITHUB_STEP_SUMMARY"
-          python scripts/lint/check_plugin_layout.py
-      - name: open the bot's pull request and merge it
-        env:
-          GH_TOKEN: ${{ steps.bot.outputs.token }}
-          BOT: ${{ steps.bot.outputs.app-slug }}[bot]
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          git add aklr/plugins/aiter
-          if git diff --cached --quiet; then
-            echo 'No result changed.' | tee -a "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          branch=aklr-results/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT
-          title="perf(plugins/aiter): results of run $GITHUB_RUN_ID"
-          git config user.name "$BOT"
-          git config user.email "$(gh api "users/$BOT" --jq .id)+$BOT@users.noreply.github.com"
-          git commit --quiet --message "$title"
-          git push origin "HEAD:refs/heads/$branch"
-          printf '\nMeasured at %s by %s.\n' "$GITHUB_SHA" "$RUN_URL" >> "$RUNNER_TEMP/published.md"
-          gh pr create --base refactor/main --head "$branch" --title "$title" --body-file "$RUNNER_TEMP/published.md"
-          gh pr merge "$branch" --admin --squash --delete-branch --match-head-commit "$(git rev-parse HEAD)" ||
-            echo "::warning::$branch is not merged. Someone has to approve and merge it for its results to be used."
+      github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.action != 'labeled' || github.event.label.name == 'ci:eval'))
+    uses: ./.github/workflows/plugin-eval.yaml
+    with:
+      plugin: vllm
+      kernels: ${{ inputs.kernels }}
+    secrets: inherit
