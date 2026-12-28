@@ -810,10 +810,9 @@ KIMI_K3_DCP_VERIFY_EXCHANGE = OpContract(
         "after another, replays of captured graphs included (a later launch starts after the earlier one has finished, "
         "on the same stream or behind an event of it), and every rank of the DCP group makes the calls in the same "
         "order. The launch's epoch and peer mailboxes are one per device and group size, so two launches that run at "
-        "once take the same mailbox tag and can read each other's partials. The kernel for head_dim 128 without a gate "
-        "checks this: of two launches of it in flight at once on one GPU, at least one fails the wait guard at its "
-        "workgroups' exit and stops, though a launch that finished first may already have handed its output on. The "
-        "op's other kernels do not check."
+        "once take the same mailbox tag and can read each other's partials. The kernels check this: of two launches in "
+        "flight at once on one GPU, at least one fails the wait guard at its workgroups' exit and stops, though a "
+        "launch that finished first may already have handed its output on."
     ),
     op_type="kimi_k3",
     axes={
@@ -848,13 +847,22 @@ KIMI_K3_DCP_VERIFY_EXCHANGE = OpContract(
     constraints=("n_heads % tp_size == 0",),
     inputs={
         "part": TensorSpec(
-            description="This rank's partial output of every head over its shard of the KV cache.",
+            description=(
+                "This rank's partial output of every head over its shard of the KV cache. A row's heads are dense, "
+                "the rows apart: sglang's verify at a padded head count hands a slice. Premise: the rows are an even "
+                "number of elements apart, and (n_tokens - 1) * that number + n_heads * head_dim is at most 2**30; "
+                "the launch raises on operands outside it."
+            ),
             shape=("n_tokens", "n_heads", "head_dim"),
             dtype=_BF16,
             distribution=FiniteDistribution(),
         ),
         "lse": TensorSpec(
-            description="This rank's log-sum-exp of every head's partial over its shard.",
+            description=(
+                "This rank's log-sum-exp of every head's partial over its shard, dense rows apart. Premise: "
+                "(n_tokens - 1) * their distance in elements + n_heads is at most 2**29; the launch raises on "
+                "operands outside it."
+            ),
             shape=("n_tokens", "n_heads"),
             dtype=DTypeSpec(any_of=(DType.FLOAT32,)),
             distribution=FiniteDistribution(),
@@ -887,7 +895,18 @@ KIMI_K3_DCP_VERIFY_EXCHANGE = OpContract(
             error_bounds=tolerance(DType.BFLOAT16),
         ),
     },
-    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    layout_variants=LayoutVariantsSpec(
+        by_name={
+            # a registered contract's first variant; the routes name strided_rows, dense rows too
+            "row_major": LayoutVariant(
+                detect_facts=(LayoutFact(location="arg", name="storage", expected_value="row_major"),)
+            ),
+            "strided_rows": LayoutVariant(
+                layouts={"part": StridedRows(), "lse": StridedRows()},
+                detect_facts=(LayoutFact(location="arg", name="storage", expected_value="strided_rows"),),
+            ),
+        }
+    ),
     compare=CompareSpec(determinism=DeterminismLevel.BITWISE),
     ranks="tp_size",
     reference=KimiK3DcpVerifyExchangeReference(),

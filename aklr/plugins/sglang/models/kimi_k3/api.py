@@ -51,6 +51,7 @@ def _serves(what: str) -> None:
 __all__ = [
     "TAIL_OVERLAP_ROUTE_ID",
     "tail_overlap_taken",
+    "dcp_exchange_input",
     "hand_mla_front",
     "kimi_k3_dcp_verify_exchange",
     "kimi_k3_latent_moe",
@@ -270,7 +271,9 @@ def kimi_k3_mla_prefill_gate(q, k, v, gate, qo_indptr, sm_scale=192**-0.5, max_s
 
 
 @api(KIMI_K3_DCP_VERIFY_EXCHANGE)
-def kimi_k3_dcp_verify_exchange(part, lse, empty, gate=None, tp_size=1, base_e=True, out=None): ...
+def kimi_k3_dcp_verify_exchange(
+    part, lse, empty, gate=None, tp_size=1, base_e=True, out=None, storage="strided_rows"
+): ...
 
 
 @sglang_route("sglang.srt.models.kimi_k3.KimiK3MoE._forward_fused", versions=("1.0.0",))
@@ -1316,8 +1319,8 @@ def _dcp_verify_tail(attn, q, k_pe, k_nope, forward_batch):
         output, _ = attn.o_proj(_project_first(attn, attn_output, lse, plan))
         return output
     if plan is not None:
-        plan.call["part"].copy_(attn_output)
-        plan.call["lse"].copy_(lse)
+        plan.call["part"] = dcp_exchange_input(plan.call["part"], attn_output)
+        plan.call["lse"] = dcp_exchange_input(plan.call["lse"], lse)
         attn_output = _exchanged(plan)
     elif attn._dcp_project_before_merge():
         # every head's partial projected by the group's W_UV (sglang's own replica), then the values exchanged
@@ -1407,6 +1410,7 @@ def _exchange_plan(attn, rows, base_e, parallel, metadata) -> _Plan | None:
             "tp_size": group.world_size,
             "base_e": base_e,
             "out": empty_of(rows, local, dim),
+            "storage": "strided_rows",  # the verify's partials and LSEs are slices at a padded head count
         }
 
     gated = _gate_pending(attn) and _bf16_value_path(attn)
@@ -1486,6 +1490,25 @@ def _gather_w_uv(attn, group, heads):
     return weights
 
 
+def dcp_exchange_input(buffer, tensor):
+    """``tensor`` as kimi_k3_dcp_verify_exchange's part or lse where the launch reads it in place of ``buffer``,
+    which the call was planned with (the same shape, dtype and device, its rows dense, apart by a row or more, each
+    starting on a 16-byte boundary): no copy launched. Else ``tensor`` copied into ``buffer``."""
+    if (
+        tensor.shape == buffer.shape
+        and tensor.dtype == buffer.dtype
+        and tensor.device == buffer.device
+        and tensor.stride(-1) == 1
+        and (tensor.dim() == 2 or tensor.stride(1) == tensor.shape[2])
+        and tensor.stride(0) >= tensor.shape[1] * tensor.stride(1)
+        and tensor.data_ptr() % 16 == 0
+        and tensor.stride(0) * tensor.element_size() % 16 == 0
+    ):
+        return tensor
+    buffer.copy_(tensor)
+    return buffer
+
+
 def _exchanged(plan: _Plan):
     """The exchange's out on a call every rank decided to serve: this rank declining it now would leave the others
     waiting in the launch, so it raises instead."""
@@ -1505,7 +1528,7 @@ def _project_first(attn, attn_output, lse, plan: _Plan):
 
     call = plan.call
     torch.bmm(attn_output.transpose(0, 1), plan.weights, out=call["part"].transpose(0, 1))
-    call["lse"].copy_(lse)
+    call["lse"] = dcp_exchange_input(call["lse"], lse)
     # the o_proj wrapper gates only while _gate_hidden_states is set: the exchange takes the gate
     gate = attn._compute_output_gate(attn._gate_hidden_states)
     attn._gate_hidden_states = None

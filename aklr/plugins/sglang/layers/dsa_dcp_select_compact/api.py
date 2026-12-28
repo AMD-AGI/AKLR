@@ -198,6 +198,7 @@ def _dcp_a2a_lse_reduce(
         tp_size=8,
         base_e=True,
         out=out,
+        storage="strided_rows",
     )
     if isinstance(result, FallbackReason):
         return result
