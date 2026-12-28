@@ -21,8 +21,8 @@ class _Nvfp4Initializer(Initializer):
     """One group of inputs a step of the workload's traces. A trace's first line says where the steps are
     from, then a line is a step: each request's [query rows, tokens], as aiter/mla's.
 
-        {"model": "zai-org/GLM-5.2-FP8", ...}
-        [[8, 140636], [8, 58397]]
+        {"model": "amd/MiniMax-M3.1-Flash-Quark-MXFP4", ...}
+        [[8, 8208], [8, 8336]]
 
     The caches hold the requests' blocks and no others, in a random order, no block two requests'. Their codes
     are drawn evenly, their scales from 0.25 to 1, the queries from N(0, 1).

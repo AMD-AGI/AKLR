@@ -17,8 +17,8 @@ class MiniMaxM3SparseDecodeInitializer(Initializer):
     """Inputs as the engine makes them, one group a step of the workload's traces. A trace's first line says
     where the steps are from, then a line is a step: each request's [query rows, tokens], as aiter/mla's.
 
-        {"model": "zai-org/GLM-5.2-FP8", ...}
-        [[1, 140636], [1, 58397]]
+        {"model": "amd/MiniMax-M3-MXFP4", ...}
+        [[4, 8208], [4, 8336]]
 
     The caches hold the requests' blocks and no others, in a random order, no block two requests'. Queries,
     keys and values are N(0, 1), the caches' scales 1.
