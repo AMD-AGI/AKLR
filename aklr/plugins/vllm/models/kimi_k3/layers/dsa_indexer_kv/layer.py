@@ -66,7 +66,10 @@ class AklrKimiK3DSAIndexer(KimiK3DSAIndexer):  # type: ignore[misc]  # vLLM's cl
         indexer_op = self.indexer_op
         assert indexer_op is not None
         if self.dcp_scores is not None:
-            self._merge.index(
+            # compiled code takes vLLM's op whole; AklrTopkMerge's Python it would trace
+            is_compiling = torch.compiler.is_compiling()
+            index = torch.ops.vllm.kimi_dcp_score_indexer if is_compiling else self._merge.index
+            index(
                 hidden_states,
                 q_fp8,
                 index_k,

@@ -20,7 +20,7 @@ from aklr.core.operator import DistOperator
 from aklr.core.runtime import Choice, select
 from aklr.core.runtime.table import read_table
 
-# whether the GPUs are of one host and every one has the operator's same kernels
+# whether the GPUs are the tensor parallel group's, of one host, and have the operator's same kernels
 _is_alike: dict[type[DistOperator], bool] = {}
 
 
@@ -43,7 +43,8 @@ def tp_disable_reasons(vllm_config: Any) -> list[str]:
 
 def choose_kernel(operator: type[DistOperator], inputs: tuple[Any, ...]) -> Choice | None:
     """select's pick for a call every GPU of the server makes at once, None on all of them where they would
-    not pick alike, or are not of one host: the kernels share memory between the GPUs.
+    not pick alike, are not of one host or are more than the tensor parallel group: the kernels share memory
+    between the GPUs of torch.distributed's default group.
 
     WORKAROUND: select picks for its own GPU, and these kernels wait for the other GPUs: one GPU left out, or
     on another kernel, hangs them all. The pick follows from the call, which is alike on every GPU, and from
@@ -62,10 +63,15 @@ def choose_kernel(operator: type[DistOperator], inputs: tuple[Any, ...]) -> Choi
         group = get_tp_group()
         of_ranks: list[Any] = [None] * group.world_size
         dist.all_gather_object(of_ranks, mine, group=group.cpu_group)
-        on_one_host = all(in_the_same_node_as(group.cpu_group))
-        _is_alike[operator] = on_one_host and all(other == mine for other in of_ranks)
-        if not _is_alike[operator]:
-            reason = "have different kernels or results" if on_one_host else "are not of one host"
+        reason = None
+        if dist.get_world_size() != group.world_size:
+            reason = "are more than its tensor parallel group"
+        elif not all(in_the_same_node_as(group.cpu_group)):
+            reason = "are not of one host"
+        elif any(other != mine for other in of_ranks):
+            reason = "have different kernels or results"
+        _is_alike[operator] = reason is None
+        if reason is not None:
             logger.warning("%s is not used: the GPUs of the server %s", operator.name, reason)
     if not _is_alike[operator]:
         return None
