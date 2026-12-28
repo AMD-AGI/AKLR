@@ -2,7 +2,7 @@
 
 CI 检查每个 PR，并在合入之后评测 kernel、写回结果文件。
 
-现在实现了 lint、改动检查和静态检查。其余部分是已经定下来的方案，还没有实现，每一节的标题里都标明了。
+现在实现了 lint、改动检查、静态检查和 benchmarks 的单测。其余部分是已经定下来的方案，还没有实现，每一节的标题里都标明了。
 
 ## 1 总览
 
@@ -33,7 +33,7 @@ flowchart TB
 
 | 什么时候 | 运行什么 | 现在有没有 |
 |---|---|---|
-| 每个 PR | lint、改动检查、静态检查 | 有 |
+| 每个 PR | lint、改动检查、静态检查、benchmarks 的单测 | 有 |
 | 每个 PR | tests | 没有 |
 | PR 打了标签 `ci:eval` | 评测 | 没有 |
 | PR 打了标签 `ci:e2e` | 端到端 | 没有 |
@@ -90,6 +90,18 @@ python3 .github/scripts/failed_tasks.py <目录>
 ### 4.2 tests（未实现）
 
 tests 测框架，见 [../tests/README.md](../tests/README.md)。每个 PR 都运行，在有 GPU 的机器上运行，镜像是 `stack.json` 的 `aiter_image`。tests 要在 GPU 上运行，是因为框架选择 kernel 和评测 kernel 都要用到真实的 GPU。在没有 GPU 的机器上，这部分测试会被跳过，就测不到了。
+
+### 4.3 benchmarks 的单测（已实现）
+
+`benchmarks/tests/` 测 `benchmarks/` 下的配置、recipe、计划和报告。它是 `.github/workflows/ci.yaml` 里的 `benchmarks-test`，lint 通过之后运行，在 GitHub 提供的机器上运行，不需要 GPU，也不安装 AKLR。
+
+recipe 的布局由 lint 里的 `recipe-layout` 检查（`benchmarks/utils/recipes.py`）：每个 recipe 都在 `recipes/<family>/<target>/<framework>/` 下，target 是 `benchmarks/targets.yaml` 里的机器；配置里写到的 recipe 都要有，没有被任何配置写到的 recipe 文件报错。
+
+在本地运行：
+
+```bash
+python3 -m pytest benchmarks/tests
+```
 
 ## 5 评测（未实现）
 

@@ -61,6 +61,18 @@ jobs:
       - name: fail if a kernel failed it
         run: python .github/scripts/failed_tasks.py "$RUNNER_TEMP/static_check" | tee -a "$GITHUB_STEP_SUMMARY"
 
+  # the benchmarks' own tests, of their configurations, recipes, plans and reports: no GPU, no AKLR installed
+  benchmarks-test:
+    needs: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - *setup_python
+      - run: python -m pip install -r requirements.txt pyyaml==6.0.3 jsonschema==4.26.0
+      - run: python -m pytest benchmarks/tests
+
   # this job and those after it: docs/ci.md, section 5
   plan-aiter:
     needs: static-check

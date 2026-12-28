@@ -41,6 +41,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import yaml
+from utils.targets import load_targets
 
 HEAD = ("served-model-name", "host", "port", "model-path")
 READY_S = 7200
@@ -539,6 +540,9 @@ def build(args) -> tuple[dict, str, list[str]]:
         f"      repo: {scalar(entry['model'])}\n"
         f"      revision: {scalar(revision)}\n"
         f"    concurrency: [{', '.join(str(c) for c in concs)}]\n"
+        "    targets:\n"
+        f"      {args.target}:\n"
+        f"        frameworks: [{framework}]\n"
     )
     return recipe, block, deviations
 
@@ -590,6 +594,12 @@ def add_arguments(p) -> None:
         help="InferenceX's inferencex-e2e directory, at benchmarks/inferencex.yaml's commit",
     )
     p.add_argument("--lane", required=True, help="the lane's id in configs/<vendor>-master.yaml")
+    p.add_argument(
+        "--target",
+        required=True,
+        choices=list(load_targets()),
+        help="the machine of benchmarks/targets.yaml the recipes are for: their recipes/<family>/<target>/ directory",
+    )
     p.add_argument("--conc", default="1,2,8,16,48", help="the daily concurrencies (e2e.yaml's for the model)")
     p.add_argument(
         "--point",
@@ -667,7 +677,7 @@ def run(args) -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(recipe, indent=1) + "\n")
     print(f"recipe: {out}")
-    print("e2e.yaml models: (its targets as the family's other rows)")
+    print("e2e.yaml models:")
     print(block, end="")
     print("deviations, in its notes:")
     for d in deviations:

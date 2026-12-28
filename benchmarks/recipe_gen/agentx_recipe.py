@@ -65,8 +65,6 @@ POINT_ENVIRONMENT = (
 )
 # the KV offload modes AgentX's recipes take (InferenceX's lanes also offload to nvme and dram-nvme)
 KV_OFFLOADING = ("none", "dram")
-TARGET = "mi355x"
-RUNNER_LABEL = "conductor-mi355x"
 
 
 def parse(text: str) -> list[dict]:
@@ -170,9 +168,9 @@ def build(args, ix: Path, config_path: Path, entry: dict, infx: SimpleNamespace)
         raise SystemExit(f"daily-recipe: a vLLM or an SGLang lane only so far (this one is {framework})")
     if entry.get("multinode"):
         raise SystemExit("daily-recipe: a single-node lane only (AgentX serves one node per point)")
-    if TARGET not in str(entry.get("runner", "")):
+    if args.target not in str(entry.get("runner", "")):
         raise SystemExit(
-            f"daily-recipe: the lane runs on {entry.get('runner')}; the registry block is for the {TARGET} target"
+            f"daily-recipe: the lane runs on {entry.get('runner')}; the registry block is for the {args.target} target"
         )
     sha = dr.checkout_commit(ix)
     rows = infx.points(args.lane, entry, [dr.AGENTIC])
@@ -198,12 +196,7 @@ def build(args, ix: Path, config_path: Path, entry: dict, infx: SimpleNamespace)
         f"      repo: {dr.scalar(entry['model'])}\n"
         f"      revision: {dr.scalar(args.revision or dr._hub_revision(args.hub, entry['model']))}\n"
         "    targets:\n"
-        f"      {TARGET}:\n"
-        "        hardware:\n"
-        "          gpu_name_pattern: '\\bMI355X\\b'\n"
-        "          gpu_arch: gfx950\n"
-        "          gpu_count: 8\n"
-        f"        runner_label: {RUNNER_LABEL}\n"
+        f"      {args.target}:\n"
         "        frameworks:\n"
         f"          {framework}:\n"
         + ("            aiter: stack\n" if args.aiter == "stack" else "")
@@ -218,7 +211,7 @@ def build(args, ix: Path, config_path: Path, entry: dict, infx: SimpleNamespace)
         f"                model: {dr.scalar(entry['model'])}\n"
         f"                model-prefix: {dr.scalar(entry['model-prefix'])}\n"
         f"                framework: {framework}\n"
-        f"                runner_pattern: {TARGET}\n"
+        f"                runner_pattern: {args.target}\n"
     )
     return recipe, block
 

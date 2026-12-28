@@ -11,8 +11,4 @@ models:
     concurrency: [1, 2, 8, 16, 48]
     targets:
       mi355x:
-        hardware:
-          gpu_name_pattern: '\bMI355X\b'
-          gpu_arch: gfx950
-          gpu_count: 8
         frameworks: [sglang]
