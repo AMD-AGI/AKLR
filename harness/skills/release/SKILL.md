@@ -69,6 +69,11 @@ The draft release of `version` exists, with its files, and its body is where the
    added and withdrawn are what `<previous>..<commit>` adds and deletes.
 3. **Write the notes into the draft**, all of them, in one write that replaces its body:
    `gh release edit <version> --notes-file <file>`, or the write its caller gives for it.
+4. **After writing by hand, add the authors**; the release workflow does it itself. Save the `body`
+   that `gh api repos/{owner}/{repo}/releases/generate-notes` returns for `tag_name`,
+   `target_commitish` and `previous_tag_name`, and run
+   `python3 harness/automations/shepherd/scripts/release.py credits --release <the draft's id>
+   --commit <commit> --version <version> --generated-notes <file>`.
 
 Notes that cannot be written in full are not written: say why, and leave the draft's body as it is.
 
@@ -101,10 +106,11 @@ automates this path: a code owner runs each step.
    environment (`pip install --no-deps <wheel>`) and see that `import aklr` works there and
    `importlib.metadata.version("aklr")` is the version.
 7. List both files' digests, in the folder that holds them: `sha256sum <wheel> <sdist> > SHA256SUMS`.
-8. Write the notes as [references/release-notes.md](references/release-notes.md) says, and create
-   the GitHub Release from them: `gh release create <version> <wheel> <sdist> SHA256SUMS
-   --title <version> --notes-file <the notes>`. Files built by hand carry no attestation: say so
-   in the notes.
+8. Write the notes as [references/release-notes.md](references/release-notes.md) says, and
+   draft the GitHub Release from them: `gh release create <version> <wheel> <sdist> SHA256SUMS
+   --draft --target <head> --title <version> --notes-file <the notes>`. Files built by hand carry
+   no attestation: say so in the notes. Add the authors (step 4 of Notes), then publish it:
+   `gh release edit <version> --draft=false`.
 
 ## Boundary
 
