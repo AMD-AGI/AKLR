@@ -1,0 +1,18 @@
+# Trusted points a set-problems request may name beyond the daily matrix (e2e.yaml): models in e2e.yaml's schema,
+# served by recipes/<family>/<target>/<framework>/serving.<model>.json on e2e.yaml's workloads and client. Nothing here
+# joins the daily runs; a request selects a point by its words, and nothing in a request is run.
+models:
+  glm53-fp8:
+    display_name: GLM-5.3 FP8
+    family: GLM
+    weights:
+      repo: zai-org/GLM-5.3
+      revision: ba32f8c19c8738e2c57c71798c601d477a7bf844
+    concurrency: [1, 2, 8, 16, 48]
+    targets:
+      mi355x:
+        hardware:
+          gpu_name_pattern: '\bMI355X\b'
+          gpu_arch: gfx950
+          gpu_count: 8
+        frameworks: [sglang]

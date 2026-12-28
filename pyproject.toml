@@ -89,6 +89,12 @@ max-complexity = 15
 "__init__.py" = ["F401"]
 # a test's helpers and fakes are read with the test, not called by others
 "tests/**" = ["ANN"]
+# benchmarks/ and the site's scripts came from main as they were, linted by main's rules (B, F, I, W): the
+# other groups are left out
+"{benchmarks/**,.github/scripts/build_site.py,.github/scripts/schedule_due.py,.github/scripts/safe_gpu_job.py}" = [
+    "E", "N", "A", "UP", "SIM", "C4", "PIE", "RET", "RUF", "BLE", "ERA", "T20", "ANN", "C90", "D209",
+    "PGH003", "PGH004", "TID252", "B905",
+]
 
 [tool.mypy]
 files = ["aklr"]

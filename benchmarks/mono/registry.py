@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
+"""Write each planned group's execution.json for a sweep on SaFE; see utils.registry."""
+
+from __future__ import annotations
+
+from utils import registry
+
+from mono.config import group_path
+
+
+def main(argv: list[str] | None = None) -> int:
+    return registry.main(argv, "mono", group_path)
