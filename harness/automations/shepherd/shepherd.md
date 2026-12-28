@@ -27,9 +27,6 @@ on:
   permissions:
     # To refuse a request from a fork's pull request.
     pull-requests: read
-  github-app:
-    client-id: ${{ vars.SHEPHERD_APP_ID }}
-    private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
 
 if: github.ref == 'refs/heads/main'
 

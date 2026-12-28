@@ -3,6 +3,7 @@ the workflows and actions do what they say."""
 
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -87,6 +88,15 @@ def test_a_step_in_a_container_needs_neither_bash_nor_a_local_action(name):
         for step in job.get("steps", []) if "container" in job else []:
             assert step.get("run", "bash ").startswith("bash "), step
             assert not step.get("uses", "").startswith("./"), step
+
+
+def test_a_published_job_uses_only_steps_that_it_has():
+    """gh-aw v1.4.8 lets a job use the App token of `on.github-app` without the step that creates it."""
+    for path in sorted((ROOT / ".github/workflows").glob("*.lock.yml")):
+        for name, job in yaml.safe_load(path.read_text())["jobs"].items():
+            ids = {step.get("id") for step in job.get("steps", [])}
+            used = set(re.findall(r"steps\.([\w-]+)\.(?:outputs|outcome|conclusion)", json.dumps(job)))
+            assert used <= ids, (path.name, name)
 
 
 def test_the_common_code_names_no_scenario():
