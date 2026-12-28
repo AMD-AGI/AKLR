@@ -5,6 +5,7 @@
 
 python -m aklr evaluate: put kernels through tasks, write their results and reports, print the reports.
 python -m aklr check: check that the plugins keep to their contracts, whether or not they have kernels.
+python -m aklr build: compile kernels ahead of time.
 """
 
 import argparse
@@ -13,9 +14,11 @@ from pathlib import Path
 
 import torch
 
-from aklr.core.platform.device import arch
+from aklr.core.kernel.aot import build_artifacts
+from aklr.core.kernel.build import AOT_DIR
+from aklr.core.platform.device import Arch, arch
 from aklr.evaluation.report import report, write_results
-from aklr.evaluation.runner import evaluate, kernel_files
+from aklr.evaluation.runner import evaluate, kernel_files, read_kernel
 from aklr.evaluation.tasks import TASKS, Task
 
 
@@ -26,10 +29,14 @@ def main() -> int:
     evaluate_parser = commands.add_parser("evaluate", help="put kernels through tasks, write their results")
     _add_evaluate_arguments(evaluate_parser)
     commands.add_parser("check", help="check that the plugins keep to their contracts")
+    build_parser = commands.add_parser("build", help="compile kernels ahead of time")
+    _add_build_arguments(build_parser)
 
     args = parser.parse_args()
     if args.command == "evaluate":
         return _evaluate(args, evaluate_parser)
+    if args.command == "build":
+        return _build(args, build_parser)
     return _check()
 
 
@@ -101,6 +108,34 @@ def _check() -> int:
     summary = ", ".join(f"{count} {verdict}" for verdict, count in counts.items())
     print(summary)  # noqa: T201 - the command prints its summary to the terminal
     return 1 if counts["FAIL"] else 0
+
+
+# ---- build ----
+
+
+def _add_build_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--arch", type=Arch, choices=list(Arch), required=True)
+    parser.add_argument("--workers", type=int, default=8, help="codes compiled at once")
+    parser.add_argument(
+        "--kernels",
+        type=Path,
+        nargs="+",
+        help="kernel files or directories; by default every kernel of the arch",
+    )
+    parser.add_argument(
+        "--disable-jit", action="store_true", help="raise where a kernel cannot be compiled ahead"
+    )
+
+
+def _build(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    """Raises where a kernel fails to compile, and then the arch's artifacts are as they were."""
+    paths = kernel_files(args.kernels, args.arch)
+    if not paths:
+        parser.error("no kernel file to compile")
+    kernels = [read_kernel(path) for path in paths]
+    count = build_artifacts(kernels, args.arch, AOT_DIR, args.workers, args.disable_jit)
+    print(f"{count} codes compiled into {AOT_DIR / args.arch}")  # noqa: T201 - what the command did
+    return 0
 
 
 if __name__ == "__main__":

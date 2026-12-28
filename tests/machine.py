@@ -19,6 +19,12 @@ def needs_gpus(count: int) -> pytest.MarkDecorator:
     return pytest.mark.skipif(torch.cuda.device_count() < count, reason=f"needs {count} GPUs")
 
 
+needs_triton = pytest.mark.skipif(
+    version("triton") is None, reason="needs Triton, which compiles without a GPU"
+)
+needs_flydsl = pytest.mark.skipif(
+    version("flydsl") is None, reason="needs FlyDSL, which compiles without a GPU"
+)
 needs_gpu = pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a GPU")
 needs_hip = pytest.mark.skipif(
     version("hip") is None, reason="needs hipcc and ninja, to compile a hip kernel"

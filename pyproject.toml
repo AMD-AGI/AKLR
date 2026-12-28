@@ -37,6 +37,21 @@ aklr = "aklr.plugins.vllm:register"
 [tool.setuptools.packages.find]
 include = ["aklr", "aklr.*"]
 
+# the kernels compiled ahead, where there are any (python -m aklr build)
+[tool.setuptools.package-data]
+aklr = ["data/aot/**"]
+
+# what compiling and running them leaves that loading does not need
+[tool.setuptools.exclude-package-data]
+aklr = [
+    "data/aot/**/*.pyc",
+    "data/aot/**/*.lock",
+    "data/aot/**/*.o",  # hip, asm
+    "data/aot/**/build.ninja",  # hip, as are the two below
+    "data/aot/**/.ninja_*",
+    "data/aot/*/????????????????/????????????????/src/**",  # the copy it is compiled from, not the kernel's src
+]
+
 # The version is AKLR's commit: 0.1.devN+g<sha> before the first tag.
 [tool.setuptools_scm]
 
@@ -77,6 +92,7 @@ max-complexity = 15
 
 [tool.mypy]
 files = ["aklr"]
+exclude = ["^aklr/data/aot/"]  # copies of the kernels' sources, where there are any
 python_version = "3.11"  # the oldest Python supported, whichever Python lint runs on
 # aiter, sglang and vLLM are not installed where lint runs
 ignore_missing_imports = true

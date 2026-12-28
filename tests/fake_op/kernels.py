@@ -272,15 +272,18 @@ def hip_kernel_file(workloads: list[dict], source: str = HIP_SOURCE) -> dict:
     return kernel_file(workloads) | hip | {"sources": {"kernel.hip": source}}
 
 
-def asm_kernel_file(workloads: list[dict], entry: str = ASM_ENTRY, source: str | None = None) -> dict:
-    """An asm kernel file's JSON, as kernel_file's: source, with gfx000 made this machine's GPU, and entry.
-    source is the one here for this machine's GPU where it is None.
+def asm_kernel_file(
+    workloads: list[dict], entry: str = ASM_ENTRY, source: str | None = None, arch: Arch | None = None
+) -> dict:
+    """An asm kernel file's JSON, as kernel_file's: source, with gfx000 made arch, and entry. arch is this
+    machine's where it is None, and source the one here for arch.
     """
+    arch = arch or here()
     if source is None:
-        source = ASM_SOURCE_GFX1250 if here() == Arch.GFX1250 else ASM_SOURCE
+        source = ASM_SOURCE_GFX1250 if arch == Arch.GFX1250 else ASM_SOURCE
     asm = {"language": "asm", "requires": {"asm": ">=0"}, "entry": "entry.py::run"}
-    sources = {"kernel.s": source.replace("gfx000", here()), "entry.py": entry}
-    return kernel_file(workloads) | asm | {"sources": sources}
+    sources = {"kernel.s": source.replace("gfx000", arch), "entry.py": entry}
+    return kernel_file(workloads) | asm | {"arch": arch, "sources": sources}
 
 
 def results_file(operator: type[Operator], kernel_id: str, kernel: dict, speedups: list[float]) -> dict:
