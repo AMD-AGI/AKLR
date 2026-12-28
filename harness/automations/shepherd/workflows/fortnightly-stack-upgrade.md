@@ -143,14 +143,18 @@ safe-outputs:
   mark-pull-request-as-ready-for-review:
     target: ${{ needs.gate.outputs.pr }}
     required-labels: [upgrade-stack]
+  # The workflow's own token, not the App's: a label event from the App would start AKLR-CI again
+  # (ci.yaml runs on labeled and unlabeled), and each new run would be handed over anew.
   add-labels:
     allowed: [shepherd:needs-owner]
     max: 1
     target: ${{ needs.gate.outputs.pr }}
+    github-token: ${{ secrets.GITHUB_TOKEN }}
   remove-labels:
     allowed: [shepherd:needs-owner]
     max: 1
     target: ${{ needs.gate.outputs.pr }}
+    github-token: ${{ secrets.GITHUB_TOKEN }}
   mentions:
     allowed-collaborators: true
 
