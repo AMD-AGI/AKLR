@@ -3,7 +3,8 @@
 
 import torch
 
-from aklr.core.operator import Reference, SNRCriterion
+from aklr.core.operator import Reference
+from aklr.plugins.vllm.models.minimax_m3.criteria import WorstRowSNRCriterion
 
 TILE = 16  # the rows and bytes of a tile of aiter's shuffle_weight
 GROUP = 32  # the columns an e8m0 scale covers
@@ -19,8 +20,8 @@ class MiniMaxM3MoEHalfReference(Reference):
     """
 
     # vLLM's shared expert quantizes its input and its intermediate to MXFP8, which are not quantized here:
-    # that alone leaves its output at 28 dB. Without the shared expert the output is at 3 dB.
-    criteria = {"out": {torch.bfloat16: SNRCriterion(min_db=20)}}
+    # that alone leaves its output at 28 dB, its worst row at 26. Without the shared expert it is at 3 dB.
+    criteria = {"out": {torch.bfloat16: WorstRowSNRCriterion(min_db=20)}}
 
     def run(
         self,

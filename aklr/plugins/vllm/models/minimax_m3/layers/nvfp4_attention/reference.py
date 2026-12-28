@@ -5,9 +5,10 @@ from typing import Any
 
 import torch
 
-from aklr.core.operator import DistReference, Reference, SNRCriterion, ToleranceCriterion
+from aklr.core.operator import DistReference, Reference, ToleranceCriterion
 from aklr.core.operator.criteria import BF16_SNR, EqualCriterion
 from aklr.core.operator.reference import Correctness
+from aklr.plugins.vllm.models.minimax_m3.criteria import WorstRowSNRCriterion
 
 BLOCK = 128  # tokens of a block
 D = 128  # columns of a head
@@ -148,9 +149,9 @@ class MiniMaxM3Nvfp4AttentionFrontReference(Reference):
 class MiniMaxM3Nvfp4SparseDecodeReference(Reference):
     """The attention a row at a time in float32, rounded to bf16 and then to MXFP8."""
 
-    # out_q by the values it stands for
+    # out_q by the values it stands for: a row is 32 dB or more
     criteria = {
-        "out_q": {torch.float32: SNRCriterion(min_db=25)},
+        "out_q": {torch.float32: WorstRowSNRCriterion(min_db=25)},
         "out_scale": {torch.uint8: ToleranceCriterion(atol=1, rtol=0)},
     }
 

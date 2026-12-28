@@ -1,28 +1,18 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-from dataclasses import dataclass
 from typing import Any
 
 import torch
 
-from aklr.core.operator import Reference, SNRCriterion
+from aklr.core.operator import Reference
 from aklr.core.operator.criteria import EqualCriterion
 from aklr.core.operator.reference import Correctness
+from aklr.plugins.vllm.models.minimax_m3.criteria import WorstRowSNRCriterion
 
 BLOCK = 128  # tokens of a block
 KEPT = 16  # blocks a row attends to
 PAGES = 16  # pages of a cache block, 8 of keys and 8 of values
-
-
-@dataclass(frozen=True, kw_only=True)
-class WorstRowSNRCriterion(SNRCriterion):
-    """The SNR of the row furthest off: over all the rows, one wrong row of many would pass."""
-
-    def measure(self, actual: torch.Tensor, expected: torch.Tensor) -> float:
-        measure = super().measure
-        rows = [measure(*pair) for pair in zip(actual, expected, strict=True)]
-        return torch.tensor(rows).min().item()  # NaN if any is
 
 
 class MiniMaxM3SparseDecodeReference(Reference):

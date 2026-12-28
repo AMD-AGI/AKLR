@@ -5,14 +5,16 @@ from typing import Any
 
 import torch
 
-from aklr.core.operator import Reference, SNRCriterion
+from aklr.core.operator import Reference
 from aklr.core.operator.reference import Correctness
+from aklr.plugins.vllm.models.minimax_m3.criteria import EveryRowSNRCriterion, WorstRowSNRCriterion, row_snr
 
 TILE = 16  # the rows and bytes of a tile of aiter's shuffle_weight
 GROUP = 32  # the columns an e8m0 scale covers
 E8M0_BIAS = 127  # an e8m0 scale is 2 ** (its byte - 127)
 ALPHA = 1.702  # of the SwiGLU's sigmoid
 MXFP4_ROWS = 256  # the rows from which aiter's fused MoE quantizes the activations
+TIE = 1e-6  # scores nearer than this may rank either way in float32: seen up to 2.3e-7 apart
 # the value of each fp4 code: a sign bit, two of exponent, one of mantissa
 FP4_VALUES = (0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, -0.0, -0.5, -1.0, -1.5, -2.0, -3.0, -4.0, -6.0)
 
@@ -20,17 +22,45 @@ FP4_VALUES = (0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, -0.0, -0.5, -1.0, -1.5, -2
 class MiniMaxM3FusedMoEReference(Reference):
     """The router in float64, then the experts one by one in float32, rounded where aiter rounds."""
 
-    # Measured over 6 seeds a size. Without the quantization a right kernel is 46 dB or more, and one that
-    # quantizes, leaves out a route or the shared expert or writes a row of zeros 21 or less.
-    criteria = {"out": {torch.bfloat16: SNRCriterion(min_db=40)}}
+    # Without the quantization every row of a right kernel is 46 dB or more, and one that quantizes or leaves
+    # out a route or the shared expert is 15 or less.
+    criteria = {"out": {torch.bfloat16: WorstRowSNRCriterion(min_db=40)}}
     # An activation two right kernels round apart may take another fp4 code, in either projection: 28 dB or
-    # more. A quantization, a route or the shared expert left out gives 17 or less.
-    quantized_criterion = SNRCriterion(min_db=25)
+    # more, and 15 or more in a row. With a quantization, a route or the shared expert left out of every row
+    # it is 17 or less. A row of zeros is 0, one without the shared expert 6 or less.
+    quantized_criterion = EveryRowSNRCriterion(min_db=25, row_min_db=12)
 
     def check(self, actual: dict[str, Any], expected: dict[str, Any]) -> Correctness:
-        is_quantized = len(expected["hidden_states"]) >= MXFP4_ROWS
+        """Where float32 cannot tell a row's last route from the next expert, either is right."""
+        out, right = actual["out"], expected["out"]
+        is_quantized = len(right) >= MXFP4_ROWS
         criterion = self.quantized_criterion if is_quantized else type(self).criteria["out"][torch.bfloat16]
         self.criteria = {"out": {torch.bfloat16: criterion}}
+        if (out.shape, out.dtype) == (right.shape, right.dtype):
+            top_k = expected["top_k"]
+            scores, order = _ranked(
+                expected["hidden_states"], expected["router_weight"], expected["expert_bias"]
+            )
+            keys = (scores + expected["expert_bias"].double()).gather(1, order[:, top_k - 1 : top_k + 1])
+            tied = (keys[:, 0] - keys[:, 1] < TIE).nonzero().flatten()
+            if len(tied):
+                ids = torch.cat([order[tied, : top_k - 1], order[tied, top_k : top_k + 1]], dim=-1)
+                other = _experts(
+                    expected["hidden_states"][tied],
+                    scores[tied],
+                    ids,
+                    expected["w1"],
+                    expected["w1_scale"],
+                    expected["w2"],
+                    expected["w2_scale"],
+                    expected["route_scale"],
+                    expected["swiglu_limit"],
+                    is_quantized,
+                )
+                is_other = row_snr(out[tied], other) > row_snr(out[tied], right[tied])
+                right = right.clone()
+                right[tied[is_other]] = other[is_other]
+                expected = expected | {"out": right}
         return super().check(actual, expected)
 
     def run(
@@ -46,26 +76,60 @@ class MiniMaxM3FusedMoEReference(Reference):
         route_scale: float,
         swiglu_limit: float,
     ) -> torch.Tensor:
-        scores = (hidden_states.double() @ router_weight.double().T).sigmoid()
-        ids = (scores + expert_bias.double()).sort(dim=-1, descending=True, stable=True).indices[:, :top_k]
-        weights = scores.gather(1, ids)
-        weights = (weights / weights.sum(-1, keepdim=True) * route_scale).float()
-        is_quantized = len(hidden_states) >= MXFP4_ROWS
-        rows = hidden_states.float()
-        rows = _mxfp4_quantized(rows) if is_quantized else rows
-        total = torch.zeros_like(rows)
-        for expert in [*ids.unique().tolist(), len(router_weight)]:
-            if expert == len(router_weight):  # the shared expert
-                tokens, weight = slice(None), rows.new_ones(len(rows))
-            else:
-                tokens, routes = (ids == expert).nonzero(as_tuple=True)
-                weight = weights[tokens, routes]
-            gate, up = (rows[tokens] @ _routed_weight(w1[expert], w1_scale[expert]).T).chunk(2, dim=-1)
-            gate, up = gate.clamp(max=swiglu_limit), up.clamp(-swiglu_limit, swiglu_limit)
-            inner = (gate * torch.sigmoid(ALPHA * gate) * (up + 1)).to(torch.bfloat16).float()
-            inner = _mxfp4_quantized(inner) if is_quantized else inner
-            total[tokens] += inner @ _routed_weight(w2[expert], w2_scale[expert]).T * weight.unsqueeze(-1)
-        return total.to(hidden_states.dtype)
+        scores, order = _ranked(hidden_states, router_weight, expert_bias)
+        return _experts(
+            hidden_states,
+            scores,
+            order[:, :top_k],
+            w1,
+            w1_scale,
+            w2,
+            w2_scale,
+            route_scale,
+            swiglu_limit,
+            len(hidden_states) >= MXFP4_ROWS,
+        )
+
+
+def _ranked(
+    hidden_states: torch.Tensor, router_weight: torch.Tensor, expert_bias: torch.Tensor
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """The experts' scores for each row, and the experts from the first picked to the last."""
+    scores = (hidden_states.double() @ router_weight.double().T).sigmoid()
+    return scores, (scores + expert_bias.double()).sort(dim=-1, descending=True, stable=True).indices
+
+
+def _experts(
+    hidden_states: torch.Tensor,
+    scores: torch.Tensor,
+    ids: torch.Tensor,
+    w1: torch.Tensor,
+    w1_scale: torch.Tensor,
+    w2: torch.Tensor,
+    w2_scale: torch.Tensor,
+    route_scale: float,
+    swiglu_limit: float,
+    is_quantized: bool,
+) -> torch.Tensor:
+    """Each row's weighted sum over its experts ids and the shared one."""
+    weights = scores.gather(1, ids)
+    weights = (weights / weights.sum(-1, keepdim=True) * route_scale).float()
+    rows = hidden_states.float()
+    rows = _mxfp4_quantized(rows) if is_quantized else rows
+    total = torch.zeros_like(rows)
+    shared = scores.shape[1]
+    for expert in [*ids.unique().tolist(), shared]:
+        if expert == shared:
+            tokens, weight = slice(None), rows.new_ones(len(rows))
+        else:
+            tokens, routes = (ids == expert).nonzero(as_tuple=True)
+            weight = weights[tokens, routes]
+        gate, up = (rows[tokens] @ _routed_weight(w1[expert], w1_scale[expert]).T).chunk(2, dim=-1)
+        gate, up = gate.clamp(max=swiglu_limit), up.clamp(-swiglu_limit, swiglu_limit)
+        inner = (gate * torch.sigmoid(ALPHA * gate) * (up + 1)).to(torch.bfloat16).float()
+        inner = _mxfp4_quantized(inner) if is_quantized else inner
+        total[tokens] += inner @ _routed_weight(w2[expert], w2_scale[expert]).T * weight.unsqueeze(-1)
+    return total.to(hidden_states.dtype)
 
 
 def _row_major(weight: torch.Tensor) -> torch.Tensor:
