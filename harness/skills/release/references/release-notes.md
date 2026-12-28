@@ -29,7 +29,7 @@ generated notes.
    `git diff --name-status <previous>..<commit> -- aklr/plugins` lists the schema files added and
    deleted.
 3. **The commit log is secondary**: `git log --oneline --no-merges <previous>..<commit>` gives
-   intent, the PR numbers and the authors. Where a commit message and the diff disagree, write what
+   intent and the PR numbers. Where a commit message and the diff disagree, write what
    the diff does.
 4. **The first release has no previous tag** (there is no `previous`): describe what AKLR contains at
    `commit` (the stack it supports, the engines and routes, the ops and how many kernels serve them)

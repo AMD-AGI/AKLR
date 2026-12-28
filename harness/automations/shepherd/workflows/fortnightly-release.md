@@ -409,7 +409,7 @@ or `gh`, its answer is here, under `/tmp/gh-aw/agent/release/`:
 
 The checkout has all history and the tags, and `commit` is on `origin/main`. What the release holds is
 `<previous>..<commit>`: name `commit` itself, never `HEAD` or `origin/main`, which may have moved on. You
-have a shell. `gh` has no token here: the pull request numbers and the authors are in the commit log. No GPU
+have a shell. `gh` has no token here: the pull request numbers are in the commit log. No GPU
 is here. `git push` has no credentials here: the one write is a safe output, below.
 
 ## How you write
