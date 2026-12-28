@@ -74,8 +74,12 @@ class KimiK3DSATopkMerge(DistOperator):
 
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
-        """Whether the tensors are contiguous, logits but for the distance between its rows."""
-        return super().supports(call) and is_dense(call, logits=1)
+        """Whether the tensors are contiguous, logits but for the distance between its rows, and topk_indices,
+        which the kernels read four at a time, starts at a multiple of 16 bytes.
+        """
+        return (
+            super().supports(call) and is_dense(call, logits=1) and call["topk_indices"].data_ptr() % 16 == 0
+        )
 
 
 class KimiK3DSATopkSelect(Operator):

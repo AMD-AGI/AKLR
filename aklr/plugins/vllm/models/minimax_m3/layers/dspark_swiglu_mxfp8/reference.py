@@ -45,6 +45,10 @@ class MiniMaxM3DSparkSwigluMxfp8Reference(Reference):
 
 
 def _values(codes: torch.Tensor, scale: torch.Tensor) -> torch.Tensor:
-    """The float32 values of MXFP8 rows, 2 ** (scale - 127) the scale of 32 columns."""
+    """The float32 values of MXFP8 rows, 2 ** (scale - 127) the scale of 32 columns. Codes of another dtype
+    than e4m3 come back in float64, which no criterion here takes.
+    """
+    if codes.dtype != torch.float8_e4m3fn:
+        return codes.double()
     groups = codes.float().unflatten(-1, (-1, GROUP))
     return torch.ldexp(groups, scale.int().unsqueeze(-1) - E8M0_BIAS).flatten(-2)
