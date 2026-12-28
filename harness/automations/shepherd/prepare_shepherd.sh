@@ -1,6 +1,5 @@
 #!/bin/bash
-# Before Shepherd's model starts: fetch what the request's runs left, install what reads their traces, and say whether a
-# repair may be tried before a person merged it.
+# Before Shepherd's model starts: fetch what the request's runs left and install what reads their traces.
 # A file of its own, because gh-aw installs Python when it finds this command in a workflow's steps.
 set -euo pipefail
 
@@ -8,7 +7,6 @@ export PYTHONPATH=harness/automations/shepherd
 evidence=/tmp/gh-aw/agent/evidence
 python3 -m common.progress.evidence --issue "$ISSUE" --directory "$evidence"
 python3 -m scenarios.inference.hotspot_status save --issue "$ISSUE" --output "$evidence/hotspot_status.json"
-echo "${SELF_REPAIR:-false}" > /tmp/gh-aw/agent/self-repair
 
 # None of this belongs into a commit.
 printf '/%s\n' TraceLens venv analysis captures handoff .claude/agents >> .git/info/exclude

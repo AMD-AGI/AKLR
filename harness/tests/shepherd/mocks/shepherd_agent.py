@@ -65,7 +65,6 @@ def ask_shepherd_agent(github, directory, issue):
     save_status(github, 42, evidence / "hotspot_status.json")
     comments = [comment for comment in github.comments if not comment["body"].startswith(MARKER)]
     (evidence / "issue.json").write_text(json.dumps({**issue, "number": 42, "comments": comments}, indent=2))
-    (shared / "agent/self-repair").write_text("false\n")
     create_checkout(directory, github.request)
     return run_agent(directory, "shepherd", read_source(), EXPRESSIONS, SETUP_SHEPHERD, NOTE)
 

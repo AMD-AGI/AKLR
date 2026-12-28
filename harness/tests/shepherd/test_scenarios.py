@@ -195,7 +195,7 @@ def test_planning_marks_a_refused_run(tmp_path, inputs, state, refused):
 
 
 GUARD = FRONTMATTER["safe-outputs"]["steps"][0]["run"]
-TRUSTED = {"TRUSTED_ISSUE": "42", "GIVEN_TARGETS": "", "SELF_REPAIR": ""}
+TRUSTED = {"TRUSTED_ISSUE": "42", "GIVEN_TARGETS": ""}
 
 
 @pytest.mark.parametrize(
@@ -245,23 +245,19 @@ def test_several_workers_are_dispatched_together_and_share_the_given_targets(
 
 
 @pytest.mark.parametrize(
-    "ref, self_repair, allowed",
+    "ref, allowed",
     [
-        ("main", "", True),
-        ("shepherd/fix-42", "true", True),
-        ("shepherd/fix-42", "", False),
-        ("shepherd/fix-43", "true", False),
-        ("feature", "true", False),
+        ("main", True),
+        ("shepherd/fix-42", True),
+        ("shepherd/fix-43", False),
+        ("feature", False),
     ],
 )
-def test_a_worker_runs_a_repair_only_of_its_own_request_and_where_the_repository_allows_it(
-    tmp_path, ref, self_repair, allowed
-):
+def test_a_worker_runs_a_repair_only_of_its_own_request(tmp_path, ref, allowed):
     item = {"type": "dispatch_workflow", "ref": ref, "inputs": {"issue": "42", "targets": "[]"}}
     output = tmp_path / "output.json"
     output.write_text(json.dumps({"items": [item]}))
-    environment = {**TRUSTED, "SELF_REPAIR": self_repair}
-    assert (bash(GUARD, tmp_path, GH_AW_AGENT_OUTPUT=str(output), **environment)[0] == 0) == allowed
+    assert (bash(GUARD, tmp_path, GH_AW_AGENT_OUTPUT=str(output), **TRUSTED)[0] == 0) == allowed
 
 
 PULL_REQUEST_GUARD = FRONTMATTER["safe-outputs"]["steps"][1]["run"]
@@ -348,12 +344,11 @@ def test_a_repair_cannot_change_a_published_workflow_or_what_only_a_person_may()
 
 
 @pytest.mark.parametrize("name", WORKERS)
-def test_a_worker_starts_from_main_or_an_allowed_repair_of_its_issue(name):
+def test_a_worker_starts_from_main_or_a_repair_of_its_issue(name):
     jobs = yaml.safe_load(source(f"{name}.yml"))["jobs"]
     condition = " ".join(jobs["plan"]["if"].split())
     assert condition == (
-        "github.ref == 'refs/heads/main' || (vars.SHEPHERD_SELF_REPAIR == 'true' && "
-        "github.ref == format('refs/heads/shepherd/fix-{0}', inputs.issue))"
+        "github.ref == 'refs/heads/main' || github.ref == format('refs/heads/shepherd/fix-{0}', inputs.issue)"
     )
     assert "needs.plan.result != 'skipped'" in jobs["finish"]["if"]
 

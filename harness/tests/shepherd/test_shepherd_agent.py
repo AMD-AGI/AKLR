@@ -60,7 +60,7 @@ class Decision:
         (guard,) = [
             step for step in settings["safe-outputs"]["steps"] if step["name"].startswith("Dispatch only")
         ]
-        request = {"TRUSTED_ISSUE": "42", "GIVEN_TARGETS": "", "SELF_REPAIR": ""}
+        request = {"TRUSTED_ISSUE": "42", "GIVEN_TARGETS": ""}
         environment = {**os.environ, **request, "GH_AW_AGENT_OUTPUT": str(output)}
         subprocess.run(["bash", "-euo", "pipefail", "-c", guard["run"]], env=environment, check=True)
         command = [sys.executable, SHEPHERD / "scenarios/inference/hotspot_status.py", "check"]

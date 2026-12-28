@@ -97,7 +97,6 @@ steps:
     env:
       GH_TOKEN: ${{ github.token }}
       ISSUE: ${{ inputs.issue }}
-      SELF_REPAIR: ${{ vars.SHEPHERD_SELF_REPAIR }}
     run: harness/automations/shepherd/prepare_shepherd.sh
 
 tools:
@@ -206,13 +205,12 @@ safe-outputs:
         GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
         TRUSTED_ISSUE: ${{ inputs.issue }}
         GIVEN_TARGETS: ${{ inputs.targets }}
-        SELF_REPAIR: ${{ vars.SHEPHERD_SELF_REPAIR }}
       run: |
-        jq -e --arg issue "$TRUSTED_ISSUE" --arg given "$GIVEN_TARGETS" --arg self_repair "$SELF_REPAIR" '
+        jq -e --arg issue "$TRUSTED_ISSUE" --arg given "$GIVEN_TARGETS" '
           ("shepherd/fix-" + $issue) as $repair
           | [.items[] | select(.type == "dispatch_workflow")]
           | all(.[];
-            (.ref == null or .ref == "main" or ($self_repair == "true" and .ref == $repair))
+            (.ref == null or .ref == "main" or .ref == $repair)
             and .inputs.issue == $issue
             and (.inputs.deliver // "false") == "false"
             and (.inputs.targets | fromjson | type) == "array")
@@ -447,13 +445,11 @@ Read it before you plan, as you read the playbook: its signs are easy to miss wh
   `diagnose-stops`, `shepherd-events.yml`, `kernel-draft.cjs`, the actions and `.github/` need a person: say with
   `add_comment` which change is needed and why.
 
-**Prove it.** `/tmp/gh-aw/agent/self-repair` says whether the repository lets you run a repair before a person merged it.
-
-- `true`: dispatch the task that failed with `ref` `shepherd/fix-<issue>`, in the same answer as the change and after it. From then
-  on give this `ref` to all Workers of the request, so that the task goes on with the repair. A real run counts, a test alone
-  does not. When common code changed, one real run of every kind of Worker that it touches has to pass. When the fault
-  is gone, put the runs into the pull request with `update_pull_request` and call `mark_pull_request_as_ready_for_review`.
-- Anything else: the draft waits for a person. Say with `add_comment` what it repairs and what of the request waits for it.
+**Prove it.** You run a repair before a person merged it: dispatch the task that failed with `ref` `shepherd/fix-<issue>`, in
+the same answer as the change and after it. From then on give this `ref` to all Workers of the request, so that the task goes on
+with the repair. A real run counts, a test alone does not. When common code changed, one real run of every kind of Worker that it
+touches has to pass. When the fault is gone, put the runs into the pull request with `update_pull_request` and call
+`mark_pull_request_as_ready_for_review`.
 
 A new commit starts the count of failures of its targets anew. After 3 versions of a repair that did not remove the same fault,
 ask. Comments on the pull request reach you when a person writes `/shepherd` on this issue.

@@ -28,7 +28,7 @@ jobs:
     # On main, or on the request's repair of the automation where the repository allows Shepherd to try one.
     if: >-
       github.ref == 'refs/heads/main' ||
-      (vars.SHEPHERD_SELF_REPAIR == 'true' && github.ref == format('refs/heads/shepherd/fix-{0}', inputs.issue))
+      github.ref == format('refs/heads/shepherd/fix-{0}', inputs.issue)
     concurrency:
       group: shepherd-plan-${{ inputs.issue || github.run_id }}
       queue: max
