@@ -25,7 +25,7 @@ on:
   bots: ["aklr-shepherd[bot]"]
   stale-check: false
 
-imports: [shared/agent-base.md, shared/code-lint.md]
+imports: [shared/agent-base.md, shared/code-lint.md, shared/output-style.md]
 inlined-imports: true
 
 environment:
@@ -394,16 +394,24 @@ nothing before it:
 
 `Stack upgrade: needs an owner on <first 12 characters of the head commit>, run <run.id> attempt <run.attempt>`
 
-After the first line, mention with `@` every owner `.github/CODEOWNERS` names for `*`. Then one entry for
-each thing handed over, which an owner who has not read the body can act on:
-
-- The job and what failed in it, with the run's URL.
-- Why no push repairs it: the line of the log or the report that shows the cause, and what was ruled out.
-- What the owner is asked to do: which jobs to rerun, or which file to change on `main` and to what.
-- What the next run does once that is done, and what it does when the same failure comes back.
+The rest of it is in "Output format" below.
 
 A run that pushes, and a run whose head is green, calls `remove_labels` with `shepherd:needs-owner` when `needs_owner`
 is true: the pull request is the automation's again.
+
+## Output format
+
+The green notification's layout is in its own section. The hand-over, after its first line:
+
+1. One line that mentions with `@` every owner `.github/CODEOWNERS` names for `*`.
+2. One sentence: the run as a link, and that it stays red until one of them acts.
+3. A numbered list, one item for each thing handed over, two sentences at most: the job, what failed
+   with its number and the cause; then what the owner is asked to do (which job to rerun, or which file
+   on `main` to change and to what). An owner acts on it without reading the body.
+4. One last sentence only when a failure is left for the next complete run to decide: which, and what
+   that run does.
+
+No heading, no table. The evidence and what was ruled out stay in the body.
 
 ## Never
 
