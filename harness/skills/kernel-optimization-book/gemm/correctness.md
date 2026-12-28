@@ -142,6 +142,13 @@ counts.
 
 In FlyDSL: `../flydsl/gemm.md` § correctness §4.
 
+- Every wave that reads an extra fragment row retires that read before the stage barrier, also the waves that use it
+  in no MFMA: retired a step later, it meets the refill of the ring.
+- A wave's wait covers only its own `buffer_load … lds` copies: in a pipelined loop put the async-copy wait before the
+  stage barrier, or waves read rows that other waves have copied but not yet waited for.
+- A sanitizer reports a tail that reuses a tile (`lds_race`) as a read-after-write race on an LDS byte unless its
+  zero-fill stores retire (`lgkmcnt(0)`) before the barrier.
+
 ## 5. LDS placement and DMA
 
 - **An LDS-DMA `M0` base must never go negative**, even when `M0` plus the immediate is valid: the wave's whole
@@ -154,9 +161,16 @@ In FlyDSL: `../flydsl/gemm.md` § correctness §4.
   buffers' addresses before interpreting an LDS-placement result; a pool addressed as one base plus immediates must
   be one allocation.
 - Concurrent LDS stores of the same value to one address leave that value, so clamped prologue groups may repeat a store
-  while every reader runs after the barrier that follows; stores that differ need a guard.
+  while every reader runs after the barrier that follows; stores that differ need a guard. A race detector reports the
+  equal ones too, as a write/write race: where lanes hold copies of one (max, sum) pair, let one lane group store it
+  and spread only the vector stores; give masked lanes that write −1 to a shared pad word a word each in the wave's
+  free area.
 
 In FlyDSL: `../flydsl/gemm.md` § correctness §5.
+
+- A panel with fewer elements than one 16-byte copy per lane of every wave leaves duplicate waves, whose `buffer_load
+  … lds` copies Triton predicates off with m0 at 0x7fffffff: narrow such panels to 4-byte copies. A bounds checker's
+  LDS access at 0x3ffff outside the allocation is such a copy, not a wrong index.
 
 ## 6. Bounds
 
@@ -181,6 +195,9 @@ In FlyDSL: `../flydsl/gemm.md` § correctness §5.
   computation is deterministic with no atomics or read-modify-write on the output.
 
 In FlyDSL: `../flydsl/gemm.md` § correctness §6.
+
+- Masking the global load does not mask the shared-memory read that feeds its address: send the lanes past `total` to
+  a sentinel map entry written first.
 
 ## 7. Register classes and inline asm
 
@@ -234,6 +251,10 @@ almost right.
 - A correct E4M3 group quantizer with power-of-two scales (MXFP8) can read only 24.6 dB (20·log10 17), on a group of equal
   values just above a binade start: an SNR bound above that fails valid inputs. A scale of amax / 448 puts such a group on
   the code 448.
+- Neither scale order is safe everywhere: `acc * (a_scale * b_scale)` overflows when both scales are large, `(acc *
+  a_scale) * b_scale` when one is large and the other small (2^120 and 2^-120). Two scales of 2^64 overflow as a
+  product before a small accumulator (a = b = 2^-9) brings the result back. A per-block fp8 quantizer's scale, amax /
+  448, never reaches 2^64; state that as the premise.
 
 ## Related
 `../flydsl/debug-flydsl-kernel.md` · `mainloop.md` · `datapath.md` ·

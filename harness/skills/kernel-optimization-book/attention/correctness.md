@@ -63,6 +63,8 @@ For each output (O, LSE, dQ, dK, dV) against an fp32 reference:
   split and tile values the dispatcher can pick.
 - **Each path that applies a window needs its own test.**
 - Call at least twice and compare from the second call (`../gemm/correctness.md` §2).
+- Compare every tensor the op writes (query, index query, cache pages), not `topk_idx` alone: unwritten pages
+  otherwise pass validation.
 
 ## 4. Poison workspaces
 A `torch.empty` workspace read before it is written passes unit tests and fails full runs. Fill workspaces with NaN
@@ -150,6 +152,34 @@ must already be divided by c.
 - Such a fold also needs P × scale ≤ 2^15, inside fp16's range.
 - State these premises in the contract, with the row count at which 32-bit offsets of q and out still fit, so the
   dispatcher sends other calls back; a clamp of the scale in the kernel returns a wrong finite value.
+- Keep softmax maxima unscaled and apply the scale to centered differences, `exp2((s − m) · scale)`, in the split
+  merge too: scaling the raw maximum overflows on finite inputs. Gate: Q = K = V = 1 at `sm_scale` 2^120 must return
+  1.
+- Taking the maximum of raw scores and scaling it afterwards needs a positive scale: masked scores are −inf, and −inf
+  · c is +inf for c < 0 and NaN for c = 0.
+- A reference that subtracts the raw maximum in float32 can overflow before a small scale makes the score difference
+  finite: take the distance and the scaling in float64, then cast back.
+- An unnormalized P·V accumulator can overflow before the division although the mean is finite: fold a power of two
+  that covers the top-k count into P and the denominator alike. Gate: Q = K = 0, V = 2^126.
+- A raw fp8 partial can overflow before the KV scale makes the result representable (q 2^120, latent 128, scale
+  2^-14): scale the keys first, so a logit overflows only where the reference's does.
+- Splitting a bf16 query into two fp8 terms drops small components beside a large one (q = [128, 2^-17]): keep q in
+  bf16. At any positive KV scale no q component may be lost and no logit may overflow where the reference's does not.
+- Storing P as fp16 before the KV scale loses valid contributions when the scales differ widely (logits 0 and −16.75,
+  scales 2^-14 and 2^7). A value scale of 2^-30 converted to fp16 is zero: keep P in float32, multiply it there by
+  each key's value scale, and feed the bf16 MFMA two bf16 terms.
+- The unscaled fp32 RMS reduction of finite bf16 inputs overflows from |x| = 2^64, and its reciprocal root then writes
+  zeros. Where a row's sum of squares overflows float32, recompute that RMS from the row scaled down by a power of
+  two, eps by its square. Test the mix's own sum of squares for overflow too, not only the bank rows'. Rows that do
+  not overflow keep the unchanged path.
+  - Gate with prefix and all valid bank rows equal to 2^64, zero addend and score weights and unit norm weight: the
+    output is ones, or zeros on overflow. Add rows at 2^57 to 2^100 and at bf16's maximum, huge rows beside normal
+    ones, and tiny rows. A kernel that overflows returns 0 instead of the reference's 1 at prefix = bank = 2^70 too:
+    use power-of-two-scaled row and mix reductions before squaring.
+- `gl.rsqrt` flushes a denormal eps to zero, so zero hidden states under eps 2^-149 give NaN: take it of max(mean
+  square + eps, the least normal fp32).
+- Rounding a finite projection to bf16 before its norm can overflow: keep that rounding where the framework's own path
+  has it, and take it out of the kernel where only the kernel does.
 
 ## 11. Padding rows, empty batches and pitches
 - Check a row's padding index before any load its other fields index: with a state index of −1 the replay cursor is −1
@@ -166,6 +196,16 @@ must already be divided by c.
   gate with rows one element off the multiple.
 - Reading slot positions past a row's count is harmless when each is replaced by a valid slot before any address is
   formed and its logit masked to a large negative value; a bound on the allocation alone does neither.
+- State as a premise that a request's row of the block table holds a block for every local token below its `seq_lens`:
+  a gather over those positions reads past a narrower table.
+- A bool tensor read as an i32 at `b // 4` reads past its last byte unless the row count is a multiple of 4: load the
+  row's own byte.
+- Patching the last tile with keys written in the same launch leaves the earlier tiles stale: it is right only where
+  the row's own block is pinned (`local_blocks` at least 1) and never scored.
+- A merge that loads chunk records before checking the row's length reads records no phase wrote for shorter rows:
+  zero them in the pre-pass of the same call.
+- A winner loop of `TOPK // threads` trips is empty once the threads outnumber the top-k: divide rounding up, and
+  guard the reads past the winner count.
 
 ## Related
 `../gemm/correctness.md` · `../flydsl/debug-flydsl-kernel.md` · `softmax.md` ·

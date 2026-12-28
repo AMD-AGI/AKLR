@@ -9,7 +9,7 @@ gens: [gfx950]
 flydsl: 0.4.2
 basis: "measured N=1 for the speedups, one run per kernel; the rest is read from the kernels' source"
 measured:
-  - {metric: "speedup over vLLM's torch `repeat` along the heads followed by a contiguous copy of the first 128, one run", value: "2.161 at 5 tokens rising to 9.059 at 475 (9.019 at 480); 2.161, 2.278 and 2.497 at 5, 10 and 15 tokens are the lowest; kernel time 4.42–12.0 µs", gpu: MI355X, workload: "fp8 query (tokens × 96 × 576) tiled to 128 heads, the 96 token counts 5, 10, … 480", date: "2026-12"}
+  - {metric: "speedup over vLLM's torch `repeat` along the heads followed by a contiguous copy of the first 128, one run", value: "2.161 at 5 tokens rising to 10.016 at 480 (over vLLM 0.35.0 from 350 tokens); 2.161, 2.278 and 2.497 at 5, 10 and 15 tokens are the lowest; kernel time 4.42–11.2 µs", gpu: MI355X, workload: "fp8 query (tokens × 96 × 576) tiled to 128 heads, the 96 token counts 5, 10, … 480", date: "2026-12"}
   - {metric: "speedup over SGLang's torch concatenation, cast to fp8 and tiling of the heads, one run", value: "4.556 at 8 tokens, 4.826 at 16, 5.258 at 24, rising to 7.259 at 96, then 6.959–7.188 at 112–384; kernel time 4.63–19.5 µs", gpu: MI355X, workload: "bf16 latent (rows × 1 × 512) and rotated (rows × 1 × 64) values of 96 heads a token, strided rows, packed to fp8 (tokens × 128 × 576); 23 token counts from 8 to 384", date: "2026-12"}
 ---
 
@@ -48,7 +48,8 @@ shard, is [cases/mla_cprr_split_kv](mla_cprr_split_kv.md).
 - **Few tokens sit near what a profiled clock reads for an empty kernel.** The kernels measured 4.42 µs at 5 tokens
   and 4.63 µs at 8 *(field, E1, E2)*, on a profiler with a per-kernel floor of about 4 µs
   ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)). At those sizes the speedups, 2.161
-  and 4.556, may be the baseline's launches over a floor.
+  and 4.556, may be the baseline's launches over a floor. The byte copy's readings below 350 tokens are at or near
+  twice that floor and do not hold on another timer.
 - **The baselines allocate inside the timed call.** They are torch calls that each write a new tensor: the
   repeat and the contiguous slice, and before them, for the cast, the concatenation and the cast. The kernels
   write into a buffer the caller passes. The speedups hold against that path, not against a torch copy
@@ -67,14 +68,15 @@ shard, is [cases/mla_cprr_split_kv](mla_cprr_split_kv.md).
 
 ## Mechanism
 
-The sizes with the speedup and kernel time, one run each *(field, E1, E2)*; one launch at every size:
+The sizes with the speedup and kernel time, one run each *(field, E1, E2)*, the byte copy's from 350 tokens a later one *(field, E3)*; one launch at every size:
 
 | Kernel | Tokens | Speedup | Kernel, µs | Workgroups (computed) |
 |---|---|---|---|---|
 | Byte copy | 5, 10, 15 | 2.161, 2.278, 2.497 | 4.42, 4.45, 4.46 | 68, 135, 203 |
 | | 20–80 | up to 4.837 | up to 4.96 | 270–1,080 |
 | | 85–240 | 4.855–7.93 | 5.08–7.09 | 1,148–3,240 |
-| | 245–480 | 7.93–9.059 | 7.1–12.0 | 3,308–6,480 |
+| | 245 | 7.93 | 7.1 | 3,308 |
+| | 350–480 | 9.41–10.016 | 8.97–11.2 | 4,725–6,480 |
 | Cast | 8, 16, 24 | 4.556, 4.826, 5.258 | 4.63, 4.7, 4.74 | 1,024, 2,048, 3,072 |
 | | 32–96 | 5.619–7.259 | 4.82–7.0 | 4,096–12,288 |
 | | 112–384 | 6.959–7.188 | 7.73–19.5 | 14,336–49,152 |
@@ -207,9 +209,8 @@ is held byte for byte.
 
 Nothing was timed for this page. One run per kernel, against the baselines of § Applies when:
 
-- Byte copy *(field, E1)*: 2.161, 2.278 and 2.497 at 5, 10 and 15 tokens, 4.837 at 80, 4.855–7.93
-  at 85–240 and 7.93–9.059 at 245–480; the kernel's time is 4.42–4.96 µs up to 80 tokens and reaches 11.3 µs at
-  480 (12.0 at 470).
+- Byte copy: 2.161 at 5 tokens to 7.93 at 240 *(field, E1)* and 9.41–10.016 at 350–480 *(field, E3)*, where the
+  older run read 8.375–9.059 at 470–480 on nearly the same times: the baseline got slower.
 - Cast *(field, E2)*: 4.556, 4.826 and 5.258 at 8, 16 and 24 tokens, 5.619–7.259 at 32–96 and 6.959–7.188
   at 112–384; the kernel's time is 4.63 µs at 8 tokens, 8.43 µs at 128, 14.2 µs at 256 and 19.5 µs at 384.
 
@@ -221,3 +222,4 @@ kernels pass none), and any port.
 
 - E1 [2026-12, gfx950 (MI355X), FlyDSL 0.4.2 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] fp8 query (tokens × 96 × 576) tiled to 128 heads, baseline vLLM's torch repeat and contiguous slice; 96 sizes, tokens 5 to 480 in steps of 5: 2.161 (4.42 µs) at 5, 2.278 (4.45) at 10, 2.497 (4.46) at 15, 4.837 (4.96) at 80, 4.855 (5.08) at 85, 7.93 (7.09) at 240, 7.93 (7.1) at 245, 8.375 (12.0) at 470, 9.059 (11.2) at 475, the highest, 9.019 (11.3) at 480; accuracy passed at every size (byte copy of the query's heads)
 - E2 [2026-12, gfx950 (MI355X), FlyDSL 0.4.0 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] bf16 latent and rotated values of 96 heads a token, strided rows, packed to fp8 (tokens × 128 × 576), baseline SGLang's torch concatenation, cast and tiling; 23 sizes, tokens: speedup (µs): 8: 4.556 (4.63); 16: 4.826 (4.7); 24: 5.258 (4.74); 32: 5.619 (4.82); 40: 6.141 (4.88); 48: 6.573 (4.98); 56: 7.032 (5.06); 64: 7.16 (5.37); 80: 7.157 (6.23); 96: 7.259 (7.0); 112: 7.128 (7.73); 128: 7.107 (8.43); 144: 6.959 (9.23); 160: 6.981 (9.94); 176: 7.04 (10.7); 192: 6.963 (11.4); 208: 6.967 (12.1); 224: 7.049 (12.7); 240: 7.021 (13.5); 256: 7.016 (14.2); 320: 7.15 (16.8); 352: 7.177 (18.2); 384: 7.188 (19.5); accuracy passed at every size (query concatenation, cast to fp8 and head tiling)
+- E3 [2026-12, gfx950 (MI355X), FlyDSL version not recorded, N=1, the speedup over the baseline and the kernel time, one run per kernel, after the baseline's framework moved to vLLM 0.35.0; a kernel tracer that signals only the timed kernels, its other settings not recorded] E1's byte copy; tokens: speedup (µs): 350: 9.41 (8.97); 400: 9.603 (9.97); 450: 9.708 (10.9); 470: 9.985 (11.0); 475: 9.974 (11.1); 480: 10.016 (11.2); accuracy passed at every size

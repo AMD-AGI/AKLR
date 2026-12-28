@@ -97,6 +97,16 @@ The dense GEMM itself is in `../gemm/INDEX.md`; EP's dispatch and combine in `ep
 - An exactly cancelling all-reduce input has a zero reference, against which no int4 codec meets an SNR bound: draw
   inputs that do not cancel, or bound those elements absolutely.
 - A replicated kernel that is not deterministic already breaks "the same on every rank".
+- A group's calls share counters and peer packets, so they are one sequence: every rank makes them in the same order,
+  each after its previous call is done. State it, since nothing in the exchange enforces it.
+- Trim the gathered vocabulary by the padding of the rank that has it, gathered with the row: each caller's own
+  rank-local `pad` gives different argmax indices on the other ranks.
+- A workload with `start = pad = 0` on every rank never exercises disjoint vocabulary offsets: draw each rank its own
+  start and a nonzero pad on the last.
+- Push a record's parts from where the pool keeps them, each at its own row stride: repacking the strided inputs first
+  copies all `n_rows` records on every call, not the requests' own.
+- A rank-local dispatch or setup failure leaves the others waiting inside the collective: gather every rank's verdict
+  on every variant before the first launch, and after a failed one the launch each rank stopped at.
 
 ## Unverified records
 

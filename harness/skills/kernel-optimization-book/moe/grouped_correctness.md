@@ -171,6 +171,17 @@ of the contraction when the table lacks a reachable split.
   offsets nothing wrote.
 - A path that reads LDS filled by only one gather route needs a gate on a pool past the 2 GiB buffer-load limit, where
   the 64-bit gather leaves it unwritten.
+- Flooring the sigmoid sum at `1e-20` breaks renormalization only when every selected logit is below about −47: state
+  as a premise that the selected scores sum to at least 1e-20. The same floor keeps four selected scores that all
+  underflow to zero at finite zero weights instead of 0/0.
+- A sort may write only the valid padded prefix of `sorted_ids`, `sorted_weights` and `sorted_expert_ids`: compare the
+  first `num_valid_ids[0]` entries and no more.
+- A tie at the top-k cutoff must not exempt the entire row from ID validation: require distinct ids in range, allow
+  only cutoff-tied substitutions, and recompute the weights from the ids the kernel chose.
+- A float64 sigmoid and bias addition in the reference changes the expert selection near ties against a contract that
+  routes in float32: select in float32.
+- Converting each weighted route to fp8 before summing loses the low bits where experts nearly cancel: a single such
+  column stays inside a whole-output SQNR bound, most columns cancelling alike do not.
 
 ## 11. Under contention: fewer CUs, a second call
 
