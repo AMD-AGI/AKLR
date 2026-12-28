@@ -72,7 +72,7 @@ def _is_at_version_declared(op: AiterOp) -> bool:
     version does not tell: a build between two releases may have ops of the later one. The op's is in the
     table _check reads, once the op's module is imported; an op not found there is taken to be at the version.
     """
-    with suppress(ImportError):
+    with suppress(ImportError, RuntimeError):  # some of aiter's modules raise that where there is no GPU
         importlib.import_module(op.path.removesuffix(".py").replace("/", "."))
     routed = getattr(plugin, "_routed_ops", {}).get(op.target)
     version = getattr(getattr(routed, "op", None), "version", op.op_version)

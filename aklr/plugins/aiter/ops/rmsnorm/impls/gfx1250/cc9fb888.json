@@ -1,7 +1,9 @@
 {
   "operator": "aiter.rmsnorm_with_add@1",
   "description": "aiter's rmsnorm_with_add of 8192 columns: residual_out = input + residual_in; out = residual_out * rsqrt(mean(residual_out**2) + epsilon) * weight, the mean over the row. A program is a row, loaded at once.",
-  "authors": [],
+  "authors": [
+    "xiaobochen-amd"
+  ],
   "arch": "gfx1250",
   "workloads": [
     {
