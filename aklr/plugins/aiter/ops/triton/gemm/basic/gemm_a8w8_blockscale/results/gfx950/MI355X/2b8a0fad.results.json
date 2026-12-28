@@ -1,0 +1,64 @@
+{
+  "kernel": "2b8a0fad",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "3fd4fdc7c286f2f7615bb8a3db81e8b2c9f2b7ab2312e0aa3d4fe85d91845959",
+    "operator": "3e169fa6c8e828cbfe61120d25000df4c8465c9523645cd728e54d743d57a317",
+    "reference": "6feff88176526ef24fb07fec9fcec273debb898087e59dc05d65aa82bc6fcf1d",
+    "baseline": "0852d3dac1b201cbd21a9d93de512e0571cc80283c44cb962ef0adc615cb6c89",
+    "initializer": "3c07dd0f13693befe830a6aacd8b633a0c41d549dd2ae0f8a9010eeec05d3823",
+    "traces": {}
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "aiter.gemm_a8w8_blockscale_out@1",
+        "axes": {
+          "m": {"fixed": 64},
+          "n": {"fixed": 7168},
+          "k": {"fixed": 2048},
+          "n_blocks": {"fixed": 56},
+          "k_blocks": {"fixed": 16}
+        },
+        "inputs": {
+          "x": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "w": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "x_scale": {"tensor": {"dtype": "float32"}},
+          "w_scale": {"tensor": {"dtype": "float32"}},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006452, "baseline_ms": 0.01338}}
+      ]
+    }
+  ]
+}

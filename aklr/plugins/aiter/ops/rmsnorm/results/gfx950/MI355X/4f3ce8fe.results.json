@@ -1,0 +1,48 @@
+{
+  "kernel": "4f3ce8fe",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "00022934dab5133f04edb22654b7cc7ee3c3e0e915bccd7f4ab4c0e31bf68635",
+    "operator": "45b79d1d7162cfe0c7c1a1174a4d7ae2e6edc1e9066eb48f56dcc17c3d974745",
+    "reference": "d6dd7a5fa8f40314e816656285bb10255ecddf0f95af96671cb3819ee2b63bd3",
+    "baseline": "17de386839f9aa3dfd74a8c1e9ce5e85b34e396dde9eb4cdbb7b9a3d3b911ebd",
+    "initializer": "3774e39f95963e5afe9c6fa06feea4dcb83f527c1bc4eb0aed2b424ec9b7105e",
+    "traces": {}
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "aiter.rmsnorm@2",
+        "axes": {"n_tokens": {"fixed": 4}, "hidden_size": {"fixed": 6144}},
+        "inputs": {
+          "input": {"tensor": {"dtype": "bfloat16"}},
+          "weight": {"tensor": {"dtype": "bfloat16"}},
+          "epsilon": {"scalar": 1e-06},
+          "use_model_sensitive_rmsnorm": {"scalar": 0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00188, "baseline_ms": 0.002513}}
+      ]
+    }
+  ]
+}
