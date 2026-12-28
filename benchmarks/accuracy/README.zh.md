@@ -6,7 +6,7 @@
 
 ## 1. Github Runner Pipeline 介绍
 
-[accuracy-ci.yaml](../../.github/workflows/accuracy-ci.yaml)（workflow 名称 `AKLR-accuracy-ci`）在 SaFE pod 中评测每个选中的组，并与其参考运行比较。workflow 包含 job 如下：
+[accuracy-ci.yaml](../../.github/workflows/accuracy-ci.yaml)（workflow 名称 `AKLR-accuracy-ci`）在其 target 的 runner 上评测每个选中的组（[`../targets.yaml`](../targets.yaml) 中的机器，以计划的镜像起容器运行，与 e2e 的 sweep 一样从机器的 HF hub 缓存读取权重），并与其参考运行比较。workflow 包含 job 如下：
 
 ```mermaid
 %%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "wrappingWidth": 400}}}%%
@@ -26,17 +26,16 @@ flowchart TD
 
 ### 1.1 手动触发
 
-打开 [AKLR-accuracy-ci workflow](https://github.com/AMD-AGI/AKLR/actions/workflows/accuracy-ci.yaml)，点击 **Run workflow**。只有 `main` 上 [`allowlist.yaml`](../allowlist.yaml) 中的 reviewer 可以手动运行或 re-run，且只能选择 `main`。重跑请用 **Re-run all jobs**：沿用旧 plan 的重跑会跳过 sweep 和 report。
+打开 [AKLR-accuracy-ci workflow](https://github.com/AMD-AGI/AKLR/actions/workflows/accuracy-ci.yaml)，点击 **Run workflow**。只有 `main` 上 [`allowlist.yaml`](../allowlist.yaml) 中的 reviewer 可以手动运行或 re-run，且只能选择 `main` 或 `refactor/main`（`refactor/main` 合入 `main` 之前，GPU runner 只接 `refactor/main` 的 job）；只有 `main` 的运行会发布。重跑请用 **Re-run all jobs**：沿用旧 plan 的重跑会跳过 sweep 和 report。
 
 | 页面设置 / 输入名 | 默认值 | 含义 |
 | --- | --- | --- |
-| Branch / Use workflow from | 默认分支 `main` | 必须为 `main`；选择其他分支时 plan 报错 |
+| Branch / Use workflow from | 默认分支 `main` | `main` 或 `refactor/main`；选择其他分支时 plan 报错 |
 | `models` | `all` | `accuracy.yaml` 中的模型 ID，多个用英文逗号分隔，例如 `glm52-fp4`；`all` 选择全部模型 |
 | `frameworks` | `all` | `sglang`、`vllm`，多个用英文逗号分隔，或 `all` |
 | `mode` | `auto` | `auto` 只在该组的参考 key 没有可用参考运行时建参考运行；`reference` 总是重建；`daily` 从不建（见 2.2 节） |
 | `force` | `true`，勾选 | 评测所有选中的组，即使与已发布结果相比没有变化 |
 | `publish` | `false`，不勾选 | 勾选后用本次结果替换站点上对应的组（见 1.4 节） |
-| `gpu_priority` | `medium` | SaFE workload 优先级，`medium` 或 `high` |
 
 ### 1.2 通过 PR 标签触发
 
@@ -47,7 +46,7 @@ flowchart TD
 | PR 标签 `ci:accuracy-mi355x` | 白名单 reviewer 的 `/accuracy-mi355x` 评论所列模型的全部 target 与框架 | 否 | 否 |
 
 注意：
-- PR 创建、更新提交、重新打开时，如果保留该标签，就会触发运行。添加标签时，只有新增的标签是 `ci:accuracy-mi355x` 或 `ci:priority-high` 才会启动运行；后者会以 high 优先级重启运行。
+- PR 创建、更新提交、重新打开时，如果保留该标签，就会触发运行。添加标签时，只有新增的标签是 `ci:accuracy-mi355x` 才会启动运行。
 - 保留标签后推送新提交，会取消该 PR 正在运行或排队的 accuracy run，并启动新的 run。
 - 由 `allowlist.yaml` 中的 reviewer 在 PR 下发评论授权并指定模型：评论第一行以 `/accuracy-mi355x` 开头，后面跟 `accuracy.yaml` 中的模型 ID（不区分大小写），以逗号或空格分隔，例如 `/accuracy-mi355x glm52-fp4, glm52-fp8`；`/accuracy-mi355x all` 选择全部模型。以最新一条此类评论为准；不是模型 ID 的名字会被跳过，未选中任何模型的评论会跳过本次运行。
 - 评论本身不会触发运行。reviewer 评论后，需要 Re-run all jobs 或推送新提交。授权以 `main` 上的 `allowlist.yaml` 为准。
@@ -137,7 +136,7 @@ python3 -m accuracy pipeline --help
 | --- | --- |
 | `pipeline` | 对单个模型/target/框架依次执行 plan → sweep → report → 清理 |
 | `plan` | 选择测试组，计算参考 key 和 run key，决定运行哪些阶段，跳过未变化的组，为每组写 `plan.json` 并写 `manifest.json` |
-| `inspect-images` | 从镜像仓库读取每个已计划组的镜像，写出 `execution.json`，供 SaFE 上的 sweep 使用 |
+| `inspect-images` | 从镜像仓库读取每个已计划组的镜像，写出 `execution.json`，供在该镜像容器中运行、没有 Docker 的 sweep 使用 |
 | `sweep` | 在固定的 Docker 镜像中评测一个组：用 `scripts/install_aklr.sh` 安装当前代码，当前 checkout 不是计划中的 commit 时拒绝运行，准备客户端，然后运行计划的阶段 |
 | `report` | 依据参考运行判定 daily 分数，生成首页、每个被评测组的页面和 `manifest.json` |
 | `publish` | 把 `report` 生成的站点合并进 `site-data` checkout 的 `accuracy/`（见 1.4 节） |
@@ -206,7 +205,6 @@ python3 -m accuracy report \
 | `plan` | `--models` / `--frameworks` | 英文逗号分隔的 ID，或 `all`（默认） |
 | `plan` | `--commit` | 必填：要评测的 AKLR commit，属于 run key 的一部分 |
 | `plan` | `--mode` | `auto`（默认）、`daily` 或 `reference`（见 2.2 节） |
-| `plan` | `--gpu-runner` | `aklr-gpu`（默认，Docker sweep）或 `aklr-safe`（CI 的 SaFE pod），属于参考 key 的一部分 |
 | `plan` | `--latest` | `site-data` 的 `accuracy/latest.json`；文件不存在或为空表示尚未发布 |
 | `plan` | `--force` | 评测所有选中的组，不跳过 |
 | `plan` | `--run-id` | 默认取 `$GITHUB_RUN_ID`，否则为 `local` |
@@ -269,7 +267,7 @@ GSM8K 的任务和 chat-completions 补丁（`infx/evals`）来自 [`benchmarks/
 | `display_name` / `family` | 报告中显示的名称；模型系列，其 recipe 放在 `recipes/<family>/` |
 | `weights.repo` | Hugging Face 仓库 |
 | `concurrency` | GSM8K 并发，正整数 |
-| `targets.<target-id>.hardware` | `gpu_name_pattern`、`gpu_arch`、`gpu_count`：所有可见 GPU 都须匹配，数量须等于 `gpu_count` |
+| `targets.<target-id>` | [`../targets.yaml`](../targets.yaml) 中的一台机器，例如 `mi355x`。它的 GPU（所有可见 GPU 都须匹配 `gpu_name_pattern` 和 `arch`，数量须等于 `gpu_count`）和 runner（属于参考 key 的一部分）都取自那里 |
 | `targets.<target-id>.frameworks` | `sglang` 和/或 `vllm` 的列表；每个框架是一个组，各有 recipe |
 
 ### 4.2 Recipe
@@ -295,6 +293,7 @@ GSM8K 的任务和 chat-completions 补丁（`infx/evals`）来自 [`benchmarks/
 | --- | --- | --- |
 | `AKLR_ACCURACY_SCHEDULE_ENABLED` | 启用定时时填写 | 字符串 `true`；只控制定时触发 |
 | `AKLR_ACCURACY_SCHEDULE_CRON` | 可选 | 五段 cron，UTC，例如 `47 4 * * *`。未设置时为每天 UTC 04:47 |
+| `AKLR_HF_CACHE_MI300X` | 评测 MI300X target 时填写 | MI300X runner 的 HF hub 缓存，宿主机路径；未设置时 MI300X 组的 sweep job 报错 |
 | `AKLR_ACCURACY_DISPLAY_ENABLED` | 隐藏精度栏目时填写 | 设为 `false`（不区分大小写）时，部署的站点不包含精度栏目。未设置或取其他值时照常显示。结果仍保留在 `site-data` 中。 |
 
 sweep pod 需要网络：每次运行都在临时 work 目录中安装 lm-eval、下载数据集。

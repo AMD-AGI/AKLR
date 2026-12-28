@@ -26,13 +26,13 @@ Solid arrows show job execution order; dashed arrows show artifact uploads and r
 
 ### 1.1 Trigger with a GitHub Runner
 
-Open the [AKLR-agentx-ci workflow](https://github.com/AMD-AGI/AKLR/actions/workflows/agentx-ci.yaml), click **Run workflow**; only the reviewers in `main`'s `allowlist.yaml` may start or re-run a manual run, and only from `main`; re-run with **Re-run all jobs**, since a re-run that reuses the plan skips the sweep. Fill in the parameters below and click **Run workflow** in the form. See section 4 for runner registration and setup.
+Open the [AKLR-agentx-ci workflow](https://github.com/AMD-AGI/AKLR/actions/workflows/agentx-ci.yaml), click **Run workflow**; only the reviewers in `main`'s `allowlist.yaml` may start or re-run a manual run, and only from `main` or `refactor/main` (the GPU runners take only `refactor/main`'s jobs until it merges into `main`; only `main`'s runs publish); re-run with **Re-run all jobs**, since a re-run that reuses the plan skips the sweep. Fill in the parameters below and click **Run workflow** in the form. See section 4 for runner registration and setup.
 
 The form has **6 workflow inputs**, plus GitHub's **Branch / Use workflow from** selector: 7 settings in total. All 6 inputs can be left at their defaults.
 
 | Setting / input | Default | Meaning |
 | --- | --- | --- |
-| Branch / Use workflow from | Default branch, `main` | Must be `main`; other branches fail the plan |
+| Branch / Use workflow from | Default branch, `main` | `main` or `refactor/main`; other branches fail the plan |
 | `models` | `all` | Enabled model IDs, separated by commas, such as `glm52-fp4`; `all` selects every enabled model |
 | `targets` | `all` | Enabled target IDs within the selected models, such as `mi355x`, separated by commas; selected runs execute serially in plan order |
 | `frameworks` | `all` | Enabled serving frameworks within the selected targets, `sglang` and/or `vllm`, comma-separated |
@@ -46,7 +46,7 @@ For a PR from a branch in this repository targeting `main`, add **`ci:agentx-mi3
 
 | Trigger | Model / target scope | Points | Duration per AKLR off/on measurement | Publish Pages |
 | --- | --- | --- | --- | --- |
-| PR label `ci:agentx-mi355x` | Enabled frameworks of the targets assigned to `conductor-mi355x`, of the models an allowlisted reviewer's `/agentx-mi355x` comment names | Recipe Pareto points | 600 seconds | No |
+| PR label `ci:agentx-mi355x` | Enabled frameworks of the enabled targets, of the models an allowlisted reviewer's `/agentx-mi355x` comment names | Recipe Pareto points | 600 seconds | No |
 
 Notes:
 
@@ -61,7 +61,7 @@ Set the repository variable `AKLR_AGENTX_SCHEDULE_ENABLED` to `true` to enable s
 
 | Trigger | Model / target scope | Points | Duration per AKLR off/on measurement | Publish Pages |
 | --- | --- | --- | --- | --- |
-| Schedule | All enabled frameworks of the targets assigned to `conductor-mi355x` | Recipe Pareto points | 3600 seconds | Yes |
+| Schedule | All enabled frameworks of the enabled targets | Recipe Pareto points | 3600 seconds | Yes |
 
 ### 1.4 Publishing to the Site
 
@@ -204,11 +204,6 @@ models:
       revision: 386bd0e4ec821f7b07975701cec3c3b953a5576a
     targets:
       mi355x:
-        hardware:
-          gpu_name_pattern: '\bMI355X\b'
-          gpu_arch: gfx950
-          gpu_count: 8
-        runner_label: conductor-mi355x
         frameworks:
           sglang:
             recipe_source:
@@ -233,12 +228,8 @@ models:
 | `display_name` | Name shown in reports; defaults to the model ID |
 | `family` | Required model series; its recipes live in `recipes/<family>/`, such as `GLM` or `MiniMax` |
 | `precision` | Required weight precision of the model, such as `mxfp4` |
-| `models.<id>.targets.<target-id>` | Hardware target within a model, with the same ID rules as models, for example `mi355x` |
+| `models.<id>.targets.<target-id>` | A machine in [`../targets.yaml`](../targets.yaml) the model runs on, such as `mi355x`. Its GPUs (`gpu_name_pattern`, `arch`, `gpu_count`) and the runner that measures it come from there |
 | `models.<id>.targets.<target-id>.frameworks.<framework>` | Serving framework of a target: `sglang` or `vllm`. Each model/target/framework is one run with its own recipe file, directories and baselines |
-| Target-level `hardware.gpu_name_pattern` | Regular expression matching GPU names, such as `\bMI355X\b` |
-| Target-level `hardware.gpu_arch` | Required GPU architecture, such as `gfx950` |
-| Target-level `hardware.gpu_count` | GPU count on the target host; currently configured as `8` |
-| Target-level `runner_label` | GitHub runner label used to schedule the target; must match registration's `--label` |
 | Framework-level `recipe_source.kind` | Where the recipe module takes this framework's recipe from: `inferencex` or `cookbook`. Set explicitly; switching sources is a reviewed change. `plan` requires the recipe's `source` to match it: the same `kind`, plus the same `config_key` for `inferencex` or the same `url` for `cookbook` |
 | Framework-level `recipe_source.*` (other keys) | Source locator read by the recipe module. For `inferencex`: `repo`, `ref`, `config_key` (entry key in the upstream master configuration) and `expect` (`config_file`, `recipe`, `model`, `model-prefix`, `framework`, `runner_pattern`, which must match upstream). For `cookbook`: e.g. `framework` and `url` |
 | `weights.repo` | Hugging Face model repository, configured separately for each model |
@@ -268,11 +259,6 @@ Add a separate entry under the existing `models:` mapping. Replace the angle-bra
       revision: <pinned 40-character weight commit SHA>
     targets:
       mi355x:
-        hardware:
-          gpu_name_pattern: '\bMI355X\b'
-          gpu_arch: gfx950
-          gpu_count: 8
-        runner_label: conductor-mi355x
         frameworks:
           sglang:
             recipe_source:
@@ -303,42 +289,20 @@ Fill in these recipe fields by hand:
 | Field | Filled in by the recipe |
 | --- | --- |
 | `source` | `kind` (`inferencex` or `cookbook`). Prefer an existing InferenceX config; when InferenceX has none, add the points to test from a cookbook. Fill in only `kind` and the one locator that matches `agentx.yaml` `recipe_source`: `config_key` for `inferencex`, `url` for `cookbook`; no other keys |
-| `points[]` | The points to test, all of which plan runs: `arm` (each point's serving scheme, of letters, digits, `.`, `_` or `-`; plan names each point's result directory `exp_name` = `<model>-<arm>-c<conc>` from it), `conc` (concurrency), `served_model_name`, `gpus` (at most `hardware.gpu_count`), `launch.command` / `launch.env` (the same as in InferenceX or the cookbook; a separate draft model in vLLM's `--speculative-config` needs a pinned 40-character `revision`, and the executor checks that its snapshot is in the hub before serving, since servers run offline), `client_env` (must include `CONC` equal to `conc` and `KV_OFFLOADING` as `none` or `dram`; when `dram`, also set `KV_OFFLOAD_DRAM_SIZE` to the total host DRAM pool across all ranks with a unit, e.g. `766GB`; plan sets `GPU_COUNT` from `gpus`), `runtime` (follow the other recipe files) |
+| `points[]` | The points to test, all of which plan runs: `arm` (each point's serving scheme, of letters, digits, `.`, `_` or `-`; plan names each point's result directory `exp_name` = `<model>-<arm>-c<conc>` from it), `conc` (concurrency), `served_model_name`, `gpus` (at most the target's `gpu_count`), `launch.command` / `launch.env` (the same as in InferenceX or the cookbook; a separate draft model in vLLM's `--speculative-config` needs a pinned 40-character `revision`, and the executor checks that its snapshot is in the hub before serving, since servers run offline), `client_env` (must include `CONC` equal to `conc` and `KV_OFFLOADING` as `none` or `dram`; when `dram`, also set `KV_OFFLOAD_DRAM_SIZE` to the total host DRAM pool across all ranks with a unit, e.g. `766GB`; plan sets `GPU_COUNT` from `gpus`), `runtime` (follow the other recipe files) |
 | `notes` | Optional: why the recipe differs from its source, or how a derived value was chosen |
 
 
 ## 4. Register a Runner
 
-### 4.1 Run the Registration Script
+### 4.1 Set Up the Runner
 
-In the target GitHub repository, open **Settings → Actions → Runners → New self-hosted runner** to obtain a temporary registration token. Pass it through the `RUNNER_TOKEN` environment variable.
+Each machine in [`../targets.yaml`](../targets.yaml) has one self-hosted runner, labeled with the target's `runner` (`aklr-gpu-mi355x`, `aklr-gpu-mi300x`), which every benchmark and `ci.yaml`'s GPU jobs share. Set one up on the machine, as a user who can use Docker, with [`scripts/setup_ci_runner.sh`](../../scripts/setup_ci_runner.sh), which reads the registration token from stdin and keeps it nowhere:
 
 ```bash
-# Run from the repository root; token input is not echoed
-read -r -s -p 'Runner registration token: ' RUNNER_TOKEN
-echo
-export RUNNER_TOKEN
-
-bash scripts/agentx/register_runner.sh \
-  --repo AMD-AGI/AKLR \
-  --label conductor-mi355x \
-  --dir /opt/agentx-runner \
-  --name "$(hostname -s)-agentx" \
-  --hf-hub-dir /data/hf/hub
-
-unset RUNNER_TOKEN
+gh api -X POST repos/AMD-AGI/AKLR/actions/runners/registration-token --jq .token |
+    ssh <machine> bash setup_ci_runner.sh aklr-gpu-mi355x
 ```
-
-| Option | Default | Purpose |
-| --- | --- | --- |
-| `--repo` | `AMD-AGI/AKLR` | Target repository; the token must come from this repository |
-| `--label` | `conductor-mi355x` | Custom label used by the workflow to schedule jobs |
-| `--version` | `2.338.2` | GitHub Actions runner version to download; can be overridden |
-| `--dir` | `/opt/agentx-runner` | Runner installation directory |
-| `--name` | `<hostname>-agentx` | Runner name displayed on GitHub |
-| `--hf-hub-dir` | None | Optional: check that the directory exists and print the next configuration step |
-
-The script downloads the Linux x64 runner, registers it with `config.sh --unattended --replace`, and installs and starts the service with `svc.sh install/start`. `--replace` replaces a runner registration with the same name in the target repository; choose a distinct name for a new host.
 
 ### 4.2 Configure Repository Variables and Verify
 
@@ -346,12 +310,13 @@ The script downloads the Linux x64 runner, registers it with `config.sh --unatte
 
 | Repository variable | Required | Value and purpose |
 | --- | --- | --- |
-| `AKLR_AGENTX_HF_HUB_DIR` | Yes | Absolute path to the weights hub on the runner, such as `/data/hf/hub` |
+| `AKLR_AGENTX_HF_HUB_DIR` | Yes | Absolute path to the weights hub on the MI355X runner, such as `/data/hf/hub` |
+| `AKLR_HF_CACHE_MI300X` | To measure MI300X targets | Absolute path to the weights hub on the MI300X runner; the sweep job of an MI300X run fails while it is unset |
 | `AKLR_AGENTX_SCHEDULE_ENABLED` | To enable scheduled runs | Set to the string `true`; controls scheduled triggers only, independently of manual or PR label triggers |
 | `AKLR_AGENTX_SCHEDULE_CRON` | Optional | Five-field cron, UTC, such as `17 10 * * 5`. When unset, 10:17 UTC on Fridays |
 | `AKLR_AGENTX_DISPLAY_ENABLED` | To hide the AgentX section | Set to `false` (any case) to omit the AgentX section from the deployed site. Unset or any other value shows it. |
 
-The selected target's `runner_label` in `agentx.yaml` must match registration's `--label`; both are `conductor-mi355x` in this example.
+A target's runs go to the runner its `runner` in `targets.yaml` names, which must be the label the machine's runner was set up with.
 
 2. To publish reports, set the build and deployment source to **GitHub Actions** under **Settings → Pages**. The publish job runs in the `agentx-bot` environment (deployment branches allow only `main`) and pushes as the `aklr-agentx-ci` GitHub App:
 

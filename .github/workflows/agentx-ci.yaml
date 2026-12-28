@@ -39,8 +39,8 @@ permissions:
   contents: read
 
 concurrency:
-  # Ignored PR events and manual runs off main must not replace a requested run waiting for the
-  # GPU runner, and hourly schedule ticks have a group of their own, so a tick never replaces a
+  # Ignored PR events and manual runs off main and refactor/main must not replace a requested run
+  # waiting for the GPU runner, and hourly schedule ticks have a group of their own, so a tick never replaces a
   # queued manual run. A group cannot read files, so who may run is left to the plan job, which
   # authorizes against main's benchmarks/allowlist.yaml.
   group: >-
@@ -51,7 +51,7 @@ concurrency:
         format('agentx-pr-{0}', github.event.pull_request.number) ||
         github.event_name == 'pull_request' && format('agentx-ignored-{0}', github.run_id) ||
         github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' &&
-        format('agentx-refused-{0}', github.run_id) ||
+        github.ref != 'refs/heads/refactor/main' && format('agentx-refused-{0}', github.run_id) ||
         github.event_name == 'schedule' && 'agentx-schedule' ||
         'agentx-weekly' }}
   # A new commit on a labeled PR supersedes its running AgentX run; ignored PR events have a
@@ -177,6 +177,12 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 2520
     steps:
+      - name: Check the machine's HF hub cache
+        if: matrix.target == 'mi300x' && vars.AKLR_HF_CACHE_MI300X == ''
+        run: |
+          echo "::error::Set the repository variable AKLR_HF_CACHE_MI300X to the MI300X runner's HF hub cache"
+          exit 1
+        working-directory: .
       - name: Checkout source
         uses: actions/checkout@v4
         with:
@@ -196,7 +202,8 @@ jobs:
           MODEL_ID: ${{ matrix.model }}
           TARGET_ID: ${{ matrix.target }}
           FRAMEWORK_ID: ${{ matrix.framework }}
-          HF_HUB_DIR: ${{ vars.AKLR_AGENTX_HF_HUB_DIR }}
+          # The machine's HF hub cache: AKLR_AGENTX_HF_HUB_DIR on MI355X, AKLR_HF_CACHE_MI300X on MI300X.
+          HF_HUB_DIR: ${{ matrix.target == 'mi300x' && vars.AKLR_HF_CACHE_MI300X || vars.AKLR_AGENTX_HF_HUB_DIR }}
           AGENTX_JOB_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/job/${{ job.check_run_id }}
         # exec: a cancelled run's SIGINT must reach the sweep, which then stops its container.
         run: |

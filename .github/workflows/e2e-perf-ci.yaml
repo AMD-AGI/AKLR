@@ -31,36 +31,28 @@ on:
         description: Publish the measured groups to the site (scheduled runs always do)
         type: boolean
         default: false
-      gpu_priority:
-        description: SaFE workload priority
-        type: choice
-        options:
-          - medium
-          - high
-        default: medium
 
 permissions:
   contents: read
 
 concurrency:
   # Not AgentX's group: a group holds one pending run, so sharing it would let a scheduled run replace a
-  # queued AgentX run. Ignored PR events and manual runs off main must not replace a requested run either.
-  # Hourly schedule ticks have a group of their own, so a tick never replaces a queued manual run.
+  # queued AgentX run. Ignored PR events and manual runs off main and refactor/main must not replace a requested
+  # run either. Hourly schedule ticks have a group of their own, so a tick never replaces a queued manual run.
   # A group cannot read files, so who may run is left to the plan job, which authorizes against main's
   # benchmarks/allowlist.yaml.
   group: >-
     ${{ github.event_name == 'pull_request' &&
         github.event.pull_request.head.repo.full_name == github.repository &&
         contains(github.event.pull_request.labels.*.name, 'ci:e2e-perf-mi355x') &&
-        (github.event.action != 'labeled' || github.event.label.name == 'ci:e2e-perf-mi355x' ||
-         github.event.label.name == 'ci:priority-high') &&
+        (github.event.action != 'labeled' || github.event.label.name == 'ci:e2e-perf-mi355x') &&
         format('e2e-perf-pr-{0}', github.event.pull_request.number) ||
         github.event_name == 'pull_request' && format('e2e-perf-ignored-{0}', github.run_id) ||
         github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' &&
-        format('e2e-perf-refused-{0}', github.run_id) ||
+        github.ref != 'refs/heads/refactor/main' && format('e2e-perf-refused-{0}', github.run_id) ||
         github.event_name == 'schedule' && 'e2e-perf-schedule' ||
         'e2e-perf' }}
-  # A new commit on a labeled PR, or ci:priority-high added to it, supersedes its running e2e
+  # A new commit on a labeled PR supersedes its running e2e
   # run; ignored PR events have a group of their own, and scheduled and manual runs still queue.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -71,14 +63,6 @@ defaults:
 
 env:
   PYTHONDONTWRITEBYTECODE: '1'
-  # Each group is one SaFE workload, as ci.yaml's aklr-safe GPU jobs.
-  # Its priority: a manual run's choice, high for a PR with ci:priority-high as in ci.yaml,
-  # else medium. Adding ci:priority-high to a PR with ci:e2e-perf-mi355x restarts its run at high.
-  AKLR_GPU_PRIORITY: >-
-    ${{ inputs.gpu_priority ||
-        (github.event_name == 'pull_request' &&
-         contains(github.event.pull_request.labels.*.name, 'ci:priority-high') && 'high') ||
-        'medium' }}
 
 jobs:
   schedule-gate:
@@ -115,8 +99,7 @@ jobs:
       (github.event_name != 'pull_request' ||
        (github.event.pull_request.head.repo.full_name == github.repository &&
         contains(github.event.pull_request.labels.*.name, 'ci:e2e-perf-mi355x') &&
-        (github.event.action != 'labeled' || github.event.label.name == 'ci:e2e-perf-mi355x' ||
-         github.event.label.name == 'ci:priority-high')))
+        (github.event.action != 'labeled' || github.event.label.name == 'ci:e2e-perf-mi355x')))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -184,8 +167,8 @@ jobs:
             ${MANUAL_ACTOR:+--manual-actor "$MANUAL_ACTOR" --manual-ref "$GITHUB_REF"} \
             ${ALLOWLIST:+--allowlist "$RUNNER_TEMP/$ALLOWLIST"} \
             --out "$RUNNER_TEMP/plan"
-      - name: Read the planned images from their registry for SaFE
-        # A SaFE pod runs the pinned image itself and has no Docker to inspect it with.
+      - name: Read the planned images from their registry
+        # A sweep runs in a container of the pinned image, with no Docker to inspect it with.
         if: steps.resolve.outputs.count != '0'
         run: python3 -m e2e_perf inspect-images --plan "$RUNNER_TEMP/plan"
       - uses: actions/upload-artifact@v4
@@ -203,111 +186,72 @@ jobs:
           needs.plan.outputs.attempt == github.run_attempt }}
     strategy:
       fail-fast: false
-      # Up to four groups at a time, each on its own 8-GPU SaFE node, beside ci.yaml's jobs.
+      # Up to four groups at a time; each takes its target's machine whole, one group at a time.
       max-parallel: 4
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    runs-on: aklr-safe
-    timeout-minutes: 1080
+    # The target's machine (benchmarks/targets.yaml), in a container of the planned image, as ci.yaml's GPU jobs.
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 1020
+    container:
+      image: ${{ matrix.image }}
+      options: --device=/dev/kfd --device=/dev/dri --ipc=host --security-opt=seccomp=unconfined --ulimit memlock=-1:-1
+      # The machine's HF hub cache, read-only: /mnt/hf_cache on MI355X, the repository variable AKLR_HF_CACHE_MI300X
+      # on MI300X.
+      volumes:
+        - ${{ matrix.target == 'mi300x' && vars.AKLR_HF_CACHE_MI300X || '/mnt/hf_cache' }}:/mnt/hf_cache:ro
     env:
       MODEL_ID: ${{ matrix.model }}
       TARGET_ID: ${{ matrix.target }}
       FRAMEWORK_ID: ${{ matrix.framework }}
       E2E_GROUP: models/${{ matrix.model }}/targets/${{ matrix.target }}/frameworks/${{ matrix.framework }}
-      # Crusoe's shared HF hub cache (`module load hfc`), read-only on every node; `hfc <repo>` requests a model.
-      SAFE_HF_HUB: /mnt/hf_cache
+      HF_HUB: /mnt/hf_cache
     steps:
+      - name: Check the machine's HF hub cache
+        if: matrix.target == 'mi300x' && vars.AKLR_HF_CACHE_MI300X == ''
+        working-directory: .
+        run: |
+          echo "::error::Set the repository variable AKLR_HF_CACHE_MI300X to the MI300X runner's HF hub cache"
+          exit 1
       - name: Checkout source
         uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Install PyYAML
-        run: python -m pip install pyyaml==6.0.3
       - uses: actions/download-artifact@v4
         with:
           name: e2e-plan
           path: ${{ runner.temp }}/plan
-      - name: Hand the group to its SaFE workload
-        run: |
-          plan=$RUNNER_TEMP/plan/$E2E_GROUP
-          {
-            echo "IMAGE=$(jq -er '.image.run' "$plan/plan.json")"
-            echo "E2E_AITER=$(jq -er '.recipe.aiter // "image"' "$plan/plan.json")"
-            echo "E2E_PLAN=$(base64 -w0 "$plan/plan.json")"
-            echo "E2E_EXECUTION=$(base64 -w0 "$plan/execution.json")"
-          } >> "$GITHUB_ENV"
-      # The pod checks out this commit, installs AKLR into the image as it ships and measures as the Docker
-      # launcher's container does, reading the weights from the node's HF hub cache, mounted as a host path.
-      - name: Measure one group on SaFE, AKLR off then on
-        id: safe
+      # This commit installs AKLR into the image as it ships and measures as the Docker launcher's container does, reading the weights from the machine's
+      # HF hub cache.
+      - name: Measure one group, AKLR off then on
+        id: sweep
         working-directory: .
-        shell: bash .github/scripts/gpu_job.sh {0}
-        env:
-          AKLR_GPU_RUNNER: aklr-safe
-          SAFE_JOB_NAME: sweep-${{ matrix.job_index }}
-          SAFE_HOSTPATH: ${{ env.SAFE_HF_HUB }}
-          # A SAFE_WORKSPACE reaches this step from outside the workflow; keep the CI workspace (as in ci.yaml, #761).
-          SAFE_WORKSPACE: crusoe-hyperloom-cicd
-          # TIMEOUT_MINUTES limits the pod's sweep; SAFE_TIMEOUT_MINUTES the workload, its wait for a node included.
-          TIMEOUT_MINUTES: 960
-          SAFE_TIMEOUT_MINUTES: 1080
-          # crusoe-hyperloom-cicd admits at most about 1945.6 GiB a node.
-          SAFE_MEMORY: 1900Gi
-          PASS_ENV: >-
-            GITHUB_RUN_ID GITHUB_SHA E2E_GROUP FRAMEWORK_ID E2E_AITER SAFE_HF_HUB E2E_PLAN E2E_EXECUTION
+        timeout-minutes: 960
         run: |
           set -euo pipefail
           state=$(mktemp -d)
           export TMPDIR=$state
-          out=$REPORTS/$E2E_GROUP
+          out=$RUNNER_TEMP/results/$E2E_GROUP
           mkdir -p "$out"
-          # The pod's memory, a line every 15 s (safe_gpu_job.py), beside the group's server logs: a link, made
-          # before the install and the sweep, so the reports hold the record whatever ends this script.
-          for _ in 1 2 3 4 5; do
-            ln -f "$(dirname "$REPORTS")/memory.log" "$out/memory.log" 2> /dev/null && break
-            sleep 1
-          done
-          base64 -d <<< "$E2E_PLAN" > "$state/plan.json"
-          base64 -d <<< "$E2E_EXECUTION" > "$state/execution.json"
+          cp "$RUNNER_TEMP/plan/$E2E_GROUP/plan.json" "$RUNNER_TEMP/plan/$E2E_GROUP/execution.json" "$state/"
+          aiter=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["recipe"].get("aiter", "image"))' \
+            "$state/plan.json")
           git config --global --add safe.directory '*'
           # The checkout of the measured commit, before the install adds its files.
           dirty=false
           [[ -z $(git status --porcelain --untracked-files=all) ]] || dirty=true
           export AKLR_SOURCE_DIRTY=$dirty AKLR_EXECUTION_FILE=$state/execution.json \
-            HF_HUB_CACHE=$SAFE_HF_HUB HF_HUB_OFFLINE=1
-          scripts/install_aklr.sh "$state/cache" "$FRAMEWORK_ID" "$E2E_AITER" 2>&1 | tee "$out/install.log"
+            HF_HUB_CACHE=$HF_HUB HF_HUB_OFFLINE=1
+          scripts/install_aklr.sh "$state/cache" "$FRAMEWORK_ID" "$aiter" 2>&1 | tee "$out/install.log"
           set -a; . "$state/cache/aklr.env"; set +a
           code=0
           (cd benchmarks && python3 -m e2e_perf sweep --in-container --plan "$state/plan.json" \
             --work "$state/work" --out "$out" --run-id "$GITHUB_RUN_ID") || code=$?
-          # The reports return through the pod's log, which the node rotates past about 10 MiB: past
-          # 4 MiB compressed (5.4 MiB in the log), the logs keep shorter tails and the results stay whole.
-          for cap in 2097152 524288 131072 0; do
-            find "$out" -name '*.log' -size +"$cap"c -print0 | while IFS= read -r -d '' log; do
-              tail -c "$cap" "$log" > "$log.tail" && mv "$log.tail" "$log"
-            done
-            size=$(tar -czf - -C "$out" . | wc -c)
-            (( size > 4194304 )) || break
-            echo "::warning::The reports are $size bytes compressed; the logs keep shorter tails"
-          done
           exit "$code"
-      - name: Delete the SaFE workload
-        if: always()
-        working-directory: .
+      - name: Summarize the sweep
+        if: always() && (steps.sweep.outcome == 'success' || steps.sweep.outcome == 'failure')
         env:
-          AKLR_GPU_RUNNER: aklr-safe
-          SAFE_JOB_NAME: sweep-${{ matrix.job_index }}
-        run: bash .github/scripts/gpu_job.sh delete
-      - name: Summarize the SaFE sweep
-        if: always() && (steps.safe.outcome == 'success' || steps.safe.outcome == 'failure')
-        env:
-          CODE: ${{ steps.safe.outcome == 'success' && '0' || '1' }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/results"
-          [[ ! -d $RUNNER_TEMP/gpu-reports ]] || cp -a "$RUNNER_TEMP/gpu-reports/." "$RUNNER_TEMP/results/"
-          python3 -m e2e_perf sweep --summarize "$CODE" --out "$RUNNER_TEMP/results/$E2E_GROUP"
+          CODE: ${{ steps.sweep.outcome == 'success' && '0' || '1' }}
+        run: python3 -m e2e_perf sweep --summarize "$CODE" --out "$RUNNER_TEMP/results/$E2E_GROUP"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

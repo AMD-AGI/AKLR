@@ -26,13 +26,13 @@ flowchart TD
 
 ### 1.1 通过 GitHub Runner 手动触发
 
-打开 [AKLR-agentx-ci workflow](https://github.com/AMD-AGI/AKLR/actions/workflows/agentx-ci.yaml)，点击 **Run workflow**，填写以下参数后再点击表单中的 **Run workflow** 即可启动。仅 `main` 分支 `allowlist.yaml` 中的 reviewer 有权手动触发或重跑，且必须选择 `main` 分支；重跑时请使用 **Re-run all jobs**（沿用旧 plan 的重跑会跳过 sweep）。runner 的注册与准备参见第 4 节。
+打开 [AKLR-agentx-ci workflow](https://github.com/AMD-AGI/AKLR/actions/workflows/agentx-ci.yaml)，点击 **Run workflow**，填写以下参数后再点击表单中的 **Run workflow** 即可启动。仅 `main` 分支 `allowlist.yaml` 中的 reviewer 有权手动触发或重跑，且必须选择 `main` 或 `refactor/main` 分支（`refactor/main` 合入 `main` 之前，GPU runner 只接 `refactor/main` 的 job；只有 `main` 的运行会发布）；重跑时请使用 **Re-run all jobs**（沿用旧 plan 的重跑会跳过 sweep）。runner 的注册与准备参见第 4 节。
 
 表单包含 **6 个 workflow 输入项**，加上 GitHub 自带的 **Branch / Use workflow from** 选择器，共 7 项设置；6 个输入项均可保留默认值。
 
 | 页面设置 / 输入名 | 默认值 | 含义 |
 | --- | --- | --- |
-| Branch / Use workflow from | 默认分支 `main` | 必须为 `main`；选择其他分支时 plan 报错 |
+| Branch / Use workflow from | 默认分支 `main` | `main` 或 `refactor/main`；选择其他分支时 plan 报错 |
 | `models` | `all` | 选择已启用的模型 ID；多个以英文逗号分隔，例如 `glm52-fp4`；`all` 表示全部已启用模型 |
 | `targets` | `all` | 在所选模型中选择已启用的 target ID，例如 `mi355x`；多个以英文逗号分隔，所选运行按计划顺序串行执行 |
 | `frameworks` | `all` | 在所选 target 中选择已启用的服务框架：`sglang`、`vllm`，多个以英文逗号分隔 |
@@ -46,7 +46,7 @@ flowchart TD
 
 | 触发方式 | 模型 / target 范围 | 测量点 | AKLR off/on 每次测量时长 | 发布 Pages |
 | --- | --- | --- | --- | --- |
-| PR 标签 `ci:agentx-mi355x` | 白名单 reviewer 的 `/agentx-mi355x` 评论所列模型中，绑定 `conductor-mi355x` 的 target 下已启用的框架 | recipe 中的 Pareto 点 | 600 秒 | 否 |
+| PR 标签 `ci:agentx-mi355x` | 白名单 reviewer 的 `/agentx-mi355x` 评论所列模型中，已启用的 target 下已启用的框架 | recipe 中的 Pareto 点 | 600 秒 | 否 |
 
 注意：
 - PR 创建、更新提交、重新打开时，如果保留该标签，就会触发运行。添加标签时，只有新增的标签正是 `ci:agentx-mi355x` 才会启动 AgentX 测试。
@@ -60,7 +60,7 @@ flowchart TD
 
 | 触发方式 | 模型 / target 范围 | 测量点 | AKLR off/on 每次测量时长 | 发布 Pages |
 | --- | --- | --- | --- | --- |
-| 定时 | 全部绑定 `conductor-mi355x` 的 target 下已启用的框架 | recipe 中的 Pareto 点 | 3600 秒 | 是 |
+| 定时 | 全部已启用的 target 下已启用的框架 | recipe 中的 Pareto 点 | 3600 秒 | 是 |
 
 ### 1.4 发布到站点
 
@@ -203,11 +203,6 @@ models:
       revision: 386bd0e4ec821f7b07975701cec3c3b953a5576a
     targets:
       mi355x:
-        hardware:
-          gpu_name_pattern: '\bMI355X\b'
-          gpu_arch: gfx950
-          gpu_count: 8
-        runner_label: conductor-mi355x
         frameworks:
           sglang:
             recipe_source:
@@ -232,12 +227,8 @@ models:
 | `display_name` | 报告展示名，省略时使用模型 ID |
 | `family` | 必填，模型系列，其 recipe 存放在 `recipes/<family>/` 下，例如 `GLM`、`MiniMax` |
 | `precision` | 必填，模型权重精度，例如 `mxfp4` |
-| `models.<id>.targets.<target-id>` | 模型下的硬件目标，ID 规则与模型相同，例如 `mi355x` |
+| `models.<id>.targets.<target-id>` | 模型运行所在的、[`../targets.yaml`](../targets.yaml) 中的一台机器，例如 `mi355x`。它的 GPU（`gpu_name_pattern`、`arch`、`gpu_count`）和负责测量的 runner 都取自那里 |
 | `models.<id>.targets.<target-id>.frameworks.<framework>` | target 下的服务框架：`sglang` 或 `vllm`。每个模型/target/框架是一次独立运行，使用独立的 recipe 文件、目录与基线 |
-| `hardware.gpu_name_pattern`（target 内） | 匹配 GPU 名称的正则表达式，例如 `\bMI355X\b` |
-| `hardware.gpu_arch`（target 内） | 要求的 GPU 架构，例如 `gfx950` |
-| `hardware.gpu_count`（target 内） | 目标主机的 GPU 数量；当前配置为 `8` |
-| `runner_label`（target 内） | GitHub 调度该 target 使用的 runner 标签，需与注册时的 `--label` 一致 |
 | `recipe_source.kind`（框架内） | recipe 模块获取该框架 recipe 的来源：`inferencex` 或 `cookbook`。须显式填写，切换来源须经审核。`plan` 要求 recipe 的 `source` 与之一致：`kind` 相同；`inferencex` 还要求 `config_key` 相同，`cookbook` 要求 `url` 相同 |
 | `recipe_source.*`（框架内其余键） | 供 recipe 模块读取的来源定位信息。`inferencex`：`repo`、`ref`、`config_key`（上游 master 配置中的条目键）、`expect`（`config_file`、`recipe`、`model`、`model-prefix`、`framework`、`runner_pattern`，须与上游一致）；`cookbook`：例如 `framework`、`url` |
 | `weights.repo` | Hugging Face 模型仓库，每个模型独立设置 |
@@ -267,11 +258,6 @@ models:
       revision: <固定的 40 位权重 commit SHA>
     targets:
       mi355x:
-        hardware:
-          gpu_name_pattern: '\bMI355X\b'
-          gpu_arch: gfx950
-          gpu_count: 8
-        runner_label: conductor-mi355x
         frameworks:
           sglang:
             recipe_source:
@@ -302,42 +288,20 @@ recipe 需要手动填写的字段如下：
 | 字段 | 填写说明 |
 | --- | --- |
 | `source` | 填写 `kind`（`inferencex` 或 `cookbook`），优先复用 InferenceX 已有配置；若 InferenceX 无对应配置，再参考 cookbook 添加测点。除 `kind` 外，仅填写一个与 `agentx.yaml` 中 `recipe_source` 一致的定位键：`inferencex` 填 `config_key`，`cookbook` 填 `url`，不得包含其他键 |
-| `points[]` | 待测试的配置点列表，`plan` 会全部纳入运行：包含 `arm`（测点标识，仅允许字母、数字、`.`、`_`、`-`，`plan` 据此生成结果目录名 `exp_name` = `<model>-<arm>-c<conc>`）、`conc`（并发数）、`served_model_name`、`gpus`（不超过 `hardware.gpu_count`）、`launch.command` / `launch.env`（与 InferenceX 或 cookbook 保持一致；vLLM `--speculative-config` 中单独的草稿模型必须写固定的 40 位 `revision`，服务离线运行，执行器启动前会检查 hub 中有该 snapshot）、`client_env`（必须包含与 `conc` 一致的 `CONC` 以及取值为 `none` 或 `dram` 的 `KV_OFFLOADING`；为 `dram` 时须设置 `KV_OFFLOAD_DRAM_SIZE` 为各 rank 合计的主机 DRAM 内存池大小并带单位，如 `766GB`；`GPU_COUNT` 由 `plan` 根据 `gpus` 自动设置）、`runtime`（参考其他 recipe 文件填写） |
+| `points[]` | 待测试的配置点列表，`plan` 会全部纳入运行：包含 `arm`（测点标识，仅允许字母、数字、`.`、`_`、`-`，`plan` 据此生成结果目录名 `exp_name` = `<model>-<arm>-c<conc>`）、`conc`（并发数）、`served_model_name`、`gpus`（不超过 target 的 `gpu_count`）、`launch.command` / `launch.env`（与 InferenceX 或 cookbook 保持一致；vLLM `--speculative-config` 中单独的草稿模型必须写固定的 40 位 `revision`，服务离线运行，执行器启动前会检查 hub 中有该 snapshot）、`client_env`（必须包含与 `conc` 一致的 `CONC` 以及取值为 `none` 或 `dram` 的 `KV_OFFLOADING`；为 `dram` 时须设置 `KV_OFFLOAD_DRAM_SIZE` 为各 rank 合计的主机 DRAM 内存池大小并带单位，如 `766GB`；`GPU_COUNT` 由 `plan` 根据 `gpus` 自动设置）、`runtime`（参考其他 recipe 文件填写） |
 | `notes` | 可选：说明 recipe 与上游来源的差异原因，或推导参数的取值依据 |
 
 
 ## 4. 注册 runner
 
-### 4.1 执行注册脚本
+### 4.1 设置 runner
 
-在目标 GitHub 仓库进入 **Settings → Actions → Runners → New self-hosted runner**，获取临时 registration token。它通过 `RUNNER_TOKEN` 环境变量传入。
+[`../targets.yaml`](../targets.yaml) 中的每台机器有一个 self-hosted runner，标签是该 target 的 `runner`（`aklr-gpu-mi355x`、`aklr-gpu-mi300x`），各个 benchmark 和 `ci.yaml` 的 GPU job 共用。在机器上以能使用 Docker 的用户运行 [`scripts/setup_ci_runner.sh`](../../scripts/setup_ci_runner.sh) 设置；注册 token 从 stdin 读入，不落盘：
 
 ```bash
-# 从仓库根目录执行；交互输入不会显示 token
-read -r -s -p 'Runner registration token: ' RUNNER_TOKEN
-echo
-export RUNNER_TOKEN
-
-bash scripts/agentx/register_runner.sh \
-  --repo AMD-AGI/AKLR \
-  --label conductor-mi355x \
-  --dir /opt/agentx-runner \
-  --name "$(hostname -s)-agentx" \
-  --hf-hub-dir /data/hf/hub
-
-unset RUNNER_TOKEN
+gh api -X POST repos/AMD-AGI/AKLR/actions/runners/registration-token --jq .token |
+    ssh <machine> bash setup_ci_runner.sh aklr-gpu-mi355x
 ```
-
-| 参数 | 默认值 | 作用 |
-| --- | --- | --- |
-| `--repo` | `AMD-AGI/AKLR` | 目标注册仓库；token 必须来自该仓库 |
-| `--label` | `conductor-mi355x` | workflow 调度所用的自定义标签 |
-| `--version` | `2.338.2` | 下载的 GitHub Actions runner 版本，可显式覆盖 |
-| `--dir` | `/opt/agentx-runner` | runner 安装目录 |
-| `--name` | `<hostname>-agentx` | GitHub 上显示的 runner 名称 |
-| `--hf-hub-dir` | 无 | 可选：检查目录是否存在并打印后续变量配置提示 |
-
-脚本会下载 Linux x64 runner、调用 `config.sh --unattended --replace` 完成注册，再通过 `svc.sh install/start` 安装并启动服务。`--replace` 会覆盖目标仓库中同名 runner 的注册，请为新主机指定独立名称。
 
 ### 4.2 设置仓库变量并验证
 
@@ -345,12 +309,13 @@ unset RUNNER_TOKEN
 
 | 仓库变量 | 是否需要 | 值与用途 |
 | --- | --- | --- |
-| `AKLR_AGENTX_HF_HUB_DIR` | 必填 | runner 上权重 hub 的绝对路径，例如 `/data/hf/hub` |
+| `AKLR_AGENTX_HF_HUB_DIR` | 必填 | MI355X runner 上权重 hub 的绝对路径，例如 `/data/hf/hub` |
+| `AKLR_HF_CACHE_MI300X` | 测量 MI300X target 时填写 | MI300X runner 上权重 hub 的绝对路径；未设置时 MI300X 运行的 sweep job 报错 |
 | `AKLR_AGENTX_SCHEDULE_ENABLED` | 启用定时时填写 | 字符串 `true`；只控制定时触发，不影响手动或 PR 标签触发 |
 | `AKLR_AGENTX_SCHEDULE_CRON` | 可选 | 5 段 cron，UTC，例如 `17 10 * * 5`。未设置时每周五 UTC 10:17 |
 | `AKLR_AGENTX_DISPLAY_ENABLED` | 隐藏 AgentX 栏目时填写 | 设为 `false`（不区分大小写）时，部署的站点不包含 AgentX 栏目。未设置或取其他值时照常显示。|
 
-所选 target 在 `agentx.yaml` 中的 `runner_label` 必须与注册时的 `--label` 一致；本例均为 `conductor-mi355x`。
+target 的运行交给 `targets.yaml` 中该 target 的 `runner` 所指的 runner，它必须是该机器的 runner 设置时所用的标签。
 
 2. 需要发布报告时，在 **Settings → Pages** 将构建与部署来源设为 **GitHub Actions**。publish job 在 `agentx-bot` environment（部署分支只允许 `main`）中运行，以 GitHub App `aklr-agentx-ci` 的身份推送：
 

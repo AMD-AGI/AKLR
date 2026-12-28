@@ -26,16 +26,15 @@ flowchart TD
 
 ### 1.1 手动触发
 
-打开 [AKLR-e2e-perf-ci workflow](https://github.com/AMD-AGI/AKLR/actions/workflows/e2e-perf-ci.yaml)，点击 **Run workflow**。只有 `main` 上 [`allowlist.yaml`](../allowlist.yaml) 中的 reviewer 可以手动运行或 re-run，且只能选择 `main`。重跑请用 **Re-run all jobs**：沿用旧 plan 的重跑会跳过 sweep 和 report。
+打开 [AKLR-e2e-perf-ci workflow](https://github.com/AMD-AGI/AKLR/actions/workflows/e2e-perf-ci.yaml)，点击 **Run workflow**。只有 `main` 上 [`allowlist.yaml`](../allowlist.yaml) 中的 reviewer 可以手动运行或 re-run，且只能选择 `main` 或 `refactor/main`（`refactor/main` 合入 `main` 之前，GPU runner 只接 `refactor/main` 的 job）；只有 `main` 的运行会发布。重跑请用 **Re-run all jobs**：沿用旧 plan 的重跑会跳过 sweep 和 report。
 
 | 页面设置 / 输入名 | 默认值 | 含义 |
 | --- | --- | --- |
-| Branch / Use workflow from | 默认分支 `main` | 必须为 `main`；选择其他分支时 plan 报错 |
+| Branch / Use workflow from | 默认分支 `main` | `main` 或 `refactor/main`；选择其他分支时 plan 报错 |
 | `models` | `all` | `e2e.yaml` 中的模型 ID，多个用英文逗号分隔，例如 `glm52-fp4`；`all` 选择全部模型 |
 | `frameworks` | `all` | `sglang`、`vllm`，多个用英文逗号分隔，或 `all` |
 | `force` | `true`，勾选 | 测量所有选中的组，即使与已发布结果相比没有变化 |
 | `publish` | `false`，不勾选 | 勾选后用本次结果替换站点上对应的组（见 1.4 节） |
-| `gpu_priority` | `medium` | SaFE workload 优先级，`medium` 或 `high` |
 
 ### 1.2 通过 PR 标签触发
 
@@ -46,7 +45,7 @@ flowchart TD
 | PR 标签 `ci:e2e-perf-mi355x` | 白名单 reviewer 的 `/e2e-perf-mi355x` 评论所列模型的全部 target 与框架 | 否 | 否 |
 
 注意：
-- PR 创建、更新提交、重新打开时，如果保留该标签，就会触发运行。添加标签时，只有新增的标签是 `ci:e2e-perf-mi355x` 或 `ci:priority-high` 才会启动运行；后者会以 high 优先级重启运行。
+- PR 创建、更新提交、重新打开时，如果保留该标签，就会触发运行。添加标签时，只有新增的标签是 `ci:e2e-perf-mi355x` 才会启动运行。
 - 保留标签后推送新提交，会取消该 PR 正在运行或排队的 e2e run，并启动新的 run。
 - 由 `allowlist.yaml` 中的 reviewer 在 PR 下发评论授权并指定模型：评论第一行以 `/e2e-perf-mi355x` 开头，后面跟 `e2e.yaml` 中的模型 ID（不区分大小写），以逗号或空格分隔，例如 `/e2e-perf-mi355x glm52-fp4, kimik3-fp4`；只写 `/e2e-perf-mi355x all`（`all` 是唯一的名字）则选择全部模型。以最新一条此类评论为准；不是模型 ID 的名字会被跳过，未选中任何模型的评论会跳过本次运行。
 - 评论本身不会触发运行。reviewer 评论后，需要 Re-run all jobs 或推送新提交。授权以 `main` 上的 `allowlist.yaml` 为准，PR 中对名单的修改合入后才生效。
@@ -145,7 +144,6 @@ python3 -m e2e_perf report \
 | `plan` | `--config` | 自定义 YAML 路径；默认使用本目录的 `e2e.yaml` |
 | `plan` | `--models` / `--frameworks` | 逗号分隔的 ID，或 `all`（默认） |
 | `plan` | `--commit` | 必填，要测量的 AKLR commit；计入 run key |
-| `plan` | `--gpu-runner` | `aklr-gpu`（默认，Docker sweep）或 `aklr-safe`（CI 的 SaFE pod），负责测量的后端；计入 run key |
 | `plan` | `--latest` | `site-data` 的 `e2e/latest.json`；文件不存在或为空视为尚无已发布结果 |
 | `plan` | `--force` | 测量所有选中的组，不跳过任何组 |
 | `plan` | `--run-id` | 默认取 `$GITHUB_RUN_ID`，否则为 `local` |
@@ -211,10 +209,6 @@ models:
     concurrency: [1, 2, 8, 16, 48]
     targets:
       mi355x:
-        hardware:
-          gpu_name_pattern: '\bMI355X\b'
-          gpu_arch: gfx950
-          gpu_count: 8
         frameworks: [sglang]
   # 其余模型结构相同
 ```
@@ -234,11 +228,10 @@ models:
 | `family` | 必填，模型系列，其 recipe 存放在 `recipes/<family>/` 下 |
 | `weights.repo`| Hugging Face 仓库 |
 | `concurrency` | 非空、互不相同的正整数列表；每个 workload 在每个并发数上各跑一次 |
-| `targets.<target-id>` | 硬件目标，ID 规则相同，例如 `mi355x` |
-| `hardware.gpu_name_pattern` / `gpu_arch` / `gpu_count`（target 内） | 每块可见 GPU 须匹配名称正则与架构，GPU 数量须等于 `gpu_count` |
+| `targets.<target-id>` | [`../targets.yaml`](../targets.yaml) 中的一台机器，例如 `mi355x`。它的 GPU（每块可见 GPU 须匹配名称正则与架构，GPU 数量须等于 `gpu_count`）和 runner 都取自那里 |
 | `frameworks`（target 内） | `sglang`、`vllm` 列表；每个框架是一个独立的组，使用独立的 recipe |
 
-所有已配置的组都会测量，没有 `enabled` 开关。服务镜像由 plan 从 [`stack.json`](../../stack.json) 读取对应框架的 CI 镜像。
+所有已配置的组都会测量，没有 `enabled` 开关。服务镜像由 plan 从 [`stack.json`](../../stack.json) 读取对应框架、对应 target GPU 架构的 CI 镜像。
 
 ### 3.2 新增模型
 
@@ -255,9 +248,9 @@ models:
 | `runtime` | `ready_timeout_s`、`poll_s`、`point_timeout_s` |
 | `notes` | 命令来源及所做的修改 |
 
-recipe、权重、workload、客户端或 GPU 后端的任何改动都会改变该组的 run key，下一次定时运行会重新测量它。
+recipe、权重、workload、客户端或 target 的 runner 的任何改动都会改变该组的 run key，下一次定时运行会重新测量它。
 
-每组的 SaFE pod 从 Crusoe 的共享 HF hub 缓存 `/mnt/hf_cache`（`module load hfc` 设为 `HF_HUB_CACHE` 的目录）读取权重和 recipe 用到的草稿模型，以 host path 只读挂载；仓库或草稿模型的 snapshot 缺失时 sweep 失败。在 Crusoe 登录节点上执行 `module load hfc` 后，`hfc <repo>` 申请缓存一个仓库，`hfc --status <repo>` 查看其状态。该缓存每个仓库只存一份，存有任一版本后对任何 revision 都报告就绪，所以 `e2e.yaml` 不固定 revision：sweep 加载缓存中的那一份。
+每组的 sweep job 在其 target 的 runner（`targets.yaml`）上、以计划的镜像起容器运行，从机器的 HF hub 缓存读取权重和 recipe 用到的草稿模型；缓存只读挂载到容器的 `/mnt/hf_cache`：MI355X 上是宿主机的 `/mnt/hf_cache`，MI300X 上是仓库变量 `AKLR_HF_CACHE_MI300X` 给出的宿主机路径。仓库或草稿模型的 snapshot 缺失时 sweep 失败。该缓存每个仓库只存一份，所以 `e2e.yaml` 不固定 revision：sweep 加载缓存中的那一份。
 
 该缓存不写 `refs/`，而离线时 huggingface_hub 只能通过 `refs/main` 解析不带 revision 的仓库名：框架正是这样引用草稿模型的，即使 recipe 固定了草稿模型的 revision，SGLang 也按 `main` 读取它的 config。因此 e2e、mono 和 accuracy 的服务进程通过工作目录中的视图 `hf-hub/` 读取 hub：视图链接 hub 中的各项，并为没有 `refs/main`、只有一个 snapshot 的仓库补一个指向该 snapshot 的 `refs/main`。hub 本身保持只读。
 
@@ -269,6 +262,7 @@ recipe、权重、workload、客户端或 GPU 后端的任何改动都会改变�
 | --- | --- | --- |
 | `AKLR_E2E_PERF_SCHEDULE_ENABLED` | 启用定时时填写 | 字符串 `true`；只控制定时触发，不影响手动或 PR 标签触发 |
 | `AKLR_E2E_PERF_SCHEDULE_CRON` | 可选 | 5 段 cron，UTC，例如 `23 2 */2 * *`。未设置时每天 UTC 02:23 |
+| `AKLR_HF_CACHE_MI300X` | 测量 MI300X target 时填写 | MI300X runner 的 HF hub 缓存，宿主机路径；未设置时 MI300X 组的 sweep job 报错 |
 | `AKLR_E2E_PERF_DISPLAY_ENABLED` | 隐藏 e2e 栏目时填写 | 设为 `false`（不区分大小写）时，部署的站点不包含 e2e 栏目。未设置或取其他值时照常显示。结果仍保留在 `site-data` 中。|
 
 2. 需要发布报告时，在 **Settings → Pages** 将构建与部署来源设为 **GitHub Actions**。publish job 在 `e2e-perf-bot` environment（部署分支只允许 `main`）中运行，以 GitHub App `aklr-e2e-perf-ci` 的身份推送：

@@ -852,8 +852,9 @@ def test_latest_allowlisted_request_selects_the_models(planned):
     )
 
 
-def test_manual_run_by_an_allowlisted_reviewer_on_main_plans(planned):
-    code, out, _ = planned.run_manual("ruibincheung", "refs/heads/main")
+@pytest.mark.parametrize("ref", ["refs/heads/main", "refs/heads/refactor/main"])
+def test_manual_run_by_an_allowlisted_reviewer_on_main_plans(planned, ref):
+    code, out, _ = planned.run_manual("ruibincheung", ref)
     assert code == 0
     assert (out / "manifest.json").exists()
 
@@ -866,7 +867,11 @@ def test_manual_run_by_an_allowlisted_reviewer_on_main_plans(planned):
             "refs/heads/main",
             "@someone may not start AgentX manually. Ask one of @RuibinCheung, @xiaobochen-amd",
         ),
-        ("RuibinCheung", "refs/heads/feature", "Manual AgentX runs use main only, not refs/heads/feature"),
+        (
+            "RuibinCheung",
+            "refs/heads/feature",
+            "Manual AgentX runs use main or refactor/main only, not refs/heads/feature",
+        ),
     ],
     ids=["outsider", "other-ref"],
 )

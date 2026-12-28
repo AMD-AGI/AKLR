@@ -61,3 +61,21 @@ def test_a_target_off_the_rules_is_refused(tmp_path, target_id, change, message)
 def test_an_unknown_target_is_refused():
     with pytest.raises(ConfigError, match="unknown target 'mi999x'"):
         targets.runner("mi999x")
+
+
+@pytest.mark.parametrize("name", ["e2e-perf-ci.yaml", "accuracy-ci.yaml", "mono-ci.yaml"])
+def test_each_group_runs_on_its_targets_machine_in_a_container_of_its_planned_image(name):
+    workflow = yaml.safe_load((targets.ROOT / ".github/workflows" / name).read_text())
+    sweep = workflow["jobs"]["sweep"]
+    assert sweep["runs-on"] == "${{ matrix.runner }}"
+    assert sweep["container"]["image"] == "${{ matrix.image }}"
+    assert "--device=/dev/kfd --device=/dev/dri" in sweep["container"]["options"]
+    assert [volume.rsplit(":", 2)[1:] for volume in sweep["container"]["volumes"]] == [
+        ["/mnt/hf_cache", "ro"]
+    ]
+    assert "vars.AKLR_HF_CACHE_MI300X" in sweep["container"]["volumes"][0]
+    check = sweep["steps"][0]
+    assert check["if"] == "matrix.target == 'mi300x' && vars.AKLR_HF_CACHE_MI300X == ''"
+    assert "exit 1" in check["run"]
+    text = yaml.safe_dump(workflow)
+    assert "gpu_job.sh" not in text and "SAFE_" not in text and "gpu_priority" not in text

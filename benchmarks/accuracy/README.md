@@ -6,7 +6,7 @@ This guide covers the AKLR daily accuracy pipeline: what it evaluates and how it
 
 ## 1. GitHub Runner Pipeline
 
-[accuracy-ci.yaml](../../.github/workflows/accuracy-ci.yaml) (workflow name `AKLR-accuracy-ci`) evaluates each selected group in a SaFE pod and judges it against its reference. The workflow contains five jobs: `schedule-gate` runs only on scheduled ticks and decides whether the cron is due (section 1.3); the other four are:
+[accuracy-ci.yaml](../../.github/workflows/accuracy-ci.yaml) (workflow name `AKLR-accuracy-ci`) evaluates each selected group on its target's runner (a machine of [`../targets.yaml`](../targets.yaml), in a container of the planned image, reading the weights from the machine's HF hub cache as e2e's sweep does) and judges it against its reference. The workflow contains five jobs: `schedule-gate` runs only on scheduled ticks and decides whether the cron is due (section 1.3); the other four are:
 
 ```mermaid
 %%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "wrappingWidth": 400}}}%%
@@ -26,17 +26,16 @@ flowchart TD
 
 ### 1.1 Manual Trigger
 
-Open the [AKLR-accuracy-ci workflow](https://github.com/AMD-AGI/AKLR/actions/workflows/accuracy-ci.yaml) and click **Run workflow**. Only the reviewers in `main`'s [`allowlist.yaml`](../allowlist.yaml) may start or re-run a manual run, and only from `main`. Re-run with **Re-run all jobs**: a re-run that reuses the plan skips sweep and report.
+Open the [AKLR-accuracy-ci workflow](https://github.com/AMD-AGI/AKLR/actions/workflows/accuracy-ci.yaml) and click **Run workflow**. Only the reviewers in `main`'s [`allowlist.yaml`](../allowlist.yaml) may start or re-run a manual run, and only from `main` or `refactor/main` (the GPU runners take only `refactor/main`'s jobs until it merges into `main`); only `main`'s runs publish. Re-run with **Re-run all jobs**: a re-run that reuses the plan skips sweep and report.
 
 | Setting / input | Default | Meaning |
 | --- | --- | --- |
-| Branch / Use workflow from | Default branch, `main` | Must be `main`; other branches fail the plan |
+| Branch / Use workflow from | Default branch, `main` | `main` or `refactor/main`; other branches fail the plan |
 | `models` | `all` | Model IDs in `accuracy.yaml`, comma-separated, such as `glm52-fp4`; `all` selects every model |
 | `frameworks` | `all` | `sglang` and/or `vllm`, comma-separated, or `all` |
 | `mode` | `auto` | `auto` builds a reference only where none holds for the group's reference key; `reference` always rebuilds it; `daily` never builds one (section 2.2) |
 | `force` | `true`, checked | Evaluate every selected group, even if unchanged since its published result |
 | `publish` | `false`, unchecked | When checked, replace the evaluated groups on the site with this run's results (section 1.4) |
-| `gpu_priority` | `medium` | SaFE workload priority, `medium` or `high` |
 
 ### 1.2 Trigger with a PR Label
 
@@ -48,7 +47,7 @@ For a PR from a branch in this repository targeting `main`, add **`ci:accuracy-m
 
 Notes:
 
-- Opening a PR, pushing new commits to it, or reopening it triggers a run when it carries this label. A label event starts a run only when the newly added label is `ci:accuracy-mi355x` or `ci:priority-high`; the latter restarts the run at high priority.
+- Opening a PR, pushing new commits to it, or reopening it triggers a run when it carries this label. A label event starts a run only when the newly added label is `ci:accuracy-mi355x`.
 - Pushing new commits while keeping the label cancels that PR's running or queued accuracy run and starts a new one.
 - A reviewer in `allowlist.yaml` authorizes the run and picks its models with a PR comment whose first line starts with `/accuracy-mi355x` followed by model IDs in `accuracy.yaml`, ignoring case, separated by commas or spaces, such as `/accuracy-mi355x glm52-fp4, glm52-fp8`; `/accuracy-mi355x all` selects every model. The latest such comment counts; names that are not model IDs are skipped, and a comment that selects no model skips the run.
 - A comment does not start a run. After a reviewer comments, re-run all jobs or push a new commit. Authorization uses `main`'s `allowlist.yaml`.
@@ -137,7 +136,7 @@ python3 -m accuracy pipeline --help
 | --- | --- |
 | `pipeline` | Run one model/target/framework through plan → sweep → report → cleanup |
 | `plan` | Select groups, compute reference and run keys, decide the phases, skip unchanged groups, and write a `plan.json` per group plus `manifest.json` |
-| `inspect-images` | Write each planned group's `execution.json` from the image registry, for a sweep on SaFE |
+| `inspect-images` | Write each planned group's `execution.json` from the image registry, for a sweep in a container of the image, which has no Docker |
 | `sweep` | Evaluate one group in its pinned Docker image: install the current checkout with `scripts/install_aklr.sh`, refuse it unless it is the planned commit, prepare the clients, then run the planned phases |
 | `report` | Judge the daily scores against the references and render the index, one page per evaluated group, and `manifest.json` |
 | `publish` | Merge a `report` site into `accuracy/` of a `site-data` checkout (section 1.4) |
@@ -206,7 +205,6 @@ python3 -m accuracy report \
 | `plan` | `--models` / `--frameworks` | Comma-separated IDs or `all` (default) |
 | `plan` | `--commit` | Required: the AKLR commit to evaluate; part of the run key |
 | `plan` | `--mode` | `auto` (default), `daily` or `reference` (section 2.2) |
-| `plan` | `--gpu-runner` | `aklr-gpu` (default, the Docker sweep) or `aklr-safe` (CI's SaFE pods); part of the reference key |
 | `plan` | `--latest` | `site-data` `accuracy/latest.json`; a missing or empty file means nothing published |
 | `plan` | `--force` | Evaluate every selected group, skipping none |
 | `plan` | `--run-id` | Defaults to `$GITHUB_RUN_ID`, else `local` |
@@ -269,7 +267,7 @@ GSM8K's task and chat-completions patch (`infx/evals`) come from the InferenceX 
 | `display_name` / `family` | Name shown in reports; model series, whose recipes live in `recipes/<family>/` |
 | `weights.repo` | Hugging Face repository |
 | `concurrency` | GSM8K concurrency, a positive integer |
-| `targets.<target-id>.hardware` | `gpu_name_pattern`, `gpu_arch`, `gpu_count`: every visible GPU must match, and the count must equal `gpu_count` |
+| `targets.<target-id>` | A machine in [`../targets.yaml`](../targets.yaml), such as `mi355x`. Its GPUs (every visible GPU must match `gpu_name_pattern` and `arch`, and the count must equal `gpu_count`) and its runner, part of the reference key, come from there |
 | `targets.<target-id>.frameworks` | List of `sglang` and/or `vllm`; each is one group with its own recipe |
 
 ### 4.2 Recipes
@@ -295,6 +293,7 @@ Each group serves with `recipes/<family>/<target-id>/<framework>/accuracy.<model
 | --- | --- | --- |
 | `AKLR_ACCURACY_SCHEDULE_ENABLED` | To enable scheduled runs | Set to the string `true`; controls scheduled triggers only |
 | `AKLR_ACCURACY_SCHEDULE_CRON` | Optional | Five-field cron, UTC, such as `47 4 * * *`. When unset, 04:47 UTC daily |
+| `AKLR_HF_CACHE_MI300X` | To evaluate MI300X targets | The MI300X runner's HF hub cache, a host path; the sweep job of an MI300X group fails while it is unset |
 | `AKLR_ACCURACY_DISPLAY_ENABLED` | To hide the accuracy section | Set to `false` (any case) to omit the accuracy section from the deployed site. Unset or any other value shows it. The results stay in `site-data`. |
 
 The sweep pod needs network access: each run installs lm-eval and downloads the datasets into a temporary work directory.

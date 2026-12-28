@@ -62,8 +62,13 @@ def refuse(message: str, title: str = "AgentX scope") -> NoReturn:
     raise ConfigError(message)
 
 
+# The refs a manual run may measure: main, and refactor/main, the only one the GPU runners take jobs of until it
+# merges into main. Only main's runs publish.
+MANUAL_REFS = ("refs/heads/main", "refs/heads/refactor/main")
+
+
 def check_manual_trigger(args: argparse.Namespace, name: str = "AgentX") -> None:
-    """Let only an allowlisted reviewer start a manual run of the named benchmark, and only from main."""
+    """Let only an allowlisted reviewer start a manual run of the named benchmark, and only from MANUAL_REFS."""
     if args.manual_actor is None:
         return
     allowlist = load_reviewers(args.allowlist)
@@ -74,9 +79,10 @@ def check_manual_trigger(args: argparse.Namespace, name: str = "AgentX") -> None
             "or to add you to benchmarks/allowlist.yaml.",
             f"{name} scope",
         )
-    if args.manual_ref != "refs/heads/main":
+    if args.manual_ref not in MANUAL_REFS:
         refuse(
-            f"Manual {name} runs use main only, not {args.manual_ref}; choose main under `Use workflow from`.",
+            f"Manual {name} runs use main or refactor/main only, not {args.manual_ref}; choose one under "
+            "`Use workflow from`.",
             f"{name} scope",
         )
 

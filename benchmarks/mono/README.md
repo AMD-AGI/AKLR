@@ -35,7 +35,7 @@ acceptance length.
 | Trigger | How | Publishes |
 | --- | --- | --- |
 | PR | Add the `ci:mono-mi355x` label, have a reviewer in [`allowlist.yaml`](../allowlist.yaml) comment `/mono-mi355x <model ids or all>`, then re-run the workflow | No |
-| Manual | Run workflow `AKLR-mono-ci` on main, optionally choosing models | With `publish` checked |
+| Manual | Run workflow `AKLR-mono-ci` on main or refactor/main, optionally choosing models | With `publish` checked, on main |
 | Schedule | Every model daily; unchanged models are skipped | Yes |
 
 ## Adding or changing a model

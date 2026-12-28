@@ -26,16 +26,15 @@ flowchart TD
 
 ### 1.1 Manual Trigger
 
-Open the [AKLR-e2e-perf-ci workflow](https://github.com/AMD-AGI/AKLR/actions/workflows/e2e-perf-ci.yaml) and click **Run workflow**. Only the reviewers in `main`'s [`allowlist.yaml`](../allowlist.yaml) may start or re-run a manual run, and only from `main`. Re-run with **Re-run all jobs**: a re-run that reuses the plan skips sweep and report.
+Open the [AKLR-e2e-perf-ci workflow](https://github.com/AMD-AGI/AKLR/actions/workflows/e2e-perf-ci.yaml) and click **Run workflow**. Only the reviewers in `main`'s [`allowlist.yaml`](../allowlist.yaml) may start or re-run a manual run, and only from `main` or `refactor/main` (the GPU runners take only `refactor/main`'s jobs until it merges into `main`); only `main`'s runs publish. Re-run with **Re-run all jobs**: a re-run that reuses the plan skips sweep and report.
 
 | Setting / input | Default | Meaning |
 | --- | --- | --- |
-| Branch / Use workflow from | Default branch, `main` | Must be `main`; other branches fail the plan |
+| Branch / Use workflow from | Default branch, `main` | `main` or `refactor/main`; other branches fail the plan |
 | `models` | `all` | Model IDs in `e2e.yaml`, comma-separated, such as `glm52-fp4`; `all` selects every model |
 | `frameworks` | `all` | `sglang` and/or `vllm`, comma-separated, or `all` |
 | `force` | `true`, checked | Measure every selected group, even if unchanged since its published result |
 | `publish` | `false`, unchecked | When checked, replace the measured groups on the site with this run's results (section 1.4) |
-| `gpu_priority` | `medium` | SaFE workload priority, `medium` or `high` |
 
 ### 1.2 Trigger with a PR Label
 
@@ -47,7 +46,7 @@ For a PR from a branch in this repository targeting `main`, add **`ci:e2e-perf-m
 
 Notes:
 
-- Opening a PR, pushing new commits to it, or reopening it triggers a run when it carries this label. A label event starts a run only when the newly added label is `ci:e2e-perf-mi355x` or `ci:priority-high`; the latter restarts the run at high priority.
+- Opening a PR, pushing new commits to it, or reopening it triggers a run when it carries this label. A label event starts a run only when the newly added label is `ci:e2e-perf-mi355x`.
 - Pushing new commits while keeping the label cancels that PR's running or queued e2e run and starts a new one.
 - A reviewer in `allowlist.yaml` authorizes the run and picks its models with a PR comment whose first line starts with `/e2e-perf-mi355x` followed by model IDs in `e2e.yaml`, ignoring case, separated by commas or spaces, such as `/e2e-perf-mi355x glm52-fp4, kimik3-fp4`; `/e2e-perf-mi355x all`, with `all` as the only name, selects every model. The latest such comment counts; names that are not model IDs are skipped, and a comment that selects no model skips the run.
 - A comment does not start a run. After a reviewer comments, re-run all jobs or push a new commit. Authorization uses `main`'s `allowlist.yaml`, so a PR that edits the list takes effect only after it merges.
@@ -146,7 +145,6 @@ python3 -m e2e_perf report \
 | `plan` | `--config` | Custom YAML path; defaults to `e2e.yaml` in this directory |
 | `plan` | `--models` / `--frameworks` | Comma-separated IDs or `all` (default) |
 | `plan` | `--commit` | Required: the AKLR commit to measure; part of the run key |
-| `plan` | `--gpu-runner` | `aklr-gpu` (default, the Docker sweep) or `aklr-safe` (CI's SaFE pods): the backend that measures; part of the run key |
 | `plan` | `--latest` | `site-data` `e2e/latest.json`; a missing or empty file means nothing published |
 | `plan` | `--force` | Measure every selected group, skipping none |
 | `plan` | `--run-id` | Defaults to `$GITHUB_RUN_ID`, else `local` |
@@ -212,10 +210,6 @@ models:
     concurrency: [1, 2, 8, 16, 48]
     targets:
       mi355x:
-        hardware:
-          gpu_name_pattern: '\bMI355X\b'
-          gpu_arch: gfx950
-          gpu_count: 8
         frameworks: [sglang]
   # The other models follow the same shape
 ```
@@ -235,11 +229,10 @@ models:
 | `family` | Required model series; its recipes live in `recipes/<family>/` |
 | `weights.repo` / `weights.revision` | Hugging Face repository, and an optional commit SHA. Without one the server loads the snapshot the hub's `refs/main` names, else the repository's only snapshot, and the results record the revision it loaded; the run key then does not follow the hub's copy, so a new copy is measured on the next change to the group |
 | `concurrency` | Non-empty list of distinct positive integers; every workload runs at each |
-| `targets.<target-id>` | Hardware target, with the same ID rules, such as `mi355x` |
-| Target-level `hardware.gpu_name_pattern` / `gpu_arch` / `gpu_count` | Every visible GPU must match the name regex and architecture, and the GPU count must equal `gpu_count` |
+| `targets.<target-id>` | A machine in [`../targets.yaml`](../targets.yaml), such as `mi355x`. Its GPUs (every visible GPU must match the name regex and architecture, and the GPU count must equal `gpu_count`) and its runner come from there |
 | Target-level `frameworks` | List of `sglang` and/or `vllm`; each is one group with its own recipe |
 
-Every configured group is measured; there is no `enabled` flag. Plan takes the server image from the framework's CI image in [`stack.json`](../../stack.json).
+Every configured group is measured; there is no `enabled` flag. Plan takes the server image from the framework's CI image in [`stack.json`](../../stack.json) for the target's GPU architecture.
 
 ### 3.2 Add a Model
 
@@ -256,9 +249,9 @@ Add an entry under `models:` in `e2e.yaml` in the shape above, then add one reci
 | `runtime` | `ready_timeout_s`, `poll_s`, `point_timeout_s` |
 | `notes` | Where the command comes from and what was changed |
 
-Any change to a recipe, the weights, the workloads, the client or the GPU backend changes the group's run key, so the next scheduled run measures it again.
+Any change to a recipe, the weights, the workloads, the client or the target's runner changes the group's run key, so the next scheduled run measures it again.
 
-Each group's SaFE pod reads the weights, and any draft model a recipe names, from Crusoe's shared HF hub cache `/mnt/hf_cache` (what `module load hfc` sets as `HF_HUB_CACHE`), mounted read-only as a host path; the sweep fails when the repository, or a draft's snapshot, is missing. On a Crusoe login node, `module load hfc`, then `hfc <repo>` requests a repository and `hfc --status <repo>` reports it. The cache holds one copy of a repository and answers ready for any revision once it holds one, which is why `e2e.yaml` pins none: the sweep loads whichever copy the cache holds.
+Each group's sweep job runs on its target's runner (`targets.yaml`), in a container of the planned image, and reads the weights, and any draft model a recipe names, from the machine's HF hub cache, mounted read-only at `/mnt/hf_cache`: the host's `/mnt/hf_cache` on MI355X, the host path in the repository variable `AKLR_HF_CACHE_MI300X` on MI300X. The sweep fails when the repository, or a draft's snapshot, is missing. The cache holds one copy of a repository, which is why `e2e.yaml` pins none: the sweep loads whichever copy the cache holds.
 
 The cache writes no `refs/`, and offline, huggingface_hub resolves a repository named without a revision only through its `refs/main`: the frameworks name draft models that way, and SGLang reads a draft's config at `main` even when the recipe pins its revision. So the e2e, mono and accuracy servers read the hub through a view in the work directory, `hf-hub/`, that links the hub's entries and gives a repository with no `refs/main` and a single snapshot a `refs/main` that names it. The hub itself stays read-only.
 
@@ -270,6 +263,7 @@ The cache writes no `refs/`, and offline, huggingface_hub resolves a repository 
 | --- | --- | --- |
 | `AKLR_E2E_PERF_SCHEDULE_ENABLED` | To enable scheduled runs | Set to the string `true`; controls scheduled triggers only, independently of manual or PR label triggers |
 | `AKLR_E2E_PERF_SCHEDULE_CRON` | Optional | Five-field cron, UTC, such as `23 2 */2 * *`. When unset, 02:23 UTC daily |
+| `AKLR_HF_CACHE_MI300X` | To measure MI300X targets | The MI300X runner's HF hub cache, a host path; the sweep job of an MI300X group fails while it is unset |
 | `AKLR_E2E_PERF_DISPLAY_ENABLED` | To hide the e2e section | Set to `false` (any case) to omit the e2e section from the deployed site. Unset or any other value shows it. The results stay in `site-data`. |
 
 2. To publish reports, set the build and deployment source to **GitHub Actions** under **Settings → Pages**. The publish job runs in the `e2e-perf-bot` environment (deployment branches allow only `main`) and pushes as the `aklr-e2e-perf-ci` GitHub App:
