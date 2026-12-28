@@ -1,0 +1,646 @@
+{
+  "schema_version": 5,
+  "name": "block_fp8_linear_w_scale_float8_e8m0_shuffled_16x16_n7168_k16384",
+  "contract_id": "block_fp8_linear@1.0",
+  "description": "out[m, n] = sum_k q(x)[m, k] * w[n, k] * w_scale[n // 128, k // 128], in bf16: x is bf16, quantized per 1 x 128 to fp8 e4m3 as aiter's dynamic per-group quant does (scale = max(amax, 1e-10) / 448); w is fp8 e4m3 in aiter's 16 x 16 shuffle, with a scale per 128 x 128 block, fp32 or e8m0 (2**(byte - 127)).",
+  "op_type": "block_fp8_linear",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Rows in this call."
+    },
+    "n": {
+      "type": "const",
+      "value": 7168,
+      "description": "Output columns: the weight's rows."
+    },
+    "k": {
+      "type": "const",
+      "value": 16384,
+      "description": "The reduction."
+    },
+    "n_blocks": {
+      "type": "const",
+      "value": 56,
+      "description": "Rows of the weight's scales: one per 128 weight rows."
+    },
+    "k_blocks": {
+      "type": "const",
+      "value": 128,
+      "description": "Scales per row: one per 128 columns of the reduction."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "x": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The activation, bf16, rows of unit stride."
+    },
+    "w": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The weight, [n, k] fp8 e4m3 as aiter's shuffle_weight(w, (16, 16)) lays it out."
+    },
+    "w_scale": {
+      "shape": [
+        "n_blocks",
+        "k_blocks"
+      ],
+      "dtype": "float8_e8m0",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -12,
+        "log2_hi": -4
+      },
+      "description": "The weight's scale per 128 x 128 block, row-major: fp32, or e8m0 bytes of the same powers of two."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "q(x) @ (w * w_scale).T, bf16."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 6
+      },
+      "accuracy": "passed",
+      "speedup": 1.189,
+      "microseconds": 22.0
+    },
+    {
+      "axes": {
+        "m": 7
+      },
+      "accuracy": "passed",
+      "speedup": 1.193,
+      "microseconds": 21.9
+    },
+    {
+      "axes": {
+        "m": 12
+      },
+      "accuracy": "passed",
+      "speedup": 1.21,
+      "microseconds": 22.1
+    },
+    {
+      "axes": {
+        "m": 14
+      },
+      "accuracy": "passed",
+      "speedup": 1.199,
+      "microseconds": 22.4
+    },
+    {
+      "axes": {
+        "m": 18
+      },
+      "accuracy": "passed",
+      "speedup": 1.068,
+      "microseconds": 25.3
+    },
+    {
+      "axes": {
+        "m": 21
+      },
+      "accuracy": "passed",
+      "speedup": 1.093,
+      "microseconds": 24.8
+    },
+    {
+      "axes": {
+        "m": 24
+      },
+      "accuracy": "passed",
+      "speedup": 1.11,
+      "microseconds": 25.1
+    },
+    {
+      "axes": {
+        "m": 28
+      },
+      "accuracy": "passed",
+      "speedup": 1.119,
+      "microseconds": 25.0
+    },
+    {
+      "axes": {
+        "m": 30
+      },
+      "accuracy": "passed",
+      "speedup": 1.102,
+      "microseconds": 25.8
+    },
+    {
+      "axes": {
+        "m": 35
+      },
+      "accuracy": "passed",
+      "speedup": 1.091,
+      "microseconds": 26.6
+    },
+    {
+      "axes": {
+        "m": 36
+      },
+      "accuracy": "passed",
+      "speedup": 1.097,
+      "microseconds": 26.6
+    },
+    {
+      "axes": {
+        "m": 42
+      },
+      "accuracy": "passed",
+      "speedup": 1.117,
+      "microseconds": 26.4
+    },
+    {
+      "axes": {
+        "m": 48
+      },
+      "accuracy": "passed",
+      "speedup": 1.063,
+      "microseconds": 27.6
+    },
+    {
+      "axes": {
+        "m": 49
+      },
+      "accuracy": "passed",
+      "speedup": 1.14,
+      "microseconds": 26.7
+    },
+    {
+      "axes": {
+        "m": 56
+      },
+      "accuracy": "passed",
+      "speedup": 1.138,
+      "microseconds": 27.4
+    },
+    {
+      "axes": {
+        "m": 60
+      },
+      "accuracy": "passed",
+      "speedup": 1.142,
+      "microseconds": 27.7
+    },
+    {
+      "axes": {
+        "m": 70
+      },
+      "accuracy": "passed",
+      "speedup": 0.774,
+      "microseconds": 40.5
+    },
+    {
+      "axes": {
+        "m": 72
+      },
+      "accuracy": "passed",
+      "speedup": 0.781,
+      "microseconds": 40.3
+    },
+    {
+      "axes": {
+        "m": 84
+      },
+      "accuracy": "passed",
+      "speedup": 0.805,
+      "microseconds": 41.1
+    },
+    {
+      "axes": {
+        "m": 96
+      },
+      "accuracy": "passed",
+      "speedup": 0.828,
+      "microseconds": 41.8
+    },
+    {
+      "axes": {
+        "m": 98
+      },
+      "accuracy": "passed",
+      "speedup": 0.877,
+      "microseconds": 41.8
+    },
+    {
+      "axes": {
+        "m": 108
+      },
+      "accuracy": "passed",
+      "speedup": 0.876,
+      "microseconds": 42.6
+    },
+    {
+      "axes": {
+        "m": 112
+      },
+      "accuracy": "passed",
+      "speedup": 0.874,
+      "microseconds": 42.9
+    },
+    {
+      "axes": {
+        "m": 120
+      },
+      "accuracy": "passed",
+      "speedup": 0.883,
+      "microseconds": 43.3
+    },
+    {
+      "axes": {
+        "m": 126
+      },
+      "accuracy": "passed",
+      "speedup": 0.882,
+      "microseconds": 43.9
+    },
+    {
+      "axes": {
+        "m": 132
+      },
+      "accuracy": "passed",
+      "speedup": 1.035,
+      "microseconds": 43.9
+    },
+    {
+      "axes": {
+        "m": 140
+      },
+      "accuracy": "passed",
+      "speedup": 1.026,
+      "microseconds": 44.4
+    },
+    {
+      "axes": {
+        "m": 144
+      },
+      "accuracy": "passed",
+      "speedup": 0.989,
+      "microseconds": 45.0
+    },
+    {
+      "axes": {
+        "m": 154
+      },
+      "accuracy": "passed",
+      "speedup": 0.987,
+      "microseconds": 46.0
+    },
+    {
+      "axes": {
+        "m": 156
+      },
+      "accuracy": "passed",
+      "speedup": 0.981,
+      "microseconds": 46.2
+    },
+    {
+      "axes": {
+        "m": 168
+      },
+      "accuracy": "passed",
+      "speedup": 0.991,
+      "microseconds": 48.1
+    },
+    {
+      "axes": {
+        "m": 180
+      },
+      "accuracy": "passed",
+      "speedup": 0.979,
+      "microseconds": 48.9
+    },
+    {
+      "axes": {
+        "m": 182
+      },
+      "accuracy": "passed",
+      "speedup": 0.998,
+      "microseconds": 48.3
+    },
+    {
+      "axes": {
+        "m": 192
+      },
+      "accuracy": "passed",
+      "speedup": 0.983,
+      "microseconds": 49.6
+    },
+    {
+      "axes": {
+        "m": 196
+      },
+      "accuracy": "passed",
+      "speedup": 1.085,
+      "microseconds": 50.5
+    },
+    {
+      "axes": {
+        "m": 210
+      },
+      "accuracy": "passed",
+      "speedup": 1.082,
+      "microseconds": 51.0
+    },
+    {
+      "axes": {
+        "m": 224
+      },
+      "accuracy": "passed",
+      "speedup": 1.086,
+      "microseconds": 51.1
+    },
+    {
+      "axes": {
+        "m": 240
+      },
+      "accuracy": "passed",
+      "speedup": 1.14,
+      "microseconds": 53.6
+    },
+    {
+      "axes": {
+        "m": 264
+      },
+      "accuracy": "passed",
+      "speedup": 1.091,
+      "microseconds": 60.0
+    },
+    {
+      "axes": {
+        "m": 280
+      },
+      "accuracy": "passed",
+      "speedup": 1.18,
+      "microseconds": 59.2
+    },
+    {
+      "axes": {
+        "m": 288
+      },
+      "accuracy": "passed",
+      "speedup": 1.143,
+      "microseconds": 59.8
+    },
+    {
+      "axes": {
+        "m": 308
+      },
+      "accuracy": "passed",
+      "speedup": 1.162,
+      "microseconds": 60.1
+    },
+    {
+      "axes": {
+        "m": 312
+      },
+      "accuracy": "passed",
+      "speedup": 1.167,
+      "microseconds": 60.3
+    },
+    {
+      "axes": {
+        "m": 336
+      },
+      "accuracy": "passed",
+      "speedup": 1.182,
+      "microseconds": 61.8
+    },
+    {
+      "axes": {
+        "m": 360
+      },
+      "accuracy": "passed",
+      "speedup": 1.173,
+      "microseconds": 64.6
+    },
+    {
+      "axes": {
+        "m": 364
+      },
+      "accuracy": "passed",
+      "speedup": 1.168,
+      "microseconds": 65.1
+    },
+    {
+      "axes": {
+        "m": 384
+      },
+      "accuracy": "passed",
+      "speedup": 1.149,
+      "microseconds": 67.0
+    },
+    {
+      "axes": {
+        "m": 392
+      },
+      "accuracy": "passed",
+      "speedup": 1.21,
+      "microseconds": 74.8
+    },
+    {
+      "axes": {
+        "m": 420
+      },
+      "accuracy": "passed",
+      "speedup": 1.531,
+      "microseconds": 74.4
+    },
+    {
+      "axes": {
+        "m": 432
+      },
+      "accuracy": "passed",
+      "speedup": 1.545,
+      "microseconds": 74.2
+    },
+    {
+      "axes": {
+        "m": 448
+      },
+      "accuracy": "passed",
+      "speedup": 1.389,
+      "microseconds": 73.3
+    },
+    {
+      "axes": {
+        "m": 480
+      },
+      "accuracy": "passed",
+      "speedup": 1.465,
+      "microseconds": 77.7
+    },
+    {
+      "axes": {
+        "m": 504
+      },
+      "accuracy": "passed",
+      "speedup": 1.331,
+      "microseconds": 91.3
+    },
+    {
+      "axes": {
+        "m": 528
+      },
+      "accuracy": "passed",
+      "speedup": 1.065,
+      "microseconds": 108.0
+    },
+    {
+      "axes": {
+        "m": 560
+      },
+      "accuracy": "passed",
+      "speedup": 1.059,
+      "microseconds": 108.0
+    },
+    {
+      "axes": {
+        "m": 576
+      },
+      "accuracy": "passed",
+      "speedup": 0.983,
+      "microseconds": 108.0
+    },
+    {
+      "axes": {
+        "m": 616
+      },
+      "accuracy": "passed",
+      "speedup": 1.291,
+      "microseconds": 110.0
+    },
+    {
+      "axes": {
+        "m": 624
+      },
+      "accuracy": "passed",
+      "speedup": 1.29,
+      "microseconds": 110.0
+    },
+    {
+      "axes": {
+        "m": 672
+      },
+      "accuracy": "passed",
+      "speedup": 1.152,
+      "microseconds": 111.0
+    },
+    {
+      "axes": {
+        "m": 720
+      },
+      "accuracy": "passed",
+      "speedup": 1.405,
+      "microseconds": 112.0
+    },
+    {
+      "axes": {
+        "m": 728
+      },
+      "accuracy": "passed",
+      "speedup": 1.405,
+      "microseconds": 112.0
+    },
+    {
+      "axes": {
+        "m": 768
+      },
+      "accuracy": "passed",
+      "speedup": 1.401,
+      "microseconds": 112.0
+    },
+    {
+      "axes": {
+        "m": 784
+      },
+      "accuracy": "passed",
+      "speedup": 1.266,
+      "microseconds": 125.0
+    },
+    {
+      "axes": {
+        "m": 840
+      },
+      "accuracy": "passed",
+      "speedup": 1.263,
+      "microseconds": 126.0
+    },
+    {
+      "axes": {
+        "m": 896
+      },
+      "accuracy": "passed",
+      "speedup": 1.242,
+      "microseconds": 129.0
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "shuffled_16x16": {
+        "layouts": {
+          "w": {
+            "kind": "preshuffle",
+            "tile": [16, 16]
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "w.is_shuffled",
+            "expected_value": true
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.29"
+    },
+    "author": "zhaoan12-prc",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"DeepSeek-V4 wo_b on gfx950: out (m x 7168, bf16) = q(x) @ (w * w_scale).T for a bf16 x (m x 16384), w aiter's\n16 x 16 preshuffled fp8 e4m3 weight (7168 x 16384) with a ue8m0 scale per 128 x 128 block (DeepSeek-V4's\ncheckpoint scales are powers of two, so this is the fp32 scale sglang holds, exactly).\n\nx is quantized per 1 x 128 to fp8 e4m3 with a ue8m0 scale (aiter's ``per_group_quant_hip``: the smallest power of\ntwo at least amax / 448), and the product runs on aiter's FlyDSL MXFP8 kernels, picked per m as sglang PR #60069\nmeasured them (``kernels/ops/gemm/dsv4_o_proj_gfx950.py``): the batched MXFP8 GEMM with one batch for m up to\n2047, the 8-wave 256 x 256 GEMM beyond. Each K128 group is one MFMA on fp8 codes scaled by the two power-of-two\nscales; the K-split tiles (``sk2``) add two fp32 partials in a fixed order.\"\"\"\n\nimport torch\n\n_N = 7168\n_BMM = \"flydsl_bmm_mxfp8_mfma_\"\n_8W = \"flydsl_mxfp8_8w_256x256x128_F8_F8_B16_\"\n# (max m, kernel name); m <= 128 and 1025-1700 have no row of their own in the PR (aiter's tuned GEMM won\n# there): the nearest tile serves them here, and validation keeps them only where they measure faster\n_TILES = (\n    (16, _BMM + \"t16x32x256_w1x2_nb6_sk1_nt_xcd_sps\"),\n    (32, _BMM + \"t32x64x128_w2x2_nb4_sk2_nt\"),\n    (64, _BMM + \"t64x64x128_w2x2_nb6_sk2_nt\"),\n    (160, _BMM + \"t160x64x128_w2x2_nb4_sk2\"),\n    (256, _BMM + \"t128x128x128_w4x2_nb4_sk2\"),\n    (320, _BMM + \"t160x128x128_w2x2_nb4_sk2\"),\n    (384, _BMM + \"t192x128x128_w4x2_nb3_sk2\"),\n    (480, _BMM + \"t128x128x128_w4x2_nb4_sk1_xcd\"),\n    (512, _BMM + \"t128x128x128_w4x1_nb4_sk1_xcd\"),\n    (768, _BMM + \"t192x128x128_w1x4_nb4_sk1_bd1_xcd\"),\n    (1024, _BMM + \"t256x128x128_w2x4_nb3_sk1_bd1\"),\n    (2047, _BMM + \"t256x256x128_w1x4_nb2_sk1_bd1_xcd\"),\n    (5120, _8W + \"2x4\"),\n    (12288, _8W + \"2x0\"),\n    (1 << 30, _8W + \"2x4\"),\n)\n\n\ndef _tile(m):\n    return next(name for hi, name in _TILES if m <= hi)\n\n\ndef run(*, x, w, w_scale, out):\n    import aiter\n    from aiter.ops.quant import per_group_quant_hip\n\n    m, k = x.shape\n    xq, xs = per_group_quant_hip(\n        x, quant_dtype=aiter.dtypes.fp8, group_size=128, transpose_scale=True, scale_type=torch.float8_e8m0fnu\n    )\n    ws = w_scale.view(torch.float8_e8m0fnu)\n    name = _tile(m)\n    if name.startswith(_8W):\n        from aiter.ops.flydsl.gemm_a8w8_mxfp8_8wave import run_gemm_a8w8_mxfp8_8wave\n\n        run_gemm_a8w8_mxfp8_8wave(xq, w, xs, ws, out, kernel_name=name, w_scale_block=\"128x128\")\n        return\n    from aiter.ops.flydsl.batched_gemm_a8w8_gfx950 import run_bmm_a8w8_mxfp8_gfx950\n\n    run_bmm_a8w8_mxfp8_gfx950(\n        xq.view(m, 1, k),\n        w.view(1, _N, k),\n        xs.view(m, 1, k // 128),\n        ws.view(1, _N // 128, k // 128),\n        out.view(m, 1, _N),\n        kernel_name=name,\n        x_scale_transposed=True,\n    )\n"
+      }
+    ]
+  }
+}

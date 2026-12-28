@@ -16,7 +16,10 @@
     },
     "kernel_2.py": {
       "kernel": {
-        "dir": "aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim6144_n_experts33_topk9_inter_dim2048"
+        "dir": "aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim6144_n_experts33_topk9_inter_dim2048",
+        "anchor": [
+          "mask = fx.Uint64(rocdl.ballot(T.i64, prefix > tile))"
+        ]
       }
     },
     "kernel_3.py": {
@@ -45,7 +48,10 @@
     },
     "kernel_6": {
       "kernel": {
-        "dir": "aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim6144_n_experts257_topk9_inter_dim512"
+        "dir": "aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim6144_n_experts257_topk9_inter_dim512",
+        "anchor": [
+          "def _compile_s1_vb(gather=0, **kw):"
+        ]
       }
     }
   }

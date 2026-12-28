@@ -305,6 +305,7 @@ def test_a_prefills_all_reduces_go_through_the_codec_entry(
     output's go through the codec entry, vLLM's own all-reduce and final reduce not called; between them the norm
     and up-projection are the op's where it serves, else vLLM's own norm and GEMM into this rank's columns. Under
     vLLM's sequence parallelism, where vLLM's final reduce reduces nothing, that one stays vLLM's."""
+    monkeypatch.setattr(prefill_ar, "CODEC", "int4")
     monkeypatch.setattr(prefill_ar, "MIN_BYTES", 40 * LATENT * 2)
     up = UpProj(None if served else FallbackReason.NO_WORKLOAD)
     monkeypatch.setattr(api, "kimi_k3_latent_up_proj", up)

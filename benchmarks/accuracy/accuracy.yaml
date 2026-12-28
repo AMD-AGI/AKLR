@@ -3,10 +3,9 @@
 # again only when its reference key changes (image, stack AITER, recipe, weights, suites or clients). Daily
 # runs serve AKLR on once and judge each score against threshold = mean − max(sigmas × σ, min_tolerance).
 # Each group serves with recipes/<family>/<target>/<framework>/accuracy.<model>.json.
+# GSM8K's lm-eval task and its chat-completions patch (infx/evals) come from the InferenceX commit
+# benchmarks/inferencex.yaml pins; load_config adds it as client.inferencex.
 client:
-  inferencex: # GSM8K's lm-eval task and its chat-completions patch (infx/evals), as InferenceX runs them
-    repo: SemiAnalysisAI/InferenceX
-    sha: 8f29d8dc12329bb30a0300cd1c31f4e4cc2a19e4
   lm_eval: # the lm-eval InferenceX pins; RULER's NIAH tasks come from the same commit
     repo: EleutherAI/lm-evaluation-harness
     sha: b315ef3b05176acc9732bb7fdec116abe1ecc476

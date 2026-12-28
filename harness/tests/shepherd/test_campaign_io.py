@@ -973,7 +973,7 @@ def test_result_names_the_first_failed_step_with_its_evidence(
 ENTRY = SCRIPT.parent / "entrypoint.sh"
 
 
-def run_entrypoint(tmp_path, worker, minutes="1", key="model-key", code=0):
+def run_entrypoint(tmp_path, worker, minutes="1", key="model-key", code=0, **changed):
     folder = tmp_path / "campaign"
     folder.mkdir(exist_ok=True)
     for path in (ENTRY, SCRIPT):
@@ -981,7 +981,7 @@ def run_entrypoint(tmp_path, worker, minutes="1", key="model-key", code=0):
     (folder.parent / "pod").mkdir(exist_ok=True)
     shutil.copy(RESULT, folder.parent / "pod")
     (folder / "run_campaign.sh").write_text(worker)
-    spec(folder)
+    spec(folder, **changed)
     printed = tmp_path / "container.log"
     env = {name: value for name, value in os.environ.items() if not name.startswith("ANTHROPIC_")}
     with printed.open("w") as log:
@@ -1020,6 +1020,15 @@ def test_entrypoint_passes_spec_and_model_gateway(tmp_path):
         "new flydsl 1.5 https://gateway/Anthropic claude-opus-5-5",
         "Ocp-Apim-Subscription-Key 9",
     ]
+
+
+@pytest.mark.parametrize("model", ["claude-opus-5-6", "claude-sonnet-5-6"])
+def test_entrypoint_leaves_no_command_a_model_of_its_own(tmp_path, monkeypatch, model):
+    # what Claude Code reads when a command names none, and what KernelForge does
+    monkeypatch.setenv("KERNEL_AGENTS_MODEL", "claude-opus-4-8")
+    worker = 'echo "$MODEL $ANTHROPIC_MODEL $ANTHROPIC_DEFAULT_HAIKU_MODEL $KERNEL_AGENTS_MODEL"'
+    log = run_entrypoint(tmp_path, worker, model=model)
+    assert [line[7:] for line in log.splitlines() if line.startswith("step | ")] == [" ".join([model] * 4)]
 
 
 def test_entrypoint_without_model_key_runs_nothing(tmp_path):

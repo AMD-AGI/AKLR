@@ -16,7 +16,12 @@ from aklr.plugins.sglang.layers.moe_topk.contract import (
 )
 from aklr.plugins.sglang.models import moe_blocks
 
-__all__ = ["deepseek_v4_router", "stage_kimi_k3_routing", "staged_routing_taken"]
+__all__ = [
+    "deepseek_v4_router",
+    "stage_kimi_k3_aiter_routing",
+    "stage_kimi_k3_routing",
+    "staged_routing_taken",
+]
 
 
 @api(DEEPSEEK_V4_ROUTER)
@@ -111,8 +116,39 @@ def _route_radix4(scores, bias, topk, renormalize, routed_scaling_factor):
     """route_radix4 (Kimi-K3's router on ROCm below 1024 tokens, which biased_grouped_topk_gpu calls once
     covered() holds) where the layer's fused front staged this call's routing (stage_kimi_k3_routing): that
     routing, as sglang returns it, (weights, ids). Any other call is sglang's."""
-    staged = _take_staged(scores, bias, renormalize, routed_scaling_factor)
+    staged = _take_staged("radix4", scores, bias, renormalize, routed_scaling_factor)
     if staged is None:
+        return FallbackReason.OUT_OF_CONTRACT
+    _STAGED.taken = True
+    return staged
+
+
+@sglang_route("sglang.srt.layers.moe.topk.biased_grouped_topk", versions=("1.0.0",))
+def _biased_grouped_topk(
+    hidden_states,
+    gating_output,
+    correction_bias,
+    topk,
+    renormalize,
+    num_expert_group=None,
+    topk_group=None,
+    num_fused_shared_experts=0,
+    routed_scaling_factor=None,
+    apply_routed_scaling_factor_on_output=False,
+):
+    """sglang's top-k (biased_grouped_topk_gpu) where the layer's front staged this call's routing for aiter's
+    router (stage_kimi_k3_aiter_routing): that routing, as sglang returns it, (weights, ids). Any other call is
+    sglang's."""
+    if (
+        (num_expert_group or 1) != 1
+        or (topk_group or 1) != 1
+        or num_fused_shared_experts
+        or apply_routed_scaling_factor_on_output
+    ):
+        return FallbackReason.OUT_OF_CONTRACT
+    scaling = 1.0 if routed_scaling_factor is None else routed_scaling_factor
+    staged = _take_staged("aiter", gating_output, correction_bias, renormalize, scaling)
+    if staged is None or staged[1].shape[1] != topk:
         return FallbackReason.OUT_OF_CONTRACT
     _STAGED.taken = True
     return staged
@@ -130,22 +166,43 @@ def stage_kimi_k3_routing(
     """Hand the routing of router_logits by correction_bias, its weights renormalized and scaled as given, to
     the next route_radix4 call of this thread: the layer's kimi_k3_moe_front_shared computed it in the launch
     of its SiTU, or its kimi_k3_moe_fused_front in the launch of the whole front, for logits no launch wrote."""
+    _stage(
+        "radix4", router_logits, correction_bias, topk_weights, topk_ids, renormalize, routed_scaling_factor
+    )
+
+
+def stage_kimi_k3_aiter_routing(
+    router_logits, correction_bias, topk_weights, topk_ids, renormalize, routed_scaling_factor
+) -> None:
+    """stage_kimi_k3_routing for a routing sglang computes with aiter's biased_grouped_topk: the next
+    biased_grouped_topk call of this thread on these scores returns it."""
+    _stage(
+        "aiter", router_logits, correction_bias, topk_weights, topk_ids, renormalize, routed_scaling_factor
+    )
+
+
+def _stage(
+    router, router_logits, correction_bias, topk_weights, topk_ids, renormalize, routed_scaling_factor
+):
     _STAGED.taken = False
     _STAGED.routing = (
         _routing_identity(router_logits, correction_bias, renormalize, routed_scaling_factor),
         router_logits,
         (topk_weights, topk_ids),
+        router,
     )
 
 
-def _take_staged(scores, bias, renormalize, routed_scaling_factor):
-    """The staged routing when it is these scores' by this bias with this normalization and scale, on the
-    stream it was computed on, else None; either way the stage is emptied, so that a routing is never
-    returned to a later call."""
-    staged, _STAGED.routing = getattr(_STAGED, "routing", None), None
-    if staged is None:
+def _take_staged(router, scores, bias, renormalize, routed_scaling_factor):
+    """The routing staged for ``router``'s top-k when it is these scores' by this bias with this normalization and
+    scale, on the stream it was computed on, else None; either way that stage is emptied, so that a routing is
+    never returned to a later call."""
+    staged = getattr(_STAGED, "routing", None)
+    # one staged for the other top-k is left: aiter's branch of biased_grouped_topk calls route_radix4 itself
+    if staged is None or staged[3] != router:
         return None
-    identity, _, routing = staged
+    _STAGED.routing = None
+    identity, _, routing, _ = staged
     if identity == _routing_identity(scores, bias, renormalize, routed_scaling_factor):
         return routing
     return None

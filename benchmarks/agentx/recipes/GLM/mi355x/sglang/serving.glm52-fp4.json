@@ -96,7 +96,6 @@
         "REQUIRE_POWER": "0",
         "SPEC_ALGORITHM": "mtp",
         "SPEC_DRAFT_MODEL": "native",
-        "TOTAL_CPU_DRAM_GB": "0",
         "TP": "4"
       },
       "runtime": {
@@ -194,6 +193,7 @@
         "KV_OFFLOADING": "dram",
         "KV_OFFLOAD_BACKEND": "hicache",
         "KV_OFFLOAD_BACKEND_METADATA": "{\"name\": \"hicache\"}",
+        "KV_OFFLOAD_DRAM_SIZE": "766GB",
         "MODEL": "amd/GLM-5.2-MXFP4",
         "MODEL_PREFIX": "glm5.2",
         "PCP_SIZE": "1",
@@ -202,7 +202,6 @@
         "REQUIRE_POWER": "0",
         "SPEC_ALGORITHM": "mtp",
         "SPEC_DRAFT_MODEL": "native",
-        "TOTAL_CPU_DRAM_GB": "1274",
         "TP": "4"
       },
       "runtime": {
@@ -300,6 +299,7 @@
         "KV_OFFLOADING": "dram",
         "KV_OFFLOAD_BACKEND": "hicache",
         "KV_OFFLOAD_BACKEND_METADATA": "{\"name\": \"hicache\"}",
+        "KV_OFFLOAD_DRAM_SIZE": "766GB",
         "MODEL": "amd/GLM-5.2-MXFP4",
         "MODEL_PREFIX": "glm5.2",
         "PCP_SIZE": "1",
@@ -308,7 +308,6 @@
         "REQUIRE_POWER": "0",
         "SPEC_ALGORITHM": "mtp",
         "SPEC_DRAFT_MODEL": "native",
-        "TOTAL_CPU_DRAM_GB": "1274",
         "TP": "4"
       },
       "runtime": {
@@ -406,6 +405,7 @@
         "KV_OFFLOADING": "dram",
         "KV_OFFLOAD_BACKEND": "hicache",
         "KV_OFFLOAD_BACKEND_METADATA": "{\"name\": \"hicache\"}",
+        "KV_OFFLOAD_DRAM_SIZE": "766GB",
         "MODEL": "amd/GLM-5.2-MXFP4",
         "MODEL_PREFIX": "glm5.2",
         "PCP_SIZE": "1",
@@ -414,7 +414,6 @@
         "REQUIRE_POWER": "0",
         "SPEC_ALGORITHM": "mtp",
         "SPEC_DRAFT_MODEL": "native",
-        "TOTAL_CPU_DRAM_GB": "1274",
         "TP": "4"
       },
       "runtime": {
@@ -512,6 +511,7 @@
         "KV_OFFLOADING": "dram",
         "KV_OFFLOAD_BACKEND": "hicache",
         "KV_OFFLOAD_BACKEND_METADATA": "{\"name\": \"hicache\"}",
+        "KV_OFFLOAD_DRAM_SIZE": "766GB",
         "MODEL": "amd/GLM-5.2-MXFP4",
         "MODEL_PREFIX": "glm5.2",
         "PCP_SIZE": "1",
@@ -520,7 +520,6 @@
         "REQUIRE_POWER": "0",
         "SPEC_ALGORITHM": "mtp",
         "SPEC_DRAFT_MODEL": "native",
-        "TOTAL_CPU_DRAM_GB": "1274",
         "TP": "4"
       },
       "runtime": {
@@ -618,6 +617,7 @@
         "KV_OFFLOADING": "dram",
         "KV_OFFLOAD_BACKEND": "hicache",
         "KV_OFFLOAD_BACKEND_METADATA": "{\"name\": \"hicache\"}",
+        "KV_OFFLOAD_DRAM_SIZE": "766GB",
         "MODEL": "amd/GLM-5.2-MXFP4",
         "MODEL_PREFIX": "glm5.2",
         "PCP_SIZE": "1",
@@ -626,7 +626,6 @@
         "REQUIRE_POWER": "0",
         "SPEC_ALGORITHM": "mtp",
         "SPEC_DRAFT_MODEL": "native",
-        "TOTAL_CPU_DRAM_GB": "1274",
         "TP": "4"
       },
       "runtime": {
@@ -724,6 +723,7 @@
         "KV_OFFLOADING": "dram",
         "KV_OFFLOAD_BACKEND": "hicache",
         "KV_OFFLOAD_BACKEND_METADATA": "{\"name\": \"hicache\"}",
+        "KV_OFFLOAD_DRAM_SIZE": "766GB",
         "MODEL": "amd/GLM-5.2-MXFP4",
         "MODEL_PREFIX": "glm5.2",
         "PCP_SIZE": "1",
@@ -732,7 +732,6 @@
         "REQUIRE_POWER": "0",
         "SPEC_ALGORITHM": "mtp",
         "SPEC_DRAFT_MODEL": "native",
-        "TOTAL_CPU_DRAM_GB": "1274",
         "TP": "4"
       },
       "runtime": {
@@ -831,7 +830,6 @@
         "REQUIRE_POWER": "0",
         "SPEC_ALGORITHM": "mtp",
         "SPEC_DRAFT_MODEL": "native",
-        "TOTAL_CPU_DRAM_GB": "0",
         "TP": "8"
       },
       "runtime": {
@@ -930,7 +928,6 @@
         "REQUIRE_POWER": "0",
         "SPEC_ALGORITHM": "mtp",
         "SPEC_DRAFT_MODEL": "native",
-        "TOTAL_CPU_DRAM_GB": "0",
         "TP": "8"
       },
       "runtime": {
@@ -940,5 +937,6 @@
         "point_timeout_s": 30000
       }
     }
-  ]
+  ],
+  "notes": "HiCache points use KV_OFFLOAD_DRAM_SIZE=766GB, matching InferenceX 173d66c7 for the same TP4 --hicache-size 180 points: 4 x 180 GB for the KV tier plus SGLang's host pool for the DSA indexer."
 }

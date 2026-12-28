@@ -14,6 +14,7 @@ import sys
 import time
 from pathlib import Path
 
+import yaml
 from utils.files import begin_attempt, read_json, sha256_json, utc_now, write_json
 from utils.identity import aklr_sha, observed_hardware, server_packages, source_dirty
 from utils.image import ENVIRONMENT_POLICY, execution_identity, validate_hardware
@@ -56,6 +57,16 @@ INFERENCEX_SPARSE = (
     "/inferencex-e2e/uv.lock",
     "/inferencex-e2e/pyproject.toml",
 )
+# Upstream policy mapping MODEL_PREFIX to an agentx-harness version constraint (legacy, else default).
+HARNESS_VERSIONS = "configs/agentx-harness-versions.yaml"
+# Constraint patterns allowed in HARNESS_VERSIONS, matching InferenceX validation.
+DEFAULT_HARNESS = re.compile(r"~=1\.1\.[1-9][0-9]*")
+LEGACY_HARNESS = re.compile(r"~=1\.0\.[0-9]+")
+# Prefixes InferenceX retired (Kimi-K3 in 4ad91b35, DeepSeek-V4-Pro in 3041a7f9) before adding per-model
+# harness selection (9c0cb316). Keep them on the 1.0 line they were measured on.
+RETIRED_HARNESS = {"kimik3": "~=1.0.15", "dsv4": "~=1.0.15"}
+# Placeholder port for pre-run client environment checks; the actual serving port is chosen at run time.
+CHECK_PORT = 8000
 
 
 def metrics_of(aggregate: dict, gpus: int) -> dict:
@@ -73,6 +84,39 @@ def metrics_of(aggregate: dict, gpus: int) -> dict:
     if not valid_metrics(metrics):
         raise ValueError("Invalid metrics: axes must be non-boolean finite positive numbers")
     return metrics
+
+
+def harness_version(inferencex_e2e: Path, model_prefix: str) -> str:
+    """Return the agentx-harness constraint for model_prefix from InferenceX's policy or RETIRED_HARNESS."""
+    path = inferencex_e2e / HARNESS_VERSIONS
+    try:
+        policy = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as error:
+        raise RuntimeError(f"cannot read the AgentX harness policy {path}: {error}") from error
+    legacy = policy.get("legacy") if isinstance(policy, dict) else None
+    if not (
+        isinstance(policy, dict)
+        and set(policy) == {"default", "legacy"}
+        and isinstance(policy["default"], str)
+        and DEFAULT_HARNESS.fullmatch(policy["default"])
+        and isinstance(legacy, dict)
+        and all(
+            isinstance(prefix, str)
+            and re.fullmatch(r"\S+", prefix)
+            and isinstance(pin, str)
+            and LEGACY_HARNESS.fullmatch(pin)
+            for prefix, pin in legacy.items()
+        )
+    ):
+        raise RuntimeError(
+            f"{path} is not the AgentX harness policy: a ~=1.1.N default and ~=1.0.N legacy pins"
+        )
+    pinned = sorted(set(RETIRED_HARNESS) & set(legacy))
+    if pinned:
+        raise RuntimeError(f"{path} pins {pinned} now; drop them from agentx.runtime.RETIRED_HARNESS")
+    if not re.fullmatch(r"\S+", model_prefix):
+        raise RuntimeError(f"invalid AgentX model prefix {model_prefix!r}")
+    return legacy.get(model_prefix) or RETIRED_HARNESS.get(model_prefix) or policy["default"]
 
 
 def validate_runtime(points: list[dict]) -> None:
@@ -131,6 +175,72 @@ print(json.dumps({loader: traces.resolve("", loader)[1] for loader in json.loads
 """
 
 
+CHECK_CLIENT = """
+import json, sys
+from infx.bench.agentic.run import Plan
+from infx.results.agentic import build_result
+errors = []
+for name, env, gpus in json.load(sys.stdin):
+    try:
+        Plan.from_env(env)
+        counted = build_result([], {}, env)["num_gpus"]
+        if counted != gpus:
+            errors.append(f"{name}: the client counts {counted} GPUs, the point uses {gpus}")
+    except (Exception, SystemExit) as error:
+        errors.append(f"{name}: {type(error).__name__}: {error}")
+print(json.dumps(errors))
+"""
+
+
+def client_environment(point: dict, host: dict, port: int, out: Path) -> dict:
+    """Build the AgentX client environment for a point serving on port and writing under out."""
+    return {
+        **execution_env(),
+        **point["client_env"],
+        **host["client_env_overrides"],
+        "PORT": str(port),
+        "SERVED_MODEL_NAME": point["served_model_name"],
+        "TOKENIZER": host["tokenizer"],
+        "AIPERF_SERVER_METRICS_URLS": f"http://127.0.0.1:{port}/metrics",
+        "AIPERF_RUNTIME_DIR": str(host["agentx_runtime_dir"]),
+        "HF_DATASETS_CACHE": str(
+            trace_datasets_cache(host, point["trace"]["repo"], point["trace"]["revision"])
+        ),
+        "HF_HUB_CACHE": str(host["trace_hub"]),
+        "HF_HUB_OFFLINE": "1",
+        "HF_DATASETS_OFFLINE": "1",
+        "RESULT_DIR": str(out / "agentic"),
+        "RESULT_FILENAME": point["exp_name"],
+        "AGENTIC_OUTPUT_DIR": str(out),
+        "PYTHONPATH": str(host["inferencex_e2e"]),
+    }
+
+
+def verify_client_env(host: dict, points: list[dict], out: Path, labels: list[str] | None = None) -> None:
+    """Validate each point's environment with the pinned client on CPU before starting any server. Errors name each
+    point by its label, its exp_name by default."""
+    labels = labels or [point["exp_name"] for point in points]
+    environments = [
+        (label, client_environment(point, host, CHECK_PORT, out / point["exp_name"]), point["gpus"])
+        for label, point in zip(labels, points, strict=True)
+    ]
+    done = subprocess.run(
+        [sys.executable, "-c", CHECK_CLIENT],
+        cwd=host["inferencex_e2e"],
+        env={**execution_env(), "PYTHONPATH": str(host["inferencex_e2e"])},
+        input=json.dumps(environments),
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    if done.returncode:
+        raise RuntimeError(f"the AgentX client's checks did not run: {done.stderr.strip()[-400:]}")
+    errors = json.loads(done.stdout)
+    if errors:
+        raise RuntimeError("the AgentX client rejects the environment of " + "; ".join(errors))
+
+
 def verify_trace_loaders(host: dict, points: list[dict]) -> None:
     """Require the pinned client to replay, for each point's loader, the dataset its trace records."""
     loaders = sorted({p["client_env"]["WEKA_LOADER_OVERRIDE"] for p in points})
@@ -157,9 +267,17 @@ def verify_trace_loaders(host: dict, points: list[dict]) -> None:
             )
 
 
-def prepare_traces(host: dict, points: list[dict], log_path: Path) -> None:
-    """Prepare traces and verify offline loading."""
+def prepare_traces(host: dict, points: list[dict], log_path: Path, labels: list[str] | None = None) -> None:
+    """Validate points against the pinned client, bootstrap its venv, and prepare/verify offline traces. labels
+    name the points in the client's errors (verify_client_env)."""
     verify_trace_loaders(host, points)
+    verify_client_env(host, points, log_path.parent / "client-check", labels)
+    prefixes = {point["client_env"]["MODEL_PREFIX"] for point in points}
+    if len(prefixes) != 1:
+        raise RuntimeError(
+            f"a run's points share one AgentX runtime, but name model prefixes {sorted(prefixes)}"
+        )
+    harness = harness_version(host["inferencex_e2e"], prefixes.pop())
     sources = {(p["trace"]["repo"], p["trace"]["revision"]) for p in points}
     if len(sources) != len({repo for repo, _ in sources}):
         raise RuntimeError("a run cannot use different revisions of the same trace dataset")
@@ -174,6 +292,7 @@ def prepare_traces(host: dict, points: list[dict], log_path: Path) -> None:
                     "PYTHONPATH": str(host["inferencex_e2e"]),
                     "HF_HUB_CACHE": str(host["trace_hub"]),
                     "HF_DATASETS_CACHE": str(trace_datasets_cache(host, dataset, revision)),
+                    "AGENTX_HARNESS_VERSION": harness,
                 },
                 stdout=log,
                 stderr=subprocess.STDOUT,
@@ -189,7 +308,6 @@ def run_live(point: dict, out: Path, host: dict) -> dict:
     if waited >= 1:
         print(f"  waited {waited:.0f} s for GPU VRAM to reach 0%", flush=True)
     port = runtime["port"] if runtime["port"] is not None else available_port()
-    base_url = f"http://127.0.0.1:{port}"
     if not port_free(port):
         raise RuntimeError(f"port {port} is already in use")
     started = time.monotonic()
@@ -208,40 +326,21 @@ def run_live(point: dict, out: Path, host: dict) -> dict:
             start_new_session=True,
         )
     try:
-        wait_ready(base_url, server, min(runtime["ready_timeout_s"], budget), runtime["poll_s"])
-        result_name = point["exp_name"]
-        client_env = {
-            **execution_env(),
-            **point["client_env"],
-            **host["client_env_overrides"],
-            "PORT": str(port),
-            "SERVED_MODEL_NAME": point["served_model_name"],
-            "TOKENIZER": host["tokenizer"],
-            "AIPERF_SERVER_METRICS_URLS": f"{base_url}/metrics",
-            "AIPERF_RUNTIME_DIR": str(host["agentx_runtime_dir"]),
-            "HF_DATASETS_CACHE": str(
-                trace_datasets_cache(host, point["trace"]["repo"], point["trace"]["revision"])
-            ),
-            "HF_HUB_CACHE": str(host["trace_hub"]),
-            "HF_HUB_OFFLINE": "1",
-            "HF_DATASETS_OFFLINE": "1",
-            "RESULT_DIR": str(out / "agentic"),
-            "RESULT_FILENAME": result_name,
-            "AGENTIC_OUTPUT_DIR": str(out),
-            "PYTHONPATH": str(host["inferencex_e2e"]),
-        }
+        wait_ready(
+            f"http://127.0.0.1:{port}", server, min(runtime["ready_timeout_s"], budget), runtime["poll_s"]
+        )
         with (out / "client.log").open("w") as log:
             code = run_client(
                 [str(host["agentx_runtime_dir"] / "venv/bin/python"), "-m", "infx.bench", "agentic"],
                 cwd=host["inferencex_e2e"],
-                env=client_env,
+                env=client_environment(point, host, port, out),
                 stdout=log,
                 stderr=subprocess.STDOUT,
                 timeout=max(0, budget - (time.monotonic() - started)),
             )
         if code:
             raise RuntimeError(f"AgentX client exited with code {code}")
-        return read_json(out / f"{result_name}.json")
+        return read_json(out / f"{point['exp_name']}.json")
     finally:
         stop(server)
 

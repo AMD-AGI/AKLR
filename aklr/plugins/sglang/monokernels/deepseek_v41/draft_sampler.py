@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """A sampled DSpark draft's Markov block in two launches a step (``gfx950/markov``), offered
 through SGLang's draft sampler entry; checked against SGLang's ``draft_markov_block`` before
-capture on every rank. ``SGLANG_AMD_MONO_DSV41_MARKOV=0`` keeps SGLang's steps."""
+capture on every rank."""
 
 from __future__ import annotations
 
@@ -12,8 +12,6 @@ import os
 import torch
 
 _LOGGER = logging.getLogger(__name__)
-
-ENV = "SGLANG_AMD_MONO_DSV41_MARKOV"
 
 # by file under sglang/ (test_contract.py pins them)
 SGLANG_READS = {
@@ -158,9 +156,7 @@ def _mxfp8_head(hidden: torch.Tensor, lm_head) -> torch.Tensor | None:
 
 def install(model, deadline_s: float) -> None:
     """Offer the kernels' Markov block to the DSpark draft ``model``'s sampler."""
-    from aklr.plugins.sglang.monokernels.deepseek_v41.glue import flag
-
-    if not flag(ENV) or "_megakernel" in model.__dict__:
+    if "_megakernel" in model.__dict__:
         return
     model.__dict__["_megakernel"] = _Entries(
         functools.partial(_factory, model, deadline_s)

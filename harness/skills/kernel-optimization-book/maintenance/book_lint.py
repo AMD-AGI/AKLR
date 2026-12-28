@@ -37,6 +37,7 @@ CHECK_HOST_REPOSITORY = True
 ARCH_NAMES = {
     "gfx950": frozenset({"gfx950", "CDNA4", "MI350", "MI355"}),
     "gfx942": frozenset({"gfx942", "CDNA3", "MI300", "MI308", "MI325"}),
+    "gfx1250": frozenset({"gfx1250", "CDNA5", "MI455"}),
 }
 DEFAULT_GENS = ("gfx950",)
 # Whole names and family forms (gfx9, gfx95x, gfx94*); the `*` of a bold `**gfx950**` is not a wildcard.
@@ -51,7 +52,7 @@ CARD_MAX_LINES = 600
 CASE_MAX_LINES = 300  # a run reads its case page first: what to try, not every measured size
 
 # Not knowledge pages: the ISA chapters, code snapshots, review notes and the scripts.
-SKIP_PARTS = ("gfx950/cdna4/", "gfx942/cdna3/", "reference/", "maintenance/", "analysis/")
+SKIP_PARTS = ("gfx950/cdna4/", "gfx942/cdna3/", "gfx1250/cdna5/", "reference/", "maintenance/", "analysis/")
 
 NEW_KINDS = (
     "technique",

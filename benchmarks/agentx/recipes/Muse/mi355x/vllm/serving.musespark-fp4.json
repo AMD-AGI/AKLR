@@ -89,6 +89,7 @@
         "KV_OFFLOADING": "dram",
         "KV_OFFLOAD_BACKEND": "vllm-simple",
         "KV_OFFLOAD_BACKEND_METADATA": "{\"name\": \"vllm-simple\"}",
+        "KV_OFFLOAD_DRAM_SIZE": "1240GB",
         "MODEL": "amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4",
         "MODEL_PREFIX": "musespark",
         "PCP_SIZE": "1",
@@ -97,7 +98,6 @@
         "REQUIRE_POWER": "0",
         "SPEC_ALGORITHM": "dspark",
         "SPEC_DRAFT_MODEL": "Inferact/Muse-Spark-Open-DSpark",
-        "TOTAL_CPU_DRAM_GB": "1240",
         "TP": "4"
       },
       "runtime": {
@@ -191,6 +191,7 @@
         "KV_OFFLOADING": "dram",
         "KV_OFFLOAD_BACKEND": "vllm-simple",
         "KV_OFFLOAD_BACKEND_METADATA": "{\"name\": \"vllm-simple\"}",
+        "KV_OFFLOAD_DRAM_SIZE": "1240GB",
         "MODEL": "amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4",
         "MODEL_PREFIX": "musespark",
         "PCP_SIZE": "1",
@@ -199,7 +200,6 @@
         "REQUIRE_POWER": "0",
         "SPEC_ALGORITHM": "dspark",
         "SPEC_DRAFT_MODEL": "Inferact/Muse-Spark-Open-DSpark",
-        "TOTAL_CPU_DRAM_GB": "1240",
         "TP": "4"
       },
       "runtime": {
@@ -293,6 +293,7 @@
         "KV_OFFLOADING": "dram",
         "KV_OFFLOAD_BACKEND": "vllm-simple",
         "KV_OFFLOAD_BACKEND_METADATA": "{\"name\": \"vllm-simple\"}",
+        "KV_OFFLOAD_DRAM_SIZE": "1240GB",
         "MODEL": "amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4",
         "MODEL_PREFIX": "musespark",
         "PCP_SIZE": "1",
@@ -301,7 +302,6 @@
         "REQUIRE_POWER": "0",
         "SPEC_ALGORITHM": "dspark",
         "SPEC_DRAFT_MODEL": "Inferact/Muse-Spark-Open-DSpark",
-        "TOTAL_CPU_DRAM_GB": "1240",
         "TP": "4"
       },
       "runtime": {
@@ -395,6 +395,7 @@
         "KV_OFFLOADING": "dram",
         "KV_OFFLOAD_BACKEND": "vllm-simple",
         "KV_OFFLOAD_BACKEND_METADATA": "{\"name\": \"vllm-simple\"}",
+        "KV_OFFLOAD_DRAM_SIZE": "1240GB",
         "MODEL": "amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4",
         "MODEL_PREFIX": "musespark",
         "PCP_SIZE": "1",
@@ -403,7 +404,6 @@
         "REQUIRE_POWER": "0",
         "SPEC_ALGORITHM": "dspark",
         "SPEC_DRAFT_MODEL": "Inferact/Muse-Spark-Open-DSpark",
-        "TOTAL_CPU_DRAM_GB": "1240",
         "TP": "4"
       },
       "runtime": {
@@ -499,7 +499,6 @@
         "REQUIRE_POWER": "0",
         "SPEC_ALGORITHM": "dspark",
         "SPEC_DRAFT_MODEL": "Inferact/Muse-Spark-Open-DSpark",
-        "TOTAL_CPU_DRAM_GB": "0",
         "TP": "8"
       },
       "runtime": {
@@ -595,7 +594,6 @@
         "REQUIRE_POWER": "0",
         "SPEC_ALGORITHM": "dspark",
         "SPEC_DRAFT_MODEL": "Inferact/Muse-Spark-Open-DSpark",
-        "TOTAL_CPU_DRAM_GB": "0",
         "TP": "8"
       },
       "runtime": {
@@ -692,7 +690,6 @@
         "REQUIRE_POWER": "0",
         "SPEC_ALGORITHM": "dspark",
         "SPEC_DRAFT_MODEL": "Inferact/Muse-Spark-Open-DSpark",
-        "TOTAL_CPU_DRAM_GB": "0",
         "TP": "8"
       },
       "runtime": {

@@ -1007,3 +1007,85 @@ def test_dispatch_reserves_the_whole_batch_once(batch, error):
             manager.validate_dispatches(items, request, snapshot, FrozenTime.now(manager.timezone.utc))
     else:
         manager.validate_dispatches(items, request, snapshot, FrozenTime.now(manager.timezone.utc))
+
+
+ASK = "KernelForge: start"
+PROBLEM_SET = {
+    "model": "m-1",
+    "problem_set": {
+        "run": 9,
+        "attempt": 1,
+        "sha256": "0" * 64,
+        "problems": [{"problem": 1, "state": "executable", "slug": "t0"}],
+    },
+}
+
+
+@pytest.mark.parametrize(
+    "fields, body, refused",
+    [
+        (PROBLEM_SET, ASK, False),
+        (PROBLEM_SET, "the line is gone", True),
+        (PROBLEM_SET, f"{ASK}\nproblems only", True),
+        ({}, "make it faster", False),  # a request a member wrote for kernels needs no line
+    ],
+)
+def test_a_problem_sets_campaign_runs_only_while_the_issue_asks_for_it(
+    tmp_path, monkeypatch, fields, body, refused
+):
+    config = manager.read_json_block(PLAYBOOK, "Task configuration")
+    inputs = check_inputs(monkeypatch, tmp_path, [TARGET], ranks=1, **fields)
+    issue = manager.get_github_json("/issues/5")
+    monkeypatch.setattr(manager, "get_github_json", lambda path: issue | {"title": "t", "body": body})
+    if refused:
+        with pytest.raises(manager.CampaignValidationError, match="no longer asks"):
+            manager.validate_and_write_specs(config, inputs, ROOT, tmp_path)
+        assert not (tmp_path / "spec.json").exists()
+    else:
+        manager.validate_and_write_specs(config, inputs, ROOT, tmp_path)
+
+
+KERNELS = REQUEST | {"baseline_sha": "a" * 40, "targets": [TARGET | {"slug": "a", "points": None, "gpus": 1}]}
+RECORD = {"playbook": "set-problems", "schema": "set-problems-request/1", "issue": 5}
+SET = KERNELS | PROBLEM_SET
+SET["problem_set"] = SET["problem_set"] | {"problems": [{"problem": 1, "state": "executable", "slug": "a"}]}
+
+
+@pytest.mark.parametrize(
+    "proposed, asks, before, match",
+    [
+        (KERNELS, "false", None, None),
+        (KERNELS, "true", None, "asks for problems"),  # the agent took a problems issue for a kernels one
+        (SET, "false", None, "Only the hand-over"),  # or wrote a hand-over's request itself
+        (SET, "true", RECORD, "Only the hand-over"),
+        (KERNELS, "false", RECORD, None),  # the owner rewrote a problems issue into one for kernels
+        (KERNELS, "true", RECORD, "asks for problems"),
+        (SET, "true", SET, None),  # one handed over before, its words unchanged
+    ],
+)
+def test_a_routing_pass_starts_no_campaign_for_an_issue_that_asks_for_problems(
+    tmp_path, monkeypatch, proposed, asks, before, match
+):
+    monkeypatch.setattr(manager, "datetime", FrozenTime)
+    (tmp_path / "proposed").mkdir()
+    (tmp_path / "proposed/request.json").write_text(json.dumps(proposed))
+    if before:
+        (tmp_path / "campaign-progress").mkdir()
+        (tmp_path / "campaign-progress/request.json").write_text(json.dumps(before | {"source_sha256": "s"}))
+    env = {
+        "RUNNER_TEMP": str(tmp_path),
+        "ISSUE": "5",
+        "CAMPAIGN": "",
+        "SOURCE_SHA256": "s",
+        "RELABELED": "true",
+    }
+    env |= {"ASKS_PROBLEMS": asks, "REQUEST_RUN": "77" if before else ""}
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    if match:
+        with pytest.raises(ValueError, match=match):
+            manager.check_plan()
+    else:
+        manager.check_plan()
+        kept = json.loads((tmp_path / "proposed/request.json").read_text())
+        assert kept == proposed | {"source_sha256": "s"}

@@ -13,14 +13,25 @@ from aklr.core.contract.semantics import (
     DType,
     FiniteDistribution,
     LecunNormalDistribution,
+    StridedRows,
+    ToleranceBound,
 )
-from aklr.core.contract.spec import DTypeSpec, LayoutVariant, LayoutVariantsSpec, TensorSpec, axis
-from aklr.plugins.sglang.models.forward_mla_rocm.baseline import MlaVAbsorbBaseline, MlaVProjectBaseline
-from aklr.plugins.sglang.models.forward_mla_rocm.reference import MlaVAbsorbReference
+from aklr.core.contract.spec import DTypeSpec, LayoutFact, LayoutVariant, LayoutVariantsSpec, TensorSpec, axis
+from aklr.plugins.sglang.models.forward_mla_rocm.baseline import (
+    MlaVAbsorbBaseline,
+    MlaVProjectBaseline,
+    MlaVProjectLseBaseline,
+)
+from aklr.plugins.sglang.models.forward_mla_rocm.reference import MlaVAbsorbReference, MlaVProjectLseReference
 
-__all__ = ["CONTRACTS", "MLA_V_ABSORB", "MLA_V_PROJECT"]
+__all__ = ["CONTRACTS", "MLA_V_ABSORB", "MLA_V_PROJECT", "MLA_V_PROJECT_LSE"]
 
 _BF16 = DTypeSpec(any_of=(DType.BFLOAT16,))
+
+
+def _storage_facts(value: str) -> tuple[LayoutFact, ...]:
+    return (LayoutFact(location="arg", name="storage", expected_value=value),)
+
 
 # Not bmm@1.0: its row-major (batch, m, k) operands would take two transposing copies of sglang's (tokens,
 # heads, ...) tensors, and its trans_b baseline is aiter's, not the torch.bmm sglang runs here.
@@ -108,4 +119,49 @@ MLA_V_PROJECT = OpContract(
     baseline=MlaVProjectBaseline(),
 )
 
-CONTRACTS = (MLA_V_ABSORB, MLA_V_PROJECT)
+# mla_v_project and the hand-off of the verify's LSEs to the head exchange, which wants them dense.
+MLA_V_PROJECT_LSE = OpContract(
+    contract_id="mla_v_project_lse@1.0",
+    description=(
+        "mla_v_project and the copy of the verify's LSEs into the head exchange's buffer, in one op: per token "
+        "and head of the DCP group, output = attn_output . w_vc^T (sglang's _dcp_project_partials' torch.bmm on "
+        "the replicated bf16 weights, one bf16 rounding), and lse_out = lse bit for bit. attn_output's and lse's "
+        "rows are any distance apart, as sglang's verify slices them from a padded head count; the outputs are "
+        "dense."
+    ),
+    op_type="forward_mla_rocm",
+    axes=MLA_V_PROJECT.axes,
+    inputs={
+        "attn_output": MLA_V_PROJECT.inputs["attn_output"],
+        "w_vc": MLA_V_PROJECT.inputs["w_vc"],
+        "lse": TensorSpec(
+            description="This rank's log-sum-exp of every head's partial over its shard.",
+            shape=("n_tokens", "n_heads"),
+            dtype=DTypeSpec(any_of=(DType.FLOAT32,)),
+            distribution=FiniteDistribution(),
+        ),
+    },
+    outputs={
+        "output": MLA_V_PROJECT.outputs["output"],
+        "lse_out": TensorSpec(
+            description="lse, bit for bit, dense.",
+            shape=("n_tokens", "n_heads"),
+            dtype=DTypeSpec(any_of=(DType.FLOAT32,)),
+            error_bounds=ToleranceBound(absolute_tolerance=0, relative_tolerance=0),
+        ),
+    },
+    layout_variants=LayoutVariantsSpec(
+        by_name={
+            "row_major": LayoutVariant(detect_facts=_storage_facts("row_major")),
+            # attn_output and lse the leading heads of wider rows, as a padded verify output is sliced
+            "strided_rows": LayoutVariant(
+                layouts={"attn_output": StridedRows(), "lse": StridedRows()},
+                detect_facts=_storage_facts("strided_rows"),
+            ),
+        }
+    ),
+    reference=MlaVProjectLseReference(),
+    baseline=MlaVProjectLseBaseline(),
+)
+
+CONTRACTS = (MLA_V_ABSORB, MLA_V_PROJECT, MLA_V_PROJECT_LSE)

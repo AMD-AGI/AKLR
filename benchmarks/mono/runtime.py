@@ -133,7 +133,12 @@ def main(argv: list[str] | None = None) -> int:
         host["server_image_env"] = image_env
         check_draft_models(list(points.values()), Path(args.hub))
         print(f"[{utc_now()}] preparing the AgentX traces", flush=True)
-        prepare_traces(host, list(points.values()), out / "prepare_traces.log")
+        prepare_traces(
+            host,
+            list(points.values()),
+            out / "prepare_traces.log",
+            [f"{side} {point['exp_name']}" for side, point in points.items()],
+        )
         run.update(
             execution=execution,
             hardware=hardware,

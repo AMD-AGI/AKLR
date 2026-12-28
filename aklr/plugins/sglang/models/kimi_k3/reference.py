@@ -77,13 +77,16 @@ class KimiK3MoeFrontGemmReference(OpReference):
 
 
 class KimiK3MlaVcOutputGateReference(OpReference):
-    def reference(self, *, latent, vc_weight, gate, **_):
-        """Rounding points: the value projection and the sigmoid each round to bf16 before
-        their product."""
+    def reference(self, *, latent, vc_weight, gate, fp32_sigmoid=False, **_):
+        """Rounding points: the value projection rounds to bf16 before the product, and so does the sigmoid but
+        with ``fp32_sigmoid`` (aiter's fused_sigmoid_mul takes it in float32)."""
         values = rounded_to_bfloat16(torch.einsum("thk,hvk->thv", latent.float(), vc_weight.float())).flatten(
             1
         )
-        return {"output": (values * rounded_to_bfloat16(torch.sigmoid(gate.float()))).to(latent.dtype)}
+        sigmoid = torch.sigmoid(gate.float())
+        if not fp32_sigmoid:
+            sigmoid = rounded_to_bfloat16(sigmoid)
+        return {"output": (values * sigmoid).to(latent.dtype)}
 
 
 class KimiK3MlaPrefillGateReference(OpReference):

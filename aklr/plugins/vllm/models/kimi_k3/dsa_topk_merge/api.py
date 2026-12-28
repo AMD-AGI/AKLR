@@ -7,8 +7,8 @@ vLLM's ROCm sparse indexer (``rocm_aiter_sparse_attn_indexer``) merges each pref
 group with ``_merge_dcp_topk_global``, which the route replaces: a call the op takes is the op's, written into
 vLLM's topk_indices as vLLM's merge writes it; any other is vLLM's. Under DCP the indexer's chunks hold the same rows
 on every rank, each rank its own KV shard's columns: a rank whose shard of a chunk is empty passes 0-wide logits and
-no row_starts, which the op takes as 0. A rank sends about a quarter of the bytes vLLM's all-gather of every rank's
-candidates does (at 8192 rows 235 MB to 940 MB).
+no row_starts, which the op takes as 0. A rank sends about a fifth of the bytes vLLM's all-gather of every rank's
+candidates does (at 8192 rows 176 MB to 940 MB).
 
 The op's collectives wait on every rank of the group, so every rank must take the same verdict. The route decides
 from what every rank has alike: the rows, topk, the DCP size and interleave, the indices' layout, whether a graph is

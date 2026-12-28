@@ -24,7 +24,7 @@ Sources: `.github/workflows/ci.yaml` (`aiter-test`, `sglang-test` and `vllm-test
   and its count of demotions. A finding names the schema; a demotion's Point is in the report.
 - The run's artifacts `validation-report-<job>-<attempt>` for each of the three jobs, and
   `validation-check-sglang-test-<attempt>` and `validation-check-vllm-test-<attempt>` (`aklr/plugins/aiter` built and checked
-  in each image, no timing, no `schemas/`): `report.md` (one row per Point: verdict,
+  in each image, no timing, no sanitize or verify, no `schemas/`): `report.md` (one row per Point: verdict,
   what it was timed against, ratio, speedup, both medians, and its inputs: drawn, or the serving
   trace calls it was measured on and each one's ratio (`assets/traces/`); then the demotions, the schemas
   skipped for a `kernel.requires` the image misses, and the findings), `report.json` and `schemas/`

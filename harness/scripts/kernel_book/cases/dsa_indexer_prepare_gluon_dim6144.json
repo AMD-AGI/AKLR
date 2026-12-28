@@ -24,14 +24,6 @@
         ]
       }
     },
-    "kernel_3": {
-      "kernel": {
-        "dir": "aklr/plugins/sglang/layers/dsa_indexer/impls/triton/dsa_indexer_prepare_model_dim6144_q_lora_rank2048_n_heads32",
-        "anchor": [
-          "def _scale_and_inverse(x):"
-        ]
-      }
-    },
     "kernel_4.py": {
       "kernel": {
         "dir": "aklr/plugins/sglang/layers/dsa_indexer/impls/triton/dsa_indexer_prepare_model_dim6144_q_lora_rank2048_n_heads32",

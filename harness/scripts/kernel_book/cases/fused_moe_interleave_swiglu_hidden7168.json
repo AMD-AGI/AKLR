@@ -23,17 +23,26 @@
     },
     "kernel_3.py": {
       "kernel": {
-        "dir": "aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_interleave_has_swiglu_limit_gate_up_interleaved_model_dim7168_n_experts384_topk6_inter_dim384"
+        "dir": "aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_interleave_has_swiglu_limit_gate_up_interleaved_model_dim7168_n_experts384_topk6_inter_dim384",
+        "anchor": [
+          "total = _uniform(total)"
+        ]
       }
     },
     "kernel_4.py": {
       "kernel": {
-        "dir": "aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_interleave_has_swiglu_limit_gate_up_interleaved_model_dim7168_n_experts384_topk6_inter_dim768"
+        "dir": "aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_interleave_has_swiglu_limit_gate_up_interleaved_model_dim7168_n_experts384_topk6_inter_dim768",
+        "anchor": [
+          "ex = (ex < 8).select(fx.Int32(8), ex)"
+        ]
       }
     },
     "kernel_5.py": {
       "kernel": {
-        "dir": "aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_interleave_has_swiglu_limit_gate_up_interleaved_model_dim7168_n_experts385_topk7_inter_dim384"
+        "dir": "aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_interleave_has_swiglu_limit_gate_up_interleaved_model_dim7168_n_experts385_topk7_inter_dim384",
+        "anchor": [
+          "total = _uniform(total)"
+        ]
       }
     }
   }
