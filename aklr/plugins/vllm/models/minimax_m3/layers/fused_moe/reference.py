@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
+from typing import Any
+
 import torch
 
 from aklr.core.operator import Reference, SNRCriterion
+from aklr.core.operator.reference import Correctness
 
 TILE = 16  # the rows and bytes of a tile of aiter's shuffle_weight
 GROUP = 32  # the columns an e8m0 scale covers
@@ -17,8 +20,18 @@ FP4_VALUES = (0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, -0.0, -0.5, -1.0, -1.5, -2
 class MiniMaxM3FusedMoEReference(Reference):
     """The router in float64, then the experts one by one in float32, rounded where aiter rounds."""
 
-    # An activation two right kernels round apart may take another fp4 code, in either projection.
-    criteria = {"out": {torch.bfloat16: SNRCriterion(min_db=10)}}
+    # Measured over 6 seeds a size. Without the quantization a right kernel is 46 dB or more, and one that
+    # quantizes, leaves out a route or the shared expert or writes a row of zeros 21 or less.
+    criteria = {"out": {torch.bfloat16: SNRCriterion(min_db=40)}}
+    # An activation two right kernels round apart may take another fp4 code, in either projection: 28 dB or
+    # more. A quantization, a route or the shared expert left out gives 17 or less.
+    quantized_criterion = SNRCriterion(min_db=25)
+
+    def check(self, actual: dict[str, Any], expected: dict[str, Any]) -> Correctness:
+        is_quantized = len(expected["hidden_states"]) >= MXFP4_ROWS
+        criterion = self.quantized_criterion if is_quantized else type(self).criteria["out"][torch.bfloat16]
+        self.criteria = {"out": {torch.bfloat16: criterion}}
+        return super().check(actual, expected)
 
     def run(
         self,
