@@ -36,6 +36,12 @@ environment:
   name: shepherd
   deployment: false
 
+env:
+  # gh-aw takes every variable with PWD in its name for a password and saves no session that has its value. The runner's
+  # are the directory it was started in, which is part of every path of the checkout.
+  PWD: ""
+  OLDPWD: ""
+
 runs-on: aklr-shepherd
 timeout-minutes: 180
 # A round may read the traces itself, with a tool that starts about fifteen subagents.
