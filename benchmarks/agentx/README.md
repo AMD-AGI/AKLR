@@ -65,7 +65,7 @@ Set the repository variable `AKLR_AGENTX_SCHEDULE_ENABLED` to `true` to enable s
 
 ### 1.4 Publishing to the Site
 
-Every result on the site comes from `main`. Each CI writes only its own directory of the `site-data` branch. [site.yaml](../../.github/workflows/site.yaml) is the only workflow in the repository with `pages: write`, and it deploys this branch to GitHub Pages. **site.yaml** runs after each `AKLR-agentx-ci` run on `main` completes, or manually. It deploys the newest `site-data`: every directory with a `section.json`, plus a home page built from those files.
+Every result on the site comes from `main`. Each CI writes only its own directory of the `site-data` branch. [site.yaml](../../.github/workflows/site.yaml) is the only workflow in the repository with `pages: write`, and it deploys this branch to GitHub Pages. **site.yaml** runs after each `AKLR-agentx-ci` run on `main` completes, or manually. It deploys the newest `site-data`: every directory with a `section.json`, plus a home page built from those files. A machine switch at the top right of every page (but the kernels') shows one machine of [`../targets.yaml`](../targets.yaml) at a time; each `section.json` records its results on each machine under `machines`.
 
 ## 2. CLI Commands
 

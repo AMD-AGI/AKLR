@@ -140,6 +140,8 @@ def test_publish_keeps_the_reference_and_reuses_it_on_later_days(tmp_path):
     summary = read_json(section / "section.json")
     assert summary["id"] == "accuracy" and summary["status_counts"] == {"fail": 1}
     assert summary["last_run"]["run_id"] == "2"
+    assert summary["machines"]["mi355x"]["status_counts"] == {"fail": 1}
+    assert summary["machines"]["mi355x"]["last_run"]["run_id"] == "2"
 
 
 def test_a_later_run_of_the_same_date_wins_and_history_keeps_thirty_days(tmp_path):

@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from utils import history
@@ -41,8 +41,33 @@ def git_descends(commit: str, ancestor: str) -> bool:
     return done.returncode == 0
 
 
+def machine_summaries(rows: Iterable[dict]) -> dict[str, dict]:
+    """Each target's part of a section, for the dashboard's machine switch: its rows' status counts, when its
+    results last changed and the newest run that wrote one."""
+    machines: dict[str, dict] = {}
+    for row in rows:
+        entry = machines.setdefault(
+            row["target"]["id"], {"updated_at": None, "last_run": None, "targets": 0, "status_counts": {}}
+        )
+        # a row kept over an incomplete attempt counts as that attempt
+        attempt = row.get("last_attempt")
+        status = (attempt or row)["status"]
+        entry["targets"] += 1
+        entry["status_counts"][status] = entry["status_counts"].get(status, 0) + 1
+        at = (attempt or {}).get("at") or row.get("measured_at")
+        if at and (entry["updated_at"] is None or str(at) > entry["updated_at"]):
+            entry["updated_at"] = str(at)
+        run = attempt or row.get("source")
+        if isinstance(run, dict) and str(run.get("run_id", "")).isdigit():
+            last = entry["last_run"]
+            if last is None or int(run["run_id"]) > int(last["run_id"]):
+                entry["last_run"] = {key: run.get(key) for key in ("run_id", "run_url", "commit")}
+    return machines
+
+
 def write_summary(section: Path, section_id: str, title: dict, latest: dict, last_run: dict | None) -> None:
-    """The section's entry for the dashboard home page: its groups' status counts and last run."""
+    """The section's entry for the dashboard home page: its groups' status counts and last run, in all and on
+    each machine."""
     counts: dict[str, int] = {}
     for row in latest["groups"].values():
         # a row kept over an incomplete attempt counts as that attempt
@@ -59,6 +84,7 @@ def write_summary(section: Path, section_id: str, title: dict, latest: dict, las
             "last_run": last_run,
             "targets": len(latest["groups"]),
             "status_counts": counts,
+            "machines": machine_summaries(latest["groups"].values()),
         },
     )
 

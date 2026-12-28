@@ -7,6 +7,10 @@ A section may keep past states of itself under history/<key>/, each a section.js
 names, which the section's publisher re-renders with main's code. Each section gets a history.json that
 lists its latest and past states, and every page of the site a history menu (history.js) to switch
 between them.
+
+The machines are benchmarks/targets.yaml's. machines.json names them and each section's results on them, from
+the machines part of its section.json; the home page has a table of the sections for each machine, and every page
+but the kernels' a machine switch (machine.js) to show another machine's.
 """
 
 from __future__ import annotations
@@ -20,7 +24,13 @@ import sys
 from html import escape
 from pathlib import Path
 
+import yaml
+
 SECTION_SCHEMA = 1
+TARGETS = Path(__file__).resolve().parents[2] / "benchmarks" / "targets.yaml"
+MACHINE_SCRIPT = Path(__file__).with_name("machine.js")
+# Sections whose results are not of one machine: their pages get no machine switch, and every machine their row.
+MACHINE_FREE = {"kernels"}
 SECTION_ID = re.compile(r"[a-z][a-z0-9-]*")
 HISTORY = "history"
 HISTORY_KEY = re.compile(r"[A-Za-z0-9_-]+")
@@ -348,6 +358,50 @@ def read_sections(data: Path) -> list[dict]:
     return sections
 
 
+def read_machines(path: Path) -> list[dict]:
+    """targets.yaml's machines in order, the first the one the site shows first."""
+    targets = (yaml.safe_load(path.read_text()) or {}).get("targets")
+    if not isinstance(targets, dict) or not targets:
+        raise ValueError(f"{path}: needs a targets mapping")
+    return [
+        {
+            "target": target,
+            "name": str(entry["machine"]),
+            "arch": str(entry["arch"]),
+            "runner": str(entry["runner"]),
+        }
+        for target, entry in targets.items()
+    ]
+
+
+def machine_parts(section: dict, default: str) -> dict[str, dict] | None:
+    """The section's results on each machine, None for a section whose results are of no one machine. A section
+    published before it recorded its machines is all of the default one."""
+    if section["id"] in MACHINE_FREE:
+        return None
+    machines = section.get("machines")
+    if isinstance(machines, dict):
+        return {target: part for target, part in machines.items() if isinstance(part, dict)}
+    return {default: {key: section.get(key) for key in ("updated_at", "last_run", "status_counts")}}
+
+
+def machines_of(machines: list[dict], sections: list[dict]) -> dict:
+    """machines.json: the machines, and when each section's results on each were last updated, by which run."""
+    default = machines[0]["target"]
+    parts = {}
+    for section in sections:
+        mine = machine_parts(section, default)
+        if mine is not None:
+            parts[section["id"]] = {
+                target: {
+                    "updated_at": part.get("updated_at"),
+                    "run_id": (part.get("last_run") or {}).get("run_id"),
+                }
+                for target, part in mine.items()
+            }
+    return {"schema": 1, "default": default, "machines": machines, "sections": parts}
+
+
 def state_entry(key: str, section: dict) -> dict:
     run = section.get("last_run") or {}
     url = str(run.get("run_url") or "")
@@ -401,8 +455,9 @@ def relative(target: Path, start: Path) -> str:
     return "" if path == "." else path + "/"
 
 
-def add_history_menu(site: Path, directory: Path) -> int:
-    """Load history.js on every page of a section, naming the state and path the page belongs to."""
+def add_history_menu(site: Path, directory: Path, machine_switch: bool = False) -> int:
+    """Load history.js on every page of a section, naming the state and path the page belongs to, and
+    machine.js after it on a section of machines."""
     pages = 0
     for page in sorted(directory.rglob("*.html")):
         parts = page.relative_to(directory).parts
@@ -416,6 +471,8 @@ def add_history_menu(site: Path, directory: Path) -> int:
             f' data-history-key="{escape(key)}"'
             f' data-history-page="{escape(page.relative_to(state).as_posix())}"></script>'
         )
+        if machine_switch:
+            tag += f'<script src="{escape(relative(site, page.parent))}machine.js" defer></script>'
         html = page.read_text()
         at = html.rfind("</body>")
         page.write_text(html[:at] + tag + html[at:] if at >= 0 else html + tag)
@@ -437,12 +494,21 @@ def status_counts(counts: object) -> str:
     return '<span class="counts">' + '<span class="sep">·</span>'.join(items) + "</span>"
 
 
-def section_row(section: dict) -> str:
+def section_row(section: dict, part: dict | None) -> str:
+    """The section's row of one machine's table: part is its results on the machine, None for none."""
     title = section.get("title") or {}
     en = escape(str(title.get("en") or section["id"]))
     zh = escape(str(title.get("zh") or title.get("en") or section["id"]))
     href = escape(f"{section['id']}/{section['path']}")
-    run = section.get("last_run") or {}
+    link = f'<td class="section"><a data-href="{href}" href="{href}">{both(en, zh)}</a></td>'
+    history = f'<td class="history" data-history-section="{escape(section["id"])}/"></td>'
+    if part is None:
+        none = both("No results", "暂无结果")
+        return (
+            f'<tr>{link}<td class="mono">—</td><td>—</td>'
+            f'<td><span class="counts"><span class="st"><i></i>{none}</span></span></td>{history}</tr>'
+        )
+    run = part.get("last_run") or {}
     url = str(run.get("run_url") or "")
     latest = (
         f'<a href="{escape(url)}">{both("run", "运行")} {escape(str(run.get("run_id", "")))}</a> · '
@@ -450,15 +516,23 @@ def section_row(section: dict) -> str:
         if url.startswith("https://")
         else "—"
     )
-    updated = escape(when(section["updated_at"])) if section.get("updated_at") else "—"
+    updated = escape(when(part["updated_at"])) if part.get("updated_at") else "—"
     return (
-        f'<tr><td class="section"><a data-href="{href}" href="{href}">{both(en, zh)}</a></td>'
-        f'<td class="mono">{updated}</td><td>{latest}</td><td>{status_counts(section.get("status_counts"))}</td>'
-        f'<td class="history" data-history-section="{escape(section["id"])}/"></td></tr>'
+        f'<tr>{link}<td class="mono">{updated}</td><td>{latest}</td>'
+        f"<td>{status_counts(part.get('status_counts'))}</td>{history}</tr>"
     )
 
 
-def render_home(sections: list[dict], commit: str) -> str:
+def machine_table(sections: list[dict], machine: str, default: str, first: bool) -> str:
+    """One machine's rows, shown for the first machine until machine.js shows the chosen one's."""
+    rows = []
+    for section in sections:
+        parts = machine_parts(section, default)
+        rows.append(section_row(section, section if parts is None else parts.get(machine)))
+    return f'<tbody data-machine="{escape(machine)}"{"" if first else " hidden"}>{"".join(rows)}</tbody>'
+
+
+def render_home(sections: list[dict], commit: str, machines: list[dict]) -> str:
     head = "".join(
         f"<th>{both(en, zh)}</th>"
         for en, zh in (
@@ -469,8 +543,13 @@ def render_home(sections: list[dict], commit: str) -> str:
             ("History", "历史"),
         )
     )
+    default = machines[0]["target"]
+    bodies = "".join(
+        machine_table(sections, machine["target"], default, index == 0)
+        for index, machine in enumerate(machines)
+    )
     table = (
-        f"<table><thead><tr>{head}</tr></thead><tbody>{''.join(section_row(s) for s in sections)}</tbody></table>"
+        f"<table><thead><tr>{head}</tr></thead>{bodies}</table>"
         if sections
         else f'<div class="empty">{both("No results published yet.", "暂无已发布的结果。")}</div>'
     )
@@ -486,7 +565,7 @@ def render_home(sections: list[dict], commit: str) -> str:
 <title>{TITLE["en"]}</title>
 <style>{STYLE}</style>
 <script>{SCRIPT % titles}</script>
-<script src="history.js" defer></script>
+<script src="history.js" defer></script><script src="machine.js" defer></script>
 </head><body><div class="wrap">
 <header><div class="brand"><div class="mark mono">A</div><div><b>AKLR</b><small>{both("CI results on main", "main 分支 CI 结果")}</small></div></div>
 <div class="right">{live}<div class="lang" role="group" aria-label="Language / 语言"><button type="button" data-set-lang="en" aria-pressed="true">EN</button><button type="button" data-set-lang="zh" aria-pressed="false">中文</button></div></div></header>
@@ -510,22 +589,28 @@ def main(argv: list[str] | None = None) -> int:
         metavar="SECTION",
         help="section id to leave out of the site; repeatable",
     )
+    parser.add_argument("--targets", type=Path, default=TARGETS, help="the machines' benchmarks/targets.yaml")
     args = parser.parse_args(argv)
     try:
         sections = [section for section in read_sections(args.data) if section["id"] not in args.hide]
-    except (OSError, ValueError, KeyError, TypeError) as error:
+        machines = read_machines(args.targets)
+    except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     args.out.mkdir(parents=True)
     (args.out / "history.js").write_text(HISTORY_SCRIPT)
+    (args.out / "machine.js").write_text(MACHINE_SCRIPT.read_text())
+    (args.out / "machines.json").write_text(
+        json.dumps(machines_of(machines, sections), ensure_ascii=False, indent=1) + "\n"
+    )
     for section in sections:
         shutil.copytree(args.data / section["id"], args.out / section["id"])
         directory = args.out / section["id"]
         states = history_of(directory, section)
         (directory / "history.json").write_text(json.dumps(states, ensure_ascii=False, indent=1) + "\n")
-        pages = add_history_menu(args.out, directory)
+        pages = add_history_menu(args.out, directory, section["id"] not in MACHINE_FREE)
         print(f"{section['id']}: {len(states['entries']) - 1} past state(s), history menu on {pages} page(s)")
-    (args.out / "index.html").write_text(render_home(sections, args.commit))
+    (args.out / "index.html").write_text(render_home(sections, args.commit, machines))
     print(f"Built {len(sections)} section(s) from site-data {args.commit[:12]}")
     return 0
 

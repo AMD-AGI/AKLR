@@ -87,6 +87,11 @@ def test_a_run_replaces_only_its_targets(tmp_path, published):
     summary = read_json(section / "section.json")
     assert (summary["id"], summary["path"], summary["last_run"]) == ("agentx", "index.html", source("2"))
     assert (summary["targets"], summary["status_counts"]) == (3, {"ok": 3})
+    # the dashboard's machine switch: the machine's targets, and the newest run that wrote one
+    mi355x = summary["machines"]["mi355x"]
+    assert (mi355x["targets"], mi355x["status_counts"]) == (3, {"ok": 3})
+    assert mi355x["last_run"] == {key: source("2")[key] for key in ("run_id", "run_url", "commit")}
+    assert list(summary["machines"]) == ["mi355x"]
     index = (section / "index.html").read_text()
     assert 'href="https://github.com/o/r/commit/22222222"><code>22222222</code>' in index
     assert index.count('href="../index.html"') == 2

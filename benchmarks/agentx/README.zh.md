@@ -64,7 +64,7 @@ flowchart TD
 
 ### 1.4 发布到站点
 
-站点上的所有结果都来自 `main`。各个 CI 只写 `site-data` 分支中属于自己的目录。整个仓库只有 [site.yaml](../../.github/workflows/site.yaml) 有 `pages: write` 权限，由它把这个分支部署到 GitHub Pages。**site.yaml** 在 `main` 上的每次 `AKLR-agentx-ci` 运行结束后触发，也可以手动运行。它部署最新的 `site-data`：所有带 `section.json` 的目录，以及根据这些文件生成的首页。
+站点上的所有结果都来自 `main`。各个 CI 只写 `site-data` 分支中属于自己的目录。整个仓库只有 [site.yaml](../../.github/workflows/site.yaml) 有 `pages: write` 权限，由它把这个分支部署到 GitHub Pages。**site.yaml** 在 `main` 上的每次 `AKLR-agentx-ci` 运行结束后触发，也可以手动运行。它部署最新的 `site-data`：所有带 `section.json` 的目录，以及根据这些文件生成的首页。每个页面（Kernel 页除外）右上角有机器切换按钮，一次只显示 [`../targets.yaml`](../targets.yaml) 中的一台机器；各 `section.json` 在 `machines` 下记录每台机器上的结果。
 
 ## 2. CLI 命令介绍
 

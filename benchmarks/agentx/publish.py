@@ -17,7 +17,7 @@ from pathlib import Path
 from utils import history
 from utils.files import read_json, utc_now, write_json
 from utils.gh import repo_url
-from utils.site import remove_tree
+from utils.site import machine_summaries, remove_tree
 
 from agentx.model_config import ConfigError, select_runs
 from agentx.report import COMPARED_BASELINE, write_report
@@ -59,6 +59,7 @@ def section_summary(manifest: dict, source: dict) -> dict:
         "last_run": source,
         "targets": len(manifest["targets"]),
         "status_counts": counts,
+        "machines": machine_summaries(manifest["targets"]),
         "commits": source_commits(manifest),
     }
 
