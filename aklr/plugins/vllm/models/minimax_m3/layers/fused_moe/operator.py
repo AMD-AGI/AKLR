@@ -9,6 +9,7 @@ from aklr.core.operator import Axis, Definition, Operator, Scalar, Tensor
 from aklr.plugins.vllm.models.minimax_m3.layers.fused_moe.baseline import MiniMaxM3FusedMoEBaseline
 from aklr.plugins.vllm.models.minimax_m3.layers.fused_moe.initializer import MiniMaxM3FusedMoEInitializer
 from aklr.plugins.vllm.models.minimax_m3.layers.fused_moe.reference import MiniMaxM3FusedMoEReference
+from aklr.plugins.vllm.models.minimax_m3.layout import is_dense
 
 BF16 = (torch.bfloat16,)
 FP32 = (torch.float32,)
@@ -103,12 +104,12 @@ class MiniMaxM3FusedMoE(Operator):
 
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
-        """Whether the rows are contiguous and the weights marked shuffled, the shared expert's after the
+        """Whether the tensors are contiguous and the weights marked shuffled, the shared expert's after the
         routed experts'.
         """
         return (
             super().supports(call)
-            and call["hidden_states"].is_contiguous()
+            and is_dense(call)
             and all(getattr(call[name], "is_shuffled", False) for name in ("w1", "w2"))
             and call["w1"].shape[0] == call["router_weight"].shape[0] + 1
         )

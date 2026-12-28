@@ -24,6 +24,7 @@ from aklr.plugins.vllm.models.minimax_m3.layers.nvfp4_attention.reference import
     MiniMaxM3Nvfp4IndexTopkReference,
     MiniMaxM3Nvfp4SparseDecodeReference,
 )
+from aklr.plugins.vllm.models.minimax_m3.layout import is_dense
 
 BF16 = (torch.bfloat16,)
 FP8 = (torch.float8_e4m3fn,)
@@ -123,12 +124,13 @@ class MiniMaxM3Nvfp4IndexTopk(Operator):
 
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
-        """Whether every request has query_len rows, and index_q and seq_lens are contiguous."""
+        """Whether every request has query_len rows, and the tensors are contiguous, the cache and its table
+        but for their first dimension.
+        """
         return (
             super().supports(call)
             and _has_whole_requests(call, "index_q")
-            and call["index_q"].is_contiguous()
-            and call["seq_lens"].is_contiguous()
+            and is_dense(call, index_cache=1, index_block_table=1)
         )
 
 
@@ -161,12 +163,13 @@ class MiniMaxM3Nvfp4IndexTopkCp(DistOperator):
 
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
-        """Whether every request has query_len rows, and index_q and seq_lens are contiguous."""
+        """Whether every request has query_len rows, and the tensors are contiguous, the cache and its table
+        but for their first dimension.
+        """
         return (
             super().supports(call)
             and _has_whole_requests(call, "index_q")
-            and call["index_q"].is_contiguous()
-            and call["seq_lens"].is_contiguous()
+            and is_dense(call, index_cache=1, index_block_table=1)
         )
 
 
@@ -254,12 +257,12 @@ class MiniMaxM3Nvfp4AttentionFront(Operator):
 
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
-        """Whether every request has query_len rows, a row of qkv the heads given, and seq_lens is
-        contiguous.
+        """Whether every request has query_len rows, a row of qkv the heads given, and the tensors are
+        contiguous, the caches and the table but for their first dimension.
         """
         if not super().supports(call) or not _has_whole_requests(call, "qkv"):
             return False
-        if not call["seq_lens"].is_contiguous():
+        if not is_dense(call, kv_cache=1, index_cache=1, index_block_table=1):
             return False
         held = call["num_heads"] + call["kv_cache"].shape[1] + call["num_index_heads"] + 1
         return bool(call["qkv"].shape[1] == held * call["q_norm_weight"].shape[0])
@@ -334,9 +337,7 @@ class MiniMaxM3Nvfp4SparseDecode(Operator):
             super().supports(call)
             and _has_whole_requests(call, "q")
             and call["kv_cache"].shape[1] == 2 * call["topk_ids"].shape[0]
-            and call["q"].is_contiguous()
-            and call["seq_lens"].is_contiguous()
-            and all(call[name][:1].is_contiguous() for name in ("kv_cache", "topk_ids", "block_table"))
+            and is_dense(call, kv_cache=1, topk_ids=1, block_table=1)
         )
 
 

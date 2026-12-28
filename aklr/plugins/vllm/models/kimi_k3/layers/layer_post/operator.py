@@ -9,6 +9,7 @@ from aklr.core.operator import Axis, Definition, DistOperator, Scalar, Tensor
 from aklr.plugins.vllm.models.kimi_k3.layers.layer_post.baseline import KimiK3LayerPostBaseline
 from aklr.plugins.vllm.models.kimi_k3.layers.layer_post.initializer import KimiK3LayerPostInitializer
 from aklr.plugins.vllm.models.kimi_k3.layers.layer_post.reference import KimiK3LayerPostReference
+from aklr.plugins.vllm.models.kimi_k3.layout import is_dense
 
 m = Axis(name="m", description="tokens")
 h = Axis(name="h", description="hidden size")
@@ -131,5 +132,11 @@ class KimiK3LayerPost(DistOperator):
 
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
-        """Whether blocks holds the blocks read."""
-        return super().supports(call) and bool(call["num_blocks"] <= call["blocks"].shape[1])
+        """Whether blocks holds the blocks read, and the tensors are contiguous, blocks but for the distances
+        between tokens and blocks.
+        """
+        return (
+            super().supports(call)
+            and bool(call["num_blocks"] <= call["blocks"].shape[1])
+            and is_dense(call, blocks=2)
+        )

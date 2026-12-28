@@ -18,6 +18,7 @@ from aklr.plugins.vllm.models.kimi_k3.layers.dsa_sparse_mla.reference import (
     KimiK3DSASparseMLAReference,
     KimiK3DSATokenShardReference,
 )
+from aklr.plugins.vllm.models.kimi_k3.layout import is_dense
 
 m = Axis(name="m", description="rows of the step")
 heads = Axis(name="heads", description="query heads of every rank")
@@ -112,13 +113,13 @@ class KimiK3DSASparseMLA(Operator):
 
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
-        """Whether the tensors' last dimensions are contiguous, req_id is, and a KV row starts at 16 bytes."""
-        cache = call["kv_cache"]
+        """Whether the tensors are contiguous, but for the distances between rows and heads, and a KV row
+        starts at 16 bytes.
+        """
         return (
             super().supports(call)
-            and all(call[name].stride(-1) == 1 for name in ("q", "kv_cache", "topk_indices", "block_table"))
-            and call["req_id"].is_contiguous()
-            and cache.data_ptr() % 16 == cache.stride(0) % 16 == 0
+            and is_dense(call, q=2, kv_cache=1, topk_indices=1, block_table=1)
+            and call["kv_cache"].data_ptr() % 16 == call["kv_cache"].stride(0) % 16 == 0
         )
 
 
@@ -196,10 +197,8 @@ class KimiK3DSATokenShard(DistOperator):
         """Whether there are at most 64 requests, and the tensors are contiguous, kv_cache and topk_indices
         but for the distance between their rows.
         """
-        names = ("q", "req_id", "seq_lens", "block_table", "w_uv", "out")
         return (
             super().supports(call)
             and len(call["seq_lens"]) <= 64
-            and all(call[name].is_contiguous() for name in names)
-            and call["kv_cache"].stride(1) == call["topk_indices"].stride(1) == 1
+            and is_dense(call, kv_cache=1, topk_indices=1)
         )

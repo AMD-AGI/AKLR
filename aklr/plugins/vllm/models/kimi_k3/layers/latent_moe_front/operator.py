@@ -11,6 +11,7 @@ from aklr.plugins.vllm.models.kimi_k3.layers.latent_moe_front.initializer import
     KimiK3LatentMoEFrontInitializer,
 )
 from aklr.plugins.vllm.models.kimi_k3.layers.latent_moe_front.reference import KimiK3LatentMoEFrontReference
+from aklr.plugins.vllm.models.kimi_k3.layout import is_dense
 
 m = Axis(name="m", description="tokens")
 h = Axis(name="h", description="hidden size")
@@ -82,3 +83,8 @@ class KimiK3LatentMoEFront(Operator):
         return {
             name: torch.empty(shape, dtype=dtype, device="meta") for name, (shape, dtype) in shapes.items()
         }
+
+    @classmethod
+    def supports(cls, call: dict[str, Any]) -> bool:
+        """Whether every tensor is contiguous."""
+        return super().supports(call) and is_dense(call)

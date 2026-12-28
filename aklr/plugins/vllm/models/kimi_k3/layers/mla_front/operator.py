@@ -15,6 +15,7 @@ from aklr.plugins.vllm.models.kimi_k3.layers.mla_front.reference import (
     KimiK3DSAFrontReference,
     KimiK3MLAFrontReference,
 )
+from aklr.plugins.vllm.models.kimi_k3.layout import is_dense
 
 m = Axis(name="m", description="tokens")
 h = Axis(name="h", description="hidden size")
@@ -115,9 +116,10 @@ class KimiK3MLAFront(DistOperator):
 
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
-        """Whether blocks has room for the blocks read and written, and delta is contiguous."""
-        delta = call["delta"]
-        return super().supports(call) and _has_room(call) and (delta is None or delta.is_contiguous())
+        """Whether blocks has room for the blocks read and written, and the tensors are contiguous, blocks but
+        for the distances between tokens and blocks.
+        """
+        return super().supports(call) and _has_room(call) and is_dense(call, blocks=2)
 
 
 class KimiK3DSAFront(DistOperator):
@@ -163,9 +165,10 @@ class KimiK3DSAFront(DistOperator):
 
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
-        """Whether blocks has room for the blocks read and written, and delta is contiguous."""
-        delta = call["delta"]
-        return super().supports(call) and _has_room(call) and (delta is None or delta.is_contiguous())
+        """Whether blocks has room for the blocks read and written, and the tensors are contiguous, blocks but
+        for the distances between tokens and blocks.
+        """
+        return super().supports(call) and _has_room(call) and is_dense(call, blocks=2)
 
 
 def _rope(call: dict[str, Any]) -> int:

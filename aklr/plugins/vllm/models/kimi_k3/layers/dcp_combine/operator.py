@@ -18,6 +18,7 @@ from aklr.plugins.vllm.models.kimi_k3.layers.dcp_combine.reference import (
     KimiK3DCPCombineGateReference,
     KimiK3DCPCombineReference,
 )
+from aklr.plugins.vllm.models.kimi_k3.layout import is_dense
 
 m = Axis(name="m", description="rows of the step, a graph's padding with them")
 heads = Axis(name="heads", description="attention heads of every rank")
@@ -84,6 +85,13 @@ class KimiK3DCPCombine(DistOperator):
     def infer_outputs(cls, call: dict[str, Any]) -> dict[str, torch.Tensor]:
         return {}
 
+    @classmethod
+    def supports(cls, call: dict[str, Any]) -> bool:
+        """Whether the tensors are contiguous, partials and lse but for the distances between rows and
+        heads.
+        """
+        return super().supports(call) and is_dense(call, partials=2, lse=2)
+
 
 class KimiK3DCPCombineGate(DistOperator):
     """The same merge with what a DSA layer of Kimi-K3.1 computes about it: each head's projection from the
@@ -133,11 +141,11 @@ class KimiK3DCPCombineGate(DistOperator):
 
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
-        """Whether the tensors are contiguous, partials but for even distances between its rows and heads."""
-        partials = call["partials"]
+        """Whether the tensors are contiguous, partials and lse but for the distances between rows and heads,
+        those of partials even.
+        """
         return (
             super().supports(call)
-            and all(call[name].is_contiguous() for name in ("w_uv", "gate", "out"))
-            and partials.stride(2) == 1
-            and partials.stride(0) % 2 == partials.stride(1) % 2 == 0
+            and is_dense(call, partials=2, lse=2)
+            and call["partials"].stride(0) % 2 == call["partials"].stride(1) % 2 == 0
         )

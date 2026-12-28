@@ -9,6 +9,7 @@ from aklr.core.operator import Axis, Definition, DistOperator, Scalar, Tensor
 from aklr.plugins.vllm.models.minimax_m3.layers.moe_tail.baseline import MiniMaxM3MoETailBaseline
 from aklr.plugins.vllm.models.minimax_m3.layers.moe_tail.initializer import MiniMaxM3MoETailInitializer
 from aklr.plugins.vllm.models.minimax_m3.layers.moe_tail.reference import MiniMaxM3MoETailReference
+from aklr.plugins.vllm.models.minimax_m3.layout import is_dense
 
 BF16 = (torch.bfloat16,)
 
@@ -90,5 +91,4 @@ class MiniMaxM3MoETail(DistOperator):
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
         """Whether every tensor is contiguous."""
-        tensors = (value for value in call.values() if isinstance(value, torch.Tensor))
-        return super().supports(call) and all(tensor.is_contiguous() for tensor in tensors)
+        return super().supports(call) and is_dense(call)

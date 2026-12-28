@@ -9,6 +9,7 @@ from aklr.core.operator import Axis, Definition, Operator, Tensor
 from aklr.plugins.vllm.models.kimi_k3.layers.dsa_indexer_kv.baseline import KimiK3DSAIndexerKVBaseline
 from aklr.plugins.vllm.models.kimi_k3.layers.dsa_indexer_kv.initializer import KimiK3DSAIndexerKVInitializer
 from aklr.plugins.vllm.models.kimi_k3.layers.dsa_indexer_kv.reference import KimiK3DSAIndexerKVReference
+from aklr.plugins.vllm.models.kimi_k3.layout import is_dense
 
 m = Axis(name="m", description="tokens")
 h = Axis(name="h", description="hidden size")
@@ -47,5 +48,4 @@ class KimiK3DSAIndexerKV(Operator):
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
         """Whether every tensor is contiguous."""
-        tensors = (value for value in call.values() if isinstance(value, torch.Tensor))
-        return super().supports(call) and all(tensor.is_contiguous() for tensor in tensors)
+        return super().supports(call) and is_dense(call)

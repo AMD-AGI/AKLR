@@ -13,6 +13,7 @@ from aklr.plugins.vllm.models.minimax_m3.layers.attention_norm.initializer impor
 from aklr.plugins.vllm.models.minimax_m3.layers.attention_norm.reference import (
     MiniMaxM3AttentionNormReference,
 )
+from aklr.plugins.vllm.models.minimax_m3.layout import is_dense
 
 BF16 = (torch.bfloat16,)
 
@@ -99,5 +100,4 @@ class MiniMaxM3AttentionNorm(DistOperator):
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
         """Whether every tensor is contiguous."""
-        tensors = (value for value in call.values() if isinstance(value, torch.Tensor))
-        return super().supports(call) and all(tensor.is_contiguous() for tensor in tensors)
+        return super().supports(call) and is_dense(call)

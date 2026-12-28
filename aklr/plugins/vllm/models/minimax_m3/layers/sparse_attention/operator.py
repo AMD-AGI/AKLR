@@ -15,6 +15,7 @@ from aklr.plugins.vllm.models.minimax_m3.layers.sparse_attention.initializer imp
 from aklr.plugins.vllm.models.minimax_m3.layers.sparse_attention.reference import (
     MiniMaxM3SparseDecodeReference,
 )
+from aklr.plugins.vllm.models.minimax_m3.layout import is_dense
 
 BF16 = (torch.bfloat16,)
 FP8 = (torch.float8_e4m3fn,)
@@ -109,12 +110,13 @@ class MiniMaxM3SparseDecode(Operator):
 
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
-        """Whether q is contiguous and the two views are of one buffer, a block's keys and values in the same
-        16 pages.
+        """Whether the tensors are contiguous, the index's and block_table but for the distances between rows,
+        blocks and tokens, and the two views are of one buffer, a block's keys and values in the same 16
+        pages.
         """
         return (
             super().supports(call)
-            and call["q"].is_contiguous()
+            and is_dense(call, index_q=1, index_k_cache=2, index_block_table=1, block_table=1)
             and call["k_cache"].shape[0] == call["v_cache"].shape[0] + 8
             and call["q"].shape[0] == call["seq_lens"].shape[0] * call["query_len"]
         )

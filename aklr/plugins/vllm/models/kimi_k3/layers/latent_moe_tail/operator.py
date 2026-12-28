@@ -18,6 +18,7 @@ from aklr.plugins.vllm.models.kimi_k3.layers.latent_moe_tail.reference import (
     KimiK3LatentMoETailReference,
     KimiK3LatentUpProjReference,
 )
+from aklr.plugins.vllm.models.kimi_k3.layout import is_dense
 
 m = Axis(name="m", description="tokens")
 h = Axis(name="h", description="hidden size")
@@ -69,6 +70,11 @@ class KimiK3LatentMoETail(DistOperator):
     baseline = KimiK3LatentMoETailBaseline
     initializer = KimiK3LatentMoETailInitializer
 
+    @classmethod
+    def supports(cls, call: dict[str, Any]) -> bool:
+        """Whether every tensor is contiguous."""
+        return super().supports(call) and is_dense(call)
+
 
 class KimiK3LatentUpProj(Operator):
     """What the end of a latent MoE layer of Kimi-K3 computes between its two sums over the ranks."""
@@ -109,9 +115,4 @@ class KimiK3LatentUpProj(Operator):
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
         """Whether the tensors are contiguous, hidden_shard but for the distance between its rows."""
-        return (
-            super().supports(call)
-            and call["latent"].is_contiguous()
-            and call["up_weight"].is_contiguous()
-            and call["hidden_shard"].stride(1) == 1
-        )
+        return super().supports(call) and is_dense(call, hidden_shard=1)

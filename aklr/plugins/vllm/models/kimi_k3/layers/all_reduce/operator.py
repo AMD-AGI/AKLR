@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
+from typing import Any
+
 import torch
 
 from aklr.core.operator import Axis, Definition, DistOperator, Tensor
 from aklr.plugins.vllm.models.kimi_k3.layers.all_reduce.baseline import KimiK3AllReduceBaseline
 from aklr.plugins.vllm.models.kimi_k3.layers.all_reduce.initializer import KimiK3AllReduceInitializer
 from aklr.plugins.vllm.models.kimi_k3.layers.all_reduce.reference import KimiK3AllReduceReference
+from aklr.plugins.vllm.models.kimi_k3.layout import is_dense
 
 m = Axis(name="m", description="rows of the step")
 width = Axis(name="width", description="7168 for the hidden rows, 3584 for the routed experts' latent")
@@ -38,3 +41,8 @@ class KimiK3AllReduce(DistOperator):
     reference = KimiK3AllReduceReference
     baseline = KimiK3AllReduceBaseline
     initializer = KimiK3AllReduceInitializer
+
+    @classmethod
+    def supports(cls, call: dict[str, Any]) -> bool:
+        """Whether every tensor is contiguous."""
+        return super().supports(call) and is_dense(call)

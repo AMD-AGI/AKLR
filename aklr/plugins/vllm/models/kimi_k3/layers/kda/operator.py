@@ -30,6 +30,7 @@ from aklr.plugins.vllm.models.kimi_k3.layers.kda.reference import (
     KimiK3KDAVerifyReference,
     KimiK3KDAWindowsReference,
 )
+from aklr.plugins.vllm.models.kimi_k3.layout import is_dense
 
 m = Axis(name="m", description="tokens, request by request")
 requests = Axis(name="requests", description="requests, each of m / requests tokens")
@@ -165,9 +166,8 @@ class KimiK3KDAVerify(Operator):
         """
         return (
             super().supports(call)
-            and all(call[name].is_contiguous() for name in ("conv_weight", "core_attn_out", "state_indices"))
+            and is_dense(call, mixed_qkv=1, g=1, beta=1, output_gate=1, states=1)
             and _are_apart(2, *(call[name] for name in ("mixed_qkv", "g", "output_gate")))
-            and _are_apart(1, call["beta"])
             and _is_pool(call["states"])
         )
 
@@ -232,13 +232,13 @@ class KimiK3KDAPre(Operator):
 
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
-        """Whether blocks has room for the blocks read and written, and the slots lie as the kernels read
-        them.
+        """Whether blocks has room for the blocks read and written, the slots lie as the kernels read them,
+        and the other tensors are contiguous, blocks but for the distances between tokens and blocks.
         """
         return (
             super().supports(call)
             and _has_room(call)
-            and call["state_indices"].is_contiguous()
+            and is_dense(call, blocks=2, states=1)
             and _is_pool(call["states"])
         )
 
@@ -281,13 +281,13 @@ class KimiK3KDAPreFp8(Operator):
 
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
-        """Whether blocks has room for the blocks read and written, and the slots lie as the kernels read
-        them.
+        """Whether blocks has room for the blocks read and written, the slots lie as the kernels read them,
+        and the other tensors are contiguous, blocks but for the distances between tokens and blocks.
         """
         return (
             super().supports(call)
             and _has_room(call)
-            and call["state_indices"].is_contiguous()
+            and is_dense(call, blocks=2, states=1)
             and _is_pool(call["states"])
         )
 
@@ -357,12 +357,7 @@ class KimiK3KDAWindows(Operator):
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
         """Whether the tensors are contiguous, but for the distance between the rows and between the slots."""
-        names = ("a_log", "dt_bias", "state_indices", "num_accepted_tokens")
-        return (
-            super().supports(call)
-            and all(call[name].is_contiguous() for name in names)
-            and _are_apart(1, *(call[name] for name in ("convolved", "g", "beta", "recurrent")))
-        )
+        return super().supports(call) and is_dense(call, convolved=1, g=1, beta=1, recurrent=1)
 
 
 class KimiK3KDAPrefill(Operator):
@@ -415,14 +410,12 @@ class KimiK3KDAPrefill(Operator):
 
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
-        """Whether out and what the layer holds are contiguous, but for the distance between the slots, and a
-        slot starts at 16 bytes. A kernel copies the tokens' rows that are not.
+        """Whether the tensors are contiguous, but for the distance between the slots, and a slot starts at 16
+        bytes. A kernel copies the tokens' rows that are not.
         """
-        recurrent = call["recurrent"]
-        names = ("a_log", "dt_bias", "has_initial_state", "starts", "out")
         return (
             super().supports(call)
-            and all(call[name].is_contiguous() for name in names)
-            and _are_apart(4, recurrent)
-            and recurrent.data_ptr() % 16 == 0
+            and is_dense(call, q=3, k=3, v=3, g=3, beta=2, recurrent=1)
+            and _are_apart(4, call["recurrent"])
+            and call["recurrent"].data_ptr() % 16 == 0
         )

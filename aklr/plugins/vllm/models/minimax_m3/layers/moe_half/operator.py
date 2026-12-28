@@ -9,6 +9,7 @@ from aklr.core.operator import Axis, Definition, Operator, Scalar, Tensor
 from aklr.plugins.vllm.models.minimax_m3.layers.moe_half.baseline import MiniMaxM3MoEHalfBaseline
 from aklr.plugins.vllm.models.minimax_m3.layers.moe_half.initializer import MiniMaxM3MoEHalfInitializer
 from aklr.plugins.vllm.models.minimax_m3.layers.moe_half.reference import MiniMaxM3MoEHalfReference
+from aklr.plugins.vllm.models.minimax_m3.layout import is_dense
 
 BF16 = (torch.bfloat16,)
 FP32 = (torch.float32,)
@@ -139,10 +140,9 @@ class MiniMaxM3MoEHalf(Operator):
 
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
-        """Whether the routed experts' weights are marked shuffled and the experts' scales contiguous."""
-        scales = ("w1_scale", "w2_scale", "shared_w1_scale", "shared_w2_scale")
+        """Whether the routed experts' weights are marked shuffled and every tensor is contiguous."""
         return (
             super().supports(call)
             and all(getattr(call[name], "is_shuffled", False) for name in ("w1", "w2"))
-            and all(call[name].is_contiguous() for name in scales)
+            and is_dense(call)
         )

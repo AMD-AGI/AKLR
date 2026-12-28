@@ -9,6 +9,7 @@ from aklr.core.operator import Axis, Definition, Operator, Scalar, Tensor
 from aklr.plugins.vllm.models.kimi_k3.layers.dsa_dcp_select.baseline import KimiK3DSADCPSelectBaseline
 from aklr.plugins.vllm.models.kimi_k3.layers.dsa_dcp_select.initializer import KimiK3DSADCPSelectInitializer
 from aklr.plugins.vllm.models.kimi_k3.layers.dsa_dcp_select.reference import KimiK3DSADCPSelectReference
+from aklr.plugins.vllm.models.kimi_k3.layout import is_dense
 
 m = Axis(name="m", description="rows of the decode step")
 ranks = Axis(name="ranks", description="GPUs of the DCP group")
@@ -70,5 +71,4 @@ class KimiK3DSADCPSelect(Operator):
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
         """Whether every tensor is contiguous."""
-        tensors = (value for value in call.values() if isinstance(value, torch.Tensor))
-        return super().supports(call) and all(tensor.is_contiguous() for tensor in tensors)
+        return super().supports(call) and is_dense(call)

@@ -15,6 +15,7 @@ from aklr.plugins.vllm.models.kimi_k3.layers.attn_res.reference import (
     KimiK3AttnResFp8Reference,
     KimiK3AttnResReference,
 )
+from aklr.plugins.vllm.models.kimi_k3.layout import is_dense
 
 m = Axis(name="m", description="tokens")
 h = Axis(name="h", description="hidden size")
@@ -73,8 +74,8 @@ class KimiK3AttnRes(Operator):
 
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
-        """Whether blocks has room for the blocks read and written."""
-        return super().supports(call) and _has_room(call)
+        """Whether blocks has room for the blocks read and written, and every tensor is contiguous."""
+        return super().supports(call) and _has_room(call) and is_dense(call)
 
 
 class KimiK3AttnResFp8(Operator):
@@ -116,8 +117,8 @@ class KimiK3AttnResFp8(Operator):
 
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
-        """Whether blocks has room for the blocks read and written."""
-        return super().supports(call) and _has_room(call)
+        """Whether blocks has room for the blocks read and written, and every tensor is contiguous."""
+        return super().supports(call) and _has_room(call) and is_dense(call)
 
 
 def _has_room(call: dict[str, Any]) -> bool:

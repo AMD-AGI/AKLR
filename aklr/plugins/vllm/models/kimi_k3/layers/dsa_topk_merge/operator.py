@@ -18,6 +18,7 @@ from aklr.plugins.vllm.models.kimi_k3.layers.dsa_topk_merge.reference import (
     KimiK3DSATopkMergeReference,
     KimiK3DSATopkSelectReference,
 )
+from aklr.plugins.vllm.models.kimi_k3.layout import is_dense
 
 m = Axis(name="m", description="rows of a prefill chunk")
 columns = Axis(name="columns", description="keys this rank holds of the chunk's requests")
@@ -74,12 +75,7 @@ class KimiK3DSATopkMerge(DistOperator):
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
         """Whether the tensors are contiguous, logits but for the distance between its rows."""
-        return (
-            super().supports(call)
-            and call["logits"].stride(1) == 1
-            and call["topk_indices"].is_contiguous()
-            and call["row_starts"].is_contiguous()
-        )
+        return super().supports(call) and is_dense(call, logits=1)
 
 
 class KimiK3DSATopkSelect(Operator):
@@ -111,3 +107,8 @@ class KimiK3DSATopkSelect(Operator):
     def infer_outputs(cls, call: dict[str, Any]) -> dict[str, torch.Tensor]:
         shape = (len(call["keys"]), call["topk"])
         return {"ids": torch.empty(shape, dtype=torch.int32, device="meta")}
+
+    @classmethod
+    def supports(cls, call: dict[str, Any]) -> bool:
+        """Whether keys is contiguous, but for the distance between its rows."""
+        return super().supports(call) and is_dense(call, keys=1)
