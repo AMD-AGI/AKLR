@@ -207,7 +207,9 @@ class AklrTopkMerge:
         interleave: int,
     ) -> None:
         """_merge_dcp_topk_global: the GPUs' candidates of each row, in chosen, become the row's tokens."""
-        if self._is_whole:
+        # not in a capture: there select gives a call it has not seen no kernel, and what a rank has seen
+        # differs from rank to rank, as the columns of logits do
+        if self._is_whole and not torch.cuda.is_current_stream_capturing():
             starts = row_starts
             if starts is None:
                 starts = torch.zeros(len(chosen), dtype=torch.int32, device=chosen.device)

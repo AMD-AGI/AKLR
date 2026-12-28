@@ -130,3 +130,14 @@ class KimiK3DCPCombineGate(DistOperator):
     @classmethod
     def infer_outputs(cls, call: dict[str, Any]) -> dict[str, torch.Tensor]:
         return {}
+
+    @classmethod
+    def supports(cls, call: dict[str, Any]) -> bool:
+        """Whether the tensors are contiguous, partials but for even distances between its rows and heads."""
+        partials = call["partials"]
+        return (
+            super().supports(call)
+            and all(call[name].is_contiguous() for name in ("w_uv", "gate", "out"))
+            and partials.stride(2) == 1
+            and partials.stride(0) % 2 == partials.stride(1) % 2 == 0
+        )

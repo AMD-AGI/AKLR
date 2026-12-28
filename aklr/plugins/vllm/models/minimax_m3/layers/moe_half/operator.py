@@ -139,5 +139,10 @@ class MiniMaxM3MoEHalf(Operator):
 
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
-        """Whether the routed experts' weights are marked shuffled."""
-        return all(getattr(call[name], "is_shuffled", False) for name in ("w1", "w2"))
+        """Whether the routed experts' weights are marked shuffled and the experts' scales contiguous."""
+        scales = ("w1_scale", "w2_scale", "shared_w1_scale", "shared_w2_scale")
+        return (
+            super().supports(call)
+            and all(getattr(call[name], "is_shuffled", False) for name in ("w1", "w2"))
+            and all(call[name].is_contiguous() for name in scales)
+        )

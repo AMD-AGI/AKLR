@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
+from typing import Any
+
 import torch
 
 from aklr.core.operator import Axis, Definition, Operator, Scalar, Tensor
@@ -64,3 +66,9 @@ class KimiK3DSADCPSelect(Operator):
     reference = KimiK3DSADCPSelectReference
     baseline = KimiK3DSADCPSelectBaseline
     initializer = KimiK3DSADCPSelectInitializer
+
+    @classmethod
+    def supports(cls, call: dict[str, Any]) -> bool:
+        """Whether every tensor is contiguous."""
+        tensors = (value for value in call.values() if isinstance(value, torch.Tensor))
+        return super().supports(call) and all(tensor.is_contiguous() for tensor in tensors)

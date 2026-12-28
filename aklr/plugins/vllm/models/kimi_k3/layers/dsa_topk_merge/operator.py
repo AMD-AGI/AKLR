@@ -71,6 +71,16 @@ class KimiK3DSATopkMerge(DistOperator):
     baseline = KimiK3DSATopkMergeBaseline
     initializer = KimiK3DSATopkMergeInitializer
 
+    @classmethod
+    def supports(cls, call: dict[str, Any]) -> bool:
+        """Whether the tensors are contiguous, logits but for the distance between its rows."""
+        return (
+            super().supports(call)
+            and call["logits"].stride(1) == 1
+            and call["topk_indices"].is_contiguous()
+            and call["row_starts"].is_contiguous()
+        )
+
 
 class KimiK3DSATopkSelect(Operator):
     """The end of the same choice on one GPU, where every rank's candidates have been gathered."""

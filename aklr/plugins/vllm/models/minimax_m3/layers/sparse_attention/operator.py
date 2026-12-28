@@ -109,9 +109,12 @@ class MiniMaxM3SparseDecode(Operator):
 
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
-        """Whether the two views are of one buffer, a block's keys and values in the same 16 pages."""
+        """Whether q is contiguous and the two views are of one buffer, a block's keys and values in the same
+        16 pages.
+        """
         return (
             super().supports(call)
+            and call["q"].is_contiguous()
             and call["k_cache"].shape[0] == call["v_cache"].shape[0] + 8
             and call["q"].shape[0] == call["seq_lens"].shape[0] * call["query_len"]
         )

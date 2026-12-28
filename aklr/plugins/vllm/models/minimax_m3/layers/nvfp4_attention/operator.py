@@ -123,8 +123,13 @@ class MiniMaxM3Nvfp4IndexTopk(Operator):
 
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
-        """Whether every request has query_len rows."""
-        return super().supports(call) and _has_whole_requests(call, "index_q")
+        """Whether every request has query_len rows, and index_q and seq_lens are contiguous."""
+        return (
+            super().supports(call)
+            and _has_whole_requests(call, "index_q")
+            and call["index_q"].is_contiguous()
+            and call["seq_lens"].is_contiguous()
+        )
 
 
 class MiniMaxM3Nvfp4IndexTopkCp(DistOperator):
@@ -156,8 +161,13 @@ class MiniMaxM3Nvfp4IndexTopkCp(DistOperator):
 
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
-        """Whether every request has query_len rows."""
-        return super().supports(call) and _has_whole_requests(call, "index_q")
+        """Whether every request has query_len rows, and index_q and seq_lens are contiguous."""
+        return (
+            super().supports(call)
+            and _has_whole_requests(call, "index_q")
+            and call["index_q"].is_contiguous()
+            and call["seq_lens"].is_contiguous()
+        )
 
 
 class MiniMaxM3Nvfp4AttentionFront(Operator):
@@ -244,8 +254,12 @@ class MiniMaxM3Nvfp4AttentionFront(Operator):
 
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
-        """Whether every request has query_len rows, and a row of qkv the heads given."""
+        """Whether every request has query_len rows, a row of qkv the heads given, and seq_lens is
+        contiguous.
+        """
         if not super().supports(call) or not _has_whole_requests(call, "qkv"):
+            return False
+        if not call["seq_lens"].is_contiguous():
             return False
         held = call["num_heads"] + call["kv_cache"].shape[1] + call["num_index_heads"] + 1
         return bool(call["qkv"].shape[1] == held * call["q_norm_weight"].shape[0])
@@ -313,11 +327,16 @@ class MiniMaxM3Nvfp4SparseDecode(Operator):
 
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
-        """Whether every request has query_len rows, and the KV heads are the cache's."""
+        """Whether every request has query_len rows, the KV heads are the cache's, and the tensors are
+        contiguous, kv_cache, topk_ids and block_table but for their first dimension.
+        """
         return (
             super().supports(call)
             and _has_whole_requests(call, "q")
             and call["kv_cache"].shape[1] == 2 * call["topk_ids"].shape[0]
+            and call["q"].is_contiguous()
+            and call["seq_lens"].is_contiguous()
+            and all(call[name][:1].is_contiguous() for name in ("kv_cache", "topk_ids", "block_table"))
         )
 
 

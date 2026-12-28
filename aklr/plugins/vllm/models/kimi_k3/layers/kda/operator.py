@@ -113,6 +113,20 @@ class KimiK3KDACore(Operator):
     baseline = KimiK3KDACoreBaseline
     initializer = KimiK3KDACoreInitializer
 
+    @classmethod
+    def supports(cls, call: dict[str, Any]) -> bool:
+        """Whether every tensor starts at 16 bytes and is contiguous, projected and states but for the
+        distance between their rows and slots, a multiple of 8.
+        """
+        held = [call[name] for name in ("f_b_weight", *INPUTS) if isinstance(call[name], torch.Tensor)]
+        strided = (call["projected"], call["states"])
+        return (
+            super().supports(call)
+            and all(tensor.is_contiguous() for tensor in held if tensor is not call["states"])
+            and _are_apart(8, *strided)
+            and all(tensor.data_ptr() % 16 == 0 for tensor in (*held, *strided))
+        )
+
 
 class KimiK3KDAVerify(Operator):
     """The same step after f_b_proj, for a state pool AITER's fused kernel does not take: Kimi-K3.1's."""
@@ -143,6 +157,19 @@ class KimiK3KDAVerify(Operator):
     reference = KimiK3KDAVerifyReference
     baseline = KimiK3KDAVerifyBaseline
     initializer = KimiK3KDAVerifyInitializer
+
+    @classmethod
+    def supports(cls, call: dict[str, Any]) -> bool:
+        """Whether the tensors are contiguous, but for the distance between the rows of those projected and
+        between the slots.
+        """
+        return (
+            super().supports(call)
+            and all(call[name].is_contiguous() for name in ("conv_weight", "core_attn_out", "state_indices"))
+            and _are_apart(2, *(call[name] for name in ("mixed_qkv", "g", "output_gate")))
+            and _are_apart(1, call["beta"])
+            and _is_pool(call["states"])
+        )
 
 
 RESIDUAL = (
@@ -205,8 +232,15 @@ class KimiK3KDAPre(Operator):
 
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
-        """Whether blocks has room for the blocks read and written."""
-        return super().supports(call) and _has_room(call)
+        """Whether blocks has room for the blocks read and written, and the slots lie as the kernels read
+        them.
+        """
+        return (
+            super().supports(call)
+            and _has_room(call)
+            and call["state_indices"].is_contiguous()
+            and _is_pool(call["states"])
+        )
 
 
 class KimiK3KDAPreFp8(Operator):
@@ -247,8 +281,25 @@ class KimiK3KDAPreFp8(Operator):
 
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
-        """Whether blocks has room for the blocks read and written."""
-        return super().supports(call) and _has_room(call)
+        """Whether blocks has room for the blocks read and written, and the slots lie as the kernels read
+        them.
+        """
+        return (
+            super().supports(call)
+            and _has_room(call)
+            and call["state_indices"].is_contiguous()
+            and _is_pool(call["states"])
+        )
+
+
+def _are_apart(step: int, *tensors: torch.Tensor) -> bool:
+    """Whether each tensor is contiguous but for the distance between its rows, a multiple of step values."""
+    return all(tensor[:1].is_contiguous() and tensor.stride(0) % step == 0 for tensor in tensors)
+
+
+def _is_pool(states: torch.Tensor) -> bool:
+    """Whether a slot is contiguous and its float32 states can be read where they lie."""
+    return _are_apart(2, states) and states.data_ptr() % 4 == 0
 
 
 def _has_room(call: dict[str, Any]) -> bool:
@@ -303,6 +354,16 @@ class KimiK3KDAWindows(Operator):
     baseline = KimiK3KDAWindowsBaseline
     initializer = KimiK3KDAWindowsInitializer
 
+    @classmethod
+    def supports(cls, call: dict[str, Any]) -> bool:
+        """Whether the tensors are contiguous, but for the distance between the rows and between the slots."""
+        names = ("a_log", "dt_bias", "state_indices", "num_accepted_tokens")
+        return (
+            super().supports(call)
+            and all(call[name].is_contiguous() for name in names)
+            and _are_apart(1, *(call[name] for name in ("convolved", "g", "beta", "recurrent")))
+        )
+
 
 class KimiK3KDAPrefill(Operator):
     """The recurrence alone, over the prompts of a step."""
@@ -351,3 +412,17 @@ class KimiK3KDAPrefill(Operator):
     reference = KimiK3KDAPrefillReference
     baseline = KimiK3KDAPrefillBaseline
     initializer = KimiK3KDAPrefillInitializer
+
+    @classmethod
+    def supports(cls, call: dict[str, Any]) -> bool:
+        """Whether out and what the layer holds are contiguous, but for the distance between the slots, and a
+        slot starts at 16 bytes. A kernel copies the tokens' rows that are not.
+        """
+        recurrent = call["recurrent"]
+        names = ("a_log", "dt_bias", "has_initial_state", "starts", "out")
+        return (
+            super().supports(call)
+            and all(call[name].is_contiguous() for name in names)
+            and _are_apart(4, recurrent)
+            and recurrent.data_ptr() % 16 == 0
+        )

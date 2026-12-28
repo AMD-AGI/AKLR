@@ -46,6 +46,8 @@ def choose_kernel(operator: type[DistOperator], inputs: tuple[Any, ...]) -> Choi
     the kernels with results there. So the GPUs compare those, once an operator. To go once select does this
     for a DistOperator.
     """
+    if torch.compiler.is_compiling():  # select picks nothing then, and the GPUs' exchange is not to be traced
+        return None
     if operator not in _is_alike:
         if torch.cuda.is_current_stream_capturing():  # select picks nothing new in a capture either
             return None

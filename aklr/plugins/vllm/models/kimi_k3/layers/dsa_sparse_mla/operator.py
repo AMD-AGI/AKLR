@@ -110,6 +110,17 @@ class KimiK3DSASparseMLA(Operator):
             "lse": torch.empty((rows, query_heads), dtype=torch.float32, device="meta"),
         }
 
+    @classmethod
+    def supports(cls, call: dict[str, Any]) -> bool:
+        """Whether the tensors' last dimensions are contiguous, req_id is, and a KV row starts at 16 bytes."""
+        cache = call["kv_cache"]
+        return (
+            super().supports(call)
+            and all(call[name].stride(-1) == 1 for name in ("q", "kv_cache", "topk_indices", "block_table"))
+            and call["req_id"].is_contiguous()
+            and cache.data_ptr() % 16 == cache.stride(0) % 16 == 0
+        )
+
 
 class KimiK3DSATokenShard(DistOperator):
     """The same attention over every rank's tokens, in a step with prefills, from the query heads of each rank
@@ -179,3 +190,16 @@ class KimiK3DSATokenShard(DistOperator):
     @classmethod
     def infer_outputs(cls, call: dict[str, Any]) -> dict[str, torch.Tensor]:
         return {}
+
+    @classmethod
+    def supports(cls, call: dict[str, Any]) -> bool:
+        """Whether there are at most 64 requests, and the tensors are contiguous, kv_cache and topk_indices
+        but for the distance between their rows.
+        """
+        names = ("q", "req_id", "seq_lens", "block_table", "w_uv", "out")
+        return (
+            super().supports(call)
+            and len(call["seq_lens"]) <= 64
+            and all(call[name].is_contiguous() for name in names)
+            and call["kv_cache"].stride(1) == call["topk_indices"].stride(1) == 1
+        )

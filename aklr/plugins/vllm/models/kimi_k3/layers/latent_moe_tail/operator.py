@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
+from typing import Any
+
 import torch
 
 from aklr.core.operator import Axis, Definition, DistOperator, Operator, Scalar, Tensor
@@ -103,3 +105,13 @@ class KimiK3LatentUpProj(Operator):
     reference = KimiK3LatentUpProjReference
     baseline = KimiK3LatentUpProjBaseline
     initializer = KimiK3LatentUpProjInitializer
+
+    @classmethod
+    def supports(cls, call: dict[str, Any]) -> bool:
+        """Whether the tensors are contiguous, hidden_shard but for the distance between its rows."""
+        return (
+            super().supports(call)
+            and call["latent"].is_contiguous()
+            and call["up_weight"].is_contiguous()
+            and call["hidden_shard"].stride(1) == 1
+        )
