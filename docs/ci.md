@@ -2,7 +2,7 @@
 
 CI 检查每个 PR，并在合入之后评测 kernel、写回结果文件。
 
-现在实现了 lint、改动检查、tests、静态检查和 aiter 的评测。其余部分是已经定下来的方案，还没有实现，每一节的标题里都标明了。
+现在实现了 lint、改动检查、静态检查，以及 aiter 和 vLLM 的评测。其余部分是已经定下来的方案，还没有实现，每一节的标题里都标明了。
 
 ## 1 总览
 
@@ -33,10 +33,11 @@ flowchart TB
 
 | 什么时候 | 运行什么 | 现在有没有 |
 |---|---|---|
-| 每个 PR | lint、改动检查、tests、静态检查 | 有 |
-| PR 打了标签 `ci:eval` | 评测 | 只有 aiter 的 |
+| 每个 PR | lint、改动检查、静态检查 | 有 |
+| 每个 PR | tests | 没有 |
+| PR 打了标签 `ci:eval` | 评测 | aiter 和 vLLM 有，SGLang 没有 |
 | PR 打了标签 `ci:e2e` | 端到端 | 没有 |
-| 合入之后 | 评测，机器人写回结果文件 | 只有 aiter 的 |
+| 合入之后 | 评测，机器人写回结果文件 | aiter 和 vLLM 有，SGLang 没有 |
 | 定时 | 端到端、巡检 | 没有 |
 
 评测和端到端要使用 GPU，耗时也长，所以不是每个 PR 都运行，给 PR 打上对应的标签之后才运行。
@@ -90,9 +91,27 @@ python3 .github/scripts/failed_tasks.py <目录>
 
 tests 测框架，见 [../tests/README.md](../tests/README.md)。每个 PR 都运行，在有 GPU 的机器上运行，镜像是 `stack.json` 的 `aiter_image`。tests 要在 GPU 上运行，是因为框架选择 kernel 和评测 kernel 都要用到真实的 GPU。在没有 GPU 的机器上，这部分测试会被跳过，就测不到了。tests 固定在 MI300X 上进行测试。
 
-## 5 评测（只实现了 aiter 的）
+## 5 评测（aiter 和 vLLM 已实现）
 
 评测怎么运行、报告怎么读，见 [../aklr/evaluation/README.md](../aklr/evaluation/README.md)。
+
+评测定义在 `.github/workflows/plugin-eval.yaml`，`ci.yaml` 对 aiter 和 vLLM 各调用一次。两次调用互不影响，各有五步：
+
+| 步骤 | 做什么 | 在哪里运行 |
+|---|---|---|
+| `plan` | 选出要评测的 kernel 和机器 | GitHub 提供的机器 |
+| `wheel` | 提前编译这些 kernel，打成 wheel | GPU 机器，每种型号一个 |
+| `test` | 安装 wheel，评测 | GPU 机器，每种型号一个 |
+| `speed` | 所有机器都评测完之后，判断 kernel 够不够快 | GitHub 提供的机器 |
+| `publish` | 写回结果文件 | GitHub 提供的机器 |
+
+| 什么时候 | 运行到哪一步 |
+|---|---|
+| PR 没有标签 `ci:eval` | `plan`，只列出要评测的 kernel |
+| PR 有标签 `ci:eval` | `speed` |
+| 推送到 `refactor/main`，或在这个分支上手动运行 | `publish` |
+
+来自 fork 的 PR 不评测。脚本是 `.github/scripts/plugin_ci.py` 和 `.github/scripts/plugin_container.sh`，后者在容器里运行。
 
 ### 5.1 评测哪些 kernel
 
@@ -105,44 +124,53 @@ tests 测框架，见 [../tests/README.md](../tests/README.md)。每个 PR 都�
 | kernel 的源码 | 这个 kernel |
 | trace 文件 | 用到这个 trace 的 kernel |
 | 算子的定义：`operator.py`、`reference.py`、`baseline.py`、`initializer.py` | 这个算子的全部 kernel |
-| `aklr/core/`、`aklr/evaluation/`、`stack.json` | 全部 kernel |
+| 模型目录里的文件，被上面四个文件直接或间接 import | 引用它的算子的全部 kernel |
+| `aklr/core/`、`aklr/evaluation/` | 全部 kernel |
+| `stack.json` 里这个任务用到的镜像和 aiter 版本 | 这个任务的全部 kernel |
 
-只改注释、docstring 和排版不算改动：Python 文件比较的是代码的哈希，kernel 文件比较的是源码的哈希和 workload。
+只改注释、docstring 和排版不算改动：Python 文件比较的是代码的哈希，kernel 文件比较的是源码的哈希、`precompile` 和 workload。
 
 - PR 和合入之后：比较改动前后的两个版本，评测这次改动让哪些结果过期的 kernel。不看仓库里的结果文件，因为里面可能有以前的改动留下的、还没有重新评测的结果。
-- 手动运行：没有改动可以比较，用结果文件里记录的哈希和现在的代码比较，评测没有结果的和哈希不一致的 kernel。结果文件里没有 `aklr/core/`、`aklr/evaluation/` 和 `stack.json` 的哈希，它们的改动这时发现不了。直接指定 kernel 文件时，不管有没有过期都评测。
+- 手动运行：没有改动可以比较，用结果文件里记录的哈希和现在的代码比较，评测没有结果的和哈希不一致的 kernel。结果文件里没有 `aklr/core/`、`aklr/evaluation/`、`stack.json` 和模型目录里被 import 的文件的哈希，它们的改动这时发现不了。直接指定 kernel 文件时，不管有没有过期都评测。
 
 ### 5.2 三个任务
 
-评测分成三个任务，aiter、SGLang、vLLM 各一个，同时运行。镜像和 aiter 的版本取自 `stack.json`：
+评测分成三个任务，aiter、SGLang、vLLM 各一个。SGLang 的还没有实现。镜像和 aiter 的版本取自 `stack.json`：
 
 | 任务 | 镜像 | aiter | 评测哪些 kernel |
 |---|---|---|---|
 | aiter | `aiter_image` | `stack.json` 里 `aiter` 指定的版本 | `aklr/plugins/aiter` 下的 |
-| SGLang | `sglang_image` | 镜像自带的 | `aklr/plugins/sglang` 和 `aklr/plugins/aiter` 下的 |
-| vLLM | `vllm_image` | 镜像自带的 | `aklr/plugins/vllm` 和 `aklr/plugins/aiter` 下的 |
+| SGLang | `sglang_image` | 镜像自带的 | `aklr/plugins/sglang` 下的 |
+| vLLM | `vllm_image` | 镜像自带的 | `aklr/plugins/vllm` 下的 |
 
-三个任务都检查正确性，也都测速。`aklr/plugins/aiter` 下的 kernel 在三个任务里都要评测，因为三个镜像里的 aiter 版本可能不同，同一个 kernel 的加速比也可能不同。镜像里的库不满足 kernel 或算子的 `requires` 时，评测会跳过这个 kernel。例如 SGLang 1.0.0 的镜像自带的 aiter 是 0.1.29，所以 SGLang 任务现在会跳过 `aklr/plugins/aiter` 下的 kernel。
+三个任务都检查正确性，也都测速。镜像里的库不满足 kernel 或算子的 `requires` 时，评测会跳过这个 kernel。
 
-镜像里没有 `waitcheck` 用的工具。每个任务在评测之前，先用 `scripts/install_rocjitsu.sh` 安装它，要几分钟。漏了这一步，`waitcheck` 会被跳过，CI 不会报错，所以不能省。
+vLLM 任务在评测之前先运行 `python3 -m aklr check`，检查 vLLM 能不能加载 AKLR 的 plugin。
 
-CI 暂时不运行 `race`：它在 CPU 上模拟 GPU，慢的 kernel 要几分钟，这段时间 GPU 空等着。需要时在本地运行。
+`aklr/plugins/aiter` 下的 kernel 现在只在 aiter 任务里评测。SGLang 和 vLLM 的镜像里 aiter 版本可能不同，同一个 kernel 的加速比也可能不同，这部分现在测不到，见第 8 节。
 
-### 5.3 先提前编译，再评测（未实现）
+### 5.3 先提前编译成 wheel，再评测
 
-每个任务先在自己的镜像里提前编译要评测的 kernel，再用编译好的产物评测，这样测到的就是发布之后用户运行的代码。要编译的 kernel 用 `--kernels` 给出：
+`wheel` 提前编译要评测的 kernel，打成 wheel。`test` 安装这个 wheel，再评测，这样测到的就是用户安装之后运行的代码：
 
 ```bash
 python3 -m aklr build --arch <架构> --kernels <要评测的 kernel>
-python3 -m aklr evaluate --kernels <要评测的 kernel> --out <目录>
+python3 -m pip wheel . --no-deps --wheel-dir <目录>
 ```
 
-没有写 `precompile` 的 `triton` 和 `flydsl` kernel 不会提前编译，评测时当场编译。提前编译见 [../aklr/core/README.md](../aklr/core/README.md) 第 3.6 节。
+- 两步用同一个镜像。提前编译的产物只能在库的版本相同的环境里使用。
+- 没有写 `precompile` 的 `triton` 和 `flydsl` kernel 不会提前编译，评测时当场编译。报告的 `compiled` 一列写明每个 kernel 是哪一种：`ahead` 是提前编译的，`jit` 是当场编译的。
+- 有 kernel 提前编译失败时，这种型号的 `wheel` 和 `test` 都失败，不评测。其他型号照常。
+- 提前编译了，评测时却没有从 wheel 里加载的 kernel，算没有通过。
+- `triton` 或 `flydsl` 的产物缺少某个版本时，运行时会当场编译这个版本，不报错。CI 发现不了这种情况。
+- 这个 wheel 只包含这次要评测的 kernel 的产物，也没有这次的结果，只用来评测，不能发布。它作为 artifact 保存在这次运行里。
+
+提前编译见 [../aklr/core/README.md](../aklr/core/README.md) 第 3.6 节。
 
 ### 5.4 结果只由 CI 写
 
 - PR 上的评测只给出结论，不写结果文件。
-- PR 合入之后再评测一次，由机器人把结果文件写回仓库。
+- PR 合入之后再评测一次，由机器人把结果文件写回仓库。aiter 和 vLLM 各提一个 PR，自动合入。
 - 结果文件按 GPU 型号存放，在 `results/<架构>/<型号>/` 下，运行时只读本机这种型号的结果。一种型号要用上 kernel，CI 就要在这种型号上评测。
 
 ## 6 端到端（未实现）
@@ -173,10 +201,11 @@ python3 -m aklr evaluate --kernels <要评测的 kernel> --out <目录>
 
 ## 8 还没有定的
 
-- 两个标签的名字：`ci:eval`、`ci:e2e`。
+- 标签 `ci:e2e` 的名字。
 - PR 打了 `ci:e2e` 时运行什么。
-- `aklr/plugins/aiter` 下的 kernel 在三个镜像里各评测一次，会有三份结果。这三份怎么存，运行时用哪一份。
+- `aklr/plugins/aiter` 下的 kernel 要不要在 SGLang 和 vLLM 的镜像里也评测。要评测的话，会有三份结果，怎么存，运行时用哪一份。
 - tests 只在一个镜像里运行时，vLLM plugin 的测试会因为没有安装 vLLM 而被跳过。这部分测试在哪里运行，还没有定。
 - 哪些检查必须通过才能合入。
-- 来自 fork 的 PR 怎样才能使用 CI 的 GPU 机器。不能让外部的 PR 不经批准就在这些机器上运行代码。
+- 来自 fork 的 PR 怎样才能使用 CI 的 GPU 机器。现在不评测它们。不能让外部的 PR 不经批准就在这些机器上运行代码。
+- 发布用的 wheel 怎么构建：每种镜像的库版本不同，提前编译的产物不能共用。
 - 巡检检查什么、清理什么。
