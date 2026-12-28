@@ -12,6 +12,8 @@
 | `correctness` | kernel 的计算结果与 Reference 一致 | 是 | 通过或不通过 |
 | `cudagraph` | kernel 能被录进 CUDA graph，重放的结果正确 | 是 | 通过或不通过 |
 | `torch_compile` | kernel 被 torch.compile 编译过的代码调用时，结果正确 | 是 | 通过或不通过 |
+| `waitcheck` | kernel 编译出的指令没有缺少等待 | 是 | 通过或不通过 |
+| `race` | kernel 的线程读写共用的内存时没有冲突 | 否 | 通过或不通过 |
 | `performance` | kernel 和 Baseline 各自的耗时 | 是 | 耗时，不判定通过与否 |
 
 ### 1.1 static_check
@@ -27,10 +29,14 @@ Python 源码：
    - 不使用 `global` 和 `nonlocal`。
    - 不修改 torch 的全局设置和随机种子，例如 `torch.set_*`、`torch.manual_seed`。
    - 不调用 `torch.save`、`torch.load`、`open`、`print`、`input`、`breakpoint`、`exit`、`quit`。
+   - 不调用 `eval`、`exec`、`compile`、`__import__`、`globals`、`vars` 和 `importlib` 里的函数。
 
 HIP 源码：
 
-5. 只在入口所在的文件里注册一次算子，写法是 `TORCH_LIBRARY_EXPAND(TORCH_EXTENSION_NAME, m)`。
+5. 只在入口所在的文件里注册一次算子，写法是 `TORCH_LIBRARY_EXPAND(TORCH_EXTENSION_NAME, m)`。另外：
+   - 不调用等待 GPU、申请显存、切换设备或创建 stream 的函数，例如 `hipDeviceSynchronize`、`hipMalloc`、`hipSetDevice`。
+   - 不影响整个进程，例如不调用 `getenv`、`fopen`、`printf`、`exit`。
+   - 不在两次调用之间保存变量，例如不使用 `thread_local`，`static` 的变量必须是常量。
 
 汇编源码，也就是 `asm` 的 kernel 的 `.s` 文件：
 
@@ -78,7 +84,35 @@ vLLM 会用 torch.compile 编译模型的代码。这个 task 按运行时的做
 
 有些算子，运行时不会为它包装自定义算子。这类算子的 kernel 在这个 task 上直接通过，报告里会注明没有检查。
 
-### 1.5 performance
+### 1.5 waitcheck
+
+重新编译 kernel，检查编译出的指令，不运行它们。工具是 ROCm 的 `rj_waitcheck`，先安装：
+
+```bash
+bash scripts/install_rocjitsu.sh ~/.aklr-tools
+export PATH=~/.aklr-tools/bin:$PATH
+```
+
+下面的情况不通过：
+
+- 用到读取的数据之前，没有等它读完。
+- 写了线程共用的内存（LDS），没有等它写完就越过屏障 `s_barrier`。
+
+没有安装工具，或者取不到编译出的指令时，不判定通过与否，报告里写明原因。
+
+### 1.6 race
+
+用 ROCm 的 `rocjitsu` 在 CPU 上模拟一块 GPU，在里面用测试输入运行 kernel。工具与 `waitcheck` 的一起安装。
+
+下面的情况不通过：
+
+- 一个线程写 LDS，另一个线程读同一个位置，两者之间没有屏障或等待来确定先后。即使写入的值与原来相同，也不通过。
+
+没有安装工具，或者 kernel 在模拟的 GPU 上报错、超时，不判定通过与否，报告里写明原因。冲突在 kernel 调用的库里时，kernel 通过，报告里会注明。
+
+两个线程写同一个位置，以及测试输入没有执行到的代码，它查不出来。
+
+### 1.7 performance
 
 在每组输入上，把 kernel 和 Baseline 交替各测 3 次，各取中位数。一条 workload 有多组输入时，取各组的几何平均。
 
