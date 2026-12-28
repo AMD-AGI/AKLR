@@ -110,11 +110,12 @@ class SglangCustomAllreduce(AiterCustomAllreduce):
 SglangCustomAllreduce.__module__ = "sglang.srt.distributed.device_communicators.custom_all_reduce"
 
 
-def coordinator(regime="INT6", fp16=1, world=4, resolved="qr", ca=None):
+def coordinator(regime="INT6", fp16=1, world=4, resolved="qr", ca=None, name="tp:0", ranks=(0, 1, 2, 3)):
     """sglang's GroupCoordinator as the route reads it: its quick all-reduce at ``regime``, aiter's custom all-reduce
     (or ``ca``), no CPU group (one process stands for the ranks)."""
     return SimpleNamespace(
-        unique_name="tp:0",
+        unique_name=name,
+        ranks=list(ranks),
         world_size=world,
         rank_in_group=0,
         cpu_group=None,
@@ -298,3 +299,36 @@ def test_a_wait_that_gave_up_stops_the_rank_at_its_next_call(op, runtime):
     with pytest.raises(RuntimeError, match="gave up"):
         ROUTE(coordinator(), rows(), "qr")
     assert failstop.WATCHES
+
+
+def test_a_group_of_other_ranks_on_the_device_stays_sglangs(op, runtime):
+    """A kernel's runtime keeps one group state a device, so it is the first group's peers: a second group is served
+    by it only where it has the same ranks in the same order."""
+    ROUTE(coordinator(), rows(), "qr")
+    assert isinstance(ROUTE(coordinator(name="attention_tp:0"), rows(), "qr"), torch.Tensor)
+    for ranks in ((0, 1, 4, 5), (1, 0, 2, 3)):
+        other = coordinator(name=f"moe_tp:{ranks}", ranks=ranks)
+        assert ROUTE(other, rows(), "qr") is FallbackReason.NO_WORKLOAD
+    # the groups of other ranks never reached the runtime
+    assert len(op.calls) == 2 and len(runtime.calls) == 2
+
+
+@pytest.mark.parametrize("count", [0, 65537])
+def test_a_row_count_outside_the_contract_stays_sglangs(op, runtime, count):
+    ROUTE(coordinator(), rows(), "qr")
+    x = torch.ones(1, WIDTH, dtype=torch.bfloat16).expand(count, WIDTH)
+    x = x.contiguous()
+    assert ROUTE(coordinator(), x, "qr") is FallbackReason.OUT_OF_CONTRACT
+    assert len(op.calls) == 1 and len(op.asked) == 1
+
+
+def test_the_agreements_probe_is_aligned_as_the_call_is(op, runtime):
+    """The dispatcher declines an unaligned operand; the call is realigned, so its verdict is not the width's."""
+    storage = torch.ones(8 * WIDTH + 1, dtype=torch.bfloat16)
+    x = storage[1:].view(8, WIDTH)
+    assert x.data_ptr() % 16
+    probes = []
+    serving = op.serving
+    op.serving = lambda inp, **kwargs: probes.append(inp.data_ptr() % 16) or serving(inp, **kwargs)
+    ROUTE(coordinator(), x, "qr")
+    assert probes == [0] and op.calls[0][0].data_ptr() % 16 == 0

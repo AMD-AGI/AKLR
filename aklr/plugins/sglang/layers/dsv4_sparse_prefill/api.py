@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import sys
 
+from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
 from aklr.plugins.sglang.layers.dsv4_sparse_prefill.contract import DSV4_SPARSE_PREFILL
@@ -33,7 +34,7 @@ def dsv4_sparse_prefill(
 # step's cached OPUS state and SWA CSR, the layer's dequantized SWA rows and, for ratios 1 and 2, the compressed
 # rows and their top-k CSR), hands the attention to dsv4_sparse_prefill instead of opus_sparse_prefill, and applies
 # sglang's inverse RoPE to the result. Where the op falls back, sglang's opus_sparse_prefill runs on the inputs
-# already prepared: nothing is prepared twice.
+# already prepared: nothing is prepared twice. Where AKLR_DISABLE names the contract, sglang's own method runs.
 _HIP = "sglang.srt.layers.attention.deepseek_v4_backend_hip_radix"
 
 
@@ -42,6 +43,8 @@ def _forward_prefill_opus(
     self, q, layer_id, compress_ratio, forward_batch, core_attn_metadata, attn_sink, inv_rope
 ):
     """_forward_prefill_opus with the attention as one op call, returned as it returns it, [tokens, heads, 512]."""
+    if DSV4_SPARSE_PREFILL.contract_id in env.disabled_contracts():
+        return FallbackReason.DISABLED
     hip = sys.modules[_HIP]
     pool = self.token_to_kv_pool
     num_tokens = q.shape[0]

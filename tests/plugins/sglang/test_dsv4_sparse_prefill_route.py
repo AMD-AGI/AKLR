@@ -14,6 +14,7 @@ from types import ModuleType, SimpleNamespace
 import pytest
 import torch
 
+from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.sglang import hook
 from aklr.plugins.sglang.layers.dsv4_sparse_prefill import api
@@ -258,3 +259,11 @@ def test_the_ops_fallback_runs_sglangs_kernel_on_the_same_inputs(hip, monkeypatc
     assert len(backend.built) == 1 and len(hip.dequantized) == 1
     assert hip.inverse_rope == [inv_rope]
     assert bool((output == 4.0).all())
+
+
+def test_the_contract_disabled_leaves_the_whole_method_to_sglang(hip, op, monkeypatch):
+    monkeypatch.setenv("AKLR_DISABLE", "dsv4_sparse_prefill@1.0")
+    env.reset_cache()
+    backend = Backend()
+    assert run(backend, 1) is FallbackReason.DISABLED
+    assert not op.calls and not backend.built and not hip.dequantized and not backend.compressed

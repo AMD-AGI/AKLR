@@ -29,7 +29,8 @@ seen at the group's next served call outside a graph, the words being sticky.
 The op's kernel waits inside itself on every other rank of the group, so every rank must take the dispatcher's
 verdict alike: at a width's first call, every rank's at the same point, the group agrees on its ranks' verdicts
 over its CPU group, and the serving kernel's group is set up through its package's ``runtime.setup(cpu_group,
-rank, world, device)`` (once a package, group and device; None where it cannot be), its waits given up no sooner
+rank, world, device)`` (once a package, group and device; None where it cannot be; a runtime keeps one group a device,
+so a later group is served only where it has the same ranks in the same order), its waits given up no sooner
 than ``WAIT_SECONDS``, its ``health[0]`` voted on after every call (``failstop``). A width any rank declines, or
 whose kernel group any rank cannot set up, stays SGLang's. ``AKLR_DISABLE=tp_all_reduce@1.0`` turns the route off.
 While exporting (``AKLR_EXPORT``) the agreement's probe is the call's own rows and every later call of a declined
@@ -59,10 +60,14 @@ WAIT_SECONDS = 600
 _CODECS = {"INT8": "int8", "INT6": "int6", "INT4": "int4"}
 # the bytes the dispatcher takes an operand's address on, alike on every rank
 _ALIGN = 16
+# the rows a call may have
+_ROWS = TP_ALL_REDUCE.axes["n_tokens"]
 # the group's verdict on rows of a width: the kernel's group state by (group, device, width, dtype, codec), or None
 _AGREED: dict[tuple, object | None] = {}
 # kernel groups by (group, device, the kernel's package), None where it could not be set up
 _GROUPS: dict[tuple, object | None] = {}
+# the global ranks of the kernel group a package's runtime holds, by (device, package): it keeps one a device
+_HELD: dict[tuple, tuple[int, ...]] = {}
 _SEEN: set[tuple] = set()
 
 
@@ -74,6 +79,7 @@ def forget() -> None:
     """Forget every width's verdict, every kernel group set up and watched (a test's fresh process)."""
     _AGREED.clear()
     _GROUPS.clear()
+    _HELD.clear()
     _SEEN.clear()
     failstop.WATCHES.clear()
 
@@ -100,6 +106,11 @@ def _codec(group, method: str | None) -> str | None:
     return _CODECS.get(qr.qr_quant_level.name)
 
 
+def _aligned(x: torch.Tensor) -> torch.Tensor:
+    """``x`` where the dispatcher takes its address, else a copy, which the allocator aligns."""
+    return x.clone() if x.data_ptr() % _ALIGN else x
+
+
 def _gathered(group, value) -> list:
     """Every rank's ``value`` over the group's CPU group, in rank order; this rank's alone without one."""
     if group.cpu_group is None:
@@ -114,7 +125,7 @@ def _kernel_group(group, x: torch.Tensor, codec: str):
     at the same call. The probe is one row (the op's rows are any size), the call's own while exporting."""
     key = (group.unique_name, x.device, x.shape[1], x.dtype, codec)
     if key not in _AGREED:
-        _AGREED[key] = _agree(group, x if env.AKLR_EXPORT else x[:1], codec)
+        _AGREED[key] = _agree(group, _aligned(x if env.AKLR_EXPORT else x[:1]), codec)
     return _AGREED[key]
 
 
@@ -126,6 +137,8 @@ def _agree(group, probe: torch.Tensor, codec: str):
         why, package = served.value, None
     else:
         why, package = "", served.misc["module_name"].rpartition(".")[0]
+        if _HELD.get((probe.device, package), tuple(group.ranks)) != tuple(group.ranks):
+            why = "the kernel's runtime holds a group of other ranks on this device"
     verdicts = _gathered(group, (why, package))
     why = next((w for w, _ in verdicts if w), "")
     if not why and len({p for _, p in verdicts}) != 1:
@@ -152,6 +165,7 @@ def _set_up(group, device: torch.device, package: str):
         runtime = importlib.import_module(f"{package}.runtime")
         kernel = runtime.setup(group.cpu_group, group.rank_in_group, group.world_size, device)
         if kernel is not None:
+            _HELD[device, package] = tuple(group.ranks)
             kernel.wait_seconds = max(kernel.wait_seconds, WAIT_SECONDS)
             failstop.watch(kernel, group.unique_name, device)
         _GROUPS[key] = kernel
@@ -180,6 +194,9 @@ def _all_reduce_out_place(self, input_, outplace_all_reduce_method):
     if TP_ALL_REDUCE.contract_id in env.disabled_contracts():
         return FallbackReason.DISABLED
     x = input_.view(-1, input_.shape[-1])
+    if not _ROWS.lo <= x.shape[0] <= _ROWS.hi:
+        # the agreement is a width's, whatever its rows: a count the contract does not take is no rank's
+        return FallbackReason.OUT_OF_CONTRACT
     # the width's first call is the agreement's probe: while exporting, its own rows
     first = (self.unique_name, x.device, x.shape[1], x.dtype, codec) not in _AGREED
     if first and capturing:
@@ -190,8 +207,7 @@ def _all_reduce_out_place(self, input_, outplace_all_reduce_method):
             # a width the group declined: the dispatcher still sees the call, so the export counts it
             tp_all_reduce.serving(x, tp_size=self.world_size, codec=codec)
         return FallbackReason.NO_WORKLOAD
-    if x.data_ptr() % _ALIGN:
-        x = x.clone()
+    x = _aligned(x)
     out = tp_all_reduce(x, tp_size=self.world_size, codec=codec)
     if isinstance(out, FallbackReason):
         # the other ranks have launched it and wait in it for this one
