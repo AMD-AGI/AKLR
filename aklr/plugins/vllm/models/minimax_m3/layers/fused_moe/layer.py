@@ -54,7 +54,9 @@ class AklrMiniMaxM3MoE(MiniMaxM3MoE):  # type: ignore[misc]  # vLLM's class
             or experts is None
             or not experts.quant_config.use_mxfp4_w4a4
             or routed.activation != MoEActivation.SWIGLUOAI_UNINTERLEAVE
-            or router.capture_fn is not None  # the server returns the routed experts
+            # the server returns the routed experts
+            or router.capture_fn is not None
+            or router._routing_replay_out is not None
         ):
             return None
         w1, w2, quant = routed.w13_weight, routed.w2_weight, experts.quant_config

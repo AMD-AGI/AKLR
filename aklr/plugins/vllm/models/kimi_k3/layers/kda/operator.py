@@ -169,7 +169,7 @@ class KimiK3KDAVerify(Operator):
             super().supports(call)
             and is_dense(call, mixed_qkv=1, g=1, beta=1, output_gate=1, states=1)
             and _are_apart(2, *(call[name] for name in ("mixed_qkv", "g", "output_gate")))
-            and _is_pool(call["states"])
+            and _are_apart(2, call["states"])
         )
 
 
@@ -240,7 +240,7 @@ class KimiK3KDAPre(Operator):
             super().supports(call)
             and _has_room(call)
             and is_dense(call, blocks=2, states=1)
-            and _is_pool(call["states"])
+            and _are_apart(2, call["states"])
         )
 
 
@@ -289,18 +289,13 @@ class KimiK3KDAPreFp8(Operator):
             super().supports(call)
             and _has_room(call)
             and is_dense(call, blocks=2, states=1)
-            and _is_pool(call["states"])
+            and _are_apart(2, call["states"])
         )
 
 
 def _are_apart(step: int, *tensors: torch.Tensor) -> bool:
     """Whether each tensor is contiguous but for the distance between its rows, a multiple of step values."""
     return all(tensor[:1].is_contiguous() and tensor.stride(0) % step == 0 for tensor in tensors)
-
-
-def _is_pool(states: torch.Tensor) -> bool:
-    """Whether a slot is contiguous and its float32 states can be read where they lie."""
-    return _are_apart(2, states) and states.data_ptr() % 4 == 0
 
 
 def _has_room(call: dict[str, Any]) -> bool:
@@ -358,7 +353,7 @@ class KimiK3KDAWindows(Operator):
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
         """Whether every request has as many rows, MAX_WINDOW at the most, and the tensors are contiguous, but
-        for the distance between the rows and between the slots.
+        for the distance between the rows, a multiple of 2, and between the slots.
         """
         rows, requests = len(call["convolved"]), len(call["num_accepted_tokens"])
         return (
@@ -366,6 +361,7 @@ class KimiK3KDAWindows(Operator):
             and 0 < requests <= rows <= MAX_WINDOW * requests
             and rows % requests == 0
             and is_dense(call, convolved=1, g=1, beta=1, recurrent=1)
+            and _are_apart(2, *(call[name] for name in ("convolved", "g", "beta")))
         )
 
 

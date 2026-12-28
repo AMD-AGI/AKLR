@@ -12,9 +12,13 @@ def is_dense(call: dict[str, Any], **strided: int) -> bool:
     """Whether every tensor of the call is contiguous. One named in strided may have any distance between the
     steps of that many of its first dimensions: its kernels take those strides. Most kernels take a tensor's
     address alone, and would read a strided one wrong without an error.
+
+    A tensor of values under 4 bytes starts at a multiple of 16 bytes: the kernels read several at once. The
+    fingerprint a kernel is kept by tells such addresses from the rest, but no finer.
     """
     return all(
         value[(slice(1),) * strided.get(name, 0)].is_contiguous()
+        and (value.dtype == torch.bool or value.itemsize >= 4 or value.data_ptr() % 16 == 0)
         for name, value in call.items()
         if isinstance(value, torch.Tensor)
     )

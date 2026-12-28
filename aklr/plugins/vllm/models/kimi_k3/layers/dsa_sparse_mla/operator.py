@@ -119,7 +119,7 @@ class KimiK3DSASparseMLA(Operator):
         return (
             super().supports(call)
             and is_dense(call, q=2, kv_cache=1, topk_indices=1, block_table=1)
-            and call["kv_cache"].data_ptr() % 16 == call["kv_cache"].stride(0) % 16 == 0
+            and call["kv_cache"].stride(0) % 16 == 0
         )
 
 
