@@ -711,6 +711,7 @@ def test_an_engine_a_file_loads_through_a_call_is_found(code):
         ("from aklr.core.runtime import dispatcher", "dispatcher"),
         ("from aklr.core.runtime import dispatcher as pick", "pick"),
         ("from aklr.core import runtime", "runtime.dispatcher"),
+        ("from aklr.core.runtime.dispatch import dispatcher", "dispatcher"),
     ],
 )
 def test_a_file_that_makes_a_dispatcher_does_not_ask_supports(load, make):

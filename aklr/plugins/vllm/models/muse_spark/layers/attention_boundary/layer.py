@@ -8,6 +8,7 @@ the post_attn_norm, add_attn and pre_ffn_norm that vLLM's norm_residual_then_nor
 from typing import Any
 
 import torch
+from vllm import envs
 from vllm.models.muse_spark.amd.model import (
     MuseSparkDecoderLayer,
     MuseSparkMoE,
@@ -86,6 +87,8 @@ class AklrMuseSparkDecoderLayer(MuseSparkDecoderLayer):  # type: ignore[misc]  #
         """
         config = vllm_config.model_config.hf_text_config
         reasons = []
+        if envs.VLLM_BATCH_INVARIANT:
+            reasons.append("VLLM_BATCH_INVARIANT is on")
         if config.hidden_size > FUSED_BOUNDARY_MAX_HIDDEN:
             reasons.append(
                 f"the hidden size is {config.hidden_size}, over the {FUSED_BOUNDARY_MAX_HIDDEN} of vLLM's"

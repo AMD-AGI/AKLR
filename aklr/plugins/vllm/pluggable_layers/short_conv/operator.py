@@ -82,15 +82,17 @@ class ShortConvDecode(Operator):
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
         """As Operator's, and in_proj gives B, C and x of dim each, the state keeps width - 1 inputs, the
-        step has a decode request and no more than its rows, and width is one vLLM's causal_conv1d_update
-        takes (2 to 7).
+        step has a decode request and no more than its rows, width is one vLLM's causal_conv1d_update takes
+        (2 to 7), and the three biases are all given or all None, as vLLM's conv_bias sets them.
         """
         if not super().supports(call):  # before axis_sizes, which a malformed call can make raise
             return False
         sizes = cls.axis_sizes(call)
+        biases = [call[name] is None for name in ("in_proj_bias", "conv_bias", "out_proj_bias")]
         return (
             sizes["projected"] == 3 * sizes["dim"]
             and sizes["state_len"] == sizes["width"] - 1
             and 2 <= sizes["width"] <= 7
             and 1 <= sizes["decodes"] <= sizes["tokens"]
+            and len(set(biases)) == 1
         )

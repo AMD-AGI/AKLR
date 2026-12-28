@@ -999,7 +999,7 @@ def _may_load(name: str) -> bool:
 
 # ---- dispatchers: is what an operator supports asked in one place? ----
 
-_DISPATCHER = "aklr.core.runtime.dispatcher"
+_DISPATCHERS = ("aklr.core.runtime.dispatcher", "aklr.core.runtime.dispatch.dispatcher")
 
 
 def check_dispatcher_callers(files: dict[Path, str]) -> list[str]:
@@ -1016,7 +1016,7 @@ def check_dispatcher_callers(files: dict[Path, str]) -> list[str]:
             continue
         imported = _imported_names_of(tree)
         calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)]
-        if not any(_full_name(call.func, imported) == _DISPATCHER for call in calls):
+        if not any(_full_name(call.func, imported) in _DISPATCHERS for call in calls):
             continue
         errors += [
             f"{path}:{call.lineno}: leave supports to the dispatcher, which asks it for each call"

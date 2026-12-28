@@ -7,6 +7,7 @@ from collections.abc import Callable
 from typing import Any
 
 import torch
+from vllm import envs
 from vllm.distributed import get_tp_group
 from vllm.models.muse_spark.amd.ops.fused_markov_sampling import MuseSparkFusedMarkov
 
@@ -105,6 +106,8 @@ class AklrMuseSparkFusedMarkov(MuseSparkFusedMarkov):  # type: ignore[misc]  # v
         draft's: the server's, with the draft's model_config.
         """
         reasons = tp_disable_reasons(vllm_config)
+        if envs.VLLM_BATCH_INVARIANT:
+            reasons.append("VLLM_BATCH_INVARIANT is on")
         if vllm_config.model_config.hf_config.output_soft_cap_temp is None:
             reasons.append("the draft's logits have no soft cap")
         if vllm_config.model_config.dtype != torch.bfloat16:

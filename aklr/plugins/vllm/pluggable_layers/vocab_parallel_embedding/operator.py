@@ -119,8 +119,12 @@ class VocabParallelEmbedding(DistOperator):
 
     @classmethod
     def infer_outputs(cls, call: dict[str, Any]) -> dict[str, torch.Tensor]:
-        """A row of embedding_dim for each id, in params_dtype: the weight's where unquantized, and what
-        each quantized method of vLLM 0.35.0 returns its rows in.
+        """A row of embedding_dim for each id: in the weight's dtype where unquantized, which a cast of the
+        layer changes and params_dtype does not follow, else in params_dtype, what each quantized method of
+        vLLM 0.35.0 returns its rows in.
         """
         shape = (*call["input_"].shape, call["embedding_dim"])
-        return {"output": torch.empty(shape, dtype=call["params_dtype"], device="meta")}
+        weight = call["weight"]
+        unquantized = call["quant_method"] == "UnquantizedEmbeddingMethod" and weight is not None
+        dtype = weight.dtype if unquantized else call["params_dtype"]
+        return {"output": torch.empty(shape, dtype=dtype, device="meta")}

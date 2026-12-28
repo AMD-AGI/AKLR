@@ -7,6 +7,7 @@ from typing import Any
 
 import torch
 from aiter.ops.quant import per_1x32_f4_quant_hip
+from vllm import envs
 from vllm.models.muse_spark.amd import ulysses_sp as usp
 from vllm.models.muse_spark.amd.model import MuseSparkMoE, TokenShard, UlyssesShard
 
@@ -92,6 +93,8 @@ class AklrMuseSparkMoE(MuseSparkMoE):  # type: ignore[misc]  # vLLM's class
         """
         parallel = vllm_config.parallel_config
         reasons = []
+        if envs.VLLM_BATCH_INVARIANT:
+            reasons.append("VLLM_BATCH_INVARIANT is on")
         if not parallel.enable_expert_parallel:
             reasons.append("expert parallel is off")
         if parallel.use_sequence_parallel_moe:

@@ -8,6 +8,7 @@ for. It reaches from one layer into the next, so the backbone holds it and no la
 from typing import Any
 
 import torch
+from vllm import envs
 from vllm.models.muse_spark.common.layers import MuseSparkNormPreservingResidualConnection, MuseSparkRMSNorm
 
 from aklr.core.runtime import dispatcher
@@ -62,6 +63,8 @@ class AklrMuseSparkDSparkBoundary:
         """
         config = vllm_config.model_config.hf_config
         reasons = []
+        if envs.VLLM_BATCH_INVARIANT:
+            reasons.append("VLLM_BATCH_INVARIANT is on")
         if not config.use_residual_gate:
             reasons.append("the draft has no residual gate (use_residual_gate is off)")
         if config.residual_dtype != torch.float32:
