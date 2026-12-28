@@ -23,7 +23,8 @@ class KimiK3DSATopkMergeReference(DistReference):
         local = topk_indices.long()
         column = local + row_starts.long()[:, None]
         is_there = (local >= 0) & (column < logits.shape[1])
-        score = logits.gather(1, column.where(is_there, 0))
+        # a column more to read where there is no candidate: a rank may hold no keys at all
+        score = torch.nn.functional.pad(logits, (0, 1)).gather(1, column.where(is_there, 0))
         is_there &= score.isfinite()
         bits = (score + 0.0).view(torch.int32).long()  # -0.0 is 0.0
         order = torch.where(bits < 0, -(bits & 0x7FFFFFFF) - 1, bits)

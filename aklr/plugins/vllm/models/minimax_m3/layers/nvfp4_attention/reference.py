@@ -17,6 +17,7 @@ SCALES = BLOCK * D // 16  # bytes of their scales
 GROUP = 32  # the columns an MXFP8 scale covers
 E8M0_BIAS = 127  # an e8m0 scale is 2 ** (its byte - 127)
 E4M3_MAX = 448.0
+E4M3_MAX_BYTE = 0x7E  # its byte
 E2M1_MAX = 6.0
 E2M1 = (0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0)  # the magnitude of the low 3 bits of a code
 # The scores of two blocks tie within this share of the row's largest: the sum of 128 products the FP8 dot
@@ -108,20 +109,8 @@ class MiniMaxM3Nvfp4AttentionFrontReference(Reference):
         q = _normed_and_rotated(q, q_norm_weight, cos, sin, eps)
         k = _normed_and_rotated(k, k_norm_weight, cos, sin, eps)
         index_k = _normed_and_rotated(index_k, index_k_norm_weight, cos, sin, eps)
-        for head in range(kv_heads):
-            keys = _nvfp4(k[:, head], k_scale)
-            values = _nvfp4(v[:, head], v_scale)
-            for row, slot in enumerate(slot_mapping.tolist()):
-                if slot >= 0:
-                    block = kv_cache[slot // BLOCK].view(-1)
-                    _put_key(block, kv_heads, head, slot % BLOCK, keys[0][row], keys[1][row])
-                    _put_value(block, kv_heads, head, slot % BLOCK, values[0][row], values[1][row])
-        codes, scales = _nvfp4(index_k[:, 0], torch.ones_like(k_scale))
-        for row, slot in enumerate(index_slot_mapping.tolist()):
-            if slot >= 0:
-                block, token = index_cache[slot // BLOCK].view(-1), slot % BLOCK
-                block[64 * token : 64 * (token + 1)] = codes[row, 0::2] | codes[row, 1::2] << 4
-                block[CODES + 8 * token : CODES + 8 * (token + 1)] = scales[row]
+        _put_kv(kv_cache, slot_mapping, _nvfp4(k, k_scale), _nvfp4(v, v_scale))
+        _put_index_key(index_cache, index_slot_mapping, _nvfp4(index_k[:, 0], torch.ones_like(k_scale)))
         scores = _scores(
             _index_queries(index_q, index_q_norm_weight, cos, sin, eps),
             index_cache,
@@ -134,8 +123,8 @@ class MiniMaxM3Nvfp4AttentionFrontReference(Reference):
         return q.to(qkv.dtype), _picked(scores)
 
     def check(self, actual: dict[str, Any], expected: dict[str, Any]) -> Correctness:
-        """The blocks as in vllm.minimax_m3_nvfp4_index_topk@1. A few bytes of the caches may be a code off,
-        where a reciprocal square root rounded another way moves a value over a rounding boundary.
+        """The blocks as in vllm.minimax_m3_nvfp4_index_topk@1. A few bytes the call writes to the caches may
+        be a code off, where a reciprocal square root rounded another way moves a value over a boundary.
         """
         heads = expected["qkv"].float().unflatten(-1, (-1, D))
         cos, sin = expected["cos_sin_cache"][expected["positions"]].float().unsqueeze(1).chunk(2, dim=-1)
@@ -150,8 +139,8 @@ class MiniMaxM3Nvfp4AttentionFrontReference(Reference):
             expected["local_blocks"],
         )
         right = {"topk_ids": _as_right(actual, expected, scores)}
-        for name in ("kv_cache", "index_cache"):
-            if _is_within_a_code(actual[name], expected[name]):
+        for name, written in _written(expected).items():
+            if _is_within_a_code(actual[name], expected[name], *written):
                 right[name] = actual[name]
         return super().check(actual, expected | right)
 
@@ -307,6 +296,50 @@ def _key_scale_offsets(device: torch.device) -> torch.Tensor:
     return (((token // 32 * 4 + group // 2) * 16 + column) * 2 + lane % 8 // 4) * 2 + group % 2
 
 
+def _put_kv(
+    cache: torch.Tensor,
+    slots: torch.Tensor,
+    keys: tuple[torch.Tensor, torch.Tensor],
+    values: tuple[torch.Tensor, torch.Tensor],
+) -> None:
+    """Writes the codes [rows, heads, columns] and scales [rows, heads, groups] of each row to its slot."""
+    kv_heads = keys[0].shape[1]
+    for row, slot in enumerate(slots.tolist()):
+        if slot >= 0:
+            block = cache[slot // BLOCK].view(-1)
+            for head in range(kv_heads):
+                _put_key(block, kv_heads, head, slot % BLOCK, keys[0][row, head], keys[1][row, head])
+                _put_value(block, kv_heads, head, slot % BLOCK, values[0][row, head], values[1][row, head])
+
+
+def _put_index_key(cache: torch.Tensor, slots: torch.Tensor, keys: tuple[torch.Tensor, torch.Tensor]) -> None:
+    """Likewise, of the index's one head: codes [rows, columns] and scales [rows, groups]."""
+    codes, scales = keys
+    for row, slot in enumerate(slots.tolist()):
+        if slot >= 0:
+            block, token = cache[slot // BLOCK].view(-1), slot % BLOCK
+            block[64 * token : 64 * (token + 1)] = codes[row, 0::2] | codes[row, 1::2] << 4
+            block[CODES + 8 * token : CODES + 8 * (token + 1)] = scales[row]
+
+
+def _written(call: dict[str, Any]) -> dict[str, tuple[torch.Tensor, torch.Tensor]]:
+    """For each cache, the bits of its bytes the call writes codes to, and those it writes scales to."""
+    kv_cache, index_cache = call["kv_cache"], call["index_cache"]
+    rows, kv_heads = len(call["slot_mapping"]), kv_cache.shape[1] // 2
+
+    def ones(is_code: bool, *heads: int) -> tuple[torch.Tensor, torch.Tensor]:
+        codes = kv_cache.new_full((rows, *heads, D), 0xF if is_code else 0)
+        return codes, kv_cache.new_full((rows, *heads, D // 16), 0 if is_code else 0xFF)
+
+    kv, index = [], []
+    for is_code in (True, False):
+        kv.append(torch.zeros_like(kv_cache))
+        _put_kv(kv[-1], call["slot_mapping"], ones(is_code, kv_heads), ones(is_code, kv_heads))
+        index.append(torch.zeros_like(index_cache))
+        _put_index_key(index[-1], call["index_slot_mapping"], ones(is_code))
+    return {"kv_cache": (kv[0], kv[1]), "index_cache": (index[0], index[1])}
+
+
 def _put_key(
     block: torch.Tensor, kv_heads: int, head: int, token: int, codes: torch.Tensor, scales: torch.Tensor
 ) -> None:
@@ -343,7 +376,7 @@ def _index_queries(
 
 
 def _nvfp4(x: torch.Tensor, cache_scale: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-    """The e2m1 codes [rows, columns], a byte each, and the e4m3 scales [rows, groups] of float32 rows."""
+    """The e2m1 codes [..., columns], a byte each, and the e4m3 scales [..., groups] of float32 rows."""
     groups = x.unflatten(-1, (-1, 16))
     scale = (groups.abs().amax(-1) / E2M1_MAX / cache_scale).clamp(max=E4M3_MAX).to(torch.float8_e4m3fn)
     inverse = (1.0 / (cache_scale * scale.float())).where(scale.float() != 0, 0.0)
@@ -358,17 +391,24 @@ def _nvfp4(x: torch.Tensor, cache_scale: torch.Tensor) -> tuple[torch.Tensor, to
     return (code + 8 * (scaled < 0)).to(torch.uint8), scale.view(torch.uint8)
 
 
-def _is_within_a_code(actual: torch.Tensor, expected: torch.Tensor) -> bool:
-    """Whether at most MOVED_BYTES bytes differ, each by one code in either half or by one scale."""
+def _is_within_a_code(
+    actual: torch.Tensor, expected: torch.Tensor, codes: torch.Tensor, scales: torch.Tensor
+) -> bool:
+    """Whether at most MOVED_BYTES bytes differ, each only in the bits of codes or scales, by one code in
+    either half or by one scale.
+    """
     if actual.shape != expected.shape:
         return False
     differ = actual != expected
     if int(differ.sum()) > MOVED_BYTES:
         return False
     mine, right = actual[differ].int(), expected[differ].int()
+    if ((mine ^ right) & ~(codes[differ] | scales[differ]).int()).any():
+        return False
     halves = ((_ordered(mine >> shift & 0xF) - _ordered(right >> shift & 0xF)).abs() for shift in (0, 4))
-    is_code = torch.stack([gap <= 1 for gap in halves]).all(0)
-    return bool((is_code | ((mine - right).abs() <= 1)).all())
+    is_next_code = torch.stack([gap <= 1 for gap in halves]).all(0)
+    is_next_scale = ((mine - right).abs() <= 1) & (mine <= E4M3_MAX_BYTE)
+    return bool(is_next_scale.where(scales[differ] > 0, is_next_code).all())
 
 
 def _ordered(code: torch.Tensor) -> torch.Tensor:

@@ -6,7 +6,6 @@ text model call.
 """
 
 from functools import partial
-from typing import Any
 
 import torch
 from vllm import envs
@@ -65,10 +64,22 @@ class AklrAttnRes:
 
 
 def _vllm_attn_res(
-    *call: Any, quant_dtype: torch.dtype | None = None
+    prefix: torch.Tensor,
+    blocks: torch.Tensor,
+    norm_weight: torch.Tensor,
+    qk_weight: torch.Tensor,
+    num_blocks: int,
+    write_block: bool,
+    eps: float,
+    output_norm_eps: float,
+    delta: torch.Tensor | None = None,
+    output_norm_weight: torch.Tensor | None = None,
+    *,
+    quant_dtype: torch.dtype | None = None,
 ) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:
-    """vLLM's attn_res on the operators' inputs."""
-    prefix, blocks, norm_weight, qk_weight, num_blocks, write_block, eps, output_norm_eps, delta, norm = call
+    """vLLM's attn_res on the operators' inputs, by their names: compiled code leaves out the last that are
+    None.
+    """
     write_idx = num_blocks if write_block else -1
     return attn_res(  # type: ignore[no-any-return]  # vLLM's
         prefix,
@@ -76,7 +87,7 @@ def _vllm_attn_res(
         blocks,
         norm_weight,
         qk_weight,
-        norm,
+        output_norm_weight,
         num_blocks,
         write_idx,
         eps,

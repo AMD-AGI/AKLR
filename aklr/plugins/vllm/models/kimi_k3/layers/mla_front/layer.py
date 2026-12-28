@@ -134,6 +134,8 @@ class AklrMLAFront:
         layer, wrapper, attention = self._layer, self._wrapper, self._wrapper.mla_attn
         if not self._is_whole or attention.w_uk is None or envs.VLLM_BATCH_INVARIANT:
             return False
+        if wrapper.q_lora_rank is None:  # the query is one projection, without a norm
+            return False
         projections = [wrapper.fused_qkv_a_proj, wrapper.q_b_proj]
         if wrapper.indexer is None:
             is_known = (
