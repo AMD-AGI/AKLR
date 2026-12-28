@@ -34,6 +34,8 @@ def tp_disable_reasons(vllm_config: Any) -> list[str]:
         reasons.append("pipeline parallel is on")
     if parallel.data_parallel_size != 1:
         reasons.append("data parallel is on")
+    if parallel.prefill_context_parallel_size != 1:
+        reasons.append("prefill context parallel is on")
     return reasons
 
 
