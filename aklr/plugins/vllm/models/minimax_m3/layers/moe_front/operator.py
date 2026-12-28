@@ -137,3 +137,9 @@ class MiniMaxM3MoEFront(DistOperator):
         return {
             name: torch.empty(shape, dtype=dtype, device="meta") for name, (shape, dtype) in shapes.items()
         }
+
+    @classmethod
+    def supports(cls, call: dict[str, Any]) -> bool:
+        """Whether every tensor is contiguous."""
+        tensors = (value for value in call.values() if isinstance(value, torch.Tensor))
+        return super().supports(call) and all(tensor.is_contiguous() for tensor in tensors)

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
+from dataclasses import dataclass
 from typing import Any
 
 import torch
@@ -14,12 +15,22 @@ KEPT = 16  # blocks a row attends to
 PAGES = 16  # pages of a cache block, 8 of keys and 8 of values
 
 
+@dataclass(frozen=True, kw_only=True)
+class WorstRowSNRCriterion(SNRCriterion):
+    """The SNR of the row furthest off: over all the rows, one wrong row of many would pass."""
+
+    def measure(self, actual: torch.Tensor, expected: torch.Tensor) -> float:
+        measure = super().measure
+        rows = [measure(*pair) for pair in zip(actual, expected, strict=True)]
+        return torch.tensor(rows).min().item()  # NaN if any is
+
+
 class MiniMaxM3SparseDecodeReference(Reference):
     """The attention a row at a time in float32, the caches' values taken as they are."""
 
     criteria = {
-        # aiter's attention rounds its queries and its probabilities to fp8: 26 dB on these inputs
-        "out": {torch.bfloat16: SNRCriterion(min_db=20)},
+        # aiter's attention rounds its queries and its probabilities to fp8: a row is 26 dB or more here
+        "out": {torch.bfloat16: WorstRowSNRCriterion(min_db=20)},
         # of the kernel's own order and of ties: check says which blocks are right
         "topk_ids": {torch.int32: EqualCriterion()},
     }

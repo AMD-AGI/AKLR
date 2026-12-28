@@ -15,7 +15,7 @@ SETTINGS = {"VLLM_ROCM_USE_AITER": "1"}
 
 class MiniMaxM3FusedMoEBaseline(Baseline):
     """The calls of vLLM's MiniMaxM3MoE.forward before its all-reduce: the router's GEMM as GateLinear runs
-    it, aiter's grouped top-k of one group, and aiter's fused MoE.
+    it, its grouped top-k of one group, and aiter's fused MoE.
     """
 
     def run(
@@ -32,7 +32,7 @@ class MiniMaxM3FusedMoEBaseline(Baseline):
         swiglu_limit: float,
     ) -> torch.Tensor:
         # on use: AKLR also loads without vLLM
-        from aiter import ActivationType, QuantType, biased_grouped_topk
+        from aiter import ActivationType, QuantType
         from aiter.fused_moe import fused_moe
         from vllm._aiter_ops import rocm_aiter_ops
         from vllm.model_executor.layers.fused_moe.router.gate_linear import (
@@ -51,7 +51,7 @@ class MiniMaxM3FusedMoEBaseline(Baseline):
                 hidden_states, router_weight, _split(router_weight)
             )
             weights, ids = _routes(len(hidden_states), top_k, len(router_weight), hidden_states.device)
-            biased_grouped_topk(
+            rocm_aiter_ops.biased_grouped_topk(
                 logits, expert_bias, weights[:, :top_k], ids[:, :top_k], 1, 1, True, route_scale
             )
             return fused_moe(  # type: ignore[no-any-return]  # aiter's

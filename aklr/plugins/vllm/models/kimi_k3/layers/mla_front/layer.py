@@ -12,6 +12,7 @@ from typing import Any
 
 import torch
 from vllm import envs
+from vllm.forward_context import in_piecewise_cudagraph
 from vllm.model_executor.layers.attention.attention import get_attention_context
 from vllm.model_executor.layers.linear import UnquantizedLinearMethod
 from vllm.v1.attention.backends.mla.rocm_aiter_mla import AiterMLAImpl
@@ -105,6 +106,9 @@ class AklrMLAFront:
 
     def _query_heads(self, rows: int) -> int | None:
         """The heads of the query this step's attention reads; None for a step the front is not for."""
+        # a piecewise graph is replayed for steps with prefills too, whose attention reads vLLM's query
+        if in_piecewise_cudagraph():
+            return None
         attention = self._wrapper.mla_attn
         metadata, _, kv_cache, slots = get_attention_context(attention.layer_name)
         if (

@@ -86,3 +86,9 @@ class MiniMaxM3MoETail(DistOperator):
             "x_scale": torch.empty((m, h // 32), dtype=torch.uint8, device="meta"),
             "residual_out": torch.empty((m, h), dtype=rows.dtype, device="meta"),
         }
+
+    @classmethod
+    def supports(cls, call: dict[str, Any]) -> bool:
+        """Whether every tensor is contiguous."""
+        tensors = (value for value in call.values() if isinstance(value, torch.Tensor))
+        return super().supports(call) and all(tensor.is_contiguous() for tensor in tensors)

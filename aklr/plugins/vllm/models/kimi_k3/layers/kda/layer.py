@@ -24,6 +24,7 @@ from vllm.models.kimi_k3.amd.ops.kda_prefill import chunk_kda_prefill
 from vllm.models.kimi_k3.amd.ops.third_party.kda import fused_recurrent_kda
 from vllm.v1.attention.backends.gdn_attn import GDNAttentionMetadata
 
+from aklr.core.operator import Operator
 from aklr.core.runtime import dispatcher, select
 from aklr.plugins.vllm.models.kimi_k3.layers.kda.operator import (
     KimiK3KDACore,
@@ -45,9 +46,6 @@ class AklrKimiK3DeltaAttention(KimiK3DeltaAttention):  # type: ignore[misc]  # v
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        self._core = dispatcher(KimiK3KDACore, fallback=lambda *inputs: None)
-        self._pre = dispatcher(KimiK3KDAPre, fallback=lambda *inputs: None)
-        self._pre_fp8 = dispatcher(KimiK3KDAPreFp8, fallback=lambda *inputs: None)
 
         # by the operator's names: the dispatcher may pass the inputs by name. The step's are dropped: vLLM's
         # method reads them again from the same forward context
@@ -96,11 +94,11 @@ class AklrKimiK3DeltaAttention(KimiK3DeltaAttention):  # type: ignore[misc]  # v
         scalars = (layer.prev_valid_blocks, layer.is_block_write_layer, norms[0].variance_epsilon)
         rest = (self.f_b_proj.weight, *held, *scalars)
         if isinstance(projection.quant_method, UnquantizedLinearMethod):
-            return self._pre(*residual, norms[1].weight, projection.weight, *rest)
+            return _run_picked(KimiK3KDAPre, *residual, norms[1].weight, projection.weight, *rest)
         kernel = getattr(projection.quant_method, "fp8_linear", None)
         if isinstance(kernel, AiterPreshuffledPerTokenFp8ScaledMMLinearKernel):
             weights = (projection.weight, projection.weight_scale)
-            return self._pre_fp8(*residual, norms[1].weight, *weights, *rest)
+            return _run_picked(KimiK3KDAPreFp8, *residual, norms[1].weight, *weights, *rest)
         return None
 
     def forward(self, hidden_states: Any, positions: torch.Tensor) -> torch.Tensor:
@@ -385,7 +383,7 @@ class AklrKimiK3DeltaAttention(KimiK3DeltaAttention):  # type: ignore[misc]  # v
         held = self._held(len(projected))
         if held is None or not self._is_aiter_fused(held[0]):
             return None
-        return self._core(projected, self.f_b_proj.weight, *held)
+        return _run_picked(KimiK3KDACore, projected, self.f_b_proj.weight, *held)
 
     def _is_aiter_fused(self, states: torch.Tensor) -> bool:
         """Whether vLLM's _forward runs AITER's fused kernel in a step that verifies drafts alone. states are
@@ -429,6 +427,13 @@ class AklrKimiK3DeltaAttention(KimiK3DeltaAttention):  # type: ignore[misc]  # v
             self.gate_lower_bound,
             self.o_norm.eps,
         )
+
+
+def _run_picked(operator: type[Operator], *call: Any) -> torch.Tensor | None:
+    """What the kernel picked for the call returns; None where none is, and the caller runs vLLM's."""
+    # select, not a dispatcher: compiled code would take the None of a dispatcher's fallback for a tensor
+    choice = select(operator, call, {})
+    return None if choice is None else choice.run(*call)
 
 
 def _pooled(conv_state: torch.Tensor, recurrent: torch.Tensor) -> torch.Tensor | None:

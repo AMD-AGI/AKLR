@@ -103,9 +103,12 @@ class MiniMaxM3FusedMoE(Operator):
 
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
-        """Whether the weights are marked shuffled, the shared expert's after the routed experts'."""
+        """Whether the rows are contiguous and the weights marked shuffled, the shared expert's after the
+        routed experts'.
+        """
         return (
             super().supports(call)
+            and call["hidden_states"].is_contiguous()
             and all(getattr(call[name], "is_shuffled", False) for name in ("w1", "w2"))
             and call["w1"].shape[0] == call["router_weight"].shape[0] + 1
         )

@@ -13,7 +13,7 @@ from vllm.model_executor.layers.fused_moe.router.fused_topk_bias_router import F
 from vllm.model_executor.layers.fused_moe.router.grouped_topk_router import GroupedTopKRouter
 from vllm.model_executor.layers.linear import UnquantizedLinearMethod
 
-from aklr.core.runtime import dispatcher
+from aklr.core.runtime import select
 from aklr.plugins.vllm.models.kimi_k3.layers.latent_moe_front.operator import KimiK3LatentMoEFront
 from aklr.plugins.vllm.models.kimi_k3.layers.latent_moe_tail.layer import AklrLatentMoERunner
 
@@ -25,7 +25,6 @@ class AklrLatentMoEFront:
 
     def __init__(self, moe: Any) -> None:
         self._moe = moe
-        self._front = dispatcher(KimiK3LatentMoEFront, fallback=lambda *inputs: None)
 
     def run(self, hidden_states: torch.Tensor) -> torch.Tensor | None:
         """KimiMoE.forward's output; None where the layer is vLLM's, before anything is launched."""
@@ -33,7 +32,7 @@ class AklrLatentMoEFront:
         if self._is_merged(len(hidden_states)) or not self.is_the_operators():
             return None
         router = moe.experts.router
-        front = self._front(
+        call = (
             hidden_states.contiguous(),
             moe.gate.weight,
             moe.gate.e_score_correction_bias,
@@ -41,9 +40,11 @@ class AklrLatentMoEFront:
             router.top_k,
             float(router.routed_scaling_factor),
         )
-        if front is None:
+        # select, not a dispatcher: compiled code would take the None of a dispatcher's fallback for tensors
+        choice = select(KimiK3LatentMoEFront, call, {})
+        if choice is None:
             return None
-        _, weights, ids, latent_rows = front
+        _, weights, ids, latent_rows = choice.run(*call)
         return moe.experts.forward_routed(  # type: ignore[no-any-return]  # untyped here
             latent_rows, hidden_states, weights, ids
         )

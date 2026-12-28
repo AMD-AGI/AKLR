@@ -2,22 +2,33 @@
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
 import functools
+from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any
 
 import torch
 import torch.distributed as dist
 
+from aklr.core.operator import Performance
 from aklr.plugins.vllm.models.kimi_k3.tp_baseline import KimiK3TpBaseline, aiter_on, rms_norm
 
 
 class KimiK3LayerPostBaseline(KimiK3TpBaseline):
     """What vLLM launches from the attention's o_proj on in a step of few tokens, whose shared experts it runs
-    on its second stream beside the routed ones. The prefix of a layer that starts a block is left as it is:
-    vLLM goes on with the attention's output in its place.
+    on its second stream beside the routed ones.
     """
 
-    def run(
+    def run(self, *args: Any, **kwargs: Any) -> torch.Tensor:
+        out, attended = self._layer(*args, **kwargs)
+        if kwargs["starts_block"]:
+            kwargs["prefix"].copy_(attended)
+        return out
+
+    def profile(self, fn: Callable[..., Any], inputs: dict[str, Any]) -> Performance:
+        """As KimiK3TpBaseline's, without run's copy to prefix: vLLM goes on with the attention's output."""
+        return super().profile(self._layer if fn == self.run else fn, inputs)
+
+    def _layer(
         self,
         core: torch.Tensor,
         prefix: torch.Tensor,
@@ -43,7 +54,8 @@ class KimiK3LayerPostBaseline(KimiK3TpBaseline):
         num_blocks: int,
         starts_block: bool,
         eps: float,
-    ) -> torch.Tensor:
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """The layer's output, and the attention's, which is its prefix where it starts a block."""
         with aiter_on():
             # on use: AKLR also loads without vLLM
             from vllm.distributed import tensor_model_parallel_all_reduce
@@ -75,7 +87,7 @@ class KimiK3LayerPostBaseline(KimiK3TpBaseline):
             normed = rms_norm(tensor_model_parallel_all_reduce(fused), latent_norm_weight, eps)
             columns = len(up_weight)
             shared.narrow(-1, dist.get_rank() * columns, columns).addmm_(normed, up_weight.t())
-            return tensor_model_parallel_all_reduce(shared)  # type: ignore[no-any-return]  # vLLM's
+            return tensor_model_parallel_all_reduce(shared), attended
 
     def metrics(self, inputs: dict[str, Any], ms: float) -> dict[str, float]:
         """TFLOPS of a rank's projections and, were they spread evenly, its share of the routed experts."""

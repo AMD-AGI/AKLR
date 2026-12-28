@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-import functools
+from collections.abc import Callable
 from typing import Any
 
 import torch
 
-from aklr.core.operator import Baseline
+from aklr.core.operator import Baseline, Performance
 
 BLOCK = 128  # tokens of a block
 KEPT = 16  # blocks a row attends to
@@ -18,7 +18,16 @@ class MiniMaxM3SparseDecodeBaseline(Baseline):
     block scores, its top-k with the attention's page table, and its attention.
     """
 
-    def run(
+    def run(self, **inputs: Any) -> tuple[torch.Tensor, torch.Tensor]:
+        return self._attend(**inputs, page16_table=_page16_table(inputs["block_table"]))
+
+    def profile(self, fn: Callable[..., Any], inputs: dict[str, Any]) -> Performance:
+        """As Baseline's, the block table in pages made before: vLLM makes it once a step for all layers."""
+        if fn != self.run:
+            return super().profile(fn, inputs)
+        return super().profile(self._attend, inputs | {"page16_table": _page16_table(inputs["block_table"])})
+
+    def _attend(
         self,
         q: torch.Tensor,
         index_q: torch.Tensor,
@@ -32,6 +41,7 @@ class MiniMaxM3SparseDecodeBaseline(Baseline):
         v_scale: torch.Tensor,
         query_len: int,
         sm_scale: float,
+        page16_table: torch.Tensor,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         # on use: AKLR also loads without vLLM
         from aiter.ops.msa_attention import pa_sparse_block_score_decode, pa_sparse_block_topk
@@ -60,7 +70,7 @@ class MiniMaxM3SparseDecodeBaseline(Baseline):
         pa_sparse_block_topk(
             score,
             topk,
-            _page16_table(block_table),
+            page16_table,
             seq_lens,
             sparse_bt=page_table,
             sparse_ctx=context_lens,
@@ -94,9 +104,8 @@ class MiniMaxM3SparseDecodeBaseline(Baseline):
         return {"GB/s": blocks * BLOCK * inputs["index_q"].shape[1] / ms / 1e6}
 
 
-@functools.lru_cache(maxsize=16)
 def _page16_table(block_table: torch.Tensor) -> torch.Tensor:
-    """The block table in 16-token pages, which vLLM makes once a step for all of its layers."""
+    """The block table in 16-token pages."""
     from vllm.models.minimax_m3.amd.ops.sparse_pa import minimax_m3_rebase_block_table_to_page16
 
     return minimax_m3_rebase_block_table_to_page16(block_table)  # type: ignore[no-any-return]  # vLLM's
