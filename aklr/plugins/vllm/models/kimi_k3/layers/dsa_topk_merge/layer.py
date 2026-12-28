@@ -12,6 +12,7 @@ of one GPU after vLLM's all-gather, else vLLM's. A step of decodes alone is vLLM
 from typing import Any
 
 import torch
+from vllm import envs
 from vllm._aiter_ops import rocm_aiter_ops
 from vllm.compilation.breakable_cudagraph import eager_break_during_capture
 from vllm.distributed import get_dcp_group
@@ -223,7 +224,9 @@ class AklrTopkMerge:
         packed = pack_dcp_candidates(logits, chosen, rank, world, interleave, row_starts)
         gathered = get_dcp_group().all_gather(packed, dim=1)
         # select, not a dispatcher: vLLM's function writes into chosen, the operator returns
-        picked = select(KimiK3DSATopkSelect, (gathered, chosen.shape[1]), {})
+        picked = None
+        if not envs.VLLM_BATCH_INVARIANT:
+            picked = select(KimiK3DSATopkSelect, (gathered, chosen.shape[1]), {})
         if picked is None:
             select_dcp_candidates(gathered, chosen)
         else:

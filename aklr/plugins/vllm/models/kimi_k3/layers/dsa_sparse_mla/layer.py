@@ -15,6 +15,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import torch
+from vllm import envs
 from vllm._aiter_ops import rocm_aiter_ops
 from vllm.config import CacheConfig
 from vllm.distributed import get_dcp_group
@@ -54,6 +55,7 @@ class AklrKimiK3SparseMLAImpl(ROCMAiterMLASparseImpl):  # type: ignore[misc]  # 
         attended = None
         if (
             self.dcp_world_size > 1
+            and not envs.VLLM_BATCH_INVARIANT
             and isinstance(q, torch.Tensor)
             and attn_metadata.attn_out_dtype == torch.bfloat16
         ):

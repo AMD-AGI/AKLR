@@ -8,6 +8,7 @@ GPUs' candidates of a step with prefills are merged (layers/dsa_topk_merge), whe
 from typing import Any
 
 import torch
+from vllm import envs
 from vllm.config import get_current_vllm_config
 from vllm.distributed import get_dcp_group
 from vllm.model_executor.layers.linear import UnquantizedLinearMethod
@@ -89,7 +90,9 @@ class AklrKimiK3DSAIndexer(KimiK3DSAIndexer):  # type: ignore[misc]  # vLLM's cl
 
     def _run_kv(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         layers = (self.wk_index, self.wv_index)
-        if all(isinstance(layer.quant_method, UnquantizedLinearMethod) for layer in layers):
+        if not envs.VLLM_BATCH_INVARIANT and all(
+            isinstance(layer.quant_method, UnquantizedLinearMethod) for layer in layers
+        ):
             return self._kv(x, self.wk_index.weight, self.wv_index.weight)  # type: ignore[no-any-return]  # untyped here
         return self._vllm_kv(x)
 

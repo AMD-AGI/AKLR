@@ -7,6 +7,7 @@ layer, context and final norms.
 """
 
 import torch
+from vllm import envs
 from vllm.models.minimax_m3.amd.model import MiniMAXGemmaRMSNorm as VllmGemmaRMSNorm
 
 from aklr.core.runtime import dispatcher
@@ -32,6 +33,8 @@ class MiniMAXGemmaRMSNorm(VllmGemmaRMSNorm):  # type: ignore[misc]  # vLLM is op
     def forward(
         self, x: torch.Tensor, residual: torch.Tensor | None = None
     ) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:
+        if envs.VLLM_BATCH_INVARIANT:
+            return super().forward(x, residual)  # type: ignore[no-any-return]  # vLLM's
         result = self._dispatch(x, residual, self.weight, self.variance_epsilon)
         if residual is None and isinstance(result, tuple):
             return result[0]

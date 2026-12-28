@@ -6,6 +6,7 @@
 from typing import Any
 
 import torch
+from vllm import envs
 from vllm.config import CUDAGraphMode
 from vllm.forward_context import get_forward_context
 from vllm.model_executor.layers.fusion.quant_activation import QuantizedActivation
@@ -87,6 +88,8 @@ class AklrMiniMaxM3SparseAttention(MiniMaxM3SparseAttention):  # type: ignore[mi
 
     def _is_the_operator(self) -> bool:
         """Whether this layer picks its blocks and attends as the operator does."""
+        if envs.VLLM_BATCH_INVARIANT:
+            return False
         if not self.use_aiter_sparse_pa or not self.indexer_emits_table or self.indexer_cp:
             return False
         indexer, impl = self.indexer.impl, self.impl

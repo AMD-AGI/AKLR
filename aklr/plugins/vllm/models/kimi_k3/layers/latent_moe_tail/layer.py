@@ -8,6 +8,7 @@ output summed over the GPUs, normed, projected into the shared experts' output, 
 from typing import Any
 
 import torch
+from vllm import envs
 from vllm.config import get_current_vllm_config
 from vllm.distributed import get_tensor_model_parallel_rank
 from vllm.model_executor.layers.fused_moe.runner.shared_experts import SharedExpertsOrder
@@ -99,7 +100,8 @@ class AklrLatentMoERunner(ROCmLatentMoERunner):  # type: ignore[misc]  # vLLM's 
                 out = choice.run(*call)
                 return out if trunc_size is None else out[..., :trunc_size]  # type: ignore[no-any-return]  # Any
         latent = all_reduce(fused_output)
-        self._up_proj(latent, shared_output.narrow(-1, start, size), *held)
+        up_proj = self._vllm_up_proj if envs.VLLM_BATCH_INVARIANT else self._up_proj
+        up_proj(latent, shared_output.narrow(-1, start, size), *held)
         if self.is_summed_over_the_ranks:
             out = all_reduce(shared_output)
             return out if trunc_size is None else out[..., :trunc_size]

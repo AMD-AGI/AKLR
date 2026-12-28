@@ -6,6 +6,7 @@
 from typing import Any
 
 import torch
+from vllm import envs
 from vllm.distributed import tensor_model_parallel_all_reduce
 from vllm.model_executor.layers.fused_moe.activation import MoEActivation
 from vllm.model_executor.layers.fusion.quant_activation import QuantizedActivation
@@ -51,6 +52,7 @@ class AklrMiniMaxM3MoE(MiniMaxM3MoE):  # type: ignore[misc]  # vLLM's class
         experts = getattr(getattr(routed.quant_method, "moe_kernel", None), "fused_experts", None)
         if (
             not self.use_aiter_moe_fse
+            or envs.VLLM_BATCH_INVARIANT
             or experts is None
             or not experts.quant_config.use_mxfp4_w4a4
             or routed.activation != MoEActivation.SWIGLUOAI_UNINTERLEAVE

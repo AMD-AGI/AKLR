@@ -9,6 +9,7 @@ encoder data parallel.
 from typing import Any
 
 import torch
+from vllm import envs
 from vllm.models.minimax_m3.common.vision_tower import MiniMaxVLMultiModalProjector, MiniMaxVLPatchMerger
 
 from aklr.core.runtime import dispatcher
@@ -21,6 +22,8 @@ def _config_disable_reasons(vllm_config: Any) -> list[str]:
     """
     model_config = vllm_config.model_config
     reasons = []
+    if envs.VLLM_BATCH_INVARIANT:
+        reasons.append("VLLM_BATCH_INVARIANT is on")
     if vllm_config.quant_config is not None:
         reasons.append(f"the checkpoint is quantized ({vllm_config.quant_config.get_name()})")
     tp_size = vllm_config.parallel_config.tensor_parallel_size

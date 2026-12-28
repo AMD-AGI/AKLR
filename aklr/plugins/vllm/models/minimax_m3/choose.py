@@ -12,6 +12,7 @@ from typing import Any
 
 import torch
 import torch.distributed as dist
+from vllm import envs
 from vllm.distributed import get_tp_group
 from vllm.distributed.parallel_state import in_the_same_node_as
 
@@ -44,13 +45,16 @@ def tp_disable_reasons(vllm_config: Any) -> list[str]:
 def choose_kernel(operator: type[DistOperator], inputs: tuple[Any, ...]) -> Choice | None:
     """select's pick for a call every GPU of the server makes at once, None on all of them where they would
     not pick alike, are not of one host or are more than the tensor parallel group: the kernels share memory
-    between the GPUs of torch.distributed's default group.
+    between the GPUs of torch.distributed's default group. None too with VLLM_BATCH_INVARIANT: the kernels go
+    by the step's rows.
 
     WORKAROUND: select picks for its own GPU, and these kernels wait for the other GPUs: one GPU left out, or
     on another kernel, hangs them all. The pick follows from the call, which is alike on every GPU, and from
     the kernels with results there. So the GPUs compare those, once an operator. To go once select does this
     for a DistOperator.
     """
+    if envs.VLLM_BATCH_INVARIANT:
+        return None
     if torch.compiler.is_compiling():  # select picks nothing then, and the GPUs' exchange is not to be traced
         return None
     if operator not in _is_alike:

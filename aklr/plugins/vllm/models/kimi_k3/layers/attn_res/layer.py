@@ -57,7 +57,9 @@ class AklrAttnRes:
             delta,
             None if output_norm is None else output_norm.weight,
         )
-        if quant_key != kFp8DynamicTokenSym or envs.VLLM_BATCH_INVARIANT:
+        if envs.VLLM_BATCH_INVARIANT:  # a kernel goes by the step's rows, and vLLM's gives bf16 then
+            return _vllm_attn_res(*call)  # type: ignore[return-value]  # one tensor without quant_dtype
+        if quant_key != kFp8DynamicTokenSym:
             return self._bf16(*call)
         data, scale = self._fp8(*call)
         return QuantizedActivation(data, scale, prefix_sum.dtype, prefix_sum.shape, kFp8DynamicTokenSym)
