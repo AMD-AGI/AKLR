@@ -31,6 +31,18 @@ For each output (O, LSE, dQ, dK, dV) against an fp32 reference:
 - **Bitwise determinism**: two runs, `torch.equal`. When a synchronisation change breaks a kernel outright, SNR and
   determinism fail together *(field, E8, E20)*; the bitwise check earns its place on rare races that leave SNR
   clean (`../gemm/correctness.md` §3).
+- Score each query row on its own as well: a race can put one query row of each request far below the others while the
+  whole-output dB bound still passes.
+- Hold each output's dB to the bound separately and fail a NaN: `min(k_db, nan)` returns `k_db`, so a NaN in `v` alone
+  passes.
+- Fail a value that is non-finite where the reference's is finite, or the reverse, before any sensitivity or noise
+  allowance: a non-finite sensitivity allows nothing.
+- Cap a sensitivity allowance at an error about 2 dB below the reference's norm, so that an all-zero output (0 dB) still
+  fails however chaotic the draw.
+- Compare the state slots no token writes word for word and keep the tolerance for the written ones; the reference
+  returns which slots the step writes.
+- Mark a slot as written only when the step completes it (the last token of a compressed group), or an untouched cache
+  row may change within tolerance.
 - Score by the **worst** cell, not the mean; check dQ, dK and dV separately.
 
 ## 2. Inputs that reach the numerics
@@ -105,6 +117,55 @@ must already be divided by c.
 - In PyTorch 2.11 on ROCm, a masked SDPA reference with `enable_gqa=True` falls back to the math backend and keeps
   an fp32 `[B, Hq, Sq, Skv]` for its backward (17.4 GB peak at Hq=64, S=4096) *(field, E21)*: put the reference
   forward and backward inside the same out-of-memory guard.
+
+## 10. Finite inputs that come out NaN, inf or zero
+- A zero GEMM result times an overflowed `exp(a_log)` is inf · 0: scale a zero `a + dt_bias` to 0 before the sigmoid,
+  and put a large `a_log` with zero inputs in the gate.
+- Take q·k from q and k as normalized: the shortcut `qk * (rq * rk)` is inf · 0 once the norms overflow and `rq = rk =
+  0`, where the normalized vectors give 0.
+- Check such a stage alone in fp32: once a squared norm overflows, the raw dot is inf and the product NaN, on inputs
+  that validation's finite draws do not reach.
+- A state MFMA over unnormalized keys, `S0 (D_t k_t)`, can overflow where the normalized recurrence stays finite: scale
+  every q and k row by an exact power of two that brings its norm below 1, and eps with it.
+- With q and k normalized, β in (0, 1) and decay at most 1, each row of the state grows by at most max|v| a token, so a
+  state entry near fp32's limit needs a v that has already diverged; unnormalized keys void that bound.
+- Divide each rank's weight by the sum before it scales its partial: the merge is then a convex combination of the
+  partials, where accumulating `x * weight` first overflows on large partials with equal LSEs.
+- Sum the squares of the mixed row directly: a squared norm taken from the sources' Gram loses the residual of a mix
+  that nearly cancels sources of large norm, and can read 0.
+- A precomputed `softmax_scale · q_descale · k_descale` can overflow although the reference's logits are finite, and Q =
+  K = 0 then gives NaN: bound the scalars in the contract, or test the largest it accepts with zero operands.
+- Converting `sm_scale` to log2 units multiplies it by log2(e), so a scale near fp32's maximum becomes infinite: bound
+  `sm_scale` so that its product with log2(e) stays finite.
+- A −1e20 floor for the running maximum is safe while |logit| stays far below it: bound the logit from the largest key
+  code, the value scale and `sm_scale`, and gate a row whose only live logit is very negative.
+- `exp(g)` of a log decay cannot overflow where the layer writes `g = −exp(A_log) · softplus(a + dt_bias)`, which is at
+  most 0; an op that accepts a positive `g` needs its own bound.
+- Normalized partials stored in fp16 flush an output below about 3e-8 to zero; bf16, the same two bytes, keeps its
+  magnitude at the price of mantissa.
+- Rounding softmax weights to fp16 before the value reduction erases cancellation residuals: harmless under a
+  whole-output dB bound unless every output is such a residual, which no kernel that rounds its weights can pass.
+- Folding the value scale into P in fp16 adds no rounding only while every scale is a power of two fp16 holds exactly:
+  read the formula the cache writer stores scales by.
+- Such a fold also needs P × scale ≤ 2^15, inside fp16's range.
+- State these premises in the contract, with the row count at which 32-bit offsets of q and out still fit, so the
+  dispatcher sends other calls back; a clamp of the scale in the kernel returns a wrong finite value.
+
+## 11. Padding rows, empty batches and pitches
+- Check a row's padding index before any load its other fields index: with a state index of −1 the replay cursor is −1
+  too, and `write_pos[replay]` reads before the buffer.
+- SGLang's graph padding rows all carry KV slot 0, so several of them write its bytes at once: write nothing for slot 0,
+  and gate with two padding rows on it.
+- With `n_seqs = 0` the one-element `query_start_loc` still reaches a load of the second boundary, `qsl[s0 + 1]`: guard
+  the load, not only the use of its value.
+- A ring indexed by request-slot id needs rows for every addressable slot, not for the batch: one request in the last
+  slot otherwise reads past it.
+- An odd bf16 row pitch truncated by `// 2` reads the neighbouring half-word with no error: state an even pitch as a
+  premise and assert it in `run`.
+- Vector loads need every row to start on a 16-byte boundary, stride and base alike: copy other rows dense first, and
+  gate with rows one element off the multiple.
+- Reading slot positions past a row's count is harmless when each is replaced by a valid slot before any address is
+  formed and its logit masked to a large negative value; a bound on the allocation alone does neither.
 
 ## Related
 `../gemm/correctness.md` · `../flydsl/debug-flydsl-kernel.md` · `softmax.md` ·

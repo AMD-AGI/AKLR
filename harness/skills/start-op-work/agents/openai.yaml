@@ -1,0 +1,4 @@
+interface:
+  display_name: "Start AKLR Op Work"
+  short_description: "Find what an op task needs and take its first steps in order"
+  default_prompt: "Use $start-op-work to start this AKLR op task."

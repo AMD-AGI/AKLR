@@ -206,7 +206,10 @@
       },
       "scalars": {
         "sm_scale": 0.0883883461356163
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.573,
+      "microseconds": 20.1
     }
   ],
   "layout_variants": {

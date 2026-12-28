@@ -312,7 +312,12 @@ def test_only_1_turns_on_the_routes_and_the_monokernel_specs(monkeypatch, regist
     for name, value in env.items():
         monkeypatch.setenv(name, value)
     plugin.register()
-    routes = ["aklr.plugins.sglang.x.y.api", "aklr.plugins.sglang.aiter_gemm"]
+    routes = [
+        "aklr.plugins.sglang.x.y.api",
+        "aklr.plugins.sglang.aiter_gemm",
+        "aklr.plugins.sglang.models.kimi_k3.post_attn_route",
+        "aklr.plugins.sglang.models.kimi_k3.a8w4_gateup_route",
+    ]
     expected = ["monokernel specs", *routes, "install"] if on else []
     assert register_calls == ["compat sglang", "aklr starts", *expected]
 

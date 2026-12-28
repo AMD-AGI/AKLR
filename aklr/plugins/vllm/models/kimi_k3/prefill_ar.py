@@ -12,7 +12,7 @@ cap). On MI355X TP8 at 6721 rows those take about 500 and 300 us, some 39% of th
 A call of at least ``MIN_BYTES`` (16 MiB: the recipe's quick-reduce floor) of bf16 rows goes through
 ``all_reduce``, which runs ``CODEC``'s path:
 
-- ``"bf16"``: the TP group's own all-reduce, what vLLM runs there now;
+- ``"bf16"``, the default: the TP group's own all-reduce. The entry takes no call (``takes``), so vLLM runs its own;
 - ``"int8"`` / ``"int4"``: AKLR's ``kimi_k3_all_reduce`` at that codec, a FlyDSL kernel whose ranks wait on each
   other over peer memory: at a width's first call, every rank's at the same point, the TP group agrees on the
   dispatcher's verdict and sets the kernel's group state up through its runtime (once a kernel package: int4's is
@@ -32,7 +32,10 @@ group's verdicts), so the ranks take the same path.
 ``AKLR_DISABLE=kimi_k3_all_reduce@1.0`` turns the entry off, whatever its codec. While exporting (``AKLR_EXPORT``)
 the dispatcher sees each eager call of a width it declined too, so the export counts every all-reduce the model
 makes outside a capture. The sites: o_proj's through the route below on the decoder layer's
-attention call, the tail's two through the latent-MoE tail's route (``latent_moe/api.py``)."""
+attention call, the tail's two through the latent-MoE tail's route (``latent_moe/api.py``).
+
+At bf16, on vLLM 0.35.0, a large prefill step's o_proj and MoE out are instead reduce-scattered over its rows
+(``row_shard``), which these two sites leave unreduced for it."""
 
 from __future__ import annotations
 
@@ -46,6 +49,7 @@ from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm import ranks
 from aklr.plugins.vllm.hook import original, vllm_route
+from aklr.plugins.vllm.models.kimi_k3 import row_shard
 from aklr.plugins.vllm.models.kimi_k3.all_reduce.contract import KIMI_K3_ALL_REDUCE
 
 __all__ = [
@@ -54,14 +58,15 @@ __all__ = [
     "MIN_BYTES",
     "all_reduce",
     "kernel_group",
+    "row_sharding",
     "takes",
 ]
 
 _LOGGER = logging.getLogger(__name__)
 CODECS = ("bf16", "int8", "int4")
-# the codec of the prefill all-reduces: on the daily recipe less its synthetic acceptance, int4 kept GSM8K (1319:
-# 0.950, int8 0.949, off 0.941) and the 8K long-context set (100, as int8 and off)
-CODEC = "int4"
+# the codec of the prefill all-reduces: bf16, the model's own precision, so AKLR on sums what vLLM alone sums. int4
+# and int8 put quantized partial sums on the wire: not the default, whatever they save
+CODEC = "bf16"
 # the recipe's quick-reduce floor (VLLM_ROCM_QUICK_REDUCE_MIN_SIZE_BYTES_MB=16)
 MIN_BYTES = 16 << 20
 # kimi_k3_all_reduce's most rows: a longer call is not the contract's, whatever its width
@@ -82,8 +87,15 @@ _PATHS = {
 
 
 def _enabled() -> bool:
-    """Whether AKLR_DISABLE (as ``env`` read it) leaves the entry on: it names kimi_k3_all_reduce's contract."""
-    return KIMI_K3_ALL_REDUCE.contract_id not in env.disabled_contracts()
+    """Whether the entry is on: at a codec of AKLR's (at bf16 every all-reduce stays vLLM's, on vLLM's own path),
+    unless AKLR_DISABLE (as ``env`` read it) names kimi_k3_all_reduce's contract."""
+    return CODEC != "bf16" and KIMI_K3_ALL_REDUCE.contract_id not in env.disabled_contracts()
+
+
+def row_sharding() -> bool:
+    """Whether a large prefill step may be row-sharded (``row_shard``): at bf16, whose sums its reduce-scatters are,
+    unless AKLR_DISABLE names kimi_k3_all_reduce's contract."""
+    return CODEC == "bf16" and KIMI_K3_ALL_REDUCE.contract_id not in env.disabled_contracts()
 
 
 def takes(rows: int, width: int, dtype: torch.dtype) -> bool:
@@ -248,11 +260,12 @@ def _run_self_attn(self, positions, hidden_states):
         or getattr(o_proj, "bias", None) is not None
     ):
         return FallbackReason.OUT_OF_CONTRACT
-    if not takes(_rows(hidden_states), o_proj.output_size, o_proj.params_dtype):
+    sharded = row_shard.sharding(_rows(hidden_states))
+    if not sharded and not takes(_rows(hidden_states), o_proj.output_size, o_proj.params_dtype):
         return FallbackReason.NO_WORKLOAD
     o_proj.reduce_results = False
     try:
         partial = original(_run_self_attn)(self, positions, hidden_states)
     finally:
         o_proj.reduce_results = True
-    return all_reduce(partial, "o_proj")
+    return row_shard.partial(partial) if sharded else all_reduce(partial, "o_proj")

@@ -172,7 +172,7 @@
         "swiglu_limit": 7.0
       },
       "accuracy": "passed",
-      "speedup": 1.169,
+      "speedup": 1.183,
       "microseconds": 298.0
     },
     {
@@ -185,8 +185,8 @@
         "swiglu_limit": 7.0
       },
       "accuracy": "passed",
-      "speedup": 1.216,
-      "microseconds": 418.0
+      "speedup": 1.221,
+      "microseconds": 417.0
     }
   ],
   "layout_variants": {

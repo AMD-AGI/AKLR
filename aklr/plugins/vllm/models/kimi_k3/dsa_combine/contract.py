@@ -18,11 +18,13 @@ from aklr.core.contract.semantics import (
     FiniteDistribution,
     LecunNormalDistribution,
     SqnrBound,
+    StridedRows,
 )
 from aklr.core.contract.spec import (
     CompareSpec,
     DeterminismLevel,
     DTypeSpec,
+    LayoutFact,
     LayoutVariant,
     LayoutVariantsSpec,
     TensorSpec,
@@ -37,6 +39,12 @@ __all__ = ["CONTRACTS", "KIMI_K3_DSA_DCP_COMBINE_VUP_GATE"]
 
 _BF16 = DTypeSpec(any_of=(DType.BFLOAT16,))
 _INT32 = DTypeSpec(any_of=(DType.INT32,))
+
+
+def _storage_facts(strided: bool) -> tuple[LayoutFact, ...]:
+    # read off the part, so no caller passes and no kernel takes a layout argument
+    return (LayoutFact(location="tensor_attr", name="part.is_strided_rows", expected_value=strided),)
+
 
 KIMI_K3_DSA_DCP_COMBINE_VUP_GATE = OpContract(
     contract_id="kimi_k3_dsa_dcp_combine_vup_gate@1.0",
@@ -130,7 +138,16 @@ KIMI_K3_DSA_DCP_COMBINE_VUP_GATE = OpContract(
             error_bounds=SqnrBound(min_sqnr_db=40.0),
         ),
     },
-    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    layout_variants=LayoutVariantsSpec(
+        by_name={
+            "row_major": LayoutVariant(detect_facts=_storage_facts(False)),
+            # a part marked is_strided_rows: its rows, and the LSE's, any distance apart. vLLM's ROCm AITER MLA decode
+            # returns the group's heads of a buffer of 128 heads' rows
+            "strided_rows": LayoutVariant(
+                layouts={"part": StridedRows(), "lse": StridedRows()}, detect_facts=_storage_facts(True)
+            ),
+        }
+    ),
     compare=CompareSpec(determinism=DeterminismLevel.BITWISE),
     ranks="tp_size",
     reference=KimiK3DsaDcpCombineVupGateReference(),
