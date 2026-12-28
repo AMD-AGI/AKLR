@@ -1,0 +1,38 @@
+name: Shepherd finish
+description: >-
+  End a Worker run: report every target from the saved plan and results, in the summary of the run and the artifact
+  `report`. The dashboard shows the outcome on the thread. Needs a checkout and actions read.
+inputs:
+  scenario:
+    description: The scenario's script, whose report command writes report.md
+    required: true
+outputs:
+  achieved:
+    description: Whether every target succeeded
+    value: ${{ steps.report.outputs.achieved }}
+runs:
+  using: composite
+  steps:
+    # Without a plan the report says that planning failed.
+    - continue-on-error: true
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+      with:
+        name: plan
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PYTHONPATH: harness/automations/shepherd
+      run: python3 -m common.progress.snapshots results --run "$GITHUB_RUN_ID" --directory results
+    - id: report
+      shell: bash
+      env:
+        SCENARIO: ${{ inputs.scenario }}
+        SHEPHERD_RESULTS: results
+      run: |
+        python3 "$SCENARIO" report
+        cat report.md >> "$GITHUB_STEP_SUMMARY"
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      with:
+        name: report
+        path: report.md
+        overwrite: true

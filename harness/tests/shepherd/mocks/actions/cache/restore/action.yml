@@ -1,0 +1,6 @@
+name: cache-restore
+description: No cache, as at the first refresh
+runs:
+  using: composite
+  steps:
+    - {shell: bash, run: "true"}

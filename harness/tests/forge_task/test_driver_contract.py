@@ -316,6 +316,16 @@ def test_publish_keeps_the_kernel_in_the_checkout_to_commit(run, aklr_root: Path
     assert "python -m aklr export check" in out
 
 
+def test_a_kernel_requires_the_libraries_it_imports(run, monkeypatch):
+    """export check rejects a kernel that imports aiter and names no version of it."""
+    run.kernel.write_text("def run():\n    from aiter.ops.gemm import gemm\n", encoding="utf-8")
+    driver = _import_driver(run)
+    versions = {"flydsl": "0.3.4.1", "aiter": "0.1.9.post2+rocm10"}
+    monkeypatch.setattr("aklr.core.platform.toolchain.toolchain_version", versions.get)
+    assert driver._requires({}) == {"flydsl": ">=0.3.4.1", "aiter": ">=0.1.9"}
+    assert driver._requires({"requires": {"aiter": ">=0.1.7"}})["aiter"] == ">=0.1.7"
+
+
 def test_finding_kinds_split_into_wrong_and_slow(run):
     """A speed finding grades a workload AKLR still serves the baseline for; only a correctness one fails it."""
     driver = _import_driver(run)
@@ -648,6 +658,17 @@ def test_stress_compares_as_the_schemas_determinism_asks(run):
     wrong = alone.clone()
     wrong[:100] += 8
     assert not driver._agrees(wrong, alone, "bounded")
+    # A small sum of large terms keeps their rounding: 5 units of its row's largest element, 11 of the output's mean.
+    terms = torch.ones(4096, 64)
+    terms[:, 0] = 64
+    terms[:, 1] = 0.5
+    sums = terms.to(torch.bfloat16)
+    other_order = sums.clone()
+    other_order[7, 1] += 1.25
+    assert driver._agrees(other_order, sums, "bounded")
+    broken_row = sums.clone()
+    broken_row[7] = sums[7].flip(0)
+    assert not driver._agrees(broken_row, sums, "bounded")
     ids = torch.arange(16)
     assert driver._agrees(ids, ids.clone(), "bounded")
     huge = torch.full((4,), 2.0**127, dtype=torch.bfloat16)  # its bound past float32's range

@@ -1,0 +1,7 @@
+name: github-script
+description: Run a script with the parts of context, core and github that the workflows use
+inputs:
+  script: {required: true}
+runs:
+  using: node20
+  main: index.js

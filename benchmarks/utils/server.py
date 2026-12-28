@@ -180,9 +180,11 @@ def port_free(port: int) -> bool:
         return probe.connect_ex(("127.0.0.1", port)) != 0
 
 
-def start_server(command: list[str], env: dict[str, str], log: Path) -> subprocess.Popen:
+def start_server(
+    command: list[str], env: dict[str, str], log: Path, cwd: Path | None = None
+) -> subprocess.Popen:
     """Start the server in its own session, its output in ``log``."""
     with log.open("w") as output:
         return subprocess.Popen(
-            command, env=env, stdout=output, stderr=subprocess.STDOUT, start_new_session=True
+            command, env=env, cwd=cwd, stdout=output, stderr=subprocess.STDOUT, start_new_session=True
         )

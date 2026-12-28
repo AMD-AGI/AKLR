@@ -1,0 +1,109 @@
+name: Fortnightly stack upgrade
+
+# Every second Sunday (00:00 Beijing, two days after the release) this checks for newer SGLang and
+# vLLM release images and the aiter they pin (harness/skills/upgrade-stack/scripts/stack_candidates.py).
+# When upstream is newer than stack.json and no upgrade PR or branch carries it yet, it opens a draft
+# upgrade PR from main that changes stack.json only; AKLR-CI on that PR tests the new stack. An open
+# upgrade PR of the newest stack is reused as it is, older upgrade PRs and existing branches are left
+# to people, and the adaptation and repairs (harness/skills/upgrade-stack) are done by people.
+
+on:
+  schedule:
+    - cron: "0 16 * * 6"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: fortnightly-stack-upgrade
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    if: github.repository == 'AMD-AGI/AKLR' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      action: ${{ steps.plan.outputs.action }}
+      branch: ${{ steps.plan.outputs.branch }}
+      title: ${{ steps.plan.outputs.title }}
+      stack: ${{ steps.plan.outputs.stack }}
+      superseded: ${{ steps.plan.outputs.superseded }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare upstream's newest stack with stack.json and the upgrade PRs
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          decided=$(python3 harness/skills/upgrade-stack/scripts/stack_candidates.py plan \
+            --repository "$GITHUB_REPOSITORY" --event "$GITHUB_EVENT_NAME")
+          jq -r '"Stack upgrade: \(.action) - \(.reason)"' <<<"$decided" | tee -a "$GITHUB_STEP_SUMMARY"
+          jq -r '"Older upgrade PRs left to people: \(.superseded // [] | map("#\(.)") | join(", "))"' \
+            <<<"$decided" >> "$GITHUB_STEP_SUMMARY"
+          jq -r '"action=\(.action)", "branch=\(.branch // "")", "title=\(.title // "")",
+            "stack=\(.stack // {} | tojson)", "superseded=\(.superseded // [] | map("#\(.)") | join(", "))"' \
+            <<<"$decided" >> "$GITHUB_OUTPUT"
+
+  open:
+    needs: plan
+    if: needs.plan.outputs.action == 'open'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The shepherd App's token: a pull request opened with GITHUB_TOKEN would start no AKLR-CI.
+    environment:
+      name: shepherd
+      deployment: false
+    permissions: {}
+    env:
+      BRANCH: ${{ needs.plan.outputs.branch }}
+      TITLE: ${{ needs.plan.outputs.title }}
+      STACK: ${{ needs.plan.outputs.stack }}
+      SUPERSEDED: ${{ needs.plan.outputs.superseded }}
+    steps:
+      - name: Mint the bot token
+        id: token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510  # v3.3.0
+        with:
+          client-id: ${{ vars.SHEPHERD_APP_ID }}
+          private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+          # Labels, ci:gpu among them, are issue labels.
+          permission-issues: write
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # zizmor: ignore[artipacked] v7.0.1; the App token pushes the branch, nothing is uploaded
+        with:
+          token: ${{ steps.token.outputs.token }}
+      - name: Push the branch with the new stack.json
+        env:
+          BOT: ${{ steps.token.outputs.app-slug }}[bot]
+        run: |
+          jq . <<<"$STACK" > stack.json
+          git switch -c "$BRANCH"
+          git -c user.name="$BOT" -c user.email="$BOT@users.noreply.github.com" commit -m "$TITLE" -- stack.json
+          git push origin "HEAD:refs/heads/$BRANCH"
+      - name: Open the draft upgrade PR
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          body=$RUNNER_TEMP/body.md
+          {
+            echo "Upstream's newest stack, written into \`stack.json\` by the [fortnightly stack upgrade]($RUN_URL)."
+            echo
+            echo "This PR changes \`stack.json\` only. AKLR-CI on it tests the new stack. People push the adaptation"
+            echo "and the repairs that CI asks for to this branch, as harness/skills/upgrade-stack describes."
+            [[ -z $SUPERSEDED ]] || { echo; echo "Older upgrade PRs still open: $SUPERSEDED."; }
+          } > "$body"
+          gh pr create --repo "$GITHUB_REPOSITORY" --draft --base main --head "$BRANCH" --title "$TITLE" \
+            --label upgrade-stack --label ci:gpu --body-file "$body" | tee -a "$GITHUB_STEP_SUMMARY"

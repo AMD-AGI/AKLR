@@ -1,0 +1,15 @@
+name: checkout
+description: Clone the repository of actions_host.py
+inputs:
+  ref: {default: main}
+  path: {default: .}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        git clone --quiet "$MOCK_ORIGIN" "$RUNNER_TEMP/clone"
+        mkdir -p "${{ inputs.path }}"
+        cp -a "$RUNNER_TEMP/clone/." "${{ inputs.path }}/"
+        rm -rf "$RUNNER_TEMP/clone"
+        git -C "${{ inputs.path }}" checkout --quiet "${{ inputs.ref }}"

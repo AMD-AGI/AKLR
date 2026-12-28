@@ -33,7 +33,7 @@ the upgrade may hand these over; by hand, find them as the last column says.
 
 | Input | By hand |
 |---|---|
-| The candidate: the newest SGLang and vLLM release images and the aiter they pin, as `stack.json` would hold them | `python3 harness/automations/shepherd/scripts/release.py stack` (Procedure, step 1) |
+| The candidate: the newest SGLang and vLLM release images and the aiter they pin, as `stack.json` would hold them | `python3 harness/skills/upgrade-stack/scripts/stack_candidates.py candidate` (Procedure, step 1) |
 | The open upgrade PRs (label `upgrade-stack`, branch `upgrade-stack/...`) and the `stack.json` each carries | `gh pr list --label upgrade-stack` |
 | The PR's head, whether it is still a draft, whether its branch merges into `main` cleanly, and the commits of `main` it lacks | `gh pr view <number>` |
 | The `AKLR-CI` run on that head, and the result of each of `aiter-test`, `sglang-test` and `vllm-test` | `gh pr checks <number>` |
@@ -93,7 +93,7 @@ a GPU can: a test that fails in the image, a kernel the new baseline outruns.
 ## Procedure
 
 1. **Fix the versions.** Take the candidate from
-   `python3 harness/automations/shepherd/scripts/release.py stack`, which reads only and prints
+   `python3 harness/skills/upgrade-stack/scripts/stack_candidates.py candidate`, which reads only and prints
    one JSON object, or from whoever hands that object over. In it `stack` is the new `stack.json`,
    `changed` says which of its four fields move, `versions` the SGLang and vLLM releases, `aiter`
    the commit each image pins.

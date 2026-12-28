@@ -1,0 +1,8 @@
+name: create-github-app-token
+description: A token that nothing checks
+outputs:
+  token: {value: app-token}
+runs:
+  using: composite
+  steps:
+    - {shell: bash, run: "true"}

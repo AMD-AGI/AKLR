@@ -1,0 +1,20 @@
+#!/usr/bin/env python3
+"""The commands of gh that the workflows use, answered by actions_host.py. `mock-*` are those of the stand-in actions."""
+
+import json
+import os
+import sys
+import urllib.request
+
+request = {
+    "arguments": sys.argv[1:],
+    "input": ""
+    if sys.stdin.isatty() or "-" not in sys.argv and "--json" not in sys.argv
+    else sys.stdin.read(),
+    "run": os.environ["GITHUB_RUN_ID"],
+    "directory": os.getcwd(),
+}
+with urllib.request.urlopen(os.environ["MOCK_GITHUB"], json.dumps(request).encode()) as answer:
+    code, output = int(answer.headers["Exit-Code"]), answer.read()
+(sys.stderr if code else sys.stdout).buffer.write(output)
+sys.exit(code)

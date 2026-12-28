@@ -1,0 +1,14 @@
+#!/bin/bash
+# Installs a stand-in for esbuild, which writes a stand-in for the Artifact SDK.
+while [[ $1 != --prefix ]]; do shift; done
+mkdir -p "$2/node_modules/.bin"
+cat > "$2/node_modules/.bin/esbuild" <<'EOF'
+#!/bin/bash
+cat > "${!##--outfile=}" <<'JS'
+const {execFileSync} = require('node:child_process');
+exports.DefaultArtifactClient = class {
+  async uploadArtifact(name, files, root) { execFileSync('gh', ['mock-upload', name, root]); }
+};
+JS
+EOF
+chmod +x "$2/node_modules/.bin/esbuild"

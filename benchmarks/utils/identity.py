@@ -38,6 +38,20 @@ def source_dirty() -> bool:
     return done.returncode != 0 or bool(done.stdout.strip())
 
 
+def git_state(checkout: Path) -> dict:
+    """The commit of a checkout, None when git knows none, and whether its files differ from it."""
+
+    def git(*arguments: str) -> subprocess.CompletedProcess:
+        command = ["git", "-C", str(checkout), *arguments]
+        return subprocess.run(command, capture_output=True, text=True, check=False)
+
+    head, status = git("rev-parse", "HEAD"), git("status", "--porcelain", "--untracked-files=all")
+    return {
+        "aklr_sha": head.stdout.strip() if head.returncode == 0 else None,
+        "source_dirty": status.returncode != 0 or bool(status.stdout.strip()),
+    }
+
+
 def observed_hardware() -> dict:
     import torch
 

@@ -79,7 +79,8 @@ there is one of each.
 - `agents/`: subagent definitions the skills start, `agents/<name>.md`. Codex reads only TOML
   from `.codex/agents`, a symlink to `agents/codex/`; each `<name>.toml` there points back to
   `agents/<name>.md`, so the prompt is written once.
-- `scripts/`: scripts the skills run, such as `forge_task/`.
+- `scripts/`: packages that several skills or programs run, such as `forge_task/`. A script of one skill is in
+  `skills/<name>/scripts/`.
 - `hooks/`: a Claude Code mod, `register.tsx`: while you hold a `remote-gpu` job, a band above the
   prompt shows your jobs, free nodes per cluster and the tasks Claude started there.
 - `tests/`: tests of the scripts.

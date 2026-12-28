@@ -1,0 +1,6 @@
+name: cache-save
+description: No cache, as at the first refresh
+runs:
+  using: composite
+  steps:
+    - {shell: bash, run: "true"}

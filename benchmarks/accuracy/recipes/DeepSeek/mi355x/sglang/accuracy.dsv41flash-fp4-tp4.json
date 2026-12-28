@@ -1,0 +1,63 @@
+{
+ "schema": 1,
+ "gpus": 4,
+ "served_model_name": "deepseek-ai/DeepSeek-V4.1-Flash",
+ "launch": {
+  "command": [
+   "sglang",
+   "serve",
+   "--trust-remote-code",
+   "--model-path",
+   "${ACC_MODEL_PATH}",
+   "--served-model-name",
+   "deepseek-ai/DeepSeek-V4.1-Flash",
+   "--tp",
+   "4",
+   "--ep-size",
+   "1",
+   "--mem-fraction-static",
+   "0.85",
+   "--speculative-algorithm",
+   "DSPARK",
+   "--speculative-dspark-block-size",
+   "5",
+   "--enforce-shared-experts-fusion",
+   "--fp8-gemm-backend",
+   "aiter",
+   "--enable-decoder-swa-bounded-replay",
+   "--cuda-graph-max-bs-decode",
+   "128",
+   "--max-running-requests",
+   "128",
+   "--cuda-graph-backend-prefill",
+   "disabled",
+   "--disable-radix-cache",
+   "--watchdog-timeout",
+   "3600",
+   "--engram-config",
+   "{\"placement\": \"cpu\"}",
+   "--context-length",
+   "132096",
+   "--host",
+   "127.0.0.1",
+   "--port",
+   "${ACC_PORT}"
+  ],
+  "env": {
+   "HF_HUB_OFFLINE": "1",
+   "SGLANG_PLUGINS": "aklr",
+   "SGLANG_USE_ROCM700A": "0",
+   "TORCH_BLAS_PREFER_HIPBLASLT": "1",
+   "SGLANG_OPT_HIP_OPUS_SPARSE_PREFILL": "true",
+   "SGLANG_OPT_HIP_FLYDSL_MXFP8": "1",
+   "SGLANG_HIP_FP4_INDEXER_ROWGROUP": "1",
+   "SGLANG_HIP_DSV41_INDEX_K_PAGE8": "1"
+  }
+ },
+ "runtime": {
+  "ready_timeout_s": 7200,
+  "poll_s": 10,
+  "suite_timeout_s": 14400
+ },
+ "notes": "The e2e SGLang recipe (serving.dsv41flash-fp4-tp4.json) with --context-length 132096 (128K plus headroom) added so NIAH reaches 128K, and without SGLANG_SIMULATE_ACC_*, which fixes the accepted length whatever the target model says: DSpark verifies its drafts here."
+}

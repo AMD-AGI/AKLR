@@ -104,16 +104,22 @@ repos:
         pass_filenames: false
         always_run: true  # a commit that only deletes a linked file passes no file to the hook
       - id: shepherd-workflows
-        name: gh aw lint on the shepherd's workflows (gh extension install github/gh-aw@v1.2.2)
+        name: gh aw lint on the shepherd's workflows (gh extension install github/gh-aw@v1.4.8)
         entry: gh aw lint
         args:
           - --rules
-          - secret-leak,otlp-secret-leak,job-timeout,needs-consistency,step-reference,template-injection,workflow-run-scope,permission-scope,version-check,conditional-import,private-to-public,install-scripts,allowed-labels,network-scope,push-target,tool-scope,sandbox-config,image-argument,checkout-mode,fork-association,pull-request-target-roles,safe-output-shell-expansion,firewall-ssl-bump,custom-job-detection,grader-file-io,grader-shell-file-write,pull-request-target-checkout,prompt-expression,gateway-dispatch-literals,artipacked,cache-poisoning,excessive-permissions,obfuscation,bash-case-pattern,privileged-checkout,artifact-execution
+          - secret-leak,otlp-secret-leak,job-timeout,needs-consistency,step-reference,template-injection,workflow-run-scope,permission-scope,version-check,conditional-import,private-to-public,install-scripts,allowed-labels,network-scope,push-target,tool-scope,sandbox-config,image-argument,checkout-mode,fork-association,pull-request-target-roles,safe-output-shell-expansion,firewall-ssl-bump,custom-job-detection,grader-file-io,pull-request-target-checkout,prompt-expression,gateway-dispatch-literals,artipacked,cache-poisoning,excessive-permissions,obfuscation,bash-case-pattern,privileged-checkout,artifact-execution
         language: system
-        files: ^harness/automations/shepherd/workflows/.*\.md$
+        files: ^harness/automations/shepherd/(shepherd|diagnose-stops|scenarios/inference/add-aklr-plugin|scenarios/stack_upgrade/maintain-pull-requests)\.md$
+      - id: shepherd-actions
+        name: gh aw lint, with actionlint, on the shepherd's Actions workflows
+        entry: gh aw lint
+        language: system
+        files: ^harness/automations/shepherd/.*\.yml$
+        exclude: /actions/
       - id: gh-aw-compile
-        name: the shepherd's published workflows are what its sources compile to (gh extension install github/gh-aw@v1.2.2)
+        name: the shepherd's published workflows are what its sources compile to (gh extension install github/gh-aw@v1.4.8)
         entry: scripts/lint/check_shepherd_workflows.sh
         language: system
         pass_filenames: false
-        files: ^(harness/automations/shepherd/(compile_workflows\.sh|workflows/.*)|\.github/(aw/.*|workflows/((shepherd|diagnose-stops|maintain-pull-requests|fortnightly-release|fortnightly-stack-upgrade|weekly-book-update)\.(md|lock\.yml)|run-on-safe\.yml|shared/.*))|\.gitattributes)$
+        files: ^(harness/automations/shepherd/(compile_workflows\.sh|.*\.(md|yml))|\.github/(aw|workflows)/.*|\.gitattributes)$

@@ -1,0 +1,10 @@
+name: download-artifact
+description: Get an artifact of this run from actions_host.py
+inputs:
+  name: {required: true}
+  path: {default: .}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: gh mock-download "${{ inputs.name }}" "${{ inputs.path }}"

@@ -15,8 +15,8 @@ Sources this page is adapted from:
 `version`, `commit`, `previous` and `run` below are the release's inputs
 ([the skill's Inputs](../SKILL.md#inputs)): the version, the commit it ships, the newest version tag
 before it, and the green `AKLR-CI` run on that commit, with its validation reports. Two more inputs
-come with them: the measured performance, which is the answer of `release.py perf`, and GitHub's
-generated notes.
+come with them: the measured performance, read from `site-data` as the skill's Inputs say, and
+GitHub's generated notes.
 
 ## Find what changed
 
@@ -39,8 +39,8 @@ generated notes.
 
 The measured performance holds what CI measured for `commit`: the release as it stands. It reads
 the `site-data` branch, where CI publishes its measurements, and the green run's validation
-reports. `release.py perf` checks the source runs through the GitHub Actions API (requires
-Actions read access). It selects the latest eligible data from successful runs.
+reports. Take only data whose source run succeeded (`gh run view <id>`, which needs Actions read
+access), the latest on `commit` or an ancestor of it.
 
 - **`models`** has one entry for each model, target and engine CI measures end to end: the newest
   complete run on `commit` or an ancestor of it. It holds the geomean of throughput and of

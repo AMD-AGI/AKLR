@@ -1,0 +1,4 @@
+interface:
+  display_name: "Diagnose Stops"
+  short_description: "Find why AKLR's automation stopped, and what prevents it"
+  default_prompt: "Use $diagnose-stops to find out why this run of the automation failed."

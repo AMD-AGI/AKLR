@@ -1,0 +1,13 @@
+name: upload-artifact
+description: Save an artifact in actions_host.py
+inputs:
+  name: {required: true}
+  path: {required: true}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        NAME: ${{ inputs.name }}
+        PATHS: ${{ inputs.path }}
+      run: gh mock-upload "$NAME" "$PATHS"

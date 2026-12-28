@@ -114,8 +114,8 @@ def skill_reads(reads: list[str], skill_dirs: list[str]) -> list[str]:
     return sorted(found)
 
 
-# forge-loop's stop reasons as the run state's (session_status, termination_reason): the values the shepherd's
-# harness/automations/shepherd/scripts/campaign/pod/result.py reads. Any other reason is a failed session.
+# forge-loop's stop reasons as the run state's (session_status, termination_reason): the values a caller
+# reads from run_state.json. Any other reason is a failed session.
 RUN_STATE_ENDINGS = {
     "stopped": ("paused", "force_stop"),
     "max_rounds": ("paused", "round_cap_reached"),

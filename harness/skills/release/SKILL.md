@@ -43,7 +43,7 @@ as the last column says.
 | `previous` | The newest version tag, or none for the first release | `git tag --list 'v*' --sort=-v:refname` |
 | `run` | The green `AKLR-CI` run on `commit`: its URL, and the result of each of `aiter-test`, `sglang-test` and `vllm-test` | `gh run list --workflow ci.yaml --commit <commit>` |
 | Validation reports | That run's validation report artifacts, one folder for each | `gh run download <the run's id>` |
-| Measured performance | What CI measured for `commit`: each model end to end, and the kernels | `git fetch origin site-data`, then `python3 harness/automations/shepherd/scripts/release.py perf --commit <commit> --artifacts <the reports' folder>` |
+| Measured performance | What CI measured for `commit`: each model end to end, and the kernels | `git fetch origin site-data`, then on it the newest complete `e2e/runs/<run>/models/<model>/targets/<target>/frameworks/<engine>/results.json` on `commit` or an ancestor, and `kernels/section.json` with `kernels/data.json`; `gh run view <id>` shows each source run succeeded |
 | GitHub's generated notes | The pull requests merged in `<previous>..<commit>` with their authors, and who contributed for the first time | `gh api repos/<owner>/<repo>/releases/generate-notes -f tag_name=<version> -f target_commitish=<commit> -f previous_tag_name=<previous>`, which takes write access |
 
 - The version is `v<yy>.<m>.<n>`: the two-digit year and the month, not zero-padded, of the day in

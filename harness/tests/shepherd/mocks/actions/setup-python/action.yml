@@ -1,0 +1,8 @@
+name: setup-python
+description: Nothing to set up
+inputs:
+  python-version: {default: ""}
+runs:
+  using: composite
+  steps:
+    - {shell: bash, run: "true"}

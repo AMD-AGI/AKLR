@@ -1,0 +1,40 @@
+name: Shepherd tests
+
+# The CPU tests of the shepherd's scripts; no torch, GPU or credentials.
+on:
+  pull_request:
+    paths: &paths
+      - harness/automations/shepherd/**
+      - harness/skills/*/scripts/**
+      - harness/tests/shepherd/**
+  push:
+    branches: [main]
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pytest pyyaml
+      # Runs the published workflows for test_actions.py.
+      - env:
+          URL: https://github.com/nektos/act/releases/download/v0.2.99/act_Linux_x86_64.tar.gz
+          SHA256: 244abf6b011257ae959be907d618a8243863991020190c9107e151b545e32cdd
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/act.tar.gz" "$URL"
+          echo "$SHA256  $RUNNER_TEMP/act.tar.gz" | sha256sum --check
+          mkdir "$RUNNER_TEMP/act"
+          tar -xzf "$RUNNER_TEMP/act.tar.gz" -C "$RUNNER_TEMP/act" act
+          echo "$RUNNER_TEMP/act" >> "$GITHUB_PATH"
+      - run: python -m pytest -v harness/tests/shepherd
+      - run: node --test harness/tests/shepherd/*.test.cjs

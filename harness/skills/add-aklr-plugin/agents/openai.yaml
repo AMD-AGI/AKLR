@@ -1,0 +1,4 @@
+interface:
+  display_name: "Add AKLR Plugin"
+  short_description: "Give a hotspot an AKLR interface that serves it"
+  default_prompt: "Use $add-aklr-plugin to give this hotspot an AKLR interface."

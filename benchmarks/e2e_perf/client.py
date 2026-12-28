@@ -65,12 +65,16 @@ def client_argv(
     ]  # fmt: skip
 
 
+def environment(inferencex: Path) -> dict[str, str]:
+    return {**execution_env(), "PYTHONPATH": str(inferencex)}
+
+
 def run(argv: list[str], inferencex: Path, log: Path, timeout: float) -> int:
     with log.open("w") as output:
         return run_client(
             argv,
             cwd=inferencex,
-            env={**execution_env(), "PYTHONPATH": str(inferencex)},
+            env=environment(inferencex),
             stdout=output,
             stderr=subprocess.STDOUT,
             timeout=timeout,

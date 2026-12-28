@@ -1,0 +1,4 @@
+interface:
+  display_name: "Diagnose Inference"
+  short_description: "Find what limits a serving workload from its traces"
+  default_prompt: "Use $diagnose-inference to find the hotspots in these traces."

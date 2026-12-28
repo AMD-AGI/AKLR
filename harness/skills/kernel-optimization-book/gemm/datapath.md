@@ -122,6 +122,11 @@ In FlyDSL: `../flydsl/gemm.md` § datapath §3.
   `../cases/bf16_ring_refill_barrier.md` §1.
 
   Not this: `f"s_waitcnt vmcnt({vm})\n\ts_barrier"`; the stage's `ds_read`s can still be in flight.
+- **A wait that leaves `N` loads in flight is right only if the last `N` loads all come after the DMA.** *(field, E51)*
+  aiter's FlyDSL fused MoE reads A just in time: stage 1 waits `s_waitcnt(jit_vmcnt)`, counted for the B loads behind the
+  A DMA. At inter_dim 640 whole output rows came out wrong, also in calls run alone, on aiter's own default kernels for
+  16384 tokens too. Waiting for 0 repaired it for 1–2% of the time. Test a counted wait by setting it to 0, and by
+  repeating one call: accuracy checks passed all of these.
 - **A FLAT access counts in both `vmcnt` and `lgkmcnt`, and its lgkm count retires before the data arrives.**
   *(field, E4)* Lanes still held the sentinel after `lgkmcnt(0)`, none after `vmcnt(0)`. Wait `vmcnt` for flat data;
   keep hot-loop pointers in the buffer or global address space.
@@ -354,3 +359,4 @@ Recorded once, on kernels this book does not carry; measure before acting.
 - E49 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, flushed graph replays, two GPUs] K-tight rows over K zero-padded to 3072, and over the row stride padded to 1536 B at the same K: K 2944 (phase 64 B), 2880 (32 B), 3008 (96 B) at m 32768 1.1498 / 1.0302, 1.1743 / 1.0465, 1.1754 / 1.0428 (397.7 against 346.4 µs at K 2944); at m 2048 1.1657 / 1.0444, 1.1891 / 1.0576, 1.1971 / 1.0670; at m 64 1.0836 / 1.0384, 1.1193 / 1.0791, 1.1029 / 1.0774; control 1.0000 (aiter's Triton MXFP4 GEMM `gemm_afp4wfp4`, n 5120)
 - E50 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, output SNR against the correct kernel, two GPUs] a build using K tile 0's A exponents at every K tile: with the scales from the quantizer 24.08, 23.63, 25.35, 25.16 and 29.37 dB, with uniform random A exponents 117–137 −1.86, −2.33, −1.99, −2.01 and 2.17 dB (the five shapes of E28)
 - S1 ROCm/aiter@a6c759b1f:aiter/ops/flydsl/kernels/gemm_a8w8_blockscale_8wave.py:346 `load_scale_b_inline`: two `s_buffer_load_dword` in one inline-asm op, the S_b of the tile's left and right 128 columns, called once per K tile (:750); "ScaleB is wave-uniform and stays on the scalar global-memory path" (:119); the wave grid is four N groups by two M groups of a 256×256 tile (:246); S_a goes through a ping-pong LDS buffer filled by DMA (:331, :394)
+- E51 [2026-12, gfx950 (MI355X), FlyDSL 0.5.3, aiter 1bba3f6fa, N=1, one GPU, rows with more than 64 elements beyond 16 half-ulps of the element plus the output's mean against the median of 9 calls alone; time from 60 eager calls in a row] calls with wrong rows, alone / beside a second call of the kernel on another stream: aiter's untuned default 0 of 20 / 0 of 40 at 8192 tokens and 3 of 20 / 4 of 40 at 16384; the same two GEMMs with 64-row tiles and N tiles of 128 20 of 20 / 40 of 40 at both; a tuned build of them 20 of 30 / 27 of 60 and 9 of 30 / 40 of 60, with stage 1's `jit_vmcnt` replaced by 0, without its just-in-time path, or without its LDS DMA 0 of 30 / 0 of 60 at both; time of the tuned build 0.979 and 1.737 ms, with the wait for 0 0.998 and 1.756 ms, without the just-in-time path 1.073 and 1.846 ms (fused MoE, fp8 activations, MXFP4 weights, model_dim 5120, inter_dim 640, 385 experts, top-7)

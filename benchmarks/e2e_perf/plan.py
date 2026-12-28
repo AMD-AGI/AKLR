@@ -48,6 +48,18 @@ def run_key(
     )
 
 
+def serving_plan(group: dict, config: dict) -> dict:
+    """What serves and measures a group: its image, its recipe and the client."""
+    recipe = load_recipe(group)
+    return {
+        **group,
+        "image": {"run": ci_image.run_image(group["framework"]["id"])},
+        "recipe": recipe,
+        "recipe_sha256": sha256_json(recipe),
+        "client": config["client"],
+    }
+
+
 def published(latest: Path | None) -> dict:
     """The groups site-data's e2e/latest.json holds, by model/target/framework key."""
     if latest is None or not latest.is_file() or not latest.read_text().strip():
@@ -82,18 +94,17 @@ def build(args: argparse.Namespace) -> dict:
             "error": None,
         }
         try:
-            recipe = load_recipe(group)
-            image = ci_image.run_image(group["framework"]["id"])
+            serving = serving_plan(group, config)
             item["run_key"] = run_key(
                 args.commit,
                 args.gpu_runner,
-                image,
-                recipe,
-                group["workloads"],
-                config["client"],
-                group["weights"],
+                serving["image"]["run"],
+                serving["recipe"],
+                serving["workloads"],
+                serving["client"],
+                serving["weights"],
             )
-            item["gpus"] = recipe["gpus"]
+            item["gpus"] = serving["recipe"]["gpus"]
             if not args.force and unchanged(previous.get(key), item["run_key"]):
                 item["status"] = "skipped"
             else:
@@ -101,11 +112,7 @@ def build(args: argparse.Namespace) -> dict:
                     out / group_path(*ids) / "plan.json",
                     {
                         "schema": SCHEMA,
-                        **group,
-                        "image": {"run": image},
-                        "recipe": recipe,
-                        "recipe_sha256": sha256_json(recipe),
-                        "client": config["client"],
+                        **serving,
                         "aklr_sha": args.commit,
                         "gpu_runner": args.gpu_runner,
                         "run_key": item["run_key"],
