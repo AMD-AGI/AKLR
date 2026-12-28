@@ -120,6 +120,7 @@ class KimiK3DSASparseMLA(Operator):
             super().supports(call)
             and is_dense(call, q=2, kv_cache=1, topk_indices=1, block_table=1)
             and call["kv_cache"].stride(0) % 16 == 0
+            and len(call["q"]) * call["q"].stride(0) < 2**31  # 32-bit offsets
         )
 
 

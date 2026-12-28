@@ -142,11 +142,6 @@ class KimiK3DCPCombineGate(DistOperator):
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:
         """Whether there is a request, and the tensors are contiguous, partials and lse but for the distances
-        between rows and heads, those of partials even.
+        between rows and heads.
         """
-        return (
-            super().supports(call)
-            and len(call["seq_lens"]) > 0
-            and is_dense(call, partials=2, lse=2)
-            and call["partials"].stride(0) % 2 == call["partials"].stride(1) % 2 == 0
-        )
+        return super().supports(call) and len(call["seq_lens"]) > 0 and is_dense(call, partials=2, lse=2)

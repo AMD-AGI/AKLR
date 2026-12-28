@@ -13,13 +13,15 @@ from typing import Any
 import torch
 import torch.distributed as dist
 from vllm.distributed import get_tp_group
+from vllm.distributed.parallel_state import in_the_same_node_as
 
 from aklr.core.logger import logger
 from aklr.core.operator import DistOperator
 from aklr.core.runtime import Choice, select
 from aklr.core.runtime.table import read_table
 
-_is_alike: dict[type[DistOperator], bool] = {}  # whether every GPU has the operator's same kernels
+# whether the GPUs are of one host and every one has the operator's same kernels
+_is_alike: dict[type[DistOperator], bool] = {}
 
 
 def tp_disable_reasons(vllm_config: Any) -> list[str]:
@@ -41,7 +43,7 @@ def tp_disable_reasons(vllm_config: Any) -> list[str]:
 
 def choose_kernel(operator: type[DistOperator], inputs: tuple[Any, ...]) -> Choice | None:
     """select's pick for a call every GPU of the server makes at once, None on all of them where they would
-    not pick alike.
+    not pick alike, or are not of one host: the kernels share memory between the GPUs.
 
     WORKAROUND: select picks for its own GPU, and these kernels wait for the other GPUs: one GPU left out, or
     on another kernel, hangs them all. The pick follows from the call, which is alike on every GPU, and from
@@ -60,11 +62,11 @@ def choose_kernel(operator: type[DistOperator], inputs: tuple[Any, ...]) -> Choi
         group = get_tp_group()
         of_ranks: list[Any] = [None] * group.world_size
         dist.all_gather_object(of_ranks, mine, group=group.cpu_group)
-        _is_alike[operator] = all(other == mine for other in of_ranks)
+        on_one_host = all(in_the_same_node_as(group.cpu_group))
+        _is_alike[operator] = on_one_host and all(other == mine for other in of_ranks)
         if not _is_alike[operator]:
-            logger.warning(
-                "%s is not used: the GPUs of the server have different kernels or results", operator.name
-            )
+            reason = "have different kernels or results" if on_one_host else "are not of one host"
+            logger.warning("%s is not used: the GPUs of the server %s", operator.name, reason)
     if not _is_alike[operator]:
         return None
     return select(operator, inputs, {})
