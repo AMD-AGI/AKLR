@@ -61,7 +61,7 @@ def build(args: argparse.Namespace) -> dict:
         raise ConfigError(f"plan already exists in {out}; choose a fresh output directory")
     previous = published(args.latest)
     manifest = {"schema": SCHEMA, "run_id": str(args.run_id), "created_at": utc_now(), "groups": []}
-    images: dict[str, str] = {}
+    images: dict[tuple[str, str], str] = {}
     for group in selected:
         ids = (group["model"]["id"], group["target"]["id"], group["framework"]["id"])
         key = group_key(*ids)
@@ -76,9 +76,11 @@ def build(args: argparse.Namespace) -> dict:
         }
         try:
             framework = group["framework"]["id"]
-            if framework not in images:
-                images[framework] = ci_image.run_image(framework)
-            item.update(runner=group["target"]["runner_label"], image=images[framework])
+            arch = group["hardware"]["gpu_arch"]
+            if (framework, arch) not in images:
+                images[framework, arch] = ci_image.run_image(framework, arch)
+            image = images[framework, arch]
+            item.update(runner=group["target"]["runner_label"], image=image)
             paths = {side: recipe_path(args.config, group, side) for side in SIDES}
             if not paths["aklr"].is_file():
                 raise ConfigError(f"missing recipe {paths['aklr']}")
@@ -88,7 +90,7 @@ def build(args: argparse.Namespace) -> dict:
                 path = paths[side]
                 recipe = read_json(path)
                 check_recipe(recipe, path, config["duration_s"])
-                serving[side] = sc.build_run(recipe, group, images[framework])
+                serving[side] = sc.build_run(recipe, group, image)
             gpus = {spec["points"][0]["gpus"] for spec in serving.values()}
             if len(gpus) != 1:
                 raise ConfigError(
@@ -105,7 +107,7 @@ def build(args: argparse.Namespace) -> dict:
                         "schema": SCHEMA,
                         **group,
                         "sides": item["sides"],
-                        "image": {"run": images[framework]},
+                        "image": {"run": image},
                         "duration_s": config["duration_s"],
                         "serving": serving,
                         "aklr_sha": args.commit,

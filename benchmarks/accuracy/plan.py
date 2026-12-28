@@ -18,7 +18,7 @@ from utils import image as ci_image
 from utils.files import read_json, sha256_json, utc_now, write_json
 from utils.gh import ALLOWLIST_FILE, ConfigError, check_manual_trigger, summarize, write_outputs
 from utils.pr_scope import apply_pr_scope
-from utils.targets import runner
+from utils.targets import runner, target
 
 from accuracy.model_config import (
     DEFAULT_CONFIG,
@@ -115,7 +115,7 @@ def build(args: argparse.Namespace) -> dict:
         }
         try:
             recipe = load_recipe(group)
-            image = ci_image.run_image(group["framework"]["id"])
+            image = ci_image.run_image(group["framework"]["id"], target(group["target"]["id"])["arch"])
             item.update(runner=runner(group["target"]["id"]), image=image)
             aiter = ci_image.stack_aiter() if recipe.get("aiter", "image") == "stack" else None
             item["reference_key"] = reference_key(item["runner"], image, recipe, group, config, aiter)

@@ -12,6 +12,7 @@ from pathlib import Path
 import jsonschema
 import yaml
 from utils import image as ci_image
+from utils.targets import load_targets
 
 from agentx import serving_config as sc
 from agentx.model_config import ConfigError, model_config
@@ -21,9 +22,14 @@ LAYOUT = "<family>/<target>/<framework>/serving.<model>.json"
 
 
 def recipe_errors(
-    path: Path, config_path: Path, config: dict, validator: jsonschema.Validator, images: dict[str, str]
+    path: Path,
+    config_path: Path,
+    config: dict,
+    validator: jsonschema.Validator,
+    images: dict[str, dict[str, str]],
 ) -> list[str]:
-    """Return the rule violations of one file under recipes/; empty when plan would accept it."""
+    """Return the rule violations of one file under recipes/; empty when plan would accept it. images: each GPU
+    arch's CI image of each framework."""
     parts = path.relative_to(config_path.parent / "recipes").parts
     if len(parts) != 4 or not (parts[3].startswith("serving.") and parts[3].endswith(".json")):
         return [f"recipes/ holds only {LAYOUT} files"]
@@ -47,7 +53,7 @@ def recipe_errors(
         )
     ]
     try:
-        sc.build_run(recipe, definition, images[framework_id])
+        sc.build_run(recipe, definition, images[definition["hardware"]["gpu_arch"]][framework_id])
     except sc.RecipeError as error:
         errors.append(f"plan: {error}")
     except (TypeError, KeyError, AttributeError):
@@ -66,7 +72,7 @@ def main(argv: list[str] | None = None) -> int:
         jsonschema.Draft202012Validator.check_schema(schema)
         sc.template()
         config = load_config(config_path)
-        images = ci_image.ci_images()
+        images = {target["arch"]: ci_image.ci_images(target["arch"]) for target in load_targets().values()}
     except (OSError, ValueError, yaml.YAMLError, jsonschema.SchemaError) as error:
         print(f"AgentX recipe check cannot start: {error}", file=sys.stderr)
         return 1

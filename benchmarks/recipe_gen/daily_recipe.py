@@ -488,6 +488,8 @@ def build(args) -> tuple[dict, str, list[str]]:
         )
     stack = json.loads((Path(args.aklr) / "stack.json").read_text())
     image = stack.get(IMAGES[framework], "")
+    if isinstance(image, dict):
+        image = image.get(load_targets()[args.target]["arch"], "")
     deviations.append(
         f"stack.json's framework image ({image.split('@')[0]}) in place of the lane's ({entry['image'].split('@')[0]})"
         + (", on that image's own AITER" if args.aiter == "image" else ", with stack.json's AITER")

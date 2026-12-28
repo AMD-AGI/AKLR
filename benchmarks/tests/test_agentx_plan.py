@@ -593,7 +593,7 @@ def test_runner_filter_selects_across_models_and_persists_only_matches(planned):
 
 def test_execution_image_comes_from_the_ci_image_of_the_framework(planned):
     vllm = "example.invalid/vllm@sha256:" + "b" * 64
-    planned.run_image.side_effect = lambda framework: vllm if framework == "vllm" else IMAGE
+    planned.run_image.side_effect = lambda framework, arch: vllm if framework == "vllm" else IMAGE
     args = planned.args()
     manifest = plan.build(args)
     for item in manifest["targets"]:

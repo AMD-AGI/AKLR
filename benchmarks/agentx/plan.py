@@ -23,16 +23,19 @@ from agentx.utils import DEFAULT_CONFIG, SCHEMA, load_config, target_path
 COMMAND = "/agentx-mi355x"
 
 
-def load_recipe(config: str | Path, definition: dict, images: dict[str, str] | None = None) -> dict:
-    """Build a run from its reviewed recipe; images caches each framework's pinned CI image for one plan."""
+def load_recipe(
+    config: str | Path, definition: dict, images: dict[tuple[str, str], str] | None = None
+) -> dict:
+    """Build a run from its reviewed recipe; images caches the pinned CI image of each framework and GPU arch for
+    one plan."""
     path = sc.recipe_path(config, definition)
     if not path.is_file():
         raise ConfigError(f"missing {path}; the recipe must be generated and reviewed first")
-    framework = definition["framework"]["id"]
+    key = (definition["framework"]["id"], definition["hardware"]["gpu_arch"])
     images = {} if images is None else images
-    if framework not in images:
-        images[framework] = ci_image.run_image(framework)
-    return sc.build_run(read_json(path), definition, images[framework])
+    if key not in images:
+        images[key] = ci_image.run_image(*key)
+    return sc.build_run(read_json(path), definition, images[key])
 
 
 def apply_pr_scope(args: argparse.Namespace) -> tuple[str | None, bool]:
@@ -83,7 +86,7 @@ def build(args: argparse.Namespace) -> dict:
         ],
     }
     write_json(args.out / "manifest.json", manifest)
-    images: dict[str, str] = {}
+    images: dict[tuple[str, str], str] = {}
     for item, definition in zip(manifest["targets"], definitions):
         run = (item["model"]["id"], item["target"]["id"], item["framework"]["id"])
         label = "/".join(run)

@@ -314,7 +314,7 @@ def build_run(recipe: dict, definition: dict, image: str | None = None) -> dict:
     """Add agentx.yaml identity, the pinned CI image, the schema's client and trace, and plan-owned fields:
     exp_name, env, trace, arms, hashes and a sealed selection. image defaults to the framework's CI image now."""
     check_recipe(recipe, definition)
-    image = image or ci_image.run_image(definition["framework"]["id"])
+    image = image or ci_image.run_image(definition["framework"]["id"], definition["hardware"]["gpu_arch"])
     _expect(pinned_image(image), f"execution image {image!r} must be pinned by digest")
     spec = {"schema": SCHEMA, **{key: copy.deepcopy(definition[key]) for key in AGENTX_TOP}}
     spec["image"] = {"run": image}

@@ -142,7 +142,7 @@ def test_kimi_k31_pro_is_planned_on_both_stack_images_at_tp8(tmp_path):
     image (on SGLang, its recipe's command links the AITER headers where SGLang 1.0.0's JIT builds look for them)."""
     manifest = run_plan(tmp_path, "--models", "kimik31pro-fp4")
     assert sorted(g["framework"]["id"] for g in manifest["groups"]) == ["sglang", "vllm"]
-    images = ci_images()
+    images = ci_images("gfx950")
     for group in manifest["groups"]:
         assert group["status"] == "planned" and group["gpus"] == 8
         framework = group["framework"]["id"]
@@ -242,7 +242,10 @@ def test_muse_spark_is_planned_on_sglang_at_tp8_and_ep8_on_the_images_aiter(tmp_
     (group,) = manifest["groups"]
     assert group["status"] == "planned" and group["gpus"] == 8
     spec = read_json(tmp_path / "plan/models/musespark-fp4/targets/mi355x/frameworks/sglang/plan.json")
-    assert spec["image"]["run"] == ci_images()["sglang"] and spec["recipe"].get("aiter", "image") == "image"
+    assert (
+        spec["image"]["run"] == ci_images("gfx950")["sglang"]
+        and spec["recipe"].get("aiter", "image") == "image"
+    )
     assert spec["weights"] == {"repo": "amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4"}
     command = spec["recipe"]["launch"]["command"]
     assert command[command.index("--tp-size") + 1] == "8" and command[command.index("--ep-size") + 1] == "8"

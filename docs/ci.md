@@ -135,6 +135,8 @@ python3 -m pytest benchmarks/tests
 | SGLang | `sglang_image` | 镜像自带的 | `aklr/plugins/sglang` 和 `aklr/plugins/aiter` 下的 |
 | vLLM | `vllm_image` | 镜像自带的 | `aklr/plugins/vllm` 和 `aklr/plugins/aiter` 下的 |
 
+`aiter_image` 和 `sglang_image` 按 GPU 架构各给一个镜像（`gfx942`、`gfx950`），`vllm_image` 只有一个，各架构共用。benchmarks 也用 `sglang_image` 和 `vllm_image`，按 target 在 `benchmarks/targets.yaml` 里的架构取。
+
 三个任务都检查正确性，也都测速。`aklr/plugins/aiter` 下的 kernel 在三个任务里都要评测，因为三个镜像里的 aiter 版本可能不同，同一个 kernel 的加速比也可能不同。镜像里的库不满足 kernel 或算子的 `requires` 时，评测会跳过这个 kernel。例如 SGLang 1.0.0 的镜像自带的 aiter 是 0.1.29，所以 SGLang 任务现在会跳过 `aklr/plugins/aiter` 下的 kernel。
 
 ### 5.3 先提前编译，再评测

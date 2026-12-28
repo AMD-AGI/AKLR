@@ -23,21 +23,29 @@ def pinned_image(image: str) -> bool:
     return isinstance(image, str) and bool(re.fullmatch(r"(?:[^\s]+@)?sha256:[0-9a-f]{64}", image))
 
 
-def ci_images(stack: Path | None = None) -> dict[str, str]:
+def _pinned(stack: Path, pins: dict, key: str, arch: str) -> str:
+    """stack.json's key for arch: one image for every arch, or an image for each arch by its name."""
+    image = pins.get(key)
+    if isinstance(image, dict):
+        if arch not in image:
+            raise ValueError(f"{stack}: {key} pins no image for {arch}")
+        image = image[arch]
+    if not pinned_image(image) or "@" not in image:
+        raise ValueError(f"{stack}: {key} must be an image tag pinned by digest, tag@sha256:...")
+    return image
+
+
+def ci_images(arch: str, stack: Path | None = None) -> dict[str, str]:
+    """Each framework's CI image for a GPU arch, as stack.json pins it."""
     stack = Path(stack or STACK)
     pins = json.loads(stack.read_text(encoding="utf-8"))
-    images = {}
-    for framework, key in KEYS.items():
-        image = pins.get(key)
-        if not pinned_image(image) or "@" not in image:
-            raise ValueError(f"{stack}: {key} must be an image tag pinned by digest, tag@sha256:...")
-        images[framework] = image
-    return images
+    return {framework: _pinned(stack, pins, key, arch) for framework, key in KEYS.items()}
 
 
-def run_image(framework: str) -> str:
-    """The framework's CI image, as stack.json pins it."""
-    return ci_images()[framework]
+def run_image(framework: str, arch: str) -> str:
+    """The framework's CI image for a GPU arch, as stack.json pins it."""
+    stack = Path(STACK)
+    return _pinned(stack, json.loads(stack.read_text(encoding="utf-8")), KEYS[framework], arch)
 
 
 def stack_aiter(stack: Path | None = None) -> str:
