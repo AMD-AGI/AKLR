@@ -128,6 +128,8 @@ class AklrKimiK3DeltaAttention(KimiK3DeltaAttention):  # type: ignore[misc]  # v
         beta: torch.Tensor,
         core_attn_out: torch.Tensor,
     ) -> None:
+        if envs.VLLM_BATCH_INVARIANT:
+            return KimiK3DeltaAttention._forward(self, mixed_qkv, g1, g2, beta, core_attn_out)
         metadata = get_forward_context().attn_metadata
         step = metadata.get(self.prefix) if isinstance(metadata, dict) else None
         if isinstance(step, GDNAttentionMetadata) and step.num_prefills and self.gate_lower_bound is not None:
@@ -374,7 +376,7 @@ class AklrKimiK3DeltaAttention(KimiK3DeltaAttention):  # type: ignore[misc]  # v
         """o_proj's input; None where the step is not the operator's or no kernel is picked. A breakable graph
         chooses again at each replay, which only _forward does.
         """
-        if envs.VLLM_USE_BREAKABLE_CUDAGRAPH:
+        if envs.VLLM_USE_BREAKABLE_CUDAGRAPH or envs.VLLM_BATCH_INVARIANT:
             return None
         if not isinstance(self.f_b_proj.quant_method, UnquantizedLinearMethod):
             return None
