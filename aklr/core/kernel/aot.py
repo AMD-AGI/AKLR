@@ -96,11 +96,14 @@ def _compile(kernels: list[tuple[Kernel, type[Operator]]], directory: Path) -> t
     if isinstance(builder, DslBuilder):
         reused, versions = _compile_versions(kernels, builder, directory)
     else:
-        output = builder.output(kernel, cache_directory(kernel))
+        cache = cache_directory(kernel)
+        output = builder.output(kernel, cache)
         reused, versions = int((output / "compiled").exists()), 1
-        builder.compile(kernel, cache_directory(kernel))
+        builder.compile(kernel, cache)
+        # raises here, not in serving, where it cannot be loaded. Not from directory: compiling a hip kernel
+        # has loaded its library, and a second one of its name aborts the process
+        builder.load(kernel, cache)
         _copy(output, builder.output(kernel, directory))
-        builder.load(kernel, directory)  # raises here, not in serving, where it cannot be loaded
     return time.monotonic() - started, reused, versions
 
 
