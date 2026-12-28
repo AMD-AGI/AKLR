@@ -13,13 +13,12 @@ import pytest
 import torch
 
 from aklr.core.kernel import Kernel, TaskResult
-from aklr.core.kernel.build import BUILDERS, AsmBuilder
+from aklr.core.kernel.build import AsmBuilder
 from aklr.core.operator import Operator
 from aklr.evaluation.runner import evaluate_kernel
 from aklr.evaluation.tasks import TASKS, waitcheck
 from aklr.evaluation.tasks.race import _Emulator, on_device, read_reports
 from aklr.evaluation.tasks.waitcheck import (
-    CODE_OBJECTS,
     check_code_objects,
     write_flydsl_code_objects,
     writes_before_barriers,
@@ -252,30 +251,28 @@ def test_performance_times_the_kernel_and_the_baseline(operator):
     assert slower.metrics["kernel_ms"] > slower.metrics["baseline_ms"]
 
 
-HAZARD = "/k.co:gfx942[0]:kernel=sum@.text+0x0:.text+0x14: missing s_waitcnt lgkmcnt(0) before use of s2"
+HAZARD = '{"kernel_name": "sum", "section_offset_hex": "0x14", "message": "missing s_waitcnt lgkmcnt(0)"}'
+WRITE_HAZARD = f"while [ $1 != --diagnostics-jsonl ]; do shift; done; echo '{HAZARD}' > $2"
 
 
 @pytest.mark.parametrize(
     ("script", "passed", "said"),
     [
         ("exit 0", True, None),
-        (f"echo '{HAZARD}'; exit 4", False, "sum@.text+0x0:.text+0x14: missing s_waitcnt lgkmcnt(0)"),
-        ("echo 'unknown instruction' >&2; exit 1", None, "not checked: 1 of 1 code objects: unknown instr"),
+        (WRITE_HAZARD, False, "sum at .text+0x14: missing s_waitcnt lgkmcnt(0)"),
+        (f"{WRITE_HAZARD}; exit 2", False, "sum at .text+0x14"),  # found, though not everything was checked
+        ("echo 'unknown instruction' >&2; exit 2", None, "not checked: unknown instruction"),
     ],
 )
-def test_waitcheck_goes_by_what_the_tool_says_of_a_code_object(tmp_path, monkeypatch, script, passed, said):
-    monkeypatch.setattr(waitcheck, "writes_before_barriers", lambda code_object, arch: [])
+def test_waitcheck_goes_by_what_the_tool_says(tmp_path, monkeypatch, script, passed, said):
+    monkeypatch.setattr(waitcheck, "writes_before_barriers", lambda directory, arch: [])
     tool = tmp_path / "rj_waitcheck"
     tool.write_text(f"#!/bin/sh\n{script}\n")
     tool.chmod(0o755)
-    verdict, reason = check_code_objects(str(tool), [Path("kernel.co")], "gfx942")
+    monkeypatch.setenv("PATH", str(tmp_path), prepend=":")
+    verdict, reason = check_code_objects(tmp_path, "gfx942")
     assert verdict is passed
     assert reason is None if said is None else said in reason
-
-
-def test_waitcheck_passes_no_kernel_that_compiled_to_no_code_object():
-    verdict, reason = check_code_objects("rj_waitcheck", [], "gfx942")
-    assert verdict is None and reason.startswith("not checked")
 
 
 def test_waitcheck_does_not_check_a_kernel_without_the_tool(operator, monkeypatch):
@@ -286,20 +283,17 @@ def test_waitcheck_does_not_check_a_kernel_without_the_tool(operator, monkeypatc
     assert "PATH" in result.reason
 
 
-def test_waitcheck_knows_the_compiled_files_of_every_language():
-    assert CODE_OBJECTS.keys() == BUILDERS.keys()
-
-
 class FlydslVersion:
     """What FlyDSL's cache holds of a version it compiled, as far as waitcheck reads it."""
 
     def __init__(self, module: str) -> None:
-        self._ir_text = module
+        self.ir = module
 
 
 @pytest.mark.parametrize("before", ["bin = ", ""])  # FlyDSL 0.4's, and 0.5's
 def test_waitcheck_reads_the_code_objects_in_flydsls_cache(tmp_path, before):
     code = r'"\7FELF\\41\22\00"'
+    pytest.importorskip("flydsl")
     module = f'gpu.binary @kernels [#gpu.object<#rocdl.target<chip = "gfx950">, {before}{code}>]'
     for name in ("one", "two"):
         (tmp_path / f"{name}.lock").touch()
@@ -309,16 +303,24 @@ def test_waitcheck_reads_the_code_objects_in_flydsls_cache(tmp_path, before):
     assert written == [b'\x7fELF\\41"\0'] * 2
 
 
-@pytest.mark.parametrize("module", [None, "gpu.binary @kernels []"])
+@pytest.mark.parametrize("module", [None, "module {}"])
 def test_waitcheck_tells_of_flydsl_code_it_cannot_read(tmp_path, module):
     (tmp_path / "one.lock").touch()
     if module is not None:
+        pytest.importorskip("flydsl")
         (tmp_path / "one.pkl").write_bytes(pickle.dumps(FlydslVersion(module)))
     with pytest.raises(ValueError, match="FlyDSL"):
         write_flydsl_code_objects(tmp_path)
 
 
 needs_waitcheck = pytest.mark.skipif(shutil.which("rj_waitcheck") is None, reason="needs rj_waitcheck")
+
+
+@needs_waitcheck
+def test_waitcheck_passes_no_kernel_that_compiled_to_no_code_object(tmp_path):
+    (tmp_path / "kernel.json").touch()
+    verdict, reason = check_code_objects(tmp_path, "gfx942")
+    assert verdict is None and "no matching code objects" in reason
 
 
 @needs_gpu
@@ -357,7 +359,7 @@ def run(x):
     "source, passed, said",
     [
         (DIST_TRITON_SOURCE, True, None),
-        (DIST_SOURCE, None, "compiled to no code object"),
+        (DIST_SOURCE, None, "not checked: no "),
         (DIST_SOURCE.replace("return y", "raise ValueError('no')"), None, "compiling the kernel"),
     ],
 )
@@ -377,8 +379,7 @@ def test_waitcheck_fails_code_that_misses_a_wait(operator, tmp_path):
     kernel = Kernel.from_json("000000c0", operator, asm_kernel_file([workload(4)], source=missing))
     (tmp_path / "kernel.s").write_text(kernel.sources["kernel.s"])
     AsmBuilder()._assemble(kernel, tmp_path, tmp_path / "kernel.co")  # only assembled: never run
-    tool = shutil.which("rj_waitcheck")
-    verdict, reason = check_code_objects(tool, [tmp_path / "kernel.co"], kernel.arch)
+    verdict, reason = check_code_objects(tmp_path, kernel.arch)
     assert verdict is False
     assert "missing s_waitcnt lgkmcnt(0)" in reason
 
@@ -412,7 +413,7 @@ def test_waitcheck_finds_a_write_to_lds_not_waited_for_at_a_barrier(operator, tm
     kernel = Kernel.from_json("000000c0", operator, asm_kernel_file([workload(4)], source=source))
     (tmp_path / "kernel.s").write_text(kernel.sources["kernel.s"])
     AsmBuilder()._assemble(kernel, tmp_path, tmp_path / "kernel.co")  # only assembled: never run
-    found = writes_before_barriers(tmp_path / "kernel.co", kernel.arch)
+    found = writes_before_barriers(tmp_path, kernel.arch)
     assert len(found) == missing
 
 
@@ -469,6 +470,8 @@ def test_race_finds_the_code_that_flydsl_compiled(tmp_path, module, passed):
     cache.mkdir()
     (cache / "one.lock").touch()
     if module is not None:
+        pytest.importorskip("flydsl")
+        module = f'gpu.binary @kernels [#gpu.object<#rocdl.target<chip = "gfx950">, {module}>]'
         (cache / "one.pkl").write_bytes(pickle.dumps(FlydslVersion(module)))
     assert read_reports(race_of("made_up", "made_up"), tmp_path, None)[0] is passed
 
@@ -490,7 +493,7 @@ def test_race_does_not_check_a_kernel_without_the_tool(operator, monkeypatch):
         Kernel.from_json("000000c0", operator, kernel_file([workload(4)])), operator, [0]
     )
     assert result.passed is None
-    assert "PATH" in result.reason
+    assert "scripts/install_rocjitsu.sh" in result.reason
 
 
 HIP_RACE = HIP_SOURCE.replace(  # each thread passes its index through shared memory, to be read by another

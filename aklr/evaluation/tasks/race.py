@@ -5,7 +5,6 @@ import dataclasses
 import functools
 import json
 import re
-import shutil
 import sys
 import tempfile
 import threading
@@ -20,11 +19,6 @@ from aklr.core.operator import DistOperator, FixedValue, Operator
 from aklr.evaluation.processes import TIMEOUT_S
 from aklr.evaluation.tasks.base import Task, input_groups
 from aklr.evaluation.tasks.waitcheck import CACHES, write_flydsl_code_objects
-
-TOOL = "rocjitsu"  # ROCm's emulator of a GPU, which scripts/install_rocjitsu.sh installs with its Python API
-CONFIGS = {"gfx942": "gfx942_cdna3", "gfx950": "gfx950_mi350x"}  # the emulator's name of a GPU of each arch
-# a report's first line names the kernel and its symbol in the compiled code, its second says what raced
-RACE = re.compile(r"^RACE kernel=(.*?) symbol=(\S+) .*\n(.*)$", re.MULTILINE)
 
 
 @dataclasses.dataclass
@@ -46,22 +40,15 @@ class _Emulator:
 
 
 class RaceTask(Task):
-    """The kernel called on each group of inputs in a process whose GPU is emulated on the CPU, where every
-    access to a workgroup's shared memory and to registers is watched: two threads' accesses to the same
-    bytes with nothing that orders them are a race, as is an access that does not wait for an earlier one.
-    The result is the kernel's, the same on every workload. What could not be checked is neither passed nor
-    failed, and the reason says why. A race in code that the kernel calls and is not its own, as
-    torch.matmul's, does not fail it, and the reason tells of it.
+    """Runs the kernel on a GPU that rocjitsu emulates on the CPU, and fails it if its threads race.
 
-    The process stays for the next kernel, unless this one did not end well: starting one takes seconds. The
-    inputs are made on the CPU, as emulating what makes them takes longer than emulating the kernel.
+    For example, this fails, as a thread may read what another has not written yet:
 
-    A kernel of several GPUs is called on as many ranks, which share the one GPU the emulator can watch.
-    Where the GPU has no room for every rank's workgroups at once, those that wait for the rest never end,
-    and the kernel is not checked.
+        shared[threadIdx.x] = x;
+        y = shared[255 - threadIdx.x];  // needs __syncthreads() before it
 
-    Only the code the inputs reach is seen. Two writes that race are not reported: the emulator cannot tell
-    those of one value, which do no harm, from the others.
+    A race in a library the kernel calls, such as torch.matmul's, does not fail it. Two writes that race
+    are not found.
     """
 
     name = "race"
@@ -79,13 +66,12 @@ class RaceTask(Task):
     ) -> tuple[bool | None, str | None]:
         try:
             import rocjitsu  # on use: the other tasks do without it
-        except ImportError:
-            rocjitsu = None
-        if rocjitsu is None or shutil.which(TOOL) is None:
-            return (
-                None,
-                f"not checked: no {TOOL} on PATH and in Python; scripts/install_rocjitsu.sh installs it",
-            )
+
+            presets = [name for name in rocjitsu.config.names() if name.startswith(f"{kernel.arch}_")]
+        except (ImportError, FileNotFoundError) as e:
+            return None, f"not checked: {e}; scripts/install_rocjitsu.sh installs rocjitsu"
+        if not presets:
+            return None, f"not checked: rocjitsu cannot emulate {kernel.arch}"
         call_kernel: Callable[[], None] = functools.partial(_call_kernel, kernel, operator, seeds)
         mode = "local"
         if issubclass(operator, DistOperator):
@@ -99,7 +85,7 @@ class RaceTask(Task):
         before = 0
         try:
             if key not in emulators:
-                emulators[key] = _start(kernel.arch, mode)
+                emulators[key] = _start(presets[0], mode)  # the plain GPU: its variants sort after it
             before = len(emulators[key].reports)
             emulators[key].session.run(call_kernel, timeout=TIMEOUT_S)
         except (TimeoutError, rocjitsu.RemoteError, rocjitsu.WorkerError) as e:  # it raised, or died
@@ -112,11 +98,11 @@ class RaceTask(Task):
         return read_reports(emulator.reports[before:], emulator.compiled, error)
 
 
-def _start(arch: str, mode: str) -> _Emulator:
+def _start(preset: str, mode: str) -> _Emulator:
     import rocjitsu
 
     directory = tempfile.TemporaryDirectory()
-    config = json.loads(Path(getattr(rocjitsu.config, CONFIGS[arch])).read_text())
+    config = json.loads(Path(getattr(rocjitsu.config, preset)).read_text())
     config |= {
         "wait_checking": "on",  # which the plugin needs
         "plugins": {"race": {}},
@@ -155,7 +141,7 @@ def _call_kernel(kernel: Kernel, operator: type[Operator], seeds: list[int]) -> 
         with torch.device("cuda", 0):
             function = build(kernel)
         for workload in kernel.workloads:
-            with torch.device("cpu"):
+            with torch.device("cpu"):  # emulating what makes them takes longer than emulating the kernel
                 groups = input_groups(operator, workload, seeds)
             for group in groups:
                 inputs = on_device(group, torch.device("cuda", 0))
@@ -167,9 +153,7 @@ def _call_kernel(kernel: Kernel, operator: type[Operator], seeds: list[int]) -> 
 
 
 def on_device(group: dict[str, Any], device: torch.device) -> dict[str, Any]:
-    """The group with its tensors on device as they were made: each one's strides and offset, the storage
-    tensors share, their marks. One that is on a GPU already stays.
-    """
+    """Copies the group's tensors to device, keeping their strides, shared storage and attributes."""
     storages: dict[int, torch.UntypedStorage] = {}
 
     def moved(value: Any) -> Any:
@@ -189,13 +173,15 @@ def on_device(group: dict[str, Any], device: torch.device) -> dict[str, Any]:
 
 
 def read_reports(reports: str, compiled: Path, error: str | None) -> tuple[bool | None, str | None]:
-    """Whether the kernel ran to its end with no race reported in its own code, None where it did not, and
-    the reason. compiled is the directory of what its process compiled, error why it did not end.
+    """Whether the kernel's own code has no race, None where it did not run to its end, and why.
+
+    compiled is the directory of what its process compiled, error why it did not end.
     """
     own: list[tuple[str, str]] = []
     others: list[tuple[str, str]] = []
     of_library: dict[str, bool] = {}
-    for name, symbol, what in RACE.findall(reports):
+    # rocjitsu only writes text: a line that names the kernel and its symbol, then one that says what raced
+    for name, symbol, what in re.findall(r"^RACE kernel=(.*?) symbol=(\S+) .*\n(.*)$", reports, re.MULTILINE):
         if symbol not in of_library:
             of_library[symbol] = _is_of_library(symbol, compiled)
         (others if of_library[symbol] else own).append((name, what))
@@ -211,9 +197,9 @@ def read_reports(reports: str, compiled: Path, error: str | None) -> tuple[bool 
 
 
 def _is_of_library(symbol: str, compiled: Path) -> bool:
-    """Whether the code of this symbol came compiled, as Tensile's that torch.matmul runs: it is in none of
-    the files in compiled. False where that cannot be told: the emulator did not find the symbol, or the code
-    of a version FlyDSL compiled cannot be read.
+    """Whether no file in compiled has the symbol, as for Tensile's code that torch.matmul runs.
+
+    False where that cannot be told, so that the race counts as the kernel's.
     """
     if symbol == "?":
         return False
