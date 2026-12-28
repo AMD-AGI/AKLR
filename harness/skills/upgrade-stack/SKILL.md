@@ -257,9 +257,13 @@ The PR is made ready for review when its current head's run is green and the bod
 run's evidence, and not before: `gh pr ready <number>`. GitHub then requests the code owners'
 review, and that is the first time anybody is asked.
 
-- Nobody is asked while the head is red, and there is no reminder by date. A red run, a conflict
-  that could not be resolved and anything handed to a person are written in the body, each under
-  its own heading.
+- Nobody is asked to review while the head is red, and there is no reminder by date. A red run, a
+  conflict that could not be resolved and anything handed to a person are written in the body,
+  each under its own heading.
+- A red head that gets no push waits for a person, so the PR is then labeled `shepherd:needs-owner` and one
+  comment mentions the code owners (`.github/CODEOWNERS`) with what failed, why no push repairs
+  it and what they are asked to do, once for each attempt of the run. The label comes off with
+  the next push or a green head.
 - A PR that is ready already, whose head moved and is green again, gets its evidence rewritten
   for the new head: the reviewers are told once that the new head is green, with the run's URL.
 - A PR a person made a draft again stays a draft.

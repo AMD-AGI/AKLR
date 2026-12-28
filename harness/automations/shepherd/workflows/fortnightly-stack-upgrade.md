@@ -8,7 +8,8 @@ description: >-
   and all it forces: every route and monokernel spec, the aiter provider, the baselines), opens the upgrade pull
   request as a draft and ends: the pull request's AKLR-CI is what tests the new stack. Each time that CI
   finishes the agent starts from the pull request: while it is red it repairs what the CI shows or demotes
-  kernels, and when it is green it writes the evidence, makes the pull request ready for review and tells the
+  kernels, or hands what no push repairs to the code owners (the label shepherd:needs-owner and one comment), and
+  when it is green it writes the evidence, makes the pull request ready for review and tells the
   reviewers once. A newer upstream closes the pull request and opens it again from main. The code owners
   approve and merge it whenever it is green; it never blocks a release.
 
@@ -24,7 +25,7 @@ on:
   bots: ["aklr-shepherd[bot]"]
   stale-check: false
 
-imports: [shared/agent-base.md, shared/code-lint.md]
+imports: [shared/agent-base.md, shared/code-lint.md, shared/output-style.md]
 inlined-imports: true
 
 environment:
@@ -142,6 +143,18 @@ safe-outputs:
   mark-pull-request-as-ready-for-review:
     target: ${{ needs.gate.outputs.pr }}
     required-labels: [upgrade-stack]
+  # The workflow's own token, not the App's: a label event from the App would start AKLR-CI again
+  # (ci.yaml runs on labeled and unlabeled), and each new run would be handed over anew.
+  add-labels:
+    allowed: [shepherd:needs-owner]
+    max: 1
+    target: ${{ needs.gate.outputs.pr }}
+    github-token: ${{ secrets.GITHUB_TOKEN }}
+  remove-labels:
+    allowed: [shepherd:needs-owner]
+    max: 1
+    target: ${{ needs.gate.outputs.pr }}
+    github-token: ${{ secrets.GITHUB_TOKEN }}
   mentions:
     allowed-collaborators: true
 
@@ -285,9 +298,11 @@ or `gh`, its answer is in a file here. Under `/tmp/gh-aw/agent/upgrade-stack/` a
 |---|---|
 | `head` | The pull request's head commit |
 | `draft` | True while the pull request is a draft |
-| `run` | The `AKLR-CI` run on that head: `id`, `url`, `status`, `conclusion`. Null when there is none |
+| `run` | The `AKLR-CI` run on that head: `id`, `attempt` (a rerun of its jobs is the next attempt of the same run), `url`, `status`, `conclusion`. Null when there is none |
 | `jobs` | `aiter-test`, `sglang-test` and `vllm-test`, each with its result |
 | `green` | True only when that run concluded success and all three GPU jobs ran and succeeded |
+| `needs_owner` | True while the pull request carries the label `shepherd:needs-owner` |
+| `handed_over` | True when a hand-over comment names this head and this attempt of its run |
 | `conflict` | True when the branch does not merge into `main` cleanly |
 | `behind` | The number of commits on `main` the head lacks |
 | `reviewers` | The logins GitHub asked to review |
@@ -309,7 +324,9 @@ a body is cut at its first apostrophe.
 | Push to the pull request | `push_to_pull_request_branch` | `branch` (the pull request's head) and `message`. It appends your commits; it cannot force-push |
 | Rewrite the body | `update_pull_request` | `body`, all of it |
 | Take `main` when `conflict` is false | `update_pull_request` | `update_branch`: true, in the call that rewrites the body. GitHub merges `main` into the pull request's branch |
-| Post the green notification | `add_comment` | `item_number` (the pull request) and `body`. Nothing else is a comment: what you hand to a person goes in the body |
+| Post the green notification or the hand-over | `add_comment` | `item_number` (the pull request) and `body`. Nothing else is a comment |
+| Mark the pull request handed over | `add_labels` | `item_number` (the pull request) and `labels`: `["shepherd:needs-owner"]` |
+| Take that mark off | `remove_labels` | `item_number` (the pull request) and `labels`: `["shepherd:needs-owner"]` |
 | Make the pull request ready for review | `mark_pull_request_as_ready_for_review` | `pull_request_number` and `reason`. It posts `reason` as a comment on the pull request, so `reason` is the green notification and that run posts no `add_comment` |
 
 One of each in a run besides the closes, and nothing else writes. A run that has nothing to write ends with
@@ -337,10 +354,10 @@ matters:
 
 ## The green notification
 
-Exactly two notifications exist, both when the head's CI is green and `announce_green` is true: GitHub
-requests the code owners' review when the pull request is made ready, and one comment. There is no reminder
-by date and no other comment: a red run, a conflict that could not be resolved and anything handed to a
-person are written in the body, each under its own heading.
+Two notifications exist when the head's CI is green and `announce_green` is true: GitHub requests the code
+owners' review when the pull request is made ready, and one comment. There is no reminder by date, and the
+only other comment is "The hand-over" below. A red run, a conflict that could not be resolved and anything
+handed to a person are written in the body, each under its own heading.
 
 | `announce_green` | `draft` | Do |
 |---|---|---|
@@ -358,6 +375,43 @@ draft, say that it is now ready for review and that GitHub asks its code owners,
 `reviewers` is empty until the pull request is ready. On one that was ready already, mention each login in
 `reviewers` with `@`; when the list is empty, post anyway and say that nobody was requested to review. Post
 it only with `green` true, and after the body holds that run's evidence (the skill's Evidence).
+
+## The hand-over
+
+A run starts only when the pull request's `AKLR-CI` finishes, and that starts only on a push or a person's
+rerun. So a red head this run pushes nothing to stays as it is until a person acts: a node's fault, a job a
+time limit of CI's own cut off, a change that belongs on `main` or under `aklr/core/runtime/`, a conflict
+that could not be resolved. When `run` completed, `green` is false and this run ends without a push, hand
+the pull request to the code owners, after the body holds what is handed over:
+
+| `handed_over` | Do |
+|---|---|
+| false | `add_labels` with `shepherd:needs-owner`, and `add_comment` with the hand-over |
+| true | Nothing more: the owners were told of this attempt of the run |
+
+The hand-over's first line is fixed, and the script finds the comment by it, so write it exactly, with
+nothing before it:
+
+`Stack upgrade: needs an owner on <first 12 characters of the head commit>, run <run.id> attempt <run.attempt>`
+
+The rest of it is in "Output format" below.
+
+A run that pushes, and a run whose head is green, calls `remove_labels` with `shepherd:needs-owner` when `needs_owner`
+is true: the pull request is the automation's again.
+
+## Output format
+
+The green notification's layout is in its own section. The hand-over, after its first line:
+
+1. One line that mentions with `@` every owner `.github/CODEOWNERS` names for `*`.
+2. One sentence: the run as a link, and that it stays red until one of them acts.
+3. A numbered list, one item for each thing handed over, two sentences at most: the job, what failed
+   with its number and the cause; then what the owner is asked to do (which job to rerun, or which file
+   on `main` to change and to what). An owner acts on it without reading the body.
+4. One last sentence only when a failure is left for the next complete run to decide: which, and what
+   that run does.
+
+No heading, no table. The evidence and what was ruled out stay in the body.
 
 ## Never
 
