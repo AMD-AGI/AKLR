@@ -292,6 +292,18 @@ KIMI_K3_MLA_VC_OUTPUT_GATE = OpContract(
         "flattened"
     ),
     op_type="kimi_k3",
+    # the description above is committed schemas' text: the attr says what its True value changes
+    attrs={
+        "fp32_sigmoid": attr(
+            "Whether the sigmoid stays in float32 into the product (aiter's fused_sigmoid_mul, vLLM's output gate "
+            "with its AITER ops); else it is rounded to bf16 first (sglang's gate, torch's two ops).",
+            False,
+            True,
+            default=False,
+            param_name="fp32_sigmoid",
+            optional=True,
+        ),
+    },
     axes={
         "n_tokens": axis("Tokens in this call.", 1, 65536, is_var=True),
         "n_heads": axis("Query heads on this rank.", 1, 128),

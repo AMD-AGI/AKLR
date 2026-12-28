@@ -180,18 +180,24 @@ class KimiK3LatentMoeBaseline(OpBaseline):
 
 
 class KimiK3MlaVcOutputGateBaseline(OpBaseline):
-    def baseline(self, *, latent, vc_weight, gate, output=None):
-        """rocm_absorb_v_bmm on bf16 weights, then the fused output gate."""
-        from sglang.kernels.ops.elementwise import mla_output_gate
-
+    def baseline(self, *, latent, vc_weight, gate, output=None, fp32_sigmoid=False):
+        """rocm_absorb_v_bmm on bf16 weights, then the fused output gate; with ``fp32_sigmoid`` vLLM's two steps,
+        the same bmm and aiter's fused_sigmoid_mul."""
         tokens, heads = latent.shape[0], latent.shape[1]
         buffer = latent.new_empty((tokens, heads, vc_weight.shape[1]))
         torch.bmm(latent.transpose(0, 1), vc_weight.transpose(1, 2), out=buffer.transpose(0, 1))
         x = buffer.flatten(1, 2)
-        if mla_output_gate.covered(x, gate):
-            result = mla_output_gate.kimi_k3_mla_output_gate(x, gate)
+        if fp32_sigmoid:
+            from aiter.ops.triton.fusions.fused_sigmoid_mul import fused_sigmoid_mul
+
+            result = fused_sigmoid_mul(x, gate)
         else:
-            result = x * torch.sigmoid(gate)
+            from sglang.kernels.ops.elementwise import mla_output_gate
+
+            if mla_output_gate.covered(x, gate):
+                result = mla_output_gate.kimi_k3_mla_output_gate(x, gate)
+            else:
+                result = x * torch.sigmoid(gate)
         if output is None:
             return {"output": result}
         output.copy_(result)
