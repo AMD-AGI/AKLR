@@ -32,8 +32,8 @@ import logging
 import torch
 
 from aklr.core.platform import env
-from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.sglang.hook import sglang_route
+from aklr.plugins.sglang.models.deepseek_v4_o_proj.api import project_wo_a
 
 __all__ = ["ROUTE_ID", "WO_A_TILES", "shuffle_rows_"]
 
@@ -216,9 +216,10 @@ def _post_load_weights(orig, self, is_nextn=False, weight_names=None):
 @sglang_route("sglang.srt.models.deepseek_v4.MQALayer._project_wo_a", versions=("1.0.0",))
 def _project_wo_a(self, o, *, positions, forward_batch, inv_rope, wo_a_quant_freqs):
     """_project_wo_a of a layer whose wo_a is shuffled: sglang's quantization (the paged decode's, or aiter's fused
-    inverse RoPE and group quant), then the FlyDSL BMM. A layer left row-major stays sglang's."""
+    inverse RoPE and group quant), then the FlyDSL BMM. A layer this module did not shuffle is offered to
+    deepseek_v4_o_proj (wo_a and wo_b as one call, for 32 x 32 blocks), else stays sglang's."""
     if not getattr(self, "_aklr_wo_a_shuffled", False):
-        return FallbackReason.OUT_OF_CONTRACT
+        return project_wo_a(self, o, positions=positions, wo_a_quant_freqs=wo_a_quant_freqs)
     from sglang.srt.models import deepseek_v4
     from sglang.srt.models.deepseek_common.amd import deepseek_v4_wo_a_fp8 as wo_a_fp8
 

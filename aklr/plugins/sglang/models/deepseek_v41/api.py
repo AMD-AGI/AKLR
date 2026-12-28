@@ -452,8 +452,16 @@ def _rmsnorm_with_sinkhorn(orig, x, weight, eps, coefficients, *, emit_fp8=False
     """With the coefficients pending: below ``MIN_FUSED_NORM_ROWS`` rows (the decode's and the verify's), the norm
     and the coefficients through one deepseek_v41_rmsnorm_sinkhorn op, by the outputs the call asks for; from it,
     the coefficients through deepseek_v41_hc_sinkhorn first, and sglang's launch then finds them materialized and
-    runs the norm alone. Where the op does not run, sglang's fused launch."""
+    runs the norm alone. Where the op does not run, sglang's fused launch.
+
+    Coefficients whose boundary is still pending (models/deepseek_v41_hc_pair's route) first offer the norm and the
+    boundary to one op of their own; where it declines, the boundary has launched and the above follows."""
     c = coefficients
+    with_boundary = getattr(c, "aklr_norm_with_boundary", None)
+    if with_boundary is not None:
+        out = with_boundary(x, weight, eps, emit_fp8=emit_fp8, fake_quant=fake_quant)
+        if not isinstance(out, FallbackReason):
+            return out
     if not c.materialized and c.num_rows < MIN_FUSED_NORM_ROWS:
         out = _norm_with_coefficients(x, weight, eps, c, emit_fp8=emit_fp8, fake_quant=fake_quant)
         if not isinstance(out, FallbackReason):

@@ -1,0 +1,137 @@
+{
+  "schema_version": 5,
+  "name": "deepseek_v4_router_gate_model_dim5120_n_experts384_n_slots7",
+  "contract_id": "deepseek_v4_router_gate@1.0",
+  "description": "DeepSeek-V4's MoE router from its input to the experts' routing, in one call where sglang's ROCm path makes two (the 16-bit router GEMM, then select_experts' sqrtsoftplus top-k with the shared experts fused): the logits bf16(hidden_states @ gate_weight.T), rounded to nearest; then each token's n_slots - n_shared experts by sqrt(softplus(logits)) + correction_bias, weighed with the unbiased scores, divided by their sum when renormalize, times routed_scaling_factor, ranked as deepseek_v4_router@1.0 ranks; then n_shared columns of shared experts n_experts + s at weight shared_scale. Rows at or past num_token_non_padded, when given, keep the shared ids and take routed ids 0 and weights 0. The logits are not an output. A kernel sums the logits in its own order, which is all it may differ by: the reference's check lets a logit round to either bf16 neighbour of the exact sum within a float32 sum's error, and the routing follow.",
+  "op_type": "dsv4_router_gate",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens routed in this call."
+    },
+    "model_dim": {
+      "type": "const",
+      "value": 5120,
+      "description": "The hidden size: columns of hidden_states and of the router weight."
+    },
+    "n_experts": {
+      "type": "const",
+      "value": 384,
+      "description": "Routed experts scored per token: rows of the router weight."
+    },
+    "n_slots": {
+      "type": "const",
+      "value": 7,
+      "description": "Experts per token: the routed ones, then the n_shared shared ones."
+    }
+  },
+  "attrs": {
+    "n_shared": 1,
+    "renormalize": true,
+    "has_num_token_non_padded": false
+  },
+  "inputs": {
+    "hidden_states": {
+      "shape": [
+        "n_tokens",
+        "model_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The MoE's input, one row a token."
+    },
+    "gate_weight": {
+      "shape": [
+        "n_experts",
+        "model_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 5120
+      },
+      "description": "The router weight (MoEGate.weight), one row an expert."
+    },
+    "correction_bias": {
+      "shape": [
+        "n_experts"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Per-expert bias added to the scores for selection only."
+    },
+    "routed_scaling_factor": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Multiplies every routed weight."
+    },
+    "shared_scale": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "The weight of every shared expert column."
+    }
+  },
+  "outputs": {
+    "topk_weights": {
+      "shape": [
+        "n_tokens",
+        "n_slots"
+      ],
+      "dtype": "float32",
+      "description": "Per token: the routed experts' unbiased scores, renormalized and scaled, then shared_scale per shared expert; 0 on padded rows."
+    },
+    "topk_ids": {
+      "shape": [
+        "n_tokens",
+        "n_slots"
+      ],
+      "dtype": "int32",
+      "description": "Per token: the routed experts by descending biased score (0 on padded rows), then shared experts n_experts .. n_experts + n_shared - 1."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 288
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.5,
+        "shared_scale": 1.0
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.4.2"
+    },
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"DeepSeek-V4's router gate in two launches: MFMA tiles write FP32 partials of hidden_states @ gate_weight.T, K split\nover workgroups and waves folded in fixed order; then one wave per token sums them in order, rounds to bf16 and takes\naiter's sqrt(softplus) + bias top-k, the renormalized scaled weights and the shared expert column.\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl._mlir import ir\nfrom flydsl._mlir.dialects import arith as std_arith\nfrom flydsl._mlir.dialects import llvm\nfrom flydsl._mlir.dialects import rocdl as rocdl_d\nfrom flydsl.expr import arith, const_expr, gpu, range_constexpr, rocdl\nfrom flydsl.expr import math as fmath\nfrom flydsl.expr.typing import T, as_ir_value\n\nWARP = 64\n# Largest MUBUF immediate offset that keeps 16 B alignment.\nIMM_MAX = 4096 - 16\nLDS_BYTES = 160 * 1024\n# sc0 | sc1: stores write through, so the end-of-kernel L2 writeback has nothing dirty left.\nSTORE_WT = 1 | 16\n\n\ndef _gep(base_ptr, byte_offset=None, static_byte_offset=0):\n    base_ptr = as_ir_value(base_ptr)\n    if byte_offset is None:\n        dyn, const = [], [int(static_byte_offset)]\n    else:\n        off = as_ir_value(byte_offset)\n        if isinstance(off.type, ir.IndexType):\n            off = std_arith.IndexCastOp(T.i64, off).result\n        if static_byte_offset != 0:\n            c = std_arith.ConstantOp(off.type, ir.IntegerAttr.get(off.type, int(static_byte_offset))).result\n            off = std_arith.AddIOp(off, c).result\n        dyn, const = [off], [-(2**31)]  # GEP's marker for an index taken from the dynamic operands\n    return llvm.GEPOp(base_ptr.type, base_ptr, dyn, const, T.i8, None).result\n\n\n@functools.cache\ndef _build_skw(m, n, k, W, TN, R, TM=16, TME=None, KS=1):\n    \"\"\"KS workgroups and W waves in each split K over a TME x TN tile; each wave DMAs its K lines of B (the MFMA A\n    operand) and A into an R-slot XOR-swizzled LDS ring, and the waves fold FP32 partials in fixed order into C[ks].\n    A rows at or past m read zero; ring bytes no DMA fills feed only MFMA columns that are not stored.\"\"\"\n    THREADS = WARP * W\n    LINE = 64\n    DMA_BYTES = WARP * 16\n    FRAG_BYTES = 16 * LINE * 2\n    A_BYTES = TM * LINE * 2\n    FR = TM // 16\n    FN = TN // 16\n    # TME = 8: an M-block takes 8 rows of A; MFMA columns 8-15 repeat them and are not stored.\n    if TME is None:\n        TME = TM\n    assert TME == TM or (TME == 8 and TM == 16)\n    assert TN % 16 == 0 and k % (KS * W * LINE) == 0 and n % TN == 0\n    NB = n // TN\n    MT = (m + TME - 1) // TME\n    KSL = k // KS\n    KW = KSL // W\n    J = KW // LINE\n    EDGE = m % TM != 0\n    DA = TM // 8\n    if TME == 8:\n        DA_EFF = 1\n    elif EDGE:\n        DA_EFF = min(DA, (m + 7) // 8)\n    else:\n        DA_EFF = DA\n    DB = TN // 8\n    DL = DA_EFF + DB\n    LB = A_BYTES + DB * DMA_BYTES\n    WAVE_BYTES = R * LB\n    assert FR * FN * WARP * 16 <= WAVE_BYTES\n    assert W * WAVE_BYTES <= LDS_BYTES\n    assert DL * (R - 1) <= 63 and R <= J  # vmcnt counts to 63\n    GRID = MT * NB * KS\n\n    @fx.struct\n    class SkwStorage:\n        ops: fx.Array[fx.BFloat16, W * WAVE_BYTES // 2, 16]\n\n    @flyc.kernel(known_block_size=[THREADS, 1, 1])\n    def skw_kernel(A: fx.Tensor, B: fx.Tensor, C: fx.Tensor):\n        Ab = fx.rocdl.make_buffer_tensor(\n            fx.Tensor(fx.make_view(fx.get_iter(A), fx.make_layout((m, k), (k, 1)))),\n            num_records_bytes=m * k * 2,\n        )\n        Cb = fx.rocdl.make_buffer_tensor(\n            fx.Tensor(fx.make_view(fx.get_iter(C), fx.make_layout((KS * m, n), (n, 1)))),\n            num_records_bytes=KS * m * n * 4,\n        )\n        Bb = fx.rocdl.make_buffer_tensor(\n            fx.Tensor(fx.make_view(fx.get_iter(B), fx.make_layout((n, k), (k, 1)))),\n            num_records_bytes=n * k * 2,\n        )\n        a_rsrc = fx.rocdl.get_buffer_rsrc(fx.get_iter(Ab))\n        b_rsrc = fx.rocdl.get_buffer_rsrc(fx.get_iter(Bb))\n        c_rsrc = fx.rocdl.get_buffer_rsrc(fx.get_iter(Cb))\n\n        lds = fx.SharedAllocator().allocate(SkwStorage)\n        lds_base = fx.to_llvm_ptr(lds.ops.peek().ptr)\n\n        tid = fx.thread_idx.x\n        wid = tid // WARP\n        lane = tid % WARP\n        pid = fx.block_idx.x\n        ks = pid % KS\n        tile = pid // KS\n        n_tile = tile % NB\n        m0 = (tile // NB) * TME\n        n0 = n_tile * TN\n\n        wave_off = rocdl.readfirstlane(T.i64, arith.index_cast(T.i64, fx.Index(wid) * WAVE_BYTES))\n        wave_ptr = _gep(lds_base, wave_off)\n\n        drow = lane // 8\n        dchunk = (lane % 8) ^ drow\n        k_lane = fx.Index(ks * KSL + wid * KW + dchunk * 8)\n        a_goff = [fx.Int32((fx.Index(m0 + d * 8 + drow) * k + k_lane) * 2) for d in range_constexpr(DA_EFF)]\n        b_goff = [fx.Int32((fx.Index(n0 + d * 8 + drow) * k + k_lane) * 2) for d in range_constexpr(DB)]\n\n        def dma(rsrc, lds_ptr, goff, pre, imm):\n            llvm.InlineAsmOp(\n                None,\n                [lds_ptr, as_ir_value(goff), as_ir_value(rsrc)],\n                f\"{pre}s_mov_b32 m0, $0\\n\\tbuffer_load_dwordx4 $1, $2, 0 offen offset:{imm} sc0 lds\",\n                \"s,v,s\",\n                has_side_effects=True,\n            )\n\n        def issue_line(jj, pre=\"\"):\n            sl = jj % R\n            for d in range_constexpr(DL):\n                is_a = d < DA_EFF\n                dd = d if is_a else d - DA_EFF\n                lds_off = sl * LB + (0 if is_a else A_BYTES) + dd * DMA_BYTES\n                goff = (a_goff if is_a else b_goff)[dd]\n                rsrc = a_rsrc if is_a else b_rsrc\n                d_pre = pre if d == 0 else \"\"\n                imm = min(jj * LINE * 2, lds_off, IMM_MAX)\n                rest = jj * LINE * 2 - imm\n                if const_expr(rest != 0):\n                    goff = goff + rest\n                dma(rsrc, _gep(wave_ptr, static_byte_offset=lds_off - imm), goff, d_pre, imm=imm)\n\n        for jj in range_constexpr(R):\n            issue_line(jj)\n\n        lr = lane % 16\n        g = lane // 16\n        rr = lr % 8\n        sw = [(rr * 8 + ((g + 4 * h) ^ rr)) * 16 for h in range(2)]\n        a_hi = 0 if TME == 8 else (lr // 8) * DMA_BYTES\n        a_ptr = [_gep(wave_ptr, arith.index_cast(T.i64, fx.Index(a_hi + sw[h]))) for h in range_constexpr(2)]\n        b_hi = (lr // 8) * DMA_BYTES\n        b_ptr = [\n            _gep(wave_ptr, arith.index_cast(T.i64, fx.Index(b_hi + sw[h] + A_BYTES)))\n            for h in range_constexpr(2)\n        ]\n        frag_t = T.vec(8, T.bf16)\n        acc = [arith.constant_vector(0.0, T.vec(4, T.f32)) for _ in range_constexpr(FR * FN)]\n        for jj in range_constexpr(J):\n            issued = min(J, jj + R)\n            fx.rocdl.s_waitcnt(vmcnt=DL * (issued - jj - 1))\n            rocdl.sched_barrier(0)\n            sl_off = (jj % R) * LB\n            bfs = []\n            afs = []\n            for h in range_constexpr(2):\n                bfs.append(\n                    [\n                        llvm.LoadOp(\n                            frag_t, _gep(b_ptr[h], static_byte_offset=sl_off + fn * FRAG_BYTES), alignment=16\n                        ).result\n                        for fn in range_constexpr(FN)\n                    ]\n                )\n                afs.append(\n                    [\n                        llvm.LoadOp(\n                            frag_t, _gep(a_ptr[h], static_byte_offset=sl_off + fr * FRAG_BYTES), alignment=16\n                        ).result\n                        for fr in range_constexpr(FR)\n                    ]\n                )\n            if const_expr(jj + R < J):\n                issue_line(jj + R, pre=\"s_waitcnt lgkmcnt(0)\\n\\t\")\n            for h in range_constexpr(2):\n                for fr in range_constexpr(FR):\n                    for fn in range_constexpr(FN):\n                        f = fr * FN + fn\n                        acc[f] = rocdl.mfma_f32_16x16x32_bf16(\n                            T.vec(4, T.f32), [bfs[h][fn], afs[h][fr], as_ir_value(acc[f]), 0, 0, 0]\n                        )\n\n        def red_ptr(w, f):\n            return _gep(lds_base, fx.Index(w) * WAVE_BYTES + f * WARP * 16 + fx.Index(lane) * 16)\n\n        for f in range_constexpr(FR * FN):\n            llvm.StoreOp(as_ir_value(acc[f]), red_ptr(wid, f), alignment=16)\n        gpu.barrier()\n        for fr in range_constexpr(FR):\n            a_row = fx.Index(m0 + fr * 16 + lr)\n            for fn in range_constexpr(FN):\n                f = fr * FN + fn\n                ok = (fx.Index(wid) == f % W) & (a_row < m)\n                if const_expr(TME == 8):\n                    ok = ok & (fx.Index(lr) < 8)\n                if ok:\n                    parts = [\n                        as_ir_value(acc[f])\n                        if w == f % W\n                        else llvm.LoadOp(T.vec(4, T.f32), red_ptr(w, f), alignment=16).result\n                        for w in range_constexpr(W)\n                    ]\n                    s_ = parts[0]\n                    for w in range_constexpr(1, W):\n                        s_ = arith.addf(s_, parts[w])\n                    off = arith.index_cast(\n                        T.i32, ((fx.Index(ks) * m + a_row) * n + fx.Index(n0 + fn * 16 + g * 4)) * 4\n                    )\n                    rocdl_d.RawPtrBufferStoreOp(\n                        as_ir_value(s_), as_ir_value(c_rsrc), as_ir_value(off), _i32c(0), aux=_aux(STORE_WT)\n                    )\n\n    @flyc.jit\n    def launch(A: fx.Tensor, B: fx.Tensor, C: fx.Tensor, stream: fx.Stream):\n        skw_kernel(A, B, C).launch(grid=(GRID, 1, 1), block=(THREADS, 1, 1), stream=stream)\n\n    return launch\n\n\n# Buffer descriptor word 3: raw 32-bit data format.\nRSRC_FLAGS = (7 << 12) | (4 << 15)\n\n\ndef _i32c(value):\n    return std_arith.ConstantOp(T.i32, ir.IntegerAttr.get(T.i32, value)).result\n\n\ndef _i64c(value):\n    return std_arith.ConstantOp(T.i64, ir.IntegerAttr.get(T.i64, value)).result\n\n\ndef _to_i32(value):\n    value = as_ir_value(value)\n    return value if value.type == T.i32 else std_arith.IndexCastOp(T.i32, value).result\n\n\ndef _make_rsrc(ptr, num_records):\n    base = llvm.IntToPtrOp(ir.Type.parse(\"!llvm.ptr<0>\"), as_ir_value(fx.Int64(fx.ptrtoint(ptr)))).result\n    stride = std_arith.ConstantOp(T.i16, ir.IntegerAttr.get(T.i16, 0)).result\n    return rocdl_d.MakeBufferRsrcOp(\n        ir.Type.parse(\"!llvm.ptr<8>\"), base, stride, _i64c(num_records), _i32c(RSRC_FLAGS)\n    ).result\n\n\ndef _aux(cpol):\n    return ir.IntegerAttr.get(ir.IntegerType.get_signless(32), cpol) if cpol else None\n\n\ndef _bload(rsrc, offset, vec_width, dtype, cpol=0):\n    offset = std_arith.MulIOp(_to_i32(offset), _i32c(dtype.width // 8)).result\n    return rocdl_d.RawPtrBufferLoadOp(\n        ir.VectorType.get([vec_width], dtype), rsrc, offset, _i32c(0), aux=_aux(cpol)\n    ).result\n\n\ndef _bstore(data, rsrc, offset, cpol=0):\n    data = as_ir_value(data)\n    offset = std_arith.MulIOp(_to_i32(offset), _i32c(data.type.element_type.width // 8)).result\n    rocdl_d.RawPtrBufferStoreOp(data, rsrc, offset, _i32c(0), aux=_aux(cpol))\n\n\nLOG2E = 1.4426950408889634\nLN2 = 0.6931471805599453\nFLT_MAX = 3.4028234663852886e38\n# aiter's sort_network_desc for 6 experts a lane (384 experts over 64 lanes).\nSORT_NET_6 = ((0, 1), (2, 3), (4, 5), (0, 2), (1, 4), (3, 5), (0, 1), (2, 3), (4, 5), (1, 2), (3, 4), (2, 3))\n\n\ndef _f32(v):\n    return fx.Float32(v)\n\n\n# quad_perm [1,0,3,2], quad_perm [2,3,0,1], row_half_mirror, row_mirror: max over these spans a 16-lane row.\nROW_MAX_DPP = (0xB1, 0x4E, 0x141, 0x140)\n\n\ndef _writelane(value, lane, old):\n    return fx.Int32(\n        llvm.CallIntrinsicOp(\n            T.i32, \"llvm.amdgcn.writelane\", [as_ir_value(value), _i32c(lane), as_ir_value(old)], [], []\n        ).result\n    )\n\n\ndef _lane_max(v):\n    \"\"\"Wave-uniform max: DPP within each 16-lane row (no LDS round trip), then the four row heads by readlane.\"\"\"\n    for ctrl in ROW_MAX_DPP:\n        bits = as_ir_value(v.bitcast(fx.Int32))\n        moved = rocdl.update_dpp(T.i32, bits, bits, ctrl, 0xF, 0xF, False)\n        v = fx.max(v, fx.Int32(moved).bitcast(fx.Float32))\n    bits = as_ir_value(v.bitcast(fx.Int32))\n    heads = [\n        fx.Int32(rocdl.readlane(T.i32, bits, _i32c(16 * r))).bitcast(fx.Float32) for r in range(WARP // 16)\n    ]\n    return fx.max(fx.max(heads[0], heads[1]), fx.max(heads[2], heads[3]))\n\n\n@functools.cache\ndef _build_route(n_experts, n_slots, n_shared, renorm, scale, shared_scale, has_pad, KS):\n    \"\"\"One wave per token: each lane sums, in K order, the partial logits of its experts, rounds them to bf16, scores and\n    sorts them as aiter's topk_gating does; the lanes merge by taking the largest head (lowest lane on ties), round k\n    landing in lane k, then the renormalized scaled weights and the shared columns.\"\"\"\n    EPT = n_experts // WARP\n    assert EPT == 6 and n_experts % WARP == 0\n    TOPK = n_slots - n_shared\n    assert 0 < TOPK <= WARP and n_slots <= WARP\n\n    @flyc.kernel(known_block_size=[WARP, 1, 1])\n    def route_kernel(\n        L: fx.Pointer, BIAS: fx.Pointer, OW: fx.Pointer, OI: fx.Pointer, NP: fx.Pointer, n_tok: fx.Int32\n    ):\n        l_rsrc = _make_rsrc(L, 0x7FFFFFF0)\n        b_rsrc = _make_rsrc(BIAS, n_experts * 2)\n        ow_rsrc = _make_rsrc(OW, 0x7FFFFFF0)\n        oi_rsrc = _make_rsrc(OI, 0x7FFFFFF0)\n        lane = fx.Int32(fx.thread_idx.x)\n        row = fx.Int32(fx.block_idx.x)\n\n        def ld_bf16(rsrc, idx):\n            off = std_arith.MulIOp(_to_i32(idx), _i32c(2)).result\n            v = rocdl_d.RawPtrBufferLoadOp(T.i16, rsrc, off, _i32c(0)).result\n            w = std_arith.ExtUIOp(T.i32, v).result\n            w = std_arith.ShLIOp(w, _i32c(16)).result\n            return fx.Int32(w).bitcast(fx.Float32)\n\n        def ld_part(ks, e):\n            off = std_arith.MulIOp(_to_i32((ks * n_tok + row) * n_experts + e), _i32c(4)).result\n            return fx.Float32(rocdl_d.RawPtrBufferLoadOp(T.f32, l_rsrc, off, _i32c(0)).result)\n\n        # Every partial load is issued before the first add, so their latencies overlap.\n        parts = [[ld_part(ks, lane + WARP * j) for j in range_constexpr(EPT)] for ks in range_constexpr(KS)]\n        logit = []\n        for j in range_constexpr(EPT):\n            s_ = parts[0][j]\n            for ks in range_constexpr(1, KS):\n                s_ = s_ + parts[ks][j]\n            logit.append(fx.Float32(arith.extf(T.f32, as_ir_value(arith.trunc_f(T.bf16, as_ir_value(s_))))))\n        bias = [ld_bf16(b_rsrc, lane + WARP * j) for j in range_constexpr(EPT)]\n        vals, orig, idxs = [], [], []\n        for j in range_constexpr(EPT):\n            x = fx.min(logit[j], _f32(FLT_MAX))\n            t = fmath.exp2(x * _f32(LOG2E), fastmath=std_arith.FastMathFlags.afn)\n            sp = (x > _f32(20.0)).select(\n                x, fmath.log2(_f32(1.0) + t, fastmath=std_arith.FastMathFlags.afn) * _f32(LN2)\n            )\n            # afn only drops denormal handling, which 1 + t and sp (never denormal) do not need; fma fixes the ulp.\n            s0 = fmath.sqrt(sp, fastmath=std_arith.FastMathFlags.afn)\n            s_bits = s0.bitcast(fx.Int32)\n            s_dn = (s_bits - 1).bitcast(fx.Float32)\n            s_up = (s_bits + 1).bitcast(fx.Float32)\n            sc = (fx.Float32(fmath.fma(-s_dn, s0, sp)) <= _f32(0.0)).select(s_dn, s0)\n            sc = (fx.Float32(fmath.fma(-s_up, s0, sp)) > _f32(0.0)).select(s_up, sc)\n            orig.append(sc)\n            vals.append(sc + bias[j])\n            idxs.append(lane + WARP * j)\n        for p, q in SORT_NET_6:\n            sw = vals[p] < vals[q]\n            vals[p], vals[q] = sw.select(vals[q], vals[p]), sw.select(vals[p], vals[q])\n            orig[p], orig[q] = sw.select(orig[q], orig[p]), sw.select(orig[p], orig[q])\n            idxs[p], idxs[q] = sw.select(idxs[q], idxs[p]), sw.select(idxs[p], idxs[q])\n        # The winning lane shifts its sorted list down; the -inf tail keeps an exhausted lane from winning.\n        vals.append(_f32(float(\"-inf\")))\n        idxs.append(fx.Int32(0))\n        orig.append(_f32(0.0))\n        total = _f32(0.0)\n        my_w = _f32(0.0)\n        my_id = fx.Int32(0)\n        for k in range_constexpr(TOPK):\n            cv, ci, co = vals[0], idxs[0], orig[0]\n            best = _lane_max(cv)\n            ball = fx.Int64(rocdl.ballot(T.i64, as_ir_value(cv == best)))\n            win = fx.Int32(fmath.cttz(ball))\n            win_id = fx.Int32(rocdl.readlane(T.i32, as_ir_value(ci), as_ir_value(win)))\n            w = fx.Int32(rocdl.readlane(T.i32, as_ir_value(co.bitcast(fx.Int32)), as_ir_value(win))).bitcast(\n                fx.Float32\n            )\n            if const_expr(k + 1 < TOPK):\n                won = lane == win\n                for j in range_constexpr(EPT - k):\n                    vals[j] = won.select(vals[j + 1], vals[j])\n                    idxs[j] = won.select(idxs[j + 1], idxs[j])\n                    orig[j] = won.select(orig[j + 1], orig[j])\n            total = total + w\n            my_w = _writelane(w.bitcast(fx.Int32), k, my_w.bitcast(fx.Int32)).bitcast(fx.Float32)\n            my_id = _writelane(win_id, k, my_id)\n        if const_expr(renorm):\n            my_w = my_w / fx.max(total, _f32(1e-20))\n        my_w = my_w * _f32(scale)\n        is_shared = lane >= TOPK\n        my_w = is_shared.select(_f32(shared_scale), my_w)\n        my_id = is_shared.select(lane + (n_experts - TOPK), my_id)\n        if const_expr(has_pad):\n            n_real = fx.Int32(rocdl_d.RawPtrBufferLoadOp(T.i32, _make_rsrc(NP, 4), _i32c(0), _i32c(0)).result)\n            pad = row >= n_real\n            my_w = pad.select(_f32(0.0), my_w)\n            my_id = (pad & (lane < TOPK)).select(fx.Int32(0), my_id)\n        if lane < n_slots:\n            off = row * n_slots + lane\n            boff = std_arith.MulIOp(_to_i32(off), _i32c(4)).result\n            rocdl_d.RawPtrBufferStoreOp(as_ir_value(my_w), ow_rsrc, boff, _i32c(0), aux=_aux(STORE_WT))\n            rocdl_d.RawPtrBufferStoreOp(as_ir_value(my_id), oi_rsrc, boff, _i32c(0), aux=_aux(STORE_WT))\n\n    @flyc.jit\n    def launch(\n        L: fx.Pointer,\n        BIAS: fx.Pointer,\n        OW: fx.Pointer,\n        OI: fx.Pointer,\n        NP: fx.Pointer,\n        n_tok: fx.Int32,\n        stream: fx.Stream,\n    ):\n        route_kernel(L, BIAS, OW, OI, NP, n_tok).launch(grid=(n_tok, 1, 1), block=(WARP, 1, 1), stream=stream)\n\n    return launch\n\n\ndef _ptr_arg(t):\n    return flyc.from_c_void_p(fx.Uint8, t.data_ptr())\n\n\n# (W, TN, R, TM, TME, KS) per token count: one workgroup per CU, each wave one K line.\n_SKW_CONFIG = {288: (10, 48, 1, 80, None, 8)}\n\n_COMPILE_HINTS = {\n    \"llvm_options\": {\"amdgpu-kernarg-preload-count\": 16, \"amdgpu-sched-strategy\": \"max-memory-clause\"}\n}\n\n\n@functools.cache\ndef _gemm_launcher(m, n, k):\n    return flyc.compile[_COMPILE_HINTS](_build_skw(m, n, k, *_SKW_CONFIG[m]))\n\n\n@functools.cache\ndef _route_launcher(*key):\n    return flyc.compile[_COMPILE_HINTS](_build_route(*key))\n\n\ndef run(\n    *,\n    hidden_states,\n    gate_weight,\n    correction_bias,\n    topk_weights,\n    topk_ids,\n    n_shared,\n    renormalize,\n    num_token_non_padded=None,\n    routed_scaling_factor=1.0,\n    shared_scale=1.0,\n):\n    m, k = hidden_states.shape\n    n = gate_weight.shape[0]\n    n_slots = topk_ids.shape[1]\n    dev = hidden_states.device\n    stream = fx.Stream(torch.cuda.current_stream(dev))\n    if m in _SKW_CONFIG and n == 384 and k == 5120:\n        ks = _SKW_CONFIG[m][-1]\n        logits = torch.empty((ks, m, n), dtype=torch.float32, device=dev)\n        _gemm_launcher(m, n, k)(\n            flyc.from_torch_tensor(hidden_states.contiguous(), assumed_align=16),\n            flyc.from_torch_tensor(gate_weight.contiguous(), assumed_align=16),\n            flyc.from_torch_tensor(logits, assumed_align=16),\n            stream=stream,\n        )\n    else:\n        ks = 1\n        logits = torch.matmul(hidden_states, gate_weight.t()).float()\n    bias = correction_bias.to(torch.bfloat16).contiguous()\n    has_pad = num_token_non_padded is not None\n    launch = _route_launcher(\n        n,\n        n_slots,\n        int(n_shared),\n        bool(renormalize),\n        float(routed_scaling_factor),\n        float(shared_scale),\n        has_pad,\n        ks,\n    )\n    launch(\n        _ptr_arg(logits),\n        _ptr_arg(bias),\n        _ptr_arg(topk_weights),\n        _ptr_arg(topk_ids),\n        _ptr_arg(num_token_non_padded if has_pad else topk_ids),\n        m,\n        stream,\n    )\n"
+      }
+    ]
+  }
+}

@@ -1,0 +1,467 @@
+{
+  "schema_version": 5,
+  "name": "deepseek_v4_o_proj_shuffled_16x16_n_heads16_n_groups2_rank1024_hidden5120",
+  "contract_id": "deepseek_v4_o_proj@1.0",
+  "description": "With dequant(v, s) an fp8 e4m3 value times its ue8m0 scale 2**(byte - 127) (one per 1 x 32 of an activation, per 32 x 32 block of a weight), and mxfp8(v) each 32 consecutive values of v as fp8 e4m3 codes of the smallest power of two >= their amax / 448 (codes clamped to +-448) with that scale: a = x in f32, the last 64 dims of each 512-wide head turned back GPT-J style (pair 2i, 2i + 1 = (e, o) becomes (e * c + o * s, o * c - e * s), c = cos[positions[t], i], s = sin[positions[t], i]); a's row, its heads side by side, cut into n_groups slices of group_dim, quantized a = mxfp8(a) (amax floored at 1e-10); z[t, g, r] = bf16(sum_d dequant(a)[t, g, d] * dequant(w_a)[g, r, d]); z's row, its groups side by side, quantized zq = mxfp8(z) (amax floored at 1e-30); out = bf16(dequant(zq) @ dequant(w_b).T), the rank's partial sum before the all-reduce.",
+  "op_type": "deepseek_v4_o_proj",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Rows in this call."
+    },
+    "n_heads": {
+      "type": "const",
+      "value": 16,
+      "description": "Attention heads on this rank, 512 wide each."
+    },
+    "n_groups": {
+      "type": "const",
+      "value": 2,
+      "description": "wo_a's groups on this rank: each a slice of a row and a weight of its own."
+    },
+    "rank": {
+      "type": "const",
+      "value": 1024,
+      "description": "Columns of a group's wo_a projection (the output LoRA rank)."
+    },
+    "hidden": {
+      "type": "const",
+      "value": 5120,
+      "description": "wo_b's rows: the model's hidden size."
+    },
+    "n_positions": {
+      "type": "var",
+      "description": "Rows of the rotary tables."
+    },
+    "group_dim": {
+      "type": "const",
+      "value": 4096,
+      "description": "The reduction of wo_a: a group's slice of a row."
+    },
+    "group_blocks": {
+      "type": "const",
+      "value": 128,
+      "description": "Scales per group of a row of a, and per row of wo_a's scales."
+    },
+    "rank_blocks": {
+      "type": "const",
+      "value": 32,
+      "description": "Rows of a group's wo_a scales: one per 32 weight rows."
+    },
+    "in_dim": {
+      "type": "const",
+      "value": 2048,
+      "description": "The reduction of wo_b: every group's projection."
+    },
+    "in_blocks": {
+      "type": "const",
+      "value": 64,
+      "description": "Scales per row of zq and of wo_b: one per 32 columns."
+    },
+    "hidden_blocks": {
+      "type": "const",
+      "value": 160,
+      "description": "Rows of wo_b's scales: one per 32 weight rows, the last one partial when hidden is not a multiple of 32."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "x": {
+      "shape": [
+        "m",
+        "n_heads",
+        512
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The attention output, its heads' RoPE dims still turned (sglang's contiguous [rows, heads, 512])."
+    },
+    "positions": {
+      "shape": [
+        "m"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_positions - 1",
+        "distinct": false
+      },
+      "description": "Each row's position."
+    },
+    "cos": {
+      "shape": [
+        "n_positions",
+        32
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Per position, the cosine of each turned pair (sglang's bf16 table of its freqs_cis)."
+    },
+    "sin": {
+      "shape": [
+        "n_positions",
+        32
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Per position, the sine of each turned pair."
+    },
+    "w_a": {
+      "shape": [
+        "n_groups",
+        "rank",
+        "group_dim"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "wo_a's weight, one [rank, group_dim] block a group, fp8 e4m3: in aiter's (16, 16) shuffle (sglang shuffles a 32 x 32-block one at load), else row-major."
+    },
+    "w_a_scale": {
+      "shape": [
+        "n_groups",
+        "rank_blocks",
+        "group_blocks"
+      ],
+      "dtype": "float8_e8m0",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -8,
+        "log2_hi": 8
+      },
+      "description": "wo_a's scale per 32 x 32 block of each group, compact row-major."
+    },
+    "w_b": {
+      "shape": [
+        "hidden",
+        "in_dim"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "wo_b's weight, [hidden, in_dim] fp8 e4m3: in aiter's (16, 16) shuffle, else row-major."
+    },
+    "w_b_scale": {
+      "shape": [
+        "hidden_blocks",
+        "in_blocks"
+      ],
+      "dtype": "float8_e8m0",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -8,
+        "log2_hi": 8
+      },
+      "description": "wo_b's scale per 32 x 32 block, compact row-major: one row per 32 weight rows (sglang's weight_scale_mx_e8m0)."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "hidden"
+      ],
+      "dtype": "bfloat16",
+      "description": "wo_b's output on this rank, bf16."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 1,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 6,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 12,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 18,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 24,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 30,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 36,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 42,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 48,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 60,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 72,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 84,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 96,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 108,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 120,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 128,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 132,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 144,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 156,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 168,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 180,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 192,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 193,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 240,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 256,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 264,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 288,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 312,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 336,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 360,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 384,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 432,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 480,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 528,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 576,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 624,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 672,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 720,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 768,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 8192,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "m": 16384,
+        "n_positions": 1048576
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "shuffled_16x16": {
+        "layouts": {
+          "w_a": {
+            "kind": "preshuffle",
+            "tile": [16, 16]
+          },
+          "w_b": {
+            "kind": "preshuffle",
+            "tile": [16, 16]
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "w_a.is_shuffled",
+            "expected_value": true
+          },
+          {
+            "location": "tensor_attr",
+            "name": "w_b.is_shuffled",
+            "expected_value": true
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "entry_point": "kernel.py::run",
+    "sources": []
+  }
+}

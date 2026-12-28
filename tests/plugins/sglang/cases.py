@@ -2018,6 +2018,24 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         )
         for padded in (False, True)
     ),
+    # the same router from its input: the router GEMM and the top-k in one call, the hidden size shrunk
+    *(
+        PointSpec(
+            contract_id="deepseek_v4_router_gate@1.0",
+            axes={"n_tokens": 5, "model_dim": 128, "n_experts": 64, "n_slots": 4},
+            dtypes={
+                "hidden_states": "bfloat16",
+                "gate_weight": "bfloat16",
+                "correction_bias": "float32",
+                "num_token_non_padded": "int32" if padded else None,
+                "topk_weights": "float32",
+                "topk_ids": "int32",
+            },
+            attrs={"n_shared": 1, "renormalize": True, "has_num_token_non_padded": padded},
+            layout_variant_name="row_major",
+        )
+        for padded in (False, True)
+    ),
     # Kimi-K3.1 TP8's MoE front with the shared down projection in the call, at the kernel's size
     PointSpec(
         contract_id="kimi_k3_moe_front_shared@1.0",
@@ -2432,6 +2450,33 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             ("_mxfp8", {"quantized": "float8_e4m3fn", "scales": "uint8"}),
         )
     ),
+    # the mHC boundary with the call that reduces its partials, with and without a pending post: its coefficients
+    # alone, or the norm of its collapse alone, with its fp8-grid values, with MXFP8
+    *(
+        PointSpec(
+            contract_id=f"deepseek_v41_hc_pair{'_post' if post else ''}_{second}@1.0",
+            axes={"n_tokens": 6, "hc_mult": 4, "hidden_size": 256, "n_mix": 24},
+            dtypes={
+                **({"x": "bfloat16"} if post else {}),
+                "residual": "bfloat16",
+                **({"pending_post": "float32", "pending_comb": "float32"} if post else {}),
+                **{t: "float32" for t in ("pre_prev", "hc_fn", "hc_scale", "hc_base")},
+                **({} if second == "sinkhorn" else {"weight": "bfloat16"}),
+                **({"residual_out": "bfloat16"} if post else {}),
+                **outputs,
+                **{t: "float32" for t in ("pre", "post", "comb")},
+            },
+            attrs={"sinkhorn_iters": 20},
+            layout_variant_name="row_major",
+        )
+        for post in (False, True)
+        for second, outputs in (
+            ("sinkhorn", {"y": "bfloat16"}),
+            ("rmsnorm", {"normed": "bfloat16"}),
+            ("rmsnorm_fp8_grid", {"normed": "bfloat16", "fake_quantized": "bfloat16"}),
+            ("rmsnorm_mxfp8", {"normed": "bfloat16", "quantized": "float8_e4m3fn", "scales": "uint8"}),
+        )
+    ),
     # DeepSeek-V4.1's grouped output-LoRA projection, two groups as TP4 shards them
     PointSpec(
         contract_id="deepseek_v41_wo_a_mxfp8@1.0",
@@ -2621,6 +2666,25 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"rows_per_request": 6},
         layout_variant_name="padded_pages",
     ),
+    # DeepSeek-V4.1-Flash's attention output projection at TP4 shrunk: two heads of 512 in two groups, a rank of 64, a
+    # 64-wide hidden, one DSpark verify row block, both weights in aiter's (16, 16) shuffle
+    PointSpec(
+        contract_id="deepseek_v4_o_proj@1.0",
+        axes={"m": 6, "n_heads": 2, "n_groups": 2, "rank": 64, "hidden": 64, "n_positions": 64},
+        dtypes={
+            "x": "bfloat16",
+            "positions": "int64",
+            "cos": "bfloat16",
+            "sin": "bfloat16",
+            "w_a": "float8_e4m3fn",
+            "w_a_scale": "float8_e8m0",
+            "w_b": "float8_e4m3fn",
+            "w_b_scale": "float8_e8m0",
+            "out": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="shuffled_16x16",
+    ),
     # gfx950's aiter MXFP8 linear (DeepSeek-V4.1's attention projections and shared expert) shrunk: one DSpark
     # sglang's block-fp8 linear on gfx950 for a bf16 input (DeepSeek-V4's wqkv_a shrunk): a 6-row verify block,
     # two 128-row weight-scale blocks, two 128-wide K steps, the weight in aiter's 16 x 16 shuffle
@@ -2650,6 +2714,21 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
     PointSpec(
         contract_id="mxfp8_linear_preshuffled@1.0",
         axes={"m": 6, "n": 64, "k": 256},
+        dtypes={
+            "x": "float8_e4m3fn",
+            "x_scale": "float8_e8m0",
+            "w": "float8_e4m3fn",
+            "w_scale": "float8_e8m0",
+            "out": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="shuffled_16x16",
+    ),
+    # DeepSeek-V4.1's wo_a as sglang 1.0.0 runs it on ROCm (_wo_a_bmm), two groups as TP4 shards them, shrunk:
+    # four 16-row tiles and two 32-row scale blocks a group's weight, kept in aiter's (16, 16) shuffle
+    PointSpec(
+        contract_id="mxfp8_batched_linear@1.0",
+        axes={"m": 6, "n_groups": 2, "n": 64, "k": 256},
         dtypes={
             "x": "float8_e4m3fn",
             "x_scale": "float8_e8m0",

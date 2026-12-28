@@ -1,0 +1,344 @@
+{
+  "schema_version": 5,
+  "name": "mxfp8_batched_linear_shuffled_16x16_n_groups2_n1024_k4096",
+  "contract_id": "mxfp8_batched_linear@1.0",
+  "description": "out[m, g, n] = sum_k x[m, g, k] * x_scale[m, g, k // 32] * w[g, n, k] * w_scale[g, n // 32, k // 32], in bf16: x and w fp8 e4m3, their scales ue8m0 (2**(byte - 127)), one per 1 x 32 of x and per 32 x 32 block of each group's w; w stored per group in aiter's shuffle_weight(w, (16, 16)) order (w.is_shuffled), else row-major, its scales compact row-major.",
+  "op_type": "mxfp8_batched_linear",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Rows in this call."
+    },
+    "n_groups": {
+      "type": "const",
+      "value": 2,
+      "description": "Groups: each a weight of its own on its slice of a row."
+    },
+    "n": {
+      "type": "const",
+      "value": 1024,
+      "description": "Output columns of a group: its weight's rows."
+    },
+    "k": {
+      "type": "const",
+      "value": 4096,
+      "description": "The reduction: a group's slice of a row."
+    },
+    "n_blocks": {
+      "type": "const",
+      "value": 32,
+      "description": "Rows of a group's weight scales: one per 32 weight rows."
+    },
+    "k_blocks": {
+      "type": "const",
+      "value": 128,
+      "description": "Scales per row of a group: one per 32 columns of the reduction."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "x": {
+      "shape": [
+        "m",
+        "n_groups",
+        "k"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The activation, fp8 e4m3, a row's groups side by side (sglang's [T, G, D])."
+    },
+    "x_scale": {
+      "shape": [
+        "m",
+        "n_groups",
+        "k_blocks"
+      ],
+      "dtype": "float8_e8m0",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -8,
+        "log2_hi": 8
+      },
+      "description": "The activation's scale per 1 x 32 of each group, row-major."
+    },
+    "w": {
+      "shape": [
+        "n_groups",
+        "n",
+        "k"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The weights, one [n, k] per group, each in aiter's (16, 16) shuffle (sglang's wo_a weight), else row-major."
+    },
+    "w_scale": {
+      "shape": [
+        "n_groups",
+        "n_blocks",
+        "k_blocks"
+      ],
+      "dtype": "float8_e8m0",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -8,
+        "log2_hi": 8
+      },
+      "description": "Each group's weight scale per 32 x 32 block, compact row-major."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n_groups",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "Each group's x @ w.T, dequantized, bf16, token-major."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 1
+      }
+    },
+    {
+      "axes": {
+        "m": 6
+      }
+    },
+    {
+      "axes": {
+        "m": 12
+      }
+    },
+    {
+      "axes": {
+        "m": 18
+      }
+    },
+    {
+      "axes": {
+        "m": 24
+      }
+    },
+    {
+      "axes": {
+        "m": 30
+      }
+    },
+    {
+      "axes": {
+        "m": 36
+      }
+    },
+    {
+      "axes": {
+        "m": 42
+      }
+    },
+    {
+      "axes": {
+        "m": 48
+      }
+    },
+    {
+      "axes": {
+        "m": 60
+      }
+    },
+    {
+      "axes": {
+        "m": 72
+      }
+    },
+    {
+      "axes": {
+        "m": 84
+      }
+    },
+    {
+      "axes": {
+        "m": 96
+      }
+    },
+    {
+      "axes": {
+        "m": 108
+      }
+    },
+    {
+      "axes": {
+        "m": 120
+      }
+    },
+    {
+      "axes": {
+        "m": 128
+      }
+    },
+    {
+      "axes": {
+        "m": 132
+      }
+    },
+    {
+      "axes": {
+        "m": 144
+      }
+    },
+    {
+      "axes": {
+        "m": 156
+      }
+    },
+    {
+      "axes": {
+        "m": 168
+      }
+    },
+    {
+      "axes": {
+        "m": 180
+      }
+    },
+    {
+      "axes": {
+        "m": 192
+      }
+    },
+    {
+      "axes": {
+        "m": 193
+      }
+    },
+    {
+      "axes": {
+        "m": 240
+      }
+    },
+    {
+      "axes": {
+        "m": 256
+      }
+    },
+    {
+      "axes": {
+        "m": 264
+      }
+    },
+    {
+      "axes": {
+        "m": 288
+      }
+    },
+    {
+      "axes": {
+        "m": 312
+      }
+    },
+    {
+      "axes": {
+        "m": 336
+      }
+    },
+    {
+      "axes": {
+        "m": 360
+      }
+    },
+    {
+      "axes": {
+        "m": 384
+      }
+    },
+    {
+      "axes": {
+        "m": 432
+      }
+    },
+    {
+      "axes": {
+        "m": 480
+      }
+    },
+    {
+      "axes": {
+        "m": 528
+      }
+    },
+    {
+      "axes": {
+        "m": 576
+      }
+    },
+    {
+      "axes": {
+        "m": 624
+      }
+    },
+    {
+      "axes": {
+        "m": 672
+      }
+    },
+    {
+      "axes": {
+        "m": 720
+      }
+    },
+    {
+      "axes": {
+        "m": 768
+      }
+    },
+    {
+      "axes": {
+        "m": 8192
+      }
+    },
+    {
+      "axes": {
+        "m": 16384
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "shuffled_16x16": {
+        "layouts": {
+          "w": {
+            "kind": "preshuffle",
+            "tile": [16, 16]
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "w.is_shuffled",
+            "expected_value": true
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "entry_point": "kernel.py::run",
+    "sources": []
+  }
+}
