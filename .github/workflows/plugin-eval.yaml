@@ -29,6 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       jobs: ${{ steps.plan.outputs.jobs }}
+      wheel_image: ${{ steps.plan.outputs.wheel_image }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,68 +60,60 @@ jobs:
           python .github/scripts/plugin_ci.py plan --out "$RUNNER_TEMP/plan" "${given[@]}" |
             tee -a "$GITHUB_STEP_SUMMARY"
           echo "jobs=$(< "$RUNNER_TEMP/plan/jobs.json")" >> "$GITHUB_OUTPUT"
+          echo "wheel_image=$(< "$RUNNER_TEMP/plan/wheel-image.txt")" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.plugin }}-plan
           path: ${{ runner.temp }}/plan/
 
-  # Of the kernels to evaluate alone, so not a wheel to release. It needs no GPU, but the image, which is too large for
-  # GitHub's machines.
+  # Every kernel used where the plugin is, for every arch. Without the results of this run, so not a wheel to release.
   wheel:
-    name: wheel (${{ matrix.machine }})
     needs: plan
-    if: needs.plan.outputs.jobs != '[]'
-    strategy: &each_machine
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.plan.outputs.jobs) }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 360
-    container: &container
-      image: ${{ matrix.image }}
-      # a runner in Kubernetes goes by its own settings instead
-      options: --device=/dev/kfd --device=/dev/dri --ipc=host --security-opt=seccomp=unconfined --ulimit memlock=-1:-1
+    if: needs.plan.outputs.wheel_image != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    container: ${{ needs.plan.outputs.wheel_image }}
     steps:
       - &checkout
         uses: actions/checkout@v4
         with:
           persist-credentials: false
-      # into the checkout, which the next job on the machine cleans
-      - &download_plan_here
-        uses: actions/download-artifact@v4
-        with:
-          name: ${{ inputs.plugin }}-plan
-          path: ci-plan
       - name: compile the kernels ahead and build the wheel
-        env:
-          MACHINE: ${{ matrix.machine }}
-        run: bash .github/scripts/plugin_container.sh build "$PLUGIN" "$MACHINE" ci-plan ci-wheel
+        run: bash .github/scripts/plugin_container.sh build "$PLUGIN" ci-wheel
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ inputs.plugin }}-wheel-${{ matrix.machine }}
+          name: ${{ inputs.plugin }}-wheel
           path: ci-wheel/
 
   test:
     name: test (${{ matrix.machine }})
     needs: [plan, wheel]
-    # a machine whose wheel failed does not keep the others from being evaluated: its own job finds no wheel
-    if: >-
-      !cancelled() && contains(fromJSON('["success", "failure"]'), needs.wheel.result)
-    strategy: *each_machine
+    if: needs.plan.outputs.jobs != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.jobs) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 1440
-    container: *container
+    container:
+      image: ${{ matrix.image }}
+      # a runner in Kubernetes goes by its own settings instead
+      options: --device=/dev/kfd --device=/dev/dri --ipc=host --security-opt=seccomp=unconfined --ulimit memlock=-1:-1
     steps:
       - *checkout
-      - *download_plan_here
+      # into the checkout, which the next job on the machine cleans
       - uses: actions/download-artifact@v4
         with:
-          name: ${{ inputs.plugin }}-wheel-${{ matrix.machine }}
+          name: ${{ inputs.plugin }}-plan
+          path: ci-plan
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.plugin }}-wheel
           path: ci-wheel
       - name: evaluate the kernels
         env:
           MACHINE: ${{ matrix.machine }}
-        run: bash .github/scripts/plugin_container.sh evaluate "$PLUGIN" "$MACHINE" ci-plan ci-wheel ci-reports
+        run: bash .github/scripts/plugin_container.sh evaluate "$PLUGIN" ci-wheel "$MACHINE" ci-plan ci-reports
       - name: show the summary
         if: always()
         env:

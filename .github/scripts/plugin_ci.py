@@ -4,7 +4,7 @@
 """What CI does around an evaluation of a plugin's kernels. docs/ci.md, section 5, tells the rules.
 
 plan: choose the kernels to evaluate, and the machines.
-list-ahead: tell which kernels were compiled ahead.
+list-ahead: tell which kernels were compiled ahead into the wheel.
 summarize: tell a reviewer of the evaluation on one machine. Fail if a kernel is wrong.
 judge-speed: fail if a kernel is fast enough on no machine.
 publish: put the results where the runtime reads them.
@@ -42,6 +42,7 @@ class Plugin:
     name: str
     image: str  # the key of the image, or of an image for each arch
     stack: tuple[str, ...]  # the keys that the results depend on
+    ships: tuple[str, ...]  # the plugins whose kernels its wheel has: all that are used where it is
 
     @property
     def directory(self) -> Path:
@@ -52,8 +53,8 @@ class Plugin:
 PLUGINS = {
     plugin.name: plugin
     for plugin in (
-        Plugin(name="aiter", image="aiter_image", stack=("aiter", "aiter_image")),
-        Plugin(name="vllm", image="vllm_image", stack=("vllm_image",)),
+        Plugin(name="aiter", image="aiter_image", stack=("aiter", "aiter_image"), ships=("aiter",)),
+        Plugin(name="vllm", image="vllm_image", stack=("vllm_image",), ships=("vllm", "aiter")),
     )
 }
 # the label of the runner of each machine CI has. scripts/setup_ci_runner.sh sets one up
@@ -67,6 +68,16 @@ SKIPPED = re.compile(r"(\w+) is not tested: (.+)")
 # how aklr/core/kernel/build.py says that it loaded a kernel compiled ahead, and that it could not
 LOADED_AHEAD = re.compile(r"kernel (\w+) is compiled ahead$", re.MULTILINE)
 NOT_LOADED_AHEAD = re.compile(r"kernel (\w+) is compiled ahead, but does not load")
+
+# what a wheel is built by, beside aklr itself
+BUILT_BY = {
+    "stack.json",
+    "pyproject.toml",
+    "MANIFEST.in",
+    ".github/scripts/plugin_ci.py",
+    ".github/scripts/plugin_container.sh",
+    ".github/workflows/plugin-eval.yaml",
+}
 
 Workload = dict[str, Any]  # as a kernel's file has it
 
@@ -129,6 +140,16 @@ def _content(file: Path, text: str, plugin: Plugin) -> Any:
         return [data[key] for key in plugin.stack]
     # precompile is not in the hash, but it is what the kernel is compiled ahead by
     return data["operator"], _code_hash(data), data.get("precompile"), data["workloads"]
+
+
+def changes_wheel(file: str, plugin: Plugin) -> bool:
+    """Tell whether a change to a file may change what the plugin's wheel has compiled, or break its build."""
+    path = Path(file)
+    if path.is_relative_to("aklr/plugins") and len(path.parts) > 3 and path.parts[2] not in plugin.ships:
+        return False
+    return file in BUILT_BY or (
+        path.parts[0] == "aklr" and path.suffix != ".md" and "results" not in path.parts
+    )
 
 
 def is_stale(kernel: Path, changed: frozenset[str]) -> bool:
@@ -268,6 +289,8 @@ def plan(plugin: Plugin, paths: list[Path], out: Path, base: str | None, labels:
     comparisons-<machine>.json: what compare finds of each.
     jobs.json: the evaluations to run, each its machine, runner and image. A pull request has none without the
         label ci:eval.
+    wheel-image.txt: the image to build the wheel in, empty for no wheel. There is one for evaluations to
+        install, and where the changes since base may break it, with or without the label.
 
     With a base, they are the kernels whose results the changes since that commit make stale, not those that a
     change before did. Without one, they are the kernels given by their own files, and of those in a directory
@@ -302,9 +325,16 @@ def plan(plugin: Plugin, paths: list[Path], out: Path, base: str | None, labels:
                 state = "not evaluated, all results are up to date"
             lines.append(f"  - {machine}: {state}")
     (out / "jobs.json").write_text(json.dumps(jobs) + "\n")
-    write_page(
-        f"{plugin.name} kernels to evaluate", "\n".join(lines) or "None: no kernel's results are stale.", {}
+    builds = bool(jobs) or (
+        base is not None and any(changes_wheel(file, plugin) for file in _names_changed_since(base))
     )
+    # the images of a plugin differ in what they are for, not in the versions that compiled code depends on:
+    # a kernel compiled in another version is not loaded, and fails its evaluation
+    image = next(iter(images.values())) if isinstance(images, dict) else images
+    (out / "wheel-image.txt").write_text(f"{image if builds else ''}\n")
+    lines = lines or ["None: no kernel's results are stale."]
+    lines += ["", "The wheel is built." if builds else "No wheel is built: nothing it is built from changed."]
+    write_page(f"{plugin.name} kernels to evaluate", "\n".join(lines), {})
     return 0
 
 
@@ -471,11 +501,12 @@ def summarize(
     """
     text = log.read_text()
     reasons = dict(SKIPPED.findall(text))
-    compiled_ahead = set(ahead.read_text().split())
+    evaluated = read_comparisons(comparisons)
+    compiled_ahead = evaluated.keys() & set(ahead.read_text().split())  # the wheel has others too
     unused_ahead = compiled_ahead - (set(LOADED_AHEAD.findall(text)) - set(NOT_LOADED_AHEAD.findall(text)))
     passed, rows = 0, []
     failed, demoted, wrong_baselines, skipped, missing = [], [], [], [], []
-    for kernel_id, comparison in read_comparisons(comparisons).items():
+    for kernel_id, comparison in evaluated.items():
         kernel, file = comparison.kernel, directory / f"{kernel_id}.results.json"
         if not file.is_file():
             if kernel_id in reasons:
@@ -643,7 +674,7 @@ def main() -> int:
 
     command = commands.add_parser("list-ahead", help="tell which kernels were compiled ahead")
     command.set_defaults(run=list_ahead)
-    command.add_argument("kernels", type=Path, help="kernels-<machine>.txt of the plan")
+    command.add_argument("kernels", type=Path, help="lists the kernels' files, one a line")
 
     command = commands.add_parser("summarize", help="tell of the evaluation on one machine")
     command.set_defaults(run=summarize)
