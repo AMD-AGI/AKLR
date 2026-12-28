@@ -828,12 +828,11 @@ class ReleaseManager:
         self.require_written_notes(release, version)
         generated = Path(generated_notes).read_text()
         authors = [login for login, _ in Counter(GENERATED_AUTHOR_PATTERN.findall(generated)).most_common()]
-        parts = [release["body"].split(CREDITS_MARKER)[0].rstrip() + f"\n\n{CREDITS_MARKER}"]
+        parts = [release["body"].split(CREDITS_MARKER)[0].rstrip(), CREDITS_MARKER]
         if authors:
             *others, last = [f"@{login}" for login in authors]
             named = f"{', '.join(others)} and {last}" if others else last
-            parts[0] += "\n### Thanks"
-            parts.append(f"Thanks to {named} for their contributions.")
+            parts += ["### Thanks", f"Thanks to {named} for their contributions."]
         if newcomers := FIRST_CONTRIBUTION_PATTERN.findall(generated):
             parts.append("### New Contributors")
             parts.append(

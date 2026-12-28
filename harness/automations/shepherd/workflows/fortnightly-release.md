@@ -285,10 +285,10 @@ jobs:
           if-no-files-found: error
           overwrite: true
   credits:
-    needs: [gate, draft, detection, safe_outputs]
+    needs: [gate, draft, agent, detection, safe_outputs]
     if: >-
-      !cancelled() && needs.detection.result == 'success' && needs.safe_outputs.result == 'success' &&
-      needs.gate.outputs.phase == 'draft'
+      !cancelled() && needs.agent.result == 'success' && needs.detection.result == 'success' &&
+      needs.safe_outputs.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -313,10 +313,10 @@ jobs:
             --release "$RELEASE" --commit "$COMMIT" --version "$VERSION" \
             --generated-notes "$RUNNER_TEMP/notes/generated-notes.md" | tee -a "$GITHUB_STEP_SUMMARY"
   approve:
-    needs: [gate, draft, detection, credits]
+    needs: [detection, credits]
     if: >-
       !cancelled() && needs.detection.result == 'success' && needs.credits.result == 'success' &&
-      needs.gate.outputs.phase == 'draft' && inputs.trial != true
+      inputs.trial != true
     environment: release-approval
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -326,9 +326,7 @@ jobs:
         run: echo "A required reviewer approved this release."
   publish:
     needs: [gate, draft, detection, approve]
-    if: >-
-      !cancelled() && needs.detection.result == 'success' && needs.approve.result == 'success' &&
-      needs.gate.outputs.phase == 'draft' && inputs.trial != true
+    if: ${{ !cancelled() && needs.detection.result == 'success' && needs.approve.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -368,9 +366,9 @@ Writing the notes is all this run asks of you. What a release is and what its no
 `harness/skills/release/SKILL.md`; how the notes are found and written is in
 `harness/skills/release/references/release-notes.md`. Read both before you write.
 
-The `credits` job then ends the notes with their authors, as the skill says. After that a person reads the
-draft, edits it when they want to, and approves the run's `approve` job; its `publish` job then publishes
-it. A release ships what its commit holds: you change no file of the repository.
+Once they are written, a person reads the draft, edits it when they want to, and approves the run's `approve`
+job; its `publish` job then publishes it. A release ships what its commit holds: you change no file of the
+repository.
 
 ## Who instructs you
 

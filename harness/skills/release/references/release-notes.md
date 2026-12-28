@@ -2,7 +2,7 @@
 
 The notes of a version are the body of its GitHub Release, and they are written straight into the
 draft release: no file in the repository holds them. A person may edit the draft before approving
-it; nothing else rewrites it, so what the draft says is what users read.
+it, so what the draft says is what users read.
 
 Sources this page is adapted from:
 

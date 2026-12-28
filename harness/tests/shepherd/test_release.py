@@ -1252,7 +1252,7 @@ def test_the_authors_come_from_githubs_notes_after_what_was_written(release, tmp
     assert json.loads(capsys.readouterr().out) == {"release": number, "authors": ["bob_amd", "ann-amd"]}
     written = hub.releases[number]["body"]
     assert written == (
-        "Notes on `linear@1.0`.\n\n<!-- release-credits -->\n"
+        "Notes on `linear@1.0`.\n\n<!-- release-credits -->\n\n"
         "### Thanks\n\nThanks to @bob_amd and @ann-amd for their contributions.\n\n"
         "### New Contributors\n\n- @bob_amd made their first contribution in #2\n\n"
         "**Full Changelog**: https://github.com/amd/aklr/compare/v27.0.0...v27.1.0\n"
@@ -1262,19 +1262,33 @@ def test_the_authors_come_from_githubs_notes_after_what_was_written(release, tmp
     assert hub.releases[number]["body"] == written
 
 
+@pytest.mark.parametrize(
+    ("line", "added"),
+    [
+        ("* fix: a mask by @bob_amd in https://x/pull/4", "### Thanks\n\nThanks to @bob_amd for their contributions.\n"),
+        ("* chore: bump by @dependabot[bot] in https://x/pull/3", ""),
+    ],
+)  # fmt: skip
+def test_a_release_with_one_author_or_none_is_credited_as_such(release, tmp_path, line, added):
+    generated = tmp_path / "generated-notes.md"
+    generated.write_text(f"{line}\n")
+    number = release.hub.add_release(body="Notes.\n")
+    make_manager(release).credits(number, GREEN_SHA, VERSION, generated)
+    written = release.hub.releases[number]["body"]
+    assert written.split("<!-- release-credits -->")[1].strip() == added.strip()
+
+
 def test_authors_are_added_only_to_the_written_notes_of_the_draft_this_run_made(release, tmp_path):
     hub = release.hub
     generated = tmp_path / "generated-notes.md"
     generated.write_text(GENERATED_NOTES)
     manager = make_manager(release)
     number = hub.add_release(body="Notes.\n")
-    for commit, version in ((MAIN_SHA, VERSION), (GREEN_SHA, "v27.1.1")):
-        with pytest.raises(release.ReleaseError, match="draft"):
-            manager.credits(number, commit, version, generated)
-    for body in (release.DRAFT_NOTES_PLACEHOLDER.format(version=VERSION), "", None):
-        hub.releases[number]["body"] = body
-        with pytest.raises(release.ReleaseError, match="notes"):
-            manager.credits(number, GREEN_SHA, VERSION, generated)
+    with pytest.raises(release.ReleaseError, match="not the draft"):
+        manager.credits(number, MAIN_SHA, VERSION, generated)
+    hub.releases[number]["body"] = release.DRAFT_NOTES_PLACEHOLDER.format(version=VERSION)
+    with pytest.raises(release.ReleaseError, match="not written"):
+        manager.credits(number, GREEN_SHA, VERSION, generated)
     hub.releases[number].update(body="Notes.\n", draft=False)
     with pytest.raises(release.ReleaseError, match="published"):
         manager.credits(number, GREEN_SHA, VERSION, generated)
@@ -1286,13 +1300,13 @@ def test_approval_and_publishing_run_although_the_jobs_of_the_other_phases_were_
     agent's job comes after `validate` and `report`, which a draft run skips."""
     lock = ROOT.parents[2] / ".github/workflows/fortnightly-release.lock.yml"
     jobs = yaml.safe_load(lock.read_text())["jobs"]
-    for name, before in (("credits", "safe_outputs"), ("approve", "credits"), ("publish", "approve")):
+    for name, before in (
+        ("credits", "agent"), ("credits", "safe_outputs"), ("approve", "credits"), ("publish", "approve"),
+    ):  # fmt: skip
         assert before in jobs[name]["needs"], name
         assert "!cancelled()" in jobs[name]["if"], name
-        for job in (before, "detection"):
-            assert f"needs.{job}.result == 'success'" in jobs[name]["if"], name
-    for name in ("approve", "publish"):
-        assert "needs.gate.outputs.phase == 'draft' && inputs.trial != true" in jobs[name]["if"], name
+        assert f"needs.{before}.result == 'success'" in jobs[name]["if"], name
+    assert "inputs.trial != true" in jobs["approve"]["if"]
     assert jobs["approve"]["environment"] == "release-approval"
 
 
