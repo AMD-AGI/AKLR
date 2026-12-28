@@ -11,13 +11,14 @@ from aklr.core.operator.baseline import Baseline, DistBaseline
 from aklr.core.operator.definition import Definition, Scalar, Tensor
 from aklr.core.operator.initializer import Initializer
 from aklr.core.operator.reference import DistReference, Reference
+from aklr.core.operator.utils import Hashed
 from aklr.core.operator.workload import FixedValue, RangeValue, ScalarValue, TensorValue, Value, Workload
 
 # an attribute set on a tensor is a mark if of one of these types, as aiter's is_shuffled is
 MARK_TYPES = (bool, int, str, type(None))
 
 
-class Operator:
+class Operator(Hashed):
     """One operator: its interface, its right answer, what it must beat, and how its test inputs are
     made. A call is its inputs by name, as Definition.bind gives them.
 

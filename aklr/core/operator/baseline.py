@@ -11,6 +11,8 @@ from typing import Any
 
 import torch
 
+from aklr.core.operator.utils import Hashed
+
 ROTATING_BUFFER_MB = 1024  # inputs a timing rotates through, several times MI355X's 256 MB of cache
 MAX_ROTATED_COPIES = 4096  # at the most: small inputs would need very many to fill the buffer
 WARMUP_CALLS = 10
@@ -25,7 +27,7 @@ class Performance:
     metrics: dict[str, float]
 
 
-class Baseline(ABC):
+class Baseline(Hashed, ABC):
     """What the engine runs without AKLR, and how one call is timed; the kernel is timed the same way."""
 
     @abstractmethod

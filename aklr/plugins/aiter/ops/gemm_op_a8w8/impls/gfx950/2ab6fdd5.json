@@ -543,51 +543,6 @@
           "scalar": "bfloat16"
         }
       }
-    },
-    {
-      "operator": "aiter.gemm_a8w8_blockscale_bpreshuffle@2",
-      "axes": {
-        "m": {
-          "fixed": 4096
-        },
-        "n": {
-          "fixed": 1024
-        },
-        "k": {
-          "fixed": 4096
-        },
-        "n_blocks": {
-          "fixed": 8
-        },
-        "k_blocks": {
-          "fixed": 32
-        }
-      },
-      "inputs": {
-        "XQ": {
-          "tensor": {
-            "dtype": "float8_e4m3fn"
-          }
-        },
-        "WQ": {
-          "tensor": {
-            "dtype": "float8_e4m3fn"
-          }
-        },
-        "x_scale": {
-          "tensor": {
-            "dtype": "float32"
-          }
-        },
-        "w_scale": {
-          "tensor": {
-            "dtype": "float32"
-          }
-        },
-        "dtype": {
-          "scalar": "bfloat16"
-        }
-      }
     }
   ],
   "language": "flydsl",

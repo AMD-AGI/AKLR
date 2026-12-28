@@ -3,10 +3,13 @@
 
 """An operator: its Definition, the calls it takes, the workloads a call and a file read as."""
 
+import inspect
+from pathlib import Path
+
 import pytest
 import torch
 
-from aklr.core.operator import Axis, Definition, Tensor
+from aklr.core.operator import Axis, Baseline, Definition, Initializer, Operator, Reference, Tensor
 from tests.fake_op.kernels import call, workload
 
 
@@ -117,3 +120,33 @@ def test_the_inputs_made_for_a_workload_are_a_call_it_contains(operator):
     assert read.contains(operator.workload_from_call(groups[0]))
     again = operator.inputs_from_workload(read, seed=0)[0]
     assert torch.equal(groups[0]["a"], again["a"])  # the same seed, the same inputs
+
+
+def test_the_code_hash_is_of_the_whole_file_a_class_is_in(operator):
+    before = operator.code_hash()
+    parts = (operator.reference, operator.baseline, operator.initializer)
+    assert [part.code_hash() for part in parts[:2]] == [before] * 2  # defined in the operator's file
+    file = Path(inspect.getfile(operator))
+    file.write_text(file.read_text() + "\nHELPER = 1\n")  # beside the classes, in none of them
+    assert before not in {operator.code_hash(), *(part.code_hash() for part in parts)}
+
+
+def test_the_code_hash_leaves_out_comments_docstrings_and_layout(operator):
+    before = operator.code_hash()
+    file = Path(inspect.getfile(operator))
+    code = file.read_text()
+    docstring, call = '"""Right, and 8 times', 'Axis(name="m", description="rows")'
+    assert docstring in code and call in code
+    code = code.replace(docstring, '"""Reworded, and 8 times')
+    code = code.replace(call, 'Axis(\n    name="m",  # a comment\n    description="rows",\n)')
+    file.write_text("# another comment\n" + code)
+    assert operator.code_hash() == before
+
+
+@pytest.mark.parametrize("base", [Operator, Reference, Baseline, Initializer])
+def test_code_hash_is_not_to_be_overridden(base):
+    with pytest.raises(TypeError, match="Own overrides code_hash"):
+        type("Own", (base,), {"code_hash": classmethod(lambda cls: "mine")})
+    mixin = type("Mixin", (), {"code_hash": classmethod(lambda cls: "mine")})
+    with pytest.raises(TypeError, match="Own overrides code_hash"):
+        type("Own", (mixin, base), {})

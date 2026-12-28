@@ -139,7 +139,7 @@ class Sum(Operator):
 | `fingerprint(call)` | 一次调用的指纹。指纹相同的调用，运行时只选一次 kernel，之后重复使用。默认包括每个张量的形状、数据类型等，以及其他输入的值 | 某个输入每次调用都在变，但不影响选哪个 kernel |
 | `infer_outputs(call)` | 根据输入推出每个输出的形状和数据类型 | 默认的方法推不出来的时候，例如输出的某个维度不是任何输入的维度 |
 
-`Operator` 的其他方法属于框架，算子不要重写。
+`Operator` 的其他方法属于框架，算子不要重写。`Operator`、`Reference`、`Baseline` 和 `Initializer` 都有 `code_hash()`，返回这个类所在文件的代码的哈希。
 
 ### 2.5 多卡算子
 
