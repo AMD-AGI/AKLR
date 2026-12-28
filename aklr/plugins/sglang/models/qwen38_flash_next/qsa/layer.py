@@ -10,7 +10,8 @@ from typing import Any
 
 import torch
 from sglang.kernels.ops.elementwise.elementwise import fused_sigmoid_mul
-from sglang.srt.layers.attention.qsa.glue import get_qsa_indexer_metadata, resolve_qsa_sparse_backend
+from sglang.srt.layers.attention.qsa import glue
+from sglang.srt.layers.attention.qsa.glue import get_qsa_indexer_metadata
 from sglang.srt.layers.attention.qsa.kernel import expand_qsa_block_indices
 from sglang.srt.layers.attention.qwen_sparse_attn_backend import QwenSparseAttnBackend
 from sglang.srt.layers.layernorm import GemmaRMSNorm
@@ -76,7 +77,8 @@ class AklrQwen38QsaLayer(Qwen4ExpAttentionDecoderLayer):  # type: ignore[misc]  
     def self_attention(
         self, positions: torch.Tensor, hidden_states: torch.Tensor, forward_batch: Any
     ) -> torch.Tensor:
-        mode, backend = forward_batch.forward_mode, resolve_qsa_sparse_backend(get_attn_backend())
+        mode = forward_batch.forward_mode
+        backend = _sparse_backend(mode)
         if not self._qsa_served or not isinstance(backend, QwenSparseAttnBackend):
             return super().self_attention(positions, hidden_states, forward_batch)
         if mode.is_extend_without_speculative():
@@ -271,7 +273,7 @@ class AklrQwen38QsaLayer(Qwen4ExpAttentionDecoderLayer):  # type: ignore[misc]  
         index_key: torch.Tensor,
     ) -> None:
         """Writes the caches and, to output, what the batch's rows attend; the rows past them are 0."""
-        backend, attn, indexer = resolve_qsa_sparse_backend(get_attn_backend()), self.attn, self.indexer
+        backend, attn, indexer = _sparse_backend(forward_batch.forward_mode), self.attn, self.indexer
         step = get_qsa_indexer_metadata(backend, self.layer_id, forward_batch)
         request = step.get_token_to_batch_idx()  # of each row
         rows = len(request)
@@ -395,6 +397,15 @@ def _break_for_prefill_attention(
 ) -> None:
     """Between two parts of a prefill graph, on the batch the graph is replayed for."""
     layer._attend_prefill(get_tc_piecewise_forward_context().forward_batch, positions, output, *prepared)
+
+
+def _sparse_backend(mode: Any) -> Any:
+    """sglang's backend of the sparse attention for a step of the mode: the server's, or the one in it where
+    it is of several.
+    """
+    if hasattr(glue, "resolve_qsa_sparse_backend"):  # sglang 1.0.0; later ones have a method for it
+        return glue.resolve_qsa_sparse_backend(get_attn_backend())
+    return get_attn_backend().resolve(mode)
 
 
 def _give_waiting_keys_room(layer_id: int, step: Any, tokens: torch.Tensor) -> None:

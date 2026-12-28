@@ -74,6 +74,19 @@ def test_an_operator_serves_its_op_at_the_version_declared_and_not_by_its_name(
     assert logged == [f"{operator.name} serves aiter's made_up, version 3"]
 
 
+def test_a_module_of_aiters_that_needs_a_gpu_to_import_does_not_stop_the_plugin(
+    operator, monkeypatch, made_up, tmp_path
+):
+    made_up()
+    (tmp_path / "needs_a_gpu.py").write_text("raise RuntimeError('0 active drivers')\n")
+    monkeypatch.syspath_prepend(tmp_path)
+    declare(
+        monkeypatch,
+        AiterOp(target="made_up", op_version=1, operator=operator, version=">=0", path="needs_a_gpu.py"),
+    )
+    assert provider.Provider().operators == {("made_up", 1): operator}
+
+
 @pytest.mark.parametrize("off", ["version", "requires"])
 def test_an_operator_for_another_aiter_is_left_out(operator, monkeypatch, made_up, logged, off):
     made_up()

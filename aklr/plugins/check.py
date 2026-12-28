@@ -1210,10 +1210,14 @@ def _read_workload(operator: type[Operator], file: Path, data: dict[str, Any]) -
 
 
 def _needs_another_gpu(dtypes_and_scalars: str) -> bool:
-    """Whether a workload is in the fp8 format of the other arch: gfx942 has e4m3fnuz, gfx950 e4m3fn."""
+    """Whether a workload is in the fp8 format of another arch: gfx942 has e4m3fnuz, the others e4m3fn."""
     if not torch.cuda.is_available():
         return False
-    others = {"gfx942": '"float8_e4m3fn"', "gfx950": '"float8_e4m3fnuz"'}
+    others = {
+        "gfx942": '"float8_e4m3fn"',
+        "gfx950": '"float8_e4m3fnuz"',
+        "gfx1250": '"float8_e4m3fnuz"',
+    }
     return others[arch(torch.cuda.current_device())] in dtypes_and_scalars
 
 

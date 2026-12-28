@@ -94,7 +94,7 @@ class GemmA8W8Blockscale(Operator):
 `@aiter_op` 的四个参数：
 
 - `target`：op 的名字，用 aiter 起的名字。
-- `op_version`：aiter 给这个 op 编的版本号。aiter 修改了这个函数的参数或算法时，会把版本号加一。aiter 询问 plugin 时带着版本号，所以函数的算法变了之后 AKLR 自动不再接管；函数没变时，aiter 升级后 kernel 仍然可用。函数的参数变了时，启用 plugin 会报错（见规则 3），要把算子的 `version` 限制在旧的 aiter 版本上。
+- `op_version`：aiter 给这个 op 编的版本号。aiter 修改了这个函数的参数或算法时，会把版本号加一。启用 plugin 时，AKLR 把它与本机 aiter 里这个 op 的版本号比较，不同就不接管这个 op（见规则 2）。所以函数变了之后 AKLR 自动不再接管；函数没变时，aiter 升级后 kernel 仍然可用。
 - `version`：这个算子适用于哪些版本的 aiter。
 - `path`：这个 op 在 aiter 中的源码文件路径，例如 `"aiter/ops/gemm_op_a8w8.py"`。
 
@@ -122,10 +122,10 @@ kernel 评测合格，并且它的结果文件在 `results/<架构>/<型号>/` �
 ## 3 规则
 
 1. 只能接管 aiter 已经适配了 plugin 的函数，也就是 [PLUGIN_LIST.md](PLUGIN_LIST.md) 第 1、2 节里列出的 op。还没有适配的函数列在第 3 节，要等 aiter 适配之后才能接管。
-2. `@aiter_op` 里的 op 名字和版本号要与 aiter 的一致。不一致时，aiter 不会把调用交给 AKLR，`plugin.validate("aklr")` 会报告出来。
-3. 算子的输入必须与 aiter 这个函数的参数一致，包括名字和顺序。启用 plugin 时会检查，不一致就报错。报错的后果：vLLM 启动失败；SGLang 把错误写进启动日志后继续启动，但 AKLR 不生效。
+2. `@aiter_op` 里的 op 名字和版本号要与 aiter 的一致。版本号不一致时，AKLR 不接管这个 op，aiter 运行自己的实现，其他 op 不受影响；日志里有一条 WARNING，写明两边的版本号。看到它时，要按新的函数更新算子。不能只靠 `version` 判断：aiter 的开发版自己的版本号可能还是旧的，里面的 op 已经是新的。op 名字写错时，`plugin.validate("aklr")` 会报告出来。
+3. 算子的输入必须与 aiter 这个函数的参数一致，包括名字和顺序。版本号一致的 op，启用 plugin 时会检查这一点，不一致就报错。报错的后果：vLLM 启动失败；SGLang 把错误写进启动日志后继续启动，但 AKLR 不生效。
 4. 一个 op 的一个版本只能由一个算子接管。两个算子声明了同一个 op 的同一个版本，启用时报错。
-5. `@aiter_op` 的 `version` 和算子的 `requires` 都与本机安装的库相符时，这个算子才会接管。
+5. `@aiter_op` 的 `version` 和算子的 `requires` 都与本机安装的库相符时，这个算子才会接管。检查的顺序是：先看这两项，再看 op 的版本号，最后看参数。
 
 ## 4 工作方式
 

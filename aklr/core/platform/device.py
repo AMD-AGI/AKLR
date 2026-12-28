@@ -13,6 +13,7 @@ class Arch(StrEnum):
 
     GFX942 = "gfx942"
     GFX950 = "gfx950"
+    GFX1250 = "gfx1250"
 
 
 class Machine(StrEnum):
@@ -25,6 +26,7 @@ class Machine(StrEnum):
     MI325X = "MI325X"
     MI350X = "MI350X"
     MI355X = "MI355X"
+    MI455X = "MI455X"
 
     @property
     def arch(self) -> Arch:
@@ -37,6 +39,7 @@ _ARCH_OF = {
     Machine.MI325X: Arch.GFX942,
     Machine.MI350X: Arch.GFX950,
     Machine.MI355X: Arch.GFX950,
+    Machine.MI455X: Arch.GFX1250,
 }
 
 
@@ -56,6 +59,9 @@ def machine(device: torch.device | int) -> Machine:
     another arch than Machine has for it: none is taken for one like it.
     """
     name = torch.cuda.get_device_name(device)
+    # TODO: remove once ROCm names the MI455X, which is too new for it: torch gives this name for now
+    if name == "AMD Radeon Graphics" and arch(device) == Arch.GFX1250:
+        name = "AMD Instinct MI455X"
     model = name.removeprefix("AMD Instinct ")
     if model not in list(Machine):
         raise ValueError(

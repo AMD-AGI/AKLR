@@ -400,7 +400,7 @@ python3 -m aklr build --arch gfx950
 
 | 参数 | 含义 | 默认值 |
 |---|---|---|
-| `--arch` | GPU 架构，`gfx942` 或 `gfx950` | 必填 |
+| `--arch` | GPU 架构，`gfx942`、`gfx950` 或 `gfx1250` | 必填 |
 | `--kernels` | 要编译的 kernel 文件或目录，可以给多个 | `aklr/plugins` 下这种架构的所有 kernel |
 | `--workers` | 同时编译几份代码。内存不够时调小 | `8` |
 | `--disable-jit` | 有 kernel 不能提前编译就报错，不留到运行时编译 | 关闭 |

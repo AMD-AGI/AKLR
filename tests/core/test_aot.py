@@ -460,10 +460,11 @@ def test_the_command_tells_what_was_built_and_raises_where_a_kernel_fails(
 def test_a_real_kernel_compiled_ahead_is_loaded_and_not_compiled_again(
     operator, aot_dir, kernel_cache, file, arch
 ):
-    data = file([workload(4)]) | {"arch": arch}
+    assembly = {"arch": arch} if file is asm_kernel_file else {}  # each arch has its own
+    data = file([workload(4)], **assembly) | {"arch": arch}
     # code of this test and arch alone: a process loads a hip library of one code once
     data["sources"] = {
-        name: source.replace(here(), arch) + ("" if name.endswith(".py") else f"\n// ahead for {arch}\n")
+        name: source + ("" if name.endswith(".py") else f"\n// ahead for {arch}\n")
         for name, source in data["sources"].items()
     }
     path = put_kernel(operator, "000000b1", data)
