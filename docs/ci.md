@@ -100,18 +100,20 @@ tests 测框架，见 [../tests/README.md](../tests/README.md)。每个 PR 都�
 | 步骤 | 做什么 | 在哪里运行 |
 |---|---|---|
 | `plan` | 选出要评测的 kernel 和机器 | GitHub 提供的机器 |
-| `wheel` | 提前编译这些 kernel，打成 wheel | GPU 机器，每种型号一个 |
+| `wheel` | 提前编译全部 kernel，打成一个 wheel | GitHub 提供的机器 |
 | `test` | 安装 wheel，评测 | GPU 机器，每种型号一个 |
 | `speed` | 所有机器都评测完之后，判断 kernel 够不够快 | GitHub 提供的机器 |
 | `publish` | 写回结果文件 | GitHub 提供的机器 |
 
 | 什么时候 | 运行到哪一步 |
 |---|---|
-| PR 没有标签 `ci:eval` | `plan`，只列出要评测的 kernel |
+| PR 没有标签 `ci:eval` | `wheel`，不评测，只列出要评测的 kernel |
 | PR 有标签 `ci:eval` | `speed` |
 | 推送到 `refactor/main`，或在这个分支上手动运行 | `publish` |
 
-来自 fork 的 PR 不评测。脚本是 `.github/scripts/plugin_ci.py` 和 `.github/scripts/plugin_container.sh`，后者在容器里运行。
+`wheel` 不需要 GPU，所以没有标签也运行，编译不过的 kernel 在评测之前就能发现。改动不影响 wheel 时不构建，例如只改了文档、结果文件，或者别的 plugin。
+
+来自 fork 的 PR 不构建 wheel，也不评测。脚本是 `.github/scripts/plugin_ci.py` 和 `.github/scripts/plugin_container.sh`，后者在容器里运行。
 
 ### 5.1 评测哪些 kernel
 
@@ -151,19 +153,25 @@ vLLM 任务在评测之前先运行 `python3 -m aklr check`，检查 vLLM 能不
 
 ### 5.3 先提前编译成 wheel，再评测
 
-`wheel` 提前编译要评测的 kernel，打成 wheel。`test` 安装这个 wheel，再评测，这样测到的就是用户安装之后运行的代码：
+`wheel` 提前编译 kernel，打成一个 wheel。`test` 在每种型号的机器上安装这个 wheel，再评测，这样测到的就是用户安装之后运行的代码：
 
 ```bash
-python3 -m aklr build --arch <架构> --kernels <要评测的 kernel>
+python3 -m aklr build --arch <架构> --kernels <目录>    # 每种架构一次
 python3 -m pip wheel . --no-deps --wheel-dir <目录>
 ```
 
-- 两步用同一个镜像。提前编译的产物只能在库的版本相同的环境里使用。
-- 没有写 `precompile` 的 `triton` 和 `flydsl` kernel 不会提前编译，评测时当场编译。报告的 `compiled` 一列写明每个 kernel 是哪一种：`ahead` 是提前编译的，`jit` 是当场编译的。
-- 有 kernel 提前编译失败时，这种型号的 `wheel` 和 `test` 都失败，不评测。其他型号照常。
+| wheel | 在哪个镜像里编译 | 包含哪些 kernel |
+|---|---|---|
+| aiter | `aiter_image` 的第一个，装上 `stack.json` 里 `aiter` 指定的版本 | `aklr/plugins/aiter` 下的 |
+| vLLM | `vllm_image` | `aklr/plugins/vllm` 和 `aklr/plugins/aiter` 下的：vLLM 也会用到 aiter 的 kernel |
+
+- 提前编译的产物只能在库的版本相同的环境里使用。`aiter_image` 每种架构有一个镜像，它们的库版本要相同，才能共用一个 wheel。不同时，产物不会被加载，评测算没有通过。
+- wheel 包含所有架构的全部 kernel，不只是这次要评测的。评测哪些仍然由 `plan` 决定。
+- 没有写 `precompile` 的 `triton` 和 `flydsl` kernel 不会提前编译，评测时当场编译。镜像不满足 kernel 的 `requires` 时，这个 kernel 也不会提前编译。报告的 `compiled` 一列写明每个 kernel 是哪一种：`ahead` 是提前编译的，`jit` 是当场编译的。
+- 有一个 kernel 提前编译失败时，`wheel` 就失败，这个 plugin 在所有型号上都不评测。另一个 plugin 照常。
 - 提前编译了，评测时却没有从 wheel 里加载的 kernel，算没有通过。
 - `triton` 或 `flydsl` 的产物缺少某个版本时，运行时会当场编译这个版本，不报错。CI 发现不了这种情况。
-- 这个 wheel 只包含这次要评测的 kernel 的产物，也没有这次的结果，只用来评测，不能发布。它作为 artifact 保存在这次运行里。
+- 这个 wheel 没有这次的结果，只用来评测，不能发布。它作为 artifact 保存在这次运行里。
 
 提前编译见 [../aklr/core/README.md](../aklr/core/README.md) 第 3.6 节。
 

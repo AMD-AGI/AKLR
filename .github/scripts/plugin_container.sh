@@ -1,23 +1,20 @@
 #!/usr/bin/env bash
-# Build AKLR's wheel with a plugin's kernels compiled ahead, or evaluate the kernels as that wheel installs them. Run
-# both in a container of the image that stack.json names for the plugin: a kernel compiled ahead is used only with
-# the versions it was compiled with. The aiter plugin is evaluated against the aiter that stack.json names, which this
-# installs, the others against what their image has.
+# Build AKLR's wheel with the kernels compiled ahead that are used where a plugin is, for every arch, or evaluate a
+# plugin's kernels as that wheel installs them. Run both in a container of the image that stack.json names for the
+# plugin: a kernel compiled ahead is used only with the versions it was compiled with. The aiter plugin is evaluated
+# against the aiter that stack.json names, which this installs, the others against what their image has. Building
+# takes no GPU.
 #
-# Usage: plugin_container.sh build <plugin> <machine> <plan directory> <wheel directory>
-#        plugin_container.sh evaluate <plugin> <machine> <plan directory> <wheel directory> <reports directory>
+# Usage: plugin_container.sh build <plugin> <wheel directory>
+#        plugin_container.sh evaluate <plugin> <wheel directory> <machine> <plan directory> <reports directory>
 set -euo pipefail
 shopt -s nullglob
 
 command=$1
 plugin=$2
-machine=$3
-kernels=$(realpath "$4")/kernels-$machine.txt
-comparisons=$(realpath "$4")/comparisons-$machine.json
-mkdir -p "$5"
-wheels=$(realpath "$5")
+mkdir -p "$3"
+wheels=$(realpath "$3")
 checkout=$PWD
-mapfile -t files < "$kernels"
 
 # Import aklr as installed: python3 -m and python3 -c look into the current directory first, and the checkout has an
 # aklr too.
@@ -27,6 +24,9 @@ elsewhere=$(mktemp -d)
 # do: some runners do not run the container as root.
 HOME=$(mktemp -d)
 export HOME
+
+# setuptools_scm asks git for the version, which refuses a checkout of another user than the container's
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0='*'
 
 print_versions() {
   (cd "$elsewhere" && python3 - "$plugin" << 'PY'
@@ -57,18 +57,18 @@ install() {
   [[ $after == "$before" ]] || { echo "::error::the image's $before became $after"; exit 1; }
   echo "$after"
   [[ $plugin == aiter ]] || return 0
-  # the image has an aiter of its own: the one imported must be the one just installed
+  # the image has an aiter of its own: the one found must be the one just installed. Importing it takes a GPU
   (cd "$elsewhere" && AITER_COMMIT=$aiter python3 - << 'PY'
 import json
 import os
 from importlib.metadata import distribution
+from importlib.util import find_spec
 from pathlib import Path
-
-import aiter
 
 installed = distribution("amd-aiter")
 expected = Path(installed.locate_file("aiter/__init__.py")).resolve()
-assert Path(aiter.__file__).resolve() == expected, f"aiter is imported from {aiter.__file__}, not {expected}"
+found = find_spec("aiter").origin
+assert Path(found).resolve() == expected, f"aiter is found at {found}, not {expected}"
 commit = json.loads(installed.read_text("direct_url.json"))["vcs_info"]["commit_id"]
 assert commit == os.environ["AITER_COMMIT"], f"aiter is at {commit}"
 print("aiter", installed.version, "at", expected)
@@ -77,27 +77,37 @@ PY
 }
 
 build() {
-  local arch
-  arch=$(basename "$(dirname "${files[0]}")")
+  local plugins kernels arch archs
+  # aiter's kernels are used in vLLM too
+  plugins=("aklr/plugins/$plugin")
+  [[ $plugin == aiter ]] || plugins+=(aklr/plugins/aiter)
+  kernels=$(mktemp)
+  find "${plugins[@]}" -path '*/impls/*/*.json' | sort > "$kernels"
+  mapfile -t archs < <(sed -E 's|.*/impls/([^/]+)/[^/]+$|\1|' "$kernels" | sort -u)
+
   echo '::group::Install AKLR'
   install -e .
   echo '::endgroup::'
 
-  echo "::group::Compile ${#files[@]} kernels ahead for $arch, those that can be"
   rm -rf aklr/data/aot
-  AKLR_LOG_LEVEL=INFO python3 -m aklr build --arch "$arch" --kernels "${files[@]}"
-  cat "aklr/data/aot/$arch/manifest.json"
+  for arch in "${archs[@]}"; do
+    echo "::group::Compile the kernels ahead for $arch, those that can be"
+    AKLR_LOG_LEVEL=INFO python3 -m aklr build --arch "$arch" --workers "$(nproc)" --kernels "${plugins[@]}"
+    cat "aklr/data/aot/$arch/manifest.json"
+    echo '::endgroup::'
+  done
   python3 .github/scripts/plugin_ci.py list-ahead "$kernels" > "$wheels/ahead.txt"
-  echo '::endgroup::'
 
   echo '::group::Build the wheel'
   python3 -m pip wheel . --no-deps --wheel-dir "$wheels"
   echo '::endgroup::'
-  echo "$(wc -l < "$wheels/ahead.txt") of ${#files[@]} kernels are compiled ahead in" "$wheels"/*.whl
+  echo "$(wc -l < "$wheels/ahead.txt") of $(wc -l < "$kernels") kernels are compiled ahead in" "$wheels"/*.whl
 }
 
 evaluate() {
-  local reports=$1 code=0 file used installed
+  local machine=$1 comparisons reports=$3 code=0 file files used installed
+  mapfile -t files < "$2/kernels-$machine.txt"
+  comparisons=$(realpath "$2/comparisons-$machine.json")
   mkdir -p "$reports/results"
   reports=$(realpath "$reports")
 
@@ -145,6 +155,6 @@ PY
 
 case $command in
   build) build ;;
-  evaluate) evaluate "$6" ;;
+  evaluate) evaluate "$4" "$5" "$6" ;;
   *) echo "no command $command: build or evaluate" >&2; exit 2 ;;
 esac
