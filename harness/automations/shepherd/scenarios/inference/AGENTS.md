@@ -1,129 +1,126 @@
-# Design constraints of end-to-end inference optimization
+# 端到端推理优化的设计约束
 
-This holds for the playbook, workflows and code of the inference scenario, and for the two skills it uses, `diagnose-inference` and
-`add-aklr-plugin`. Read the [general constraints](../../AGENTS.md) first. This file has only the rules of this scenario.
+本文适用于推理场景的 playbook、workflow 和代码，以及它使用的两个 skill：`diagnose-inference` 和 `add-aklr-plugin`。请先读[通用约束](../../AGENTS.md)，本文只写这个场景自己的规则。
 
-- [AKLR inference E2E optimization design](https://chatgpt.com/space/page_f6907c3aafe48191a8e09d141453d0cd): the authority on the design
-- [`optimize-inference-e2e.md`](optimize-inference-e2e.md): the playbook that Shepherd follows
+- [AKLR Inference E2E 自动优化方案](https://chatgpt.com/space/page_f6907c3aafe48191a8e09d141453d0cd)：设计以它为准
+- [`optimize-inference-e2e.md`](optimize-inference-e2e.md)：Shepherd 遵循的 playbook
 
-## 1. Goal and principles
+## 1. 目标与原则
 
-The goal is that the real load named by the user reaches the end-to-end metric named by the user. A faster kernel, a process that runs
-through and tasks that all succeed are only intermediate results.
+目标是让用户指定的真实负载达到用户指定的端到端指标。Kernel 变快、流程跑通、任务全部成功，都只是中间结果。
 
-1. **Real load**: the user's workload is what runs, and agents run it only through one interface and its parameters.
-2. **Optimize in a loop**: keep what helps and profile the new version again, until the goal is met or a stop condition holds. One round is usually not enough.
-3. **The agent judges**: skills and playbooks give goals, facts, questions to consider and limits, and prescribe no fixed steps of analysis.
-4. **One session to the end**: Shepherd remembers what each round expected, what was measured and why something failed, and advances both the task and the automation itself.
+1. **真实负载**：运行的就是用户的负载，Agent 只能通过统一接口和参数运行它。
+2. **循环优化**：保留有效的改动，对新版本重新 Profiling，直到达标或触发停止条件。一轮通常不够。
+3. **由 Agent 判断**：skill 和 playbook 给出目标、事实、参考问题和边界，不规定固定的分析步骤。
+4. **一个会话负责到底**：Shepherd 记得每一轮的预期、实测结果和失败原因，同时推进任务和自动化本身。
 
-## 2. One interface to start
+## 2. 统一的启动接口
 
-This is the most important constraint of the scenario.
+这是本场景最重要的约束。
 
-- Agents see only the interface and its parameters. They must not compose start commands, choose images or log in to a GPU machine to start a server.
-- There is one way to start, from the repository's workload and serving recipe. Profiling and performance measurement start the same way, and profiling only adds the switches for capturing.
-- The interface refuses unknown workloads, unknown parameters and changes beyond what was authorized. It neither guesses nor silently uses a default.
-- Every run records the actual command, image, code version and load, so that results can be traced and compared.
-- When the interface lacks an ability, extend it. Do not work around it in a skill, a playbook or an experiment's script.
-- The agent that diagnoses is not on the GPU machine that runs the end-to-end test. It reads only traces and measurements.
+- Agent 只能看到接口和参数，不得自行拼接启动命令、选择镜像，或登录 GPU 机器启动服务。
+- 启动方式只有一种，来自仓库中的负载定义和 serving 配方。Profiling 和性能测量的启动方式相同，Profiling 只增加采集开关。
+- 接口拒绝未知负载、未知参数和超出授权的改动，既不猜测，也不静默使用默认值。
+- 每次运行都记录实际的命令、镜像、代码版本和负载，使结果可以追溯和比较。
+- 接口缺少某项能力时，扩展接口，不要在 skill、playbook 或实验脚本里绕过它。
+- 负责诊断的 Agent 不在运行端到端测试的 GPU 机器上，只读取 Trace 和测量结果。
 
-## 3. What may be changed
+## 3. 可以改什么
 
-| What | Rule |
+| 对象 | 规则 |
 | --- | --- |
-| Kernels and AKLR interfaces | May be changed. Any hotspot can be optimized, not only those AKLR already has a kernel for |
-| Serving arguments, environment variables | Only after the user wrote their names and values |
-| Source of the inference engine and AITER | Not changed. Report the place, the evidence and the expected gain |
-| Model, precision, load, concurrency | Fixed |
+| Kernel 和 AKLR 接口 | 可以改。任何热点都可以优化，不限于 AKLR 已有 Kernel 的热点 |
+| serving 参数、环境变量 | 只有用户写明名称和值之后才能改 |
+| 推理引擎和 AITER 的源码 | 不改。报告位置、证据和预期收益 |
+| 模型、精度、负载、并发 | 固定不变 |
 
-- Do not assume that the user allows tuning. When authorization is needed, state the change, the evidence, the expected gain and the command that grants it, and go on with other work meanwhile.
-- No other metric may get worse beyond the noise. Ask the user when metrics have to be traded against each other.
+- 不要假定用户允许调参。需要授权时，写明改动、证据、预期收益和授权命令，同时继续推进其他工作。
+- 其他指标的变差不得超过噪声。需要在指标之间取舍时，询问用户。
 
-## 4. Profiling only finds hotspots
+## 4. Profiling 只负责找热点
 
-- `diagnose-inference` answers where the time goes, why, and how much can be saved at most. It contains no knowledge of AKLR. Whether a hotspot has an AKLR interface is checked separately after the diagnosis.
-- AMD's official TraceLens skill has to be used. Do not write another tool to analyze traces.
-- The account of time adds up to the full step, including communication, waiting, the host and the gaps between kernels. List time that cannot be explained separately.
-- Mark every conclusion as confirmed or as a hypothesis, with its evidence and the upper bound of the gain. State the hardware limit or other implementation the bound rests on.
-- Shepherd diagnoses itself. A checking agent that sees only the evidence, and not the reasoning, then looks for counterexamples.
-- A diagnosis must belong to the current accumulated version. After the version changed, use new traces and do not carry over old shares.
+- `diagnose-inference` 回答时间花在哪里、为什么、最多能省多少，不包含任何 AKLR 知识。热点是否有 AKLR 接口，在诊断之后单独检查。
+- 必须使用 AMD 官方的 TraceLens skill，不要另写 Trace 分析工具。
+- 时间账的合计要等于完整的一步，包括通信、等待、主机端和 Kernel 之间的空隙。无法解释的时间单独列出。
+- 每条结论都标明是已确认还是假设，并附上证据和收益上限。说明上限依据的是哪项硬件极限或哪个其他实现。
+- Shepherd 自己诊断。随后由一个只看证据、不看推理过程的复核 Agent 查找反例。
+- 诊断必须对应当前的累计版本。版本变化后使用新的 Trace，不沿用旧的占比。
 
-## 5. From hotspot to kernel
+## 5. 从热点到 Kernel
 
-- Order by the upper bound of the end-to-end gain, not by a kernel's absolute time or how hard it is to write.
-- A hotspot with an interface goes to `kernel-campaign` directly. For one without, first add the interface with `add-aklr-plugin`, after the example of existing plugins. Once the real load is confirmed to call it, dispatch the kernel at once without waiting for an end-to-end test.
-- Every hotspot not yet handled is either dispatched or has a written reason for being postponed. None may be forgotten.
-- Kernel optimization reuses `kernel-campaign` and KernelForge, which decide on methods and when to end. The inference scenario only states the problem accurately and does not interfere.
-- Work may continue from an existing kernel and is not limited to schemas without one.
+- 按端到端收益的上限排序，不按 Kernel 的绝对耗时或编写难度排序。
+- 有接口的热点直接交给 `kernel-campaign`。没有接口的，先参考现有 plugin，用 `add-aklr-plugin` 新增接口。确认真实负载会调用它之后，立即派发 Kernel，不等端到端测试。
+- 每个尚未处理的热点，要么已派发，要么写明推迟的理由，不得遗漏。
+- Kernel 优化复用 `kernel-campaign` 和 KernelForge，由它们决定方法和何时结束。推理场景只负责准确描述问题，不干预过程。
+- 可以从已有的 Kernel 继续优化，不限于没有 Kernel 的 schema。
 
-### The problem must match the real load
+### 问题必须与真实负载一致
 
-Compare with the real load before dispatching and when accepting:
+派发前和验收时，都要与真实负载对比：
 
-- the sizes, and how often each occurs
-- the distribution of input values, such as the expert routing of a MoE
-- how the batch size changes over time, the state of caches, and what else runs at the same time
-- the baseline, which must be the implementation that the real load uses now
+- 各种尺寸，以及每种尺寸出现的频率
+- 输入值的分布，例如 MoE 的专家路由
+- batch size 随时间的变化、缓存状态，以及同时运行的其他工作
+- 基线，必须是真实负载目前使用的实现
 
-The counterexample is round 6 of #167. The benchmark used evenly distributed experts, and a kernel measured at 1.10x alone lowered
-end-to-end throughput by 3.6%. A local speedup is only a clue. The end-to-end result decides whether it stays.
+反例是 #167 的第 6 轮：基准测试使用均匀分布的专家，单独测得 1.10x 的 Kernel 却使端到端吞吐下降了 3.6%。局部加速只是线索，是否保留由端到端结果决定。
 
-### The kernel must really be used
+### Kernel 必须真的被使用
 
-- AKLR dispatches only kernels that have measurements. Before and after an end-to-end test, confirm that the state of the new kernel in the real load is `served`.
-- An end-to-end test in which no new kernel was used is invalid and must not be recorded as "no gain". Find out first why it fell back.
+- AKLR 只会 dispatch 有测量值的 Kernel。端到端测试前后，都要确认新 Kernel 在真实负载中的状态是 `served`。
+- 没有用到任何新 Kernel 的端到端测试无效，不得记为“无提升”。先查明它为什么回退。
 
-## 6. Parallel work
+## 6. 并行
 
-- Kernel optimization takes long and mostly needs a single GPU, so run it in parallel as far as possible. End-to-end tests need the whole machine and are slow, so run few of them.
-- By default, test once with everything after all kernels of the round ended. Test earlier when evidence shows that this gets closer to the goal sooner, and write down the reason.
-- When the combined test does not pass, test one by one to find the harmful change.
-- A request has only one end-to-end task at a time.
-- Interface tasks that change the same op or the same call site run one after another. All others run in parallel.
+- Kernel 优化耗时长，大多只需要单张 GPU，因此尽可能并行。端到端测试需要整机且很慢，因此尽量少做。
+- 默认等本轮所有 Kernel 结束后，合在一起测试一次。有证据表明提前测试能更快接近目标时，可以提前，并写明理由。
+- 合并测试未通过时，逐个测试，找出有害的改动。
+- 一个请求同一时间只有一个端到端任务。
+- 修改同一个 op 或同一调用位置的接口任务依次执行，其他接口任务都并行。
 
-## 7. Measuring and deciding
+## 7. 测量与取舍
 
-- The baseline includes all qualified kernels that were on `main` when the request began. Measure those without measurements first. Only changes that this request added count as gain.
-- Alternate the new version and the last accumulated version on the same machine, and judge the difference by the measured noise.
-- The gain of a round decides whether a change stays. The total gain compares with the original baseline. Gains of different loads or concurrencies must not be added or multiplied.
-- A small change that passed its local checks may stay when the whole did not get worse. When the gain is within the noise, the round still counts as "no gain".
-- `decision.py` and `acceptance.py` judge what stays and whether the goal is met. Agents must not change or bypass them.
-- The version of an experiment Worker is temporary. Its numbers do not count as gain and must not go into the accumulated version directly.
-- Simulated data must not support any conclusion about performance.
+- 基线包含请求开始时 `main` 上所有合格的 Kernel。其中没有测量值的，先补测。只有本请求新增的改动才计为收益。
+- 在同一台机器上交替测量新版本和上一版累计版本，用实测噪声判断差异。
+- 单轮收益决定改动是否保留，总收益与原始基线比较。不同负载或不同并发的收益不得相加或相乘。
+- 通过局部检查的小改动，在整体没有变差时可以保留。收益在噪声以内时，这一轮仍记为“无提升”。
+- 保留什么、是否达标，由 `decision.py` 和 `acceptance.py` 判断，Agent 不得修改或绕过它们。
+- 实验 Worker 使用的是临时版本。它的数字不计为收益，也不得直接进入累计版本。
+- 模拟数据不得用来支持任何性能结论。
 
-## 8. The accumulated version
+## 8. 累计版本
 
-- The accumulated version is on `shepherd/inference-<issue>`, one commit for each round, and only programs commit to it.
-- During the loop it does not follow `main`, so that nobody else's changes count as gain.
-- A change that was kept and later proved harmful can be removed, but an end-to-end test has to confirm the difference.
-- Diagnostic code and switches for capturing must not enter the accumulated version.
+- 累计版本在 `shepherd/inference-<issue>` 上，每轮一个 commit，只有程序可以向它提交。
+- 循环期间不跟随 `main`，避免把别人的改动算作收益。
+- 已保留的改动后来被证明有害时，可以移除，但必须用端到端测试确认差异。
+- 诊断代码和采集开关不得进入累计版本。
 
-## 9. Looking back on each round
+## 9. 每轮复盘
 
-- Before dispatching, write down the expected end-to-end gain and how it was calculated. Compare it with the measurement afterwards.
-- Trace a difference to a cause with evidence before deciding what is next. "Had no effect" or "gain too small" is no explanation.
-- Conclusions and failed directions go into the ledger. Do not repeat a failed direction without new evidence.
-- When the local gains of several kernels did not turn into an end-to-end gain, first check the test inputs, the baseline and the automation itself. Do not go on dispatching tasks of the same kind.
-- When traces and code cannot settle a question, design an experiment that tells the explanations apart, and write down before it runs what each result would mean.
+- 派发前写下预期的端到端收益和计算方法，之后与实测对比。
+- 先用证据把差异追溯到原因，再决定下一步。“没有效果”或“收益太小”不算解释。
+- 结论和失败的方向写入 Ledger。没有新证据时，不重复已失败的方向。
+- 多个 Kernel 的局部收益没有转化为端到端收益时，先检查测试输入、基线和自动化本身，不要继续派发同类任务。
+- Trace 和代码无法回答问题时，设计能区分不同解释的实验，并在运行前写明每种结果分别意味着什么。
 
-## 10. When to stop
+## 10. 何时停止
 
-Optimization ends only when
+只有出现以下情况之一，优化才结束：
 
-1. the goal is met and the final acceptance passed,
-2. the upper bounds of all remaining hotspots together are below the noise, or all need permissions the user did not grant,
-3. two rounds in a row brought no gain and a new diagnosis finds no new direction, or
-4. the user asks to stop.
+1. 已达标，并通过最终验收。
+2. 所有剩余热点的收益上限合计低于噪声，或者都需要用户尚未授予的权限。
+3. 连续两轮无提升，并且重新诊断后没有新方向。
+4. 用户要求停止。
 
-- The number of rounds, GPU time and cost are no reason to stop, unless the user set a limit.
-- A failed task, one round without gain, or all existing kernels being done is no reason to stop on its own.
-- When the remaining upper bounds together do not reach the goal, tell the user at once and go on with what is worth doing.
+- 轮数、GPU 时间和费用都不是停止的理由，除非用户设定了上限。
+- 某个任务失败、某一轮无提升，或已有的 Kernel 都已做完，单独一项都不是停止的理由。
+- 剩余的收益上限合计达不到目标时，立即告诉用户，同时继续做值得做的工作。
 
-## 11. Acceptance and delivery
+## 11. 验收与交付
 
-- The final acceptance compares the original baseline with the accumulated version directly and does not derive the result from the gains of the rounds. Measure every concurrency and run the accuracy test.
-- The request is complete only when the goal is met at its concurrency, no other metric got worse and the accuracy passed. Tell the user when another concurrency got worse.
-- Delivery follows automatically. The user can also ask for what was reached so far at any time with `/shepherd deliver`, and optimization goes on afterwards.
-- A delivery is one draft pull request on `shepherd/deliver-<issue>` with the latest `main` and the changes of this request, without the measurements on the request's branch.
-- After the delivery passed its acceptance, a program marks it as ready for review, and a person merges it.
-- The report gives throughput, P90 TTFT, P90 TPOT, noise and accuracy before and after under the same conditions, and states local speedups and end-to-end gains separately. When the goal was missed, state the gap, the current bottleneck and the authorization that is needed.
+- 最终验收直接比较原始基线和累计版本，不用各轮收益推算。每个并发都要测量，并运行准确率测试。
+- 只有目标并发达标、其他指标没有变差并且准确率通过，请求才算完成。其他并发变差时，告诉用户。
+- 验收通过后自动交付。用户也可以随时用 `/shepherd deliver` 要求交付目前的成果，之后优化继续。
+- 每次交付是 `shepherd/deliver-<issue>` 上的一个草稿 PR，包含最新的 `main` 和本请求的改动，不包含请求分支上的测量值。
+- 交付通过验收后，由程序标为可审查，由人合并。
+- 报告给出相同条件下优化前后的吞吐、P90 TTFT、P90 TPOT、噪声和准确率，并分别说明局部加速和端到端收益。未达标时，写明差距、当前瓶颈和需要的授权。
