@@ -208,16 +208,10 @@ def test_publish_keeps_the_previous_state_in_history(tmp_path, planned):
     assert 'href="../../../index.html?lang=en"' in (past / "index.html").read_text()
 
 
-def test_a_group_without_results_shows_why_its_job_saved_none(tmp_path, planned):
+def test_a_group_without_results_fails_its_summary_and_shows_none_saved(tmp_path, planned):
     results = tmp_path / "results"
     measure(planned, results, {PRO: {"baseline": 100.0, "aklr": 120.0}})
-    reports = tmp_path / "gpu-reports"
-    reports.mkdir()
-    (reports / "FAILED").write_text("The GPU pod p-1 was replaced during the tests\n")
-    assert sweep.summarize(results / group_dir(MUSE), 1, reports) == 1
+    assert sweep.summarize(results / group_dir(MUSE), 0) == 1
     built = rows(report.build(planned / "manifest.json", results, tmp_path / "site", "https://run"))
-    assert (built[MUSE]["status"], built[MUSE]["error"]) == (
-        "failed",
-        "The GPU pod p-1 was replaced during the tests",
-    )
+    assert (built[MUSE]["status"], built[MUSE]["error"]) == ("failed", "the sweep saved no results")
     assert built[GLM]["error"] == "the sweep saved no results"

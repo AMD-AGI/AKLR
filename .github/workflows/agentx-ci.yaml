@@ -145,7 +145,6 @@ jobs:
           MODELS: ${{ inputs.models || 'all' }}
           TARGETS: ${{ inputs.targets || 'all' }}
           FRAMEWORKS: ${{ inputs.frameworks || 'all' }}
-          RUNNER_LABEL: ${{ github.event_name != 'workflow_dispatch' && 'conductor-mi355x' || '' }}
           POINTS: ${{ inputs.points }}
           DURATION_S: ${{ github.event_name == 'pull_request' && '600' || inputs.duration_s }}
           # Verify the recipe duration without a smoke override, preserving baseline eligibility.
@@ -156,7 +155,6 @@ jobs:
           ALLOWLIST: ${{ github.event_name != 'schedule' && 'allowlist.yaml' || '' }}
         run: |
           python3 -m agentx plan --models "$MODELS" --targets "$TARGETS" --frameworks "$FRAMEWORKS" \
-            ${RUNNER_LABEL:+--runner-label "$RUNNER_LABEL"} \
             ${POINTS:+--points "$POINTS"} ${DURATION_S:+--duration "$DURATION_S"} \
             ${REQUIRE_RECIPE_DURATION:+--require-recipe-duration "$REQUIRE_RECIPE_DURATION"} \
             ${PR_COMMENTS:+--pr-comments "$RUNNER_TEMP/$PR_COMMENTS"} \

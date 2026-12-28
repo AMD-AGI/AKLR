@@ -12,6 +12,7 @@ from utils.files import read_json
 from utils.gh import ConfigError
 from utils.inferencex import PIN
 from utils.inferencex import client as inferencex_client
+from utils.targets import hardware
 
 APP_DIR = Path(__file__).resolve().parent
 REPO_ROOT = APP_DIR.parents[1]
@@ -176,7 +177,7 @@ def groups(config: dict, models: str = "all", frameworks: str = "all") -> list[d
                         "framework": {"id": framework},
                         "family": model["family"],
                         "weights": dict(model["weights"]),
-                        "hardware": dict(target["hardware"]),
+                        "hardware": hardware(target_id),
                         "concurrency": model["concurrency"],
                     }
                 )

@@ -2,7 +2,8 @@
 # A reference run (AKLR off, every suite `reference.repeats` times) fixes each group's baseline; it runs
 # again only when its reference key changes (image, stack AITER, recipe, weights, suites or clients). Daily
 # runs serve AKLR on once and judge each score against threshold = mean − max(sigmas × σ, min_tolerance).
-# Each group serves with recipes/<family>/<target>/<framework>/accuracy.<model>.json.
+# Each group serves with recipes/<family>/<target>/<framework>/accuracy.<model>.json; a target is one of
+# ../targets.yaml, evaluated on its runner.
 # GSM8K's lm-eval task and its chat-completions patch (infx/evals) come from the InferenceX commit
 # benchmarks/inferencex.yaml pins; load_config adds it as client.inferencex.
 client:
@@ -48,10 +49,6 @@ models:
     concurrency: 48 # GSM8K
     targets:
       mi355x:
-        hardware:
-          gpu_name_pattern: '\bMI355X\b'
-          gpu_arch: gfx950
-          gpu_count: 8
         frameworks: [sglang]
   glm52-fp8:
     display_name: GLM-5.2 FP8
@@ -61,8 +58,4 @@ models:
     concurrency: 48
     targets:
       mi355x:
-        hardware:
-          gpu_name_pattern: '\bMI355X\b'
-          gpu_arch: gfx950
-          gpu_count: 8
         frameworks: [sglang]

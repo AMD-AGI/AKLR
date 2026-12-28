@@ -1,6 +1,7 @@
 # A run is one model, target and serving framework. Each framework's recipe_source tells the recipe
 # module where to take its serving.json from; plan reads only the reviewed
-# recipes/<family>/<target>/<framework>/serving.<model>.json.
+# recipes/<family>/<target>/<framework>/serving.<model>.json. A target is one of ../targets.yaml, measured on
+# its runner.
 models:
   glm52-fp4:
     enabled: true
@@ -12,11 +13,6 @@ models:
       revision: 386bd0e4ec821f7b07975701cec3c3b953a5576a
     targets:
       mi355x:
-        hardware:
-          gpu_name_pattern: '\bMI355X\b'
-          gpu_arch: gfx950
-          gpu_count: 8
-        runner_label: conductor-mi355x
         frameworks:
           sglang:
             recipe_source:
@@ -41,11 +37,6 @@ models:
       revision: f33c6dc501ee5a2c7e35155653b1b1abbc320951
     targets:
       mi355x:
-        hardware:
-          gpu_name_pattern: '\bMI355X\b'
-          gpu_arch: gfx950
-          gpu_count: 8
-        runner_label: conductor-mi355x
         frameworks:
           sglang:
             recipe_source:
@@ -70,11 +61,6 @@ models:
       revision: dba1be0a40aa45a94ad051997016db3960a90277
     targets:
       mi355x:
-        hardware:
-          gpu_name_pattern: '\bMI355X\b'
-          gpu_arch: gfx950
-          gpu_count: 8
-        runner_label: conductor-mi355x
         frameworks:
           vllm:
             recipe_source:
@@ -99,11 +85,6 @@ models:
       revision: 17159bf7d2e7d6c79961efe1530ff40aea608ae2
     targets:
       mi355x:
-        hardware:
-          gpu_name_pattern: '\bMI355X\b'
-          gpu_arch: gfx950
-          gpu_count: 8
-        runner_label: conductor-mi355x
         frameworks:
           # InferenceX serves this model only with SGLang and TokenSpeed; the vLLM recipe moves its
           # SGLang points onto the vLLM cookbook's MI355X DSpark command.
@@ -122,11 +103,6 @@ models:
       revision: f831ab66814297da540d832a5235f8e904f29d06
     targets:
       mi355x:
-        hardware:
-          gpu_name_pattern: '\bMI355X\b'
-          gpu_arch: gfx950
-          gpu_count: 8
-        runner_label: conductor-mi355x
         frameworks:
           vllm:
             # Both modes on stack.json's AITER: AKLR serves Kimi-K3's GEMMs, MoE and MLA through its aiter.plugin.

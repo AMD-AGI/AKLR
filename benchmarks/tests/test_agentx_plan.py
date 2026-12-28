@@ -18,10 +18,13 @@ AGENTX = Path(__file__).resolve().parents[2] / "benchmarks/agentx"
 from agentx import plan
 from agentx import serving_config as sc
 from utils import image as ci_image
+from utils import targets
 from utils.gh import load_reviewers
 from utils.pr_scope import requested_models
 
-RUNNER_LABEL = "conductor-mi355x"
+RUNNER_LABEL = "aklr-gpu-mi355x"
+# The targets the configuration names, and the runner of each, as targets.yaml would have them.
+RUNNERS = {"mi355x": RUNNER_LABEL, "other": "agentx-other", "different-target-id": RUNNER_LABEL}
 IMAGE = "example.invalid/server@sha256:" + "a" * 64
 RUNS = (
     ("first", "mi355x", "sglang"),
@@ -36,12 +39,8 @@ def framework(**extra):
     return {"recipe_source": dict(SOURCE), **extra}
 
 
-def target(runner_label, **frameworks):
-    return {
-        "hardware": {"gpu_name_pattern": "MI355X", "gpu_arch": "gfx950", "gpu_count": 8},
-        "runner_label": runner_label,
-        "frameworks": frameworks,
-    }
+def target(**frameworks):
+    return {"frameworks": frameworks}
 
 
 def model(targets, **extra):
@@ -65,16 +64,26 @@ class PlanCase:
                 "first": model(
                     {
                         "mi355x": target(
-                            f" {RUNNER_LABEL} ",
                             sglang=framework(advisory_env={"AKLR_PLUGIN_SGLANG": "1"}),
                             vllm=framework(),
                         ),
-                        "other": target("agentx-other", sglang=framework()),
+                        "other": target(sglang=framework()),
                     }
                 ),
-                "second": model({"different-target-id": target(RUNNER_LABEL, vllm=framework())}),
+                "second": model({"different-target-id": target(vllm=framework())}),
             },
         }
+        self.targets = {
+            target_id: {
+                "machine": "MI355X",
+                "arch": "gfx950",
+                "gpu_name_pattern": "MI355X",
+                "gpu_count": 8,
+                "runner": runner,
+            }
+            for target_id, runner in RUNNERS.items()
+        }
+        monkeypatch.setattr(targets, "load_targets", lambda: self.targets)
         self.write_config()
         self.durations = {}
         self.next_run = 0
@@ -617,7 +626,7 @@ def test_missing_runner_fails_before_manifest_creation(planned):
 
 def test_missing_or_stale_recipe_only_fails_that_target(planned):
     planned.recipe_file("second", "different-target-id", "vllm").unlink()
-    planned.definition["models"]["first"]["targets"]["other"]["hardware"]["gpu_count"] = 4
+    planned.targets["other"]["gpu_count"] = 4
     planned.write_config()
     manifest = plan.build(planned.args())
     assert [item["status"] for item in manifest["targets"]] == [

@@ -25,8 +25,8 @@ from utils.inferencex import FetchError
 
 from mono.config import MODES, SCHEMA
 
-# A failed side's server log, its last lines: the reports return through the pod's log and may cut the log files
-# short, and SGLang's launcher kills itself (-9) when a rank fails, leaving the cause only in this log.
+# A failed side's server log, its last lines: SGLang's launcher kills itself (-9) when a rank fails, leaving the
+# cause only in this log.
 LOG_TAIL_LINES = 200
 
 

@@ -17,7 +17,7 @@ from pathlib import Path
 
 # The runner's settings that change how the server runs, over the image's defaults: published as they are.
 TUNING_ENV = (
-    # The SaFE pod turns this off: the image's default binds CPUs the pod lacks.
+    # A runner may turn this off where the image's default binds CPUs its container lacks.
     "SGLANG_SET_CPU_AFFINITY",
 )
 

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
-"""Write each planned group's execution.json for a sweep on SaFE; see utils.registry."""
+"""Write each planned group's execution.json for a sweep in the image; see utils.registry."""
 
 from __future__ import annotations
 

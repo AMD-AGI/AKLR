@@ -31,7 +31,6 @@ def make_plan(
         models=models,
         frameworks="all",
         commit=commit,
-        gpu_runner="aklr-safe",
         mode=mode,
         latest=latest,
         force=force,

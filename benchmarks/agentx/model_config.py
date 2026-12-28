@@ -8,6 +8,7 @@ import copy
 import re
 
 from utils.gh import ConfigError
+from utils.targets import hardware, runner
 
 RECIPE_SOURCE_KINDS = ("inferencex", "cookbook")
 # AKLR's plugin switch for each supported serving framework; framework ids are its keys.
@@ -27,21 +28,6 @@ def validate_env(values: dict) -> dict:
     ):
         raise ConfigError("advisory_env must map valid environment names to strings; quote YAML values")
     return values
-
-
-def hardware_config(value: dict) -> dict:
-    if not isinstance(value, dict):
-        raise ConfigError("each target needs hardware: gpu_name_pattern, gpu_arch and gpu_count")
-    if type(value.get("gpu_count")) is not int or value["gpu_count"] <= 0:
-        raise ConfigError("hardware.gpu_count must be a positive integer")
-    for key in ("gpu_name_pattern", "gpu_arch"):
-        if not isinstance(value.get(key), str) or not value[key].strip():
-            raise ConfigError(f"hardware.{key} must be a nonempty string")
-    try:
-        re.compile(value["gpu_name_pattern"])
-    except re.error as error:
-        raise ConfigError(f"invalid hardware.gpu_name_pattern: {error}") from error
-    return value
 
 
 def validate_id(value: str, kind: str) -> str:
@@ -97,7 +83,7 @@ def select_targets(config: dict, model_id: str, selection: str = "all") -> list[
     select_models(config, model_id)
     targets = config["models"][model_id].get("targets")
     if not isinstance(targets, dict) or not targets:
-        raise ConfigError(f"models.{model_id}.targets must define hardware, runner_label and frameworks")
+        raise ConfigError(f"models.{model_id}.targets must define frameworks")
     for target_id, entry in targets.items():
         validate_target_id(target_id)
         if not isinstance(entry, dict) or not isinstance(entry.get("enabled", True), bool):
@@ -209,11 +195,6 @@ def model_config(
         aiter = serving.get("aiter", "image")
         if aiter not in AITER_SOURCES:
             raise ConfigError(f"{location}.aiter must be one of {', '.join(AITER_SOURCES)}")
-        runner = target.get("runner_label")
-        if not isinstance(runner, str) or not runner.strip() or any(c in runner for c in "\0\n\r"):
-            raise ConfigError(
-                f"models.{model_id}.targets.{target_id}.runner_label must be a nonempty runner label"
-            )
         return copy.deepcopy(
             {
                 "model": {
@@ -221,13 +202,13 @@ def model_config(
                     "display_name": str(entry.get("display_name", model_id)),
                     "precision": precision.strip(),
                 },
-                "target": {"id": target_id, "runner_label": runner.strip()},
+                "target": {"id": target_id, "runner_label": runner(target_id)},
                 # the default is left out, so that a run on the image's AITER keeps the identity it had
                 "framework": {"id": framework_id, **({"aiter": aiter} if aiter != "image" else {})},
                 "family": family,
                 "recipe_source": source,
                 "weights": entry["weights"],
-                "hardware": hardware_config(target.get("hardware")),
+                "hardware": hardware(target_id),
                 "advisory_env": {
                     **validate_env(config.get("advisory_env", {})),
                     **validate_env(entry.get("advisory_env", {})),

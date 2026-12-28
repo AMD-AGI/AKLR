@@ -59,7 +59,7 @@ def main(argv: list[str] | None = None) -> int:
         "--summarize",
         type=int,
         metavar="EXIT_CODE",
-        help="only summarize the results in --out, measured elsewhere (on SaFE) with this exit code",
+        help="only summarize the results in --out, measured by an earlier step with this exit code",
     )
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--cache", type=Path, help="host kernel cache; defaults to <out>/cache")

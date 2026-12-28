@@ -190,7 +190,7 @@ jobs:
           ALLOWLIST: ${{ github.event_name != 'schedule' && 'allowlist.yaml' || '' }}
         run: |
           python3 -m accuracy plan --models "$MODELS" --frameworks "$FRAMEWORKS" --mode "$MODE" \
-            --commit "$GITHUB_SHA" --gpu-runner aklr-safe \
+            --commit "$GITHUB_SHA" \
             --latest "$RUNNER_TEMP/latest.json" ${FORCE:+--force} \
             ${PR_COMMENTS:+--pr-comments "$RUNNER_TEMP/$PR_COMMENTS"} \
             ${MANUAL_ACTOR:+--manual-actor "$MANUAL_ACTOR" --manual-ref "$GITHUB_REF"} \

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
-"""Measure one planned group here, in the framework's image with AKLR installed (a SaFE pod), or summarize the
-results such a measurement saved."""
+"""Measure one planned group here, in the framework's image with AKLR installed (the sweep job's container), or
+summarize the results such a measurement saved."""
 
 from __future__ import annotations
 
@@ -12,22 +12,11 @@ from pathlib import Path
 from utils.files import read_json
 
 from mono import runtime
-from mono.config import JOB_REASONS, MODES, SWEEP_ERROR
+from mono.config import MODES
 
 
-def job_reason(reports: Path | None) -> str | None:
-    """Why the SaFE job failed outside its tests, as safe_gpu_job.py left it in its reports, or None."""
-    for name in JOB_REASONS if reports else ():
-        try:
-            return (reports / name).read_text().strip() or None
-        except OSError:
-            continue
-    return None
-
-
-def summarize(out: Path, exit_code: int, reports: Path | None = None) -> int:
-    """Write each side's measurement to the job summary; without results, why the job saved none, also beside
-    where they would be, for the report."""
+def summarize(out: Path, exit_code: int) -> int:
+    """Write each side's measurement to the job summary."""
     try:
         results = read_json(out / "results.json")
         rows, ok = [], 0
@@ -52,10 +41,6 @@ def summarize(out: Path, exit_code: int, reports: Path | None = None) -> int:
     except (OSError, ValueError, KeyError, TypeError):
         exit_code = exit_code or 1
         lines = ["## Mono kernel sweep: Failed", "", "No usable results were saved."]
-        if reason := job_reason(reports):
-            lines.append(f"Error: {reason}")
-            out.mkdir(parents=True, exist_ok=True)
-            (out / SWEEP_ERROR).write_text(f"{reason}\n")
     summary = "\n".join(lines) + "\n"
     print(summary)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
@@ -71,15 +56,14 @@ def main(argv: list[str] | None = None) -> int:
         "--summarize",
         type=int,
         metavar="EXIT_CODE",
-        help="only summarize the results in --out, measured elsewhere (on SaFE) with this exit code",
+        help="only summarize the results in --out, measured by an earlier step with this exit code",
     )
-    parser.add_argument("--reports", type=Path, help="with --summarize: the SaFE job's reports (gpu-reports)")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--work", type=Path, help="work directory; defaults to <out>/work")
     parser.add_argument("--run-id")
     args = parser.parse_args(argv)
     if args.summarize is not None:
-        return summarize(args.out, args.summarize, args.reports)
+        return summarize(args.out, args.summarize)
     if args.plan is None:
         parser.error("--plan is required")
     options = ["--run-id", args.run_id] if args.run_id is not None else []

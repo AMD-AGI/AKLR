@@ -13,6 +13,7 @@ from utils import image as ci_image
 from utils.files import read_json, sha256_json, utc_now, write_json
 from utils.gh import ALLOWLIST_FILE, ConfigError, check_manual_trigger, summarize, write_outputs
 from utils.pr_scope import apply_pr_scope
+from utils.targets import runner
 
 from e2e_perf.model_config import (
     DEFAULT_CONFIG,
@@ -28,9 +29,6 @@ NAME = "Daily end-to-end performance"
 COMMAND = "/e2e-perf-mi355x"
 
 
-GPU_RUNNERS = ("aklr-gpu", "aklr-safe")
-
-
 def run_key(
     aklr_sha: str, gpu_runner: str, image: str, recipe: dict, workloads: list, client: dict, weights: dict
 ) -> str:
@@ -38,7 +36,7 @@ def run_key(
     return sha256_json(
         {
             "aklr_sha": aklr_sha,
-            # The backends serve differently (SaFE's pod turns SGLang's CPU affinity off).
+            # The runner of the target's machine (targets.yaml): another machine may serve differently.
             "gpu_runner": gpu_runner,
             "image": image,
             "recipe_sha256": sha256_json(recipe),
@@ -85,9 +83,10 @@ def build(args: argparse.Namespace) -> dict:
         try:
             recipe = load_recipe(group)
             image = ci_image.run_image(group["framework"]["id"])
+            item.update(runner=runner(group["target"]["id"]), image=image)
             item["run_key"] = run_key(
                 args.commit,
-                args.gpu_runner,
+                item["runner"],
                 image,
                 recipe,
                 group["workloads"],
@@ -108,7 +107,7 @@ def build(args: argparse.Namespace) -> dict:
                         "recipe_sha256": sha256_json(recipe),
                         "client": config["client"],
                         "aklr_sha": args.commit,
-                        "gpu_runner": args.gpu_runner,
+                        "gpu_runner": item["runner"],
                         "run_key": item["run_key"],
                     },
                 )
@@ -126,9 +125,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--models", default="all", help="model ids, comma-separated, or all")
     parser.add_argument("--frameworks", default="all", help="sglang, vllm, comma-separated, or all")
     parser.add_argument("--commit", required=True, help="the AKLR commit to measure")
-    parser.add_argument(
-        "--gpu-runner", choices=GPU_RUNNERS, default="aklr-gpu", help="the GPU backend that measures"
-    )
     parser.add_argument("--latest", type=Path, help="site-data e2e/latest.json; missing means none published")
     parser.add_argument("--force", action="store_true", help="measure every selected group, skipping none")
     parser.add_argument("--out", type=Path, required=True)
@@ -163,6 +159,8 @@ def main(argv: list[str] | None = None) -> int:
             "model": item["model"]["id"],
             "target": item["target"]["id"],
             "framework": item["framework"]["id"],
+            "runner": item["runner"],
+            "image": item["image"],
             "job_index": index,
         }
         for index, item in enumerate(manifest["groups"])

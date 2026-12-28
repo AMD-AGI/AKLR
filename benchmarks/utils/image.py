@@ -63,7 +63,7 @@ def verify_image(image: str, inspection: dict) -> dict:
 def registry_inspection(image: str) -> dict:
     """The parts of `docker image inspect` that verify_image and image_environment read, from the registry.
 
-    For a run with no Docker beside it (a SaFE pod): the image ID is the config blob's digest, as Docker's.
+    For a run with no Docker beside it (a sweep job in the image's container): the image ID is the config blob's digest, as Docker's.
     """
     if not pinned_image(image) or "@" not in image:
         raise ValueError(f"{image!r} must be an image pinned by digest, name[:tag]@sha256:...")

@@ -89,7 +89,7 @@ def test_only_the_changed_group_runs(tmp_path):
     "change",
     [
         {"aklr_sha": "d" * 40},
-        {"gpu_runner": "aklr-safe"},
+        {"gpu_runner": "aklr-gpu-mi300x"},
         {"image": "example.invalid/x@sha256:" + "e" * 64},
         {"recipe": {"launch": {"command": ["other"]}}},
         {"workloads": [{"id": "8k1k", "isl": 4096}]},
@@ -101,7 +101,7 @@ def test_only_the_changed_group_runs(tmp_path):
 def test_run_key_changes_with_every_input(change):
     base = {
         "aklr_sha": COMMIT,
-        "gpu_runner": "aklr-gpu",
+        "gpu_runner": "aklr-gpu-mi355x",
         "image": "example.invalid/x@sha256:" + "a" * 64,
         "recipe": {"launch": {"command": ["sglang"]}},
         "workloads": [{"id": "8k1k", "isl": 8192}],

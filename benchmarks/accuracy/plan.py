@@ -18,6 +18,7 @@ from utils import image as ci_image
 from utils.files import read_json, sha256_json, utc_now, write_json
 from utils.gh import ALLOWLIST_FILE, ConfigError, check_manual_trigger, summarize, write_outputs
 from utils.pr_scope import apply_pr_scope
+from utils.targets import runner
 
 from accuracy.model_config import (
     DEFAULT_CONFIG,
@@ -34,7 +35,6 @@ from accuracy.utils import SCHEMA
 
 NAME = "AKLR accuracy"
 COMMAND = "/accuracy-mi355x"
-GPU_RUNNERS = ("aklr-gpu", "aklr-safe")
 MODES = ("auto", "daily", "reference")
 
 
@@ -116,8 +116,9 @@ def build(args: argparse.Namespace) -> dict:
         try:
             recipe = load_recipe(group)
             image = ci_image.run_image(group["framework"]["id"])
+            item.update(runner=runner(group["target"]["id"]), image=image)
             aiter = ci_image.stack_aiter() if recipe.get("aiter", "image") == "stack" else None
-            item["reference_key"] = reference_key(args.gpu_runner, image, recipe, group, config, aiter)
+            item["reference_key"] = reference_key(item["runner"], image, recipe, group, config, aiter)
             item["run_key"] = run_key(args.commit, item["reference_key"])
             item["gpus"] = recipe["gpus"]
             reference = valid_reference(previous.get(key), item["reference_key"])
@@ -145,7 +146,7 @@ def build(args: argparse.Namespace) -> dict:
                         "suites": config["suites"],
                         "reference_config": config["reference"],
                         "aklr_sha": args.commit,
-                        "gpu_runner": args.gpu_runner,
+                        "gpu_runner": item["runner"],
                         "run_key": item["run_key"],
                         "reference_key": item["reference_key"],
                         "mode": args.mode,
@@ -167,7 +168,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--models", default="all", help="model ids, comma-separated, or all")
     parser.add_argument("--frameworks", default="all", help="sglang, vllm, comma-separated, or all")
     parser.add_argument("--commit", required=True, help="the AKLR commit to evaluate")
-    parser.add_argument("--gpu-runner", choices=GPU_RUNNERS, default="aklr-gpu")
     parser.add_argument(
         "--mode",
         choices=MODES,
@@ -210,6 +210,8 @@ def main(argv: list[str] | None = None) -> int:
             "model": item["model"]["id"],
             "target": item["target"]["id"],
             "framework": item["framework"]["id"],
+            "runner": item["runner"],
+            "image": item["image"],
             "job_index": index,
         }
         for index, item in enumerate(manifest["groups"])

@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
-"""Write each planned group's execution.json, its image as the registry reports it, for a sweep on SaFE.
+"""Write each planned group's execution.json, its image as the registry reports it, for a sweep in the image.
 
-A SaFE pod runs the pinned image itself and has no Docker to inspect it with, as the Docker launcher does.
+A sweep job runs in a container of the pinned image and has no Docker to inspect it with, as the Docker launcher
+does.
 """
 
 from __future__ import annotations

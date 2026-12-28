@@ -107,7 +107,7 @@ def test_the_reference_key_ignores_the_aklr_commit_and_the_run_key_does_not(tmp_
 @pytest.mark.parametrize(
     "change",
     [
-        {"gpu_runner": "aklr-safe"},
+        {"gpu_runner": "aklr-gpu-mi300x"},
         {"image": "example.invalid/x@sha256:" + "e" * 64},
         {"recipe": {"launch": {"command": ["other"]}}},
         {"group": {"weights": {"revision": "0" * 40}, "concurrency": 48}},
@@ -121,7 +121,7 @@ def test_the_reference_key_ignores_the_aklr_commit_and_the_run_key_does_not(tmp_
 )
 def test_the_reference_key_changes_with_every_input(change):
     base = {
-        "gpu_runner": "aklr-gpu",
+        "gpu_runner": "aklr-gpu-mi355x",
         "image": "example.invalid/x@sha256:" + "a" * 64,
         "recipe": {"launch": {"command": ["sglang"]}},
         "group": {"weights": {"revision": "2" * 40}, "concurrency": 48},

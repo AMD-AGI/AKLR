@@ -78,6 +78,7 @@ def build(args: argparse.Namespace) -> dict:
             framework = group["framework"]["id"]
             if framework not in images:
                 images[framework] = ci_image.run_image(framework)
+            item.update(runner=group["target"]["runner_label"], image=images[framework])
             paths = {side: recipe_path(args.config, group, side) for side in SIDES}
             if not paths["aklr"].is_file():
                 raise ConfigError(f"missing recipe {paths['aklr']}")
@@ -161,6 +162,8 @@ def main(argv: list[str] | None = None) -> int:
             "model": item["model"]["id"],
             "target": item["target"]["id"],
             "framework": item["framework"]["id"],
+            "runner": item["runner"],
+            "image": item["image"],
             "job_index": index,
         }
         for index, item in enumerate(manifest["groups"])

@@ -1,8 +1,8 @@
 # The mono kernel CI: each model/target/framework group's mono kernel, the framework's own (the baseline side,
 # AKLR off) against AKLR's (the aklr side, AKLR on), one AgentX point at concurrency 1 for `duration_s` a side.
 #
-# The entries have agentx.yaml's shape: recipe_source, aiter and advisory_env as there; runner_label is
-# aklr-safe, the SaFE runner of the sweeps. Each side's recipe is
+# The entries have agentx.yaml's shape: recipe_source, aiter and advisory_env as there; a target is one of
+# ../targets.yaml, measured on its runner. Each side's recipe is
 # recipes/<family>/<target>/<framework>/serving.<model>.<side>.json, an AgentX recipe of one point; a group
 # without a baseline recipe measures the AKLR side only. A group's known_failing (side, reason) names a side that
 # fails for a known reason: it is measured and shown failed, and the group counts as complete without it.
@@ -21,11 +21,6 @@ models:
       repo: zai-org/GLM-5.2-FP8
     targets:
       mi355x:
-        hardware:
-          gpu_name_pattern: '\bMI355X\b'
-          gpu_arch: gfx950
-          gpu_count: 8
-        runner_label: aklr-safe
         frameworks:
           sglang:
             # The framework side fails until an SGLang bump brings the sgl-amd-mono fix; measured each run all the same.
@@ -52,11 +47,6 @@ models:
       repo: deepseek-ai/DeepSeek-V4.1-Flash
     targets:
       mi355x:
-        hardware:
-          gpu_name_pattern: '\bMI355X\b'
-          gpu_arch: gfx950
-          gpu_count: 8
-        runner_label: aklr-safe
         frameworks:
           sglang:
             # The framework side fails until an SGLang bump brings the sgl-amd-mono fix; measured each run all the same.
@@ -83,11 +73,6 @@ models:
       repo: deepseek-ai/DeepSeek-V4-Pro-0813
     targets:
       mi355x:
-        hardware:
-          gpu_name_pattern: '\bMI355X\b'
-          gpu_arch: gfx950
-          gpu_count: 8
-        runner_label: aklr-safe
         frameworks:
           sglang:
             # The recipe drops three variables SGLang 1.0.0 no longer reads (SGLANG_ENABLE_UNIFIED_RADIX_TREE,
@@ -116,11 +101,6 @@ models:
       repo: moonshotai/Kimi-K3
     targets:
       mi355x:
-        hardware:
-          gpu_name_pattern: '\bMI355X\b'
-          gpu_arch: gfx950
-          gpu_count: 8
-        runner_label: aklr-safe
         frameworks:
           vllm:
             # The framework side sets VLLM_ROCM_USE_AITER_FP4BMM=1, which vLLM 0.35.0's Kimi-K3 specialized decode needs
@@ -161,11 +141,6 @@ models:
       repo: amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4
     targets:
       mi355x:
-        hardware:
-          gpu_name_pattern: '\bMI355X\b'
-          gpu_arch: gfx950
-          gpu_count: 8
-        runner_label: aklr-safe
         frameworks:
           vllm:
             # Both sides pass --block-size 16: vLLM 0.35.0's Muse Spark mono kernel runs only on 16-token KV blocks, and
@@ -185,11 +160,6 @@ models:
       repo: moonshotai/Kimi-K3.1-Pro
     targets:
       mi355x:
-        hardware:
-          gpu_name_pattern: '\bMI355X\b'
-          gpu_arch: gfx950
-          gpu_count: 8
-        runner_label: aklr-safe
         frameworks:
           sglang:
             aiter: stack

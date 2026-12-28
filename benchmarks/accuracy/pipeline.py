@@ -120,7 +120,6 @@ def main(argv: list[str] | None = None) -> int:
             models=args.model,
             frameworks=framework,
             commit=args.commit,
-            gpu_runner="aklr-gpu",
             mode=args.mode,
             latest=args.latest,
             force=args.force,
