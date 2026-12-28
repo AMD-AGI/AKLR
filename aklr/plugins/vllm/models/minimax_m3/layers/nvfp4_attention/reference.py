@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
+from dataclasses import dataclass
 from typing import Any
 
 import torch
 
-from aklr.core.operator import DistReference, Reference, ToleranceCriterion
+from aklr.core.operator import DistReference, Reference, SNRCriterion, ToleranceCriterion
 from aklr.core.operator.criteria import BF16_SNR, EqualCriterion
 from aklr.core.operator.reference import Correctness
-from aklr.plugins.vllm.models.minimax_m3.criteria import WorstRowSNRCriterion
 
 BLOCK = 128  # tokens of a block
 D = 128  # columns of a head
@@ -144,6 +144,16 @@ class MiniMaxM3Nvfp4AttentionFrontReference(Reference):
             if _is_within_a_code(actual[name], expected[name], *written):
                 right[name] = actual[name]
         return super().check(actual, expected | right)
+
+
+@dataclass(frozen=True, kw_only=True)
+class WorstRowSNRCriterion(SNRCriterion):
+    """The SNR of the row furthest off: over all the rows, one wrong row of many would pass."""
+
+    def measure(self, actual: torch.Tensor, expected: torch.Tensor) -> float:
+        measure = super().measure
+        rows = [measure(*pair) for pair in zip(actual, expected, strict=True)]
+        return torch.tensor(rows).min().item()  # NaN if any is
 
 
 class MiniMaxM3Nvfp4SparseDecodeReference(Reference):

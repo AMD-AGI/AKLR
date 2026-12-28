@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
+import math
+from dataclasses import dataclass
 from typing import Any
 
 import torch
 
-from aklr.core.operator import Reference
+from aklr.core.operator import Reference, SNRCriterion
 from aklr.core.operator.reference import Correctness
-from aklr.plugins.vllm.models.minimax_m3.criteria import EveryRowSNRCriterion, WorstRowSNRCriterion, row_snr
 
 TILE = 16  # the rows and bytes of a tile of aiter's shuffle_weight
 GROUP = 32  # the columns an e8m0 scale covers
@@ -17,6 +18,29 @@ MXFP4_ROWS = 256  # the rows from which aiter's fused MoE quantizes the activati
 TIE = 1e-6  # scores nearer than this may rank either way in float32: seen up to 2.3e-7 apart
 # the value of each fp4 code: a sign bit, two of exponent, one of mantissa
 FP4_VALUES = (0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, -0.0, -0.5, -1.0, -1.5, -2.0, -3.0, -4.0, -6.0)
+
+
+@dataclass(frozen=True, kw_only=True)
+class WorstRowSNRCriterion(SNRCriterion):
+    """The SNR of the row furthest off: over all the rows, one wrong row of many would pass."""
+
+    def measure(self, actual: torch.Tensor, expected: torch.Tensor) -> float:
+        return _row_snr(actual, expected).min().item()  # NaN if any is
+
+
+@dataclass(frozen=True, kw_only=True)
+class EveryRowSNRCriterion(SNRCriterion):
+    """The SNR of all the rows together, and a lower one of each."""
+
+    row_min_db: float
+
+    def compare(self, actual: torch.Tensor, expected: torch.Tensor) -> tuple[float | None, str | None]:
+        value, failure = super().compare(actual, expected)
+        if failure is None:
+            worst = _row_snr(actual, expected).min().item()  # NaN if any is
+            if not worst >= self.row_min_db:
+                failure = f"a row of {worst:.4g} against {self}"
+        return value, failure
 
 
 class MiniMaxM3FusedMoEReference(Reference):
@@ -57,7 +81,7 @@ class MiniMaxM3FusedMoEReference(Reference):
                     expected["swiglu_limit"],
                     is_quantized,
                 )
-                is_other = row_snr(out[tied], other) > row_snr(out[tied], right[tied])
+                is_other = _row_snr(out[tied], other) > _row_snr(out[tied], right[tied])
                 right = right.clone()
                 right[tied[is_other]] = other[is_other]
                 expected = expected | {"out": right}
@@ -130,6 +154,13 @@ def _experts(
         inner = _mxfp4_quantized(inner) if is_quantized else inner
         total[tokens] += inner @ _routed_weight(w2[expert], w2_scale[expert]).T * weight.unsqueeze(-1)
     return total.to(hidden_states.dtype)
+
+
+def _row_snr(actual: torch.Tensor, expected: torch.Tensor) -> torch.Tensor:
+    """Each row's SNR in dB."""
+    noise = (actual.double() - expected.double()).square().sum(-1)
+    signal = expected.double().square().sum(-1)
+    return torch.where(noise == 0, math.inf, 10 * torch.log10(signal / noise))
 
 
 def _row_major(weight: torch.Tensor) -> torch.Tensor:

@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
+from dataclasses import dataclass
+
 import torch
 
-from aklr.core.operator import Reference
-from aklr.plugins.vllm.models.minimax_m3.criteria import WorstRowSNRCriterion
+from aklr.core.operator import Reference, SNRCriterion
 
 TILE = 16  # the rows and bytes of a tile of aiter's shuffle_weight
 GROUP = 32  # the columns an e8m0 scale covers
@@ -12,6 +13,16 @@ E8M0_BIAS = 127  # an e8m0 scale is 2 ** (its byte - 127)
 ALPHA = 1.702  # of the SwiGLU's sigmoid
 # the value of each fp4 code: a sign bit, two of exponent, one of mantissa
 FP4_VALUES = (0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, -0.0, -0.5, -1.0, -1.5, -2.0, -3.0, -4.0, -6.0)
+
+
+@dataclass(frozen=True, kw_only=True)
+class WorstRowSNRCriterion(SNRCriterion):
+    """The SNR of the row furthest off: over all the rows, one wrong row of many would pass."""
+
+    def measure(self, actual: torch.Tensor, expected: torch.Tensor) -> float:
+        measure = super().measure
+        rows = [measure(*pair) for pair in zip(actual, expected, strict=True)]
+        return torch.tensor(rows).min().item()  # NaN if any is
 
 
 class MiniMaxM3MoEHalfReference(Reference):
