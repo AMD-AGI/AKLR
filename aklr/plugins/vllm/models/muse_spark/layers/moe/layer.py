@@ -1,0 +1,164 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
+
+"""The MoE of a Muse Spark decoder layer, with the parts AKLR has kernels for its own."""
+
+from typing import Any
+
+import torch
+from aiter.ops.quant import per_1x32_f4_quant_hip
+from vllm.models.muse_spark.amd import ulysses_sp as usp
+from vllm.models.muse_spark.amd.model import MuseSparkMoE, TokenShard, UlyssesShard
+
+from aklr.core.runtime import dispatcher
+from aklr.plugins.vllm.models.muse_spark.choose import choose_kernel, tp_disable_reasons
+from aklr.plugins.vllm.models.muse_spark.layers.moe.operator import MuseSparkMoEBlock
+from aklr.plugins.vllm.models.muse_spark.layers.moe_experts.layer import (
+    AklrMuseSparkAiterExperts,
+    AklrMuseSparkRoutedExperts,
+)
+from aklr.plugins.vllm.models.muse_spark.layers.row_quant.operator import MuseSparkRowQuant
+
+
+class AklrMuseSparkMoE(MuseSparkMoE):  # type: ignore[misc]  # vLLM's class
+    """vLLM's MoE of the Muse Spark text model, with the routed experts, their finalize and the quantization
+    of a token-sharded step's rows served by AKLR: the kernel picked for a call, else vLLM's own code. vLLM's
+    decode MoE, which takes the steps of up to 2048 tokens it has kernels for, comes before all of them.
+    """
+
+    post_norm_routed_experts_cls = AklrMuseSparkRoutedExperts
+
+    def __init__(self, vllm_config: Any, layer_idx: int, prefix: str = "") -> None:
+        super().__init__(vllm_config, layer_idx, prefix)
+        self._row_quant = dispatcher(
+            MuseSparkRowQuant, fallback=lambda pooled, *held: self._vllm_row_quant(pooled)
+        )
+
+    def _pool(self, hidden_states: torch.Tensor, shard: TokenShard | None = None) -> torch.Tensor:
+        """vLLM's MuseSparkMoE._pool, with the pre-expert norm left to AKLR's experts: their kernels hold it,
+        and they run vLLM's where they have no kernel.
+        """
+        experts = self._aklr_experts()
+        if experts is None or isinstance(shard, UlyssesShard) or not self._can_leave_norm():
+            return super()._pool(hidden_states, shard)  # type: ignore[no-any-return]  # vLLM's
+        pooled, _ = self.pooler(hidden_states)
+        if shard is not None:
+            pooled = shard.gather(pooled)
+        if not pooled.is_contiguous():
+            return self.pre_expert_norm(pooled)  # type: ignore[no-any-return]  # vLLM's
+        experts.defer_norm(pooled, self.pre_expert_norm)
+        return pooled  # type: ignore[no-any-return]  # vLLM's
+
+    def _can_leave_norm(self) -> bool:
+        """Whether the pre-expert norm is the one the experts' kernels hold."""
+        norm = self.pre_expert_norm
+        return (
+            self.pooler is not None
+            and self._experts_take_expanded_input
+            and norm.has_weight
+            and not norm.applies_weight_before_norm
+        )
+
+    def _gather_mxfp4(self, pooled: torch.Tensor, shard: UlyssesShard) -> torch.Tensor:
+        """vLLM's MuseSparkMoE._gather_mxfp4, with the norm and the quantization as one call. The GPUs gather
+        the same tensors whichever ran it, so they need not agree on it.
+        """
+        norm = self.pre_expert_norm
+        a1, a1_scale = self._row_quant(pooled, norm.weight, norm.variance_epsilon, norm.fused_gain_center)
+        placeholder = pooled.new_empty((shard.num_tokens, pooled.shape[1]))
+        usp.attach_prequant(
+            placeholder,
+            usp.gather_bytes(a1, shard).view(torch.float4_e2m1fn_x2),
+            usp.gather_bytes(a1_scale, shard).view(torch.float8_e8m0fnu),
+        )
+        return placeholder
+
+    def _vllm_row_quant(self, pooled: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        normed = self.pre_expert_norm(pooled, out_dtype=pooled.dtype).contiguous()
+        return per_1x32_f4_quant_hip(normed, shuffle=False)  # type: ignore[no-any-return]  # aiter's
+
+    def _aklr_experts(self) -> AklrMuseSparkAiterExperts | None:
+        """What runs this layer's experts, None where it is vLLM's or, before the weights are loaded, not
+        built.
+        """
+        kernel = getattr(self.experts.routed_experts.quant_method, "moe_kernel", None)
+        experts = None if kernel is None else kernel.fused_experts
+        return experts if isinstance(experts, AklrMuseSparkAiterExperts) else None
+
+    @classmethod
+    def config_disable_reasons(cls, vllm_config: Any) -> list[str]:
+        """Reasons why this class does not support a server of this config, such as "expert parallel is off".
+        With any, the decoder layers are built with vLLM's MuseSparkMoE.
+        """
+        parallel = vllm_config.parallel_config
+        reasons = []
+        if not parallel.enable_expert_parallel:
+            reasons.append("expert parallel is off")
+        if parallel.use_sequence_parallel_moe:
+            reasons.append("the MoE is sequence-parallel")
+        if vllm_config.lora_config is not None:
+            reasons.append("LoRA is on")
+        if vllm_config.model_config.dtype != torch.bfloat16:
+            reasons.append(f"the model's dtype is {vllm_config.model_config.dtype}, not bf16")
+        return reasons
+
+
+class AklrMuseSparkTpMoE(AklrMuseSparkMoE):
+    """AklrMuseSparkMoE in a server of several GPUs, where the GPUs also compute together: a step's whole MoE
+    where it has a kernel, picked on every GPU alike before anything of the step is launched; else as
+    AklrMuseSparkMoE.
+    """
+
+    def forward(self, hidden_states: torch.Tensor, shard: TokenShard | None = None) -> torch.Tensor:
+        """vLLM's MuseSparkMoE.forward."""
+        experts = self._aklr_experts()
+        if (
+            shard is not None
+            or experts is None
+            or not self._can_leave_norm()
+            or self.moe_router.router_output_multiplier is not None  # not folded into the weight yet
+        ):
+            return super().forward(hidden_states, shard)  # type: ignore[no-any-return]  # vLLM's
+        inputs = self._inputs(hidden_states, experts)
+        whole = choose_kernel(MuseSparkMoEBlock, inputs)
+        if whole is not None:
+            out, topk_ids = whole.run(*inputs)
+            if self.moe_router.capture_fn is not None:  # the server returns the routed experts
+                self.moe_router.capture_fn(topk_ids)
+            return out  # type: ignore[no-any-return]  # a kernel's
+        return super().forward(hidden_states)  # type: ignore[no-any-return]  # vLLM's
+
+    def _inputs(self, hidden_states: torch.Tensor, experts: AklrMuseSparkAiterExperts) -> tuple[Any, ...]:
+        """The inputs of the operator of the whole MoE."""
+        router, before, after = self.moe_router, self.pre_expert_norm, self.post_expert_norm
+        return (
+            hidden_states,
+            self.router.weight,
+            router.expert_bias,
+            self.pooler.weight,
+            before.weight,
+            *self._experts_held(experts),
+            after.weight,
+            self.unpooler.weight,
+            router.top_k,
+            router.router_score_division_eps,
+            router.route_scale,
+            before.variance_epsilon,
+            before.fused_gain_center,
+            after.variance_epsilon,
+            after.fused_gain_center,
+        )
+
+    def _experts_held(self, experts: AklrMuseSparkAiterExperts) -> tuple[Any, ...]:
+        """The mask of this GPU's experts and their weights."""
+        routed, quant = self.experts.routed_experts, experts.quant_config
+        return routed.expert_map, routed.w13_weight, quant.w1_scale, routed.w2_weight, quant.w2_scale
+
+    @classmethod
+    def config_disable_reasons(cls, vllm_config: Any) -> list[str]:
+        """As AklrMuseSparkMoE's, and those the GPUs cannot compute together for."""
+        config = vllm_config.model_config.hf_text_config
+        reasons = super().config_disable_reasons(vllm_config) + tp_disable_reasons(vllm_config)
+        if config.routed_scaling_factor != 1.0:
+            reasons.append(f"the experts' output is scaled by {config.routed_scaling_factor}")
+        return reasons
