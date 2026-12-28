@@ -171,8 +171,8 @@ python3 -m pip wheel . --no-deps --wheel-dir <目录>
 - 有一个 kernel 提前编译失败时，`wheel` 就失败，这个 plugin 在所有型号上都不评测。另一个 plugin 照常。
 - 提前编译了，评测时却没有从 wheel 里加载的 kernel，算没有通过。
 - `triton` 或 `flydsl` 的产物缺少某个版本时，运行时会当场编译这个版本，不报错。CI 发现不了这种情况。
-- 只编译没有编译过的。编译的结果存在 GitHub 的 Actions cache 里：推送到 `refactor/main` 时写入，PR 只读取。日志里写明每份代码有几个版本，其中几个以前编译过。
-- 缓存每周从空的开始，`stack.json` 或 `aklr/core/kernel/build.py` 改动后也是。这样定期全部重新编译一次，不再使用的结果也不会一直留着。
+- 只编译没有编译过的。编译的结果存在 GitHub 的 Actions cache 里：推送到 `refactor/main` 时写入，PR 只读取。wheel 里也会有缓存中这份代码以前编译、现在不再使用的版本，它们不会被加载。
+- 缓存每周从空的开始，`stack.json` 或 `aklr/core/kernel/build.py` 改动后也是。这样定期全部重新编译一次，不再使用的版本也不会一直留在缓存和 wheel 里。
 - `test` 不使用这份缓存，所以 wheel 里缺少的 kernel 不会因为缓存里有而发现不了。
 - 这个 wheel 没有这次的结果，只用来评测，不能发布。它作为 artifact 保存在这次运行里。
 

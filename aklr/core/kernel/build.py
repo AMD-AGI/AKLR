@@ -39,12 +39,6 @@ class Builder(ABC):
         language that compiles as its kernels run.
         """
 
-    def output(self, kernel: Kernel, directory: Path) -> Path:
-        """The directory in directory that compile leaves all it compiles in, of the versions here. Only for
-        a language that has compile.
-        """
-        raise NotImplementedError
-
     @abstractmethod
     def load(self, kernel: Kernel, directory: Path) -> Callable[..., Any]:
         """The kernel's entry, ready to call, its parameters and their defaults what inspect.signature reads.
@@ -163,9 +157,6 @@ class HipBuilder(Builder):
             return
         _compile_once(library.parent, lambda: self._run_hipcc(library.stem, kernel, library.parent))
 
-    def output(self, kernel: Kernel, directory: Path) -> Path:
-        return self._library(kernel, directory).parent
-
     def load(self, kernel: Kernel, directory: Path) -> Callable[..., Any]:
         library = self._library(kernel, directory)
         if library.stem not in self._ops:  # once in a process: a second library of one name aborts it
@@ -249,9 +240,6 @@ class AsmBuilder(PythonBuilder):
         file = self._file(kernel, directory)
         _compile_once(file.parent, lambda: self._assemble(kernel, directory, file))
 
-    def output(self, kernel: Kernel, directory: Path) -> Path:
-        return self._file(kernel, directory).parent
-
     def load(self, kernel: Kernel, directory: Path) -> Callable[..., Any]:
         file = self._file(kernel, directory)
         if file not in self._code_objects:
@@ -305,7 +293,8 @@ BUILDERS: dict[str, Builder] = {
 
 def build(kernel: Kernel) -> Callable[..., Any]:
     """The kernel's entry, ready to call, loaded by its language's Builder: from aot_directory where it was
-    compiled ahead and loads. Else it is compiled in cache_directory.
+    compiled ahead and loads. Else its sources are written once to a directory named after its code_hash,
+    under $AKLR_KERNEL_CACHE_DIR (~/.cache/aklr/kernels by default), and compiled there.
     """
     builder = BUILDERS[kernel.language]
     try:
@@ -322,9 +311,7 @@ def build(kernel: Kernel) -> Callable[..., Any]:
 
 
 def cache_directory(kernel: Kernel) -> Path:
-    """The directory the kernel is compiled in, just in time or ahead, with its sources, which are written
-    once. It is named after its code_hash, under $AKLR_KERNEL_CACHE_DIR (~/.cache/aklr/kernels by default).
-    """
+    """The directory the kernel is compiled in, just in time or ahead. Its sources are in it."""
     root = Path(os.environ.get("AKLR_KERNEL_CACHE_DIR", Path.home() / ".cache" / "aklr" / "kernels"))
     directory = root / kernel.code_hash()[:16]
     if not directory.exists():

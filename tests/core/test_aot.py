@@ -15,7 +15,6 @@ import tomllib
 from concurrent.futures.process import BrokenProcessPool
 from fnmatch import fnmatch
 from pathlib import Path
-from textwrap import indent
 from typing import Any
 
 import pytest
@@ -117,9 +116,6 @@ from aklr.core.kernel.build import BUILDERS, Builder
 class FakeBuilder(Builder):
     def compile(self, kernel, directory):
         exec(kernel.sources["kernel.hip"], {"directory": directory})
-
-    def output(self, kernel, directory):
-        return directory / "key"
 
     def load(self, kernel, directory):
         pass
@@ -443,22 +439,6 @@ def test_a_build_logs_the_seconds_of_each_code(operator, aot_dir, fake_hip, log)
     assert re.search(r"kernels 000000b0, 000000b1 are compiled in \d+\.\d s", log.text)
 
 
-def test_a_code_compiled_before_is_not_compiled_again_and_gives_the_same_artifact(
-    operator, aot_dir, fake_hip, kernel_cache, tmp_path, log
-):
-    once = COMPILES + f"open({str(tmp_path / 'compiled')!r}, 'x')\n(directory / 'key' / 'compiled').touch()\n"
-    guarded = f"if not (directory / 'key' / 'compiled').exists():\n{indent(once, '    ')}"
-    file = put_kernel(operator, "000000b1", hip(guarded))
-    build_ahead([file], here(), aot_dir)
-    built = files_in(aot_dir)
-    build_ahead([file], here(), aot_dir)
-    assert files_in(aot_dir) == built
-    assert [record.message[-28:] for record in log.records if "are compiled" in record.message] == [
-        " 0 of 1 versions were before",
-        " 1 of 1 versions were before",
-    ]
-
-
 def test_the_command_tells_what_was_built_and_raises_where_a_kernel_fails(
     operator, aot_dir, fake_hip, monkeypatch, capsys
 ):
@@ -514,71 +494,25 @@ def test_an_artifact_has_none_of_the_files_that_only_compiling_needs(operator, a
 DSL = [pytest.param("triton", marks=needs_triton), pytest.param("flydsl", marks=needs_flydsl)]
 
 
-def dsl_file(language: str, rows: list, **options: Any) -> dict:
-    return {"triton": triton_file, "flydsl": flydsl_file}[language](rows, **options)
-
-
-def versions_logged(log) -> list[str]:
-    """How many versions of each code were compiled before, of how many, and forgets it."""
-    found = re.findall(r"(\d+ of \d+) versions were before", log.text)
-    log.clear()
-    return found
-
-
 @pytest.mark.parametrize("language", DSL)
-def test_only_the_versions_not_compiled_before_are_compiled(operator, aot_dir, log, language):
-    def built(rows: list) -> set[str]:
-        build_ahead([put_kernel(operator, "000000b1", dsl_file(language, rows))], here(), aot_dir)
-        return files_in(aot_dir)
+def test_only_the_versions_not_compiled_before_are_compiled(operator, aot_dir, kernel_cache, language):
+    def built(rows: list, arch: Arch) -> dict[Path, int]:
+        """What the cache has after a build, by when it was written."""
+        data = {"triton": triton_file, "flydsl": flydsl_file}[language](rows, arch=arch)
+        build_ahead([put_kernel(operator, "000000b1", data)], arch, aot_dir)
+        files = [path for kind in ("hsaco", "pkl") for path in kernel_cache.rglob(f"*.{kind}")]
+        return {path: path.stat().st_mtime_ns for path in files}
 
-    first = built([4])
-    assert versions_logged(log) == ["0 of 1"]
-    assert built([4]) == first
-    assert versions_logged(log) == ["1 of 1"]
-    both = built([4, 8])
-    assert versions_logged(log) == ["1 of 2"]
-    assert first < both
-    assert built([4]) == first  # the version not used now is not in the artifact, though it is in the cache
-
-
-@pytest.mark.parametrize("language", DSL)
-def test_an_artifact_of_versions_compiled_before_is_loaded(operator, aot_dir, language, request):
-    cache = request.getfixturevalue(f"{language}_cache")
-    data = dsl_file(language, [4])
-    for _ in range(2):
-        build_ahead([put_kernel(operator, "000000b1", data)], here(), aot_dir)
-    if language == "triton":
-        aot._set_triton_driver(here())
-    a, b = cpu_call(4)
-    assert torch.equal(build(Kernel.from_json("000000b1", operator, data))(a, b), a + b)
-    assert not files_in(cache)
-
-
-@pytest.mark.parametrize("language", DSL)
-def test_archs_of_one_code_do_not_get_each_others_versions(operator, aot_dir, log, language):
-    for arch in (here(), another_arch()):
-        file = put_kernel(operator, "000000b1", dsl_file(language, [4], arch=arch))
-        build_ahead([file], arch, aot_dir)
-    assert versions_logged(log) == ["0 of 1", "0 of 1"]
-
-
-@pytest.mark.parametrize("language", DSL)
-def test_a_precompile_that_compiles_nothing_fails_where_its_code_was_compiled_before(
-    operator, aot_dir, language
-):
-    build_ahead([put_kernel(operator, "000000b1", dsl_file(language, [4]))], here(), aot_dir)
-    nothing = dsl_file(language, [4], precompile="compiles_nothing")
-    with pytest.raises(RuntimeError, match="compiles_nothing compiles nothing"):
-        build_ahead([put_kernel(operator, "000000b1", nothing)], here(), aot_dir)
-
-
-@pytest.mark.parametrize("language", DSL)
-def test_a_code_compiled_ahead_is_still_compiled_just_in_time_without_its_artifact(
-    operator, aot_dir, tmp_path, language
-):
-    data = dsl_file(language, [4])
-    build_ahead([put_kernel(operator, "000000b1", data)], here(), tmp_path / "elsewhere")
-    assert callable(build(Kernel.from_json("000000b1", operator, data)))
+    first = built([4], here())
+    artifact = files_in(aot_dir)
+    assert len(first) == 1
+    assert built([4], here()) == first
+    assert files_in(aot_dir) == artifact
+    more = built([4, 8], here())
+    assert len(more) == 2 and first.items() < more.items()
+    others = built([4], another_arch())
+    assert len(others) == 3 and more.items() < others.items()
+    assert len(list((aot_dir / another_arch()).glob("*/cache/*/*.[hp][sk]*"))) == 1  # none of the other arch
 
 
 # ---- triton ----

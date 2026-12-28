@@ -1,25 +1,20 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""Compiles kernels ahead of time into artifacts, which build loads in place of compiling. It needs no GPU.
-What was compiled before is in the kernels' cache_directory, and is not compiled again.
-"""
+"""Compiles kernels ahead of time into artifacts, which build loads in place of compiling. It needs no GPU."""
 
 import json
 import os
 import shutil
 import tempfile
 import time
-from collections.abc import Iterator
 from concurrent.futures import ProcessPoolExecutor, as_completed
-from contextlib import contextmanager
 from dataclasses import replace
 from multiprocessing import get_context
 from pathlib import Path
-from typing import Any
 
 from aklr.core.kernel import Kernel
-from aklr.core.kernel.build import BUILDERS, DslBuilder, artifact_path, cache_directory, write_sources
+from aklr.core.kernel.build import BUILDERS, DslBuilder, artifact_path, cache_directory
 from aklr.core.logger import logger
 from aklr.core.operator import Operator
 from aklr.core.platform.device import Arch
@@ -65,17 +60,11 @@ def build_artifacts(
             for compiled in as_completed(compiling):
                 ids = ", ".join(kernel.id for kernel, _ in compiling[compiled])
                 try:
-                    seconds, reused, versions = compiled.result()
+                    seconds = compiled.result()
                 except Exception as error:
                     error.add_note(f"compiling {ids}")
                     raise
-                logger.info(
-                    "kernels %s are compiled in %.1f s, %d of %d versions were before",
-                    ids,
-                    seconds,
-                    reused,
-                    versions,
-                )
+                logger.info("kernels %s are compiled in %.1f s", ids, seconds)
             (built / arch / "manifest.json").write_text(json.dumps(toolchain(), indent=2) + "\n")
             if (out / arch).exists():
                 (out / arch).rename(built / "replaced")  # deleted with built
@@ -85,99 +74,34 @@ def build_artifacts(
     return len(codes)
 
 
-def _compile(kernels: list[tuple[Kernel, type[Operator]]], directory: Path) -> tuple[float, int, int]:
-    """In a process of the pool: compiles one code, that of the kernels, into directory. Returns the seconds,
-    how many of its versions were compiled before, and how many it has. A hip or asm kernel has one.
+def _compile(kernels: list[tuple[Kernel, type[Operator]]], directory: Path) -> float:
+    """In a process of the pool: compiles one code, that of the kernels, into directory. Returns seconds.
+    It is compiled in its cache_directory, where what was compiled before is found, and copied from there.
     """
     started = time.monotonic()
     kernel, _ = kernels[0]
-    write_sources(kernel.sources, directory)
+    cache = cache_directory(kernel)
+    compiled = cache / "compiled" / kernel.arch  # the language's own cache
+    _set_target(kernel, compiled)
     builder = BUILDERS[kernel.language]
-    if isinstance(builder, DslBuilder):
-        reused, versions = _compile_versions(kernels, builder, directory)
-    else:
-        cache = cache_directory(kernel)
-        output = builder.output(kernel, cache)
-        reused, versions = int((output / "compiled").exists()), 1
-        builder.compile(kernel, cache)
-        # raises here, not in serving, where it cannot be loaded. Not from directory: compiling a hip kernel
-        # has loaded its library, and a second one of its name aborts the process
-        builder.load(kernel, cache)
-        _copy(output, builder.output(kernel, directory))
-    return time.monotonic() - started, reused, versions
-
-
-def _compile_versions(
-    kernels: list[tuple[Kernel, type[Operator]]], builder: DslBuilder, directory: Path
-) -> tuple[int, int]:
-    """_compile's, for a language that compiles as its kernels run. Its own cache, which is kept, tells what
-    was compiled before: directory gets a copy of the versions used now, and of no other.
-    """
-    kernel, _ = kernels[0]
-    # not named cache, which DslBuilder.load takes for an artifact's
-    cache = cache_directory(kernel) / "compiled" / kernel.arch
-    _set_target(kernel, cache)
-    before = {*cache.glob("*"), *cache.glob("*/*")}
-    used: set[Path] = set()
+    builder.compile(kernel, cache)
     for kernel, operator in kernels:
-        assert kernel.precompile is not None  # build_artifacts leaves out those without
-        precompile = builder.load(replace(kernel, entry=kernel.precompile), directory)
-        with _versions_asked_for(kernel.language) as versions:
-            for workload in kernel.workloads:
-                for inputs in operator.inputs_from_workload(workload, seed=0):
-                    precompile(**inputs)
-        compiled = {version for version in versions if version.exists()}
-        if not compiled:
+        if kernel.precompile is None:
+            builder.load(kernel, cache)  # raises here, not in serving, where it cannot be loaded
+            continue
+        precompile = builder.load(replace(kernel, entry=kernel.precompile), cache)
+        for workload in kernel.workloads:
+            for inputs in operator.inputs_from_workload(workload, seed=0):
+                precompile(**inputs)
+        if not any(compiled.glob("*/*")):
             raise RuntimeError(f"{kernel.precompile} compiles nothing")
-        used |= compiled
-    for version in used:
-        _copy(version, directory / "cache" / version.relative_to(cache))
-    return len(used & before), len(used)
-
-
-def _copy(compiled: Path, to: Path) -> None:
-    """Copies what was compiled, a file or a directory, without what loading does not read. copyfile leaves
-    the modes behind: FlyDSL's cache is its owner's alone, an artifact is for all users.
-    """
-    if compiled.is_dir():
-        unread = shutil.ignore_patterns("*.lock", "*.source", "__grp__*")
-        shutil.copytree(compiled, to, ignore=unread, copy_function=shutil.copyfile)
-    else:
-        to.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(compiled, to)
-
-
-@contextmanager
-def _versions_asked_for(language: str) -> Iterator[set[Path]]:
-    """Gives the versions that the kernels run in it ask for, compiled now or before, by where each is in the
-    language's cache: a directory of triton's, a file of flydsl's.
-    """
-    versions: set[Path] = set()
-    if language == "triton":
-        from triton import knobs  # not at the top: only triton kernels need it
-
-        listener = knobs.compilation.listener
-        knobs.compilation.listener = lambda **compiled: versions.update(
-            Path(file).parent for file in compiled["metadata_group"].values()
-        )
-        try:
-            yield versions
-        finally:
-            knobs.compilation.listener = listener
-    else:
-        from flydsl.compiler.jit_function import JitCacheManager  # not at the top: only flydsl needs it
-
-        cache_file = JitCacheManager._cache_file
-
-        def noted(manager: Any, key: str) -> Path:
-            versions.add(file := cache_file(manager, key))
-            return file
-
-        JitCacheManager._cache_file = noted
-        try:
-            yield versions
-        finally:
-            JitCacheManager._cache_file = cache_file
+    # not read by what loads the artifact
+    unread = shutil.ignore_patterns("compiled", "__pycache__", "*.lock", "*.source", "__grp__*")
+    # copyfile leaves the modes behind: FlyDSL's cache is its owner's alone, an artifact is for all users
+    shutil.copytree(cache, directory, ignore=unread, copy_function=shutil.copyfile)
+    if compiled.exists():
+        shutil.copytree(compiled, directory / "cache", ignore=unread, copy_function=shutil.copyfile)
+    return time.monotonic() - started
 
 
 def _set_target(kernel: Kernel, cache: Path) -> None:
