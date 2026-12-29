@@ -9,7 +9,7 @@ gens: [gfx950]
 triton: 3.8.0
 basis: measured N=1
 measured:
-  - {metric: "speedup over what SGLang runs for the block, lowest and highest size per op; each kernel's value from one run of the ruler (the router's and the router + experts' in one run, the experts' two in two others)", value: "router 1.074 (8 tokens) to 1.485–1.52 (256; two runs in 2026-12); fp8 experts 1.076 (128) to 1.208 (8); router + experts 1.063 (32) to 1.172 (1)", gpu: MI355X, workload: "router at 8, 16, 64, 128, 256, 2232 and 4096 tokens; fp8 experts at 8, 64 and 128; router + experts at 1, 2, 4 and 32", date: "2026-11"}
+  - {metric: "speedup over what SGLang runs for the block, lowest and highest size per op; each kernel's value from one run of the ruler (the router's on two GPUs in 2026-12, the router + experts' in one run, the experts' two in two others)", value: "router 1.189–1.2 (4096 tokens) to 2.022–2.037 (8); fp8 experts 1.076 (128) to 1.208 (8); router + experts 1.063 (32) to 1.172 (1)", gpu: MI355X, workload: "router at 8, 16, 64, 128, 256, 2232 and 4096 tokens; fp8 experts at 8, 64 and 128; router + experts at 1, 2, 4 and 32", date: "2026-11"}
 ---
 
 # Qwen2-MoE block in Gluon: router, fp8 experts, router + experts (model dim 4096, 512 routed experts)
@@ -34,8 +34,8 @@ Q2-R router, Q2-E experts, Q2-RE router + experts, then the token count (`Q2-RE/
 
 ## Counter-signals
 
-- **The thinnest margins: router at 8 tokens (1.074), experts at 128 (1.076), router + experts at 32 (1.063)**
-  *(field, E2)*.
+- **The thinnest margins: router at 4096 tokens (1.189–1.2), experts at 128 (1.076), router + experts at 32 (1.063)**
+  *(field, E2, E9)*.
 - **A build for more rows than the call, padded with copies of a token, runs their routes too: 96 tokens on a
   128-row build make 128 × 11 = 1408 routes for 1056 real ones. Size the build to the calls.** The 72–240-token
   router + experts kernel (7 launches over a job list of 16-row expert tiles) measured 213 and 215 µs at 72 and 80
@@ -145,18 +145,20 @@ plus a barrier none (`../triton/gemm.md` E26) ([triton/gluon/memory](../triton/g
 ## Result
 
 Over what SGLang runs for the block, each kernel's value from one run of the ruler *(field, E2)* (`../triton/moe.md` E1), the
-router's at 256 tokens from two later ones *(field, E9)*
+router's from two GPUs later *(field, E9)*
 ([triton/tuning](../triton/tuning.md) §1; split-K and look-ahead moves: [triton/tuning](../triton/tuning.md) §3):
 
 | Tokens | 1 | 2 | 4 | 8 | 16 | 32 | 64 | 128 | 256 | 2232 | 4096 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| Router | — | — | — | 1.074 | 1.219 | — | 1.295 | 1.417 | 1.485–1.52 | 1.416 | 1.226 |
+| Router | — | — | — | 2.022–2.037 | 1.887–1.907 | — | 1.868–1.877 | 1.673–1.688 | 1.485–1.52 | 1.35–1.352 | 1.189–1.2 |
 | fp8 experts | — | — | — | 1.208 | — | — | 1.171 | 1.076 | — | — | — |
 | Router + experts | 1.172 | 1.145 | 1.119 | — | — | 1.063 | — | — | — | — | — |
 
-Repeat runs on unchanged sources differ by 2.03% at the median, at most 54.8% (router + experts, 1 token); the router
-at 16 tokens later read 1.304 (+7.0%) (`../triton/moe.md` E1), and at 256 it had read 1.967 before, on another timer
-*(field, E2)*.
+Repeat runs on unchanged sources differ by 2.03% at the median, at most 54.8% (router + experts, 1 token).
+At 256 tokens the router had read 1.967 *(field, E2)*. The fall is the baseline's: the same kernel took 8.22–8.28 µs over
+SGLang 0.5.23, over 1.0.0 and on aiter 0.1.31.post1, the baseline 18.2, 13.3 and 12.4 µs *(field, E9)*. Do not use the
+older timer's 1.074–1.417 at 8–128 tokens: it read 8.6–9.2 µs *(field, E9)* for these two launches and reads 8.28 for
+two empty ones (`../triton/gemm.md` E19; [pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)).
 
 ## The same op at model dim 2048
 
@@ -179,4 +181,4 @@ their speedups differ by at most 1.5 % at a size, inside the 2.03 % median sprea
 - E2 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, one run of the ruler, speedup against the op's baseline] Qwen2-MoE: router 1.074 at 8 tokens and 1.967 at 256, in one run; fp8 experts 1.076 at 128 and 1.208 at 8, in two other runs; router + experts 1.063 at 32 and 1.172 at 1, in the router's run (model dim 4096, 512 routed experts, top-10)
 - E7 [2026-12, gfx950 (MI355X), Triton 3.8 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] tokens: speedup (µs): the five kernels for 1 to 16 tokens 1: 2.834 (13.4); 2: 2.854 (13.5); 4: 2.728 (14.5); 8: 2.235 (18.4); 16: 1.668 (27.3); the kernel for 32 and 64 tokens 32: 1.333 (50.8); 64: 1.338 (68.3); the kernel for 128 and 256 tokens 128: 1.157 (88.4); 256: 1.157 (109.0); the kernel for 128 tokens 128: 1.186 (86.1); the kernel for 256 tokens 256: 1.32 (96.0); the first kernel for 1024–16384 tokens 1024: 1.095 (142.0); 2048: 1.176 (167.0); 4096: 1.264 (229.0); 5120: 1.339 (245.0); 8192: 1.387 (329.0); 10240: 1.402 (396.0); 16384: 1.563 (534.0); the second 1024: 1.095 (142.0); 2048: 1.179 (165.0); 4096: 1.283 (228.0); 5120: 1.342 (243.0); 8192: 1.386 (326.0); 10240: 1.404 (392.0); 16384: 1.583 (521.0); accuracy passed at every size (Qwen2-MoE fp8 router + experts, model dim 2048, 512 routed experts and the shared one, top-10, intermediate dim 128)
 - E8 [2026-12, gfx950 (MI355X), Triton 3.8 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] tokens: speedup (µs): the 72–240-token kernel 72: 1.175 (213.0); 80: 1.162 (215.0); 88: 1.106 (242.0); 96: 1.1 (241.0); 104: 1.093 (247.0); 112: 1.119 (248.0); 120: 1.123 (254.0); 160: 1.127 (269.0); 176: 1.124 (269.0); 192: 1.131 (271.0); 208: 1.159 (274.0); 224: 1.199 (273.0); 240: 1.256 (275.0); the router + experts kernel for 32, 64 and 144 tokens 32: 1.177 (139.0); 64: 1.227 (196.0); 144: 1.152 (259.0); accuracy passed at every size (Qwen2-MoE fp8 router + experts, model dim 4096, 512 routed experts and the shared one, top-10, intermediate dim 256)
-- E9 [2026-12, gfx950 (MI355X), Triton 3.8.0, aiter 0.1.31.post1, N=2 GPUs, one run each, each call's kernel time from a kernel trace in a CUDA graph of about 20 ms of calls replayed 10 times, the L2 cache flushed before each call, the flush left out, the median call; kernel and baseline in random order in each of three trials on new inputs; the speedup the geometric mean of the trials' ratios, the kernel time their median] the router at 256 tokens: 1.485 (8.27 µs) and 1.52 (8.22 µs); accuracy passed
+- E9 [2026-12, gfx950 (MI355X), Triton 3.8.0, aiter 0.1.31.post1, N=2 GPUs, one run each, each call's kernel time from a kernel trace in a CUDA graph of about 20 ms of calls replayed 10 times, the L2 cache flushed before each call, the flush left out, the median call; kernel and baseline in random order in each of three trials on new inputs; the speedup the geometric mean of the trials' ratios, the kernel time their median] the router at 256 tokens: 1.485 (8.27 µs) and 1.52 (8.22 µs), the baseline 12.4 µs on both; accuracy passed; the same kernel in earlier runs, N=1 each, on the aiter of SGLang's image: 2.198 (8.26) over SGLang 0.5.23 and 1.607 (8.28) over 1.0.0, the baselines 18.2 and 13.3 µs (speedup × kernel time); the other sizes in the same two runs, the speedup alone recorded: 8: 2.022, 2.037; 16: 1.887, 1.907; 64: 1.877, 1.868; 128: 1.688, 1.673; 2232: 1.35, 1.352; 4096: 1.189, 1.2; on the older timer, N=1, 8.6–9.2 µs at 8–128 tokens

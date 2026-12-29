@@ -254,7 +254,7 @@ almost right.
 - Neither scale order is safe everywhere: `acc * (a_scale * b_scale)` overflows when both scales are large, `(acc *
   a_scale) * b_scale` when one is large and the other small (2^120 and 2^-120). Two scales of 2^64 overflow as a
   product before a small accumulator (a = b = 2^-9) brings the result back. A per-block fp8 quantizer's scale, amax /
-  448, never reaches 2^64; state that as the premise.
+  448, reaches 2^64 at amax 8.3e21, and finite bf16 goes to 3.4e38: state a bound on both inputs as the premise.
 
 ## Related
 `../flydsl/debug-flydsl-kernel.md` · `mainloop.md` · `datapath.md` ·

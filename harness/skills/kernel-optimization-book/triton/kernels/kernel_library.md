@@ -102,7 +102,7 @@ The library's eleven families as counted in 2026-11. Launches are the kernel nod
 | DeepSeek-V2 fp8 MoE with a shared expert, model dim 6144, one expert group | none | 33 kernels, 1–32768 tokens | [cases/fp8_moe_gluon_dim6144](../../cases/fp8_moe_gluon_dim6144.md) |
 | The same layer at model dim 7168, 8 expert groups | none | 16 kernels, 1–16384 tokens | [cases/fp8_moe_gluon_dim7168](../../cases/fp8_moe_gluon_dim7168.md) |
 | Qwen3-MoE fp8, model dim 6144, 160 experts, softmax top-8, no shared expert | none | 11 kernels, 1–16384 tokens | [cases/fp8_moe_gluon_dim6144_experts160](../../cases/fp8_moe_gluon_dim6144_experts160.md) |
-| Kimi-K3 latent MoE, model dim 7168: MXFP4 experts on MXFP8 activations, top-16 of 896 | none | 5 kernels, 38 token counts, 1–256 | [cases/mxfp4_latent_moe_gluon_dim7168](../../cases/mxfp4_latent_moe_gluon_dim7168.md) |
+| Kimi-K3 latent MoE, model dim 7168: MXFP4 experts on MXFP8 activations, top-16 of 896 | none | 3 kernels, 14 token counts, 1–256 (24 more counts in an earlier padding set, not in use) | [cases/mxfp4_latent_moe_gluon_dim7168](../../cases/mxfp4_latent_moe_gluon_dim7168.md) |
 | MoE routing by sqrt(softplus) scores with the shared expert appended, plain | none | 2 kernels: 128 experts at 5–320 tokens, 384 at 72–24455 | [cases/moe_router_sqrtsoftplus_shared_slot_triton](../../cases/moe_router_sqrtsoftplus_shared_slot_triton.md) |
 | DSA sparse MLA, one query token, 64 heads (§11) | 5 kernels, 8–32 tokens | 6 kernels, 8 token counts, 1–32 | §11's, of the 5 |
 | DSA sparse MLA, a query per token of a sequence, 8, 16 or 64 heads | none | 7 kernels, 1024–32768 tokens | [cases/dsa_sparse_mla_many_tokens_gluon](../../cases/dsa_sparse_mla_many_tokens_gluon.md) |

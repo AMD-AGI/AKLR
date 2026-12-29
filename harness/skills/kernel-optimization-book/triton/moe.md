@@ -399,7 +399,7 @@ speedups below are per size, from one run of the ruler, against SGLang's path on
 | MM256-FP4 (MiniMax MXFP4, 256 experts) | 1.595 (16) – 3.444 (1) *(field, E1)* | 1.178 (256) – 1.230 (64) | 1.261 (4096) – 1.423 (8192) |
 | MM64-FP4 (MiniMax MXFP4, 64 of 256) | 1.555 (16) – 3.633 (1) *(field, E1)* | 1.190 (128) – 1.275 (64) | 1.252 (1024) – 1.735 (8192) |
 | Q2-RE (Qwen2 router+experts) | 1.119 (4) – 1.172 (1) *(field, E1)* | 1.063 (32) | — |
-| Q2-R (Qwen2 router) | 1.074 (8) – 1.219 (16) *(field, E1)* | 1.295 (64) – 1.485, 1.52 (256; `../cases/moe_router_experts_gluon_dim4096.md` E9) | 1.226 (4096) – 1.416 (2232) |
+| Q2-R (Qwen2 router) | 1.887 (16) – 2.037 (8) (this row: `../cases/moe_router_experts_gluon_dim4096.md` E9) | 1.485 (256) – 1.877 (64) | 1.189 (4096) – 1.352 (2232) |
 | Q2-E (Qwen2 experts) | 1.208 (8) *(field, E1)* | 1.076 (128) – 1.171 (64) | — |
 
 Each value belongs to the whole implementation at that size; gaps between sizes say nothing about designs. In every

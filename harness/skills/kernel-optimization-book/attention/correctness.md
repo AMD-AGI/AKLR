@@ -176,8 +176,10 @@ must already be divided by c.
     output is ones, or zeros on overflow. Add rows at 2^57 to 2^100 and at bf16's maximum, huge rows beside normal
     ones, and tiny rows. A kernel that overflows returns 0 instead of the reference's 1 at prefix = bank = 2^70 too:
     use power-of-two-scaled row and mix reductions before squaring.
-- `gl.rsqrt` flushes a denormal eps to zero, so zero hidden states under eps 2^-149 give NaN: take it of max(mean
-  square + eps, the least normal fp32).
+- `gl.rsqrt` flushes a denormal eps to zero, so zero hidden states under eps 2^-149 give NaN. Taking it of max(mean
+  square + eps, the least normal fp32) makes a zero row zeros and changes no row whose mean square + eps is normal. It
+  is wrong for a nonzero row below that: unit weights, a row of 2^-70 and eps 2^-149 give 2^-7, not 0.999. Scale such a
+  row up by a power of two, eps by its square, before the mean, or state a normal eps as the premise.
 - Rounding a finite projection to bf16 before its norm can overflow: keep that rounding where the framework's own path
   has it, and take it out of the kernel where only the kernel does.
 
