@@ -470,6 +470,8 @@ def test_a_real_kernel_compiled_ahead_is_loaded_and_not_compiled_again(
     path = put_kernel(operator, "000000b1", data)
     assert build_ahead([path], arch, aot_dir) == 1
     leave_what_a_wheel_has(aot_dir)
+    shutil.rmtree(kernel_cache)  # compiling ahead leaves what it compiled there: build is to do without it
+    kernel_cache.mkdir()
     before = files_in(aot_dir)
     run = build(Kernel.from_json("000000b1", operator, data))
     assert str(inspect.signature(run)) == "(a, b, negate=False)"
