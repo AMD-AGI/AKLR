@@ -62,11 +62,11 @@ def test_muse_is_planned_on_vllm(tmp_path):
 def test_without_published_results_every_group_is_planned(tmp_path):
     manifest = run_plan(tmp_path)
     groups = {g["model"]["id"]: g for g in manifest["groups"]}
-    assert {"glm52-fp4", "glm52-fp8", "musespark-fp4"} <= groups.keys()
+    assert {"glm53-fp4", "glm53-fp8", "musespark-fp4"} <= groups.keys()
     assert all(g["status"] == "planned" for g in manifest["groups"])
-    spec = read_json(tmp_path / "plan/models/glm52-fp8/targets/mi355x/frameworks/sglang/plan.json")
-    assert spec["model"]["id"] == "glm52-fp8" and spec["image"]["run"].split("@")[1].startswith("sha256:")
-    assert spec["aklr_sha"] == COMMIT and spec["run_key"] == groups["glm52-fp8"]["run_key"]
+    spec = read_json(tmp_path / "plan/models/glm53-fp8/targets/mi355x/frameworks/sglang/plan.json")
+    assert spec["model"]["id"] == "glm53-fp8" and spec["image"]["run"].split("@")[1].startswith("sha256:")
+    assert spec["aklr_sha"] == COMMIT and spec["run_key"] == groups["glm53-fp8"]["run_key"]
 
 
 def test_unchanged_complete_groups_are_skipped_and_force_runs_them(tmp_path):
@@ -87,10 +87,10 @@ def test_an_incomplete_published_result_runs_again(tmp_path):
 def test_only_the_changed_group_runs(tmp_path):
     first = run_plan(tmp_path, out="first")
     latest = published(first)
-    latest["groups"]["glm52-fp8/mi355x/sglang"]["run_key"] = "stale"
+    latest["groups"]["glm53-fp8/mi355x/sglang"]["run_key"] = "stale"
     again = run_plan(tmp_path, latest=latest, out="again")
     for group in again["groups"]:
-        assert group["status"] == ("planned" if group["model"]["id"] == "glm52-fp8" else "skipped")
+        assert group["status"] == ("planned" if group["model"]["id"] == "glm53-fp8" else "skipped")
 
 
 @pytest.mark.parametrize(
@@ -123,14 +123,14 @@ def test_a_missing_recipe_fails_only_its_group(tmp_path, monkeypatch):
     real = plan.load_recipe
 
     def load(group):
-        if group["model"]["id"] == "glm52-fp8":
+        if group["model"]["id"] == "glm53-fp8":
             raise FileNotFoundError("no recipe")
         return real(group)
 
     monkeypatch.setattr(plan, "load_recipe", load)
     manifest = run_plan(tmp_path)
     failed = [g for g in manifest["groups"] if g["status"] != "planned"]
-    assert [(g["model"]["id"], g["status"]) for g in failed] == [("glm52-fp8", "resolve-failed")]
+    assert [(g["model"]["id"], g["status"]) for g in failed] == [("glm53-fp8", "resolve-failed")]
     assert "no recipe" in failed[0]["error"]
 
 
@@ -143,7 +143,7 @@ def test_kimi_k3_is_planned_on_the_stacks_aiter(tmp_path):
         assert spec["recipe"]["aiter"] == "stack"
     script = container_command(launcher.SECTION)
     assert 'scripts/install_aklr.sh /e2e/cache "$E2E_FRAMEWORK" "$E2E_AITER"' in script
-    glm = read_json(tmp_path / "plan/models/glm52-fp8/targets/mi355x/frameworks/sglang/plan.json")
+    glm = read_json(tmp_path / "plan/models/glm53-fp8/targets/mi355x/frameworks/sglang/plan.json")
     assert "aiter" not in glm["recipe"]  # the image's own
 
 
@@ -420,12 +420,12 @@ def test_dry_run_sends_prompts_no_point_sends_and_no_warmups(tmp_path):
 @pytest.mark.parametrize("concurrency", [None, [1, 1]], ids=["missing", "repeated"])
 def test_every_model_needs_a_valid_concurrency(tmp_path, concurrency):
     config = yaml.safe_load(DEFAULT_CONFIG.read_text())
-    config["models"]["glm52-fp8"]["concurrency"] = concurrency
+    config["models"]["glm53-fp8"]["concurrency"] = concurrency
     if concurrency is None:
-        del config["models"]["glm52-fp8"]["concurrency"]
+        del config["models"]["glm53-fp8"]["concurrency"]
     path = tmp_path / "e2e.yaml"
     path.write_text(yaml.safe_dump(config))
-    with pytest.raises(ConfigError, match="model glm52-fp8 needs concurrency"):
+    with pytest.raises(ConfigError, match="model glm53-fp8 needs concurrency"):
         load_config(path)
 
 
@@ -441,13 +441,13 @@ def run_pr(tmp_path, comments, out="plan"):
 def test_the_latest_reviewer_comment_selects_the_pr_models(tmp_path):
     comments = [
         {"user": "alice", "body": "/e2e-perf-mi355x all"},
-        {"user": "BOB", "body": "/e2e-perf-mi355x GLM52-FP8, missing"},
-        {"user": "mallory", "body": "/e2e-perf-mi355x glm52-fp4"},
-        {"user": "alice", "body": "/agentx-mi355x glm52-fp4"},
+        {"user": "BOB", "body": "/e2e-perf-mi355x GLM53-FP8, missing"},
+        {"user": "mallory", "body": "/e2e-perf-mi355x glm53-fp4"},
+        {"user": "alice", "body": "/agentx-mi355x glm53-fp4"},
     ]
     assert run_pr(tmp_path, comments) == 0
     manifest = read_json(tmp_path / "plan/manifest.json")
-    assert [g["model"]["id"] for g in manifest["groups"]] == ["glm52-fp8"]
+    assert [g["model"]["id"] for g in manifest["groups"]] == ["glm53-fp8"]
 
 
 @pytest.mark.parametrize(

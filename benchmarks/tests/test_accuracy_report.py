@@ -35,7 +35,7 @@ def run(
     trigger=MAIN_RUN,
     revision=None,
 ):
-    """Plan, evaluate (fake) and report one run of glm52-fp8; returns its site directory."""
+    """Plan, evaluate (fake) and report one run of glm53-fp8; returns its site directory."""
     root = tmp_path / name
     manifest = make_plan(
         root / "plan",
@@ -149,7 +149,7 @@ def test_the_report_judges_daily_against_the_reference_it_built(tmp_path):
     assert row["reference"]["complete"] and row["reference"] == row["new_reference"]
     assert row["gsm8k"]["threshold"] == pytest.approx(95.2)
     page = (site / RELATIVE / "index.html").read_text()
-    assert "GSM8K" in page and "NIAH" in page and "glm52-fp8" in page
+    assert "GSM8K" in page and "NIAH" in page and "glm53-fp8" in page
     assert len(read_json(site / RELATIVE / "history.json")) == 1
     index = (site / "index.html").read_text()
     assert "AKLR" in index and RELATIVE.as_posix() in index

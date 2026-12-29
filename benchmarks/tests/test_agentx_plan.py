@@ -771,11 +771,11 @@ def test_comment_parsing(body, expected):
 
 
 def test_comment_matches_model_ids_ignoring_case():
-    enabled = ["glm52-fp4", "minimaxm31flash-fp4"]
-    body = "/agentx-mi355x glm52, GLM52-FP4, minimax, glm52-fp4\n"
-    assert requested_models(body, enabled, plan.COMMAND) == ("glm52-fp4", ["glm52", "minimax"])
-    assert requested_models("/agentx-mi355x glm52-fp4 not all of them\n", enabled, plan.COMMAND) == (
-        "glm52-fp4",
+    enabled = ["glm53-fp4", "minimaxm31flash-fp4"]
+    body = "/agentx-mi355x glm53, GLM53-FP4, minimax, glm53-fp4\n"
+    assert requested_models(body, enabled, plan.COMMAND) == ("glm53-fp4", ["glm53", "minimax"])
+    assert requested_models("/agentx-mi355x glm53-fp4 not all of them\n", enabled, plan.COMMAND) == (
+        "glm53-fp4",
         ["not", "all", "of", "them"],
     )
 

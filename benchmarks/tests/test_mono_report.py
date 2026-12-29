@@ -9,11 +9,12 @@ import shutil
 from pathlib import Path
 
 import pytest
+import yaml
 from mono import plan, publish, report, runtime, sweep
 from mono.config import DEFAULT_CONFIG
 
 PRO, ONLY, MUSE = "dsv4pro-fp4/mi355x/sglang", "dsv41flash-fp4/mi355x/sglang", "musespark-fp4/mi355x/vllm"
-GLM = "glm52-fp8/mi355x/sglang"
+GLM = "glm53-fp8/mi355x/sglang"
 
 
 def group_dir(key: str) -> Path:
@@ -23,14 +24,19 @@ def group_dir(key: str) -> Path:
 
 @pytest.fixture
 def planned(tmp_path):
-    """A plan of DeepSeek-V4-Pro and Muse Spark (both sides), GLM-5.2 FP8 (its framework side a known failure),
+    """A plan of DeepSeek-V4-Pro and Muse Spark (both sides), GLM-5.3 FP8 (its framework side a known failure),
     and V4.1 Flash without its framework recipe (AKLR's side only)."""
     config = tmp_path / "config"
     shutil.copytree(Path(DEFAULT_CONFIG).parent / "recipes", config / "recipes")
-    shutil.copy(DEFAULT_CONFIG, config / "mono.yaml")
+    data = yaml.safe_load(Path(DEFAULT_CONFIG).read_text())
+    data["models"]["glm53-fp8"]["targets"]["mi355x"]["frameworks"]["sglang"]["known_failing"] = {
+        "side": "baseline",
+        "reason": "power-of-two draft widths only",
+    }
+    (config / "mono.yaml").write_text(yaml.safe_dump(data))
     (config / "recipes/DeepSeek/mi355x/sglang/serving.dsv41flash-fp4.baseline.json").unlink()
     argv = ["--commit", "c" * 40, "--out", str(tmp_path / "plan"), "--run-id", "1"]
-    models = "dsv4pro-fp4,dsv41flash-fp4,musespark-fp4,glm52-fp8"
+    models = "dsv4pro-fp4,dsv41flash-fp4,musespark-fp4,glm53-fp8"
     assert plan.main([*argv, "--config", str(config / "mono.yaml"), "--models", models]) == 0
     return tmp_path / "plan"
 
@@ -110,7 +116,7 @@ def test_report_sets_aklrs_mono_kernel_against_the_frameworks(tmp_path, planned)
     index = (tmp_path / "site/index.html").read_text().split("</tr>")
     assert "framework side: server not ready" in next(row for row in index if "Muse Spark" in row)
     assert "AKLR side only" in next(row for row in index if "DeepSeek-V4.1-Flash" in row)
-    assert "framework side, known: power-of-two" in next(row for row in index if "GLM-5.2 FP8" in row)
+    assert "framework side, known: power-of-two" in next(row for row in index if "GLM-5.3 FP8" in row)
     page = (tmp_path / "site" / group_dir(PRO) / "index.html").read_text()
     assert "Throughput, AKLR / framework: " in page and "Interactivity, AKLR / framework: " in page
     assert "1.200×" in page

@@ -31,7 +31,7 @@ flowchart TD
 | 页面设置 / 输入名 | 默认值 | 含义 |
 | --- | --- | --- |
 | Branch / Use workflow from | 默认分支 `main` | `main` 或 `refactor/main`；选择其他分支时 plan 报错 |
-| `models` | `all` | `accuracy.yaml` 中的模型 ID，多个用英文逗号分隔，例如 `glm52-fp4`；`all` 选择全部模型 |
+| `models` | `all` | `accuracy.yaml` 中的模型 ID，多个用英文逗号分隔，例如 `glm53-fp4`；`all` 选择全部模型 |
 | `frameworks` | `all` | `sglang`、`vllm`，多个用英文逗号分隔，或 `all` |
 | `mode` | `auto` | `auto` 只在该组的参考 key 没有可用参考运行时建参考运行；`reference` 总是重建；`daily` 从不建（见 2.2 节） |
 | `force` | `true`，勾选 | 评测所有选中的组，即使与已发布结果相比没有变化 |
@@ -48,7 +48,7 @@ flowchart TD
 注意：
 - PR 创建、更新提交、重新打开时，如果保留该标签，就会触发运行。添加标签时，只有新增的标签是 `ci:accuracy-mi355x` 才会启动运行。
 - 保留标签后推送新提交，会取消该 PR 正在运行或排队的 accuracy run，并启动新的 run。
-- 由 `allowlist.yaml` 中的 reviewer 在 PR 下发评论授权并指定模型：评论第一行以 `/accuracy-mi355x` 开头，后面跟 `accuracy.yaml` 中的模型 ID（不区分大小写），以逗号或空格分隔，例如 `/accuracy-mi355x glm52-fp4, glm52-fp8`；`/accuracy-mi355x all` 选择全部模型。以最新一条此类评论为准；不是模型 ID 的名字会被跳过，未选中任何模型的评论会跳过本次运行。
+- 由 `allowlist.yaml` 中的 reviewer 在 PR 下发评论授权并指定模型：评论第一行以 `/accuracy-mi355x` 开头，后面跟 `accuracy.yaml` 中的模型 ID（不区分大小写），以逗号或空格分隔，例如 `/accuracy-mi355x glm53-fp4, glm53-fp8`；`/accuracy-mi355x all` 选择全部模型。以最新一条此类评论为准；不是模型 ID 的名字会被跳过，未选中任何模型的评论会跳过本次运行。
 - 评论本身不会触发运行。reviewer 评论后，需要 Re-run all jobs 或推送新提交。授权以 `main` 上的 `allowlist.yaml` 为准。
 
 ### 1.3 定时运行
@@ -148,7 +148,7 @@ python3 -m accuracy pipeline --help
 
 ```bash
 python3 -m accuracy pipeline \
-  --model glm52-fp4 \
+  --model glm53-fp4 \
   --framework sglang \
   --commit "$(git rev-parse HEAD)" \
   --hub /data/hf/hub \
@@ -179,7 +179,7 @@ python3 -m accuracy pipeline \
 
 ```bash
 python3 -m accuracy plan \
-  --models glm52-fp4 \
+  --models glm53-fp4 \
   --frameworks sglang \
   --mode auto \
   --commit "$(git rev-parse HEAD)" \
@@ -187,11 +187,11 @@ python3 -m accuracy plan \
   --out /data/accuracy/local-001/plan
 
 python3 -m accuracy sweep \
-  --plan /data/accuracy/local-001/plan/models/glm52-fp4/targets/mi355x/frameworks/sglang/plan.json \
+  --plan /data/accuracy/local-001/plan/models/glm53-fp4/targets/mi355x/frameworks/sglang/plan.json \
   --hub /data/hf/hub \
   --work /data/accuracy/work \
   --run-id local-001 \
-  --out /data/accuracy/local-001/results/models/glm52-fp4/targets/mi355x/frameworks/sglang
+  --out /data/accuracy/local-001/results/models/glm53-fp4/targets/mi355x/frameworks/sglang
 
 python3 -m accuracy report \
   --plan /data/accuracy/local-001/plan/manifest.json \
@@ -272,7 +272,7 @@ GSM8K 的任务和 chat-completions 补丁（`infx/evals`）来自 [`benchmarks/
 
 ### 4.2 Recipe
 
-每个组使用 `recipes/<family>/<target-id>/<framework>/accuracy.<model-id>.json` 启动服务，例如 [accuracy.glm52-fp4.json](recipes/GLM/mi355x/sglang/accuracy.glm52-fp4.json)：
+每个组使用 `recipes/<family>/<target-id>/<framework>/accuracy.<model-id>.json` 启动服务，例如 [accuracy.glm53-fp4.json](recipes/GLM/mi355x/sglang/accuracy.glm53-fp4.json)：
 
 | 字段 | 说明 |
 | --- | --- |

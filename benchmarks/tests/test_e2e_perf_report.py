@@ -12,8 +12,8 @@ from e2e_perf.utils import geomean, pair
 from e2e_results import CONCS, WORKLOAD, point, results
 from utils.files import read_json, write_json
 
-GROUP = "models/glm52-fp4/targets/mi355x/frameworks/sglang"
-GROUP_KEY = "glm52-fp4/mi355x/sglang"
+GROUP = "models/glm53-fp4/targets/mi355x/frameworks/sglang"
+GROUP_KEY = "glm53-fp4/mi355x/sglang"
 
 
 def test_complete_runs_pair_every_concurrency():
@@ -204,16 +204,16 @@ def publish_run(tmp_path, site, run_id, commit="c" * 40, newer=()):
 
 
 def test_publish_replaces_only_the_measured_groups_and_rebuilds_the_index(tmp_path):
-    other = GROUP.replace("glm52-fp4", "glm52-fp8")
-    first = site_from(tmp_path, {GROUP: results(), other: results(model="glm52-fp8")}, run_id="1", name="a")
+    other = GROUP.replace("glm53-fp4", "glm53-fp8")
+    first = site_from(tmp_path, {GROUP: results(), other: results(model="glm53-fp8")}, run_id="1", name="a")
     publish_run(tmp_path, tmp_path / "a", "1")
-    second = site_from(tmp_path, {other: results(model="glm52-fp8", run_id="2")}, run_id="2", name="b")
+    second = site_from(tmp_path, {other: results(model="glm53-fp8", run_id="2")}, run_id="2", name="b")
     latest = publish_run(tmp_path, tmp_path / "b", "2")
     section = tmp_path / "section"
-    assert list(latest["groups"]) == ["glm52-fp4/mi355x/sglang", "glm52-fp8/mi355x/sglang"]
-    assert latest["groups"]["glm52-fp4/mi355x/sglang"]["run_key"] == first["groups"][0]["run_key"]
-    assert latest["groups"]["glm52-fp8/mi355x/sglang"]["run_key"] == second["groups"][0]["run_key"]
-    assert latest["groups"]["glm52-fp8/mi355x/sglang"]["source"]["run_id"] == "2"
+    assert list(latest["groups"]) == ["glm53-fp4/mi355x/sglang", "glm53-fp8/mi355x/sglang"]
+    assert latest["groups"]["glm53-fp4/mi355x/sglang"]["run_key"] == first["groups"][0]["run_key"]
+    assert latest["groups"]["glm53-fp8/mi355x/sglang"]["run_key"] == second["groups"][0]["run_key"]
+    assert latest["groups"]["glm53-fp8/mi355x/sglang"]["source"]["run_id"] == "2"
     assert (section / "runs/1" / GROUP / "results.json").is_file()
     assert (section / "runs/2" / other / "results.json").is_file()
     assert (section / GROUP / "index.html").is_file()
@@ -231,7 +231,7 @@ def test_publish_drops_groups_that_are_no_longer_configured(tmp_path):
     )
     site_from(tmp_path, {GROUP: results()})
     latest = publish_run(tmp_path, tmp_path / "site", "101")
-    assert list(latest["groups"]) == ["glm52-fp4/mi355x/sglang"]
+    assert list(latest["groups"]) == ["glm53-fp4/mi355x/sglang"]
     assert not (tmp_path / "section/models/old").exists()
 
 
@@ -242,7 +242,7 @@ def test_publish_rejects_unsafe_run_ids(tmp_path):
 
 
 def test_publish_keeps_groups_of_a_newer_commit(tmp_path):
-    other = GROUP.replace("glm52-fp4", "glm52-fp8")
+    other = GROUP.replace("glm53-fp4", "glm53-fp8")
     site_from(tmp_path, {GROUP: results()}, run_id="2", name="new")
     publish_run(tmp_path, tmp_path / "new", "2", commit="n" * 40)
     later = tmp_path / "section/models/new/targets/mi355x/frameworks/sglang"
@@ -251,10 +251,10 @@ def test_publish_keeps_groups_of_a_newer_commit(tmp_path):
     latest["groups"]["new/mi355x/sglang"] = {**latest["groups"][GROUP_KEY], "key": "new/mi355x/sglang"}
     write_json(tmp_path / "section/latest.json", latest)
     old = results(enabled=[point(conc, 90.0) for conc in CONCS])
-    site_from(tmp_path, {GROUP: old, other: results(model="glm52-fp8")}, run_id="1", name="old")
+    site_from(tmp_path, {GROUP: old, other: results(model="glm53-fp8")}, run_id="1", name="old")
     merged = publish_run(tmp_path, tmp_path / "old", "1", commit="o" * 40, newer={("n" * 40, "o" * 40)})
     assert merged["groups"][GROUP_KEY]["source"]["run_id"] == "2"
-    assert merged["groups"]["glm52-fp8/mi355x/sglang"]["source"]["run_id"] == "1"
+    assert merged["groups"]["glm53-fp8/mi355x/sglang"]["source"]["run_id"] == "1"
     assert list(merged["groups"])[-1] == "new/mi355x/sglang" and later.is_dir()
     assert "1.100×" in (tmp_path / "section" / GROUP / "index.html").read_text()
 

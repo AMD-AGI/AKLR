@@ -31,7 +31,7 @@ flowchart TD
 | 页面设置 / 输入名 | 默认值 | 含义 |
 | --- | --- | --- |
 | Branch / Use workflow from | 默认分支 `main` | `main` 或 `refactor/main`；选择其他分支时 plan 报错 |
-| `models` | `all` | `e2e.yaml` 中的模型 ID，多个用英文逗号分隔，例如 `glm52-fp4`；`all` 选择全部模型 |
+| `models` | `all` | `e2e.yaml` 中的模型 ID，多个用英文逗号分隔，例如 `glm53-fp4`；`all` 选择全部模型 |
 | `frameworks` | `all` | `sglang`、`vllm`，多个用英文逗号分隔，或 `all` |
 | `force` | `true`，勾选 | 测量所有选中的组，即使与已发布结果相比没有变化 |
 | `publish` | `false`，不勾选 | 勾选后用本次结果替换站点上对应的组（见 1.4 节） |
@@ -47,7 +47,7 @@ flowchart TD
 注意：
 - PR 创建、更新提交、重新打开时，如果保留该标签，就会触发运行。添加标签时，只有新增的标签是 `ci:e2e-perf-mi355x` 才会启动运行。
 - 保留标签后推送新提交，会取消该 PR 正在运行或排队的 e2e run，并启动新的 run。
-- 由 `allowlist.yaml` 中的 reviewer 在 PR 下发评论授权并指定模型：评论第一行以 `/e2e-perf-mi355x` 开头，后面跟 `e2e.yaml` 中的模型 ID（不区分大小写），以逗号或空格分隔，例如 `/e2e-perf-mi355x glm52-fp4, kimik3-fp4`；只写 `/e2e-perf-mi355x all`（`all` 是唯一的名字）则选择全部模型。以最新一条此类评论为准；不是模型 ID 的名字会被跳过，未选中任何模型的评论会跳过本次运行。
+- 由 `allowlist.yaml` 中的 reviewer 在 PR 下发评论授权并指定模型：评论第一行以 `/e2e-perf-mi355x` 开头，后面跟 `e2e.yaml` 中的模型 ID（不区分大小写），以逗号或空格分隔，例如 `/e2e-perf-mi355x glm53-fp4, kimik3-fp4`；只写 `/e2e-perf-mi355x all`（`all` 是唯一的名字）则选择全部模型。以最新一条此类评论为准；不是模型 ID 的名字会被跳过，未选中任何模型的评论会跳过本次运行。
 - 评论本身不会触发运行。reviewer 评论后，需要 Re-run all jobs 或推送新提交。授权以 `main` 上的 `allowlist.yaml` 为准，PR 中对名单的修改合入后才生效。
 
 ### 1.3 定时运行
@@ -98,7 +98,7 @@ python3 -m e2e_perf pipeline --help
 
 ```bash
 python3 -m e2e_perf pipeline \
-  --model glm52-fp4 \
+  --model glm53-fp4 \
   --framework sglang \
   --commit "$(git rev-parse HEAD)" \
   --hub /data/hf/hub \
@@ -121,17 +121,17 @@ python3 -m e2e_perf pipeline \
 
 ```bash
 python3 -m e2e_perf plan \
-  --models glm52-fp4 \
+  --models glm53-fp4 \
   --frameworks sglang \
   --commit "$(git rev-parse HEAD)" \
   --run-id local-001 \
   --out /data/e2e/local-001/plan
 
 python3 -m e2e_perf sweep \
-  --plan /data/e2e/local-001/plan/models/glm52-fp4/targets/mi355x/frameworks/sglang/plan.json \
+  --plan /data/e2e/local-001/plan/models/glm53-fp4/targets/mi355x/frameworks/sglang/plan.json \
   --hub /data/hf/hub \
   --run-id local-001 \
-  --out /data/e2e/local-001/results/models/glm52-fp4/targets/mi355x/frameworks/sglang
+  --out /data/e2e/local-001/results/models/glm53-fp4/targets/mi355x/frameworks/sglang
 
 python3 -m e2e_perf report \
   --plan /data/e2e/local-001/plan/manifest.json \
@@ -201,11 +201,11 @@ workloads:
     dry_run_prompts_per_conc: 10
     seed: 0
 models:
-  glm52-fp4:
-    display_name: GLM-5.2 MXFP4
+  glm53-fp4:
+    display_name: GLM-5.3 MXFP4
     family: GLM
     weights:
-      repo: amd/GLM-5.2-MXFP4
+      repo: amd/GLM-5.3-Quark-MXFP4-AttnFP8
     concurrency: [1, 2, 8, 16, 48]
     targets:
       mi355x:
@@ -235,7 +235,7 @@ models:
 
 ### 3.2 新增模型
 
-按上面的结构在 `e2e.yaml` 的 `models:` 下加入一个节点，再为每个框架添加 recipe：`recipes/<family>/<target-id>/<framework>/serving.<model-id>.json`。recipe 没有 schema 文件，参考已有文件即可，例如 [serving.glm52-fp4.json](recipes/GLM/mi355x/sglang/serving.glm52-fp4.json)：
+按上面的结构在 `e2e.yaml` 的 `models:` 下加入一个节点，再为每个框架添加 recipe：`recipes/<family>/<target-id>/<framework>/serving.<model-id>.json`。recipe 没有 schema 文件，参考已有文件即可，例如 [serving.glm53-fp4.json](recipes/GLM/mi355x/sglang/serving.glm53-fp4.json)：
 
 | 字段 | 说明 |
 | --- | --- |

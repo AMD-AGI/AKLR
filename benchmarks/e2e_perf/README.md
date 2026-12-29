@@ -31,7 +31,7 @@ Open the [AKLR-e2e-perf-ci workflow](https://github.com/AMD-AGI/AKLR/actions/wor
 | Setting / input | Default | Meaning |
 | --- | --- | --- |
 | Branch / Use workflow from | Default branch, `main` | `main` or `refactor/main`; other branches fail the plan |
-| `models` | `all` | Model IDs in `e2e.yaml`, comma-separated, such as `glm52-fp4`; `all` selects every model |
+| `models` | `all` | Model IDs in `e2e.yaml`, comma-separated, such as `glm53-fp4`; `all` selects every model |
 | `frameworks` | `all` | `sglang` and/or `vllm`, comma-separated, or `all` |
 | `force` | `true`, checked | Measure every selected group, even if unchanged since its published result |
 | `publish` | `false`, unchecked | When checked, replace the measured groups on the site with this run's results (section 1.4) |
@@ -48,7 +48,7 @@ Notes:
 
 - Opening a PR, pushing new commits to it, or reopening it triggers a run when it carries this label. A label event starts a run only when the newly added label is `ci:e2e-perf-mi355x`.
 - Pushing new commits while keeping the label cancels that PR's running or queued e2e run and starts a new one.
-- A reviewer in `allowlist.yaml` authorizes the run and picks its models with a PR comment whose first line starts with `/e2e-perf-mi355x` followed by model IDs in `e2e.yaml`, ignoring case, separated by commas or spaces, such as `/e2e-perf-mi355x glm52-fp4, kimik3-fp4`; `/e2e-perf-mi355x all`, with `all` as the only name, selects every model. The latest such comment counts; names that are not model IDs are skipped, and a comment that selects no model skips the run.
+- A reviewer in `allowlist.yaml` authorizes the run and picks its models with a PR comment whose first line starts with `/e2e-perf-mi355x` followed by model IDs in `e2e.yaml`, ignoring case, separated by commas or spaces, such as `/e2e-perf-mi355x glm53-fp4, kimik3-fp4`; `/e2e-perf-mi355x all`, with `all` as the only name, selects every model. The latest such comment counts; names that are not model IDs are skipped, and a comment that selects no model skips the run.
 - A comment does not start a run. After a reviewer comments, re-run all jobs or push a new commit. Authorization uses `main`'s `allowlist.yaml`, so a PR that edits the list takes effect only after it merges.
 
 ### 1.3 Scheduled Runs
@@ -99,7 +99,7 @@ python3 -m e2e_perf pipeline --help
 
 ```bash
 python3 -m e2e_perf pipeline \
-  --model glm52-fp4 \
+  --model glm53-fp4 \
   --framework sglang \
   --commit "$(git rev-parse HEAD)" \
   --hub /data/hf/hub \
@@ -122,17 +122,17 @@ The example assumes the pinned weight snapshot is already cached in `/data/hf/hu
 
 ```bash
 python3 -m e2e_perf plan \
-  --models glm52-fp4 \
+  --models glm53-fp4 \
   --frameworks sglang \
   --commit "$(git rev-parse HEAD)" \
   --run-id local-001 \
   --out /data/e2e/local-001/plan
 
 python3 -m e2e_perf sweep \
-  --plan /data/e2e/local-001/plan/models/glm52-fp4/targets/mi355x/frameworks/sglang/plan.json \
+  --plan /data/e2e/local-001/plan/models/glm53-fp4/targets/mi355x/frameworks/sglang/plan.json \
   --hub /data/hf/hub \
   --run-id local-001 \
-  --out /data/e2e/local-001/results/models/glm52-fp4/targets/mi355x/frameworks/sglang
+  --out /data/e2e/local-001/results/models/glm53-fp4/targets/mi355x/frameworks/sglang
 
 python3 -m e2e_perf report \
   --plan /data/e2e/local-001/plan/manifest.json \
@@ -202,11 +202,11 @@ workloads:
     dry_run_prompts_per_conc: 10
     seed: 0
 models:
-  glm52-fp4:
-    display_name: GLM-5.2 MXFP4
+  glm53-fp4:
+    display_name: GLM-5.3 MXFP4
     family: GLM
     weights:
-      repo: amd/GLM-5.2-MXFP4
+      repo: amd/GLM-5.3-Quark-MXFP4-AttnFP8
     concurrency: [1, 2, 8, 16, 48]
     targets:
       mi355x:
@@ -236,7 +236,7 @@ Every configured group is measured; there is no `enabled` flag. Plan takes the s
 
 ### 3.2 Add a Model
 
-Add an entry under `models:` in `e2e.yaml` in the shape above, then add one recipe per framework at `recipes/<family>/<target-id>/<framework>/serving.<model-id>.json`. There is no recipe schema file; follow the existing recipes, such as [serving.glm52-fp4.json](recipes/GLM/mi355x/sglang/serving.glm52-fp4.json):
+Add an entry under `models:` in `e2e.yaml` in the shape above, then add one recipe per framework at `recipes/<family>/<target-id>/<framework>/serving.<model-id>.json`. There is no recipe schema file; follow the existing recipes, such as [serving.glm53-fp4.json](recipes/GLM/mi355x/sglang/serving.glm53-fp4.json):
 
 | Field | Description |
 | --- | --- |

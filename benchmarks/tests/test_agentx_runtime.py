@@ -11,7 +11,7 @@ import pytest
 import yaml
 from agentx import runtime
 
-POLICY = {"default": "~=1.1.3", "legacy": {"glm5.2": "~=1.0.15", "musespark": "~=1.0.14"}}
+POLICY = {"default": "~=1.1.3", "legacy": {"glm5.3": "~=1.0.15", "musespark": "~=1.0.14"}}
 # Stands in for the pinned client's checks: Plan.from_env requires KV_OFFLOAD_DRAM_SIZE on a DRAM point and the
 # result counts GPU_COUNT GPUs, as InferenceX's do.
 FAKE_CLIENT = {
@@ -47,7 +47,7 @@ def checkout(root: Path, policy: dict = POLICY) -> Path:
 @pytest.mark.parametrize(
     ("prefix", "version"),
     [
-        ("glm5.2", "~=1.0.15"),
+        ("glm5.3", "~=1.0.15"),
         ("musespark", "~=1.0.14"),
         ("minimaxm3", "~=1.1.3"),
         ("kimik3", "~=1.0.15"),
@@ -63,7 +63,7 @@ def test_harness_follows_the_checkout_and_keeps_retired_prefixes_on_1_0(tmp_path
 def test_a_retired_prefix_the_checkout_pins_again_fails(tmp_path):
     root = checkout(tmp_path, {"default": "~=1.1.3", "legacy": {"kimik3": "~=1.0.16"}})
     with pytest.raises(RuntimeError, match=r"pins \['kimik3'\] now"):
-        runtime.harness_version(root, "glm5.2")
+        runtime.harness_version(root, "glm5.3")
 
 
 def host(root: Path) -> dict:
@@ -113,6 +113,6 @@ def test_traces_are_prepared_with_the_harness_of_the_points_model(tmp_path, monk
     points = [point(1, MODEL_PREFIX="kimik3"), point(2, MODEL_PREFIX="kimik3")]
     runtime.prepare_traces(host(tmp_path), points, tmp_path / "out/prepare_traces.log")
     assert harness == ["~=1.0.15"]
-    points[1]["client_env"]["MODEL_PREFIX"] = "glm5.2"
+    points[1]["client_env"]["MODEL_PREFIX"] = "glm5.3"
     with pytest.raises(RuntimeError, match="name model prefixes"):
         runtime.prepare_traces(host(tmp_path), points, tmp_path / "out/prepare_traces.log")

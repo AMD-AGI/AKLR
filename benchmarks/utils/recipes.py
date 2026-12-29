@@ -31,8 +31,7 @@ class Layout:
 
 
 LAYOUTS = (
-    # problem_points.yaml's models are served by e2e's recipes, on e2e.yaml's workloads
-    Layout("e2e_perf", ("e2e.yaml", "problem_points.yaml"), ("serving.{model}.json",)),
+    Layout("e2e_perf", ("e2e.yaml",), ("serving.{model}.json",)),
     Layout("accuracy", ("accuracy.yaml",), ("accuracy.{model}.json",)),
     Layout("agentx", ("agentx.yaml",), ("serving.{model}.json",), others=("serving.schema.json",)),
     # a group without the framework's own mono kernel measures AKLR's alone

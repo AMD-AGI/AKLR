@@ -176,7 +176,6 @@ python3 -m aklr evaluate --kernels <要评测的 kernel> --out <目录>
 
 | 模型 | HF 名字 |
 |---|---|
-| GLM-5.2 | `zai-org/GLM-5.2` |
 | GLM-5.3 | `zai-org/GLM-5.3` |
 | DeepSeek-V4 Flash | `deepseek-ai/DeepSeek-V4-Flash` |
 | DeepSeek-V4.1 Flash | `deepseek-ai/DeepSeek-V4.1-Flash` |

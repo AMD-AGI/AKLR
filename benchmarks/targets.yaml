@@ -1,5 +1,5 @@
-# The machines the benchmarks measure on. A model's target in e2e.yaml, problem_points.yaml, accuracy.yaml,
-# agentx.yaml or mono.yaml is one of these ids, the machine's name in lower case (a Machine of
+# The machines the benchmarks measure on. A model's target in e2e.yaml, accuracy.yaml, agentx.yaml
+# or mono.yaml is one of these ids, the machine's name in lower case (a Machine of
 # aklr/core/platform/device.py, and of the arch it gives), and its recipes are under recipes/<family>/<target>/.
 # Every benchmark measures a target on its runner, a self-hosted runner of the machine's GPUs
 # (scripts/setup_ci_runner.sh sets one up), and checks the GPUs it gets against the rest.

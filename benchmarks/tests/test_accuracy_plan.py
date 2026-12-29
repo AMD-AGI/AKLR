@@ -27,7 +27,7 @@ from utils.files import read_json
 from utils.gh import ConfigError
 
 COMMIT = "c" * 40
-GLM = "glm52-fp8/mi355x/sglang"
+GLM = "glm53-fp8/mi355x/sglang"
 
 
 def run_plan(tmp_path, *extra, latest=None, out="plan", commit=COMMIT):
@@ -65,11 +65,11 @@ DAILY = [("daily", "enabled", 1)]
 def test_without_a_reference_auto_builds_one_before_daily(tmp_path):
     manifest = run_plan(tmp_path)
     groups = by_key(manifest)
-    assert {"glm52-fp4/mi355x/sglang", GLM} <= groups.keys()
+    assert {"glm53-fp4/mi355x/sglang", GLM} <= groups.keys()
     assert all(g["status"] == "planned" and names(g) == REFERENCE_THEN_DAILY for g in groups.values())
-    spec = read_json(tmp_path / "plan/models/glm52-fp8/targets/mi355x/frameworks/sglang/plan.json")
+    spec = read_json(tmp_path / "plan/models/glm53-fp8/targets/mi355x/frameworks/sglang/plan.json")
     assert spec["reference"] is None and spec["aklr_sha"] == COMMIT
-    assert spec["max_model_len"] == 132096 and spec["recipe_path"].endswith("accuracy.glm52-fp8.json")
+    assert spec["max_model_len"] == 132096 and spec["recipe_path"].endswith("accuracy.glm53-fp8.json")
     assert spec["image"]["run"].split("@")[1].startswith("sha256:")
 
 
@@ -77,7 +77,7 @@ def test_a_holding_reference_is_reused_and_only_daily_runs(tmp_path):
     first = run_plan(tmp_path, out="first")
     again = run_plan(tmp_path, latest=published(first, complete=False), out="again", commit="d" * 40)
     assert all(names(g) == DAILY for g in again["groups"])
-    spec = read_json(tmp_path / "again/models/glm52-fp8/targets/mi355x/frameworks/sglang/plan.json")
+    spec = read_json(tmp_path / "again/models/glm53-fp8/targets/mi355x/frameworks/sglang/plan.json")
     assert spec["reference"]["key"] == by_key(first)[GLM]["reference_key"]
 
 
@@ -150,7 +150,7 @@ def test_stack_aiter_enters_the_reference_key_only_for_a_recipe_on_it(tmp_path, 
     def keys(out, aiter, commit):
         monkeypatch.setattr(plan, "load_recipe", lambda group: {**real(group), "aiter": aiter})
         monkeypatch.setattr(plan.ci_image, "stack_aiter", lambda: commit)
-        return by_key(run_plan(tmp_path, "--models", "glm52-fp8", out=out))[GLM]["reference_key"]
+        return by_key(run_plan(tmp_path, "--models", "glm53-fp8", out=out))[GLM]["reference_key"]
 
     assert keys("image-1", "image", "1" * 40) == keys("image-2", "image", "2" * 40)
     assert keys("stack-1", "stack", "1" * 40) != keys("stack-2", "stack", "2" * 40)
@@ -161,13 +161,13 @@ def test_a_missing_recipe_fails_only_its_group(tmp_path, monkeypatch):
     real = plan.load_recipe
 
     def load(group):
-        if group["model"]["id"] == "glm52-fp8":
+        if group["model"]["id"] == "glm53-fp8":
             raise FileNotFoundError("no recipe")
         return real(group)
 
     monkeypatch.setattr(plan, "load_recipe", load)
     failed = [g for g in run_plan(tmp_path)["groups"] if g["status"] != "planned"]
-    assert [(g["model"]["id"], g["status"]) for g in failed] == [("glm52-fp8", "resolve-failed")]
+    assert [(g["model"]["id"], g["status"]) for g in failed] == [("glm53-fp8", "resolve-failed")]
     assert "no recipe" in failed[0]["error"]
 
 
@@ -191,13 +191,13 @@ def run_pr(tmp_path, comments, out="plan"):
 def test_the_latest_reviewer_comment_selects_the_pr_models(tmp_path):
     comments = [
         {"user": "alice", "body": "/accuracy-mi355x all"},
-        {"user": "BOB", "body": "/accuracy-mi355x GLM52-FP8, missing"},
-        {"user": "mallory", "body": "/accuracy-mi355x glm52-fp4"},
-        {"user": "alice", "body": "/e2e-perf-mi355x glm52-fp4"},
+        {"user": "BOB", "body": "/accuracy-mi355x GLM53-FP8, missing"},
+        {"user": "mallory", "body": "/accuracy-mi355x glm53-fp4"},
+        {"user": "alice", "body": "/e2e-perf-mi355x glm53-fp4"},
     ]
     assert run_pr(tmp_path, comments) == 0
     manifest = read_json(tmp_path / "plan/manifest.json")
-    assert [g["model"]["id"] for g in manifest["groups"]] == ["glm52-fp8"]
+    assert [g["model"]["id"] for g in manifest["groups"]] == ["glm53-fp8"]
 
 
 @pytest.mark.parametrize(
@@ -241,10 +241,10 @@ def test_workflow_queue_leaves_the_allowlist_to_the_plan_job():
 
 def test_a_sweep_refuses_a_checkout_other_than_the_planned_commit(tmp_path, monkeypatch):
     """The results carry the plan's run key, which names its commit; another checkout's scores must not."""
-    run_plan(tmp_path, "--models", "glm52-fp8")
+    run_plan(tmp_path, "--models", "glm53-fp8")
     monkeypatch.setattr(runtime, "checkout_sha", lambda: "d" * 40)
     out = tmp_path / "out"
-    argv = ["--plan", str(tmp_path / "plan/models/glm52-fp8/targets/mi355x/frameworks/sglang/plan.json")]
+    argv = ["--plan", str(tmp_path / "plan/models/glm53-fp8/targets/mi355x/frameworks/sglang/plan.json")]
     assert (
         runtime.main([*argv, "--out", str(out), "--work", str(tmp_path / "work"), "--hub", str(tmp_path)])
         == 1
@@ -254,12 +254,12 @@ def test_a_sweep_refuses_a_checkout_other_than_the_planned_commit(tmp_path, monk
 
 
 def glm_fp8():
-    return next(g for g in groups(load_config()) if g["model"]["id"] == "glm52-fp8")
+    return next(g for g in groups(load_config()) if g["model"]["id"] == "glm53-fp8")
 
 
 def test_the_shipped_config_and_recipes_load():
     config = load_config()
-    assert [g["model"]["id"] for g in groups(config)] == ["glm52-fp4", "glm52-fp8"]
+    assert [g["model"]["id"] for g in groups(config)] == ["glm53-fp4", "glm53-fp8"]
     for group in groups(config):
         recipe = load_recipe(group)
         assert niah_fits(
@@ -318,7 +318,7 @@ def test_a_niah_length_needs_headroom_above_it_in_the_context():
         (lambda c: c["client"].update(packages=["nltk>=3.9"]), "name==version pins"),
         (lambda c: c["client"]["nltk_data"].update(sha="gh-pages"), "punkt_tab's sha256"),
         (lambda c: c["suites"].pop("niah"), "exactly gsm8k, niah"),
-        (lambda c: c["models"]["glm52-fp8"].update(concurrency=[48]), "concurrency"),
+        (lambda c: c["models"]["glm53-fp8"].update(concurrency=[48]), "concurrency"),
     ],
 )
 def test_config_rules(tmp_path, edit, error):

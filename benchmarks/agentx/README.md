@@ -33,7 +33,7 @@ The form has **6 workflow inputs**, plus GitHub's **Branch / Use workflow from**
 | Setting / input | Default | Meaning |
 | --- | --- | --- |
 | Branch / Use workflow from | Default branch, `main` | `main` or `refactor/main`; other branches fail the plan |
-| `models` | `all` | Enabled model IDs, separated by commas, such as `glm52-fp4`; `all` selects every enabled model |
+| `models` | `all` | Enabled model IDs, separated by commas, such as `glm53-fp4`; `all` selects every enabled model |
 | `targets` | `all` | Enabled target IDs within the selected models, such as `mi355x`, separated by commas; selected runs execute serially in plan order |
 | `frameworks` | `all` | Enabled serving frameworks within the selected targets, `sglang` and/or `vllm`, comma-separated |
 | `points` | Empty | Smoke run: recipe `ARM:CONC` points, such as `tp8-ep1-none-spec-mtp:1`, separated by commas; requires exactly one selected model/target/framework run; empty runs every Pareto point in the recipe |
@@ -52,7 +52,7 @@ Notes:
 
 - Opening a PR, pushing new commits to it, or reopening it triggers a run when it carries this label. A label event starts AgentX tests only when the newly added label is `ci:agentx-mi355x`.
 - Pushing new commits while keeping the label triggers a new run and automatically cancels that PR's running or queued AgentX run.
-- A reviewer in `allowlist.yaml` authorizes the run and picks its models with a PR comment whose first line is `/agentx-mi355x` followed by model ids in `agentx.yaml`, ignoring case, separated by commas or spaces, such as `/agentx-mi355x glm52-fp4, glm52-fp8`; `/agentx-mi355x all`, with `all` as the only name, runs every enabled model.
+- A reviewer in `allowlist.yaml` authorizes the run and picks its models with a PR comment whose first line is `/agentx-mi355x` followed by model ids in `agentx.yaml`, ignoring case, separated by commas or spaces, such as `/agentx-mi355x glm53-fp4, glm53-fp8`; `/agentx-mi355x all`, with `all` as the only name, runs every enabled model.
 - A comment does not start a run. After a reviewer comments, re-run all jobs or push a new commit. Authorization uses `main`'s `allowlist.yaml`, so a PR that edits the list takes effect only after it merges. The authorization stays with the PR, so later commits run under the same request until a reviewer comments again.
 
 ### 1.3 Scheduled Runs
@@ -96,7 +96,7 @@ python3 -m agentx pipeline --help
 
 ```bash
 python3 -m agentx pipeline \
-  --model glm52-fp4 \
+  --model glm53-fp4 \
   --target mi355x \
   --framework sglang \
   --hub /data/hf/hub \
@@ -153,7 +153,7 @@ First, build the plan from the recipe file:
 
 ```bash
 python3 -m agentx plan \
-  --models glm52-fp4 \
+  --models glm53-fp4 \
   --targets mi355x \
   --frameworks sglang \
   --run-id staged-001 \
@@ -166,12 +166,12 @@ Once the run's status in the manifest is `resolved`, run it in Docker:
 
 ```bash
 python3 -m agentx sweep \
-  --serving /data/agentx/staged-001/plan/models/glm52-fp4/targets/mi355x/frameworks/sglang/serving.json \
+  --serving /data/agentx/staged-001/plan/models/glm53-fp4/targets/mi355x/frameworks/sglang/serving.json \
   --hub /data/hf/hub \
   --run-id staged-001 \
-  --work /data/agentx/staged-work/sweep-glm52 \
+  --work /data/agentx/staged-work/sweep-glm53 \
   --cache /data/agentx/staged-cache \
-  --out /data/agentx/staged-001/results/models/glm52-fp4/targets/mi355x/frameworks/sglang
+  --out /data/agentx/staged-001/results/models/glm53-fp4/targets/mi355x/frameworks/sglang
 ```
 
 Finally, generate the index and model reports:
@@ -194,14 +194,14 @@ The current configuration is:
 
 ```yaml
 models:
-  glm52-fp4:
+  glm53-fp4:
     enabled: true
-    display_name: GLM-5.2 MXFP4
+    display_name: GLM-5.3 MXFP4
     family: GLM
     precision: mxfp4
     weights:
-      repo: amd/GLM-5.2-MXFP4
-      revision: 386bd0e4ec821f7b07975701cec3c3b953a5576a
+      repo: amd/GLM-5.3-Quark-MXFP4-AttnFP8
+      revision: 6d884236d374188085584333d8672ec534afdc27
     targets:
       mi355x:
         frameworks:
@@ -210,12 +210,12 @@ models:
               kind: inferencex
               repo: SemiAnalysisAI/InferenceX
               ref: main
-              config_key: glm5.2-fp4-mi355x-sglang-agentic-mtp
+              config_key: glm5.3-fp4-mi355x-sglang-agentic-mtp
               expect:
                 config_file: inferencex-e2e/configs/amd-master.yaml
-                recipe: inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/glm5.2/sglang/mi355x-fp4-mtp/agentic.yaml
-                model: amd/GLM-5.2-MXFP4
-                model-prefix: glm5.2
+                recipe: inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/glm5.3/sglang/mi355x-fp4-mtp/agentic.yaml
+                model: amd/GLM-5.3-Quark-MXFP4-AttnFP8
+                model-prefix: glm5.3
                 framework: sglang
                 runner_pattern: mi355x
   # The other models follow the same shape

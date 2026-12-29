@@ -33,7 +33,7 @@ flowchart TD
 | 页面设置 / 输入名 | 默认值 | 含义 |
 | --- | --- | --- |
 | Branch / Use workflow from | 默认分支 `main` | `main` 或 `refactor/main`；选择其他分支时 plan 报错 |
-| `models` | `all` | 选择已启用的模型 ID；多个以英文逗号分隔，例如 `glm52-fp4`；`all` 表示全部已启用模型 |
+| `models` | `all` | 选择已启用的模型 ID；多个以英文逗号分隔，例如 `glm53-fp4`；`all` 表示全部已启用模型 |
 | `targets` | `all` | 在所选模型中选择已启用的 target ID，例如 `mi355x`；多个以英文逗号分隔，所选运行按计划顺序串行执行 |
 | `frameworks` | `all` | 在所选 target 中选择已启用的服务框架：`sglang`、`vllm`，多个以英文逗号分隔 |
 | `points` | 留空 | 单点冒烟：从 recipe 中选择 `ARM:CONC` 测点，例如 `tp8-ep1-none-spec-mtp:1`；多个以英文逗号分隔；要求仅选中单个模型/target/框架运行；留空则运行 recipe 中的全部 Pareto 点 |
@@ -51,7 +51,7 @@ flowchart TD
 注意：
 - PR 创建、更新提交、重新打开时，如果保留该标签，就会触发运行。添加标签时，只有新增的标签正是 `ci:agentx-mi355x` 才会启动 AgentX 测试。
 - 保留标签后推送新提交会触发新的 run，该 PR 正在运行或排队的 AgentX run 会被自动取消。
-- 由 `allowlist.yaml` 中的 reviewer 在 PR 下发表评论授权并指定模型：评论首行以 `/agentx-mi355x` 开头，后接 `agentx.yaml` 中的模型 ID（不区分大小写），以逗号或空格分隔，例如 `/agentx-mi355x glm52-fp4, glm52-fp8`；仅写 `/agentx-mi355x all`（`all` 为唯一参数）则运行全部已启用模型。
+- 由 `allowlist.yaml` 中的 reviewer 在 PR 下发表评论授权并指定模型：评论首行以 `/agentx-mi355x` 开头，后接 `agentx.yaml` 中的模型 ID（不区分大小写），以逗号或空格分隔，例如 `/agentx-mi355x glm53-fp4, glm53-fp8`；仅写 `/agentx-mi355x all`（`all` 为唯一参数）则运行全部已启用模型。
 - 评论本身不会触发运行。reviewer 评论后，需要 Re-run all jobs 或推送新提交。授权以 `main` 上的 `allowlist.yaml` 为准，PR 中对名单的修改合入后才生效。授权跟随 PR，之后的提交沿用同一请求，直到 reviewer 再次评论。
 
 ### 1.3 定时运行
@@ -95,7 +95,7 @@ python3 -m agentx pipeline --help
 
 ```bash
 python3 -m agentx pipeline \
-  --model glm52-fp4 \
+  --model glm53-fp4 \
   --target mi355x \
   --framework sglang \
   --hub /data/hf/hub \
@@ -152,7 +152,7 @@ python3 -m agentx pipeline \
 
 ```bash
 python3 -m agentx plan \
-  --models glm52-fp4 \
+  --models glm53-fp4 \
   --targets mi355x \
   --frameworks sglang \
   --run-id staged-001 \
@@ -165,12 +165,12 @@ python3 -m json.tool /data/agentx/staged-001/plan/manifest.json
 
 ```bash
 python3 -m agentx sweep \
-  --serving /data/agentx/staged-001/plan/models/glm52-fp4/targets/mi355x/frameworks/sglang/serving.json \
+  --serving /data/agentx/staged-001/plan/models/glm53-fp4/targets/mi355x/frameworks/sglang/serving.json \
   --hub /data/hf/hub \
   --run-id staged-001 \
-  --work /data/agentx/staged-work/sweep-glm52 \
+  --work /data/agentx/staged-work/sweep-glm53 \
   --cache /data/agentx/staged-cache \
-  --out /data/agentx/staged-001/results/models/glm52-fp4/targets/mi355x/frameworks/sglang
+  --out /data/agentx/staged-001/results/models/glm53-fp4/targets/mi355x/frameworks/sglang
 ```
 
 最后生成总览与模型报告：
@@ -193,14 +193,14 @@ python3 -m agentx report \
 
 ```yaml
 models:
-  glm52-fp4:
+  glm53-fp4:
     enabled: true
-    display_name: GLM-5.2 MXFP4
+    display_name: GLM-5.3 MXFP4
     family: GLM
     precision: mxfp4
     weights:
-      repo: amd/GLM-5.2-MXFP4
-      revision: 386bd0e4ec821f7b07975701cec3c3b953a5576a
+      repo: amd/GLM-5.3-Quark-MXFP4-AttnFP8
+      revision: 6d884236d374188085584333d8672ec534afdc27
     targets:
       mi355x:
         frameworks:
@@ -209,12 +209,12 @@ models:
               kind: inferencex
               repo: SemiAnalysisAI/InferenceX
               ref: main
-              config_key: glm5.2-fp4-mi355x-sglang-agentic-mtp
+              config_key: glm5.3-fp4-mi355x-sglang-agentic-mtp
               expect:
                 config_file: inferencex-e2e/configs/amd-master.yaml
-                recipe: inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/glm5.2/sglang/mi355x-fp4-mtp/agentic.yaml
-                model: amd/GLM-5.2-MXFP4
-                model-prefix: glm5.2
+                recipe: inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/glm5.3/sglang/mi355x-fp4-mtp/agentic.yaml
+                model: amd/GLM-5.3-Quark-MXFP4-AttnFP8
+                model-prefix: glm5.3
                 framework: sglang
                 runner_pattern: mi355x
   # 其余模型结构相同

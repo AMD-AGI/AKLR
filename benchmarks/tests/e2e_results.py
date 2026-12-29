@@ -37,7 +37,7 @@ def results(
     enabled: list[dict] | None = None,
     *,
     completed: bool = True,
-    model: str = "glm52-fp4",
+    model: str = "glm53-fp4",
     framework: str = "sglang",
     run_id: str = "101",
 ) -> dict:
@@ -45,7 +45,7 @@ def results(
     enabled = [point(conc, 110.0, 55.0) for conc in CONCS] if enabled is None else enabled
     return {
         "schema": 1,
-        "model": {"id": model, "display_name": "GLM-5.2 MXFP4"},
+        "model": {"id": model, "display_name": "GLM-5.3 MXFP4"},
         "target": {"id": "mi355x"},
         "framework": {"id": framework},
         "run": {

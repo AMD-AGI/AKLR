@@ -31,7 +31,7 @@ Open the [AKLR-accuracy-ci workflow](https://github.com/AMD-AGI/AKLR/actions/wor
 | Setting / input | Default | Meaning |
 | --- | --- | --- |
 | Branch / Use workflow from | Default branch, `main` | `main` or `refactor/main`; other branches fail the plan |
-| `models` | `all` | Model IDs in `accuracy.yaml`, comma-separated, such as `glm52-fp4`; `all` selects every model |
+| `models` | `all` | Model IDs in `accuracy.yaml`, comma-separated, such as `glm53-fp4`; `all` selects every model |
 | `frameworks` | `all` | `sglang` and/or `vllm`, comma-separated, or `all` |
 | `mode` | `auto` | `auto` builds a reference only where none holds for the group's reference key; `reference` always rebuilds it; `daily` never builds one (section 2.2) |
 | `force` | `true`, checked | Evaluate every selected group, even if unchanged since its published result |
@@ -49,7 +49,7 @@ Notes:
 
 - Opening a PR, pushing new commits to it, or reopening it triggers a run when it carries this label. A label event starts a run only when the newly added label is `ci:accuracy-mi355x`.
 - Pushing new commits while keeping the label cancels that PR's running or queued accuracy run and starts a new one.
-- A reviewer in `allowlist.yaml` authorizes the run and picks its models with a PR comment whose first line starts with `/accuracy-mi355x` followed by model IDs in `accuracy.yaml`, ignoring case, separated by commas or spaces, such as `/accuracy-mi355x glm52-fp4, glm52-fp8`; `/accuracy-mi355x all` selects every model. The latest such comment counts; names that are not model IDs are skipped, and a comment that selects no model skips the run.
+- A reviewer in `allowlist.yaml` authorizes the run and picks its models with a PR comment whose first line starts with `/accuracy-mi355x` followed by model IDs in `accuracy.yaml`, ignoring case, separated by commas or spaces, such as `/accuracy-mi355x glm53-fp4, glm53-fp8`; `/accuracy-mi355x all` selects every model. The latest such comment counts; names that are not model IDs are skipped, and a comment that selects no model skips the run.
 - A comment does not start a run. After a reviewer comments, re-run all jobs or push a new commit. Authorization uses `main`'s `allowlist.yaml`.
 
 ### 1.3 Scheduled Runs
@@ -148,7 +148,7 @@ python3 -m accuracy pipeline --help
 
 ```bash
 python3 -m accuracy pipeline \
-  --model glm52-fp4 \
+  --model glm53-fp4 \
   --framework sglang \
   --commit "$(git rev-parse HEAD)" \
   --hub /data/hf/hub \
@@ -179,7 +179,7 @@ Run, work and cache directories must be outside the source checkout, and plan an
 
 ```bash
 python3 -m accuracy plan \
-  --models glm52-fp4 \
+  --models glm53-fp4 \
   --frameworks sglang \
   --mode auto \
   --commit "$(git rev-parse HEAD)" \
@@ -187,11 +187,11 @@ python3 -m accuracy plan \
   --out /data/accuracy/local-001/plan
 
 python3 -m accuracy sweep \
-  --plan /data/accuracy/local-001/plan/models/glm52-fp4/targets/mi355x/frameworks/sglang/plan.json \
+  --plan /data/accuracy/local-001/plan/models/glm53-fp4/targets/mi355x/frameworks/sglang/plan.json \
   --hub /data/hf/hub \
   --work /data/accuracy/work \
   --run-id local-001 \
-  --out /data/accuracy/local-001/results/models/glm52-fp4/targets/mi355x/frameworks/sglang
+  --out /data/accuracy/local-001/results/models/glm53-fp4/targets/mi355x/frameworks/sglang
 
 python3 -m accuracy report \
   --plan /data/accuracy/local-001/plan/manifest.json \
@@ -272,7 +272,7 @@ GSM8K's task and chat-completions patch (`infx/evals`) come from the InferenceX 
 
 ### 4.2 Recipes
 
-Each group serves with `recipes/<family>/<target-id>/<framework>/accuracy.<model-id>.json`, such as [accuracy.glm52-fp4.json](recipes/GLM/mi355x/sglang/accuracy.glm52-fp4.json):
+Each group serves with `recipes/<family>/<target-id>/<framework>/accuracy.<model-id>.json`, such as [accuracy.glm53-fp4.json](recipes/GLM/mi355x/sglang/accuracy.glm53-fp4.json):
 
 | Field | Description |
 | --- | --- |

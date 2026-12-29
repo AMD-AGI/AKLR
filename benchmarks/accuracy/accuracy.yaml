@@ -42,20 +42,20 @@ suites:
       repo: baber/paul_graham_essays
       revision: 792d672b77d1a67720f7e9820d646358fc18792e
 models:
-  glm52-fp4:
-    display_name: GLM-5.2 MXFP4
+  glm53-fp4:
+    display_name: GLM-5.3 MXFP4
     family: GLM
     weights:
-      repo: amd/GLM-5.2-MXFP4
+      repo: amd/GLM-5.3-Quark-MXFP4-AttnFP8
     concurrency: 48 # GSM8K
     targets:
       mi355x:
         frameworks: [sglang]
-  glm52-fp8:
-    display_name: GLM-5.2 FP8
+  glm53-fp8:
+    display_name: GLM-5.3 FP8
     family: GLM
     weights:
-      repo: zai-org/GLM-5.2-FP8
+      repo: zai-org/GLM-5.3
     concurrency: 48
     targets:
       mi355x:
