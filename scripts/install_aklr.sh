@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Install this checkout into the serving image as it ships, as a user does, with its kernel caches under <cache dir>,
-# and check that the framework will load AKLR's plugin. Shared by every benchmark (e2e_perf, accuracy, AgentX, mono).
+# and check that the framework will load AKLR's plugin. Shared by every benchmark (e2e_perf, accuracy, mono).
 # The serving AITER is the image's own unless the third argument is "stack" (a recipe's "aiter").
 set -euo pipefail
 

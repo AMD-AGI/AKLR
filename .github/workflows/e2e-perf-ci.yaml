@@ -36,8 +36,8 @@ permissions:
   contents: read
 
 concurrency:
-  # Not AgentX's group: a group holds one pending run, so sharing it would let a scheduled run replace a
-  # queued AgentX run. Ignored PR events and manual runs off main and refactor/main must not replace a requested
+  # Its own group: a group holds one pending run, so sharing it would let a scheduled run replace a queued run
+  # of another CI. Ignored PR events and manual runs off main and refactor/main must not replace a requested
   # run either. Hourly schedule ticks have a group of their own, so a tick never replaces a queued manual run.
   # A group cannot read files, so who may run is left to the plan job, which authorizes against main's
   # benchmarks/allowlist.yaml.

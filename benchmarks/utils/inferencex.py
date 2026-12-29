@@ -18,7 +18,7 @@ PIN = Path(__file__).resolve().parents[1] / "inferencex.yaml"
 
 
 def client(path: Path = PIN) -> dict[str, str]:
-    """The pinned InferenceX checkout, {repo, sha}, that e2e_perf, AgentX, mono and accuracy all run their client
+    """The pinned InferenceX checkout, {repo, sha}, that e2e_perf, mono and accuracy all run their client
     from."""
     pin = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
     if not (

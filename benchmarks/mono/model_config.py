@@ -64,7 +64,7 @@ def selected_ids(selection: str, kind: str) -> list[str]:
 
 def select_models(config: dict, selection: str = "all") -> list[str]:
     if not isinstance(config.get("models"), dict):
-        raise ConfigError("agentx.yaml needs a models mapping")
+        raise ConfigError("mono.yaml needs a models mapping")
     for model_id, entry in config["models"].items():
         validate_model_id(model_id)
         if not isinstance(entry, dict) or not isinstance(entry.get("enabled", True), bool):

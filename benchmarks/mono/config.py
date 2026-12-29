@@ -2,7 +2,7 @@
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 """Read mono.yaml and each group's side recipes.
 
-mono.yaml has agentx.yaml's shape, read with AgentX's model configuration. A group measures the sides it has a
+mono.yaml is read with mono.model_config. A group measures the sides it has a
 recipe for, AKLR's always: each an AgentX recipe of one point at concurrency 1 measured for `duration_s`.
 """
 
@@ -11,10 +11,11 @@ from __future__ import annotations
 from pathlib import Path
 
 import yaml
-from agentx.model_config import model_config, select_runs
-from agentx.serving_config import recipe_path as agentx_recipe_path
-from agentx.utils import target_path
 from utils.gh import ConfigError
+
+from mono.common import target_path
+from mono.model_config import model_config, select_runs
+from mono.serving_config import recipe_path as serving_recipe_path
 
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_CONFIG = APP_DIR / "mono.yaml"
@@ -40,7 +41,7 @@ def group_path(model: str, target: str, framework: str) -> Path:
 
 
 def group_config(config: dict, model_id: str, target_id: str, framework_id: str) -> dict:
-    """A group as AgentX defines it, with its known_failing side and reason when mono.yaml names one. Its weights
+    """A group as mono.model_config merges it, with its known_failing side and reason when mono.yaml names one. Its weights
     pin no revision: the sweep loads the one copy the shared HF hub cache holds."""
     group = model_config(config, model_id, target_id, framework_id, pinned=False)
     known = config["models"][model_id]["targets"][target_id]["frameworks"][framework_id].get("known_failing")
@@ -67,7 +68,7 @@ def groups(config: dict, models: str = "all", frameworks: str = "all") -> list[d
 
 def recipe_path(config_path: str | Path, group: dict, side: str) -> Path:
     """recipes/<family>/<target>/<framework>/serving.<model>.<side>.json beside mono.yaml."""
-    path = agentx_recipe_path(config_path, group)
+    path = serving_recipe_path(config_path, group)
     return path.with_name(f"{path.name.removesuffix('.json')}.{side}.json")
 
 

@@ -1,15 +1,14 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""AgentX points of an InferenceX lane as a recipe and a registry block: ``recipe_gen daily-recipe --agentx-points``.
+"""AgentX points of an InferenceX lane as a recipe and a mono.yaml block: ``recipe_gen daily-recipe --agentx-points``.
 
-AgentX (``benchmarks/agentx``) measures a model at the points its InferenceX lane publishes, each at its own
-concurrency, on the server InferenceX's recipe launches for that point, with the AgentX client's environment. Its
-recipe, ``recipes/<family>/<target>/<framework>/serving.<model>.json``, lists the points to run, each with the
-server's command and environment as InferenceX has them and the client's environment; ``agentx.yaml`` registers the
-model and where its recipe comes from. Which points a model is measured at is a choice (the points on the lane's
-measured Pareto frontier, as an issue lists them), so the points are an input: a small list that can be copied from an
-issue,
+Mono (``benchmarks/mono``) measures each side of a model at an AgentX point of its InferenceX lane, on the server
+InferenceX's recipe launches for that point, with the AgentX client's environment. A recipe of AgentX points lists the
+points, each with the server's command and environment as InferenceX has them and the client's environment; a mono
+side's recipe, ``recipes/<family>/<target>/<framework>/serving.<model>.<side>.json``, is one of them (see mono's
+README), and ``mono.yaml`` registers the model and where its recipe comes from. Which points are taken is a choice,
+so the points are an input: a small list that can be copied from an issue,
 
 - inline, ``--agentx-points '1,4@kv=dram,24@dcp=4'``: each ``CONC`` or ``CONC@KEY=VALUE[+KEY=VALUE...]``, the keys
   ``kv`` (none or dram), ``tp``, ``ep``, ``dcp`` and ``arm`` (the arm's name) choosing among the lane's arms that
@@ -31,7 +30,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import yaml
-from agentx.serving_config import RUN_CLIENT_ENV
+from mono.serving_config import RUN_CLIENT_ENV
 
 from . import daily_recipe as dr
 
@@ -63,7 +62,7 @@ POINT_ENVIRONMENT = (
     "PRECISION",
     "FRAMEWORK",
 )
-# the KV offload modes AgentX's recipes take (InferenceX's lanes also offload to nvme and dram-nvme)
+# the KV offload modes the AgentX client takes (InferenceX's lanes also offload to nvme and dram-nvme)
 KV_OFFLOADING = ("none", "dram")
 
 
@@ -162,7 +161,7 @@ def point(infx: SimpleNamespace, entry: dict, row: dict, args) -> dict:
 
 
 def build(args, ix: Path, config_path: Path, entry: dict, infx: SimpleNamespace) -> tuple[dict, str]:
-    """(the AgentX recipe of the lane's points that ``--agentx-points`` lists, the agentx.yaml block to add)."""
+    """(the AgentX recipe of the lane's points that ``--agentx-points`` lists, the mono.yaml block to add)."""
     framework = entry.get("framework")
     if framework not in dr.IMAGES:
         raise SystemExit(f"daily-recipe: a vLLM or an SGLang lane only so far (this one is {framework})")
@@ -188,13 +187,11 @@ def build(args, ix: Path, config_path: Path, entry: dict, infx: SimpleNamespace)
     recipe = {"schema": 4, "source": {"kind": "inferencex", "config_key": args.lane}, "points": points}
     block = (
         f"  {dr.scalar(dr.model_id(args, entry))}:\n"
-        "    enabled: true\n"
         f"    display_name: {dr.scalar(args.display_name or entry['model'].split('/')[-1])}\n"
         f"    family: {dr.scalar(args.family)}\n"
         f"    precision: {dr.scalar(args.precision or entry['precision'])}\n"
         "    weights:\n"
         f"      repo: {dr.scalar(entry['model'])}\n"
-        f"      revision: {dr.scalar(args.revision or dr._hub_revision(args.hub, entry['model']))}\n"
         "    targets:\n"
         f"      {args.target}:\n"
         "        frameworks:\n"
@@ -217,7 +214,7 @@ def build(args, ix: Path, config_path: Path, entry: dict, infx: SimpleNamespace)
 
 
 def run(args) -> int:
-    """Write the AgentX recipe to ``--agentx-out`` and print the agentx.yaml block and what each point took."""
+    """Write the AgentX recipe to ``--agentx-out`` and print the mono.yaml block and what each point took."""
     ix = Path(args.inferencex).resolve()
     infx = dr.planner(ix)
     config_path, entry = dr.lane_entry(ix, args.lane)
@@ -226,7 +223,7 @@ def run(args) -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(recipe, indent=1) + "\n")
     print(f"AgentX recipe: {out} ({len(recipe['points'])} points)")
-    print("agentx.yaml models:")
+    print("mono.yaml models:")
     print(block, end="")
     print("points:")
     for p in recipe["points"]:

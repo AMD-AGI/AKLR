@@ -35,7 +35,7 @@ def load_reviewers(path: str | Path = ALLOWLIST_FILE) -> list[str]:
     return reviewers
 
 
-def annotate(message: str, level: str = "warning", title: str = "AgentX scope") -> None:
+def annotate(message: str, level: str = "warning", title: str = "Benchmark scope") -> None:
     """Annotate the GitHub run so a skipped, narrowed or refused scope is visible on its check."""
     if os.environ.get("GITHUB_ACTIONS") == "true":
         escaped = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
@@ -56,7 +56,7 @@ def repo_url() -> str:
     return f"{server.rstrip('/')}/{repository}"
 
 
-def refuse(message: str, title: str = "AgentX scope") -> NoReturn:
+def refuse(message: str, title: str) -> NoReturn:
     annotate(message, "error", title)
     summarize(message)
     raise ConfigError(message)
@@ -67,7 +67,7 @@ def refuse(message: str, title: str = "AgentX scope") -> NoReturn:
 MANUAL_REFS = ("refs/heads/main", "refs/heads/refactor/main")
 
 
-def check_manual_trigger(args: argparse.Namespace, name: str = "AgentX") -> None:
+def check_manual_trigger(args: argparse.Namespace, name: str) -> None:
     """Let only an allowlisted reviewer start a manual run of the named benchmark, and only from MANUAL_REFS."""
     if args.manual_actor is None:
         return

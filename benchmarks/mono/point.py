@@ -1,25 +1,21 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
-"""Run a target's planned points and record measurements."""
+"""Run AgentX points with InferenceX's AgentX client and record their measurements: each mono side is one."""
 
 from __future__ import annotations
 
 import argparse
-import copy
 import json
 import os
 import re
-import socket
 import subprocess
 import sys
 import time
 from pathlib import Path
 
 import yaml
-from utils.files import begin_attempt, read_json, sha256_json, utc_now, write_json
-from utils.identity import aklr_sha, observed_hardware, server_packages, source_dirty
-from utils.image import ENVIRONMENT_POLICY, execution_identity, validate_hardware
-from utils.inferencex import FetchError, fetch
+from utils.files import read_json, sha256_json, utc_now
+from utils.inferencex import fetch
 from utils.server import (
     CleanupError,
     available_port,
@@ -31,23 +27,13 @@ from utils.server import (
     wait_ready,
 )
 
-from agentx.serving_config import (
-    EXP_NAME,
-    POLICY,
-    RecipeError,
-    SelectionError,
-    check_point_runtime,
-    point_id,
-    selected_points,
-)
-from agentx.utils import (
-    EMPTY_RESULTS,
+from mono.common import (
     INTERACTIVITY_METRIC,
-    aklr_switches,
     full_response_interactivity,
-    pending_results,
-    points_framework,
     valid_metrics,
+)
+from mono.serving_config import (
+    point_id,
 )
 
 INFERENCEX_SPARSE = (
@@ -114,23 +100,10 @@ def harness_version(inferencex_e2e: Path, model_prefix: str) -> str:
         )
     pinned = sorted(set(RETIRED_HARNESS) & set(legacy))
     if pinned:
-        raise RuntimeError(f"{path} pins {pinned} now; drop them from agentx.runtime.RETIRED_HARNESS")
+        raise RuntimeError(f"{path} pins {pinned} now; drop them from mono.point.RETIRED_HARNESS")
     if not re.fullmatch(r"\S+", model_prefix):
         raise RuntimeError(f"invalid AgentX model prefix {model_prefix!r}")
     return legacy.get(model_prefix) or RETIRED_HARNESS.get(model_prefix) or policy["default"]
-
-
-def validate_runtime(points: list[dict]) -> None:
-    names = [point.get("exp_name") for point in points]
-    if not all(isinstance(name, str) and EXP_NAME.fullmatch(name) for name in names):
-        raise RuntimeError("every point needs an exp_name that is a single safe path component")
-    if len(names) != len(set(names)):
-        raise RuntimeError("point exp_name values must be unique")
-    for point in points:
-        try:
-            check_point_runtime(point_id(point), point)
-        except RecipeError as error:
-            raise RuntimeError(str(error)) from error
 
 
 PREPARE_TRACES = """
@@ -463,142 +436,3 @@ def host_settings(args: argparse.Namespace, serving: dict) -> dict:
         "trace_hub": trace_hub,
         "client_env_overrides": overrides,
     }
-
-
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="python3 -m agentx.runtime", description=__doc__)
-    parser.add_argument("--serving", type=Path, required=True, help="serving.json for one model target")
-    parser.add_argument("--out", type=Path, required=True, help="directory for results.json")
-    parser.add_argument("--work", type=Path, default=Path("/tmp/agentx-work"))
-    parser.add_argument("--model-path", help="default: the pinned revision in $HF_HUB_CACHE")
-    parser.add_argument("--duration", type=int, help="override DURATION (smoke runs only)")
-    parser.add_argument("--run-id", default=os.environ.get("GITHUB_RUN_ID", "local"))
-    args = parser.parse_args(argv)
-    args.out, args.work = args.out.resolve(), args.work.resolve()
-    attempt_id = begin_attempt(args.out, EMPTY_RESULTS)
-    if args.model_path:
-        args.model_path = str(Path(args.model_path).resolve())
-    serving = read_json(args.serving)
-    selection = serving.get("selection", {})
-    policy = selection.get("policy")
-    if policy != POLICY:
-        parser.error("serving.json has no Pareto selection; regenerate it with plan")
-    args.duration = args.duration if args.duration is not None else selection.get("duration")
-    if args.duration is not None and args.duration <= 0:
-        parser.error("--duration must be positive")
-    try:
-        points = selected_points(serving)
-    except SelectionError as error:
-        parser.error(str(error))
-    try:
-        results = pending_results(
-            serving,
-            points,
-            {
-                "id": str(args.run_id),
-                "attempt_id": attempt_id,
-                "aklr_sha": aklr_sha(),
-                "source_dirty": source_dirty(),
-                "host": socket.gethostname(),
-                "points_requested": selection.get("points_requested"),
-                "duration_override_s": args.duration,
-                "model_path_override": args.model_path,
-            },
-        )
-    except (ValueError, KeyError, TypeError) as error:
-        results = read_json(args.out / "results.json")
-        results["run"].update(error=str(error), finished_at=utc_now())
-        write_json(args.out / "results.json", results)
-        print(f"ERROR: {error}", file=sys.stderr)
-        return 1
-    records = results["points"]
-    write_json(args.out / "results.json", results)
-    write_json(args.out / "selection.json", selection)
-    try:
-        validate_runtime(points)
-        framework = points_framework(points)
-        execution, image_defaults = execution_identity(serving)
-        hardware = observed_hardware()
-        validate_hardware(hardware, serving["hardware"])
-        if any(p["gpus"] > len(hardware["devices"]) for p in points):
-            raise ValueError("planned point requires more GPUs than are visible")
-        for target in (results, results["control"]):
-            target["run"].update(execution=execution, hardware=hardware)
-        host = host_settings(args, serving)
-        check_draft_models(points, hub_cache())
-        host["server_image_env"] = image_defaults
-        print(f"[{utc_now()}] preparing the AgentX traces", flush=True)
-        prepare_traces(host, points, args.out / "prepare_traces.log")
-        packages = client_packages(host)
-        serving_packages = server_packages(framework)
-        for target in (results, results["control"]):
-            target["run"]["client_packages"] = packages
-            target["run"]["server_packages"] = serving_packages
-    except (
-        RuntimeError,
-        FetchError,
-        OSError,
-        ValueError,
-        KeyError,
-        TypeError,
-        subprocess.SubprocessError,
-    ) as error:
-        results["run"].update(error=str(error), finished_at=utc_now())
-        write_json(args.out / "results.json", results)
-        print(f"ERROR: {error}", file=sys.stderr)
-        return 1
-    for mode, target in (("disabled", results["control"]), ("enabled", results)):
-        target["run"]["started_at"] = utc_now()
-        measurements = {}
-        for planned in points:
-            point = copy.deepcopy(planned)
-            point["launch"]["env"].update(aklr_switches(framework, mode))
-            measurement = {
-                "environment_policy": ENVIRONMENT_POLICY,
-                "server_image_env_sha256": execution["server_environment"]["defaults_sha256"],
-                "weights": serving["weights"],
-                "launch": point["launch"],
-                "client_env": {**point["client_env"], **host["client_env_overrides"]},
-                "runtime": point["runtime"],
-                "model_path_override": args.model_path,
-                "trace": point["trace"],
-                "trace_policy": "revision-isolated-v1",
-            }
-            measurements[point["exp_name"]] = measurement
-            print(f"[{utc_now()}] AKLR {mode} · {point['arm']} c{point['conc']}", flush=True)
-            record = run_point(
-                point, args.out / "attempts" / attempt_id / mode / "points" / point["exp_name"], host
-            )
-            record.update(measurement=measurement, measurement_sha256=sha256_json(measurement))
-            print(f"  -> {record['status']} {record.get('error') or ''}", flush=True)
-            target["points"].append(record)
-            target["run"]["finished_at"] = utc_now()
-            if record.get("cleanup_failed"):
-                error = f"AKLR {mode} {point['arm']} c{point['conc']}: {record['error']}"
-                for interrupted in (target, results):
-                    interrupted["run"].update(
-                        completed=False, cleanup_failed=True, error=error, finished_at=utc_now()
-                    )
-                write_json(args.out / "results.json", results)
-                print(f"ERROR: {error}", file=sys.stderr)
-                return 1
-            write_json(args.out / "results.json", results)
-        for arm, spec in target["serving"]["arms"].items():
-            spec["arm_measurement_sha256"] = sha256_json(
-                {p["conc"]: measurements[p["exp_name"]] for p in points if p["arm"] == arm}
-            )
-        target["run"]["completed"] = True
-        write_json(args.out / "results.json", results)
-    all_records = results["control"]["points"] + records
-    successful = sum(r["status"] == "ok" and valid_metrics(r) for r in all_records)
-    failed = len(all_records) - successful
-    status = "Failed" if not successful else "Partial success" if failed else "Success"
-    print(
-        f"{status}: {successful}/{len(all_records)} measurement points successful; "
-        f"{failed} failed; wrote {args.out / 'results.json'}"
-    )
-    return 0 if successful else 1
-
-
-if __name__ == "__main__":
-    sys.exit(main())

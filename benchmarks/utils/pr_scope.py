@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
-"""Find the models an allowlisted reviewer requests with a pull request comment such as `/agentx-mi355x`."""
+"""Find the models an allowlisted reviewer requests with a pull request comment such as `/e2e-perf-mi355x`."""
 
 from __future__ import annotations
 

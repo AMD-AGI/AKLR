@@ -1,7 +1,7 @@
 name: AKLR-site-render
 
 # Re-renders site-data's sections with main's code after a front-end change, without measuring anything:
-# agentx/, e2e/, mono/ and accuracy/ from the results they already hold, kernels/ from main's kernel and
+# e2e/, mono/ and accuracy/ from the results they already hold, kernels/ from main's kernel and
 # results files. kernels/ is re-rendered on workflow_dispatch only (the kernels job), the others on a push
 # too. Each section is rewritten by the bot that publishes it, through commit_site_data.sh; AKLR-site then
 # deploys the new site-data tip.
@@ -18,7 +18,7 @@ on:
       sections:
         description: Sections to re-render
         type: choice
-        options: [all, agentx, e2e, mono, accuracy, kernels]
+        options: [all, e2e, mono, accuracy, kernels]
         default: all
 
 permissions:
@@ -30,29 +30,6 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  agentx:
-    if: github.ref == 'refs/heads/main' && contains(fromJSON('["all", "agentx"]'), inputs.sections || 'all')
-    runs-on: ubuntu-latest
-    environment: agentx-bot
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: main
-          # Full history: target pages list the AKLR changes between a run and its baseline.
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: ./.github/actions/site-data
-        with:
-          section: agentx
-          package: agentx
-          mode: rerender
-          app-id: ${{ secrets.AKLR_AGENTX_BOT_APP_ID }}
-          private-key: ${{ secrets.AKLR_AGENTX_BOT_PRIVATE_KEY }}
-          bot-login: ${{ vars.AKLR_AGENTX_BOT_LOGIN }}
-
   e2e:
     if: github.ref == 'refs/heads/main' && contains(fromJSON('["all", "e2e"]'), inputs.sections || 'all')
     runs-on: ubuntu-latest

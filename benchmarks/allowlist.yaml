@@ -1,5 +1,5 @@
-# GitHub logins whose `/agentx-mi355x`, `/e2e-perf-mi355x` or `/mono-mi355x` comment on a PR authorizes its
-# ci:agentx-mi355x, ci:e2e-perf-mi355x or ci:mono-mi355x run and picks its models, and who may start any of
+# GitHub logins whose `/e2e-perf-mi355x`, `/mono-mi355x` or `/accuracy-mi355x` comment on a PR authorizes its
+# ci:e2e-perf-mi355x, ci:mono-mi355x or ci:accuracy-mi355x run and picks its models, and who may start any of
 # these benchmarks manually. Add one login per line; case does not matter.
 reviewers:
   - RuibinCheung

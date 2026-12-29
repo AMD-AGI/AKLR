@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
-"""Plan the groups to measure: each side's serving plan from its recipe, as AgentX plans a recipe, and the group's
+"""Plan the groups to measure: each side's serving plan from its recipe (mono.serving_config), and the group's
 run key. A group whose run key and complete result are already published is skipped."""
 
 from __future__ import annotations
@@ -10,14 +10,13 @@ import os
 import sys
 from pathlib import Path
 
-from agentx import serving_config as sc
-from agentx.model_config import select_models
 from utils import image as ci_image
 from utils.files import read_json, sha256_json, utc_now, write_json
 from utils.gh import ALLOWLIST_FILE, ConfigError, check_manual_trigger, summarize, write_outputs
 from utils.pr_scope import apply_pr_scope
 from utils.site import group_key
 
+from mono import serving_config as sc
 from mono.config import (
     DEFAULT_CONFIG,
     SCHEMA,
@@ -28,6 +27,7 @@ from mono.config import (
     load_config,
     recipe_path,
 )
+from mono.model_config import select_models
 
 NAME = "Mono kernel"
 COMMAND = "/mono-mi355x"

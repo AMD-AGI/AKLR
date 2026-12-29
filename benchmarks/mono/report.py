@@ -12,7 +12,6 @@ from difflib import SequenceMatcher
 from html import escape
 from pathlib import Path
 
-from agentx.utils import INTERACTIVITY_METRIC, valid_metrics
 from e2e_perf.report import attempt_note, delta_class, num, pct, status_label, td, times
 from utils.files import read_json, utc_now, write_json
 from utils.frameworks import framework_name, framework_order
@@ -20,6 +19,7 @@ from utils.gh import repo_url
 from utils.report import HOME, LANGS, commit_link, header, render_document, run_link, tr
 from utils.site import group_key
 
+from mono.common import INTERACTIVITY_METRIC, valid_metrics
 from mono.config import MODES, SCHEMA, SIDES, group_path
 
 THROUGHPUT = "tput_per_gpu"

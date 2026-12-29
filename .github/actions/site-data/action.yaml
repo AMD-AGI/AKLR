@@ -4,10 +4,10 @@ description: >-
   this run's site from $RUNNER_TEMP/site, or re-render the section's results with this checkout's code.
 inputs:
   section:
-    description: The section's directory in site-data (agentx, e2e, mono, accuracy)
+    description: The section's directory in site-data (e2e, mono, accuracy)
     required: true
   package:
-    description: The benchmarks package that writes it (agentx, e2e_perf, mono, accuracy)
+    description: The benchmarks package that writes it (e2e_perf, mono, accuracy)
     required: true
   mode:
     description: publish or rerender

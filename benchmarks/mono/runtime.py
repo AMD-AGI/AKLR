@@ -14,16 +14,16 @@ import sys
 import uuid
 from pathlib import Path
 
-from agentx.runtime import check_draft_models, client_packages, host_settings, prepare_traces, run_point
-from agentx.serving_config import selected_points
-from agentx.utils import aklr_switches
 from e2e_perf.utils import read_into_page_cache
 from utils.files import hub_view, read_json, sha256_json, snapshot, utc_now, write_json
 from utils.identity import aklr_sha, observed_hardware, server_packages, source_dirty
 from utils.image import ENVIRONMENT_POLICY, execution_identity, validate_hardware
 from utils.inferencex import FetchError
 
+from mono.common import aklr_switches
 from mono.config import MODES, SCHEMA
+from mono.point import check_draft_models, client_packages, host_settings, prepare_traces, run_point
+from mono.serving_config import selected_points
 
 # A failed side's server log, its last lines: SGLang's launcher kills itself (-9) when a rank fails, leaving the
 # cause only in this log.

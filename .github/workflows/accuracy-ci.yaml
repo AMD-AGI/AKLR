@@ -46,7 +46,7 @@ permissions:
   contents: read
 
 concurrency:
-  # Not AgentX's or e2e's group: a group holds one pending run, so sharing it would let a daily run replace
+  # Not e2e's or mono's group: a group holds one pending run, so sharing it would let a daily run replace
   # a queued run of theirs. Ignored PR events and manual runs off main and refactor/main must not replace a
   # requested run either. Hourly schedule ticks have a group of their own, so a tick never replaces a queued manual run.
   # A group cannot read files, so who may run is left to the plan job, which authorizes against main's

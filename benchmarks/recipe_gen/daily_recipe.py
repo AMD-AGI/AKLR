@@ -49,7 +49,7 @@ AGENTIC = "agentic-coding"
 # the daily workload: a fixed-sequence lane's points at it serve the daily e2e as an agentic lane's do
 DAILY_SEQUENCE = (8192, 1024)
 IMAGES = {"vllm": "vllm_image", "sglang": "sglang_image"}
-# e2e_perf's and AgentX's model_config.validate_id; "all" selects every model there
+# e2e_perf's and mono's model_config.validate_id; "all" selects every model there
 MODEL_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 # the checkout this file is in: <root>/benchmarks/recipe_gen/daily_recipe.py
 DEFAULT_AKLR_ROOT = Path(__file__).resolve().parents[2]
@@ -183,14 +183,14 @@ def checkout_commit(inferencex: Path) -> str:
 
 
 def model_id(args, entry: dict) -> str:
-    """The model's id in e2e.yaml and agentx.yaml: ``--model-id``, else the lane's prefix and precision with what the
-    ids do not allow (a dot) left out; refused when e2e_perf or AgentX would refuse it."""
+    """The model's id in e2e.yaml and mono.yaml: ``--model-id``, else the lane's prefix and precision with what the
+    ids do not allow (a dot) left out; refused when e2e_perf or mono would refuse it."""
     chosen = args.model_id or re.sub(
         r"[^a-z0-9_-]", "", f"{entry['model-prefix']}-{entry['precision']}".lower()
     )
     if not MODEL_ID.fullmatch(chosen) or chosen == "all":
         raise SystemExit(
-            f"daily-recipe: model id {chosen!r} is not one e2e_perf and AgentX take "
+            f"daily-recipe: model id {chosen!r} is not one e2e_perf and mono take "
             f"({MODEL_ID.pattern}, not all); give --model-id"
         )
     return chosen
@@ -225,7 +225,7 @@ def checked_spec(item) -> dict:
 
 
 def arm_name(row: dict) -> str:
-    """The arm's name: its parallelism, KV offloading and speculation, as AgentX's recipes name them."""
+    """The arm's name: its parallelism, KV offloading and speculation, as AgentX recipes name them."""
     backend = (row.get("kv-offload-backend") or {}).get("name")
     spec = row.get("spec-decoding", "none")
     return (
@@ -555,10 +555,9 @@ def _hub_revision(hub: str | None, repo: str) -> str:
     return ref.read_text().strip() if ref.is_file() else "<no refs/main in the hub>"
 
 
-def hub_gaps(hub: str | None, repo: str, revision: str, agentx: bool) -> list[str]:
+def hub_gaps(hub: str | None, repo: str, revision: str) -> list[str]:
     """What keeps the hub's copy of ``repo`` at ``revision`` from serving it: no snapshot, no weight shards (refs/main
-    can name a snapshot of the metadata alone), the shards its index names missing; for AgentX, a refs/main that is
-    not exactly the revision (its runtime's offline tokenizer reads the ref verbatim)."""
+    can name a snapshot of the metadata alone), the shards its index names missing."""
     if not hub or revision.startswith("<"):
         return []
     model = Path(hub) / ("models--" + repo.replace("/", "--"))
@@ -578,12 +577,6 @@ def hub_gaps(hub: str | None, repo: str, revision: str, agentx: bool) -> list[st
         gaps.append(
             f"the hub's snapshot {revision[:9]} of {repo} lacks {len(missing)} of {len(shards)} weight shards "
             f"({missing[0]}...): a sweep cannot load it"
-        )
-    ref = model / "refs" / "main"
-    if agentx and (not ref.is_file() or ref.read_text() != revision):
-        gaps.append(
-            f"refs/main of {repo} is {repr(ref.read_text()) if ref.is_file() else 'missing'}, not {revision!r}: "
-            "AgentX's runtime wants exactly the revision in it, no trailing newline"
         )
     return gaps
 
@@ -639,7 +632,7 @@ def add_arguments(p) -> None:
     p.add_argument(
         "--model-id",
         default=None,
-        help="the model's id in e2e.yaml and agentx.yaml (default <model-prefix>-<precision>, without dots)",
+        help="the model's id in e2e.yaml and mono.yaml (default <model-prefix>-<precision>, without dots)",
     )
     p.add_argument("--display-name", default=None)
     p.add_argument("--family", required=True, help="e2e.yaml's family: the recipe's directory")
@@ -652,7 +645,7 @@ def add_arguments(p) -> None:
     )
     p.add_argument("--agentx-out", default=None, help="the AgentX recipe file to write")
     p.add_argument(
-        "--precision", default=None, help="agentx.yaml's precision of the model (default the lane's)"
+        "--precision", default=None, help="mono.yaml's precision of the model (default the lane's)"
     )
 
 
@@ -665,7 +658,7 @@ def run(args) -> int:
         )
     _, entry = lane_entry(Path(args.inferencex).resolve(), args.lane)
     revision = args.revision or _hub_revision(args.hub, entry["model"])
-    for gap in hub_gaps(args.hub, entry["model"], revision, bool(args.agentx_out)):
+    for gap in hub_gaps(args.hub, entry["model"], revision):
         print(f"daily-recipe: warning: {gap}", file=sys.stderr)
     if args.agentx_out:
         from . import agentx_recipe

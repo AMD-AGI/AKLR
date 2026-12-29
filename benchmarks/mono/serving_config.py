@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
-"""Check reviewed recipe serving.json files and derive the run-layer fields that plan adds."""
+"""Check mono's recipes, AgentX points of one serving.<model>.<side>.json each, and derive the fields plan adds."""
 
 from __future__ import annotations
 
@@ -16,12 +16,12 @@ from utils.image import pinned_image
 from utils.inferencex import PIN
 from utils.inferencex import client as inferencex_client
 
-from agentx.model_config import RECIPE_SOURCE_KINDS
-from agentx.utils import SCHEMA
+from mono.common import SCHEMA
+from mono.model_config import RECIPE_SOURCE_KINDS
 
 POLICY = "pareto"
 SOURCE_KINDS = RECIPE_SOURCE_KINDS
-# The one agentx.yaml recipe_source key a recipe's source repeats beside kind.
+# The one mono.yaml recipe_source key a recipe's source repeats beside kind.
 SOURCE_LOCATORS = {"inferencex": "config_key", "cookbook": "url"}
 RECIPE_SCHEMA = Path(__file__).resolve().parent / "recipes/serving.schema.json"
 # Shared by every recipe and fixed by maintainers, the client in benchmarks/inferencex.yaml and the trace in
@@ -29,8 +29,8 @@ RECIPE_SCHEMA = Path(__file__).resolve().parent / "recipes/serving.schema.json"
 TEMPLATE_TOP = ("client", "trace")
 # The framework's CI image, pinned by digest in stack.json; plan copies it in.
 CI_TOP = ("image",)
-# Identity owned by agentx.yaml; plan copies it in.
-AGENTX_TOP = ("model", "target", "framework", "weights", "hardware")
+# Identity owned by mono.yaml; plan copies it in.
+CONFIG_OWNED = ("model", "target", "framework", "weights", "hardware")
 # Fields owned by plan; a recipe file must not contain them.
 RUN_TOP = ("plan_id", "grid_sha256", "arms", "selection")
 RUN_POINT = ("exp_name", "hashes", "trace")
@@ -67,7 +67,7 @@ def recipe_name(model_id: str) -> str:
 
 
 def recipe_path(config: str | Path, definition: dict) -> Path:
-    """recipes/<family>/<target-id>/<framework>/serving.<model-id>.json beside agentx.yaml."""
+    """recipes/<family>/<target-id>/<framework>/serving.<model-id>.json beside mono.yaml."""
     return (
         Path(config).resolve().parent
         / "recipes"
@@ -196,17 +196,17 @@ def check_point_runtime(label: str, point: dict) -> None:
 
 
 def _check_source(source: dict, configured: dict) -> None:
-    """Require the recipe to come from the source agentx.yaml names for this run."""
+    """Require the recipe to come from the source mono.yaml names for this run."""
     kind = configured["kind"]
     _expect(
-        source.get("kind") == kind, f"recipe source.kind must be {kind!r}, as agentx.yaml recipe_source says"
+        source.get("kind") == kind, f"recipe source.kind must be {kind!r}, as mono.yaml recipe_source says"
     )
     key = SOURCE_LOCATORS[kind]
     extra = sorted(set(source) - {"kind", key})
     _expect(not extra, f"recipe source holds only kind and {key}; remove {extra}")
     _expect(
         source.get(key) == configured.get(key),
-        f"recipe source.{key} must be {configured.get(key)!r}, as agentx.yaml recipe_source says",
+        f"recipe source.{key} must be {configured.get(key)!r}, as mono.yaml recipe_source says",
     )
 
 
@@ -227,7 +227,7 @@ def template(path: Path | None = None) -> dict:
 
 
 def check_recipe(recipe: dict, definition: dict) -> None:
-    """Validate a recipe file against the schema 4 contract and agentx.yaml."""
+    """Validate a recipe file against the schema 4 contract and mono.yaml."""
     _expect(isinstance(recipe, dict) and recipe.get("schema") == SCHEMA, f"recipe schema must be {SCHEMA}")
     leaked = [key for key in TEMPLATE_TOP if key in recipe]
     _expect(
@@ -235,8 +235,8 @@ def check_recipe(recipe: dict, definition: dict) -> None:
     )
     leaked = [key for key in CI_TOP if key in recipe]
     _expect(not leaked, f"recipe contains fields plan reads from {ci_image.STACK.name}: {leaked}")
-    leaked = [key for key in AGENTX_TOP if key in recipe]
-    _expect(not leaked, f"recipe contains agentx.yaml-owned fields: {leaked}")
+    leaked = [key for key in CONFIG_OWNED if key in recipe]
+    _expect(not leaked, f"recipe contains mono.yaml-owned fields: {leaked}")
     leaked = [key for key in RUN_TOP if key in recipe]
     _expect(not leaked, f"recipe contains plan-owned fields: {leaked}")
     _expect(
@@ -311,12 +311,12 @@ def seal_selection(selection: dict) -> dict:
 
 
 def build_run(recipe: dict, definition: dict, image: str | None = None) -> dict:
-    """Add agentx.yaml identity, the pinned CI image, the schema's client and trace, and plan-owned fields:
+    """Add mono.yaml identity, the pinned CI image, the schema's client and trace, and plan-owned fields:
     exp_name, env, trace, arms, hashes and a sealed selection. image defaults to the framework's CI image now."""
     check_recipe(recipe, definition)
     image = image or ci_image.run_image(definition["framework"]["id"], definition["hardware"]["gpu_arch"])
     _expect(pinned_image(image), f"execution image {image!r} must be pinned by digest")
-    spec = {"schema": SCHEMA, **{key: copy.deepcopy(definition[key]) for key in AGENTX_TOP}}
+    spec = {"schema": SCHEMA, **{key: copy.deepcopy(definition[key]) for key in CONFIG_OWNED}}
     spec["image"] = {"run": image}
     spec.update(copy.deepcopy(recipe))
     fixed = template()
@@ -360,22 +360,6 @@ def full_selection(spec: dict) -> dict:
     }
     selection["spec_sha256"] = spec_sha256(spec)
     return seal_selection(selection)
-
-
-def narrow_selection(selection: dict, points: str | None, duration: int | None) -> dict:
-    """Restrict a selection to smoke points and an optional duration override."""
-    result = copy.deepcopy(selection)
-    if points:
-        wanted = [value.strip() for value in points.split(",")]
-        if len(set(wanted)) != len(wanted) or not all(wanted):
-            raise SelectionError("--points must list distinct ARM:CONC ids")
-        missing = sorted(set(wanted) - set(selection["points"]))
-        if missing:
-            raise SelectionError(f"points are not in the recipe selection: {missing}")
-        result["points"] = [p for p in selection["points"] if p in wanted]
-        result["points_requested"] = ",".join(result["points"])
-    result["duration"] = duration
-    return seal_selection(result)
 
 
 def validate_manifest(selection: dict) -> None:

@@ -14,12 +14,12 @@ from pathlib import Path
 import pytest
 import yaml
 from accuracy import model_config as accuracy_config
-from agentx import serving_config as sc
 from e2e_perf import client, launcher, plan
 from e2e_perf import model_config as e2e_config
 from e2e_perf.model_config import DEFAULT_CONFIG, groups, load_config, load_recipe, recipe_path
 from e2e_perf.runtime import switches
 from e2e_perf.utils import read_into_page_cache
+from mono import serving_config as sc
 from utils import image as ci_image
 from utils import inferencex, targets
 from utils.files import read_json
@@ -443,7 +443,7 @@ def test_the_latest_reviewer_comment_selects_the_pr_models(tmp_path):
         {"user": "alice", "body": "/e2e-perf-mi355x all"},
         {"user": "BOB", "body": "/e2e-perf-mi355x GLM53-FP8, missing"},
         {"user": "mallory", "body": "/e2e-perf-mi355x glm53-fp4"},
-        {"user": "alice", "body": "/agentx-mi355x glm53-fp4"},
+        {"user": "alice", "body": "/mono-mi355x glm53-fp4"},
     ]
     assert run_pr(tmp_path, comments) == 0
     manifest = read_json(tmp_path / "plan/manifest.json")
@@ -455,9 +455,9 @@ def test_the_latest_reviewer_comment_selects_the_pr_models(tmp_path):
     [
         [],
         [{"user": "mallory", "body": "/e2e-perf-mi355x all"}],
-        [{"user": "alice", "body": "/agentx-mi355x all"}],
+        [{"user": "alice", "body": "/mono-mi355x all"}],
     ],
-    ids=["none", "outsider", "agentx-command"],
+    ids=["none", "outsider", "mono-command"],
 )
 def test_a_pr_run_needs_an_allowlisted_reviewers_request(tmp_path, capsys, comments):
     assert run_pr(tmp_path, comments) == 1
@@ -663,7 +663,7 @@ def test_every_benchmark_runs_the_pinned_client():
     pin = inferencex.client()
     assert e2e_config.load_config()["client"] == pin
     assert accuracy_config.load_config()["client"]["inferencex"] == pin
-    # AgentX's and mono's plans copy the template's client into every run
+    # mono's plan copies the template's client into every run
     assert sc.template()["client"] == pin
 
 
@@ -674,7 +674,7 @@ def own_pin(path, config, edit):
     return path
 
 
-@pytest.mark.parametrize("benchmark", ["e2e_perf", "accuracy", "agentx"])
+@pytest.mark.parametrize("benchmark", ["e2e_perf", "accuracy", "mono"])
 def test_a_pin_of_its_own_is_refused(tmp_path, benchmark):
     pin = inferencex.client()
     if benchmark == "e2e_perf":

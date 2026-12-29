@@ -1,8 +1,8 @@
 # The mono kernel CI: each model/target/framework group's mono kernel, the framework's own (the baseline side,
 # AKLR off) against AKLR's (the aklr side, AKLR on), one AgentX point at concurrency 1 for `duration_s` a side.
 #
-# The entries have agentx.yaml's shape: recipe_source, aiter and advisory_env as there; a target is one of
-# ../targets.yaml, measured on its runner. Each side's recipe is
+# Each entry names its weights, its targets and frameworks, and for each the recipe_source its recipes were taken
+# from (and optionally aiter and advisory_env); a target is one of ../targets.yaml, measured on its runner. Each side's recipe is
 # recipes/<family>/<target>/<framework>/serving.<model>.<side>.json, an AgentX recipe of one point; a group
 # without a baseline recipe measures the AKLR side only. A group's known_failing (side, reason) names a side that
 # fails for a known reason: it is measured and shown failed, and the group counts as complete without it.
