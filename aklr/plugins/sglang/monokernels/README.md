@@ -249,6 +249,8 @@ kernel 如果写过 SGLang 的 cache，对比之后要把 SGLang 写入的内容
 9. kernel 的源码不 import `aklr`、`aiter`、`sglang`、`vllm`。要使用它们的辅助代码时，把文件复制进 kernel 的源码，并保留文件头和许可证。
 10. `tests/plugins/sglang/` 只测框架的部分：声明、登记、`choose_kernels`，用假的算子和假的 kernel。真实的 kernel 由评测检查。
 
+第 4 条在服务启动时检查，第 7 条不写会直接报错，第 9 条由评测的 `static_check` 检查。其余的程序查不了，要人工对照。
+
 ## 4 工作方式
 
 ### 4.1 启动时和每个 step

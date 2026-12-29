@@ -1,0 +1,3881 @@
+{
+  "kernel": "b5d1f37a",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "fb33e067cfbcebc8daeb4be16ffbb5f13b85503b0ba5c17e27916b74d6a3a7db",
+    "operator": "bd9620a7b59d2c26126436cdd06cc9910106dc2655698350de044598c222550a",
+    "reference": "2d228d13010fe4f746fba81529b2c44be85d7e7b5f5b7415a45ea8c47b9d5a47",
+    "baseline": "daf8d8ae1ae0b5ae52cb3d9aae679d607c43a0941cd3ab224418f3620344b4df",
+    "initializer": "a662f4a66a53f73e477dad363fefbf0dd506df0fe5d01be10db58f3a19634bb5",
+    "traces": {}
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 7}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.004824, "baseline_ms": 0.005667}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 8}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00478, "baseline_ms": 0.005603}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 14}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00495, "baseline_ms": 0.005321}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 21}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.005121, "baseline_ms": 0.005377}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 24}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.005085, "baseline_ms": 0.005347}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 28}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.005196, "baseline_ms": 0.005501}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 35}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.005162, "baseline_ms": 0.006151}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 40}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.005215, "baseline_ms": 0.006108}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 42}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00547, "baseline_ms": 0.006234}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 48}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.005582, "baseline_ms": 0.006323}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 49}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.005575, "baseline_ms": 0.006421}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 56}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.005648, "baseline_ms": 0.00654}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 70}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006712, "baseline_ms": 0.008913}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 72}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006709, "baseline_ms": 0.008868}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 77}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00615, "baseline_ms": 0.009031}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 91}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00642, "baseline_ms": 0.009052}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 96}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00646, "baseline_ms": 0.00892}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 98}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006547, "baseline_ms": 0.009028}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 104}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00662, "baseline_ms": 0.008969}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 105}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00734, "baseline_ms": 0.009099}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 112}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007358, "baseline_ms": 0.008984}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 120}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006821, "baseline_ms": 0.008991}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 126}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006922, "baseline_ms": 0.009118}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 128}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006942, "baseline_ms": 0.007678}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 133}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007595, "baseline_ms": 0.01259}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 136}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007613, "baseline_ms": 0.01239}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 140}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007704, "baseline_ms": 0.01238}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 144}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007744, "baseline_ms": 0.01238}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 147}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007791, "baseline_ms": 0.01265}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 152}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007825, "baseline_ms": 0.0124}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 154}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007847, "baseline_ms": 0.01255}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 160}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007897, "baseline_ms": 0.01238}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 161}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007791, "baseline_ms": 0.01259}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 168}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007948, "baseline_ms": 0.01244}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 176}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.008073, "baseline_ms": 0.01247}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 182}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.008148, "baseline_ms": 0.01259}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 184}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00806, "baseline_ms": 0.01246}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 189}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.008213, "baseline_ms": 0.01269}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 192}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.008142, "baseline_ms": 0.01246}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 196}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.008484, "baseline_ms": 0.01247}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 200}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.008408, "baseline_ms": 0.01247}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 203}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.008513, "baseline_ms": 0.01276}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 208}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.008512, "baseline_ms": 0.01251}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 210}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00855, "baseline_ms": 0.01264}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 216}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.008634, "baseline_ms": 0.01252}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 217}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.008608, "baseline_ms": 0.01271}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 224}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.008669, "baseline_ms": 0.01249}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 232}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.008817, "baseline_ms": 0.01255}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 238}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.009041, "baseline_ms": 0.01272}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 240}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.009061, "baseline_ms": 0.01261}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 245}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.009215, "baseline_ms": 0.0128}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 248}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.009187, "baseline_ms": 0.0126}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 252}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.009288, "baseline_ms": 0.01264}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 259}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01032, "baseline_ms": 0.02277}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 272}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01032, "baseline_ms": 0.02238}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 273}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01039, "baseline_ms": 0.02289}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 288}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01039, "baseline_ms": 0.02239}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 294}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0106, "baseline_ms": 0.02278}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 304}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01069, "baseline_ms": 0.02257}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 308}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01071, "baseline_ms": 0.02262}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 320}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01083, "baseline_ms": 0.02263}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 322}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01131, "baseline_ms": 0.0228}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 336}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01134, "baseline_ms": 0.02268}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 352}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01158, "baseline_ms": 0.02274}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 357}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01174, "baseline_ms": 0.0232}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 368}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01179, "baseline_ms": 0.02292}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 371}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01201, "baseline_ms": 0.02355}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 384}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01204, "baseline_ms": 0.01755}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 385}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0126, "baseline_ms": 0.0238}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 400}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01242, "baseline_ms": 0.0236}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 406}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01261, "baseline_ms": 0.02384}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 416}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01253, "baseline_ms": 0.02366}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 420}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01258, "baseline_ms": 0.0237}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 432}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01292, "baseline_ms": 0.02367}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 434}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01295, "baseline_ms": 0.02387}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 448}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01286, "baseline_ms": 0.02365}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 464}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01306, "baseline_ms": 0.02361}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 480}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01322, "baseline_ms": 0.02364}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 496}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01341, "baseline_ms": 0.02366}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 512}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01354, "baseline_ms": 0.01823}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 1024}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02091, "baseline_ms": 0.0339}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 1026}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02193, "baseline_ms": 0.0567}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 1032}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02198, "baseline_ms": 0.05639}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 1080}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02251, "baseline_ms": 0.05643}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 1144}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02316, "baseline_ms": 0.05638}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 1339}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02757, "baseline_ms": 0.0576}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 2054}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03634, "baseline_ms": 0.08479}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 3073}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0533, "baseline_ms": 0.1105}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 5133}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.08124, "baseline_ms": 0.1727}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 5160}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.08213, "baseline_ms": 0.1732}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 6154}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.09618, "baseline_ms": 0.2037}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.gemm_a16w16_activation@1",
+        "axes": {"m": {"fixed": 6248}, "n": {"fixed": 8192}, "k": {"fixed": 1024}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "w": {"tensor": {"dtype": "bfloat16"}},
+          "bias": {"tensor": null},
+          "dtype": {"scalar": "bfloat16"},
+          "y": {"tensor": null},
+          "config": {"scalar": null},
+          "activation": {"scalar": null},
+          "skip_reduce": {"scalar": false},
+          "kernel_type": {"scalar": "bandwidth_bound"},
+          "persistent": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.09599, "baseline_ms": 0.2018}}
+      ]
+    }
+  ]
+}

@@ -6,6 +6,10 @@
   "repeats": 3,
   "hashes": {
     "kernel": "88fd6ae6db884cbdeac38968552829bb523b4f671e338f8d8ab0c4b1d5957daa",
+    "operator": "f30a3e246466541eb95a69aced4f00f47e728f7e25cc0e9052df76be5a30e1cd",
+    "reference": "f3ddbef2841a905f7a5a8fe6646ee8fd1fa610358e7d197d305373b51bcc68ae",
+    "baseline": "eb5b9a702479eaed67714bfcbf40230f39612c3a154024f3a2fd8e7de863c60b",
+    "initializer": "0e0a22729bbc70e1a31f4105f4a307d7be03dcacf3afdb0b5ccc5bf25462fc59",
     "traces": {
       "traces/glm53.agentx.c1.mtp6.jsonl": "5ac320efc8629afdfcdbbef979e8749c8dea5a271e94a6c5b77e70d126fbfe61",
       "traces/glm53.agentx.c12.mtp1.jsonl": "0777caa62af3e99bfe2540c376e8ee77b7ef7c35347fce687504a86b11f1d758",
@@ -22,7 +26,10 @@
           "q": {"tensor": {"dtype": "float8_e4m3fn"}},
           "kv_buffer": {"tensor": {"dtype": "float8_e4m3fn"}},
           "o": {"tensor": {"dtype": "bfloat16"}},
-          "sm_scale": {"scalar": 0.0625}
+          "sm_scale": {"scalar": 0.0625},
+          "max_seqlen_q": {"scalar": 1},
+          "return_lse": {"scalar": false},
+          "cp_world_size": {"scalar": 1}
         },
         "traces": ["traces/glm53.agentx.c1.mtp6.jsonl", "traces/glm53.agentx.c6.mtp1.jsonl"]
       },
@@ -30,8 +37,25 @@
         {"task": "static_check", "passed": true, "metrics": {}},
         {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
         {"task": "cudagraph", "passed": true, "metrics": {}},
-        {"task": "torch_compile", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00941, "baseline_ms": 0.01671}}
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00945, "baseline_ms": 0.01719}}
       ]
     },
     {
@@ -42,7 +66,10 @@
           "q": {"tensor": {"dtype": "float8_e4m3fn"}},
           "kv_buffer": {"tensor": {"dtype": "float8_e4m3fn"}},
           "o": {"tensor": {"dtype": "bfloat16"}},
-          "sm_scale": {"scalar": 0.0625}
+          "sm_scale": {"scalar": 0.0625},
+          "max_seqlen_q": {"scalar": 1},
+          "return_lse": {"scalar": false},
+          "cp_world_size": {"scalar": 1}
         },
         "traces": ["traces/glm53.agentx.c2.mtp6.jsonl", "traces/glm53.agentx.c12.mtp1.jsonl"]
       },
@@ -50,8 +77,25 @@
         {"task": "static_check", "passed": true, "metrics": {}},
         {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
         {"task": "cudagraph", "passed": true, "metrics": {}},
-        {"task": "torch_compile", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01062, "baseline_ms": 0.019}}
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01052, "baseline_ms": 0.01889}}
       ]
     }
   ]

@@ -1,12 +1,17 @@
 # AKLR 的 Evaluation
 
-Evaluation 用来评测 kernel：计算结果是否正确，比引擎自己的实现快多少。引擎是指 aiter、SGLang 和 vLLM。它读入 kernel 文件和对应的算子，输出每个 kernel 的报告和结果文件。
+Evaluation 做两件事：
+
+- 检查算子的定义有没有写错。有错才报告。
+- 评测 kernel：计算结果是否正确，比引擎自己的实现快多少。每个 kernel 输出一份报告和一个结果文件。
+
+引擎是指 aiter、SGLang 和 vLLM。
 
 评测由若干个 task 组成，每个 task 是一项检查，例如检查正确性、测量速度。Evaluation 只负责运行 task，如实给出每个 task 的结果。一个 kernel 能不能被运行时使用，由 core 根据这些结果判断，规则在 `aklr/core/kernel/result.py` 的 `qualified`。
 
 | 文件或目录 | 内容 |
 |---|---|
-| `runner.py` | 评测的流程：评测哪些 kernel，按什么顺序，每个 kernel 依次经过各个 task |
+| `runner.py` | 评测的流程：检查哪些算子，评测哪些 kernel，按什么顺序，每个 kernel 依次经过各个 task |
 | `processes.py` | 管理评测用的进程：每张 GPU 一个进程，多卡算子用一组进程，以及进程超时的处理 |
 | `tasks/` | 各个 task |
 | `report.py` | 生成报告，写出结果文件 |
@@ -23,7 +28,7 @@ Evaluation 用来评测 kernel：计算结果是否正确，比引擎自己的�
 
 ```bash
 python3 -m aklr evaluate \
-    --kernels aklr/plugins/aiter/gemm/impls/gfx942/32f29bb3.json \
+    --kernels aklr/plugins/aiter/ops/gemm_op_a8w8/impls/gfx942/32f29bb3.json \
     --repeats 3 \
     --out /tmp/aklr_eval
 ```
@@ -37,19 +42,26 @@ m=2  n=6144  k=2048  n_blocks=48  k_blocks=16  static_check pass  correctness pa
 ...
 ```
 
-只检查 kernel 的源码，不需要 GPU：
+只做静态检查，不运行 kernel，不需要 GPU：
 
 ```bash
 python3 -m aklr evaluate --tasks static_check \
-    --kernels aklr/plugins/aiter/gemm/impls/gfx942/32f29bb3.json \
+    --kernels aklr/plugins/sglang/layers/activation \
     --out /tmp/aklr_eval
+```
+
+算子写错时，写明是哪个文件、哪里不对，命令返回 1。例如判据里多写了一个 `nothing`：
+
+```
+<仓库>/aklr/plugins/sglang/layers/activation/operator.py: static_check FAIL
+    sglang.silu_and_mul@1: criteria compare ['nothing', 'out'], the mutable tensors are ['out']
 ```
 
 参数：
 
 | 参数 | 含义 | 默认值 |
 |---|---|---|
-| `--kernels` | 要评测的 kernel 文件或目录，可以给多个。给目录时，评测它下面所有的 `impls/<架构>/*.json` | `aklr/plugins` 下所有适用于本机 GPU 架构的 kernel。只运行不需要 GPU 的 task 时是所有架构的 kernel |
+| `--kernels` | 要评测的 kernel 文件或目录，可以给多个。给目录时，评测它下面所有的 `impls/<架构>/*.json`，`static_check` 还检查它下面所有的算子，没有 kernel 的也检查 | `aklr/plugins` 下所有适用于本机 GPU 架构的 kernel。只运行不需要 GPU 的 task 时是所有架构的 kernel |
 | `--tasks` | 要运行的 task，用逗号分隔，按给出的顺序运行 | 全部 7 个 |
 | `--devices` | 使用哪几张 GPU，例如 `4,5,6,7` | 全部 |
 | `--seed` | 随机种子 | `0` |
@@ -68,21 +80,22 @@ kernel 文件必须放在算子目录的 `impls/<架构>/` 下，目录名里的
 
 ## 3 评测的过程
 
-1. 读入全部 kernel 文件。有 kernel 文件写得不对，或者有两个 kernel 的编号相同，直接报错退出，不评测任何 kernel。在一次评测里编号不能重复，即使这两个 kernel 属于不同的算子或不同的 GPU 架构。
-2. 跳过本机无法评测的 kernel，并打印原因。有两种情况：kernel 的架构与本机 GPU 不同；kernel 或算子声明的 `requires` 本机不满足。所有 kernel 都被跳过时，报错退出。只运行不需要 GPU 的 task 时不跳过任何 kernel。
-3. 检查剩下的 kernel。下面任何一项有问题，直接报错退出，不评测任何 kernel：
+1. `--tasks` 里有 `static_check` 时，先检查算子。一个 `operator.py` 里的算子有错，或者这个文件加载不了，就跳过它的 kernel，其他的照常评测。最后命令返回 1。
+2. 读入全部 kernel 文件。有 kernel 文件写得不对，或者有两个 kernel 的编号相同，直接报错退出，不评测任何 kernel。在一次评测里编号不能重复，即使这两个 kernel 属于不同的算子或不同的 GPU 架构。
+3. 跳过本机无法评测的 kernel，并打印原因。有两种情况：kernel 的架构与本机 GPU 不同；kernel 或算子声明的 `requires` 本机不满足。所有 kernel 都被跳过时，报错退出。只运行不需要 GPU 的 task 时不跳过任何 kernel。
+4. 检查剩下的 kernel。下面任何一项有问题，直接报错退出，不评测任何 kernel：
    - 算子的 Reference 比较的张量，与算子定义里会被写入的张量不一致。会被写入的张量是指所有输出，以及被原地修改的输入。
    - kernel 的 workload 引用的 trace 文件不存在。
    - 多卡算子的 kernel 需要的 GPU 数量超过 `--devices` 给出的数量。
-4. 单卡算子的 kernel 并行评测，每张 GPU 同时评测一个 kernel。
-5. 多卡算子（`DistOperator`）的 kernel 排在单卡之后，一次评测一个：
+5. 单卡算子的 kernel 并行评测，每张 GPU 同时评测一个 kernel。
+6. 多卡算子（`DistOperator`）的 kernel 排在单卡之后，一次评测一个：
    - 一条 workload 的 `ranks` 是它需要的 GPU 数量。评测在 `--devices` 的前 `ranks` 张 GPU 上各启动一个进程，这些进程组成一个 torch.distributed 进程组，其中每个进程称为一个 rank。
    - 每个进程开始时调用 Reference 和 Baseline 的 `setup()`，全部 task 通过后调用 `teardown()`。
    - 所有 rank 都通过，这条 workload 才算通过。耗时取最慢的 rank。
-6. 每个 kernel 按顺序经过各个 task。`static_check` 在主进程里运行，`race` 在模拟 GPU 的进程里运行，其余 task 在一个新的进程里运行，每个 kernel 一个进程。
-7. 一个 kernel 在某个 task 上只要有一条 workload 没通过，就不再运行后面的 task。
-8. 一个 kernel 在一个 task 上最多运行 30 分钟。进程报错、意外退出或超时，在这个进程里评测的 workload 在这个 task 上都记为不通过，原因写进报告。
-9. 报告和结果文件不等全部 kernel 结束才写：kernel 按顺序评测完一个，就写出一个。
+7. 每个 kernel 按顺序经过各个 task。`static_check` 在主进程里运行，`race` 在模拟 GPU 的进程里运行，其余 task 在一个新的进程里运行，每个 kernel 一个进程。
+8. 一个 kernel 在某个 task 上只要有一条 workload 没通过，就不再运行后面的 task。
+9. 一个 kernel 在一个 task 上最多运行 30 分钟。进程报错、意外退出或超时，在这个进程里评测的 workload 在这个 task 上都记为不通过，原因写进报告。`race` 不同：最多运行 5 分钟，报错或超时不算不通过，见 [TASK_LIST.md](TASK_LIST.md) 第 1.6 节。
+10. 报告和结果文件不等全部 kernel 结束才写：kernel 按顺序评测完一个，就写出一个。
 
 ## 4 输出
 

@@ -158,7 +158,7 @@ def test_an_operator_whose_reference_compares_other_than_its_mutable_tensors_is_
 ):
     write(operator, "000000b1", kernel_file([workload(4)]), results=None)
     monkeypatch.setattr(operator.reference, "criteria", {})
-    with pytest.raises(ValueError, match="the reference compares"):
+    with pytest.raises(ValueError, match="criteria compare"):
         list(evaluate(kernel_files([directory(operator)], None), STATIC, devices=[], seed=0, repeats=1))
 
 

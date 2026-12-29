@@ -17,11 +17,13 @@ from typing import Any
 import aklr.plugins
 from aklr.core.kernel import Kernel, KernelResults, TaskResult, WorkloadResult
 from aklr.core.logger import logger
-from aklr.core.operator import DistOperator, FixedValue, Operator, Tensor, Workload
+from aklr.core.operator import DistOperator, FixedValue, Operator, Workload
 from aklr.core.platform.device import arch, machine
 from aklr.core.platform.versions import unsatisfied_requirements
 from aklr.evaluation.processes import Processes, each_on_a_device
 from aklr.evaluation.tasks.base import Task
+from aklr.evaluation.tasks.static_check import check_operator
+from aklr.evaluation.tasks.static_check.operator_definition import CriteriaMatchTheMutableTensors
 
 
 def kernel_files(given: list[Path] | None, device_arch: str | None) -> list[Path]:
@@ -38,6 +40,50 @@ def kernel_files(given: list[Path] | None, device_arch: str | None) -> list[Path
         else:
             files.append(path)
     return files
+
+
+def operator_files(given: list[Path] | None) -> list[Path]:
+    """The operator.py files under the directories given, and those of the kernel files given or under them;
+    none given, every one's.
+    """
+    given = given or [Path(aklr.plugins.__file__).parent]
+    found = [file for path in given if path.is_dir() for file in sorted(path.rglob("operator.py"))]
+    found += [_operator_file(kernel) for kernel in kernel_files(given, None)]
+    return list(dict.fromkeys(file.resolve() for file in found))
+
+
+def check_operators(files: list[Path]) -> dict[Path, list[str]]:
+    """What is wrong with the operators in the operator.py files, by static_check's rules, for each file with
+    something wrong. One that does not load does not stop the others from being checked.
+    """
+    wrong: dict[Path, list[str]] = {}
+    defined_in: dict[str, Path] = {}  # by an operator's name
+    for file in files:
+        try:
+            operators = _operators_defined_in(_imported(file))
+        except Exception as e:  # noqa: BLE001 - whatever the file raises is the finding
+            wrong[file] = [f"does not load: {type(e).__name__}: {e}"]
+            continue
+        found = []
+        for operator in operators:
+            if operator.name in defined_in:
+                found.append(f"{operator.name}: {defined_in[operator.name]} has an operator of the name too")
+            defined_in[operator.name] = file
+            found += [f"{operator.name}: {what}" for what in check_operator(operator)]
+        if found:
+            wrong[file] = found
+    return wrong
+
+
+def without_kernels_of(paths: list[Path], wrong: dict[Path, list[str]]) -> list[Path]:
+    """The kernel files at paths, but those whose operator.py is among the wrong: a warning tells of each."""
+    kept = []
+    for path in paths:
+        if _operator_file(path).resolve() in wrong:
+            logger.warning("%s is not tested: its operator's file has something wrong", path.stem)
+        else:
+            kept.append(path)
+    return kept
 
 
 def evaluate(
@@ -59,7 +105,9 @@ def evaluate(
         kernels = _testable_kernels(kernels, operators, devices[0])
     # what is wrong before any kernel is tested, not when its turn comes: so too a missing trace, below
     for operator in {operators[kernel.id] for kernel in kernels}:
-        _check_criteria(operator)
+        # by static_check's rule, which may not be among the tasks
+        for what in CriteriaMatchTheMutableTensors().check(operator):
+            raise ValueError(f"{operator.name}: {what}")
     for kernel in kernels:
         needed = _devices_needed(kernel, operators[kernel.id])
         if on_gpu and needed > len(devices):
@@ -102,15 +150,12 @@ def read_kernel(path: Path) -> tuple[Kernel, type[Operator]]:
     """
     data = json.loads(path.read_text())
     directory = path.resolve().parent
-    operator_file = directory.parent.parent / "operator.py"
+    operator_file = _operator_file(path)
     if not operator_file.is_file():
         raise ValueError(f"{path} is not in an operator's impls/<arch>/: there is no {operator_file}")
     module = _imported(operator_file)
-    for value in vars(module).values():  # the operators defined in it, as aklr.plugins takes them
-        defined_here = (
-            isinstance(value, type) and issubclass(value, Operator) and value.__module__ == module.__name__
-        )
-        if defined_here and getattr(value, "name", None) == data["operator"]:
+    for value in _operators_defined_in(module):
+        if value.name == data["operator"]:
             kernel = Kernel.from_json(path.stem, value, data)
             if kernel.arch != directory.name:
                 raise ValueError(
@@ -118,6 +163,24 @@ def read_kernel(path: Path) -> tuple[Kernel, type[Operator]]:
                 )
             return kernel, value
     raise ValueError(f"{path} is a kernel of {data['operator']}, which {operator_file} does not define")
+
+
+def _operator_file(kernel_file: Path) -> Path:
+    """Where the operator of the kernel in <directory>/impls/<arch>/<id>.json is defined."""
+    return kernel_file.resolve().parent.parent.parent / "operator.py"
+
+
+def _operators_defined_in(module: ModuleType) -> list[type[Operator]]:
+    """The operators of a module. Imported ones and shared base classes are left out."""
+    return [
+        value
+        for value in vars(module).values()
+        if isinstance(value, type)
+        and issubclass(value, Operator)
+        and value.__module__ == module.__name__
+        and hasattr(value, "definition")
+        and hasattr(value, "name")
+    ]
 
 
 def _imported(file: Path) -> ModuleType:
@@ -158,24 +221,6 @@ def _testable_kernels(
     if not testable:
         raise ValueError("no kernel can be tested here")
     return testable
-
-
-def _check_criteria(operator: type[Operator]) -> None:
-    """Raises unless the reference compares the tensors the function changes, each and no other: the
-    Definition's mutable ones.
-    """
-    definition = operator.definition
-    mutable = {
-        name
-        for name, arg in (definition.inputs | definition.outputs).items()
-        if isinstance(arg, Tensor) and arg.mutable
-    }
-    compared = set(operator.reference.criteria)
-    if compared != mutable:
-        raise ValueError(
-            f"{operator.name}: the reference compares {sorted(compared)},"
-            f" the mutable tensors are {sorted(mutable)}"
-        )
 
 
 def _devices_needed(kernel: Kernel, operator: type[Operator]) -> int:

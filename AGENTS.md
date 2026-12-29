@@ -4,9 +4,10 @@
 
 | 任务 | 先读的文档 |
 |---|---|
-| 编写或修改一个 kernel | [aklr/core/README.md](aklr/core/README.md) 第 3 节，[aklr/evaluation/README.md](aklr/evaluation/README.md)，以及该算子所在模块的 README |
-| 新增一个算子，或把算子接入 aiter、SGLang、vLLM | [aklr/core/README.md](aklr/core/README.md) 第 2 节，[aklr/plugins/README.md](aklr/plugins/README.md)，以及对应模块的 README |
+| 编写或修改一个 kernel | [docs/rules.md](docs/rules.md)，[aklr/core/README.md](aklr/core/README.md) 第 3 节，[aklr/evaluation/README.md](aklr/evaluation/README.md)，以及该算子所在模块的 README |
+| 新增一个算子，或把算子接入 aiter、SGLang、vLLM | [docs/rules.md](docs/rules.md)，[aklr/core/README.md](aklr/core/README.md) 第 2 节，[aklr/plugins/README.md](aklr/plugins/README.md)，以及对应模块的 README |
 | 修改 Python 代码 | [docs/code_style.md](docs/code_style.md) |
+| review 一个 PR | [docs/rules.md](docs/rules.md) |
 | 编写或修改测试 | [tests/README.md](tests/README.md) |
 
 模块是 `aklr/plugins/` 下的一种接管方式，例如 `sglang/kernels/`。各个模块的 README 列在 [aklr/plugins/README.md](aklr/plugins/README.md) 第 1 节。

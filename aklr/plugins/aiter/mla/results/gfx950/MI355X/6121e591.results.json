@@ -1,0 +1,978 @@
+{
+  "kernel": "6121e591",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "645946677b5d734e0101a10b80b5f590cc36bf5d289f4e668d80dac8ff5a4498",
+    "operator": "f30a3e246466541eb95a69aced4f00f47e728f7e25cc0e9052df76be5a30e1cd",
+    "reference": "f3ddbef2841a905f7a5a8fe6646ee8fd1fa610358e7d197d305373b51bcc68ae",
+    "baseline": "eb5b9a702479eaed67714bfcbf40230f39612c3a154024f3a2fd8e7de863c60b",
+    "initializer": "0e0a22729bbc70e1a31f4105f4a307d7be03dcacf3afdb0b5ccc5bf25462fc59",
+    "traces": {
+      "traces/kimik3.dcp8.c10.mtp8.jsonl": "5e7c7530c03f919e081b3769408787519f9d3035f12ac0570f55af01e1901aff",
+      "traces/kimik3.dcp8.c12.mtp8.jsonl": "9d2f4938f65671433ddea1644f8b3f297a6496226235e44a0c0b19333d472620",
+      "traces/kimik3.dcp8.c14.mtp8.jsonl": "f305d725d856d4aac2e16a8cfe9592598110537d9d22e235e77dca444f979267",
+      "traces/kimik3.dcp8.c16.mtp8.jsonl": "cb65a4cee097a07040f95ca02e5b765495386bbcc6bb9c2578de0b42bc7c1dc8",
+      "traces/kimik3.dcp8.c18.mtp8.jsonl": "38b953fec1bc752186e89c5f99a35aa16306f2957cdd3592598c11decb26ecda",
+      "traces/kimik3.dcp8.c20.mtp8.jsonl": "cd28ff016ec6d683527b65f4289ddb82e5c06752284e7680da3c612f952115b9",
+      "traces/kimik3.dcp8.c22.mtp8.jsonl": "6596ba76f56cb54d478275747dc23c74b58e05dfd1b9e2891c3f6976246606ef",
+      "traces/kimik3.dcp8.c24.mtp8.jsonl": "310f5eb82c697b8384c98ee2277e2d0c1f161d0f159d9891a823700caf158ca5",
+      "traces/kimik3.dcp8.c26.mtp8.jsonl": "738346c1d2429d55fe6da8776117a2b09cc0cf1d590c516bfc1a76c34f836be0",
+      "traces/kimik3.dcp8.c28.mtp8.jsonl": "cc7b268bdc44bf9135e3d0b100d2dd0c48fd5fbd7aa16dbd718070faf1152a2b",
+      "traces/kimik3.dcp8.c3.mtp8.jsonl": "3a144a015f4b0408c1b86ed0bc5ac6bfc321ecaec0d820d5bece42966f7da99c",
+      "traces/kimik3.dcp8.c30.mtp8.jsonl": "09a9d41d4d0325cad8c2824a43afb2b2834e15273d0c7e852ab1107a193a64b7",
+      "traces/kimik3.dcp8.c4.mtp8.jsonl": "044a44416827b723d146188375107bb9f00b8bbd266d5f01b925b234f57d1e79",
+      "traces/kimik3.dcp8.c40.mtp8.jsonl": "a183f6e8be510b9d72cb72e556df23251cdc7bc30b470346c81ba03edda787f9",
+      "traces/kimik3.dcp8.c44.mtp8.jsonl": "63984d543e8bb41b7eff0eb9cb7be4311d2c93408f6f5f7ff161d684f7e7602e",
+      "traces/kimik3.dcp8.c48.mtp8.jsonl": "a13d3adb278769861a3037df2fb08743e3f75773ca7d9aee759776c8d939a7dd",
+      "traces/kimik3.dcp8.c5.mtp8.jsonl": "2090f1ff4cdfccee4a34cddd759c0f4def6242153108964bdbbade5e07901cdd",
+      "traces/kimik3.dcp8.c6.mtp8.jsonl": "cc9fcc572e525225867c8bdb7801b18f23df8f50c501a965a2344bb96c2cb0db",
+      "traces/kimik3.dcp8.c7.mtp8.jsonl": "81e99d533ee450c9463fc0ec6ff52b4e21ad35d354a68ad75e19b314855c78ac",
+      "traces/kimik3.dcp8.c8.mtp8.jsonl": "44b3c9da5d6940d0653b35f1b24149ceccbd35748455e2a1c8fe970ef5ffe8a0"
+    }
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "aiter.mla_decode_fwd@1",
+        "axes": {
+          "n_tokens": {"fixed": 24},
+          "requests": {"fixed": 3},
+          "heads": {"fixed": 128},
+          "d_qk": {"fixed": 576},
+          "d_v": {"fixed": 512}
+        },
+        "inputs": {
+          "q": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_buffer": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "o": {"tensor": {"dtype": "bfloat16"}},
+          "max_seqlen_q": {"scalar": 8},
+          "sm_scale": {"scalar": 0.07216878235340118},
+          "return_lse": {"scalar": true},
+          "g_kv_indptr": {"tensor": {"dtype": "int32"}},
+          "cp_world_size": {"scalar": 8}
+        },
+        "traces": ["traces/kimik3.dcp8.c3.mtp8.jsonl"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.07109, "baseline_ms": 0.114}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mla_decode_fwd@1",
+        "axes": {
+          "n_tokens": {"fixed": 32},
+          "requests": {"fixed": 4},
+          "heads": {"fixed": 128},
+          "d_qk": {"fixed": 576},
+          "d_v": {"fixed": 512}
+        },
+        "inputs": {
+          "q": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_buffer": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "o": {"tensor": {"dtype": "bfloat16"}},
+          "max_seqlen_q": {"scalar": 8},
+          "sm_scale": {"scalar": 0.07216878235340118},
+          "return_lse": {"scalar": true},
+          "g_kv_indptr": {"tensor": {"dtype": "int32"}},
+          "cp_world_size": {"scalar": 8}
+        },
+        "traces": ["traces/kimik3.dcp8.c4.mtp8.jsonl"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.05144, "baseline_ms": 0.06291}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mla_decode_fwd@1",
+        "axes": {
+          "n_tokens": {"fixed": 40},
+          "requests": {"fixed": 5},
+          "heads": {"fixed": 128},
+          "d_qk": {"fixed": 576},
+          "d_v": {"fixed": 512}
+        },
+        "inputs": {
+          "q": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_buffer": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "o": {"tensor": {"dtype": "bfloat16"}},
+          "max_seqlen_q": {"scalar": 8},
+          "sm_scale": {"scalar": 0.07216878235340118},
+          "return_lse": {"scalar": true},
+          "g_kv_indptr": {"tensor": {"dtype": "int32"}},
+          "cp_world_size": {"scalar": 8}
+        },
+        "traces": ["traces/kimik3.dcp8.c5.mtp8.jsonl"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.05964, "baseline_ms": 0.08249}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mla_decode_fwd@1",
+        "axes": {
+          "n_tokens": {"fixed": 48},
+          "requests": {"fixed": 6},
+          "heads": {"fixed": 128},
+          "d_qk": {"fixed": 576},
+          "d_v": {"fixed": 512}
+        },
+        "inputs": {
+          "q": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_buffer": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "o": {"tensor": {"dtype": "bfloat16"}},
+          "max_seqlen_q": {"scalar": 8},
+          "sm_scale": {"scalar": 0.07216878235340118},
+          "return_lse": {"scalar": true},
+          "g_kv_indptr": {"tensor": {"dtype": "int32"}},
+          "cp_world_size": {"scalar": 8}
+        },
+        "traces": ["traces/kimik3.dcp8.c6.mtp8.jsonl"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.06613, "baseline_ms": 0.09219}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mla_decode_fwd@1",
+        "axes": {
+          "n_tokens": {"fixed": 56},
+          "requests": {"fixed": 7},
+          "heads": {"fixed": 128},
+          "d_qk": {"fixed": 576},
+          "d_v": {"fixed": 512}
+        },
+        "inputs": {
+          "q": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_buffer": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "o": {"tensor": {"dtype": "bfloat16"}},
+          "max_seqlen_q": {"scalar": 8},
+          "sm_scale": {"scalar": 0.07216878235340118},
+          "return_lse": {"scalar": true},
+          "g_kv_indptr": {"tensor": {"dtype": "int32"}},
+          "cp_world_size": {"scalar": 8}
+        },
+        "traces": ["traces/kimik3.dcp8.c7.mtp8.jsonl"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.07228, "baseline_ms": 0.1021}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mla_decode_fwd@1",
+        "axes": {
+          "n_tokens": {"fixed": 64},
+          "requests": {"fixed": 8},
+          "heads": {"fixed": 128},
+          "d_qk": {"fixed": 576},
+          "d_v": {"fixed": 512}
+        },
+        "inputs": {
+          "q": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_buffer": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "o": {"tensor": {"dtype": "bfloat16"}},
+          "max_seqlen_q": {"scalar": 8},
+          "sm_scale": {"scalar": 0.07216878235340118},
+          "return_lse": {"scalar": true},
+          "g_kv_indptr": {"tensor": {"dtype": "int32"}},
+          "cp_world_size": {"scalar": 8}
+        },
+        "traces": ["traces/kimik3.dcp8.c8.mtp8.jsonl"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.07643, "baseline_ms": 0.08769}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mla_decode_fwd@1",
+        "axes": {
+          "n_tokens": {"fixed": 80},
+          "requests": {"fixed": 10},
+          "heads": {"fixed": 128},
+          "d_qk": {"fixed": 576},
+          "d_v": {"fixed": 512}
+        },
+        "inputs": {
+          "q": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_buffer": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "o": {"tensor": {"dtype": "bfloat16"}},
+          "max_seqlen_q": {"scalar": 8},
+          "sm_scale": {"scalar": 0.07216878235340118},
+          "return_lse": {"scalar": true},
+          "g_kv_indptr": {"tensor": {"dtype": "int32"}},
+          "cp_world_size": {"scalar": 8}
+        },
+        "traces": ["traces/kimik3.dcp8.c10.mtp8.jsonl"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.09151, "baseline_ms": 0.1174}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mla_decode_fwd@1",
+        "axes": {
+          "n_tokens": {"fixed": 96},
+          "requests": {"fixed": 12},
+          "heads": {"fixed": 128},
+          "d_qk": {"fixed": 576},
+          "d_v": {"fixed": 512}
+        },
+        "inputs": {
+          "q": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_buffer": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "o": {"tensor": {"dtype": "bfloat16"}},
+          "max_seqlen_q": {"scalar": 8},
+          "sm_scale": {"scalar": 0.07216878235340118},
+          "return_lse": {"scalar": true},
+          "g_kv_indptr": {"tensor": {"dtype": "int32"}},
+          "cp_world_size": {"scalar": 8}
+        },
+        "traces": ["traces/kimik3.dcp8.c12.mtp8.jsonl"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.103, "baseline_ms": 0.1616}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mla_decode_fwd@1",
+        "axes": {
+          "n_tokens": {"fixed": 112},
+          "requests": {"fixed": 14},
+          "heads": {"fixed": 128},
+          "d_qk": {"fixed": 576},
+          "d_v": {"fixed": 512}
+        },
+        "inputs": {
+          "q": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_buffer": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "o": {"tensor": {"dtype": "bfloat16"}},
+          "max_seqlen_q": {"scalar": 8},
+          "sm_scale": {"scalar": 0.07216878235340118},
+          "return_lse": {"scalar": true},
+          "g_kv_indptr": {"tensor": {"dtype": "int32"}},
+          "cp_world_size": {"scalar": 8}
+        },
+        "traces": ["traces/kimik3.dcp8.c14.mtp8.jsonl"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.1161, "baseline_ms": 0.1423}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mla_decode_fwd@1",
+        "axes": {
+          "n_tokens": {"fixed": 128},
+          "requests": {"fixed": 16},
+          "heads": {"fixed": 128},
+          "d_qk": {"fixed": 576},
+          "d_v": {"fixed": 512}
+        },
+        "inputs": {
+          "q": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_buffer": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "o": {"tensor": {"dtype": "bfloat16"}},
+          "max_seqlen_q": {"scalar": 8},
+          "sm_scale": {"scalar": 0.07216878235340118},
+          "return_lse": {"scalar": true},
+          "g_kv_indptr": {"tensor": {"dtype": "int32"}},
+          "cp_world_size": {"scalar": 8}
+        },
+        "traces": ["traces/kimik3.dcp8.c16.mtp8.jsonl"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.1223, "baseline_ms": 0.129}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mla_decode_fwd@1",
+        "axes": {
+          "n_tokens": {"fixed": 144},
+          "requests": {"fixed": 18},
+          "heads": {"fixed": 128},
+          "d_qk": {"fixed": 576},
+          "d_v": {"fixed": 512}
+        },
+        "inputs": {
+          "q": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_buffer": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "o": {"tensor": {"dtype": "bfloat16"}},
+          "max_seqlen_q": {"scalar": 8},
+          "sm_scale": {"scalar": 0.07216878235340118},
+          "return_lse": {"scalar": true},
+          "g_kv_indptr": {"tensor": {"dtype": "int32"}},
+          "cp_world_size": {"scalar": 8}
+        },
+        "traces": ["traces/kimik3.dcp8.c18.mtp8.jsonl"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.3487, "baseline_ms": 0.5005}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mla_decode_fwd@1",
+        "axes": {
+          "n_tokens": {"fixed": 160},
+          "requests": {"fixed": 20},
+          "heads": {"fixed": 128},
+          "d_qk": {"fixed": 576},
+          "d_v": {"fixed": 512}
+        },
+        "inputs": {
+          "q": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_buffer": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "o": {"tensor": {"dtype": "bfloat16"}},
+          "max_seqlen_q": {"scalar": 8},
+          "sm_scale": {"scalar": 0.07216878235340118},
+          "return_lse": {"scalar": true},
+          "g_kv_indptr": {"tensor": {"dtype": "int32"}},
+          "cp_world_size": {"scalar": 8}
+        },
+        "traces": ["traces/kimik3.dcp8.c20.mtp8.jsonl"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.3743, "baseline_ms": 0.5066}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mla_decode_fwd@1",
+        "axes": {
+          "n_tokens": {"fixed": 176},
+          "requests": {"fixed": 22},
+          "heads": {"fixed": 128},
+          "d_qk": {"fixed": 576},
+          "d_v": {"fixed": 512}
+        },
+        "inputs": {
+          "q": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_buffer": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "o": {"tensor": {"dtype": "bfloat16"}},
+          "max_seqlen_q": {"scalar": 8},
+          "sm_scale": {"scalar": 0.07216878235340118},
+          "return_lse": {"scalar": true},
+          "g_kv_indptr": {"tensor": {"dtype": "int32"}},
+          "cp_world_size": {"scalar": 8}
+        },
+        "traces": ["traces/kimik3.dcp8.c22.mtp8.jsonl"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.417, "baseline_ms": 0.5088}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mla_decode_fwd@1",
+        "axes": {
+          "n_tokens": {"fixed": 192},
+          "requests": {"fixed": 24},
+          "heads": {"fixed": 128},
+          "d_qk": {"fixed": 576},
+          "d_v": {"fixed": 512}
+        },
+        "inputs": {
+          "q": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_buffer": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "o": {"tensor": {"dtype": "bfloat16"}},
+          "max_seqlen_q": {"scalar": 8},
+          "sm_scale": {"scalar": 0.07216878235340118},
+          "return_lse": {"scalar": true},
+          "g_kv_indptr": {"tensor": {"dtype": "int32"}},
+          "cp_world_size": {"scalar": 8}
+        },
+        "traces": ["traces/kimik3.dcp8.c24.mtp8.jsonl"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.4477, "baseline_ms": 0.5143}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mla_decode_fwd@1",
+        "axes": {
+          "n_tokens": {"fixed": 208},
+          "requests": {"fixed": 26},
+          "heads": {"fixed": 128},
+          "d_qk": {"fixed": 576},
+          "d_v": {"fixed": 512}
+        },
+        "inputs": {
+          "q": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_buffer": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "o": {"tensor": {"dtype": "bfloat16"}},
+          "max_seqlen_q": {"scalar": 8},
+          "sm_scale": {"scalar": 0.07216878235340118},
+          "return_lse": {"scalar": true},
+          "g_kv_indptr": {"tensor": {"dtype": "int32"}},
+          "cp_world_size": {"scalar": 8}
+        },
+        "traces": ["traces/kimik3.dcp8.c26.mtp8.jsonl"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.4933, "baseline_ms": 0.5218}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mla_decode_fwd@1",
+        "axes": {
+          "n_tokens": {"fixed": 224},
+          "requests": {"fixed": 28},
+          "heads": {"fixed": 128},
+          "d_qk": {"fixed": 576},
+          "d_v": {"fixed": 512}
+        },
+        "inputs": {
+          "q": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_buffer": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "o": {"tensor": {"dtype": "bfloat16"}},
+          "max_seqlen_q": {"scalar": 8},
+          "sm_scale": {"scalar": 0.07216878235340118},
+          "return_lse": {"scalar": true},
+          "g_kv_indptr": {"tensor": {"dtype": "int32"}},
+          "cp_world_size": {"scalar": 8}
+        },
+        "traces": ["traces/kimik3.dcp8.c28.mtp8.jsonl"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.5318, "baseline_ms": 0.5335}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mla_decode_fwd@1",
+        "axes": {
+          "n_tokens": {"fixed": 240},
+          "requests": {"fixed": 30},
+          "heads": {"fixed": 128},
+          "d_qk": {"fixed": 576},
+          "d_v": {"fixed": 512}
+        },
+        "inputs": {
+          "q": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_buffer": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "o": {"tensor": {"dtype": "bfloat16"}},
+          "max_seqlen_q": {"scalar": 8},
+          "sm_scale": {"scalar": 0.07216878235340118},
+          "return_lse": {"scalar": true},
+          "g_kv_indptr": {"tensor": {"dtype": "int32"}},
+          "cp_world_size": {"scalar": 8}
+        },
+        "traces": ["traces/kimik3.dcp8.c30.mtp8.jsonl"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.5686, "baseline_ms": 0.5508}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mla_decode_fwd@1",
+        "axes": {
+          "n_tokens": {"fixed": 320},
+          "requests": {"fixed": 40},
+          "heads": {"fixed": 128},
+          "d_qk": {"fixed": 576},
+          "d_v": {"fixed": 512}
+        },
+        "inputs": {
+          "q": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_buffer": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "o": {"tensor": {"dtype": "bfloat16"}},
+          "max_seqlen_q": {"scalar": 8},
+          "sm_scale": {"scalar": 0.07216878235340118},
+          "return_lse": {"scalar": true},
+          "g_kv_indptr": {"tensor": {"dtype": "int32"}},
+          "cp_world_size": {"scalar": 8}
+        },
+        "traces": ["traces/kimik3.dcp8.c40.mtp8.jsonl"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.7508, "baseline_ms": 0.9377}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mla_decode_fwd@1",
+        "axes": {
+          "n_tokens": {"fixed": 352},
+          "requests": {"fixed": 44},
+          "heads": {"fixed": 128},
+          "d_qk": {"fixed": 576},
+          "d_v": {"fixed": 512}
+        },
+        "inputs": {
+          "q": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_buffer": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "o": {"tensor": {"dtype": "bfloat16"}},
+          "max_seqlen_q": {"scalar": 8},
+          "sm_scale": {"scalar": 0.07216878235340118},
+          "return_lse": {"scalar": true},
+          "g_kv_indptr": {"tensor": {"dtype": "int32"}},
+          "cp_world_size": {"scalar": 8}
+        },
+        "traces": ["traces/kimik3.dcp8.c44.mtp8.jsonl"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.8362, "baseline_ms": 0.9437}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mla_decode_fwd@1",
+        "axes": {
+          "n_tokens": {"fixed": 384},
+          "requests": {"fixed": 48},
+          "heads": {"fixed": 128},
+          "d_qk": {"fixed": 576},
+          "d_v": {"fixed": 512}
+        },
+        "inputs": {
+          "q": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_buffer": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "o": {"tensor": {"dtype": "bfloat16"}},
+          "max_seqlen_q": {"scalar": 8},
+          "sm_scale": {"scalar": 0.07216878235340118},
+          "return_lse": {"scalar": true},
+          "g_kv_indptr": {"tensor": {"dtype": "int32"}},
+          "cp_world_size": {"scalar": 8}
+        },
+        "traces": ["traces/kimik3.dcp8.c48.mtp8.jsonl"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {
+          "task": "torch_compile",
+          "passed": true,
+          "metrics": {},
+          "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
+        },
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.898, "baseline_ms": 0.945}}
+      ]
+    }
+  ]
+}

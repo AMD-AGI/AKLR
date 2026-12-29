@@ -15,6 +15,8 @@ from aklr.core.platform.device import Arch
 
 # each also what its kernels must name a version of in requires
 LANGUAGES = ("triton", "flydsl", "hip", "asm")
+# how to optimize, and nothing else: macros and includes belong in the sources, where they are checked
+COMPILE_FLAG = re.compile(r"-O\w+|-f[\w=.,+-]+|-mllvm -[\w=.,+-]+")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -37,6 +39,7 @@ class Kernel:
     sources: dict[str, str]  # file -> source
     # file::function, called as entry is, that compiles what entry launches; None: not compiled ahead
     precompile: str | None = None
+    compile_flags: tuple[str, ...] = ()  # hip only: given to hipcc after AKLR's own, so they win
 
     @classmethod
     def from_json(cls, kernel_id: str, operator: type[Operator], data: dict[str, Any]) -> "Kernel":
@@ -63,6 +66,7 @@ class Kernel:
             entry=data["entry"],
             sources=data["sources"],
             precompile=data.get("precompile"),
+            compile_flags=_compile_flags(data),
         )
         if not kernel.description:
             raise ValueError("the description is empty")
@@ -84,6 +88,7 @@ class Kernel:
 
     def to_json(self) -> dict[str, Any]:
         precompile = {} if self.precompile is None else {"precompile": self.precompile}
+        compile_flags = {"compile_flags": list(self.compile_flags)} if self.compile_flags else {}
         return {
             "operator": self.operator,
             "description": self.description,
@@ -94,6 +99,7 @@ class Kernel:
             "requires": self.requires,
             "entry": self.entry,
             **precompile,
+            **compile_flags,
             "sources": self.sources,
         }
 
@@ -102,8 +108,20 @@ class Kernel:
         precompile, which changes nothing of a call. Results are checked against it, and build names its
         directory after it.
         """
-        code = json.dumps([self.language, self.requires, self.entry, self.sources], sort_keys=True)
-        return hashlib.sha256(code.encode()).hexdigest()
+        code = [self.language, self.requires, self.entry, self.sources]
+        if self.compile_flags:  # only then, so that kernels without keep their hash and results
+            code.append(self.compile_flags)
+        return hashlib.sha256(json.dumps(code, sort_keys=True).encode()).hexdigest()
+
+
+def _compile_flags(data: dict[str, Any]) -> tuple[str, ...]:
+    """The compile flags in a kernel's JSON. Raises unless it is a hip kernel's and each is a COMPILE_FLAG."""
+    flags = data.get("compile_flags", [])
+    if flags and data["language"] != "hip":
+        raise ValueError(f"compile_flags are for hip, not {data['language']}")
+    if not isinstance(flags, list) or not all(COMPILE_FLAG.fullmatch(str(flag)) for flag in flags):
+        raise ValueError(f"compile_flags {flags!r} is not a list of -O, -f and '-mllvm -option' flags")
+    return tuple(flags)
 
 
 def _check_sources(kernel: Kernel) -> None:

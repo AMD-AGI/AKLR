@@ -32,6 +32,9 @@ concurrency:
 jobs:
   lint:
     runs-on: ubuntu-latest
+    outputs:
+      # the image of tests, which a job's container has to know before the job starts
+      tests-image: ${{ steps.image.outputs.image }}
     steps:
       - uses: actions/checkout@v4
       - &setup_python
@@ -41,9 +44,46 @@ jobs:
       # the mypy hook runs the mypy installed here
       - run: python -m pip install -r requirements.txt
       - run: pre-commit run --all-files --show-diff-on-failure
+      - name: choose the image of tests
+        id: image
+        run: echo "image=$(jq -r .aiter_image.gfx942 stack.json)" >> "$GITHUB_OUTPUT"
 
-  static-check:
+  # docs/ci.md, section 4.2. On a GPU of CI's, where the tests that need a GPU, ROCm or aiter run too
+  tests:
     needs: lint
+    # not for a fork, whose code is not to run on CI's machines, nor for a label other than ci:eval
+    if: &on_ci_machines >-
+      github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.action != 'labeled' || github.event.label.name == 'ci:eval'))
+    # Fixed on aklr-gpu-mi300x machine
+    runs-on: aklr-gpu-mi300x
+    timeout-minutes: 120
+    container:
+      image: ${{ needs.lint.outputs.tests-image }}
+      # a runner in Kubernetes goes by its own settings instead
+      options: &gpu_options >-
+        --device=/dev/kfd --device=/dev/dri --ipc=host --security-opt=seccomp=unconfined --ulimit memlock=-1:-1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: run the tests with the aiter of stack.json
+        run: |
+          # GitHub's HOME is a directory of the machine, which would keep what is compiled for the next job
+          HOME=$(mktemp -d)
+          export HOME
+          echo '::group::Install aiter, AKLR and pytest'
+          bash scripts/install_aiter.sh
+          python3 -m pip install "$(grep '^pytest==' requirements.txt)"
+          echo '::endgroup::'
+          python3 -m pytest tests -rs
+
+  # docs/ci.md, section 4.1
+  static-check:
+    needs: [lint, tests]
+    # after tests, or after lint alone where tests is not to run
+    if: >-
+      !cancelled() && needs.lint.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.tests.result)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -53,21 +93,16 @@ jobs:
         run: |
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
           python -m pip install -e .
-      - name: check the plugins' contracts, with or without kernels
-        run: python -m aklr check
-      - name: static_check on every kernel
+      - name: static_check on every operator and kernel
         run: python -m aklr evaluate --tasks static_check --out "$RUNNER_TEMP/static_check"
-      # evaluate exits 0 whatever the results are
+      # evaluate fails for an operator that is wrong, and exits 0 whatever the kernels' results are
       - name: fail if a kernel failed it
         run: python .github/scripts/failed_tasks.py "$RUNNER_TEMP/static_check" | tee -a "$GITHUB_STEP_SUMMARY"
 
   # this job and those after it: docs/ci.md, section 5
   plan-aiter:
     needs: static-check
-    # not for a fork, whose code is not to run on CI's machines, nor for a label other than ci:eval
-    if: >-
-      github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository &&
-      (github.event.action != 'labeled' || github.event.label.name == 'ci:eval'))
+    if: *on_ci_machines
     runs-on: ubuntu-latest
     outputs:
       jobs: ${{ steps.plan.outputs.jobs }}
@@ -112,8 +147,7 @@ jobs:
     timeout-minutes: 1440
     container:
       image: ${{ matrix.image }}
-      # a runner in Kubernetes goes by its own settings instead
-      options: --device=/dev/kfd --device=/dev/dri --ipc=host --security-opt=seccomp=unconfined --ulimit memlock=-1:-1
+      options: *gpu_options
     steps:
       - uses: actions/checkout@v4
         with:

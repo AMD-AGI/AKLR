@@ -1,0 +1,22 @@
+[
+  {"n_tokens": 512, "n_lines": 64, "preserve_input_dtype": false},
+  {"n_tokens": 1024, "n_lines": 64, "preserve_input_dtype": true},
+  {"n_tokens": 1536, "n_lines": 64, "preserve_input_dtype": false},
+  {"n_tokens": 2048, "n_lines": 64, "preserve_input_dtype": true},
+  {"n_tokens": 2560, "n_lines": 64, "preserve_input_dtype": false},
+  {"n_tokens": 3072, "n_lines": 64, "preserve_input_dtype": true},
+  {"n_tokens": 3584, "n_lines": 64, "preserve_input_dtype": false},
+  {"n_tokens": 4096, "n_lines": 64, "preserve_input_dtype": true},
+  {"n_tokens": 4608, "n_lines": 64, "preserve_input_dtype": false},
+  {"n_tokens": 4632, "n_lines": 64, "preserve_input_dtype": true},
+  {"n_tokens": 4712, "n_lines": 64, "preserve_input_dtype": false},
+  {"n_tokens": 5120, "n_lines": 64, "preserve_input_dtype": true},
+  {"n_tokens": 5632, "n_lines": 64, "preserve_input_dtype": false},
+  {"n_tokens": 6144, "n_lines": 64, "preserve_input_dtype": true},
+  {"n_tokens": 6240, "n_lines": 64, "preserve_input_dtype": false},
+  {"n_tokens": 6656, "n_lines": 64, "preserve_input_dtype": true},
+  {"n_tokens": 7168, "n_lines": 64, "preserve_input_dtype": false},
+  {"n_tokens": 7680, "n_lines": 64, "preserve_input_dtype": true},
+  {"n_tokens": 7688, "n_lines": 64, "preserve_input_dtype": false},
+  {"n_tokens": 8192, "n_lines": 64, "preserve_input_dtype": true}
+]

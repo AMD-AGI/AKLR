@@ -1,0 +1,667 @@
+{
+  "kernel": "fc71f9d7",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "194b511a26f8df9c21a275f3eea58af7eda5d297555477e4d285faf9546eb625",
+    "operator": "14d696c541fda96ff67ac040fd368266af1e4eda301885c23a93e03a97ca5089",
+    "reference": "511e55f224143041e174133ce7feb8dffccbc495423ab87145fe769425921bf6",
+    "baseline": "eb7d539bde57b298b9ef5f510e668babb1d0cd64c45cd5072c770731165eb9f7",
+    "initializer": "21675d9239571d127a54dc8c953ec5477adb6b78c057cdf0ad21ae7b0a84021b",
+    "traces": {}
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "aiter.mhc_fused_post_pre@1",
+        "axes": {
+          "n_tokens": {"fixed": 1},
+          "streams": {"fixed": 4},
+          "hidden_size": {"fixed": 4096},
+          "mixes": {"fixed": 24},
+          "projection_size": {"fixed": 16384},
+          "scale_groups": {"fixed": 3}
+        },
+        "inputs": {
+          "layer_input": {"tensor": {"dtype": "bfloat16"}},
+          "residual_in": {"tensor": {"dtype": "bfloat16"}},
+          "post_layer_mix": {"tensor": {"dtype": "float32"}},
+          "comb_res_mix": {"tensor": {"dtype": "float32"}},
+          "fn": {"tensor": {"dtype": "float32"}},
+          "hc_scale": {"tensor": {"dtype": "float32"}},
+          "hc_base": {"tensor": {"dtype": "float32"}},
+          "rms_eps": {"scalar": 1e-06},
+          "hc_pre_eps": {"scalar": 1e-06},
+          "hc_sinkhorn_eps": {"scalar": 1e-06},
+          "hc_post_mult_value": {"scalar": 2.0},
+          "sinkhorn_repeat": {"scalar": 20},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "norm_eps": {"scalar": 1e-06},
+          "w_preshuffle_bf16": {"scalar": false},
+          "res_preshuffle": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006725, "baseline_ms": 0.008127}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mhc_fused_post_pre@1",
+        "axes": {
+          "n_tokens": {"fixed": 2},
+          "streams": {"fixed": 4},
+          "hidden_size": {"fixed": 4096},
+          "mixes": {"fixed": 24},
+          "projection_size": {"fixed": 16384},
+          "scale_groups": {"fixed": 3}
+        },
+        "inputs": {
+          "layer_input": {"tensor": {"dtype": "bfloat16"}},
+          "residual_in": {"tensor": {"dtype": "bfloat16"}},
+          "post_layer_mix": {"tensor": {"dtype": "float32"}},
+          "comb_res_mix": {"tensor": {"dtype": "float32"}},
+          "fn": {"tensor": {"dtype": "float32"}},
+          "hc_scale": {"tensor": {"dtype": "float32"}},
+          "hc_base": {"tensor": {"dtype": "float32"}},
+          "rms_eps": {"scalar": 1e-06},
+          "hc_pre_eps": {"scalar": 1e-06},
+          "hc_sinkhorn_eps": {"scalar": 1e-06},
+          "hc_post_mult_value": {"scalar": 2.0},
+          "sinkhorn_repeat": {"scalar": 20},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "norm_eps": {"scalar": 1e-06},
+          "w_preshuffle_bf16": {"scalar": false},
+          "res_preshuffle": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006818, "baseline_ms": 0.008337}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mhc_fused_post_pre@1",
+        "axes": {
+          "n_tokens": {"fixed": 4},
+          "streams": {"fixed": 4},
+          "hidden_size": {"fixed": 4096},
+          "mixes": {"fixed": 24},
+          "projection_size": {"fixed": 16384},
+          "scale_groups": {"fixed": 3}
+        },
+        "inputs": {
+          "layer_input": {"tensor": {"dtype": "bfloat16"}},
+          "residual_in": {"tensor": {"dtype": "bfloat16"}},
+          "post_layer_mix": {"tensor": {"dtype": "float32"}},
+          "comb_res_mix": {"tensor": {"dtype": "float32"}},
+          "fn": {"tensor": {"dtype": "float32"}},
+          "hc_scale": {"tensor": {"dtype": "float32"}},
+          "hc_base": {"tensor": {"dtype": "float32"}},
+          "rms_eps": {"scalar": 1e-06},
+          "hc_pre_eps": {"scalar": 1e-06},
+          "hc_sinkhorn_eps": {"scalar": 1e-06},
+          "hc_post_mult_value": {"scalar": 2.0},
+          "sinkhorn_repeat": {"scalar": 20},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "norm_eps": {"scalar": 1e-06},
+          "w_preshuffle_bf16": {"scalar": false},
+          "res_preshuffle": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006967, "baseline_ms": 0.008632}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mhc_fused_post_pre@1",
+        "axes": {
+          "n_tokens": {"fixed": 8},
+          "streams": {"fixed": 4},
+          "hidden_size": {"fixed": 4096},
+          "mixes": {"fixed": 24},
+          "projection_size": {"fixed": 16384},
+          "scale_groups": {"fixed": 3}
+        },
+        "inputs": {
+          "layer_input": {"tensor": {"dtype": "bfloat16"}},
+          "residual_in": {"tensor": {"dtype": "bfloat16"}},
+          "post_layer_mix": {"tensor": {"dtype": "float32"}},
+          "comb_res_mix": {"tensor": {"dtype": "float32"}},
+          "fn": {"tensor": {"dtype": "float32"}},
+          "hc_scale": {"tensor": {"dtype": "float32"}},
+          "hc_base": {"tensor": {"dtype": "float32"}},
+          "rms_eps": {"scalar": 1e-06},
+          "hc_pre_eps": {"scalar": 1e-06},
+          "hc_sinkhorn_eps": {"scalar": 1e-06},
+          "hc_post_mult_value": {"scalar": 2.0},
+          "sinkhorn_repeat": {"scalar": 20},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "norm_eps": {"scalar": 1e-06},
+          "w_preshuffle_bf16": {"scalar": false},
+          "res_preshuffle": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007052, "baseline_ms": 0.00881}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mhc_fused_post_pre@1",
+        "axes": {
+          "n_tokens": {"fixed": 16},
+          "streams": {"fixed": 4},
+          "hidden_size": {"fixed": 4096},
+          "mixes": {"fixed": 24},
+          "projection_size": {"fixed": 16384},
+          "scale_groups": {"fixed": 3}
+        },
+        "inputs": {
+          "layer_input": {"tensor": {"dtype": "bfloat16"}},
+          "residual_in": {"tensor": {"dtype": "bfloat16"}},
+          "post_layer_mix": {"tensor": {"dtype": "float32"}},
+          "comb_res_mix": {"tensor": {"dtype": "float32"}},
+          "fn": {"tensor": {"dtype": "float32"}},
+          "hc_scale": {"tensor": {"dtype": "float32"}},
+          "hc_base": {"tensor": {"dtype": "float32"}},
+          "rms_eps": {"scalar": 1e-06},
+          "hc_pre_eps": {"scalar": 1e-06},
+          "hc_sinkhorn_eps": {"scalar": 1e-06},
+          "hc_post_mult_value": {"scalar": 2.0},
+          "sinkhorn_repeat": {"scalar": 20},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "norm_eps": {"scalar": 1e-06},
+          "w_preshuffle_bf16": {"scalar": false},
+          "res_preshuffle": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007152, "baseline_ms": 0.009616}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mhc_fused_post_pre@1",
+        "axes": {
+          "n_tokens": {"fixed": 32},
+          "streams": {"fixed": 4},
+          "hidden_size": {"fixed": 4096},
+          "mixes": {"fixed": 24},
+          "projection_size": {"fixed": 16384},
+          "scale_groups": {"fixed": 3}
+        },
+        "inputs": {
+          "layer_input": {"tensor": {"dtype": "bfloat16"}},
+          "residual_in": {"tensor": {"dtype": "bfloat16"}},
+          "post_layer_mix": {"tensor": {"dtype": "float32"}},
+          "comb_res_mix": {"tensor": {"dtype": "float32"}},
+          "fn": {"tensor": {"dtype": "float32"}},
+          "hc_scale": {"tensor": {"dtype": "float32"}},
+          "hc_base": {"tensor": {"dtype": "float32"}},
+          "rms_eps": {"scalar": 1e-06},
+          "hc_pre_eps": {"scalar": 1e-06},
+          "hc_sinkhorn_eps": {"scalar": 1e-06},
+          "hc_post_mult_value": {"scalar": 2.0},
+          "sinkhorn_repeat": {"scalar": 20},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "norm_eps": {"scalar": 1e-06},
+          "w_preshuffle_bf16": {"scalar": false},
+          "res_preshuffle": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007805, "baseline_ms": 0.009447}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mhc_fused_post_pre@1",
+        "axes": {
+          "n_tokens": {"fixed": 64},
+          "streams": {"fixed": 4},
+          "hidden_size": {"fixed": 4096},
+          "mixes": {"fixed": 24},
+          "projection_size": {"fixed": 16384},
+          "scale_groups": {"fixed": 3}
+        },
+        "inputs": {
+          "layer_input": {"tensor": {"dtype": "bfloat16"}},
+          "residual_in": {"tensor": {"dtype": "bfloat16"}},
+          "post_layer_mix": {"tensor": {"dtype": "float32"}},
+          "comb_res_mix": {"tensor": {"dtype": "float32"}},
+          "fn": {"tensor": {"dtype": "float32"}},
+          "hc_scale": {"tensor": {"dtype": "float32"}},
+          "hc_base": {"tensor": {"dtype": "float32"}},
+          "rms_eps": {"scalar": 1e-06},
+          "hc_pre_eps": {"scalar": 1e-06},
+          "hc_sinkhorn_eps": {"scalar": 1e-06},
+          "hc_post_mult_value": {"scalar": 2.0},
+          "sinkhorn_repeat": {"scalar": 20},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "norm_eps": {"scalar": 1e-06},
+          "w_preshuffle_bf16": {"scalar": false},
+          "res_preshuffle": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.008766, "baseline_ms": 0.009895}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mhc_fused_post_pre@1",
+        "axes": {
+          "n_tokens": {"fixed": 128},
+          "streams": {"fixed": 4},
+          "hidden_size": {"fixed": 4096},
+          "mixes": {"fixed": 24},
+          "projection_size": {"fixed": 16384},
+          "scale_groups": {"fixed": 3}
+        },
+        "inputs": {
+          "layer_input": {"tensor": {"dtype": "bfloat16"}},
+          "residual_in": {"tensor": {"dtype": "bfloat16"}},
+          "post_layer_mix": {"tensor": {"dtype": "float32"}},
+          "comb_res_mix": {"tensor": {"dtype": "float32"}},
+          "fn": {"tensor": {"dtype": "float32"}},
+          "hc_scale": {"tensor": {"dtype": "float32"}},
+          "hc_base": {"tensor": {"dtype": "float32"}},
+          "rms_eps": {"scalar": 1e-06},
+          "hc_pre_eps": {"scalar": 1e-06},
+          "hc_sinkhorn_eps": {"scalar": 1e-06},
+          "hc_post_mult_value": {"scalar": 2.0},
+          "sinkhorn_repeat": {"scalar": 20},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "norm_eps": {"scalar": 1e-06},
+          "w_preshuffle_bf16": {"scalar": false},
+          "res_preshuffle": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01014, "baseline_ms": 0.01334}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mhc_fused_post_pre@1",
+        "axes": {
+          "n_tokens": {"fixed": 256},
+          "streams": {"fixed": 4},
+          "hidden_size": {"fixed": 4096},
+          "mixes": {"fixed": 24},
+          "projection_size": {"fixed": 16384},
+          "scale_groups": {"fixed": 3}
+        },
+        "inputs": {
+          "layer_input": {"tensor": {"dtype": "bfloat16"}},
+          "residual_in": {"tensor": {"dtype": "bfloat16"}},
+          "post_layer_mix": {"tensor": {"dtype": "float32"}},
+          "comb_res_mix": {"tensor": {"dtype": "float32"}},
+          "fn": {"tensor": {"dtype": "float32"}},
+          "hc_scale": {"tensor": {"dtype": "float32"}},
+          "hc_base": {"tensor": {"dtype": "float32"}},
+          "rms_eps": {"scalar": 1e-06},
+          "hc_pre_eps": {"scalar": 1e-06},
+          "hc_sinkhorn_eps": {"scalar": 1e-06},
+          "hc_post_mult_value": {"scalar": 2.0},
+          "sinkhorn_repeat": {"scalar": 20},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "norm_eps": {"scalar": 1e-06},
+          "w_preshuffle_bf16": {"scalar": false},
+          "res_preshuffle": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01278, "baseline_ms": 0.01741}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mhc_fused_post_pre@1",
+        "axes": {
+          "n_tokens": {"fixed": 512},
+          "streams": {"fixed": 4},
+          "hidden_size": {"fixed": 4096},
+          "mixes": {"fixed": 24},
+          "projection_size": {"fixed": 16384},
+          "scale_groups": {"fixed": 3}
+        },
+        "inputs": {
+          "layer_input": {"tensor": {"dtype": "bfloat16"}},
+          "residual_in": {"tensor": {"dtype": "bfloat16"}},
+          "post_layer_mix": {"tensor": {"dtype": "float32"}},
+          "comb_res_mix": {"tensor": {"dtype": "float32"}},
+          "fn": {"tensor": {"dtype": "float32"}},
+          "hc_scale": {"tensor": {"dtype": "float32"}},
+          "hc_base": {"tensor": {"dtype": "float32"}},
+          "rms_eps": {"scalar": 1e-06},
+          "hc_pre_eps": {"scalar": 1e-06},
+          "hc_sinkhorn_eps": {"scalar": 1e-06},
+          "hc_post_mult_value": {"scalar": 2.0},
+          "sinkhorn_repeat": {"scalar": 20},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "norm_eps": {"scalar": 1e-06},
+          "w_preshuffle_bf16": {"scalar": false},
+          "res_preshuffle": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01826, "baseline_ms": 0.02533}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mhc_fused_post_pre@1",
+        "axes": {
+          "n_tokens": {"fixed": 1024},
+          "streams": {"fixed": 4},
+          "hidden_size": {"fixed": 4096},
+          "mixes": {"fixed": 24},
+          "projection_size": {"fixed": 16384},
+          "scale_groups": {"fixed": 3}
+        },
+        "inputs": {
+          "layer_input": {"tensor": {"dtype": "bfloat16"}},
+          "residual_in": {"tensor": {"dtype": "bfloat16"}},
+          "post_layer_mix": {"tensor": {"dtype": "float32"}},
+          "comb_res_mix": {"tensor": {"dtype": "float32"}},
+          "fn": {"tensor": {"dtype": "float32"}},
+          "hc_scale": {"tensor": {"dtype": "float32"}},
+          "hc_base": {"tensor": {"dtype": "float32"}},
+          "rms_eps": {"scalar": 1e-06},
+          "hc_pre_eps": {"scalar": 1e-06},
+          "hc_sinkhorn_eps": {"scalar": 1e-06},
+          "hc_post_mult_value": {"scalar": 2.0},
+          "sinkhorn_repeat": {"scalar": 20},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "norm_eps": {"scalar": 1e-06},
+          "w_preshuffle_bf16": {"scalar": false},
+          "res_preshuffle": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03042, "baseline_ms": 0.04144}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mhc_fused_post_pre@1",
+        "axes": {
+          "n_tokens": {"fixed": 2048},
+          "streams": {"fixed": 4},
+          "hidden_size": {"fixed": 4096},
+          "mixes": {"fixed": 24},
+          "projection_size": {"fixed": 16384},
+          "scale_groups": {"fixed": 3}
+        },
+        "inputs": {
+          "layer_input": {"tensor": {"dtype": "bfloat16"}},
+          "residual_in": {"tensor": {"dtype": "bfloat16"}},
+          "post_layer_mix": {"tensor": {"dtype": "float32"}},
+          "comb_res_mix": {"tensor": {"dtype": "float32"}},
+          "fn": {"tensor": {"dtype": "float32"}},
+          "hc_scale": {"tensor": {"dtype": "float32"}},
+          "hc_base": {"tensor": {"dtype": "float32"}},
+          "rms_eps": {"scalar": 1e-06},
+          "hc_pre_eps": {"scalar": 1e-06},
+          "hc_sinkhorn_eps": {"scalar": 1e-06},
+          "hc_post_mult_value": {"scalar": 2.0},
+          "sinkhorn_repeat": {"scalar": 20},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "norm_eps": {"scalar": 1e-06},
+          "w_preshuffle_bf16": {"scalar": false},
+          "res_preshuffle": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.05284, "baseline_ms": 0.07021}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mhc_fused_post_pre@1",
+        "axes": {
+          "n_tokens": {"fixed": 4096},
+          "streams": {"fixed": 4},
+          "hidden_size": {"fixed": 4096},
+          "mixes": {"fixed": 24},
+          "projection_size": {"fixed": 16384},
+          "scale_groups": {"fixed": 3}
+        },
+        "inputs": {
+          "layer_input": {"tensor": {"dtype": "bfloat16"}},
+          "residual_in": {"tensor": {"dtype": "bfloat16"}},
+          "post_layer_mix": {"tensor": {"dtype": "float32"}},
+          "comb_res_mix": {"tensor": {"dtype": "float32"}},
+          "fn": {"tensor": {"dtype": "float32"}},
+          "hc_scale": {"tensor": {"dtype": "float32"}},
+          "hc_base": {"tensor": {"dtype": "float32"}},
+          "rms_eps": {"scalar": 1e-06},
+          "hc_pre_eps": {"scalar": 1e-06},
+          "hc_sinkhorn_eps": {"scalar": 1e-06},
+          "hc_post_mult_value": {"scalar": 2.0},
+          "sinkhorn_repeat": {"scalar": 20},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "norm_eps": {"scalar": 1e-06},
+          "w_preshuffle_bf16": {"scalar": false},
+          "res_preshuffle": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.09933, "baseline_ms": 0.1378}}
+      ]
+    }
+  ]
+}

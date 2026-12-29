@@ -26,7 +26,7 @@ import tempfile
 from pathlib import Path
 
 from aklr.core.platform.versions import rocm_llvm_bin
-from aklr.evaluation.tasks.static_check import ASM_WRITTEN_AS_WORDS
+from aklr.evaluation.tasks.static_check.kernel_asm import ASM_WRITTEN_AS_WORDS
 
 # .amdhsa_code_object_version, by the ABI version in the code object's header
 CODE_OBJECT_VERSIONS = {1: 3, 2: 4, 3: 5, 4: 6}
