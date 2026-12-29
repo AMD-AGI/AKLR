@@ -1,8 +1,9 @@
 name: AKLR-site-render
 
 # Re-renders site-data's sections with main's code after a front-end change, without measuring anything:
-# agentx/, e2e/, mono/ and accuracy/ from the results they already hold. Each section is rewritten by the
-# bot that publishes it, through commit_site_data.sh; AKLR-site then deploys the new site-data tip.
+# agentx/, e2e/, mono/ and accuracy/ from the results they already hold, kernels/ from main's kernel and
+# results files. Each section is rewritten by the bot that publishes it, through commit_site_data.sh;
+# AKLR-site then deploys the new site-data tip.
 on:
   push:
     branches: [main]
@@ -15,7 +16,7 @@ on:
       sections:
         description: Sections to re-render
         type: choice
-        options: [all, agentx, e2e, mono, accuracy]
+        options: [all, agentx, e2e, mono, accuracy, kernels]
         default: all
 
 permissions:
@@ -174,3 +175,43 @@ jobs:
           bash ../.github/scripts/commit_site_data.sh accuracy \
             "accuracy: re-render with main $(git rev-parse --short=12 HEAD) (run $GITHUB_RUN_ID)" \
             python3 -m accuracy rerender
+
+  kernels:
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      contains(fromJSON('["all", "kernels"]'), inputs.sections) && vars.AKLR_BOT_LOGIN != ''
+    runs-on: ubuntu-latest
+    environment: kernel-perf-bot
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          # The history holds publish-aiter's results commits.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install CPU torch and AKLR
+        run: |
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -e .
+      - name: Mint the bot token
+        id: token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.AKLR_BOT_APP_ID }}
+          private-key: ${{ secrets.AKLR_BOT_PRIVATE_KEY }}
+          permission-contents: write
+      - name: Rebuild site-data/kernels
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          BOT_LOGIN: ${{ vars.AKLR_BOT_LOGIN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          PYTHONPATH=benchmarks bash .github/scripts/commit_site_data.sh kernels \
+            "kernels: re-render with main $(git rev-parse --short=12 HEAD) (run $GITHUB_RUN_ID)" \
+            python3 -m kernels_report --run-id "$GITHUB_RUN_ID" --run-url "$RUN_URL"
