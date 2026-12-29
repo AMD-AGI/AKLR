@@ -77,13 +77,11 @@ PY
 }
 
 build() {
-  local plugins kernels arch archs
+  local plugins arch archs
   # aiter's kernels are used in vLLM too
   plugins=("aklr/plugins/$plugin")
   [[ $plugin == aiter ]] || plugins+=(aklr/plugins/aiter)
-  kernels=$(mktemp)
-  find "${plugins[@]}" -path '*/impls/*/*.json' | sort > "$kernels"
-  mapfile -t archs < <(sed -E 's|.*/impls/([^/]+)/[^/]+$|\1|' "$kernels" | sort -u)
+  mapfile -t archs < <(find "${plugins[@]}" -path '*/impls/*/*.json' -printf '%h\n' | xargs -n1 basename | sort -u)
 
   echo '::group::Install AKLR'
   install -e .
@@ -96,18 +94,18 @@ build() {
     cat "aklr/data/aot/$arch/manifest.json"
     echo '::endgroup::'
   done
-  python3 .github/scripts/plugin_ci.py list-ahead "$kernels" > "$wheels/ahead.txt"
+
+  echo "$(find aklr/data/aot -mindepth 2 -maxdepth 2 -type d | wc -l) kernels are compiled ahead, by their code"
 
   echo '::group::Build the wheel'
   python3 -m pip wheel . --no-deps --wheel-dir "$wheels"
   echo '::endgroup::'
-  echo "$(wc -l < "$wheels/ahead.txt") of $(wc -l < "$kernels") kernels are compiled ahead in" "$wheels"/*.whl
 }
 
 evaluate() {
-  local machine=$1 comparisons reports=$3 code=0 file files used installed
-  mapfile -t files < "$2/kernels-$machine.txt"
-  comparisons=$(realpath "$2/comparisons-$machine.json")
+  local machine=$1 plan reports=$3 code=0 file files used installed
+  plan=$(realpath "$2")
+  mapfile -t files < "$plan/kernels-$machine.txt"
   mkdir -p "$reports/results"
   reports=$(realpath "$reports")
 
@@ -148,8 +146,8 @@ PY
   echo '::endgroup::'
 
   cd "$checkout"
-  python3 .github/scripts/plugin_ci.py summarize "$plugin" "$machine" "$comparisons" "$wheels/ahead.txt" \
-    "$reports/results" "$reports/evaluate.log" > "$reports/summary.md" || code=$?
+  python3 .github/scripts/plugin_ci.py summarize "$plugin" "$machine" "$plan" "$reports" \
+    > "$reports/summary.md" || code=$?
   exit "$code"
 }
 
