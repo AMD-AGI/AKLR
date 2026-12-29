@@ -120,7 +120,22 @@ jobs:
           given=()
           case $EVENT in
             # HEAD merges the pull request into its base branch, which is the first parent
-            pull_request) given=(--base "$(git rev-parse HEAD^1)" --labels "$LABELS") ;;
+            pull_request)
+              given=(--base "$(git rev-parse HEAD^1)" --labels "$LABELS")
+              # for the test alone: all that are stale would take hours
+              given+=(
+                aklr/plugins/aiter/ops/rmsnorm/impls/gfx950/bb5f3a4c.json
+                aklr/plugins/aiter/tuned_gemm/impls/gfx950/629eced8.json
+                aklr/plugins/aiter/ops/gemm_op_a8w8/impls/gfx950/2ab6fdd5.json
+                aklr/plugins/aiter/ops/quant/impls/gfx950/8480caae.json
+                aklr/plugins/aiter/ops/gemm_op_a8w8/impls/gfx942/06434319.json
+                aklr/plugins/sglang/layers/activation/impls/gfx942/b1ccb7c6.json
+                aklr/plugins/sglang/kernels/attention/dsv4/metadata_kernel/impls/gfx950/b36b2d21.json
+                aklr/plugins/vllm/pluggable_layers/gate_linear/impls/gfx942/5dee07db.json
+                aklr/plugins/vllm/models/glm53/mono/embed/impls/gfx950/362875d8.json
+                aklr/plugins/vllm/custom_ops/activation/impls/gfx942/86f75258.json
+              )
+              ;;
             push) given=(--base "$BEFORE") ;;
             workflow_dispatch) read -ra given <<< "$KERNELS" ;;
           esac
