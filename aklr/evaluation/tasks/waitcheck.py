@@ -3,6 +3,7 @@
 
 import functools
 import json
+import os
 import pickle
 import re
 import shutil
@@ -10,17 +11,20 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from aklr.core.kernel import Kernel, TaskResult
+import torch
+
+from aklr.core.kernel import Kernel, TaskResult, build
 from aklr.core.operator import DistOperator, Operator
 from aklr.core.platform.versions import rocm_llvm_bin
-from aklr.evaluation import emulator
-from aklr.evaluation.tasks.base import Task
+from aklr.evaluation.processes import Processes
+from aklr.evaluation.tasks.base import Task, call, input_groups
+
+# where aklr, Triton and FlyDSL are told to keep what they compile
+CACHES = ("AKLR_KERNEL_CACHE_DIR", "TRITON_CACHE_DIR", "FLYDSL_RUNTIME_CACHE_DIR")
 
 
 class WaitcheckTask(Task):
-    """Compiles the kernel and reads its instructions for a missing wait.
-
-    Calling it on its inputs is what compiles it, on a GPU that rocjitsu emulates on the CPU.
+    """Compiles the kernel and reads its instructions for a missing wait, without running them.
 
     For example, this fails, as s2 may not be loaded yet when it is used:
 
@@ -29,7 +33,6 @@ class WaitcheckTask(Task):
     """
 
     name = "waitcheck"
-    needs_gpu = False
 
     def run(self, kernel: Kernel, operator: type[Operator], seeds: list[int]) -> list[TaskResult]:
         passed, reason = _check_kernel(kernel, operator, seeds)
@@ -41,22 +44,42 @@ def _check_kernel(
 ) -> tuple[bool | None, str | None]:
     if shutil.which("rj_waitcheck") is None:
         return None, "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-    try:  # a new one for each kernel: all it compiles is this kernel's
-        emulated = emulator.start(kernel.arch, issubclass(operator, DistOperator), plugins={})
-    except emulator.EmulatorError as e:
-        return None, f"not checked: {e}"
-    try:
-        error = emulated.call(kernel, operator, seeds)
-        if kernel.language == "flydsl":
-            write_flydsl_code_objects(emulated.compiled)
-    except ValueError as e:
-        error = str(e)
-    finally:
-        emulated.session.close()
-    passed, reason = check_code_objects(emulated.compiled, kernel.arch)
-    if passed is False or error is None:
-        return passed, reason
-    return None, f"not checked: compiling the kernel: {error}"
+    devices = [torch.cuda.current_device()]
+    torch.cuda.empty_cache()  # the new processes need room for the inputs once more
+    if issubclass(operator, DistOperator):
+        of_ranks: list[int] = [0] * torch.distributed.get_world_size()
+        torch.distributed.all_gather_object(of_ranks, devices[0])
+        devices = of_ranks
+        if torch.distributed.get_rank() != 0:
+            return True, None  # rank 0 checks, and the runner merges the ranks' results
+    with tempfile.TemporaryDirectory() as directory:
+        processes = Processes(devices, distributed=issubclass(operator, DistOperator))
+        try:
+            outcome = processes.call(functools.partial(_compile, kernel, operator, seeds, directory))
+        finally:
+            processes.close()
+        if isinstance(outcome, Exception):
+            return None, f"not checked: compiling the kernel: {outcome}"
+        return check_code_objects(Path(directory), kernel.arch)
+
+
+def _compile(kernel: Kernel, operator: type[Operator], seeds: list[int], directory: str) -> None:
+    """In a new process, or one a rank: calls the kernel, so that all it compiles is written to directory."""
+    for cache in CACHES:
+        os.environ[cache] = directory
+    if issubclass(operator, DistOperator):
+        operator.reference.setup()
+        operator.baseline.setup()
+    function = build(kernel)
+    for workload in kernel.workloads:
+        for group in input_groups(operator, workload, seeds):
+            call(operator, function, group)
+    if issubclass(operator, DistOperator):
+        torch.distributed.barrier()  # until every rank has compiled
+        if torch.distributed.get_rank() != 0:
+            return
+    if kernel.language == "flydsl":
+        write_flydsl_code_objects(Path(directory))
 
 
 def write_flydsl_code_objects(cache: Path) -> None:

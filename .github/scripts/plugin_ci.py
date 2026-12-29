@@ -1,15 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""What CI does around an evaluation of a plugin's kernels. docs/ci.md, section 5, tells the rules.
-
-plan: choose the kernels to evaluate, and the machines.
-summarize: tell a reviewer of the evaluation of one job. Fail if a kernel is wrong.
-judge-speed: fail if a kernel is fast enough on no machine.
-publish: put the results where the runtime reads them.
-
-Each writes a page to stdout, as Markdown.
-"""
+"""What CI does around an evaluation of a plugin's kernels: docs/ci.md, section 5."""
 
 import argparse
 import ast
@@ -23,8 +15,6 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-
-from failed_tasks import failed_tasks
 
 from aklr.core.kernel import Kernel, TaskResult, WorkloadResult, qualified, speedup
 from aklr.core.kernel.build import AOT_DIR, artifact_path
@@ -41,9 +31,9 @@ class Plugin:
     """A plugin whose kernels CI evaluates, and what of stack.json that takes."""
 
     name: str
-    image: str  # the key of the image, or of an image for each arch
+    image: str
     stack: tuple[str, ...]  # the keys that the results depend on
-    ships: tuple[str, ...]  # the plugins whose kernels its wheel has: all that are used where it is
+    ships: tuple[str, ...]  # the plugins whose kernels its wheel has
 
     @property
     def directory(self) -> Path:
@@ -59,18 +49,15 @@ PLUGINS = {
         Plugin(name="vllm", image="vllm_image", stack=("vllm_image",), ships=("vllm", "aiter")),
     )
 }
-# the label of the runner of each machine CI has. scripts/setup_ci_runner.sh sets one up
 RUNNERS = {Machine.MI300X: "aklr-gpu-mi300x", Machine.MI355X: "aklr-gpu-mi355x"}
-EVAL_LABEL = "ci:eval"
 DEFINITION = ("operator.py", "reference.py", "baseline.py", "initializer.py")
 SOFT_MIN_SPEEDUP = 1.03  # for an existing workload, less than MIN_SPEEDUP because timings vary
-# how aklr/evaluation/runner.py says that this environment cannot test a kernel
+# messages of aklr/evaluation/runner.py and aklr/core/kernel/build.py
 SKIPPED = re.compile(r"(\w+) is not tested: (.+)")
-# how aklr/core/kernel/build.py says that it loaded a kernel compiled ahead, and that it could not
 LOADED_AHEAD = re.compile(r"kernel (\w+) is compiled ahead$", re.MULTILINE)
 NOT_LOADED_AHEAD = re.compile(r"kernel (\w+) is compiled ahead, but does not load")
 
-Workload = dict[str, Any]  # as a kernel's file has it
+Workload = dict[str, Any]
 
 
 def write_page(title: str, text: str, sections: dict[str, list[str]]) -> None:
@@ -82,17 +69,8 @@ def write_page(title: str, text: str, sections: dict[str, list[str]]) -> None:
     sys.stdout.write("\n".join(lines))
 
 
-# ---- plan ----
-
-
 def find_kernel_files(paths: list[Path], plugin: Plugin) -> list[Path]:
-    """List the plugin's kernel files that paths, given from the repository's root, are or hold.
-
-    Paths of another plugin that CI evaluates are left to its own evaluation.
-
-    Raises:
-        ValueError: A path is in the directory of none of PLUGINS, or holds no kernel.
-    """
+    """List the plugin's kernel files that paths are or hold."""
     found: set[Path] = set()
     directories = [other.directory for other in PLUGINS.values()]
     for path in paths:
@@ -140,7 +118,8 @@ def changes_wheel(file: str, plugin: Plugin) -> bool:
         return False
     if path.parts[0] == "aklr":
         return path.suffix != ".md" and "results" not in path.parts
-    return path.parts[0] == ".github" or file in {"stack.json", "pyproject.toml", "MANIFEST.in"}
+    builds_it = (".github/workflows/", ".github/actions/", ".github/scripts/")
+    return file.startswith(builds_it) or file in {"stack.json", "pyproject.toml", "MANIFEST.in"}
 
 
 def is_stale(kernel: Path, changed: frozenset[str]) -> bool:
@@ -184,10 +163,7 @@ def _find_imports_of_model(file: Path) -> list[Path]:
 
 
 def is_up_to_date(kernel: Path, machine: Machine) -> bool:
-    """Tell whether the repository has a kernel's results on a machine, for each workload and the code of now.
-
-    A change to aklr/core, aklr/evaluation or stack.json is not found: the results have no hash of them.
-    """
+    """Tell whether a kernel has results of its code of now, whatever changed in aklr/core or stack.json."""
     file = results_file(kernel, machine)
     if not file.is_file():
         return False
@@ -209,11 +185,21 @@ def results_file(kernel: Path, machine: str) -> Path:
 
 def as_workload_results(results: dict[str, Any]) -> list[WorkloadResult]:
     """Read a kernel's result on each workload from the JSON of its <id>.results.json."""
-    # qualified and speedup read the tasks alone, so a workload stays as the file has it
     return [
         WorkloadResult(workload=result["workload"], tasks=tuple(map(TaskResult.from_json, result["tasks"])))
         for result in results["results"]
     ]
+
+
+def failed_tasks(results: dict[str, Any]) -> list[str]:
+    """Tell each task that a kernel failed, with its reason, once however many workloads share it."""
+    lines = [
+        f"{task['task']}: {task.get('reason') or 'no reason given'}"
+        for workload in results["results"]
+        for task in workload["tasks"]
+        if task["passed"] is False  # null where it only measures
+    ]
+    return list(dict.fromkeys(lines))
 
 
 def read_results(text: str | None, code_hash: str) -> list[WorkloadResult]:
@@ -224,12 +210,7 @@ def read_results(text: str | None, code_hash: str) -> list[WorkloadResult]:
 
 @functools.cache
 def read_kernels_at(commit: str, directory: Path, machine: Machine) -> list[dict[str, Any]]:
-    """Read the kernels of a directory impls/<arch> as they are at a commit.
-
-    Returns:
-        The JSON of each kernel's file, with its file, its code_hash, and its speedups: each workload the
-        runtime uses it on, and its speedup over the baseline there.
-    """
+    """Read the kernels of a directory impls/<arch> as they are at a commit."""
     kernels = []
     for file in sorted(_files_at(commit, directory)):
         data = json.loads(_text_at(commit, Path(file)))
@@ -245,14 +226,7 @@ def read_kernels_at(commit: str, directory: Path, machine: Machine) -> list[dict
 
 
 def compare(kernel: Path, machine: Machine, base: str | None) -> dict[str, list[dict[str, Any]]]:
-    """Find what a kernel is compared with on a machine, beside the baseline.
-
-    Returns:
-        existing: Its workloads that are not new. A kernel of the same code has them at base, under any name.
-            Without a base, its results in the repository reach SOFT_MIN_SPEEDUP on them.
-        incumbents: For each new workload that other kernels have results on at base, and that the change
-            keeps, the fastest of them: the workload, the kernel's file and its speedup over the baseline.
-    """
+    """Find what a kernel is compared with on a machine, beside the baseline."""
     data = json.loads(kernel.read_text())
     own = _code_hash(data)
     before, rivals = [], []
@@ -279,24 +253,9 @@ def compare(kernel: Path, machine: Machine, base: str | None) -> dict[str, list[
     return {"existing": existing, "incumbents": incumbents}
 
 
-def plan(paths: list[Path], out: Path, base: str | None, labels: list[str] | None) -> int:
-    """Write which kernels to evaluate into the directory out.
-
-    <plugin>/kernels-<machine>.txt: the kernels to evaluate on a machine, one a line.
-    <plugin>/kernels-cpu.txt: those of every machine, to evaluate by the tasks that need no GPU.
-    <plugin>/comparisons-<machine>.json: what compare finds of each.
-    outputs.txt: the outputs of the job, each JSON.
-        plugins: the plugins to build a wheel of, each its plugin, the image to build in, and machines: those
-            to evaluate on, as JSON in a string, each its machine, runner and image. A pull request has none
-            without the label ci:eval. There is a wheel for evaluations to install, and where the changes
-            since base may break it, with or without the label.
-        evaluated: the names of the plugins to evaluate.
-
-    With a base, they are the kernels whose results the changes since that commit make stale, not those that a
-    change before did. Without one, they are the kernels given by their own files, and of those in a directory
-    the ones not up to date.
-    """
-    planned = [_plan_plugin(plugin, paths, out / plugin.name, base, labels) for plugin in PLUGINS.values()]
+def plan(paths: list[Path], out: Path, base: str | None) -> int:
+    """Write the kernels to evaluate, and the outputs of the job as outputs.txt, into the directory out."""
+    planned = [_plan_plugin(plugin, paths, out / plugin.name, base) for plugin in PLUGINS.values()]
     outputs = {
         "plugins": [entry for entry in planned if entry],
         "evaluated": [entry["plugin"] for entry in planned if entry and entry["machines"] != "[]"],
@@ -307,9 +266,7 @@ def plan(paths: list[Path], out: Path, base: str | None, labels: list[str] | Non
     return 0
 
 
-def _plan_plugin(
-    plugin: Plugin, paths: list[Path], out: Path, base: str | None, labels: list[str] | None
-) -> dict[str, str] | None:
+def _plan_plugin(plugin: Plugin, paths: list[Path], out: Path, base: str | None) -> dict[str, str] | None:
     """Plan for one plugin. Returns its entry in the output plugins, if it has a wheel to build."""
     kernels = find_kernel_files(paths, plugin)
     if base is not None:
@@ -318,8 +275,7 @@ def _plan_plugin(
     images = json.loads(Path("stack.json").read_text())[plugin.image]
     if isinstance(images, str):
         images = dict.fromkeys(Arch, images)
-    # the images of a plugin differ in what they are for, not in the versions that compiled code depends on:
-    # a kernel compiled in another version is not loaded, and fails its evaluation
+    # the images of a plugin have the same versions of what compiled code depends on
     image = next(iter(images.values()))
     machines: list[dict[str, str]] = []
     lines = []
@@ -337,10 +293,7 @@ def _plan_plugin(
                 if kernel.parent.name == arch
                 and (base is not None or kernel in paths or not is_up_to_date(kernel, machine))
             ]
-            if labels is not None and EVAL_LABEL not in labels:
-                lines.append(f"  - {machine}: not evaluated, add the label `{EVAL_LABEL}` to evaluate")
-                continue
-            lines.append(f"  - {machine}: {len(chosen)} evaluated")
+            lines.append(f"  - {machine}: {len(chosen)} to evaluate")
             if chosen:
                 evaluated.update(chosen)
                 write_kernels(machine, chosen)
@@ -349,7 +302,7 @@ def _plan_plugin(
                 (out / f"comparisons-{machine}.json").write_text(json.dumps(comparisons) + "\n")
     if evaluated:
         write_kernels("cpu", sorted(evaluated))
-        lines.append(f"- without a GPU: {len(evaluated)} evaluated")
+        lines.append(f"- without a GPU: {len(evaluated)} to evaluate")
     builds = bool(evaluated) or (
         base is not None and any(changes_wheel(file, plugin) for file in _names_changed_since(base))
     )
@@ -409,14 +362,11 @@ def _git(*arguments: str) -> str:
     return subprocess.run(["git", *arguments], check=True, capture_output=True, text=True).stdout
 
 
-# ---- the rules of speed ----
-
-
 @dataclass(frozen=True, kw_only=True)
 class Comparison:
     """What a kernel is compared with on one machine, as compare finds it."""
 
-    kernel: str  # the kernel's file
+    kernel: str
     existing: list[Workload]
     incumbents: list[dict[str, Any]]
 
@@ -431,11 +381,7 @@ def read_comparisons(file: Path) -> dict[str, Comparison]:
 
 
 def compare_speed(result: WorkloadResult, comparison: Comparison) -> tuple[str, float]:
-    """Name what a kernel has to beat on a workload, and give how many times as fast as that it is.
-
-    It is the baseline, or the incumbent by its id, which is not timed again: the kernel's speedup over the
-    baseline is divided by the one in the incumbent's results. A kernel that was not timed is 0 times as fast.
-    """
+    """Name what a kernel has to beat on a workload, and give how many times as fast as that it is."""
     times = speedup(result) or 0
     for incumbent in comparison.incumbents:
         if incumbent["workload"] == result.workload:
@@ -462,23 +408,15 @@ def why_too_slow(workloads: list[WorkloadResult], comparison: Comparison) -> str
     return max(nearest)[1] if nearest else "no workload was timed"
 
 
-# ---- summarize, judge-speed, publish ----
-
-
 def summarize(plugin: Plugin, job: str, kernel_list: Path, reports: Path) -> int:
-    """Tell of the evaluation of one job, a line for each kernel of its list that something is wrong with.
-
-    The kernels' own reports have the rest: GitHub shows no page over 1 MiB. This runs where the wheel is
-    installed. The exit code is 1 if a kernel failed a task, was compiled ahead but not evaluated so on a
-    machine, or has no result and was not skipped.
-    """
+    """Tell of the evaluation of one job. The exit code is 1 if a kernel failed or has no result."""
     log = (reports / "evaluate.log").read_text()
     skips = dict(SKIPPED.findall(log))
     loaded_ahead = set(LOADED_AHEAD.findall(log)) - set(NOT_LOADED_AHEAD.findall(log))
     kernels = kernel_list.read_text().splitlines()
     ahead, passed = 0, 0
     failed, missing, wrong_baselines, skipped = [], [], [], []
-    unchecked: dict[str, list[str]] = {}  # by task
+    unchecked: dict[str, list[str]] = {}
     for path in map(Path, kernels):
         kernel_id = path.stem
         kernel, file = f"- `{path}`", reports / "results" / f"{kernel_id}.results.json"
@@ -521,11 +459,7 @@ def summarize(plugin: Plugin, job: str, kernel_list: Path, reports: Path) -> int
 
 
 def _read_evaluated(plan_directory: Path, directory: Path) -> Iterator[tuple[dict[str, Any], Comparison]]:
-    """Read each kernel's results on each machine in a directory, and what the kernel is compared with.
-
-    The results of the jobs are put together: those of the machine, and those without a GPU, which are of
-    every machine.
-    """
+    """Read each kernel's results on each machine in a directory, and what the kernel is compared with."""
     by_kernel: dict[tuple[str, str], list[dict[str, Any]]] = {}  # and machine, "" without a GPU
     for file in sorted(directory.rglob("*.results.json")):
         results = json.loads(file.read_text())
@@ -543,18 +477,12 @@ def _read_evaluated(plan_directory: Path, directory: Path) -> Iterator[tuple[dic
 
 def _is_complete(results: dict[str, Any]) -> bool:
     """Tell whether a kernel's results are of every task: the job of one may have ended before them."""
-    return all(TASKS.keys() == {task["task"] for task in result["tasks"]} for result in results["results"])
+    return all(TASKS.keys() <= {task["task"] for task in result["tasks"]} for result in results["results"])
 
 
 def judge_speed(plugin: Plugin, plan_directory: Path, directory: Path) -> int:
-    """Tell which kernels are fast enough to be in the repository.
-
-    One machine will do, and one workload there: the runtime goes by the results of the machine it runs on. A
-    kernel is not judged on a machine if it failed a task, or lacks the result of one: the job of that task
-    fails for it. The exit code is 1 if a
-    kernel is fast enough nowhere, or none is judged.
-    """
-    slow: dict[str, str] = {}  # each kernel judged: a line for each machine it is not fast enough on
+    """Tell which kernels are fast enough on one machine at least. The exit code is 1 if one is on none."""
+    slow: dict[str, str] = {}
     fast = set()
     for results, comparison in _read_evaluated(plan_directory, directory):
         if failed_tasks(results) or not _is_complete(results):
@@ -580,13 +508,7 @@ def judge_speed(plugin: Plugin, plan_directory: Path, directory: Path) -> int:
 
 
 def publish(plugin: Plugin, plan_directory: Path, directory: Path, measured_at: str) -> int:
-    """Write the results where the runtime reads them, in a checkout of the branch they are for.
-
-    Those of a kernel that failed a task, or is not fast enough, on their machine are not written, and the
-    ones from before are removed, for the runtime not to go by them. Those that a change of the branch since
-    they were measured, at the commit measured_at, makes stale are dropped, and those that lack the result of
-    a task.
-    """
+    """Write the results where the runtime reads them, in a checkout of the branch they are for."""
     changed = find_files_changed_since(measured_at, plugin)
     published: Counter[str] = Counter()
     dropped, unfit, unfinished = [], [], []
@@ -629,7 +551,6 @@ def main() -> int:
     command.set_defaults(run=plan)
     command.add_argument("--out", type=Path, required=True, help="the directory to write the plan into")
     command.add_argument("--base", help="evaluate only what the changes since this commit make stale")
-    command.add_argument("--labels", type=json.loads, help="the pull request's labels, a JSON list")
     everything = [plugin.directory for plugin in PLUGINS.values()]
     command.add_argument("paths", type=Path, nargs="*", default=everything, help="kernels, or directories")
 

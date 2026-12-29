@@ -1,7 +1,5 @@
 name: setup-rocjitsu
-description: >-
-  Installs rocjitsu and rj_waitcheck, which the tasks race and waitcheck run: from the cache, or built. Takes a
-  checkout, and a container of root's.
+description: Installs rocjitsu and rj_waitcheck, from the cache or built, in a container of root's
 
 inputs:
   image:
@@ -11,19 +9,33 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/cache/restore@v4
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       id: cache
       with:
         path: ci-tools/rocjitsu
         key: >-
-          rocjitsu-${{ hashFiles('scripts/install_rocjitsu.sh', '.github/actions/setup-rocjitsu/*') }}-${{
+          rocjitsu-${{ hashFiles('scripts/install_rocjitsu.sh', '.github/actions/setup-rocjitsu/action.yaml') }}-${{
           inputs.image }}
     - name: build rocjitsu
       if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
-      run: bash .github/actions/setup-rocjitsu/build.sh ci-tools/rocjitsu
-    # now, as a later step of the job may fail
-    - uses: actions/cache/save@v4
+      run: |
+        key='https://keyserver.ubuntu.com/pks/lookup?op=get&options=mr&search=0xC8EC952E2A0E1FBDC5090F6A2C277A0A352154E5'
+
+        # it needs std::format, which Ubuntu 22.04's C++ library lacks
+        if ! g++ -std=c++20 -fsyntax-only -x c++ - <<< '#include <format>' 2> /dev/null; then
+          codename=$(sed -n 's/^VERSION_CODENAME=//p' /etc/os-release)
+          curl -fsSL "$key" -o /etc/apt/trusted.gpg.d/toolchain.asc
+          echo "deb https://ppa.launchpadcontent.net/ubuntu-toolchain-r/test/ubuntu $codename main" \
+            > /etc/apt/sources.list.d/toolchain.list
+          apt-get update -q
+          apt-get install -yq g++-13
+          export CC=gcc-13 CXX=g++-13
+        fi
+        bash scripts/install_rocjitsu.sh ci-tools/rocjitsu
+        cp -L "$("${CXX:-g++}" -print-file-name=libstdc++.so.6)" ci-tools/rocjitsu/rocjitsu-*/lib/
+    # now, as a later step may fail
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       if: steps.cache.outputs.cache-hit != 'true'
       with:
         path: ci-tools/rocjitsu
