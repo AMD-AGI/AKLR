@@ -38,19 +38,8 @@
           "metrics": {},
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.04806, "baseline_ms": 0.0599}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.04638, "baseline_ms": 0.06189}}
       ]
     },
     {
@@ -78,19 +67,8 @@
           "metrics": {},
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.05166, "baseline_ms": 0.06029}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.05208, "baseline_ms": 0.05987}}
       ]
     },
     {
@@ -118,19 +96,8 @@
           "metrics": {},
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.05133, "baseline_ms": 0.06016}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.05123, "baseline_ms": 0.05983}}
       ]
     },
     {
@@ -158,19 +125,8 @@
           "metrics": {},
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.06326, "baseline_ms": 0.0758}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.06283, "baseline_ms": 0.07587}}
       ]
     },
     {
@@ -198,19 +154,8 @@
           "metrics": {},
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.06391, "baseline_ms": 0.07466}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.06376, "baseline_ms": 0.0756}}
       ]
     }
   ]

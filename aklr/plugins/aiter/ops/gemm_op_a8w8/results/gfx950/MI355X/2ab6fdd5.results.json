@@ -36,19 +36,8 @@
         {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.003658, "baseline_ms": 0.01029}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.003678, "baseline_ms": 0.01031}}
       ]
     },
     {
@@ -74,19 +63,8 @@
         {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00375, "baseline_ms": 0.0103}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.003773, "baseline_ms": 0.01036}}
       ]
     },
     {
@@ -112,19 +90,8 @@
         {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.003987, "baseline_ms": 0.01031}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.004024, "baseline_ms": 0.01037}}
       ]
     },
     {
@@ -150,19 +117,8 @@
         {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0042, "baseline_ms": 0.01037}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.004232, "baseline_ms": 0.01043}}
       ]
     },
     {
@@ -188,19 +144,8 @@
         {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.004703, "baseline_ms": 0.01031}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.004726, "baseline_ms": 0.01035}}
       ]
     },
     {
@@ -226,19 +171,8 @@
         {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.004722, "baseline_ms": 0.01031}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.004748, "baseline_ms": 0.01037}}
       ]
     },
     {
@@ -264,19 +198,8 @@
         {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.005056, "baseline_ms": 0.01007}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00508, "baseline_ms": 0.01016}}
       ]
     },
     {
@@ -304,23 +227,12 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 2623 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2484 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2933 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 2923 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 3011 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 3039 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 2628 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2570 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2917 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 2953 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 2935 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 2992 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006675, "baseline_ms": 0.008191}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006725, "baseline_ms": 0.008217}}
       ]
     },
     {
@@ -346,19 +258,8 @@
         {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006718, "baseline_ms": 0.009887}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006773, "baseline_ms": 0.01002}}
       ]
     },
     {
@@ -384,19 +285,8 @@
         {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.008422, "baseline_ms": 0.01073}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.008468, "baseline_ms": 0.01078}}
       ]
     },
     {
@@ -422,19 +312,8 @@
         {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01126, "baseline_ms": 0.01548}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01132, "baseline_ms": 0.01553}}
       ]
     },
     {
@@ -460,19 +339,8 @@
         {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01851, "baseline_ms": 0.02155}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01854, "baseline_ms": 0.02157}}
       ]
     }
   ]

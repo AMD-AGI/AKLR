@@ -38,23 +38,12 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 223 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 244 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 165 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 161 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 162 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 149 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 220 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 226 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 138 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 145 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 164 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 170 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.009187, "baseline_ms": 0.01228}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.009212, "baseline_ms": 0.01238}}
       ]
     },
     {
@@ -82,23 +71,12 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 453 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 441 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 339 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 345 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 304 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 298 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 423 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 426 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 333 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 351 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 297 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 284 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.009231, "baseline_ms": 0.01256}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00936, "baseline_ms": 0.01259}}
       ]
     },
     {
@@ -126,23 +104,12 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 670 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 626 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 541 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 522 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 500 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 543 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 610 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 653 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 517 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 527 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 532 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 537 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.009319, "baseline_ms": 0.01378}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.009363, "baseline_ms": 0.01372}}
       ]
     },
     {
@@ -170,23 +137,12 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 1332 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1385 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1344 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 1396 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 1220 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 1214 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 1374 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1396 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1352 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 1360 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 1204 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 1259 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01107, "baseline_ms": 0.01324}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01105, "baseline_ms": 0.01328}}
       ]
     },
     {
@@ -214,23 +170,12 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 1685 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1678 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1578 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 1616 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 1427 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 1439 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 1674 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1661 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1608 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 1591 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 1415 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 1509 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.009484, "baseline_ms": 0.01332}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00946, "baseline_ms": 0.01335}}
       ]
     },
     {
@@ -258,23 +203,12 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 2187 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2151 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2138 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 2100 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 1917 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 2021 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 2159 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2121 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2121 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 2109 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 2012 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 2018 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01123, "baseline_ms": 0.01368}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01128, "baseline_ms": 0.01368}}
       ]
     },
     {
@@ -302,23 +236,12 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 2508 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2476 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2413 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 2420 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 2334 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 2314 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 2506 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2508 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2457 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 2434 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 2281 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 2312 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.009974, "baseline_ms": 0.01376}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.009943, "baseline_ms": 0.01366}}
       ]
     }
   ]

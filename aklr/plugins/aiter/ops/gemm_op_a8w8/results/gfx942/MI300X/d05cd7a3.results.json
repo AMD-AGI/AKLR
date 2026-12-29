@@ -43,23 +43,12 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 43 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 38 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 27 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 28 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 22 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 23 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 39 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 41 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 24 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 27 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 26 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 19 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006802, "baseline_ms": 0.009107}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006778, "baseline_ms": 0.009123}}
       ]
     },
     {
@@ -89,23 +78,12 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 98 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 98 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 62 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 72 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 53 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 55 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 99 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 106 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 75 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 64 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 51 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 47 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006803, "baseline_ms": 0.009152}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006822, "baseline_ms": 0.009156}}
       ]
     },
     {
@@ -135,23 +113,12 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 204 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 200 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 151 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 139 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 129 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 123 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 182 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 198 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 137 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 154 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 150 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 141 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006959, "baseline_ms": 0.009332}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006966, "baseline_ms": 0.009331}}
       ]
     },
     {
@@ -181,23 +148,12 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 354 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 351 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 309 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 310 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 281 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 289 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 352 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 351 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 321 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 317 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 290 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 278 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007452, "baseline_ms": 0.009422}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007512, "baseline_ms": 0.00943}}
       ]
     },
     {
@@ -228,23 +184,12 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 205 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 195 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 332 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 330 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 679 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 670 against ToleranceCriterion(atol=0.01, rtol=0.01); group 6: the baseline's out: 140 against ToleranceCriterion(atol=0.01, rtol=0.01); group 7: the baseline's out: 143 against ToleranceCriterion(atol=0.01, rtol=0.01); group 8: the baseline's out: 381 against ToleranceCriterion(atol=0.01, rtol=0.01); group 9: the baseline's out: 384 against ToleranceCriterion(atol=0.01, rtol=0.01); group 10: the baseline's out: 775 against ToleranceCriterion(atol=0.01, rtol=0.01); group 11: the baseline's out: 776 against ToleranceCriterion(atol=0.01, rtol=0.01); group 12: the baseline's out: 139 against ToleranceCriterion(atol=0.01, rtol=0.01); group 13: the baseline's out: 117 against ToleranceCriterion(atol=0.01, rtol=0.01); group 14: the baseline's out: 379 against ToleranceCriterion(atol=0.01, rtol=0.01); group 15: the baseline's out: 372 against ToleranceCriterion(atol=0.01, rtol=0.01); group 16: the baseline's out: 689 against ToleranceCriterion(atol=0.01, rtol=0.01); group 17: the baseline's out: 724 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 197 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 205 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 315 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 316 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 650 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 684 against ToleranceCriterion(atol=0.01, rtol=0.01); group 6: the baseline's out: 145 against ToleranceCriterion(atol=0.01, rtol=0.01); group 7: the baseline's out: 129 against ToleranceCriterion(atol=0.01, rtol=0.01); group 8: the baseline's out: 382 against ToleranceCriterion(atol=0.01, rtol=0.01); group 9: the baseline's out: 362 against ToleranceCriterion(atol=0.01, rtol=0.01); group 10: the baseline's out: 753 against ToleranceCriterion(atol=0.01, rtol=0.01); group 11: the baseline's out: 745 against ToleranceCriterion(atol=0.01, rtol=0.01); group 12: the baseline's out: 118 against ToleranceCriterion(atol=0.01, rtol=0.01); group 13: the baseline's out: 120 against ToleranceCriterion(atol=0.01, rtol=0.01); group 14: the baseline's out: 380 against ToleranceCriterion(atol=0.01, rtol=0.01); group 15: the baseline's out: 388 against ToleranceCriterion(atol=0.01, rtol=0.01); group 16: the baseline's out: 733 against ToleranceCriterion(atol=0.01, rtol=0.01); group 17: the baseline's out: 711 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007574, "baseline_ms": 0.009432}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007557, "baseline_ms": 0.009429}}
       ]
     },
     {
@@ -275,23 +220,12 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 2005 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2003 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2008 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 2116 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 2879 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 2901 against ToleranceCriterion(atol=0.01, rtol=0.01); group 6: the baseline's out: 1848 against ToleranceCriterion(atol=0.01, rtol=0.01); group 7: the baseline's out: 1796 against ToleranceCriterion(atol=0.01, rtol=0.01); group 8: the baseline's out: 2392 against ToleranceCriterion(atol=0.01, rtol=0.01); group 9: the baseline's out: 2355 against ToleranceCriterion(atol=0.01, rtol=0.01); group 10: the baseline's out: 3077 against ToleranceCriterion(atol=0.01, rtol=0.01); group 11: the baseline's out: 3111 against ToleranceCriterion(atol=0.01, rtol=0.01); group 12: the baseline's out: 1854 against ToleranceCriterion(atol=0.01, rtol=0.01); group 13: the baseline's out: 1862 against ToleranceCriterion(atol=0.01, rtol=0.01); group 14: the baseline's out: 2402 against ToleranceCriterion(atol=0.01, rtol=0.01); group 15: the baseline's out: 2420 against ToleranceCriterion(atol=0.01, rtol=0.01); group 16: the baseline's out: 3011 against ToleranceCriterion(atol=0.01, rtol=0.01); group 17: the baseline's out: 3033 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 2034 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2019 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2121 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 2077 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 2883 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 2881 against ToleranceCriterion(atol=0.01, rtol=0.01); group 6: the baseline's out: 1857 against ToleranceCriterion(atol=0.01, rtol=0.01); group 7: the baseline's out: 1872 against ToleranceCriterion(atol=0.01, rtol=0.01); group 8: the baseline's out: 2371 against ToleranceCriterion(atol=0.01, rtol=0.01); group 9: the baseline's out: 2419 against ToleranceCriterion(atol=0.01, rtol=0.01); group 10: the baseline's out: 3089 against ToleranceCriterion(atol=0.01, rtol=0.01); group 11: the baseline's out: 3066 against ToleranceCriterion(atol=0.01, rtol=0.01); group 12: the baseline's out: 1838 against ToleranceCriterion(atol=0.01, rtol=0.01); group 13: the baseline's out: 1956 against ToleranceCriterion(atol=0.01, rtol=0.01); group 14: the baseline's out: 2385 against ToleranceCriterion(atol=0.01, rtol=0.01); group 15: the baseline's out: 2366 against ToleranceCriterion(atol=0.01, rtol=0.01); group 16: the baseline's out: 3058 against ToleranceCriterion(atol=0.01, rtol=0.01); group 17: the baseline's out: 3028 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.009743, "baseline_ms": 0.01147}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.009743, "baseline_ms": 0.01145}}
       ]
     }
   ]
