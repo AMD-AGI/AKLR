@@ -168,7 +168,7 @@ def vllm(monkeypatch):
 
 def test_the_route_is_hooked_where_the_decoder_layer_calls_its_moe_on_vllm_0_35_0():
     assert DECLARED.caller == f"{MODEL}.MiniMaxM3DecoderLayer.forward"
-    assert DECLARED.versions == ("0.35.0",)
+    assert DECLARED.versions == ("0.35.0", "0.36.0")
 
 
 def test_the_route_takes_vllms_parameters():

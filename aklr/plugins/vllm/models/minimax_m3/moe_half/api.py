@@ -169,7 +169,7 @@ def _shared_then_routed(self, b, sw, mlp, aiter_moe, md, q_dtype_a):
 @vllm_route(
     "vllm.models.minimax_m3.amd.glue.runtime.M3Glue.moe_half",
     "vllm.models.minimax_m3.amd.glue.decode.DecodeGlue.run",
-    versions=("0.35.0",),
+    versions=("0.35.0", "0.36.0"),
 )
 def _decode_moe_half(self, layer, part, residual, sw, aiter_moe, md, q_dtype_a, nxt_norm=None):
     """``DecodeGlue.run`` with its launch, its experts and its post-MoE call each an op where that op serves:

@@ -35,7 +35,7 @@ __all__ = ["flush", "forget", "m3_nvfp4_norm_rope_index_topk_decode", "take"]
 
 _CALLER = "vllm.models.minimax_m3.amd.model.MiniMaxM3SparseAttention.forward"
 _INSERT = "vllm.models.minimax_m3.amd.model.MiniMaxM3SparseAttention._norm_rope_nvfp4_insert"
-_VERSIONS = ("0.35.0",)
+_VERSIONS = ("0.35.0", "0.36.0")
 _GROUP = "m3_nvfp4_index_topk_decode"  # the decode indexer's: its top-k route takes this op's calls
 _ROWS = (8, 16)  # c1 / c2: 1 or 2 requests of 8 verify rows
 

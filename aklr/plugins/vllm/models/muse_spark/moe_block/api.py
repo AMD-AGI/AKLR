@@ -30,6 +30,7 @@ import torch.distributed as dist
 from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm import ranks
+from aklr.plugins.vllm.models.muse_spark._fp8 import fp8_dense
 from aklr.plugins.vllm.models.muse_spark.moe_block.contract import MUSE_SPARK_MOE_BLOCK
 
 __all__ = ["block", "committed_rows", "forget", "muse_spark_moe_block"]
@@ -164,6 +165,8 @@ def _operands(moe, hidden_states) -> tuple[tuple, dict] | str:
             "LoRA on the router, pooler, unpooler or experts",
             any(hasattr(getattr(moe, name), "base_layer") for name in ("router", "pooler", "unpooler", "experts")),
         ),
+        # vLLM 0.36.0's online FP8 of the pooler and unpooler: their weights are not the bf16 matrices the op takes
+        ("an FP8 pooler or unpooler", fp8_dense(moe.pooler, moe.unpooler)),
     )  # fmt: skip
     failed = [name for name, bad in checks if bad]
     if failed:

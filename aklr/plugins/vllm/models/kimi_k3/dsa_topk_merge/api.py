@@ -97,7 +97,7 @@ def _declines(rows, topk_tokens, dcp_world_size, cp_interleave) -> str | None:
 @vllm_route(
     "vllm.v1.attention.ops.rocm_aiter_mla_sparse.rocm_aiter_sparse_attn_indexer",
     "vllm.model_executor.layers.sparse_attn_indexer._merge_dcp_topk_global",
-    versions=("0.35.0",),
+    versions=("0.35.0", "0.36.0"),
 )
 def _merge_dcp_topk_global(
     logits,

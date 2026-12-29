@@ -181,7 +181,7 @@ __all__ = [
 
 _LOGGER = logging.getLogger(__name__)
 # the Kimi-K3.1 image, and the vLLM releases Kimi-K3's daily recipe runs
-_VERSIONS = ("0.0.0+kk31.020490a.rocm100.rocm100", "0.34.0", "0.35.0")
+_VERSIONS = ("0.0.0+kk31.020490a.rocm100.rocm100", "0.34.0", "0.35.0", "0.36.0")
 # the routes on vLLM's graph machinery: the Kimi-K3.1 image's sequence-parallel prefill, which vLLM 0.34.0 has not
 _GRAPH_VERSIONS = _VERSIONS[:1]
 _LINEAR = "vllm.models.kimi_k3.amd.linear"

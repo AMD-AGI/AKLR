@@ -576,7 +576,7 @@ def test_the_front_routes_are_one_group_on_vllm_0_35_0():
         "KimiMoE.forward",
         "MoERunner.apply_routed_input_transform",
     ]
-    assert {declared.versions for declared in FRONT_ROUTES.values()} == {("0.35.0",)}
+    assert {declared.versions for declared in FRONT_ROUTES.values()} == {("0.35.0", "0.36.0")}
 
 
 def test_the_front_contract_returns_what_vllms_calls_return():

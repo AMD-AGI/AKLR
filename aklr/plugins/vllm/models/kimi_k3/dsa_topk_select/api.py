@@ -35,7 +35,7 @@ def _once(message: str) -> None:
 @vllm_route(
     "vllm.model_executor.layers.sparse_attn_indexer._merge_dcp_topk_global",
     "vllm.model_executor.kernels.attention.dsa.dcp_indexer_rocm.select_dcp_candidates",
-    versions=("0.35.0",),
+    versions=("0.35.0", "0.36.0"),
 )
 def _select_dcp_candidates(gathered, out):
     """vLLM's selection of each row's global top-k ids from the gathered keys [rows, world * topk] into out

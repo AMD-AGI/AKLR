@@ -29,7 +29,7 @@ KERNEL = RunnableMetadata(
     build_type="flydsl", contract_id="any@1.0", schema_name="any_schema", content_hash="0123456789abcdef0123"
 )
 
-# aiter's contracts (ROCm/aiter tests/plugin_contracts.json at 1bba3f6f): version, positional parameters
+# aiter's contracts (ROCm/aiter tests/plugin_contracts.json at 42154d8e): version, positional parameters
 AITER_CONTRACTS = {
     "rmsnorm": (2, ("input", "weight", "epsilon", "use_model_sensitive_rmsnorm")),
     "rmsnorm_with_add": (
@@ -105,9 +105,10 @@ AITER_CONTRACTS = {
         1,
         ("x", "w", "x_scale", "w_scale", "dtype", "y", "config", "skip_reduce", "kernel_type"),
     ),
-    # v2 adds w1_global_scale and w2_global_scale, which make fp4x2 weights NVFP4
+    # v2 adds w1_global_scale and w2_global_scale, which make fp4x2 weights NVFP4; v3 the post-GEMM2 RMSNorm of
+    # each route (post_gemm2_rms_weight, its eps and whether the weight is zero-centred)
     "fused_moe": (
-        2,
+        3,
         (
             "hidden_states",
             "w1",
@@ -151,6 +152,9 @@ AITER_CONTRACTS = {
             "deterministic",
             "w1_global_scale",
             "w2_global_scale",
+            "post_gemm2_rms_weight",
+            "post_gemm2_rms_eps",
+            "post_gemm2_rms_zero_centered",
         ),
     ),
     "biased_grouped_topk": (
@@ -167,8 +171,9 @@ AITER_CONTRACTS = {
             "num_valid_rows",
         ),
     ),
+    # v2 adds the keyword-only has_partials
     "mla_decode_fwd": (
-        1,
+        2,
         (
             "q",
             "kv_buffer",
@@ -206,8 +211,9 @@ AITER_CONTRACTS = {
             "fast_mode",
         ),
     ),
+    # v2 adds q_scale, an fp8 query's dequant scale
     "mla_paged_decode": (
-        1,
+        2,
         (
             "q_nope",
             "q_pe",
@@ -222,6 +228,7 @@ AITER_CONTRACTS = {
             "kv_scale",
             "min_kv_seq_len",
             "return_lse",
+            "q_scale",
         ),
     ),
     "fp8_paged_mqa_logits": (
@@ -579,6 +586,8 @@ def _fused_moe_args(**changes):
         "herd_topk": 0,
         "herd_routed_scaling_factor": 1.0,
         "deterministic": False,
+        "post_gemm2_rms_eps": 1e-6,
+        "post_gemm2_rms_zero_centered": False,
         **dict.fromkeys(("ep_arena_handle", "ep_combine_input_offset", "ep_slot_stride_bytes"), 0),
         **dict.fromkeys(("ep_max_tokens_per_rank", "ep_world_size", "ep_combine_quant"), 0),
         **changes,
@@ -600,6 +609,12 @@ def test_a_fused_moe_call_offers_a_run_taking_aiters_contract(aklr_serves, aiter
 def test_an_nvfp4_fused_moe_call_is_declined(aklr_serves, aiter_enums, scale):
     """A global scale makes aiter's fp4x2 weights NVFP4 (E4M3 per 16), which AKLR's fused_moe does not take."""
     assert provider.provider.select(SimpleNamespace(name="fused_moe"), _fused_moe_args(**scale), {}) is None
+
+
+def test_a_fused_moe_call_with_a_post_gemm2_norm_is_declined(aklr_serves, aiter_enums):
+    """aiter's v3 normalizes each route after GEMM2 where post_gemm2_rms_weight is given; AKLR's fused_moe does not."""
+    args = _fused_moe_args(post_gemm2_rms_weight=torch.ones(2))
+    assert provider.provider.select(SimpleNamespace(name="fused_moe"), args, {}) is None
 
 
 def _api(fn):

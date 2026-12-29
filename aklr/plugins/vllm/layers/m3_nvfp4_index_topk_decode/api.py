@@ -26,7 +26,7 @@ __all__ = ["m3_nvfp4_index_topk_decode"]
 _CALLER = "vllm.models.minimax_m3.amd.indexer_nvfp4.MiniMaxM3IndexerRocmNvfp4Impl.forward"
 _SCORE = "vllm.models.minimax_m3.amd.ops.nvfp4_index_decode.host.minimax_m3_nvfp4_index_score_decode"
 _TOPK = "vllm.models.minimax_m3.amd.ops.index_topk_decode.host.minimax_m3_index_topk_decode_indices"
-_VERSIONS = ("0.35.0",)
+_VERSIONS = ("0.35.0", "0.36.0")
 _GROUP = "m3_nvfp4_index_topk_decode"
 _QUERY_LEN = 8  # DSpark's 7 drafts and the verified token
 

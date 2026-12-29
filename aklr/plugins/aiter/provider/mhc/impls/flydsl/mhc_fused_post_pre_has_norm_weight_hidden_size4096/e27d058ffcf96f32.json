@@ -187,70 +187,6 @@
   "workloads": [
     {
       "axes": {
-        "n_tokens": 1
-      },
-      "scalars": {
-        "rms_eps": 9.999999974752427e-07,
-        "pre_eps": 9.999999974752427e-07,
-        "sinkhorn_eps": 9.999999974752427e-07,
-        "post_multiplier": 2.0,
-        "sinkhorn_iters": 20,
-        "norm_eps": 9.999999974752427e-07
-      },
-      "accuracy": "passed",
-      "speedup": 1.224,
-      "microseconds": 6.67
-    },
-    {
-      "axes": {
-        "n_tokens": 2
-      },
-      "scalars": {
-        "rms_eps": 9.999999974752427e-07,
-        "pre_eps": 9.999999974752427e-07,
-        "sinkhorn_eps": 9.999999974752427e-07,
-        "post_multiplier": 2.0,
-        "sinkhorn_iters": 20,
-        "norm_eps": 9.999999974752427e-07
-      },
-      "accuracy": "passed",
-      "speedup": 1.259,
-      "microseconds": 6.71
-    },
-    {
-      "axes": {
-        "n_tokens": 4
-      },
-      "scalars": {
-        "rms_eps": 9.999999974752427e-07,
-        "pre_eps": 9.999999974752427e-07,
-        "sinkhorn_eps": 9.999999974752427e-07,
-        "post_multiplier": 2.0,
-        "sinkhorn_iters": 20,
-        "norm_eps": 9.999999974752427e-07
-      },
-      "accuracy": "passed",
-      "speedup": 1.267,
-      "microseconds": 6.78
-    },
-    {
-      "axes": {
-        "n_tokens": 8
-      },
-      "scalars": {
-        "rms_eps": 9.999999974752427e-07,
-        "pre_eps": 9.999999974752427e-07,
-        "sinkhorn_eps": 9.999999974752427e-07,
-        "post_multiplier": 2.0,
-        "sinkhorn_iters": 20,
-        "norm_eps": 9.999999974752427e-07
-      },
-      "accuracy": "passed",
-      "speedup": 1.291,
-      "microseconds": 6.91
-    },
-    {
-      "axes": {
         "n_tokens": 16
       },
       "scalars": {
@@ -260,10 +196,7 @@
         "post_multiplier": 2.0,
         "sinkhorn_iters": 20,
         "norm_eps": 9.999999974752427e-07
-      },
-      "accuracy": "passed",
-      "speedup": 1.356,
-      "microseconds": 6.94
+      }
     },
     {
       "axes": {
@@ -276,10 +209,7 @@
         "post_multiplier": 2.0,
         "sinkhorn_iters": 20,
         "norm_eps": 9.999999974752427e-07
-      },
-      "accuracy": "passed",
-      "speedup": 1.238,
-      "microseconds": 7.67
+      }
     },
     {
       "axes": {
@@ -292,10 +222,7 @@
         "post_multiplier": 2.0,
         "sinkhorn_iters": 20,
         "norm_eps": 9.999999974752427e-07
-      },
-      "accuracy": "passed",
-      "speedup": 1.137,
-      "microseconds": 8.7
+      }
     },
     {
       "axes": {
@@ -308,10 +235,7 @@
         "post_multiplier": 2.0,
         "sinkhorn_iters": 20,
         "norm_eps": 9.999999974752427e-07
-      },
-      "accuracy": "passed",
-      "speedup": 1.291,
-      "microseconds": 10.0
+      }
     },
     {
       "axes": {
@@ -324,10 +248,7 @@
         "post_multiplier": 2.0,
         "sinkhorn_iters": 20,
         "norm_eps": 9.999999974752427e-07
-      },
-      "accuracy": "passed",
-      "speedup": 1.375,
-      "microseconds": 12.5
+      }
     },
     {
       "axes": {
@@ -340,10 +261,7 @@
         "post_multiplier": 2.0,
         "sinkhorn_iters": 20,
         "norm_eps": 9.999999974752427e-07
-      },
-      "accuracy": "passed",
-      "speedup": 1.442,
-      "microseconds": 17.6
+      }
     },
     {
       "axes": {
@@ -356,10 +274,7 @@
         "post_multiplier": 2.0,
         "sinkhorn_iters": 20,
         "norm_eps": 9.999999974752427e-07
-      },
-      "accuracy": "passed",
-      "speedup": 1.373,
-      "microseconds": 29.2
+      }
     },
     {
       "axes": {
@@ -372,10 +287,7 @@
         "post_multiplier": 2.0,
         "sinkhorn_iters": 20,
         "norm_eps": 9.999999974752427e-07
-      },
-      "accuracy": "passed",
-      "speedup": 1.342,
-      "microseconds": 50.5
+      }
     },
     {
       "axes": {
@@ -388,10 +300,7 @@
         "post_multiplier": 2.0,
         "sinkhorn_iters": 20,
         "norm_eps": 9.999999974752427e-07
-      },
-      "accuracy": "passed",
-      "speedup": 1.419,
-      "microseconds": 93.0
+      }
     }
   ],
   "layout_variants": {

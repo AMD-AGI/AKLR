@@ -39,10 +39,10 @@ class _QA:
 
 
 class _Carry(tuple):
-    """A stand-in of vLLM's glue ``Mxfp8Carry``: (x_q, x_s, res_local, rows)."""
+    """A stand-in of vLLM 0.36.0's glue ``Mxfp8Carry``: (x_q, x_s, res_local)."""
 
-    def __new__(cls, *fields):
-        return super().__new__(cls, fields)
+    def __new__(cls, x_q, x_s, res_local):
+        return super().__new__(cls, (x_q, x_s, res_local))
 
 
 class _PostOp:
@@ -157,9 +157,9 @@ def _kinds(log):
     return [entry[0] for entry in log]
 
 
-def test_the_route_is_on_the_glues_moe_half_with_vllms_parameters_for_vllm_0_35():
+def test_the_route_is_on_the_glues_moe_half_with_vllms_parameters_for_vllm_0_36():
     assert ROUTE.caller == "vllm.models.minimax_m3.amd.model.MiniMaxM3DecoderLayer.forward"
-    assert ROUTE.versions == ("0.35.0",)
+    assert ROUTE.versions == ("0.36.0",)
     assert list(inspect.signature(ROUTE.route).parameters) == VLLM_PARAMS
 
 
@@ -181,7 +181,7 @@ def test_a_c48_step_runs_the_three_ops_and_hands_the_next_layer_its_mxfp8_input(
     assert torch.equal(moe_out, torch.full((384, H), 2.0, dtype=torch.bfloat16))
     assert torch.equal(res_in, torch.full((384, H), 7.0, dtype=torch.bfloat16))  # the attention op's residual
     assert kwargs == {"tp_size": 4, "eps": 1e-6}
-    assert isinstance(hidden, _Carry) and hidden[3] == 384
+    assert isinstance(hidden, _Carry) and hidden[0].shape[0] == 384
     assert residual is hidden[2] and torch.equal(residual, torch.ones(384, H, dtype=torch.bfloat16))
 
 

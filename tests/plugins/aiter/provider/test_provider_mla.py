@@ -29,11 +29,12 @@ KERNEL = RunnableMetadata(
 )
 _REQUIRED = inspect.Parameter.empty
 
-# aiter's contracts (ROCm/aiter tests/plugin_contracts.json, kyle/aklr-routes-mla): version, then each
-# positional parameter with its default
+# aiter's contracts (ROCm/aiter tests/plugin_contracts.json, kyle/aklr-routes-mla; mla_decode_fwd and
+# mla_paged_decode at 42154d8e): version, then each positional parameter with its default. mla_decode_fwd's v2 adds
+# the keyword-only has_partials (KEYWORD_ONLY); mla_paged_decode's v2 adds q_scale, an fp8 query's dequant scale
 AITER_SIGNATURES = {
     "mla_decode_fwd": (
-        1,
+        2,
         (
             ("q", _REQUIRED),
             ("kv_buffer", _REQUIRED),
@@ -72,7 +73,7 @@ AITER_SIGNATURES = {
         ),
     ),
     "mla_paged_decode": (
-        1,
+        2,
         (
             ("q_nope", _REQUIRED),
             ("q_pe", _REQUIRED),
@@ -87,6 +88,7 @@ AITER_SIGNATURES = {
             ("kv_scale", 1.0),
             ("min_kv_seq_len", 1),
             ("return_lse", False),
+            ("q_scale", 1.0),
         ),
     ),
     "fp8_paged_mqa_logits": (
@@ -248,6 +250,7 @@ def _calls():
         "kv_scale": 1.0,
         "min_kv_seq_len": 1,
         "return_lse": False,
+        "q_scale": 1.0,
     }
     return {
         "mla_decode_fwd": {
@@ -265,6 +268,7 @@ def _calls():
             "q_scale": torch.ones(1),
             "kv_scale": torch.ones(1),
             "return_lse": True,
+            "has_partials": True,
         },
         "mla_paged_decode": paged,
         "mla_paged_decode_mtp": {
@@ -346,7 +350,7 @@ def _calls():
 
 
 # aiter's keyword-only parameters, by op: aiter hands them to select and run by name
-KEYWORD_ONLY = {"mla_decode_fwd": ("q_aux", "kv_aux", "nvfp4_params", "nvfp4_lse")}
+KEYWORD_ONLY = {"mla_decode_fwd": ("q_aux", "kv_aux", "nvfp4_params", "nvfp4_lse", "has_partials")}
 
 
 def _kwargs(case: str, call=None, **changes):
@@ -436,6 +440,12 @@ def test_a_served_call_offers_a_run_taking_aiters_contract(aklr_serves, case):
     )
 
 
+def test_a_decode_whose_plan_has_no_partials_is_served(aklr_serves):
+    """has_partials=False (aiter's v2) only lets aiter's kernel skip its split rows' reduce: AKLR's output is the same."""
+    kernel, _ = _select("mla_decode_fwd", has_partials=False)
+    assert kernel is KERNEL
+
+
 _PE = torch.zeros(2, 4, 64, dtype=BF16)
 _WIDE = torch.zeros(2, 4, 640, dtype=BF16)
 
@@ -461,6 +471,10 @@ DECLINED = [
     ("mla_decode_fwd", {"kv_indptr": torch.tensor([0, 3, 5, 8], dtype=I32)}),  # 3 requests, 2 queries
     ("mla_paged_decode", {"k_pe": torch.zeros(8, 64, dtype=FP8)}),
     ("mla_paged_decode", {"kv_pe_offset": 0}),
+    (
+        "mla_paged_decode",
+        {"q_scale": 0.5},
+    ),  # an fp8 query's dequant scale, which AKLR's kernel does not apply
     ("mla_paged_decode", {"q_pe": _PE}),  # not q_nope's neighbour
     ("mla_paged_decode", {"q_nope": torch.zeros(2, 4, 512, dtype=BF16), "q_pe": _PE}),
     ("mla_paged_decode", {"q_nope": _WIDE[..., :512], "q_pe": _WIDE[..., 576:]}),  # one row, a gap

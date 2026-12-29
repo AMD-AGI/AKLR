@@ -476,12 +476,12 @@ def test_a_weight_at_the_address_of_one_that_is_gone_is_checked_anew(ranks, monk
     assert ranks.shards and [w is again.weight for w in ranks.own_weights].count(True) == 1
 
 
-@pytest.mark.parametrize("version", ["0.33.0", "0.33.0rc1.dev910", "0.36.0"])
+@pytest.mark.parametrize("version", ["0.33.0", "0.33.0rc1.dev910", "0.37.0"])
 @pytest.mark.parametrize("n", [FIRST_ROWS, SKINNY_ROWS[0]])
 def test_on_a_vllm_the_route_was_not_run_on_every_rank_multiplies_the_whole_weight(
     ranks, monkeypatch, version, n
 ):
-    """The pooler's route is hooked on vLLM 0.33 too; the shard was run on 0.34.0 and 0.35.0 alone, and what it reads of
+    """The pooler's route is hooked on vLLM 0.33 too; the shard was run on 0.34.0 to 0.36.0 alone, and what it reads of
     vLLM's skinny dispatch need not exist elsewhere."""
     ranks.version = version
     monkeypatch.delattr(sys.modules["vllm.model_executor.layers.utils"], "wvsplitkrc_dispatch")
@@ -715,6 +715,15 @@ def test_on_vllm_035_the_pooling_of_a_token_sharded_step_is_vllms(pooling):
     assert torch.equal(POOL(layer, x), pooling.others.repeat_interleave(TOP_K, 0))
     pooling.shards.clear(), pooling.native.clear(), pooling.pooled.clear()
     assert POOL(layer, x, object()) is FallbackReason.OUT_OF_CONTRACT
+    assert not pooling.shards and not pooling.native and not pooling.pooled
+
+
+def test_on_vllm_036_the_pooling_of_rows_the_pre_ffn_norm_quantized_is_vllms(pooling):
+    """vLLM 0.36.0 hands an FP8 pooler (online fp8_per_channel) the pre-FFN norm's per-token FP8 rows and scales
+    (``fp8_act``): its weight is not the matrix the shard multiplies by, and the route launches nothing."""
+    layer, x = moe(), rows(FIRST_ROWS)
+    fp8_act = (x.to(torch.float8_e4m3fn), torch.ones(FIRST_ROWS))
+    assert POOL(layer, x, None, fp8_act) is FallbackReason.OUT_OF_CONTRACT
     assert not pooling.shards and not pooling.native and not pooling.pooled
 
 

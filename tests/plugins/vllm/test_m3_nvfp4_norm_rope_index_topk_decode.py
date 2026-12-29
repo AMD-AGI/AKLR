@@ -163,7 +163,7 @@ def _topk(score, topk_idx="topk_idx"):
 
 def test_the_insert_route_is_in_the_indexers_group_on_the_attentions_forward_for_vllm_0_35():
     assert INSERT.caller == "vllm.models.minimax_m3.amd.model.MiniMaxM3SparseAttention.forward"
-    assert INSERT.versions == ("0.35.0",) and INSERT.group == SCORE.group == TOPK.group == PUSH.group
+    assert INSERT.versions == ("0.35.0", "0.36.0") and INSERT.group == SCORE.group == TOPK.group == PUSH.group
 
 
 def test_the_insert_waits_for_the_indexers_top_k_and_the_op_takes_both(step):

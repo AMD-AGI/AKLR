@@ -155,7 +155,7 @@ def _call(partials, lse, seq_lens, query_start_loc, base_e, out) -> dict:
 @vllm_route(
     "vllm.v1.attention.ops.dcp.dcp_a2a_v_up_proj_lse_reduce",
     "vllm.v1.attention.ops.dcp.dcp_a2a_lse_reduce",
-    versions=("0.35.0",),
+    versions=("0.35.0", "0.36.0"),
 )
 def _dcp_a2a_lse_reduce(
     cp_attn_out,

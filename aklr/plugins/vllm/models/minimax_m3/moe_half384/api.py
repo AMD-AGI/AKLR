@@ -118,13 +118,13 @@ def _post_moe(partial: torch.Tensor, residual: torch.Tensor, norm):
         _once("the post-MoE op's peer memory could not be set up")
         return None
     x_q, x_scale, residual_out = ranks.served(minimax_m3_post_moe_norm, args, kwargs, _POST_WHAT, _POST_ID)
-    return Mxfp8Carry(x_q, x_scale, residual_out, partial.shape[0]), residual_out
+    return Mxfp8Carry(x_q, x_scale, residual_out), residual_out
 
 
 @vllm_route(
     "vllm.models.minimax_m3.amd.model.MiniMaxM3DecoderLayer.forward",
     "vllm.models.minimax_m3.amd.glue.runtime.M3Glue.moe_half",
-    versions=("0.35.0",),
+    versions=("0.36.0",),
 )
 def _moe_half(self, layer, hidden_states, residual):
     """``M3Glue.moe_half`` past the glue's rows: the layer's MoE half from the o_proj partial as the ops, (hidden,

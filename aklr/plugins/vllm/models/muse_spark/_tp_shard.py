@@ -65,7 +65,7 @@ LAST_ROWS = {(4096, 8192): 512, (8192, 4096): 416}
 SKINNY_ROWS = {(4096, 8192): range(16, 33)}
 # vLLM's releases the route was run on: the all-gather's layout, vLLM's skinny dispatch and the functions the
 # shard is handed to are that release's
-_VERSIONS = ("0.34.0", "0.35.0")
+_VERSIONS = ("0.34.0", "0.35.0", "0.36.0")
 # the attribute of a weight that holds its verdicts: (the rows' bit length, whether the shard goes through the
 # skinny GEMM) -> whether the ranks agreed, at the weight's first call of that bucket, that the sharded projection
 # is the whole one. Kept on the weight, so that a model loaded again is checked again and nothing outlives it.

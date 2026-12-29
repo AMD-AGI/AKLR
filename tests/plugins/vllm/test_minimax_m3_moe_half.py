@@ -168,7 +168,7 @@ def test_the_route_is_on_the_glues_moe_half_for_vllm_0_35():
     (route,) = [r for r in hook.routes() if r.route is _route()]
     assert route.callee == "vllm.models.minimax_m3.amd.glue.decode.DecodeGlue.run"
     assert route.caller == "vllm.models.minimax_m3.amd.glue.runtime.M3Glue.moe_half"
-    assert route.versions == ("0.35.0",)
+    assert route.versions == ("0.35.0", "0.36.0")
 
 
 @pytest.mark.parametrize(

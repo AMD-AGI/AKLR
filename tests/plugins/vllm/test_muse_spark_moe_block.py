@@ -227,6 +227,10 @@ def test_other_row_counts_are_declined_before_anything(op):
     assert not op.asked and not op.calls and not op.setups and layer.ran == []
 
 
+class Fp8PtpcOnlineLinearMethod:
+    """vLLM 0.36.0's online fp8_per_channel method of a linear layer: its weight is FP8, not the bf16 matrix."""
+
+
 @pytest.mark.parametrize(
     "change",
     [
@@ -242,6 +246,8 @@ def test_other_row_counts_are_declined_before_anything(op):
         {"post_expert_norm": None},
         {"router.base_layer": None},
         {"experts.base_layer": None},
+        {"pooler.quant_method": Fp8PtpcOnlineLinearMethod()},
+        {"unpooler.quant_method": Fp8PtpcOnlineLinearMethod()},
     ],
     ids=[
         "sequence-parallel",
@@ -256,6 +262,8 @@ def test_other_row_counts_are_declined_before_anything(op):
         "no-post-norm",
         "lora-router",
         "lora-experts",
+        "fp8-pooler",
+        "fp8-unpooler",
     ],
 )
 def test_a_layer_the_op_does_not_state_is_declined(op, change):

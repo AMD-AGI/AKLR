@@ -34,12 +34,13 @@ from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm import ranks
 from aklr.plugins.vllm.hook import vllm_route
+from aklr.plugins.vllm.models.muse_spark._fp8 import fp8_dense
 from aklr.plugins.vllm.models.muse_spark.attn_tail.contract import MUSE_SPARK_ATTN_TAIL
 
 __all__ = ["forget", "muse_spark_attn_tail"]
 
 _LOGGER = logging.getLogger(__name__)
-_VERSIONS = ("0.35.0",)
+_VERSIONS = ("0.35.0", "0.36.0")
 _WHAT = "Muse Spark attention tail"
 _ID = MUSE_SPARK_ATTN_TAIL.contract_id
 _SEEN: set[str] = set()
@@ -135,6 +136,12 @@ def _out_of_contract(layer) -> tuple[str, ...]:
             ("the pre-FFN norm has no weight, or applies it first", not pre.has_weight or bool(pre.applies_weight_before_norm)),
             # only the last stage's output leaves its workers, through the fail-stop's check
             ("pipeline parallel", _tp()[1] != 1),
+            # vLLM 0.36.0's online FP8 QKV projection or pooler: the layer's forward has the norms before them
+            # quantize their rows (forward_fp8, after_attention's fp8_act), not the bf16 path the route mirrors
+            (
+                "an FP8 QKV projection or pooler",
+                fp8_dense(getattr(attention, "qkv_proj", None), getattr(getattr(layer, "feed_forward", None), "pooler", None)),
+            ),
         )  # fmt: skip
         _LAYERS[key] = tuple(name for name, bad in checks if bad)
     return _LAYERS[key]

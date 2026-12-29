@@ -1,6 +1,6 @@
 {
   "schema_version": 5,
-  "name": "gemm_n7168_k512",
+  "name": "gemm_n2304_k6144",
   "contract_id": "gemm@1.0",
   "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
   "op_type": "gemm",
@@ -11,12 +11,12 @@
     },
     "n": {
       "type": "const",
-      "value": 7168,
+      "value": 2304,
       "description": "Output columns."
     },
     "k": {
       "type": "const",
-      "value": 512,
+      "value": 6144,
       "description": "Reduction length."
     }
   },
@@ -61,67 +61,52 @@
   "workloads": [
     {
       "axes": {
-        "m": 1
-      }
-    },
-    {
-      "axes": {
-        "m": 2
-      }
-    },
-    {
-      "axes": {
-        "m": 4
-      }
-    },
-    {
-      "axes": {
-        "m": 8
-      }
-    },
-    {
-      "axes": {
-        "m": 16
-      }
-    },
-    {
-      "axes": {
-        "m": 32
-      }
-    },
-    {
-      "axes": {
-        "m": 64
-      }
-    },
-    {
-      "axes": {
-        "m": 128
-      }
-    },
-    {
-      "axes": {
-        "m": 256
-      }
-    },
-    {
-      "axes": {
-        "m": 512
-      }
-    },
-    {
-      "axes": {
-        "m": 1024
-      }
-    },
-    {
-      "axes": {
         "m": 2048
       }
     },
     {
       "axes": {
+        "m": 3073
+      }
+    },
+    {
+      "axes": {
         "m": 4096
+      }
+    },
+    {
+      "axes": {
+        "m": 13653
+      }
+    },
+    {
+      "axes": {
+        "m": 15361
+      }
+    },
+    {
+      "axes": {
+        "m": 16384
+      }
+    },
+    {
+      "axes": {
+        "m": 24576
+      }
+    },
+    {
+      "axes": {
+        "m": 27307
+      }
+    },
+    {
+      "axes": {
+        "m": 31745
+      }
+    },
+    {
+      "axes": {
+        "m": 32768
       }
     }
   ],
@@ -143,7 +128,7 @@
     "determinism": "bitwise"
   },
   "kernel": {
-    "language": "flydsl",
+    "language": "triton",
     "targets": [
       {
         "arch": "gfx950",

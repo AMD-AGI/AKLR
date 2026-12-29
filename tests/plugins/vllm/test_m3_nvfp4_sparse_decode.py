@@ -49,7 +49,7 @@ def _call(**overrides):
 
 def test_the_route_is_on_vllms_nvfp4_sparse_decode_for_vllm_0_35():
     assert DECODE.caller.endswith("MiniMaxM3SparseRocmNvfp4Impl.forward_decode_mxfp8")
-    assert DECODE.versions == ("0.35.0",)
+    assert DECODE.versions == ("0.35.0", "0.36.0")
 
 
 def test_a_call_of_8_verify_rows_into_mxfp8_is_the_op_with_its_scales_as_one_value(served):

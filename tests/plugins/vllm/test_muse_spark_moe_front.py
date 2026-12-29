@@ -216,10 +216,18 @@ def test_other_row_counts_are_vllms(op, n):
     assert op.asked == []
 
 
-@pytest.mark.parametrize("case", ["multiplier", "softmax", "no_pooler", "no_norm", "plain_experts", "lora"])
+class Fp8PtpcOnlineLinearMethod:
+    """vLLM 0.36.0's online fp8_per_channel method of a linear layer: its weight is FP8, not the bf16 matrix."""
+
+
+@pytest.mark.parametrize(
+    "case", ["multiplier", "softmax", "no_pooler", "no_norm", "plain_experts", "lora", "fp8_pooler"]
+)
 def test_what_no_contract_states_is_vllms(op, case):
     layer = moe()
-    if case == "lora":
+    if case == "fp8_pooler":
+        layer.pooler.quant_method = Fp8PtpcOnlineLinearMethod()
+    elif case == "lora":
         layer.router.base_layer = SimpleNamespace(weight=layer.router.weight)
     elif case == "multiplier":
         layer.moe_router.router_output_multiplier = 0.17
