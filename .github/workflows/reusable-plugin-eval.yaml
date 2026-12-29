@@ -1,4 +1,4 @@
-name: plugin-eval
+name: reusable-plugin-eval
 
 # Evaluates the kernels of a plugin, as a wheel installs them, and writes back their results: docs/ci.md, section 5.
 # ci.yaml calls it once for each plugin.
@@ -66,43 +66,14 @@ jobs:
           name: ${{ inputs.plugin }}-plan
           path: ${{ runner.temp }}/plan/
 
-  # Every kernel used where the plugin is, for every arch. Without the results of this run, so not a wheel to release.
+  # Without the results of this run, so not a wheel to release.
   wheel:
     needs: plan
     if: needs.plan.outputs.wheel_image != ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 350
-    container: ${{ needs.plan.outputs.wheel_image }}
-    steps:
-      - &checkout
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      # What refactor/main compiled is not compiled again. The kernels' own keys do not tell of the image, nor of
-      # build.py. A week starts from an empty cache, which checks the cache and drops what is no longer used.
-      - id: week
-        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@v4
-        with:
-          path: ci-kernel-cache
-          key: &kernel_cache >-
-            ${{ inputs.plugin }}-kernels-${{ steps.week.outputs.week }}-${{
-            hashFiles('stack.json', 'aklr/core/kernel/build.py') }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: >-
-            ${{ inputs.plugin }}-kernels-${{ steps.week.outputs.week }}-${{
-            hashFiles('stack.json', 'aklr/core/kernel/build.py') }}-
-      - name: compile the kernels ahead and build the wheel
-        run: AKLR_KERNEL_CACHE_DIR=$PWD/ci-kernel-cache bash .github/scripts/plugin_container.sh build "$PLUGIN" ci-wheel
-      # also after a kernel failed: the others need not be compiled again
-      - uses: actions/cache/save@v4
-        if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/refactor/main' }}
-        with:
-          path: ci-kernel-cache
-          key: *kernel_cache
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ inputs.plugin }}-wheel
-          path: ci-wheel/
+    uses: ./.github/workflows/reusable-build-wheel.yaml
+    with:
+      plugin: ${{ inputs.plugin }}
+      image: ${{ needs.plan.outputs.wheel_image }}
 
   test:
     name: test (${{ matrix.machine }})
@@ -119,7 +90,10 @@ jobs:
       # a runner in Kubernetes goes by its own settings instead
       options: --device=/dev/kfd --device=/dev/dri --ipc=host --security-opt=seccomp=unconfined --ulimit memlock=-1:-1
     steps:
-      - *checkout
+      - &checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       # into the checkout, which the next job on the machine cleans
       - uses: actions/download-artifact@v4
         with:

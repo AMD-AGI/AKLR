@@ -76,7 +76,8 @@ BUILT_BY = {
     "MANIFEST.in",
     ".github/scripts/plugin_ci.py",
     ".github/scripts/plugin_container.sh",
-    ".github/workflows/plugin-eval.yaml",
+    ".github/workflows/reusable-build-wheel.yaml",
+    ".github/workflows/reusable-plugin-eval.yaml",
 }
 
 Workload = dict[str, Any]  # as a kernel's file has it

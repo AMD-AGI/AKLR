@@ -95,7 +95,7 @@ tests 测框架，见 [../tests/README.md](../tests/README.md)。每个 PR 都�
 
 评测怎么运行、报告怎么读，见 [../aklr/evaluation/README.md](../aklr/evaluation/README.md)。
 
-评测定义在 `.github/workflows/plugin-eval.yaml`，`ci.yaml` 对 aiter 和 vLLM 各调用一次。两次调用互不影响，各有五步：
+评测定义在 `.github/workflows/reusable-plugin-eval.yaml`，`ci.yaml` 对 aiter 和 vLLM 各调用一次。其中的 `wheel` 单独定义在 `reusable-build-wheel.yaml`，不评测时也能调用。两次调用互不影响，各有五步：
 
 | 步骤 | 做什么 | 在哪里运行 |
 |---|---|---|

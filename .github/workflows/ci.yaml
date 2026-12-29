@@ -99,25 +99,19 @@ jobs:
         run: python .github/scripts/failed_tasks.py "$RUNNER_TEMP/static_check" | tee -a "$GITHUB_STEP_SUMMARY"
 
   # docs/ci.md, section 5
-  aiter:
+  evaluate:
+    name: ${{ matrix.plugin }}
     needs: static-check
     # not for a fork, whose code is not to run on CI's machines, nor for a label other than ci:eval
     if: >-
       github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository &&
       (github.event.action != 'labeled' || github.event.label.name == 'ci:eval'))
-    uses: ./.github/workflows/plugin-eval.yaml
+    strategy:
+      fail-fast: false
+      matrix:
+        plugin: [aiter, vllm]
+    uses: ./.github/workflows/reusable-plugin-eval.yaml
     with:
-      plugin: aiter
+      plugin: ${{ matrix.plugin }}
       kernels: ${{ inputs.kernels }}
     secrets: inherit  # publish's, which are of its environment
-
-  vllm:
-    needs: static-check
-    if: >-
-      github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository &&
-      (github.event.action != 'labeled' || github.event.label.name == 'ci:eval'))
-    uses: ./.github/workflows/plugin-eval.yaml
-    with:
-      plugin: vllm
-      kernels: ${{ inputs.kernels }}
-    secrets: inherit
