@@ -75,7 +75,7 @@ python3 -m pytest tests
 
 ```bash
 python3 -m aklr evaluate \
-    --kernels aklr/plugins/aiter/gemm/impls/gfx942/32f29bb3.json \
+    --kernels aklr/plugins/aiter/ops/gemm_op_a8w8/impls/gfx942/32f29bb3.json \
     --repeats 3 \
     --out /tmp/aklr_eval
 ```

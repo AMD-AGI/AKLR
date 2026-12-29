@@ -197,6 +197,8 @@ kernel 如果写过 vLLM 的 cache，对比之后要把 vLLM 写入的内容放�
 8. kernel 的源码不 import `aklr`、`aiter`、`sglang`、`vllm`。要使用它们的辅助代码时，把文件复制进 kernel 的源码，并保留文件头和许可证。
 9. 不在 `tests/` 里为 `MonoRunner`、`CheckedMonoRunner` 和各个块写测试。它们要用到真实的算子，而 `tests/` 只用假算子。块由评测来检查，`MonoRunner` 由对照开关和真实的服务来验证（第 2.2 节的第 6 步）。
 
+第 4 条在选 kernel 时检查，第 8 条由评测的 `static_check` 检查。其余的程序查不了，要人工对照。
+
 ## 4 工作方式
 
 ### 4.1 入口

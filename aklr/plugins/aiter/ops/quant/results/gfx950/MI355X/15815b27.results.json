@@ -1,0 +1,142 @@
+{
+  "kernel": "15815b27",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "7fc5d93853a9da532bdff966edd538cdf017bb62bcc794fb647fe95e8ac81ced",
+    "operator": "7e1b36db6b137333b7ab2cac8923200fd62bf3b085793154c57455b83f325194",
+    "reference": "ab37c1dab71ec34340df7a4104b301b975b88fdff9f61d4d7576bb2192f0c8a8",
+    "baseline": "e6de4f830a7320ff9ceae0e925d125e9b5d3360627f9368eab12b9a261c4912a",
+    "initializer": "4c9fa17c42fece75cfb1298ee7a8b46c1c55b3910dc7e4baf67be2e756558d37",
+    "traces": {}
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "aiter.per_group_quant@1",
+        "axes": {"n_tokens": {"fixed": 1608}, "hidden_size": {"fixed": 16384}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "scale": {"tensor": null},
+          "quant_dtype": {"scalar": "float8_e4m3fn"},
+          "group_size": {"scalar": 128},
+          "transpose_scale": {"scalar": true},
+          "num_rows": {"tensor": null},
+          "num_rows_factor": {"scalar": 1},
+          "scale_type": {"scalar": "float32"},
+          "scale_layout_m32k4": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01662, "baseline_ms": 0.01841}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.per_group_quant@1",
+        "axes": {"n_tokens": {"fixed": 2048}, "hidden_size": {"fixed": 16384}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "scale": {"tensor": null},
+          "quant_dtype": {"scalar": "float8_e4m3fn"},
+          "group_size": {"scalar": 128},
+          "transpose_scale": {"scalar": true},
+          "num_rows": {"tensor": null},
+          "num_rows_factor": {"scalar": 1},
+          "scale_type": {"scalar": "float32"},
+          "scale_layout_m32k4": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02016, "baseline_ms": 0.02247}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.per_group_quant@1",
+        "axes": {"n_tokens": {"fixed": 448}, "hidden_size": {"fixed": 7168}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "scale": {"tensor": null},
+          "quant_dtype": {"scalar": "float8_e4m3fn"},
+          "group_size": {"scalar": 128},
+          "transpose_scale": {"scalar": true},
+          "num_rows": {"tensor": null},
+          "num_rows_factor": {"scalar": 1},
+          "scale_type": {"scalar": "float32"},
+          "scale_layout_m32k4": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.003992, "baseline_ms": 0.004718}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.per_group_quant@1",
+        "axes": {"n_tokens": {"fixed": 2048}, "hidden_size": {"fixed": 7168}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "scale": {"tensor": null},
+          "quant_dtype": {"scalar": "float8_e4m3fn"},
+          "group_size": {"scalar": 128},
+          "transpose_scale": {"scalar": true},
+          "num_rows": {"tensor": null},
+          "num_rows_factor": {"scalar": 1},
+          "scale_type": {"scalar": "float32"},
+          "scale_layout_m32k4": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01077, "baseline_ms": 0.01217}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.per_group_quant@1",
+        "axes": {"n_tokens": {"fixed": 16384}, "hidden_size": {"fixed": 7168}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "scale": {"tensor": null},
+          "quant_dtype": {"scalar": "float8_e4m3fn"},
+          "group_size": {"scalar": 128},
+          "transpose_scale": {"scalar": true},
+          "num_rows": {"tensor": null},
+          "num_rows_factor": {"scalar": 1},
+          "scale_type": {"scalar": "float32"},
+          "scale_layout_m32k4": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.06357, "baseline_ms": 0.06885}}
+      ]
+    }
+  ]
+}

@@ -30,7 +30,7 @@ core 定义算子、kernel、结果文件是什么，并在运行时为每一次
 一个算子的全部内容放在一个目录里，称为算子目录。相近的几个算子可以放在同一个目录里。
 
 ```
-aklr/plugins/aiter/gemm/
+aklr/plugins/aiter/ops/gemm_op_a8w8/
 ├── operator.py       算子
 ├── reference.py      正确答案
 ├── baseline.py       引擎自己的实现
@@ -192,6 +192,7 @@ class Sum(Operator):
 | `requires` | 需要的库和版本，例如 `{"triton": ">=3.8"}` | 必须写 `language` 这一项的版本。源码用到的其他库，也把版本写在这里 |
 | `entry` | 入口，写成 `文件::函数`，见 3.3 | 文件在 `sources` 里 |
 | `precompile` | 提前编译时调用的函数，写成 `文件::函数`，见 3.4.1 | 可以不写。只用于 `triton` 和 `flydsl` |
+| `compile_flags` | 编译选项，见 3.4.2 | 可以不写。只用于 `hip` |
 | `sources` | 源码。一个字典，键是文件名，值是文件的内容 | 路径不能是绝对路径，不能含 `..` |
 
 不能有表里没有的字段。
@@ -306,7 +307,8 @@ trace 是从枚举不了的那些量里抽出来的点，评测在这些点上�
    ```
 
 3. **`requires`**：例如 `{"hip": ">=7.15"}`。`hip` 不是库，它的版本是 torch 编译时所用的 HIP 的版本，也就是 `torch.version.hip`。环境里还要有 ROCm 的 `hipcc` 和 `ninja`，否则 `hip` 算作没有安装。
-4. **规则**：只在入口所在的 `.hip` 文件里注册一次 op，写法如上。这是 `static_check` 的第 5 条。
+4. **`compile_flags`**：可以不写。`hip` 的 kernel 都用 `-O3` 编译，需要别的编译选项时写在这里，例如 `["-ffast-math", "-mllvm -amdgpu-mfma-vgpr-form"]`。它们接在 `-O3` 后面，所以写 `-O2` 会代替 `-O3`。只能写 `-O`、`-f`、`-mllvm` 这三类；宏和头文件写在源码里。改了编译选项，要重新评测。
+5. **规则**：只在入口所在的 `.hip` 文件里注册一次 op，写法如上。这是 `static_check` 的第 5 条。
 
 #### 3.4.3 `asm`
 
@@ -378,13 +380,15 @@ trace 是从枚举不了的那些量里抽出来的点，评测在这些点上�
 
 ### 3.5 编译和缓存
 
-kernel 在第一次被调用时编译，提前编译过的除外，见 3.6。源码写到 `$AKLR_KERNEL_CACHE_DIR` 下，默认是 `~/.cache/aklr/kernels`，每个 kernel 一个目录，目录名取自 kernel 代码的哈希。
+kernel 在第一次被调用时编译，也可以提前编译，见 3.6。两种方式用同一个编译目录：`$AKLR_KERNEL_CACHE_DIR`，默认是 `~/.cache/aklr/kernels`。每份代码在它下面有一个子目录，存放源码，目录名取自 kernel 代码的哈希。
 
-| 语言 | 编译的结果放在哪里 |
-|---|---|
-| `triton`、`flydsl` | 它们自己的缓存 |
-| `hip` | 这个 kernel 的目录下。torch 或 ROCm 的版本变了，会重新编译 |
-| `asm` | 这个 kernel 的目录下。ROCm 的版本变了，会重新汇编 |
+编译的结果放在哪里：
+
+| 语言 | 第一次被调用时编译 | 提前编译 | 什么时候重新编译 |
+|---|---|---|---|
+| `triton`、`flydsl` | 它们自己的缓存 | 这份代码的子目录 | 由它们自己的缓存判断 |
+| `hip` | 这份代码的子目录 | 同左 | torch 或 ROCm 的版本变了 |
+| `asm` | 这份代码的子目录 | 同左 | ROCm 的版本变了 |
 
 ### 3.6 提前编译
 
@@ -411,6 +415,16 @@ python3 -m aklr build --arch gfx950
 - `hip` 和 `asm` 的 kernel 都能提前编译，`triton` 和 `flydsl` 的要写 `precompile`，见 3.4.1。没有写的，以及本机不满足 `requires` 的，会跳过。
 - 全部编译成功后，才替换这种架构原来的全部产物。有一个 kernel 编译失败，命令就报错退出，原来的产物不变。
 - 每份代码的编译耗时写在 INFO 级别的日志里，设 `AKLR_LOG_LEVEL=INFO` 才显示。
+
+再次提前编译时，只编译缺少的部分。kernel 先在 3.5 的编译目录里编译，结果留在那里，再复制到产物里：
+
+| 改动 | 重新编译什么 |
+|---|---|
+| 没有改动 | 都不重新编译 |
+| 改了 kernel 的代码 | 这个 kernel |
+| 给 `triton` 或 `flydsl` 的 kernel 增加 workload | 只编译新增的版本 |
+
+复制时不区分哪些是这次用到的，所以产物里可能有以前编译的版本，它们不影响运行。要去掉它们，或者要全部重新编译，先删除编译目录。
 
 产物的目录：
 
@@ -444,7 +458,7 @@ aklr/data/aot/gfx950/
 另外，下面的 kernel 整个不会被使用：
 
 - 没有在本机这种型号的 GPU 上测出来的结果文件。在同一种架构的另一种型号上测出来的结果不算，例如 MI355X 上的结果不用于 MI350X。
-- 结果文件是用另一份源码测出来的。kernel 的 `sources`、`entry`、`language` 或 `requires` 改动后，原来的结果不再有效，要重新评测。只增加 workload 不影响已有的结果。
+- 结果文件是用另一份源码测出来的。kernel 的 `sources`、`entry`、`language`、`requires` 或 `compile_flags` 改动后，原来的结果不再有效，要重新评测。只增加 workload 不影响已有的结果。
 - 本机安装的库不满足 kernel 或算子的 `requires`。
 - 架构与本机的 GPU 不同。
 

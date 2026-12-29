@@ -1,0 +1,162 @@
+{
+  "kernel": "1b25a994",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "f43194ccc3e0b27c932d25a575e4351fa49f5830c0ad579267d7f81c4bcdce82",
+    "operator": "fbdc2a3ab93a0cedc745c5effbaa9030a43713ed49fc0bb14c7fa1668ee1b63f",
+    "reference": "55bb1b125d8869119a8b08d36b82ec2d7636709d9e7d139e0956aaa18e8875f1",
+    "baseline": "f66818a9422acf0ddad314520de886dd153bb31ee58d33bb7e856bfc0ff7b993",
+    "initializer": "3433dc910aad2ecf392b4c7c242b191b94f0967fcc98492264c14c46d7dcbdb9",
+    "traces": {
+      "traces/kda_conv_split_qkv_seqs1.json": "da6b2871af38c618c925de5a688ead243dffe96018fd82da94232f3e0fd9432b",
+      "traces/kda_conv_split_qkv_seqs2.json": "8b1f9e21cab99c9a7d89da3f6f1cef0db8cc258c9f37111920a3b12d21b6e347",
+      "traces/kda_conv_split_qkv_seqs3.json": "93089619f580bd9c8aaef586b4dcfe34175a18cebd3a30def6b26baf0477278f",
+      "traces/kda_conv_split_qkv_seqs4.json": "93089619f580bd9c8aaef586b4dcfe34175a18cebd3a30def6b26baf0477278f"
+    }
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "aiter.causal_conv1d_split_qkv@1",
+        "axes": {
+          "dim": {"fixed": 4608},
+          "n_tokens": {"range": [512, 8192]},
+          "width": {"fixed": 4},
+          "n_lines": {"range": [1, 16777216]},
+          "state_columns": {"fixed": 3},
+          "n_offsets": {"fixed": 2}
+        },
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "weight": {"tensor": {"dtype": "float32"}},
+          "bias": {"tensor": null},
+          "conv_states": {"tensor": {"dtype": "bfloat16"}},
+          "query_start_loc": {"tensor": {"dtype": "int32"}},
+          "k_dim": {"scalar": 1536},
+          "v_dim": {"scalar": 1536},
+          "cache_indices": {"tensor": {"dtype": "int32"}},
+          "has_initial_state": {"tensor": {"dtype": "bool"}},
+          "activation": {"scalar": "silu"},
+          "pad_slot_id": {"scalar": -1}
+        },
+        "traces": ["traces/kda_conv_split_qkv_seqs1.json"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0212, "baseline_ms": 0.0506}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.causal_conv1d_split_qkv@1",
+        "axes": {
+          "dim": {"fixed": 4608},
+          "n_tokens": {"range": [512, 8192]},
+          "width": {"fixed": 4},
+          "n_lines": {"range": [2, 16777216]},
+          "state_columns": {"fixed": 3},
+          "n_offsets": {"fixed": 3}
+        },
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "weight": {"tensor": {"dtype": "float32"}},
+          "bias": {"tensor": null},
+          "conv_states": {"tensor": {"dtype": "bfloat16"}},
+          "query_start_loc": {"tensor": {"dtype": "int32"}},
+          "k_dim": {"scalar": 1536},
+          "v_dim": {"scalar": 1536},
+          "cache_indices": {"tensor": {"dtype": "int32"}},
+          "has_initial_state": {"tensor": {"dtype": "bool"}},
+          "activation": {"scalar": "silu"},
+          "pad_slot_id": {"scalar": -1}
+        },
+        "traces": ["traces/kda_conv_split_qkv_seqs2.json"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02034, "baseline_ms": 0.04027}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.causal_conv1d_split_qkv@1",
+        "axes": {
+          "dim": {"fixed": 4608},
+          "n_tokens": {"range": [512, 8192]},
+          "width": {"fixed": 4},
+          "n_lines": {"range": [3, 16777216]},
+          "state_columns": {"fixed": 3},
+          "n_offsets": {"fixed": 4}
+        },
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "weight": {"tensor": {"dtype": "float32"}},
+          "bias": {"tensor": null},
+          "conv_states": {"tensor": {"dtype": "bfloat16"}},
+          "query_start_loc": {"tensor": {"dtype": "int32"}},
+          "k_dim": {"scalar": 1536},
+          "v_dim": {"scalar": 1536},
+          "cache_indices": {"tensor": {"dtype": "int32"}},
+          "has_initial_state": {"tensor": {"dtype": "bool"}},
+          "activation": {"scalar": "silu"},
+          "pad_slot_id": {"scalar": -1}
+        },
+        "traces": ["traces/kda_conv_split_qkv_seqs3.json"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02064, "baseline_ms": 0.04452}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.causal_conv1d_split_qkv@1",
+        "axes": {
+          "dim": {"fixed": 4608},
+          "n_tokens": {"range": [512, 8192]},
+          "width": {"fixed": 4},
+          "n_lines": {"range": [4, 16777216]},
+          "state_columns": {"fixed": 3},
+          "n_offsets": {"fixed": 5}
+        },
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "weight": {"tensor": {"dtype": "float32"}},
+          "bias": {"tensor": null},
+          "conv_states": {"tensor": {"dtype": "bfloat16"}},
+          "query_start_loc": {"tensor": {"dtype": "int32"}},
+          "k_dim": {"scalar": 1536},
+          "v_dim": {"scalar": 1536},
+          "cache_indices": {"tensor": {"dtype": "int32"}},
+          "has_initial_state": {"tensor": {"dtype": "bool"}},
+          "activation": {"scalar": "silu"},
+          "pad_slot_id": {"scalar": -1}
+        },
+        "traces": ["traces/kda_conv_split_qkv_seqs4.json"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02101, "baseline_ms": 0.0453}}
+      ]
+    }
+  ]
+}

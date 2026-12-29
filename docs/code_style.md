@@ -58,12 +58,8 @@ ruff 和 mypy 的规则在 `pyproject.toml` 里配置。个别规则在那里关
 | 常见的 bug 写法和可以简化的写法 | ruff `B`、`SIM`、`RET`、`C4`、`PIE`、`UP`、`RUF` |
 | `# noqa` 和 `# type: ignore` 写明规则号和原因 | ruff `PGH003`、`PGH004`，`scripts/lint/check_suppression_reasons.py` |
 | 每个文件以 SPDX 许可证和版权两行开头 | `scripts/lint/check_license_header.py` |
-| `aklr/plugins/` 下的目录按规则来建，见 [../aklr/plugins/README.md](../aklr/plugins/README.md) 第 2 节 | `scripts/lint/check_plugin_layout.py` |
-| 算子和模型的声明写在规定的文件里，名字和版本写成字面量，同一个名字的版本范围不重叠 | `scripts/lint/check_plugin_sources.py` |
-| 每个声明在引擎的 `PLUGIN_LIST.md` 里有一行，每一行都有对应的声明 | `scripts/lint/check_plugin_sources.py` |
-| `reference.py` 只用标准库里做计算的模块、PyTorch 自带的算子和 `aklr.core.operator`，不用被它检查的代码 | `scripts/lint/check_plugin_sources.py` |
-| 算子的文件加载时不 import 引擎和引擎的库，在用到的函数里才 import | `scripts/lint/check_plugin_sources.py` |
-| 算子和模型的目录之间不互相 import，见 [../aklr/plugins/README.md](../aklr/plugins/README.md) 第 5 节 | `scripts/lint/check_plugin_sources.py` |
+
+除了上面这些，lint 还检查一些和代码风格无关的规则，例如目录怎么建、Reference 能用什么，见 [rules.md](rules.md)。
 
 ### 2.1 例外
 

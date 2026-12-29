@@ -1,0 +1,1135 @@
+{
+  "kernel": "db2a9417",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "d8ea2bdf3b2bc9071f05bbf29776c6f1084ae8aadbf103b44e53bfb04dc35034",
+    "operator": "1fd2cbf51659bde2805dba7ceb3ec8b679c00adc7b3b686dbce66ddc23932dd0",
+    "reference": "2256570a310c4ce64fcaff98b27e33cc473a39771f1943faf39ba2595845b119",
+    "baseline": "a816639abd979cd3bb24aaf8903a751cbbd45f7b3d8b3843ec909da3296556d0",
+    "initializer": "1a94e3cd8b7c25954317d63ab1d57c0d7840269014e87bee82bddb54f98ce64e",
+    "traces": {}
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "aiter.fp8_paged_mqa_logits@1",
+        "axes": {
+          "batch": {"fixed": 16},
+          "next_n": {"fixed": 1},
+          "rows": {"fixed": 16},
+          "n_heads": {"fixed": 64},
+          "head_dim": {"fixed": 128},
+          "n_pages": {"fixed": 105428},
+          "page_size": {"fixed": 64},
+          "kv_heads": {"fixed": 1},
+          "key_bytes": {"fixed": 132},
+          "max_blocks": {"fixed": 4097},
+          "max_seq_len": {"fixed": 262208}
+        },
+        "inputs": {
+          "q_fp8": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_cache": {"tensor": {"dtype": "uint8"}},
+          "weights": {"tensor": {"dtype": "float32"}},
+          "out_logits": {"tensor": {"dtype": "float32"}},
+          "context_lens": {"tensor": {"dtype": "int32"}},
+          "kv_indices": {"tensor": {"dtype": "int32"}},
+          "max_model_len": {"scalar": 262208},
+          "Preshuffle": {"scalar": true},
+          "KVBlockSize": {"scalar": 64},
+          "ChunkK": {"scalar": 256},
+          "TotalCuCount": {"scalar": null},
+          "WavePerEU": {"scalar": 2},
+          "VarCtxSchedule": {"tensor": null},
+          "SplitKV": {"scalar": null},
+          "PersistentSchedule": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.09359, "baseline_ms": 0.1326}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.fp8_paged_mqa_logits@1",
+        "axes": {
+          "batch": {"fixed": 16},
+          "next_n": {"fixed": 1},
+          "rows": {"fixed": 16},
+          "n_heads": {"fixed": 64},
+          "head_dim": {"fixed": 128},
+          "n_pages": {"fixed": 109404},
+          "page_size": {"fixed": 64},
+          "kv_heads": {"fixed": 1},
+          "key_bytes": {"fixed": 132},
+          "max_blocks": {"fixed": 4097},
+          "max_seq_len": {"fixed": 262208}
+        },
+        "inputs": {
+          "q_fp8": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_cache": {"tensor": {"dtype": "uint8"}},
+          "weights": {"tensor": {"dtype": "float32"}},
+          "out_logits": {"tensor": {"dtype": "float32"}},
+          "context_lens": {"tensor": {"dtype": "int32"}},
+          "kv_indices": {"tensor": {"dtype": "int32"}},
+          "max_model_len": {"scalar": 262208},
+          "Preshuffle": {"scalar": true},
+          "KVBlockSize": {"scalar": 64},
+          "ChunkK": {"scalar": 256},
+          "TotalCuCount": {"scalar": null},
+          "WavePerEU": {"scalar": 2},
+          "VarCtxSchedule": {"tensor": null},
+          "SplitKV": {"scalar": null},
+          "PersistentSchedule": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.09642, "baseline_ms": 0.1385}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.fp8_paged_mqa_logits@1",
+        "axes": {
+          "batch": {"fixed": 16},
+          "next_n": {"fixed": 1},
+          "rows": {"fixed": 16},
+          "n_heads": {"fixed": 64},
+          "head_dim": {"fixed": 128},
+          "n_pages": {"fixed": 111670},
+          "page_size": {"fixed": 64},
+          "kv_heads": {"fixed": 1},
+          "key_bytes": {"fixed": 132},
+          "max_blocks": {"fixed": 4097},
+          "max_seq_len": {"fixed": 262208}
+        },
+        "inputs": {
+          "q_fp8": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_cache": {"tensor": {"dtype": "uint8"}},
+          "weights": {"tensor": {"dtype": "float32"}},
+          "out_logits": {"tensor": {"dtype": "float32"}},
+          "context_lens": {"tensor": {"dtype": "int32"}},
+          "kv_indices": {"tensor": {"dtype": "int32"}},
+          "max_model_len": {"scalar": 262208},
+          "Preshuffle": {"scalar": true},
+          "KVBlockSize": {"scalar": 64},
+          "ChunkK": {"scalar": 256},
+          "TotalCuCount": {"scalar": null},
+          "WavePerEU": {"scalar": 2},
+          "VarCtxSchedule": {"tensor": null},
+          "SplitKV": {"scalar": null},
+          "PersistentSchedule": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0938, "baseline_ms": 0.1331}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.fp8_paged_mqa_logits@1",
+        "axes": {
+          "batch": {"fixed": 16},
+          "next_n": {"fixed": 1},
+          "rows": {"fixed": 16},
+          "n_heads": {"fixed": 64},
+          "head_dim": {"fixed": 128},
+          "n_pages": {"fixed": 111761},
+          "page_size": {"fixed": 64},
+          "kv_heads": {"fixed": 1},
+          "key_bytes": {"fixed": 132},
+          "max_blocks": {"fixed": 4097},
+          "max_seq_len": {"fixed": 262208}
+        },
+        "inputs": {
+          "q_fp8": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_cache": {"tensor": {"dtype": "uint8"}},
+          "weights": {"tensor": {"dtype": "float32"}},
+          "out_logits": {"tensor": {"dtype": "float32"}},
+          "context_lens": {"tensor": {"dtype": "int32"}},
+          "kv_indices": {"tensor": {"dtype": "int32"}},
+          "max_model_len": {"scalar": 262208},
+          "Preshuffle": {"scalar": true},
+          "KVBlockSize": {"scalar": 64},
+          "ChunkK": {"scalar": 256},
+          "TotalCuCount": {"scalar": null},
+          "WavePerEU": {"scalar": 2},
+          "VarCtxSchedule": {"tensor": null},
+          "SplitKV": {"scalar": null},
+          "PersistentSchedule": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.09337, "baseline_ms": 0.1333}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.fp8_paged_mqa_logits@1",
+        "axes": {
+          "batch": {"fixed": 16},
+          "next_n": {"fixed": 1},
+          "rows": {"fixed": 16},
+          "n_heads": {"fixed": 64},
+          "head_dim": {"fixed": 128},
+          "n_pages": {"fixed": 115603},
+          "page_size": {"fixed": 64},
+          "kv_heads": {"fixed": 1},
+          "key_bytes": {"fixed": 132},
+          "max_blocks": {"fixed": 4097},
+          "max_seq_len": {"fixed": 262208}
+        },
+        "inputs": {
+          "q_fp8": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_cache": {"tensor": {"dtype": "uint8"}},
+          "weights": {"tensor": {"dtype": "float32"}},
+          "out_logits": {"tensor": {"dtype": "float32"}},
+          "context_lens": {"tensor": {"dtype": "int32"}},
+          "kv_indices": {"tensor": {"dtype": "int32"}},
+          "max_model_len": {"scalar": 262208},
+          "Preshuffle": {"scalar": true},
+          "KVBlockSize": {"scalar": 64},
+          "ChunkK": {"scalar": 256},
+          "TotalCuCount": {"scalar": null},
+          "WavePerEU": {"scalar": 2},
+          "VarCtxSchedule": {"tensor": null},
+          "SplitKV": {"scalar": null},
+          "PersistentSchedule": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.09269, "baseline_ms": 0.1316}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.fp8_paged_mqa_logits@1",
+        "axes": {
+          "batch": {"fixed": 16},
+          "next_n": {"fixed": 1},
+          "rows": {"fixed": 16},
+          "n_heads": {"fixed": 64},
+          "head_dim": {"fixed": 128},
+          "n_pages": {"fixed": 119349},
+          "page_size": {"fixed": 64},
+          "kv_heads": {"fixed": 1},
+          "key_bytes": {"fixed": 132},
+          "max_blocks": {"fixed": 4097},
+          "max_seq_len": {"fixed": 262208}
+        },
+        "inputs": {
+          "q_fp8": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_cache": {"tensor": {"dtype": "uint8"}},
+          "weights": {"tensor": {"dtype": "float32"}},
+          "out_logits": {"tensor": {"dtype": "float32"}},
+          "context_lens": {"tensor": {"dtype": "int32"}},
+          "kv_indices": {"tensor": {"dtype": "int32"}},
+          "max_model_len": {"scalar": 262208},
+          "Preshuffle": {"scalar": true},
+          "KVBlockSize": {"scalar": 64},
+          "ChunkK": {"scalar": 256},
+          "TotalCuCount": {"scalar": null},
+          "WavePerEU": {"scalar": 2},
+          "VarCtxSchedule": {"tensor": null},
+          "SplitKV": {"scalar": null},
+          "PersistentSchedule": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.09729, "baseline_ms": 0.1388}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.fp8_paged_mqa_logits@1",
+        "axes": {
+          "batch": {"fixed": 16},
+          "next_n": {"fixed": 1},
+          "rows": {"fixed": 16},
+          "n_heads": {"fixed": 64},
+          "head_dim": {"fixed": 128},
+          "n_pages": {"fixed": 120631},
+          "page_size": {"fixed": 64},
+          "kv_heads": {"fixed": 1},
+          "key_bytes": {"fixed": 132},
+          "max_blocks": {"fixed": 4097},
+          "max_seq_len": {"fixed": 262208}
+        },
+        "inputs": {
+          "q_fp8": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_cache": {"tensor": {"dtype": "uint8"}},
+          "weights": {"tensor": {"dtype": "float32"}},
+          "out_logits": {"tensor": {"dtype": "float32"}},
+          "context_lens": {"tensor": {"dtype": "int32"}},
+          "kv_indices": {"tensor": {"dtype": "int32"}},
+          "max_model_len": {"scalar": 262208},
+          "Preshuffle": {"scalar": true},
+          "KVBlockSize": {"scalar": 64},
+          "ChunkK": {"scalar": 256},
+          "TotalCuCount": {"scalar": null},
+          "WavePerEU": {"scalar": 2},
+          "VarCtxSchedule": {"tensor": null},
+          "SplitKV": {"scalar": null},
+          "PersistentSchedule": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.09692, "baseline_ms": 0.1372}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.fp8_paged_mqa_logits@1",
+        "axes": {
+          "batch": {"fixed": 16},
+          "next_n": {"fixed": 1},
+          "rows": {"fixed": 16},
+          "n_heads": {"fixed": 64},
+          "head_dim": {"fixed": 128},
+          "n_pages": {"fixed": 123163},
+          "page_size": {"fixed": 64},
+          "kv_heads": {"fixed": 1},
+          "key_bytes": {"fixed": 132},
+          "max_blocks": {"fixed": 4097},
+          "max_seq_len": {"fixed": 262208}
+        },
+        "inputs": {
+          "q_fp8": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_cache": {"tensor": {"dtype": "uint8"}},
+          "weights": {"tensor": {"dtype": "float32"}},
+          "out_logits": {"tensor": {"dtype": "float32"}},
+          "context_lens": {"tensor": {"dtype": "int32"}},
+          "kv_indices": {"tensor": {"dtype": "int32"}},
+          "max_model_len": {"scalar": 262208},
+          "Preshuffle": {"scalar": true},
+          "KVBlockSize": {"scalar": 64},
+          "ChunkK": {"scalar": 256},
+          "TotalCuCount": {"scalar": null},
+          "WavePerEU": {"scalar": 2},
+          "VarCtxSchedule": {"tensor": null},
+          "SplitKV": {"scalar": null},
+          "PersistentSchedule": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.09744, "baseline_ms": 0.1391}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.fp8_paged_mqa_logits@1",
+        "axes": {
+          "batch": {"fixed": 16},
+          "next_n": {"fixed": 1},
+          "rows": {"fixed": 16},
+          "n_heads": {"fixed": 64},
+          "head_dim": {"fixed": 128},
+          "n_pages": {"fixed": 262144},
+          "page_size": {"fixed": 64},
+          "kv_heads": {"fixed": 1},
+          "key_bytes": {"fixed": 132},
+          "max_blocks": {"fixed": 4097},
+          "max_seq_len": {"fixed": 262208}
+        },
+        "inputs": {
+          "q_fp8": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_cache": {"tensor": {"dtype": "uint8"}},
+          "weights": {"tensor": {"dtype": "float32"}},
+          "out_logits": {"tensor": {"dtype": "float32"}},
+          "context_lens": {"tensor": {"dtype": "int32"}},
+          "kv_indices": {"tensor": {"dtype": "int32"}},
+          "max_model_len": {"scalar": 262208},
+          "Preshuffle": {"scalar": true},
+          "KVBlockSize": {"scalar": 64},
+          "ChunkK": {"scalar": 256},
+          "TotalCuCount": {"scalar": null},
+          "WavePerEU": {"scalar": 2},
+          "VarCtxSchedule": {"tensor": null},
+          "SplitKV": {"scalar": null},
+          "PersistentSchedule": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.1029, "baseline_ms": 0.145}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.fp8_paged_mqa_logits@1",
+        "axes": {
+          "batch": {"fixed": 32},
+          "next_n": {"fixed": 1},
+          "rows": {"fixed": 32},
+          "n_heads": {"fixed": 64},
+          "head_dim": {"fixed": 128},
+          "n_pages": {"fixed": 105428},
+          "page_size": {"fixed": 64},
+          "kv_heads": {"fixed": 1},
+          "key_bytes": {"fixed": 132},
+          "max_blocks": {"fixed": 4097},
+          "max_seq_len": {"fixed": 262208}
+        },
+        "inputs": {
+          "q_fp8": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_cache": {"tensor": {"dtype": "uint8"}},
+          "weights": {"tensor": {"dtype": "float32"}},
+          "out_logits": {"tensor": {"dtype": "float32"}},
+          "context_lens": {"tensor": {"dtype": "int32"}},
+          "kv_indices": {"tensor": {"dtype": "int32"}},
+          "max_model_len": {"scalar": 262208},
+          "Preshuffle": {"scalar": true},
+          "KVBlockSize": {"scalar": 64},
+          "ChunkK": {"scalar": 256},
+          "TotalCuCount": {"scalar": null},
+          "WavePerEU": {"scalar": 2},
+          "VarCtxSchedule": {"tensor": null},
+          "SplitKV": {"scalar": null},
+          "PersistentSchedule": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.1815, "baseline_ms": 0.1913}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.fp8_paged_mqa_logits@1",
+        "axes": {
+          "batch": {"fixed": 32},
+          "next_n": {"fixed": 1},
+          "rows": {"fixed": 32},
+          "n_heads": {"fixed": 64},
+          "head_dim": {"fixed": 128},
+          "n_pages": {"fixed": 111761},
+          "page_size": {"fixed": 64},
+          "kv_heads": {"fixed": 1},
+          "key_bytes": {"fixed": 132},
+          "max_blocks": {"fixed": 4097},
+          "max_seq_len": {"fixed": 262208}
+        },
+        "inputs": {
+          "q_fp8": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_cache": {"tensor": {"dtype": "uint8"}},
+          "weights": {"tensor": {"dtype": "float32"}},
+          "out_logits": {"tensor": {"dtype": "float32"}},
+          "context_lens": {"tensor": {"dtype": "int32"}},
+          "kv_indices": {"tensor": {"dtype": "int32"}},
+          "max_model_len": {"scalar": 262208},
+          "Preshuffle": {"scalar": true},
+          "KVBlockSize": {"scalar": 64},
+          "ChunkK": {"scalar": 256},
+          "TotalCuCount": {"scalar": null},
+          "WavePerEU": {"scalar": 2},
+          "VarCtxSchedule": {"tensor": null},
+          "SplitKV": {"scalar": null},
+          "PersistentSchedule": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.1839, "baseline_ms": 0.1931}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.fp8_paged_mqa_logits@1",
+        "axes": {
+          "batch": {"fixed": 64},
+          "next_n": {"fixed": 1},
+          "rows": {"fixed": 64},
+          "n_heads": {"fixed": 64},
+          "head_dim": {"fixed": 128},
+          "n_pages": {"fixed": 105428},
+          "page_size": {"fixed": 64},
+          "kv_heads": {"fixed": 1},
+          "key_bytes": {"fixed": 132},
+          "max_blocks": {"fixed": 4097},
+          "max_seq_len": {"fixed": 262208}
+        },
+        "inputs": {
+          "q_fp8": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_cache": {"tensor": {"dtype": "uint8"}},
+          "weights": {"tensor": {"dtype": "float32"}},
+          "out_logits": {"tensor": {"dtype": "float32"}},
+          "context_lens": {"tensor": {"dtype": "int32"}},
+          "kv_indices": {"tensor": {"dtype": "int32"}},
+          "max_model_len": {"scalar": 262208},
+          "Preshuffle": {"scalar": true},
+          "KVBlockSize": {"scalar": 64},
+          "ChunkK": {"scalar": 256},
+          "TotalCuCount": {"scalar": null},
+          "WavePerEU": {"scalar": 2},
+          "VarCtxSchedule": {"tensor": null},
+          "SplitKV": {"scalar": null},
+          "PersistentSchedule": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.2646, "baseline_ms": 0.3764}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.fp8_paged_mqa_logits@1",
+        "axes": {
+          "batch": {"fixed": 64},
+          "next_n": {"fixed": 1},
+          "rows": {"fixed": 64},
+          "n_heads": {"fixed": 64},
+          "head_dim": {"fixed": 128},
+          "n_pages": {"fixed": 111670},
+          "page_size": {"fixed": 64},
+          "kv_heads": {"fixed": 1},
+          "key_bytes": {"fixed": 132},
+          "max_blocks": {"fixed": 4097},
+          "max_seq_len": {"fixed": 262208}
+        },
+        "inputs": {
+          "q_fp8": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_cache": {"tensor": {"dtype": "uint8"}},
+          "weights": {"tensor": {"dtype": "float32"}},
+          "out_logits": {"tensor": {"dtype": "float32"}},
+          "context_lens": {"tensor": {"dtype": "int32"}},
+          "kv_indices": {"tensor": {"dtype": "int32"}},
+          "max_model_len": {"scalar": 262208},
+          "Preshuffle": {"scalar": true},
+          "KVBlockSize": {"scalar": 64},
+          "ChunkK": {"scalar": 256},
+          "TotalCuCount": {"scalar": null},
+          "WavePerEU": {"scalar": 2},
+          "VarCtxSchedule": {"tensor": null},
+          "SplitKV": {"scalar": null},
+          "PersistentSchedule": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.268, "baseline_ms": 0.3792}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.fp8_paged_mqa_logits@1",
+        "axes": {
+          "batch": {"fixed": 64},
+          "next_n": {"fixed": 1},
+          "rows": {"fixed": 64},
+          "n_heads": {"fixed": 64},
+          "head_dim": {"fixed": 128},
+          "n_pages": {"fixed": 111761},
+          "page_size": {"fixed": 64},
+          "kv_heads": {"fixed": 1},
+          "key_bytes": {"fixed": 132},
+          "max_blocks": {"fixed": 4097},
+          "max_seq_len": {"fixed": 262208}
+        },
+        "inputs": {
+          "q_fp8": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_cache": {"tensor": {"dtype": "uint8"}},
+          "weights": {"tensor": {"dtype": "float32"}},
+          "out_logits": {"tensor": {"dtype": "float32"}},
+          "context_lens": {"tensor": {"dtype": "int32"}},
+          "kv_indices": {"tensor": {"dtype": "int32"}},
+          "max_model_len": {"scalar": 262208},
+          "Preshuffle": {"scalar": true},
+          "KVBlockSize": {"scalar": 64},
+          "ChunkK": {"scalar": 256},
+          "TotalCuCount": {"scalar": null},
+          "WavePerEU": {"scalar": 2},
+          "VarCtxSchedule": {"tensor": null},
+          "SplitKV": {"scalar": null},
+          "PersistentSchedule": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.2673, "baseline_ms": 0.3785}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.fp8_paged_mqa_logits@1",
+        "axes": {
+          "batch": {"fixed": 64},
+          "next_n": {"fixed": 1},
+          "rows": {"fixed": 64},
+          "n_heads": {"fixed": 64},
+          "head_dim": {"fixed": 128},
+          "n_pages": {"fixed": 115603},
+          "page_size": {"fixed": 64},
+          "kv_heads": {"fixed": 1},
+          "key_bytes": {"fixed": 132},
+          "max_blocks": {"fixed": 4097},
+          "max_seq_len": {"fixed": 262208}
+        },
+        "inputs": {
+          "q_fp8": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_cache": {"tensor": {"dtype": "uint8"}},
+          "weights": {"tensor": {"dtype": "float32"}},
+          "out_logits": {"tensor": {"dtype": "float32"}},
+          "context_lens": {"tensor": {"dtype": "int32"}},
+          "kv_indices": {"tensor": {"dtype": "int32"}},
+          "max_model_len": {"scalar": 262208},
+          "Preshuffle": {"scalar": true},
+          "KVBlockSize": {"scalar": 64},
+          "ChunkK": {"scalar": 256},
+          "TotalCuCount": {"scalar": null},
+          "WavePerEU": {"scalar": 2},
+          "VarCtxSchedule": {"tensor": null},
+          "SplitKV": {"scalar": null},
+          "PersistentSchedule": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.2704, "baseline_ms": 0.3814}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.fp8_paged_mqa_logits@1",
+        "axes": {
+          "batch": {"fixed": 64},
+          "next_n": {"fixed": 1},
+          "rows": {"fixed": 64},
+          "n_heads": {"fixed": 64},
+          "head_dim": {"fixed": 128},
+          "n_pages": {"fixed": 120631},
+          "page_size": {"fixed": 64},
+          "kv_heads": {"fixed": 1},
+          "key_bytes": {"fixed": 132},
+          "max_blocks": {"fixed": 4097},
+          "max_seq_len": {"fixed": 262208}
+        },
+        "inputs": {
+          "q_fp8": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_cache": {"tensor": {"dtype": "uint8"}},
+          "weights": {"tensor": {"dtype": "float32"}},
+          "out_logits": {"tensor": {"dtype": "float32"}},
+          "context_lens": {"tensor": {"dtype": "int32"}},
+          "kv_indices": {"tensor": {"dtype": "int32"}},
+          "max_model_len": {"scalar": 262208},
+          "Preshuffle": {"scalar": true},
+          "KVBlockSize": {"scalar": 64},
+          "ChunkK": {"scalar": 256},
+          "TotalCuCount": {"scalar": null},
+          "WavePerEU": {"scalar": 2},
+          "VarCtxSchedule": {"tensor": null},
+          "SplitKV": {"scalar": null},
+          "PersistentSchedule": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.2758, "baseline_ms": 0.3811}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.fp8_paged_mqa_logits@1",
+        "axes": {
+          "batch": {"fixed": 64},
+          "next_n": {"fixed": 1},
+          "rows": {"fixed": 64},
+          "n_heads": {"fixed": 64},
+          "head_dim": {"fixed": 128},
+          "n_pages": {"fixed": 123163},
+          "page_size": {"fixed": 64},
+          "kv_heads": {"fixed": 1},
+          "key_bytes": {"fixed": 132},
+          "max_blocks": {"fixed": 4097},
+          "max_seq_len": {"fixed": 262208}
+        },
+        "inputs": {
+          "q_fp8": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_cache": {"tensor": {"dtype": "uint8"}},
+          "weights": {"tensor": {"dtype": "float32"}},
+          "out_logits": {"tensor": {"dtype": "float32"}},
+          "context_lens": {"tensor": {"dtype": "int32"}},
+          "kv_indices": {"tensor": {"dtype": "int32"}},
+          "max_model_len": {"scalar": 262208},
+          "Preshuffle": {"scalar": true},
+          "KVBlockSize": {"scalar": 64},
+          "ChunkK": {"scalar": 256},
+          "TotalCuCount": {"scalar": null},
+          "WavePerEU": {"scalar": 2},
+          "VarCtxSchedule": {"tensor": null},
+          "SplitKV": {"scalar": null},
+          "PersistentSchedule": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.2769, "baseline_ms": 0.3829}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.fp8_paged_mqa_logits@1",
+        "axes": {
+          "batch": {"fixed": 64},
+          "next_n": {"fixed": 1},
+          "rows": {"fixed": 64},
+          "n_heads": {"fixed": 64},
+          "head_dim": {"fixed": 128},
+          "n_pages": {"fixed": 262144},
+          "page_size": {"fixed": 64},
+          "kv_heads": {"fixed": 1},
+          "key_bytes": {"fixed": 132},
+          "max_blocks": {"fixed": 4097},
+          "max_seq_len": {"fixed": 262208}
+        },
+        "inputs": {
+          "q_fp8": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_cache": {"tensor": {"dtype": "uint8"}},
+          "weights": {"tensor": {"dtype": "float32"}},
+          "out_logits": {"tensor": {"dtype": "float32"}},
+          "context_lens": {"tensor": {"dtype": "int32"}},
+          "kv_indices": {"tensor": {"dtype": "int32"}},
+          "max_model_len": {"scalar": 262208},
+          "Preshuffle": {"scalar": true},
+          "KVBlockSize": {"scalar": 64},
+          "ChunkK": {"scalar": 256},
+          "TotalCuCount": {"scalar": null},
+          "WavePerEU": {"scalar": 2},
+          "VarCtxSchedule": {"tensor": null},
+          "SplitKV": {"scalar": null},
+          "PersistentSchedule": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.315, "baseline_ms": 0.3727}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.fp8_paged_mqa_logits@1",
+        "axes": {
+          "batch": {"fixed": 128},
+          "next_n": {"fixed": 1},
+          "rows": {"fixed": 128},
+          "n_heads": {"fixed": 64},
+          "head_dim": {"fixed": 128},
+          "n_pages": {"fixed": 111670},
+          "page_size": {"fixed": 64},
+          "kv_heads": {"fixed": 1},
+          "key_bytes": {"fixed": 132},
+          "max_blocks": {"fixed": 4097},
+          "max_seq_len": {"fixed": 262208}
+        },
+        "inputs": {
+          "q_fp8": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_cache": {"tensor": {"dtype": "uint8"}},
+          "weights": {"tensor": {"dtype": "float32"}},
+          "out_logits": {"tensor": {"dtype": "float32"}},
+          "context_lens": {"tensor": {"dtype": "int32"}},
+          "kv_indices": {"tensor": {"dtype": "int32"}},
+          "max_model_len": {"scalar": 262208},
+          "Preshuffle": {"scalar": true},
+          "KVBlockSize": {"scalar": 64},
+          "ChunkK": {"scalar": 256},
+          "TotalCuCount": {"scalar": null},
+          "WavePerEU": {"scalar": 2},
+          "VarCtxSchedule": {"tensor": null},
+          "SplitKV": {"scalar": null},
+          "PersistentSchedule": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.4531, "baseline_ms": 0.749}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.fp8_paged_mqa_logits@1",
+        "axes": {
+          "batch": {"fixed": 128},
+          "next_n": {"fixed": 1},
+          "rows": {"fixed": 128},
+          "n_heads": {"fixed": 64},
+          "head_dim": {"fixed": 128},
+          "n_pages": {"fixed": 111761},
+          "page_size": {"fixed": 64},
+          "kv_heads": {"fixed": 1},
+          "key_bytes": {"fixed": 132},
+          "max_blocks": {"fixed": 4097},
+          "max_seq_len": {"fixed": 262208}
+        },
+        "inputs": {
+          "q_fp8": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_cache": {"tensor": {"dtype": "uint8"}},
+          "weights": {"tensor": {"dtype": "float32"}},
+          "out_logits": {"tensor": {"dtype": "float32"}},
+          "context_lens": {"tensor": {"dtype": "int32"}},
+          "kv_indices": {"tensor": {"dtype": "int32"}},
+          "max_model_len": {"scalar": 262208},
+          "Preshuffle": {"scalar": true},
+          "KVBlockSize": {"scalar": 64},
+          "ChunkK": {"scalar": 256},
+          "TotalCuCount": {"scalar": null},
+          "WavePerEU": {"scalar": 2},
+          "VarCtxSchedule": {"tensor": null},
+          "SplitKV": {"scalar": null},
+          "PersistentSchedule": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.4534, "baseline_ms": 0.7475}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.fp8_paged_mqa_logits@1",
+        "axes": {
+          "batch": {"fixed": 128},
+          "next_n": {"fixed": 1},
+          "rows": {"fixed": 128},
+          "n_heads": {"fixed": 64},
+          "head_dim": {"fixed": 128},
+          "n_pages": {"fixed": 120631},
+          "page_size": {"fixed": 64},
+          "kv_heads": {"fixed": 1},
+          "key_bytes": {"fixed": 132},
+          "max_blocks": {"fixed": 4097},
+          "max_seq_len": {"fixed": 262208}
+        },
+        "inputs": {
+          "q_fp8": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_cache": {"tensor": {"dtype": "uint8"}},
+          "weights": {"tensor": {"dtype": "float32"}},
+          "out_logits": {"tensor": {"dtype": "float32"}},
+          "context_lens": {"tensor": {"dtype": "int32"}},
+          "kv_indices": {"tensor": {"dtype": "int32"}},
+          "max_model_len": {"scalar": 262208},
+          "Preshuffle": {"scalar": true},
+          "KVBlockSize": {"scalar": 64},
+          "ChunkK": {"scalar": 256},
+          "TotalCuCount": {"scalar": null},
+          "WavePerEU": {"scalar": 2},
+          "VarCtxSchedule": {"tensor": null},
+          "SplitKV": {"scalar": null},
+          "PersistentSchedule": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.4577, "baseline_ms": 0.7572}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.fp8_paged_mqa_logits@1",
+        "axes": {
+          "batch": {"fixed": 128},
+          "next_n": {"fixed": 1},
+          "rows": {"fixed": 128},
+          "n_heads": {"fixed": 64},
+          "head_dim": {"fixed": 128},
+          "n_pages": {"fixed": 123163},
+          "page_size": {"fixed": 64},
+          "kv_heads": {"fixed": 1},
+          "key_bytes": {"fixed": 132},
+          "max_blocks": {"fixed": 4097},
+          "max_seq_len": {"fixed": 262208}
+        },
+        "inputs": {
+          "q_fp8": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_cache": {"tensor": {"dtype": "uint8"}},
+          "weights": {"tensor": {"dtype": "float32"}},
+          "out_logits": {"tensor": {"dtype": "float32"}},
+          "context_lens": {"tensor": {"dtype": "int32"}},
+          "kv_indices": {"tensor": {"dtype": "int32"}},
+          "max_model_len": {"scalar": 262208},
+          "Preshuffle": {"scalar": true},
+          "KVBlockSize": {"scalar": 64},
+          "ChunkK": {"scalar": 256},
+          "TotalCuCount": {"scalar": null},
+          "WavePerEU": {"scalar": 2},
+          "VarCtxSchedule": {"tensor": null},
+          "SplitKV": {"scalar": null},
+          "PersistentSchedule": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.4596, "baseline_ms": 0.6881}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.fp8_paged_mqa_logits@1",
+        "axes": {
+          "batch": {"fixed": 256},
+          "next_n": {"fixed": 1},
+          "rows": {"fixed": 256},
+          "n_heads": {"fixed": 64},
+          "head_dim": {"fixed": 128},
+          "n_pages": {"fixed": 111670},
+          "page_size": {"fixed": 64},
+          "kv_heads": {"fixed": 1},
+          "key_bytes": {"fixed": 132},
+          "max_blocks": {"fixed": 4097},
+          "max_seq_len": {"fixed": 262208}
+        },
+        "inputs": {
+          "q_fp8": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_cache": {"tensor": {"dtype": "uint8"}},
+          "weights": {"tensor": {"dtype": "float32"}},
+          "out_logits": {"tensor": {"dtype": "float32"}},
+          "context_lens": {"tensor": {"dtype": "int32"}},
+          "kv_indices": {"tensor": {"dtype": "int32"}},
+          "max_model_len": {"scalar": 262208},
+          "Preshuffle": {"scalar": true},
+          "KVBlockSize": {"scalar": 64},
+          "ChunkK": {"scalar": 256},
+          "TotalCuCount": {"scalar": null},
+          "WavePerEU": {"scalar": 2},
+          "VarCtxSchedule": {"tensor": null},
+          "SplitKV": {"scalar": null},
+          "PersistentSchedule": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.8189, "baseline_ms": 1.482}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.fp8_paged_mqa_logits@1",
+        "axes": {
+          "batch": {"fixed": 256},
+          "next_n": {"fixed": 1},
+          "rows": {"fixed": 256},
+          "n_heads": {"fixed": 64},
+          "head_dim": {"fixed": 128},
+          "n_pages": {"fixed": 111761},
+          "page_size": {"fixed": 64},
+          "kv_heads": {"fixed": 1},
+          "key_bytes": {"fixed": 132},
+          "max_blocks": {"fixed": 4097},
+          "max_seq_len": {"fixed": 262208}
+        },
+        "inputs": {
+          "q_fp8": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_cache": {"tensor": {"dtype": "uint8"}},
+          "weights": {"tensor": {"dtype": "float32"}},
+          "out_logits": {"tensor": {"dtype": "float32"}},
+          "context_lens": {"tensor": {"dtype": "int32"}},
+          "kv_indices": {"tensor": {"dtype": "int32"}},
+          "max_model_len": {"scalar": 262208},
+          "Preshuffle": {"scalar": true},
+          "KVBlockSize": {"scalar": 64},
+          "ChunkK": {"scalar": 256},
+          "TotalCuCount": {"scalar": null},
+          "WavePerEU": {"scalar": 2},
+          "VarCtxSchedule": {"tensor": null},
+          "SplitKV": {"scalar": null},
+          "PersistentSchedule": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.8177, "baseline_ms": 1.483}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.fp8_paged_mqa_logits@1",
+        "axes": {
+          "batch": {"fixed": 256},
+          "next_n": {"fixed": 1},
+          "rows": {"fixed": 256},
+          "n_heads": {"fixed": 64},
+          "head_dim": {"fixed": 128},
+          "n_pages": {"fixed": 120631},
+          "page_size": {"fixed": 64},
+          "kv_heads": {"fixed": 1},
+          "key_bytes": {"fixed": 132},
+          "max_blocks": {"fixed": 4097},
+          "max_seq_len": {"fixed": 262208}
+        },
+        "inputs": {
+          "q_fp8": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_cache": {"tensor": {"dtype": "uint8"}},
+          "weights": {"tensor": {"dtype": "float32"}},
+          "out_logits": {"tensor": {"dtype": "float32"}},
+          "context_lens": {"tensor": {"dtype": "int32"}},
+          "kv_indices": {"tensor": {"dtype": "int32"}},
+          "max_model_len": {"scalar": 262208},
+          "Preshuffle": {"scalar": true},
+          "KVBlockSize": {"scalar": 64},
+          "ChunkK": {"scalar": 256},
+          "TotalCuCount": {"scalar": null},
+          "WavePerEU": {"scalar": 2},
+          "VarCtxSchedule": {"tensor": null},
+          "SplitKV": {"scalar": null},
+          "PersistentSchedule": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.8321, "baseline_ms": 1.506}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.fp8_paged_mqa_logits@1",
+        "axes": {
+          "batch": {"fixed": 256},
+          "next_n": {"fixed": 1},
+          "rows": {"fixed": 256},
+          "n_heads": {"fixed": 64},
+          "head_dim": {"fixed": 128},
+          "n_pages": {"fixed": 123163},
+          "page_size": {"fixed": 64},
+          "kv_heads": {"fixed": 1},
+          "key_bytes": {"fixed": 132},
+          "max_blocks": {"fixed": 4097},
+          "max_seq_len": {"fixed": 262208}
+        },
+        "inputs": {
+          "q_fp8": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "kv_cache": {"tensor": {"dtype": "uint8"}},
+          "weights": {"tensor": {"dtype": "float32"}},
+          "out_logits": {"tensor": {"dtype": "float32"}},
+          "context_lens": {"tensor": {"dtype": "int32"}},
+          "kv_indices": {"tensor": {"dtype": "int32"}},
+          "max_model_len": {"scalar": 262208},
+          "Preshuffle": {"scalar": true},
+          "KVBlockSize": {"scalar": 64},
+          "ChunkK": {"scalar": 256},
+          "TotalCuCount": {"scalar": null},
+          "WavePerEU": {"scalar": 2},
+          "VarCtxSchedule": {"tensor": null},
+          "SplitKV": {"scalar": null},
+          "PersistentSchedule": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.8487, "baseline_ms": 1.523}}
+      ]
+    }
+  ]
+}

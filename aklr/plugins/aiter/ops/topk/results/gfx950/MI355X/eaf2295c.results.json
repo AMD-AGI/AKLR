@@ -1,0 +1,342 @@
+{
+  "kernel": "eaf2295c",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "7eff18b12a15a93e49b9dd1cf00f5f95902e1f9b00c3c6cf4ec9b681a3ccc6b0",
+    "operator": "509918e50be34da7b0dcbb53059c2cbf195c990254bbc1e9252b58c7d1ad7ffd",
+    "reference": "a568996d10c670fed683cbedbb36ac51e7b2aee57a1b0711225547c2ae3d1d1c",
+    "baseline": "87acd3fcc7816f7386205be2cde0901426fee19670e1f47c89d5e579fe242360",
+    "initializer": "3f975324fe2b8107c12ec216e82cfed5605b5eac4fec734d13ef797ead603e19",
+    "traces": {}
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "aiter.topk_gating@1",
+        "axes": {"n_tokens": {"fixed": 8}, "n_experts": {"fixed": 896}, "topk": {"fixed": 16}},
+        "inputs": {
+          "topk_weights": {"tensor": {"dtype": "float32"}},
+          "topk_indices": {"tensor": {"dtype": "int32"}},
+          "gating_output": {"tensor": {"dtype": "bfloat16"}},
+          "correction_bias": {"tensor": {"dtype": "bfloat16"}},
+          "need_renorm": {"scalar": true},
+          "routed_scaling_factor": {"scalar": 1.0},
+          "score_func": {"scalar": "sigmoid"},
+          "num_shared_experts": {"scalar": 0},
+          "num_valid_rows": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00206, "baseline_ms": 0.0148}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.topk_gating@1",
+        "axes": {"n_tokens": {"fixed": 12}, "n_experts": {"fixed": 896}, "topk": {"fixed": 16}},
+        "inputs": {
+          "topk_weights": {"tensor": {"dtype": "float32"}},
+          "topk_indices": {"tensor": {"dtype": "int32"}},
+          "gating_output": {"tensor": {"dtype": "bfloat16"}},
+          "correction_bias": {"tensor": {"dtype": "bfloat16"}},
+          "need_renorm": {"scalar": true},
+          "routed_scaling_factor": {"scalar": 1.0},
+          "score_func": {"scalar": "sigmoid"},
+          "num_shared_experts": {"scalar": 0},
+          "num_valid_rows": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002083, "baseline_ms": 0.01471}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.topk_gating@1",
+        "axes": {"n_tokens": {"fixed": 16}, "n_experts": {"fixed": 896}, "topk": {"fixed": 16}},
+        "inputs": {
+          "topk_weights": {"tensor": {"dtype": "float32"}},
+          "topk_indices": {"tensor": {"dtype": "int32"}},
+          "gating_output": {"tensor": {"dtype": "bfloat16"}},
+          "correction_bias": {"tensor": {"dtype": "bfloat16"}},
+          "need_renorm": {"scalar": true},
+          "routed_scaling_factor": {"scalar": 1.0},
+          "score_func": {"scalar": "sigmoid"},
+          "num_shared_experts": {"scalar": 0},
+          "num_valid_rows": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002057, "baseline_ms": 0.01446}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.topk_gating@1",
+        "axes": {"n_tokens": {"fixed": 24}, "n_experts": {"fixed": 896}, "topk": {"fixed": 16}},
+        "inputs": {
+          "topk_weights": {"tensor": {"dtype": "float32"}},
+          "topk_indices": {"tensor": {"dtype": "int32"}},
+          "gating_output": {"tensor": {"dtype": "bfloat16"}},
+          "correction_bias": {"tensor": {"dtype": "bfloat16"}},
+          "need_renorm": {"scalar": true},
+          "routed_scaling_factor": {"scalar": 1.0},
+          "score_func": {"scalar": "sigmoid"},
+          "num_shared_experts": {"scalar": 0},
+          "num_valid_rows": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002088, "baseline_ms": 0.01445}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.topk_gating@1",
+        "axes": {"n_tokens": {"fixed": 32}, "n_experts": {"fixed": 896}, "topk": {"fixed": 16}},
+        "inputs": {
+          "topk_weights": {"tensor": {"dtype": "float32"}},
+          "topk_indices": {"tensor": {"dtype": "int32"}},
+          "gating_output": {"tensor": {"dtype": "bfloat16"}},
+          "correction_bias": {"tensor": {"dtype": "bfloat16"}},
+          "need_renorm": {"scalar": true},
+          "routed_scaling_factor": {"scalar": 1.0},
+          "score_func": {"scalar": "sigmoid"},
+          "num_shared_experts": {"scalar": 0},
+          "num_valid_rows": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002151, "baseline_ms": 0.01449}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.topk_gating@1",
+        "axes": {"n_tokens": {"fixed": 40}, "n_experts": {"fixed": 896}, "topk": {"fixed": 16}},
+        "inputs": {
+          "topk_weights": {"tensor": {"dtype": "float32"}},
+          "topk_indices": {"tensor": {"dtype": "int32"}},
+          "gating_output": {"tensor": {"dtype": "bfloat16"}},
+          "correction_bias": {"tensor": {"dtype": "bfloat16"}},
+          "need_renorm": {"scalar": true},
+          "routed_scaling_factor": {"scalar": 1.0},
+          "score_func": {"scalar": "sigmoid"},
+          "num_shared_experts": {"scalar": 0},
+          "num_valid_rows": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002295, "baseline_ms": 0.01468}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.topk_gating@1",
+        "axes": {"n_tokens": {"fixed": 48}, "n_experts": {"fixed": 896}, "topk": {"fixed": 16}},
+        "inputs": {
+          "topk_weights": {"tensor": {"dtype": "float32"}},
+          "topk_indices": {"tensor": {"dtype": "int32"}},
+          "gating_output": {"tensor": {"dtype": "bfloat16"}},
+          "correction_bias": {"tensor": {"dtype": "bfloat16"}},
+          "need_renorm": {"scalar": true},
+          "routed_scaling_factor": {"scalar": 1.0},
+          "score_func": {"scalar": "sigmoid"},
+          "num_shared_experts": {"scalar": 0},
+          "num_valid_rows": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002338, "baseline_ms": 0.01492}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.topk_gating@1",
+        "axes": {"n_tokens": {"fixed": 56}, "n_experts": {"fixed": 896}, "topk": {"fixed": 16}},
+        "inputs": {
+          "topk_weights": {"tensor": {"dtype": "float32"}},
+          "topk_indices": {"tensor": {"dtype": "int32"}},
+          "gating_output": {"tensor": {"dtype": "bfloat16"}},
+          "correction_bias": {"tensor": {"dtype": "bfloat16"}},
+          "need_renorm": {"scalar": true},
+          "routed_scaling_factor": {"scalar": 1.0},
+          "score_func": {"scalar": "sigmoid"},
+          "num_shared_experts": {"scalar": 0},
+          "num_valid_rows": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002355, "baseline_ms": 0.01511}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.topk_gating@1",
+        "axes": {"n_tokens": {"fixed": 60}, "n_experts": {"fixed": 896}, "topk": {"fixed": 16}},
+        "inputs": {
+          "topk_weights": {"tensor": {"dtype": "float32"}},
+          "topk_indices": {"tensor": {"dtype": "int32"}},
+          "gating_output": {"tensor": {"dtype": "bfloat16"}},
+          "correction_bias": {"tensor": {"dtype": "bfloat16"}},
+          "need_renorm": {"scalar": true},
+          "routed_scaling_factor": {"scalar": 1.0},
+          "score_func": {"scalar": "sigmoid"},
+          "num_shared_experts": {"scalar": 0},
+          "num_valid_rows": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002357, "baseline_ms": 0.01511}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.topk_gating@1",
+        "axes": {"n_tokens": {"fixed": 64}, "n_experts": {"fixed": 896}, "topk": {"fixed": 16}},
+        "inputs": {
+          "topk_weights": {"tensor": {"dtype": "float32"}},
+          "topk_indices": {"tensor": {"dtype": "int32"}},
+          "gating_output": {"tensor": {"dtype": "bfloat16"}},
+          "correction_bias": {"tensor": {"dtype": "bfloat16"}},
+          "need_renorm": {"scalar": true},
+          "routed_scaling_factor": {"scalar": 1.0},
+          "score_func": {"scalar": "sigmoid"},
+          "num_shared_experts": {"scalar": 0},
+          "num_valid_rows": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002356, "baseline_ms": 0.01503}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.topk_gating@1",
+        "axes": {"n_tokens": {"fixed": 80}, "n_experts": {"fixed": 896}, "topk": {"fixed": 16}},
+        "inputs": {
+          "topk_weights": {"tensor": {"dtype": "float32"}},
+          "topk_indices": {"tensor": {"dtype": "int32"}},
+          "gating_output": {"tensor": {"dtype": "bfloat16"}},
+          "correction_bias": {"tensor": {"dtype": "bfloat16"}},
+          "need_renorm": {"scalar": true},
+          "routed_scaling_factor": {"scalar": 1.0},
+          "score_func": {"scalar": "sigmoid"},
+          "num_shared_experts": {"scalar": 0},
+          "num_valid_rows": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002377, "baseline_ms": 0.01505}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.topk_gating@1",
+        "axes": {"n_tokens": {"fixed": 96}, "n_experts": {"fixed": 896}, "topk": {"fixed": 16}},
+        "inputs": {
+          "topk_weights": {"tensor": {"dtype": "float32"}},
+          "topk_indices": {"tensor": {"dtype": "int32"}},
+          "gating_output": {"tensor": {"dtype": "bfloat16"}},
+          "correction_bias": {"tensor": {"dtype": "bfloat16"}},
+          "need_renorm": {"scalar": true},
+          "routed_scaling_factor": {"scalar": 1.0},
+          "score_func": {"scalar": "sigmoid"},
+          "num_shared_experts": {"scalar": 0},
+          "num_valid_rows": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00241, "baseline_ms": 0.01506}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.topk_gating@1",
+        "axes": {"n_tokens": {"fixed": 112}, "n_experts": {"fixed": 896}, "topk": {"fixed": 16}},
+        "inputs": {
+          "topk_weights": {"tensor": {"dtype": "float32"}},
+          "topk_indices": {"tensor": {"dtype": "int32"}},
+          "gating_output": {"tensor": {"dtype": "bfloat16"}},
+          "correction_bias": {"tensor": {"dtype": "bfloat16"}},
+          "need_renorm": {"scalar": true},
+          "routed_scaling_factor": {"scalar": 1.0},
+          "score_func": {"scalar": "sigmoid"},
+          "num_shared_experts": {"scalar": 0},
+          "num_valid_rows": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002413, "baseline_ms": 0.01504}}
+      ]
+    }
+  ]
+}

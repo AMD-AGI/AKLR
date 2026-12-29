@@ -1,0 +1,646 @@
+{
+  "kernel": "dcca056d",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "c829d05633b1f77a474807f095c4726c237cddf842adf5444c9b41080e06b747",
+    "operator": "14d696c541fda96ff67ac040fd368266af1e4eda301885c23a93e03a97ca5089",
+    "reference": "511e55f224143041e174133ce7feb8dffccbc495423ab87145fe769425921bf6",
+    "baseline": "eb7d539bde57b298b9ef5f510e668babb1d0cd64c45cd5072c770731165eb9f7",
+    "initializer": "21675d9239571d127a54dc8c953ec5477adb6b78c057cdf0ad21ae7b0a84021b",
+    "traces": {}
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "aiter.mhc_pre@1",
+        "axes": {
+          "n_tokens": {"fixed": 1},
+          "streams": {"fixed": 4},
+          "hidden_size": {"fixed": 7168},
+          "mixes": {"fixed": 24},
+          "projection_size": {"fixed": 28672},
+          "scale_groups": {"fixed": 3}
+        },
+        "inputs": {
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "fn": {"tensor": {"dtype": "float32"}},
+          "hc_scale": {"tensor": {"dtype": "float32"}},
+          "hc_base": {"tensor": {"dtype": "float32"}},
+          "rms_eps": {"scalar": 1e-06},
+          "hc_pre_eps": {"scalar": 1e-06},
+          "hc_sinkhorn_eps": {"scalar": 1e-06},
+          "hc_post_mult_value": {"scalar": 2.0},
+          "sinkhorn_repeat": {"scalar": 20},
+          "norm_weight": {"tensor": null},
+          "norm_eps": {"scalar": 1e-06},
+          "large_m_splitk": {"scalar": false},
+          "w_preshuffle_bf16": {"scalar": 0},
+          "res_preshuffle": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.004624, "baseline_ms": 0.008229}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mhc_pre@1",
+        "axes": {
+          "n_tokens": {"fixed": 2},
+          "streams": {"fixed": 4},
+          "hidden_size": {"fixed": 7168},
+          "mixes": {"fixed": 24},
+          "projection_size": {"fixed": 28672},
+          "scale_groups": {"fixed": 3}
+        },
+        "inputs": {
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "fn": {"tensor": {"dtype": "float32"}},
+          "hc_scale": {"tensor": {"dtype": "float32"}},
+          "hc_base": {"tensor": {"dtype": "float32"}},
+          "rms_eps": {"scalar": 1e-06},
+          "hc_pre_eps": {"scalar": 1e-06},
+          "hc_sinkhorn_eps": {"scalar": 1e-06},
+          "hc_post_mult_value": {"scalar": 2.0},
+          "sinkhorn_repeat": {"scalar": 20},
+          "norm_weight": {"tensor": null},
+          "norm_eps": {"scalar": 1e-06},
+          "large_m_splitk": {"scalar": false},
+          "w_preshuffle_bf16": {"scalar": 0},
+          "res_preshuffle": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.004708, "baseline_ms": 0.00818}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mhc_pre@1",
+        "axes": {
+          "n_tokens": {"fixed": 4},
+          "streams": {"fixed": 4},
+          "hidden_size": {"fixed": 7168},
+          "mixes": {"fixed": 24},
+          "projection_size": {"fixed": 28672},
+          "scale_groups": {"fixed": 3}
+        },
+        "inputs": {
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "fn": {"tensor": {"dtype": "float32"}},
+          "hc_scale": {"tensor": {"dtype": "float32"}},
+          "hc_base": {"tensor": {"dtype": "float32"}},
+          "rms_eps": {"scalar": 1e-06},
+          "hc_pre_eps": {"scalar": 1e-06},
+          "hc_sinkhorn_eps": {"scalar": 1e-06},
+          "hc_post_mult_value": {"scalar": 2.0},
+          "sinkhorn_repeat": {"scalar": 20},
+          "norm_weight": {"tensor": null},
+          "norm_eps": {"scalar": 1e-06},
+          "large_m_splitk": {"scalar": false},
+          "w_preshuffle_bf16": {"scalar": 0},
+          "res_preshuffle": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.004677, "baseline_ms": 0.008384}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mhc_pre@1",
+        "axes": {
+          "n_tokens": {"fixed": 7},
+          "streams": {"fixed": 4},
+          "hidden_size": {"fixed": 7168},
+          "mixes": {"fixed": 24},
+          "projection_size": {"fixed": 28672},
+          "scale_groups": {"fixed": 3}
+        },
+        "inputs": {
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "fn": {"tensor": {"dtype": "float32"}},
+          "hc_scale": {"tensor": {"dtype": "float32"}},
+          "hc_base": {"tensor": {"dtype": "float32"}},
+          "rms_eps": {"scalar": 1e-06},
+          "hc_pre_eps": {"scalar": 1e-06},
+          "hc_sinkhorn_eps": {"scalar": 1e-06},
+          "hc_post_mult_value": {"scalar": 2.0},
+          "sinkhorn_repeat": {"scalar": 20},
+          "norm_weight": {"tensor": null},
+          "norm_eps": {"scalar": 1e-06},
+          "large_m_splitk": {"scalar": false},
+          "w_preshuffle_bf16": {"scalar": 0},
+          "res_preshuffle": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.005005, "baseline_ms": 0.008556}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mhc_pre@1",
+        "axes": {
+          "n_tokens": {"fixed": 8},
+          "streams": {"fixed": 4},
+          "hidden_size": {"fixed": 7168},
+          "mixes": {"fixed": 24},
+          "projection_size": {"fixed": 28672},
+          "scale_groups": {"fixed": 3}
+        },
+        "inputs": {
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "fn": {"tensor": {"dtype": "float32"}},
+          "hc_scale": {"tensor": {"dtype": "float32"}},
+          "hc_base": {"tensor": {"dtype": "float32"}},
+          "rms_eps": {"scalar": 1e-06},
+          "hc_pre_eps": {"scalar": 1e-06},
+          "hc_sinkhorn_eps": {"scalar": 1e-06},
+          "hc_post_mult_value": {"scalar": 2.0},
+          "sinkhorn_repeat": {"scalar": 20},
+          "norm_weight": {"tensor": null},
+          "norm_eps": {"scalar": 1e-06},
+          "large_m_splitk": {"scalar": false},
+          "w_preshuffle_bf16": {"scalar": 0},
+          "res_preshuffle": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.004903, "baseline_ms": 0.008555}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mhc_pre@1",
+        "axes": {
+          "n_tokens": {"fixed": 14},
+          "streams": {"fixed": 4},
+          "hidden_size": {"fixed": 7168},
+          "mixes": {"fixed": 24},
+          "projection_size": {"fixed": 28672},
+          "scale_groups": {"fixed": 3}
+        },
+        "inputs": {
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "fn": {"tensor": {"dtype": "float32"}},
+          "hc_scale": {"tensor": {"dtype": "float32"}},
+          "hc_base": {"tensor": {"dtype": "float32"}},
+          "rms_eps": {"scalar": 1e-06},
+          "hc_pre_eps": {"scalar": 1e-06},
+          "hc_sinkhorn_eps": {"scalar": 1e-06},
+          "hc_post_mult_value": {"scalar": 2.0},
+          "sinkhorn_repeat": {"scalar": 20},
+          "norm_weight": {"tensor": null},
+          "norm_eps": {"scalar": 1e-06},
+          "large_m_splitk": {"scalar": false},
+          "w_preshuffle_bf16": {"scalar": 0},
+          "res_preshuffle": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.005491, "baseline_ms": 0.008835}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mhc_pre@1",
+        "axes": {
+          "n_tokens": {"fixed": 16},
+          "streams": {"fixed": 4},
+          "hidden_size": {"fixed": 7168},
+          "mixes": {"fixed": 24},
+          "projection_size": {"fixed": 28672},
+          "scale_groups": {"fixed": 3}
+        },
+        "inputs": {
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "fn": {"tensor": {"dtype": "float32"}},
+          "hc_scale": {"tensor": {"dtype": "float32"}},
+          "hc_base": {"tensor": {"dtype": "float32"}},
+          "rms_eps": {"scalar": 1e-06},
+          "hc_pre_eps": {"scalar": 1e-06},
+          "hc_sinkhorn_eps": {"scalar": 1e-06},
+          "hc_post_mult_value": {"scalar": 2.0},
+          "sinkhorn_repeat": {"scalar": 20},
+          "norm_weight": {"tensor": null},
+          "norm_eps": {"scalar": 1e-06},
+          "large_m_splitk": {"scalar": false},
+          "w_preshuffle_bf16": {"scalar": 0},
+          "res_preshuffle": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.005077, "baseline_ms": 0.008701}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mhc_pre@1",
+        "axes": {
+          "n_tokens": {"fixed": 21},
+          "streams": {"fixed": 4},
+          "hidden_size": {"fixed": 7168},
+          "mixes": {"fixed": 24},
+          "projection_size": {"fixed": 28672},
+          "scale_groups": {"fixed": 3}
+        },
+        "inputs": {
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "fn": {"tensor": {"dtype": "float32"}},
+          "hc_scale": {"tensor": {"dtype": "float32"}},
+          "hc_base": {"tensor": {"dtype": "float32"}},
+          "rms_eps": {"scalar": 1e-06},
+          "hc_pre_eps": {"scalar": 1e-06},
+          "hc_sinkhorn_eps": {"scalar": 1e-06},
+          "hc_post_mult_value": {"scalar": 2.0},
+          "sinkhorn_repeat": {"scalar": 20},
+          "norm_weight": {"tensor": null},
+          "norm_eps": {"scalar": 1e-06},
+          "large_m_splitk": {"scalar": false},
+          "w_preshuffle_bf16": {"scalar": 0},
+          "res_preshuffle": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006031, "baseline_ms": 0.008961}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mhc_pre@1",
+        "axes": {
+          "n_tokens": {"fixed": 28},
+          "streams": {"fixed": 4},
+          "hidden_size": {"fixed": 7168},
+          "mixes": {"fixed": 24},
+          "projection_size": {"fixed": 28672},
+          "scale_groups": {"fixed": 3}
+        },
+        "inputs": {
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "fn": {"tensor": {"dtype": "float32"}},
+          "hc_scale": {"tensor": {"dtype": "float32"}},
+          "hc_base": {"tensor": {"dtype": "float32"}},
+          "rms_eps": {"scalar": 1e-06},
+          "hc_pre_eps": {"scalar": 1e-06},
+          "hc_sinkhorn_eps": {"scalar": 1e-06},
+          "hc_post_mult_value": {"scalar": 2.0},
+          "sinkhorn_repeat": {"scalar": 20},
+          "norm_weight": {"tensor": null},
+          "norm_eps": {"scalar": 1e-06},
+          "large_m_splitk": {"scalar": false},
+          "w_preshuffle_bf16": {"scalar": 0},
+          "res_preshuffle": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00591, "baseline_ms": 0.009108}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mhc_pre@1",
+        "axes": {
+          "n_tokens": {"fixed": 32},
+          "streams": {"fixed": 4},
+          "hidden_size": {"fixed": 7168},
+          "mixes": {"fixed": 24},
+          "projection_size": {"fixed": 28672},
+          "scale_groups": {"fixed": 3}
+        },
+        "inputs": {
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "fn": {"tensor": {"dtype": "float32"}},
+          "hc_scale": {"tensor": {"dtype": "float32"}},
+          "hc_base": {"tensor": {"dtype": "float32"}},
+          "rms_eps": {"scalar": 1e-06},
+          "hc_pre_eps": {"scalar": 1e-06},
+          "hc_sinkhorn_eps": {"scalar": 1e-06},
+          "hc_post_mult_value": {"scalar": 2.0},
+          "sinkhorn_repeat": {"scalar": 20},
+          "norm_weight": {"tensor": null},
+          "norm_eps": {"scalar": 1e-06},
+          "large_m_splitk": {"scalar": false},
+          "w_preshuffle_bf16": {"scalar": 0},
+          "res_preshuffle": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.005653, "baseline_ms": 0.009008}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mhc_pre@1",
+        "axes": {
+          "n_tokens": {"fixed": 35},
+          "streams": {"fixed": 4},
+          "hidden_size": {"fixed": 7168},
+          "mixes": {"fixed": 24},
+          "projection_size": {"fixed": 28672},
+          "scale_groups": {"fixed": 3}
+        },
+        "inputs": {
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "fn": {"tensor": {"dtype": "float32"}},
+          "hc_scale": {"tensor": {"dtype": "float32"}},
+          "hc_base": {"tensor": {"dtype": "float32"}},
+          "rms_eps": {"scalar": 1e-06},
+          "hc_pre_eps": {"scalar": 1e-06},
+          "hc_sinkhorn_eps": {"scalar": 1e-06},
+          "hc_post_mult_value": {"scalar": 2.0},
+          "sinkhorn_repeat": {"scalar": 20},
+          "norm_weight": {"tensor": null},
+          "norm_eps": {"scalar": 1e-06},
+          "large_m_splitk": {"scalar": false},
+          "w_preshuffle_bf16": {"scalar": 0},
+          "res_preshuffle": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006675, "baseline_ms": 0.009348}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mhc_pre@1",
+        "axes": {
+          "n_tokens": {"fixed": 42},
+          "streams": {"fixed": 4},
+          "hidden_size": {"fixed": 7168},
+          "mixes": {"fixed": 24},
+          "projection_size": {"fixed": 28672},
+          "scale_groups": {"fixed": 3}
+        },
+        "inputs": {
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "fn": {"tensor": {"dtype": "float32"}},
+          "hc_scale": {"tensor": {"dtype": "float32"}},
+          "hc_base": {"tensor": {"dtype": "float32"}},
+          "rms_eps": {"scalar": 1e-06},
+          "hc_pre_eps": {"scalar": 1e-06},
+          "hc_sinkhorn_eps": {"scalar": 1e-06},
+          "hc_post_mult_value": {"scalar": 2.0},
+          "sinkhorn_repeat": {"scalar": 20},
+          "norm_weight": {"tensor": null},
+          "norm_eps": {"scalar": 1e-06},
+          "large_m_splitk": {"scalar": false},
+          "w_preshuffle_bf16": {"scalar": 0},
+          "res_preshuffle": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006636, "baseline_ms": 0.009935}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mhc_pre@1",
+        "axes": {
+          "n_tokens": {"fixed": 49},
+          "streams": {"fixed": 4},
+          "hidden_size": {"fixed": 7168},
+          "mixes": {"fixed": 24},
+          "projection_size": {"fixed": 28672},
+          "scale_groups": {"fixed": 3}
+        },
+        "inputs": {
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "fn": {"tensor": {"dtype": "float32"}},
+          "hc_scale": {"tensor": {"dtype": "float32"}},
+          "hc_base": {"tensor": {"dtype": "float32"}},
+          "rms_eps": {"scalar": 1e-06},
+          "hc_pre_eps": {"scalar": 1e-06},
+          "hc_sinkhorn_eps": {"scalar": 1e-06},
+          "hc_post_mult_value": {"scalar": 2.0},
+          "sinkhorn_repeat": {"scalar": 20},
+          "norm_weight": {"tensor": null},
+          "norm_eps": {"scalar": 1e-06},
+          "large_m_splitk": {"scalar": false},
+          "w_preshuffle_bf16": {"scalar": 0},
+          "res_preshuffle": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007542, "baseline_ms": 0.01027}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mhc_pre@1",
+        "axes": {
+          "n_tokens": {"fixed": 56},
+          "streams": {"fixed": 4},
+          "hidden_size": {"fixed": 7168},
+          "mixes": {"fixed": 24},
+          "projection_size": {"fixed": 28672},
+          "scale_groups": {"fixed": 3}
+        },
+        "inputs": {
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "fn": {"tensor": {"dtype": "float32"}},
+          "hc_scale": {"tensor": {"dtype": "float32"}},
+          "hc_base": {"tensor": {"dtype": "float32"}},
+          "rms_eps": {"scalar": 1e-06},
+          "hc_pre_eps": {"scalar": 1e-06},
+          "hc_sinkhorn_eps": {"scalar": 1e-06},
+          "hc_post_mult_value": {"scalar": 2.0},
+          "sinkhorn_repeat": {"scalar": 20},
+          "norm_weight": {"tensor": null},
+          "norm_eps": {"scalar": 1e-06},
+          "large_m_splitk": {"scalar": false},
+          "w_preshuffle_bf16": {"scalar": 0},
+          "res_preshuffle": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006914, "baseline_ms": 0.00989}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mhc_pre@1",
+        "axes": {
+          "n_tokens": {"fixed": 64},
+          "streams": {"fixed": 4},
+          "hidden_size": {"fixed": 7168},
+          "mixes": {"fixed": 24},
+          "projection_size": {"fixed": 28672},
+          "scale_groups": {"fixed": 3}
+        },
+        "inputs": {
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "fn": {"tensor": {"dtype": "float32"}},
+          "hc_scale": {"tensor": {"dtype": "float32"}},
+          "hc_base": {"tensor": {"dtype": "float32"}},
+          "rms_eps": {"scalar": 1e-06},
+          "hc_pre_eps": {"scalar": 1e-06},
+          "hc_sinkhorn_eps": {"scalar": 1e-06},
+          "hc_post_mult_value": {"scalar": 2.0},
+          "sinkhorn_repeat": {"scalar": 20},
+          "norm_weight": {"tensor": null},
+          "norm_eps": {"scalar": 1e-06},
+          "large_m_splitk": {"scalar": false},
+          "w_preshuffle_bf16": {"scalar": 0},
+          "res_preshuffle": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00695, "baseline_ms": 0.009815}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mhc_pre@1",
+        "axes": {
+          "n_tokens": {"fixed": 112},
+          "streams": {"fixed": 4},
+          "hidden_size": {"fixed": 7168},
+          "mixes": {"fixed": 24},
+          "projection_size": {"fixed": 28672},
+          "scale_groups": {"fixed": 3}
+        },
+        "inputs": {
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "fn": {"tensor": {"dtype": "float32"}},
+          "hc_scale": {"tensor": {"dtype": "float32"}},
+          "hc_base": {"tensor": {"dtype": "float32"}},
+          "rms_eps": {"scalar": 1e-06},
+          "hc_pre_eps": {"scalar": 1e-06},
+          "hc_sinkhorn_eps": {"scalar": 1e-06},
+          "hc_post_mult_value": {"scalar": 2.0},
+          "sinkhorn_repeat": {"scalar": 20},
+          "norm_weight": {"tensor": null},
+          "norm_eps": {"scalar": 1e-06},
+          "large_m_splitk": {"scalar": false},
+          "w_preshuffle_bf16": {"scalar": 0},
+          "res_preshuffle": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.009112, "baseline_ms": 0.01228}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.mhc_pre@1",
+        "axes": {
+          "n_tokens": {"fixed": 128},
+          "streams": {"fixed": 4},
+          "hidden_size": {"fixed": 7168},
+          "mixes": {"fixed": 24},
+          "projection_size": {"fixed": 28672},
+          "scale_groups": {"fixed": 3}
+        },
+        "inputs": {
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "fn": {"tensor": {"dtype": "float32"}},
+          "hc_scale": {"tensor": {"dtype": "float32"}},
+          "hc_base": {"tensor": {"dtype": "float32"}},
+          "rms_eps": {"scalar": 1e-06},
+          "hc_pre_eps": {"scalar": 1e-06},
+          "hc_sinkhorn_eps": {"scalar": 1e-06},
+          "hc_post_mult_value": {"scalar": 2.0},
+          "sinkhorn_repeat": {"scalar": 20},
+          "norm_weight": {"tensor": null},
+          "norm_eps": {"scalar": 1e-06},
+          "large_m_splitk": {"scalar": false},
+          "w_preshuffle_bf16": {"scalar": 0},
+          "res_preshuffle": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.009562, "baseline_ms": 0.01232}}
+      ]
+    }
+  ]
+}
