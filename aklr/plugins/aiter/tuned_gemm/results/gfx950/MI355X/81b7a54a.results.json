@@ -38,19 +38,8 @@
           "metrics": {},
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.009778, "baseline_ms": 0.01269}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.009704, "baseline_ms": 0.01266}}
       ]
     },
     {
@@ -75,7 +64,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 123 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 126 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 123 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 141 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 118 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 144 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -84,19 +73,8 @@
           "metrics": {},
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01018, "baseline_ms": 0.01141}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0101, "baseline_ms": 0.01144}}
       ]
     },
     {
@@ -121,7 +99,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 241 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 246 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 260 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 268 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 255 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 258 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -130,19 +108,8 @@
           "metrics": {},
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01136, "baseline_ms": 0.01177}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01147, "baseline_ms": 0.01181}}
       ]
     },
     {
@@ -167,7 +134,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 82 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 73 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 78 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 87 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 71 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 69 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -176,19 +143,8 @@
           "metrics": {},
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01171, "baseline_ms": 0.01214}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0119, "baseline_ms": 0.01223}}
       ]
     },
     {
@@ -213,7 +169,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 105 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 105 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 83 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 115 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 93 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 97 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -222,19 +178,8 @@
           "metrics": {},
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.012, "baseline_ms": 0.01239}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01217, "baseline_ms": 0.01249}}
       ]
     },
     {
@@ -259,7 +204,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 808 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 722 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 752 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 769 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 704 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 768 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -268,19 +213,8 @@
           "metrics": {},
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0133, "baseline_ms": 0.01323}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01334, "baseline_ms": 0.01329}}
       ]
     },
     {
@@ -305,7 +239,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 1059 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1037 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1040 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 1048 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1011 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1006 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -314,19 +248,8 @@
           "metrics": {},
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
-        {
-          "task": "waitcheck",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
-        },
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01445, "baseline_ms": 0.01417}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01449, "baseline_ms": 0.01425}}
       ]
     }
   ]
