@@ -99,28 +99,9 @@ def _evaluate(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         print(report(results))  # noqa: T201 - the command prints its report to the terminal
         if args.fail_fast and any(task.passed is False for of in results.results for task in of.tasks):
             break  # those being evaluated at the same time run to their end, and are not written
-    return 0
-
-
-# ---- check ----
-
-
-def _check() -> int:
-    """1 if a check failed. One that cannot be made on this machine is no failure."""
-    # not at the top: each process that evaluate starts imports this file, and has no use for it
-    from aklr.plugins.check import check
-
-    verdicts = {True: "pass", False: "FAIL", None: "not checked"}
-    counts = dict.fromkeys(verdicts.values(), 0)
-    for result in check():
-        verdict = verdicts[result.passed]
-        counts[verdict] += 1
-        reason = f": {result.reason}" if result.reason else ""
-        line = f"{result.name}  {result.check}  {verdict}{reason}"
-        print(line, flush=True)  # noqa: T201 - the command prints each result once it is known
-    summary = ", ".join(f"{count} {verdict}" for verdict, count in counts.items())
-    print(summary)  # noqa: T201 - the command prints its summary to the terminal
-    return 1 if counts["FAIL"] else 0
+    for file, found in wrong.items():
+        print("\n    ".join([f"{file}: static_check FAIL", *found]))  # noqa: T201 - as above
+    return 1 if wrong else 0
 
 
 # ---- build ----

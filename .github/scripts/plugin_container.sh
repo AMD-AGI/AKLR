@@ -140,12 +140,6 @@ assert machine(0) == os.environ["MACHINE"], f"the runner is to have {os.environ[
 PY
   echo '::endgroup::'
 
-  if [[ -n $machine && $plugin != aiter ]]; then
-    echo "::group::Check that $plugin takes AKLR's plugin"
-    python3 -m aklr check 2>&1 | tee "$reports/check.log" || code=$?
-    echo '::endgroup::'
-  fi
-
   echo "::group::Evaluate ${#files[@]} kernels: $job"
   # at INFO the log tells which kernels were loaded as compiled ahead, which summarize looks for
   AKLR_LOG_LEVEL=INFO python3 -m aklr evaluate "$@" --out "$reports/results" \

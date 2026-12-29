@@ -11,7 +11,7 @@ on:
         type: string
         required: true
       name:
-        description: The name of the evaluation in the plan, such as MI355X or race
+        description: The name of the evaluation in the plan, such as MI355X
         type: string
         required: true
       tasks:
