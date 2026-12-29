@@ -14,11 +14,13 @@ permissions:
 jobs:
   changed-files:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # the whole history: the files are those changed since the pull request left the base branch
           fetch-depth: 0
+          persist-credentials: false
       - name: fetch the pull request's commits
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}

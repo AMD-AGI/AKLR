@@ -1,0 +1,3 @@
+# The runners of CI's own, which actionlint does not know: docs/ci.md, section 5
+self-hosted-runner:
+  labels: [aklr-cpu, aklr-gpu-mi300x, aklr-gpu-mi355x]

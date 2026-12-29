@@ -57,17 +57,17 @@ jobs:
       NAME: ${{ matrix.task }}
       ARGUMENTS: --tasks ${{ matrix.task }} ${{ github.event_name == 'pull_request' && '--fail-fast' || '' }}
     steps: &evaluation_steps
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       # into the checkout, which the next job on the machine cleans
       - name: download the plan
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: plan
           path: ci-plan
       - name: download the wheel
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: ${{ inputs.plugin }}-wheel
           path: ci-wheel
@@ -83,7 +83,7 @@ jobs:
           bash .github/scripts/plugin_container.sh evaluate \
             "$PLUGIN" ci-wheel "$NAME" "ci-plan/$PLUGIN" ci-reports "${arguments[@]}"
       - name: upload the results
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         id: results
         if: always()
         with:
@@ -131,6 +131,7 @@ jobs:
     needs: gpu
     if: *once_done
     runs-on: aklr-cpu
+    timeout-minutes: 30
     container: python:3.12
     env:
       PLUGIN: ${{ inputs.plugin }}
@@ -139,17 +140,15 @@ jobs:
       GIT_CONFIG_KEY_0: safe.directory
       GIT_CONFIG_VALUE_0: '*'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - run: |
-          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-          python -m pip install -e .
-      - uses: actions/download-artifact@v4
+      - uses: ./.github/actions/setup-aklr-cpu
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: plan
           path: ci-plan
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: ${{ inputs.plugin }}-results-*
           path: ci-results

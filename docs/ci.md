@@ -151,7 +151,9 @@ task 用到镜像里没有的工具时，在 `.github/workflows/reusable-plugin.
 
 `aklr-cpu` 是 SaFE 上 `global-cpu` 里的 30 个 runner，每个 8 核、32 GB 内存、70 GB 磁盘。它们上面的 job 都在容器里运行：容器里是 root，留下的文件只有 root 能删除，不在容器里的 job 清理不掉。
 
-最后的 `result` 汇总前面各步：有一步失败或被取消，它就失败。其他检查的名字随评测的内容变化，要把 CI 设成合入的必过检查时，用这一个。
+最后的 `result` 汇总前面各步：有一步失败或被取消，它就失败。其他检查的名字随评测的内容变化，要把 CI 设成合入的必过检查时，用这一个。给 PR 打上 `ci:eval` 以外的标签，也会触发一次只有 lint 和静态检查的运行，它的汇总叫 `result (label)`，不会盖掉之前的 `result`。
+
+workflow 用到的 action 都写明 commit，不写 `v4` 这样的 tag：tag 可以被改到别的代码上。有新版本时，Dependabot 每月提一个 PR 来升级，配置是 `.github/dependabot.yml`。GitHub 只读默认分支上的这个文件。
 
 来自 fork 的 PR 不构建 wheel，也不评测。脚本是 `.github/scripts/plugin_ci.py` 和 `.github/scripts/plugin_container.sh`，后一个在容器里运行。
 

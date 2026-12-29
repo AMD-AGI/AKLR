@@ -31,12 +31,12 @@ jobs:
     timeout-minutes: 350
     container: ${{ inputs.image }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       # What refactor/main compiled is not compiled again. The kernels' own keys do not tell of the image, nor of
       # build.py: a change to either starts from an empty cache.
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ci-kernel-cache
           key: &kernel_cache >-
@@ -46,12 +46,12 @@ jobs:
       - name: compile the kernels ahead and build the wheel
         run: AKLR_KERNEL_CACHE_DIR=$PWD/ci-kernel-cache bash .github/scripts/plugin_container.sh build "$PLUGIN" ci-wheel
       # also after a kernel failed: the others need not be compiled again
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/refactor/main' }}
         with:
           path: ci-kernel-cache
           key: *kernel_cache
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ inputs.plugin }}-wheel
           path: ci-wheel/
