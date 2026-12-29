@@ -208,7 +208,7 @@ flowchart TB
 | vllm | `vllm_image` | 镜像自带的 | `aklr/plugins/vllm` 下的 | 再加上 `aklr/plugins/aiter` 下的 |
 
 - SGLang 和 vLLM 也会用到 aiter 的 kernel，所以它们的 wheel 里有。但这些 kernel 只在 aiter 的环境里评测，在另外两个镜像里快多少，现在测不到，见第 9 节。
-- 镜像里的库不满足 kernel 或算子的 `requires` 时，跳过这个 kernel，页面上会列出来。
+- 镜像里的库不满足 kernel 或算子的 `requires` 时，跳过这个 kernel，页面上会列出来。全部都跳过时，不算失败。
 
 ### 5.4 build wheel
 
@@ -228,7 +228,8 @@ python3 -m pip wheel . --no-deps --wheel-dir <目录>
 **能不能用上**
 
 - 产物只能在库的版本相同的环境里使用。`aiter_image` 和 `sglang_image` 每种架构有一个镜像，wheel 只在第一个里编译，所以它们的库版本要相同。
-- 提前编译了、评测时却没有从 wheel 里加载的 kernel，算没有通过。
+- 打包之后，检查 wheel 里有没有漏掉提前编译的 kernel，漏了就失败。
+- 提前编译了、评测时却没有从 wheel 里加载的 kernel，算没有通过，也不写回。
 - `triton` 或 `flydsl` 的产物缺少某个版本时，运行时会当场编译这个版本，不报错。CI 发现不了这种情况。
 
 **缓存**

@@ -55,7 +55,7 @@ SOFT_MIN_SPEEDUP = 1.03  # for an existing workload, less than MIN_SPEEDUP becau
 # messages of aklr/evaluation/runner.py and aklr/core/kernel/build.py
 SKIPPED = re.compile(r"(\w+) is not tested: (.+)")
 LOADED_AHEAD = re.compile(r"kernel (\w+) is compiled ahead$", re.MULTILINE)
-NOT_LOADED_AHEAD = re.compile(r"kernel (\w+) is compiled ahead, but does not load")
+NOT_LOADED_AHEAD = re.compile(r"(\S+) is compiled ahead, but does not load")  # an id, or an artifact's path
 
 Workload = dict[str, Any]
 
@@ -199,6 +199,8 @@ def failed_tasks(results: dict[str, Any]) -> list[str]:
         for task in workload["tasks"]
         if task["passed"] is False  # null where it only measures
     ]
+    if "load_failure" in results:  # of summarize
+        lines.append(results["load_failure"])
     return list(dict.fromkeys(lines))
 
 
@@ -412,7 +414,7 @@ def summarize(plugin: Plugin, job: str, kernel_list: Path, reports: Path) -> int
     """Tell of the evaluation of one job. The exit code is 1 if a kernel failed or has no result."""
     log = (reports / "evaluate.log").read_text()
     skips = dict(SKIPPED.findall(log))
-    loaded_ahead = set(LOADED_AHEAD.findall(log)) - set(NOT_LOADED_AHEAD.findall(log))
+    loaded_ahead, not_loaded = set(LOADED_AHEAD.findall(log)), NOT_LOADED_AHEAD.findall(log)
     kernels = kernel_list.read_text().splitlines()
     ahead, passed = 0, 0
     failed, missing, wrong_baselines, skipped = [], [], [], []
@@ -427,12 +429,19 @@ def summarize(plugin: Plugin, job: str, kernel_list: Path, reports: Path) -> int
                 missing.append(kernel)
             continue
         results = json.loads(file.read_text())
-        workloads, failures = as_workload_results(results), failed_tasks(results)
+        workloads = as_workload_results(results)
+        artifact = artifact_path(_code_of(json.loads(path.read_text())))
         # without a GPU a kernel is compiled anew, or not at all
-        if results["machine"] and (AOT_DIR / artifact_path(_code_of(json.loads(path.read_text())))).is_dir():
+        if results["machine"] and (AOT_DIR / artifact).is_dir():
             ahead += 1
-            if kernel_id not in loaded_ahead:
-                failures.append("compiled ahead, but not loaded from the wheel: evaluate.log tells why")
+            if kernel_id not in loaded_ahead or any(
+                what == kernel_id or f"/{artifact}/" in what for what in not_loaded
+            ):
+                results["load_failure"] = (
+                    "compiled ahead, but not loaded from the wheel: evaluate.log tells why"
+                )
+                file.write_text(json.dumps(results) + "\n")  # for speed and publish
+        failures = failed_tasks(results)
         if failures:
             more = f" (and {len(failures) - 1} more)" if len(failures) > 1 else ""
             failed.append(f"{kernel}: {' '.join(failures[0].split())[:500]}{more}")
@@ -470,6 +479,8 @@ def _read_evaluated(plan_directory: Path, directory: Path) -> Iterator[tuple[dic
         for other in others + by_kernel.get((kernel, ""), []):
             for workload, more in zip(results["results"], other["results"], strict=True):
                 workload["tasks"] = workload["tasks"] + more["tasks"]
+            if "load_failure" in other:
+                results["load_failure"] = other["load_failure"]
         for workload in results["results"]:
             workload["tasks"].sort(key=lambda task: list(TASKS).index(task["task"]))
         yield results, read_comparisons(plan_directory / f"comparisons-{machine}.json")[kernel]
@@ -504,7 +515,12 @@ def judge_speed(plugin: Plugin, plan_directory: Path, directory: Path) -> int:
             ],
         },
     )
-    return 1 if nowhere or not fast else 0
+    planned = {
+        kernel for file in plan_directory.glob("comparisons-*.json") for kernel in read_comparisons(file)
+    }
+    logs = [file.read_text() for file in directory.rglob("evaluate.log")]
+    skipped = {kernel for log in logs for kernel, _ in SKIPPED.findall(log)}
+    return 1 if nowhere or (not fast and not planned <= skipped) else 0
 
 
 def publish(plugin: Plugin, plan_directory: Path, directory: Path, measured_at: str) -> int:

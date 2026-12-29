@@ -26,6 +26,7 @@ defaults:
 
 env:
   PLUGIN: ${{ inputs.plugin }}
+  ALL_SKIPPED: '^ValueError: no kernel can be tested here$'  # evaluate's error where no kernel's requires are met
 
 jobs:
   # Lacks this run's results: not to be released
@@ -111,7 +112,7 @@ jobs:
           mapfile -t kernels < "$GITHUB_WORKSPACE/ci-plan/$PLUGIN/kernels-${MACHINE:-cpu}.txt"
           installed=$(python3 -c 'import aklr, os; print(os.path.dirname(os.path.realpath(next(iter(aklr.__path__)))))')
           python3 -m aklr evaluate "${arguments[@]}" --out "$reports/results" --kernels "${kernels[@]/#/$installed/}" \
-            2>&1 | tee "$reports/evaluate.log"
+            2>&1 | tee "$reports/evaluate.log" || grep -q "$ALL_SKIPPED" "$reports/evaluate.log"
       # from the checkout: waitcheck finds no instructions of a kernel compiled ahead
       - name: evaluate the kernels by waitcheck
         id: waitcheck
@@ -120,22 +121,12 @@ jobs:
           mkdir -p ci-reports/waitcheck/results
           mapfile -t kernels < "ci-plan/$PLUGIN/kernels-$MACHINE.txt"
           python3 -m aklr evaluate --tasks waitcheck --repeats 3 --out ci-reports/waitcheck/results \
-            --kernels "${kernels[@]}" 2>&1 | tee ci-reports/waitcheck/evaluate.log
-      - name: upload the results
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        id: results
-        if: always()
-        with:
-          name: ${{ inputs.plugin }}-results-${{ env.NAME }}
-          path: ci-reports/
-          retention-days: 45
+            --kernels "${kernels[@]}" 2>&1 | tee ci-reports/waitcheck/evaluate.log ||
+            grep -q "$ALL_SKIPPED" ci-reports/waitcheck/evaluate.log
       - name: fail if a kernel failed
         if: ${{ !cancelled() && steps.evaluate.outcome != 'skipped' }}
-        env:
-          URL: ${{ steps.results.outputs.artifact-url }}
         run: |
           [[ -f ci-reports/evaluate.log ]] || exit 1
-          printf '[All the results, an artifact](%s)\n\n' "$URL" >> "$GITHUB_STEP_SUMMARY"
           python3 .github/scripts/plugin_ci.py summarize \
             "$PLUGIN" "$NAME" "ci-plan/$PLUGIN/kernels-${MACHINE:-cpu}.txt" ci-reports | tee -a "$GITHUB_STEP_SUMMARY"
       - name: fail if a kernel failed waitcheck
@@ -146,6 +137,20 @@ jobs:
           python3 .github/scripts/plugin_ci.py summarize \
             "$PLUGIN" "waitcheck-$MACHINE" "ci-plan/$PLUGIN/kernels-$MACHINE.txt" ci-reports/waitcheck |
             tee -a "$GITHUB_STEP_SUMMARY"
+      # after the summaries, which mark the kernels that did not load from the wheel
+      - name: upload the results
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: results
+        if: always()
+        with:
+          name: ${{ inputs.plugin }}-results-${{ env.NAME }}
+          path: ci-reports/
+          retention-days: 45
+      - name: link to the results
+        if: always() && steps.results.outputs.artifact-url
+        env:
+          URL: ${{ steps.results.outputs.artifact-url }}
+        run: printf '\n[All the results, an artifact](%s)\n' "$URL" >> "$GITHUB_STEP_SUMMARY"
 
   gpu:
     name: GPU tasks (${{ matrix.machine }})

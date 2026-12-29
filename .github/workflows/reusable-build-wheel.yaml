@@ -77,6 +77,11 @@ jobs:
           key: *kernel_cache
       - name: build the wheel
         run: python3 -m pip wheel . --no-deps --wheel-dir ci-wheel
+      # a kernel it lacks would be compiled as it runs, and pass
+      - name: check that the wheel has every kernel compiled ahead
+        run: |
+          diff <(find aklr/data/aot -mindepth 2 -maxdepth 2 -type d | sort) \
+            <(python3 -m zipfile -l ci-wheel/*.whl | grep -o '^aklr/data/aot/[^/]*/[^/ ]*/' | sed 's|/$||' | sort -u)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ inputs.plugin }}-wheel
