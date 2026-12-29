@@ -93,7 +93,7 @@ flowchart LR
 - 结果文件：算子目录或模型目录里 `results/` 下的文件。
 - symlink（指向另一个文件或目录的链接）和 submodule，不管在哪个目录。一个名叫 `results` 的 symlink 可以指向别的目录，运行时就会把那个目录里的文件当成结果文件读取。
 
-workflow 和脚本用的是 PR 自己带的那一份，所以 PR 可以改掉这项检查。它只提醒、不拦合入，而且 reviewer 能看到这样的改动。不用 `pull_request_target`，是因为 GitHub 只从默认分支读取用它触发的 workflow，在公开仓库里还默认禁用它。
+workflow 和脚本用的都是目标分支上的那一份，不用 PR 自己带的，所以 PR 不能通过修改它们来关掉提醒。它由 `pull_request_target` 触发，GitHub 只从默认分支 `main` 读取这种 workflow，所以 `refactor/main` 的内容进入 `main` 之后，它才开始运行。
 
 在本地运行同样的检查：
 

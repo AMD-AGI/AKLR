@@ -2,7 +2,7 @@ name: change-check
 
 # Only tells a reviewer, blocks nothing: docs/ci.md
 on:
-  pull_request:
+  pull_request_target:  # the base branch's file and script, which a pull request cannot change
 
 permissions:
   contents: read
@@ -14,10 +14,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2  # HEAD^1 is the base branch
-          persist-credentials: false
+          fetch-depth: 0  # to where the pull request left the base branch
+      # nothing of them is run
+      - name: fetch the pull request's commits
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: git fetch origin "pull/$PR_NUMBER/head"
       - name: check the files the pull request changes
         shell: bash  # for pipefail
         run: |
-          git -c core.quotepath=off diff --raw --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/changed"
+          git -c core.quotepath=off diff --raw --no-renames HEAD...FETCH_HEAD > "$RUNNER_TEMP/changed"
           python3 .github/scripts/check_changes.py < "$RUNNER_TEMP/changed" | tee -a "$GITHUB_STEP_SUMMARY"
