@@ -17,9 +17,10 @@ import torch
 
 from aklr.core.kernel import Kernel, TaskResult, build
 from aklr.core.operator import DistOperator, FixedValue, Operator
-from aklr.evaluation.processes import TIMEOUT_S
 from aklr.evaluation.tasks.base import Task, input_groups
 from aklr.evaluation.tasks.waitcheck import CACHES, write_flydsl_code_objects
+
+TIMEOUT_S = 300  # a kernel that takes longer is not checked
 
 
 @dataclasses.dataclass
@@ -114,6 +115,7 @@ def _start(preset: str, mode: str) -> _Emulator:
         "PYTHONPATH": ":".join(filter(None, sys.path)),  # the operators' modules
         "HSA_ENABLE_SDMA": "0",  # copies by the emulated copy engine take ten times as long
         "HSA_ENABLE_IPC_MODE_LEGACY": "1",  # the way to share memory between ranks that the emulator has
+        "HSA_DISABLE_COREDUMP_ON_EXCEPTION": "1",  # or a kernel that dies leaves a file of gigabytes
     }
     emulator = _Emulator(None, directory)
     environment |= {cache: str(emulator.compiled / cache) for cache in CACHES}

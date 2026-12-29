@@ -26,13 +26,16 @@ done
 HOME=$(mktemp -d)
 export HOME
 
-echo '::group::Install aiter and AKLR'
+echo '::group::Install aiter, AKLR and the tool of waitcheck'
 aiter=$(python3 -c 'import json; print(json.load(open("stack.json"))["aiter"])')
 versions='import torch, triton; print(torch.__version__, triton.__version__)'
 before=$(python3 -c "$versions")
 # without it aiter's setup.py replaces the image's Triton by the one it pins
 AITER_USE_SYSTEM_TRITON=1 python3 -m pip install "amd-aiter @ git+https://github.com/ROCm/aiter.git@$aiter"
 python3 -m pip install -e .
+# without it, the evaluation leaves out waitcheck
+bash scripts/install_rocjitsu.sh "$HOME/tools"
+export PATH=$HOME/tools/bin:$PATH
 after=$(python3 -c "$versions")
 [[ $after == "$before" ]] || { echo "::error::the image's torch and Triton, $before, became $after"; exit 1; }
 # the image has an aiter of its own: the one imported must be the one just installed
@@ -59,7 +62,9 @@ echo '::endgroup::'
 echo "::group::Evaluate $(wc -l < "$kernels") kernels on $machine"
 code=0
 mapfile -t files < "$kernels"
-python3 -m aklr evaluate --repeats 3 --out "$reports/results" --kernels "${files[@]}" \
+# all but race, which would keep a GPU waiting for minutes while it runs on the CPU
+tasks=static_check,correctness,cudagraph,torch_compile,waitcheck,performance
+python3 -m aklr evaluate --tasks "$tasks" --repeats 3 --out "$reports/results" --kernels "${files[@]}" \
   2>&1 | tee "$reports/evaluate.log" || code=$?
 echo '::endgroup::'
 

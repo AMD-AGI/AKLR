@@ -28,6 +28,7 @@ python3 -m pytest tests            # 框架的测试。修改了 aklr/ 或 tests
 | 内容 | 文档 |
 |---|---|
 | 必须遵守的规则，以及做每类任务之前先读什么。对人和 agent 都适用 | [AGENTS.md](AGENTS.md) |
+| 写算子、kernel 和接入引擎的代码要遵守的规则，以及每条在哪里检查 | [docs/rules.md](docs/rules.md) |
 | 代码规范 | [docs/code_style.md](docs/code_style.md) |
 | 测试怎么写 | [tests/README.md](tests/README.md) |
 | CI 运行什么 | [docs/ci.md](docs/ci.md) |
