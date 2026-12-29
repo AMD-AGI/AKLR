@@ -66,8 +66,6 @@ aklr/plugins/aiter/gemm/
 | `baseline` | 引擎自己的实现。`run` 调用引擎原来的函数。它还规定一次调用怎么计时，kernel 用同样的方法计时 |
 | `initializer` | 为一条 workload 生成测试输入。默认的 `Initializer` 只能处理不带 trace 的 workload：标量用写明的取值，浮点张量用随机数。其他情况要写自己的子类，重写 `generate` |
 
-还有一个可以不写的字段 `env_vars`：会改变引擎这个函数行为的环境变量名, 只能设置这里列出的变量。
-
 下面是一个最小的例子，改自 `tests/fake_op/operator.py`。它计算 `y = a + b`：
 
 ```python
@@ -196,16 +194,10 @@ class Sum(Operator):
 | `entry` | 入口，写成 `文件::函数`，见 3.3 | 文件在 `sources` 里 |
 | `precompile` | 提前编译时调用的函数，写成 `文件::函数`，见 3.4.1 | 可以不写。只用于 `triton` 和 `flydsl` |
 | `compile_flags` | 编译选项，见 3.4.2 | 可以不写。只用于 `hip` |
-| `env` | 这个 kernel 的 workload 所要求的环境变量，例如 `{"AITER_SITUV2_A8W4": "1"}` | 必须写，不需要时写 `{}`。变量名必须在算子的 `env_vars` 里，值是字符串 |
+| `env` | 这个 kernel 的 workload 所要求的环境变量 | 必须写，不需要时写 `{}`。变量名必须在算子的 `env_vars` 里，值是字符串 |
 | `sources` | 源码。一个字典，键是文件名，值是文件的内容 | 路径不能是绝对路径，不能含 `..` |
 
 不能有表里没有的字段。
-
-`env` 不是 kernel 自己的配置，kernel 的源码仍然不能读环境变量。它说明这个 kernel 的 workload 只在这些环境变量下成立，例如引擎要在设置了某个变量时才把激活量化成 FP8：
-
-- 评测时，评测这个 kernel 的进程一启动就设好这些变量，Reference、Baseline 和 Initializer 也在这些变量下运行。
-- 运行时，只有当前进程里这些变量的值和 `env` 完全相同时，这个 kernel 才会被选中，见第 5 节。AKLR 不替引擎设置这些变量，要由部署的人设置。
-- `env` 算在 `code_hash` 里，改了 `env`，原来的结果就失效。
 
 ### 3.2 workload
 
