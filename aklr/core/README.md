@@ -30,7 +30,7 @@ core 定义算子、kernel、结果文件是什么，并在运行时为每一次
 一个算子的全部内容放在一个目录里，称为算子目录。相近的几个算子可以放在同一个目录里。
 
 ```
-aklr/plugins/aiter/gemm/
+aklr/plugins/aiter/ops/gemm_op_a8w8/
 ├── operator.py       算子
 ├── reference.py      正确答案
 ├── baseline.py       引擎自己的实现

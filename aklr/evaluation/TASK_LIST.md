@@ -8,7 +8,7 @@
 
 | task | 检查什么 | 需要 GPU | 给出的结果 |
 |---|---|---|---|
-| `static_check` | 不运行 kernel，只检查源码 | 否 | 通过或不通过 |
+| `static_check` | 算子的定义和 kernel 的源码有没有写错。不运行 kernel | 否 | 通过或不通过 |
 | `correctness` | kernel 的计算结果与 Reference 一致 | 是 | 通过或不通过 |
 | `cudagraph` | kernel 能被录进 CUDA graph，重放的结果正确 | 是 | 通过或不通过 |
 | `torch_compile` | kernel 被 torch.compile 编译过的代码调用时，结果正确 | 是 | 通过或不通过 |
@@ -17,6 +17,33 @@
 | `performance` | kernel 和 Baseline 各自的耗时 | 是 | 耗时，不判定通过与否 |
 
 ### 1.1 static_check
+
+每条规则是 `tasks/static_check/` 里的一个类，类的 docstring 写明规则的内容。类有两种：
+
+- 检查算子的，继承 `OperatorCheck`，写在 `operator_*.py` 里。
+- 检查 kernel 源码的，继承 `KernelCheck`，写在 `kernel_*.py` 里。
+
+例如：
+
+```python
+class ImportsNoEngine(KernelCheck):
+    """The sources import neither AKLR nor an engine."""
+
+    def check(self, kernel: Kernel, operator: type[Operator]) -> Iterator[str]:
+        ...  # 每发现一处问题，yield 一行说明：文件:行号: 哪里不对
+```
+
+要加一条规则，在这些文件里加一个类就行，不用在别处登记。再到 `tests/evaluation/` 里加一个测试：写一段违反这条规则的代码，确认会报错。
+
+算子要满足下面的规则。有一条不满足，这个 `operator.py` 里所有算子的 kernel 都不评测：
+
+- `operator.py` 能加载。
+- 算子的名字不重复。
+- Baseline 和 Reference 的 `run`，参数和算子的输入相同。Initializer 的 `generate` 接收 workload 和随机种子两个参数。
+- 必须传的输入，写在可以不传的输入前面。
+- 标了 `mutable` 的张量都有判据，每种允许的数据类型都要有。没有标的不写判据。
+- 调用 `dispatcher` 返回的函数时，必须传的输入都传了。
+- `workloads/` 里的每条 workload 都是这个目录里的算子的，写的大小、数据类型和取值都是算子允许的。
 
 kernel 的源码违反下面任何一条，就不通过。
 
@@ -55,6 +82,7 @@ HIP 源码：
 - kernel 的结果与 Reference 不一致。
 - kernel 运行时报错。
 - kernel 的入口函数与算子的定义不一致：参数的名字、顺序，或者可以不传的参数的默认值。
+- kernel 返回的形式与 Baseline 不一样，例如 Baseline 返回两个值，kernel 只返回一个。引擎按两个值来取，就会出错。
 
 这个 task 也会运行 Baseline，并用同样的方法判定它的结果。Baseline 的结果不对或运行报错时，结果里会记下来，报告里标出 `CHECK`，需要有人去查原因。这不影响这个 task 对 kernel 的判定。
 
@@ -108,7 +136,15 @@ export PATH=~/.aklr-tools/bin:$PATH
 
 - 一个线程写 LDS，另一个线程读同一个位置，两者之间没有屏障或等待来确定先后。即使写入的值与原来相同，也不通过。
 
-没有安装工具，或者 kernel 在模拟的 GPU 上报错、超时，不判定通过与否，报告里写明原因。冲突在 kernel 调用的库里时，kernel 通过，报告里会注明。
+下面的情况没有查完，不判定通过与否，报告里写明原因。但在这之前已经查出冲突的，仍然算不通过：
+
+- 没有安装工具。
+- kernel 在模拟的 GPU 上报错。
+- 5 分钟没有跑完。
+
+冲突出在 kernel 调用的库里，而不是 kernel 自己的代码里时，kernel 通过，报告里会注明。
+
+CI 不运行这个 task，写完 kernel 后在本地运行。
 
 两个线程写同一个位置，以及测试输入没有执行到的代码，它查不出来。
 

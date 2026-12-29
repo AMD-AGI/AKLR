@@ -3,6 +3,7 @@
 
 """The tasks, each on kernels of the made-up operator: what it passes and what it fails."""
 
+import dataclasses
 import importlib.util
 import pickle
 import shutil
@@ -17,7 +18,7 @@ from aklr.core.kernel import Kernel, TaskResult
 from aklr.core.kernel.build import AsmBuilder
 from aklr.core.operator import Operator
 from aklr.evaluation.runner import evaluate_kernel
-from aklr.evaluation.tasks import TASKS, waitcheck
+from aklr.evaluation.tasks import TASKS, correctness, race, waitcheck
 from aklr.evaluation.tasks.race import RaceTask, _Emulator, on_device, read_reports
 from aklr.evaluation.tasks.waitcheck import (
     check_code_objects,
@@ -225,6 +226,29 @@ def test_correctness_fails_a_kernel_whose_function_is_not_called_as_the_operator
     assert "negate" in no_default.reason
     assert "negate" in another.reason
     assert "by name and in order: a, b, negate" in swapped.reason
+
+
+@pytest.mark.parametrize(
+    ("returned", "said"),
+    [
+        (lambda a, b, negate=False: (a + b, None), None),
+        (lambda a, b, negate=False: a + b, "group 0: returns one value, the baseline a tuple of 2"),
+        (lambda a, b, negate=False: (a + b,), "group 0: returns a tuple of 1, the baseline a tuple of 2"),
+    ],
+)
+def test_correctness_fails_a_kernel_that_returns_another_form_than_the_baseline(
+    operator, monkeypatch, returned, said
+):
+    """An output that may be None may be left out for the reference to judge, and not for the engine."""
+    outputs = operator.definition.outputs
+    spare = dataclasses.replace(outputs["y"], optional=True)
+    definition = dataclasses.replace(operator.definition, outputs=outputs | {"spare": spare})
+    monkeypatch.setattr(operator, "definition", definition)
+    for part in (operator.reference, operator.baseline):
+        monkeypatch.setattr(part, "run", lambda self, a, b, negate=False: (a + b, None))
+    monkeypatch.setattr(operator.reference, "criteria", operator.reference.criteria | {"spare": {}})
+    result = correctness._check_workload(operator, returned, operator.workload_from_json(workload(4)), [0])
+    assert (result.passed, result.reason) == (said is None, said)
 
 
 @needs_gpu
@@ -599,6 +623,30 @@ def test_race_checks_the_next_kernel_after_one_that_raises_or_dies(operator):
     assert raised.passed is None and "ValueError: no" in raised.reason
     assert died.passed is None and died.reason.startswith("not checked")
     assert right.passed, right.reason
+
+
+@needs_rocjitsu
+def test_race_does_not_check_a_kernel_that_takes_too_long(operator, monkeypatch):
+    monkeypatch.setattr(race, "TIMEOUT_S", 5)
+    kernel = Kernel.from_json(
+        "000000c0", operator, kernel_file([workload(4)], "import time\n" + HEAD + "    time.sleep(600)\n")
+    )
+    (result,) = TASKS["race"].run(kernel, operator, [0])
+    assert result.passed is None and "timed out" in result.reason
+
+
+@needs_hip
+@needs_rocjitsu
+def test_race_leaves_no_dump_of_a_kernel_that_dies_on_the_gpu(operator, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)  # where ROCm would write it
+    writes = "    if (i < n)"
+    assert writes in HIP_SOURCE
+    source = HIP_SOURCE.replace(writes, "    *(volatile int*)nullptr = 1;\n" + writes)
+    (result,) = TASKS["race"].run(
+        Kernel.from_json("000000c0", operator, hip_kernel_file([workload(4)], source=source)), operator, [0]
+    )
+    assert result.passed is None, result.reason
+    assert not list(tmp_path.glob("gpucore*"))
 
 
 @needs_hip
