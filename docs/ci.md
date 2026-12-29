@@ -117,7 +117,7 @@ plan ─────────┘    └─ vllm：  wheel → test → speed 
 |---|---|---|
 | `plan` | 选出要评测的 kernel 和机器 | GitHub 提供的机器 |
 | `wheel` | 提前编译全部 kernel，每个 plugin 打成一个 wheel | `aklr-cpu` |
-| `test` | 安装 wheel，评测 | GPU 机器，每种型号一个，见 5.4 节 |
+| `test` | 安装 wheel，评测 | GPU 机器，每种型号一个 job；`waitcheck` 和 `race` 在 `aklr-cpu`，见 5.4 节 |
 | `speed` | 所有机器都评测完之后，判断 kernel 够不够快 | `aklr-cpu` |
 | `publish` | 写回结果文件 | GitHub 提供的机器：它用到机器人的私钥，而 `aklr-cpu` 也运行 PR 的代码 |
 
@@ -205,7 +205,7 @@ python3 -m pip wheel . --no-deps --wheel-dir <目录>
 
 ### 5.4 哪个 task 在哪里运行
 
-`test` 用 matrix 多次调用 `.github/workflows/reusable-evaluate.yaml`，每次给出名字、task、工具、runner 和镜像。job 在页面上的名字是 plugin、runner 和它运行的 task，例如 `vllm / test (aklr-gpu-mi355x) / static_check,correctness,…`。runner 的名字以 `aklr-gpu` 开头时，容器才带上 GPU。`plan` 决定每个 job 运行哪些 task、评测哪些 kernel、用什么机器：
+`test` 是 `.github/workflows/reusable-plugin.yaml` 里的一个 matrix job，每一项写明名字、task、工具、runner 和镜像。job 在页面上的名字是 plugin、runner 和它运行的 task，例如 `vllm / test (aklr-gpu-mi355x): static_check,correctness,…`。runner 的名字以 `aklr-gpu` 开头时，容器才带上 GPU。`plan` 决定每个 job 运行哪些 task、评测哪些 kernel、用什么机器：
 
 - 默认：每种型号的 GPU 机器一个 job，运行除 `waitcheck` 和 `race` 以外的全部 task。
 - `waitcheck` 和 `race` 各有一个 job，在没有 GPU 的 `aklr-cpu` 上运行：它们在 CPU 上模拟 GPU，慢的 kernel 要几分钟，不该占用 GPU 机器。每个 kernel 只运行一次，不分型号。
@@ -214,7 +214,7 @@ python3 -m pip wheel . --no-deps --wheel-dir <目录>
 | 要做什么 | 改哪里 |
 |---|---|
 | 增加一个 task | 只加到 `aklr/evaluation/tasks/`，CI 会在 GPU 机器上运行它 |
-| 给一个 task 安装工具 | `TOOLS`，写上 task 和工具的名字。新的工具还要加一个 `.github/actions/setup-<工具>`，并在 `reusable-evaluate.yaml` 里加一步调用它 |
+| 给一个 task 安装工具 | `TOOLS`，写上 task 和工具的名字。新的工具还要加一个 `.github/actions/setup-<工具>`，并在 `reusable-plugin.yaml` 的 `test` 里加一步调用它 |
 | 让一个 task 不占用 GPU 机器，或换一种机器 | `PLACEMENTS`，写上 task 和 runner 的名字 |
 
 只有不需要 GPU 的 task，并且运行时不要求它通过（不在 `REQUIRED_TASKS` 里），才能写进 `PLACEMENTS`。它的结果不分型号，`speed` 和 `publish` 会把它合并进每种型号的结果。

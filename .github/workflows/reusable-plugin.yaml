@@ -36,22 +36,63 @@ jobs:
   # Every evaluation, with a GPU or without: `plan` says which tasks run on which runner, by PLACEMENTS in
   # plugin_ci.py. In a pull request the first that fails stops the others. Elsewhere every result is wanted.
   test:
-    name: test (${{ matrix.runner }})
+    name: "test (${{ matrix.runner }}): ${{ matrix.tasks }}"
     needs: wheel
     if: inputs.jobs != '[]'
     strategy:
       fail-fast: ${{ github.event_name == 'pull_request' }}
       matrix:
         include: ${{ fromJSON(inputs.jobs) }}
-    uses: ./.github/workflows/reusable-evaluate.yaml
-    with:
-      plugin: ${{ inputs.plugin }}
-      name: ${{ matrix.name }}
-      tasks: ${{ matrix.tasks }}
-      arguments: ${{ matrix.arguments }}
-      tools: ${{ toJSON(matrix.tools) }}
-      runner: ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 1440
+    container:
       image: ${{ matrix.image }}
+      # a runner in Kubernetes goes by its own settings instead
+      options: >-
+        ${{ startsWith(matrix.runner, 'aklr-gpu') && '--device=/dev/kfd --device=/dev/dri --ipc=host
+        --security-opt=seccomp=unconfined --ulimit memlock=-1:-1' || '' }}
+    env:
+      PLUGIN: ${{ inputs.plugin }}
+      NAME: ${{ matrix.name }}
+      TASKS: ${{ matrix.tasks }}
+      ARGUMENTS: ${{ matrix.arguments }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # into the checkout, which the next job on the machine cleans
+      - uses: actions/download-artifact@v4
+        with:
+          name: plan
+          path: ci-plan
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.plugin }}-wheel
+          path: ci-wheel
+      # a step for each tool there is
+      - uses: ./.github/actions/setup-rocjitsu
+        if: contains(matrix.tools, 'rocjitsu')
+        with:
+          image: ${{ matrix.image }}
+      - name: evaluate the kernels
+        run: |
+          read -ra arguments <<< "$ARGUMENTS"
+          bash .github/scripts/plugin_container.sh evaluate \
+            "$PLUGIN" ci-wheel "$NAME" "ci-plan/$PLUGIN" ci-reports --tasks "$TASKS" "${arguments[@]}"
+      - uses: actions/upload-artifact@v4
+        id: results
+        if: always()
+        with:
+          name: ${{ inputs.plugin }}-results-${{ matrix.name }}
+          path: ci-reports/
+          retention-days: 90
+      - name: show the summary
+        if: always()
+        env:
+          URL: ${{ steps.results.outputs.artifact-url }}
+        run: |
+          [[ -f ci-reports/summary.md ]] || exit 0  # the evaluation did not come to write one
+          { cat ci-reports/summary.md; echo "[All the results, an artifact]($URL)"; } >> "$GITHUB_STEP_SUMMARY"
 
   # A kernel has to be right on every machine, but fast enough on one alone: judged once every machine is done. In a
   # pull request a failure stops the evaluations, which leaves too few results to judge by.
