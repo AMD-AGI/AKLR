@@ -14,6 +14,8 @@ from utils.files import read_json, write_json
 
 COMMIT = "c" * 40
 GROUP = ("glm52-fp8", "mi355x", "sglang")
+# The reference run's three repeats: (GSM8K, [NIAH at each length]).
+REFERENCE = [(96.0, [99.0, 97.0, 93.0]), (96.2, [99.3, 97.0, 93.4]), (96.4, [99.0, 97.3, 92.6])]
 
 
 def make_plan(
@@ -101,3 +103,8 @@ def make_results(
             )
     write_json(out / relative / "results.json", results)
     return results
+
+
+def results_with(root: Path, **kwargs) -> Path:
+    """make_results for the plan under root/plan, into root/results."""
+    return make_results(root / "plan", root / "results", **kwargs)

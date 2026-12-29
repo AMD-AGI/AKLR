@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
-"""The GSM8K and NIAH suites: lm-eval command lines, task files, result parsing and NIAH concurrency."""
+"""The runtime: its phases and AKLR switches, rebuilding a stale reference, and the GSM8K and NIAH suites it
+runs (lm-eval command lines, task files, result parsing and NIAH concurrency), and the sweep's summary of
+its results."""
 
 from __future__ import annotations
 
@@ -9,8 +11,12 @@ from pathlib import Path
 
 import pytest
 import yaml
-from accuracy.model_config import load_config
+from accuracy.model_config import group_path, load_config
+from accuracy.runtime import pending_results, rebuild_stale_reference, switches
 from accuracy.suites import gsm8k, niah
+from accuracy.sweep import summarize
+from accuracy_results import GROUP, REFERENCE, make_plan, results_with
+from utils.files import read_json
 
 SUITES = load_config()["suites"]
 
@@ -26,6 +32,48 @@ def lm_eval_results(out: Path, results: dict, samples: dict) -> None:
             }
         )
     )
+
+
+@pytest.fixture
+def planned(tmp_path):
+    make_plan(tmp_path / "plan")
+    return tmp_path
+
+
+def test_phases_switch_aklr_off_for_the_reference_and_on_for_daily(planned):
+    planned_group = read_json(planned / "plan" / group_path(*GROUP) / "plan.json")
+    results = pending_results(planned_group, {"id": "7"})
+    assert list(results["phases"]) == ["reference", "daily"]
+    assert results["phases"]["reference"]["switches"] == switches("sglang", "disabled")
+    assert switches("sglang", "disabled") == {
+        "AKLR_PLUGIN": "0",
+        "AKLR_PLUGIN_SGLANG": "0",
+        "AKLR_PLUGIN_AITER": "0",
+    }
+    assert results["phases"]["daily"]["repeats"] == 1 and results["phases"]["reference"]["repeats"] == 3
+
+
+@pytest.mark.parametrize(
+    ("mode", "reference", "rebuilt"),
+    [
+        ("auto", {"weights": {"repo": "r", "revision": "a" * 40}}, False),
+        ("auto", {"weights": {"repo": "r", "revision": "b" * 40}}, True),
+        ("auto", {"key": "published before revisions were recorded"}, True),
+        ("daily", {"weights": {"repo": "r", "revision": "b" * 40}}, False),
+    ],
+    ids=["same-revision", "other-revision", "unrecorded", "daily-never-builds"],
+)
+def test_mode_auto_rebuilds_a_reference_served_on_other_weights(planned, mode, reference, rebuilt):
+    """The hub cache holds one unpinned copy of the weights; a reference on another copy judges nothing."""
+    group = read_json(planned / "plan" / group_path(*GROUP) / "plan.json")
+    group.update(mode=mode, reference=reference, phases=[{"name": "daily", "mode": "enabled", "repeats": 1}])
+    results = pending_results(group, {"id": "7"})
+    rebuild_stale_reference(group, results, "a" * 40)
+    expected = ["reference", "daily"] if rebuilt else ["daily"]
+    assert [phase["name"] for phase in group["phases"]] == expected and list(results["phases"]) == expected
+    if rebuilt:
+        assert results["phases"]["reference"]["repeats"] == 3
+        assert results["phases"]["reference"]["switches"] == switches("sglang", "disabled")
 
 
 def test_niah_concurrency_follows_the_kv_capacity():
@@ -167,3 +215,15 @@ def test_the_reports_keep_lm_eval_results_but_not_its_samples(tmp_path):
     (raw / "served-model" / "samples_niah_single_2_2026-12-02T08-00-00.jsonl").write_text("{}\n")
     keep_results(raw, kept)
     assert [path.name for path in kept.rglob("*") if path.is_file()] == ["results_2026-12-02T08-00-00.json"]
+
+
+def test_sweep_summary_counts_each_phase(planned, capsys):
+    results_with(planned, reference=REFERENCE, daily=(None, [99.0, 97.0, 93.0]))
+    out = planned / "results" / group_path(*GROUP)
+    assert summarize(out, 0) == 0
+    text = capsys.readouterr().out
+    assert "Partial success" in text
+    assert (
+        "| reference | AKLR disabled | 12 | 0 | 0 |" in text
+        and "| daily | AKLR enabled | 3 | 1 | 0 |" in text
+    )

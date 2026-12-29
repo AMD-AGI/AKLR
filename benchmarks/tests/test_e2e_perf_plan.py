@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
-"""Plan skips a group only when its run key matches a complete published result."""
+"""Plan: a group is skipped only when its run key matches a complete published result. Also what every
+benchmark's plan shares: the targets (targets.yaml), their images (stack.json) and the InferenceX client pin."""
 
 from __future__ import annotations
 
@@ -12,14 +13,20 @@ from pathlib import Path
 
 import pytest
 import yaml
+from accuracy import model_config as accuracy_config
+from agentx import serving_config as sc
 from e2e_perf import client, launcher, plan
+from e2e_perf import model_config as e2e_config
 from e2e_perf.model_config import DEFAULT_CONFIG, groups, load_config, load_recipe, recipe_path
 from e2e_perf.runtime import switches
 from e2e_perf.utils import read_into_page_cache
+from utils import image as ci_image
+from utils import inferencex, targets
 from utils.files import read_json
 from utils.gh import ConfigError
 from utils.image import ci_images
 from utils.launcher import container_command
+from utils.targets import load_targets
 
 COMMIT = "c" * 40
 
@@ -509,3 +516,155 @@ def test_workflow_queue_leaves_the_allowlist_to_the_plan_job():
     assert "format('e2e-perf-pr-{0}', github.event.pull_request.number)" in concurrency["group"]
     assert "format('e2e-perf-refused-{0}', github.run_id)" in concurrency["group"]
     assert concurrency["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
+
+
+MI30X = "example.invalid/sglang:mi30x@sha256:" + "a" * 64
+MI35X = "example.invalid/sglang:mi35x@sha256:" + "b" * 64
+VLLM = "example.invalid/vllm:any@sha256:" + "c" * 64
+
+
+@pytest.fixture
+def stack(tmp_path, monkeypatch):
+    path = tmp_path / "stack.json"
+    path.write_text(json.dumps({"sglang_image": {"gfx942": MI30X, "gfx950": MI35X}, "vllm_image": VLLM}))
+    monkeypatch.setattr(ci_image, "STACK", path)
+    return path
+
+
+def test_an_image_pinned_per_arch_is_taken_for_the_arch_and_one_image_for_every_arch(stack):
+    assert ci_image.ci_images("gfx942", stack) == {"sglang": MI30X, "vllm": VLLM}
+    assert ci_image.ci_images("gfx950", stack) == {"sglang": MI35X, "vllm": VLLM}
+    assert ci_image.run_image("sglang", "gfx942") == MI30X
+    assert ci_image.run_image("vllm", "gfx942") == VLLM
+
+
+def test_an_arch_without_an_image_is_an_error_of_its_framework_only(stack):
+    with pytest.raises(ValueError, match="sglang_image pins no image for gfx90a"):
+        ci_image.run_image("sglang", "gfx90a")
+    assert ci_image.run_image("vllm", "gfx90a") == VLLM
+
+
+def test_an_image_not_pinned_by_digest_is_an_error(stack):
+    stack.write_text(
+        json.dumps({"sglang_image": {"gfx950": "example.invalid/sglang:latest"}, "vllm_image": VLLM})
+    )
+    with pytest.raises(ValueError, match="sglang_image must be an image tag pinned by digest"):
+        ci_image.run_image("sglang", "gfx950")
+
+
+def test_stack_json_pins_each_framework_for_every_target_arch():
+    for target in load_targets().values():
+        images = ci_image.ci_images(target["arch"])
+        assert all(ci_image.pinned_image(image) for image in images.values())
+
+
+# targets.yaml: the machines the benchmarks measure on, each a Machine of AKLR of its arch, with its runner.
+MI355X = {
+    "machine": "MI355X",
+    "arch": "gfx950",
+    "gpu_name_pattern": r"\bMI355X\b",
+    "gpu_count": 8,
+    "runner": "aklr-gpu-mi355x",
+}
+
+
+def load(tmp_path: Path, **entries) -> dict:
+    path = tmp_path / "targets.yaml"
+    path.write_text(yaml.safe_dump({"targets": entries}))
+    return targets.load_targets.__wrapped__(path)
+
+
+def test_the_machines_are_known_to_aklr_with_their_arch():
+    machines = targets.known_machines()
+    assert (machines["MI355X"], machines["MI300X"]) == ("gfx950", "gfx942")
+
+
+def test_each_machine_has_its_runner_and_gpus():
+    assert targets.load_targets()["mi355x"] == MI355X
+    assert targets.runner("mi300x") == "aklr-gpu-mi300x"
+    assert targets.hardware("mi300x") == {
+        "gpu_name_pattern": r"\bMI300X\b",
+        "gpu_arch": "gfx942",
+        "gpu_count": 8,
+    }
+
+
+@pytest.mark.parametrize(
+    ("target_id", "change", "message"),
+    [
+        ("mi355", {}, "a Machine's name in lower case"),
+        ("mi355x", {"machine": "MI999X"}, "a Machine's name in lower case"),
+        ("mi355x", {"arch": "gfx942"}, "MI355X is of gfx950"),
+        ("mi355x", {"gpu_count": 0}, "gpu_count must be a positive integer"),
+        ("mi355x", {"runner": " "}, "runner must be a nonempty string"),
+        ("mi355x", {"gpu_name_pattern": "("}, "invalid gpu_name_pattern"),
+        ("mi355x", {"label": "x"}, "needs exactly"),
+    ],
+)
+def test_a_target_off_the_rules_is_refused(tmp_path, target_id, change, message):
+    with pytest.raises(ConfigError, match=message):
+        load(tmp_path, **{target_id: {**MI355X, **change}})
+
+
+def test_an_unknown_target_is_refused():
+    with pytest.raises(ConfigError, match="unknown target 'mi999x'"):
+        targets.runner("mi999x")
+
+
+@pytest.mark.parametrize("name", ["e2e-perf-ci.yaml", "accuracy-ci.yaml", "mono-ci.yaml"])
+def test_each_group_runs_on_its_targets_machine_in_a_container_of_its_planned_image(name):
+    workflow = yaml.safe_load((targets.ROOT / ".github/workflows" / name).read_text())
+    sweep = workflow["jobs"]["sweep"]
+    assert sweep["runs-on"] == "${{ matrix.runner }}"
+    assert sweep["container"]["image"] == "${{ matrix.image }}"
+    assert "--device=/dev/kfd --device=/dev/dri" in sweep["container"]["options"]
+    assert [volume.rsplit(":", 2)[1:] for volume in sweep["container"]["volumes"]] == [
+        ["/mnt/hf_cache", "ro"]
+    ]
+    assert "vars.AKLR_HF_CACHE_MI300X" in sweep["container"]["volumes"][0]
+    check = sweep["steps"][0]
+    assert check["if"] == "matrix.target == 'mi300x' && vars.AKLR_HF_CACHE_MI300X == ''"
+    assert "exit 1" in check["run"]
+    text = yaml.safe_dump(workflow)
+    assert "gpu_job.sh" not in text and "SAFE_" not in text and "gpu_priority" not in text
+
+
+# One InferenceX client pin, benchmarks/inferencex.yaml, for every benchmark: none keeps its own.
+def test_every_benchmark_runs_the_pinned_client():
+    pin = inferencex.client()
+    assert e2e_config.load_config()["client"] == pin
+    assert accuracy_config.load_config()["client"]["inferencex"] == pin
+    # AgentX's and mono's plans copy the template's client into every run
+    assert sc.template()["client"] == pin
+
+
+def own_pin(path, config, edit):
+    data = yaml.safe_load(config.read_text())
+    edit(data)
+    path.write_text(yaml.safe_dump(data))
+    return path
+
+
+@pytest.mark.parametrize("benchmark", ["e2e_perf", "accuracy", "agentx"])
+def test_a_pin_of_its_own_is_refused(tmp_path, benchmark):
+    pin = inferencex.client()
+    if benchmark == "e2e_perf":
+        with pytest.raises(ConfigError, match="remove client"):
+            e2e_config.load_config(
+                own_pin(tmp_path / "e2e.yaml", e2e_config.DEFAULT_CONFIG, lambda c: c.update(client=pin))
+            )
+    elif benchmark == "accuracy":
+        path = own_pin(
+            tmp_path / "accuracy.yaml",
+            accuracy_config.DEFAULT_CONFIG,
+            lambda c: c["client"].update(inferencex=pin),
+        )
+        with pytest.raises(ConfigError, match="client.inferencex"):
+            accuracy_config.load_config(path)
+    else:
+        schema = json.loads(sc.RECIPE_SCHEMA.read_text())
+        schema["$defs"]["client"] = {"const": pin}
+        path = tmp_path / "serving.schema.json"
+        path.write_text(json.dumps(schema))
+        with pytest.raises(sc.RecipeError, match="must not pin a client"):
+            sc.template(path)
