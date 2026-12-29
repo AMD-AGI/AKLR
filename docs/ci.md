@@ -2,7 +2,7 @@
 
 CI 检查每个 PR，并在合入之后评测 kernel、写回结果文件。
 
-现在实现了 lint、改动检查、静态检查，以及 aiter、SGLang 和 vLLM 的评测。其余部分是已经定下来的方案，还没有实现，每一节的标题里都标明了。
+现在实现了 lint、改动检查、tests、静态检查，以及 aiter、SGLang 和 vLLM 的评测。其余部分是已经定下来的方案，还没有实现，每一节的标题里都标明了。
 
 ## 1 总览
 
@@ -24,7 +24,9 @@ flowchart TB
     end
     guard["改动检查：单独运行，只提醒 reviewer"]
     lint --> tests
-    static --> tests
+    static --> aiter
+    static --> sglang
+    static --> vllm
     tests --> aiter
     tests --> sglang
     tests --> vllm
@@ -34,8 +36,7 @@ flowchart TB
 
 | 什么时候 | 运行什么 | 现在有没有 |
 |---|---|---|
-| 每个 PR | lint、改动检查、静态检查 | 有 |
-| 每个 PR | tests | 没有 |
+| 每个 PR | lint、改动检查、tests、静态检查 | 有 |
 | PR 打了标签 `ci:eval` | 评测 | 有 |
 | PR 打了标签 `ci:e2e` | 端到端 | 没有 |
 | 合入之后 | 评测，机器人写回结果文件 | 有 |
@@ -99,12 +100,12 @@ tests 测框架，见 [../tests/README.md](../tests/README.md)。每个 PR 都�
 评测在 `.github/workflows/ci.yaml` 里，它有五步：
 
 ```text
-lint ─────────┐    ┌─ aiter： wheel → test → speed ─┐
+lint → tests ─┐    ┌─ aiter： wheel → test → speed ─┐
 static-check ─┼────┼─ sglang：wheel → test → speed ─┼→ publish
 plan ─────────┘    └─ vllm：  wheel → test → speed ─┘
 ```
 
-`plan` 和 lint、静态检查同时运行，三个都通过之后才开始后面的步骤。
+`plan` 和 lint、静态检查同时运行，tests 在 lint 之后。它们都通过之后才开始后面的步骤。
 
 中间三步每个 plugin 各自往下走，不等其他 plugin。它们定义在 `.github/workflows/reusable-plugin.yaml`，`ci.yaml` 对每个 plugin 调用一次。单独放一个文件，是因为 GitHub Actions 的 `needs` 只能等一个 matrix 的全部 job，不能只等其中一个。`publish` 等所有 plugin 都结束后，再对每个 plugin 分开运行。
 

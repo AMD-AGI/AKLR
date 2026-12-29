@@ -48,6 +48,36 @@ jobs:
         id: image
         run: echo "image=$(jq -r .aiter_image.gfx942 stack.json)" >> "$GITHUB_OUTPUT"
 
+  # docs/ci.md, section 4.2. On a GPU of CI's, where the tests that need a GPU, ROCm or aiter run too
+  tests:
+    needs: lint
+    # not for a fork, whose code is not to run on CI's machines, nor for a label other than ci:eval
+    if: &on_ci_machines >-
+      github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.action != 'labeled' || github.event.label.name == 'ci:eval'))
+    # Fixed on aklr-gpu-mi300x machine
+    runs-on: aklr-gpu-mi300x
+    timeout-minutes: 120
+    container:
+      image: ${{ needs.lint.outputs.tests-image }}
+      # a runner in Kubernetes goes by its own settings instead
+      options: >-
+        --device=/dev/kfd --device=/dev/dri --ipc=host --security-opt=seccomp=unconfined --ulimit memlock=-1:-1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: run the tests with the aiter of stack.json
+        run: |
+          # GitHub's HOME is a directory of the machine, which would keep what is compiled for the next job
+          HOME=$(mktemp -d)
+          export HOME
+          echo '::group::Install aiter, AKLR and pytest'
+          bash scripts/install_aiter.sh
+          python3 -m pip install "$(grep '^pytest==' requirements.txt)"
+          echo '::endgroup::'
+          python3 -m pytest tests -rs
+
   static-check:
     runs-on: ubuntu-latest
     steps:
@@ -67,10 +97,7 @@ jobs:
   # The rest evaluates the plugins' kernels, as a wheel installs them, and writes back their results: docs/ci.md,
   # section 5.
   plan:
-    # not for a fork, whose code is not to run on CI's machines, nor for a label other than ci:eval
-    if: >-
-      github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository &&
-      (github.event.action != 'labeled' || github.event.label.name == 'ci:eval'))
+    if: *on_ci_machines
     runs-on: ubuntu-latest
     outputs:
       plugins: ${{ steps.plan.outputs.plugins }}
@@ -109,7 +136,7 @@ jobs:
   # first plugin that fails stops the others.
   plugin:
     name: ${{ matrix.plugin }}
-    needs: [lint, static-check, plan]
+    needs: [lint, tests, static-check, plan]
     if: needs.plan.outputs.plugins != '[]'
     strategy:
       fail-fast: ${{ github.event_name == 'pull_request' }}
@@ -189,7 +216,7 @@ jobs:
 
   # One check of a fixed name for all of them, for a rule of the branch to require: the others' names vary.
   result:
-    needs: [lint, static-check, plan, plugin]
+    needs: [lint, tests, static-check, plan, plugin]
     if: always()
     runs-on: ubuntu-latest
     steps:
