@@ -199,7 +199,7 @@ class HipBuilder(Builder):
                     str(directory / "src" / path) for path in sorted(kernel.sources) if path.endswith(".hip")
                 ],
                 extra_include_paths=[str(directory / "src")],
-                extra_cuda_cflags=list(self.FLAGS),
+                extra_cuda_cflags=[*self.FLAGS, *kernel.compile_flags],
                 build_directory=str(directory),
                 is_python_module=False,
             )

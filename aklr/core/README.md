@@ -192,6 +192,7 @@ class Sum(Operator):
 | `requires` | 需要的库和版本，例如 `{"triton": ">=3.8"}` | 必须写 `language` 这一项的版本。源码用到的其他库，也把版本写在这里 |
 | `entry` | 入口，写成 `文件::函数`，见 3.3 | 文件在 `sources` 里 |
 | `precompile` | 提前编译时调用的函数，写成 `文件::函数`，见 3.4.1 | 可以不写。只用于 `triton` 和 `flydsl` |
+| `compile_flags` | 编译选项，见 3.4.2 | 可以不写。只用于 `hip` |
 | `sources` | 源码。一个字典，键是文件名，值是文件的内容 | 路径不能是绝对路径，不能含 `..` |
 
 不能有表里没有的字段。
@@ -306,7 +307,8 @@ trace 是从枚举不了的那些量里抽出来的点，评测在这些点上�
    ```
 
 3. **`requires`**：例如 `{"hip": ">=7.15"}`。`hip` 不是库，它的版本是 torch 编译时所用的 HIP 的版本，也就是 `torch.version.hip`。环境里还要有 ROCm 的 `hipcc` 和 `ninja`，否则 `hip` 算作没有安装。
-4. **规则**：只在入口所在的 `.hip` 文件里注册一次 op，写法如上。这是 `static_check` 的第 5 条。
+4. **`compile_flags`**：可以不写。`hip` 的 kernel 都用 `-O3` 编译，需要别的编译选项时写在这里，例如 `["-ffast-math", "-mllvm -amdgpu-mfma-vgpr-form"]`。它们接在 `-O3` 后面，所以写 `-O2` 会代替 `-O3`。只能写 `-O`、`-f`、`-mllvm` 这三类；宏和头文件写在源码里。改了编译选项，要重新评测。
+5. **规则**：只在入口所在的 `.hip` 文件里注册一次 op，写法如上。这是 `static_check` 的第 5 条。
 
 #### 3.4.3 `asm`
 
@@ -456,7 +458,7 @@ aklr/data/aot/gfx950/
 另外，下面的 kernel 整个不会被使用：
 
 - 没有在本机这种型号的 GPU 上测出来的结果文件。在同一种架构的另一种型号上测出来的结果不算，例如 MI355X 上的结果不用于 MI350X。
-- 结果文件是用另一份源码测出来的。kernel 的 `sources`、`entry`、`language` 或 `requires` 改动后，原来的结果不再有效，要重新评测。只增加 workload 不影响已有的结果。
+- 结果文件是用另一份源码测出来的。kernel 的 `sources`、`entry`、`language`、`requires` 或 `compile_flags` 改动后，原来的结果不再有效，要重新评测。只增加 workload 不影响已有的结果。
 - 本机安装的库不满足 kernel 或算子的 `requires`。
 - 架构与本机的 GPU 不同。
 

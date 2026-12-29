@@ -13,6 +13,7 @@ from aklr.core.kernel import Kernel, KernelResults, build, qualified, speedup
 from aklr.core.kernel.build import _schema_default
 from tests.fake_op.kernels import (
     ASM_ENTRY,
+    HIP_REGISTRATION,
     SOURCE,
     asm_kernel_file,
     call,
@@ -47,6 +48,7 @@ def test_a_kernel_file_is_read_and_written_back(operator):
         {"language": "hip", "requires": {"hip": ">=0"}},  # its entry in no .hip file
         ASM,  # no assembly among its sources
         ASM | {"entry": "kernel.s::run", "sources": {"kernel.s": ""}},  # its entry in no .py file
+        {"compile_flags": ["-O2"]},  # not a hip kernel
     ],
 )
 def test_a_kernel_file_written_wrong_is_refused(operator, change):
@@ -61,6 +63,20 @@ def test_precompile_is_read_and_written_back_and_is_not_in_the_code_hash(operato
     assert with_it.code_hash() == Kernel.from_json("000000a1", operator, data).code_hash()
     flydsl = {"language": "flydsl", "requires": {"flydsl": ">=0"}, "precompile": "kernel.py::run"}
     assert Kernel.from_json("000000a1", operator, data | flydsl).precompile == "kernel.py::run"
+
+
+def test_compile_flags_are_read_and_written_back_and_are_in_the_code_hash(operator):
+    data = hip_kernel_file([workload(4)])
+    flags = {"compile_flags": ["-Ofast", "-fno-slp-vectorize", "-mllvm -amdgpu-mfma-vgpr-form"]}
+    with_them = Kernel.from_json("000000a1", operator, data | flags)
+    assert with_them.to_json() == data | flags
+    assert with_them.code_hash() != Kernel.from_json("000000a1", operator, data).code_hash()
+
+
+@pytest.mark.parametrize("flags", ["-O2", ["-Dwait=getenv"], ["-include other.h"], ["--offload-arch=gfx942"]])
+def test_compile_flags_that_do_more_than_optimize_are_refused(operator, flags):
+    with pytest.raises(ValueError, match="compile"):
+        Kernel.from_json("000000a1", operator, hip_kernel_file([workload(4)]) | {"compile_flags": flags})
 
 
 def test_an_unknown_field_is_refused_by_its_name(operator):
@@ -149,6 +165,26 @@ def test_a_hip_kernel_is_compiled_into_an_op_called_and_read_as_the_operators_fu
     assert torch.equal(build(kernel)(a, b), a + b)
     assert torch.equal(build(kernel)(a, b, negate=True), -(a + b))
     assert str(inspect.signature(build(kernel))) == "(a, b, negate=False)"
+
+
+@needs_hip
+def test_a_hip_kernels_own_compile_flags_win_over_aklrs(operator, kernel_cache):
+    source = """#include <ATen/ATen.h>
+#include <torch/library.h>
+
+at::Tensor run(const at::Tensor& a, const at::Tensor& b, bool negate) {
+#ifdef __OPTIMIZE__  // not at -O0
+    return a - b;
+#else
+    return a + b;
+#endif
+}
+"""
+    data = hip_kernel_file([workload(4)], source + HIP_REGISTRATION)
+    a, b = torch.ones(4), torch.ones(4)
+    assert torch.equal(build(Kernel.from_json("000000a1", operator, data))(a, b), a - b)
+    flags = {"compile_flags": ["-O0"]}
+    assert torch.equal(build(Kernel.from_json("000000a1", operator, data | flags))(a, b), a + b)
 
 
 @needs_gpu

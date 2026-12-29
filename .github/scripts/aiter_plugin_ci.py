@@ -253,6 +253,7 @@ def _code_hash(data: dict[str, Any]) -> str:
     fields = {
         field: data[field] for field in ("operator", "arch", "language", "requires", "entry", "sources")
     }
+    fields["compile_flags"] = tuple(data.get("compile_flags", ()))
     return Kernel(id="", description="", authors=(), workloads=(), **fields).code_hash()
 
 
