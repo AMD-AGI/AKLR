@@ -11,8 +11,8 @@ on:
       kernels:
         description: >-
           Kernel files, or directories to evaluate the kernels of that have no results or stale ones, under
-          aklr/plugins/aiter or aklr/plugins/vllm, separated by spaces
-        default: aklr/plugins/aiter aklr/plugins/vllm
+          aklr/plugins/aiter, aklr/plugins/sglang or aklr/plugins/vllm, separated by spaces
+        default: aklr/plugins/aiter aklr/plugins/sglang aklr/plugins/vllm
 
 permissions:
   contents: read
@@ -159,7 +159,7 @@ jobs:
   test:
     name: test (${{ matrix.plugin }}, ${{ matrix.machine }})
     needs: [plan, wheel]
-    # also after a wheel failed: the other plugin has its own. Without one, a job fails before it evaluates
+    # also after a wheel failed: the other plugins have their own. Without one, a job fails before it evaluates
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.jobs != '[]' }}
     strategy:
       fail-fast: false

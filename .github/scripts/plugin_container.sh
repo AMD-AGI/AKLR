@@ -37,8 +37,8 @@ import torch
 import triton
 
 print("torch", torch.__version__, "triton", triton.__version__, end=" ")
-if sys.argv[1] == "vllm":
-    print("vllm", version("vllm"), "aiter", version("amd-aiter"), end=" ")
+if sys.argv[1] != "aiter":
+    print(sys.argv[1], version(sys.argv[1]), "aiter", version("amd-aiter"), end=" ")
 PY
   )
 }
@@ -78,7 +78,7 @@ PY
 
 build() {
   local plugins arch archs
-  # aiter's kernels are used in vLLM too
+  # aiter's kernels are used in SGLang and vLLM too
   plugins=("aklr/plugins/$plugin")
   [[ $plugin == aiter ]] || plugins+=(aklr/plugins/aiter)
   mapfile -t archs < <(find "${plugins[@]}" -path '*/impls/*/*.json' -printf '%h\n' | xargs -n1 basename | sort -u)
@@ -133,8 +133,8 @@ assert machine(0) == os.environ["MACHINE"], f"the runner is to have {os.environ[
 PY
   echo '::endgroup::'
 
-  if [[ $plugin == vllm ]]; then
-    echo '::group::Check that vLLM takes the plugin'
+  if [[ $plugin != aiter ]]; then
+    echo "::group::Check that $plugin takes AKLR's plugin"
     python3 -m aklr check 2>&1 | tee "$reports/check.log" || code=$?
     echo '::endgroup::'
   fi
