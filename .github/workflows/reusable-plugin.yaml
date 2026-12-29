@@ -13,8 +13,8 @@ on:
         description: The image to build the wheel in
         type: string
         required: true
-      jobs:
-        description: The evaluations, a JSON list as `plugin_ci.py plan` writes it. With none, only the wheel is built
+      machines:
+        description: Those to evaluate on, a JSON list as `plugin_ci.py plan` writes it. With none, only the wheel is built
         type: string
         required: true
 
@@ -33,31 +33,30 @@ jobs:
       plugin: ${{ inputs.plugin }}
       image: ${{ inputs.image }}
 
-  # A job for each task, and for each machine if the task needs a GPU: none waits for another. In a pull request the
-  # first that fails stops the others. Elsewhere every result is wanted.
-  test:
-    name: ${{ matrix.title }}
+  # The tasks that need no GPU: none waits for another. In a pull request the first that fails stops the others.
+  # Elsewhere every result is wanted. A kernel that lacks the result of a task of aklr/evaluation is not judged by
+  # speed, so a task is to be here or in gpu.
+  cpu:
+    name: ${{ matrix.task }}
     needs: wheel
-    if: inputs.jobs != '[]'
+    if: inputs.machines != '[]'
     strategy:
       fail-fast: ${{ github.event_name == 'pull_request' }}
       matrix:
-        include: ${{ fromJSON(inputs.jobs) }}
-    runs-on: ${{ matrix.runner }}
+        include:
+          - task: static_check
+          - task: waitcheck
+            tool: rocjitsu
+          - task: race
+            tool: rocjitsu
+    runs-on: aklr-cpu
     timeout-minutes: 1440
-    container:
-      image: ${{ matrix.image }}
-      # a runner in Kubernetes goes by its own settings instead
-      options: >-
-        ${{ matrix.machine && '--device=/dev/kfd --device=/dev/dri --ipc=host
-        --security-opt=seccomp=unconfined --ulimit memlock=-1:-1' || '' }}
+    container: ${{ inputs.image }}
     env:
       PLUGIN: ${{ inputs.plugin }}
-      NAME: ${{ matrix.name }}
-      TASK: ${{ matrix.task }}
-      MACHINE: ${{ matrix.machine }}
-      ARGUMENTS: ${{ matrix.arguments }}
-    steps:
+      NAME: ${{ matrix.task }}
+      ARGUMENTS: --tasks ${{ matrix.task }} ${{ github.event_name == 'pull_request' && '--fail-fast' || '' }}
+    steps: &evaluation_steps
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -72,23 +71,23 @@ jobs:
         with:
           name: ${{ inputs.plugin }}-wheel
           path: ci-wheel
-      # a step for each tool there is
+      # a step for each tool that a task runs and the images lack
       - name: install rocjitsu
         uses: ./.github/actions/setup-rocjitsu
-        if: contains(matrix.tools, 'rocjitsu')
+        if: matrix.tool == 'rocjitsu'
         with:
-          image: ${{ matrix.image }}
+          image: ${{ inputs.image }}
       - name: evaluate the kernels
         run: |
           read -ra arguments <<< "$ARGUMENTS"
           bash .github/scripts/plugin_container.sh evaluate \
-            "$PLUGIN" ci-wheel "$NAME" "ci-plan/$PLUGIN" ci-reports --tasks "$TASK" "${arguments[@]}"
+            "$PLUGIN" ci-wheel "$NAME" "ci-plan/$PLUGIN" ci-reports "${arguments[@]}"
       - name: upload the results
         uses: actions/upload-artifact@v4
         id: results
         if: always()
         with:
-          name: ${{ inputs.plugin }}-results-${{ matrix.name }}
+          name: ${{ inputs.plugin }}-results-${{ env.NAME }}
           path: ci-reports/
           retention-days: 90
       - name: show the summary
@@ -99,13 +98,38 @@ jobs:
           [[ -f ci-reports/summary.md ]] || exit 0  # the evaluation did not come to write one
           { cat ci-reports/summary.md; echo "[All the results, an artifact]($URL)"; } >> "$GITHUB_STEP_SUMMARY"
 
+  # The tasks that need a GPU, all in one job for each machine: it takes the whole machine. It starts once every task
+  # without a GPU is done, and in a pull request only if all of them passed.
+  gpu:
+    name: GPU tasks (${{ matrix.machine }})
+    needs: cpu
+    if: &once_done >-
+      !cancelled() && (contains(needs.*.result, 'success') ||
+      (contains(needs.*.result, 'failure') && github.event_name != 'pull_request'))
+    strategy:
+      fail-fast: ${{ github.event_name == 'pull_request' }}
+      matrix:
+        include: ${{ fromJSON(inputs.machines) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 1440
+    container:
+      image: ${{ matrix.image }}
+      # a runner in Kubernetes goes by its own settings instead
+      options: --device=/dev/kfd --device=/dev/dri --ipc=host --security-opt=seccomp=unconfined --ulimit memlock=-1:-1
+    env:
+      PLUGIN: ${{ inputs.plugin }}
+      NAME: gpu-${{ matrix.machine }}
+      MACHINE: ${{ matrix.machine }}
+      ARGUMENTS: >-
+        --tasks correctness,cudagraph,torch_compile,performance --repeats 3
+        ${{ github.event_name == 'pull_request' && '--fail-fast' || '' }}
+    steps: *evaluation_steps
+
   # A kernel has to be right on every machine, but fast enough on one alone: judged once every machine is done. In a
   # pull request a failure stops the evaluations, which leaves too few results to judge by.
   speed:
-    needs: test
-    if: >-
-      !cancelled() && (needs.test.result == 'success' ||
-      (needs.test.result == 'failure' && github.event_name != 'pull_request'))
+    needs: gpu
+    if: *once_done
     runs-on: aklr-cpu
     container: python:3.12
     env:

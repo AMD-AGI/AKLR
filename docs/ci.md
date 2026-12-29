@@ -110,18 +110,18 @@ tests 和 lint、静态检查并行，不等它们。它只等 `plan`，因为�
 
 评测怎么运行、报告怎么读，见 [../aklr/evaluation/README.md](../aklr/evaluation/README.md)。
 
-评测在 `.github/workflows/ci.yaml` 里，它有五步：
+评测在 `.github/workflows/ci.yaml` 里，它有六步：
 
 ```text
 lint ─────────┐
-static-check ─┤    ┌─ aiter： wheel → test → speed ─┐
-plan ─────────┼────┼─ sglang：wheel → test → speed ─┼→ publish
-tests ────────┘    └─ vllm：  wheel → test → speed ─┘
+static-check ─┤    ┌─ aiter： wheel → cpu → gpu → speed ─┐
+plan ─────────┼────┼─ sglang：wheel → cpu → gpu → speed ─┼→ publish
+tests ────────┘    └─ vllm：  wheel → cpu → gpu → speed ─┘
 ```
 
 lint、静态检查、`plan` 和 tests 并行，其中 tests 要等 `plan` 给出镜像的名字。四个都通过之后才开始后面的步骤。
 
-中间三步每个 plugin 各自往下走，不等其他 plugin。它们定义在 `.github/workflows/reusable-plugin.yaml`，`ci.yaml` 对每个 plugin 调用一次。单独放一个文件，是因为 GitHub Actions 的 `needs` 只能等一个 matrix 的全部 job，不能只等其中一个。`publish` 等所有 plugin 都结束后，再对每个 plugin 分开运行。
+中间四步每个 plugin 各自往下走，不等其他 plugin。它们定义在 `.github/workflows/reusable-plugin.yaml`，`ci.yaml` 对每个 plugin 调用一次。单独放一个文件，是因为 GitHub Actions 的 `needs` 只能等一个 matrix 的全部 job，不能只等其中一个。`publish` 等所有 plugin 都结束后，再对每个 plugin 分开运行。
 
 有一个 job 失败时：
 
@@ -132,7 +132,8 @@ lint、静态检查、`plan` 和 tests 并行，其中 tests 要等 `plan` 给�
 |---|---|---|
 | `plan` | 选出要评测的 kernel 和机器 | GitHub 提供的机器 |
 | `wheel` | 提前编译全部 kernel，每个 plugin 打成一个 wheel | `aklr-cpu` |
-| `test` | 安装 wheel，评测 | 每个 task 一个 job：需要 GPU 的在 GPU 机器上，其余在 `aklr-cpu` 上，见 5.4 节 |
+| `cpu` | 安装 wheel，用不需要 GPU 的 task 评测，每个 task 一个 job | `aklr-cpu`，见 5.4 节 |
+| `gpu` | `cpu` 都完成之后，安装 wheel，用需要 GPU 的 task 评测，每种型号一个 job | GPU 机器，见 5.4 节 |
 | `speed` | 所有机器都评测完之后，判断 kernel 够不够快 | `aklr-cpu` |
 | `publish` | 写回结果文件 | GitHub 提供的机器：它用到机器人的私钥，而 `aklr-cpu` 也运行 PR 的代码 |
 
@@ -144,17 +145,17 @@ lint、静态检查、`plan` 和 tests 并行，其中 tests 要等 `plan` 给�
 
 `wheel` 不需要 GPU，所以没有标签也运行，编译不过的 kernel 在评测之前就能发现。改动不影响 wheel 时不构建，例如只改了文档、结果文件，或者别的 plugin。
 
-task 用到镜像里没有的工具时，在 `.github/scripts/plugin_ci.py` 的 `TOOLS` 里声明，例如 `waitcheck` 声明了 `rocjitsu`。漏了声明，`waitcheck` 会被跳过，CI 不会报错。`test` 的一个 job 只安装它的 task 声明过的工具，没有声明就跳过。每个工具由一个 composite action 安装：`.github/actions/setup-<工具>`。编译好的 rocjitsu 存在 Actions cache 里，每个镜像一份，编译它的脚本或镜像变了才重新编译，要十几分钟。
+task 用到镜像里没有的工具时，在 `.github/workflows/reusable-plugin.yaml` 里它自己那一行用 `tool` 声明，例如 `waitcheck` 声明了 `rocjitsu`。漏了声明，`waitcheck` 会被跳过，CI 不会报错。没有声明的 task 不安装。每个工具由一个 composite action 安装：`.github/actions/setup-<工具>`。编译好的 rocjitsu 存在 Actions cache 里，每个镜像一份，编译它的脚本或镜像变了才重新编译，要十几分钟。
 
 `wheel` 单独定义在 `.github/workflows/reusable-build-wheel.yaml`，这样不评测的流程也能调用它，例如以后的端到端和发布。
 
-`aklr-cpu` 是 SaFE 上 `global-cpu` 里的 15 个 runner，每个 8 核、32 GB 内存，磁盘有 4 个是 150 GB，其余是 100 GB。它们上面的 job 都在容器里运行：容器里是 root，留下的文件只有 root 能删除，不在容器里的 job 清理不掉。
+`aklr-cpu` 是 SaFE 上 `global-cpu` 里的 30 个 runner，每个 8 核、32 GB 内存、70 GB 磁盘。它们上面的 job 都在容器里运行：容器里是 root，留下的文件只有 root 能删除，不在容器里的 job 清理不掉。
 
 最后的 `result` 汇总前面各步：有一步失败或被取消，它就失败。其他检查的名字随评测的内容变化，要把 CI 设成合入的必过检查时，用这一个。
 
 来自 fork 的 PR 不构建 wheel，也不评测。脚本是 `.github/scripts/plugin_ci.py` 和 `.github/scripts/plugin_container.sh`，后一个在容器里运行。
 
-`test` 的页面上只有结论：通过和失败的数量，失败的 kernel 和第一条原因。每个 workload 的结果在 artifact 里，页面上有链接：每个 kernel 有一份 `<编号>.report.txt` 和 `<编号>.results.json`，还有评测的日志。
+`cpu` 和 `gpu` 的页面上只有结论：通过和失败的数量，失败的 kernel 和第一条原因。每个 workload 的结果在 artifact 里，页面上有链接：每个 kernel 有一份 `<编号>.report.txt` 和 `<编号>.results.json`，还有评测的日志。
 
 ### 5.1 评测哪些 kernel
 
@@ -192,7 +193,7 @@ task 用到镜像里没有的工具时，在 `.github/scripts/plugin_ci.py` 的 
 
 ### 5.3 先提前编译成 wheel，再评测
 
-`wheel` 提前编译 kernel，打成一个 wheel。`test` 在每种型号的机器上安装这个 wheel，再评测，这样测到的就是用户安装之后运行的代码：
+`wheel` 提前编译 kernel，打成一个 wheel。`cpu` 和 `gpu` 安装这个 wheel，再评测，这样测到的就是用户安装之后运行的代码：
 
 ```bash
 python3 -m aklr build --arch <架构> --kernels <目录>    # 每种架构一次
@@ -213,29 +214,30 @@ python3 -m pip wheel . --no-deps --wheel-dir <目录>
 - `triton` 或 `flydsl` 的产物缺少某个版本时，运行时会当场编译这个版本，不报错。CI 发现不了这种情况。
 - 只编译没有编译过的。编译的结果存在 GitHub 的 Actions cache 里：推送到 `refactor/main` 时写入，PR 只读取。wheel 里也会有缓存中这份代码以前编译、现在不再使用的版本，它们不会被加载。
 - `stack.json` 或 `aklr/core/kernel/build.py` 改动后，缓存从空的开始，全部重新编译一次，不再使用的版本也随之清掉。
-- `test` 不使用这份缓存，所以 wheel 里缺少的 kernel 不会因为缓存里有而发现不了。
+- `cpu` 和 `gpu` 不使用这份缓存，所以 wheel 里缺少的 kernel 不会因为缓存里有而发现不了。
 - 这个 wheel 没有这次的结果，只用来评测，不能发布。它作为 artifact 保存在这次运行里。
 
 提前编译见 [../aklr/core/README.md](../aklr/core/README.md) 第 3.6 节。
 
 ### 5.4 哪个 task 在哪里运行
 
-每个 task 单独一个 job，互不等待：
+不需要 GPU 的 task 先运行，全部完成之后才开始需要 GPU 的，这样在 CPU 上就能发现的错误不会占用 GPU 机器：
 
 | task | 在哪里运行 | 几个 job |
 |---|---|---|
-| `static_check`、`waitcheck`、`race` | `aklr-cpu`，没有 GPU | 每个 task 一个，结果不分型号 |
-| `correctness`、`cudagraph`、`torch_compile`、`performance` | GPU 机器 | 每个 task 在每种型号上各一个 |
+| `static_check`、`waitcheck`、`race` | `aklr-cpu`，没有 GPU | 每个 task 一个，互不等待，结果不分型号 |
+| `correctness`、`cudagraph`、`torch_compile`、`performance` | GPU 机器 | 每种型号一个，依次运行这几个 task |
 
-- 它们是 `.github/workflows/reusable-plugin.yaml` 里的一个 matrix，由 `plan` 生成。job 在页面上的名字是 plugin、task 和型号，例如 `vllm / correctness (MI355X)`、`vllm / race`。
+- 它们是 `.github/workflows/reusable-plugin.yaml` 里的两个 matrix。`cpu` 有哪些 task 直接写在里面，`gpu` 用到哪些型号由 `plan` 决定。job 在页面上的名字例如 `vllm / race`、`vllm / GPU tasks (MI355X)`。
+- PR 上，`cpu` 有一个 job 失败，`gpu` 就不运行。合入之后和手动运行时，`cpu` 有失败也照常运行 `gpu`。
 - 一个 GPU job 占用一整台机器，机器不够时排队。
 - 一个 kernel 没有通过某个 task，不影响其他 task 评测它，例如结果错误的 kernel 也会测速。PR 上例外：一个 job 失败，其他 job 都停下。
 - `speed` 和 `publish` 把一个 kernel 在各个 job 里的结果合并起来，再判断。缺少某个 task 的结果时，不判断它，也不写回。
 
 | 要做什么 | 改哪里 |
 |---|---|
-| 增加一个 task | 只加到 `aklr/evaluation/tasks/`，CI 会给它单独的 job。它的 `needs_gpu` 决定在哪里运行 |
-| 给一个 task 安装工具 | `.github/scripts/plugin_ci.py` 的 `TOOLS`，写上 task 和工具的名字。新的工具还要加一个 `.github/actions/setup-<工具>`，并在 `reusable-plugin.yaml` 的 `test` 里加一步调用它 |
+| 增加一个 task | 加到 `aklr/evaluation/tasks/`，再写进 `.github/workflows/reusable-plugin.yaml`：不需要 GPU 的在 `cpu` 的 matrix 里加一行，需要的加到 `gpu` 的 `--tasks` 里。漏了写，kernel 缺少它的结果，`speed` 会失败 |
+| 给一个 task 安装工具 | 在 `cpu` 的 matrix 里给它那一行写上 `tool`。新的工具还要加一个 `.github/actions/setup-<工具>`，并在 `cpu` 的步骤里加一步调用它 |
 
 `waitcheck` 或 `race` 没能检查某个 kernel 时，例如 5 分钟没有跑完，这个 kernel 不算失败，页面上会列出来。
 
