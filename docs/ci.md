@@ -95,18 +95,26 @@ tests 测框架，见 [../tests/README.md](../tests/README.md)。每个 PR 都�
 
 评测怎么运行、报告怎么读，见 [../aklr/evaluation/README.md](../aklr/evaluation/README.md)。
 
-评测在 `.github/workflows/ci.yaml` 里，静态检查通过之后运行。它有六步，除 `plan` 和 `tools` 外，每一步对 aiter、SGLang 和 vLLM 分开运行。后一步要等前一步的所有 plugin 都运行完才开始。
+评测在 `.github/workflows/ci.yaml` 里，静态检查通过之后运行。它有六步：
+
+```text
+plan → tools ─┬─ aiter： wheel → test → speed ─┬─ publish
+              ├─ sglang：wheel → test → speed ─┤
+              └─ vllm：  wheel → test → speed ─┘
+```
+
+中间三步每个 plugin 各自往下走，不等其他 plugin。它们定义在 `.github/workflows/reusable-plugin.yaml`，`ci.yaml` 对每个 plugin 调用一次。单独放一个文件，是因为 GitHub Actions 的 `needs` 只能等一个 matrix 的全部 job，不能只等其中一个。`publish` 等所有 plugin 都结束后，再对每个 plugin 分开运行。
 
 有一个 job 失败时：
 
-- PR 上，`wheel` 或 `test` 里其他还在运行和排队的 job 都停下，后面的步骤不再运行。一个 job 里有 kernel 没有通过时，也不再评测这个 job 里还没有开始的 kernel。所以一次不一定列出全部有问题的 kernel。
+- PR 上，这个 plugin 其他还在运行和排队的 job 先停下，然后其他 plugin 也停下，后面的步骤不再运行。一个 job 里有 kernel 没有通过时，也不再评测这个 job 里还没有开始的 kernel。所以一次不一定列出全部有问题的 kernel。
 - 合入之后和手动运行时，都运行完：一个 plugin 失败，不影响其他 plugin 的结论和结果。
 
 | 步骤 | 做什么 | 在哪里运行 |
 |---|---|---|
 | `plan` | 选出要评测的 kernel 和机器 | GitHub 提供的机器 |
+| `tools` | 编译 `race` 和 `waitcheck` 用的 rocjitsu，所有评测共用一份 | `aklr-cpu` |
 | `wheel` | 提前编译全部 kernel，每个 plugin 打成一个 wheel | `aklr-cpu` |
-| `tools` | 编译 `race` 和 `waitcheck` 用的 rocjitsu，所有评测共用一份。和 `wheel` 同时运行 | `aklr-cpu` |
 | `test` | 安装 wheel，评测 | GPU 机器，每种型号一个；不需要 GPU 的 `race` 在 `aklr-cpu` 上，见 5.4 节 |
 | `speed` | 所有机器都评测完之后，判断 kernel 够不够快 | `aklr-cpu` |
 | `publish` | 写回结果文件 | GitHub 提供的机器：它用到机器人的私钥，而 `aklr-cpu` 也运行 PR 的代码 |
@@ -119,7 +127,7 @@ tests 测框架，见 [../tests/README.md](../tests/README.md)。每个 PR 都�
 
 `wheel` 不需要 GPU，所以没有标签也运行，编译不过的 kernel 在评测之前就能发现。改动不影响 wheel 时不构建，例如只改了文档、结果文件，或者别的 plugin。
 
-`tools` 只在有评测时运行。结果存在 Actions cache 里，编译它的脚本或镜像变了才重新编译。它在 `vllm_image` 里编译，因为这个镜像的系统最旧，编译出来的程序在其他镜像里也能运行。
+`tools` 只在有评测时运行，这时 `wheel` 要等它完成。结果存在 Actions cache 里，编译它的脚本或镜像变了才重新编译。它在 `vllm_image` 里编译，因为这个镜像的系统最旧，编译出来的程序在其他镜像里也能运行。
 
 `wheel` 单独定义在 `.github/workflows/reusable-build-wheel.yaml`，这样不评测的流程也能调用它，例如以后的端到端和发布。
 

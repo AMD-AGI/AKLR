@@ -1,0 +1,88 @@
+name: reusable-plugin
+
+# Builds the wheel of a plugin and evaluates its kernels: docs/ci.md, section 5. It is a workflow of its own for a
+# plugin not to wait for another: `needs` waits for every job of a matrix. The run is to have the artifacts plan and,
+# to evaluate, rocjitsu.
+on:
+  workflow_call:
+    inputs:
+      plugin:
+        description: One of PLUGINS in .github/scripts/plugin_ci.py
+        type: string
+        required: true
+      image:
+        description: The image to build the wheel in
+        type: string
+        required: true
+      jobs:
+        description: The evaluations, a JSON list as `plugin_ci.py plan` writes it. With none, only the wheel is built
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash  # with pipefail, which the default has not
+
+jobs:
+  # Without the results of this run, so not a wheel to release.
+  wheel:
+    uses: ./.github/workflows/reusable-build-wheel.yaml
+    with:
+      plugin: ${{ inputs.plugin }}
+      image: ${{ inputs.image }}
+
+  # Every evaluation, with a GPU or without: `plan` says which tasks run on which runner, by PLACEMENTS in
+  # plugin_ci.py. In a pull request the first that fails stops the others. Elsewhere every result is wanted.
+  test:
+    name: test (${{ matrix.name }})
+    needs: wheel
+    if: inputs.jobs != '[]'
+    strategy:
+      fail-fast: ${{ github.event_name == 'pull_request' }}
+      matrix:
+        include: ${{ fromJSON(inputs.jobs) }}
+    uses: ./.github/workflows/reusable-evaluate.yaml
+    with:
+      plugin: ${{ inputs.plugin }}
+      name: ${{ matrix.name }}
+      arguments: ${{ matrix.arguments }}
+      runner: ${{ matrix.runner }}
+      image: ${{ matrix.image }}
+
+  # A kernel has to be right on every machine, but fast enough on one alone: judged once every machine is done. In a
+  # pull request a failure stops the evaluations, which leaves too few results to judge by.
+  speed:
+    needs: test
+    if: >-
+      !cancelled() && (needs.test.result == 'success' ||
+      (needs.test.result == 'failure' && github.event_name != 'pull_request'))
+    runs-on: aklr-cpu
+    container: python:3.12
+    env:
+      PLUGIN: ${{ inputs.plugin }}
+      # git refuses a checkout of another user than the container's
+      GIT_CONFIG_COUNT: 1
+      GIT_CONFIG_KEY_0: safe.directory
+      GIT_CONFIG_VALUE_0: '*'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -e .
+      - uses: actions/download-artifact@v4
+        with:
+          name: plan
+          path: ci-plan
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ${{ inputs.plugin }}-results-*
+          path: ci-results
+      - name: fail if a kernel is fast enough on no machine
+        run: |
+          python .github/scripts/plugin_ci.py judge-speed "$PLUGIN" "ci-plan/$PLUGIN" ci-results |
+            tee -a "$GITHUB_STEP_SUMMARY"

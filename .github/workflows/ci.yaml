@@ -100,7 +100,7 @@ jobs:
         run: python .github/scripts/failed_tasks.py "$RUNNER_TEMP/static_check" | tee -a "$GITHUB_STEP_SUMMARY"
 
   # The rest evaluates the plugins' kernels, as a wheel installs them, and writes back their results: docs/ci.md,
-  # section 5. Each job runs once for each plugin that has something to do.
+  # section 5.
   plan:
     needs: static-check
     # not for a fork, whose code is not to run on CI's machines, nor for a label other than ci:eval
@@ -109,9 +109,8 @@ jobs:
       (github.event.action != 'labeled' || github.event.label.name == 'ci:eval'))
     runs-on: ubuntu-latest
     outputs:
-      wheels: ${{ steps.plan.outputs.wheels }}
-      jobs: ${{ steps.plan.outputs.jobs }}
       plugins: ${{ steps.plan.outputs.plugins }}
+      evaluated: ${{ steps.plan.outputs.evaluated }}
       tools_image: ${{ steps.plan.outputs.tools_image }}
     steps:
       - uses: actions/checkout@v4
@@ -143,24 +142,10 @@ jobs:
           name: plan
           path: ${{ runner.temp }}/plan/
 
-  # Without the results of this run, so not wheels to release.
-  wheel:
-    name: wheel (${{ matrix.plugin }})
-    needs: plan
-    if: needs.plan.outputs.wheels != '[]'
-    strategy:
-      fail-fast: ${{ github.event_name == 'pull_request' }}
-      matrix:
-        include: ${{ fromJSON(needs.plan.outputs.wheels) }}
-    uses: ./.github/workflows/reusable-build-wheel.yaml
-    with:
-      plugin: ${{ matrix.plugin }}
-      image: ${{ matrix.image }}
-
   # rocjitsu, which the tasks race and waitcheck run: one for all the evaluations.
   tools:
     needs: plan
-    if: needs.plan.outputs.jobs != '[]'
+    if: needs.plan.outputs.evaluated != '[]'
     runs-on: aklr-cpu
     timeout-minutes: 120
     container: ${{ fromJSON(needs.plan.outputs.tools_image) }}
@@ -183,79 +168,36 @@ jobs:
           name: rocjitsu
           path: ci-tools/rocjitsu.tar.gz
 
-  # Every evaluation, with a GPU or without: `plan` says which tasks run on which runner, by PLACEMENTS in
-  # plugin_ci.py. In a pull request the first that fails stops the others. Elsewhere every result is wanted.
-  test:
-    name: test (${{ matrix.plugin }}, ${{ matrix.name }})
-    needs: [plan, wheel, tools]
-    # but for a pull request, also after a wheel failed: the other plugins have their own. Without one, a job fails
-    # before it evaluates
+  # The wheel, the evaluations and the verdict of each plugin. None waits for another plugin's. In a pull request the
+  # first plugin that fails stops the others.
+  plugin:
+    name: ${{ matrix.plugin }}
+    needs: [plan, tools]
+    # tools is skipped where there are only wheels to build
     if: >-
-      !cancelled() && needs.tools.result == 'success' &&
-      (needs.wheel.result == 'success' || github.event_name != 'pull_request')
+      !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.plugins != '[]' &&
+      contains(fromJSON('["success", "skipped"]'), needs.tools.result)
     strategy:
       fail-fast: ${{ github.event_name == 'pull_request' }}
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.jobs) }}
-    uses: ./.github/workflows/reusable-evaluate.yaml
+        include: ${{ fromJSON(needs.plan.outputs.plugins) }}
+    uses: ./.github/workflows/reusable-plugin.yaml
     with:
       plugin: ${{ matrix.plugin }}
-      name: ${{ matrix.name }}
-      arguments: ${{ matrix.arguments }}
-      runner: ${{ matrix.runner }}
       image: ${{ matrix.image }}
-
-  # A kernel has to be right on every machine, but fast enough on one alone: judged once every machine is done. In a
-  # pull request a failure stops the evaluations, which leaves too few results to judge by.
-  speed:
-    name: speed (${{ matrix.plugin }})
-    needs: [plan, test]
-    if: >-
-      !cancelled() && (needs.test.result == 'success' ||
-      (needs.test.result == 'failure' && github.event_name != 'pull_request'))
-    strategy:
-      fail-fast: false
-      matrix:
-        plugin: ${{ fromJSON(needs.plan.outputs.plugins) }}
-    runs-on: aklr-cpu
-    container: python:3.12
-    env:
-      PLUGIN: ${{ matrix.plugin }}
-      # git refuses a checkout of another user than the container's
-      GIT_CONFIG_COUNT: 1
-      GIT_CONFIG_KEY_0: safe.directory
-      GIT_CONFIG_VALUE_0: '*'
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - *install_aklr
-      - &download_plan
-        uses: actions/download-artifact@v4
-        with:
-          name: plan
-          path: ci-plan
-      - &download_results
-        uses: actions/download-artifact@v4
-        with:
-          pattern: ${{ matrix.plugin }}-results-*
-          path: ci-results
-      - name: fail if a kernel is fast enough on no machine
-        run: |
-          python .github/scripts/plugin_ci.py judge-speed "$PLUGIN" "ci-plan/$PLUGIN" ci-results |
-            tee -a "$GITHUB_STEP_SUMMARY"
+      jobs: ${{ matrix.jobs }}
 
   # Writes the results into the repository, by a pull request of the bot's: refactor/main takes no push.
   publish:
     name: publish (${{ matrix.plugin }})
-    needs: [plan, test]
+    needs: [plan, plugin]
     if: >-
       !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/refactor/main' &&
-      contains(fromJSON('["success", "failure"]'), needs.test.result)
+      needs.plan.outputs.evaluated != '[]' && contains(fromJSON('["success", "failure"]'), needs.plugin.result)
     strategy:
       fail-fast: false
       matrix:
-        plugin: ${{ fromJSON(needs.plan.outputs.plugins) }}
+        plugin: ${{ fromJSON(needs.plan.outputs.evaluated) }}
     runs-on: ubuntu-latest  # not aklr-cpu, which also runs pull requests' code: this has the bot's key
     environment: kernel-perf-bot
     env:
@@ -275,8 +217,14 @@ jobs:
           token: ${{ steps.bot.outputs.token }}
       - *setup_python
       - *install_aklr
-      - *download_plan
-      - *download_results
+      - uses: actions/download-artifact@v4
+        with:
+          name: plan
+          path: ci-plan
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ${{ matrix.plugin }}-results-*
+          path: ci-results
       - name: put the results in their directories
         run: |
           python .github/scripts/plugin_ci.py publish \
@@ -307,7 +255,7 @@ jobs:
 
   # One check of a fixed name for all of them, for a rule of the branch to require: the others' names vary.
   result:
-    needs: [lint, static-check, plan, wheel, tools, test, speed]
+    needs: [lint, static-check, plan, tools, plugin]
     if: always()
     runs-on: ubuntu-latest
     steps:

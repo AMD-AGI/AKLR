@@ -291,27 +291,22 @@ def plan(paths: list[Path], out: Path, base: str | None, labels: list[str] | Non
         task.
     <plugin>/comparisons-<machine>.json: what compare finds of each.
     outputs.txt: the outputs of the job, each JSON.
-        jobs: the evaluations to run, each its plugin, name, the arguments of aklr evaluate, runner and
-            image. A pull request has none without the label ci:eval, and its evaluations stop at the first
-            kernel that fails.
-        plugins: the plugins that jobs are of.
-        wheels: the wheels to build, each its plugin and image. There is one for evaluations to install, and
-            where the changes since base may break it, with or without the label.
+        plugins: the plugins to build a wheel of, each its plugin, the image to build in, and jobs: the
+            evaluations to run, as JSON in a string, each its name, the arguments of aklr evaluate, runner
+            and image. A pull request has none without the label ci:eval, and its evaluations stop at the
+            first kernel that fails. There is a wheel for evaluations to install, and where the changes
+            since base may break it, with or without the label.
+        evaluated: the names of the plugins that have evaluations.
         tools_image: the image to build rocjitsu in, the one of the oldest system: it runs in the others too.
 
     With a base, they are the kernels whose results the changes since that commit make stale, not those that a
     change before did. Without one, they are the kernels given by their own files, and of those in a directory
     the ones not up to date.
     """
-    jobs, wheels = [], []
-    for plugin in PLUGINS.values():
-        its_jobs, its_wheels = _plan_plugin(plugin, paths, out / plugin.name, base, labels)
-        jobs += its_jobs
-        wheels += its_wheels
+    planned = [_plan_plugin(plugin, paths, out / plugin.name, base, labels) for plugin in PLUGINS.values()]
     outputs = {
-        "jobs": jobs,
-        "plugins": sorted({job["plugin"] for job in jobs}),
-        "wheels": wheels,
+        "plugins": [entry for entry in planned if entry],
+        "evaluated": [entry["plugin"] for entry in planned if entry and entry["jobs"] != "[]"],
         "tools_image": json.loads(Path("stack.json").read_text())["vllm_image"],
     }
     (out / "outputs.txt").write_text(
@@ -322,8 +317,8 @@ def plan(paths: list[Path], out: Path, base: str | None, labels: list[str] | Non
 
 def _plan_plugin(
     plugin: Plugin, paths: list[Path], out: Path, base: str | None, labels: list[str] | None
-) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
-    """Plan for one plugin. Returns its jobs and its wheel, if it has one."""
+) -> dict[str, str] | None:
+    """Plan for one plugin. Returns its entry in the output plugins, if it has a wheel to build."""
     kernels = find_kernel_files(paths, plugin)
     if base is not None:
         kernels = [kernel for kernel in kernels if is_stale(kernel, find_files_changed_since(base, plugin))]
@@ -340,7 +335,7 @@ def _plan_plugin(
 
     def add_job(name: str, kernels: list[Path], tasks: str, **job: str) -> None:
         (out / f"kernels-{name}.txt").write_text("".join(f"{kernel}\n" for kernel in kernels))
-        jobs.append({"plugin": plugin.name, "name": name, "arguments": f"--tasks {tasks}{fail_fast}"} | job)
+        jobs.append({"name": name, "arguments": f"--tasks {tasks}{fail_fast}"} | job)
 
     for arch, count in sorted(Counter(kernel.parent.name for kernel in kernels).items()):
         lines.append(f"- {arch}: {count} kernels")
@@ -375,7 +370,7 @@ def _plan_plugin(
     lines = lines or ["None: no kernel's results are stale."]
     lines += ["", "The wheel is built." if builds else "No wheel is built: nothing it is built from changed."]
     write_page(f"{plugin.name} kernels to evaluate", "\n".join(lines), {})
-    return jobs, [{"plugin": plugin.name, "image": image}] if builds else []
+    return {"plugin": plugin.name, "image": image, "jobs": json.dumps(jobs)} if builds else None
 
 
 def _is_same(workload: Workload, other: Workload) -> bool:
