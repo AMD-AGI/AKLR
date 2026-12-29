@@ -295,10 +295,10 @@ def plan(paths: list[Path], out: Path, base: str | None, labels: list[str] | Non
     <plugin>/comparisons-<machine>.json: what compare finds of each.
     outputs.txt: the outputs of the job, each JSON.
         plugins: the plugins to build a wheel of, each its plugin, the image to build in, and jobs: the
-            evaluations to run, as JSON in a string, each its name, the arguments of aklr evaluate, the
-            TOOLS of its tasks, runner and image. A pull request has none without the label ci:eval,
-            and its evaluations stop at the first kernel that fails. There is a wheel for evaluations to
-            install, and where the changes since base may break it, with or without the label.
+            evaluations to run, as JSON in a string, each its name, tasks, more arguments of aklr
+            evaluate, the TOOLS of its tasks, runner and image. A pull request has none without the label
+            ci:eval, and its evaluations stop at the first kernel that fails. There is a wheel for
+            evaluations to install, and where the changes since base may break it, with or without the label.
         evaluated: the names of the plugins that have evaluations.
 
     With a base, they are the kernels whose results the changes since that commit make stale, not those that a
@@ -333,13 +333,12 @@ def _plan_plugin(
     jobs: list[dict[str, Any]] = []
     lines = []
     evaluated: set[Path] = set()
-    fail_fast = " --fail-fast" if labels is not None else ""
+    fail_fast = "--fail-fast" if labels is not None else ""
 
-    def add_job(name: str, kernels: list[Path], tasks: list[str], more: str = "", **job: str) -> None:
+    def add_job(name: str, kernels: list[Path], tasks: list[str], arguments: str, **job: str) -> None:
         (out / f"kernels-{name}.txt").write_text("".join(f"{kernel}\n" for kernel in kernels))
-        arguments = f"--tasks {','.join(tasks)}{more}{fail_fast}"
         tools = sorted({tool for task in tasks for tool in TOOLS.get(task, ())})
-        jobs.append({"name": name, "arguments": arguments, "tools": tools} | job)
+        jobs.append({"name": name, "tasks": ",".join(tasks), "arguments": arguments, "tools": tools} | job)
 
     for arch, count in sorted(Counter(kernel.parent.name for kernel in kernels).items()):
         lines.append(f"- {arch}: {count} kernels")
@@ -360,14 +359,14 @@ def _plan_plugin(
                     machine,
                     chosen,
                     [task for task in TASKS if task not in PLACEMENTS],
-                    " --repeats 3",
+                    f"--repeats 3 {fail_fast}",
                     runner=RUNNERS[machine],
                     image=images[arch],
                 )
                 comparisons = {str(kernel): compare(kernel, machine, base) for kernel in chosen}
                 (out / f"comparisons-{machine}.json").write_text(json.dumps(comparisons) + "\n")
     for task, runner in PLACEMENTS.items() if evaluated else ():
-        add_job(task, sorted(evaluated), [task], runner=runner, image=image)
+        add_job(task, sorted(evaluated), [task], fail_fast, runner=runner, image=image)
         lines.append(f"- {task}: {len(evaluated)} kernels, on {runner}")
     builds = bool(jobs) or (
         base is not None and any(changes_wheel(file, plugin) for file in _names_changed_since(base))

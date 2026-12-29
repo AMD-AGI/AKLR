@@ -14,10 +14,14 @@ on:
         description: The name of the evaluation in the plan, such as MI355X or race
         type: string
         required: true
-      arguments:
-        description: Arguments of `aklr evaluate`, such as --tasks race
+      tasks:
+        description: The tasks to evaluate by, separated by commas
         type: string
         required: true
+      arguments:
+        description: More arguments of `aklr evaluate`, such as --repeats 3
+        type: string
+        default: ''
       tools:
         description: The tools that its tasks need, a JSON list, by TOOLS in .github/scripts/plugin_ci.py
         type: string
@@ -41,10 +45,12 @@ defaults:
 env:
   PLUGIN: ${{ inputs.plugin }}
   NAME: ${{ inputs.name }}
+  TASKS: ${{ inputs.tasks }}
   ARGUMENTS: ${{ inputs.arguments }}
 
 jobs:
   evaluate:
+    name: ${{ inputs.tasks }}
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 1440
     container:
@@ -75,7 +81,7 @@ jobs:
         run: |
           read -ra arguments <<< "$ARGUMENTS"
           bash .github/scripts/plugin_container.sh evaluate \
-            "$PLUGIN" ci-wheel "$NAME" "ci-plan/$PLUGIN" ci-reports "${arguments[@]}"
+            "$PLUGIN" ci-wheel "$NAME" "ci-plan/$PLUGIN" ci-reports --tasks "$TASKS" "${arguments[@]}"
       - uses: actions/upload-artifact@v4
         id: results
         if: always()

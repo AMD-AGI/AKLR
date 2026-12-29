@@ -26,6 +26,7 @@ env:
 
 jobs:
   build:
+    name: build wheel
     runs-on: aklr-cpu
     timeout-minutes: 350
     container: ${{ inputs.image }}
@@ -34,18 +35,14 @@ jobs:
         with:
           persist-credentials: false
       # What refactor/main compiled is not compiled again. The kernels' own keys do not tell of the image, nor of
-      # build.py. A week starts from an empty cache, which checks the cache and drops what is no longer used.
-      - id: week
-        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      # build.py: a change to either starts from an empty cache.
       - uses: actions/cache/restore@v4
         with:
           path: ci-kernel-cache
           key: &kernel_cache >-
-            ${{ inputs.plugin }}-kernels-${{ steps.week.outputs.week }}-${{
-            hashFiles('stack.json', 'aklr/core/kernel/build.py') }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: >-
-            ${{ inputs.plugin }}-kernels-${{ steps.week.outputs.week }}-${{
-            hashFiles('stack.json', 'aklr/core/kernel/build.py') }}-
+            ${{ inputs.plugin }}-kernels-${{ hashFiles('stack.json', 'aklr/core/kernel/build.py') }}-${{
+            github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ inputs.plugin }}-kernels-${{ hashFiles('stack.json', 'aklr/core/kernel/build.py') }}-
       - name: compile the kernels ahead and build the wheel
         run: AKLR_KERNEL_CACHE_DIR=$PWD/ci-kernel-cache bash .github/scripts/plugin_container.sh build "$PLUGIN" ci-wheel
       # also after a kernel failed: the others need not be compiled again

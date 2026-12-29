@@ -36,7 +36,7 @@ jobs:
   # Every evaluation, with a GPU or without: `plan` says which tasks run on which runner, by PLACEMENTS in
   # plugin_ci.py. In a pull request the first that fails stops the others. Elsewhere every result is wanted.
   test:
-    name: test (${{ matrix.name }})
+    name: test (${{ matrix.runner }})
     needs: wheel
     if: inputs.jobs != '[]'
     strategy:
@@ -47,6 +47,7 @@ jobs:
     with:
       plugin: ${{ inputs.plugin }}
       name: ${{ matrix.name }}
+      tasks: ${{ matrix.tasks }}
       arguments: ${{ matrix.arguments }}
       tools: ${{ toJSON(matrix.tools) }}
       runner: ${{ matrix.runner }}
