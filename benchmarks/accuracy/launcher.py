@@ -20,7 +20,6 @@ SECTION = launcher.Section(
     items=items,
     all_failed_note="All evaluations failed; see results.json for their errors.",
 )
-CONTAINER_COMMAND = launcher.container_command(SECTION)
 
 
 def run(args, runtime_options: list[str]) -> int:

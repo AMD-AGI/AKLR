@@ -296,7 +296,7 @@ Each group serves with `recipes/<family>/<target-id>/<framework>/accuracy.<model
 | `AKLR_HF_CACHE_MI300X` | To evaluate MI300X targets | The MI300X runner's HF hub cache, a host path; the sweep job of an MI300X group fails while it is unset |
 | `AKLR_ACCURACY_DISPLAY_ENABLED` | To hide the accuracy section | Set to `false` (any case) to omit the accuracy section from the deployed site. Unset or any other value shows it. The results stay in `site-data`. |
 
-The sweep pod needs network access: each run installs lm-eval and downloads the datasets into a temporary work directory.
+The sweep container needs network access: each run installs lm-eval and downloads the datasets into a temporary work directory.
 
 2. To publish reports, set the build and deployment source to **GitHub Actions** under **Settings → Pages**. The publish job (and site-render's `accuracy` job) runs in the `accuracy-bot` environment (deployment branches allow only `main`) and pushes as the accuracy bot GitHub App:
 

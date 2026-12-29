@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install this checkout into the serving image as it ships, as a user does, with its kernel caches under <cache dir>,
-# and check that the framework will load AKLR's plugin. Shared by AgentX and the daily e2e perf. The serving AITER is
-# the image's own unless the third argument is "stack" (a daily e2e recipe's "aiter").
+# and check that the framework will load AKLR's plugin. Shared by every benchmark (e2e_perf, accuracy, AgentX, mono).
+# The serving AITER is the image's own unless the third argument is "stack" (a recipe's "aiter").
 set -euo pipefail
 
 cache=${1:?usage: install_aklr.sh <cache dir> <sglang|vllm> [image|stack]}
@@ -22,9 +22,9 @@ mkdir -p "$cache"
 cache=$(cd "$cache" && pwd -P)
 export FLYDSL_RUNTIME_CACHE_DIR="$cache/flydsl-runtime" FLYDSL_AUTOTUNE_CACHE_DIR="$cache/flydsl-autotune" \
   TRITON_CACHE_DIR="$cache/triton" AKLR_KERNEL_CACHE_DIR="$cache/aklr-kernels" PIP_CACHE_DIR="$cache/pip"
-# stack: stack.json's AITER over the image's, as aiter-test installs it (its aiter.plugin, the FlyDSL it pins, the
-# image's Triton kept), with its built modules under the cache; both modes of a run then serve on it and differ in
-# AKLR alone.
+# stack: stack.json's AITER over the image's, as aiter-plugin-test installs it in
+# .github/scripts/evaluate_aiter_plugin.sh (its aiter.plugin, the FlyDSL it pins, the image's Triton kept), with its
+# built modules under the cache; both modes of a run then serve on it and differ in AKLR alone.
 if [[ $aiter == stack ]]; then
   export AITER_JIT_DIR="$cache/aiter-jit"
   stack_aiter=$(python3 -c 'import json; print(json.load(open("stack.json"))["aiter"])')

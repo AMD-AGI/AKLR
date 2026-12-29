@@ -22,7 +22,7 @@ class ConfigError(ValueError):
 
 
 def load_reviewers(path: str | Path = ALLOWLIST_FILE) -> list[str]:
-    """Read the GitHub logins whose PR comment or manual dispatch authorizes AgentX or e2e perf."""
+    """Read the GitHub logins whose PR comment or manual dispatch authorizes a benchmark's run."""
     data = yaml.safe_load(Path(path).read_text()) or {}
     reviewers = data.get("reviewers") if isinstance(data, dict) else None
     if not isinstance(reviewers, list) or not reviewers:

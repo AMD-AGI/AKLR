@@ -10,7 +10,7 @@
 | 框架 | 框架一侧 | AKLR 一侧 |
 | --- | --- | --- |
 | SGLang | sgl-amd-mono 的 mono kernel（`--enable-amd-monokernel`） | AKLR 的 mono kernel（同一开关） |
-| vLLM | vLLM 的 specialized decode（`--monokernel`） | vLLM 原生 decode 加 AKLR 的层 kernel |
+| vLLM | vLLM 的 specialized decode（`--monokernel` 或 `decode_backend: latency_specialized`） | vLLM 原生 decode 加 AKLR 的层 kernel |
 
 vLLM 没有面向外部插件的 mono kernel 接口，因此 vLLM 上的 AKLR 一侧不是 mono kernel，而是在原生路径上替换部分层。
 
@@ -21,9 +21,10 @@ vLLM 没有面向外部插件的 mono kernel 接口，因此 vLLM 上的 AKLR �
 - **吞吐**：AKLR ÷ 框架，每卡每秒 token 数（输入加输出）。
 - **交互速度**：AKLR ÷ 框架，P90 单用户每秒 token 数。
 - **状态**：
-  - 成功：两侧均已测得；
-  - 部分成功：仅测得一侧，页面注明另一侧失败的原因；
-  - 已知失败：`mono.yaml` 中标注暂时无法运行的一侧（例如框架镜像中的 mono kernel 版本过旧），修复后自动恢复测量。
+  - 全部成功：两侧均已测得；
+  - 部分成功：仅测得一侧（没有框架侧 recipe 的组总是如此），页面注明另一侧缺失的原因；
+  - 失败：两侧均未测得。
+- `mono.yaml` 中某组的 `known_failing` 标注的一侧（例如框架镜像中的 mono kernel 版本过旧）每次运行仍会测量；失败时显示为失败并注明原因（"framework side, known: <原因>"），该组为部分成功。
 - 模型详情页列出两侧数据，以及两侧启动命令的差异。
 
 ## 运行方式

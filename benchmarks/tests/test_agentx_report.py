@@ -100,7 +100,7 @@ class ReportOutcomeCase:
             self.plan,
             self.results_dir,
             site,
-            previous or report_all.PreviousSite(None, None),
+            previous or report_all.PreviousSite(None),
             "https://example.invalid/repo",
             REPO,
         )
@@ -128,7 +128,7 @@ class ReportOutcomeCase:
         manifest["targets"][0].update(status="failed", failure_stage="report")
         write_json(previous / "manifest.json", manifest)
         write_json(previous / self.relative / "results.json", self.results)
-        return report_all.PreviousSite(previous, None)
+        return report_all.PreviousSite(previous)
 
 
 @pytest.fixture

@@ -27,20 +27,20 @@ def has_commit(cwd: Path, sha: str) -> bool:
     return git(cwd, "cat-file", "-e", f"{sha}^{{commit}}").returncode == 0
 
 
-def ensure_history(cwd: Path, shas: tuple[str, ...], remote: str = "origin") -> list[str]:
+def ensure_history(cwd: Path, shas: tuple[str, ...]) -> list[str]:
     """Unshallow before fetching missing commits to preserve ancestry."""
     done = []
     if git(cwd, "rev-parse", "--is-shallow-repository").stdout.strip() == "true":
-        git(cwd, "fetch", "--no-tags", "--quiet", "--unshallow", remote)
+        git(cwd, "fetch", "--no-tags", "--quiet", "--unshallow", "origin")
         done.append("unshallow")
     for sha in shas:
         if has_commit(cwd, sha):
             continue
-        fetched = git(cwd, "fetch", "--no-tags", "--quiet", remote, sha)
+        fetched = git(cwd, "fetch", "--no-tags", "--quiet", "origin", sha)
         if fetched.returncode or not has_commit(cwd, sha):
             reason = fetched.stderr.strip()[-200:] or "not found"
             raise HistoryError(
-                f"commit {sha} is not in {cwd} and fetching it from {remote} failed ({reason});"
+                f"commit {sha} is not in {cwd} and fetching it from origin failed ({reason});"
                 " check out with fetch-depth: 0"
             )
         done.append(sha)

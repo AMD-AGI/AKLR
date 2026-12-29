@@ -76,7 +76,7 @@ Run the commands in this section from `benchmarks` in the repository.
 ```bash
 # Start at the repository root
 cd benchmarks
-python3 -m pip install pyyaml==6.0.3
+python3 -m pip install pyyaml==6.0.3 jsonschema==4.26.0
 python3 -m agentx pipeline --help
 ```
 
@@ -92,7 +92,7 @@ python3 -m agentx pipeline --help
 
 ### 2.2 Run the Pipeline
 
-`pipeline` tests one model/target/framework run at a time and requires `--model <id>`. You can omit `--target` when the model has exactly one enabled target, and `--framework` when the target has exactly one enabled framework. The example assumes that pinned model weights are already cached in `/data/hf/hub`; see section 4 for how to prepare them.
+`pipeline` tests one model/target/framework run at a time and requires `--model <id>`. You can omit `--target` when the model has exactly one enabled target, and `--framework` when the target has exactly one enabled framework. The example assumes that pinned model weights are already cached in `/data/hf/hub`: the hub must hold the snapshot of `weights.revision`, and its `refs/main` must contain exactly that revision.
 
 ```bash
 python3 -m agentx pipeline \
@@ -230,8 +230,8 @@ models:
 | `precision` | Required weight precision of the model, such as `mxfp4` |
 | `models.<id>.targets.<target-id>` | A machine in [`../targets.yaml`](../targets.yaml) the model runs on, such as `mi355x`. Its GPUs (`gpu_name_pattern`, `arch`, `gpu_count`) and the runner that measures it come from there |
 | `models.<id>.targets.<target-id>.frameworks.<framework>` | Serving framework of a target: `sglang` or `vllm`. Each model/target/framework is one run with its own recipe file, directories and baselines |
-| Framework-level `recipe_source.kind` | Where the recipe module takes this framework's recipe from: `inferencex` or `cookbook`. Set explicitly; switching sources is a reviewed change. `plan` requires the recipe's `source` to match it: the same `kind`, plus the same `config_key` for `inferencex` or the same `url` for `cookbook` |
-| Framework-level `recipe_source.*` (other keys) | Source locator read by the recipe module. For `inferencex`: `repo`, `ref`, `config_key` (entry key in the upstream master configuration) and `expect` (`config_file`, `recipe`, `model`, `model-prefix`, `framework`, `runner_pattern`, which must match upstream). For `cookbook`: e.g. `framework` and `url` |
+| Framework-level `recipe_source.kind` | Where this framework's recipe comes from: `inferencex` or `cookbook`. Set explicitly; switching sources is a reviewed change. `plan` requires the recipe's `source` to match it: the same `kind`, plus the same `config_key` for `inferencex` or the same `url` for `cookbook` |
+| Framework-level `recipe_source.*` (other keys) | Where the recipe was taken from. Recipes are written by hand, or for `inferencex` lanes with `python3 -m recipe_gen daily-recipe --agentx-points`, which also prints this block. For `inferencex`: `repo`, `ref`, `config_key` (entry key in the upstream master configuration) and `expect` (`config_file`, `recipe`, `model`, `model-prefix`, `framework`, `runner_pattern`). For `cookbook`: e.g. `framework` and `url`. Apart from `config_key`/`url` above, these keys record provenance and no code checks them |
 | `weights.repo` | Hugging Face model repository, configured separately for each model |
 | `weights.revision` | Pinned weight commit SHA, used for the snapshot path that the server loads; like srtctl, the server gets no `--revision` |
 | `advisory_env` | Optional global additional server environment; use string values |
@@ -240,7 +240,7 @@ models:
 | `...frameworks.<framework>.advisory_env` | Framework-level environment overriding the levels above. Do not set AKLR's switches here (`AKLR_PLUGIN`, the framework's plugin switch and `AKLR_PLUGIN_AITER`); the executor sets them per mode. The same conflict rule applies |
 | `...frameworks.<framework>.aiter` | The AITER both modes serve on: `image` (default), the serving image's own, or `stack`, the commit `stack.json` pins, installed over it. `stack` has the `aiter.plugin` interface, through which the enabled mode serves AITER's ops from AKLR's kernels |
 
-Targets and frameworks within a model share its `weights` and `precision`. Plan takes the server image from the framework's CI image in [`stack.json`](../../stack.json); see section 3.2.
+Targets and frameworks within a model share its `weights` and `precision`. Plan takes the server image from the framework's CI image in [`stack.json`](../../stack.json).
 
 ### 3.2 Add a Model
 

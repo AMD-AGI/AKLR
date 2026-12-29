@@ -25,7 +25,6 @@ SECTION = launcher.Section(
     items=points,
     all_failed_note="All measurement points failed; see results.json for point errors.",
 )
-CONTAINER_COMMAND = launcher.container_command(SECTION)
 
 
 def run(args, runtime_options: list[str]) -> int:

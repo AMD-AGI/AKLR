@@ -3,8 +3,8 @@
 
 """A model's daily e2e recipe and its AgentX points' recipe from the InferenceX lane its owners run (CPU).
 
-python3 -m recipe_gen daily-recipe --inferencex DIR --lane ID --family F --out FILE [--agentx-points LIST
---agentx-out FILE]: every source and deviation named in the recipes' notes."""
+python3 -m recipe_gen daily-recipe --inferencex DIR --lane ID --target T --family F --out FILE
+[--agentx-points LIST --agentx-out FILE]: every source and deviation named in the recipes' notes."""
 
 from __future__ import annotations
 

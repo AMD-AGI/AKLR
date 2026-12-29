@@ -158,7 +158,8 @@ def test_the_client_keeps_its_data_in_a_work_directory_of_its_own_pins(tmp_path)
 
 
 def test_the_reports_keep_lm_eval_results_but_not_its_samples(tmp_path):
-    """Per-sample logs hold every NIAH prompt, hundreds of MB; the reports return through the pod's log."""
+    """Per-sample logs hold every NIAH prompt, hundreds of MB, so they stay in the work directory; the reports
+    keep only lm-eval's results, which come back in the uploaded results artifact."""
     from accuracy.runtime import keep_results
 
     raw, kept = tmp_path / "work", tmp_path / "reports"

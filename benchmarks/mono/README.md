@@ -11,7 +11,7 @@ side, 30 minutes of AgentX at concurrency 1, comparing throughput and interactiv
 | Framework | Framework side | AKLR side |
 | --- | --- | --- |
 | SGLang | sgl-amd-mono's mono kernel (`--enable-amd-monokernel`) | AKLR's mono kernel (same switch) |
-| vLLM | vLLM's specialized decode (`--monokernel`) | vLLM's stock decode with AKLR's layer kernels |
+| vLLM | vLLM's specialized decode (`--monokernel` or `decode_backend: latency_specialized`) | vLLM's stock decode with AKLR's layer kernels |
 
 vLLM has no mono kernel interface for external plugins, so on vLLM the AKLR side is not a mono kernel: it replaces
 parts of the layers on the stock path.
@@ -25,9 +25,12 @@ acceptance length.
 - **Interactivity**: AKLR ÷ framework, P90 tokens per second per user.
 - **Status**:
   - OK: both sides measured;
-  - Partial: one side measured; the page gives the other side's failure;
-  - Known failure: a side `mono.yaml` marks as not running yet (for example, the framework image's mono kernel is
-    too old); it is measured again once fixed.
+  - Partial success: one side measured (always so for a group without a framework-side recipe); the page gives
+    why the other side is missing;
+  - Failed: no side measured.
+- A side a group's `known_failing` in `mono.yaml` names (for example, the framework image's mono kernel is too old)
+  is still measured every run. When it fails, it is shown failed with its reason ("framework side, known:
+  <reason>"), and the group is a partial success.
 - A model's page lists both sides' numbers and the difference between their server launches.
 
 ## Running

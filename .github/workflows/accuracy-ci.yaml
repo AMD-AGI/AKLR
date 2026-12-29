@@ -168,7 +168,7 @@ jobs:
           # A PR run evaluates every requested group; it never publishes, so nothing to skip against.
           FORCE: ${{ (github.event_name == 'pull_request' || inputs.force) && 'true' || '' }}
           PR_COMMENTS: ${{ github.event_name == 'pull_request' && 'pr-comments.json' || '' }}
-          # A manual run needs an allowlisted reviewer (who clicked Run or Re-run) and main.
+          # A manual run needs an allowlisted reviewer (who clicked Run or Re-run) and main or refactor/main.
           MANUAL_ACTOR: ${{ github.event_name == 'workflow_dispatch' && github.triggering_actor || '' }}
           ALLOWLIST: ${{ github.event_name != 'schedule' && 'allowlist.yaml' || '' }}
         run: |
@@ -212,8 +212,6 @@ jobs:
       volumes:
         - ${{ matrix.target == 'mi300x' && vars.AKLR_HF_CACHE_MI300X || '/mnt/hf_cache' }}:/mnt/hf_cache:ro
     env:
-      MODEL_ID: ${{ matrix.model }}
-      TARGET_ID: ${{ matrix.target }}
       FRAMEWORK_ID: ${{ matrix.framework }}
       ACC_GROUP: models/${{ matrix.model }}/targets/${{ matrix.target }}/frameworks/${{ matrix.framework }}
       HF_HUB: /mnt/hf_cache

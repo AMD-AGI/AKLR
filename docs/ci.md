@@ -2,7 +2,7 @@
 
 CI 检查每个 PR，并在合入之后评测 kernel、写回结果文件。
 
-现在实现了 lint、改动检查、静态检查和 benchmarks 的单测。其余部分是已经定下来的方案，还没有实现，每一节的标题里都标明了。
+现在实现了 lint、改动检查、静态检查、benchmarks 的单测，以及 aiter 任务的评测和结果写回。其余部分是已经定下来的方案，还没有实现，每一节的标题里都标明了。
 
 ## 1 总览
 
@@ -35,9 +35,9 @@ flowchart TB
 |---|---|---|
 | 每个 PR | lint、改动检查、静态检查、benchmarks 的单测 | 有 |
 | 每个 PR | tests | 没有 |
-| PR 打了标签 `ci:eval` | 评测 | 没有 |
+| PR 打了标签 `ci:eval` | 评测 | 只有 aiter 任务 |
 | PR 打了标签 `ci:e2e` | 端到端 | 没有 |
-| 合入之后 | 评测，机器人写回结果文件 | 没有 |
+| 合入之后 | 评测，机器人写回结果文件 | 只有 aiter 任务，写回只在 refactor/main |
 | 定时 | 端到端、巡检 | 没有 |
 
 评测和端到端要使用 GPU，耗时也长，所以不是每个 PR 都运行，给 PR 打上对应的标签之后才运行。
@@ -46,7 +46,7 @@ flowchart TB
 
 ## 2 lint（已实现）
 
-每个 PR 和每次推送到 main 时运行。它是 `.github/workflows/ci.yaml` 里的 `lint`，运行 `pre-commit run --all-files`。
+每个 PR 和每次推送到 main、refactor/main 时运行。它是 `.github/workflows/ci.yaml` 里的 `lint`，运行 `pre-commit run --all-files`。
 
 本地怎么运行同样的检查，见 [code_style.md](code_style.md) 第 1 节。检查哪些内容，见它的第 2 节。
 
@@ -93,7 +93,7 @@ tests 测框架，见 [../tests/README.md](../tests/README.md)。每个 PR 都�
 
 ### 4.3 benchmarks 的单测（已实现）
 
-`benchmarks/tests/` 测 `benchmarks/` 下的配置、recipe、计划和报告。它是 `.github/workflows/ci.yaml` 里的 `benchmarks-test`，lint 通过之后运行，在 GitHub 提供的机器上运行，不需要 GPU，也不安装 AKLR。
+`benchmarks/tests/` 测 `benchmarks/` 下的配置、recipe、计划和报告。它是 `.github/workflows/ci.yaml` 里的 `benchmarks-test`，lint 通过之后运行，在 GitHub 提供的机器上运行，不需要 GPU。它安装 CPU 版的 torch 和 AKLR，供 `kernels_report` 的单测使用。
 
 recipe 的布局由 lint 里的 `recipe-layout` 检查（`benchmarks/utils/recipes.py`）：每个 recipe 都在 `recipes/<family>/<target>/<framework>/` 下，target 是 `benchmarks/targets.yaml` 里的机器；配置里写到的 recipe 都要有，没有被任何配置写到的 recipe 文件报错。
 
@@ -103,9 +103,18 @@ recipe 的布局由 lint 里的 `recipe-layout` 检查（`benchmarks/utils/recip
 python3 -m pytest benchmarks/tests
 ```
 
-## 5 评测（未实现）
+## 5 评测（aiter 任务已实现）
 
 评测怎么运行、报告怎么读，见 [../aklr/evaluation/README.md](../aklr/evaluation/README.md)。
+
+aiter 任务是 `.github/workflows/ci.yaml` 里静态检查之后的四个 job，逻辑在 `.github/scripts/aiter_plugin_ci.py`：
+
+- `plan-aiter`：按 5.1 节选出要评测的 kernel，按架构选出机器（MI300X、MI355X）。PR 没有标签 `ci:eval` 时不评测；来自 fork 的 PR 不运行。
+- `aiter-plugin-test`：在每台机器上，用 `aiter_image` 的容器安装 `stack.json` 指定的 aiter 和 AKLR，评测选出的 kernel（`.github/scripts/evaluate_aiter_plugin.sh`）。有 kernel 不正确时失败。
+- `aiter-plugin-speed`：所有机器评测完之后，有 kernel 在哪台机器上都不够快时失败。
+- `publish-aiter`：在 refactor/main 上推送或手动运行时，机器人把结果文件写回仓库：开一个 PR 并合入。
+
+SGLang、vLLM 两个任务和 5.3 节的提前编译还没有实现。
 
 ### 5.1 评测哪些 kernel
 

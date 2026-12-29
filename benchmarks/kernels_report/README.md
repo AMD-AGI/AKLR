@@ -6,7 +6,7 @@ This guide covers the Kernels section of the AKLR dashboard: the `kernels_report
 
 ## 1. GitHub Pipeline
 
-The report measures nothing itself. It reads the kernel and results files in the operators' directories, and works out the kernel used at each workload by the runtime's rules (`aklr/core/README.md`, sections 4 and 5). `publish-aiter` of `AKLR-CI` writes the results files back through a bot PR. The flow is:
+The report measures nothing itself. It reads the kernel and results files in the operators' directories, and works out the kernel used at each workload by the runtime's rules (`aklr/core/README.md`, sections 4 and 5). `publish-aiter` of `ci` writes the results files back through a bot PR. The flow is:
 
 ```mermaid
 %%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "wrappingWidth": 400}}}%%

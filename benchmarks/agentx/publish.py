@@ -149,10 +149,10 @@ def rerender(section: Path, *, git_dir: Path = REPO_ROOT, home: str = "../index.
     return manifest
 
 
-def rerender_past(snapshot: Path, *, git_dir: Path = REPO_ROOT) -> bool:
+def rerender_past(snapshot: Path) -> bool:
     """Re-render one past state in place; one this code can no longer read keeps its pages."""
     try:
-        rerender(snapshot, git_dir=git_dir, home=history.HOME)
+        rerender(snapshot, git_dir=REPO_ROOT, home=history.HOME)
     except (ValueError, OSError, KeyError, TypeError) as error:
         print(f"warning: kept the pages of history/{snapshot.name}: {error}", file=sys.stderr)
         return False

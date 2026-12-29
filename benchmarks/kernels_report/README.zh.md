@@ -6,7 +6,7 @@
 
 ## 1. GitHub Pipeline 介绍
 
-报告本身不做任何测量。它读取仓库里各算子目录下的 kernel 文件和结果文件，按运行时选 kernel 的规则（`aklr/core/README.md` 第 4、5 节）算出每条 workload 用的是哪个 kernel。结果文件由 `AKLR-CI` 的 `publish-aiter` 通过 bot PR 写回。整体流程如下：
+报告本身不做任何测量。它读取仓库里各算子目录下的 kernel 文件和结果文件，按运行时选 kernel 的规则（`aklr/core/README.md` 第 4、5 节）算出每条 workload 用的是哪个 kernel。结果文件由 `ci` 的 `publish-aiter` 通过 bot PR 写回。整体流程如下：
 
 ```mermaid
 %%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "wrappingWidth": 400}}}%%

@@ -2,8 +2,9 @@ name: AKLR-site-render
 
 # Re-renders site-data's sections with main's code after a front-end change, without measuring anything:
 # agentx/, e2e/, mono/ and accuracy/ from the results they already hold, kernels/ from main's kernel and
-# results files. Each section is rewritten by the bot that publishes it, through commit_site_data.sh;
-# AKLR-site then deploys the new site-data tip.
+# results files. kernels/ is re-rendered on workflow_dispatch only (the kernels job), the others on a push
+# too. Each section is rewritten by the bot that publishes it, through commit_site_data.sh; AKLR-site then
+# deploys the new site-data tip.
 on:
   push:
     branches: [main]

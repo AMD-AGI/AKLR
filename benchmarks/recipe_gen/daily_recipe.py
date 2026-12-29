@@ -66,12 +66,11 @@ KEYS = {"kv": "kv-offloading", "tp": "tp", "ep": "ep", "dcp": "dcp-size"}
 
 
 @contextlib.contextmanager
-def on_path(inferencex: Path, fresh: bool = True):
+def on_path(inferencex: Path):
     """The checkout's ``infx`` importable, with no bytecode written into it (a checkout is read only), and with the
-    modules of another checkout dropped when ``fresh``."""
-    if fresh:
-        for name in [m for m in sys.modules if m == "infx" or m.startswith("infx.")]:
-            del sys.modules[name]
+    modules of another checkout dropped."""
+    for name in [m for m in sys.modules if m == "infx" or m.startswith("infx.")]:
+        del sys.modules[name]
     written = sys.dont_write_bytecode
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(inferencex))

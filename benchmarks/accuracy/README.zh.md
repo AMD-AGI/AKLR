@@ -6,7 +6,7 @@
 
 ## 1. Github Runner Pipeline 介绍
 
-[accuracy-ci.yaml](../../.github/workflows/accuracy-ci.yaml)（workflow 名称 `AKLR-accuracy-ci`）在其 target 的 runner 上评测每个选中的组（[`../targets.yaml`](../targets.yaml) 中的机器，以计划的镜像起容器运行，与 e2e 的 sweep 一样从机器的 HF hub 缓存读取权重），并与其参考运行比较。workflow 包含 job 如下：
+[accuracy-ci.yaml](../../.github/workflows/accuracy-ci.yaml)（workflow 名称 `AKLR-accuracy-ci`）在其 target 的 runner 上评测每个选中的组（[`../targets.yaml`](../targets.yaml) 中的机器，以计划的镜像起容器运行，与 e2e 的 sweep 一样从机器的 HF hub 缓存读取权重），并与其参考运行比较。workflow 包含五个 job：`schedule-gate` 只在定时触发时运行，判断 cron 是否到期（见 1.3 节）；其余四个如下：
 
 ```mermaid
 %%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "wrappingWidth": 400}}}%%
@@ -296,7 +296,7 @@ GSM8K 的任务和 chat-completions 补丁（`infx/evals`）来自 [`benchmarks/
 | `AKLR_HF_CACHE_MI300X` | 评测 MI300X target 时填写 | MI300X runner 的 HF hub 缓存，宿主机路径；未设置时 MI300X 组的 sweep job 报错 |
 | `AKLR_ACCURACY_DISPLAY_ENABLED` | 隐藏精度栏目时填写 | 设为 `false`（不区分大小写）时，部署的站点不包含精度栏目。未设置或取其他值时照常显示。结果仍保留在 `site-data` 中。 |
 
-sweep pod 需要网络：每次运行都在临时 work 目录中安装 lm-eval、下载数据集。
+sweep 容器需要网络：每次运行都在临时 work 目录中安装 lm-eval、下载数据集。
 
 2. 需要发布报告时，在 **Settings → Pages** 将构建与部署来源设为 **GitHub Actions**。publish job（以及 site-render 的 `accuracy` job）在 `accuracy-bot` environment（部署分支只允许 `main`）中运行，以精度 bot 的 GitHub App 身份推送：
 

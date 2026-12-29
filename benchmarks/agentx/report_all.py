@@ -4,10 +4,7 @@
 
 from __future__ import annotations
 
-import json
 import re
-import urllib.error
-import urllib.request
 from html import escape
 from pathlib import Path
 
@@ -170,21 +167,13 @@ def failure_summary(results: dict) -> str:
 
 
 class PreviousSite:
-    def __init__(self, directory: Path | None, url: str | None):
-        self.directory, self.url = directory, url.rstrip("/") if url else None
+    def __init__(self, directory: Path | None):
+        self.directory = directory
 
     def read(self, relative: str) -> dict | None:
         if self.directory:
             path = self.directory / relative
             return read_json(path) if path.is_file() else None
-        if self.url:
-            try:
-                with urllib.request.urlopen(f"{self.url}/{relative}", timeout=30) as response:
-                    return json.load(response)
-            except urllib.error.HTTPError as error:
-                if error.code == 404:
-                    return None
-                raise
         return None
 
 
@@ -292,7 +281,7 @@ def collect(
         prior_manifest = None
     if prior_manifest is None:
         prior = {}
-        previous = PreviousSite(None, None)
+        previous = PreviousSite(None)
     else:
         prior = indexed_targets(prior_manifest)
     manifest = {"schema": SCHEMA, "run_id": plan["run_id"], "generated_at": utc_now(), "targets": []}
@@ -451,18 +440,15 @@ def build(
     *,
     git_dir: Path = REPO_ROOT,
     baseline_dir: Path | None = None,
-    baseline_url: str | None = None,
 ) -> dict:
     """Build a site from a plan and its results."""
-    if baseline_dir is not None and baseline_url is not None:
-        raise ValueError("baseline_dir and baseline_url are mutually exclusive")
     if (out / "manifest.json").exists():
         raise ValueError("report output already exists; choose a fresh site directory")
     return collect(
         read_json(plan_path),
         results,
         out,
-        PreviousSite(baseline_dir, baseline_url),
+        PreviousSite(baseline_dir),
         repo_url(),
         git_dir,
     )

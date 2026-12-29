@@ -161,8 +161,8 @@ def arm_color(arm: str, arms: list[str]) -> str:
     return ARM_COLORS[arms.index(arm) % len(ARM_COLORS)]
 
 
-def nice_ticks(high: float, count: int = 5) -> list[float]:
-    raw = high / count
+def nice_ticks(high: float) -> list[float]:
+    raw = high / 5
     magnitude = 10 ** math.floor(math.log10(raw))
     step = next(m * magnitude for m in (1, 2, 2.5, 5, 10) if m * magnitude >= raw)
     return [i * step for i in range(int(high / step) + 2)]
@@ -679,9 +679,6 @@ def points_table(results: dict, lang: str) -> str:
     )
 
 
-# Dark console theme: the stylesheet alone, the markup is unchanged. The palette and language switch are
-# copied in .github/scripts/build_site.py (the home page, which cannot import this package); keep the two
-# in sync. The chart's series colors are SVG attributes, remapped here for the dark panels.
 def render(
     results: dict,
     baseline: dict | None,
@@ -888,7 +885,6 @@ def main(argv: list[str] | None = None) -> int:
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--baseline", type=Path, help="Previous results file, without --plan")
     source.add_argument("--baseline-dir", type=Path, help="Previous site directory, with --plan")
-    source.add_argument("--baseline-url", help="Previous site URL, with --plan")
     parser.add_argument("--out", type=Path, required=True, help="site directory")
     parser.add_argument(
         "--git-dir",
@@ -898,11 +894,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     if args.plan is not None and args.baseline is not None:
-        parser.error(
-            "--baseline requires single-result mode; use --baseline-dir or --baseline-url with --plan"
-        )
-    if args.plan is None and (args.baseline_dir is not None or args.baseline_url is not None):
-        parser.error("--baseline-dir and --baseline-url require --plan")
+        parser.error("--baseline requires single-result mode; use --baseline-dir with --plan")
+    if args.plan is None and args.baseline_dir is not None:
+        parser.error("--baseline-dir requires --plan")
     try:
         if args.plan is not None:
             from agentx.report_all import build
@@ -913,7 +907,6 @@ def main(argv: list[str] | None = None) -> int:
                 args.out,
                 git_dir=args.git_dir,
                 baseline_dir=args.baseline_dir,
-                baseline_url=args.baseline_url,
             )
         else:
             results = read_json(args.results)

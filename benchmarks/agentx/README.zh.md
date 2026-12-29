@@ -6,7 +6,7 @@
 
 ## 1. GitHub Runner Pipeline 介绍
 
-[agentx-ci.yaml](../../.github/workflows/agentx-ci.yaml) 包含 job 如下：
+[agentx-ci.yaml](../../.github/workflows/agentx-ci.yaml) 包含五个 job：`schedule-gate` 只在定时触发时运行，判断 cron 是否到期（见 1.3 节）；其余四个如下：
 
 ```mermaid
 %%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "wrappingWidth": 400}}}%%
@@ -75,7 +75,7 @@ flowchart TD
 ```bash
 # 从仓库根目录开始
 cd benchmarks
-python3 -m pip install pyyaml==6.0.3
+python3 -m pip install pyyaml==6.0.3 jsonschema==4.26.0
 python3 -m agentx pipeline --help
 ```
 
@@ -91,7 +91,7 @@ python3 -m agentx pipeline --help
 
 ### 2.2 使用 pipeline 一键测试
 
-`pipeline` 每次只测试一个模型/target/框架运行，必须使用 `--model <id>`；模型只有一个已启用 target 时可省略 `--target`，target 只有一个已启用框架时可省略 `--framework`。以下示例假定固定版本权重已经放在 `/data/hf/hub`；准备方式见第 4 节。
+`pipeline` 每次只测试一个模型/target/框架运行，必须使用 `--model <id>`；模型只有一个已启用 target 时可省略 `--target`，target 只有一个已启用框架时可省略 `--framework`。以下示例假定固定版本权重已经放在 `/data/hf/hub`：hub 中须有 `weights.revision` 的 snapshot，且其 `refs/main` 的内容恰为该 revision。
 
 ```bash
 python3 -m agentx pipeline \
@@ -229,8 +229,8 @@ models:
 | `precision` | 必填，模型权重精度，例如 `mxfp4` |
 | `models.<id>.targets.<target-id>` | 模型运行所在的、[`../targets.yaml`](../targets.yaml) 中的一台机器，例如 `mi355x`。它的 GPU（`gpu_name_pattern`、`arch`、`gpu_count`）和负责测量的 runner 都取自那里 |
 | `models.<id>.targets.<target-id>.frameworks.<framework>` | target 下的服务框架：`sglang` 或 `vllm`。每个模型/target/框架是一次独立运行，使用独立的 recipe 文件、目录与基线 |
-| `recipe_source.kind`（框架内） | recipe 模块获取该框架 recipe 的来源：`inferencex` 或 `cookbook`。须显式填写，切换来源须经审核。`plan` 要求 recipe 的 `source` 与之一致：`kind` 相同；`inferencex` 还要求 `config_key` 相同，`cookbook` 要求 `url` 相同 |
-| `recipe_source.*`（框架内其余键） | 供 recipe 模块读取的来源定位信息。`inferencex`：`repo`、`ref`、`config_key`（上游 master 配置中的条目键）、`expect`（`config_file`、`recipe`、`model`、`model-prefix`、`framework`、`runner_pattern`，须与上游一致）；`cookbook`：例如 `framework`、`url` |
+| `recipe_source.kind`（框架内） | 该框架 recipe 的来源：`inferencex` 或 `cookbook`。须显式填写，切换来源须经审核。`plan` 要求 recipe 的 `source` 与之一致：`kind` 相同；`inferencex` 还要求 `config_key` 相同，`cookbook` 要求 `url` 相同 |
+| `recipe_source.*`（框架内其余键） | recipe 的出处。recipe 由人工编写，`inferencex` lane 也可用 `python3 -m recipe_gen daily-recipe --agentx-points` 生成，该命令同时打印这一段配置。`inferencex`：`repo`、`ref`、`config_key`（上游 master 配置中的条目键）、`expect`（`config_file`、`recipe`、`model`、`model-prefix`、`framework`、`runner_pattern`）；`cookbook`：例如 `framework`、`url`。除上文的 `config_key`/`url` 外，这些键只记录出处，代码不做检查 |
 | `weights.repo` | Hugging Face 模型仓库，每个模型独立设置 |
 | `weights.revision` | 固定的权重 commit SHA；服务从该 snapshot 路径加载；与 srtctl 一致，不传 `--revision` |
 | `advisory_env` | 可选，全局服务器补充环境变量，值建议写成字符串 |
@@ -239,7 +239,7 @@ models:
 | `...frameworks.<framework>.advisory_env` | 框架级补充环境，覆盖以上各级同名值。不要在这里设置 AKLR 的开关（`AKLR_PLUGIN`、框架的 plugin 开关和 `AKLR_PLUGIN_AITER`），执行器会按模式设置。冲突规则相同 |
 | `...frameworks.<framework>.aiter` | 两种模式所用的 AITER：`image`（默认）为服务镜像自带的版本；`stack` 为 `stack.json` 固定的 commit，安装时覆盖镜像自带的版本。`stack` 带有 `aiter.plugin` 接口，enabled 模式下 AITER 的算子经它由 AKLR 的 kernel 提供 |
 
-`weights` 和 `precision` 由同一模型的各个 target 和框架共享。服务镜像由 plan 从 [`stack.json`](../../stack.json) 读取对应框架的 CI 镜像，见 3.2 节。
+`weights` 和 `precision` 由同一模型的各个 target 和框架共享。服务镜像由 plan 从 [`stack.json`](../../stack.json) 读取对应框架的 CI 镜像。
 
 ### 3.2 新增模型
 

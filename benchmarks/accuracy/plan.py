@@ -146,7 +146,6 @@ def build(args: argparse.Namespace) -> dict:
                         "suites": config["suites"],
                         "reference_config": config["reference"],
                         "aklr_sha": args.commit,
-                        "gpu_runner": item["runner"],
                         "run_key": item["run_key"],
                         "reference_key": item["reference_key"],
                         "mode": args.mode,

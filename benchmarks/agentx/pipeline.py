@@ -41,9 +41,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--duration", type=int, help="Optional per-point smoke duration override")
     parser.add_argument("--model-path", help="Optional model path visible inside the container")
     parser.add_argument("--git-dir", type=Path, default=REPO_ROOT, help="Checkout used for report history")
-    source = parser.add_mutually_exclusive_group()
-    source.add_argument("--baseline-dir", type=Path)
-    source.add_argument("--baseline-url")
+    parser.add_argument("--baseline-dir", type=Path)
     args = parser.parse_args(argv)
     root = args.out.resolve()
     created = False
@@ -140,7 +138,6 @@ def main(argv: list[str] | None = None) -> int:
             root / "site",
             git_dir=args.git_dir,
             baseline_dir=args.baseline_dir,
-            baseline_url=args.baseline_url,
         )
         failed |= any(item["status"] not in ("ok", "not-run") for item in site["targets"])
         print(f"Report: {root / 'site/index.html'}", flush=True)

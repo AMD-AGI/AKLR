@@ -61,7 +61,8 @@ jobs:
       - name: fail if a kernel failed it
         run: python .github/scripts/failed_tasks.py "$RUNNER_TEMP/static_check" | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # the benchmarks' own tests, of their configurations, recipes, plans and reports: no GPU, no AKLR installed
+  # the benchmarks' own tests, of their configurations, recipes, plans and reports: no GPU, but AKLR with CPU
+  # torch for the kernels_report tests
   benchmarks-test:
     needs: lint
     runs-on: ubuntu-latest

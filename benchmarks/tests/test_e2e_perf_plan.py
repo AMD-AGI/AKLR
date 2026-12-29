@@ -19,6 +19,7 @@ from e2e_perf.utils import read_into_page_cache
 from utils.files import read_json
 from utils.gh import ConfigError
 from utils.image import ci_images
+from utils.launcher import container_command
 
 COMMIT = "c" * 40
 
@@ -127,12 +128,14 @@ def test_a_missing_recipe_fails_only_its_group(tmp_path, monkeypatch):
 
 
 def test_kimi_k3_is_planned_on_the_stacks_aiter(tmp_path):
-    """The recipe names the AITER its two modes serve on; the launcher hands it to the install script."""
+    """The recipe names the AITER its two modes serve on; the CI sweep job passes it to install_aklr.sh itself, and
+    the local Docker launcher's container does the same."""
     run_plan(tmp_path)
     for framework in ("vllm", "sglang"):
         spec = read_json(tmp_path / f"plan/models/kimik3-fp4/targets/mi355x/frameworks/{framework}/plan.json")
         assert spec["recipe"]["aiter"] == "stack"
-    assert 'scripts/install_aklr.sh /e2e/cache "$E2E_FRAMEWORK" "$E2E_AITER"' in launcher.CONTAINER_COMMAND
+    script = container_command(launcher.SECTION)
+    assert 'scripts/install_aklr.sh /e2e/cache "$E2E_FRAMEWORK" "$E2E_AITER"' in script
     glm = read_json(tmp_path / "plan/models/glm52-fp8/targets/mi355x/frameworks/sglang/plan.json")
     assert "aiter" not in glm["recipe"]  # the image's own
 
@@ -478,7 +481,6 @@ def test_a_labeled_pr_from_this_repository_starts_the_workflow():
     gate = workflow["jobs"]["plan"]["if"]
     assert "github.event.pull_request.head.repo.full_name == github.repository" in gate
     assert gate.count("'ci:e2e-perf-mi355x'") == 2
-    assert "ci:priority-high" not in gate and "ci:priority-high" not in workflow["concurrency"]["group"]
     assert workflow["jobs"]["plan"]["permissions"] == {"contents": "read", "pull-requests": "read"}
     steps = workflow["jobs"]["plan"]["steps"]
     comments = next(

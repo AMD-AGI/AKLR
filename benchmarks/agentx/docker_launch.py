@@ -122,11 +122,6 @@ def run(args, runtime_options: list[str]) -> int:
                 raise ValueError("--hub must name an existing HF hub cache directory")
             hub = args.hub.resolve()
             reference = serving["image"]["run"]
-            if args.image is not None and args.image != reference:
-                raise ValueError(
-                    "--image conflicts with the planned image; it comes from stack.json, so "
-                    "change the CI image there and plan again"
-                )
             for path in (cache, work):
                 path.mkdir(parents=True, exist_ok=True)
             _, sha = launcher.command(["git", "-C", str(repo), "rev-parse", "HEAD"])

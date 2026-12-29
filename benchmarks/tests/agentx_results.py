@@ -12,7 +12,6 @@ from utils.files import sha256_json
 
 REPO = Path(__file__).resolve().parents[2]
 
-FULL_RESPONSE = "p90_full_response_intvty"
 E2E = "p90_e2e_norm_intvty"
 
 
@@ -148,7 +147,3 @@ def use_selection(results, selection):
     for mode in (results, results["control"]):
         mode["run"].update(point_policy=selection["policy"], selection=copy.deepcopy(selection))
     return results
-
-
-def fail(point):
-    point.update(status="failed", error="server failed before ready")

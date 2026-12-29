@@ -6,7 +6,7 @@
 
 ## 1. Github Runner Pipeline 介绍
 
-[e2e-perf-ci.yaml](../../.github/workflows/e2e-perf-ci.yaml)（workflow 名称 `AKLR-e2e-perf-ci`）对每个模型 × target × 框架组， 对多个并发点做 AKLR on/off 的消融性能测试。workflow 包含 job 如下：
+[e2e-perf-ci.yaml](../../.github/workflows/e2e-perf-ci.yaml)（workflow 名称 `AKLR-e2e-perf-ci`）对每个模型 × target × 框架组， 对多个并发点做 AKLR on/off 的消融性能测试。workflow 包含五个 job：`schedule-gate` 只在定时触发时运行，判断 cron 是否到期（见 1.3 节）；其余四个如下：
 
 ```mermaid
 %%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "wrappingWidth": 400}}}%%
@@ -226,7 +226,7 @@ models:
 | `models.<id>` | 模型标识，用于 CLI 选择、目录与结果；1–64 位小写字母、数字、`_`、`-`，首位须为字母或数字 |
 | `display_name` | 必填，报告展示名 |
 | `family` | 必填，模型系列，其 recipe 存放在 `recipes/<family>/` 下 |
-| `weights.repo`| Hugging Face 仓库 |
+| `weights.repo` / `weights.revision` | Hugging Face 仓库，以及可选的 commit SHA。不填时，服务加载 hub 的 `refs/main` 指向的快照，没有则加载仓库唯一的快照，结果中记录实际加载的 revision；此时 run key 不跟随 hub 上的副本，新副本要等该组下次变更时才会被测量 |
 | `concurrency` | 非空、互不相同的正整数列表；每个 workload 在每个并发数上各跑一次 |
 | `targets.<target-id>` | [`../targets.yaml`](../targets.yaml) 中的一台机器，例如 `mi355x`。它的 GPU（每块可见 GPU 须匹配名称正则与架构，GPU 数量须等于 `gpu_count`）和 runner 都取自那里 |
 | `frameworks`（target 内） | `sglang`、`vllm` 列表；每个框架是一个独立的组，使用独立的 recipe |

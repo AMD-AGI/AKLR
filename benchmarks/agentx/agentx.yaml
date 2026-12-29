@@ -1,7 +1,8 @@
-# A run is one model, target and serving framework. Each framework's recipe_source tells the recipe
-# module where to take its serving.json from; plan reads only the reviewed
-# recipes/<family>/<target>/<framework>/serving.<model>.json. A target is one of ../targets.yaml, measured on
-# its runner.
+# A run is one model, target and serving framework. Each framework's recipe_source records where its
+# serving.json was taken from (written by hand, or for inferencex lanes with
+# `python3 -m recipe_gen daily-recipe --agentx-points`); plan checks only its kind and config_key/url
+# against the recipe, and reads only the reviewed recipes/<family>/<target>/<framework>/serving.<model>.json.
+# A target is one of ../targets.yaml, measured on its runner.
 models:
   glm52-fp4:
     enabled: true

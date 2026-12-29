@@ -170,7 +170,6 @@ class DockerOutcomeCase:
             serving=serving_path,
             run_id="fixture",
             hub=self.root,
-            image=None,
         )
 
     def launch(self, *, completed):

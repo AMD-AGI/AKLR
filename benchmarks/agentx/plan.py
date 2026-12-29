@@ -59,11 +59,6 @@ def build(args: argparse.Namespace) -> dict:
     config = load_config(args.config)
     selected = select_runs(config, args.models, args.targets, args.frameworks)
     definitions = [model_config(config, *run) for run in selected]
-    runner_label = getattr(args, "runner_label", None)
-    if runner_label is not None:
-        definitions = [item for item in definitions if item["target"]["runner_label"] == runner_label]
-        if not definitions:
-            raise ConfigError(f"no selected runs use runner label {runner_label!r}")
     if points and len(definitions) != 1:
         raise ConfigError("--points smoke filters require exactly one selected model/target/framework run")
     args.out = args.out.resolve()
@@ -132,7 +127,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--frameworks", default="all", help="enabled frameworks (sglang, vllm) in selected targets, or all"
     )
-    parser.add_argument("--runner-label", help="Only plan selected runs whose target uses this runner label")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--run-id", default=os.environ.get("GITHUB_RUN_ID", "local"))
     parser.add_argument("--points", help="smoke run: comma-separated recipe ARM:CONC ids (one run only)")
@@ -160,7 +154,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--manual-ref",
-        help="Git ref of a manual run (with --manual-actor); the plan fails unless it is refs/heads/main",
+        help="Git ref of a manual run (with --manual-actor); the plan fails unless it is "
+        "refs/heads/main or refs/heads/refactor/main",
     )
     args = parser.parse_args(argv)
     if (args.manual_actor is None) != (args.manual_ref is None):

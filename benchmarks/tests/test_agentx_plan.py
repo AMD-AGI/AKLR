@@ -181,8 +181,6 @@ class PlanCase:
             [
                 "--config",
                 str(self.config),
-                "--runner-label",
-                RUNNER_LABEL,
                 "--pr-comments",
                 str(pr_comments),
                 "--allowlist",
@@ -204,7 +202,7 @@ class PlanCase:
         summary.unlink(missing_ok=True)
         self.next_run += 1
         out = self.root / f"manual-plan-{self.next_run}"
-        argv = ["--config", str(self.config), "--runner-label", RUNNER_LABEL, "--allowlist", str(allowlist)]
+        argv = ["--config", str(self.config), "--allowlist", str(allowlist)]
         argv += ["--manual-actor", actor, "--manual-ref", ref, "--out", str(out)]
         self.monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
         self.monkeypatch.setenv("GITHUB_ACTIONS", "true")
@@ -566,10 +564,10 @@ def test_framework_ids_and_flags_are_validated(case):
         case.definition_of()
 
 
-def test_runner_filter_selects_across_models_and_persists_only_matches(planned):
-    args = planned.args(runner_label=RUNNER_LABEL)
+def test_plan_persists_every_selected_run_and_its_serving_spec(planned):
+    args = planned.args()
     manifest = plan.build(args)
-    expected = [run for run in RUNS if run[1] != "other"]
+    expected = list(RUNS)
     assert planned.runs(manifest) == expected
     assert {item["status"] for item in manifest["targets"]} == {"resolved"}
     assert json.loads((args.out / "manifest.json").read_text()) == manifest
@@ -609,21 +607,6 @@ def test_execution_image_comes_from_the_ci_image_of_the_framework(planned):
     assert "vllm_image" in failed["targets"][0]["error"]
 
 
-def test_default_selection_works_without_runner_label_attribute(planned):
-    args = planned.args()
-    assert not hasattr(args, "runner_label")
-    manifest = plan.build(args)
-    assert planned.runs(manifest) == list(RUNS)
-    assert {item["status"] for item in manifest["targets"]} == {"resolved"}
-
-
-def test_missing_runner_fails_before_manifest_creation(planned):
-    args = planned.args(runner_label="agentx-missing")
-    with pytest.raises(plan.ConfigError, match="no selected runs use runner label 'agentx-missing'"):
-        plan.build(args)
-    assert not (args.out / "manifest.json").exists()
-
-
 def test_missing_or_stale_recipe_only_fails_that_target(planned):
     planned.recipe_file("second", "different-target-id", "vllm").unlink()
     planned.targets["other"]["gpu_count"] = 4
@@ -639,7 +622,7 @@ def test_missing_or_stale_recipe_only_fails_that_target(planned):
     assert "must be generated and reviewed" in manifest["targets"][3]["error"]
 
 
-def test_cli_filter_limits_manifest_and_github_job_matrix(planned):
+def test_cli_writes_manifest_and_github_job_matrix(planned):
     output = planned.root / "github-output"
     out = planned.root / "cli-plan"
     planned.monkeypatch.setenv("GITHUB_OUTPUT", str(output))
@@ -647,8 +630,6 @@ def test_cli_filter_limits_manifest_and_github_job_matrix(planned):
         [
             "--config",
             str(planned.config),
-            "--runner-label",
-            RUNNER_LABEL,
             "--out",
             str(out),
             "--run-id",
@@ -657,10 +638,10 @@ def test_cli_filter_limits_manifest_and_github_job_matrix(planned):
     )
     assert code == 0
     values = dict(line.split("=", 1) for line in output.read_text().splitlines())
-    assert values["count"] == "3"
+    assert values["count"] == "4"
     jobs = json.loads(values["matrix"])["include"]
     assert [(job["model"], job["target"], job["framework"], job["runner"]) for job in jobs] == [
-        (*run, RUNNER_LABEL) for run in RUNS if run[1] != "other"
+        (*run, RUNNERS[run[1]]) for run in RUNS
     ]
     manifest = json.loads((out / "manifest.json").read_text())
     assert planned.runs(manifest) == [(job["model"], job["target"], job["framework"]) for job in jobs]
@@ -683,7 +664,7 @@ def test_comment_selects_only_its_requested_models(planned):
 def test_comment_all_runs_every_enabled_model(planned, body):
     code, values, _ = planned.run_with_comment(body)
     assert code == 0
-    assert values["count"] == "3"
+    assert values["count"] == "4"
 
 
 @pytest.mark.parametrize(
@@ -723,10 +704,10 @@ def test_comment_without_models_skips_without_a_plan(planned, body):
 @pytest.mark.parametrize(
     ("body", "count", "models", "note"),
     [
-        ("/agentx-mi355x first, missing\n", "2", ["first", "first"], "skipped: `missing`."),
-        ("/agentx-mi355x all, first\n", "2", ["first", "first"], "skipped: `all`."),
-        ("/agentx-mi355x FIRST\n", "2", ["first", "first"], "selects first;"),
-        ("/AgentX-MI355X first\n/agentx-mi355x second\n", "2", ["first", "first"], "selects first;"),
+        ("/agentx-mi355x first, missing\n", "3", ["first", "first", "first"], "skipped: `missing`."),
+        ("/agentx-mi355x all, first\n", "3", ["first", "first", "first"], "skipped: `all`."),
+        ("/agentx-mi355x FIRST\n", "3", ["first", "first", "first"], "selects first;"),
+        ("/AgentX-MI355X first\n/agentx-mi355x second\n", "3", ["first", "first", "first"], "selects first;"),
         ("/agentx-mi355x none, second\n", "1", ["second"], "skipped: `none`."),
     ],
     ids=["unknown-id", "all-beside-an-id", "uppercase-id", "first-line-only", "none-beside-an-id"],
@@ -946,9 +927,7 @@ def test_sweep_and_report_need_this_attempts_plan():
 
 def test_smoke_points_narrow_the_selection(planned):
     full = planned.serving_of_built()
-    args = planned.args(
-        models="first", frameworks="sglang", runner_label=RUNNER_LABEL, points="tp8:2", duration=60
-    )
+    args = planned.args(models="first", targets="mi355x", frameworks="sglang", points="tp8:2", duration=60)
     manifest = plan.build(args)
     item = manifest["targets"][0]
     assert (item["status"], item["point_ids"]) == ("resolved", ["tp8:2"])
@@ -960,13 +939,10 @@ def test_smoke_points_narrow_the_selection(planned):
     assert [sc.point_id(p) for p in sc.selected_points(spec)] == ["tp8:2"]
 
 
-@pytest.mark.parametrize("options", [{}, {"runner_label": RUNNER_LABEL}], ids=["any-runner", "one-runner"])
-def test_smoke_points_require_one_run_and_recipe_ids(planned, options):
+def test_smoke_points_require_one_run_and_recipe_ids(planned):
     with pytest.raises(plan.ConfigError, match="smoke filters require exactly one"):
-        plan.build(planned.args(models="first", points="tp8:1", **options))
-    manifest = plan.build(
-        planned.args(models="first", frameworks="vllm", runner_label=RUNNER_LABEL, points="tp8:3")
-    )
+        plan.build(planned.args(models="first", points="tp8:1"))
+    manifest = plan.build(planned.args(models="first", frameworks="vllm", points="tp8:3"))
     assert manifest["targets"][0]["status"] == "resolve-failed"
     assert "not in the recipe selection" in manifest["targets"][0]["error"]
 
@@ -990,18 +966,18 @@ def test_requirement_preserves_recipe_duration_without_an_override(case):
 
 def test_mismatch_is_reported_per_target(case):
     case.durations[("second", 1)] = "1200"
-    manifest = case.plan(runner_label=RUNNER_LABEL, require_recipe_duration=3600)
-    assert [item["status"] for item in manifest["targets"]] == ["resolved", "resolved", "resolve-failed"]
-    assert "recipe DURATION must be 3600" in manifest["targets"][2]["error"]
-    assert "tp8:1='1200'" in manifest["targets"][2]["error"]
+    manifest = case.plan(require_recipe_duration=3600)
+    assert [item["status"] for item in manifest["targets"]] == [*["resolved"] * 3, "resolve-failed"]
+    assert "recipe DURATION must be 3600" in manifest["targets"][3]["error"]
+    assert "tp8:1='1200'" in manifest["targets"][3]["error"]
 
 
 def test_requirement_only_checks_selected_points(case):
     case.durations[("first", 1)] = "1200"
     manifest = case.plan(
         models="first",
+        targets="mi355x",
         frameworks="sglang",
-        runner_label=RUNNER_LABEL,
         points="tp8:2",
         require_recipe_duration=3600,
     )

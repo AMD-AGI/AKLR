@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
-"""Measure one planned group in its verified Docker image."""
+"""Measure one planned group: locally, in a Docker container of its verified image that installs AKLR and runs
+this again inside it; with --in-container, here, in the framework's image with AKLR installed (the CI sweep job's
+container); or with --summarize, only summarize the results such a measurement saved."""
 
 from __future__ import annotations
 

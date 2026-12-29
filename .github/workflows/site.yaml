@@ -1,8 +1,9 @@
 name: AKLR-site
 
 # The only workflow that deploys GitHub Pages. CIs write their own section of the site-data branch
-# (agentx/, e2e/, mono/, kernels/, accuracy/); this one deploys the branch tip with a home page built from
-# each section's section.json, so no CI's deploy replaces another's results.
+# (agentx/, e2e/, mono/, accuracy/), and AKLR-site-render's kernels job writes kernels/; this one deploys
+# the branch tip with a home page built from each section's section.json, so no CI's deploy replaces
+# another's results.
 on:
   workflow_run: # zizmor: ignore[dangerous-triggers] reads only main's code and the site-data branch, never the triggering run's artifacts or code
     # Workflow names, not file names. workflow_run uses main's copy of this file.

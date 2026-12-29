@@ -119,10 +119,10 @@ def verified(results: dict, arm: str | None = None) -> list[dict]:
     return [p for p in measured(results, arm) if _point_settings(results, p) is not None]
 
 
-def frontier(points: list[dict], *, x_axis: str = X) -> list[dict]:
+def frontier(points: list[dict]) -> list[dict]:
     """Return non-dominated points by increasing interactivity."""
     best_y, keep = -math.inf, []
-    for point in sorted(points, key=lambda p: (-p[x_axis], -p[Y])):
+    for point in sorted(points, key=lambda p: (-p[X], -p[Y])):
         if point[Y] > best_y:
             keep.append(point)
             best_y = point[Y]
