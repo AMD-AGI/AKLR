@@ -11,7 +11,7 @@ from aklr.core.operator import FixedValue, Initializer, ScalarValue, TensorValue
 
 
 def _read_points(workload: Workload) -> list[dict[str, Any]]:
-    """What the workload writes as one value, by name, with each point of its traces."""
+    """The workload's fixed axes and scalar inputs, merged into each trace point."""
     written: dict[str, Any] = {
         name: value.size for name, value in workload.axes.items() if isinstance(value, FixedValue)
     }
@@ -28,8 +28,7 @@ class Fp8PagedMqaLogitsInitializer(Initializer):
     """Full page tables, each request as long as its table, the logits buffer and max_model_len allow, and a
     separate weight per row and head.
 
-    A trace is a JSON list of points, each an object that names every axis and scalar the workload leaves
-    open, such as n_pages, the pages a server's KV pool has.
+    A trace is a JSON list of points, each giving the axes and scalars the workload leaves open, e.g. n_pages.
     """
 
     def generate(self, workload: Workload, seed: int) -> list[dict[str, Any]]:
