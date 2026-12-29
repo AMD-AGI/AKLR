@@ -112,6 +112,7 @@ jobs:
       wheels: ${{ steps.plan.outputs.wheels }}
       jobs: ${{ steps.plan.outputs.jobs }}
       plugins: ${{ steps.plan.outputs.plugins }}
+      tools_image: ${{ steps.plan.outputs.tools_image }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -156,15 +157,41 @@ jobs:
       plugin: ${{ matrix.plugin }}
       image: ${{ matrix.image }}
 
+  # rocjitsu, which the tasks race and waitcheck run: one for all the evaluations.
+  tools:
+    needs: plan
+    if: needs.plan.outputs.jobs != '[]'
+    runs-on: aklr-cpu
+    timeout-minutes: 120
+    container: ${{ fromJSON(needs.plan.outputs.tools_image) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: ci-tools/rocjitsu.tar.gz
+          key: >-
+            rocjitsu-${{ hashFiles('scripts/install_rocjitsu.sh', '.github/scripts/build_rocjitsu.sh') }}-${{
+            fromJSON(needs.plan.outputs.tools_image) }}
+      - name: build rocjitsu
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: bash .github/scripts/build_rocjitsu.sh ci-tools
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rocjitsu
+          path: ci-tools/rocjitsu.tar.gz
+
   # Every evaluation, with a GPU or without: `plan` says which tasks run on which runner, by PLACEMENTS in
   # plugin_ci.py. In a pull request the first that fails stops the others. Elsewhere every result is wanted.
   test:
     name: test (${{ matrix.plugin }}, ${{ matrix.name }})
-    needs: [plan, wheel]
+    needs: [plan, wheel, tools]
     # but for a pull request, also after a wheel failed: the other plugins have their own. Without one, a job fails
     # before it evaluates
     if: >-
-      !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.jobs != '[]' &&
+      !cancelled() && needs.tools.result == 'success' &&
       (needs.wheel.result == 'success' || github.event_name != 'pull_request')
     strategy:
       fail-fast: ${{ github.event_name == 'pull_request' }}
@@ -280,7 +307,7 @@ jobs:
 
   # One check of a fixed name for all of them, for a rule of the branch to require: the others' names vary.
   result:
-    needs: [lint, static-check, plan, wheel, test, speed]
+    needs: [lint, static-check, plan, wheel, tools, test, speed]
     if: always()
     runs-on: ubuntu-latest
     steps:

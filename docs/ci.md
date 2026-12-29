@@ -95,7 +95,7 @@ tests 测框架，见 [../tests/README.md](../tests/README.md)。每个 PR 都�
 
 评测怎么运行、报告怎么读，见 [../aklr/evaluation/README.md](../aklr/evaluation/README.md)。
 
-评测在 `.github/workflows/ci.yaml` 里，静态检查通过之后运行。它有五步，除 `plan` 外，每一步对 aiter、SGLang 和 vLLM 分开运行。后一步要等前一步的所有 plugin 都运行完才开始。
+评测在 `.github/workflows/ci.yaml` 里，静态检查通过之后运行。它有六步，除 `plan` 和 `tools` 外，每一步对 aiter、SGLang 和 vLLM 分开运行。后一步要等前一步的所有 plugin 都运行完才开始。
 
 有一个 job 失败时：
 
@@ -106,6 +106,7 @@ tests 测框架，见 [../tests/README.md](../tests/README.md)。每个 PR 都�
 |---|---|---|
 | `plan` | 选出要评测的 kernel 和机器 | GitHub 提供的机器 |
 | `wheel` | 提前编译全部 kernel，每个 plugin 打成一个 wheel | `aklr-cpu` |
+| `tools` | 编译 `race` 和 `waitcheck` 用的 rocjitsu，所有评测共用一份。和 `wheel` 同时运行 | `aklr-cpu` |
 | `test` | 安装 wheel，评测 | GPU 机器，每种型号一个；不需要 GPU 的 `race` 在 `aklr-cpu` 上，见 5.4 节 |
 | `speed` | 所有机器都评测完之后，判断 kernel 够不够快 | `aklr-cpu` |
 | `publish` | 写回结果文件 | GitHub 提供的机器：它用到机器人的私钥，而 `aklr-cpu` 也运行 PR 的代码 |
@@ -118,13 +119,15 @@ tests 测框架，见 [../tests/README.md](../tests/README.md)。每个 PR 都�
 
 `wheel` 不需要 GPU，所以没有标签也运行，编译不过的 kernel 在评测之前就能发现。改动不影响 wheel 时不构建，例如只改了文档、结果文件，或者别的 plugin。
 
+`tools` 只在有评测时运行。结果存在 Actions cache 里，编译它的脚本或镜像变了才重新编译。它在 `vllm_image` 里编译，因为这个镜像的系统最旧，编译出来的程序在其他镜像里也能运行。
+
 `wheel` 单独定义在 `.github/workflows/reusable-build-wheel.yaml`，这样不评测的流程也能调用它，例如以后的端到端和发布。
 
 `aklr-cpu` 是 SaFE 上 `global-cpu` 里的 4 个 runner，每个 8 核、32 GB 内存、150 GB 磁盘。它们上面的 job 都在容器里运行：容器里是 root，留下的文件只有 root 能删除，不在容器里的 job 清理不掉。
 
 最后的 `result` 汇总前面各步：有一步失败或被取消，它就失败。其他检查的名字随评测的内容变化，要把 CI 设成合入的必过检查时，用这一个。
 
-来自 fork 的 PR 不构建 wheel，也不评测。脚本是 `.github/scripts/plugin_ci.py` 和 `.github/scripts/plugin_container.sh`，后者在容器里运行。
+来自 fork 的 PR 不构建 wheel，也不评测。脚本是 `.github/scripts/plugin_ci.py`、`.github/scripts/plugin_container.sh` 和 `.github/scripts/build_rocjitsu.sh`，后两个在容器里运行。
 
 `test` 的页面上只有结论：通过和失败的数量，失败的 kernel 和第一条原因。每个 workload 的结果在 artifact 里，页面上有链接：每个 kernel 有一份 `<编号>.report.txt` 和 `<编号>.results.json`，还有评测的日志。
 
@@ -183,7 +186,6 @@ python3 -m pip wheel . --no-deps --wheel-dir <目录>
 - wheel 包含所有架构的全部 kernel，不只是这次要评测的。评测哪些仍然由 `plan` 决定。
 - 没有写 `precompile` 的 `triton` 和 `flydsl` kernel 不会提前编译，评测时当场编译。镜像不满足 kernel 的 `requires` 时，这个 kernel 也不会提前编译。页面上写明有几个 kernel 是提前编译的，具体是哪些在 artifact 的 `evaluate.log` 里。
 - 有一个 kernel 提前编译失败时，`wheel` 就失败，这个 plugin 在所有型号上都不评测。PR 上其他 plugin 也不评测，合入之后和手动运行时照常。
-- `wheel` 还编译 `race` 和 `waitcheck` 用的 rocjitsu，和 wheel 放在同一个 artifact 里。
 - 提前编译了，评测时却没有从 wheel 里加载的 kernel，算没有通过。
 - `triton` 或 `flydsl` 的产物缺少某个版本时，运行时会当场编译这个版本，不报错。CI 发现不了这种情况。
 - 只编译没有编译过的。编译的结果存在 GitHub 的 Actions cache 里：推送到 `refactor/main` 时写入，PR 只读取。wheel 里也会有缓存中这份代码以前编译、现在不再使用的版本，它们不会被加载。

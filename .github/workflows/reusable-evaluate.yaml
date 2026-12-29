@@ -1,7 +1,7 @@
 name: reusable-evaluate
 
 # Evaluates kernels of a plugin by some tasks, on a runner with a GPU or without: docs/ci.md, section 5. The run is to
-# have the artifacts plan, which tells the kernels, and <plugin>-wheel. The results are the artifact
+# have the artifacts plan, which tells the kernels, <plugin>-wheel and rocjitsu. The results are the artifact
 # <plugin>-results-<name>.
 on:
   workflow_call:
@@ -62,6 +62,10 @@ jobs:
         with:
           name: ${{ inputs.plugin }}-wheel
           path: ci-wheel
+      - uses: actions/download-artifact@v4
+        with:
+          name: rocjitsu
+          path: ci-tools
       - name: evaluate the kernels
         run: |
           read -ra arguments <<< "$ARGUMENTS"

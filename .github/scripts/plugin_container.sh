@@ -8,6 +8,7 @@
 # Usage: plugin_container.sh build <plugin> <wheel directory>
 #        plugin_container.sh evaluate <plugin> <wheel directory> <job> <plan directory> <reports directory> \
 #          <argument of aklr evaluate>...
+# To evaluate, ci-tools/ is to have what build_rocjitsu.sh builds.
 set -euo pipefail
 shopt -s nullglob
 
@@ -16,8 +17,6 @@ plugin=$2
 mkdir -p "$3"
 wheels=$(realpath "$3")
 checkout=$PWD
-# what the race and waitcheck tasks run. It works in the directory it was built in alone, the same in every container
-tools=$checkout/ci-cache/tools
 # of a runner aklr-cpu. nproc tells those of its node, unless OMP_NUM_THREADS does
 cpus=8
 
@@ -81,22 +80,6 @@ PY
   )
 }
 
-# rocjitsu takes a C++ library with std::format, which an image of Ubuntu 22.04 lacks. What runs is given that library.
-build_tools() {
-  [[ -z $(find "$tools" -maxdepth 2 -name installed 2> /dev/null) ]] || return 0  # the cache's, which is of this script
-  local key='https://keyserver.ubuntu.com/pks/lookup?op=get&options=mr&search=0xC8EC952E2A0E1FBDC5090F6A2C277A0A352154E5'
-  if ! g++ -std=c++20 -fsyntax-only -x c++ - <<< '#include <format>' 2> /dev/null; then
-    curl -fsSL "$key" -o /etc/apt/trusted.gpg.d/toolchain.asc
-    echo "deb https://ppa.launchpadcontent.net/ubuntu-toolchain-r/test/ubuntu $(sed -n 's/^VERSION_CODENAME=//p' /etc/os-release) main" \
-      > /etc/apt/sources.list.d/toolchain.list
-    apt-get update -q
-    apt-get install -yq g++-13
-    export CC=gcc-13 CXX=g++-13
-  fi
-  bash scripts/install_rocjitsu.sh "$tools"
-  cp -L "$("${CXX:-g++}" -print-file-name=libstdc++.so.6)" "$tools"/rocjitsu-*/lib/
-}
-
 build() {
   local plugins arch archs
   export OMP_NUM_THREADS=$cpus
@@ -122,15 +105,10 @@ build() {
   echo '::group::Build the wheel'
   python3 -m pip wheel . --no-deps --wheel-dir "$wheels"
   echo '::endgroup::'
-
-  echo '::group::Build rocjitsu, unless the cache has it'
-  build_tools
-  tar -C "$tools" -czf "$wheels/tools.tar.gz" .  # an artifact keeps no modes and no links
-  echo '::endgroup::'
 }
 
 evaluate() {
-  local job=$1 plan reports=$3 machine='' code=0 file files used installed
+  local job=$1 plan reports=$3 machine='' code=0 file files used installed tools=$checkout/ci-tools/rocjitsu
   plan=$(realpath "$2")
   mapfile -t files < "$plan/kernels-$job.txt"
   [[ ! -f $plan/comparisons-$job.json ]] || machine=$job
@@ -162,7 +140,7 @@ from aklr.core.platform.device import machine
 assert machine(0) == os.environ["MACHINE"], f"the runner is to have {os.environ['MACHINE']}, it has {machine(0)}"
 PY
   mkdir -p "$tools"
-  tar -C "$tools" -xzf "$wheels/tools.tar.gz"
+  tar -C "$tools" -xzf "$tools.tar.gz"
   (cd "$checkout" && bash scripts/install_rocjitsu.sh "$tools")
   export PATH=$tools/bin:$PATH
   python3 -c 'import rocjitsu'

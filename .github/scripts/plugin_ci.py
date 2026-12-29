@@ -290,13 +290,14 @@ def plan(paths: list[Path], out: Path, base: str | None, labels: list[str] | Non
     <plugin>/kernels-<job>.txt: the kernels of a job, one a line. A job is named by its machine, or by its
         task.
     <plugin>/comparisons-<machine>.json: what compare finds of each.
-    outputs.txt: the outputs of the job, each a JSON list.
+    outputs.txt: the outputs of the job, each JSON.
         jobs: the evaluations to run, each its plugin, name, the arguments of aklr evaluate, runner and
             image. A pull request has none without the label ci:eval, and its evaluations stop at the first
             kernel that fails.
         plugins: the plugins that jobs are of.
         wheels: the wheels to build, each its plugin and image. There is one for evaluations to install, and
             where the changes since base may break it, with or without the label.
+        tools_image: the image to build rocjitsu in, the one of the oldest system: it runs in the others too.
 
     With a base, they are the kernels whose results the changes since that commit make stale, not those that a
     change before did. Without one, they are the kernels given by their own files, and of those in a directory
@@ -307,7 +308,12 @@ def plan(paths: list[Path], out: Path, base: str | None, labels: list[str] | Non
         its_jobs, its_wheels = _plan_plugin(plugin, paths, out / plugin.name, base, labels)
         jobs += its_jobs
         wheels += its_wheels
-    outputs = {"jobs": jobs, "plugins": sorted({job["plugin"] for job in jobs}), "wheels": wheels}
+    outputs = {
+        "jobs": jobs,
+        "plugins": sorted({job["plugin"] for job in jobs}),
+        "wheels": wheels,
+        "tools_image": json.loads(Path("stack.json").read_text())["vllm_image"],
+    }
     (out / "outputs.txt").write_text(
         "".join(f"{name}={json.dumps(value)}\n" for name, value in outputs.items())
     )
