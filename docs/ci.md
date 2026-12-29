@@ -117,7 +117,7 @@ plan ─────────┘    └─ vllm：  wheel → test → speed 
 |---|---|---|
 | `plan` | 选出要评测的 kernel 和机器 | GitHub 提供的机器 |
 | `wheel` | 提前编译全部 kernel，每个 plugin 打成一个 wheel | `aklr-cpu` |
-| `test` | 安装 wheel，评测 | GPU 机器，每种型号一个 job；`waitcheck` 和 `race` 在 `aklr-cpu`，见 5.4 节 |
+| `test` | 安装 wheel，评测 | 每个 task 一个 job：需要 GPU 的在 GPU 机器上，其余在 `aklr-cpu` 上，见 5.4 节 |
 | `speed` | 所有机器都评测完之后，判断 kernel 够不够快 | `aklr-cpu` |
 | `publish` | 写回结果文件 | GitHub 提供的机器：它用到机器人的私钥，而 `aklr-cpu` 也运行 PR 的代码 |
 
@@ -205,19 +205,22 @@ python3 -m pip wheel . --no-deps --wheel-dir <目录>
 
 ### 5.4 哪个 task 在哪里运行
 
-`test` 是 `.github/workflows/reusable-plugin.yaml` 里的一个 matrix job，每一项写明名字、task、工具、runner 和镜像。job 在页面上的名字是 plugin、runner 和它运行的 task，例如 `vllm / test (aklr-gpu-mi355x): static_check,correctness,…`。runner 的名字以 `aklr-gpu` 开头时，容器才带上 GPU。`plan` 决定每个 job 运行哪些 task、评测哪些 kernel、用什么机器：
+每个 task 单独一个 job，互不等待：
 
-- 默认：每种型号的 GPU 机器一个 job，运行除 `waitcheck` 和 `race` 以外的全部 task。
-- `waitcheck` 和 `race` 各有一个 job，在没有 GPU 的 `aklr-cpu` 上运行：它们在 CPU 上模拟 GPU，慢的 kernel 要几分钟，不该占用 GPU 机器。每个 kernel 只运行一次，不分型号。
-- 哪个 task 单独一个 job、在什么机器上运行，写在 `.github/scripts/plugin_ci.py` 的 `PLACEMENTS` 里。
+| task | 在哪里运行 | 几个 job |
+|---|---|---|
+| `static_check`、`waitcheck`、`race` | `aklr-cpu`，没有 GPU | 每个 task 一个，结果不分型号 |
+| `correctness`、`cudagraph`、`torch_compile`、`performance` | GPU 机器 | 每个 task 在每种型号上各一个 |
+
+- 它们是 `.github/workflows/reusable-plugin.yaml` 里的一个 matrix，由 `plan` 生成。job 在页面上的名字是 plugin、task 和型号，例如 `vllm / correctness (MI355X)`、`vllm / race`。
+- 一个 GPU job 占用一整台机器，机器不够时排队。
+- 一个 kernel 没有通过某个 task，不影响其他 task 评测它，例如结果错误的 kernel 也会测速。PR 上例外：一个 job 失败，其他 job 都停下。
+- `speed` 和 `publish` 把一个 kernel 在各个 job 里的结果合并起来，再判断。缺少某个 task 的结果时，不判断它，也不写回。
 
 | 要做什么 | 改哪里 |
 |---|---|
-| 增加一个 task | 只加到 `aklr/evaluation/tasks/`，CI 会在 GPU 机器上运行它 |
-| 给一个 task 安装工具 | `TOOLS`，写上 task 和工具的名字。新的工具还要加一个 `.github/actions/setup-<工具>`，并在 `reusable-plugin.yaml` 的 `test` 里加一步调用它 |
-| 让一个 task 不占用 GPU 机器，或换一种机器 | `PLACEMENTS`，写上 task 和 runner 的名字 |
-
-只有不需要 GPU 的 task，并且运行时不要求它通过（不在 `REQUIRED_TASKS` 里），才能写进 `PLACEMENTS`。它的结果不分型号，`speed` 和 `publish` 会把它合并进每种型号的结果。
+| 增加一个 task | 只加到 `aklr/evaluation/tasks/`，CI 会给它单独的 job。它的 `needs_gpu` 决定在哪里运行 |
+| 给一个 task 安装工具 | `.github/scripts/plugin_ci.py` 的 `TOOLS`，写上 task 和工具的名字。新的工具还要加一个 `.github/actions/setup-<工具>`，并在 `reusable-plugin.yaml` 的 `test` 里加一步调用它 |
 
 `waitcheck` 或 `race` 没能检查某个 kernel 时，例如 5 分钟没有跑完，这个 kernel 不算失败，页面上会列出来。
 

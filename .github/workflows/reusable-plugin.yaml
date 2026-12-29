@@ -33,10 +33,10 @@ jobs:
       plugin: ${{ inputs.plugin }}
       image: ${{ inputs.image }}
 
-  # Every evaluation, with a GPU or without: `plan` says which tasks run on which runner, by PLACEMENTS in
-  # plugin_ci.py. In a pull request the first that fails stops the others. Elsewhere every result is wanted.
+  # A job for each task, and for each machine if the task needs a GPU: none waits for another. In a pull request the
+  # first that fails stops the others. Elsewhere every result is wanted.
   test:
-    name: "test (${{ matrix.runner }}): ${{ matrix.tasks }}"
+    name: ${{ matrix.title }}
     needs: wheel
     if: inputs.jobs != '[]'
     strategy:
@@ -49,28 +49,32 @@ jobs:
       image: ${{ matrix.image }}
       # a runner in Kubernetes goes by its own settings instead
       options: >-
-        ${{ startsWith(matrix.runner, 'aklr-gpu') && '--device=/dev/kfd --device=/dev/dri --ipc=host
+        ${{ matrix.machine && '--device=/dev/kfd --device=/dev/dri --ipc=host
         --security-opt=seccomp=unconfined --ulimit memlock=-1:-1' || '' }}
     env:
       PLUGIN: ${{ inputs.plugin }}
       NAME: ${{ matrix.name }}
-      TASKS: ${{ matrix.tasks }}
+      TASK: ${{ matrix.task }}
+      MACHINE: ${{ matrix.machine }}
       ARGUMENTS: ${{ matrix.arguments }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       # into the checkout, which the next job on the machine cleans
-      - uses: actions/download-artifact@v4
+      - name: download the plan
+        uses: actions/download-artifact@v4
         with:
           name: plan
           path: ci-plan
-      - uses: actions/download-artifact@v4
+      - name: download the wheel
+        uses: actions/download-artifact@v4
         with:
           name: ${{ inputs.plugin }}-wheel
           path: ci-wheel
       # a step for each tool there is
-      - uses: ./.github/actions/setup-rocjitsu
+      - name: install rocjitsu
+        uses: ./.github/actions/setup-rocjitsu
         if: contains(matrix.tools, 'rocjitsu')
         with:
           image: ${{ matrix.image }}
@@ -78,8 +82,9 @@ jobs:
         run: |
           read -ra arguments <<< "$ARGUMENTS"
           bash .github/scripts/plugin_container.sh evaluate \
-            "$PLUGIN" ci-wheel "$NAME" "ci-plan/$PLUGIN" ci-reports --tasks "$TASKS" "${arguments[@]}"
-      - uses: actions/upload-artifact@v4
+            "$PLUGIN" ci-wheel "$NAME" "ci-plan/$PLUGIN" ci-reports --tasks "$TASK" "${arguments[@]}"
+      - name: upload the results
+        uses: actions/upload-artifact@v4
         id: results
         if: always()
         with:

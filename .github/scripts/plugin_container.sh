@@ -3,7 +3,7 @@
 # plugin's kernels as that wheel installs them. Run both in a container of the image that stack.json names for the
 # plugin: a kernel compiled ahead is used only with the versions it was compiled with. The aiter plugin is evaluated
 # against the aiter that stack.json names, which this installs, the others against what their image has. Building
-# takes no GPU, nor does evaluating by tasks that need none: a job is for a machine if the plan has comparisons for it.
+# takes no GPU, nor does evaluating by a task that needs none: MACHINE names the machine of one that does.
 #
 # Usage: plugin_container.sh build <plugin> <wheel directory>
 #        plugin_container.sh evaluate <plugin> <wheel directory> <job> <plan directory> <reports directory> \
@@ -107,10 +107,9 @@ build() {
 }
 
 evaluate() {
-  local job=$1 plan reports=$3 machine='' code=0 file files used installed
+  local job=$1 plan reports=$3 machine=${MACHINE:-} code=0 file files used installed
   plan=$(realpath "$2")
   mapfile -t files < "$plan/kernels-$job.txt"
-  [[ ! -f $plan/comparisons-$job.json ]] || machine=$job
   [[ -n $machine ]] || export OMP_NUM_THREADS=$cpus
   shift 3
   mkdir -p "$reports/results"

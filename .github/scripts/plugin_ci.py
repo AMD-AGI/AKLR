@@ -61,9 +61,7 @@ PLUGINS = {
 }
 # the label of the runner of each machine CI has. scripts/setup_ci_runner.sh sets one up
 RUNNERS = {Machine.MI300X: "aklr-gpu-mi300x", Machine.MI355X: "aklr-gpu-mi355x"}
-# the runner of each task that has a job of its own. Another, as a new one, runs on every machine of RUNNERS.
-# Only a task without needs_gpu, which the runtime does not require (REQUIRED_TASKS), can be here
-PLACEMENTS = {"waitcheck": "aklr-cpu", "race": "aklr-cpu"}
+CPU_RUNNER = "aklr-cpu"  # of the tasks without needs_gpu
 # the tools that a task runs and the images lack, each installed by .github/actions/setup-<tool>. Not in the
 # task's class: a change to aklr/evaluation makes every kernel's results stale
 TOOLS = {"waitcheck": ("rocjitsu",), "race": ("rocjitsu",)}
@@ -288,15 +286,15 @@ def compare(kernel: Path, machine: Machine, base: str | None) -> dict[str, list[
 def plan(paths: list[Path], out: Path, base: str | None, labels: list[str] | None) -> int:
     """Write which kernels to evaluate into the directory out.
 
-    Each is evaluated on every machine of its arch, and put through the tasks of PLACEMENTS once.
+    Each task has jobs of its own: one for each machine if it needs a GPU, for the kernels of the machine's
+    arch, else one on CPU_RUNNER for all.
 
-    <plugin>/kernels-<job>.txt: the kernels of a job, one a line. A job is named by its machine, or by its
-        task.
+    <plugin>/kernels-<job>.txt: the kernels of a job, one a line. A job is named <task>-<machine>, or <task>.
     <plugin>/comparisons-<machine>.json: what compare finds of each.
     outputs.txt: the outputs of the job, each JSON.
         plugins: the plugins to build a wheel of, each its plugin, the image to build in, and jobs: the
-            evaluations to run, as JSON in a string, each its name, tasks, more arguments of aklr
-            evaluate, the TOOLS of its tasks, runner and image. A pull request has none without the label
+            evaluations to run, as JSON in a string, each its name, title, task, machine, more arguments of
+            aklr evaluate, the TOOLS of its task, runner and image. A pull request has none without the label
             ci:eval, and its evaluations stop at the first kernel that fails. There is a wheel for
             evaluations to install, and where the changes since base may break it, with or without the label.
         evaluated: the names of the plugins that have evaluations.
@@ -335,10 +333,14 @@ def _plan_plugin(
     evaluated: set[Path] = set()
     fail_fast = "--fail-fast" if labels is not None else ""
 
-    def add_job(name: str, kernels: list[Path], tasks: list[str], arguments: str, **job: str) -> None:
-        (out / f"kernels-{name}.txt").write_text("".join(f"{kernel}\n" for kernel in kernels))
-        tools = sorted({tool for task in tasks for tool in TOOLS.get(task, ())})
-        jobs.append({"name": name, "tasks": ",".join(tasks), "arguments": arguments, "tools": tools} | job)
+    def add_jobs(needs_gpu: bool, kernels: list[Path], machine: str, **job: str) -> None:
+        for name, task in TASKS.items():
+            if task.needs_gpu == needs_gpu:
+                job_name = f"{name}-{machine}" if machine else name
+                (out / f"kernels-{job_name}.txt").write_text("".join(f"{kernel}\n" for kernel in kernels))
+                title = f"{name} ({machine})" if machine else name
+                named = {"name": job_name, "title": title, "task": name, "machine": machine}
+                jobs.append(named | {"tools": TOOLS.get(name, ())} | job)
 
     for arch, count in sorted(Counter(kernel.parent.name for kernel in kernels).items()):
         lines.append(f"- {arch}: {count} kernels")
@@ -355,19 +357,19 @@ def _plan_plugin(
             lines.append(f"  - {machine}: {len(chosen)} evaluated")
             if chosen:
                 evaluated.update(chosen)
-                add_job(
-                    machine,
+                add_jobs(
+                    True,
                     chosen,
-                    [task for task in TASKS if task not in PLACEMENTS],
-                    f"--repeats 3 {fail_fast}",
+                    machine,
+                    arguments=f"--repeats 3 {fail_fast}",
                     runner=RUNNERS[machine],
                     image=images[arch],
                 )
                 comparisons = {str(kernel): compare(kernel, machine, base) for kernel in chosen}
                 (out / f"comparisons-{machine}.json").write_text(json.dumps(comparisons) + "\n")
-    for task, runner in PLACEMENTS.items() if evaluated else ():
-        add_job(task, sorted(evaluated), [task], fail_fast, runner=runner, image=image)
-        lines.append(f"- {task}: {len(evaluated)} kernels, on {runner}")
+    if evaluated:
+        add_jobs(False, sorted(evaluated), "", arguments=fail_fast, runner=CPU_RUNNER, image=image)
+        lines.append(f"- without a GPU: {len(evaluated)} evaluated")
     builds = bool(jobs) or (
         base is not None and any(changes_wheel(file, plugin) for file in _names_changed_since(base))
     )
@@ -494,13 +496,11 @@ def summarize(plugin: Plugin, job: str, plan_directory: Path, reports: Path) -> 
     skips = dict(SKIPPED.findall(log))
     loaded_ahead = set(LOADED_AHEAD.findall(log)) - set(NOT_LOADED_AHEAD.findall(log))
     kernels = (plan_directory / f"kernels-{job}.txt").read_text().splitlines()
-    compared = plan_directory / f"comparisons-{job}.json"  # of a machine alone: elsewhere no kernel is timed
-    comparisons = read_comparisons(compared) if compared.is_file() else {}
     ahead, passed = 0, 0
-    failed, missing, slow, wrong_baselines, skipped = [], [], [], [], []
+    failed, missing, wrong_baselines, skipped = [], [], [], []
     unchecked: dict[str, list[str]] = {}  # by task
     for path in map(Path, kernels):
-        kernel_id, comparison = path.stem, comparisons.get(path.stem)
+        kernel_id = path.stem
         kernel, file = f"- `{path}`", reports / "results" / f"{kernel_id}.results.json"
         if not file.is_file():
             if kernel_id in skips:
@@ -510,7 +510,8 @@ def summarize(plugin: Plugin, job: str, plan_directory: Path, reports: Path) -> 
             continue
         results = json.loads(file.read_text())
         workloads, failures = as_workload_results(results), failed_tasks(results)
-        if comparison and (AOT_DIR / artifact_path(_code_of(json.loads(path.read_text())))).is_dir():
+        # without a GPU a kernel is compiled anew, or not at all
+        if results["machine"] and (AOT_DIR / artifact_path(_code_of(json.loads(path.read_text())))).is_dir():
             ahead += 1
             if kernel_id not in loaded_ahead:
                 failures.append("compiled ahead, but not loaded from the wheel: evaluate.log tells why")
@@ -519,8 +520,6 @@ def summarize(plugin: Plugin, job: str, plan_directory: Path, reports: Path) -> 
             failed.append(f"{kernel}: {' '.join(failures[0].split())[:500]}{more}")
         else:
             passed += 1
-            if comparison and (count := sum(not is_fast_enough(each, comparison) for each in workloads)):
-                slow.append(f"{kernel}: {count} of {len(workloads)} workloads")
         for task, reason in {task.task: task.reason for each in workloads for task in each.tasks}.items():
             if reason and "not checked: " in reason:
                 unchecked.setdefault(task, []).append(f"{kernel}: {' '.join(reason.split())[:500]}")
@@ -529,11 +528,10 @@ def summarize(plugin: Plugin, job: str, plan_directory: Path, reports: Path) -> 
     write_page(
         f"{plugin.name} kernels, {job}",
         f"{passed} passed, {len(failed)} failed, {len(skipped)} skipped, {len(missing)} without a result."
-        + (f" {ahead} were compiled ahead, the others as they ran." if comparisons else ""),
+        + (f" {ahead} were compiled ahead, the others as they ran." if ahead else ""),
         {
             "Failed": failed,
             "Without a result: the evaluation ended before them": missing,
-            "Not fast enough on some workloads": slow,
             "The baseline is wrong or raised, to be looked into": wrong_baselines,
             "Skipped: the environment does not meet their requires": skipped,
         }
@@ -545,33 +543,41 @@ def summarize(plugin: Plugin, job: str, plan_directory: Path, reports: Path) -> 
 def _read_evaluated(plan_directory: Path, directory: Path) -> Iterator[tuple[dict[str, Any], Comparison]]:
     """Read each kernel's results on each machine in a directory, and what the kernel is compared with.
 
-    The results of the tasks of PLACEMENTS, which have no machine, are put into those of every machine.
+    The results of the jobs are put together: those of the machine, and those without a GPU, which are of
+    every machine.
     """
-    read = [json.loads(file.read_text()) for file in sorted(directory.rglob("*.results.json"))]
-    placed: dict[str, list[dict[str, Any]]] = {}  # by kernel
-    for results in read:
-        if not results["machine"]:
-            placed.setdefault(results["kernel"], []).append(results)
-    for results in filter(lambda results: results["machine"], read):
-        for others in placed.get(results["kernel"], []):
-            for workload, other in zip(results["results"], others["results"], strict=True):
-                merged = workload["tasks"] + other["tasks"]
-                workload["tasks"] = sorted(merged, key=lambda task: list(TASKS).index(task["task"]))
-        comparisons = read_comparisons(plan_directory / f"comparisons-{results['machine']}.json")
-        yield results, comparisons[results["kernel"]]
+    by_kernel: dict[tuple[str, str], list[dict[str, Any]]] = {}  # and machine, "" without a GPU
+    for file in sorted(directory.rglob("*.results.json")):
+        results = json.loads(file.read_text())
+        by_kernel.setdefault((results["kernel"], results["machine"]), []).append(results)
+    for (kernel, machine), (results, *others) in by_kernel.items():
+        if not machine:
+            continue
+        for other in others + by_kernel.get((kernel, ""), []):
+            for workload, more in zip(results["results"], other["results"], strict=True):
+                workload["tasks"] = workload["tasks"] + more["tasks"]
+        for workload in results["results"]:
+            workload["tasks"].sort(key=lambda task: list(TASKS).index(task["task"]))
+        yield results, read_comparisons(plan_directory / f"comparisons-{machine}.json")[kernel]
+
+
+def _is_complete(results: dict[str, Any]) -> bool:
+    """Tell whether a kernel's results are of every task: the job of one may have ended before them."""
+    return all(TASKS.keys() == {task["task"] for task in result["tasks"]} for result in results["results"])
 
 
 def judge_speed(plugin: Plugin, plan_directory: Path, directory: Path) -> int:
     """Tell which kernels are fast enough to be in the repository.
 
     One machine will do, and one workload there: the runtime goes by the results of the machine it runs on. A
-    kernel is not judged on a machine if it failed a task: summarize fails for it. The exit code is 1 if a
+    kernel is not judged on a machine if it failed a task, or lacks the result of one: the job of that task
+    fails for it. The exit code is 1 if a
     kernel is fast enough nowhere, or none is judged.
     """
     slow: dict[str, str] = {}  # each kernel judged: a line for each machine it is not fast enough on
     fast = set()
     for results, comparison in _read_evaluated(plan_directory, directory):
-        if failed_tasks(results):
+        if failed_tasks(results) or not _is_complete(results):
             continue
         workloads = as_workload_results(results)
         slow.setdefault(comparison.kernel, "")
@@ -598,8 +604,8 @@ def publish(plugin: Plugin, plan_directory: Path, directory: Path, measured_at: 
 
     Those of a kernel that failed a task, or is not fast enough, on their machine are not written, and the
     ones from before are removed, for the runtime not to go by them. Those that a change of the branch since
-    they were measured, at the commit measured_at, makes stale are dropped, and those without the result of a
-    task of PLACEMENTS.
+    they were measured, at the commit measured_at, makes stale are dropped, and those that lack the result of
+    a task.
     """
     changed = find_files_changed_since(measured_at, plugin)
     published: Counter[str] = Counter()
@@ -607,10 +613,9 @@ def publish(plugin: Plugin, plan_directory: Path, directory: Path, measured_at: 
     for results, comparison in _read_evaluated(plan_directory, directory):
         kernel, machine = Path(comparison.kernel), results["machine"]
         target, failures = results_file(kernel, machine), failed_tasks(results)
-        ran = {task["task"] for result in results["results"] for task in result["tasks"]}
         if not kernel.is_file() or is_stale(kernel, changed):
             dropped.append(f"- `{kernel}` on {machine}")
-        elif not failures and not PLACEMENTS.keys() <= ran:
+        elif not failures and not _is_complete(results):
             unfinished.append(f"- `{kernel}` on {machine}")
         elif not failures and any(
             is_fast_enough(result, comparison) for result in as_workload_results(results)
@@ -627,7 +632,7 @@ def publish(plugin: Plugin, plan_directory: Path, directory: Path, measured_at: 
         {
             "Not published: wrong, or not fast enough, on that machine": unfit,
             "Dropped: the branch changed them since they were measured": dropped,
-            f"Dropped: not every one of {', '.join(PLACEMENTS)} came to them": unfinished,
+            "Dropped: the job of a task ended before them": unfinished,
         },
     )
     return 0
