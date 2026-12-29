@@ -13,7 +13,7 @@ from utils import image as ci_image
 from utils.files import read_json, sha256_json, utc_now, write_json
 from utils.gh import ALLOWLIST_FILE, ConfigError, check_manual_trigger, summarize, write_outputs
 from utils.pr_scope import apply_pr_scope
-from utils.targets import runner, target
+from utils.targets import runner, selected_targets, target
 
 from e2e_perf.model_config import (
     DEFAULT_CONFIG,
@@ -63,7 +63,7 @@ def build(args: argparse.Namespace) -> dict:
     config = load_config(args.config)
     selected = groups(config, args.models, args.frameworks, args.targets)
     if not selected:
-        raise ConfigError("no group selected")
+        raise ConfigError(f"no group selected on {', '.join(sorted(selected_targets(args.targets)))}")
     out = args.out.resolve()
     if (out / "manifest.json").exists():
         raise ConfigError(f"plan already exists in {out}; choose a fresh output directory")

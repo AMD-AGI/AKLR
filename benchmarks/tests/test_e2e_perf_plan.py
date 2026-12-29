@@ -487,7 +487,7 @@ def test_a_pr_runs_on_the_machines_its_labels_name_and_skips_without_one(tmp_pat
     assert "add one or more of `ci:mi355x`, `ci:mi300x`" in capsys.readouterr().out.lower()
     # MI300X alone: the model has no recipe there
     assert run_pr(tmp_path, request, out="mi300x", labels=["ci:e2e-perf", "CI:MI300X"]) == 1
-    assert "no group selected" in capsys.readouterr().err
+    assert "no group selected on mi300x" in capsys.readouterr().err
     assert run_pr(tmp_path, request, out="both", labels=["ci:mi300x", "ci:e2e-perf", "ci:mi355x"]) == 0
     groups = read_json(tmp_path / "both/manifest.json")["groups"]
     assert [(g["model"]["id"], g["target"]["id"]) for g in groups] == [("glm53-fp4", "mi355x")]
