@@ -35,7 +35,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 266 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 249 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 256 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 259 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 242 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 285 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -56,7 +56,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01833, "baseline_ms": 0.01814}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0174, "baseline_ms": 0.01772}}
       ]
     },
     {
@@ -81,7 +81,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 269 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 275 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 286 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 290 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 252 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 278 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -102,7 +102,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01802, "baseline_ms": 0.01833}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0169, "baseline_ms": 0.01739}}
       ]
     },
     {
@@ -127,7 +127,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 263 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 277 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 265 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 301 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 269 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 277 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -148,7 +148,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01668, "baseline_ms": 0.01723}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01611, "baseline_ms": 0.017}}
       ]
     },
     {
@@ -173,7 +173,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 291 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 266 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 274 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 284 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 289 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 274 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -194,7 +194,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01632, "baseline_ms": 0.01728}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01619, "baseline_ms": 0.01716}}
       ]
     },
     {
@@ -219,7 +219,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 306 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 301 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 291 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 320 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 310 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 324 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -240,7 +240,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01635, "baseline_ms": 0.01735}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0163, "baseline_ms": 0.01712}}
       ]
     },
     {
@@ -265,7 +265,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 287 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 279 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 281 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 308 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 279 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 281 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -286,7 +286,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01635, "baseline_ms": 0.01728}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01642, "baseline_ms": 0.01745}}
       ]
     },
     {
@@ -311,7 +311,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 301 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 288 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 290 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 334 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 295 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 298 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -332,7 +332,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01768, "baseline_ms": 0.01991}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01775, "baseline_ms": 0.01962}}
       ]
     },
     {
@@ -357,7 +357,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 334 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 295 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 310 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 319 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 289 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 308 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -378,7 +378,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01765, "baseline_ms": 0.01977}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01794, "baseline_ms": 0.01985}}
       ]
     },
     {
@@ -403,7 +403,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 323 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 289 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 319 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 312 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 291 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 312 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -424,7 +424,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01783, "baseline_ms": 0.01995}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01795, "baseline_ms": 0.02001}}
       ]
     },
     {
@@ -449,7 +449,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 324 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 297 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 316 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 337 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 318 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 328 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -470,7 +470,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0179, "baseline_ms": 0.02013}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01792, "baseline_ms": 0.02009}}
       ]
     },
     {
@@ -495,7 +495,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 334 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 307 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 321 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 345 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 313 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 332 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -516,7 +516,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01808, "baseline_ms": 0.02046}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01805, "baseline_ms": 0.02025}}
       ]
     },
     {
@@ -541,7 +541,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 365 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 317 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 339 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 341 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 322 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 348 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -562,7 +562,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01855, "baseline_ms": 0.02066}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01866, "baseline_ms": 0.02055}}
       ]
     },
     {
@@ -587,7 +587,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 365 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 328 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 336 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 368 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 312 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 351 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -608,7 +608,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0185, "baseline_ms": 0.02074}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01867, "baseline_ms": 0.02064}}
       ]
     },
     {
@@ -633,7 +633,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 382 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 348 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 355 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 391 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 349 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 353 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -654,7 +654,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01889, "baseline_ms": 0.02113}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01894, "baseline_ms": 0.02101}}
       ]
     },
     {
@@ -679,7 +679,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 387 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 354 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 356 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 377 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 351 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 373 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -700,7 +700,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01901, "baseline_ms": 0.02125}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0189, "baseline_ms": 0.02105}}
       ]
     },
     {
@@ -725,7 +725,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 387 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 354 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 366 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 396 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 356 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 372 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -746,7 +746,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01906, "baseline_ms": 0.02113}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01892, "baseline_ms": 0.02114}}
       ]
     },
     {
@@ -771,7 +771,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 385 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 360 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 365 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 399 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 357 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 375 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -792,7 +792,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01904, "baseline_ms": 0.02118}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01906, "baseline_ms": 0.02121}}
       ]
     },
     {
@@ -817,7 +817,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 1555 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1518 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1495 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 1547 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1520 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1491 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -838,7 +838,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02084, "baseline_ms": 0.02798}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02094, "baseline_ms": 0.02799}}
       ]
     },
     {
@@ -863,7 +863,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 1564 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1556 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1518 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 1568 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1544 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1521 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -884,7 +884,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02092, "baseline_ms": 0.02797}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02102, "baseline_ms": 0.02801}}
       ]
     },
     {
@@ -909,7 +909,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 1597 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1577 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1546 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 1598 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1584 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1570 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -930,7 +930,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02108, "baseline_ms": 0.02812}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02127, "baseline_ms": 0.02818}}
       ]
     },
     {
@@ -955,7 +955,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 1606 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1592 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1560 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 1606 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1592 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1575 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -976,7 +976,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02109, "baseline_ms": 0.02806}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02112, "baseline_ms": 0.02821}}
       ]
     },
     {
@@ -1001,7 +1001,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 1657 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1642 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1621 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 1658 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1639 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1614 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -1022,7 +1022,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02133, "baseline_ms": 0.02837}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02124, "baseline_ms": 0.02837}}
       ]
     },
     {
@@ -1047,7 +1047,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 1713 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1686 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1664 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 1707 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1685 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1682 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -1068,7 +1068,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02147, "baseline_ms": 0.02839}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02142, "baseline_ms": 0.02846}}
       ]
     },
     {
@@ -1093,7 +1093,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 1716 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1696 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1686 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 1720 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1687 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1689 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -1114,7 +1114,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02147, "baseline_ms": 0.02851}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02162, "baseline_ms": 0.02862}}
       ]
     },
     {
@@ -1139,7 +1139,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 1742 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1716 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1730 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 1744 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1723 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1730 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -1160,7 +1160,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02182, "baseline_ms": 0.0284}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02167, "baseline_ms": 0.0285}}
       ]
     },
     {
@@ -1185,7 +1185,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 1762 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1751 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1757 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 1762 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1755 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1756 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -1206,7 +1206,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02177, "baseline_ms": 0.02849}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02175, "baseline_ms": 0.02854}}
       ]
     },
     {
@@ -1231,7 +1231,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 1784 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1764 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1775 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 1786 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1764 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1772 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -1252,7 +1252,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02182, "baseline_ms": 0.02858}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0219, "baseline_ms": 0.0287}}
       ]
     },
     {
@@ -1277,7 +1277,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 1813 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1795 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1787 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 1807 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1796 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1792 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -1298,7 +1298,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.022, "baseline_ms": 0.02874}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02204, "baseline_ms": 0.02886}}
       ]
     },
     {
@@ -1323,7 +1323,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 1820 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1810 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1799 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 1836 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1810 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1801 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -1344,7 +1344,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02212, "baseline_ms": 0.02886}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02209, "baseline_ms": 0.02892}}
       ]
     },
     {
@@ -1369,7 +1369,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 1835 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1812 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1821 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 1842 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1812 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1822 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -1390,7 +1390,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02211, "baseline_ms": 0.0289}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02217, "baseline_ms": 0.02904}}
       ]
     },
     {
@@ -1415,7 +1415,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 1952 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1925 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1902 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 1956 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1926 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1900 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -1436,7 +1436,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02244, "baseline_ms": 0.02943}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0227, "baseline_ms": 0.02956}}
       ]
     },
     {
@@ -1461,7 +1461,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 1962 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1924 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1918 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 1957 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1931 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1914 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -1482,7 +1482,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02248, "baseline_ms": 0.02953}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02276, "baseline_ms": 0.02966}}
       ]
     },
     {
@@ -1507,7 +1507,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 1984 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1965 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1967 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 1991 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1971 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1958 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -1528,7 +1528,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02256, "baseline_ms": 0.02968}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02287, "baseline_ms": 0.02982}}
       ]
     },
     {
@@ -1553,7 +1553,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 2029 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1986 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1995 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 2020 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1998 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 1988 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -1574,7 +1574,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02282, "baseline_ms": 0.02984}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02291, "baseline_ms": 0.02999}}
       ]
     },
     {
@@ -1599,7 +1599,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 2035 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2020 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2023 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 2037 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2014 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2015 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -1620,7 +1620,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02279, "baseline_ms": 0.02991}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02299, "baseline_ms": 0.0301}}
       ]
     },
     {
@@ -1645,7 +1645,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 2071 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2055 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2060 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 2069 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2046 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2049 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -1666,7 +1666,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0227, "baseline_ms": 0.03012}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02307, "baseline_ms": 0.03031}}
       ]
     },
     {
@@ -1691,7 +1691,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 2095 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2050 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2072 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 2081 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2060 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2057 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -1712,7 +1712,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02272, "baseline_ms": 0.03016}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02308, "baseline_ms": 0.0304}}
       ]
     },
     {
@@ -1737,7 +1737,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 534 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 535 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 566 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 570 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 515 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 559 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -1758,7 +1758,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02276, "baseline_ms": 0.02416}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02321, "baseline_ms": 0.02403}}
       ]
     },
     {
@@ -1783,7 +1783,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 598 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 564 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 562 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 588 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 518 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 553 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -1804,7 +1804,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0228, "baseline_ms": 0.02429}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02327, "baseline_ms": 0.02426}}
       ]
     },
     {
@@ -1829,7 +1829,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 547 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 582 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 563 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 573 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 547 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 519 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -1850,7 +1850,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0231, "baseline_ms": 0.02441}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02326, "baseline_ms": 0.02419}}
       ]
     },
     {
@@ -1875,7 +1875,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 594 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 571 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 575 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 542 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 565 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 602 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -1896,7 +1896,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02295, "baseline_ms": 0.02448}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02331, "baseline_ms": 0.02403}}
       ]
     },
     {
@@ -1921,7 +1921,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 580 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 595 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 580 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 596 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 592 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 582 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -1942,7 +1942,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0231, "baseline_ms": 0.02432}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02345, "baseline_ms": 0.0244}}
       ]
     },
     {
@@ -1967,7 +1967,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 578 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 592 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 583 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 579 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 555 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 605 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -1988,7 +1988,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02313, "baseline_ms": 0.02456}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02337, "baseline_ms": 0.02429}}
       ]
     },
     {
@@ -2013,7 +2013,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 580 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 558 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 605 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 568 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 597 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 579 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -2034,7 +2034,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02335, "baseline_ms": 0.02436}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02347, "baseline_ms": 0.02446}}
       ]
     },
     {
@@ -2059,7 +2059,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 2289 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2284 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2287 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 2318 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2307 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2237 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -2080,7 +2080,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02433, "baseline_ms": 0.02847}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02452, "baseline_ms": 0.02834}}
       ]
     },
     {
@@ -2105,7 +2105,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 2280 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2309 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2268 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 2327 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2285 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2340 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -2126,7 +2126,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02438, "baseline_ms": 0.02847}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0246, "baseline_ms": 0.02826}}
       ]
     },
     {
@@ -2151,7 +2151,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 2363 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2383 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2396 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 2426 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2403 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2429 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -2172,7 +2172,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02477, "baseline_ms": 0.02864}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02493, "baseline_ms": 0.02848}}
       ]
     },
     {
@@ -2197,7 +2197,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 2388 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2386 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2420 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 2460 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2400 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2417 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -2218,7 +2218,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02471, "baseline_ms": 0.0287}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0251, "baseline_ms": 0.02854}}
       ]
     },
     {
@@ -2243,7 +2243,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 2473 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2406 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2458 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 2431 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2482 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2418 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -2264,7 +2264,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02482, "baseline_ms": 0.02869}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02506, "baseline_ms": 0.02883}}
       ]
     },
     {
@@ -2289,7 +2289,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 2495 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2431 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2507 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 2486 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2491 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2452 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -2310,7 +2310,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02475, "baseline_ms": 0.0288}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02517, "baseline_ms": 0.02864}}
       ]
     },
     {
@@ -2335,7 +2335,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 2512 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2446 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2518 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 2523 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2522 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2516 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -2356,7 +2356,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02479, "baseline_ms": 0.02878}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02519, "baseline_ms": 0.02867}}
       ]
     },
     {
@@ -2381,7 +2381,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 2520 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2492 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2503 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 2531 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2568 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2493 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -2402,7 +2402,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02502, "baseline_ms": 0.02895}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02524, "baseline_ms": 0.02881}}
       ]
     },
     {
@@ -2427,7 +2427,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 2553 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2511 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2510 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 2575 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2524 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2532 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -2448,7 +2448,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0251, "baseline_ms": 0.02902}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02529, "baseline_ms": 0.0287}}
       ]
     },
     {
@@ -2473,7 +2473,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 2608 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2581 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2593 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 2588 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2606 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2587 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -2494,7 +2494,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02512, "baseline_ms": 0.02899}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0254, "baseline_ms": 0.02884}}
       ]
     },
     {
@@ -2519,7 +2519,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 2652 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2623 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2587 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 2651 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2647 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2633 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -2540,7 +2540,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02517, "baseline_ms": 0.02904}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02546, "baseline_ms": 0.02874}}
       ]
     },
     {
@@ -2565,7 +2565,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 2680 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2603 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2631 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 2675 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2633 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2650 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -2586,7 +2586,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02469, "baseline_ms": 0.02911}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02494, "baseline_ms": 0.02897}}
       ]
     },
     {
@@ -2611,7 +2611,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 2689 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2642 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2683 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 2697 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2656 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2681 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -2632,7 +2632,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02492, "baseline_ms": 0.0292}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02515, "baseline_ms": 0.02889}}
       ]
     },
     {
@@ -2657,7 +2657,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 2721 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2678 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2686 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 2718 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2640 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2719 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -2678,7 +2678,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02505, "baseline_ms": 0.02952}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.025, "baseline_ms": 0.02908}}
       ]
     },
     {
@@ -2703,7 +2703,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 2732 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2672 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2706 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 2711 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2664 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2690 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -2724,7 +2724,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02501, "baseline_ms": 0.0293}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02509, "baseline_ms": 0.02912}}
       ]
     },
     {
@@ -2749,7 +2749,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 2736 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2718 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2758 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 2706 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2688 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2768 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -2770,7 +2770,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0251, "baseline_ms": 0.02916}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02514, "baseline_ms": 0.02892}}
       ]
     },
     {
@@ -2795,7 +2795,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 2777 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2725 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2786 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 2788 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2724 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2766 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -2816,7 +2816,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02496, "baseline_ms": 0.02921}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02527, "baseline_ms": 0.02909}}
       ]
     },
     {
@@ -2841,7 +2841,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 2881 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2841 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2879 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 2875 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2830 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2910 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -2862,7 +2862,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02524, "baseline_ms": 0.0294}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02549, "baseline_ms": 0.02928}}
       ]
     },
     {
@@ -2887,7 +2887,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 2861 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2842 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2884 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 2885 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2807 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2864 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -2908,7 +2908,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02537, "baseline_ms": 0.02949}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02547, "baseline_ms": 0.02941}}
       ]
     },
     {
@@ -2933,7 +2933,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 2924 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2877 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2936 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 2931 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2894 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2933 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -2954,7 +2954,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02539, "baseline_ms": 0.02956}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02554, "baseline_ms": 0.02952}}
       ]
     },
     {
@@ -2979,7 +2979,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 2946 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2901 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2935 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 2961 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2944 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2968 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -3000,7 +3000,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02554, "baseline_ms": 0.02971}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02566, "baseline_ms": 0.02966}}
       ]
     },
     {
@@ -3025,7 +3025,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 2989 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2945 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2937 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 2960 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2930 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2987 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -3046,7 +3046,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02567, "baseline_ms": 0.02963}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02563, "baseline_ms": 0.02949}}
       ]
     },
     {
@@ -3071,7 +3071,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 3019 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2953 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2981 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 3026 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2937 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 3032 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -3092,7 +3092,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02553, "baseline_ms": 0.02968}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02569, "baseline_ms": 0.02962}}
       ]
     },
     {
@@ -3117,7 +3117,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 3013 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2961 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2992 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 3011 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2951 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 3004 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -3138,7 +3138,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02553, "baseline_ms": 0.02977}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0257, "baseline_ms": 0.02963}}
       ]
     },
     {
@@ -3178,7 +3178,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02762, "baseline_ms": 0.04676}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02759, "baseline_ms": 0.04711}}
       ]
     },
     {
@@ -3218,7 +3218,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02781, "baseline_ms": 0.04732}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02799, "baseline_ms": 0.04768}}
       ]
     },
     {
@@ -3258,7 +3258,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02784, "baseline_ms": 0.04747}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02777, "baseline_ms": 0.04786}}
       ]
     },
     {
@@ -3298,7 +3298,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02793, "baseline_ms": 0.04784}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0281, "baseline_ms": 0.04827}}
       ]
     },
     {
@@ -3338,7 +3338,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02784, "baseline_ms": 0.04812}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02789, "baseline_ms": 0.04858}}
       ]
     },
     {
@@ -3378,7 +3378,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02789, "baseline_ms": 0.04823}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02813, "baseline_ms": 0.04872}}
       ]
     },
     {
@@ -3418,7 +3418,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02817, "baseline_ms": 0.04867}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02812, "baseline_ms": 0.04912}}
       ]
     },
     {
@@ -3458,7 +3458,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02817, "baseline_ms": 0.04879}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02841, "baseline_ms": 0.04928}}
       ]
     },
     {
@@ -3498,7 +3498,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02835, "baseline_ms": 0.04917}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02839, "baseline_ms": 0.04973}}
       ]
     },
     {
@@ -3538,7 +3538,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02849, "baseline_ms": 0.04951}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02851, "baseline_ms": 0.04988}}
       ]
     },
     {
@@ -3578,7 +3578,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02825, "baseline_ms": 0.04958}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02862, "baseline_ms": 0.04996}}
       ]
     },
     {
@@ -3618,7 +3618,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0284, "baseline_ms": 0.04964}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02854, "baseline_ms": 0.05014}}
       ]
     },
     {
@@ -3658,7 +3658,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02855, "baseline_ms": 0.04188}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02849, "baseline_ms": 0.04206}}
       ]
     },
     {
@@ -3698,7 +3698,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0286, "baseline_ms": 0.04191}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02872, "baseline_ms": 0.04245}}
       ]
     },
     {
@@ -3738,7 +3738,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02873, "baseline_ms": 0.04198}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02873, "baseline_ms": 0.04225}}
       ]
     },
     {
@@ -3778,7 +3778,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0291, "baseline_ms": 0.04208}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0289, "baseline_ms": 0.04245}}
       ]
     },
     {
@@ -3818,7 +3818,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02911, "baseline_ms": 0.04204}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02884, "baseline_ms": 0.04223}}
       ]
     },
     {
@@ -3858,7 +3858,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02911, "baseline_ms": 0.04201}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02911, "baseline_ms": 0.04248}}
       ]
     },
     {
@@ -3898,7 +3898,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0293, "baseline_ms": 0.0423}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02889, "baseline_ms": 0.04211}}
       ]
     },
     {
@@ -3938,7 +3938,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02934, "baseline_ms": 0.04206}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02916, "baseline_ms": 0.04237}}
       ]
     },
     {
@@ -3978,7 +3978,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02917, "baseline_ms": 0.04222}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02917, "baseline_ms": 0.04248}}
       ]
     },
     {
@@ -4018,7 +4018,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02923, "baseline_ms": 0.04215}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02919, "baseline_ms": 0.04237}}
       ]
     },
     {
@@ -4058,7 +4058,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02959, "baseline_ms": 0.0424}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02968, "baseline_ms": 0.04252}}
       ]
     },
     {
@@ -4098,7 +4098,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02938, "baseline_ms": 0.04249}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02967, "baseline_ms": 0.0433}}
       ]
     },
     {
@@ -4138,7 +4138,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02946, "baseline_ms": 0.04288}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02966, "baseline_ms": 0.04365}}
       ]
     },
     {
@@ -4178,7 +4178,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03142, "baseline_ms": 0.04329}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03112, "baseline_ms": 0.04401}}
       ]
     },
     {
@@ -4218,7 +4218,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03148, "baseline_ms": 0.04353}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03116, "baseline_ms": 0.04369}}
       ]
     },
     {
@@ -4258,7 +4258,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03144, "baseline_ms": 0.04371}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03119, "baseline_ms": 0.04404}}
       ]
     },
     {
@@ -4298,7 +4298,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03156, "baseline_ms": 0.04405}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03115, "baseline_ms": 0.04414}}
       ]
     },
     {
@@ -4338,7 +4338,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03165, "baseline_ms": 0.04424}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03135, "baseline_ms": 0.04464}}
       ]
     },
     {
@@ -4378,7 +4378,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03135, "baseline_ms": 0.04465}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03117, "baseline_ms": 0.04484}}
       ]
     },
     {
@@ -4418,7 +4418,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03139, "baseline_ms": 0.04523}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03121, "baseline_ms": 0.04549}}
       ]
     },
     {
@@ -4458,7 +4458,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03144, "baseline_ms": 0.04581}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03133, "baseline_ms": 0.04611}}
       ]
     },
     {
@@ -4498,7 +4498,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03109, "baseline_ms": 0.04594}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03144, "baseline_ms": 0.04639}}
       ]
     },
     {
@@ -4538,7 +4538,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03114, "baseline_ms": 0.04646}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03142, "baseline_ms": 0.0468}}
       ]
     },
     {
@@ -4578,7 +4578,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0311, "baseline_ms": 0.0468}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03156, "baseline_ms": 0.04729}}
       ]
     },
     {
@@ -4618,7 +4618,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03154, "baseline_ms": 0.04699}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03153, "baseline_ms": 0.0475}}
       ]
     },
     {
@@ -4658,7 +4658,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03144, "baseline_ms": 0.0474}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0318, "baseline_ms": 0.04795}}
       ]
     },
     {
@@ -4698,7 +4698,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03162, "baseline_ms": 0.04761}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03164, "baseline_ms": 0.04795}}
       ]
     },
     {
@@ -4738,7 +4738,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03189, "baseline_ms": 0.04827}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0318, "baseline_ms": 0.04854}}
       ]
     },
     {
@@ -4778,7 +4778,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03197, "baseline_ms": 0.04874}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03202, "baseline_ms": 0.04902}}
       ]
     },
     {
@@ -4818,7 +4818,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03202, "baseline_ms": 0.04887}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03215, "baseline_ms": 0.04928}}
       ]
     },
     {
@@ -4858,7 +4858,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03211, "baseline_ms": 0.04926}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03232, "baseline_ms": 0.04962}}
       ]
     },
     {
@@ -4898,7 +4898,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03225, "baseline_ms": 0.04954}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03237, "baseline_ms": 0.0499}}
       ]
     },
     {
@@ -4938,7 +4938,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03244, "baseline_ms": 0.04966}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03249, "baseline_ms": 0.05022}}
       ]
     },
     {
@@ -4978,7 +4978,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03247, "baseline_ms": 0.05005}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03275, "baseline_ms": 0.0506}}
       ]
     },
     {
@@ -5018,7 +5018,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03249, "baseline_ms": 0.05023}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03257, "baseline_ms": 0.05059}}
       ]
     },
     {
@@ -5058,7 +5058,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03248, "baseline_ms": 0.05055}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03274, "baseline_ms": 0.05094}}
       ]
     },
     {
@@ -5098,7 +5098,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03263, "baseline_ms": 0.05072}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03257, "baseline_ms": 0.05106}}
       ]
     },
     {
@@ -5138,7 +5138,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03522, "baseline_ms": 0.044}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03624, "baseline_ms": 0.04441}}
       ]
     },
     {
@@ -5178,7 +5178,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03522, "baseline_ms": 0.04419}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03531, "baseline_ms": 0.04455}}
       ]
     },
     {
@@ -5218,7 +5218,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03514, "baseline_ms": 0.04416}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03633, "baseline_ms": 0.04488}}
       ]
     },
     {
@@ -5258,7 +5258,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03507, "baseline_ms": 0.04448}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03588, "baseline_ms": 0.04467}}
       ]
     },
     {
@@ -5298,7 +5298,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03481, "baseline_ms": 0.04454}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03441, "baseline_ms": 0.04433}}
       ]
     },
     {
@@ -5338,7 +5338,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03565, "baseline_ms": 0.04467}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03557, "baseline_ms": 0.04523}}
       ]
     },
     {
@@ -5378,7 +5378,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03547, "baseline_ms": 0.04489}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03613, "baseline_ms": 0.04579}}
       ]
     },
     {
@@ -5418,7 +5418,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0366, "baseline_ms": 0.04548}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03607, "baseline_ms": 0.04605}}
       ]
     },
     {
@@ -5458,7 +5458,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03579, "baseline_ms": 0.04573}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03737, "baseline_ms": 0.04635}}
       ]
     },
     {
@@ -5498,7 +5498,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03664, "baseline_ms": 0.04616}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03718, "baseline_ms": 0.04663}}
       ]
     },
     {
@@ -5538,7 +5538,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03651, "baseline_ms": 0.04659}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0374, "baseline_ms": 0.0469}}
       ]
     },
     {
@@ -5578,7 +5578,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03568, "baseline_ms": 0.04724}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03709, "baseline_ms": 0.04763}}
       ]
     },
     {
@@ -5618,7 +5618,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03696, "baseline_ms": 0.04774}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03703, "baseline_ms": 0.0481}}
       ]
     },
     {
@@ -5658,7 +5658,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03708, "baseline_ms": 0.04832}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03619, "baseline_ms": 0.04874}}
       ]
     },
     {
@@ -5698,7 +5698,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03684, "baseline_ms": 0.04887}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03643, "baseline_ms": 0.04947}}
       ]
     },
     {
@@ -5738,7 +5738,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03606, "baseline_ms": 0.04973}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03793, "baseline_ms": 0.04996}}
       ]
     },
     {
@@ -5778,7 +5778,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03662, "baseline_ms": 0.05021}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03721, "baseline_ms": 0.05053}}
       ]
     },
     {
@@ -5818,7 +5818,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03708, "baseline_ms": 0.05064}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03732, "baseline_ms": 0.05095}}
       ]
     },
     {
@@ -5858,7 +5858,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03731, "baseline_ms": 0.05099}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03642, "baseline_ms": 0.05153}}
       ]
     }
   ]
