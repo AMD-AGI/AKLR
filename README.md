@@ -106,7 +106,8 @@ python3 -m aklr evaluate \
 | 代码规范 | [docs/code_style.md](docs/code_style.md) |
 | 怎么参与开发 | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | 必须遵守的规则 | [AGENTS.md](AGENTS.md)，对人和 agent 都适用 |
+| 给 agent 用的 skill 和 kernel 优化知识 | [harness/README.md](harness/README.md) |
 
 ## License
 
-AKLR 使用 MIT 许可证，见 [LICENSE](LICENSE)。部分 kernel 的源码改编自 Apache-2.0 许可的项目，这部分见 [LICENSE-APACHE](LICENSE-APACHE)。
+AKLR 使用 MIT 许可证，见 [LICENSE](LICENSE)。部分 kernel 的源码，以及 `harness/knowledge/kernel-optimization-book/analysis/` 下的 `hotspot_analyzer.py` 和 `pmc_l2_analyzer.py`，改编自 Apache-2.0 许可的项目，这部分见 [LICENSE-APACHE](LICENSE-APACHE)。`harness/skills/tdd/` 改编自 Matt Pocock 的 MIT 许可项目，许可证见该目录下的 LICENSE。
