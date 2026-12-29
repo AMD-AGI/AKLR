@@ -235,7 +235,7 @@ def evaluate_kernel(
                 else:
                     if ranks not in processes:
                         start = functools.partial(_setup, operator) if distributed else None
-                        processes[ranks] = Processes(devices[:ranks], distributed, start)
+                        processes[ranks] = Processes(devices[:ranks], distributed, start, kernel.env)
                     outcome = processes[ranks].call(
                         functools.partial(task.run, parts[ranks], operator, seeds)
                     )

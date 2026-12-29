@@ -81,12 +81,14 @@ class RaceTask(Task):
             call_kernel = functools.partial(_call_on_ranks, ranks.size, call_kernel)
             mode = "daemon"  # one emulator for all the processes
         emulators = self._of_thread.__dict__
-        key = f"{kernel.arch} {mode}"
+        # an emulator keeps the env it started with: one per env
+        key = f"{kernel.arch} {mode} {sorted(kernel.env.items())}"
         error = None
         before = 0
         try:
             if key not in emulators:
-                emulators[key] = _start(presets[0], mode)  # the plain GPU: its variants sort after it
+                # the plain GPU: its variants sort after it
+                emulators[key] = _start(presets[0], mode, kernel.env)
             before = len(emulators[key].reports)
             emulators[key].session.run(call_kernel, timeout=TIMEOUT_S)
         except (TimeoutError, rocjitsu.RemoteError, rocjitsu.WorkerError) as e:  # it raised, or died
@@ -99,7 +101,7 @@ class RaceTask(Task):
         return read_reports(emulator.reports[before:], emulator.compiled, error)
 
 
-def _start(preset: str, mode: str) -> _Emulator:
+def _start(preset: str, mode: str, env: dict[str, str]) -> _Emulator:
     import rocjitsu
 
     directory = tempfile.TemporaryDirectory()
@@ -110,7 +112,7 @@ def _start(preset: str, mode: str) -> _Emulator:
         "require_all_plugins": True,  # without it, a plugin that does not load is left out
         "sinks": {"types": ["file"], "dir": directory.name},
     }
-    environment = {
+    environment = env | {
         "PYTHONPATH": ":".join(filter(None, sys.path)),  # the operators' modules
         "HSA_ENABLE_SDMA": "0",  # copies by the emulated copy engine take ten times as long
         "HSA_ENABLE_IPC_MODE_LEGACY": "1",  # the way to share memory between ranks that the emulator has

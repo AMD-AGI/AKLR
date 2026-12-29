@@ -91,10 +91,16 @@ def _content(file: Path, text: str) -> Any:
     """Take from a file what results depend on: no comments, and no description of a kernel."""
     if file.suffix == ".py":
         return hash_code(text)
-    data = json.loads(text)
     if file.name == "stack.json":
+        data = json.loads(text)
         return data["aiter"], data["aiter_image"]
+    data = read_kernel_at(text)
     return data["operator"], _code_hash(data), data["workloads"]
+
+
+def read_kernel_at(text: str) -> dict[str, Any]:
+    """Read the JSON of a kernel's file as it is at a commit: one from before there was env has none."""
+    return {"env": {}} | json.loads(text)
 
 
 def is_stale(kernel: Path, changed: frozenset[str]) -> bool:
@@ -153,7 +159,7 @@ def read_kernels_at(commit: str, directory: Path, machine: Machine) -> list[dict
     """
     kernels = []
     for file in sorted(_files_at(commit, directory)):
-        data = json.loads(_text_at(commit, Path(file)))
+        data = read_kernel_at(_text_at(commit, Path(file)))
         code_hash = _code_hash(data)
         speedups = [
             (result.workload, speedup(result))
@@ -183,7 +189,8 @@ def compare(kernel: Path, machine: Machine, base: str | None) -> dict[str, list[
     else:
         kept = _find_code_hashes(kernel.parent)
         for other in read_kernels_at(base, kernel.parent, machine):
-            if other["operator"] != data["operator"]:
+            # under another env, speedups are over another baseline
+            if other["operator"] != data["operator"] or other["env"] != data["env"]:
                 continue
             if other["code_hash"] == own:
                 before += other["workloads"]
@@ -250,9 +257,8 @@ def _is_same(workload: Workload, other: Workload) -> bool:
 
 def _code_hash(data: dict[str, Any]) -> str:
     """Work out Kernel.code_hash from the JSON of a kernel's file, without its operator."""
-    fields = {
-        field: data[field] for field in ("operator", "arch", "language", "requires", "entry", "sources")
-    }
+    names = ("operator", "arch", "language", "requires", "entry", "sources", "env")
+    fields = {field: data[field] for field in names}
     fields["compile_flags"] = tuple(data.get("compile_flags", ()))
     return Kernel(id="", description="", authors=(), workloads=(), **fields).code_hash()
 

@@ -65,6 +65,24 @@ def test_kernels_go_through_the_tasks_and_the_runtime_uses_the_one_that_qualifie
 
 
 @needs_gpu
+def test_a_kernel_is_tested_with_its_env_set(operator, monkeypatch):
+    monkeypatch.setattr(operator, "env_vars", ("AKLR_TEST_ENV",))
+    monkeypatch.delenv("AKLR_TEST_ENV", raising=False)
+    right_with_env = HEAD + (  # wrong where the variable is not set
+        "    import os\n    return a + b if os.environ.get('AKLR_TEST_ENV') == '1' else a - b\n"
+    )
+    kernel = kernel_file([workload(4)], right_with_env)
+    write(operator, "000000b1", kernel | {"env": {"AKLR_TEST_ENV": "1"}}, results=None)
+    write(operator, "000000b2", kernel, results=None)
+
+    paths = kernel_files([directory(operator)], device_arch=None)
+    correctness = [TASKS["correctness"]]
+    with_env, without = evaluate(paths, correctness, [torch.cuda.current_device()], seed=0, repeats=1)
+    assert (with_env.kernel, without.kernel) == ("000000b1", "000000b2")
+    assert with_env.results[0].tasks[0].passed and not without.results[0].tasks[0].passed
+
+
+@needs_gpu
 @needs_hip
 def test_a_hip_kernel_goes_through_the_tasks_and_the_runtime_uses_it(operator):
     write(operator, "000000b1", hip_kernel_file([workload(ROWS)]), results=None)

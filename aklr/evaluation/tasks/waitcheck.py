@@ -53,7 +53,7 @@ def _check_kernel(
         if torch.distributed.get_rank() != 0:
             return True, None  # rank 0 checks, and the runner merges the ranks' results
     with tempfile.TemporaryDirectory() as directory:
-        processes = Processes(devices, distributed=issubclass(operator, DistOperator))
+        processes = Processes(devices, distributed=issubclass(operator, DistOperator), env=kernel.env)
         try:
             outcome = processes.call(functools.partial(_compile, kernel, operator, seeds, directory))
         finally:

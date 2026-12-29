@@ -22,8 +22,8 @@ class Operator(Hashed):
     """One operator: its interface, its right answer, what it must beat, and how its test inputs are
     made. A call is its inputs by name, as Definition.bind gives them.
 
-    An operator sets every field below, and may override supports, fingerprint and infer_outputs. The
-    methods after them are the framework's: an operator leaves them as they are.
+    An operator sets every field below but env_vars, and may override supports, fingerprint and
+    infer_outputs. The methods after them are the framework's: an operator leaves them as they are.
     """
 
     name: str  # engine.function@version, the version that of the function's interface
@@ -32,6 +32,9 @@ class Operator(Hashed):
     reference: type[Reference]
     baseline: type[Baseline]
     initializer: type[Initializer]
+    # The environment variables that change the engine's function, the only ones a kernel's env may set. A
+    # kernel of empty env is used whatever they are: supports or the workload tells apart calls they change.
+    env_vars: tuple[str, ...] = ()
 
     @classmethod
     def supports(cls, call: dict[str, Any]) -> bool:

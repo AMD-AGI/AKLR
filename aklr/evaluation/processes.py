@@ -2,19 +2,25 @@
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
 import multiprocessing
+import os
 import queue
 import socket
+import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from multiprocessing.connection import Connection, wait
 from typing import Any, TypeVar
+
+from aklr.core.platform.env import environment_set
 
 T = TypeVar("T")
 R = TypeVar("R")
 
 # a call: a kernel's every workload going through a task. One stuck would keep the evaluation waiting for ever
 TIMEOUT_S = 1800
+# held while os.environ is set to start processes: kernels start on several threads
+_STARTING = threading.Lock()
 
 
 def each_on_a_device(fn: Callable[[T, int], R], items: list[T], devices: list[int]) -> Iterator[R]:
@@ -45,7 +51,11 @@ class Processes:
     """
 
     def __init__(
-        self, devices: list[int], distributed: bool, start: Callable[[], None] | None = None
+        self,
+        devices: list[int],
+        distributed: bool,
+        start: Callable[[], None] | None = None,
+        env: Mapping[str, str] | None = None,
     ) -> None:
         context = multiprocessing.get_context("spawn")
         port = None
@@ -55,14 +65,16 @@ class Processes:
                 port = probe.getsockname()[1]  # a free one, for the group to meet at
         self._devices = devices
         self._distributed = distributed
+        env = dict(env or {})
         self._processes = []  # (process, the connection to it), by rank
-        for rank, device in enumerate(devices):
-            ours, theirs = context.Pipe()
-            member = (rank, len(devices), port) if port is not None else None
-            process = context.Process(target=_serve, args=(device, member, start, theirs))
-            process.start()
-            theirs.close()
-            self._processes.append((process, ours))
+        with _STARTING, environment_set(env):  # spawn copies os.environ
+            for rank, device in enumerate(devices):
+                ours, theirs = context.Pipe()
+                member = (rank, len(devices), port) if port is not None else None
+                process = context.Process(target=_serve, args=(device, member, start, env, theirs))
+                process.start()
+                theirs.close()
+                self._processes.append((process, ours))
 
     def call(self, fn: Callable[[], R], timeout: float = TIMEOUT_S) -> list[R] | Exception:
         """fn() in every process at once: what each returned, in the order of devices. An exception where
@@ -112,17 +124,24 @@ class Processes:
 
 
 def _serve(
-    device: int, member: tuple[int, int, int] | None, start: Callable[[], None] | None, connection: Connection
+    device: int,
+    member: tuple[int, int, int] | None,
+    start: Callable[[], None] | None,
+    env: dict[str, str],
+    connection: Connection,
 ) -> None:
     """In a process: each call received is run and what it returned sent back, or what it raised, as text:
     not every exception pickles. It ends when killed, or when the evaluation is gone. member is its rank,
-    how many ranks there are and the port they meet at.
+    how many ranks there are and the port they meet at; env what it must find set.
     """
     import torch
 
     torch.cuda.set_device(device)
     with torch.device("cuda", device), torch.no_grad():
         try:
+            unset = {name: value for name, value in env.items() if os.environ.get(name) != value}
+            if unset:
+                raise RuntimeError(f"the process was started without {unset} set")
             if member is not None:
                 rank, size, port = member
                 torch.distributed.init_process_group(

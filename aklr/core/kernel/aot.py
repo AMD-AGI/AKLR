@@ -18,6 +18,7 @@ from aklr.core.kernel.build import BUILDERS, DslBuilder, artifact_path, cache_di
 from aklr.core.logger import logger
 from aklr.core.operator import Operator
 from aklr.core.platform.device import Arch
+from aklr.core.platform.env import environment_set
 from aklr.core.platform.versions import toolchain, unsatisfied_requirements
 
 
@@ -90,9 +91,10 @@ def _compile(kernels: list[tuple[Kernel, type[Operator]]], directory: Path) -> f
             builder.load(kernel, cache)  # raises here, not in serving, where it cannot be loaded
             continue
         precompile = builder.load(replace(kernel, entry=kernel.precompile), cache)
-        for workload in kernel.workloads:
-            for inputs in operator.inputs_from_workload(workload, seed=0):
-                precompile(**inputs)
+        with environment_set(kernel.env):  # the inputs evaluation makes
+            for workload in kernel.workloads:
+                for inputs in operator.inputs_from_workload(workload, seed=0):
+                    precompile(**inputs)
         if not any(compiled.glob("*/*")):
             raise RuntimeError(f"{kernel.precompile} compiles nothing")
     # not read by what loads the artifact

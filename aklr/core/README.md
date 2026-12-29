@@ -66,6 +66,8 @@ aklr/plugins/aiter/gemm/
 | `baseline` | 引擎自己的实现。`run` 调用引擎原来的函数。它还规定一次调用怎么计时，kernel 用同样的方法计时 |
 | `initializer` | 为一条 workload 生成测试输入。默认的 `Initializer` 只能处理不带 trace 的 workload：标量用写明的取值，浮点张量用随机数。其他情况要写自己的子类，重写 `generate` |
 
+还有一个可以不写的字段 `env_vars`：会改变引擎这个函数行为的环境变量名, 只能设置这里列出的变量。
+
 下面是一个最小的例子，改自 `tests/fake_op/operator.py`。它计算 `y = a + b`：
 
 ```python
@@ -175,6 +177,7 @@ class Sum(Operator):
   "language": "triton",
   "requires": {"triton": ">=3.8"},
   "entry": "kernel.py::run",
+  "env": {},
   "sources": {
     "kernel.py": "def run(a, b, negate=False):\n    return -(a + b) if negate else a + b\n"
   }
@@ -193,9 +196,16 @@ class Sum(Operator):
 | `entry` | 入口，写成 `文件::函数`，见 3.3 | 文件在 `sources` 里 |
 | `precompile` | 提前编译时调用的函数，写成 `文件::函数`，见 3.4.1 | 可以不写。只用于 `triton` 和 `flydsl` |
 | `compile_flags` | 编译选项，见 3.4.2 | 可以不写。只用于 `hip` |
+| `env` | 这个 kernel 的 workload 所要求的环境变量，例如 `{"AITER_SITUV2_A8W4": "1"}` | 必须写，不需要时写 `{}`。变量名必须在算子的 `env_vars` 里，值是字符串 |
 | `sources` | 源码。一个字典，键是文件名，值是文件的内容 | 路径不能是绝对路径，不能含 `..` |
 
 不能有表里没有的字段。
+
+`env` 不是 kernel 自己的配置，kernel 的源码仍然不能读环境变量。它说明这个 kernel 的 workload 只在这些环境变量下成立，例如引擎要在设置了某个变量时才把激活量化成 FP8：
+
+- 评测时，评测这个 kernel 的进程一启动就设好这些变量，Reference、Baseline 和 Initializer 也在这些变量下运行。
+- 运行时，只有当前进程里这些变量的值和 `env` 完全相同时，这个 kernel 才会被选中，见第 5 节。AKLR 不替引擎设置这些变量，要由部署的人设置。
+- `env` 算在 `code_hash` 里，改了 `env`，原来的结果就失效。
 
 ### 3.2 workload
 
@@ -458,7 +468,7 @@ aklr/data/aot/gfx950/
 另外，下面的 kernel 整个不会被使用：
 
 - 没有在本机这种型号的 GPU 上测出来的结果文件。在同一种架构的另一种型号上测出来的结果不算，例如 MI355X 上的结果不用于 MI350X。
-- 结果文件是用另一份源码测出来的。kernel 的 `sources`、`entry`、`language`、`requires` 或 `compile_flags` 改动后，原来的结果不再有效，要重新评测。只增加 workload 不影响已有的结果。
+- 结果文件是用另一份源码测出来的。kernel 的 `sources`、`entry`、`language`、`requires`、`compile_flags` 或 `env` 改动后，原来的结果不再有效，要重新评测。只增加 workload 不影响已有的结果。
 - 本机安装的库不满足 kernel 或算子的 `requires`。
 - 架构与本机的 GPU 不同。
 
@@ -471,10 +481,10 @@ aklr/data/aot/gfx950/
 引擎每次调用一个被接管的函数，运行时按下面的步骤选 kernel。任何一步选不出来，这次调用就运行引擎自己的实现。
 
 1. 这个算子在本机没有任何可以使用的 kernel：不选。
-2. 计算这次调用的指纹（`fingerprint`）。同一个指纹只选一次，之后直接用上次的结果。
+2. 计算这次调用的指纹（`fingerprint`），再加上算子 `env_vars` 里各变量当前的值。两者都相同的调用只选一次，之后直接用上次的结果。
 3. 第一次见到这个指纹时，正在录制 CUDA graph：这一次不选，因为 kernel 还没有编译，不能在录制的过程中编译。
 4. 算子不支持这次调用（`supports` 返回 `False`）：不选。
-5. 把这次调用读成一条 workload，找出符合条件的 kernel：它有一条 workload 包含这次调用，并且它在这条 workload 上合格。
+5. 把这次调用读成一条 workload，找出符合条件的 kernel：它有一条 workload 包含这次调用，它在这条 workload 上合格，并且它的 `env` 里每个变量都和当前进程里的值相同。`env` 为 `{}` 的 kernel 不受环境变量限制。
 6. 如果其中有固定大小的 workload，只在这些里面选，因为它们的加速比正是在这个大小上测出来的。没有的话，在带范围的 workload 里面选。
 7. 选加速比最高的那个 kernel。
 

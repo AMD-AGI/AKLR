@@ -3,6 +3,7 @@
 
 import inspect
 import itertools
+import os
 import re
 import types
 from collections import OrderedDict
@@ -30,15 +31,16 @@ class Choice:
 
 _tables: dict[tuple[type[Operator], str, str], tuple[Row, ...]] = {}  # by operator, arch and machine
 _has_kernels: dict[type[Operator], bool] = {}  # whether the operator has a kernel on any GPU here
-# by operator and fingerprint, the one longest unused first
-_choices: OrderedDict[tuple[type[Operator], tuple[Any, ...]], Choice | None] = OrderedDict()
+# by operator, the values of its env_vars and fingerprint, the one longest unused first
+_Key = tuple[type[Operator], tuple[str | None, ...], tuple[Any, ...]]
+_choices: OrderedDict[_Key, Choice | None] = OrderedDict()
 _runs: dict[str, Callable[..., Any]] = {}  # a kernel's function, by its code hash
 _dispatcher_count = itertools.count()  # numbers dispatcher's custom ops
 
 
 def select(operator: type[Operator], args: tuple[Any, ...], kwargs: Mapping[str, Any]) -> Choice | None:
-    """The kernel for this call: the fastest of those qualified here on a workload containing it, None where
-    there is none. It runs and builds nothing.
+    """The kernel for this call: the fastest of those qualified here on a workload containing it and whose
+    env is as the environment is, None where there is none. It runs and builds nothing.
     """
     if torch.compiler.is_compiling():  # no pick is to be fixed in compiled code
         return None
@@ -48,7 +50,7 @@ def select(operator: type[Operator], args: tuple[Any, ...], kwargs: Mapping[str,
         _has_kernels[operator] = any(_table(operator, gpu) for gpu in gpus)
     if not _has_kernels[operator]:  # before the call is looked at: an engine asks at every call
         return None
-    key = (operator, operator.fingerprint(call))
+    key = (operator, _environment(operator), operator.fingerprint(call))
     if key in _choices:
         _choices.move_to_end(key)
         return _choices[key]
@@ -122,12 +124,22 @@ def torch_custom_op(operator: type[Operator], fn: Callable[..., Any], name: str)
     return op
 
 
+def _environment(operator: type[Operator]) -> tuple[str | None, ...]:
+    """The values of the operator's env_vars, which a choice is kept by too."""
+    return tuple(os.environ.get(name) for name in operator.env_vars)
+
+
 def _choose(operator: type[Operator], call: dict[str, Any], device: torch.device) -> Choice | None:
     """The choice for a call select has not seen."""
     if not operator.supports(call):
         return None
     workload = operator.workload_from_call(call)
-    rows = [row for row in _table(operator, device) if row.workload.contains(workload)]
+    rows = [
+        row
+        for row in _table(operator, device)
+        if row.workload.contains(workload)
+        and all(os.environ.get(name) == value for name, value in row.kernel.env.items())
+    ]
     # a workload fixed in full first: its speedup was measured at this call's sizes
     rows = [row for row in rows if operator.is_fixed(row.workload)] or rows
     if not rows:

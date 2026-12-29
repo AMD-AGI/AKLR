@@ -37,6 +37,8 @@ class Kernel:
     requires: dict[str, str]  # library -> version specifier, such as {"triton": ">=3.8"}
     entry: str  # file::function, called as the operator's function is
     sources: dict[str, str]  # file -> source
+    # environment variables it is tested and used under, each one of its operator's env_vars
+    env: dict[str, str]
     # file::function, called as entry is, that compiles what entry launches; None: not compiled ahead
     precompile: str | None = None
     compile_flags: tuple[str, ...] = ()  # hip only: given to hipcc after AKLR's own, so they win
@@ -67,6 +69,7 @@ class Kernel:
             sources=data["sources"],
             precompile=data.get("precompile"),
             compile_flags=_compile_flags(data),
+            env=data["env"],
         )
         if not kernel.description:
             raise ValueError("the description is empty")
@@ -84,6 +87,7 @@ class Kernel:
             except InvalidSpecifier:
                 raise ValueError(f"requires {name}: {specifier!r} is not a version specifier") from None
         _check_sources(kernel)
+        _check_env(kernel, operator)
         return kernel
 
     def to_json(self) -> dict[str, Any]:
@@ -100,15 +104,16 @@ class Kernel:
             "entry": self.entry,
             **precompile,
             **compile_flags,
+            "env": self.env,
             "sources": self.sources,
         }
 
     def code_hash(self) -> str:
         """sha256 of the kernel's code, its workloads left out: adding one keeps the others' results. So is
-        precompile, which changes nothing of a call. Results are checked against it, and build names its
-        directory after it.
+        precompile, which changes nothing of a call; env is in it. Results are checked against it, and build
+        names its directory after it.
         """
-        code = [self.language, self.requires, self.entry, self.sources]
+        code = [self.language, self.requires, self.entry, self.sources, self.env]
         if self.compile_flags:  # only then, so that kernels without keep their hash and results
             code.append(self.compile_flags)
         return hashlib.sha256(json.dumps(code, sort_keys=True).encode()).hexdigest()
@@ -122,6 +127,16 @@ def _compile_flags(data: dict[str, Any]) -> tuple[str, ...]:
     if not isinstance(flags, list) or not all(COMPILE_FLAG.fullmatch(str(flag)) for flag in flags):
         raise ValueError(f"compile_flags {flags!r} is not a list of -O, -f and '-mllvm -option' flags")
     return tuple(flags)
+
+
+def _check_env(kernel: Kernel, operator: type[Operator]) -> None:
+    """Raises unless env is of strings, each variable one of the operator's env_vars: not LD_PRELOAD."""
+    env = kernel.env
+    if not isinstance(env, dict) or not all(isinstance(v, str) for item in env.items() for v in item):
+        raise ValueError(f"env {env!r} is not of variables' names and values")
+    unknown = sorted(set(env) - set(operator.env_vars))
+    if unknown:
+        raise ValueError(f"env sets {unknown}, which {operator.name} does not name in env_vars")
 
 
 def _check_sources(kernel: Kernel) -> None:

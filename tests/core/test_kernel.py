@@ -25,6 +25,7 @@ from tests.fake_op.kernels import (
 from tests.machine import needs_asm, needs_gpu, needs_hip
 
 ASM = {"language": "asm", "requires": {"asm": ">=0"}}  # what makes a kernel file an asm kernel's
+ENV = "AKLR_TEST_ENV"  # the tests of env put it in the operator's env_vars
 
 
 def test_a_kernel_file_is_read_and_written_back(operator):
@@ -77,6 +78,35 @@ def test_compile_flags_are_read_and_written_back_and_are_in_the_code_hash(operat
 def test_compile_flags_that_do_more_than_optimize_are_refused(operator, flags):
     with pytest.raises(ValueError, match="compile"):
         Kernel.from_json("000000a1", operator, hip_kernel_file([workload(4)]) | {"compile_flags": flags})
+
+
+def test_env_is_read_and_written_back_and_is_in_the_code_hash(operator, monkeypatch):
+    monkeypatch.setattr(operator, "env_vars", (ENV,))
+    data = kernel_file([workload(4)])
+    hashes = {
+        value: Kernel.from_json("000000a1", operator, data | {"env": {ENV: value}}).code_hash()
+        for value in ("0", "1")
+    }
+    with_it = Kernel.from_json("000000a1", operator, data | {"env": {ENV: "1"}})
+    assert with_it.env == {ENV: "1"}
+    assert with_it.to_json() == data | {"env": {ENV: "1"}}
+    assert len({*hashes.values(), Kernel.from_json("000000a1", operator, data).code_hash()}) == 3
+
+
+@pytest.mark.parametrize(
+    ("env", "message"),
+    [
+        ({"LD_PRELOAD": "x.so"}, r"env sets \['LD_PRELOAD'\], which fake.sum@1 does not name in env_vars"),
+        ({ENV: 1}, "is not of variables' names and values"),
+        ([ENV], "is not of variables' names and values"),
+    ],
+)
+def test_env_other_than_strings_or_of_a_variable_the_operator_does_not_name_is_refused(
+    operator, monkeypatch, env, message
+):
+    monkeypatch.setattr(operator, "env_vars", (ENV,))
+    with pytest.raises(ValueError, match=message):
+        Kernel.from_json("000000a1", operator, kernel_file([workload(4)]) | {"env": env})
 
 
 def test_an_unknown_field_is_refused_by_its_name(operator):

@@ -262,6 +262,7 @@ def kernel_file(workloads: list[dict], source: str = SOURCE) -> dict:
         "language": "triton",
         "requires": {"triton": ">=0"},
         "entry": "kernel.py::run",
+        "env": {},
         "sources": {"kernel.py": source},
     }
 

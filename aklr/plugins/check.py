@@ -1098,6 +1098,7 @@ def _reference_as_kernel(operator: type[Operator], form: int = 0) -> Iterator[li
         requires={},
         entry="",
         sources={},
+        env={},
     )
     with _runtime_picks(operator, Choice(kernel=kernel, run=run)):
         yield calls
