@@ -305,12 +305,18 @@ def build(kernel: Kernel) -> Callable[..., Any]:
             return entry
     except Exception as error:  # noqa: BLE001 - whatever is wrong with an artifact, compiling does without it
         logger.warning("kernel %s is compiled ahead, but does not load: %s", kernel.id, error)
+    directory = cache_directory(kernel)
+    builder.compile(kernel, directory)
+    return builder.load(kernel, directory)
+
+
+def cache_directory(kernel: Kernel) -> Path:
+    """The directory the kernel is compiled in, just in time or ahead. Its sources are in it."""
     root = Path(os.environ.get("AKLR_KERNEL_CACHE_DIR", Path.home() / ".cache" / "aklr" / "kernels"))
     directory = root / kernel.code_hash()[:16]
     if not directory.exists():
         write_sources(kernel.sources, directory)
-    builder.compile(kernel, directory)
-    return builder.load(kernel, directory)
+    return directory
 
 
 def artifact_path(kernel: Kernel) -> Path:

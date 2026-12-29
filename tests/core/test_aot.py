@@ -491,6 +491,30 @@ def test_an_artifact_has_none_of_the_files_that_only_compiling_needs(operator, a
     assert {path.name for path in artifact.iterdir()} - {"__pycache__"} == {"kernel.py", "cache"}
 
 
+DSL = [pytest.param("triton", marks=needs_triton), pytest.param("flydsl", marks=needs_flydsl)]
+
+
+@pytest.mark.parametrize("language", DSL)
+def test_only_the_versions_not_compiled_before_are_compiled(operator, aot_dir, kernel_cache, language):
+    def built(rows: list, arch: Arch) -> dict[Path, int]:
+        """What the cache has after a build, by when it was written."""
+        data = {"triton": triton_file, "flydsl": flydsl_file}[language](rows, arch=arch)
+        build_ahead([put_kernel(operator, "000000b1", data)], arch, aot_dir)
+        files = [path for kind in ("hsaco", "pkl") for path in kernel_cache.rglob(f"*.{kind}")]
+        return {path: path.stat().st_mtime_ns for path in files}
+
+    first = built([4], here())
+    artifact = files_in(aot_dir)
+    assert len(first) == 1
+    assert built([4], here()) == first
+    assert files_in(aot_dir) == artifact
+    more = built([4, 8], here())
+    assert len(more) == 2 and first.items() < more.items()
+    others = built([4], another_arch())
+    assert len(others) == 3 and more.items() < others.items()
+    assert len(list((aot_dir / another_arch()).glob("*/cache/*/*.[hp][sk]*"))) == 1  # none of the other arch
+
+
 # ---- triton ----
 
 

@@ -14,7 +14,7 @@ from multiprocessing import get_context
 from pathlib import Path
 
 from aklr.core.kernel import Kernel
-from aklr.core.kernel.build import BUILDERS, DslBuilder, artifact_path, write_sources
+from aklr.core.kernel.build import BUILDERS, DslBuilder, artifact_path, cache_directory
 from aklr.core.logger import logger
 from aklr.core.operator import Operator
 from aklr.core.platform.device import Arch
@@ -75,29 +75,32 @@ def build_artifacts(
 
 
 def _compile(kernels: list[tuple[Kernel, type[Operator]]], directory: Path) -> float:
-    """In a process of the pool: compiles one code, that of the kernels, into directory. Returns seconds."""
+    """In a process of the pool: compiles one code, that of the kernels, into directory. Returns seconds.
+    It is compiled in its cache_directory, where what was compiled before is found, and copied from there.
+    """
     started = time.monotonic()
     kernel, _ = kernels[0]
-    compiled = directory / "compiled"  # the language's own cache, of which the artifact gets a copy
+    cache = cache_directory(kernel)
+    compiled = cache / "compiled" / kernel.arch  # the language's own cache
     _set_target(kernel, compiled)
-    write_sources(kernel.sources, directory)
     builder = BUILDERS[kernel.language]
-    builder.compile(kernel, directory)
+    builder.compile(kernel, cache)
     for kernel, operator in kernels:
         if kernel.precompile is None:
-            builder.load(kernel, directory)  # raises here, not in serving, where it cannot be loaded
+            builder.load(kernel, cache)  # raises here, not in serving, where it cannot be loaded
             continue
-        precompile = builder.load(replace(kernel, entry=kernel.precompile), directory)
+        precompile = builder.load(replace(kernel, entry=kernel.precompile), cache)
         for workload in kernel.workloads:
             for inputs in operator.inputs_from_workload(workload, seed=0):
                 precompile(**inputs)
         if not any(compiled.glob("*/*")):
             raise RuntimeError(f"{kernel.precompile} compiles nothing")
+    # not read by what loads the artifact
+    unread = shutil.ignore_patterns("compiled", "__pycache__", "*.lock", "*.source", "__grp__*")
+    # copyfile leaves the modes behind: FlyDSL's cache is its owner's alone, an artifact is for all users
+    shutil.copytree(cache, directory, ignore=unread, copy_function=shutil.copyfile)
     if compiled.exists():
-        unread = shutil.ignore_patterns("*.lock", "*.source", "__grp__*")  # by what loads the artifact
-        # copyfile leaves the modes behind: FlyDSL's cache is its owner's alone, an artifact is for all users
         shutil.copytree(compiled, directory / "cache", ignore=unread, copy_function=shutil.copyfile)
-        shutil.rmtree(compiled)
     return time.monotonic() - started
 
 
