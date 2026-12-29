@@ -2,7 +2,7 @@
 
 CI 检查每个 PR，并在合入之后评测 kernel、写回结果文件。
 
-现在实现了 lint、改动检查、静态检查和 aiter 的评测。其余部分是已经定下来的方案，还没有实现，每一节的标题里都标明了。
+现在实现了 lint、改动检查、tests、静态检查和 aiter 的评测。其余部分是已经定下来的方案，还没有实现，每一节的标题里都标明了。
 
 ## 1 总览
 
@@ -23,18 +23,17 @@ flowchart TB
         vllm_e2e["vLLM 端到端"]
     end
     guard["改动检查：单独运行，只提醒 reviewer"]
-    lint --> static --> tests
-    tests --> aiter
-    tests --> sglang
-    tests --> vllm
+    lint --> tests --> static
+    static --> aiter
+    static --> sglang
+    static --> vllm
     sglang --> sglang_e2e
     vllm --> vllm_e2e
 ```
 
 | 什么时候 | 运行什么 | 现在有没有 |
 |---|---|---|
-| 每个 PR | lint、改动检查、静态检查 | 有 |
-| 每个 PR | tests | 没有 |
+| 每个 PR | lint、改动检查、tests、静态检查 | 有 |
 | PR 打了标签 `ci:eval` | 评测 | 只有 aiter 的 |
 | PR 打了标签 `ci:e2e` | 端到端 | 没有 |
 | 合入之后 | 评测，机器人写回结果文件 | 只有 aiter 的 |
@@ -76,7 +75,7 @@ git diff --raw --no-renames main...HEAD | python3 .github/scripts/check_changes.
 
 静态检查运行评测的 `static_check`：检查算子的定义和 kernel 的源码有没有写错。它不运行 kernel，不需要 GPU。规则见 [../aklr/evaluation/TASK_LIST.md](../aklr/evaluation/TASK_LIST.md)。
 
-它是 `.github/workflows/ci.yaml` 里的 `static-check`，lint 通过之后运行。每次都检查仓库里的全部算子和 kernel。它在 GitHub 提供的机器上运行，环境里只安装了 CPU 版的 torch 和 AKLR，没有安装 aiter、SGLang 和 vLLM。
+它是 `.github/workflows/ci.yaml` 里的 `static-check`，tests 通过之后运行。每次都检查仓库里的全部算子和 kernel。它在 GitHub 提供的机器上运行，环境里只安装了 CPU 版的 torch 和 AKLR，没有安装 aiter、SGLang 和 vLLM。
 
 评测的命令发现算子有错，会返回失败，CI 变红。发现 kernel 有错，它只把结果写进文件，不返回失败。所以要分两步运行：
 
@@ -87,9 +86,9 @@ python3 .github/scripts/failed_tasks.py <目录>
 
 第二步读取第一步写在 `<目录>` 里的结果。有 kernel 没有通过时，它报错，并列出是哪些 kernel，以及没有通过的原因。
 
-### 4.2 tests（未实现）
+### 4.2 tests（已实现）
 
-tests 测框架，见 [../tests/README.md](../tests/README.md)。每个 PR 都运行，在有 GPU 的机器上运行，镜像是 `stack.json` 的 `aiter_image`。tests 要在 GPU 上运行，是因为框架选择 kernel 和评测 kernel 都要用到真实的 GPU。在没有 GPU 的机器上，这部分测试会被跳过，就测不到了。
+tests 测框架，见 [../tests/README.md](../tests/README.md)。每个 PR 都运行，在有 GPU 的机器上运行，镜像是 `stack.json` 的 `aiter_image`。tests 要在 GPU 上运行，是因为框架选择 kernel 和评测 kernel 都要用到真实的 GPU。在没有 GPU 的机器上，这部分测试会被跳过，就测不到了。tests 固定在 MI300X 上进行测试。
 
 ## 5 评测（只实现了 aiter 的）
 
