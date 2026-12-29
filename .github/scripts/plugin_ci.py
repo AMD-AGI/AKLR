@@ -61,10 +61,6 @@ PLUGINS = {
 }
 # the label of the runner of each machine CI has. scripts/setup_ci_runner.sh sets one up
 RUNNERS = {Machine.MI300X: "aklr-gpu-mi300x", Machine.MI355X: "aklr-gpu-mi355x"}
-CPU_RUNNER = "aklr-cpu"  # of the tasks without needs_gpu
-# the tools that a task runs and the images lack, each installed by .github/actions/setup-<tool>. Not in the
-# task's class: a change to aklr/evaluation makes every kernel's results stale
-TOOLS = {"waitcheck": ("rocjitsu",), "race": ("rocjitsu",)}
 EVAL_LABEL = "ci:eval"
 DEFINITION = ("operator.py", "reference.py", "baseline.py", "initializer.py")
 SOFT_MIN_SPEEDUP = 1.03  # for an existing workload, less than MIN_SPEEDUP because timings vary
@@ -286,18 +282,15 @@ def compare(kernel: Path, machine: Machine, base: str | None) -> dict[str, list[
 def plan(paths: list[Path], out: Path, base: str | None, labels: list[str] | None) -> int:
     """Write which kernels to evaluate into the directory out.
 
-    Each task has jobs of its own: one for each machine if it needs a GPU, for the kernels of the machine's
-    arch, else one on CPU_RUNNER for all.
-
-    <plugin>/kernels-<job>.txt: the kernels of a job, one a line. A job is named <task>-<machine>, or <task>.
+    <plugin>/kernels-<machine>.txt: the kernels to evaluate on a machine, one a line.
+    <plugin>/kernels-cpu.txt: those of every machine, to evaluate by the tasks that need no GPU.
     <plugin>/comparisons-<machine>.json: what compare finds of each.
     outputs.txt: the outputs of the job, each JSON.
-        plugins: the plugins to build a wheel of, each its plugin, the image to build in, and jobs: the
-            evaluations to run, as JSON in a string, each its name, title, task, machine, more arguments of
-            aklr evaluate, the TOOLS of its task, runner and image. A pull request has none without the label
-            ci:eval, and its evaluations stop at the first kernel that fails. There is a wheel for
-            evaluations to install, and where the changes since base may break it, with or without the label.
-        evaluated: the names of the plugins that have evaluations.
+        plugins: the plugins to build a wheel of, each its plugin, the image to build in, and machines: those
+            to evaluate on, as JSON in a string, each its machine, runner and image. A pull request has none
+            without the label ci:eval. There is a wheel for evaluations to install, and where the changes
+            since base may break it, with or without the label.
+        evaluated: the names of the plugins to evaluate.
 
     With a base, they are the kernels whose results the changes since that commit make stale, not those that a
     change before did. Without one, they are the kernels given by their own files, and of those in a directory
@@ -306,7 +299,7 @@ def plan(paths: list[Path], out: Path, base: str | None, labels: list[str] | Non
     planned = [_plan_plugin(plugin, paths, out / plugin.name, base, labels) for plugin in PLUGINS.values()]
     outputs = {
         "plugins": [entry for entry in planned if entry],
-        "evaluated": [entry["plugin"] for entry in planned if entry and entry["jobs"] != "[]"],
+        "evaluated": [entry["plugin"] for entry in planned if entry and entry["machines"] != "[]"],
     }
     (out / "outputs.txt").write_text(
         "".join(f"{name}={json.dumps(value)}\n" for name, value in outputs.items())
@@ -328,19 +321,12 @@ def _plan_plugin(
     # the images of a plugin differ in what they are for, not in the versions that compiled code depends on:
     # a kernel compiled in another version is not loaded, and fails its evaluation
     image = next(iter(images.values()))
-    jobs: list[dict[str, Any]] = []
+    machines: list[dict[str, str]] = []
     lines = []
     evaluated: set[Path] = set()
-    fail_fast = "--fail-fast" if labels is not None else ""
 
-    def add_jobs(needs_gpu: bool, kernels: list[Path], machine: str, **job: str) -> None:
-        for name, task in TASKS.items():
-            if task.needs_gpu == needs_gpu:
-                job_name = f"{name}-{machine}" if machine else name
-                (out / f"kernels-{job_name}.txt").write_text("".join(f"{kernel}\n" for kernel in kernels))
-                title = f"{name} ({machine})" if machine else name
-                named = {"name": job_name, "title": title, "task": name, "machine": machine}
-                jobs.append(named | {"tools": TOOLS.get(name, ())} | job)
+    def write_kernels(where: str, kernels: list[Path]) -> None:
+        (out / f"kernels-{where}.txt").write_text("".join(f"{kernel}\n" for kernel in kernels))
 
     for arch, count in sorted(Counter(kernel.parent.name for kernel in kernels).items()):
         lines.append(f"- {arch}: {count} kernels")
@@ -357,26 +343,20 @@ def _plan_plugin(
             lines.append(f"  - {machine}: {len(chosen)} evaluated")
             if chosen:
                 evaluated.update(chosen)
-                add_jobs(
-                    True,
-                    chosen,
-                    machine,
-                    arguments=f"--repeats 3 {fail_fast}",
-                    runner=RUNNERS[machine],
-                    image=images[arch],
-                )
+                write_kernels(machine, chosen)
+                machines.append({"machine": machine, "runner": RUNNERS[machine], "image": images[arch]})
                 comparisons = {str(kernel): compare(kernel, machine, base) for kernel in chosen}
                 (out / f"comparisons-{machine}.json").write_text(json.dumps(comparisons) + "\n")
     if evaluated:
-        add_jobs(False, sorted(evaluated), "", arguments=fail_fast, runner=CPU_RUNNER, image=image)
+        write_kernels("cpu", sorted(evaluated))
         lines.append(f"- without a GPU: {len(evaluated)} evaluated")
-    builds = bool(jobs) or (
+    builds = bool(evaluated) or (
         base is not None and any(changes_wheel(file, plugin) for file in _names_changed_since(base))
     )
     lines = lines or ["None: no kernel's results are stale."]
     lines += ["", "The wheel is built." if builds else "No wheel is built: nothing it is built from changed."]
     write_page(f"{plugin.name} kernels to evaluate", "\n".join(lines), {})
-    return {"plugin": plugin.name, "image": image, "jobs": json.dumps(jobs)} if builds else None
+    return {"plugin": plugin.name, "image": image, "machines": json.dumps(machines)} if builds else None
 
 
 def _is_same(workload: Workload, other: Workload) -> bool:
@@ -485,8 +465,8 @@ def why_too_slow(workloads: list[WorkloadResult], comparison: Comparison) -> str
 # ---- summarize, judge-speed, publish ----
 
 
-def summarize(plugin: Plugin, job: str, plan_directory: Path, reports: Path) -> int:
-    """Tell of the evaluation of one job, a line for each kernel that something is wrong with.
+def summarize(plugin: Plugin, job: str, kernel_list: Path, reports: Path) -> int:
+    """Tell of the evaluation of one job, a line for each kernel of its list that something is wrong with.
 
     The kernels' own reports have the rest: GitHub shows no page over 1 MiB. This runs where the wheel is
     installed. The exit code is 1 if a kernel failed a task, was compiled ahead but not evaluated so on a
@@ -495,7 +475,7 @@ def summarize(plugin: Plugin, job: str, plan_directory: Path, reports: Path) -> 
     log = (reports / "evaluate.log").read_text()
     skips = dict(SKIPPED.findall(log))
     loaded_ahead = set(LOADED_AHEAD.findall(log)) - set(NOT_LOADED_AHEAD.findall(log))
-    kernels = (plan_directory / f"kernels-{job}.txt").read_text().splitlines()
+    kernels = kernel_list.read_text().splitlines()
     ahead, passed = 0, 0
     failed, missing, wrong_baselines, skipped = [], [], [], []
     unchecked: dict[str, list[str]] = {}  # by task
@@ -654,7 +634,7 @@ def main() -> int:
     command.add_argument("paths", type=Path, nargs="*", default=everything, help="kernels, or directories")
 
     arguments: dict[Callable[..., int], dict[str, Callable[[str], Any]]] = {
-        summarize: {"job": str, "plan_directory": Path, "reports": Path},
+        summarize: {"job": str, "kernel_list": Path, "reports": Path},
         judge_speed: {"plan_directory": Path, "directory": Path},
         publish: {"plan_directory": Path, "directory": Path, "measured_at": str},
     }

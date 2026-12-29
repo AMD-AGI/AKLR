@@ -107,9 +107,9 @@ build() {
 }
 
 evaluate() {
-  local job=$1 plan reports=$3 machine=${MACHINE:-} code=0 file files used installed
-  plan=$(realpath "$2")
-  mapfile -t files < "$plan/kernels-$job.txt"
+  local job=$1 kernels reports=$3 machine=${MACHINE:-} code=0 file files used installed
+  kernels=$(realpath "$2/kernels-${machine:-cpu}.txt")
+  mapfile -t files < "$kernels"
   [[ -n $machine ]] || export OMP_NUM_THREADS=$cpus
   shift 3
   mkdir -p "$reports/results"
@@ -146,7 +146,7 @@ PY
   echo '::endgroup::'
 
   cd "$checkout"
-  python3 .github/scripts/plugin_ci.py summarize "$plugin" "$job" "$plan" "$reports" \
+  python3 .github/scripts/plugin_ci.py summarize "$plugin" "$job" "$kernels" "$reports" \
     > "$reports/summary.md" || code=$?
   exit "$code"
 }

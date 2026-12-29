@@ -144,7 +144,7 @@ jobs:
     with:
       plugin: ${{ matrix.plugin }}
       image: ${{ matrix.image }}
-      jobs: ${{ matrix.jobs }}
+      machines: ${{ matrix.machines }}
 
   # Writes the results into the repository, by a pull request of the bot's: refactor/main takes no push.
   publish:
