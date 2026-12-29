@@ -7,7 +7,7 @@ name: AKLR-e2e-perf-ci
 # /e2e-perf-mi355x comment names and never publishes.
 on:
   pull_request:
-    branches: [main]
+    branches: [main, refactor/main]
     types: [opened, synchronize, reopened, labeled]
   schedule:
     # GitHub cannot read a repository variable here. This hourly tick asks AKLR_E2E_PERF_SCHEDULE_CRON,

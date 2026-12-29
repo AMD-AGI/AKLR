@@ -7,7 +7,7 @@ name: AKLR-mono-ci
 # /mono-mi355x comment names and never publishes.
 on:
   pull_request:
-    branches: [main]
+    branches: [main, refactor/main]
     types: [opened, synchronize, reopened, labeled]
   schedule:
     # GitHub cannot read a repository variable here. This hourly tick asks AKLR_MONO_SCHEDULE_CRON,

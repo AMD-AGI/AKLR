@@ -38,7 +38,7 @@ Open the [AKLR-e2e-perf-ci workflow](https://github.com/AMD-AGI/AKLR/actions/wor
 
 ### 1.2 Trigger with a PR Label
 
-For a PR from a branch in this repository targeting `main`, add **`ci:e2e-perf-mi355x`** under **Labels** on the PR page.
+For a PR from a branch in this repository targeting `main` or `refactor/main`, add **`ci:e2e-perf-mi355x`** under **Labels** on the PR page.
 
 | Trigger | Groups | Skips unchanged groups | Publish Pages |
 | --- | --- | --- | --- |

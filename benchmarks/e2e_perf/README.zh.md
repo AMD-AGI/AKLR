@@ -38,7 +38,7 @@ flowchart TD
 
 ### 1.2 通过 PR 标签触发
 
-对于本仓库内分支发起、目标分支为 `main` 的 PR，在 PR 页面的 **Labels** 中添加 **`ci:e2e-perf-mi355x`**。
+对于本仓库内分支发起、目标分支为 `main` 或 `refactor/main` 的 PR，在 PR 页面的 **Labels** 中添加 **`ci:e2e-perf-mi355x`**。
 
 | 触发方式 | 测试组 | 跳过未变化的组 | 发布 Pages |
 | --- | --- | --- | --- |
