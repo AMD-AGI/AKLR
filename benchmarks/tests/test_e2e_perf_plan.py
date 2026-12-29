@@ -494,7 +494,7 @@ def action(name):
 def test_each_benchmark_calls_the_shared_workflow_for_its_labeled_prs_and_schedule(name, job):
     workflow = load_workflow(name)
     assert workflow[True]["pull_request"] == {
-        "branches": ["main"],
+        "branches": ["main", "refactor/main"],
         "types": ["opened", "synchronize", "reopened", "labeled"],
     }
     call = workflow["jobs"][job]
