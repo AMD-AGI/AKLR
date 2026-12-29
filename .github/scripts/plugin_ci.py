@@ -192,8 +192,13 @@ def is_up_to_date(kernel: Path, machine: Machine) -> bool:
         return False
     results = json.loads(file.read_text())
     measured = [result["workload"] for result in results["results"]]
-    workloads = json.loads(kernel.read_text())["workloads"]
+    workloads = workloads_of(json.loads(kernel.read_text()))
     return results["hashes"] == hashes_of(*read_kernel(kernel)) and all(map(measured.__contains__, workloads))
+
+
+def workloads_of(data: dict[str, Any]) -> list[Workload]:
+    """Read the workloads of a kernel from the JSON of its file, with the fields that it may leave out."""
+    return [{"axes": {}, "inputs": {}} | workload for workload in data["workloads"]]
 
 
 def results_file(kernel: Path, machine: str) -> Path:
@@ -227,6 +232,7 @@ def read_kernels_at(commit: str, directory: Path, machine: Machine) -> list[dict
     kernels = []
     for file in sorted(_files_at(commit, directory)):
         data = json.loads(_text_at(commit, Path(file)))
+        data["workloads"] = workloads_of(data)
         code_hash = _code_hash(data)
         speedups = [
             (result.workload, speedup(result))
@@ -263,7 +269,7 @@ def compare(kernel: Path, machine: Machine, base: str | None) -> dict[str, list[
             elif other["code_hash"] in kept:
                 rivals += [(times, other["file"], workload) for workload, times in other["speedups"]]
     existing, incumbents = [], []
-    for workload in data["workloads"]:
+    for workload in workloads_of(data):
         if any(_is_same(workload, other) for other in before):
             existing.append(workload)
         elif found := [(times, file) for times, file, other in rivals if _is_same(workload, other)]:
