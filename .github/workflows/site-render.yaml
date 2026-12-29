@@ -10,6 +10,7 @@ on:
     branches: [main]
     paths:
       - benchmarks/**
+      - .github/actions/**
       - .github/scripts/commit_site_data.sh
       - .github/workflows/site-render.yaml
   workflow_dispatch:
@@ -36,9 +37,6 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-    defaults:
-      run:
-        working-directory: benchmarks
     steps:
       - uses: actions/checkout@v4
         with:
@@ -46,26 +44,14 @@ jobs:
           # Full history: target pages list the AKLR changes between a run and its baseline.
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: ./.github/actions/site-data
         with:
-          python-version: '3.12'
-      - name: Install PyYAML
-        run: python -m pip install pyyaml==6.0.3
-      - name: Mint the bot token
-        id: token
-        uses: actions/create-github-app-token@v2
-        with:
+          section: agentx
+          package: agentx
+          mode: rerender
           app-id: ${{ secrets.AKLR_AGENTX_BOT_APP_ID }}
           private-key: ${{ secrets.AKLR_AGENTX_BOT_PRIVATE_KEY }}
-          permission-contents: write
-      - name: Re-render site-data/agentx
-        env:
-          GH_TOKEN: ${{ steps.token.outputs.token }}
-          BOT_LOGIN: ${{ vars.AKLR_AGENTX_BOT_LOGIN }}
-        run: |
-          bash ../.github/scripts/commit_site_data.sh agentx \
-            "agentx: re-render with main $(git rev-parse --short=12 HEAD) (run $GITHUB_RUN_ID)" \
-            python3 -m agentx rerender
+          bot-login: ${{ vars.AKLR_AGENTX_BOT_LOGIN }}
 
   e2e:
     if: github.ref == 'refs/heads/main' && contains(fromJSON('["all", "e2e"]'), inputs.sections || 'all')
@@ -74,34 +60,19 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-    defaults:
-      run:
-        working-directory: benchmarks
     steps:
       - uses: actions/checkout@v4
         with:
           ref: main
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: ./.github/actions/site-data
         with:
-          python-version: '3.12'
-      - name: Install PyYAML
-        run: python -m pip install pyyaml==6.0.3
-      - name: Mint the bot token
-        id: token
-        uses: actions/create-github-app-token@v2
-        with:
+          section: e2e
+          package: e2e_perf
+          mode: rerender
           app-id: ${{ secrets.AKLR_E2E_PERF_BOT_APP_ID }}
           private-key: ${{ secrets.AKLR_E2E_PERF_BOT_PRIVATE_KEY }}
-          permission-contents: write
-      - name: Re-render site-data/e2e
-        env:
-          GH_TOKEN: ${{ steps.token.outputs.token }}
-          BOT_LOGIN: ${{ vars.AKLR_E2E_PERF_BOT_LOGIN }}
-        run: |
-          bash ../.github/scripts/commit_site_data.sh e2e \
-            "e2e: re-render with main $(git rev-parse --short=12 HEAD) (run $GITHUB_RUN_ID)" \
-            python3 -m e2e_perf rerender
+          bot-login: ${{ vars.AKLR_E2E_PERF_BOT_LOGIN }}
 
   mono:
     if: github.ref == 'refs/heads/main' && contains(fromJSON('["all", "mono"]'), inputs.sections || 'all')
@@ -110,34 +81,19 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-    defaults:
-      run:
-        working-directory: benchmarks
     steps:
       - uses: actions/checkout@v4
         with:
           ref: main
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: ./.github/actions/site-data
         with:
-          python-version: '3.12'
-      - name: Install PyYAML
-        run: python -m pip install pyyaml==6.0.3
-      - name: Mint the bot token
-        id: token
-        uses: actions/create-github-app-token@v2
-        with:
+          section: mono
+          package: mono
+          mode: rerender
           app-id: ${{ secrets.AKLR_E2E_PERF_BOT_APP_ID }}
           private-key: ${{ secrets.AKLR_E2E_PERF_BOT_PRIVATE_KEY }}
-          permission-contents: write
-      - name: Re-render site-data/mono
-        env:
-          GH_TOKEN: ${{ steps.token.outputs.token }}
-          BOT_LOGIN: ${{ vars.AKLR_E2E_PERF_BOT_LOGIN }}
-        run: |
-          bash ../.github/scripts/commit_site_data.sh mono \
-            "mono: re-render with main $(git rev-parse --short=12 HEAD) (run $GITHUB_RUN_ID)" \
-            python3 -m mono rerender
+          bot-login: ${{ vars.AKLR_E2E_PERF_BOT_LOGIN }}
 
   accuracy:
     if: >-
@@ -148,34 +104,19 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-    defaults:
-      run:
-        working-directory: benchmarks
     steps:
       - uses: actions/checkout@v4
         with:
           ref: main
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: ./.github/actions/site-data
         with:
-          python-version: '3.12'
-      - name: Install PyYAML
-        run: python -m pip install pyyaml==6.0.3
-      - name: Mint the bot token
-        id: token
-        uses: actions/create-github-app-token@v2
-        with:
+          section: accuracy
+          package: accuracy
+          mode: rerender
           app-id: ${{ secrets.AKLR_ACCURACY_BOT_APP_ID }}
           private-key: ${{ secrets.AKLR_ACCURACY_BOT_PRIVATE_KEY }}
-          permission-contents: write
-      - name: Re-render site-data/accuracy
-        env:
-          GH_TOKEN: ${{ steps.token.outputs.token }}
-          BOT_LOGIN: ${{ vars.AKLR_ACCURACY_BOT_LOGIN }}
-        run: |
-          bash ../.github/scripts/commit_site_data.sh accuracy \
-            "accuracy: re-render with main $(git rev-parse --short=12 HEAD) (run $GITHUB_RUN_ID)" \
-            python3 -m accuracy rerender
+          bot-login: ${{ vars.AKLR_ACCURACY_BOT_LOGIN }}
 
   kernels:
     if: >-

@@ -473,39 +473,69 @@ def test_a_request_that_selects_no_model_skips_the_pr_run(tmp_path, monkeypatch)
     assert "count=0" in output.read_text() and "skipped=true" in output.read_text()
 
 
+WORKFLOWS = Path(DEFAULT_CONFIG).parents[2] / ".github/workflows"
+ACTIONS = WORKFLOWS.parent / "actions"
+CALLERS = {"e2e-perf-ci.yaml": "e2e", "mono-ci.yaml": "mono", "accuracy-ci.yaml": "accuracy"}
+
+
+def load_workflow(name):
+    return yaml.safe_load((WORKFLOWS / name).read_text())
+
+
 def e2e_workflow():
-    return yaml.safe_load(
-        (Path(DEFAULT_CONFIG).parents[2] / ".github/workflows/e2e-perf-ci.yaml").read_text()
-    )
+    return load_workflow("e2e-perf-ci.yaml")
 
 
-def test_a_labeled_pr_from_this_repository_starts_the_workflow():
-    workflow = e2e_workflow()
+def action(name):
+    return yaml.safe_load((ACTIONS / name / "action.yaml").read_text())
+
+
+@pytest.mark.parametrize(("name", "job"), CALLERS.items())
+def test_each_benchmark_calls_the_shared_workflow_for_its_labeled_prs_and_schedule(name, job):
+    workflow = load_workflow(name)
     assert workflow[True]["pull_request"] == {
         "branches": ["main"],
         "types": ["opened", "synchronize", "reopened", "labeled"],
     }
-    gate = workflow["jobs"]["plan"]["if"]
+    call = workflow["jobs"][job]
+    assert call["uses"] == "./.github/workflows/benchmark.yaml"
+    # A called workflow's jobs get no more than its caller's: schedule-gate's and plan's together.
+    assert call["permissions"] == {"actions": "read", "contents": "read", "pull-requests": "read"}
+    args = call["with"]
+    assert f"'{args['label']}'" in workflow["concurrency"]["group"]
+    prefix = f"AKLR_{job.upper().replace('E2E', 'E2E_PERF')}"
+    assert args["schedule_enabled"] == f"${{{{ vars.{prefix}_SCHEDULE_ENABLED == 'true' }}}}"
+    assert args["schedule_cron"] == f"${{{{ vars.{prefix}_SCHEDULE_CRON }}}}"
+    # The hourly tick is at the default cron's minute, which schedule-due takes as the tick's.
+    [tick] = workflow[True]["schedule"]
+    assert tick["cron"] == args["schedule_default"].split()[0] + " * * * *"
+    assert set(args) <= set(load_workflow("benchmark.yaml")[True]["workflow_call"]["inputs"])
+
+
+def test_a_labeled_pr_from_this_repository_starts_the_plan_and_never_publishes():
+    jobs = load_workflow("benchmark.yaml")["jobs"]
+    gate = jobs["plan"]["if"]
     assert "github.event.pull_request.head.repo.full_name == github.repository" in gate
-    assert gate.count("'ci:e2e-perf-mi355x'") == 2
-    assert workflow["jobs"]["plan"]["permissions"] == {"contents": "read", "pull-requests": "read"}
-    steps = workflow["jobs"]["plan"]["steps"]
-    comments = next(
-        step for step in steps if step.get("name") == "Read the PR comments that may authorize e2e perf"
-    )
+    assert gate.count("inputs.label") == 2
+    assert "needs.schedule-gate.outputs.due == 'true'" in gate
+    assert jobs["plan"]["permissions"] == {"contents": "read", "pull-requests": "read"}
+    steps = jobs["plan"]["steps"]
+    assert {"uses": "./.github/actions/read-authorization"} in steps
+    read = {step["name"]: step for step in action("read-authorization")["runs"]["steps"]}
+    comments = read["Read the PR comments that may authorize the run"]
     assert "issues/$PR_NUMBER/comments" in comments["run"] and "--paginate" in comments["run"]
-    allowlist = next(step for step in steps if step.get("name") == "Read main's allowlist")
-    assert allowlist["if"] == "github.event_name != 'schedule'"
+    assert read["Read main's allowlist"]["if"] == "github.event_name != 'schedule'"
+    assert "contents/benchmarks/allowlist.yaml?ref=main" in read["Read main's allowlist"]["run"]
     resolve = next(step for step in steps if step.get("id") == "resolve")
     assert '--pr-comments "$RUNNER_TEMP/$PR_COMMENTS"' in resolve["run"]
     assert '--allowlist "$RUNNER_TEMP/$ALLOWLIST"' in resolve["run"]
-    publish = workflow["jobs"]["publish"]["if"]
+    publish = jobs["publish"]["if"]
     assert "github.ref == 'refs/heads/main'" in publish and "pull_request" not in publish
 
 
 def test_a_skipped_schedule_gate_does_not_skip_the_sweep():
     """A PR or manual run skips schedule-gate; without a status function the sweep inherits that skip."""
-    sweep = " ".join(e2e_workflow()["jobs"]["sweep"]["if"].split())
+    sweep = " ".join(load_workflow("benchmark.yaml")["jobs"]["sweep"]["if"].split())
     assert "!cancelled() && needs.plan.result == 'success'" in sweep
 
 
@@ -611,9 +641,8 @@ def test_an_unknown_target_is_refused():
         targets.runner("mi999x")
 
 
-@pytest.mark.parametrize("name", ["e2e-perf-ci.yaml", "accuracy-ci.yaml", "mono-ci.yaml"])
-def test_each_group_runs_on_its_targets_machine_in_a_container_of_its_planned_image(name):
-    workflow = yaml.safe_load((targets.ROOT / ".github/workflows" / name).read_text())
+def test_each_group_runs_on_its_targets_machine_in_a_container_of_its_planned_image():
+    workflow = load_workflow("benchmark.yaml")
     sweep = workflow["jobs"]["sweep"]
     assert sweep["runs-on"] == "${{ matrix.runner }}"
     assert sweep["container"]["image"] == "${{ matrix.image }}"

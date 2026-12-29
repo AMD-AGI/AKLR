@@ -6,7 +6,7 @@ This guide covers the AKLR daily end-to-end performance pipeline, GitHub trigger
 
 ## 1. GitHub Runner Pipeline
 
-[e2e-perf-ci.yaml](../../.github/workflows/e2e-perf-ci.yaml) (workflow name `AKLR-e2e-perf-ci`) runs an AKLR on/off ablation across concurrency points for each model × target × framework group. The workflow contains five jobs: `schedule-gate` runs only on scheduled ticks and decides whether the cron is due (section 1.3); the other four are:
+[e2e-perf-ci.yaml](../../.github/workflows/e2e-perf-ci.yaml) (workflow name `AKLR-e2e-perf-ci`) runs an AKLR on/off ablation across concurrency points for each model × target × framework group. It calls [benchmark.yaml](../../.github/workflows/benchmark.yaml), the workflow e2e, mono and accuracy share, which contains five jobs: `schedule-gate` runs only on scheduled ticks and decides whether the cron is due (section 1.3); the other four are:
 
 ```mermaid
 %%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "wrappingWidth": 400}}}%%

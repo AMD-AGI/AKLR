@@ -66,305 +66,35 @@ concurrency:
   # run; ignored PR events have a group of their own, and scheduled and manual runs still queue.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-defaults:
-  run:
-    shell: bash
-    working-directory: benchmarks
-
-env:
-  PYTHONDONTWRITEBYTECODE: '1'
-
 jobs:
-  schedule-gate:
-    if: github.event_name == 'schedule' && vars.AKLR_ACCURACY_SCHEDULE_ENABLED == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+  accuracy:
     permissions:
       actions: read
       contents: read
-    outputs:
-      due: ${{ steps.cron.outputs.due }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - id: cron
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SCHEDULE_CRON: ${{ vars.AKLR_ACCURACY_SCHEDULE_CRON }}
-          SCHEDULE_DEFAULT: '47 4 * * *'
-          SCHEDULE_TICK_MINUTE: '47'
-        run: |
-          SCHEDULE_AT=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
-          export SCHEDULE_AT
-          python3 .github/scripts/schedule_due.py
-        working-directory: .
-
-  plan:
-    needs: schedule-gate
-    if: >-
-      always() && !cancelled() && !failure() &&
-      (github.event_name != 'schedule' ||
-       (vars.AKLR_ACCURACY_SCHEDULE_ENABLED == 'true' && needs.schedule-gate.outputs.due == 'true')) &&
-      (github.event_name != 'pull_request' ||
-       (github.event.pull_request.head.repo.full_name == github.repository &&
-        contains(github.event.pull_request.labels.*.name, 'ci:accuracy-mi355x') &&
-        (github.event.action != 'labeled' || github.event.label.name == 'ci:accuracy-mi355x')))
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
       pull-requests: read
-    outputs:
-      matrix: ${{ steps.resolve.outputs.matrix }}
-      count: ${{ steps.resolve.outputs.count }}
-      skipped: ${{ steps.resolve.outputs.skipped }}
-      # "Re-run failed jobs" reuses this plan without its checks; later jobs need this attempt's plan.
-      attempt: ${{ github.run_attempt }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Install PyYAML
-        run: python -m pip install pyyaml==6.0.3
-      - name: Read main's allowlist
-        # Authorize against main, not the checked-out copy a PR or an older commit can carry.
-        if: github.event_name != 'schedule'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api -H 'Accept: application/vnd.github.raw+json' \
-            "repos/$GITHUB_REPOSITORY/contents/benchmarks/allowlist.yaml?ref=main" > "$RUNNER_TEMP/allowlist.yaml"
-      - name: Read the PR comments that may authorize accuracy
-        # Read them now rather than from the event, so a re-run after a reviewer's comment uses it.
-        if: github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" \
-            --jq '.[] | {user: .user.login, body: (.body // ""), url: .html_url}' | jq -s . > "$RUNNER_TEMP/pr-comments.json"
-      - name: Read the published run keys and references
-        # A missing file or branch means nothing is published yet; any other error fails the plan.
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if ! gh api -H 'Accept: application/vnd.github.raw+json' \
-            "repos/$GITHUB_REPOSITORY/contents/accuracy/latest.json?ref=site-data" \
-            > "$RUNNER_TEMP/latest.json" 2> "$RUNNER_TEMP/latest.err"; then
-            grep -q 'HTTP 404' "$RUNNER_TEMP/latest.err" || { cat "$RUNNER_TEMP/latest.err" >&2; exit 1; }
-            : > "$RUNNER_TEMP/latest.json"
-          fi
-      - name: Plan the changed groups
-        id: resolve
-        env:
-          MODELS: ${{ inputs.models || 'all' }}
-          FRAMEWORKS: ${{ inputs.frameworks || 'all' }}
-          # Scheduled and PR runs build a reference only where none holds.
-          MODE: ${{ inputs.mode || 'auto' }}
-          # A PR run evaluates every requested group; it never publishes, so nothing to skip against.
-          FORCE: ${{ (github.event_name == 'pull_request' || inputs.force) && 'true' || '' }}
-          PR_COMMENTS: ${{ github.event_name == 'pull_request' && 'pr-comments.json' || '' }}
-          # A manual run needs an allowlisted reviewer (who clicked Run or Re-run) and main or refactor/main.
-          MANUAL_ACTOR: ${{ github.event_name == 'workflow_dispatch' && github.triggering_actor || '' }}
-          ALLOWLIST: ${{ github.event_name != 'schedule' && 'allowlist.yaml' || '' }}
-        run: |
-          python3 -m accuracy plan --models "$MODELS" --frameworks "$FRAMEWORKS" --mode "$MODE" \
-            --commit "$GITHUB_SHA" \
-            --latest "$RUNNER_TEMP/latest.json" ${FORCE:+--force} \
-            ${PR_COMMENTS:+--pr-comments "$RUNNER_TEMP/$PR_COMMENTS"} \
-            ${MANUAL_ACTOR:+--manual-actor "$MANUAL_ACTOR" --manual-ref "$GITHUB_REF"} \
-            ${ALLOWLIST:+--allowlist "$RUNNER_TEMP/$ALLOWLIST"} \
-            --out "$RUNNER_TEMP/plan"
-      - name: Read the planned images from their registry
-        # A sweep runs in a container of the pinned image, with no Docker to inspect it with.
-        if: steps.resolve.outputs.count != '0'
-        run: python3 -m accuracy inspect-images --plan "$RUNNER_TEMP/plan"
-      - uses: actions/upload-artifact@v4
-        if: steps.resolve.outputs.skipped != 'true'
-        with:
-          name: accuracy-plan
-          path: ${{ runner.temp }}/plan/
-
-  sweep:
-    name: sweep (${{ matrix.model }}, ${{ matrix.target }}, ${{ matrix.framework }})
-    needs: plan
-    # A status function, as plan's and report's: a PR or manual run skips schedule-gate, and that skip would skip this.
-    if: >-
-      ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.count != '0' &&
-          needs.plan.outputs.attempt == github.run_attempt }}
-    strategy:
-      fail-fast: false
-      # One group at a time; each takes its target's machine whole.
-      max-parallel: 1
-      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    # The target's machine (benchmarks/targets.yaml), in a container of the planned image, as ci.yaml's GPU jobs.
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 1440
-    container:
-      image: ${{ matrix.image }}
-      options: --device=/dev/kfd --device=/dev/dri --ipc=host --security-opt=seccomp=unconfined --ulimit memlock=-1:-1
-      # The machine's HF hub cache, read-only: /mnt/hf_cache on MI355X, the repository variable AKLR_HF_CACHE_MI300X
-      # on MI300X.
-      volumes:
-        - ${{ matrix.target == 'mi300x' && vars.AKLR_HF_CACHE_MI300X || '/mnt/hf_cache' }}:/mnt/hf_cache:ro
-    env:
-      FRAMEWORK_ID: ${{ matrix.framework }}
-      ACC_GROUP: models/${{ matrix.model }}/targets/${{ matrix.target }}/frameworks/${{ matrix.framework }}
-      HF_HUB: /mnt/hf_cache
-    steps:
-      - name: Check the machine's HF hub cache
-        if: matrix.target == 'mi300x' && vars.AKLR_HF_CACHE_MI300X == ''
-        working-directory: .
-        run: |
-          echo "::error::Set the repository variable AKLR_HF_CACHE_MI300X to the MI300X runner's HF hub cache"
-          exit 1
-      - name: Checkout source
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: accuracy-plan
-          path: ${{ runner.temp }}/plan
-      # This commit installs AKLR into the image as it ships and evaluates as the Docker launcher's container does,
-      # reading the weights from the machine's HF hub cache. It needs the network: the sweep installs lm-eval into a
-      # venv under a temporary work directory and downloads the pinned datasets there, afresh each run, then
-      # evaluates offline. A reference run evaluates every suite three times, AKLR off, before the AKLR-on one.
-      - name: Evaluate one group, the reference (AKLR off) if planned, then AKLR on
-        id: sweep
-        working-directory: .
-        timeout-minutes: 1380
-        run: |
-          set -euo pipefail
-          state=$(mktemp -d)
-          export TMPDIR=$state
-          out=$RUNNER_TEMP/results/$ACC_GROUP
-          mkdir -p "$out"
-          cp "$RUNNER_TEMP/plan/$ACC_GROUP/plan.json" "$RUNNER_TEMP/plan/$ACC_GROUP/execution.json" "$state/"
-          aiter=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["recipe"].get("aiter", "image"))' \
-            "$state/plan.json")
-          git config --global --add safe.directory '*'
-          # The checkout of the measured commit, before the install adds its files.
-          dirty=false
-          [[ -z $(git status --porcelain --untracked-files=all) ]] || dirty=true
-          export AKLR_SOURCE_DIRTY=$dirty AKLR_EXECUTION_FILE=$state/execution.json \
-            HF_HUB_CACHE=$HF_HUB HF_HUB_OFFLINE=1
-          scripts/install_aklr.sh "$state/cache" "$FRAMEWORK_ID" "$aiter" 2>&1 | tee "$out/install.log"
-          set -a; . "$state/cache/aklr.env"; set +a
-          code=0
-          (cd benchmarks && python3 -m accuracy sweep --in-container --plan "$state/plan.json" \
-            --work "$state/work" --out "$out" --run-id "$GITHUB_RUN_ID") || code=$?
-          exit "$code"
-      - name: Summarize the sweep
-        if: always() && (steps.sweep.outcome == 'success' || steps.sweep.outcome == 'failure')
-        env:
-          CODE: ${{ steps.sweep.outcome == 'success' && '0' || '1' }}
-        run: python3 -m accuracy sweep --summarize "$CODE" --out "$RUNNER_TEMP/results/$ACC_GROUP"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: accuracy-results-${{ matrix.job_index }}
-          path: ${{ runner.temp }}/results/
-          if-no-files-found: ignore
-
-  report:
-    needs: [plan, sweep]
-    if: >-
-      ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.skipped != 'true' &&
-          needs.plan.outputs.attempt == github.run_attempt }}
-    outputs:
-      site_ready: ${{ steps.site_artifact.outcome == 'success' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Install PyYAML
-        run: python -m pip install pyyaml==6.0.3
-      - uses: actions/download-artifact@v4
-        with:
-          name: accuracy-plan
-          path: ${{ runner.temp }}/plan
-      - uses: actions/download-artifact@v4
-        if: needs.plan.outputs.count != '0'
-        # No matching artifact is not an error; a failed download must not publish its groups as failed.
-        with:
-          pattern: accuracy-results-*
-          merge-multiple: true
-          path: ${{ runner.temp }}/results
-      - name: Judge the evaluated groups and render the index
-        env:
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          python3 -m accuracy report --plan "$RUNNER_TEMP/plan/manifest.json" \
-            --results "$RUNNER_TEMP/results" --out "$RUNNER_TEMP/site" --run-url "$RUN_URL" \
-            --event "$GITHUB_EVENT_NAME" --ref "$GITHUB_REF"
-      - uses: actions/upload-artifact@v4
-        id: site_artifact
-        with:
-          name: accuracy-site
-          path: ${{ runner.temp }}/site/
-      - name: Check that every planned group was evaluated
-        # A fail verdict or a group whose run failed fails the run; a pending reference does not.
-        # accuracy-site is uploaded above, so publish still runs when this step fails.
-        run: |
-          jq -r '.groups[] | "\(.key): \(.status)"' "$RUNNER_TEMP/site/manifest.json"
-          jq -e 'all(.groups[]; .report and (.status | IN("error", "fail") | not))' "$RUNNER_TEMP/site/manifest.json"
-
-  # Every result on the site comes from main: a PR run (the ci:accuracy-mi355x label) only uploads
-  # accuracy-site. The accuracy-bot environment holds the bot App key and deploys only from main; site.yaml
-  # then deploys site-data to Pages after this workflow completes.
-  publish:
-    needs: report
-    if: >-
-      ${{ !cancelled() && needs.report.outputs.site_ready == 'true' && github.ref == 'refs/heads/main' &&
-          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && inputs.publish) }}
-    runs-on: ubuntu-latest
-    environment: accuracy-bot
-    timeout-minutes: 15
-    # Writes use the App token, not GITHUB_TOKEN. No concurrency group: a group keeps one pending job and
-    # would cancel a queued publish; commit_site_data.sh rebuilds on the new tip when its push is rejected.
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Check that this run evaluated a commit on main
-        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Install PyYAML
-        run: python -m pip install pyyaml==6.0.3
-      - uses: actions/download-artifact@v4
-        with:
-          name: accuracy-site
-          path: ${{ runner.temp }}/site
-      - name: Mint the bot token
-        id: token
-        uses: actions/create-github-app-token@v2
-        with:
-          app-id: ${{ secrets.AKLR_ACCURACY_BOT_APP_ID }}
-          private-key: ${{ secrets.AKLR_ACCURACY_BOT_PRIVATE_KEY }}
-          permission-contents: write
-      - name: Replace this run's groups in site-data/accuracy
-        env:
-          GH_TOKEN: ${{ steps.token.outputs.token }}
-          BOT_LOGIN: ${{ vars.AKLR_ACCURACY_BOT_LOGIN }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          bash ../.github/scripts/commit_site_data.sh accuracy \
-            "accuracy: publish run $GITHUB_RUN_ID of ${GITHUB_SHA::12}" \
-            python3 -m accuracy publish --site "$RUNNER_TEMP/site" --run-id "$GITHUB_RUN_ID" \
-            --run-url "$RUN_URL" --commit "$GITHUB_SHA" --ref "$GITHUB_REF" --event "$GITHUB_EVENT_NAME" --section
+    uses: ./.github/workflows/benchmark.yaml
+    with:
+      section: accuracy
+      package: accuracy
+      label: ci:accuracy-mi355x
+      schedule_enabled: ${{ vars.AKLR_ACCURACY_SCHEDULE_ENABLED == 'true' }}
+      schedule_cron: ${{ vars.AKLR_ACCURACY_SCHEDULE_CRON }}
+      schedule_default: '47 4 * * *'
+      models: ${{ inputs.models }}
+      frameworks: ${{ inputs.frameworks }}
+      force: ${{ inputs.force == true }}
+      publish: ${{ inputs.publish == true }}
+      # Scheduled and PR runs build a reference only where none holds.
+      plan_args: --mode ${{ inputs.mode || 'auto' }}
+      # The sweep needs the network: it installs lm-eval into a venv under a temporary work directory and downloads
+      # the pinned datasets there, afresh each run, then evaluates offline. A reference run evaluates every suite
+      # three times, AKLR off, before the AKLR-on one.
+      sweep_args: --in-container
+      report_args: --event ${{ github.event_name }} --ref ${{ github.ref }}
+      max_parallel: 1
+      sweep_timeout: 1440
+      measure_timeout: 1380
+      # A fail verdict or a group whose run failed fails the run; a pending reference does not.
+      group_line: '"\(.key): \(.status)"'
+      pass: all(.groups[]; .report and (.status | IN("error", "fail") | not))
+      bot: accuracy

@@ -1,0 +1,395 @@
+name: AKLR-benchmark
+
+# One benchmark's run per model × target × framework group, called by e2e-perf-ci.yaml, mono-ci.yaml and
+# accuracy-ci.yaml, which hold the triggers, the manual inputs and the concurrency group:
+# - schedule-gate: on a schedule tick only, whether the benchmark's cron is due this hour;
+# - plan: the groups to run, authorized against main's benchmarks/allowlist.yaml off a schedule;
+# - sweep: each planned group on its target's machine, in a container of its planned image;
+# - report: the section's pages, and whether the run passes;
+# - publish: the pages into site-data, from main only.
+# A scheduled run measures only the groups whose run key changed since site-data's <section>/latest.json; a
+# manual run measures every selected group unless force is off; a PR run (the benchmark's label) measures the
+# models an allowlisted reviewer's comment names and never publishes.
+on:
+  workflow_call:
+    inputs:
+      section:
+        description: The site-data section and artifact prefix (e2e, mono, accuracy)
+        type: string
+        required: true
+      package:
+        description: The benchmarks package, run as python3 -m (e2e_perf, mono, accuracy)
+        type: string
+        required: true
+      label:
+        description: The PR label that requests a run (ci:e2e-perf-mi355x)
+        type: string
+        required: true
+      schedule_enabled:
+        description: Whether schedule ticks run at all
+        type: boolean
+        default: false
+      schedule_cron:
+        description: The cron of the benchmark's repository variable; empty for schedule_default
+        type: string
+        default: ''
+      schedule_default:
+        description: The cron when none is set; its minute is the caller's hourly tick
+        type: string
+        required: true
+      models:
+        description: Model ids, comma-separated, or all
+        type: string
+        default: all
+      frameworks:
+        description: Serving frameworks (sglang, vllm), comma-separated, or all
+        type: string
+        default: all
+      force:
+        description: Measure every selected group, even if unchanged since its published result
+        type: boolean
+        default: false
+      publish:
+        description: Publish a manual run's groups (scheduled runs always do)
+        type: boolean
+        default: false
+      plan_args:
+        description: More arguments of plan
+        type: string
+        default: ''
+      sweep_args:
+        description: More arguments of sweep
+        type: string
+        default: ''
+      report_args:
+        description: More arguments of report
+        type: string
+        default: ''
+      aiter_from:
+        description: The part of a group's plan.json whose aiter the install takes (recipe, framework)
+        type: string
+        default: recipe
+      prune_aiperf_exports:
+        description: Leave AIPerf's per-request and time-series exports out of the results
+        type: boolean
+        default: false
+      max_parallel:
+        description: Groups measured at a time; each takes its target's machine whole
+        type: number
+        required: true
+      sweep_timeout:
+        description: The sweep job's timeout in minutes
+        type: number
+        required: true
+      measure_timeout:
+        description: The measurement's timeout in minutes, within sweep_timeout
+        type: number
+        required: true
+      group_line:
+        description: jq of a manifest group, its line in the log
+        type: string
+        required: true
+      warn_if:
+        description: jq of a manifest group, true when its line is also a warning; empty for none
+        type: string
+        default: ''
+      pass:
+        description: jq of the manifest, true when the run passes
+        type: string
+        required: true
+      pass_pr:
+        description: jq of the manifest, true when a PR run passes; empty for pass
+        type: string
+        default: ''
+      bot:
+        description: The bot that publishes, with its <bot>-bot environment (e2e-perf, accuracy)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+    working-directory: benchmarks
+
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  PACKAGE: ${{ inputs.package }}
+
+jobs:
+  schedule-gate:
+    if: github.event_name == 'schedule' && inputs.schedule_enabled
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      due: ${{ steps.cron.outputs.due }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: cron
+        uses: ./.github/actions/schedule-due
+        with:
+          cron: ${{ inputs.schedule_cron }}
+          default: ${{ inputs.schedule_default }}
+
+  plan:
+    needs: schedule-gate
+    if: >-
+      always() && !cancelled() && !failure() &&
+      (github.event_name != 'schedule' || (inputs.schedule_enabled && needs.schedule-gate.outputs.due == 'true')) &&
+      (github.event_name != 'pull_request' ||
+       (github.event.pull_request.head.repo.full_name == github.repository &&
+        contains(github.event.pull_request.labels.*.name, inputs.label) &&
+        (github.event.action != 'labeled' || github.event.label.name == inputs.label)))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      matrix: ${{ steps.resolve.outputs.matrix }}
+      count: ${{ steps.resolve.outputs.count }}
+      skipped: ${{ steps.resolve.outputs.skipped }}
+      # "Re-run failed jobs" reuses this plan without its checks; later jobs need this attempt's plan.
+      attempt: ${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-benchmarks
+      - uses: ./.github/actions/read-authorization
+      - name: Read the published run keys
+        # A missing file or branch means nothing is published yet; any other error fails the plan.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SECTION: ${{ inputs.section }}
+        run: |
+          if ! gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/$GITHUB_REPOSITORY/contents/$SECTION/latest.json?ref=site-data" \
+            > "$RUNNER_TEMP/latest.json" 2> "$RUNNER_TEMP/latest.err"; then
+            grep -q 'HTTP 404' "$RUNNER_TEMP/latest.err" || { cat "$RUNNER_TEMP/latest.err" >&2; exit 1; }
+            : > "$RUNNER_TEMP/latest.json"
+          fi
+      - name: Plan the changed groups
+        id: resolve
+        env:
+          MODELS: ${{ inputs.models || 'all' }}
+          FRAMEWORKS: ${{ inputs.frameworks || 'all' }}
+          PLAN_ARGS: ${{ inputs.plan_args }}
+          # A PR run measures every requested group; it never publishes, so nothing to skip against.
+          FORCE: ${{ (github.event_name == 'pull_request' || inputs.force) && 'true' || '' }}
+          PR_COMMENTS: ${{ github.event_name == 'pull_request' && 'pr-comments.json' || '' }}
+          # A manual run needs an allowlisted reviewer (who clicked Run or Re-run) and main or refactor/main.
+          MANUAL_ACTOR: ${{ github.event_name == 'workflow_dispatch' && github.triggering_actor || '' }}
+          ALLOWLIST: ${{ github.event_name != 'schedule' && 'allowlist.yaml' || '' }}
+        run: |
+          read -ra plan_args <<< "$PLAN_ARGS"
+          python3 -m "$PACKAGE" plan --models "$MODELS" --frameworks "$FRAMEWORKS" "${plan_args[@]}" \
+            --commit "$GITHUB_SHA" \
+            --latest "$RUNNER_TEMP/latest.json" ${FORCE:+--force} \
+            ${PR_COMMENTS:+--pr-comments "$RUNNER_TEMP/$PR_COMMENTS"} \
+            ${MANUAL_ACTOR:+--manual-actor "$MANUAL_ACTOR" --manual-ref "$GITHUB_REF"} \
+            ${ALLOWLIST:+--allowlist "$RUNNER_TEMP/$ALLOWLIST"} \
+            --out "$RUNNER_TEMP/plan"
+      - name: Read the planned images from their registry
+        # A sweep runs in a container of the pinned image, with no Docker to inspect it with.
+        if: steps.resolve.outputs.count != '0'
+        run: python3 -m "$PACKAGE" inspect-images --plan "$RUNNER_TEMP/plan"
+      - uses: actions/upload-artifact@v4
+        if: steps.resolve.outputs.skipped != 'true'
+        with:
+          name: ${{ inputs.section }}-plan
+          path: ${{ runner.temp }}/plan/
+
+  sweep:
+    name: sweep (${{ matrix.model }}, ${{ matrix.target }}, ${{ matrix.framework }})
+    needs: plan
+    # A status function, as plan's and report's: a PR or manual run skips schedule-gate, and that skip would skip this.
+    if: >-
+      ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.count != '0' &&
+          needs.plan.outputs.attempt == github.run_attempt }}
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ inputs.max_parallel }}
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    # The target's machine (benchmarks/targets.yaml), in a container of the planned image, as ci.yaml's GPU jobs.
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ inputs.sweep_timeout }}
+    container:
+      image: ${{ matrix.image }}
+      options: --device=/dev/kfd --device=/dev/dri --ipc=host --security-opt=seccomp=unconfined --ulimit memlock=-1:-1
+      # The machine's HF hub cache, read-only: /mnt/hf_cache on MI355X, the repository variable AKLR_HF_CACHE_MI300X
+      # on MI300X.
+      volumes:
+        - ${{ matrix.target == 'mi300x' && vars.AKLR_HF_CACHE_MI300X || '/mnt/hf_cache' }}:/mnt/hf_cache:ro
+    env:
+      FRAMEWORK_ID: ${{ matrix.framework }}
+      GROUP: models/${{ matrix.model }}/targets/${{ matrix.target }}/frameworks/${{ matrix.framework }}
+      HF_HUB: /mnt/hf_cache
+    steps:
+      - name: Check the machine's HF hub cache
+        if: matrix.target == 'mi300x' && vars.AKLR_HF_CACHE_MI300X == ''
+        working-directory: .
+        run: |
+          echo "::error::Set the repository variable AKLR_HF_CACHE_MI300X to the MI300X runner's HF hub cache"
+          exit 1
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.section }}-plan
+          path: ${{ runner.temp }}/plan
+      # This commit installs AKLR into the image as it ships, with the AITER its plan names, and measures as the
+      # Docker launcher's container does, reading the weights from the machine's HF hub cache.
+      - name: Measure one group
+        id: sweep
+        working-directory: .
+        timeout-minutes: ${{ inputs.measure_timeout }}
+        env:
+          AITER_FROM: ${{ inputs.aiter_from }}
+          SWEEP_ARGS: ${{ inputs.sweep_args }}
+          PRUNE_AIPERF_EXPORTS: ${{ inputs.prune_aiperf_exports }}
+        run: |
+          set -euo pipefail
+          state=$(mktemp -d)
+          export TMPDIR=$state
+          out=$RUNNER_TEMP/results/$GROUP
+          mkdir -p "$out"
+          cp "$RUNNER_TEMP/plan/$GROUP/plan.json" "$RUNNER_TEMP/plan/$GROUP/execution.json" "$state/"
+          aiter=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]].get("aiter", "image"))' \
+            "$state/plan.json" "$AITER_FROM")
+          git config --global --add safe.directory '*'
+          # The checkout of the measured commit, before the install adds its files.
+          dirty=false
+          [[ -z $(git status --porcelain --untracked-files=all) ]] || dirty=true
+          export AKLR_SOURCE_DIRTY=$dirty AKLR_EXECUTION_FILE=$state/execution.json \
+            HF_HUB_CACHE=$HF_HUB HF_HUB_OFFLINE=1
+          scripts/install_aklr.sh "$state/cache" "$FRAMEWORK_ID" "$aiter" 2>&1 | tee "$out/install.log"
+          set -a; . "$state/cache/aklr.env"; set +a
+          read -ra sweep_args <<< "$SWEEP_ARGS"
+          code=0
+          (cd benchmarks && python3 -m "$PACKAGE" sweep "${sweep_args[@]}" --plan "$state/plan.json" \
+            --work "$state/work" --out "$out" --run-id "$GITHUB_RUN_ID") || code=$?
+          if [[ $PRUNE_AIPERF_EXPORTS == true ]]; then
+            # AIPerf's per-request and time-series exports stay behind (its server metrics alone run to 500 MB at
+            # 1800 s); its summaries, the point's results and the logs are kept.
+            find "$out" -path '*/aiperf_artifacts/*' \( -name 'profile_export.jsonl' -o -name '*_timeslices.*' \
+              -o -name 'server_metrics_export.*' \) -delete
+          fi
+          exit "$code"
+      - name: Summarize the sweep
+        if: always() && (steps.sweep.outcome == 'success' || steps.sweep.outcome == 'failure')
+        env:
+          CODE: ${{ steps.sweep.outcome == 'success' && '0' || '1' }}
+        run: python3 -m "$PACKAGE" sweep --summarize "$CODE" --out "$RUNNER_TEMP/results/$GROUP"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ inputs.section }}-results-${{ matrix.job_index }}
+          path: ${{ runner.temp }}/results/
+          if-no-files-found: ignore
+
+  report:
+    needs: [plan, sweep]
+    if: >-
+      ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.skipped != 'true' &&
+          needs.plan.outputs.attempt == github.run_attempt }}
+    outputs:
+      site_ready: ${{ steps.site_artifact.outcome == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-benchmarks
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.section }}-plan
+          path: ${{ runner.temp }}/plan
+      - uses: actions/download-artifact@v4
+        if: needs.plan.outputs.count != '0'
+        # No matching artifact is not an error; a failed download must not publish its groups as failed.
+        with:
+          pattern: ${{ inputs.section }}-results-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/results
+      - name: Render the measured groups and the index
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REPORT_ARGS: ${{ inputs.report_args }}
+        run: |
+          read -ra report_args <<< "$REPORT_ARGS"
+          python3 -m "$PACKAGE" report --plan "$RUNNER_TEMP/plan/manifest.json" \
+            --results "$RUNNER_TEMP/results" --out "$RUNNER_TEMP/site" --run-url "$RUN_URL" "${report_args[@]}"
+      # Uploaded before the check, so publish still runs when the check fails.
+      - uses: actions/upload-artifact@v4
+        id: site_artifact
+        with:
+          name: ${{ inputs.section }}-site
+          path: ${{ runner.temp }}/site/
+      - name: Check the planned groups
+        env:
+          EVENT: ${{ github.event_name }}
+          GROUP_LINE: ${{ inputs.group_line }}
+          WARN_IF: ${{ inputs.warn_if }}
+          PASS: ${{ inputs.pass }}
+          PASS_PR: ${{ inputs.pass_pr }}
+        run: |
+          manifest=$RUNNER_TEMP/site/manifest.json
+          jq -r ".groups[] | $GROUP_LINE" "$manifest"
+          if [[ -n $WARN_IF ]]; then
+            jq -r ".groups[] | select($WARN_IF) | \"::warning::\" + ($GROUP_LINE)" "$manifest"
+          fi
+          pass=$PASS
+          if [[ $EVENT == pull_request && -n $PASS_PR ]]; then
+            pass=$PASS_PR
+          fi
+          jq -e "$pass" "$manifest" > /dev/null
+
+  # Every result on the site comes from main: a PR run only uploads <section>-site. The <bot>-bot environment
+  # holds the bot App key and deploys only from main; site.yaml then deploys site-data to Pages after the caller
+  # completes.
+  publish:
+    needs: report
+    if: >-
+      ${{ !cancelled() && needs.report.outputs.site_ready == 'true' && github.ref == 'refs/heads/main' &&
+          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && inputs.publish) }}
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.bot }}-bot
+    timeout-minutes: 15
+    # Writes use the App token, not GITHUB_TOKEN. No concurrency group: a group keeps one pending job and would
+    # cancel a queued publish; commit_site_data.sh rebuilds on the new tip when its push is rejected.
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Detached at this run's commit, so checkout leaves origin/main at main's tip for the check below.
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check that this run measured a commit on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.section }}-site
+          path: ${{ runner.temp }}/site
+      # The bot's secrets are its environment's, which a caller cannot pass.
+      - uses: ./.github/actions/site-data
+        with:
+          section: ${{ inputs.section }}
+          package: ${{ inputs.package }}
+          mode: publish
+          app-id: ${{ inputs.bot == 'accuracy' && secrets.AKLR_ACCURACY_BOT_APP_ID || secrets.AKLR_E2E_PERF_BOT_APP_ID }}
+          private-key: >-
+            ${{ inputs.bot == 'accuracy' && secrets.AKLR_ACCURACY_BOT_PRIVATE_KEY || secrets.AKLR_E2E_PERF_BOT_PRIVATE_KEY }}
+          bot-login: ${{ inputs.bot == 'accuracy' && vars.AKLR_ACCURACY_BOT_LOGIN || vars.AKLR_E2E_PERF_BOT_LOGIN }}

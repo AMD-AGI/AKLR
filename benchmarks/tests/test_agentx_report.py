@@ -492,19 +492,26 @@ def test_only_main_schedules_and_manual_runs_publish():
     assert "github.ref == 'refs/heads/main'" in job["if"]
     assert "pull_request" not in job["if"]
     assert job["environment"] == "agentx-bot"
-    token = next(
-        step for step in job["steps"] if step.get("uses", "").startswith("actions/create-github-app-token")
-    )
-    assert token["with"]["app-id"] == "${{ secrets.AKLR_AGENTX_BOT_APP_ID }}"
-    assert token["with"]["private-key"] == "${{ secrets.AKLR_AGENTX_BOT_PRIVATE_KEY }}"
-    publish = next(step for step in job["steps"] if "commit_site_data.sh agentx" in step.get("run", ""))
-    assert publish["env"]["BOT_LOGIN"] == "${{ vars.AKLR_AGENTX_BOT_LOGIN }}"
+    publish = next(step for step in job["steps"] if step.get("uses") == "./.github/actions/site-data")
+    assert publish["with"] == {
+        "section": "agentx",
+        "package": "agentx",
+        "mode": "publish",
+        "app-id": "${{ secrets.AKLR_AGENTX_BOT_APP_ID }}",
+        "private-key": "${{ secrets.AKLR_AGENTX_BOT_PRIVATE_KEY }}",
+        "bot-login": "${{ vars.AKLR_AGENTX_BOT_LOGIN }}",
+    }
     assert "concurrency" not in job
-    runs = [step.get("run", "") for step in job["steps"]]
     checkout = next(step for step in job["steps"] if step.get("uses", "").startswith("actions/checkout"))
     assert checkout["with"]["ref"] == "${{ github.sha }}"
-    check = runs.index('git merge-base --is-ancestor "$GITHUB_SHA" origin/main')
-    assert check < next(i for i, run in enumerate(runs) if "commit_site_data.sh agentx" in run)
+    check = job["steps"].index(
+        next(
+            step
+            for step in job["steps"]
+            if step.get("run") == 'git merge-base --is-ancestor "$GITHUB_SHA" origin/main'
+        )
+    )
+    assert check < job["steps"].index(publish)
 
 
 def test_the_site_workflow_deploys_only_after_main_runs():

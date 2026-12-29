@@ -6,7 +6,7 @@ This guide covers the AKLR daily accuracy pipeline: what it evaluates and how it
 
 ## 1. GitHub Runner Pipeline
 
-[accuracy-ci.yaml](../../.github/workflows/accuracy-ci.yaml) (workflow name `AKLR-accuracy-ci`) evaluates each selected group on its target's runner (a machine of [`../targets.yaml`](../targets.yaml), in a container of the planned image, reading the weights from the machine's HF hub cache as e2e's sweep does) and judges it against its reference. The workflow contains five jobs: `schedule-gate` runs only on scheduled ticks and decides whether the cron is due (section 1.3); the other four are:
+[accuracy-ci.yaml](../../.github/workflows/accuracy-ci.yaml) (workflow name `AKLR-accuracy-ci`) evaluates each selected group on its target's runner (a machine of [`../targets.yaml`](../targets.yaml), in a container of the planned image, reading the weights from the machine's HF hub cache as e2e's sweep does) and judges it against its reference. It calls [benchmark.yaml](../../.github/workflows/benchmark.yaml), the workflow e2e, mono and accuracy share, which contains five jobs: `schedule-gate` runs only on scheduled ticks and decides whether the cron is due (section 1.3); the other four are:
 
 ```mermaid
 %%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "wrappingWidth": 400}}}%%

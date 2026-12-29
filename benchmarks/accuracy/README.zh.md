@@ -6,7 +6,7 @@
 
 ## 1. Github Runner Pipeline 介绍
 
-[accuracy-ci.yaml](../../.github/workflows/accuracy-ci.yaml)（workflow 名称 `AKLR-accuracy-ci`）在其 target 的 runner 上评测每个选中的组（[`../targets.yaml`](../targets.yaml) 中的机器，以计划的镜像起容器运行，与 e2e 的 sweep 一样从机器的 HF hub 缓存读取权重），并与其参考运行比较。workflow 包含五个 job：`schedule-gate` 只在定时触发时运行，判断 cron 是否到期（见 1.3 节）；其余四个如下：
+[accuracy-ci.yaml](../../.github/workflows/accuracy-ci.yaml)（workflow 名称 `AKLR-accuracy-ci`）在其 target 的 runner 上评测每个选中的组（[`../targets.yaml`](../targets.yaml) 中的机器，以计划的镜像起容器运行，与 e2e 的 sweep 一样从机器的 HF hub 缓存读取权重），并与其参考运行比较。它调用 e2e、mono 和 accuracy 共用的 [benchmark.yaml](../../.github/workflows/benchmark.yaml)，其中包含五个 job：`schedule-gate` 只在定时触发时运行，判断 cron 是否到期（见 1.3 节）；其余四个如下：
 
 ```mermaid
 %%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "wrappingWidth": 400}}}%%

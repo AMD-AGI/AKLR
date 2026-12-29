@@ -81,16 +81,10 @@ jobs:
         with:
           persist-credentials: false
       - id: cron
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SCHEDULE_CRON: ${{ vars.AKLR_AGENTX_SCHEDULE_CRON }}
-          SCHEDULE_DEFAULT: '17 10 * * 5'
-          SCHEDULE_TICK_MINUTE: '17'
-        run: |
-          SCHEDULE_AT=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
-          export SCHEDULE_AT
-          python3 .github/scripts/schedule_due.py
-        working-directory: .
+        uses: ./.github/actions/schedule-due
+        with:
+          cron: ${{ vars.AKLR_AGENTX_SCHEDULE_CRON }}
+          default: '17 10 * * 5'
 
   plan:
     needs: schedule-gate
@@ -117,28 +111,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Install PyYAML
-        run: python -m pip install pyyaml==6.0.3
-      - name: Read main's AgentX allowlist
-        # Authorize against main, not the checked-out copy a PR or an older commit can carry.
-        if: github.event_name != 'schedule'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api -H 'Accept: application/vnd.github.raw+json' \
-            "repos/$GITHUB_REPOSITORY/contents/benchmarks/allowlist.yaml?ref=main" > "$RUNNER_TEMP/allowlist.yaml"
-      - name: Read the PR comments that may authorize AgentX
-        # Read them now rather than from the event, so a re-run after a reviewer's comment uses it.
-        if: github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" \
-            --jq '.[] | {user: .user.login, body: (.body // ""), url: .html_url}' | jq -s . > "$RUNNER_TEMP/pr-comments.json"
+      - uses: ./.github/actions/setup-benchmarks
+      - uses: ./.github/actions/read-authorization
       - name: Plan selected model/target/framework runs from recipe files
         id: resolve
         env:
@@ -150,7 +124,7 @@ jobs:
           # Verify the recipe duration without a smoke override, preserving baseline eligibility.
           REQUIRE_RECIPE_DURATION: ${{ github.event_name == 'schedule' && '3600' || '' }}
           PR_COMMENTS: ${{ github.event_name == 'pull_request' && 'pr-comments.json' || '' }}
-          # A manual run needs an allowlisted reviewer (who clicked Run or Re-run) and main.
+          # A manual run needs an allowlisted reviewer (who clicked Run or Re-run) and main or refactor/main.
           MANUAL_ACTOR: ${{ github.event_name == 'workflow_dispatch' && github.triggering_actor || '' }}
           ALLOWLIST: ${{ github.event_name != 'schedule' && 'allowlist.yaml' || '' }}
         run: |
@@ -187,11 +161,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Install PyYAML
-        run: python -m pip install pyyaml==6.0.3
+      - uses: ./.github/actions/setup-benchmarks
       - uses: actions/download-artifact@v4
         with:
           name: agentx-plan
@@ -243,11 +213,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Install PyYAML
-        run: python -m pip install pyyaml==6.0.3
+      - uses: ./.github/actions/setup-benchmarks
       - uses: actions/download-artifact@v4
         with:
           name: agentx-plan
@@ -305,29 +271,15 @@ jobs:
           persist-credentials: false
       - name: Check that this run measured a commit on main
         run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Install PyYAML
-        run: python -m pip install pyyaml==6.0.3
       - uses: actions/download-artifact@v4
         with:
           name: agentx-site
           path: ${{ runner.temp }}/site
-      - name: Mint the bot token
-        id: token
-        uses: actions/create-github-app-token@v2
+      - uses: ./.github/actions/site-data
         with:
+          section: agentx
+          package: agentx
+          mode: publish
           app-id: ${{ secrets.AKLR_AGENTX_BOT_APP_ID }}
           private-key: ${{ secrets.AKLR_AGENTX_BOT_PRIVATE_KEY }}
-          permission-contents: write
-      - name: Replace this run's targets in site-data/agentx
-        env:
-          GH_TOKEN: ${{ steps.token.outputs.token }}
-          BOT_LOGIN: ${{ vars.AKLR_AGENTX_BOT_LOGIN }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          bash ../.github/scripts/commit_site_data.sh agentx \
-            "agentx: publish run $GITHUB_RUN_ID of ${GITHUB_SHA::12}" \
-            python3 -m agentx publish --site "$RUNNER_TEMP/site" --run-id "$GITHUB_RUN_ID" \
-            --run-url "$RUN_URL" --commit "$GITHUB_SHA" --ref "$GITHUB_REF" --event "$GITHUB_EVENT_NAME" --section
+          bot-login: ${{ vars.AKLR_AGENTX_BOT_LOGIN }}

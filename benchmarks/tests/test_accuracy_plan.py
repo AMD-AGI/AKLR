@@ -221,28 +221,13 @@ def accuracy_workflow():
     )
 
 
-def test_a_labeled_pr_from_this_repository_starts_the_workflow_and_never_publishes():
+def test_the_workflow_plans_in_the_mode_asked_and_reports_the_event():
     workflow = accuracy_workflow()
     assert workflow["name"] == "AKLR-accuracy-ci"
-    assert workflow[True]["pull_request"] == {
-        "branches": ["main"],
-        "types": ["opened", "synchronize", "reopened", "labeled"],
-    }
-    gate = workflow["jobs"]["plan"]["if"]
-    assert "github.event.pull_request.head.repo.full_name == github.repository" in gate
-    assert gate.count("'ci:accuracy-mi355x'") == 2
-    assert "vars.AKLR_ACCURACY_SCHEDULE_ENABLED == 'true'" in gate
-    assert "needs.schedule-gate.outputs.due == 'true'" in gate
-    assert workflow[True]["schedule"] == [{"cron": "47 * * * *"}]
-    cron = next(step for step in workflow["jobs"]["schedule-gate"]["steps"] if step.get("id") == "cron")
-    assert cron["env"]["SCHEDULE_CRON"] == "${{ vars.AKLR_ACCURACY_SCHEDULE_CRON }}"
-    assert (cron["env"]["SCHEDULE_DEFAULT"], cron["env"]["SCHEDULE_TICK_MINUTE"]) == ("47 4 * * *", "47")
-    resolve = next(step for step in workflow["jobs"]["plan"]["steps"] if step.get("id") == "resolve")
-    assert (
-        '--mode "$MODE"' in resolve["run"] and '--pr-comments "$RUNNER_TEMP/$PR_COMMENTS"' in resolve["run"]
-    )
-    publish = workflow["jobs"]["publish"]["if"]
-    assert "github.ref == 'refs/heads/main'" in publish and "pull_request" not in publish
+    args = workflow["jobs"]["accuracy"]["with"]
+    assert args["plan_args"] == "--mode ${{ inputs.mode || 'auto' }}"
+    assert args["report_args"] == "--event ${{ github.event_name }} --ref ${{ github.ref }}"
+    assert (args["bot"], args["max_parallel"]) == ("accuracy", 1)
 
 
 def test_workflow_queue_leaves_the_allowlist_to_the_plan_job():

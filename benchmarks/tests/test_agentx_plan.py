@@ -892,11 +892,8 @@ def agentx_workflow():
 def test_allowlist_and_workflow_read_the_pr_comments():
     assert "RuibinCheung" in load_reviewers()
     steps = agentx_workflow()["jobs"]["plan"]["steps"]
-    read = next(
-        step for step in steps if step.get("name") == "Read the PR comments that may authorize AgentX"
-    )
-    assert "issues/$PR_NUMBER/comments" in read["run"]
-    assert "--paginate" in read["run"]
+    # The allowlist and the comments are read as by every benchmark's plan (test_e2e_perf_plan).
+    assert {"uses": "./.github/actions/read-authorization"} in steps
     resolve = next(step for step in steps if step.get("id") == "resolve")
     assert '--pr-comments "$RUNNER_TEMP/$PR_COMMENTS"' in resolve["run"]
     assert '--manual-actor "$MANUAL_ACTOR" --manual-ref "$GITHUB_REF"' in resolve["run"]
@@ -904,10 +901,6 @@ def test_allowlist_and_workflow_read_the_pr_comments():
         resolve["env"]["MANUAL_ACTOR"]
         == "${{ github.event_name == 'workflow_dispatch' && github.triggering_actor || '' }}"
     )
-    main_allowlist = next(step for step in steps if step.get("name") == "Read main's AgentX allowlist")
-    assert main_allowlist["if"] == "github.event_name != 'schedule'"
-    assert "contents/benchmarks/allowlist.yaml?ref=main" in main_allowlist["run"]
-    assert '> "$RUNNER_TEMP/allowlist.yaml"' in main_allowlist["run"]
     assert '--allowlist "$RUNNER_TEMP/$ALLOWLIST"' in resolve["run"]
 
 

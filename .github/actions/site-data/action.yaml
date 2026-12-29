@@ -1,0 +1,59 @@
+name: Write a site-data section
+description: >-
+  Rebuild one section of the site-data branch as its bot, through .github/scripts/commit_site_data.sh: publish
+  this run's site from $RUNNER_TEMP/site, or re-render the section's results with this checkout's code.
+inputs:
+  section:
+    description: The section's directory in site-data (agentx, e2e, mono, accuracy)
+    required: true
+  package:
+    description: The benchmarks package that writes it (agentx, e2e_perf, mono, accuracy)
+    required: true
+  mode:
+    description: publish or rerender
+    required: true
+  app-id:
+    description: The bot App's ID
+    required: true
+  private-key:
+    description: The bot App's private key
+    required: true
+  bot-login:
+    description: The bot's login, which commits
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/setup-benchmarks
+    - name: Mint the bot token
+      id: token
+      uses: actions/create-github-app-token@v2
+      with:
+        app-id: ${{ inputs.app-id }}
+        private-key: ${{ inputs.private-key }}
+        permission-contents: write
+    - name: Rebuild site-data/${{ inputs.section }}
+      shell: bash
+      working-directory: benchmarks
+      env:
+        GH_TOKEN: ${{ steps.token.outputs.token }}
+        BOT_LOGIN: ${{ inputs.bot-login }}
+        SECTION: ${{ inputs.section }}
+        PACKAGE: ${{ inputs.package }}
+        MODE: ${{ inputs.mode }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        case $MODE in
+          publish)
+            bash ../.github/scripts/commit_site_data.sh "$SECTION" \
+              "$SECTION: publish run $GITHUB_RUN_ID of ${GITHUB_SHA::12}" \
+              python3 -m "$PACKAGE" publish --site "$RUNNER_TEMP/site" --run-id "$GITHUB_RUN_ID" \
+              --run-url "$RUN_URL" --commit "$GITHUB_SHA" --ref "$GITHUB_REF" --event "$GITHUB_EVENT_NAME" --section ;;
+          rerender)
+            bash ../.github/scripts/commit_site_data.sh "$SECTION" \
+              "$SECTION: re-render with main $(git rev-parse --short=12 HEAD) (run $GITHUB_RUN_ID)" \
+              python3 -m "$PACKAGE" rerender ;;
+          *)
+            echo "::error::mode is publish or rerender, not $MODE"
+            exit 2 ;;
+        esac

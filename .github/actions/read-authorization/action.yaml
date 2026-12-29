@@ -1,0 +1,26 @@
+name: Read who may authorize a run
+description: >-
+  Off a schedule, main's benchmarks/allowlist.yaml into $RUNNER_TEMP/allowlist.yaml; on a pull request, its
+  comments into $RUNNER_TEMP/pr-comments.json. The job needs pull-requests: read.
+runs:
+  using: composite
+  steps:
+    - name: Read main's allowlist
+      # Authorize against main, not the checked-out copy a PR or an older commit can carry.
+      if: github.event_name != 'schedule'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        gh api -H 'Accept: application/vnd.github.raw+json' \
+          "repos/$GITHUB_REPOSITORY/contents/benchmarks/allowlist.yaml?ref=main" > "$RUNNER_TEMP/allowlist.yaml"
+    - name: Read the PR comments that may authorize the run
+      # Read them now rather than from the event, so a re-run after a reviewer's comment uses it.
+      if: github.event_name == 'pull_request'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+      run: |
+        gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" \
+          --jq '.[] | {user: .user.login, body: (.body // ""), url: .html_url}' | jq -s . > "$RUNNER_TEMP/pr-comments.json"
