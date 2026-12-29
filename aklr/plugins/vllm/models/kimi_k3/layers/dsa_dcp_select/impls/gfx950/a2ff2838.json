@@ -1,0 +1,1794 @@
+{
+  "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+  "description": "One launch, a workgroup of 1024 threads a row: a radix select of 8, 12 and 12 bits finds the smallest score kept, then a scan over the workgroup places this rank's kept candidates.",
+  "authors": [
+    "kyle-256"
+  ],
+  "arch": "gfx950",
+  "workloads": [
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 7
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 14
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 21
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 28
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 35
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 42
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 49
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 56
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 63
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 70
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 77
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 84
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 91
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 98
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 105
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 112
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 119
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 126
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 133
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 140
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 147
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 154
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 161
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 168
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 175
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 182
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 189
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 196
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 203
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 210
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 217
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 224
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 231
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 238
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 245
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 252
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 259
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 266
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 273
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 280
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 287
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 294
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 301
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 308
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 315
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 322
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 329
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_dcp_select@1",
+      "axes": {
+        "m": {
+          "fixed": 336
+        },
+        "ranks": {
+          "fixed": 8
+        },
+        "topk": {
+          "fixed": 2048
+        }
+      },
+      "inputs": {
+        "scores": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "local_indices": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_table": {
+          "tensor": {
+            "dtype": "int32"
+          }
+        },
+        "page_size": {
+          "scalar": 1024
+        }
+      },
+      "traces": [
+        "traces/ranks.jsonl"
+      ]
+    }
+  ],
+  "language": "flydsl",
+  "requires": {
+    "flydsl": ">=0.5.3"
+  },
+  "entry": "kernel.py::run",
+  "sources": {
+    "kernel.py": "\"\"\"Kimi-K3.1's DSA decode step's DCP selection in FlyDSL for gfx950: per row, the topk-th largest of the row's\nworld * topk scores (by their order keys), the ties at it shared out in rank-major position order, this rank's kept\ncandidates as physical KV slots from the row's start, -1 after them, and how many.\n\nOne workgroup of 1024 threads a row. Each thread holds world * topk / 1024 of the row's keys in registers, made\nunsigned-ordered, and the workgroup finds the topk-th largest by a radix select of three digits from the top, 8, 12\nand 12 bits: a histogram of the digit over the keys whose higher digits are the ones chosen so far, summed and scanned\nfrom the top digit; the thread whose bins hold the rank still sought puts the digit there and the rank left within it\nin LDS for the others. The top 8 bits of scores mostly share a few values, so their histogram has 32 copies 257 words\napart (every wave's lanes l and l + 32 add into copy l mod 32 with LDS atomics: a wave's 64 adds fall in 32 banks,\ntwo an address), four threads a bin summing them. Few keys match the top 8 bits, spread over the 12-bit digits below:\none histogram of 4096 bins, four a thread. Every bin is read and zeroed by the pass that sums it. The rank left at the\nend is the room the threshold's ties may take; the ties of the ranks before this one come out of it.\n\nThen this rank's topk candidates, two consecutive a thread, read with their pages before the select: kept above the\nthreshold, or at it while fewer than room ties come before them. One workgroup scan of their counts, packed in two\n16-bit halves (above, tied), places them: a kept candidate's place is the candidates above before it plus the ties\nbefore it, at most room. The kept ones' slots (page_table[row, local / page_size] * block_stride_rows + local %\npage_size) are stored at their places, -1 after the last. Compiled per (topk, world, page_size); the rows, the page\ntable's width, rank and block_stride_rows are arguments.\n\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl._mlir import ir\nfrom flydsl.expr import gpu, range_constexpr, rocdl\nfrom flydsl.expr.llvm import atomic_add\nfrom flydsl.expr.typing import T\n\nTHREADS = 1024\nWAVE = 64\nWAVES = THREADS // WAVE\nBINS = 256  # an 8-bit digit's values\nCOPIES = 32  # histograms: lanes l and l + 32 share one (64 copies pass the 64 KB of static LDS)\nCOPY = BINS + 1  # words from one copy to the next: its bins in other banks\nHIST = COPIES * COPY\nBINS12 = 4096  # a 12-bit digit's values\nINT_MIN = -(2**31)\n\n\n@functools.cache\ndef _build(K, W, PAGE):\n    E = W * K // THREADS  # keys a thread holds\n    C = K // THREADS  # this rank's candidates a thread takes, consecutive\n    PAGE_BITS = PAGE.bit_length() - 1\n\n    @fx.struct\n    class Shared:\n        hist: fx.Array[fx.Int32, HIST, 16]\n        part: fx.Array[fx.Int32, 3 * WAVES, 16]  # a value a wave: the passes' bins, then the last scan's two\n        picked: fx.Array[fx.Int32, 4, 16]  # a pass's digit and the rank left within it\n\n    @flyc.kernel(known_block_size=[THREADS, 1, 1])\n    def select_kernel(\n        s_t: fx.Int64,\n        l_t: fx.Int64,\n        p_t: fx.Int64,\n        st_t: fx.Int64,\n        c_t: fx.Int64,\n        n_pages: fx.Int32,\n        rank: fx.Int32,\n        stride_rows: fx.Int32,\n        s_bytes: fx.Int32,\n        l_bytes: fx.Int32,\n        p_bytes: fx.Int32,\n        st_bytes: fx.Int32,\n        c_bytes: fx.Int32,\n    ):\n        row = fx.Int32(fx.block_idx.x)\n        tid = fx.Int32(fx.thread_idx.x)\n        lane = tid % WAVE\n        wave = tid // WAVE\n        zi = fx.Int32(0).ir_value()\n        aux = ir.IntegerAttr.get(T.i32, 0)\n\n        def rsrc(address, nbytes):\n            ptr = fx.inttoptr(fx.PointerType.get(fx.Int32.ir_type, fx.AddressSpace.Global, 4), address)\n            return rocdl.get_buffer_rsrc(rocdl.make_buffer_ptr(ptr, num_records_bytes=nbytes))\n\n        s_rs, l_rs, p_rs = rsrc(s_t, s_bytes), rsrc(l_t, l_bytes), rsrc(p_t, p_bytes)\n        st_rs, c_rs = rsrc(st_t, st_bytes), rsrc(c_t, c_bytes)\n\n        def load(rs, index):\n            return fx.Int32(rocdl.raw_ptr_buffer_load(T.i32, rs, fx.Int32(index * 4).ir_value(), zi, aux=aux))\n\n        def store(value, rs, index):\n            rocdl.raw_ptr_buffer_store(fx.Int32(value).ir_value(), rs, fx.Int32(index * 4).ir_value(), zi, aux=aux)\n\n        def order_key(bits):\n            # a float32's order-preserving int32; NaN below -inf\n            key = bits ^ ((bits >> 31) & 0x7FFFFFFF)\n            return ((bits & 0x7FFFFFFF) > 0x7F800000).select(fx.Int32(INT_MIN), key)\n\n        lds = fx.SharedAllocator().allocate(Shared).peek()\n        hist, part, picked = lds.hist, lds.part, lds.picked\n\n        def wave_scan(v):\n            # inclusive, over the wave's lanes\n            for k in range_constexpr(6):\n                up = gpu.shuffle_up(v, 1 << k, WAVE)\n                v = v + (lane >= (1 << k)).select(fx.Int32(up), fx.Int32(0))\n            return v\n\n        def block_scan(v, v2, part):\n            # v's exclusive scan over the workgroup in thread order and its total; v2's total\n            inclusive = wave_scan(v)\n            inclusive2 = wave_scan(v2)\n            # past the passes' slots: a thread may still read those\n            if lane == WAVE - 1:\n                part[WAVES + wave] = inclusive\n                part[2 * WAVES + wave] = inclusive2\n            gpu.barrier()\n            before = fx.Int32(0)\n            total = fx.Int32(0)\n            total2 = fx.Int32(0)\n            for w in range_constexpr(WAVES):\n                pw = fx.Int32(part[WAVES + w])\n                before = before + (wave > w).select(pw, fx.Int32(0))\n                total = total + pw\n                total2 = total2 + fx.Int32(part[2 * WAVES + w])\n            return inclusive - v + before, total, total2\n\n        # the row's keys, unsigned-ordered: positions j * 4 * THREADS + 4 * tid + e of the row's world * topk\n        ukeys, places = [], []\n        for j in range_constexpr(E // 4):\n            first = j * 4 * THREADS + 4 * tid\n            v = fx.Vector(\n                rocdl.raw_ptr_buffer_load(T.i32x4, s_rs, fx.Int32((row * (W * K) + first) * 4).ir_value(), zi, aux=aux)\n            )\n            for e in range_constexpr(4):\n                ukeys.append(order_key(fx.Int32(v[e])) ^ INT_MIN)\n                places.append(first + e)\n\n        # this rank's candidates, two consecutive a thread, and their pages: read before the select, which hides them\n        keys_mine, locals_, pages_ = [], [], []\n        for i in range_constexpr(C):\n            c = tid * C + i\n            local = load(l_rs, row * K + c)\n            keys_mine.append(order_key(load(s_rs, (row * W + rank) * K + c)))\n            locals_.append(local)\n            page_at = row * n_pages + (local >= 0).select(local.shrui(fx.Int32(PAGE_BITS)), fx.Int32(0))\n            pages_.append(load(p_rs, page_at))\n\n        for q in range_constexpr(HIST // THREADS):\n            hist[q * THREADS + tid] = fx.Int32(0)\n        if tid < HIST % THREADS:\n            hist[(HIST // THREADS) * THREADS + tid] = fx.Int32(0)\n        gpu.barrier()\n\n        def pick(count, need, digit_of, counts_of, part, picked):\n            # the rank sought falls in this thread's run of bins when its exclusive scan is below it and its\n            # inclusive one reaches it; the bin there and the rank left within it go to LDS for every thread\n            inclusive = wave_scan(count)\n            if lane == WAVE - 1:\n                part[wave] = inclusive\n            gpu.barrier()\n            for w in range_constexpr(WAVES - 1):\n                inclusive = inclusive + (wave > w).select(fx.Int32(part[w]), fx.Int32(0))\n            seen = inclusive - count\n            if (seen < need) & (inclusive >= need):\n                digit = fx.Int32(0)\n                rest = fx.Int32(0)\n                for e in range_constexpr(len(counts_of)):\n                    crosses = (seen < need) & (seen + counts_of[e] >= need)\n                    digit = crosses.select(digit_of(e), digit)\n                    rest = crosses.select(need - seen, rest)\n                    seen = seen + counts_of[e]\n                picked[0] = digit\n                picked[1] = rest\n            gpu.barrier()\n            return fx.Int32(picked[0]), fx.Int32(picked[1])\n\n        # the top 8 bits: the keys mostly share them, so a histogram copy every two lanes\n        mine_copy = hist.ptr + (lane % COPIES) * COPY\n        for j in range_constexpr(E):\n            atomic_add(mine_copy + ukeys[j].shrui(fx.Int32(24)), fx.Int32(1), syncscope=rocdl.SyncScope.Workgroup)\n        gpu.barrier()\n        # bin 255 - tid / 4, a quarter of its copies a thread, each read and zeroed for the next pass\n        b = (BINS - 1) - tid // 4\n        quarter = tid % 4\n        count = fx.Int32(0)\n        for c in range_constexpr(COPIES // 4):\n            at = (quarter * (COPIES // 4) + c) * COPY + b\n            count = count + fx.Int32(hist[at])\n            hist[at] = fx.Int32(0)\n        count = count + gpu.shuffle_xor(count, 1, WAVE)\n        count = count + gpu.shuffle_xor(count, 2, WAVE)\n        count = (quarter == 0).select(count, fx.Int32(0))\n        prefix, need = pick(count, fx.Int32(K), lambda e: b, [count], part, picked)\n        prefix = prefix << 24\n        # then 12 bits twice, over the few keys left, one histogram of 4096 bins: bins 4095 - (4 tid + e) a thread\n        for s12 in range_constexpr(2):\n            shift = 12 - 12 * s12\n            for j in range_constexpr(E):\n                u = ukeys[j]\n                if (u ^ prefix).shrui(fx.Int32(shift + 12)) == 0:\n                    atomic_add(\n                        hist.ptr + (u.shrui(fx.Int32(shift)) & 0xFFF), fx.Int32(1), syncscope=rocdl.SyncScope.Workgroup\n                    )\n            gpu.barrier()\n            counts = []\n            for e in range_constexpr(BINS12 // THREADS):\n                at = (BINS12 - 1) - (tid * (BINS12 // THREADS) + e)\n                counts.append(fx.Int32(hist[at]))\n                hist[at] = fx.Int32(0)\n            count = counts[0]\n            for e in range_constexpr(1, BINS12 // THREADS):\n                count = count + counts[e]\n            digit, need = pick(\n                count, need, lambda e: (BINS12 - 1) - (tid * (BINS12 // THREADS) + e), counts, part, picked\n            )\n            prefix = prefix | (digit << shift)\n\n        # the keys at the threshold of the ranks before this one come out of the ties' room\n        ahead = fx.Int32(0)\n        for j in range_constexpr(E):\n            at = (ukeys[j] == prefix) & (places[j] < rank * K)\n            ahead = ahead + at.select(fx.Int32(1), fx.Int32(0))\n        threshold = prefix ^ INT_MIN\n\n        above, tied, packs = [], [], []\n        mine = fx.Int32(0)\n        for i in range_constexpr(C):\n            key, live = keys_mine[i], locals_[i] >= 0\n            a = live & (key > threshold)\n            t = live & (key == threshold)\n            pack = a.select(fx.Int32(1), fx.Int32(0)) + t.select(fx.Int32(1 << 16), fx.Int32(0))\n            above.append(a)\n            tied.append(t)\n            packs.append(pack)\n            mine = mine + pack\n        before, total, ahead = block_scan(mine, ahead, part)\n        room = fx.max(need - ahead, fx.Int32(0))\n        kept = (total & 0xFFFF) + fx.min(total.shrui(fx.Int32(16)), room)\n        for i in range_constexpr(C):\n            ties_before = before.shrui(fx.Int32(16))\n            if above[i] | (tied[i] & (ties_before < room)):\n                place = (before & 0xFFFF) + fx.min(ties_before, room)\n                store(pages_[i] * stride_rows + (locals_[i] & (PAGE - 1)), st_rs, row * K + place)\n            before = before + packs[i]\n        for i in range_constexpr(C):\n            c = tid * C + i\n            if c >= kept:\n                store(fx.Int32(-1), st_rs, row * K + c)\n        if tid == 0:\n            store(kept, c_rs, row)\n\n    @flyc.jit\n    def launch(\n        s_t: fx.Int64,\n        l_t: fx.Int64,\n        p_t: fx.Int64,\n        st_t: fx.Int64,\n        c_t: fx.Int64,\n        n_rows: fx.Int32,\n        n_pages: fx.Int32,\n        rank: fx.Int32,\n        stride_rows: fx.Int32,\n        s_bytes: fx.Int32,\n        l_bytes: fx.Int32,\n        p_bytes: fx.Int32,\n        st_bytes: fx.Int32,\n        c_bytes: fx.Int32,\n        stream: fx.Stream,\n    ):\n        select_kernel(\n            s_t, l_t, p_t, st_t, c_t, n_pages, rank, stride_rows, s_bytes, l_bytes, p_bytes, st_bytes, c_bytes\n        ).launch(grid=(n_rows, 1, 1), block=(THREADS, 1, 1), stream=stream)\n\n    # compiled once: launch itself would be traced at every call\n    return flyc.compile(launch, *(0,) * 14, fx.Stream(None), compile_only=True)\n\n\ndef run(scores, local_indices, page_table, rank, page_size, block_stride_rows):\n    n_rows, world, topk = scores.shape\n    staging, counts = torch.empty_like(local_indices), local_indices.new_empty(n_rows)\n    n_pages = page_table.shape[1]\n    assert scores.dtype == torch.float32 and all(\n        t.dtype == torch.int32 and t.is_contiguous() for t in (local_indices, page_table, staging, counts)\n    )\n    assert scores.is_contiguous() and topk % THREADS == 0 and page_size & (page_size - 1) == 0\n    assert scores.numel() < 2**29 and page_table.numel() < 2**29\n    _build(topk, world, page_size)(\n        scores.data_ptr(),\n        local_indices.data_ptr(),\n        page_table.data_ptr(),\n        staging.data_ptr(),\n        counts.data_ptr(),\n        n_rows,\n        n_pages,\n        int(rank),\n        int(block_stride_rows),\n        scores.numel() * 4,\n        local_indices.numel() * 4,\n        page_table.numel() * 4,\n        staging.numel() * 4,\n        counts.numel() * 4,\n        fx.Stream(torch.cuda.current_stream(scores.device)),\n    )\n    return staging, counts\n"
+  }
+}

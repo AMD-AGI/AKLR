@@ -4,6 +4,7 @@
 import functools
 import os
 import tempfile
+from contextlib import ExitStack
 from typing import Any
 
 import torch
@@ -12,9 +13,7 @@ from aklr.core.operator import Baseline
 
 
 class GateLinearBaseline(Baseline):
-    """The forward of vLLM's GateLinear, of a layer built as GLM-5.3's MoE builds its gate, holding the
-    weight given: which of its GEMMs vLLM runs is the layer's to pick, by the GPU and the dtypes.
-    """
+    """The forward of vLLM's GateLinear, of a layer holding the weight given."""
 
     def run(
         self,
@@ -24,9 +23,19 @@ class GateLinearBaseline(Baseline):
         out_dtype: torch.dtype,
         return_bias: bool,
     ) -> Any:
-        layer, forward = _vllm_gate_linear(weight.shape, weight.dtype, out_dtype, return_bias)
-        layer.weight.data = weight  # the layer is one for every call of its shape, the weight a call's own
-        return forward(layer, x)
+        # on use: AKLR also loads without vLLM
+        from vllm._aiter_ops import rocm_aiter_ops
+        from vllm.utils.system_utils import set_env_var
+
+        # vLLM caches what it reads: restore the environment, then refresh the cache
+        with ExitStack() as stack:
+            stack.callback(rocm_aiter_ops.refresh_env_variables)
+            stack.enter_context(set_env_var("VLLM_ROCM_USE_AITER", "1"))
+            rocm_aiter_ops.refresh_env_variables()
+            layer, forward = _vllm_gate_linear(weight.shape, weight.dtype, out_dtype, return_bias)
+            # the layer is one for every call of its shape, the weight a call's own
+            layer.weight.data = weight
+            return forward(layer, x)
 
     def metrics(self, inputs: dict[str, Any], ms: float) -> dict[str, float]:
         m, k = inputs["x"].shape
@@ -38,13 +47,7 @@ class GateLinearBaseline(Baseline):
 def _vllm_gate_linear(
     shape: torch.Size, dtype: torch.dtype, out_dtype: torch.dtype, return_bias: bool
 ) -> tuple[Any, Any]:
-    """A layer of vLLM's GateLinear without a bias, its weight of this shape and dtype, and vLLM's forward
-    of the class, which runs vLLM's own code on the layer also where AKLR's plugin has vLLM build its
-    subclass.
-
-    It is built under a default config. vLLM asks which GPU of the model's the process is: where there is
-    no group, one of a single GPU is set up.
-    """
+    """A layer of vLLM's GateLinear without a bias, its weight of this shape and dtype."""
     # on use: AKLR also loads without vLLM
     from vllm.config import VllmConfig, set_current_vllm_config
     from vllm.distributed import parallel_state

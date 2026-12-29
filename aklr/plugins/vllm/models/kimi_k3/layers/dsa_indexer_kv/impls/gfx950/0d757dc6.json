@@ -1,0 +1,1650 @@
+{
+  "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+  "description": "Two launches: the products summed over chunks of the hidden size on bf16 MFMAs, the rows and both weights read across the whole GPU, then the chunks' sums added and rounded.",
+  "authors": [
+    "kyle-256"
+  ],
+  "arch": "gfx950",
+  "workloads": [
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 7
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 14
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 21
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 28
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 35
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 42
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 49
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 56
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 63
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 70
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 77
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 84
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 91
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 98
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 105
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 112
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 119
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 126
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 133
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 140
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 147
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 154
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 161
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 168
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 175
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 182
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 189
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 196
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 203
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 210
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 217
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 224
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 231
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 238
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 245
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 252
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 259
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 266
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 273
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 280
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 287
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 294
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 301
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 308
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 315
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 322
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 329
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "operator": "vllm.kimi_k3_dsa_indexer_kv@1",
+      "axes": {
+        "m": {
+          "fixed": 336
+        },
+        "h": {
+          "fixed": 7168
+        },
+        "d": {
+          "fixed": 128
+        },
+        "heads": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "x": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "k_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "v_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    }
+  ],
+  "language": "flydsl",
+  "requires": {
+    "flydsl": ">=0.5.3"
+  },
+  "entry": "kernel.py::run",
+  "sources": {
+    "kernel.py": "\"\"\"Kimi-K3.1's DSA indexer projections of a step's rows in FlyDSL for gfx950: k = x @ wk^T and v = x @ wv^T, bf16 in,\nfloat32 sums each rounded once to bf16 (nearest even).\n\nTwo launches. The weights (k_dim + v_heads rows) and the step's rows are read across the whole GPU: one CU reads a few\ntens of GB/s at most, so the first launch splits hidden in ``splits`` chunks. Its workgroup (s, g) takes chunk s of\nevery weight row and of ``tiles`` tiles of 16 rows from tile ``tiles`` g, a wave each 16 output columns (wk's rows, then\nwv's): MFMA 16x16x32 bf16 over the chunk 32 at a time, A the weights and B the rows (lane l takes 8 weights of column l\n% 16 and 8 hidden of row l % 16 of a tile, both at 32 t + 8 (l / 16) of the chunk), every operand read before the first\nMFMA, the wave's A read once for its tiles. Lane l's sums (row l % 16, columns 4 (l / 16) .. + 3) go to the call's float32\nworkspace at chunk s. The second launch adds, for each row and four columns, the chunks' sums: lane j takes chunk j, the\nwave adds them by butterfly (the same bits in every lane and every run), lane 0 rounds them and stores them to k or v.\nRows past n_rows read the last row; their sums are never added. Compiled per (hidden, k_dim, v_heads, tiles, splits);\nn_rows is an argument, and picks (tiles, splits) by its tiles of 16.\n\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl._mlir import ir\nfrom flydsl._mlir.dialects import arith, llvm, vector\nfrom flydsl.expr import gpu, range_constexpr, rocdl\n\nWAVE = 64\nTILE = 16  # rows and columns of an MFMA's sums\nSTEP = 32  # hidden an MFMA takes\nSUM_WAVES = 4\n# (tiles of 16 rows a workgroup, chunks of hidden) by a step's tiles of 16 rows, at most: the fastest of a sweep and\n# of validates at 7 to 336 rows on MI355X, never more workgroups than its 256 CUs (a second round of them costs a\n# quarter more: 288 at 9 tiles of 32 chunks)\nCONFIG = ((4, 1, 56), (8, 1, 32), (9, 1, 28), (14, 2, 32), (21, 3, 32))\n_RSRC_FLAGS = (7 << 12) | (4 << 15)  # a raw 32-bit-word buffer, as FlyDSL's make_buffer_ptr on CDNA\n\n\ndef _i32():\n    return ir.IntegerType.get_signless(32)\n\n\ndef _f32():\n    return ir.F32Type.get()\n\n\ndef _vec(n, elem):\n    return ir.VectorType.get([n], elem)\n\n\ndef _v(x):\n    return x if isinstance(x, ir.Value) else fx.as_ir_value(x)\n\n\ndef _const(value, ty):\n    return arith.ConstantOp(ty, value).result\n\n\ndef _aux():\n    return ir.IntegerAttr.get(_i32(), 0)\n\n\ndef _rsrc(base):\n    \"\"\"A buffer resource at the 64-bit address ``base`` (workgroup-uniform), unbounded.\"\"\"\n    ptr = llvm.IntToPtrOp(ir.Type.parse(\"!llvm.ptr<1>\"), _v(base)).result\n    stride = _const(0, ir.IntegerType.get_signless(16))\n    return rocdl.make_buffer_rsrc(\n        ir.Type.parse(\"!llvm.ptr<8>\"),\n        ptr,\n        stride,\n        _const(0xFFFFFFFF, ir.IntegerType.get_signless(64)),\n        _const(_RSRC_FLAGS, _i32()),\n    )\n\n\ndef _load4(rsrc, offset):\n    \"\"\"Four 32-bit words at byte ``offset``.\"\"\"\n    return rocdl.raw_ptr_buffer_load(\n        _vec(4, _i32()), rsrc, _v(fx.Int32(offset)), _const(0, _i32()), aux=_aux()\n    )\n\n\ndef _store(rsrc, offset, value):\n    rocdl.raw_ptr_buffer_store(value, rsrc, _v(fx.Int32(offset)), _const(0, _i32()), aux=_aux())\n\n\ndef _f32_of(word):\n    return fx.Float32(arith.BitcastOp(_f32(), _v(word)).result)\n\n\ndef _pack(a, b):\n    \"\"\"bf16(a) in the low half and bf16(b) in the high half of a word, each rounded to nearest even.\"\"\"\n    pair = vector.from_elements(_vec(2, _f32()), [_v(fx.Float32(a)), _v(fx.Float32(b))])\n    bf = arith.TruncFOp(_vec(2, ir.BF16Type.get()), pair).result\n    return vector.extract(vector.bitcast(_vec(1, _i32()), bf), [], [0])\n\n\n@functools.cache\ndef _build(hidden, k_dim, v_heads, tiles, splits):\n    columns = k_dim + v_heads\n    waves = columns // TILE  # a wave a tile of 16 columns\n    k_tiles = k_dim // TILE\n    chunk = hidden // splits\n    steps = chunk // STEP  # MFMAs a wave a tile of rows\n    quads = columns // 4\n\n    @flyc.kernel(known_block_size=[waves * WAVE, 1, 1])\n    def part_kernel(x_addr: fx.Int64, wk_addr: fx.Int64, wv_addr: fx.Int64, ws_addr: fx.Int64, n_rows: fx.Int32,\n                    rows_pad: fx.Int32):  # fmt: skip\n        s = fx.Int32(fx.block_idx.x)\n        g = fx.Int32(fx.block_idx.y)\n        tid = fx.Int32(fx.thread_idx.x)\n        lane = tid % WAVE\n        c = tid // WAVE\n        is_k = c < k_tiles\n        w_rs = _rsrc(is_k.select(wk_addr, wv_addr))\n        x_rs, ws_rs = _rsrc(x_addr), _rsrc(ws_addr)\n        first = s * chunk + 8 * (lane // TILE)\n        w_at = ((is_k.select(c, c - k_tiles) * TILE + lane % TILE) * hidden + first) * 2\n        a = []\n        for t in range_constexpr(steps):\n            a.append(_load4(w_rs, w_at + STEP * 2 * t))\n        b = []\n        for r in range_constexpr(tiles):\n            x_at = (fx.min((g * tiles + r) * TILE + lane % TILE, n_rows - 1) * hidden + first) * 2\n            for t in range_constexpr(steps):\n                b.append(_load4(x_rs, x_at + STEP * 2 * t))\n        # every operand in flight before the first MFMA waits\n        rocdl.sched_barrier(0)\n        bf8 = _vec(8, ir.BF16Type.get())\n        zero = ir.DenseElementsAttr.get_splat(_vec(4, _f32()), ir.FloatAttr.get(_f32(), 0.0))\n        for r in range_constexpr(tiles):\n            acc = arith.ConstantOp(_vec(4, _f32()), zero).result\n            for t in range_constexpr(steps):\n                acc = rocdl.mfma_f32_16x16x32_bf16(\n                    _vec(4, _f32()), [vector.bitcast(bf8, a[t]), vector.bitcast(bf8, b[r * steps + t]), acc]\n                )\n            row = (g * tiles + r) * TILE + lane % TILE\n            _store(\n                ws_rs,\n                ((s * rows_pad + row) * columns + c * TILE + 4 * (lane // TILE)) * 4,\n                vector.bitcast(_vec(4, _i32()), acc),\n            )\n\n    @flyc.kernel(known_block_size=[SUM_WAVES * WAVE, 1, 1])\n    def sum_kernel(\n        ws_addr: fx.Int64, k_addr: fx.Int64, v_addr: fx.Int64, n_rows: fx.Int32, rows_pad: fx.Int32\n    ):\n        tid = fx.Int32(fx.thread_idx.x)\n        lane = tid % WAVE\n        item = fx.Int32(fx.block_idx.x) * SUM_WAVES + tid // WAVE\n        row = item // quads\n        column = (item % quads) * 4\n        if row < n_rows:\n            ws_rs = _rsrc(ws_addr)\n            j = fx.min(lane, splits - 1)\n            words = _load4(ws_rs, ((j * rows_pad + row) * columns + column) * 4)\n            live = lane < splits\n            total = []\n            for e in range_constexpr(4):\n                total.append(live.select(_f32_of(vector.extract(words, [], [e])), fx.Float32(0.0)))\n            for m in range_constexpr(6):\n                for e in range_constexpr(4):\n                    total[e] = total[e] + gpu.shuffle_xor(total[e], 32 >> m, WAVE)\n            if lane == 0:\n                is_k = column < k_dim\n                out_rs = _rsrc(is_k.select(k_addr, v_addr))\n                at = (\n                    row * is_k.select(fx.Int32(k_dim), fx.Int32(v_heads))\n                    + is_k.select(column, column - k_dim)\n                ) * 2\n                packed = vector.from_elements(\n                    _vec(2, _i32()), [_pack(total[0], total[1]), _pack(total[2], total[3])]\n                )\n                _store(out_rs, at, packed)\n\n    @flyc.jit\n    def launch(x_addr: fx.Int64, wk_addr: fx.Int64, wv_addr: fx.Int64, ws_addr: fx.Int64, k_addr: fx.Int64,\n               v_addr: fx.Int64, n_rows: fx.Int32, rows_pad: fx.Int32, groups: fx.Int32, sum_groups: fx.Int32,\n               stream: fx.Stream):  # fmt: skip\n        part_kernel(x_addr, wk_addr, wv_addr, ws_addr, n_rows, rows_pad).launch(\n            grid=(splits, groups, 1), block=(waves * WAVE, 1, 1), stream=stream\n        )\n        sum_kernel(ws_addr, k_addr, v_addr, n_rows, rows_pad).launch(\n            grid=(sum_groups, 1, 1), block=(SUM_WAVES * WAVE, 1, 1), stream=stream\n        )\n\n    # compiled once: launch itself would be traced at every call\n    return flyc.compile(launch, *(0,) * 10, fx.Stream(None), compile_only=True)\n\n\ndef _config(n_rows):\n    row_tiles = (n_rows + TILE - 1) // TILE\n    for most, tiles, splits in CONFIG:\n        if row_tiles <= most:\n            return tiles, splits\n    return CONFIG[-1][1:]\n\n\ndef _run(x, wk, wv, k, v, tiles, splits):\n    n_rows, hidden = x.shape\n    k_dim, v_heads = wk.shape[0], wv.shape[0]\n    groups = ((n_rows + TILE - 1) // TILE + tiles - 1) // tiles\n    rows_pad = groups * tiles * TILE\n    # the chunk sums, the call's own (inside a capture from the graph's pool, which its replays keep)\n    ws = torch.empty(splits * rows_pad * (k_dim + v_heads), device=x.device, dtype=torch.float32)\n    _build(hidden, k_dim, v_heads, tiles, splits)(\n        x.data_ptr(),\n        wk.data_ptr(),\n        wv.data_ptr(),\n        ws.data_ptr(),\n        k.data_ptr(),\n        v.data_ptr(),\n        n_rows,\n        rows_pad,\n        groups,\n        (n_rows * (k_dim + v_heads) // 4 + SUM_WAVES - 1) // SUM_WAVES,\n        fx.Stream(torch.cuda.current_stream(x.device)),\n    )\n\n\ndef run(x, k_weight, v_weight):\n    n_rows, hidden = x.shape\n    k_dim, v_heads = k_weight.shape[0], v_weight.shape[0]\n    assert all(t.is_contiguous() for t in (x, k_weight, v_weight))\n    assert k_dim % TILE == 0 and v_heads % TILE == 0 and (k_dim + v_heads) // TILE <= 16\n    tiles, splits = _config(n_rows)\n    assert hidden % (STEP * splits) == 0 and splits <= WAVE\n    assert x.nbytes < 2**31 and k_weight.nbytes < 2**31\n    assert splits * (n_rows + 64) * (k_dim + v_heads) * 4 < 2**31\n    k, v = x.new_empty((n_rows, k_dim)), x.new_empty((n_rows, v_heads))\n    _run(x, k_weight, v_weight, k, v, tiles, splits)\n    return k, v\n"
+  }
+}
