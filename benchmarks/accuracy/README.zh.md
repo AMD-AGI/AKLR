@@ -33,22 +33,24 @@ flowchart TD
 | Branch / Use workflow from | 默认分支 `main` | `main` 或 `refactor/main`；选择其他分支时 plan 报错 |
 | `models` | `all` | `accuracy.yaml` 中的模型 ID，多个用英文逗号分隔，例如 `glm53-fp4`；`all` 选择全部模型 |
 | `frameworks` | `all` | `sglang`、`vllm`，多个用英文逗号分隔，或 `all` |
+| `targets` | `all` | [`../targets.yaml`](../targets.yaml) 中的机器，多个用英文逗号分隔，例如 `mi355x`，或 `all` |
 | `mode` | `auto` | `auto` 只在该组的参考 key 没有可用参考运行时建参考运行；`reference` 总是重建；`daily` 从不建（见 2.2 节） |
 | `force` | `true`，勾选 | 评测所有选中的组，即使与已发布结果相比没有变化 |
 | `publish` | `false`，不勾选 | 勾选后用本次结果替换站点上对应的组（见 1.4 节） |
 
 ### 1.2 通过 PR 标签触发
 
-对于本仓库内分支发起、目标分支为 `main` 或 `refactor/main` 的 PR，在 PR 页面的 **Labels** 中添加 **`ci:accuracy-mi355x`**。
+对于本仓库内分支发起、目标分支为 `main` 或 `refactor/main` 的 PR，在 PR 页面的 **Labels** 中添加 **`ci:accuracy`**，以及一个或多个机器标签 **`ci:mi355x`**、**`ci:mi300x`**（即 [`../targets.yaml`](../targets.yaml) 中 target 的 `ci:<target>`）。
 
 | 触发方式 | 测试组 | 跳过未变化的组 | 发布 Pages |
 | --- | --- | --- | --- |
-| PR 标签 `ci:accuracy-mi355x` | 白名单 reviewer 的 `/accuracy-mi355x` 评论所列模型的全部 target 与框架 | 否 | 否 |
+| PR 标签 `ci:accuracy` 和 `ci:<target>` | 白名单 reviewer 的 `/accuracy` 评论所列模型的全部框架，只测 PR 上机器标签对应的 target | 否 | 否 |
 
 注意：
-- PR 创建、更新提交、重新打开时，如果保留该标签，就会触发运行。添加标签时，只有新增的标签是 `ci:accuracy-mi355x` 才会启动运行。
+- PR 创建、更新提交、重新打开时，如果保留该标签，就会触发运行。添加标签时，只有新增的是 `ci:accuracy` 或机器标签，并且 PR 上已有 `ci:accuracy`，才会启动运行。
 - 保留标签后推送新提交，会取消该 PR 正在运行或排队的 accuracy run，并启动新的 run。
-- 由 `allowlist.yaml` 中的 reviewer 在 PR 下发评论授权并指定模型：评论第一行以 `/accuracy-mi355x` 开头，后面跟 `accuracy.yaml` 中的模型 ID（不区分大小写），以逗号或空格分隔，例如 `/accuracy-mi355x glm53-fp4, glm53-fp8`；`/accuracy-mi355x all` 选择全部模型。以最新一条此类评论为准；不是模型 ID 的名字会被跳过，未选中任何模型的评论会跳过本次运行。
+- 由 `allowlist.yaml` 中的 reviewer 在 PR 下发评论授权并指定模型：评论第一行以 `/accuracy` 开头，后面跟 `accuracy.yaml` 中的模型 ID（不区分大小写），以逗号或空格分隔，例如 `/accuracy glm53-fp4, glm53-fp8`；`/accuracy all` 选择全部模型。以最新一条此类评论为准；不是模型 ID 的名字会被跳过，未选中任何模型的评论会跳过本次运行。
+- 机器标签决定在哪些机器上运行：PR 上每个 `ci:<target>` 加入对应的机器。没有机器标签时跳过本次运行；所选机器上没有任何所选模型的 recipe 时，plan 报错。
 - 评论本身不会触发运行。reviewer 评论后，需要 Re-run all jobs 或推送新提交。授权以 `main` 上的 `allowlist.yaml` 为准。
 
 ### 1.3 定时运行
@@ -208,7 +210,7 @@ python3 -m accuracy report \
 | `plan` | `--latest` | `site-data` 的 `accuracy/latest.json`；文件不存在或为空表示尚未发布 |
 | `plan` | `--force` | 评测所有选中的组，不跳过 |
 | `plan` | `--run-id` | 默认取 `$GITHUB_RUN_ID`，否则为 `local` |
-| `plan` | `--pr-comments` / `--allowlist` / `--manual-actor` / `--manual-ref` | CI 授权（见 1.1、1.2 节）；`--allowlist` 默认是 `benchmarks/allowlist.yaml` |
+| `plan` | `--pr-comments` / `--pr-labels` / `--allowlist` / `--manual-actor` / `--manual-ref` | CI 授权（见 1.1、1.2 节）；`--allowlist` 默认是 `benchmarks/allowlist.yaml` |
 | `sweep` | `--plan` / `--out` | 必填：一个组的 `plan.json` 及其结果目录 |
 | `sweep` | `--hub` | 主机上的 HF hub 缓存，只读挂载、离线使用 |
 | `sweep` | `--cache` / `--work` | 主机上的 kernel 缓存和 work 目录；默认是 `<out>/cache` 和 `<out>/work`。多次运行复用同一 `--work` 可保留 lm-eval venv 和数据集 |

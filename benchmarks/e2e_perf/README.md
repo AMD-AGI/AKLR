@@ -33,22 +33,24 @@ Open the [AKLR-e2e-perf-ci workflow](https://github.com/AMD-AGI/AKLR/actions/wor
 | Branch / Use workflow from | Default branch, `main` | `main` or `refactor/main`; other branches fail the plan |
 | `models` | `all` | Model IDs in `e2e.yaml`, comma-separated, such as `glm53-fp4`; `all` selects every model |
 | `frameworks` | `all` | `sglang` and/or `vllm`, comma-separated, or `all` |
+| `targets` | `all` | Machines of [`../targets.yaml`](../targets.yaml), comma-separated, such as `mi355x`, or `all` |
 | `force` | `true`, checked | Measure every selected group, even if unchanged since its published result |
 | `publish` | `false`, unchecked | When checked, replace the measured groups on the site with this run's results (section 1.4) |
 
 ### 1.2 Trigger with a PR Label
 
-For a PR from a branch in this repository targeting `main` or `refactor/main`, add **`ci:e2e-perf-mi355x`** under **Labels** on the PR page.
+For a PR from a branch in this repository targeting `main` or `refactor/main`, add **`ci:e2e-perf`** and one or more machine labels, **`ci:mi355x`** or **`ci:mi300x`** (`ci:<target>` of [`../targets.yaml`](../targets.yaml)), under **Labels** on the PR page.
 
 | Trigger | Groups | Skips unchanged groups | Publish Pages |
 | --- | --- | --- | --- |
-| PR label `ci:e2e-perf-mi355x` | Every target and framework of the models an allowlisted reviewer's `/e2e-perf-mi355x` comment names | No | No |
+| PR labels `ci:e2e-perf` and `ci:<target>` | Every framework of the models an allowlisted reviewer's `/e2e-perf` comment names, on the targets of the PR's machine labels | No | No |
 
 Notes:
 
-- Opening a PR, pushing new commits to it, or reopening it triggers a run when it carries this label. A label event starts a run only when the newly added label is `ci:e2e-perf-mi355x`.
+- Opening a PR, pushing new commits to it, or reopening it triggers a run when it carries this label. Adding a label starts a run only when it is `ci:e2e-perf` or a machine label and `ci:e2e-perf` is on the PR.
 - Pushing new commits while keeping the label cancels that PR's running or queued e2e run and starts a new one.
-- A reviewer in `allowlist.yaml` authorizes the run and picks its models with a PR comment whose first line starts with `/e2e-perf-mi355x` followed by model IDs in `e2e.yaml`, ignoring case, separated by commas or spaces, such as `/e2e-perf-mi355x glm53-fp4, kimik3-fp4`; `/e2e-perf-mi355x all`, with `all` as the only name, selects every model. The latest such comment counts; names that are not model IDs are skipped, and a comment that selects no model skips the run.
+- A reviewer in `allowlist.yaml` authorizes the run and picks its models with a PR comment whose first line starts with `/e2e-perf` followed by model IDs in `e2e.yaml`, ignoring case, separated by commas or spaces, such as `/e2e-perf glm53-fp4, kimik3-fp4`; `/e2e-perf all`, with `all` as the only name, selects every model. The latest such comment counts; names that are not model IDs are skipped, and a comment that selects no model skips the run.
+- The machine labels choose where it runs: each `ci:<target>` on the PR adds that machine. Without one the run is skipped; with only machines that none of the selected models has a recipe for, the plan fails.
 - A comment does not start a run. After a reviewer comments, re-run all jobs or push a new commit. Authorization uses `main`'s `allowlist.yaml`, so a PR that edits the list takes effect only after it merges.
 
 ### 1.3 Scheduled Runs
@@ -143,12 +145,12 @@ python3 -m e2e_perf report \
 | Command | Option | Description |
 | --- | --- | --- |
 | `plan` | `--config` | Custom YAML path; defaults to `e2e.yaml` in this directory |
-| `plan` | `--models` / `--frameworks` | Comma-separated IDs or `all` (default) |
+| `plan` | `--models` / `--frameworks` / `--targets` | Comma-separated IDs or `all` (default) |
 | `plan` | `--commit` | Required: the AKLR commit to measure; part of the run key |
 | `plan` | `--latest` | `site-data` `e2e/latest.json`; a missing or empty file means nothing published |
 | `plan` | `--force` | Measure every selected group, skipping none |
 | `plan` | `--run-id` | Defaults to `$GITHUB_RUN_ID`, else `local` |
-| `plan` | `--pr-comments` / `--allowlist` / `--manual-actor` / `--manual-ref` | CI authorization (sections 1.1 and 1.2); `--allowlist` defaults to `benchmarks/allowlist.yaml` |
+| `plan` | `--pr-comments` / `--pr-labels` / `--allowlist` / `--manual-actor` / `--manual-ref` | CI authorization (sections 1.1 and 1.2); `--allowlist` defaults to `benchmarks/allowlist.yaml` |
 | `sweep` | `--plan` / `--out` | Required: one group's `plan.json` and its result directory |
 | `sweep` | `--hub` | Host HF hub cache, mounted read-only and used offline |
 | `sweep` | `--cache` / `--work` | Host kernel cache and work directory; default to `<out>/cache` and `<out>/work` |

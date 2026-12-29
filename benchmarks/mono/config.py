@@ -14,6 +14,7 @@ from pathlib import Path
 
 import yaml
 from utils.gh import ConfigError
+from utils.targets import selected_targets
 
 from mono.common import target_path
 from mono.model_config import model_config, select_runs
@@ -61,12 +62,17 @@ def group_config(config: dict, model_id: str, target_id: str, framework_id: str)
     return group
 
 
-def groups(config: dict, models: str = "all", frameworks: str = "all") -> list[dict]:
-    """Every selected model/target/framework group, in mono.yaml order."""
-    return [
+def groups(config: dict, models: str = "all", frameworks: str = "all", targets: str = "all") -> list[dict]:
+    """Every selected model/target/framework group on the selected targets, in mono.yaml order."""
+    target_ids = selected_targets(targets)
+    selected = [
         group_config(config, model_id, target_id, framework_id)
         for model_id, target_id, framework_id in select_runs(config, models, "all", frameworks)
+        if target_id in target_ids
     ]
+    if not selected:
+        raise ConfigError(f"no group selected on {', '.join(sorted(target_ids))}")
+    return selected
 
 
 def check_recipe(recipe: dict, path: Path, duration: int) -> None:

@@ -80,3 +80,21 @@ def hardware(target_id: str) -> dict:
 
 def runner(target_id: str) -> str:
     return target(target_id)["runner"]
+
+
+def machine_label(target_id: str) -> str:
+    """The PR label that runs a benchmark on the target's machine, ci:<target id>, as ci:mi355x."""
+    return f"ci:{target_id}"
+
+
+def selected_targets(value: str = "all") -> set[str]:
+    """The targets a selection names: `all` of targets.yaml's, or their ids, comma-separated."""
+    known = list(load_targets())
+    if value == "all":
+        return set(known)
+    chosen = {item.strip() for item in value.split(",") if item.strip()}
+    if not chosen or chosen - set(known):
+        raise ConfigError(
+            f"unknown target in {value!r}; choose from {', '.join(known)}, comma-separated, or all"
+        )
+    return chosen

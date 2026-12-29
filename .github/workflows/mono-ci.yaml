@@ -3,8 +3,8 @@ name: AKLR-mono-ci
 # Mono kernel CI: each model/target/framework group's mono kernel, the framework's own (AKLR off) against AKLR's
 # (AKLR on), one AgentX point at concurrency 1 per side (benchmarks/mono). A scheduled run measures only the
 # groups whose run key changed since site-data's mono/latest.json; a manual run measures every selected group
-# unless force is off; a PR run (the ci:mono-mi355x label) measures the models an allowlisted reviewer's
-# /mono-mi355x comment names and never publishes.
+# unless force is off; a PR run (the ci:mono label) measures the models an allowlisted reviewer's /mono comment
+# names on the machines of the PR's machine labels (ci:mi355x, ci:mi300x) and never publishes.
 on:
   pull_request:
     branches: [main, refactor/main]
@@ -21,6 +21,10 @@ on:
         default: all
       frameworks:
         description: Serving frameworks (sglang, vllm), comma-separated, or all
+        type: string
+        default: all
+      targets:
+        description: Targets of benchmarks/targets.yaml (mi355x, mi300x), comma-separated, or all
         type: string
         default: all
       force:
@@ -43,8 +47,9 @@ concurrency:
   group: >-
     ${{ github.event_name == 'pull_request' &&
         github.event.pull_request.head.repo.full_name == github.repository &&
-        contains(github.event.pull_request.labels.*.name, 'ci:mono-mi355x') &&
-        (github.event.action != 'labeled' || github.event.label.name == 'ci:mono-mi355x') &&
+        contains(github.event.pull_request.labels.*.name, 'ci:mono') &&
+        (github.event.action != 'labeled' || github.event.label.name == 'ci:mono' ||
+         startsWith(github.event.label.name, 'ci:mi')) &&
         format('mono-pr-{0}', github.event.pull_request.number) ||
         github.event_name == 'pull_request' && format('mono-ignored-{0}', github.run_id) ||
         github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' &&
@@ -65,12 +70,13 @@ jobs:
     with:
       section: mono
       package: mono
-      label: ci:mono-mi355x
+      label: ci:mono
       schedule_enabled: ${{ vars.AKLR_MONO_SCHEDULE_ENABLED == 'true' }}
       schedule_cron: ${{ vars.AKLR_MONO_SCHEDULE_CRON }}
       schedule_default: '41 14 * * *'
       models: ${{ inputs.models }}
       frameworks: ${{ inputs.frameworks }}
+      targets: ${{ inputs.targets }}
       force: ${{ inputs.force == true }}
       publish: ${{ inputs.publish == true }}
       # The framework side's AITER; the sweep runs the weights' read (up to a server's ready timeout) and each

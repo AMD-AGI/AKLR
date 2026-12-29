@@ -32,6 +32,7 @@ def make_plan(
         config=plan.DEFAULT_CONFIG,
         models=models,
         frameworks="all",
+        targets="all",
         commit=commit,
         mode=mode,
         latest=latest,

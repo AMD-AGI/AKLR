@@ -5,8 +5,8 @@ name: AKLR-accuracy-ci
 # repeated), built only where none holds for its reference key (mode auto), always (reference) or never
 # (daily). A scheduled run (mode auto) evaluates only the groups whose run key changed since site-data's
 # accuracy/latest.json; a manual run evaluates every selected group unless force is off; a PR run (the
-# ci:accuracy-mi355x label) evaluates the models an allowlisted reviewer's /accuracy-mi355x comment names
-# and never publishes.
+# ci:accuracy label) evaluates the models an allowlisted reviewer's /accuracy comment names on the machines of
+# the PR's machine labels (ci:mi355x, ci:mi300x) and never publishes.
 on:
   pull_request:
     branches: [main, refactor/main]
@@ -23,6 +23,10 @@ on:
         default: all
       frameworks:
         description: Serving frameworks (sglang, vllm), comma-separated, or all
+        type: string
+        default: all
+      targets:
+        description: Targets of benchmarks/targets.yaml (mi355x, mi300x), comma-separated, or all
         type: string
         default: all
       mode:
@@ -54,8 +58,9 @@ concurrency:
   group: >-
     ${{ github.event_name == 'pull_request' &&
         github.event.pull_request.head.repo.full_name == github.repository &&
-        contains(github.event.pull_request.labels.*.name, 'ci:accuracy-mi355x') &&
-        (github.event.action != 'labeled' || github.event.label.name == 'ci:accuracy-mi355x') &&
+        contains(github.event.pull_request.labels.*.name, 'ci:accuracy') &&
+        (github.event.action != 'labeled' || github.event.label.name == 'ci:accuracy' ||
+         startsWith(github.event.label.name, 'ci:mi')) &&
         format('accuracy-pr-{0}', github.event.pull_request.number) ||
         github.event_name == 'pull_request' && format('accuracy-ignored-{0}', github.run_id) ||
         github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' &&
@@ -76,12 +81,13 @@ jobs:
     with:
       section: accuracy
       package: accuracy
-      label: ci:accuracy-mi355x
+      label: ci:accuracy
       schedule_enabled: ${{ vars.AKLR_ACCURACY_SCHEDULE_ENABLED == 'true' }}
       schedule_cron: ${{ vars.AKLR_ACCURACY_SCHEDULE_CRON }}
       schedule_default: '47 4 * * *'
       models: ${{ inputs.models }}
       frameworks: ${{ inputs.frameworks }}
+      targets: ${{ inputs.targets }}
       force: ${{ inputs.force == true }}
       publish: ${{ inputs.publish == true }}
       # Scheduled and PR runs build a reference only where none holds.

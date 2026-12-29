@@ -429,21 +429,25 @@ def test_every_model_needs_a_valid_concurrency(tmp_path, concurrency):
         load_config(path)
 
 
-def run_pr(tmp_path, comments, out="plan"):
+def run_pr(tmp_path, comments, out="plan", labels=("ci:e2e-perf", "ci:mi355x")):
     allowlist = tmp_path / "allowlist.yaml"
     allowlist.write_text("reviewers: [alice, bob]\n")
     path = tmp_path / f"{out}-comments.json"
     path.write_text(json.dumps(comments))
+    label_path = tmp_path / f"{out}-labels.json"
+    label_path.write_text(json.dumps(list(labels)))
     argv = ["--commit", COMMIT, "--out", str(tmp_path / out), "--run-id", "7", "--force"]
-    return plan.main([*argv, "--pr-comments", str(path), "--allowlist", str(allowlist)])
+    return plan.main(
+        [*argv, "--pr-comments", str(path), "--pr-labels", str(label_path), "--allowlist", str(allowlist)]
+    )
 
 
 def test_the_latest_reviewer_comment_selects_the_pr_models(tmp_path):
     comments = [
-        {"user": "alice", "body": "/e2e-perf-mi355x all"},
-        {"user": "BOB", "body": "/e2e-perf-mi355x GLM53-FP8, missing"},
-        {"user": "mallory", "body": "/e2e-perf-mi355x glm53-fp4"},
-        {"user": "alice", "body": "/mono-mi355x glm53-fp4"},
+        {"user": "alice", "body": "/e2e-perf all"},
+        {"user": "BOB", "body": "/e2e-perf GLM53-FP8, missing"},
+        {"user": "mallory", "body": "/e2e-perf glm53-fp4"},
+        {"user": "alice", "body": "/mono glm53-fp4"},
     ]
     assert run_pr(tmp_path, comments) == 0
     manifest = read_json(tmp_path / "plan/manifest.json")
@@ -454,8 +458,8 @@ def test_the_latest_reviewer_comment_selects_the_pr_models(tmp_path):
     "comments",
     [
         [],
-        [{"user": "mallory", "body": "/e2e-perf-mi355x all"}],
-        [{"user": "alice", "body": "/mono-mi355x all"}],
+        [{"user": "mallory", "body": "/e2e-perf all"}],
+        [{"user": "alice", "body": "/mono all"}],
     ],
     ids=["none", "outsider", "mono-command"],
 )
@@ -468,9 +472,35 @@ def test_a_pr_run_needs_an_allowlisted_reviewers_request(tmp_path, capsys, comme
 def test_a_request_that_selects_no_model_skips_the_pr_run(tmp_path, monkeypatch):
     output = tmp_path / "github-output"
     monkeypatch.setenv("GITHUB_OUTPUT", str(output))
-    assert run_pr(tmp_path, [{"user": "alice", "body": "/e2e-perf-mi355x missing"}]) == 0
+    assert run_pr(tmp_path, [{"user": "alice", "body": "/e2e-perf missing"}]) == 0
     assert not (tmp_path / "plan").exists()
     assert "count=0" in output.read_text() and "skipped=true" in output.read_text()
+
+
+def test_a_pr_runs_on_the_machines_its_labels_name_and_skips_without_one(tmp_path, monkeypatch, capsys):
+    output = tmp_path / "github-output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    request = [{"user": "alice", "body": "/e2e-perf glm53-fp4"}]
+    # no machine label: nothing to run on
+    assert run_pr(tmp_path, request, out="none", labels=["ci:e2e-perf", "ci:eval"]) == 0
+    assert not (tmp_path / "none").exists() and "skipped=true" in output.read_text()
+    assert "add one or more of `ci:mi355x`, `ci:mi300x`" in capsys.readouterr().out.lower()
+    # MI300X alone: the model has no recipe there
+    assert run_pr(tmp_path, request, out="mi300x", labels=["ci:e2e-perf", "CI:MI300X"]) == 1
+    assert "no group selected" in capsys.readouterr().err
+    assert run_pr(tmp_path, request, out="both", labels=["ci:mi300x", "ci:e2e-perf", "ci:mi355x"]) == 0
+    groups = read_json(tmp_path / "both/manifest.json")["groups"]
+    assert [(g["model"]["id"], g["target"]["id"]) for g in groups] == [("glm53-fp4", "mi355x")]
+
+
+def test_a_manual_run_measures_the_targets_it_names(tmp_path):
+    argv = ["--commit", COMMIT, "--run-id", "7", "--force"]
+    assert plan.main([*argv, "--targets", "mi300x", "--out", str(tmp_path / "a")]) == 1
+    assert (
+        plan.main([*argv, "--targets", "mi355x", "--models", "glm53-fp8", "--out", str(tmp_path / "b")]) == 0
+    )
+    assert [g["target"]["id"] for g in read_json(tmp_path / "b/manifest.json")["groups"]] == ["mi355x"]
+    assert plan.main([*argv, "--targets", "mi999x", "--out", str(tmp_path / "c")]) == 1
 
 
 WORKFLOWS = Path(DEFAULT_CONFIG).parents[2] / ".github/workflows"
@@ -502,7 +532,12 @@ def test_each_benchmark_calls_the_shared_workflow_for_its_labeled_prs_and_schedu
     # A called workflow's jobs get no more than its caller's: schedule-gate's and plan's together.
     assert call["permissions"] == {"actions": "read", "contents": "read", "pull-requests": "read"}
     args = call["with"]
-    assert f"'{args['label']}'" in workflow["concurrency"]["group"]
+    assert args["label"] == f"ci:{name.removesuffix('-ci.yaml')}"
+    assert args["targets"] == "${{ inputs.targets }}"
+    assert workflow[True]["workflow_dispatch"]["inputs"]["targets"]["default"] == "all"
+    group = workflow["concurrency"]["group"]
+    # the benchmark's label, or a machine label beside it, starts a run
+    assert f"'{args['label']}'" in group and "startsWith(github.event.label.name, 'ci:mi')" in group
     prefix = f"AKLR_{job.upper().replace('E2E', 'E2E_PERF')}"
     assert args["schedule_enabled"] == f"${{{{ vars.{prefix}_SCHEDULE_ENABLED == 'true' }}}}"
     assert args["schedule_cron"] == f"${{{{ vars.{prefix}_SCHEDULE_CRON }}}}"
@@ -517,6 +552,9 @@ def test_a_labeled_pr_from_this_repository_starts_the_plan_and_never_publishes()
     gate = jobs["plan"]["if"]
     assert "github.event.pull_request.head.repo.full_name == github.repository" in gate
     assert gate.count("inputs.label") == 2
+    assert "startsWith(github.event.label.name, 'ci:mi')" in gate
+    # every target's machine label starts it
+    assert all(targets.machine_label(target_id).startswith("ci:mi") for target_id in targets.load_targets())
     assert "needs.schedule-gate.outputs.due == 'true'" in gate
     assert jobs["plan"]["permissions"] == {"contents": "read", "pull-requests": "read"}
     steps = jobs["plan"]["steps"]
@@ -524,10 +562,13 @@ def test_a_labeled_pr_from_this_repository_starts_the_plan_and_never_publishes()
     read = {step["name"]: step for step in action("read-authorization")["runs"]["steps"]}
     comments = read["Read the PR comments that may authorize the run"]
     assert "issues/$PR_NUMBER/comments" in comments["run"] and "--paginate" in comments["run"]
+    labels = read["Read the PR labels that choose the machines"]
+    assert "issues/$PR_NUMBER/labels" in labels["run"] and "pr-labels.json" in labels["run"]
     assert read["Read main's allowlist"]["if"] == "github.event_name != 'schedule'"
     assert "contents/benchmarks/allowlist.yaml?ref=main" in read["Read main's allowlist"]["run"]
     resolve = next(step for step in steps if step.get("id") == "resolve")
-    assert '--pr-comments "$RUNNER_TEMP/$PR_COMMENTS"' in resolve["run"]
+    assert '--pr-comments "$RUNNER_TEMP/$PR_COMMENTS" --pr-labels "$RUNNER_TEMP/$PR_LABELS"' in resolve["run"]
+    assert '--targets "$TARGETS"' in resolve["run"]
     assert '--allowlist "$RUNNER_TEMP/$ALLOWLIST"' in resolve["run"]
     publish = jobs["publish"]["if"]
     assert "github.ref == 'refs/heads/main'" in publish and "pull_request" not in publish

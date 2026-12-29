@@ -58,6 +58,14 @@ def test_every_group_plans_the_sides_its_recipe_names(tmp_path):
     assert all(g["status"] == "planned" for g in groups.values())
 
 
+def test_a_run_plans_only_the_targets_it_names(tmp_path, capsys):
+    on_mi355x = keys(run_plan(tmp_path, "--targets", "mi355x", "--models", "glm53-fp8", out="mi355x"))
+    assert list(on_mi355x) == ["glm53-fp8/mi355x/sglang"]
+    argv = ["--commit", COMMIT, "--targets", "mi300x", "--out", str(tmp_path / "mi300x")]
+    assert plan.main(argv) == 1
+    assert "no group selected on mi300x" in capsys.readouterr().err
+
+
 def test_unchanged_complete_groups_are_skipped_and_the_rest_run(tmp_path):
     first = run_plan(tmp_path, out="first")
     again = keys(run_plan(tmp_path, latest=published(first), out="again"))
@@ -434,14 +442,15 @@ def test_json_schema_matches_the_contract(case):
 @pytest.mark.parametrize(
     ("body", "expected"),
     [
-        ("/mono-mi355x\tsecond, first,, second\n", ("second,first", [])),
-        ("/mono-mi355x `first` second\n", ("first,second", [])),
-        ("/mono-mi355x NONE\n", ("", ["NONE"])),
+        ("/mono\tsecond, first,, second\n", ("second,first", [])),
+        ("/mono `first` second\n", ("first,second", [])),
+        ("/mono NONE\n", ("", ["NONE"])),
         ("", ("", [])),
-        ("- /mono-mi355x first\n", ("", [])),
+        ("- /mono first\n", ("", [])),
         ("AgentX: first\n", ("", [])),
-        ("    /mono-mi355x first\n", ("", [])),
-        (" /mono-mi355x first\n", ("", [])),
+        ("    /mono first\n", ("", [])),
+        (" /mono first\n", ("", [])),
+        ("/mono-mi355x first\n", ("", [])),
     ],
     ids=[
         "tab-and-repeats",
@@ -452,6 +461,7 @@ def test_json_schema_matches_the_contract(case):
         "old-line",
         "code-indent",
         "one-space",
+        "per-machine-command",
     ],
 )
 def test_comment_parsing(body, expected):
@@ -460,9 +470,9 @@ def test_comment_parsing(body, expected):
 
 def test_comment_matches_model_ids_ignoring_case():
     enabled = ["glm53-fp4", "minimaxm31flash-fp4"]
-    body = "/mono-mi355x glm53, GLM53-FP4, minimax, glm53-fp4\n"
+    body = "/mono glm53, GLM53-FP4, minimax, glm53-fp4\n"
     assert requested_models(body, enabled, plan.COMMAND) == ("glm53-fp4", ["glm53", "minimax"])
-    assert requested_models("/mono-mi355x glm53-fp4 not all of them\n", enabled, plan.COMMAND) == (
+    assert requested_models("/mono glm53-fp4 not all of them\n", enabled, plan.COMMAND) == (
         "glm53-fp4",
         ["not", "all", "of", "them"],
     )

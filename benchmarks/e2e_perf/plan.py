@@ -26,7 +26,7 @@ from e2e_perf.model_config import (
 from e2e_perf.utils import SCHEMA
 
 NAME = "Daily end-to-end performance"
-COMMAND = "/e2e-perf-mi355x"
+COMMAND = "/e2e-perf"
 
 
 def run_key(
@@ -61,7 +61,7 @@ def unchanged(entry: dict | None, key: str) -> bool:
 
 def build(args: argparse.Namespace) -> dict:
     config = load_config(args.config)
-    selected = groups(config, args.models, args.frameworks)
+    selected = groups(config, args.models, args.frameworks, args.targets)
     if not selected:
         raise ConfigError("no group selected")
     out = args.out.resolve()
@@ -124,6 +124,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     parser.add_argument("--models", default="all", help="model ids, comma-separated, or all")
     parser.add_argument("--frameworks", default="all", help="sglang, vllm, comma-separated, or all")
+    parser.add_argument("--targets", default="all", help="targets of targets.yaml, comma-separated, or all")
     parser.add_argument("--commit", required=True, help="the AKLR commit to measure")
     parser.add_argument("--latest", type=Path, help="site-data e2e/latest.json; missing means none published")
     parser.add_argument("--force", action="store_true", help="measure every selected group, skipping none")
@@ -134,6 +135,12 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         help=f"JSON list of PR comments ({{user, body, url}}, oldest first); the latest allowlisted reviewer's "
         f"`{COMMAND} <model ids or all>` selects the models, and without one the plan fails",
+    )
+    parser.add_argument(
+        "--pr-labels",
+        type=Path,
+        help="JSON list of the PR's label names (with --pr-comments); its machine labels, ci:<target>, choose the "
+        "targets, and without one the run is skipped",
     )
     parser.add_argument("--allowlist", type=Path, default=ALLOWLIST_FILE)
     parser.add_argument("--manual-actor", help="GitHub login that started a manual run")

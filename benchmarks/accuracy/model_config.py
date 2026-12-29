@@ -12,7 +12,7 @@ from utils.files import read_json
 from utils.gh import ConfigError
 from utils.inferencex import PIN
 from utils.inferencex import client as inferencex_client
-from utils.targets import hardware
+from utils.targets import hardware, selected_targets
 
 APP_DIR = Path(__file__).resolve().parent
 REPO_ROOT = APP_DIR.parents[1]
@@ -157,9 +157,10 @@ def selection(value: str, known: list[str], kind: str) -> set[str]:
     return chosen
 
 
-def groups(config: dict, models: str = "all", frameworks: str = "all") -> list[dict]:
+def groups(config: dict, models: str = "all", frameworks: str = "all", targets: str = "all") -> list[dict]:
     """Every selected model × target × framework group, in accuracy.yaml order."""
     model_ids = selection(models, list(config["models"]), "model")
+    target_ids = selected_targets(targets)
     framework_ids = selection(frameworks, list(PLUGIN_SWITCHES), "framework")
     out = []
     for model_id, model in config["models"].items():
@@ -168,7 +169,7 @@ def groups(config: dict, models: str = "all", frameworks: str = "all") -> list[d
         for target_id, target in model["targets"].items():
             for framework in target["frameworks"]:
                 group_path(model_id, target_id, framework)
-                if framework not in framework_ids:
+                if framework not in framework_ids or target_id not in target_ids:
                     continue
                 out.append(
                     {

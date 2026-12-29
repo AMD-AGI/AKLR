@@ -184,16 +184,20 @@ def run_pr(tmp_path, comments, out="plan"):
     allowlist.write_text("reviewers: [alice, bob]\n")
     path = tmp_path / f"{out}-comments.json"
     path.write_text(json.dumps(comments))
+    labels = tmp_path / f"{out}-labels.json"
+    labels.write_text(json.dumps(["ci:accuracy", "ci:mi355x"]))
     argv = ["--commit", COMMIT, "--out", str(tmp_path / out), "--run-id", "7", "--force"]
-    return plan.main([*argv, "--pr-comments", str(path), "--allowlist", str(allowlist)])
+    return plan.main(
+        [*argv, "--pr-comments", str(path), "--pr-labels", str(labels), "--allowlist", str(allowlist)]
+    )
 
 
 def test_the_latest_reviewer_comment_selects_the_pr_models(tmp_path):
     comments = [
-        {"user": "alice", "body": "/accuracy-mi355x all"},
-        {"user": "BOB", "body": "/accuracy-mi355x GLM53-FP8, missing"},
-        {"user": "mallory", "body": "/accuracy-mi355x glm53-fp4"},
-        {"user": "alice", "body": "/e2e-perf-mi355x glm53-fp4"},
+        {"user": "alice", "body": "/accuracy all"},
+        {"user": "BOB", "body": "/accuracy GLM53-FP8, missing"},
+        {"user": "mallory", "body": "/accuracy glm53-fp4"},
+        {"user": "alice", "body": "/e2e-perf glm53-fp4"},
     ]
     assert run_pr(tmp_path, comments) == 0
     manifest = read_json(tmp_path / "plan/manifest.json")
@@ -204,8 +208,8 @@ def test_the_latest_reviewer_comment_selects_the_pr_models(tmp_path):
     "comments",
     [
         [],
-        [{"user": "mallory", "body": "/accuracy-mi355x all"}],
-        [{"user": "alice", "body": "/e2e-perf-mi355x all"}],
+        [{"user": "mallory", "body": "/accuracy all"}],
+        [{"user": "alice", "body": "/e2e-perf all"}],
     ],
     ids=["none", "outsider", "e2e-command"],
 )

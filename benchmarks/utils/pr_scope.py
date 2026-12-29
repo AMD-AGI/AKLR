@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
-"""Find the models an allowlisted reviewer requests with a pull request comment such as `/e2e-perf-mi355x`."""
+"""A PR run's scope: the models an allowlisted reviewer's comment, such as `/e2e-perf glm53-fp4`, names, on the
+machines whose labels, such as `ci:mi355x`, the PR carries."""
 
 from __future__ import annotations
 
@@ -9,6 +10,7 @@ import json
 import re
 
 from utils.gh import ConfigError, annotate, load_reviewers, refuse
+from utils.targets import load_targets, machine_label
 
 
 def is_request(body: str, command: str) -> bool:
@@ -52,16 +54,26 @@ def requested_models(comment: str, enabled: list[str], command: str) -> tuple[st
     return ",".join(dict.fromkeys(ids[name.lower()] for name in names if name.lower() in ids)), unmatched
 
 
+def labeled_targets(labels: list[str]) -> list[str]:
+    """The targets whose machine label the PR carries, in targets.yaml order."""
+    names = {str(label).lower() for label in labels}
+    return [target_id for target_id in load_targets() if machine_label(target_id) in names]
+
+
 def apply_pr_scope(
     args: argparse.Namespace, command: str, name: str, enabled: list[str]
 ) -> tuple[str | None, bool]:
-    """Narrow args.models to the latest command request of an allowlisted reviewer on the PR.
+    """Narrow args.models to the latest command request of an allowlisted reviewer on the PR, and args.targets
+    to the machines the PR's labels (args.pr_labels) name.
 
     Return a note for the job summary and whether to skip the benchmark, as when the request selects
-    no model. Raise ConfigError when no allowlisted reviewer has requested the benchmark on the PR.
+    no model or no machine label is on the PR. Raise ConfigError when no allowlisted reviewer has requested
+    the benchmark on the PR.
     """
-    if args.models != "all":
-        raise ConfigError("--pr-comments cannot be combined with --models")
+    if args.models != "all" or args.targets != "all":
+        raise ConfigError("--pr-comments cannot be combined with --models or --targets")
+    if args.pr_labels is None:
+        raise ConfigError("--pr-comments needs --pr-labels, the PR's labels")
     title = f"{name} scope"
     allowlist = load_reviewers(args.allowlist)
     request = authorized_request(json.loads(args.pr_comments.read_text()), allowlist, command)
@@ -85,9 +97,20 @@ def apply_pr_scope(
         note = f"{source} selects no model; skipping {name}.{missed}"
         annotate(note, title=title)
         return note, True
+    targets = labeled_targets(json.loads(args.pr_labels.read_text()))
+    if not targets:
+        labels = ", ".join(f"`{machine_label(target_id)}`" for target_id in load_targets())
+        note = (
+            f"No machine label is on this PR; skipping {name}. Add one or more of {labels} for the machines to "
+            "run on, then re-run this workflow."
+        )
+        annotate(note, title=title)
+        return note, True
     if unmatched:
         annotate(missed.strip(), title=title)
     args.models = declared
+    args.targets = ",".join(targets)
+    machines = ", ".join(f"`{target_id}`" for target_id in targets)
     if declared == "all":
-        return f"{source} requests `all`; running every enabled model.", False
-    return f"{source} selects {declared}; skipping the other models.{missed}", False
+        return f"{source} requests `all`; running every enabled model on {machines}.", False
+    return f"{source} selects {declared}, on {machines}; skipping the other models.{missed}", False

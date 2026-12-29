@@ -3,8 +3,8 @@ name: AKLR-e2e-perf-ci
 # Scheduled end-to-end performance: AKLR on / off at random 8K/1K input, c1, c2, c8, c16, c48, per model × target ×
 # framework group (benchmarks/e2e_perf). A scheduled run measures only the groups whose
 # run key changed since site-data's e2e/latest.json; a manual run measures every selected group unless
-# force is off; a PR run (the ci:e2e-perf-mi355x label) measures the models an allowlisted reviewer's
-# /e2e-perf-mi355x comment names and never publishes.
+# force is off; a PR run (the ci:e2e-perf label) measures the models an allowlisted reviewer's /e2e-perf comment
+# names on the machines of the PR's machine labels (ci:mi355x, ci:mi300x) and never publishes.
 on:
   pull_request:
     branches: [main, refactor/main]
@@ -21,6 +21,10 @@ on:
         default: all
       frameworks:
         description: Serving frameworks (sglang, vllm), comma-separated, or all
+        type: string
+        default: all
+      targets:
+        description: Targets of benchmarks/targets.yaml (mi355x, mi300x), comma-separated, or all
         type: string
         default: all
       force:
@@ -44,8 +48,9 @@ concurrency:
   group: >-
     ${{ github.event_name == 'pull_request' &&
         github.event.pull_request.head.repo.full_name == github.repository &&
-        contains(github.event.pull_request.labels.*.name, 'ci:e2e-perf-mi355x') &&
-        (github.event.action != 'labeled' || github.event.label.name == 'ci:e2e-perf-mi355x') &&
+        contains(github.event.pull_request.labels.*.name, 'ci:e2e-perf') &&
+        (github.event.action != 'labeled' || github.event.label.name == 'ci:e2e-perf' ||
+         startsWith(github.event.label.name, 'ci:mi')) &&
         format('e2e-perf-pr-{0}', github.event.pull_request.number) ||
         github.event_name == 'pull_request' && format('e2e-perf-ignored-{0}', github.run_id) ||
         github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' &&
@@ -66,12 +71,13 @@ jobs:
     with:
       section: e2e
       package: e2e_perf
-      label: ci:e2e-perf-mi355x
+      label: ci:e2e-perf
       schedule_enabled: ${{ vars.AKLR_E2E_PERF_SCHEDULE_ENABLED == 'true' }}
       schedule_cron: ${{ vars.AKLR_E2E_PERF_SCHEDULE_CRON }}
       schedule_default: '23 2 * * *'
       models: ${{ inputs.models }}
       frameworks: ${{ inputs.frameworks }}
+      targets: ${{ inputs.targets }}
       force: ${{ inputs.force == true }}
       publish: ${{ inputs.publish == true }}
       sweep_args: --in-container

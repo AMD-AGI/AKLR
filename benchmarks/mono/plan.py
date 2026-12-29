@@ -28,7 +28,7 @@ from mono.config import (
 from mono.model_config import select_models
 
 NAME = "Mono kernel"
-COMMAND = "/mono-mi355x"
+COMMAND = "/mono"
 
 
 def run_key(aklr_sha: str, serving: dict[str, dict]) -> str:
@@ -53,7 +53,7 @@ def unchanged(entry: dict | None, key: str) -> bool:
 
 def build(args: argparse.Namespace) -> dict:
     config = load_config(args.config)
-    selected = groups(config, args.models, args.frameworks)
+    selected = groups(config, args.models, args.frameworks, args.targets)
     out = args.out.resolve()
     if (out / "manifest.json").exists():
         raise ConfigError(f"plan already exists in {out}; choose a fresh output directory")
@@ -121,6 +121,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     parser.add_argument("--models", default="all", help="model ids, comma-separated, or all")
     parser.add_argument("--frameworks", default="all", help="sglang, vllm, comma-separated, or all")
+    parser.add_argument("--targets", default="all", help="targets of targets.yaml, comma-separated, or all")
     parser.add_argument("--commit", required=True, help="the AKLR commit to measure")
     parser.add_argument(
         "--latest", type=Path, help="site-data mono/latest.json; missing means none published"
@@ -133,6 +134,12 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         help=f"JSON list of PR comments ({{user, body, url}}, oldest first); the latest allowlisted reviewer's "
         f"`{COMMAND} <model ids or all>` selects the models, and without one the plan fails",
+    )
+    parser.add_argument(
+        "--pr-labels",
+        type=Path,
+        help="JSON list of the PR's label names (with --pr-comments); its machine labels, ci:<target>, choose the "
+        "targets, and without one the run is skipped",
     )
     parser.add_argument("--allowlist", type=Path, default=ALLOWLIST_FILE)
     parser.add_argument("--manual-actor", help="GitHub login that started a manual run")
