@@ -207,9 +207,9 @@ python3 -m pip wheel . --no-deps --wheel-dir <目录>
 
 `test` 用 matrix 多次调用 `.github/workflows/reusable-evaluate.yaml`，每次给出名字、task、工具、runner 和镜像。job 在页面上的名字是 plugin、runner 和它运行的 task，例如 `vllm / test (aklr-gpu-mi355x) / static_check,correctness,…`。runner 的名字以 `aklr-gpu` 开头时，容器才带上 GPU。`plan` 决定每个 job 运行哪些 task、评测哪些 kernel、用什么机器：
 
-- 默认：每种型号的 GPU 机器一个 job，运行除 `race` 以外的全部 task。
-- CI 暂时不运行 `race`：它在 CPU 上模拟 GPU，慢的 kernel 要几分钟。写完 kernel 后在本地运行。不运行的 task 写在 `.github/scripts/plugin_ci.py` 的 `LEFT_OUT` 里。
-- 要让一个 task 单独一个 job，在别的机器上运行，写在同一个文件的 `PLACEMENTS` 里。现在没有。
+- 默认：每种型号的 GPU 机器一个 job，运行除 `waitcheck` 和 `race` 以外的全部 task。
+- `waitcheck` 和 `race` 各有一个 job，在没有 GPU 的 `aklr-cpu` 上运行：它们在 CPU 上模拟 GPU，慢的 kernel 要几分钟，不该占用 GPU 机器。每个 kernel 只运行一次，不分型号。
+- 哪个 task 单独一个 job、在什么机器上运行，写在 `.github/scripts/plugin_ci.py` 的 `PLACEMENTS` 里。
 
 | 要做什么 | 改哪里 |
 |---|---|
@@ -219,7 +219,7 @@ python3 -m pip wheel . --no-deps --wheel-dir <目录>
 
 只有不需要 GPU 的 task，并且运行时不要求它通过（不在 `REQUIRED_TASKS` 里），才能写进 `PLACEMENTS`。它的结果不分型号，`speed` 和 `publish` 会把它合并进每种型号的结果。
 
-`waitcheck` 没能检查某个 kernel 时，例如取不到编译出的指令，这个 kernel 不算失败，页面上会列出来。
+`waitcheck` 或 `race` 没能检查某个 kernel 时，例如 5 分钟没有跑完，这个 kernel 不算失败，页面上会列出来。
 
 ### 5.5 结果只由 CI 写
 

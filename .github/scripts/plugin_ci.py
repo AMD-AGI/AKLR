@@ -63,11 +63,10 @@ PLUGINS = {
 RUNNERS = {Machine.MI300X: "aklr-gpu-mi300x", Machine.MI355X: "aklr-gpu-mi355x"}
 # the runner of each task that has a job of its own. Another, as a new one, runs on every machine of RUNNERS.
 # Only a task without needs_gpu, which the runtime does not require (REQUIRED_TASKS), can be here
-PLACEMENTS: dict[str, str] = {}
-LEFT_OUT = ("race",)  # the tasks that CI does not run: docs/rules.md
+PLACEMENTS = {"waitcheck": "aklr-cpu", "race": "aklr-cpu"}
 # the tools that a task runs and the images lack, each installed by .github/actions/setup-<tool>. Not in the
 # task's class: a change to aklr/evaluation makes every kernel's results stale
-TOOLS = {"race": ("rocjitsu",), "waitcheck": ("rocjitsu",)}
+TOOLS = {"waitcheck": ("rocjitsu",), "race": ("rocjitsu",)}
 EVAL_LABEL = "ci:eval"
 DEFINITION = ("operator.py", "reference.py", "baseline.py", "initializer.py")
 SOFT_MIN_SPEEDUP = 1.03  # for an existing workload, less than MIN_SPEEDUP because timings vary
@@ -359,7 +358,7 @@ def _plan_plugin(
                 add_job(
                     machine,
                     chosen,
-                    [task for task in TASKS if task not in PLACEMENTS and task not in LEFT_OUT],
+                    [task for task in TASKS if task not in PLACEMENTS],
                     f"--repeats 3 {fail_fast}",
                     runner=RUNNERS[machine],
                     image=images[arch],

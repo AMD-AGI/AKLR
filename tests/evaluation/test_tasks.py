@@ -17,9 +17,11 @@ import torch
 from aklr.core.kernel import Kernel, TaskResult
 from aklr.core.kernel.build import AsmBuilder
 from aklr.core.operator import Operator
+from aklr.evaluation import emulator
+from aklr.evaluation.emulator import Emulator, on_device
 from aklr.evaluation.runner import evaluate_kernel
-from aklr.evaluation.tasks import TASKS, correctness, race, waitcheck
-from aklr.evaluation.tasks.race import RaceTask, _Emulator, on_device, read_reports
+from aklr.evaluation.tasks import TASKS, correctness, waitcheck
+from aklr.evaluation.tasks.race import RaceTask, read_reports
 from aklr.evaluation.tasks.waitcheck import (
     check_code_objects,
     write_flydsl_code_objects,
@@ -39,7 +41,7 @@ from tests.fake_op.kernels import (
     kernel_file,
     workload,
 )
-from tests.machine import needs_asm, needs_gpu, needs_gpus, needs_hip
+from tests.machine import needs_asm, needs_gpu, needs_hip
 
 ROWS = 2**20  # 32 MB an input: a timing rotates through 16 copies of them, not through millions
 
@@ -365,6 +367,10 @@ def test_waitcheck_tells_of_flydsl_code_it_cannot_read(tmp_path, module):
 
 
 needs_waitcheck = pytest.mark.skipif(shutil.which("rj_waitcheck") is None, reason="needs rj_waitcheck")
+needs_rocjitsu = pytest.mark.skipif(
+    shutil.which("rocjitsu") is None or importlib.util.find_spec("rocjitsu") is None,
+    reason="needs rocjitsu and its Python API",
+)
 
 
 @needs_waitcheck
@@ -374,7 +380,7 @@ def test_waitcheck_passes_no_kernel_that_compiled_to_no_code_object(tmp_path):
     assert verdict is None and "no matching code objects" in reason
 
 
-@needs_gpu
+@needs_rocjitsu
 @needs_waitcheck
 @pytest.mark.parametrize(
     "kernel_file_of",
@@ -383,15 +389,6 @@ def test_waitcheck_passes_no_kernel_that_compiled_to_no_code_object(tmp_path):
 def test_waitcheck_passes_a_right_kernel(operator, kernel_file_of):
     ((result,),) = results("waitcheck", operator, [kernel_file_of([workload(4)])])
     assert result.passed, result.reason
-
-
-@needs_gpu
-@needs_waitcheck
-def test_waitcheck_leaves_its_process_the_memory_earlier_tasks_are_done_with(operator):
-    torch.empty(2**30, dtype=torch.uint8, device="cuda")
-    assert torch.cuda.memory_reserved() >= 2**30
-    TASKS["waitcheck"].run(Kernel.from_json("000000c0", operator, kernel_file([workload(4)])), operator, [0])
-    assert torch.cuda.memory_reserved() < 2**30
 
 
 DIST_TRITON_SOURCE = """import torch.distributed as dist
@@ -413,7 +410,7 @@ def run(x):
 """
 
 
-@needs_gpus(2)
+@needs_rocjitsu
 @needs_waitcheck
 @pytest.mark.parametrize(
     "source, passed, said",
@@ -425,7 +422,7 @@ def run(x):
 )
 def test_waitcheck_goes_by_rank_0_for_a_kernel_of_several_gpus(dist_operator, source, passed, said):
     kernel = Kernel.from_json("000000c0", dist_operator, kernel_file([dist_workload(2)], source))
-    (result,) = evaluate_kernel(kernel, dist_operator, [TASKS["waitcheck"]], [0, 1], seeds=[0])
+    (result,) = evaluate_kernel(kernel, dist_operator, [TASKS["waitcheck"]], [], seeds=[0])
     assert result.tasks[0].passed is passed, result.tasks[0].reason
     assert said is None or said in result.tasks[0].reason
 
@@ -525,9 +522,9 @@ def test_race_goes_by_what_the_emulator_reports_of_the_kernels_own_code(
 
 
 def test_race_does_not_take_the_reports_for_what_was_compiled():
-    emulator = _Emulator(None, tempfile.TemporaryDirectory())
-    (Path(emulator.directory.name) / "race.log").write_text(race_of("Cijk_Alik", "Cijk_Alik"))
-    assert read_reports(emulator.reports, emulator.compiled, None)[0] is True
+    emulated = Emulator(None, tempfile.TemporaryDirectory())
+    (Path(emulated.directory.name) / "race.log").write_text(race_of("Cijk_Alik", "Cijk_Alik"))
+    assert read_reports(emulated.reports, emulated.compiled, None)[0] is True
 
 
 @pytest.mark.parametrize(
@@ -576,12 +573,6 @@ HIP_RACE = HIP_SOURCE.replace(  # each thread passes its index through shared me
 )
 
 
-needs_rocjitsu = pytest.mark.skipif(
-    shutil.which("rocjitsu") is None or importlib.util.find_spec("rocjitsu") is None,
-    reason="needs rocjitsu and its Python API",
-)
-
-
 @needs_hip
 @needs_rocjitsu
 @pytest.mark.parametrize("barrier, passed", [("__syncthreads();", True), ("", False)])
@@ -601,7 +592,7 @@ def test_race_ends_a_threads_emulator_with_the_thread(operator):
 
     def check() -> None:
         task.run(kernel, operator, [0])
-        sessions.extend(emulator.session for emulator in task._of_thread.__dict__.values())
+        sessions.extend(emulated.session for emulated in task._of_thread.__dict__.values())
 
     thread = threading.Thread(target=check)
     thread.start()
@@ -627,7 +618,7 @@ def test_race_checks_the_next_kernel_after_one_that_raises_or_dies(operator):
 
 @needs_rocjitsu
 def test_race_does_not_check_a_kernel_that_takes_too_long(operator, monkeypatch):
-    monkeypatch.setattr(race, "TIMEOUT_S", 5)
+    monkeypatch.setattr(emulator, "TIMEOUT_S", 5)
     kernel = Kernel.from_json(
         "000000c0", operator, kernel_file([workload(4)], "import time\n" + HEAD + "    time.sleep(600)\n")
     )

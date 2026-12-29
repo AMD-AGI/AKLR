@@ -12,7 +12,7 @@
 | `correctness` | kernel 的计算结果与 Reference 一致 | 是 | 通过或不通过 |
 | `cudagraph` | kernel 能被录进 CUDA graph，重放的结果正确 | 是 | 通过或不通过 |
 | `torch_compile` | kernel 被 torch.compile 编译过的代码调用时，结果正确 | 是 | 通过或不通过 |
-| `waitcheck` | kernel 编译出的指令没有缺少等待 | 是 | 通过或不通过 |
+| `waitcheck` | kernel 编译出的指令没有缺少等待 | 否 | 通过或不通过 |
 | `race` | kernel 的线程读写共用的内存时没有冲突 | 否 | 通过或不通过 |
 | `performance` | kernel 和 Baseline 各自的耗时 | 是 | 耗时，不判定通过与否 |
 
@@ -114,7 +114,7 @@ vLLM 会用 torch.compile 编译模型的代码。这个 task 按运行时的做
 
 ### 1.5 waitcheck
 
-重新编译 kernel，检查编译出的指令，不运行它们。工具是 ROCm 的 `rj_waitcheck`，先安装：
+重新编译 kernel，用 ROCm 的 `rj_waitcheck` 检查编译出的指令。kernel 在被调用时才编译，所以要用测试输入运行它一次，在 `rocjitsu` 用 CPU 模拟的 GPU 上运行，不需要真的 GPU。先安装这两个工具：
 
 ```bash
 bash scripts/install_rocjitsu.sh ~/.aklr-tools
@@ -126,7 +126,10 @@ export PATH=~/.aklr-tools/bin:$PATH
 - 用到读取的数据之前，没有等它读完。
 - 写了线程共用的内存（LDS），没有等它写完就越过屏障 `s_barrier`。
 
-没有安装工具，或者取不到编译出的指令时，不判定通过与否，报告里写明原因。
+下面的情况没有查完，不判定通过与否，报告里写明原因。但已经编译出的指令里查出问题的，仍然算不通过：
+
+- 没有安装工具，或者取不到编译出的指令。
+- kernel 在模拟的 GPU 上报错，或者 5 分钟没有跑完。
 
 ### 1.6 race
 
@@ -143,8 +146,6 @@ export PATH=~/.aklr-tools/bin:$PATH
 - 5 分钟没有跑完。
 
 冲突出在 kernel 调用的库里，而不是 kernel 自己的代码里时，kernel 通过，报告里会注明。
-
-CI 不运行这个 task，写完 kernel 后在本地运行。
 
 两个线程写同一个位置，以及测试输入没有执行到的代码，它查不出来。
 
