@@ -66,6 +66,7 @@ python3 -m aklr evaluate --tasks static_check \
 | `--devices` | 使用哪几张 GPU，例如 `4,5,6,7` | 全部 |
 | `--seed` | 随机种子 | `0` |
 | `--repeats` | 使用几个种子。每个种子为每条 workload 生成至少一组输入 | `1` |
+| `--fail-fast` | 有一个 kernel 没有通过时，不再评测还没有开始的 kernel，退出码仍然是 0 | 不加，评测全部 kernel |
 | `--out` | 报告和结果文件写入的目录 | 必填 |
 
 kernel 文件必须放在算子目录的 `impls/<架构>/` 下，目录名里的架构要与文件里写的一致。算子目录是 `operator.py` 所在的目录。

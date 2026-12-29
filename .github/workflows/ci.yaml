@@ -148,7 +148,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.wheels != '[]'
     strategy:
-      fail-fast: false
+      fail-fast: ${{ github.event_name == 'pull_request' }}
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.wheels) }}
     uses: ./.github/workflows/reusable-build-wheel.yaml
@@ -156,87 +156,66 @@ jobs:
       plugin: ${{ matrix.plugin }}
       image: ${{ matrix.image }}
 
+  # Every evaluation, with a GPU or without: `plan` says which tasks run on which runner, by PLACEMENTS in
+  # plugin_ci.py. In a pull request the first that fails stops the others. Elsewhere every result is wanted.
   test:
-    name: test (${{ matrix.plugin }}, ${{ matrix.machine }})
+    name: test (${{ matrix.plugin }}, ${{ matrix.name }})
     needs: [plan, wheel]
-    # also after a wheel failed: the other plugins have their own. Without one, a job fails before it evaluates
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.jobs != '[]' }}
+    # but for a pull request, also after a wheel failed: the other plugins have their own. Without one, a job fails
+    # before it evaluates
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.jobs != '[]' &&
+      (needs.wheel.result == 'success' || github.event_name != 'pull_request')
     strategy:
-      fail-fast: false
+      fail-fast: ${{ github.event_name == 'pull_request' }}
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.jobs) }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 1440
-    container:
+    uses: ./.github/workflows/reusable-evaluate.yaml
+    with:
+      plugin: ${{ matrix.plugin }}
+      name: ${{ matrix.name }}
+      arguments: ${{ matrix.arguments }}
+      runner: ${{ matrix.runner }}
       image: ${{ matrix.image }}
-      # a runner in Kubernetes goes by its own settings instead
-      options: --device=/dev/kfd --device=/dev/dri --ipc=host --security-opt=seccomp=unconfined --ulimit memlock=-1:-1
-    env:
-      PLUGIN: ${{ matrix.plugin }}
-    steps:
-      - &checkout
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      # into the checkout, which the next job on the machine cleans
-      - uses: actions/download-artifact@v4
-        with:
-          name: plan
-          path: ci-plan
-      - uses: actions/download-artifact@v4
-        with:
-          name: ${{ matrix.plugin }}-wheel
-          path: ci-wheel
-      - name: evaluate the kernels
-        env:
-          MACHINE: ${{ matrix.machine }}
-        run: >-
-          bash .github/scripts/plugin_container.sh evaluate "$PLUGIN" ci-wheel "$MACHINE" "ci-plan/$PLUGIN" ci-reports
-      - uses: actions/upload-artifact@v4
-        id: results
-        if: always()
-        with:
-          name: ${{ matrix.plugin }}-results-${{ matrix.machine }}
-          path: ci-reports/
-          retention-days: 90
-      - name: show the summary
-        if: always()
-        env:
-          URL: ${{ steps.results.outputs.artifact-url }}
-        run: |
-          [[ -f ci-reports/summary.md ]] || exit 0  # the evaluation did not come to write one
-          { cat ci-reports/summary.md; echo "[All the results, an artifact]($URL)"; } >> "$GITHUB_STEP_SUMMARY"
 
-  # A kernel has to be right on every machine, but fast enough on one alone: judged once every machine is done.
+  # A kernel has to be right on every machine, but fast enough on one alone: judged once every machine is done. In a
+  # pull request a failure stops the evaluations, which leaves too few results to judge by.
   speed:
     name: speed (${{ matrix.plugin }})
     needs: [plan, test]
     if: >-
-      !cancelled() && contains(fromJSON('["success", "failure"]'), needs.test.result)
+      !cancelled() && (needs.test.result == 'success' ||
+      (needs.test.result == 'failure' && github.event_name != 'pull_request'))
     strategy:
       fail-fast: false
       matrix:
         plugin: ${{ fromJSON(needs.plan.outputs.plugins) }}
-    runs-on: ubuntu-latest
+    runs-on: aklr-cpu
+    container: python:3.12
     env:
       PLUGIN: ${{ matrix.plugin }}
+      # git refuses a checkout of another user than the container's
+      GIT_CONFIG_COUNT: 1
+      GIT_CONFIG_KEY_0: safe.directory
+      GIT_CONFIG_VALUE_0: '*'
     steps:
-      - *checkout
-      - *setup_python
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - *install_aklr
       - &download_plan
         uses: actions/download-artifact@v4
         with:
           name: plan
-          path: ${{ runner.temp }}/plan
+          path: ci-plan
       - &download_results
         uses: actions/download-artifact@v4
         with:
           pattern: ${{ matrix.plugin }}-results-*
-          path: ${{ runner.temp }}/results
+          path: ci-results
       - name: fail if a kernel is fast enough on no machine
         run: |
-          python .github/scripts/plugin_ci.py judge-speed "$PLUGIN" "$RUNNER_TEMP/plan/$PLUGIN" "$RUNNER_TEMP/results" |
+          python .github/scripts/plugin_ci.py judge-speed "$PLUGIN" "ci-plan/$PLUGIN" ci-results |
             tee -a "$GITHUB_STEP_SUMMARY"
 
   # Writes the results into the repository, by a pull request of the bot's: refactor/main takes no push.
@@ -250,7 +229,7 @@ jobs:
       fail-fast: false
       matrix:
         plugin: ${{ fromJSON(needs.plan.outputs.plugins) }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-latest  # not aklr-cpu, which also runs pull requests' code: this has the bot's key
     environment: kernel-perf-bot
     env:
       PLUGIN: ${{ matrix.plugin }}
@@ -274,7 +253,7 @@ jobs:
       - name: put the results in their directories
         run: |
           python .github/scripts/plugin_ci.py publish \
-            "$PLUGIN" "$RUNNER_TEMP/plan/$PLUGIN" "$RUNNER_TEMP/results" "$GITHUB_SHA" |
+            "$PLUGIN" "ci-plan/$PLUGIN" ci-results "$GITHUB_SHA" |
             tee "$RUNNER_TEMP/published.md" | tee -a "$GITHUB_STEP_SUMMARY"
           python scripts/lint/check_plugin_layout.py
       - name: open the bot's pull request and merge it
@@ -298,3 +277,16 @@ jobs:
           gh pr create --base refactor/main --head "$branch" --title "$title" --body-file "$RUNNER_TEMP/published.md"
           gh pr merge "$branch" --admin --squash --delete-branch --match-head-commit "$(git rev-parse HEAD)" ||
             echo "::warning::$branch is not merged. Someone has to approve and merge it for its results to be used."
+
+  # One check of a fixed name for all of them, for a rule of the branch to require: the others' names vary.
+  result:
+    needs: [lint, static-check, plan, wheel, test, speed]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: fail if a job failed or was cancelled
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          echo "$RESULTS"
+          [[ $RESULTS != *failure* && $RESULTS != *cancelled* ]]

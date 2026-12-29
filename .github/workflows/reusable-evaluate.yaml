@@ -1,0 +1,83 @@
+name: reusable-evaluate
+
+# Evaluates kernels of a plugin by some tasks, on a runner with a GPU or without: docs/ci.md, section 5. The run is to
+# have the artifacts plan, which tells the kernels, and <plugin>-wheel. The results are the artifact
+# <plugin>-results-<name>.
+on:
+  workflow_call:
+    inputs:
+      plugin:
+        description: One of PLUGINS in .github/scripts/plugin_ci.py
+        type: string
+        required: true
+      name:
+        description: The name of the evaluation in the plan, such as MI355X or race
+        type: string
+        required: true
+      arguments:
+        description: Arguments of `aklr evaluate`, such as --tasks race
+        type: string
+        required: true
+      runner:
+        description: The label of the runner. One that starts with aklr-gpu has GPUs
+        type: string
+        required: true
+      image:
+        description: The image to evaluate in
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash  # with pipefail, which the default has not
+
+env:
+  PLUGIN: ${{ inputs.plugin }}
+  NAME: ${{ inputs.name }}
+  ARGUMENTS: ${{ inputs.arguments }}
+
+jobs:
+  evaluate:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 1440
+    container:
+      image: ${{ inputs.image }}
+      # a runner in Kubernetes goes by its own settings instead
+      options: >-
+        ${{ startsWith(inputs.runner, 'aklr-gpu') && '--device=/dev/kfd --device=/dev/dri --ipc=host
+        --security-opt=seccomp=unconfined --ulimit memlock=-1:-1' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # into the checkout, which the next job on the machine cleans
+      - uses: actions/download-artifact@v4
+        with:
+          name: plan
+          path: ci-plan
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.plugin }}-wheel
+          path: ci-wheel
+      - name: evaluate the kernels
+        run: |
+          read -ra arguments <<< "$ARGUMENTS"
+          bash .github/scripts/plugin_container.sh evaluate \
+            "$PLUGIN" ci-wheel "$NAME" "ci-plan/$PLUGIN" ci-reports "${arguments[@]}"
+      - uses: actions/upload-artifact@v4
+        id: results
+        if: always()
+        with:
+          name: ${{ inputs.plugin }}-results-${{ inputs.name }}
+          path: ci-reports/
+          retention-days: 90
+      - name: show the summary
+        if: always()
+        env:
+          URL: ${{ steps.results.outputs.artifact-url }}
+        run: |
+          [[ -f ci-reports/summary.md ]] || exit 0  # the evaluation did not come to write one
+          { cat ci-reports/summary.md; echo "[All the results, an artifact]($URL)"; } >> "$GITHUB_STEP_SUMMARY"

@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 import torch
 
+from aklr.__main__ import main
 from aklr.core.kernel import Kernel, KernelResults, TaskResult, qualified
 from aklr.core.operator import Operator
 from aklr.core.runtime import select
@@ -104,6 +105,26 @@ def test_static_check_alone_needs_no_gpu_and_leaves_no_kernel_out(operator):
     (results,) = evaluate([path], STATIC, devices=[], seed=0, repeats=1)
     assert results.results[0].tasks[0].passed
     assert (results.arch, results.machine) == (another_arch(), "")
+
+
+@pytest.mark.parametrize(
+    ("arguments", "evaluated"),
+    [([], ["000000b1", "000000b2", "000000b3"]), (["--fail-fast"], ["000000b1", "000000b2"])],
+)
+def test_fail_fast_evaluates_no_kernel_after_one_that_failed(
+    operator, tmp_path, monkeypatch, arguments, evaluated
+):
+    for kernel_id, source in (
+        ("b1", ""),
+        ("b2", "import aiter\n"),
+        ("b3", ""),
+    ):  # static_check takes no import of it
+        kernel = kernel_file([workload(4)], source + HEAD + "    return a + b\n") | {"arch": another_arch()}
+        write(operator, f"000000{kernel_id}", kernel, results=None)
+    given = ["--tasks", "static_check", "--kernels", str(directory(operator)), "--out", str(tmp_path)]
+    monkeypatch.setattr("sys.argv", ["aklr", "evaluate", *given, *arguments])
+    assert main() == 0  # what follows from a failure is not the evaluation's to say
+    assert sorted(file.name.split(".")[0] for file in tmp_path.glob("*.results.json")) == evaluated
 
 
 def test_the_results_have_the_hashes_of_what_they_hang_on(operator):

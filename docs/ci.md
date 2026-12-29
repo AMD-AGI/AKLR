@@ -95,15 +95,20 @@ tests 测框架，见 [../tests/README.md](../tests/README.md)。每个 PR 都�
 
 评测怎么运行、报告怎么读，见 [../aklr/evaluation/README.md](../aklr/evaluation/README.md)。
 
-评测在 `.github/workflows/ci.yaml` 里，静态检查通过之后运行。它有五步，除 `plan` 外，每一步对 aiter、SGLang 和 vLLM 分开运行：一个 plugin 失败，不影响其他 plugin 的结论和结果。但后一步要等前一步的所有 plugin 都运行完才开始。
+评测在 `.github/workflows/ci.yaml` 里，静态检查通过之后运行。它有五步，除 `plan` 外，每一步对 aiter、SGLang 和 vLLM 分开运行。后一步要等前一步的所有 plugin 都运行完才开始。
+
+有一个 job 失败时：
+
+- PR 上，`wheel` 或 `test` 里其他还在运行和排队的 job 都停下，后面的步骤不再运行。一个 job 里有 kernel 没有通过时，也不再评测这个 job 里还没有开始的 kernel。所以一次不一定列出全部有问题的 kernel。
+- 合入之后和手动运行时，都运行完：一个 plugin 失败，不影响其他 plugin 的结论和结果。
 
 | 步骤 | 做什么 | 在哪里运行 |
 |---|---|---|
 | `plan` | 选出要评测的 kernel 和机器 | GitHub 提供的机器 |
-| `wheel` | 提前编译全部 kernel，每个 plugin 打成一个 wheel | GitHub 提供的机器 |
-| `test` | 安装 wheel，评测 | GPU 机器，每种型号一个 |
-| `speed` | 所有机器都评测完之后，判断 kernel 够不够快 | GitHub 提供的机器 |
-| `publish` | 写回结果文件 | GitHub 提供的机器 |
+| `wheel` | 提前编译全部 kernel，每个 plugin 打成一个 wheel | `aklr-cpu` |
+| `test` | 安装 wheel，评测 | GPU 机器，每种型号一个；不需要 GPU 的 `race` 在 `aklr-cpu` 上，见 5.4 节 |
+| `speed` | 所有机器都评测完之后，判断 kernel 够不够快 | `aklr-cpu` |
+| `publish` | 写回结果文件 | GitHub 提供的机器：它用到机器人的私钥，而 `aklr-cpu` 也运行 PR 的代码 |
 
 | 什么时候 | 运行到哪一步 |
 |---|---|
@@ -114,6 +119,10 @@ tests 测框架，见 [../tests/README.md](../tests/README.md)。每个 PR 都�
 `wheel` 不需要 GPU，所以没有标签也运行，编译不过的 kernel 在评测之前就能发现。改动不影响 wheel 时不构建，例如只改了文档、结果文件，或者别的 plugin。
 
 `wheel` 单独定义在 `.github/workflows/reusable-build-wheel.yaml`，这样不评测的流程也能调用它，例如以后的端到端和发布。
+
+`aklr-cpu` 是 SaFE 上 `global-cpu` 里的 4 个 runner，每个 8 核、32 GB 内存、150 GB 磁盘。它们上面的 job 都在容器里运行：容器里是 root，留下的文件只有 root 能删除，不在容器里的 job 清理不掉。
+
+最后的 `result` 汇总前面各步：有一步失败或被取消，它就失败。其他检查的名字随评测的内容变化，要把 CI 设成合入的必过检查时，用这一个。
 
 来自 fork 的 PR 不构建 wheel，也不评测。脚本是 `.github/scripts/plugin_ci.py` 和 `.github/scripts/plugin_container.sh`，后者在容器里运行。
 
@@ -173,7 +182,8 @@ python3 -m pip wheel . --no-deps --wheel-dir <目录>
 - 提前编译的产物只能在库的版本相同的环境里使用。`aiter_image` 和 `sglang_image` 每种架构有一个镜像，它们的库版本要相同，才能共用一个 wheel。不同时，产物不会被加载，评测算没有通过。
 - wheel 包含所有架构的全部 kernel，不只是这次要评测的。评测哪些仍然由 `plan` 决定。
 - 没有写 `precompile` 的 `triton` 和 `flydsl` kernel 不会提前编译，评测时当场编译。镜像不满足 kernel 的 `requires` 时，这个 kernel 也不会提前编译。页面上写明有几个 kernel 是提前编译的，具体是哪些在 artifact 的 `evaluate.log` 里。
-- 有一个 kernel 提前编译失败时，`wheel` 就失败，这个 plugin 在所有型号上都不评测。其他 plugin 照常。
+- 有一个 kernel 提前编译失败时，`wheel` 就失败，这个 plugin 在所有型号上都不评测。PR 上其他 plugin 也不评测，合入之后和手动运行时照常。
+- `wheel` 还编译 `race` 和 `waitcheck` 用的 rocjitsu，和 wheel 放在同一个 artifact 里。
 - 提前编译了，评测时却没有从 wheel 里加载的 kernel，算没有通过。
 - `triton` 或 `flydsl` 的产物缺少某个版本时，运行时会当场编译这个版本，不报错。CI 发现不了这种情况。
 - 只编译没有编译过的。编译的结果存在 GitHub 的 Actions cache 里：推送到 `refactor/main` 时写入，PR 只读取。wheel 里也会有缓存中这份代码以前编译、现在不再使用的版本，它们不会被加载。
@@ -183,7 +193,23 @@ python3 -m pip wheel . --no-deps --wheel-dir <目录>
 
 提前编译见 [../aklr/core/README.md](../aklr/core/README.md) 第 3.6 节。
 
-### 5.4 结果只由 CI 写
+### 5.4 哪个 task 在哪里运行
+
+`test` 用 matrix 多次调用 `.github/workflows/reusable-evaluate.yaml`，每次给出名字、task、runner 和镜像。runner 的名字以 `aklr-gpu` 开头时，容器才带上 GPU。`plan` 决定每个 job 运行哪些 task、评测哪些 kernel、用什么机器：
+
+- 默认：每种型号的 GPU 机器一个 job，运行全部 task。
+- 例外写在 `.github/scripts/plugin_ci.py` 的 `PLACEMENTS` 里。例如 `race` 不需要 GPU，但是很慢，所以单独一个 job，在 `aklr-cpu` 上运行，不占用 GPU 机器。
+
+| 要做什么 | 改哪里 |
+|---|---|
+| 增加一个 task | 只加到 `aklr/evaluation/tasks/`，CI 会在 GPU 机器上运行它 |
+| 让一个 task 不占用 GPU 机器，或换一种机器 | `PLACEMENTS`，写上 task 和 runner 的名字 |
+
+只有不需要 GPU 的 task，并且运行时不要求它通过（不在 `REQUIRED_TASKS` 里），才能写进 `PLACEMENTS`。它的结果不分型号，`speed` 和 `publish` 会把它合并进每种型号的结果。
+
+`race` 或 `waitcheck` 没能检查某个 kernel 时，例如模拟的 GPU 不支持它用的指令，这个 kernel 不算失败，页面上会列出来。
+
+### 5.5 结果只由 CI 写
 
 - PR 上的评测只给出结论，不写结果文件。
 - PR 合入之后再评测一次，由机器人把结果文件写回仓库。每个 plugin 各提一个 PR，自动合入。
