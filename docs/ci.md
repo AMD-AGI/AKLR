@@ -12,6 +12,7 @@ CI 检查每个 PR，并在合入之后评测 kernel、写回结果文件。
 flowchart TB
     lint["lint"]
     static["静态检查"]
+    plan["plan：选出要评测的 kernel"]
     tests["tests"]
     subgraph eval["打标签 ci:eval"]
         aiter["aiter 评测"]
@@ -24,9 +25,8 @@ flowchart TB
     end
     guard["改动检查：单独运行，只提醒 reviewer"]
     lint --> tests
-    static --> aiter
-    static --> sglang
-    static --> vllm
+    static --> tests
+    plan --> tests
     tests --> aiter
     tests --> sglang
     tests --> vllm
@@ -93,6 +93,8 @@ python3 .github/scripts/failed_tasks.py <目录>
 
 tests 测框架，见 [../tests/README.md](../tests/README.md)。每个 PR 都运行，在有 GPU 的机器上运行，镜像是 `stack.json` 的 `aiter_image`。tests 要在 GPU 上运行，是因为框架选择 kernel 和评测 kernel 都要用到真实的 GPU。在没有 GPU 的机器上，这部分测试会被跳过，就测不到了。tests 固定在 MI300X 上进行测试。
 
+tests 等 lint、静态检查和 `plan` 都通过之后才开始。这三项几分钟就能跑完，它们有错时不必再占用 GPU 机器。
+
 ## 5 评测（已实现）
 
 评测怎么运行、报告怎么读，见 [../aklr/evaluation/README.md](../aklr/evaluation/README.md)。
@@ -100,12 +102,12 @@ tests 测框架，见 [../tests/README.md](../tests/README.md)。每个 PR 都�
 评测在 `.github/workflows/ci.yaml` 里，它有五步：
 
 ```text
-lint → tests ─┐    ┌─ aiter： wheel → test → speed ─┐
-static-check ─┼────┼─ sglang：wheel → test → speed ─┼→ publish
-plan ─────────┘    └─ vllm：  wheel → test → speed ─┘
+lint ─────────┐           ┌─ aiter： wheel → test → speed ─┐
+static-check ─┼─→ tests ──┼─ sglang：wheel → test → speed ─┼→ publish
+plan ─────────┘           └─ vllm：  wheel → test → speed ─┘
 ```
 
-`plan` 和 lint、静态检查同时运行，tests 在 lint 之后。它们都通过之后才开始后面的步骤。
+lint、静态检查和 `plan` 同时运行，互不依赖。它们都通过之后才运行 tests，tests 通过之后才开始后面的步骤。
 
 中间三步每个 plugin 各自往下走，不等其他 plugin。它们定义在 `.github/workflows/reusable-plugin.yaml`，`ci.yaml` 对每个 plugin 调用一次。单独放一个文件，是因为 GitHub Actions 的 `needs` 只能等一个 matrix 的全部 job，不能只等其中一个。`publish` 等所有 plugin 都结束后，再对每个 plugin 分开运行。
 
