@@ -60,7 +60,7 @@ flowchart TB
 
 ## 3 改动检查（已实现）
 
-改动检查是单独的一项，不在上面的流程里。每个 PR 都运行，它的结果不影响其他检查。它定义在 `.github/workflows/change-check.yaml`，检查的逻辑在 `.github/scripts/check_changes.py`。只由 workflow 调用的脚本都放在 `.github/scripts/` 下。
+改动检查是单独的一项，不在上面的流程里。每个 PR 都运行，它的结果不影响其他检查。它定义在 `.github/workflows/change-check.yaml`，检查的逻辑在 `.github/scripts/check_changes.py`。
 
 它只是提醒 reviewer：这个 PR 动了一般不该动的文件，需要留意。现阶段它不拦合入，改动该不该有，由 reviewer 判断。以后可能改成拦合入。
 
@@ -70,7 +70,7 @@ flowchart TB
 - 结果文件：算子目录或模型目录里 `results/` 下的文件。
 - symlink（指向另一个文件或目录的链接）和 submodule，不管在哪个目录。一个名叫 `results` 的 symlink 可以指向别的目录，运行时就会把那个目录里的文件当成结果文件读取。
 
-workflow 和脚本用的都是目标分支上的那一份，不用 PR 自己带的。这样 PR 不能通过修改它们来关掉提醒。
+workflow 和脚本用的是 PR 自己带的那一份，所以 PR 可以改掉这项检查。它只提醒、不拦合入，而且 reviewer 能看到这样的改动。不用 `pull_request_target`，是因为 GitHub 只从默认分支读取用它触发的 workflow，在公开仓库里还默认禁用它。
 
 在本地运行同样的检查：
 
@@ -86,14 +86,15 @@ git diff --raw --no-renames main...HEAD | python3 .github/scripts/check_changes.
 
 它是 `.github/workflows/ci.yaml` 里的 `static-check`，和 lint 同时运行。每次都检查仓库里的全部算子和 kernel。它在 GitHub 提供的机器上运行，环境里只安装了 CPU 版的 torch 和 AKLR，没有安装 aiter、SGLang 和 vLLM。
 
-评测的命令发现算子有错，会返回失败，CI 变红。发现 kernel 有错，它只把结果写进文件，不返回失败。所以要分两步运行：
+评测的命令发现算子有错，会返回失败，CI 变红。发现 kernel 有错，它只把结果写进文件，不返回失败。所以 CI 接着读取这些结果文件，有 kernel 没有通过时报错，并列出是哪些 kernel 和原因。
+
+在本地运行：
 
 ```bash
 python3 -m aklr evaluate --tasks static_check --out <目录>
-python3 .github/scripts/failed_tasks.py <目录>
 ```
 
-第二步读取第一步写在 `<目录>` 里的结果。有 kernel 没有通过时，它报错，并列出是哪些 kernel，以及没有通过的原因。
+每个 kernel 的结果在 `<目录>/<编号>.report.txt` 里。
 
 ### 4.2 tests（已实现）
 
@@ -125,7 +126,7 @@ lint、静态检查、`plan` 和 tests 并行，其中 tests 要等 `plan` 给�
 
 有一个 job 失败时：
 
-- PR 上，这个 plugin 其他还在运行和排队的 job 先停下，然后其他 plugin 也停下，后面的步骤不再运行。一个 job 里有 kernel 没有通过时，也不再评测这个 job 里还没有开始的 kernel。所以一次不一定列出全部有问题的 kernel。
+- PR 上，这个 plugin 其他还在运行和排队的 job 先停下，然后其他 plugin 也停下，后面的步骤不再运行。所以一次不一定列出全部有问题的 kernel。
 - 合入之后和手动运行时，都运行完：一个 plugin 失败，不影响其他 plugin 的结论和结果。
 
 | 步骤 | 做什么 | 在哪里运行 |
@@ -134,7 +135,7 @@ lint、静态检查、`plan` 和 tests 并行，其中 tests 要等 `plan` 给�
 | `wheel` | 提前编译全部 kernel，每个 plugin 打成一个 wheel | `aklr-cpu` |
 | `cpu` | 安装 wheel，用不需要 GPU 的 task 评测，每个 task 一个 job | `aklr-cpu`，见 5.4 节 |
 | `gpu` | `cpu` 都完成之后，安装 wheel，用需要 GPU 的 task 评测，每种型号一个 job | GPU 机器，见 5.4 节 |
-| `speed` | 所有机器都评测完之后，判断 kernel 够不够快 | `aklr-cpu` |
+| `speed` | 所有机器都评测完之后，判断 kernel 够不够快 | GitHub 提供的机器 |
 | `publish` | 写回结果文件 | GitHub 提供的机器：它用到机器人的私钥，而 `aklr-cpu` 也运行 PR 的代码 |
 
 | 什么时候 | 运行到哪一步 |
@@ -145,17 +146,25 @@ lint、静态检查、`plan` 和 tests 并行，其中 tests 要等 `plan` 给�
 
 `wheel` 不需要 GPU，所以没有标签也运行，编译不过的 kernel 在评测之前就能发现。改动不影响 wheel 时不构建，例如只改了文档、结果文件，或者别的 plugin。
 
-task 用到镜像里没有的工具时，在 `.github/workflows/reusable-plugin.yaml` 里它自己那一行用 `tool` 声明，例如 `waitcheck` 声明了 `rocjitsu`。漏了声明，`waitcheck` 会被跳过，CI 不会报错。没有声明的 task 不安装。每个工具由一个 composite action 安装：`.github/actions/setup-<工具>`。编译好的 rocjitsu 存在 Actions cache 里，每个镜像一份，编译它的脚本或镜像变了才重新编译，要十几分钟。
+`race` 和 `waitcheck` 用到镜像里没有的工具 rocjitsu，运行它们的 job 先用 `.github/actions/setup-rocjitsu` 安装它。漏了这一步，这两个 task 会被跳过，CI 不会报错，所以不能省。编译好的 rocjitsu 存在 Actions cache 里，每个镜像一份，编译它的脚本或镜像变了才重新编译，要十几分钟。
 
 `wheel` 单独定义在 `.github/workflows/reusable-build-wheel.yaml`，这样不评测的流程也能调用它，例如以后的端到端和发布。
 
 `aklr-cpu` 是 SaFE 上 `global-cpu` 里的 30 个 runner，每个 8 核、32 GB 内存、70 GB 磁盘。它们上面的 job 都在容器里运行：容器里是 root，留下的文件只有 root 能删除，不在容器里的 job 清理不掉。
 
-最后的 `result` 汇总前面各步：有一步失败或被取消，它就失败。其他检查的名字随评测的内容变化，要把 CI 设成合入的必过检查时，用这一个。给 PR 打上 `ci:eval` 以外的标签，也会触发一次只有 lint 和静态检查的运行，它的汇总叫 `result (label)`，不会盖掉之前的 `result`。
+最后的 `result` 汇总前面各步：有一步失败或被取消，它就失败。其他检查的名字随评测的内容变化，要把 CI 设成合入的必过检查时，用这一个。给 PR 打上 `ci:eval` 以外的标签，也会触发一次运行，其中的检查都跳过。它的汇总叫 `result (label)`，不会盖掉之前的 `result`。
 
 workflow 用到的 action 都写明 commit，不写 `v4` 这样的 tag：tag 可以被改到别的代码上。有新版本时，Dependabot 每月提一个 PR 来升级，配置是 `.github/dependabot.yml`。GitHub 只读默认分支上的这个文件。
 
-来自 fork 的 PR 不构建 wheel，也不评测。脚本是 `.github/scripts/plugin_ci.py` 和 `.github/scripts/plugin_container.sh`，后一个在容器里运行。
+GitHub 更推荐用 lockfile 锁定 action，并用 `$/` 引用本仓库的 action。现在没有用：actionlint 还不认识 `$/`，CI 自己的 runner 支不支持也没有验证过。
+
+来自 fork 的 PR 不构建 wheel，也不评测。但这个条件写在 workflow 里，fork 的 PR 可以改掉它，让自己的代码在 CI 的机器上运行。真正拦住它的是仓库设置：外部贡献者的 PR 要有人批准才运行 CI。批准之前，先看它有没有改 `.github/`，以及 CI 会运行的代码。
+
+只由 workflow 调用的脚本放在 `.github/scripts/` 下。评测的是 `plugin_ci.py`。
+
+每个 job 自己用 `pip` 安装 AKLR。在镜像里运行的 job 加上 `--no-deps`，不改动镜像里的库；aiter 的 job 先用 `.github/actions/setup-aiter` 装上 `stack.json` 指定的 aiter。在 GitHub 提供的机器上运行的 job 先用 `.github/actions/setup-torch-cpu` 装上 Python 和 CPU 版的 torch。
+
+升级 `stack.json` 里的 aiter 时，要在安装日志里确认镜像的 Triton 没有被换掉：保留它靠的是 aiter 的 `AITER_USE_SYSTEM_TRITON`，CI 不检查。
 
 `cpu` 和 `gpu` 的页面上只有结论：通过和失败的数量，失败的 kernel 和第一条原因。每个 workload 的结果在 artifact 里，页面上有链接：每个 kernel 有一份 `<编号>.report.txt` 和 `<编号>.results.json`，还有评测的日志。
 
@@ -227,21 +236,22 @@ python3 -m pip wheel . --no-deps --wheel-dir <目录>
 
 | task | 在哪里运行 | 几个 job |
 |---|---|---|
-| `static_check`、`waitcheck`、`race` | `aklr-cpu`，没有 GPU | 每个 task 一个，互不等待，结果不分型号 |
-| `correctness`、`cudagraph`、`torch_compile`、`performance` | GPU 机器 | 每种型号一个，依次运行这几个 task |
+| `static_check`、`race` | `aklr-cpu`，没有 GPU | 每个 task 一个，互不等待，结果不分型号 |
+| `correctness`、`cudagraph`、`torch_compile`、`performance`、`waitcheck` | GPU 机器 | 每种型号一个，依次运行这几个 task |
 
-- 它们是 `.github/workflows/reusable-plugin.yaml` 里的两个 matrix。`cpu` 有哪些 task 直接写在里面，`gpu` 用到哪些型号由 `plan` 决定。job 在页面上的名字例如 `vllm / race`、`vllm / GPU tasks (MI355X)`。
+- 它们是 `.github/workflows/reusable-plugin.yaml` 里的两个 matrix。`cpu` 有哪些 task 直接写在里面，`gpu` 用到哪些型号由 `plan` 决定。job 在页面上的名字例如 `vllm / static_check`、`vllm / GPU tasks (MI355X)`。
 - PR 上，`cpu` 有一个 job 失败，`gpu` 就不运行。合入之后和手动运行时，`cpu` 有失败也照常运行 `gpu`。
 - 一个 GPU job 占用一整台机器，机器不够时排队。
 - 一个 kernel 没有通过某个 task，不影响其他 task 评测它，例如结果错误的 kernel 也会测速。PR 上例外：一个 job 失败，其他 job 都停下。
-- `speed` 和 `publish` 把一个 kernel 在各个 job 里的结果合并起来，再判断。缺少某个 task 的结果时，不判断它，也不写回。
+- `race` 和 `waitcheck` 不用 wheel，它们从源码运行：它们要用运行时编译出的代码。从 wheel 里加载的 kernel，`race` 会当成库的代码而放过，`waitcheck` 取不到指令。`waitcheck` 在 `gpu` 里因此单独占一步，页面上也单独有一份结论。
+- `speed` 和 `publish` 把一个 kernel 在各处的结果合并起来，再判断。缺少某个 task 的结果时，不判断它，也不写回。
 
 | 要做什么 | 改哪里 |
 |---|---|
 | 增加一个 task | 加到 `aklr/evaluation/tasks/`，再写进 `.github/workflows/reusable-plugin.yaml`：不需要 GPU 的在 `cpu` 的 matrix 里加一行，需要的加到 `gpu` 的 `--tasks` 里。漏了写，kernel 缺少它的结果，`speed` 会失败 |
-| 给一个 task 安装工具 | 在 `cpu` 的 matrix 里给它那一行写上 `tool`。新的工具还要加一个 `.github/actions/setup-<工具>`，并在 `cpu` 的步骤里加一步调用它 |
+| 给一个 task 安装工具 | 加一个 `.github/actions/setup-<工具>`，并在 `reusable-plugin.yaml` 的步骤里加一步调用它 |
 
-`waitcheck` 或 `race` 没能检查某个 kernel 时，例如 5 分钟没有跑完，这个 kernel 不算失败，页面上会列出来。
+`race` 或 `waitcheck` 没能检查某个 kernel 时，例如 `race` 5 分钟没有跑完，这个 kernel 不算失败，页面上会列出来。
 
 ### 5.5 结果只由 CI 写
 

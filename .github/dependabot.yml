@@ -1,5 +1,4 @@
-# Opens a pull request when an action that the workflows use has a new version, as they name each by its commit.
-# GitHub reads this file from the default branch alone.
+# GitHub reads this file from the default branch alone
 version: 2
 updates:
   - package-ecosystem: github-actions

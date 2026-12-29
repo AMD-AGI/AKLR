@@ -1,0 +1,13 @@
+name: setup-aiter
+description: Installs the aiter that stack.json names, in a container of aiter_image
+
+runs:
+  using: composite
+  steps:
+    - name: install the aiter of stack.json
+      shell: bash
+      env:
+        AITER_USE_SYSTEM_TRITON: 1  # else aiter's setup.py replaces the image's Triton
+      run: |
+        commit=$(python3 -c 'import json; print(json.load(open("stack.json"))["aiter"])')
+        python3 -m pip install "amd-aiter @ git+https://github.com/ROCm/aiter.git@$commit"

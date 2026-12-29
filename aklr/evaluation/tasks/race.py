@@ -1,15 +1,44 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
+import dataclasses
+import functools
+import json
 import re
+import sys
+import tempfile
 import threading
+import weakref
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
-from aklr.core.kernel import Kernel, TaskResult
-from aklr.core.operator import DistOperator, Operator
-from aklr.evaluation import emulator
-from aklr.evaluation.tasks.base import Task
-from aklr.evaluation.tasks.waitcheck import write_flydsl_code_objects
+import torch
+
+from aklr.core.kernel import Kernel, TaskResult, build
+from aklr.core.operator import DistOperator, FixedValue, Operator
+from aklr.evaluation.tasks.base import Task, input_groups
+from aklr.evaluation.tasks.waitcheck import CACHES, write_flydsl_code_objects
+
+TIMEOUT_S = 300  # a kernel that takes longer is not checked
+
+
+@dataclasses.dataclass
+class _Emulator:
+    """A process whose GPU is emulated, and the directory its reports and all it compiles go to."""
+
+    session: Any  # rocjitsu.Session
+    directory: tempfile.TemporaryDirectory[str]
+
+    @property
+    def reports(self) -> str:
+        file = Path(self.directory.name) / "race.log"
+        return file.read_text(errors="replace") if file.exists() else ""
+
+    @property
+    def compiled(self) -> Path:
+        """Where all it compiles goes, apart from the reports, which name the code of libraries too."""
+        return Path(self.directory.name) / "compiled"
 
 
 class RaceTask(Task):
@@ -37,20 +66,114 @@ class RaceTask(Task):
     def _check_kernel(
         self, kernel: Kernel, operator: type[Operator], seeds: list[int]
     ) -> tuple[bool | None, str | None]:
+        try:
+            import rocjitsu  # on use: the other tasks do without it
+
+            presets = [name for name in rocjitsu.config.names() if name.startswith(f"{kernel.arch}_")]
+        except (ImportError, FileNotFoundError) as e:
+            return None, f"not checked: {e}; scripts/install_rocjitsu.sh installs rocjitsu"
+        if not presets:
+            return None, f"not checked: rocjitsu cannot emulate {kernel.arch}"
+        call_kernel: Callable[[], None] = functools.partial(_call_kernel, kernel, operator, seeds)
+        mode = "local"
+        if issubclass(operator, DistOperator):
+            ranks = kernel.workloads[0].axes["ranks"]  # the runner gives the workloads of one number of ranks
+            assert isinstance(ranks, FixedValue)  # DistOperator.workload_from_json sees to it
+            call_kernel = functools.partial(_call_on_ranks, ranks.size, call_kernel)
+            mode = "daemon"  # one emulator for all the processes
         emulators = self._of_thread.__dict__
-        distributed = issubclass(operator, DistOperator)
-        key = f"{kernel.arch} {distributed}"
-        if key not in emulators:
-            try:
-                emulators[key] = emulator.start(kernel.arch, distributed, plugins={"race": {}})
-            except emulator.EmulatorError as e:
-                return None, f"not checked: {e}"
-        emulated = emulators[key]
-        before = len(emulated.reports)
-        error = emulated.call(kernel, operator, seeds)
+        key = f"{kernel.arch} {mode}"
+        error = None
+        before = 0
+        try:
+            if key not in emulators:
+                emulators[key] = _start(presets[0], mode)  # the plain GPU: its variants sort after it
+            before = len(emulators[key].reports)
+            emulators[key].session.run(call_kernel, timeout=TIMEOUT_S)
+        except (TimeoutError, rocjitsu.RemoteError, rocjitsu.WorkerError) as e:  # it raised, or died
+            error = str(e).strip().rpartition("\n")[2]
+        if key not in emulators:  # it did not start
+            return None, f"not checked: {error}"
+        emulator = emulators[key]
         if error is not None:
-            del emulators[key]  # it is closed
-        return read_reports(emulated.reports[before:], emulated.compiled, error)
+            emulators.pop(key).session.close()
+        return read_reports(emulator.reports[before:], emulator.compiled, error)
+
+
+def _start(preset: str, mode: str) -> _Emulator:
+    import rocjitsu
+
+    directory = tempfile.TemporaryDirectory()
+    config = json.loads(Path(getattr(rocjitsu.config, preset)).read_text())
+    config |= {
+        "wait_checking": "on",  # which the plugin needs
+        "plugins": {"race": {}},
+        "require_all_plugins": True,  # without it, a plugin that does not load is left out
+        "sinks": {"types": ["file"], "dir": directory.name},
+    }
+    environment = {
+        "PYTHONPATH": ":".join(filter(None, sys.path)),  # the operators' modules
+        "HSA_ENABLE_SDMA": "0",  # copies by the emulated copy engine take ten times as long
+        "HSA_ENABLE_IPC_MODE_LEGACY": "1",  # the way to share memory between ranks that the emulator has
+        "HSA_DISABLE_COREDUMP_ON_EXCEPTION": "1",  # or a kernel that dies leaves a file of gigabytes
+    }
+    emulator = _Emulator(None, directory)
+    environment |= {cache: str(emulator.compiled / cache) for cache in CACHES}
+    emulator.session = rocjitsu.Session(
+        config, mode=mode, env=environment, capture_output=True, startup_timeout=300
+    )
+    weakref.finalize(emulator, emulator.session.close)  # with its thread, before its directory goes
+    return emulator
+
+
+def _call_on_ranks(ranks: int, call_kernel: Callable[[], None]) -> None:
+    """In the emulated process: call_kernel() in a process a rank, all on its GPU."""
+    with tempfile.TemporaryDirectory() as directory:
+        torch.multiprocessing.spawn(_on_rank, (ranks, f"file://{directory}/group", call_kernel), ranks)
+
+
+def _on_rank(rank: int, ranks: int, meet_at: str, call_kernel: Callable[[], None]) -> None:
+    # not nccl, which does not run in the emulator
+    torch.distributed.init_process_group("gloo", init_method=meet_at, rank=rank, world_size=ranks)
+    call_kernel()
+    torch.distributed.barrier()  # until every rank is done with the memory of the others
+
+
+def _call_kernel(kernel: Kernel, operator: type[Operator], seeds: list[int]) -> None:
+    """In the emulated process: calls the kernel on its inputs."""
+    with torch.no_grad():
+        with torch.device("cuda", 0):
+            function = build(kernel)
+        for workload in kernel.workloads:
+            with torch.device("cpu"):  # emulating what makes them takes longer than emulating the kernel
+                groups = input_groups(operator, workload, seeds)
+            for group in groups:
+                inputs = on_device(group, torch.device("cuda", 0))
+                with torch.device("cuda", 0):
+                    function(**inputs)
+                torch.cuda.synchronize()
+                del inputs
+        torch.cuda.empty_cache()  # the process stays for the next kernel
+
+
+def on_device(group: dict[str, Any], device: torch.device) -> dict[str, Any]:
+    """Copies the group's tensors to device, keeping their strides, shared storage and attributes."""
+    storages: dict[int, torch.UntypedStorage] = {}
+
+    def moved(value: Any) -> Any:
+        if not isinstance(value, torch.Tensor) or value.device.type != "cpu":
+            return value
+        storage = value.untyped_storage()
+        if storage.data_ptr() not in storages:
+            flat = torch.empty(0, dtype=torch.uint8, device="cpu").set_(storage)  # type: ignore[call-overload]  # torch's stub lacks it
+            pinned = flat.pin_memory() if device.type == "cuda" else flat  # copied faster
+            storages[storage.data_ptr()] = pinned.to(device, copy=True).untyped_storage()
+        there = torch.empty(0, dtype=value.dtype, device=device)
+        there.set_(storages[storage.data_ptr()], value.storage_offset(), value.shape, value.stride())
+        there.__dict__.update(value.__dict__)
+        return there
+
+    return {name: moved(value) for name, value in group.items()}
 
 
 def read_reports(reports: str, compiled: Path, error: str | None) -> tuple[bool | None, str | None]:

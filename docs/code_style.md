@@ -59,7 +59,7 @@ ruff 和 mypy 的规则在 `pyproject.toml` 里配置。个别规则在那里关
 | `# noqa` 和 `# type: ignore` 写明规则号和原因 | ruff `PGH003`、`PGH004`，`scripts/lint/check_suppression_reasons.py` |
 | 每个文件以 SPDX 许可证和版权两行开头 | `scripts/lint/check_license_header.py` |
 
-除了上面这些，lint 还检查一些和代码风格无关的规则，例如目录怎么建、Reference 能用什么，见 [rules.md](rules.md)。`.github/workflows/` 下的文件由 `actionlint` 检查，自建 runner 的标签要写进 `.github/actionlint.yaml`。
+除了上面这些，lint 还检查一些和代码风格无关的规则，例如目录怎么建、Reference 能用什么，见 [rules.md](rules.md)。
 
 ### 2.1 例外
 
