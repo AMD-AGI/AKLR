@@ -1,0 +1,497 @@
+{
+  "kernel": "a191a754",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "7d7b53bcd3ca098bc78f1ccadde3466b5390cfe04be84d33e0549b386da4e40c",
+    "operator": "509918e50be34da7b0dcbb53059c2cbf195c990254bbc1e9252b58c7d1ad7ffd",
+    "reference": "a568996d10c670fed683cbedbb36ac51e7b2aee57a1b0711225547c2ae3d1d1c",
+    "baseline": "87acd3fcc7816f7386205be2cde0901426fee19670e1f47c89d5e579fe242360",
+    "initializer": "3f975324fe2b8107c12ec216e82cfed5605b5eac4fec734d13ef797ead603e19",
+    "traces": {}
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "aiter.biased_grouped_topk@1",
+        "axes": {"n_tokens": {"fixed": 8}, "n_experts": {"fixed": 896}, "topk": {"fixed": 16}},
+        "inputs": {
+          "gating_output": {"tensor": {"dtype": "bfloat16"}},
+          "correction_bias": {"tensor": {"dtype": "bfloat16"}},
+          "topk_weights": {"tensor": {"dtype": "float32"}},
+          "topk_ids": {"tensor": {"dtype": "int32"}},
+          "num_expert_group": {"scalar": 1},
+          "topk_group": {"scalar": 1},
+          "need_renorm": {"scalar": true},
+          "routed_scaling_factor": {"scalar": 1.0},
+          "num_valid_rows": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00206, "baseline_ms": 0.004386}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.biased_grouped_topk@1",
+        "axes": {"n_tokens": {"fixed": 12}, "n_experts": {"fixed": 896}, "topk": {"fixed": 16}},
+        "inputs": {
+          "gating_output": {"tensor": {"dtype": "bfloat16"}},
+          "correction_bias": {"tensor": {"dtype": "bfloat16"}},
+          "topk_weights": {"tensor": {"dtype": "float32"}},
+          "topk_ids": {"tensor": {"dtype": "int32"}},
+          "num_expert_group": {"scalar": 1},
+          "topk_group": {"scalar": 1},
+          "need_renorm": {"scalar": true},
+          "routed_scaling_factor": {"scalar": 1.0},
+          "num_valid_rows": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002089, "baseline_ms": 0.004424}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.biased_grouped_topk@1",
+        "axes": {"n_tokens": {"fixed": 16}, "n_experts": {"fixed": 896}, "topk": {"fixed": 16}},
+        "inputs": {
+          "gating_output": {"tensor": {"dtype": "bfloat16"}},
+          "correction_bias": {"tensor": {"dtype": "bfloat16"}},
+          "topk_weights": {"tensor": {"dtype": "float32"}},
+          "topk_ids": {"tensor": {"dtype": "int32"}},
+          "num_expert_group": {"scalar": 1},
+          "topk_group": {"scalar": 1},
+          "need_renorm": {"scalar": true},
+          "routed_scaling_factor": {"scalar": 1.0},
+          "num_valid_rows": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002113, "baseline_ms": 0.004425}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.biased_grouped_topk@1",
+        "axes": {"n_tokens": {"fixed": 24}, "n_experts": {"fixed": 896}, "topk": {"fixed": 16}},
+        "inputs": {
+          "gating_output": {"tensor": {"dtype": "bfloat16"}},
+          "correction_bias": {"tensor": {"dtype": "bfloat16"}},
+          "topk_weights": {"tensor": {"dtype": "float32"}},
+          "topk_ids": {"tensor": {"dtype": "int32"}},
+          "num_expert_group": {"scalar": 1},
+          "topk_group": {"scalar": 1},
+          "need_renorm": {"scalar": true},
+          "routed_scaling_factor": {"scalar": 1.0},
+          "num_valid_rows": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002102, "baseline_ms": 0.004447}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.biased_grouped_topk@1",
+        "axes": {"n_tokens": {"fixed": 32}, "n_experts": {"fixed": 896}, "topk": {"fixed": 16}},
+        "inputs": {
+          "gating_output": {"tensor": {"dtype": "bfloat16"}},
+          "correction_bias": {"tensor": {"dtype": "bfloat16"}},
+          "topk_weights": {"tensor": {"dtype": "float32"}},
+          "topk_ids": {"tensor": {"dtype": "int32"}},
+          "num_expert_group": {"scalar": 1},
+          "topk_group": {"scalar": 1},
+          "need_renorm": {"scalar": true},
+          "routed_scaling_factor": {"scalar": 1.0},
+          "num_valid_rows": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002177, "baseline_ms": 0.004519}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.biased_grouped_topk@1",
+        "axes": {"n_tokens": {"fixed": 40}, "n_experts": {"fixed": 896}, "topk": {"fixed": 16}},
+        "inputs": {
+          "gating_output": {"tensor": {"dtype": "bfloat16"}},
+          "correction_bias": {"tensor": {"dtype": "bfloat16"}},
+          "topk_weights": {"tensor": {"dtype": "float32"}},
+          "topk_ids": {"tensor": {"dtype": "int32"}},
+          "num_expert_group": {"scalar": 1},
+          "topk_group": {"scalar": 1},
+          "need_renorm": {"scalar": true},
+          "routed_scaling_factor": {"scalar": 1.0},
+          "num_valid_rows": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002268, "baseline_ms": 0.004609}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.biased_grouped_topk@1",
+        "axes": {"n_tokens": {"fixed": 48}, "n_experts": {"fixed": 896}, "topk": {"fixed": 16}},
+        "inputs": {
+          "gating_output": {"tensor": {"dtype": "bfloat16"}},
+          "correction_bias": {"tensor": {"dtype": "bfloat16"}},
+          "topk_weights": {"tensor": {"dtype": "float32"}},
+          "topk_ids": {"tensor": {"dtype": "int32"}},
+          "num_expert_group": {"scalar": 1},
+          "topk_group": {"scalar": 1},
+          "need_renorm": {"scalar": true},
+          "routed_scaling_factor": {"scalar": 1.0},
+          "num_valid_rows": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002339, "baseline_ms": 0.004684}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.biased_grouped_topk@1",
+        "axes": {"n_tokens": {"fixed": 56}, "n_experts": {"fixed": 896}, "topk": {"fixed": 16}},
+        "inputs": {
+          "gating_output": {"tensor": {"dtype": "bfloat16"}},
+          "correction_bias": {"tensor": {"dtype": "bfloat16"}},
+          "topk_weights": {"tensor": {"dtype": "float32"}},
+          "topk_ids": {"tensor": {"dtype": "int32"}},
+          "num_expert_group": {"scalar": 1},
+          "topk_group": {"scalar": 1},
+          "need_renorm": {"scalar": true},
+          "routed_scaling_factor": {"scalar": 1.0},
+          "num_valid_rows": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002355, "baseline_ms": 0.004822}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.biased_grouped_topk@1",
+        "axes": {"n_tokens": {"fixed": 60}, "n_experts": {"fixed": 896}, "topk": {"fixed": 16}},
+        "inputs": {
+          "gating_output": {"tensor": {"dtype": "bfloat16"}},
+          "correction_bias": {"tensor": {"dtype": "bfloat16"}},
+          "topk_weights": {"tensor": {"dtype": "float32"}},
+          "topk_ids": {"tensor": {"dtype": "int32"}},
+          "num_expert_group": {"scalar": 1},
+          "topk_group": {"scalar": 1},
+          "need_renorm": {"scalar": true},
+          "routed_scaling_factor": {"scalar": 1.0},
+          "num_valid_rows": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002358, "baseline_ms": 0.004827}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.biased_grouped_topk@1",
+        "axes": {"n_tokens": {"fixed": 64}, "n_experts": {"fixed": 896}, "topk": {"fixed": 16}},
+        "inputs": {
+          "gating_output": {"tensor": {"dtype": "bfloat16"}},
+          "correction_bias": {"tensor": {"dtype": "bfloat16"}},
+          "topk_weights": {"tensor": {"dtype": "float32"}},
+          "topk_ids": {"tensor": {"dtype": "int32"}},
+          "num_expert_group": {"scalar": 1},
+          "topk_group": {"scalar": 1},
+          "need_renorm": {"scalar": true},
+          "routed_scaling_factor": {"scalar": 1.0},
+          "num_valid_rows": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002355, "baseline_ms": 0.00482}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.biased_grouped_topk@1",
+        "axes": {"n_tokens": {"fixed": 80}, "n_experts": {"fixed": 896}, "topk": {"fixed": 16}},
+        "inputs": {
+          "gating_output": {"tensor": {"dtype": "bfloat16"}},
+          "correction_bias": {"tensor": {"dtype": "bfloat16"}},
+          "topk_weights": {"tensor": {"dtype": "float32"}},
+          "topk_ids": {"tensor": {"dtype": "int32"}},
+          "num_expert_group": {"scalar": 1},
+          "topk_group": {"scalar": 1},
+          "need_renorm": {"scalar": true},
+          "routed_scaling_factor": {"scalar": 1.0},
+          "num_valid_rows": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002378, "baseline_ms": 0.004846}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.biased_grouped_topk@1",
+        "axes": {"n_tokens": {"fixed": 96}, "n_experts": {"fixed": 896}, "topk": {"fixed": 16}},
+        "inputs": {
+          "gating_output": {"tensor": {"dtype": "bfloat16"}},
+          "correction_bias": {"tensor": {"dtype": "bfloat16"}},
+          "topk_weights": {"tensor": {"dtype": "float32"}},
+          "topk_ids": {"tensor": {"dtype": "int32"}},
+          "num_expert_group": {"scalar": 1},
+          "topk_group": {"scalar": 1},
+          "need_renorm": {"scalar": true},
+          "routed_scaling_factor": {"scalar": 1.0},
+          "num_valid_rows": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "group 1: the baseline's topk_ids: 2 against EqualCriterion()"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002412, "baseline_ms": 0.00487}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "aiter.biased_grouped_topk@1",
+        "axes": {"n_tokens": {"fixed": 112}, "n_experts": {"fixed": 896}, "topk": {"fixed": 16}},
+        "inputs": {
+          "gating_output": {"tensor": {"dtype": "bfloat16"}},
+          "correction_bias": {"tensor": {"dtype": "bfloat16"}},
+          "topk_weights": {"tensor": {"dtype": "float32"}},
+          "topk_ids": {"tensor": {"dtype": "int32"}},
+          "num_expert_group": {"scalar": 1},
+          "topk_group": {"scalar": 1},
+          "need_renorm": {"scalar": true},
+          "routed_scaling_factor": {"scalar": 1.0},
+          "num_valid_rows": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "group 1: the baseline's topk_ids: 2 against EqualCriterion()"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002419, "baseline_ms": 0.004877}}
+      ]
+    }
+  ]
+}

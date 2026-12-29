@@ -1,0 +1,53 @@
+{
+  "kernel": "8480caae",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "58779defcbaab9c0b0c58497240f9966c25850df8ca3ebf5604c900f36d92d75",
+    "operator": "7e1b36db6b137333b7ab2cac8923200fd62bf3b085793154c57455b83f325194",
+    "reference": "ab37c1dab71ec34340df7a4104b301b975b88fdff9f61d4d7576bb2192f0c8a8",
+    "baseline": "e6de4f830a7320ff9ceae0e925d125e9b5d3360627f9368eab12b9a261c4912a",
+    "initializer": "4c9fa17c42fece75cfb1298ee7a8b46c1c55b3910dc7e4baf67be2e756558d37",
+    "traces": {}
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "aiter.per_group_quant@1",
+        "axes": {"n_tokens": {"fixed": 2752}, "hidden_size": {"fixed": 7168}},
+        "inputs": {
+          "x": {"tensor": {"dtype": "bfloat16"}},
+          "scale": {"tensor": null},
+          "quant_dtype": {"scalar": "float8_e4m3fn"},
+          "group_size": {"scalar": 32},
+          "transpose_scale": {"scalar": false},
+          "num_rows": {"tensor": null},
+          "num_rows_factor": {"scalar": 1},
+          "scale_type": {"scalar": "float8_e8m0fnu"},
+          "scale_layout_m32k4": {"scalar": false}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {
+          "task": "waitcheck",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: rj_waitcheck is not on PATH; scripts/install_rocjitsu.sh installs it"
+        },
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01286, "baseline_ms": 0.01363}}
+      ]
+    }
+  ]
+}
