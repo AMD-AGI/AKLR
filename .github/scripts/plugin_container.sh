@@ -8,7 +8,6 @@
 # Usage: plugin_container.sh build <plugin> <wheel directory>
 #        plugin_container.sh evaluate <plugin> <wheel directory> <job> <plan directory> <reports directory> \
 #          <argument of aklr evaluate>...
-# To evaluate, ci-tools/ is to have what build_rocjitsu.sh builds.
 set -euo pipefail
 shopt -s nullglob
 
@@ -108,7 +107,7 @@ build() {
 }
 
 evaluate() {
-  local job=$1 plan reports=$3 machine='' code=0 file files used installed tools=$checkout/ci-tools/rocjitsu
+  local job=$1 plan reports=$3 machine='' code=0 file files used installed
   plan=$(realpath "$2")
   mapfile -t files < "$plan/kernels-$job.txt"
   [[ ! -f $plan/comparisons-$job.json ]] || machine=$job
@@ -139,11 +138,6 @@ from aklr.core.platform.device import machine
 
 assert machine(0) == os.environ["MACHINE"], f"the runner is to have {os.environ['MACHINE']}, it has {machine(0)}"
 PY
-  mkdir -p "$tools"
-  tar -C "$tools" -xzf "$tools.tar.gz"
-  (cd "$checkout" && bash scripts/install_rocjitsu.sh "$tools")
-  export PATH=$tools/bin:$PATH
-  python3 -c 'import rocjitsu'
   echo '::endgroup::'
 
   if [[ -n $machine && $plugin != aiter ]]; then

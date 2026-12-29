@@ -1,0 +1,36 @@
+name: setup-rocjitsu
+description: >-
+  Installs rocjitsu and rj_waitcheck, which the tasks race and waitcheck run: from the cache, or built. Takes a
+  checkout, and a container of root's.
+
+inputs:
+  image:
+    description: The image of the container. What is built works in it alone
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache/restore@v4
+      id: cache
+      with:
+        path: ci-tools/rocjitsu
+        key: >-
+          rocjitsu-${{ hashFiles('scripts/install_rocjitsu.sh', '.github/actions/setup-rocjitsu/*') }}-${{
+          inputs.image }}
+    - name: build rocjitsu
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: bash .github/actions/setup-rocjitsu/build.sh ci-tools/rocjitsu
+    # now, as a later step of the job may fail
+    - uses: actions/cache/save@v4
+      if: steps.cache.outputs.cache-hit != 'true'
+      with:
+        path: ci-tools/rocjitsu
+        key: ${{ steps.cache.outputs.cache-primary-key }}
+    - name: install rocjitsu
+      shell: bash
+      run: |
+        bash scripts/install_rocjitsu.sh ci-tools/rocjitsu
+        python3 -c 'import rocjitsu'
+        echo "$PWD/ci-tools/rocjitsu/bin" >> "$GITHUB_PATH"

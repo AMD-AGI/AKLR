@@ -1,8 +1,7 @@
 name: reusable-plugin
 
 # Builds the wheel of a plugin and evaluates its kernels: docs/ci.md, section 5. It is a workflow of its own for a
-# plugin not to wait for another: `needs` waits for every job of a matrix. The run is to have the artifacts plan and,
-# to evaluate, rocjitsu.
+# plugin not to wait for another: `needs` waits for every job of a matrix. The run is to have the artifact plan.
 on:
   workflow_call:
     inputs:
@@ -49,6 +48,7 @@ jobs:
       plugin: ${{ inputs.plugin }}
       name: ${{ matrix.name }}
       arguments: ${{ matrix.arguments }}
+      tools: ${{ toJSON(matrix.tools) }}
       runner: ${{ matrix.runner }}
       image: ${{ matrix.image }}
 

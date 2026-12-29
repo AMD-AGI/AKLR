@@ -23,10 +23,11 @@ flowchart TB
         vllm_e2e["vLLM 端到端"]
     end
     guard["改动检查：单独运行，只提醒 reviewer"]
-    lint --> tests --> static
-    static --> aiter
-    static --> sglang
-    static --> vllm
+    lint --> tests
+    static --> tests
+    tests --> aiter
+    tests --> sglang
+    tests --> vllm
     sglang --> sglang_e2e
     vllm --> vllm_e2e
 ```
@@ -76,7 +77,7 @@ git diff --raw --no-renames main...HEAD | python3 .github/scripts/check_changes.
 
 静态检查运行评测的 `static_check`：检查算子的定义和 kernel 的源码有没有写错。它不运行 kernel，不需要 GPU。规则见 [../aklr/evaluation/TASK_LIST.md](../aklr/evaluation/TASK_LIST.md)。
 
-它是 `.github/workflows/ci.yaml` 里的 `static-check`，tests 通过之后运行。每次都检查仓库里的全部算子和 kernel。它在 GitHub 提供的机器上运行，环境里只安装了 CPU 版的 torch 和 AKLR，没有安装 aiter、SGLang 和 vLLM。
+它是 `.github/workflows/ci.yaml` 里的 `static-check`，和 lint 同时运行。每次都检查仓库里的全部 kernel。它在 GitHub 提供的机器上运行，环境里只安装了 CPU 版的 torch 和 AKLR，没有安装 aiter、SGLang 和 vLLM。
 
 评测的命令发现算子有错，会返回失败，CI 变红。发现 kernel 有错，它只把结果写进文件，不返回失败。所以要分两步运行：
 
@@ -95,13 +96,15 @@ tests 测框架，见 [../tests/README.md](../tests/README.md)。每个 PR 都�
 
 评测怎么运行、报告怎么读，见 [../aklr/evaluation/README.md](../aklr/evaluation/README.md)。
 
-评测在 `.github/workflows/ci.yaml` 里，静态检查通过之后运行。它有六步：
+评测在 `.github/workflows/ci.yaml` 里，它有五步：
 
 ```text
-plan → tools ─┬─ aiter： wheel → test → speed ─┬─ publish
-              ├─ sglang：wheel → test → speed ─┤
-              └─ vllm：  wheel → test → speed ─┘
+lint ─────────┐    ┌─ aiter： wheel → test → speed ─┐
+static-check ─┼────┼─ sglang：wheel → test → speed ─┼→ publish
+plan ─────────┘    └─ vllm：  wheel → test → speed ─┘
 ```
+
+`plan` 和 lint、静态检查同时运行，三个都通过之后才开始后面的步骤。
 
 中间三步每个 plugin 各自往下走，不等其他 plugin。它们定义在 `.github/workflows/reusable-plugin.yaml`，`ci.yaml` 对每个 plugin 调用一次。单独放一个文件，是因为 GitHub Actions 的 `needs` 只能等一个 matrix 的全部 job，不能只等其中一个。`publish` 等所有 plugin 都结束后，再对每个 plugin 分开运行。
 
@@ -113,7 +116,6 @@ plan → tools ─┬─ aiter： wheel → test → speed ─┬─ publish
 | 步骤 | 做什么 | 在哪里运行 |
 |---|---|---|
 | `plan` | 选出要评测的 kernel 和机器 | GitHub 提供的机器 |
-| `tools` | 编译 `race` 和 `waitcheck` 用的 rocjitsu，所有评测共用一份 | `aklr-cpu` |
 | `wheel` | 提前编译全部 kernel，每个 plugin 打成一个 wheel | `aklr-cpu` |
 | `test` | 安装 wheel，评测 | GPU 机器，每种型号一个；不需要 GPU 的 `race` 在 `aklr-cpu` 上，见 5.4 节 |
 | `speed` | 所有机器都评测完之后，判断 kernel 够不够快 | `aklr-cpu` |
@@ -127,15 +129,15 @@ plan → tools ─┬─ aiter： wheel → test → speed ─┬─ publish
 
 `wheel` 不需要 GPU，所以没有标签也运行，编译不过的 kernel 在评测之前就能发现。改动不影响 wheel 时不构建，例如只改了文档、结果文件，或者别的 plugin。
 
-`tools` 只在有评测时运行，这时 `wheel` 要等它完成。结果存在 Actions cache 里，编译它的脚本或镜像变了才重新编译。它在 `vllm_image` 里编译，因为这个镜像的系统最旧，编译出来的程序在其他镜像里也能运行。
+task 用到镜像里没有的工具时，在 `.github/scripts/plugin_ci.py` 的 `TOOLS` 里声明，例如 `race` 和 `waitcheck` 声明了 `rocjitsu`。`test` 的一个 job 只安装它的 task 声明过的工具，没有声明就跳过。每个工具由一个 composite action 安装：`.github/actions/setup-<工具>`。编译好的 rocjitsu 存在 Actions cache 里，每个镜像一份，编译它的脚本或镜像变了才重新编译，要十几分钟。
 
 `wheel` 单独定义在 `.github/workflows/reusable-build-wheel.yaml`，这样不评测的流程也能调用它，例如以后的端到端和发布。
 
-`aklr-cpu` 是 SaFE 上 `global-cpu` 里的 4 个 runner，每个 8 核、32 GB 内存、150 GB 磁盘。它们上面的 job 都在容器里运行：容器里是 root，留下的文件只有 root 能删除，不在容器里的 job 清理不掉。
+`aklr-cpu` 是 SaFE 上 `global-cpu` 里的 15 个 runner，每个 8 核、32 GB 内存，磁盘有 4 个是 150 GB，其余是 100 GB。它们上面的 job 都在容器里运行：容器里是 root，留下的文件只有 root 能删除，不在容器里的 job 清理不掉。
 
 最后的 `result` 汇总前面各步：有一步失败或被取消，它就失败。其他检查的名字随评测的内容变化，要把 CI 设成合入的必过检查时，用这一个。
 
-来自 fork 的 PR 不构建 wheel，也不评测。脚本是 `.github/scripts/plugin_ci.py`、`.github/scripts/plugin_container.sh` 和 `.github/scripts/build_rocjitsu.sh`，后两个在容器里运行。
+来自 fork 的 PR 不构建 wheel，也不评测。脚本是 `.github/scripts/plugin_ci.py` 和 `.github/scripts/plugin_container.sh`，后一个在容器里运行。
 
 `test` 的页面上只有结论：通过和失败的数量，失败的 kernel 和第一条原因。每个 workload 的结果在 artifact 里，页面上有链接：每个 kernel 有一份 `<编号>.report.txt` 和 `<编号>.results.json`，还有评测的日志。
 
@@ -205,7 +207,7 @@ python3 -m pip wheel . --no-deps --wheel-dir <目录>
 
 ### 5.4 哪个 task 在哪里运行
 
-`test` 用 matrix 多次调用 `.github/workflows/reusable-evaluate.yaml`，每次给出名字、task、runner 和镜像。runner 的名字以 `aklr-gpu` 开头时，容器才带上 GPU。`plan` 决定每个 job 运行哪些 task、评测哪些 kernel、用什么机器：
+`test` 用 matrix 多次调用 `.github/workflows/reusable-evaluate.yaml`，每次给出名字、task、工具、runner 和镜像。runner 的名字以 `aklr-gpu` 开头时，容器才带上 GPU。`plan` 决定每个 job 运行哪些 task、评测哪些 kernel、用什么机器：
 
 - 默认：每种型号的 GPU 机器一个 job，运行全部 task。
 - 例外写在 `.github/scripts/plugin_ci.py` 的 `PLACEMENTS` 里。例如 `race` 不需要 GPU，但是很慢，所以单独一个 job，在 `aklr-cpu` 上运行，不占用 GPU 机器。
@@ -213,6 +215,7 @@ python3 -m pip wheel . --no-deps --wheel-dir <目录>
 | 要做什么 | 改哪里 |
 |---|---|
 | 增加一个 task | 只加到 `aklr/evaluation/tasks/`，CI 会在 GPU 机器上运行它 |
+| 给一个 task 安装工具 | `TOOLS`，写上 task 和工具的名字。新的工具还要加一个 `.github/actions/setup-<工具>`，并在 `reusable-evaluate.yaml` 里加一步调用它 |
 | 让一个 task 不占用 GPU 机器，或换一种机器 | `PLACEMENTS`，写上 task 和 runner 的名字 |
 
 只有不需要 GPU 的 task，并且运行时不要求它通过（不在 `REQUIRED_TASKS` 里），才能写进 `PLACEMENTS`。它的结果不分型号，`speed` 和 `publish` 会把它合并进每种型号的结果。

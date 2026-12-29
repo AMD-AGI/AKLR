@@ -1,7 +1,7 @@
 name: reusable-evaluate
 
 # Evaluates kernels of a plugin by some tasks, on a runner with a GPU or without: docs/ci.md, section 5. The run is to
-# have the artifacts plan, which tells the kernels, <plugin>-wheel and rocjitsu. The results are the artifact
+# have the artifacts plan, which tells the kernels, and <plugin>-wheel. The results are the artifact
 # <plugin>-results-<name>.
 on:
   workflow_call:
@@ -16,6 +16,10 @@ on:
         required: true
       arguments:
         description: Arguments of `aklr evaluate`, such as --tasks race
+        type: string
+        required: true
+      tools:
+        description: The tools that its tasks need, a JSON list, by TOOLS in .github/scripts/plugin_ci.py
         type: string
         required: true
       runner:
@@ -62,10 +66,11 @@ jobs:
         with:
           name: ${{ inputs.plugin }}-wheel
           path: ci-wheel
-      - uses: actions/download-artifact@v4
+      # a step for each tool there is
+      - uses: ./.github/actions/setup-rocjitsu
+        if: contains(fromJSON(inputs.tools), 'rocjitsu')
         with:
-          name: rocjitsu
-          path: ci-tools
+          image: ${{ inputs.image }}
       - name: evaluate the kernels
         run: |
           read -ra arguments <<< "$ARGUMENTS"

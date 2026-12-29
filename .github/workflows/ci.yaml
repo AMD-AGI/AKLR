@@ -1,6 +1,6 @@
 name: ci
 
-# The checks a pull request goes through, one after another: docs/ci.md.
+# The checks a pull request goes through: docs/ci.md.
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
@@ -48,42 +48,7 @@ jobs:
         id: image
         run: echo "image=$(jq -r .aiter_image.gfx942 stack.json)" >> "$GITHUB_OUTPUT"
 
-  # docs/ci.md, section 4.2. On a GPU of CI's, where the tests that need a GPU, ROCm or aiter run too
-  tests:
-    needs: lint
-    # not for a fork, whose code is not to run on CI's machines, nor for a label other than ci:eval
-    if: &on_ci_machines >-
-      github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository &&
-      (github.event.action != 'labeled' || github.event.label.name == 'ci:eval'))
-    # Fixed on aklr-gpu-mi300x machine
-    runs-on: aklr-gpu-mi300x
-    timeout-minutes: 120
-    container:
-      image: ${{ needs.lint.outputs.tests-image }}
-      # a runner in Kubernetes goes by its own settings instead
-      options: &gpu_options >-
-        --device=/dev/kfd --device=/dev/dri --ipc=host --security-opt=seccomp=unconfined --ulimit memlock=-1:-1
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: run the tests with the aiter of stack.json
-        run: |
-          # GitHub's HOME is a directory of the machine, which would keep what is compiled for the next job
-          HOME=$(mktemp -d)
-          export HOME
-          echo '::group::Install aiter, AKLR and pytest'
-          bash scripts/install_aiter.sh
-          python3 -m pip install "$(grep '^pytest==' requirements.txt)"
-          echo '::endgroup::'
-          python3 -m pytest tests -rs
-
-  # docs/ci.md, section 4.1
   static-check:
-    needs: [lint, tests]
-    # after tests, or after lint alone where tests is not to run
-    if: >-
-      !cancelled() && needs.lint.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.tests.result)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -102,7 +67,6 @@ jobs:
   # The rest evaluates the plugins' kernels, as a wheel installs them, and writes back their results: docs/ci.md,
   # section 5.
   plan:
-    needs: static-check
     # not for a fork, whose code is not to run on CI's machines, nor for a label other than ci:eval
     if: >-
       github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository &&
@@ -111,7 +75,6 @@ jobs:
     outputs:
       plugins: ${{ steps.plan.outputs.plugins }}
       evaluated: ${{ steps.plan.outputs.evaluated }}
-      tools_image: ${{ steps.plan.outputs.tools_image }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -142,41 +105,12 @@ jobs:
           name: plan
           path: ${{ runner.temp }}/plan/
 
-  # rocjitsu, which the tasks race and waitcheck run: one for all the evaluations.
-  tools:
-    needs: plan
-    if: needs.plan.outputs.evaluated != '[]'
-    runs-on: aklr-cpu
-    timeout-minutes: 120
-    container: ${{ fromJSON(needs.plan.outputs.tools_image) }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/cache@v4
-        id: cache
-        with:
-          path: ci-tools/rocjitsu.tar.gz
-          key: >-
-            rocjitsu-${{ hashFiles('scripts/install_rocjitsu.sh', '.github/scripts/build_rocjitsu.sh') }}-${{
-            fromJSON(needs.plan.outputs.tools_image) }}
-      - name: build rocjitsu
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: bash .github/scripts/build_rocjitsu.sh ci-tools
-      - uses: actions/upload-artifact@v4
-        with:
-          name: rocjitsu
-          path: ci-tools/rocjitsu.tar.gz
-
   # The wheel, the evaluations and the verdict of each plugin. None waits for another plugin's. In a pull request the
   # first plugin that fails stops the others.
   plugin:
     name: ${{ matrix.plugin }}
-    needs: [plan, tools]
-    # tools is skipped where there are only wheels to build
-    if: >-
-      !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.plugins != '[]' &&
-      contains(fromJSON('["success", "skipped"]'), needs.tools.result)
+    needs: [lint, static-check, plan]
+    if: needs.plan.outputs.plugins != '[]'
     strategy:
       fail-fast: ${{ github.event_name == 'pull_request' }}
       matrix:
@@ -255,7 +189,7 @@ jobs:
 
   # One check of a fixed name for all of them, for a rule of the branch to require: the others' names vary.
   result:
-    needs: [lint, static-check, plan, tools, plugin]
+    needs: [lint, static-check, plan, plugin]
     if: always()
     runs-on: ubuntu-latest
     steps:

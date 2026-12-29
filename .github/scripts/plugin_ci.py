@@ -64,6 +64,9 @@ RUNNERS = {Machine.MI300X: "aklr-gpu-mi300x", Machine.MI355X: "aklr-gpu-mi355x"}
 # the runner of each task that has a job of its own. Another, as a new one, runs on every machine of RUNNERS.
 # Only a task without needs_gpu, which the runtime does not require (REQUIRED_TASKS), can be here
 PLACEMENTS = {"race": "aklr-cpu"}
+# the tools that a task runs and the images lack, each installed by .github/actions/setup-<tool>. Not in the
+# task's class: a change to aklr/evaluation makes every kernel's results stale
+TOOLS = {"race": ("rocjitsu",), "waitcheck": ("rocjitsu",)}
 EVAL_LABEL = "ci:eval"
 DEFINITION = ("operator.py", "reference.py", "baseline.py", "initializer.py")
 SOFT_MIN_SPEEDUP = 1.03  # for an existing workload, less than MIN_SPEEDUP because timings vary
@@ -292,12 +295,11 @@ def plan(paths: list[Path], out: Path, base: str | None, labels: list[str] | Non
     <plugin>/comparisons-<machine>.json: what compare finds of each.
     outputs.txt: the outputs of the job, each JSON.
         plugins: the plugins to build a wheel of, each its plugin, the image to build in, and jobs: the
-            evaluations to run, as JSON in a string, each its name, the arguments of aklr evaluate, runner
-            and image. A pull request has none without the label ci:eval, and its evaluations stop at the
-            first kernel that fails. There is a wheel for evaluations to install, and where the changes
-            since base may break it, with or without the label.
+            evaluations to run, as JSON in a string, each its name, the arguments of aklr evaluate, the
+            TOOLS of its tasks, runner and image. A pull request has none without the label ci:eval,
+            and its evaluations stop at the first kernel that fails. There is a wheel for evaluations to
+            install, and where the changes since base may break it, with or without the label.
         evaluated: the names of the plugins that have evaluations.
-        tools_image: the image to build rocjitsu in, the one of the oldest system: it runs in the others too.
 
     With a base, they are the kernels whose results the changes since that commit make stale, not those that a
     change before did. Without one, they are the kernels given by their own files, and of those in a directory
@@ -307,7 +309,6 @@ def plan(paths: list[Path], out: Path, base: str | None, labels: list[str] | Non
     outputs = {
         "plugins": [entry for entry in planned if entry],
         "evaluated": [entry["plugin"] for entry in planned if entry and entry["jobs"] != "[]"],
-        "tools_image": json.loads(Path("stack.json").read_text())["vllm_image"],
     }
     (out / "outputs.txt").write_text(
         "".join(f"{name}={json.dumps(value)}\n" for name, value in outputs.items())
@@ -329,13 +330,16 @@ def _plan_plugin(
     # the images of a plugin differ in what they are for, not in the versions that compiled code depends on:
     # a kernel compiled in another version is not loaded, and fails its evaluation
     image = next(iter(images.values()))
-    jobs, lines = [], []
+    jobs: list[dict[str, Any]] = []
+    lines = []
     evaluated: set[Path] = set()
     fail_fast = " --fail-fast" if labels is not None else ""
 
-    def add_job(name: str, kernels: list[Path], tasks: str, **job: str) -> None:
+    def add_job(name: str, kernels: list[Path], tasks: list[str], more: str = "", **job: str) -> None:
         (out / f"kernels-{name}.txt").write_text("".join(f"{kernel}\n" for kernel in kernels))
-        jobs.append({"name": name, "arguments": f"--tasks {tasks}{fail_fast}"} | job)
+        arguments = f"--tasks {','.join(tasks)}{more}{fail_fast}"
+        tools = sorted({tool for task in tasks for tool in TOOLS.get(task, ())})
+        jobs.append({"name": name, "arguments": arguments, "tools": tools} | job)
 
     for arch, count in sorted(Counter(kernel.parent.name for kernel in kernels).items()):
         lines.append(f"- {arch}: {count} kernels")
@@ -355,14 +359,15 @@ def _plan_plugin(
                 add_job(
                     machine,
                     chosen,
-                    ",".join(task for task in TASKS if task not in PLACEMENTS) + " --repeats 3",
+                    [task for task in TASKS if task not in PLACEMENTS],
+                    " --repeats 3",
                     runner=RUNNERS[machine],
                     image=images[arch],
                 )
                 comparisons = {str(kernel): compare(kernel, machine, base) for kernel in chosen}
                 (out / f"comparisons-{machine}.json").write_text(json.dumps(comparisons) + "\n")
     for task, runner in PLACEMENTS.items() if evaluated else ():
-        add_job(task, sorted(evaluated), task, runner=runner, image=image)
+        add_job(task, sorted(evaluated), [task], runner=runner, image=image)
         lines.append(f"- {task}: {len(evaluated)} kernels, on {runner}")
     builds = bool(jobs) or (
         base is not None and any(changes_wheel(file, plugin) for file in _names_changed_since(base))
