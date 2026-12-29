@@ -48,7 +48,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.005281, "baseline_ms": 0.009712}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.005208, "baseline_ms": 0.009717}}
       ]
     },
     {
@@ -86,7 +86,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00531, "baseline_ms": 0.007018}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00524, "baseline_ms": 0.007018}}
       ]
     },
     {
@@ -124,7 +124,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.005364, "baseline_ms": 0.009823}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.005302, "baseline_ms": 0.009829}}
       ]
     },
     {
@@ -162,7 +162,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.005702, "baseline_ms": 0.01078}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.005664, "baseline_ms": 0.01076}}
       ]
     },
     {
@@ -200,7 +200,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00586, "baseline_ms": 0.008233}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.005781, "baseline_ms": 0.00813}}
       ]
     }
   ]

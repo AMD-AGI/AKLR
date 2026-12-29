@@ -50,7 +50,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00204, "baseline_ms": 0.002905}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002034, "baseline_ms": 0.002903}}
       ]
     },
     {
@@ -90,7 +90,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002011, "baseline_ms": 0.003325}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002011, "baseline_ms": 0.003331}}
       ]
     },
     {
@@ -130,7 +130,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.001817, "baseline_ms": 0.004143}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.001812, "baseline_ms": 0.004145}}
       ]
     },
     {
@@ -170,7 +170,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002231, "baseline_ms": 0.005766}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002227, "baseline_ms": 0.005767}}
       ]
     },
     {
@@ -210,7 +210,7 @@
           "metrics": {},
           "reason": "not checked: No module named 'rocjitsu'; scripts/install_rocjitsu.sh installs rocjitsu"
         },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002002, "baseline_ms": 0.008024}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002007, "baseline_ms": 0.008045}}
       ]
     }
   ]
