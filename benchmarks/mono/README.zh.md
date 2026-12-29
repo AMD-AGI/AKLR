@@ -38,8 +38,16 @@ vLLM 没有面向外部插件的 mono kernel 接口，因此 vLLM 上的 AKLR �
 ## 添加或修改模型
 
 1. 在 [`mono.yaml`](mono.yaml) 中添加条目：权重、配置来源，必要时注明已知失败的一侧及原因。
-2. 每侧一份配置：`recipes/<family>/<target>/<framework>/serving.<model>.<baseline|aklr>.json`，两份仅在 mono kernel
-   相关部分不同。
+2. 添加配置 `recipes/<family>/<target>/<framework>/serving.<model>.json`：两侧共用的 server 配置，以及 `sides`
+   下每侧额外加的 `env` 和 `args`（追加到启动命令末尾），只写 mono kernel 相关的差异。没有 `baseline` 一侧时只测
+   AKLR 一侧。例如 SGLang：
+
+   ```json
+   "sides": {
+     "baseline": {"env": {"SGLANG_PLUGINS": "sgl_amd_mono"}},
+     "aklr": {"env": {"SGLANG_PLUGINS": "aklr"}}
+   }
+   ```
 3. 本地检查：`cd benchmarks && python3 -m mono plan --commit $(git rev-parse HEAD) --out /tmp/mono-plan`。
 
 ## 仓库设置

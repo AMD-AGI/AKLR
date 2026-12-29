@@ -4,6 +4,18 @@
   "kind": "inferencex",
   "config_key": "dsv4-fp4-mi355x-sglang-agentic-mtp"
  },
+ "sides": {
+  "baseline": {
+   "env": {
+    "SGLANG_PLUGINS": "sgl_amd_mono"
+   }
+  },
+  "aklr": {
+   "env": {
+    "SGLANG_PLUGINS": "aklr"
+   }
+  }
+ },
  "points": [
   {
    "arm": "tp8-ep1-none-spec-dspark",
@@ -83,7 +95,6 @@
      "SGLANG_HACK_FLASHMLA_BACKEND": "unified_kv_triton",
      "SGLANG_OPT_FP8_WO_A_FUSED_INVROPE": "1",
      "SGLANG_OPT_UNIFIED_CACHE_FREE_OUT_OF_WINDOW_SLOTS": "1",
-     "SGLANG_PLUGINS": "aklr",
      "SGLANG_SIMULATE_ACC_LEN": "3.77",
      "SGLANG_SIMULATE_ACC_METHOD": "match-expected",
      "SGLANG_SIMULATE_ACC_TOKEN_MODE": "real-draft-token",

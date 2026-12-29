@@ -33,13 +33,7 @@ class Layout:
 LAYOUTS = (
     Layout("e2e_perf", ("e2e.yaml",), ("serving.{model}.json",)),
     Layout("accuracy", ("accuracy.yaml",), ("accuracy.{model}.json",)),
-    # a group without the framework's own mono kernel measures AKLR's alone
-    Layout(
-        "mono",
-        ("mono.yaml",),
-        ("serving.{model}.aklr.json", "serving.{model}.baseline.json"),
-        others=("serving.schema.json",),
-    ),
+    Layout("mono", ("mono.yaml",), ("serving.{model}.json",), others=("serving.schema.json",)),
 )
 
 

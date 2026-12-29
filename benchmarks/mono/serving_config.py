@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
-"""Check mono's recipes, AgentX points of one serving.<model>.<side>.json each, and derive the fields plan adds."""
+"""Check a mono side's recipe, an AgentX point as mono.config.side_recipes makes it of serving.<model>.json, and
+derive the fields plan adds."""
 
 from __future__ import annotations
 

@@ -4,6 +4,18 @@
   "kind": "inferencex",
   "config_key": "kimik3.1-fp4-mi355x-sglang-agentic-dflash"
  },
+ "sides": {
+  "baseline": {
+   "env": {
+    "SGLANG_PLUGINS": "sgl_amd_mono"
+   }
+  },
+  "aklr": {
+   "env": {
+    "SGLANG_PLUGINS": "aklr"
+   }
+  }
+ },
  "points": [
   {
    "arm": "tp8-ep1-none-spec-draft",
@@ -98,7 +110,6 @@
      "SGLANG_ENABLE_ROCM_K3_ROW_SHARDED_ROUTED_FRONT": "1",
      "SGLANG_ENABLE_ROCM_K3_ROW_SHARDED_STREAM": "1",
      "SGLANG_OPT_MAMBA_SKIP_DECODE_LOCK": "1",
-     "SGLANG_PLUGINS": "sgl_amd_mono",
      "SGLANG_ROCM_RUNTIME_RESERVE_GB": "6",
      "SGLANG_SIMULATE_ACC_LEN": "3.68",
      "SGLANG_SIMULATE_ACC_METHOD": "match-expected",

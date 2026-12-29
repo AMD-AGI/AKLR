@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
-"""Plan measures each group's sides from their own recipes and skips a group only when its run key matches a
-complete published result; each side's recipe is held to the serving.json contract (serving_config)."""
+"""Plan measures the sides each group's recipe names, each the shared point with what the side adds, and skips a
+group only when its run key matches a complete published result; each side's recipe is held to the serving.json
+contract (serving_config)."""
 
 from __future__ import annotations
 
@@ -15,7 +16,7 @@ import pytest
 import yaml
 from mono import plan
 from mono import serving_config as sc
-from mono.config import DEFAULT_CONFIG, SIDES
+from mono.config import DEFAULT_CONFIG, SIDES, side_recipes
 from mono.model_config import model_config
 from utils import image as ci_image
 from utils.gh import ConfigError, load_reviewers
@@ -45,11 +46,11 @@ def published(manifest, complete=True):
     }
 
 
-def test_every_group_plans_the_sides_it_has_recipes_for(tmp_path):
-    recipes: dict[str, set[str]] = {}
+def test_every_group_plans_the_sides_its_recipe_names(tmp_path):
+    recipes = {}
     for path in (Path(DEFAULT_CONFIG).parent / "recipes").glob("*/*/*/serving.*.json"):
-        _, model, side, _ = path.name.split(".")
-        recipes.setdefault(f"{model}/{path.parts[-3]}/{path.parts[-2]}", set()).add(side)
+        model = path.name.removeprefix("serving.").removesuffix(".json")
+        recipes[f"{model}/{path.parts[-3]}/{path.parts[-2]}"] = json.loads(path.read_text())["sides"]
     groups = keys(run_plan(tmp_path))
     assert {key: g["sides"] for key, g in groups.items()} == {
         key: [side for side in SIDES if side in sides] for key, sides in recipes.items()
@@ -69,19 +70,56 @@ def test_unchanged_complete_groups_are_skipped_and_the_rest_run(tmp_path):
     assert all(g["status"] == "planned" for g in newer.values())
 
 
-def test_a_change_to_either_sides_recipe_measures_only_its_group(tmp_path):
+def test_a_change_to_either_side_measures_only_its_group(tmp_path):
     config = tmp_path / "config"
     shutil.copytree(Path(DEFAULT_CONFIG).parent / "recipes", config / "recipes")
     shutil.copy(DEFAULT_CONFIG, config / "mono.yaml")
     first = run_plan(tmp_path, "--config", str(config / "mono.yaml"), out="first")
-    recipe = config / "recipes/Kimi/mi355x/vllm/serving.kimik3-fp4.baseline.json"
+    recipe = config / "recipes/Kimi/mi355x/vllm/serving.kimik3-fp4.json"
     data = json.loads(recipe.read_text())
-    data["points"][0]["launch"]["env"]["VLLM_ROCM_USE_AITER"] = "0"
+    data["sides"]["baseline"]["env"]["VLLM_ROCM_USE_AITER_MLA"] = "0"
     recipe.write_text(json.dumps(data))
     again = keys(
         run_plan(tmp_path, "--config", str(config / "mono.yaml"), latest=published(first), out="again")
     )
     assert {key for key, g in again.items() if g["status"] == "planned"} == {"kimik3-fp4/mi355x/vllm"}
+
+
+def side_case(**sides):
+    point = {
+        "conc": 1,
+        "client_env": {"DURATION": "60"},
+        "launch": {"command": ["serve", "--tp", "8"], "env": {"A": "1"}},
+    }
+    return {"schema": 4, "sides": sides, "points": [point]}
+
+
+def test_each_side_adds_to_the_shared_server_and_never_changes_it():
+    recipes = side_recipes(
+        side_case(aklr={"env": {"P": "aklr"}}, baseline={"env": {"P": "own"}, "args": ["--mono"]}),
+        Path("r"),
+        60,
+    )
+    assert list(recipes) == ["baseline", "aklr"]
+    assert recipes["baseline"]["points"][0]["launch"] == {
+        "command": ["serve", "--tp", "8", "--mono"],
+        "env": {"A": "1", "P": "own"},
+    }
+    assert recipes["aklr"]["points"][0]["launch"] == {
+        "command": ["serve", "--tp", "8"],
+        "env": {"A": "1", "P": "aklr"},
+    }
+    assert all("sides" not in recipe for recipe in recipes.values())
+    assert list(side_recipes(side_case(aklr={}), Path("r"), 60)) == ["aklr"]
+    for sides, message in (
+        ({"baseline": {}}, "sides needs aklr"),
+        ({"aklr": {}, "other": {}}, "no other side"),
+        ({"aklr": {"env": {"A": "2"}}}, r"sets \['A'\]"),
+        ({"aklr": {"args": ["--tp", "4"]}}, r"sets \['--tp'\]"),
+        ({"aklr": {"command": []}}, "only env"),
+    ):
+        with pytest.raises(ConfigError, match=message):
+            side_recipes(side_case(**sides), Path("r"), 60)
 
 
 def test_workflow_queue_leaves_the_allowlist_to_the_plan_job():
@@ -373,7 +411,10 @@ def test_json_schema_matches_the_contract(case):
     schema = json.loads(sc.RECIPE_SCHEMA.read_text())
     jsonschema.Draft202012Validator.check_schema(schema)
     validator = jsonschema.Draft202012Validator(schema)
-    validator.validate(case.recipe())
+    sides = {"sides": {"baseline": {"env": {"P": "own"}, "args": ["--mono"]}, "aklr": {}}}
+    validator.validate({**case.recipe(), **sides})
+    assert not validator.is_valid(case.recipe())
+    assert not validator.is_valid({**case.recipe(), "sides": {"baseline": {}}})
     for path in (Path(DEFAULT_CONFIG).parent / "recipes").glob("*/*/*/serving.*.json"):
         validator.validate(json.loads(path.read_text()))
     run = sc.build_run(case.recipe(), case.definition_of())
@@ -387,7 +428,7 @@ def test_json_schema_matches_the_contract(case):
         assert not validator.is_valid(recipe), recipe["points"][0]["client_env"]
     recipe = case.recipe()
     client_env(**DRAM)(recipe)
-    validator.validate(recipe)
+    validator.validate({**recipe, **sides})
 
 
 @pytest.mark.parametrize(

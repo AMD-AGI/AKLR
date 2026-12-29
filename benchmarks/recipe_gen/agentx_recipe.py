@@ -6,8 +6,8 @@
 Mono (``benchmarks/mono``) measures each side of a model at an AgentX point of its InferenceX lane, on the server
 InferenceX's recipe launches for that point, with the AgentX client's environment. A recipe of AgentX points lists the
 points, each with the server's command and environment as InferenceX has them and the client's environment; a mono
-side's recipe, ``recipes/<family>/<target>/<framework>/serving.<model>.<side>.json``, is one of them (see mono's
-README), and ``mono.yaml`` registers the model and where its recipe comes from. Which points are taken is a choice,
+recipe, ``recipes/<family>/<target>/<framework>/serving.<model>.json``, is one of them with ``sides``, what each side
+adds to its server (see mono's README), and ``mono.yaml`` registers the model and where its recipe comes from. Which points are taken is a choice,
 so the points are an input: a small list that can be copied from an issue,
 
 - inline, ``--agentx-points '1,4@kv=dram,24@dcp=4'``: each ``CONC`` or ``CONC@KEY=VALUE[+KEY=VALUE...]``, the keys

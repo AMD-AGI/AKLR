@@ -4,6 +4,14 @@
   "kind": "cookbook",
   "url": "https://recipes.vllm.ai/amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4.json"
  },
+ "sides": {
+  "baseline": {
+   "args": [
+    "--monokernel"
+   ]
+  },
+  "aklr": {}
+ },
  "points": [
   {
    "arm": "tp8-ep8-none-spec-dspark",
@@ -40,7 +48,6 @@
      "16384",
      "--max-num-seqs",
      "1",
-     "--monokernel",
      "--block-size",
      "16",
      "--enable-prefix-caching",

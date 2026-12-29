@@ -2,9 +2,10 @@
 # AKLR off) against AKLR's (the aklr side, AKLR on), one AgentX point at concurrency 1 for `duration_s` a side.
 #
 # Each entry names its weights, its targets and frameworks, and for each the recipe_source its recipes were taken
-# from (and optionally aiter and advisory_env); a target is one of ../targets.yaml, measured on its runner. Each side's recipe is
-# recipes/<family>/<target>/<framework>/serving.<model>.<side>.json, an AgentX recipe of one point; a group
-# without a baseline recipe measures the AKLR side only. A group's known_failing (side, reason) names a side that
+# from (and optionally aiter and advisory_env); a target is one of ../targets.yaml, measured on its runner. A group's
+# recipe is recipes/<family>/<target>/<framework>/serving.<model>.json: an AgentX recipe of one point, the server both
+# sides share, and `sides`, what each adds to it (env, and args after the command); a recipe without a baseline side
+# measures the AKLR side only. A group's known_failing (side, reason) names a side that
 # fails for a known reason: it is measured and shown failed, and the group counts as complete without it.
 #
 # Speculative decoding accepts drafts at InferenceX's golden acceptance length for the recipe's draft and

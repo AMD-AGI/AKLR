@@ -25,7 +25,7 @@ def group_dir(key: str) -> Path:
 @pytest.fixture
 def planned(tmp_path):
     """A plan of DeepSeek-V4-Pro and Muse Spark (both sides), GLM-5.3 FP8 (its framework side a known failure),
-    and V4.1 Flash without its framework recipe (AKLR's side only)."""
+    and V4.1 Flash without its framework side (AKLR's side only)."""
     config = tmp_path / "config"
     shutil.copytree(Path(DEFAULT_CONFIG).parent / "recipes", config / "recipes")
     data = yaml.safe_load(Path(DEFAULT_CONFIG).read_text())
@@ -34,7 +34,10 @@ def planned(tmp_path):
         "reason": "power-of-two draft widths only",
     }
     (config / "mono.yaml").write_text(yaml.safe_dump(data))
-    (config / "recipes/DeepSeek/mi355x/sglang/serving.dsv41flash-fp4.baseline.json").unlink()
+    recipe = config / "recipes/DeepSeek/mi355x/sglang/serving.dsv41flash-fp4.json"
+    data = json.loads(recipe.read_text())
+    del data["sides"]["baseline"]
+    recipe.write_text(json.dumps(data))
     argv = ["--commit", "c" * 40, "--out", str(tmp_path / "plan"), "--run-id", "1"]
     models = "dsv4pro-fp4,dsv41flash-fp4,musespark-fp4,glm53-fp8"
     assert plan.main([*argv, "--config", str(config / "mono.yaml"), "--models", models]) == 0

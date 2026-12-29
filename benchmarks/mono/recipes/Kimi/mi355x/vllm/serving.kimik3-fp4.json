@@ -4,6 +4,23 @@
   "kind": "inferencex",
   "config_key": "kimik3-fp4-mi355x-vllm-agentic-mtp"
  },
+ "sides": {
+  "baseline": {
+   "env": {
+    "VLLM_ROCM_USE_AITER_FP4BMM": "1"
+   },
+   "args": [
+    "--additional-config",
+    "{\"decode_backend\":\"latency_specialized\",\"kda_prefill_backend\":\"fused\"}"
+   ]
+  },
+  "aklr": {
+   "args": [
+    "--additional-config",
+    "{\"kda_prefill_backend\":\"fused\"}"
+   ]
+  }
+ },
  "points": [
   {
    "arm": "tp8-ep1-dcp8-none-spec-mtp",
@@ -21,8 +38,6 @@
      "127.0.0.1",
      "--port",
      "${AGENTX_PORT}",
-     "--additional-config",
-     "{\"kda_prefill_backend\":\"fused\"}",
      "--attention-config",
      "{\"mla_prefill_backend\":\"ROCM_AITER_FA\"}",
      "--compilation-config",

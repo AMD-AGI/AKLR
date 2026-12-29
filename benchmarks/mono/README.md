@@ -45,8 +45,16 @@ acceptance length.
 
 1. Add an entry to [`mono.yaml`](mono.yaml): weights, configuration source, and if needed a known-failing side with
    its reason.
-2. One configuration per side: `recipes/<family>/<target>/<framework>/serving.<model>.<baseline|aklr>.json`. The two
-   differ only where their mono kernels do.
+2. Add its configuration, `recipes/<family>/<target>/<framework>/serving.<model>.json`: the server both sides share,
+   and under `sides` what each side adds to it, `env` and `args` (appended to the command), only where their mono
+   kernels differ. Without a `baseline` side, only AKLR's is measured. For example, on SGLang:
+
+   ```json
+   "sides": {
+     "baseline": {"env": {"SGLANG_PLUGINS": "sgl_amd_mono"}},
+     "aklr": {"env": {"SGLANG_PLUGINS": "aklr"}}
+   }
+   ```
 3. Check locally: `cd benchmarks && python3 -m mono plan --commit $(git rev-parse HEAD) --out /tmp/mono-plan`.
 
 ## Repository settings

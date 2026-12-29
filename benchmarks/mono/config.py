@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
-"""Read mono.yaml and each group's side recipes.
+"""Read mono.yaml and each group's recipe.
 
-mono.yaml is read with mono.model_config. A group measures the sides it has a
-recipe for, AKLR's always: each an AgentX recipe of one point at concurrency 1 measured for `duration_s`.
+mono.yaml is read with mono.model_config. A group's recipe, serving.<model>.json, is an AgentX recipe of one point
+at concurrency 1 measured for `duration_s`, the server both sides share, and `sides`: what each side adds to it. A
+group measures the sides its recipe names, AKLR's always.
 """
 
 from __future__ import annotations
 
+import copy
 from pathlib import Path
 
 import yaml
@@ -15,7 +17,6 @@ from utils.gh import ConfigError
 
 from mono.common import target_path
 from mono.model_config import model_config, select_runs
-from mono.serving_config import recipe_path as serving_recipe_path
 
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_CONFIG = APP_DIR / "mono.yaml"
@@ -23,6 +24,8 @@ SCHEMA = 1
 # The framework's own mono kernel with AKLR off, then AKLR's with AKLR on.
 SIDES = ("baseline", "aklr")
 MODES = {"baseline": "disabled", "aklr": "enabled"}
+# What a side adds to the shared point's server: environment, and arguments after its command.
+SIDE_FIELDS = ("env", "args")
 
 
 def load_config(path: str | Path = DEFAULT_CONFIG) -> dict:
@@ -66,17 +69,11 @@ def groups(config: dict, models: str = "all", frameworks: str = "all") -> list[d
     ]
 
 
-def recipe_path(config_path: str | Path, group: dict, side: str) -> Path:
-    """recipes/<family>/<target>/<framework>/serving.<model>.<side>.json beside mono.yaml."""
-    path = serving_recipe_path(config_path, group)
-    return path.with_name(f"{path.name.removesuffix('.json')}.{side}.json")
-
-
 def check_recipe(recipe: dict, path: Path, duration: int) -> None:
-    """A side's recipe: one point, at concurrency 1, measured for duration seconds."""
+    """A group's recipe: one point, at concurrency 1, measured for duration seconds."""
     points = recipe.get("points") if isinstance(recipe, dict) else None
     if not isinstance(points, list) or len(points) != 1 or not isinstance(points[0], dict):
-        raise ConfigError(f"{path}: a side's recipe holds one point")
+        raise ConfigError(f"{path}: a mono recipe holds one point")
     point = points[0]
     if point.get("conc") != 1:
         raise ConfigError(f"{path}: the point's concurrency must be 1")
@@ -84,3 +81,48 @@ def check_recipe(recipe: dict, path: Path, duration: int) -> None:
         raise ConfigError(
             f"{path}: the point's client_env.DURATION must be {duration}, mono.yaml's duration_s"
         )
+
+
+def side_recipes(recipe: dict, path: Path, duration: int) -> dict[str, dict]:
+    """Each side's recipe, in SIDES order: the shared one with what the side adds. A side adds environment the
+    shared server does not set and arguments it does not pass, so a side never changes what the other reads as
+    shared."""
+    sides = recipe.get("sides") if isinstance(recipe, dict) else None
+    if not isinstance(sides, dict) or "aklr" not in sides or set(sides) - set(SIDES):
+        raise ConfigError(f"{path}: sides needs aklr, optionally baseline, and no other side")
+    shared = {key: value for key, value in recipe.items() if key != "sides"}
+    check_recipe(shared, path, duration)
+    launch = shared["points"][0].get("launch")
+    if (
+        not isinstance(launch, dict)
+        or not isinstance(launch.get("command"), list)
+        or not isinstance(launch.get("env"), dict)
+    ):
+        raise ConfigError(f"{path}: the point's launch needs a command list and an env mapping")
+    recipes = {}
+    for side in (side for side in SIDES if side in sides):
+        adds = sides[side]
+        env = adds.get("env", {}) if isinstance(adds, dict) else None
+        args = adds.get("args", []) if isinstance(adds, dict) else None
+        if (
+            not isinstance(adds, dict)
+            or set(adds) - set(SIDE_FIELDS)
+            or not isinstance(env, dict)
+            or not all(isinstance(key, str) and isinstance(value, str) for key, value in env.items())
+            or not isinstance(args, list)
+            or not all(isinstance(arg, str) for arg in args)
+        ):
+            raise ConfigError(f"{path}: sides.{side} holds only env (strings) and args (a list of strings)")
+        clash = sorted(set(env) & set(launch["env"])) + [
+            arg for arg in args if arg.startswith("-") and arg in launch["command"]
+        ]
+        if clash:
+            raise ConfigError(
+                f"{path}: sides.{side} sets {clash}, which the shared point sets; move it to each side"
+            )
+        mine = copy.deepcopy(shared)
+        served = mine["points"][0]["launch"]
+        served["command"] += args
+        served["env"].update(env)
+        recipes[side] = mine
+    return recipes

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
-"""Plan the groups to measure: each side's serving plan from its recipe (mono.serving_config), and the group's
-run key. A group whose run key and complete result are already published is skipped."""
+"""Plan the groups to measure: each side's serving plan from the group's recipe (mono.serving_config), and the
+group's run key. A group whose run key and complete result are already published is skipped."""
 
 from __future__ import annotations
 
@@ -20,12 +20,10 @@ from mono import serving_config as sc
 from mono.config import (
     DEFAULT_CONFIG,
     SCHEMA,
-    SIDES,
-    check_recipe,
     group_path,
     groups,
     load_config,
-    recipe_path,
+    side_recipes,
 )
 from mono.model_config import select_models
 
@@ -81,16 +79,12 @@ def build(args: argparse.Namespace) -> dict:
                 images[framework, arch] = ci_image.run_image(framework, arch)
             image = images[framework, arch]
             item.update(runner=group["target"]["runner_label"], image=image)
-            paths = {side: recipe_path(args.config, group, side) for side in SIDES}
-            if not paths["aklr"].is_file():
-                raise ConfigError(f"missing recipe {paths['aklr']}")
-            item["sides"] = [side for side, path in paths.items() if path.is_file()]
-            serving = {}
-            for side in item["sides"]:
-                path = paths[side]
-                recipe = read_json(path)
-                check_recipe(recipe, path, config["duration_s"])
-                serving[side] = sc.build_run(recipe, group, image)
+            path = sc.recipe_path(args.config, group)
+            if not path.is_file():
+                raise ConfigError(f"missing recipe {path}")
+            recipes = side_recipes(read_json(path), path, config["duration_s"])
+            item["sides"] = list(recipes)
+            serving = {side: sc.build_run(recipe, group, image) for side, recipe in recipes.items()}
             gpus = {spec["points"][0]["gpus"] for spec in serving.values()}
             if len(gpus) != 1:
                 raise ConfigError(
