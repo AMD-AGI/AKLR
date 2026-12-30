@@ -55,7 +55,7 @@ jobs:
     if: &on_ci_machines >-
       github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository &&
       (github.event.action != 'labeled' || github.event.label.name == 'ci:eval'))
-    runs-on: aklr-cpu
+    runs-on: aklr-cpu-8
     timeout-minutes: 60
     container: ${{ needs.plan.outputs.tests-image }}
     env:
@@ -164,7 +164,7 @@ jobs:
       fail-fast: false
       matrix:
         plugin: ${{ fromJSON(needs.plan.outputs.evaluated) }}
-    runs-on: ubuntu-latest  # not aklr-cpu, which runs pull requests' code: this has the bot's key
+    runs-on: ubuntu-latest  # not aklr-cpu-8, which runs pull requests' code: this has the bot's key
     timeout-minutes: 15
     environment: kernel-perf-bot
     env:
