@@ -9,6 +9,7 @@ from pathlib import Path
 import yaml
 from utils.files import read_json
 from utils.gh import ConfigError
+from utils.inferencex import PIN, client
 
 APP_DIR = Path(__file__).resolve().parent
 REPO_ROOT = APP_DIR.parents[1]
@@ -57,8 +58,9 @@ def load_config(path: str | Path = DEFAULT_CONFIG) -> dict:
     config = yaml.safe_load(Path(path).read_text())
     if not isinstance(config, dict) or not isinstance(config.get("models"), dict):
         raise ConfigError(f"{path} needs a models mapping")
-    if not isinstance(config.get("client"), dict):
-        raise ConfigError(f"{path} needs a client mapping")
+    if "client" in config:
+        raise ConfigError(f"{path}: the client is the InferenceX checkout {PIN.name} pins; remove client")
+    config["client"] = client()
     check_workloads(config.get("workloads"), path)
     for model_id, model in config["models"].items():
         if not valid_concurrency(model.get("concurrency")):

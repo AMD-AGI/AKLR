@@ -109,7 +109,8 @@ class PlanCase:
                         "PCP_SIZE": "1",
                         "DCP_SIZE": "1",
                         "DP_ATTENTION": "false",
-                        "TOTAL_CPU_DRAM_GB": "0",
+                        "KV_OFFLOADING": "none",
+                        "MODEL_PREFIX": "example",
                         "AIPERF_EXPERIMENTAL_FAST": "0",
                     },
                     "runtime": {"port": None, "ready_timeout_s": 600, "point_timeout_s": 4000, "poll_s": 1},
@@ -276,6 +277,43 @@ def test_serve_identity_ignores_advisory_env_and_tracks_recipe_changes(case):
     assert base["selection"]["selection_sha256"] == changed["selection"]["selection_sha256"]
 
 
+# A DRAM point as the client takes it: its pool, and its backend named in its metadata.
+DRAM = {
+    "KV_OFFLOADING": "dram",
+    "KV_OFFLOAD_DRAM_SIZE": "766GB",
+    "KV_OFFLOAD_BACKEND": "hicache",
+    "KV_OFFLOAD_BACKEND_METADATA": '{"name": "hicache"}',
+}
+
+
+def client_env(drop=(), **env):
+    """Change the first point's client_env: set env, then drop the names in drop."""
+
+    def mutate(recipe):
+        changed = recipe["points"][0]["client_env"]
+        changed.update(env)
+        for name in drop:
+            del changed[name]
+
+    return mutate
+
+
+# KV offload: a DRAM point names its pool and backend, a point without offload none of them, and none an NVMe pool.
+INVALID_KV = {
+    "KV_OFFLOADING must be one of": client_env(KV_OFFLOADING="nvme"),
+    "KV_OFFLOAD_DRAM_SIZE must be the host pool": client_env(["KV_OFFLOAD_DRAM_SIZE"], **DRAM),
+    "KV_OFFLOAD_BACKEND must name": client_env(["KV_OFFLOAD_BACKEND"], **DRAM),
+    "KV_OFFLOAD_BACKEND_METADATA must be JSON with name 'hicache'": client_env(
+        **{**DRAM, "KV_OFFLOAD_BACKEND_METADATA": '{"name": "lmcache"}'}
+    ),
+    "KV_OFFLOAD_NVME_SIZE must be unset": client_env(**DRAM, KV_OFFLOAD_NVME_SIZE="1TB"),
+    "must not set ['KV_OFFLOAD_DRAM_SIZE']": client_env(KV_OFFLOAD_DRAM_SIZE="766GB"),
+    "must not set ['KV_OFFLOAD_BACKEND', 'KV_OFFLOAD_BACKEND_METADATA']": client_env(
+        KV_OFFLOAD_BACKEND="hicache", KV_OFFLOAD_BACKEND_METADATA='{"name": "hicache"}'
+    ),
+}
+
+
 INVALID_RECIPES = {
     "plan-owned": lambda r: r.update(grid_sha256="0" * 64),
     "plan-owned fields: ['hashes']": lambda r: r["points"][0].update(hashes={}),
@@ -283,9 +321,14 @@ INVALID_RECIPES = {
     "plan-owned fields: ['arms']": lambda r: r.update(arms={"tp8": {}}),
     "plan-owned fields: ['trace']": lambda r: r["points"][0].update(trace={}),
     "unknown fields: ['recipe_fingerprint']": lambda r: r["points"][0].update(recipe_fingerprint="f"),
-    "fixed in serving.schema.json: ['client']": lambda r: r.update(client=sc.template()["client"]),
-    "fixed in serving.schema.json: ['trace']": lambda r: r.update(trace=sc.template()["trace"]),
+    "plan adds from inferencex.yaml and serving.schema.json: ['client']": lambda r: r.update(
+        client=sc.template()["client"]
+    ),
+    "plan adds from inferencex.yaml and serving.schema.json: ['trace']": lambda r: r.update(
+        trace=sc.template()["trace"]
+    ),
     "plan-owned keys": lambda r: r["points"][0]["client_env"].update(WEKA_LOADER_OVERRIDE="x"),
+    "plan-owned keys: ['GPU_COUNT']": lambda r: r["points"][0]["client_env"].update(GPU_COUNT="8"),
     "must not set devices": lambda r: r["points"][0]["launch"]["env"].update(HIP_VISIBLE_DEVICES="0"),
     "agentx.yaml-owned fields: ['model']": lambda r: r.update(model={"id": "first"}),
     "agentx.yaml-owned fields: ['hardware']": lambda r: r.update(hardware={}),
@@ -308,7 +351,7 @@ INVALID_RECIPES = {
         AIPERF_EXPERIMENTAL_FAST="1"
     ),
     "CONC must equal its conc": lambda r: r["points"][0]["client_env"].update(CONC="999"),
-    "TOTAL_CPU_DRAM_GB must be digits": lambda r: r["points"][0]["client_env"].pop("TOTAL_CPU_DRAM_GB"),
+    **INVALID_KV,
     "runtime.ready_timeout_s needs": lambda r: r["points"][0].update(runtime={}),
     "runtime.port is required": lambda r: r["points"][0]["runtime"].pop("port"),
     "runtime.port must be null or a TCP port": lambda r: r["points"][0]["runtime"].update(port=70000),
@@ -327,14 +370,12 @@ def test_invalid_recipes_are_rejected(case, message, mutate):
 @pytest.mark.parametrize(
     ("message", "mutate"),
     [
-        ("40-character sha", lambda d: d["client"]["const"].update(sha="main")),
-        ("owner/name repo", lambda d: d["client"]["const"].update(repo="https://evil.invalid/x")),
         ("pinned revision", lambda d: d["trace"]["const"].update(revision="main")),
         ("needs loader", lambda d: d.pop("trace")),
     ],
-    ids=["client-sha", "client-repo", "trace-revision", "no-trace"],
+    ids=["trace-revision", "no-trace"],
 )
-def test_client_and_trace_come_from_the_schema(case, message, mutate):
+def test_the_trace_comes_from_the_schema(case, message, mutate):
     broken = json.loads(sc.RECIPE_SCHEMA.read_text())
     mutate(broken["$defs"])
     path = case.root / "serving.schema.json"
@@ -344,6 +385,16 @@ def test_client_and_trace_come_from_the_schema(case, message, mutate):
     case.monkeypatch.setattr(sc, "RECIPE_SCHEMA", path)
     with pytest.raises(sc.RecipeError, match=message):
         sc.build_run(case.recipe(), case.definition_of())
+
+
+@pytest.mark.parametrize("gpus", [4, 8])
+def test_plan_sets_the_gpu_count_the_client_divides_by(case, gpus):
+    recipe = case.recipe()
+    for point in recipe["points"]:
+        point["gpus"] = gpus
+        point["client_env"]["TP"] = str(gpus)
+    spec = sc.build_run(recipe, case.definition_of())
+    assert [p["client_env"]["GPU_COUNT"] for p in spec["points"]] == [str(gpus)] * 2
 
 
 def test_plan_names_each_point_from_model_arm_and_conc(case):
@@ -405,6 +456,16 @@ def test_json_schema_matches_the_contract(case):
         validator.validate(json.loads(path.read_text()))
     run = sc.build_run(case.recipe(), case.definition_of())
     assert not validator.is_valid(run)
+    # all but the backend's name in its metadata, which only plan compares
+    for mutate in [m for message, m in INVALID_KV.items() if "JSON" not in message] + [
+        client_env(GPU_COUNT="8")
+    ]:
+        recipe = case.recipe()
+        mutate(recipe)
+        assert not validator.is_valid(recipe), recipe["points"][0]["client_env"]
+    recipe = case.recipe()
+    client_env(**DRAM)(recipe)
+    validator.validate(recipe)
 
 
 @pytest.mark.usefixtures("case")  # build_run reads the run image: keep stack.json out of this test

@@ -11,6 +11,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2] / "automations/shepherd"
 TEST_REPO = "o/r"
@@ -72,6 +73,7 @@ class FakeGitHub:
         }
         run["head_sha"], run["head_branch"] = head, where.get("branch", UPGRADE_BRANCH)
         run["actor"] = {"login": where.get("actor", "somebody")}
+        run["run_attempt"] = where.get("attempt", 1)
         self.runs.setdefault(head, []).append(run)
         self.jobs[run["id"]] = dict.fromkeys(GPU_JOBS, "success") if jobs is None else jobs
         return run["id"]
@@ -569,11 +571,14 @@ def test_green_is_a_successful_run_on_the_head_whose_three_gpu_jobs_ran_and_pass
     result = make_manager(release).status(7)
     assert result["run"] == {
         "id": 103, "url": f"https://github.com/{TEST_REPO}/actions/runs/103", "status": "completed",
-        "conclusion": "success",
+        "conclusion": "success", "attempt": 1,
     }  # fmt: skip
     assert result["jobs"] == dict.fromkeys(GPU_JOBS, "success") and result["green"] is True
     assert (result["pr"], result["head"]) == (7, HEAD_SHA)
-    assert set(result) == {"pr", "head", "draft", "conflict", "behind", "run", "jobs", "green", "reviewers"}
+    assert set(result) == {
+        "pr", "head", "draft", "conflict", "behind", "run", "jobs", "green", "needs_owner", "handed_over",
+        "reviewers",
+    }  # fmt: skip
     hub.add_ci_run(conclusion="success", number=4, jobs={"aiter-test": "success", "sglang-test": "success"})
     result = make_manager(release).status(7)
     assert result["jobs"]["vllm-test"] is None and result["green"] is False
@@ -667,6 +672,30 @@ def test_the_status_says_whether_the_pull_request_is_still_a_draft(release):
     hub.add_pull(8)
     assert make_manager(release).status(7)["draft"] is True
     assert make_manager(release).status(8)["draft"] is False
+    assert not hub.write_calls()
+
+
+def test_a_red_run_is_handed_to_the_owners_once_for_each_attempt(release):
+    hub = release.hub
+    line = "Stack upgrade: needs an owner on {}, run {} attempt {}"
+
+    def handed():
+        result = make_manager(release).status(7)
+        return result["needs_owner"], result["handed_over"]
+
+    hub.add_pull()
+    assert handed() == (False, False)
+    run = hub.add_ci_run(conclusion="failure", jobs=ONE_RED)
+    assert make_manager(release).status(7)["run"]["attempt"] == 1
+    assert handed() == (False, False)
+    hub.add_comment(7, line.format(HEAD_SHA[:12], run, 1) + "\n\nSomebody else.", "somebody")
+    hub.add_comment(7, line.format("9" * 12, run, 1) + "\n\nAn earlier head.")
+    assert handed() == (False, False)
+    hub.add_comment(7, line.format(HEAD_SHA[:12], run, 1) + "\n\n@a @b the node crashed.")
+    hub.pulls[7]["labels"].append("shepherd:needs-owner")
+    assert handed() == (True, True)
+    hub.runs[HEAD_SHA][0]["run_attempt"] = 2
+    assert handed() == (True, False)
     assert not hub.write_calls()
 
 
@@ -1224,6 +1253,91 @@ def test_the_wheel_installs_into_a_clean_environment_with_its_version_and_its_en
         release.smoke_install(tmp_path / "missing" / WHEEL, VERSION)
 
 
+GENERATED_NOTES = """## What's Changed
+* feat: route `@property` by @ann-amd in https://github.com/amd/aklr/pull/1
+* fix: keep @torch.compile out by @bob_amd in https://github.com/amd/aklr/pull/2
+* chore: bump by @dependabot[bot] in https://github.com/amd/aklr/pull/3
+* fix: a mask by @bob_amd in https://github.com/amd/aklr/pull/4
+
+## New Contributors
+* @bob_amd made their first contribution in https://github.com/amd/aklr/pull/2
+* @dependabot[bot] made their first contribution in https://github.com/amd/aklr/pull/3
+
+**Full Changelog**: https://github.com/amd/aklr/compare/v27.0.0...v27.1.0
+"""
+
+
+def test_the_authors_come_from_githubs_notes_after_what_was_written(release, tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("GITHUB_REPOSITORY", TEST_REPO)
+    hub = release.hub
+    generated = tmp_path / "generated-notes.md"
+    generated.write_text(GENERATED_NOTES)
+    number = hub.add_release()
+    hub.write_notes(number, "Notes on `linear@1.0`.\n")
+    given = ["--release", str(number), "--commit", GREEN_SHA, "--version", VERSION]
+    given += ["--generated-notes", str(generated)]
+    assert release.main(["credits", *given]) == 0
+    assert json.loads(capsys.readouterr().out) == {"release": number, "authors": ["bob_amd", "ann-amd"]}
+    written = hub.releases[number]["body"]
+    assert written == (
+        "Notes on `linear@1.0`.\n\n<!-- release-credits -->\n\n"
+        "### Thanks\n\nThanks to @bob_amd and @ann-amd for their contributions.\n\n"
+        "### New Contributors\n\n- @bob_amd made their first contribution in #2\n\n"
+        "**Full Changelog**: https://github.com/amd/aklr/compare/v27.0.0...v27.1.0\n"
+    )
+    assert hub.releases[number]["draft"] is True and not hub.tags
+    assert release.main(["credits", *given]) == 0
+    assert hub.releases[number]["body"] == written
+
+
+@pytest.mark.parametrize(
+    ("line", "added"),
+    [
+        ("* fix: a mask by @bob_amd in https://x/pull/4", "### Thanks\n\nThanks to @bob_amd for their contributions.\n"),
+        ("* chore: bump by @dependabot[bot] in https://x/pull/3", ""),
+    ],
+)  # fmt: skip
+def test_a_release_with_one_author_or_none_is_credited_as_such(release, tmp_path, line, added):
+    generated = tmp_path / "generated-notes.md"
+    generated.write_text(f"{line}\n")
+    number = release.hub.add_release(body="Notes.\n")
+    make_manager(release).credits(number, GREEN_SHA, VERSION, generated)
+    written = release.hub.releases[number]["body"]
+    assert written.split("<!-- release-credits -->")[1].strip() == added.strip()
+
+
+def test_authors_are_added_only_to_the_written_notes_of_the_draft_this_run_made(release, tmp_path):
+    hub = release.hub
+    generated = tmp_path / "generated-notes.md"
+    generated.write_text(GENERATED_NOTES)
+    manager = make_manager(release)
+    number = hub.add_release(body="Notes.\n")
+    with pytest.raises(release.ReleaseError, match="not the draft"):
+        manager.credits(number, MAIN_SHA, VERSION, generated)
+    hub.releases[number]["body"] = release.DRAFT_NOTES_PLACEHOLDER.format(version=VERSION)
+    with pytest.raises(release.ReleaseError, match="not written"):
+        manager.credits(number, GREEN_SHA, VERSION, generated)
+    hub.releases[number].update(body="Notes.\n", draft=False)
+    with pytest.raises(release.ReleaseError, match="published"):
+        manager.credits(number, GREEN_SHA, VERSION, generated)
+    assert not hub.write_calls()
+
+
+def test_approval_and_publishing_run_although_the_jobs_of_the_other_phases_were_skipped():
+    """A job whose `if` names no status function is skipped when any job before it was, at any distance, and the
+    agent's job comes after `validate` and `report`, which a draft run skips."""
+    lock = ROOT.parents[2] / ".github/workflows/fortnightly-release.lock.yml"
+    jobs = yaml.safe_load(lock.read_text())["jobs"]
+    for name, before in (
+        ("credits", "agent"), ("credits", "safe_outputs"), ("approve", "credits"), ("publish", "approve"),
+    ):  # fmt: skip
+        assert before in jobs[name]["needs"], name
+        assert "!cancelled()" in jobs[name]["if"], name
+        assert f"needs.{before}.result == 'success'" in jobs[name]["if"], name
+    assert "inputs.trial != true" in jobs["approve"]["if"]
+    assert jobs["approve"]["environment"] == "release-approval"
+
+
 def test_an_approved_draft_is_published_and_github_tags_its_commit(release):
     hub = release.hub
     number = hub.add_release()
@@ -1624,6 +1738,7 @@ def test_the_green_runs_reports_are_counted_and_where_nothing_is_published_nothi
             {"name": "audit", "status": "passed"},
             {"name": "bench", "status": "passed", "records": [record({"n": 1}), record({"n": 2})]}
             | {"demotions": [{}]},
+            {"name": "sanitize", "status": "passed", "records": [{"status": "clean", "tool": "rocjitsu"}]},
         ],
     }
     report["validators"][1]["records"].append(record({"n": 3}, "regressed", 0.9))
@@ -1644,7 +1759,7 @@ def test_the_green_runs_reports_are_counted_and_where_nothing_is_published_nothi
         "head_sha": at["commit"],
         "matches_commit": True,
         "hardware": "MI355X",
-        "validators": {"audit": "passed", "bench": "passed"},
+        "validators": {"audit": "passed", "bench": "passed", "sanitize": "passed"},
         "points": 3,
         "passed": 2,
         "demoted": [

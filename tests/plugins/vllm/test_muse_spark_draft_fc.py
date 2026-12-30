@@ -190,7 +190,7 @@ def test_what_is_not_the_measured_fc_call_is_vllms_combine(ranks, monkeypatch, c
         # the shard is handed to the method with a stand-in layer that has a weight alone
         model.model.fc.quant_method = QuantizedLinearMethod(ranks)
     elif case == "another_vllm":
-        monkeypatch.setattr(hook, "vllm_version", lambda: "0.36.0")
+        monkeypatch.setattr(hook, "vllm_version", lambda: "0.37.0")
     elif case == "no_aux":
         model = drafter(ranks, aux=False)
     elif case == "one_row_vector":

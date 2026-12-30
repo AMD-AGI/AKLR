@@ -27,7 +27,14 @@ PACKAGE = Path(aklr.__file__).parent / "plugins/sglang/monokernels/qwen38_flash_
 
 def test_the_launches_take_one_or_two_requests():
     assert q38.MAX_R == 2 and q38.WIDTHS == (4, 8)
-    for contract in C.CONTRACTS[:-1]:
+    assert [c.contract_id for c in C.CONTRACTS] == [
+        "qwen38_verify_entry@1.0",
+        "qwen38_verify_ple_layers@1.0",
+        "qwen38_verify_layers@1.0",
+        "qwen38_verify_last_layers@1.0",
+        "qwen38_mtp_draft@1.0",
+    ]
+    for contract in C.CONTRACTS:
         assert contract.axes["n_requests"].hi == q38.MAX_R, contract.contract_id
 
 
@@ -149,16 +156,116 @@ def test_a_draft_of_other_indexer_or_numerical_settings_is_refused(monkeypatch):
         assert any(r.startswith(f"draft config {name}=") for r in reasons), reasons
 
 
-def test_the_draft_head_copy_is_e4m3_with_one_scale_a_row():
-    """The FP8 copy of the lm_head the draft reads: a row's largest weight maps to e4m3's 448, every weight is
-    within e4m3's rounding (2^-4 of the row's largest) of the bf16 one."""
-    from aklr.plugins.sglang.monokernels.qwen38_flash_next import packing
+def test_the_draft_keeps_the_bf16_lm_head_and_makes_no_fp8_copy(monkeypatch):
+    """The MTP draft uses SGLang's own bf16 lm_head: building the spec does not wrap the
+    target-head sharing hooks or quantize a copy, and launched draft extend / decode steps
+    hand ``lm.lm_head`` straight to ``lm.logits_processor``."""
+    try:
+        from sglang.srt.kernel_plugins.amd import binding as mono_binding
+    except ModuleNotFoundError:
+        from sglang.srt.monokernels import runtime as mono_binding
+    from sglang.srt.layers.attention.qsa import glue as qsa_glue
+    from sglang.srt.model_executor import forward_context
 
-    g = torch.Generator().manual_seed(0)
-    w = (torch.randn(300, 256, generator=g) * torch.rand(300, 1, generator=g)).bfloat16()
-    q, s = packing.quantize_rows(w, chunk=128)
-    amax = w.float().abs().amax(1)
-    assert q.dtype == torch.float8_e4m3fn and s.dtype == torch.float32
-    assert torch.allclose(s, amax / 448)
-    assert torch.equal(q.float().abs().amax(1), torch.full((300,), 448.0))
-    assert ((q.float() * s[:, None] - w.float()).abs() <= amax[:, None] / 16).all()
+    from aklr.plugins.sglang.monokernels.qwen38_flash_next import draft as mtp
+    from aklr.plugins.sglang.monokernels.qwen38_flash_next import weights
+
+    class FakeDraftRunner:
+        def __init__(self, **kw):
+            self.L_ext = kw["ntok_extend"]
+            self.max_reqs = kw["max_reqs"]
+
+        def unserved(self, fb, hidden):
+            return None
+
+        def launch(self, fb, hidden):
+            rows = int(fb.input_ids.numel())
+            return (
+                torch.zeros(rows, C.HIDDEN, dtype=torch.bfloat16),
+                torch.zeros(rows, C.HC_DIM, dtype=torch.bfloat16),
+            )
+
+    class DraftModel:
+        def __init__(self):
+            layer = SimpleNamespace(
+                attn=SimpleNamespace(layer_id=48),
+                rotary_emb=SimpleNamespace(cos_sin_cache_as=lambda dtype: torch.zeros(16, 64, dtype=dtype)),
+            )
+            self.model = SimpleNamespace(
+                layers=[layer],
+                embed_tokens=SimpleNamespace(weight=torch.zeros(16, C.HIDDEN, dtype=torch.bfloat16)),
+            )
+            self.lm_head = SimpleNamespace(weight=torch.zeros(32, C.HIDDEN, dtype=torch.bfloat16))
+            self.seen_heads = []
+            self.hc_calls = 0
+
+        def set_embed_and_head(self, embed, head):
+            self.model.embed_tokens.weight = embed
+            self.lm_head.weight = head
+
+        def set_lm_head_from_target(self, target_lm_head):
+            self.lm_head = target_lm_head
+
+        def logits_processor(self, input_ids, x, head, fb):
+            self.seen_heads.append(head)
+            return SimpleNamespace(next_token_logits=torch.zeros(x.shape[0], head.weight.shape[0]))
+
+        def _set_hc_logits_hidden_states(self, out, hc, fb):
+            self.hc_calls += 1
+            out.hidden_states = hc
+
+        def forward(self, input_ids, positions, forward_batch, input_embeds=None):
+            raise AssertionError("launched draft step must not fall back to SGLang forward")
+
+    monkeypatch.setattr(R, "draft_unserved", lambda model, widths: {})
+    monkeypatch.setattr(R, "DraftRunner", FakeDraftRunner)
+    monkeypatch.setattr(weights, "param_ptrs", lambda model: set())
+    monkeypatch.setattr(weights, "mtp_views", lambda model, copies, params: {})
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
+    monkeypatch.setattr(
+        forward_context,
+        "get_attn_backend",
+        lambda: SimpleNamespace(decode_attention_backend_str="qsa"),
+    )
+    monkeypatch.setattr(qsa_glue, "resolve_qsa_sparse_backend", lambda backend: SimpleNamespace())
+
+    lm = DraftModel()
+    orig_set_embed_and_head = lm.set_embed_and_head
+    orig_set_lm_head = lm.set_lm_head_from_target
+    ctx = SimpleNamespace(copies={})
+    hf_config = SimpleNamespace(text_config=SimpleNamespace(index_share_for_mtp_iteration=True))
+    saved_calls = {
+        cls: cls.__call__
+        for cls in vars(mono_binding).values()
+        if isinstance(cls, type) and "__call__" in cls.__dict__
+    }
+    try:
+        mtp.SPEC.build(lm, hf_config, ctx)
+
+        assert lm.set_embed_and_head == orig_set_embed_and_head
+        assert lm.set_lm_head_from_target == orig_set_lm_head
+        assert ctx.copies == {}
+
+        target_head = SimpleNamespace(weight=torch.randn(32, C.HIDDEN, dtype=torch.bfloat16))
+        lm.set_lm_head_from_target(target_head)
+        assert lm.lm_head is target_head and target_head.weight.dtype == torch.bfloat16
+
+        for mode_name, is_extend, rows in (("DRAFT_EXTEND_V2", True, 4), ("DECODE", False, 1)):
+            mode = SimpleNamespace(
+                name=mode_name,
+                is_draft_extend_v2=lambda _e=is_extend: _e,
+                is_decode=lambda _e=is_extend: not _e,
+            )
+            fb = SimpleNamespace(
+                forward_mode=mode,
+                batch_size=1,
+                input_ids=torch.zeros(rows, dtype=torch.int64),
+                spec_info=SimpleNamespace(hidden_states=torch.zeros(rows, C.HC_DIM, dtype=torch.bfloat16)),
+            )
+            lm.forward(fb.input_ids, torch.zeros(rows, dtype=torch.int64), fb)
+
+        assert lm.seen_heads == [target_head, target_head]
+        assert lm.hc_calls == 2
+    finally:
+        for cls, orig_call in saved_calls.items():
+            cls.__call__ = orig_call

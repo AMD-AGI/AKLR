@@ -365,6 +365,10 @@ def gated_core(wrapper, gate: torch.Tensor, attend: Callable[[], torch.Tensor]) 
     rows = gate.shape[0]
     size = _padded(rows)
     combined = size is None and rows in _combine_rows()
+    # the combine's op keeps one set of cross-card buffers a card: two micro-batches in flight would share them
+    if combined and ranks.micro_batched():
+        _once("combine stays vLLM's: the step runs as micro-batches")
+        combined = False
     if size is None and not combined:
         return attend() * gate.sigmoid()
     key = id(wrapper)
@@ -422,7 +426,7 @@ def gated_core(wrapper, gate: torch.Tensor, attend: Callable[[], torch.Tensor]) 
 @vllm_route(
     "vllm.models.kimi_k3.amd.dsa.KimiK3DSAAttention.forward",
     "vllm.model_executor.layers.mla.MultiHeadLatentAttentionWrapper.forward",
-    versions=("0.35.0",),
+    versions=("0.35.0", "0.36.0"),
 )
 def _forward(self, positions, hidden_states, llama_4_scaling=None, skip_o_proj=False):
     """A DSA layer's wrapper forward (sparse, with an output gate) at a count of rows the op serves: vLLM's forward

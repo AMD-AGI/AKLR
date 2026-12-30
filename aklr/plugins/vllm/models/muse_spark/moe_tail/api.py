@@ -56,6 +56,7 @@ from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm import ranks
 from aklr.plugins.vllm.hook import original, vllm_route
+from aklr.plugins.vllm.models.muse_spark._fp8 import fp8_dense
 from aklr.plugins.vllm.models.muse_spark.moe_block import api as moe_block
 from aklr.plugins.vllm.models.muse_spark.moe_front import api as moe_front
 from aklr.plugins.vllm.models.muse_spark.moe_tail.contract import MUSE_SPARK_MOE_TAIL
@@ -63,7 +64,7 @@ from aklr.plugins.vllm.models.muse_spark.moe_tail.contract import MUSE_SPARK_MOE
 __all__ = ["committed_rows", "forget", "muse_spark_moe_tail"]
 
 _LOGGER = logging.getLogger(__name__)
-_VERSIONS = ("0.35.0",)
+_VERSIONS = ("0.35.0", "0.36.0")
 _GROUP = "muse_spark.moe_tail"
 _WHAT = "Muse Spark MoE tail"
 _ID = MUSE_SPARK_MOE_TAIL.contract_id
@@ -169,10 +170,10 @@ def _decode_kernels(moe, n: int) -> bool:
 @vllm_route(
     "vllm.models.muse_spark.amd.model.MuseSparkDecoderLayer.after_attention",
     "vllm.models.muse_spark.amd.model.MuseSparkMoE.forward",
-    versions=_VERSIONS,
+    versions=("0.36.0",),
     group=_GROUP,
 )
-def _forward(self, hidden_states, shard=None):
+def _forward(self, hidden_states, shard=None, fp8_act=None):
     """Muse Spark's MoE block of a step its fused ops may serve: the block op (``moe_block``) where it serves the
     step; else the front op (``moe_front``) or vLLM's router and pooler, vLLM's experts as they are, then the
     finalize, the all-reduce and the unpooler as one op call. Returns what vLLM's forward does, the MoE's output
@@ -180,9 +181,13 @@ def _forward(self, hidden_states, shard=None):
     forward, as is a step its decode MoE has kernels for (``decode_moe``) in a layer whose last step of the row
     count here the tail op did not serve, or served on vLLM's experts rather than an experts' route's output.
     Where the layer all-reduces the experts' output itself (``defer_reduce``) rather than the runner, the op's
-    reduce stands for the layer's."""
+    reduce stands for the layer's. vLLM 0.36.0's FP8 pooler or unpooler (``_fp8``), and the pre-FFN norm's FP8 rows it
+    hands such a pooler (``fp8_act``), are vLLM's forward."""
     if shard is not None:
         _once("a step whose stream vLLM keeps by token")
+        return FallbackReason.OUT_OF_CONTRACT
+    if fp8_act is not None or fp8_dense(getattr(self, "pooler", None), getattr(self, "unpooler", None)):
+        _once("an FP8 pooler or unpooler")
         return FallbackReason.OUT_OF_CONTRACT
     # the block's first call is checked against vLLM's own forward of the layer, its decode kernels included
     out = moe_block.block(self, hidden_states, lambda rows: original(_forward)(self, rows))
@@ -365,7 +370,7 @@ def _masked(reducer) -> bool:
 @vllm_route(
     "vllm.model_executor.layers.fused_moe.runner.moe_runner.MoERunner._maybe_reduce_final_output",
     "vllm.model_executor.layers.fused_moe.runner.moe_runner.tensor_model_parallel_all_reduce",
-    versions=("0.34.0", "0.35.0"),
+    versions=("0.34.0", "0.35.0", "0.36.0"),
     group=_GROUP,
 )
 def _all_reduce(input_):

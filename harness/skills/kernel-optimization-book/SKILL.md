@@ -11,10 +11,11 @@ description: >
   rows, transposed operands and K varying per group, in bf16, fp8, MXFP8 and MXFP4), an attention package,
   symptom pages, pitfalls and worked cases, trace capture and analysis,
   perf-regression bisection, the CDNA4 (gfx950) ISA reference guide with guides to looking things up in it,
-  and gfx942 (MI300X) GEMM notes. Use when optimizing a kernel in any of these languages, or finding out why one
+  the CDNA5 (gfx1250, MI455X) ISA reference guide with its guides and the CDNA 5 white paper's machine, and
+  gfx942 (MI300X) GEMM notes. Use when optimizing a kernel in any of these languages, or finding out why one
   is slow or wrong.
 allowed-tools: Read Edit Bash Grep Glob Agent
-gens: [gfx950, gfx942]
+gens: [gfx950, gfx942, gfx1250]
 ---
 
 # Kernel optimization book
@@ -89,7 +90,7 @@ chooses the route. Design the structure from your own evidence (trace, final ISA
 | Dump a kernel's IR and final ISA; read registers, LDS, spills, waits and hot-loop counts | `gemm/mainloop.md` §10 (FlyDSL's `FLYDSL_DUMP_IR=1`: `flydsl/gemm.md` § mainloop §10); `analysis/isa_diff.py` compares two dumps |
 | Capture a kernel trace and find the hotspot, or find the commit behind a performance regression | `profile.md` |
 | EP dispatch/combine against TP for a MoE layer at a few tokens per GPU, or a collective's time in a multi-GPU trace | `communication/INDEX.md` |
-| What an instruction, encoding, counter, wait state or hardware limit really is | `hardware/gfx950/INDEX.md` → `hardware/gfx950/lookup.md`, `hardware/gfx950/matrix_core.md`, `hardware/gfx950/memory_and_sync.md`; gfx942 (MI300X): `hardware/gfx942/INDEX.md` |
+| What an instruction, encoding, counter, wait state or hardware limit really is | `hardware/gfx950/INDEX.md` → `hardware/gfx950/lookup.md`, `hardware/gfx950/matrix_core.md`, `hardware/gfx950/memory_and_sync.md`; gfx942 (MI300X): `hardware/gfx942/INDEX.md`; gfx1250 (MI455X): `hardware/gfx1250/INDEX.md` (WMMA, the Tensor Data Mover, the chip's sizes and peak rates) |
 | The language: its API, compile errors, debugging, its own guides, the case pages written in it | the language's folder: `flydsl/SKILL.md`, `triton/SKILL.md`, `hip/SKILL.md` |
 | A Triton or Gluon kernel: authoring, debugging, tuning, numerics, Gluon layouts, MFMA and inline asm, its GEMM, MoE, attention and GatedDeltaNet kernels | `triton/SKILL.md` → the page its task table names |
 

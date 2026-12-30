@@ -10,7 +10,7 @@ from torch.utils.weak import WeakTensorKeyDictionary
 
 from aklr.core.contract.baseline import OpBaseline
 
-__all__ = ["MlaVAbsorbBaseline", "MlaVProjectBaseline"]
+__all__ = ["MlaVAbsorbBaseline", "MlaVProjectBaseline", "MlaVProjectLseBaseline"]
 
 
 class MlaVAbsorbBaseline(OpBaseline):
@@ -42,3 +42,14 @@ class MlaVProjectBaseline(OpBaseline):
             output = attn_output.new_empty((attn_output.shape[0], w_vc.shape[0], w_vc.shape[1]))
         torch.bmm(attn_output.transpose(0, 1), replica, out=output.transpose(0, 1))
         return {"output": output}
+
+
+class MlaVProjectLseBaseline(MlaVProjectBaseline):
+    def baseline(self, *, attn_output, w_vc, lse, storage="row_major", output=None, lse_out=None):
+        """What Kimi-K3's verify route runs for the two: MlaVProjectBaseline's torch.bmm, then the copy of the
+        LSEs into the exchange's buffer."""
+        output = super().baseline(attn_output=attn_output, w_vc=w_vc, output=output)["output"]
+        if lse_out is None:
+            lse_out = lse.new_empty(lse.shape)
+        lse_out.copy_(lse)
+        return {"output": output, "lse_out": lse_out}

@@ -44,6 +44,7 @@ GDN = {
 K31_MOE_FRONT = ROUTES["sglang.srt.models.kimi_k3_amd.moe.KimiK3MoEHipMixin._forward_shared_casting_routed"]
 K31_FRONT_GEMM = ROUTES["sglang.srt.models.kimi_k3._k3_bf16_gemm"]
 ROUTE_RADIX4 = ROUTES["sglang.kernels.ops.moe.moe_route_radix4.route_radix4"]
+BIASED_TOPK = ROUTES["sglang.srt.layers.moe.topk.biased_grouped_topk"]
 
 
 @pytest.fixture
@@ -51,9 +52,18 @@ def moe_checks(monkeypatch):
     """The checks after DeepSeek-V2's own, recorded when reached, which send the call back to sglang."""
     reached = []
     monkeypatch.setattr(deepseek_v2.moe_blocks, "runtime_falls_back", lambda: reached.append(True) or True)
+    # one rank holds all the experts: the whole-layer ops' path, not the front op's
+    moe_ep_size(monkeypatch, 1)
     for op in ("deepseek_v2_mxfp4_moe", "deepseek_v2_fp8_moe"):
         monkeypatch.setattr(deepseek_v2, op, lambda **_: pytest.fail("an op was asked"))
     return reached
+
+
+def moe_ep_size(monkeypatch, size):
+    """sglang's runtime context, its parallel config ``size`` expert-parallel ranks wide."""
+    module = ModuleType("sglang.srt.runtime_context")
+    module.get_parallel = lambda: SimpleNamespace(moe_ep_size=size)
+    monkeypatch.setitem(sys.modules, module.__name__, module)
 
 
 def padding_bound(bound):
@@ -394,6 +404,31 @@ def test_a_kimi_k31_moe_front_sglang_runs_another_way_stays_on_sglang(k31_moe, c
     assert k31_moe.asked == []
 
 
+def aiter_router():
+    """sglang routes through aiter's biased_grouped_topk, not route_radix4: Kimi-K3's recipe."""
+    envs = sys.modules["sglang.srt.layers.moe.topk"].envs
+    envs.SGLANG_K3_RADIX4_TOPK = SimpleNamespace(get=lambda: False)
+
+
+def test_a_routing_for_route_radix4_passes_aiters_top_k_by(k31_moe):
+    """biased_grouped_topk is what calls route_radix4: it leaves route_radix4's routing to that call."""
+    moe, router, call = k31_moe_call(240)
+    K31_MOE_FRONT(moe, *call)
+    bias = moe.topk.topk_config.correction_bias
+    assert BIASED_TOPK(torch.zeros(240, 4), router, bias, K31_TOPK, True) is FallbackReason.OUT_OF_CONTRACT
+    weights, _ = ROUTE_RADIX4(router, bias, K31_TOPK, True, 1.0)
+    assert weights.shape == (240, K31_TOPK) and moe_topk.staged_routing_taken()
+
+
+def test_a_moe_front_after_the_front_gemm_leaves_aiters_top_k_to_sglang(k31_moe):
+    """Where sglang's top-k is aiter's, the op after the front GEMM is not asked: the whole front is one launch
+    there (the fused front), or sglang's."""
+    aiter_router()
+    moe, _, call = k31_moe_call(64)
+    assert K31_MOE_FRONT(moe, *call) is FallbackReason.OUT_OF_CONTRACT
+    assert k31_moe.asked == []
+
+
 class MlaAttention:
     """A Kimi-K3 MLA attention stand-in: the gate input and gate stream sglang's forward sets on it."""
 
@@ -487,6 +522,116 @@ def test_an_absorbed_mla_core_whose_rope_sglang_fuses_into_its_kv_write_stays_on
     q_nope, q_pe = torch.zeros(5, 2, 4), torch.zeros(5, 2, 1)
     core = (q_pe, torch.zeros(5, 1, 1), q_nope, torch.zeros(5, 1, 4), batch, None, None, None, None)
     assert MLA_ABSORB_CORE(AbsorbedMla(fused_rope=True), *core) is FallbackReason.OUT_OF_CONTRACT
+
+
+def laid_out(values, layout):
+    """``values`` as a dense tensor, a dense one whose data starts 8 bytes off a 16-byte boundary ("misaligned"),
+    or the leading columns of wider rows ("padded")."""
+    if layout == "dense":
+        return values.clone()
+    if layout == "padded":
+        rows, width = values.shape
+        buffer = torch.zeros(rows, width + 4, dtype=values.dtype)
+        buffer[:, :width] = values
+        return buffer[:, :width]
+    buffer = torch.zeros(values.numel() + 4, dtype=values.dtype)
+    buffer[4:] = values.flatten()
+    return buffer[4:].view(values.shape)
+
+
+class OutputGateOp:
+    """kimi_k3_mla_vc_output_gate stand-in with the op's storage rule: dense tensors at 16-byte aligned data."""
+
+    def __init__(self):
+        self.served = 0
+
+    def fallback_reason(self, *, latent, vc_weight, gate):
+        takes = all(t.is_contiguous() and t.data_ptr() % 16 == 0 for t in (latent, gate))
+        return None if takes else FallbackReason.OUT_OF_CONTRACT
+
+    def __call__(self, *, latent, vc_weight, gate):
+        reason = self.fallback_reason(latent=latent, vc_weight=vc_weight, gate=gate)
+        if reason is not None:
+            return reason
+        self.served += 1
+        return torch.einsum("thk,hvk->thv", latent, vc_weight).flatten(1) * torch.sigmoid(gate)
+
+
+class GatedMla(AbsorbedMla):
+    """AbsorbedMla whose plain branch runs: its attention's output and its gate laid out as given, and its o_proj
+    applying a pending gate as sglang's wrapper does."""
+
+    def __init__(self, latent_layout, gate_layout):
+        super().__init__(fused_rope=False)
+        generator = torch.Generator().manual_seed(0)
+        draw = lambda *shape: torch.randn(shape, generator=generator).to(torch.bfloat16)
+        self.w_vc, self.latent = draw(2, 4, 3), draw(5, 2, 4)
+        self.gate, self.gate_inputs, self.kv_writes = draw(5, 6), [], []
+        self._latent_layout, self._gate_layout = latent_layout, gate_layout
+
+        def o_proj(x):
+            if self._gate_hidden_states is not None:
+                x = x * torch.sigmoid(self._compute_output_gate(self._gate_hidden_states))
+                self._gate_hidden_states = None
+            return x, None
+
+        o_proj.weight = torch.zeros(6, 6, dtype=torch.bfloat16)
+        self.o_proj = o_proj
+
+    def attn_mqa(self, q, k, k_nope, forward_batch, save_kv_cache):
+        self.kv_writes.append(save_kv_cache)
+        return laid_out(self.latent.flatten(1), self._latent_layout)
+
+    def _compute_output_gate(self, hidden_states):
+        self.gate_inputs.append(hidden_states)
+        return laid_out(self.gate, self._gate_layout)
+
+
+@pytest.mark.parametrize(
+    ("latent_layout", "gate_layout", "served"),
+    [("dense", "dense", 1), ("padded", "dense", 1), ("misaligned", "dense", 0), ("dense", "misaligned", 0)],
+    ids=["op", "latent heads padded", "latent off 16 bytes", "gate off 16 bytes"],
+)
+def test_an_absorbed_mla_core_gives_its_output_gated_once_however_its_tensors_are_laid_out(
+    monkeypatch, latent_layout, gate_layout, served
+):
+    """The op is asked about stand-ins before the attention, whose output and gate need not be laid out as they
+    are. The op takes the heads sglang slices from aiter's padded output (12 of 16 at TP8 without DCP); on a tensor it
+    declines the core gives sglang's value absorption and gate. The KV is written and the gate computed once."""
+    attention = "sglang.srt.models.deepseek_common.attention_forward_methods"
+    stand_in_modules(
+        monkeypatch,
+        {
+            f"{attention}.forward_mla_rocm": {
+                "_SGLANG_EXPERIMENTAL_LORA_OPTI": False,
+                "is_kv_b_lora_active": lambda attn: False,
+                "is_in_tc_piecewise_cuda_graph": lambda: False,
+                "rocm_absorb_v_bmm": lambda attn, latent: torch.einsum(
+                    "thk,hkv->thv", latent, attn.w_vc
+                ).flatten(1),
+            },
+            "sglang.srt.models.deepseek_common.utils": {
+                "FORWARD_ABSORB_CORE_ATTENTION_BACKENDS": ("trtllm_mla",)
+            },
+        },
+    )
+    stand_in_modules(
+        monkeypatch, {attention: {"forward_mla_rocm": sys.modules[f"{attention}.forward_mla_rocm"]}}
+    )
+    op = OutputGateOp()
+    monkeypatch.setattr(kimi_k3, "kimi_k3_mla_vc_output_gate", op)
+    batch = SimpleNamespace(
+        forward_mode=SimpleNamespace(is_target_verify=lambda: False, is_decode=lambda: True)
+    )
+    attn = GatedMla(latent_layout, gate_layout)
+    q_nope, q_pe = torch.zeros(5, 2, 4, dtype=torch.bfloat16), torch.zeros(5, 2, 1, dtype=torch.bfloat16)
+    core = (q_pe, q_pe[:, :1], q_nope, q_nope[:, :1], batch, None, None, None, None)
+    out = MLA_ABSORB_CORE(attn, *core)
+    want = torch.einsum("thk,hkv->thv", attn.latent, attn.w_vc).flatten(1) * torch.sigmoid(attn.gate)
+    torch.testing.assert_close(out, want)
+    # a gate left pending would be applied again by o_proj
+    assert op.served == served and len(attn.gate_inputs) == 1
+    assert attn.kv_writes == [True]
 
 
 MLA_PREFILL_CORE = ROUTES["sglang.srt.models.kimi_k3.KimiK3MLAAttention.forward_normal_core"]
@@ -828,7 +973,7 @@ BF16 = torch.bfloat16
 
 
 class FrontOp:
-    """kimi_k3_moe_fused_front's stand-in: its dispatcher takes 15 to 105 rows in steps of 5 and 110 and 120, and
+    """kimi_k3_moe_fused_front's stand-in: its dispatcher takes 15 to 105 rows in steps of 5, 64, 110, 120 and 128, and
     a call writes a routing the caller can tell; ``asked`` are the rows its dispatcher was asked for."""
 
     def __init__(self):
@@ -837,7 +982,7 @@ class FrontOp:
     def fallback_reason(self, **operands):
         rows = operands["x"].shape[0]
         self.asked.append(rows)
-        return None if rows in (*range(15, 106, 5), 110, 120) else FallbackReason.NO_WORKLOAD
+        return None if rows in (*range(15, 106, 5), 64, 110, 120, 128) else FallbackReason.NO_WORKLOAD
 
     def __call__(self, **call):
         self.calls.append(call)
@@ -873,10 +1018,13 @@ def k31_front_moe(experts_raise=False, **changed):
     situ = type("SituAndMul", (), {"beta": 4.0, "linear_beta": 25.0})()
 
     def forward_routed(hidden_states, router_logits, routed_input, latent):
-        """sglang's _forward_routed: its top-k asks route_radix4 for the routing of the logits, then the experts,
-        whose aiter call takes off whatever sort was registered for it."""
+        """sglang's _forward_routed: its top-k asks route_radix4, or aiter's where the envs say so, for the routing
+        of the logits, then the experts, whose aiter call takes off whatever sort was registered for it."""
         seen.routed = (hidden_states, router_logits, routed_input, latent)
-        seen.routing = ROUTE_RADIX4(router_logits, bias, 16, True, 1.0)
+        if sys.modules["sglang.srt.layers.moe.topk"].envs.SGLANG_K3_RADIX4_TOPK.get():
+            seen.routing = ROUTE_RADIX4(router_logits, bias, 16, True, 1.0)
+        else:
+            seen.routing = BIASED_TOPK(hidden_states, router_logits, bias, 16, True)
         if experts_raise:
             raise RuntimeError("the experts failed")
         presorted = sys.modules.get("aiter.presorted_moe")
@@ -1029,6 +1177,100 @@ def test_a_batch_that_is_not_the_fused_fronts_is_sglangs_with_no_op_asked(k3_roc
         FallbackReason.OUT_OF_CONTRACT
     )
     assert seen.routed is None and (k3_rocm.op.asked, k3_rocm.op.calls) == ([], [])
+
+
+@pytest.mark.parametrize("rows", [64, 128])
+def test_the_fused_front_routes_for_aiters_top_k_at_kimi_k3_s_verify_rows(k3_rocm, rows):
+    """With SGLANG_K3_RADIX4_TOPK off, Kimi-K3's recipe, the front at the rows of 8 and 16 requests is the one
+    launch, and aiter's top-k of the experts' call returns the launch's routing."""
+    aiter_router()
+    layer, seen = k31_front_moe()
+    out = K3_FUSED_FORWARD(layer, torch.zeros(rows, FRONT_HIDDEN, dtype=BF16), prefix_sum=None)
+    assert out is not FallbackReason.OUT_OF_CONTRACT
+    (call,) = k3_rocm.op.calls
+    assert seen.routing[0] is call["topk_weights"] and seen.routing[1] is call["topk_ids"]
+
+
+@pytest.mark.parametrize(("rows", "radix4"), [(64, True), (128, True), (80, False)])
+def test_a_fused_front_with_no_kernel_for_its_router_at_its_rows_is_sglangs(k3_rocm, rows, radix4):
+    """aiter's top-k is served at the verify rows alone, and those rows by route_radix4 not at all: no op is
+    asked."""
+    if not radix4:
+        aiter_router()
+    layer, seen = k31_front_moe()
+    K3_FUSED_FORWARD(layer, torch.zeros(rows, FRONT_HIDDEN, dtype=BF16), prefix_sum=None)
+    assert k3_rocm.op.asked == [] and seen.routed is None
+
+
+@pytest.mark.parametrize(
+    "asked_otherwise",
+    [
+        dict(topk=8),
+        dict(num_expert_group=2),
+        dict(topk_group=2),
+        dict(num_fused_shared_experts=1),
+        dict(apply_routed_scaling_factor_on_output=True),
+    ],
+    ids=lambda asked: next(iter(asked)),
+)
+def test_aiters_top_k_asked_another_way_than_the_front_routed_is_sglangs(asked_otherwise):
+    scores, bias = torch.zeros(64, EXPERTS), torch.zeros(EXPERTS)
+    routing = torch.zeros(64, 16), torch.zeros(64, 16, dtype=torch.int32)
+    hidden = torch.zeros(64, 4)
+
+    moe_topk.stage_kimi_k3_aiter_routing(scores, bias, *routing, True, 1.0)
+    assert BIASED_TOPK(hidden, scores, bias, 16, True)[1] is routing[1] and moe_topk.staged_routing_taken()
+
+    moe_topk.stage_kimi_k3_aiter_routing(scores, bias, *routing, True, 1.0)
+    asked = {"topk": 16, **asked_otherwise}
+    out = BIASED_TOPK(hidden, scores, bias, asked.pop("topk"), True, **asked)
+    assert out is FallbackReason.OUT_OF_CONTRACT and not moe_topk.staged_routing_taken()
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        dict(route_quant_fuse_eligible=True),
+        dict(scoring_func="softmax"),
+        dict(jit_grouped_topk=True),
+        dict(topk_not_aiters=True),
+    ],
+    ids=lambda changed: next(iter(changed)),
+)
+def test_a_batch_the_fused_front_refuses_is_sglangs_under_aiters_top_k_too(k3_rocm, changed):
+    aiter_router()
+    if changed.pop("jit_grouped_topk", False):
+        k3_rocm.envs.SGLANG_OPT_USE_JIT_KERNEL_GROUPED_TOPK = SimpleNamespace(get=lambda: True)
+    if changed.pop("topk_not_aiters", False):
+        k3_rocm.sglang.topk_uses_aiter = False
+    layer, seen = k31_front_moe(**changed)
+    out = K3_FUSED_FORWARD(layer, torch.zeros(64, FRONT_HIDDEN, dtype=BF16), prefix_sum=None)
+    assert out is FallbackReason.OUT_OF_CONTRACT
+    assert seen.routed is None and (k3_rocm.op.asked, k3_rocm.op.calls) == ([], [])
+
+
+def test_the_fused_front_does_not_ask_route_radix4_what_aiters_top_k_takes(k3_rocm):
+    aiter_router()
+    k3_rocm.radix4.covered = lambda *_: False
+    layer, seen = k31_front_moe()
+    K3_FUSED_FORWARD(layer, torch.zeros(64, FRONT_HIDDEN, dtype=BF16), prefix_sum=None)
+    assert len(k3_rocm.op.calls) == 1 and seen.routed is not None
+
+
+def test_the_sorted_front_is_not_asked_at_the_rows_that_route_for_aiters_top_k(k3_presort):
+    """The sorted op routes as route_radix4 does: a workload of it at these rows must not bring it in."""
+    aiter_router()
+    k3_presort.op.fallback_reason = lambda **_: None
+    layer, _ = k31_front_moe()
+    K3_FUSED_FORWARD(layer, torch.zeros(64, FRONT_HIDDEN, dtype=BF16), prefix_sum=None)
+    assert k3_presort.op.calls == [] and len(k3_presort.plain.calls) == 1
+
+
+def test_the_fused_front_leaves_the_sort_to_aiter_at_kimi_k3_s_verify_rows(k3_presort):
+    aiter_router()
+    layer, seen = k31_front_moe()
+    K3_FUSED_FORWARD(layer, torch.zeros(64, FRONT_HIDDEN, dtype=BF16), prefix_sum=None)
+    assert k3_presort.op.calls == [] and len(k3_presort.plain.calls) == 1 and seen.presort is None
 
 
 def test_rows_the_fused_front_has_no_workload_for_are_sglangs_before_anything_runs(k3_rocm):
@@ -1318,3 +1560,40 @@ def test_a_breakable_prefill_graph_keeps_fp8_qwen2_moe_blocks_on_sglang(monkeypa
     for op in ("qwen2_moe_fp8_router_experts", "qwen2_moe_router", "qwen2_moe_fp8_experts"):
         monkeypatch.setattr(qwen2_moe, op, lambda **_: pytest.fail("an op was asked"))
     assert QWEN2_ROUTER_EXPERTS(block, torch.zeros(4, 8)) is FallbackReason.OUT_OF_CONTRACT
+
+
+def test_a_deepseek_v2_moe_on_an_expert_parallel_rank_checks_its_experts_as_aiter_runs_them(monkeypatch):
+    """On an expert-parallel rank the front op takes the steps up to aiter's expert GEMMs and aiter runs the
+    experts, clamping their SwiGLU (GLM-5.3-Flash's limit 10): the experts are checked once, as aiter's."""
+    moe_ep_size(monkeypatch, 4)
+    topk = ModuleType("sglang.srt.layers.moe.topk")
+    topk.TopK, topk.StandardTopKOutput = type("TopK", (), {}), tuple
+    monkeypatch.setitem(sys.modules, topk.__name__, topk)
+    monkeypatch.setitem(
+        sys.modules, "sglang.srt.models.deepseek_v2", ModuleType("sglang.srt.models.deepseek_v2")
+    )
+    monkeypatch.setattr(deepseek_v2.moe_blocks, "runtime_falls_back", lambda: False)
+    monkeypatch.setattr(deepseek_v2.moe_blocks, "masks_padded_rows", lambda: True)
+    checked = []
+    monkeypatch.setattr(
+        deepseek_v2.moe_blocks,
+        "experts_fall_back",
+        lambda experts, formats, **kwargs: checked.append((formats, kwargs)) or True,
+    )
+    layer = SimpleNamespace(
+        _fuse_shared_experts_inside_sbo=False,
+        is_hash=False,
+        gate=SimpleNamespace(e_score_correction_bias_vl=None),
+        experts=None,
+        topk=SimpleNamespace(topk_config=SimpleNamespace(correction_bias=None)),
+    )
+    assert DEEPSEEK_V2_MOE(layer, torch.zeros(4, 8)) is FallbackReason.OUT_OF_CONTRACT
+    assert checked == [(("Fp8MoEMethod",), {"clamped_by_aiter": True})]
+
+
+@pytest.mark.parametrize(("rows", "block_m"), [(1, 16), (32, 16), (33, 32), (128, 32)])
+def test_a_deepseek_v2_front_first_sorts_at_aiters_untuned_tile(rows, block_m):
+    """With no tuned config aiter's fused_moe takes per-1x128 fp8 experts two-stage at 16 rows a tile up to 32
+    tokens and on its one-stage asm kernels, 32 rows a tile, above: the front sorts at that tile until aiter's
+    sort says otherwise."""
+    assert deepseek_v2.aiter_sort_block_m(rows) == block_m

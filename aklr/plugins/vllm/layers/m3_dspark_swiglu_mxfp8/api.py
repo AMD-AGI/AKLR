@@ -19,7 +19,7 @@ __all__ = ["m3_dspark_swiglu_mxfp8"]
 
 _CALLER = "vllm.model_executor.models.qwen3_dflash.DFlashQwen3DecoderLayer.forward"
 _MLP = "vllm.models.minimax_m3.common.dspark.MiniMaxM3DSparkMLP.forward"
-_VERSIONS = ("0.35.0",)
+_VERSIONS = ("0.35.0", "0.36.0")
 
 
 @api(M3_DSPARK_SWIGLU_MXFP8)

@@ -30,8 +30,8 @@ class MuseSparkMoeFinalizeBaseline(OpBaseline):
         import torch
 
         try:
+            from vllm.model_executor.layers.fused_moe.post_expert_norm import fused_post_expert_finalize
             from vllm.models.muse_spark.amd.muse_moe_runner import MuseSparkTopKWeightAndReduce
-            from vllm.models.muse_spark.common.ops.fused_finalize import fused_post_expert_finalize
         except ImportError as e:
             raise NotImplementedError("vLLM's MoE finalize needs vLLM's Muse Spark") from e
         n, topk, model_dim = routed.shape

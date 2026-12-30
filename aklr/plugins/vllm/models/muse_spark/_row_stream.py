@@ -78,6 +78,7 @@ from types import SimpleNamespace
 import torch
 
 from aklr.core.platform import env
+from aklr.plugins.vllm.models.muse_spark._fp8 import fp8_dense
 from aklr.plugins.vllm.models.muse_spark._tp_shard import _all_ranks
 
 __all__ = [
@@ -322,7 +323,8 @@ def _served_model(model) -> bool:
     monokernel, a stream vLLM does not keep by token itself (vLLM 0.35.0's ``token_shard_min_tokens``), every layer a gated attention with a row-parallel ``o_proj`` and an MoE between a replicated pooler
     and unpooler, not sequence-parallel, of a hidden size ROW_STREAM_ROWS has. The projections the row-kept layer
     calls (QKV, ``o_proj``, the pooler, the unpooler) are vLLM's own classes: under ``--enable-lora`` a targeted
-    one is a wrapper, whose adapter the layer's GEMM alone would drop."""
+    one is a wrapper, whose adapter the layer's GEMM alone would drop. None of them is FP8 (vLLM 0.36.0's online
+    fp8_per_channel, ``_fp8``)."""
     ok = (
         type(model).__name__ == "MuseSparkModel"
         and getattr(model, "mono", None) is None
@@ -356,6 +358,8 @@ def _served_model(model) -> bool:
             and _vllms_own(moe.unpooler, _POOLER)
             and moe.pooler.bias is None
             and moe.unpooler.bias is None
+            # vLLM 0.36.0's online FP8 of these: not the bf16 matrices, and its layer quantizes their rows itself
+            and not fp8_dense(attn.qkv_proj, o_proj, moe.pooler, moe.unpooler)
         ):
             return False
     return ok

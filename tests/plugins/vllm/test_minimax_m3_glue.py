@@ -21,9 +21,9 @@ SETUP = DECLARED[f"{GLUE}.decode.DecodeGlue.setup"]
 RESET = DECLARED[f"{GLUE}.runtime.M3Glue.reset_epoch"]
 
 
-def test_the_setup_route_is_on_the_glues_setup_for_vllm_0_35():
+def test_the_setup_route_is_on_the_glues_setup_for_vllm_0_36():
     assert SETUP.caller == f"{GLUE}.runtime.M3Glue._setup_decode"
-    assert SETUP.versions == ("0.35.0",)
+    assert SETUP.versions == ("0.36.0",)
 
 
 class _Op:
@@ -219,7 +219,8 @@ def test_the_post_moe_norms_operands_are_at_addresses_every_ranks_dispatcher_tak
     for name in ("vllm", "vllm.models", "vllm.models.minimax_m3", "vllm.models.minimax_m3.amd", GLUE):
         monkeypatch.setitem(sys.modules, name, ModuleType(name))
     carry = ModuleType(f"{GLUE}.carry")
-    carry.Mxfp8Carry = lambda x_q, x_scale, residual, s: ("carry", x_q, x_scale, residual, s)
+    # vLLM 0.36.0's carry: the rows' MXFP8 values and scales and the local residual (0.35.0's also took the rows)
+    carry.Mxfp8Carry = lambda x_q, x_scale, residual: ("carry", x_q, x_scale, residual)
     monkeypatch.setitem(sys.modules, f"{GLUE}.carry", carry)
     moe_out, weight = _odd(8), _odd(1)[0]
     b = SimpleNamespace(s=8, res_out=torch.zeros(8, H, dtype=torch.bfloat16))
@@ -228,7 +229,7 @@ def test_the_post_moe_norms_operands_are_at_addresses_every_ranks_dispatcher_tak
     op = _Records(result=("x_q", "x_scale", "residual_out"))
     monkeypatch.setattr(api, "minimax_m3_post_moe_norm", op)
     assert api.post_moe(glue, moe_out, b, nxt) == (
-        ("carry", "x_q", "x_scale", "residual_out", 8),
+        ("carry", "x_q", "x_scale", "residual_out"),
         "residual_out",
     )
     (call,) = op.calls
@@ -254,6 +255,6 @@ def test_the_epoch_reset_clears_the_claimed_ops_groups_after_vllms_own(glue, mon
     assert log == ["vllm_reset"]
 
 
-def test_the_epoch_reset_route_is_on_vllms_reset_for_vllm_0_35():
+def test_the_epoch_reset_route_is_on_vllms_reset_for_vllm_0_36():
     assert RESET.caller == f"{GLUE}.runtime.M3Glue.output_step"
-    assert RESET.versions == ("0.35.0",)
+    assert RESET.versions == ("0.36.0",)

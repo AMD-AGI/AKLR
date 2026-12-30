@@ -68,8 +68,9 @@ request, then all of its requests, no count between. The one-request step's chec
 (``_repeated_step``): the layer kernel's rows do not read one another, so its launches of two requests' rows are
 made of the checked step's, each twice, on what the layer hands the launch in a two-request step (after the route's
 own call of vLLM's KDA attention where the step has it, which runs on the checked step for it and whose states are
-measured), and every row is held to vLLM's own layer's. Each count of rows has its own verdict: a launch that is
-wrong at two requests' rows alone leaves the one-request steps served. Where the KDA launch runs at two requests too
+measured), and every row is held to vLLM's own layer's, its MoE output to vLLM's MoE on the checked step's rows,
+repeated. Each count of rows has its own verdict: a launch that is wrong at two requests' rows alone leaves the
+one-request steps served. Where the KDA launch runs at two requests too
 (Kimi-K3.1's 14 rows), its launch at that count is in no step's check: its schemas' validation alone holds it.
 
 The MoE's output is not held to vLLM's own step's. The routed experts quantize their input and their
@@ -150,6 +151,7 @@ import torch.distributed as dist
 from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.contract.semantics import torch_dtypes
 from aklr.core.runtime.dispatch import FallbackReason, api
+from aklr.plugins.vllm import ranks
 from aklr.plugins.vllm.aside import vllms_own
 from aklr.plugins.vllm.hook import original, vllm_route
 from aklr.plugins.vllm.models.kimi_k3.kda_pre.api import kimi_k3_kda_pre, kimi_k3_kda_pre_fp8
@@ -169,14 +171,17 @@ __all__ = [
     "layer_check",
     "moe_bounds",
     "pooled_states",
+    "reference_moe",
+    "repeated_layer",
     "served_rows",
     "step_reason",
     "step_verdict",
+    "uncommitted_reason",
 ]
 
 _LOGGER = logging.getLogger(__name__)
 # the Kimi-K3.1 image, and the vLLM releases Kimi-K3's daily recipe runs
-_VERSIONS = ("0.0.0+kk31.020490a.rocm100.rocm100", "0.34.0", "0.35.0")
+_VERSIONS = ("0.0.0+kk31.020490a.rocm100.rocm100", "0.34.0", "0.35.0", "0.36.0")
 # the routes on vLLM's graph machinery: the Kimi-K3.1 image's sequence-parallel prefill, which vLLM 0.34.0 has not
 _GRAPH_VERSIONS = _VERSIONS[:1]
 _LINEAR = "vllm.models.kimi_k3.amd.linear"
@@ -204,6 +209,17 @@ _STREAM, _BANK, _OUT, _DRAFT = (
 )
 # the kernels' MoE output against vLLM's MoE run on the gate input the kernels' own stream and bank give
 _OUT_SAME = "the MoE's output on the kernels' own input"
+# the kernels' stream against vLLM's o_proj run on the o_proj input the launch was handed (``reference_stream``):
+# once with o_proj as many rows a call as the check runs it, without a bound, and once in one call, as a served step
+# of the model's runs it, held to _PREFIX_DB
+_STREAM_SAME = "the stream on the kernels' own input"
+_STREAM_WHOLE = "the stream on the kernels' own input, vLLM's o_proj in one call"
+# where vLLM's side runs an MLA layer's first GEMM (fused_qkv_a_proj) a few rows a call (``reference_rows``): that
+# GEMM's output on the kernels' side against vLLM's own in one call on the same input, as a served step of the model's
+# runs it, held to _PREFIX_DB; and the kernels' stream against vLLM's layer with the GEMM in that one call, measured
+# without a bound
+_FIRST_GEMM = "the first GEMM on the kernels' own input, vLLM's in one call"
+_STREAM_ONE_CALL = "the stream against vLLM's layer with its first GEMM in one call"
 # a KDA layer's two states, as vLLM binds them
 _KDA_STATES = ("the convolution state", "the recurrent states")
 # the rows vLLM's attention-residual op makes for the MoE of the kernels' stream and bank, against the rows the
@@ -213,7 +229,19 @@ _GATE = "vLLM's op's MoE input against the launch's own"
 # than this are not the launch's gate input (a kernel that keeps them elsewhere), and vLLM's MoE runs on the
 # op's rows instead
 _ROWS_DB = 30.0
-_MEASURED = (_STREAM, _BANK, _OUT_SAME, _OUT, _GATE, _DRAFT, *_KDA_STATES)
+_MEASURED = (
+    _STREAM,
+    _STREAM_ONE_CALL,
+    _STREAM_SAME,
+    _STREAM_WHOLE,
+    _FIRST_GEMM,
+    _BANK,
+    _OUT_SAME,
+    _OUT,
+    _GATE,
+    _DRAFT,
+    *_KDA_STATES,
+)
 _PREFIX_DB, _OUT_DB, _ATTN_DB, _STATE_DB = 40.0, 15.0, 25.0, 30.0
 # The MoE's output, against which input. The routed experts take their input (the latent: the gate input's
 # down projection, rounded to bf16) and their intermediate as 4-bit codes (MXFP4 per 32 columns; the kernels and
@@ -245,18 +273,41 @@ _SAME_DB, _ROW_DB, _FLOOR_DB = 21.0, 17.0, 10.0
 # stage at both 8 and 16 tokens, as the check's line reports), sits further from the layer kernel at 10 rows than
 # at 5: 19.4 to 20.2 dB on all rows and 18.1 dB on the worst row, with the same experts and weights within 6e-8
 # of vLLM's, against 40.9 dB at 5 rows; a right kernel's worst row has been seen at 15.0 dB there (against 43 dB
-# for vLLM's own step's rows), so that bound decides by noise. Why the 10-row reference moves is not settled: a
-# two-request step's check of 10 rows and more has bounds of 18 and 15 dB; Kimi-K3's check of such steps made of
-# a one-request step's rows (``_repeated_step``) holds them to vLLM's MoE on the rows they repeat, repeated, with
-# the bounds of that many rows (``_against_vllm``); fewer rows have _SAME_DB and _ROW_DB (``moe_bounds``).
+# for vLLM's own step's rows), so that bound decides by noise. Why the reference moves with the rows is not
+# settled: a two-request step's check of 10 rows and more has bounds of 18 and 15 dB. Kimi-K3.1's 14 rows move it
+# as well (on one server every row passed at 7, and a copy of one read 14.7 dB at 14). So the check of such a step
+# made of a one-request step's rows (``_repeated_step``) holds either model's to vLLM's MoE on the rows it
+# repeats, repeated, with the bounds of that many rows (``reference_moe``); fewer rows have _SAME_DB and _ROW_DB
+# (``moe_bounds``).
 # Kimi-K3.1's (DSA) one-request step of its daily recipe's 6 speculative tokens is 7 rows, 8 tokens to aiter,
 # whose tuned table runs vLLM 0.35.0's MoE there on a two-stage path with an atomic second stage (block_m 16): its
 # first step's check put 2 KDA layers of 92 at 20.4 and 20.1 dB on all rows and 16.2 dB on the worst row, with the
 # same 16 experts and weights within 3e-8 of vLLM's, every other figure of those layers well inside its bound.
 # So Kimi-K3.1 has Kimi-K3's lower bounds from 7 rows on.
 _WIDE_SAME_DB, _WIDE_ROW_DB, _MLA_ROWS, _DSA_ROWS = 18.0, 15.0, 10, 7
+# Below _MLA_ROWS rows Kimi-K3's check runs vLLM's MoE on at most this many rows a call (``reference_rows``): at the
+# 5 rows of its recipe's 4 speculative tokens vLLM's MoE has read 37 dB and more of the layer kernel on all rows, at
+# the 8 rows of 7 speculative tokens 21.1 dB (19.0 dB on a row), with the same aiter kernels named for both counts.
+# A row's MoE output does not read the other rows, so the rows and their bounds are those of the step.
+# vLLM's o_proj in the checked step runs that many rows a call too, and its first GEMM, fused_qkv_a_proj, as well
+# (``linear_by_rows``; the rest of the attention runs on the step's rows), and the stream's bound is what it was.
+# What that GEMM does in one call is held to _PREFIX_DB on its own (``_FIRST_GEMM``). The stream has read 46.5 dB and more at 5 rows and
+# 40.9 to 41.0 dB at 8, of a bound of _PREFIX_DB; vLLM's o_proj on the o_proj input the launch was handed
+# (``reference_stream``) tells how much of what is left is o_proj's. In one call, as the step's own o_proj runs, it is
+# held to _PREFIX_DB (it has read 82 dB, 73.6 dB on a row); in the same calls as the reference's, it has no bound.
+_MLA_REFERENCE_ROWS = 5
 # what has a bound on each row beside its bound on all rows together (the check's ``row_db``)
 _ROW_BOUNDED = frozenset({_OUT_SAME})
+# A layer of Kimi-K3.1's (DSA) whose MoE output misses its bound against vLLM's MoE at the step's rows is held once
+# more to vLLM's MoE on the same rows _BATCH at a time (``batched_referee``). aiter picks the kernels of vLLM's MoE by
+# the row count: on one 7-row step's input, vLLM's at 7 rows was as far from its own at 5 rows a call as from the
+# kernels' (a layer's least row 18.3 dB against 18.05 at the lowest of the 92, 23.3 against 23.25 at the median
+# layer), while the kernels' least row against vLLM's at 5 was 39.6 dB or more on 91 layers and 28.1 on one row of
+# the other (all rows together 35.8 at least). Against float64 on the same quantized inputs the kernels' error over a
+# layer's rows was 0.41 of vLLM's at 7 rows, no layer worse, single rows better and worse. So such a layer passes
+# where every row's experts are vLLM's rule's and the kernels' output is within _BATCHED_DB on all rows together and
+# _BATCHED_ROW_DB on each row of vLLM's at _BATCH rows a call.
+_BATCH, _BATCHED_DB, _BATCHED_ROW_DB = 5, 33.0, 30.0
 # A row at a routing near-tie. A row's experts are the 16 highest of sigmoid(x . w) + bias over the 896, x the
 # gate's input. A logit x . w is a float32 sum of 7168 products of bf16 values, each exact, whose additions an
 # implementation rounds in an order of its own, each by at most 2**-24 of its partial sum: with partial sums of a
@@ -455,6 +506,21 @@ def step_reason(metadata: Any, rows: int) -> str | None:
     if metadata.uniform_spec_sequence_length != window or metadata.num_spec_decodes * window != rows:
         return "requests of different lengths"
     return None
+
+
+def uncommitted_reason(attn_metadata: Any, rows: int, committed: frozenset[int]) -> str | None:
+    """The line for a speculative verify step of whole requests at ``rows`` rows where kimi_k3_layer_post's schemas
+    hold ``committed``'s alone, else None. Such a step goes back to vLLM before anything is agreed, so the route says
+    it once a count of rows: without the line a recipe whose draft count no schema holds runs no layer kernel and
+    logs nothing. ``attn_metadata``: the forward context's, vLLM's attention metadata by layer."""
+    values = attn_metadata.values() if isinstance(attn_metadata, dict) else ()
+    metadata = next((m for m in values if getattr(m, "spec_sequence_masks", None) is not None), None)
+    if rows in committed or metadata is None or step_reason(metadata, rows) is not None:
+        return None
+    return (
+        f"a verify step of {rows} rows: kimi_k3_layer_post has no schema at {rows} rows (its schemas hold "
+        f"{sorted(committed)}), so every such step is vLLM's"
+    )
 
 
 def _plan(model) -> Plan | str:
@@ -1025,17 +1091,29 @@ class _Tie(NamedTuple):
         )
 
 
+class _Batched(NamedTuple):
+    """The second look at a MoE output under its bound (``batched_referee``): how far the kernels' is from vLLM's at
+    ``_BATCH`` rows a call, whether every row's experts are vLLM's rule's, and whether every rank holds it."""
+
+    gap: _Gap
+    experts: bool
+    held: bool
+
+
 class _LayerCheck(NamedTuple):
     """The first step's check of one layer: each thing measured (of ``_MEASURED``), its bound in dB (None: it has
     none) and how far the kernels' is from vLLM's; where the MoE's output misses its bound, vLLM's router's
     choice for its worst row; whether vLLM's MoE ran on the rows vLLM's op makes of the kernels' stream, the
-    launch's own not read; and the bound on each row of what has one (``_ROW_BOUNDED``)."""
+    launch's own not read; the bound on each row of what has one (``_ROW_BOUNDED``); and how many rows vLLM's MoE
+    ran on where its output is those rows' repeated (``reference_moe``; 0: on every row)."""
 
     layer: int
     gaps: tuple[tuple[str, float | None, _Gap], ...]
     tie: _Tie | None = None
     on_ops_rows: bool = False
     row_db: float = _ROW_DB
+    repeated: int = 0
+    batched: _Batched | None = None
 
 
 def _row_bound(check: _LayerCheck, what: str) -> float | None:
@@ -1049,6 +1127,12 @@ def moe_bounds(plan: Plan, rows: int) -> tuple[float, float]:
     and more and Kimi-K3.1's (DSA) 7 rows and more, ``_SAME_DB`` and ``_ROW_DB`` at fewer."""
     wide = rows >= (_MLA_ROWS if plan.other == "MLA" else _DSA_ROWS)
     return (_WIDE_SAME_DB, _WIDE_ROW_DB) if wide else (_SAME_DB, _ROW_DB)
+
+
+def reference_rows(plan: Plan, rows: int) -> int:
+    """The most rows a call of vLLM's MoE takes in the check of a step of ``rows`` rows, for the model of ``plan``
+    (0: every row in one call): Kimi-K3's (MLA) at more than 5 rows and fewer than 10."""
+    return _MLA_REFERENCE_ROWS if plan.other == "MLA" and _MLA_REFERENCE_ROWS < rows < _MLA_ROWS else 0
 
 
 def _sqnr_db(signal: float, error: float) -> float:
@@ -1067,7 +1151,9 @@ def _least(db: float) -> float:
 def _gap(ours: torch.Tensor, theirs: torch.Tensor, is_counted: bool = False, unique: int = 0) -> _Gap:
     """The kernels' ``ours`` against vLLM's ``theirs`` (rows first), from each row's sums of squares; with
     ``is_counted`` the worst row's elements that differ too. ``unique``: the rows are their first ``unique`` rows
-    over and over, and a row's copies are that row: the other rows' figures leave out every copy of the worst."""
+    over and over, and a row's copies are that row: the other rows' figures leave out every copy of the worst. So a
+    routing near-tie in the worst row is excused at a two-request step of copies as it is at the checked step,
+    which holds that row once (held with its copies among the other rows, one of them would refuse the excuse)."""
     a, b = ours.float().flatten(1), theirs.float().flatten(1)
     errors, signals, own = (
         torch.stack([(a - b).square().sum(1), b.square().sum(1), a.square().sum(1)]).double().tolist()
@@ -1176,6 +1262,8 @@ def layer_check(
     same_db: float | None = None,
     row_db: float | None = None,
     unique: int = 0,
+    same_stream=None,
+    whole_stream=None,
 ) -> _LayerCheck:
     """The first step's check of layer ``layer``: the kernels' (the stream, the bank's written blocks, the MoE's
     output) against vLLM's own on the same inputs; their sum against vLLM's where the draft reads this layer's
@@ -1194,7 +1282,11 @@ def layer_check(
     under the bound (``_router_end``). ``routes``: every row's experts and weights as the launch chose them
     (``_launch_route``; () where they were not read, None where there is no launch): the worst row's are then
     held against vLLM's rule's (``_picks``). ``unique``: the rows are their first ``unique`` rows over and over (a
-    step of the checked step's rows, ``_repeated_layer``), and the MoE's output holds a row's copies as that row."""
+    step of the checked step's rows, ``repeated_layer``), and the MoE's output holds a row's copies as that row.
+
+    ``same_stream``, ``whole_stream``: ``reference_stream``'s, vLLM's stream from the o_proj input the launch was
+    handed, o_proj a few rows a call and in one call. The kernels' stream is held to the second, o_proj on the step's
+    rows as vLLM runs it, by ``_PREFIX_DB``; how far it is from the first is measured, without a bound."""
     same_db = _SAME_DB if same_db is None else same_db
     row_db = _ROW_DB if row_db is None else row_db
     bounds = (
@@ -1210,6 +1302,9 @@ def layer_check(
         gaps.insert(2, (_OUT_SAME, same_db, _gap(ours[2], same_input, unique=unique)))
     _, bound, held = gaps[2]
     tie = None if router is None or held.row_db >= bound else _router_end(router, held.row, routes)
+    for what, bound, stream in ((_STREAM_SAME, None, same_stream), (_STREAM_WHOLE, _PREFIX_DB, whole_stream)):
+        if stream is not None:
+            gaps.append((what, bound, _gap(ours[0], stream)))
     if gate_inputs is not None:
         gaps.append((_GATE, None, _gap(*gate_inputs, is_counted=True)))
     if reads_draft:
@@ -1217,15 +1312,19 @@ def layer_check(
     gaps += [(what, _STATE_DB, _gap(a, b)) for what, (a, b) in zip(_KDA_STATES, states)]
     if is_on_ops_rows is None:
         is_on_ops_rows = same_input is not None and gate_inputs is None
-    return _LayerCheck(layer, tuple(gaps), tie, is_on_ops_rows, row_db)
+    return _LayerCheck(layer, tuple(gaps), tie, is_on_ops_rows, row_db, unique)
 
 
 def _missed(check: _LayerCheck) -> list[str]:
-    """What of ``check`` is under its bound, on all rows together or (``_row_bound``) on a row."""
+    """What of ``check`` is under its bound, on all rows together or (``_row_bound``) on a row; the MoE's output is
+    not where vLLM's MoE ``_BATCH`` rows a call holds it (``batched_referee``)."""
+    held = check.batched is not None and check.batched.held
     return [
         what
         for what, bound, gap in check.gaps
-        if bound is not None and not (gap.db >= bound and gap.row_db >= _least_bound(check, what))
+        if bound is not None
+        and not (held and what == _OUT_SAME)
+        and not (gap.db >= bound and gap.row_db >= _least_bound(check, what))
     ]
 
 
@@ -1282,7 +1381,12 @@ def check_verdict(checks: list[_LayerCheck], plan: Plan) -> tuple[bool, str]:
     ``_TIE_LAYERS`` layers a step): each is named with its row, vLLM's two scores and their gap. The excuse is
     that figure's alone: a layer under its floor against vLLM's own step is apart, near-tie or not. Every layer
     is measured on vLLM's own inputs, so the expert such a row takes otherwise reaches no later layer's figures."""
-    others = {_OUT_SAME: (_OUT, "against vLLM's own step"), _OUT: (_OUT_SAME, "on the kernels' own input")}
+    others = {
+        _OUT_SAME: (_OUT, "against vLLM's own step"),
+        _OUT: (_OUT_SAME, "on the kernels' own input"),
+        _STREAM_SAME: (_STREAM, "against vLLM's own step"),
+        _STREAM: (_STREAM_SAME, "on the kernels' own input"),
+    }
 
     def lowest(what: str) -> str | None:
         gaps = [(c, bound, gap) for c in checks for name, bound, gap in c.gaps if name == what]
@@ -1315,6 +1419,8 @@ def check_verdict(checks: list[_LayerCheck], plan: Plan) -> tuple[bool, str]:
     excused = tied if len(tied) <= _TIE_LAYERS else []
     apart = [c for c in missed if c not in excused]
     text = f"every one of {len(checks)} layers within its bounds of vLLM's own on the same inputs"
+    if not apart and (refereed := sum(c.batched is not None and c.batched.held for c in checks)):
+        text += f", {refereed} of them by vLLM's MoE {_BATCH} rows a call"
     if excused and not apart:
         text += f", {len(excused)} of them with a row at a routing near-tie excused"
     if apart:
@@ -1347,6 +1453,18 @@ def check_verdict(checks: list[_LayerCheck], plan: Plan) -> tuple[bool, str]:
         text += (
             f"; excused: layer {c.layer} row {out.row}, a routing near-tie: {c.tie.text()}, within "
             f"{_TIE_SCORE:.1e}{c.tie.picks}; the row {out.row_db:.1f} dB, the other rows {_figure(out.others_db)}"
+        )
+    for c in checks:
+        if c.batched is None:
+            continue
+        _, bound, out = _held(c)
+        second = c.batched
+        text += (
+            f"; layer {c.layer}'s MoE output, {_figure(out.db)} of {bound:.0f} and row {out.row} {_figure(out.row_db)} "
+            f"of {c.row_db:.0f} against vLLM's at the step's rows, against vLLM's {_BATCH} rows a call "
+            f"{_figure(second.gap.db)} of {_BATCHED_DB:.0f} and row {second.gap.row} {_figure(second.gap.row_db)} of "
+            f"{_BATCHED_ROW_DB:.0f}, its experts {'' if second.experts else 'not '}vLLM's rule's: "
+            f"{'held' if second.held else 'apart'}"
         )
     on_ops_rows = sum(c.on_ops_rows for c in checks)
     if on_ops_rows:
@@ -1643,9 +1761,24 @@ def _checked_layer(
         tensor.clone(memory_format=torch.contiguous_format) for tensor in (prefix, bank, delta)
     )
     launched: list = []
-    ours_prefix, ours_delta = _kernel_layer(
-        model, plan, metadata_by_layer, positions, i, ours_prefix, ours_bank, given, memo, launched, kda_pre
-    )
+    # an MLA layer of a step whose o_proj vLLM runs a few rows a call: its first GEMM runs that way too, and what
+    # the GEMM does in one call is measured on its own
+    at_once = reference_rows(plan, len(delta))
+    gemm = None if has_states or not at_once else layer.self_attn.mla_attn.fused_qkv_a_proj
+    with contextlib.nullcontext([]) if gemm is None else calls_of(gemm) as own_gemm:
+        ours_prefix, ours_delta = _kernel_layer(
+            model,
+            plan,
+            metadata_by_layer,
+            positions,
+            i,
+            ours_prefix,
+            ours_bank,
+            given,
+            memo,
+            launched,
+            kda_pre,
+        )
     # the MoE's input as the launch computed it and the experts it chose, before the kernel's next launch writes
     # over them
     own_rows, routes = _launch_rows(launched[1]), _launch_route(launched[1])
@@ -1657,8 +1790,21 @@ def _checked_layer(
             state.index_copy_(0, slots, rows)
     if getattr(layer, "_akr_prev_deferred", False) and get_tp_group().rank_in_group != 0:
         delta = torch.zeros_like(delta)
+    if gemm is not None:
+        # vLLM's GEMM in one call on what the kernels' side handed it, and its whole layer with that: run before the
+        # reference below, whose writes of the layer's cache stay
+        # the last call is the attention's own: kimi_k3_mla_front's check, at its first eager call, runs the GEMM too
+        gemm_input, ours_qkv = own_gemm[-1]
+        with vllms_own(), _no_row_padding(), linear_by_rows(layer.self_attn.o_proj, at_once):
+            theirs_qkv = gemm(gemm_input)[0].clone()
+            one_call = layer(positions, prefix.clone(), bank.clone(), delta.clone())[0].clone()
     # from here on the side the kernels are held to: vLLM's own, AKLR's provider and routes out of it
-    with vllms_own(), _no_row_padding():
+    with (
+        vllms_own(),
+        _no_row_padding(),
+        linear_by_rows(layer.self_attn.o_proj, at_once),
+        contextlib.nullcontext() if gemm is None else linear_by_rows(gemm, at_once),
+    ):
         prefix, bank, delta = layer(positions, prefix, bank, delta)
         # the step's own output, out of reach of the MoE's second run below
         reduced = _reduced(layer, delta)
@@ -1675,9 +1821,12 @@ def _checked_layer(
         theirs,
         own_rows,
         routes,
+        launched[0][:2],
         is_kda=is_kda and kda_pre,
         states=tuple(zip(ours_states, theirs_states)),
     )
+    if gemm is not None:
+        check = check._replace(gaps=check.gaps + first_gemm_gaps(ours_qkv, theirs_qkv, ours_prefix, one_call))
     record = None
     if modes:
         record = _Repeat(
@@ -1693,7 +1842,7 @@ def _checked_layer(
 
 class _Repeat(NamedTuple):
     """What the check keeps of a layer of the checked step for the checks of that step's rows several times over
-    (``_repeated_layer``): what kimi_k3_layer_post is handed there (o_proj's input, the stream, the bank) by
+    (``repeated_layer``): what kimi_k3_layer_post is handed there (o_proj's input, the stream, the bank) by
     whether the KDA layers run kimi_k3_kda_pre; vLLM's own (stream, written bank rows, output) after the layer;
     and, where the route ran vLLM's own KDA attention for it, the layer's states after that against vLLM's own
     layer's, as a check's gaps."""
@@ -1714,20 +1863,167 @@ def repeats(rows: torch.Tensor, unique: int) -> int:
     return unique if torch.equal(rows, copies) else 0
 
 
+def _by_rows(run, rows: torch.Tensor, at_once: int) -> torch.Tensor:
+    """``run`` on ``rows``, at most ``at_once`` of them a call (0: all of them). Every call of a split run takes
+    exactly ``at_once`` rows: the last one the last ``at_once``, of which it keeps those the calls before it did not
+    return."""
+    count = rows.shape[0]
+    if not at_once or count <= at_once:
+        return run(rows)
+    parts = []
+    for done in range(0, count, at_once):
+        first = min(done, count - at_once)
+        parts.append(run(rows[first : first + at_once].clone())[done - first :].clone())
+    return torch.cat(parts)
+
+
+def _reduced_moe(layer, rows: torch.Tensor, at_once: int) -> torch.Tensor:
+    """vLLM's MoE on ``rows``, reduced over the TP group, at most ``at_once`` rows a call (``_by_rows``)."""
+    return _by_rows(lambda part: _reduced(layer, layer.mlp(part)), rows, at_once)
+
+
+@contextlib.contextmanager
+def linear_by_rows(linear, at_once: int):
+    """For the block, ``linear`` (a layer's o_proj or an MLA layer's fused_qkv_a_proj, without a bias) runs at most
+    ``at_once`` rows a call (``_by_rows``), whichever of vLLM's modules calls it (an MLA layer's holds o_proj twice
+    over); 0: it is left as it is."""
+    if not at_once:
+        yield
+        return
+    own, whole = linear.__dict__.get("forward"), linear.forward
+    linear.forward = lambda x: (_by_rows(lambda part: whole(part)[0], x, at_once), None)
+    try:
+        yield
+    finally:
+        if own is None:
+            del linear.forward
+        else:
+            linear.forward = own
+
+
+@contextlib.contextmanager
+def calls_of(module):
+    """For the block, what ``module`` is handed and what it returns (the first of its outputs), as copies, a pair a
+    call."""
+    calls: list = []
+    handle = module.register_forward_hook(
+        lambda _, args, out: calls.append((args[0].clone(), out[0].clone()))
+    )
+    try:
+        yield calls
+    finally:
+        handle.remove()
+
+
+def first_gemm_gaps(ours_qkv, theirs_qkv, ours_stream, one_call_stream) -> tuple:
+    """What the check adds for an MLA layer whose first GEMM vLLM's side runs a few rows a call, as ``_LayerCheck``
+    gaps: the kernels' side's output of that GEMM against vLLM's in one call on the same input, held to
+    ``_PREFIX_DB``; and the kernels' stream against vLLM's layer with the GEMM in one call, without a bound."""
+    return (
+        (_FIRST_GEMM, _PREFIX_DB, _gap(ours_qkv, theirs_qkv)),
+        (_STREAM_ONE_CALL, None, _gap(ours_stream, one_call_stream)),
+    )
+
+
+def reference_stream(layer, core: torch.Tensor, stream: torch.Tensor, at_once: int) -> torch.Tensor:
+    """The stream kimi_k3_layer_post writes from o_proj's input ``core`` and the ``stream`` it was handed, as vLLM
+    makes it: vLLM's o_proj, summed over the TP group, at most ``at_once`` rows a call (``_by_rows``), added to
+    ``stream``; alone where the layer starts a block (``stream`` is then not read). Every rank calls it: o_proj's sum
+    waits on every rank's call."""
+    with vllms_own():
+        attention = _by_rows(lambda part: layer.self_attn.o_proj(part)[0], core, at_once)
+    return attention if layer.is_block_write_layer else stream + attention
+
+
+def reference_moe(
+    layer, gate_input: torch.Tensor, times: int, cpu_group, at_once: int = 0
+) -> tuple[torch.Tensor, int]:
+    """vLLM's MoE on ``gate_input``, reduced over the TP group: what the check holds the kernels' MoE output to.
+    ``gate_input`` is a step's rows, the checked step's ``times`` times over (1: the checked step itself). Copies
+    are not run as rows of their own: at the larger count vLLM's MoE runs other aiter kernels, which can sit much
+    further from the kernel on identical rows (Kimi-K3 at 10 rows, Kimi-K3.1 at 14), and a row's MoE output does
+    not read the other rows. So it runs on the checked step's rows alone, repeated, where every rank of
+    ``cpu_group``'s rows are those rows over and over (``repeats``; every rank runs vLLM's MoE on the same rows,
+    its sum over the TP group waiting on every rank's call), else on every row. Either run takes at most ``at_once``
+    rows a call (``reference_rows``; 0: one call). Returns the output and the rows it ran on where the output is
+    theirs repeated (0: it ran on every row)."""
+    unique = gate_input.shape[0] // times if times > 1 else 0
+    if unique:
+        unique = unique if _all_ranks(repeats(gate_input, unique) > 0, cpu_group) else 0
+    with vllms_own(), _no_row_padding():
+        if unique:
+            return _reduced_moe(layer, gate_input[:unique], at_once).repeat(times, 1), unique
+        return _reduced_moe(layer, gate_input, at_once), 0
+
+
+def _same_experts(router, routes) -> bool:
+    """Whether the launch's experts of every row are vLLM's rule's for it (``_router_end``'s sums, on the host)."""
+    if not routes:
+        return False
+    x, weight, bias = router
+    scores = torch.sigmoid(x.cpu().double() @ weight.cpu().double().T) + bias.cpu().double()
+    ruled = torch.topk(scores, _TOPK, dim=-1).indices
+    return torch.equal(ruled.sort(dim=-1).values, routes[0].cpu().long().sort(dim=-1).values)
+
+
+def _moe_in_batches(layer, rows: torch.Tensor) -> torch.Tensor:
+    """vLLM's MoE on ``rows``, reduced over the TP group, every call of ``_BATCH`` rows (the last one filled up with
+    rows from the start): aiter's kernels of that count. Every rank makes the same calls."""
+    parts = []
+    with vllms_own(), _no_row_padding():
+        for at in range(0, rows.shape[0], _BATCH):
+            part = rows[at : at + _BATCH]
+            short = _BATCH - part.shape[0]
+            batch = torch.cat((part, rows[:short])) if short else part
+            parts.append(_reduced(layer, layer.mlp(batch))[: part.shape[0]].clone())
+    return torch.cat(parts)
+
+
+def batched_referee(
+    plan: Plan,
+    layer,
+    check: _LayerCheck,
+    ours: torch.Tensor,
+    router,
+    routes,
+    unique: int,
+    times: int,
+    cpu_group,
+) -> _LayerCheck:
+    """``check``, with the MoE output ``ours`` of a Kimi-K3.1 (DSA) layer that misses its bound held once more to
+    vLLM's MoE on the same gate input ``_BATCH`` rows a call (see ``_BATCH``); ``check`` itself at Kimi-K3, where
+    vLLM's MoE ran on no more rows than that, or where no rank's output misses its bound. ``router``: the gate's
+    input, weight and bias; ``routes``: the launch's experts; ``unique``, ``times``: the rows are their first
+    ``unique`` rows ``times`` times over (0: rows of their own). A collective of ``cpu_group``'s ranks."""
+    if plan.other != "DSA" or (unique or ours.shape[0]) <= _BATCH:
+        return check
+    what, bound, out = _held(check)
+    under = what == _OUT_SAME and not (out.db >= bound and out.row_db >= check.row_db)
+    if _all_ranks(not under, cpu_group):
+        return check
+    x = router[0]
+    reference = _moe_in_batches(layer, x[:unique] if unique else x)
+    if unique:
+        reference = reference.repeat(times, 1)
+    gap = _gap(ours, reference, unique=unique)
+    experts = _same_experts(router, routes)
+    held = _all_ranks(experts and gap.db >= _BATCHED_DB and gap.row_db >= _BATCHED_ROW_DB, cpu_group)
+    return check._replace(batched=_Batched(gap, experts, held))
+
+
 def _against_vllm(
-    model, plan: Plan, i: int, ours, theirs, own_rows, routes, is_kda: bool, states=(), unique: int = 0
+    model, plan: Plan, i: int, ours, theirs, own_rows, routes, handed, is_kda: bool, states=(), times: int = 1
 ) -> _LayerCheck:
     """Layer ``i``'s check of the kernels' (stream, bank, MoE output) after the layer against vLLM's own
     (``theirs``: the stream, the bank's written rows, the output), with vLLM's MoE run once more on the gate
     input the layer kernel's launch computed (``own_rows``, ``_launch_rows``; the rows vLLM's op makes of the
     kernels' own stream and bank where the launch's are not read, or what is read is not within ``_ROWS_DB``
     of them), all of it as vLLM's own (``aside.vllms_own``); the MoE's output to the bounds of the model of
-    ``plan`` at the rows (``moe_bounds``). ``unique``: the rows are their first ``unique`` rows over and over (a
-    step of the checked step's rows, ``_repeated_layer``); vLLM's MoE then runs on those rows alone, repeated, and
-    the bounds are those of that many rows: a row's MoE output does not read the other rows, and vLLM's MoE at
-    the checked step's rows is the reference the kernels' are known to match closely there. Every rank runs
-    vLLM's MoE on the same rows (its sum over the TP group waits on every rank's call): the rows are taken as
-    repeated where every rank's are (``repeats``), else as rows of their own on every rank."""
+    ``plan`` at the rows (``moe_bounds``). ``times``: the rows are the checked step's ``times`` times over
+    (``repeated_layer``); vLLM's MoE is then ``reference_moe``'s of them, and the bounds are those of the rows it
+    ran on. ``handed``: (o_proj's input, the stream) the launch was handed, of the checked step's rows; where vLLM's
+    MoE runs a few rows a call (``reference_rows``), the stream is measured against ``reference_stream``'s of them
+    too, o_proj as many rows a call and in one."""
     from vllm.distributed import get_tp_group
     from vllm.models.kimi_k3.amd.linear import _apply_attn_res
 
@@ -1751,23 +2047,25 @@ def _against_vllm(
     is_own = gate_inputs is not None and _gap(*gate_inputs).db >= _ROWS_DB
     gate_input = own_rows if is_own else by_op
     rows = ours[2].shape[0]
-    if unique:
-        unique = unique if _all_ranks(repeats(gate_input, unique) > 0, get_tp_group().cpu_group) else 0
-    with vllms_own(), _no_row_padding():
-        if unique:
-            same = _reduced(layer, layer.mlp(gate_input[:unique])).repeat(rows // unique, 1)
-        else:
-            same = _reduced(layer, layer.mlp(gate_input))
+    cpu_group = get_tp_group().cpu_group
+    at_once = reference_rows(plan, rows // times)
+    same, unique = reference_moe(layer, gate_input, times, cpu_group, at_once)
+    same_stream = whole_stream = None
+    if at_once:
+        same_stream, whole_stream = (
+            reference_stream(layer, *handed, n).repeat(times, 1) for n in (at_once, 0)
+        )
     gate = layer.mlp.gate
     same_db, row_db = moe_bounds(plan, unique or rows)
-    return layer_check(
+    router = (gate_input, gate.weight, gate.e_score_correction_bias)
+    check = layer_check(
         i,
         (ours[0], ours[1][:, :written], ours[2]),
         theirs,
         is_kda=is_kda,
         reads_draft=(i + 1) in model.aux_hidden_state_layers,
         states=states,
-        router=(gate_input, gate.weight, gate.e_score_correction_bias),
+        router=router,
         same_input=same,
         gate_inputs=gate_inputs,
         is_on_ops_rows=not is_own,
@@ -1775,16 +2073,19 @@ def _against_vllm(
         same_db=same_db,
         row_db=row_db,
         unique=unique,
+        same_stream=same_stream,
+        whole_stream=whole_stream,
     )
+    return batched_referee(plan, layer, check, ours[2], router, routes, unique, times, cpu_group)
 
 
-def _repeated_layer(model, plan: Plan, record: _Repeat, times: int, kda_pre: bool) -> _LayerCheck:
+def repeated_layer(model, plan: Plan, record: _Repeat, times: int, kda_pre: bool) -> _LayerCheck:
     """kimi_k3_layer_post's launch of a step of the checked step's rows ``times`` times over, at the layer of
     ``record``: on what the layer's launch is handed in a step whose KDA layers run as that step's do
     (``kda_pre``), each row ``times`` times, held as the checked step's launch was (``_against_vllm``) to vLLM's own
-    layer's rows as many times. The op's rows do not read one another, so every row of the launch has vLLM's own
-    for its reference; with vLLM's own KDA attention in front, the states the route's call of it left are in
-    the check too."""
+    layer's rows as many times, its MoE output to vLLM's MoE on the checked step's rows, repeated. The op's rows do
+    not read one another, so every row of the launch has vLLM's own for its reference; with vLLM's own KDA attention
+    in front, the states the route's call of it left are in the check too."""
     from vllm.distributed import get_tp_group
 
     def repeated(tensor):
@@ -1803,9 +2104,9 @@ def _repeated_layer(model, plan: Plan, record: _Repeat, times: int, kda_pre: boo
         tuple(map(repeated, record.theirs)),
         _launch_rows(call),
         _launch_route(call),
+        record.handed[kda_pre][:2],
         is_kda=kda_pre and i in plan.kda,
-        # Kimi-K3's (MLA): its 10-row reference sits further from the kernel than its 5-row one (_WIDE_SAME_DB)
-        unique=core.shape[0] // times if plan.other == "MLA" else 0,
+        times=times,
     )
     # the states the route's call of vLLM's own KDA attention left, where it runs in front at these rows
     is_own = not kda_pre or i in plan.own_kda
@@ -2121,7 +2422,13 @@ def _kernels_step(self, input_ids, positions, intermediate_tensors, inputs_embed
     from vllm.forward_context import get_forward_context, is_forward_context_available
 
     rows = positions.size(-1)
-    if step is not None or kwargs or intermediate_tensors is not None or rows not in _committed_rows():
+    if step is not None or kwargs or intermediate_tensors is not None:
+        return FallbackReason.NO_WORKLOAD
+    if rows not in _committed_rows():
+        if is_forward_context_available():
+            why = uncommitted_reason(get_forward_context().attn_metadata, rows, _committed_rows())
+            if why is not None:
+                _once(why, _LEAVES)
         return FallbackReason.NO_WORKLOAD
     # from here on a step of the committed rows: each distinct thing the route does with one is logged once
     if (inputs_embeds if inputs_embeds is not None else input_ids).shape[0] != rows:
@@ -2129,6 +2436,10 @@ def _kernels_step(self, input_ids, positions, intermediate_tensors, inputs_embed
         return FallbackReason.OUT_OF_CONTRACT
     if not is_forward_context_available():
         _once(f"a step of {rows} rows without a forward context", _LEAVES)
+        return FallbackReason.OUT_OF_CONTRACT
+    # two micro-batches may run two of the route's launches at once on one card's buffers, which hold one at a time
+    if ranks.micro_batched():
+        _once("the step runs as micro-batches (dual-batch overlap or ubatching)", _LEAVES)
         return FallbackReason.OUT_OF_CONTRACT
     context = get_forward_context()
     # a PIECEWISE graph is captured without the step's metadata, and a verify step of whole requests replays a
@@ -2220,7 +2531,10 @@ def _kernels_step(self, input_ids, positions, intermediate_tensors, inputs_embed
         window = metadata.spec_state_indices_tensor.size(-1)
         slots = metadata.spec_state_indices_tensor[: metadata.num_spec_decodes, :window]
         ok, measured = check_verdict(checks, plan)
-        measured += aiter_moe_choice(self.layers[checks[0].layer].mlp if checks else None, rows)
+        at_once = reference_rows(plan, rows)
+        if at_once:
+            measured += f"; vLLM's o_proj, and its MoE on the kernels' own input, run {at_once} rows a call"
+        measured += aiter_moe_choice(self.layers[checks[0].layer].mlp if checks else None, at_once or rows)
         _CHECKED[device] = _ROWS_CHECKED[(device, rows)] = _all_ranks(ok, get_tp_group().cpu_group)
         if not any(passed for (at, _), passed in _ROWS_CHECKED.items() if at == device):
             # no kernel is launched again, but by a check of another count of rows, which watches anew:
@@ -2276,7 +2590,7 @@ def _repeated_step(
 ) -> None:
     """The check of the steps of ``more`` rows, a multiple of the checked step's ``rows``, made of that step:
     kimi_k3_layer_post's launches of such a step, every layer's in turn as a served step has them, each on
-    what the checked step's layer hands it with every row as many times over (``_repeated_layer``), and the
+    what the checked step's layer hands it with every row as many times over (``repeated_layer``), and the
     ranks' agreed verdict on them (``_ROWS_CHECKED``).
 
     vLLM's warm-up runs one request through a verify step and all of its requests through another, no count
@@ -2284,7 +2598,8 @@ def _repeated_step(
     step of vLLM's own to be checked on before its graph is captured. The layer kernel's rows do not read one
     another, so its launch at the larger count is held, row by row, to what the checked step's rows give
     in vLLM's own layers; with vLLM's own KDA attention in front, the route's call of that attention ran on the
-    checked step and its states are in the check. kimi_k3_kda_pre does read a request's rows together and
+    checked step and its states are in the check. A checked step whose own check did not pass has no such checks:
+    every step then stays with vLLM, theirs too. kimi_k3_kda_pre does read a request's rows together and
     keeps a request's states: where the larger step runs it, its launch at that count is held to its schemas'
     validation alone, and the line says so."""
     from vllm.distributed import get_tp_group
@@ -2296,10 +2611,14 @@ def _repeated_step(
         return
     _watch(device, verdict.packages)
     with _step(device, verdict.packages, model.end_layer - 1):
-        checks = [_repeated_layer(model, plan, record, times, kda_pre) for record in records]
+        checks = [repeated_layer(model, plan, record, times, kda_pre) for record in records]
     ok, measured = check_verdict(checks, plan)
     measured += aiter_moe_choice(model.layers[checks[0].layer].mlp if checks else None, more)
     _ROWS_CHECKED[(device, more)] = _all_ranks(ok, get_tp_group().cpu_group)
+    # not the checked step's rows where some rank's rows here are not copies of them (``reference_moe``)
+    moe_on = (
+        f"the first {rows} rows, repeated" if all(check.repeated for check in checks) else f"all {more} rows"
+    ) + (f", {reference_rows(plan, rows)} a call" if reference_rows(plan, rows) else "")
     front = (
         "kimi_k3_kda_pre in front, whose launch at these rows is not in this check (its schemas' validation alone)"
         if kda_pre
@@ -2307,7 +2626,7 @@ def _repeated_step(
     )
     _once(
         f"a step of {more} rows made of the checked step's {rows} rows {times} times over, kimi_k3_layer_post's "
-        f"launches of it with {front}: {measured}; "
+        f"launches of it with {front}, vLLM's MoE run on {moe_on}: {measured}; "
         + (
             f"the route serves the steps of {more} rows"
             if _ROWS_CHECKED[(device, more)]

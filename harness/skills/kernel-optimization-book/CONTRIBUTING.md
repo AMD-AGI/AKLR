@@ -16,7 +16,8 @@ may have made it stale. `maintenance/book_lint.py` enforces what can be checked 
 - `profile.md` trace capture and analysis, and perf-regression bisection: links to FlyDSL's own skills, with what
   this book adds
 - `hardware/<arch>/` an architecture's ISA guide, and the guides to looking things up in it (`hardware/gfx950/`:
-  CDNA4; `hardware/gfx942/`: CDNA3)
+  CDNA4; `hardware/gfx942/`: CDNA3; `hardware/gfx1250/`: CDNA5, with the white paper's machine in
+  `hardware/gfx1250/architecture.md`)
 - `maintenance/` the scripts that keep this knowledge base consistent (lint, indexes, gaps, citations) · `analysis/`
   scripts an agent runs on its own kernel (trace hotspots, L2/HBM counters, ISA diffs, register and LDS budget);
   § Scripts lists both
@@ -54,9 +55,9 @@ because other pages cite them as `<card>.md §<n>`.
 - **Names**: no type or language prefix; a language's own pages go in its folder (`flydsl/`, `triton/`, `hip/`). A
   page's path and its section numbers change only when the page is rewritten, and that pull request fixes every link
   to it.
-- **Hardware**: `hardware/<arch>/` holds only an architecture's ISA guide and the guides to looking things up in
-  it. What one architecture changes for an op goes to the op's package, with `gens: [<arch>]` (gfx942's GEMM
-  notes: `gemm/gfx942.md`).
+- **Hardware**: `hardware/<arch>/` holds only an architecture's ISA guide, what its vendor white paper says of the
+  machine, and the guides to looking things up in them. What one architecture changes for an op goes to the op's
+  package, with `gens: [<arch>]` (gfx942's GEMM notes: `gemm/gfx942.md`).
 - **FlyDSL's own skills are linked, never copied**, pinned to `v0.3.2`: `https://raw.githubusercontent.com/ROCm/FlyDSL/v0.3.2/.claude/skills/<skill>/SKILL.md`. What this
   book adds to or corrects in one goes to `flydsl/guides.md`, or to `profile.md` for the trace and
   bisection skills. A card links that page (`flydsl/guides.md` § <skill>, `profile.md` § <skill>), not the

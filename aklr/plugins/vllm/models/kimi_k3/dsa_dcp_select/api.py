@@ -80,7 +80,9 @@ def _check(ours, theirs, shape) -> FallbackReason | None:
 
 
 @vllm_route(
-    f"{_BACKEND}.ROCMAiterMLASparseImpl.forward_mqa", f"{_BACKEND}.merge_dcp_scores", versions=("0.35.0",)
+    f"{_BACKEND}.ROCMAiterMLASparseImpl.forward_mqa",
+    f"{_BACKEND}.merge_dcp_scores",
+    versions=("0.35.0", "0.36.0"),
 )
 def _merge_dcp_scores(
     scores, local_indices, token_block_table, rank, world_size, page_size, block_stride_rows

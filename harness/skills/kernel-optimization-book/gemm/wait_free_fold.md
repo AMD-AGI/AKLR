@@ -104,6 +104,14 @@ atomic or zeroing launch; the scratch is a `torch.empty` per call. It is right u
 - With the tag beside each element, a 16 B store seen half written would fold a stale partial: none seen
   *(field, E42)*, but the ISA does not promise it; the per-wave layout does not rely on it.
 
+For a tag that counts launches (an epoch kept in a persistent buffer):
+- A 32-bit epoch reaches the tag 0, the value of a zeroed buffer, when it wraps: map that tag to one no live launch
+  uses. Past 2^31 a signed `e % 2` is −1; choose the buffer half with `e & 1`.
+- Tags repeat after 2^32 launches, and a stale slot is then taken only if no launch in between covered its row: compute
+  the days of uninterrupted decoding to the first repeat, or widen the tag.
+- Exchange words may instead be set to all ones in every call (`fill_(-1)`), a value no launch tag reads back; that adds
+  a launch.
+
 The two layouts:
 
 - **The tag beside every element** (N=128, K=6144, split 4): each thread stores one 16 B slot per element (fp32

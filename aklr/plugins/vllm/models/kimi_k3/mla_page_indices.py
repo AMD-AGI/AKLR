@@ -33,7 +33,7 @@ from aklr.plugins.vllm.hook import original, vllm_route
 
 __all__ = ["ROUTE_ID", "head_filled"]
 
-_VERSIONS = ("0.35.0",)
+_VERSIONS = ("0.35.0", "0.36.0")
 _GROUP = "kimi_k3.mla_page_indices"
 _MLA = "vllm.model_executor.layers.attention.mla_attention.MLACommonMetadataBuilder"
 _AITER_MLA = "vllm.v1.attention.backends.mla.rocm_aiter_mla.AiterMLAMetadataBuilder"

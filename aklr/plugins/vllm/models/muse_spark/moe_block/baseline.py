@@ -6,7 +6,7 @@ them (from 16 rows the bf16x3 GEMM on the router's planes where vLLM splits them
 router GEMM where it takes the call, else ``F.linear`` in float32), the pooler
 (``pooling_projection``), ``MuseSparkRouter``'s routing kernel, the pre-expert norm and the rank's experts on aiter
 (``muse_spark_moe``'s baseline), its finalize kernel, the all-reduce of the pooled rows on vLLM's own TP group and
-the unpooler (``pooling_projection``, as vLLM 0.35.0 projects both). vLLM's TP group is set up over the caller's process group on the first call."""
+the unpooler (``pooling_projection``, as vLLM 0.35.0 and 0.36.0 project both in bf16). vLLM's TP group is set up over the caller's process group on the first call."""
 
 from aklr.plugins.vllm.models.muse_spark.baseline import MuseSparkMoeBaseline, pooling_projection
 from aklr.plugins.vllm.models.muse_spark.tp_baseline import VllmTpBaseline, vllm_tp
@@ -100,7 +100,7 @@ class MuseSparkMoeBlockBaseline(VllmTpBaseline):
         import torch
 
         try:
-            from vllm.models.muse_spark.common.ops.fused_finalize import fused_post_expert_finalize
+            from vllm.model_executor.layers.fused_moe.post_expert_norm import fused_post_expert_finalize
             from vllm.models.muse_spark.common.ops.fused_routing import fused_muse_spark_routing
         except ImportError as e:
             raise NotImplementedError("vLLM's MoE block needs vLLM's Muse Spark") from e

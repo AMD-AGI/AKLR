@@ -32,7 +32,9 @@ from aklr.plugins.vllm.models.minimax_m3.post_moe.contract import MINIMAX_M3_POS
 __all__ = ["MAX_ROWS", "front", "minimax_m3_glue_front", "post_moe"]
 
 _LOGGER = logging.getLogger(__name__)
-_VERSIONS = ("0.35.0",)
+# vLLM 0.36.0's glue carry (``Mxfp8Carry``) holds the rows' MXFP8 values and scales and the local residual; 0.35.0's
+# also took the step's rows
+_VERSIONS = ("0.36.0",)
 _WHAT = "MiniMax-M3 decode glue"
 MAX_ROWS = 256  # vLLM's glue's widths with aiter's fused op (its AITER_MAX_ROWS)
 
@@ -246,4 +248,4 @@ def post_moe(glue, moe_out, b, nxt_norm):
             f"aklr {_WHAT}: the post-MoE norm declines ({out.value}) a width every rank set up"
         )
     x_q, x_scale, residual_out = out
-    return Mxfp8Carry(x_q, x_scale, residual_out, b.s), residual_out
+    return Mxfp8Carry(x_q, x_scale, residual_out), residual_out

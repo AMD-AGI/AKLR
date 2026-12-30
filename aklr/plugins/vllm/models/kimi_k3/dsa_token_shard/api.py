@@ -17,8 +17,9 @@ The op's collectives wait on every rank of the group, so every rank takes the sa
 what every rank has alike (the step's rows and requests, the layer, whether a graph is being captured) and the
 dispatcher's verdict, agreed over the DCP group's CPU group at a key's first call (``ranks.agreed``). It takes:
 
-- a sparse (DSA) MLA layer on ROCm's sparse backend (under DCP vLLM builds it only over the fp8_ds_mla cache, with
-  no PCP and no ShardQ), DCP 8 as torch.distributed's default group in rank order, interleave 1, vLLM's fused W_UV
+- a sparse (DSA) MLA layer on ROCm's sparse backend over the fp8_ds_mla cache without sinks or HiSparse (under DCP
+  vLLM 0.35.0 builds it only so, 0.36.0 also over plain rows, with sinks and with HiSparse; with fp8_ds_mla it
+  takes no PCP, and it has no ShardQ), DCP 8 as torch.distributed's default group in rank order, interleave 1, vLLM's fused W_UV
   merge (``W_UV_dcp``, no kv_b_proj adapter, as vLLM takes it), no output quant, every rank on one host (the
   op's peer memory is HIP IPC; agreed over the DCP group at the first call);
 - eager steps of ``MIN_TOKENS`` prefill rows or more that vLLM attends as sparse MQA, whose prefill requests hold at
@@ -107,9 +108,16 @@ def _declines(layer, attn_metadata, quantized, q_dcp_replicated, mqa_q_prepared)
         return "inside a graph capture"
     if attn_metadata is None or quantized or q_dcp_replicated is not None or mqa_q_prepared is not None:
         return "a profile run, an output quant, a replicated or prepared query"
-    # under DCP vLLM builds this impl only over fp8_ds_mla, without PCP or ShardQ (it supports no ShardQ)
+    # under DCP vLLM 0.35.0 builds this impl only over fp8_ds_mla, without PCP or ShardQ (it supports no ShardQ);
+    # 0.36.0 also over plain 576-wide rows, with sinks and with HiSparse, none of which the op's records state
     if type(impl).__name__ != "ROCMAiterMLASparseImpl":
         return "not ROCm's sparse MLA"
+    if (
+        getattr(impl, "kv_cache_dtype", None) != "fp8_ds_mla"
+        or getattr(impl, "sinks", None) is not None
+        or getattr(impl, "use_hisparse", False)
+    ):
+        return "not fp8_ds_mla records without sinks or HiSparse"
     if layer.kv_sharing_target_layer_name is not None:
         return "a layer reading another's KV cache"
     if (
@@ -156,7 +164,7 @@ def _pool(kv_cache, block_size):
 
 
 @vllm_route(
-    f"{_MLA}.unified_mla_attention_with_output", f"{_MLA}.MLAAttention.forward_impl", versions=("0.35.0",)
+    f"{_MLA}.unified_mla_attention_with_output", f"{_MLA}.MLAAttention.forward_impl", versions=("0.36.0",)
 )
 def _forward_impl(
     self,
