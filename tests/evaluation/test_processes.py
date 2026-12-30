@@ -6,6 +6,7 @@ the devices shared out among kernels.
 """
 
 import os
+import socket
 import threading
 import time
 
@@ -47,6 +48,17 @@ def dies(code: int) -> None:
 def test_processes_started_together_are_one_group_ranked_in_the_order_of_the_devices(devices):
     size = len(devices)
     assert in_processes(place, None, devices) == [(rank, size, device) for rank, device in enumerate(devices)]
+
+
+def test_the_port_a_group_meets_at_is_held_from_the_start_until_closed():
+    processes = Processes([], distributed=True)
+    port = processes._store.port
+    with socket.socket() as other, pytest.raises(OSError, match="in use"):
+        other.bind(("127.0.0.1", port))
+    processes.close()
+    with socket.socket() as other:
+        other.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        other.bind(("127.0.0.1", port))
 
 
 @needs_gpu
