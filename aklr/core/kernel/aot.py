@@ -3,7 +3,6 @@
 
 """Compiles kernels ahead of time into artifacts, which build loads in place of compiling. It needs no GPU."""
 
-import hashlib
 import json
 import os
 import shutil
@@ -73,9 +72,7 @@ def _compile(kernels: list[tuple[Kernel, type[Operator]]], directory: Path) -> f
     started = time.monotonic()
     kernel, _ = kernels[0]
     cache = cache_directory(kernel)
-    precompiles = sorted({str(kernel.precompile) for kernel, _ in kernels})  # not in the code_hash
-    key = hashlib.sha256(json.dumps(precompiles).encode()).hexdigest()[:16]
-    compiled = cache / "compiled" / kernel.arch / key  # the language's own cache
+    compiled = cache / "compiled" / kernel.arch  # the language's own cache
     _set_target(kernel, compiled)
     builder = BUILDERS[kernel.language]
     builder.compile(kernel, cache)

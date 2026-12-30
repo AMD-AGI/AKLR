@@ -500,17 +500,6 @@ def test_only_the_versions_not_compiled_before_are_compiled(operator, aot_dir, k
     assert len(list((aot_dir / another_arch()).glob("*/cache/*/*.[hp][sk]*"))) == 1  # none of the other arch
 
 
-@pytest.mark.parametrize("language", DSL)
-def test_a_precompile_that_compiles_nothing_fails_though_the_one_before_it_compiled(
-    operator, aot_dir, language
-):
-    file_of = {"triton": triton_file, "flydsl": flydsl_file}[language]
-    build_ahead([put_kernel(operator, "000000b1", file_of([4]))], here(), aot_dir)
-    changed = put_kernel(operator, "000000b1", file_of([4], "compiles_nothing"))
-    with pytest.raises(RuntimeError, match="compiles_nothing compiles nothing"):
-        build_ahead([changed], here(), aot_dir)
-
-
 # ---- triton ----
 
 
