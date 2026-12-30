@@ -500,6 +500,51 @@ def test_only_the_versions_not_compiled_before_are_compiled(operator, aot_dir, k
     assert len(list((aot_dir / another_arch()).glob("*/cache/*/*.[hp][sk]*"))) == 1  # none of the other arch
 
 
+@pytest.mark.parametrize("language", DSL)
+@pytest.mark.parametrize("before", [[], ["compiles"]])  # what is in the cache of the code: nothing, a version
+def test_a_precompile_that_compiles_nothing_fails_whatever_was_compiled_before(
+    operator, aot_dir, language, before
+):
+    file_of = {"triton": triton_file, "flydsl": flydsl_file}[language]
+    for precompile in before:
+        build_ahead([put_kernel(operator, "000000b1", file_of([4], precompile))], here(), aot_dir)
+    built = files_in(aot_dir)
+    file = put_kernel(operator, "000000b1", file_of([4], "compiles_nothing"))
+    with pytest.raises(RuntimeError, match="compiles_nothing compiles nothing"):
+        build_ahead([file], here(), aot_dir)
+    assert files_in(aot_dir) == built
+
+
+@pytest.mark.parametrize("language", DSL)
+def test_a_precompile_that_compiles_nothing_fails_though_another_kernel_of_its_code_compiles(
+    operator, aot_dir, language
+):
+    file_of = {"triton": triton_file, "flydsl": flydsl_file}[language]
+    files = [
+        put_kernel(operator, kernel_id, file_of([4], precompile))
+        for kernel_id, precompile in {"000000b1": "compiles", "000000b2": "compiles_nothing"}.items()
+    ]
+    with pytest.raises(RuntimeError, match="compiles_nothing compiles nothing"):
+        build_ahead(files, here(), aot_dir)
+
+
+@pytest.mark.parametrize("language", DSL)
+def test_two_precompiles_of_one_code_may_compile_the_same_version_and_keep_it(operator, aot_dir, language):
+    source = {"triton": TRITON_SOURCE, "flydsl": FLYDSL_SOURCE}[language].replace(
+        "def compiles(", "def _compiles("
+    )
+    source += (
+        "\n\n_kept = {}\n\n\ndef compiles(a, b, negate=False):\n"
+        "    if len(a) not in _kept:\n        _kept[len(a)] = _compiles(a, b)\n"
+    )
+    file_of = {"triton": triton_file, "flydsl": flydsl_file}[language]
+    files = [
+        put_kernel(operator, kernel_id, file_of([4], precompile) | {"sources": {"kernel.py": source}})
+        for kernel_id, precompile in {"000000b1": "compiles", "000000b2": "run"}.items()
+    ]
+    assert build_ahead(files, here(), aot_dir) == 1
+
+
 # ---- triton ----
 
 
@@ -587,16 +632,9 @@ def test_the_workloads_of_all_files_of_one_code_are_compiled(operator, aot_dir, 
 
 
 @needs_triton
-@pytest.mark.parametrize(
-    ("precompile", "raises", "said"),
-    [
-        ("compiles_nothing", RuntimeError, "compiles_nothing compiles nothing"),
-        ("launches", AttributeError, "launcher_cls"),
-    ],
-)
-def test_a_precompile_that_compiles_nothing_or_launches_fails(operator, aot_dir, precompile, raises, said):
-    file = put_kernel(operator, "000000b1", triton_file([4], precompile))
-    with pytest.raises(raises, match=said):
+def test_a_triton_precompile_that_launches_fails(operator, aot_dir):
+    file = put_kernel(operator, "000000b1", triton_file([4], "launches"))
+    with pytest.raises(AttributeError, match="launcher_cls"):
         build_ahead([file], here(), aot_dir)
 
 
@@ -743,13 +781,6 @@ def test_a_flydsl_kernel_is_compiled_for_its_arch_whatever_the_environment_names
     (version,) = aot_dir.rglob("*.pkl")
     module = pickle.loads(version.read_bytes())._ir_text  # as MLIR's text, which names the GPU
     assert f'chip = "{here()}"' in module and f'chip = "{another_arch()}"' not in module
-
-
-@needs_flydsl
-def test_a_flydsl_precompile_that_compiles_nothing_fails(operator, aot_dir):
-    file = put_kernel(operator, "000000b1", flydsl_file([4], "compiles_nothing"))
-    with pytest.raises(RuntimeError, match="compiles_nothing compiles nothing"):
-        build_ahead([file], here(), aot_dir)
 
 
 @needs_flydsl
