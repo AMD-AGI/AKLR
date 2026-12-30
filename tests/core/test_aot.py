@@ -395,31 +395,14 @@ def test_kernels_that_cannot_be_compiled_ahead_are_left_out(operator, aot_dir, f
     assert warning.startswith("kernel 000000b3 is not compiled ahead: ") and "is not >=99" in warning
 
 
-def test_with_jit_disabled_a_kernel_that_cannot_be_compiled_ahead_is_refused(operator, aot_dir, fake_hip):
-    file = put_kernel(operator, "000000b1", hip())
-    assert build_ahead([file], here(), aot_dir, disable_jit=True) == 1
-    left = put_kernel(operator, "000000b2", kernel_file([workload(4)]))  # triton, without precompile
-    built = files_in(aot_dir)
-    with pytest.raises(ValueError, match=r"cannot be compiled ahead: 000000b2$"):
-        build_ahead([file, left], here(), aot_dir, disable_jit=True)
-    assert files_in(aot_dir) == built
-
-
-@needs_triton
-def test_with_jit_disabled_a_kernel_is_refused_where_only_another_of_its_code_has_precompile(
-    operator, aot_dir
+def test_with_jit_disabled_a_kernel_not_compiled_ahead_is_refused(
+    operator, aot_dir, kernel_cache, compiles, monkeypatch
 ):
-    file = put_kernel(operator, "000000b1", triton_file([4]))
-    left = put_kernel(operator, "000000b2", triton_file([8]) | {"precompile": None})
-    with pytest.raises(ValueError, match=r"cannot be compiled ahead: 000000b2$"):
-        build_ahead([file, left], here(), aot_dir, disable_jit=True)
-
-
-def test_with_jit_disabled_the_kernels_of_other_archs_are_not_refused(operator, aot_dir, fake_hip):
-    files = [
-        put_kernel(operator, f"000000b{i}", hip(arch=arch)) for i, arch in enumerate((here(), another_arch()))
-    ]
-    assert build_ahead(files, here(), aot_dir, disable_jit=True) == 1
+    monkeypatch.setenv("AKLR_DISABLE_JIT", "1")
+    kernel = Kernel.from_json("000000b1", operator, kernel_file([workload(4)]))
+    with pytest.raises(RuntimeError, match="kernel 000000b1 is not compiled ahead"):
+        build(kernel)
+    assert not compiles
 
 
 def test_a_build_replaces_artifacts_it_cannot_delete_file_by_file(operator, aot_dir, fake_hip):
@@ -443,7 +426,7 @@ def test_the_command_tells_what_was_built_and_raises_where_a_kernel_fails(
     operator, aot_dir, fake_hip, monkeypatch, capsys
 ):
     file = put_kernel(operator, "000000b1", hip())
-    options = ["--kernels", str(file), "--disable-jit"]
+    options = ["--kernels", str(file)]
     monkeypatch.setattr(sys, "argv", ["aklr", "build", "--arch", here(), *options])
     assert main() == 0
     assert f"1 codes compiled into {aot_dir / here()}" in capsys.readouterr().out
@@ -810,3 +793,18 @@ def test_a_flydsl_version_that_does_not_load_is_compiled_just_in_time(
     assert torch.equal(build(kernel)(a, b), a + b)
     assert flydsl_compiles == ["add"]
     assert f"{version} is compiled ahead, but does not load: " in log.text
+
+
+@pytest.mark.parametrize("language", DSL)
+def test_with_jit_disabled_a_version_not_compiled_ahead_is_refused(
+    operator, aot_dir, monkeypatch, request, language
+):
+    cache = request.getfixturevalue(f"{language}_cache")
+    kernel = {"triton": compiled_ahead, "flydsl": flydsl_ahead}[language](operator, aot_dir, [4])
+    monkeypatch.setenv("AKLR_DISABLE_JIT", "1")
+    run = build(kernel)
+    a, b = cpu_call(4)
+    assert torch.equal(run(a, b), a + b)
+    with pytest.raises(RuntimeError, match="this version is not compiled ahead"):
+        run(*cpu_call(8))
+    assert not files_in(cache)
