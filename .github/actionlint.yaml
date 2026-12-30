@@ -1,2 +1,2 @@
 self-hosted-runner:
-  labels: [aklr-cpu-8, aklr-gpu-mi300x, aklr-gpu-mi355x]
+  labels: [aklr-cpu-8core, aklr-gpu-mi300x, aklr-gpu-mi355x]

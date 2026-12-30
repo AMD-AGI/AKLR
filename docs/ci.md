@@ -118,7 +118,7 @@ python3 -m aklr evaluate --tasks static_check --out <目录>
 
 ### 4.2 tests（已实现）
 
-tests 测框架，见 [../tests/README.md](../tests/README.md)。它在没有 GPU 的 `aklr-cpu-8` 上运行，镜像是 `stack.json` 的 `aiter_image`。镜像的名字由 `plan` 给出，所以它要等 `plan`。
+tests 测框架，见 [../tests/README.md](../tests/README.md)。它在没有 GPU 的 `aklr-cpu-8core` 上运行，镜像是 `stack.json` 的 `aiter_image`。镜像的名字由 `plan` 给出，所以它要等 `plan`。
 
 下面的测试在 CI 里会跳过。改到它们测的代码时，要在有 GPU 的机器上自己运行：
 
@@ -157,8 +157,8 @@ flowchart TB
 | 步骤 | 页面上的名字，以 vLLM 为例 | 在哪里运行 |
 |---|---|---|
 | `plan` | `plan` | GitHub 的机器 |
-| `build wheel` | `vllm / wheel / build wheel` | `aklr-cpu-8` |
-| `cpu-8core` | `vllm / static_check` | `aklr-cpu-8` |
+| `build wheel` | `vllm / wheel / build wheel` | `aklr-cpu-8core` |
+| `cpu-8core` | `vllm / static_check` | `aklr-cpu-8core` |
 | `gpu` | `vllm / GPU tasks (MI300X)`、`vllm / GPU tasks (MI355X)` | `aklr-gpu-mi300x`、`aklr-gpu-mi355x` |
 | `speed` | `vllm / speed` | GitHub 的机器 |
 | `publish` | `publish (vllm)` | GitHub 的机器 |
@@ -322,9 +322,9 @@ python3 -m pip wheel . --no-deps --wheel-dir <目录>
 
 ### 8.2 机器
 
-- `aklr-cpu-8` 是 SaFE 上 `global-cpu` 里的一组 runner，每个 8 核、32 GB 内存。标签末尾的数字是核数。它们上面的 job 都要在容器里运行：容器里是 root，留下的文件只有 root 能删除，不在容器里的 job 清理不掉。
+- `aklr-cpu-8core` 是 SaFE 上 `global-cpu` 里的一组 runner，每个 8 核、32 GB 内存。标签末尾是核数。它们上面的 job 都要在容器里运行：容器里是 root，留下的文件只有 root 能删除，不在容器里的 job 清理不掉。
 - 一个 GPU job 占用一整台机器，机器不够时排队。开始时发现有人在用 GPU，job 就失败，之后重新运行即可。
-- `publish` 用到机器人的私钥，不能放到 `aklr-cpu-8` 上，因为那里也运行 PR 的代码。
+- `publish` 用到机器人的私钥，不能放到 `aklr-cpu-8core` 上，因为那里也运行 PR 的代码。
 
 ### 8.3 依赖
 

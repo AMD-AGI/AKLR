@@ -45,7 +45,7 @@ jobs:
       fail-fast: ${{ github.event_name == 'pull_request' }}
       matrix:
         task: [static_check]  # race is left out for now: LEFT_OUT of plugin_ci.py
-    runs-on: aklr-cpu-8
+    runs-on: aklr-cpu-8core
     timeout-minutes: 1440
     container: ${{ inputs.image }}
     env:
