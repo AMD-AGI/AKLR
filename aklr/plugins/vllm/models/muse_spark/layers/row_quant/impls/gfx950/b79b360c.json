@@ -1,0 +1,47 @@
+{
+  "operator": "vllm.muse_spark_row_quant@1",
+  "description": "vLLM's MuseSpark1xMoE pooled rows as the MXFP4 rows its experts take: each row's pre-expert RMSNorm (fp32, times norm_weight + gain_center, rounded to hidden_states' dtype), then rounded to MXFP4 as aiter rounds an expert's input, fp4 values at an e8m0 scale per 32. It returns two tensors: a1, each row's fp4 pairs in column order, and a1_scale, its scale bytes.",
+  "authors": [
+    "fanxingran"
+  ],
+  "arch": "gfx950",
+  "workloads": [
+    {
+      "operator": "vllm.muse_spark_row_quant@1",
+      "axes": {
+        "m": {
+          "fixed": 1024
+        },
+        "d": {
+          "fixed": 4096
+        }
+      },
+      "inputs": {
+        "hidden_states": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "norm_weight": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "eps": {
+          "scalar": 1e-05
+        },
+        "gain_center": {
+          "scalar": 1.0
+        }
+      }
+    }
+  ],
+  "language": "flydsl",
+  "requires": {
+    "flydsl": ">=0.3.2"
+  },
+  "entry": "kernel.py::run",
+  "sources": {
+    "kernel.py": "\"\"\"FlyDSL Muse Spark row quantization: the pre-expert RMSNorm and the MXFP4 rounding of pooled rows, a row of\nFP4 pairs and one of scales a token.\n\nA token-sharded step gathers the MoE's pooled rows from every rank, 2 * D bytes a row, and the experts then\nnormalize and quantize each routed row. Normalized and quantized on the rank that holds them, the rows gather as\nD / 2 + D / 32 bytes: a row's FP4 pairs in column order, and a scale byte per 32 values. The arithmetic is\nmuse_spark_moe_owned's gather's (its _normalize_rows and _quantize_values, in the same thread layout): the RMSNorm in\nFP32 rounded to BF16 as vLLM's fused_rmsnorm_expand writes it, then the MXFP4 of each 32 values.\n\"\"\"\n\nimport functools\n\nimport numpy as np\nimport torch\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nfrom flydsl.expr import rocdl, gpu\nfrom flydsl.expr.typing import T, ReductionOp\nfrom flydsl.extension.coop.warp import warp_reduce\n\n\ndef _ptr(addr, dtype, alignment=4):\n    return fx.inttoptr(fx.PointerType.get(dtype.ir_type, fx.AddressSpace.Global, alignment), fx.Int64(addr))\n\n\ndef _store(addr, offset, value, dtype=fx.Int32):\n    fx.ptr_store(dtype(value), fx.add_offset(_ptr(addr, dtype, dtype.width // 8), offset))\n\n\ndef _load4(addr, offset, CACHE=0):\n    rsrc = rocdl.get_buffer_rsrc(rocdl.make_buffer_ptr(_ptr(addr, fx.Int32, 16)))\n    return fx.Vector(rocdl.raw_ptr_buffer_load(T.i32x4, rsrc, fx.Int32(offset) * 4, fx.Int32(0), CACHE))\n\n\ndef _float_bits(value):\n    return fx.Int32(value).bitcast(fx.Float32)\n\n\ndef _round_bf16(v):\n    # Round to nearest even, as a BF16 store of the FP32 value rounds it.\n    bits = v.bitcast(fx.Int32)\n    bits = (bits + 0x7FFF + ((bits >> 16) & 1)) & fx.Int32(-65536)\n    return bits.bitcast(fx.Float32)\n\n\ndef _norm_gains(Wn, tid, HALVES, GAIN):\n    # This thread's eight columns per half of (weight + gain_center), in FP32.\n    gains = []\n    for h in range(HALVES):\n        raw = _load4(Wn, (h * 256 + tid) * 4).bitcast(fx.BFloat16)\n        gains.append([fx.Float32(raw[j]) + _float_bits(GAIN) for j in range(8)])\n    return gains\n\n\ndef _normalize_rows(loaded, gains, red, tid, D, EPS):\n    \"\"\"Each row's RMSNorm over the workgroup's 256 threads, as BF16-exact FP32 values.\"\"\"\n    wave = tid // 64\n    values = [[[fx.Float32(raw.bitcast(fx.BFloat16)[j]) for j in range(8)] for raw in row] for row in loaded]\n    for u, row in enumerate(values):\n        s = fx.Float32(0.0)\n        for vals in row:\n            for v in vals:\n                s = s + v * v\n        # every lane holds the wave's sum and stores the same word\n        s = warp_reduce(s, ReductionOp.ADD, width=64)\n        fx.ptr_store(s, fx.add_offset(red, u * 4 + wave))\n    gpu.barrier()\n    normalized = []\n    for u, row in enumerate(values):\n        total = fx.Float32(fx.ptr_load(fx.add_offset(red, u * 4)))\n        for w in range(1, 4):\n            total = total + fx.Float32(fx.ptr_load(fx.add_offset(red, u * 4 + w)))\n        rstd = fx.rsqrt(total * (1.0 / D) + _float_bits(EPS))\n        normalized.append([[_round_bf16(v * rstd * g) for v, g in zip(vals, gains[h])] for h, vals in enumerate(row)])\n    # the next rows reuse red\n    gpu.barrier()\n    return normalized\n\n\ndef _input_max(a, b):\n    return fx.Float32(fx.maxnumf(a, b))\n\n\ndef _amax_reduce(a, steps):\n    # Nonnegative finite float bit patterns have the same unsigned ordering.\n    # The gfx950 subgroup collective folds DPP moves into native max ops.\n    return warp_reduce(a.bitcast(fx.Uint32), ReductionOp.MAX, width=1 << steps).bitcast(fx.Float32)\n\n\ndef _quantize_values(values):\n    # Four adjacent lanes own one complete 32-value MXFP4 scale group.\n    a = fx.absf(values[0])\n    for j in range(1, 8):\n        a = _input_max(a, fx.absf(values[j]))\n    a = _amax_reduce(a, 2)\n    a = _input_max(a, fx.Float32(1.0e-10))\n    bits = a.bitcast(fx.Int32)\n    exponent = ((bits >> 23) & 255) - 2 + ((bits & 0x7fffff) > 0x400000).select(fx.Int32(1), fx.Int32(0))\n    scale = (exponent << 23).bitcast(fx.Float32)\n    packed = fx.Int32(0)\n    for j in range(4):\n        packed = fx.Int32(rocdl.cvt_scalef32_pk_fp4_f32(T.i32, packed, values[j * 2], values[j * 2 + 1], scale, j))\n    return packed, exponent\n\n\n@flyc.kernel\ndef _norm_quant(X: fx.Int64, Wn: fx.Int64, P: fx.Int64, S: fx.Int64, N: fx.Int32,\n                D: fx.Constexpr[int], EPS: fx.Constexpr[int], GAIN: fx.Constexpr[int],\n                BLOCKS: fx.Constexpr[int], UNROLL: fx.Constexpr[int]):\n    # A workgroup's 256 threads hold a row's 4096 values, eight a thread and half; it walks the rows\n    # bid, bid + BLOCKS, ..., UNROLL at a time. A row out: D / 8 words of FP4 pairs in P, D / 32 scale bytes in S.\n    tid = fx.Int32(fx.thread_idx.x)\n    bid = fx.Int32(fx.block_idx.x)\n    smem = fx.SharedAllocator()\n    red = fx.recast_iter(fx.Float32, smem.allocate(UNROLL * 4 * 4, alignment=16).peek().ptr)\n    HALVES = D // 2048\n    gains = _norm_gains(Wn, tid, HALVES, GAIN)\n    for it in range((N - bid + BLOCKS * UNROLL - 1) // (BLOCKS * UNROLL)):\n        rows = []\n        for u in fx.range_constexpr(UNROLL):\n            row = bid + (fx.Int32(it) * UNROLL + u) * BLOCKS\n            valid = row < N\n            rows.append((valid.select(row, fx.Int32(0)), valid))\n        # every load of an iteration is issued before its quantization; a row past the last reads row 0 and\n        # stores nothing\n        loaded = [[_load4(X, (row * (D // 8) + h * 256 + tid) * 4) for h in range(HALVES)] for row, _ in rows]\n        normalized = _normalize_rows(loaded, gains, red, tid, D, EPS)\n        for u in fx.range_constexpr(UNROLL):\n            row, valid = rows[u]\n            for h in fx.range_constexpr(HALVES):\n                packed, exponent = _quantize_values(normalized[u][h])\n                c8 = h * 256 + tid\n                if valid:\n                    _store(P, row * (D // 8) + c8, packed)\n                    if c8 % 4 == 0:\n                        _store(S, row * (D // 32) + c8 // 4, exponent, fx.Uint8)\n\n\n@functools.cache\ndef _build(D, EPS, GAIN, BLOCKS, UNROLL):\n    if D % 2048:\n        raise ValueError(f\"{D} values a row: this build takes a multiple of 2048\")\n\n    @flyc.jit\n    def launch(X: fx.Int64, Wn: fx.Int64, P: fx.Int64, S: fx.Int64, N: fx.Int32, Enabled: fx.Int32, stream: fx.Stream):\n        \"\"\"The rows' RMSNorm and MXFP4.\"\"\"\n        # flyc.compile also calls the compiled host wrapper once. Its dry call\n        # has no input tensors yet; every real invocation sets Enabled to one.\n        if Enabled != 0:\n            _norm_quant(X, Wn, P, S, N, D, EPS, GAIN, BLOCKS, UNROLL).launch(grid=(BLOCKS,), block=(256,), stream=stream)\n\n    return flyc.compile(launch, 0, 0, 0, 0, 0, 0, fx.Stream(None))\n\n\ndef run(hidden_states, norm_weight, eps, gain_center):\n    \"\"\"``hidden_states`` ([N, D] BF16, contiguous) normalized by the pre-expert RMSNorm (``norm_weight`` +\n    ``gain_center`` its gain) and quantized to MXFP4: a row's FP4 pairs in column order, [N, D / 2] bytes, and its\n    scale bytes, [N, D / 32].\"\"\"\n    N, D = int(hidden_states.shape[0]), int(hidden_states.shape[1])\n    if not hidden_states.is_contiguous():\n        raise ValueError(\"the rows are contiguous\")\n    pairs = torch.empty((N, D // 2), dtype=torch.uint8, device=hidden_states.device)\n    scales = torch.empty((N, D // 32), dtype=torch.uint8, device=hidden_states.device)\n    bits = lambda value: int(np.float32(value).view(np.int32))\n    compiled = _build(D, bits(eps), bits(gain_center), 512, 2)\n    compiled(\n        hidden_states.data_ptr(),\n        norm_weight.data_ptr(),\n        pairs.data_ptr(),\n        scales.data_ptr(),\n        N,\n        1,\n        fx.Stream(torch.cuda.current_stream()),\n    )\n    return pairs, scales\n"
+  }
+}
