@@ -24,28 +24,35 @@ tar -xzf runner.tar.gz
 rm runner.tar.gz
 
 # The runner runs this before each job, and the job fails if it does. It is on the machine, so no pull request
-# can change it: whatever a workflow says, the machine takes the jobs of refactor/main alone, and no fork's.
+# can change it: whatever a workflow says, the machine takes the jobs of main and refactor/main alone, and no fork's.
 cat > check_job.sh << 'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 case $GITHUB_EVENT_NAME in
   pull_request)
     from=$(jq -r '.pull_request.head.repo.full_name + " into " + .pull_request.base.ref' "$GITHUB_EVENT_PATH")
-    allowed="$GITHUB_REPOSITORY into refactor/main"
+    allowed=("$GITHUB_REPOSITORY into main" "$GITHUB_REPOSITORY into refactor/main")
     ;;
   push | workflow_dispatch)
     from=$GITHUB_REF
-    allowed=refs/heads/refactor/main
+    allowed=(refs/heads/main refs/heads/refactor/main)
+    ;;
+  schedule)  # the benchmarks' scheduled runs, which GitHub starts on the default branch
+    from="schedule on $GITHUB_REF"
+    allowed=("schedule on refs/heads/main")
     ;;
   *)
     from=$GITHUB_EVENT_NAME
-    allowed='pull_request, push or workflow_dispatch'
+    allowed=(pull_request push workflow_dispatch schedule)
     ;;
 esac
-if [[ $from != "$allowed" ]]; then
-  echo "::error::this runner takes no job of: $from. It takes: $allowed"
-  exit 1
-fi
+for one in "${allowed[@]}"; do
+  if [[ $from == "$one" ]]; then
+    exit 0
+  fi
+done
+echo "::error::this runner takes no job of: $from. It takes: $(IFS=,; echo "${allowed[*]}")"
+exit 1
 EOF
 chmod +x check_job.sh
 echo "ACTIONS_RUNNER_HOOK_JOB_STARTED=$directory/check_job.sh" >> .env

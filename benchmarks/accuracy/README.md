@@ -26,7 +26,7 @@ flowchart TD
 
 ### 1.1 Manual Trigger
 
-Open the [AKLR-accuracy-ci workflow](https://github.com/AMD-AGI/AKLR/actions/workflows/accuracy-ci.yaml) and click **Run workflow**. Only the reviewers in `main`'s [`allowlist.yaml`](../allowlist.yaml) may start or re-run a manual run, and only from `main` or `refactor/main` (the GPU runners take only `refactor/main`'s jobs until it merges into `main`); only `main`'s runs publish. Re-run with **Re-run all jobs**: a re-run that reuses the plan skips sweep and report.
+Open the [AKLR-accuracy-ci workflow](https://github.com/AMD-AGI/AKLR/actions/workflows/accuracy-ci.yaml) and click **Run workflow**. Only the reviewers in `main`'s [`allowlist.yaml`](../allowlist.yaml) may start or re-run a manual run, and only from `main` or `refactor/main` (the GPU runners take the jobs of these two branches alone); only `main`'s runs publish. Re-run with **Re-run all jobs**: a re-run that reuses the plan skips sweep and report.
 
 | Setting / input | Default | Meaning |
 | --- | --- | --- |

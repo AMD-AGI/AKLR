@@ -26,7 +26,7 @@ flowchart TD
 
 ### 1.1 手动触发
 
-打开 [AKLR-accuracy-ci workflow](https://github.com/AMD-AGI/AKLR/actions/workflows/accuracy-ci.yaml)，点击 **Run workflow**。只有 `main` 上 [`allowlist.yaml`](../allowlist.yaml) 中的 reviewer 可以手动运行或 re-run，且只能选择 `main` 或 `refactor/main`（`refactor/main` 合入 `main` 之前，GPU runner 只接 `refactor/main` 的 job）；只有 `main` 的运行会发布。重跑请用 **Re-run all jobs**：沿用旧 plan 的重跑会跳过 sweep 和 report。
+打开 [AKLR-accuracy-ci workflow](https://github.com/AMD-AGI/AKLR/actions/workflows/accuracy-ci.yaml)，点击 **Run workflow**。只有 `main` 上 [`allowlist.yaml`](../allowlist.yaml) 中的 reviewer 可以手动运行或 re-run，且只能选择 `main` 或 `refactor/main`（GPU runner 只接这两个分支的 job）；只有 `main` 的运行会发布。重跑请用 **Re-run all jobs**：沿用旧 plan 的重跑会跳过 sweep 和 report。
 
 | 页面设置 / 输入名 | 默认值 | 含义 |
 | --- | --- | --- |
