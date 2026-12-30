@@ -44,7 +44,12 @@ class CommitGdnReplayssmCircularInitializer(Initializer):
         length, value_dim, key_dim = sizes["ring_len"], sizes["value_dim"], sizes["key_dim"]
 
         def normal(*shape: int) -> torch.Tensor:
+            if not torch.cuda.is_available():  # compiling ahead, without one, reads no values
+                return torch.empty(shape, dtype=torch.bfloat16)
             return torch.randn(shape, generator=generator, device=device)
+
+        def rounding(values: torch.Tensor) -> torch.Tensor:
+            return values - values.to(torch.bfloat16) if torch.cuda.is_available() else values
 
         def below(high: int, count: int) -> torch.Tensor:
             return torch.randint(high, (count,), generator=generator, device=device)
@@ -64,8 +69,8 @@ class CommitGdnReplayssmCircularInitializer(Initializer):
                 "d_cache": update,
                 "k_cache": key,
                 "g_cache": -torch.rand(layers, rows, v_heads, length, generator=generator, device=device),
-                "d_residual_cache": update - update.to(torch.bfloat16),
-                "k_residual_cache": key - key.to(torch.bfloat16),
+                "d_residual_cache": rounding(update),
+                "k_residual_cache": rounding(key),
                 "state_batch_indices": state_slots,
                 "replay_indices": distinct(rows, sequences),
                 "write_pos": below(length // 4 + 1, rows),

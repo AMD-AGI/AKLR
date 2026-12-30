@@ -43,6 +43,8 @@ def _inputs(workload: Workload, sizes: dict[str, int], draw: torch.Generator) ->
             made[name] = value.value
         elif value == TensorValue(dtype=None):
             made[name] = None
+        elif not torch.cuda.is_available():  # compiling ahead, without one, reads no values
+            made[name] = torch.empty(shapes[name], dtype=torch.bfloat16)
         else:
             scale = h**-0.5 if name == "qk_weight" else 1.0
             made[name] = (scale * torch.randn(shapes[name], generator=draw)).to(torch.bfloat16)

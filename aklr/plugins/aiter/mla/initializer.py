@@ -21,6 +21,7 @@ SCHEDULE = (
     "reduce_partial_map",
 )
 MAX_ROWS = 16384  # the most rows the engine batches, which it sizes aiter's schedule for
+MI355X_CUS = 256  # what a schedule is sized for where there is no GPU to ask
 # the KV cache's sizes: triton compiles a kernel one way for a cache within 2 GB and another past it
 CACHES_MB = (ROTATING_BUFFER_MB, 4096)
 
@@ -80,11 +81,26 @@ def _plain(trace: str, step: list[list[int]], ranks: int, rank: int, drawn: torc
     }
 
 
+def _unfilled_schedule(tiles: int, device: torch.device) -> dict[str, torch.Tensor]:
+    """A schedule of as many tiles of queries, its buffers of aiter's sizes and not filled: for compiling
+    ahead without a GPU, which reads no values. aiter makes none there.
+    """
+    splits = MI355X_CUS
+    sizes = ((2,), (splits + 1,), (tiles + splits - 1, 8), (tiles + 1,), (tiles, 2), (tiles + splits,))
+    types = (torch.uint64, *(torch.int32,) * 5)
+    return {
+        name: torch.empty(size, dtype=dtype, device=device)
+        for name, size, dtype in zip(SCHEDULE, sizes, types, strict=True)
+    }
+
+
 def _sparse_schedule(inputs: dict[str, Any], longest: int) -> dict[str, torch.Tensor]:
     """aiter's schedule for these inputs, as the engine makes it for sparse attention:
     buffers sized once for MAX_ROWS rows, filled for this call's rows. On the GPU wherever the inputs are, as
     aiter makes it there.
     """
+    if not torch.cuda.is_available():
+        return _unfilled_schedule(MAX_ROWS, inputs["q"].device)
     from aiter import get_mla_metadata_info_v1, get_mla_metadata_v1  # on use: AKLR also loads without aiter
 
     q, kv = inputs["q"], inputs["kv_buffer"]
@@ -126,6 +142,9 @@ def _plain_schedule(inputs: dict[str, Any]) -> dict[str, Any]:
     as many parts a request at most as the GPU has CUs, which it passes as num_kv_splits too, round robin
     with context parallel. On the GPU, as _sparse_schedule's.
     """
+    if not torch.cuda.is_available():
+        tiles = (inputs["kv_indptr"].shape[0] - 1) * inputs["max_seqlen_q"]
+        return _unfilled_schedule(tiles, inputs["q"].device) | {"num_kv_splits": MI355X_CUS}
     from aiter import get_mla_metadata_info_v1, get_mla_metadata_v1  # on use: AKLR also loads without aiter
 
     q, kv, queries = inputs["q"], inputs["kv_buffer"], inputs["max_seqlen_q"]
@@ -305,7 +324,9 @@ class MlaDecodeFwdInitializer(Initializer):
         groups = []
         for megabytes in CACHES_MB:
             pages = max(fullest, -(-megabytes * 2**20 // entry_bytes))
-            cache = torch.randn(pages, 1, 1, d_qk, generator=generator).to(dtype["kv_buffer"])
+            cache = torch.empty(pages, 1, 1, d_qk, dtype=dtype["kv_buffer"])
+            if torch.cuda.is_available():  # compiling ahead, without one, reads no values
+                cache.copy_(torch.randn(cache.shape, generator=generator))
             for trace, topk, step in steps:
                 if any(kv < q for q, kv in step):
                     raise ValueError(f"{trace}: {step}: a request's kv is at least its q")

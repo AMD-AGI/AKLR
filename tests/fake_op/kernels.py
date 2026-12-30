@@ -193,6 +193,50 @@ amdhsa.version: [1, 2]
 ...
     .end_amdgpu_metadata
 """
+# A triton kernel whose entry compiles as precompile does and launches nothing, so that it runs on any
+# machine. Each number of rows is a version of its own.
+TRITON_SOURCE = """import triton
+import triton.language as tl
+
+
+@triton.jit
+def add(a, b, y, n, ROWS: tl.constexpr):
+    i = tl.program_id(0) * 64 + tl.arange(0, 64)
+    tl.store(y + i, tl.load(a + i, mask=i < n) + tl.load(b + i, mask=i < n), mask=i < n)
+
+
+def precompile(a, b, negate=False):
+    add.warmup(a, b, a, a.numel(), a.shape[0], grid=(1,))
+
+
+def run(a, b, negate=False):
+    precompile(a, b)
+    return -(a + b) if negate else a + b
+"""
+# A flydsl kernel as TRITON_SOURCE is one of triton. Each number of rows is a version of its own.
+FLYDSL_SOURCE = """import flydsl.compiler as flyc
+import flydsl.expr as fx
+
+
+@flyc.kernel
+def add_kernel(a: fx.Tensor, b: fx.Tensor, y: fx.Tensor, rows: fx.Constexpr[int]):
+    i = fx.block_idx.x * 64 + fx.thread_idx.x
+    y[i] = a[i] + b[i] * float(rows)
+
+
+@flyc.jit
+def add(a: fx.Tensor, b: fx.Tensor, y: fx.Tensor, rows: fx.Constexpr[int], stream: fx.Stream):
+    add_kernel(a, b, y, rows).launch(grid=(1, 1, 1), block=(64, 1, 1), stream=stream)
+
+
+def precompile(a, b, negate=False):
+    flyc.compile(add, a.view(-1), b.view(-1), a.view(-1), a.shape[0], fx.Stream(None))
+
+
+def run(a, b, negate=False):
+    precompile(a, b)
+    return -(a + b) if negate else a + b
+"""
 ASM_ENTRY = """import struct
 
 import torch
@@ -263,6 +307,20 @@ def kernel_file(workloads: list[dict], source: str = SOURCE) -> dict:
         "requires": {"triton": ">=0"},
         "entry": "kernel.py::run",
         "sources": {"kernel.py": source},
+    }
+
+
+def triton_kernel_file(workloads: list[dict]) -> dict:
+    """A kernel file's JSON of TRITON_SOURCE."""
+    return kernel_file(workloads, TRITON_SOURCE) | {"precompile": "kernel.py::precompile"}
+
+
+def flydsl_kernel_file(workloads: list[dict]) -> dict:
+    """A kernel file's JSON of FLYDSL_SOURCE."""
+    return kernel_file(workloads, FLYDSL_SOURCE) | {
+        "language": "flydsl",
+        "requires": {"flydsl": ">=0.3.2"},
+        "precompile": "kernel.py::precompile",
     }
 
 

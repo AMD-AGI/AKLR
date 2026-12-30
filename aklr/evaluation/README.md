@@ -74,7 +74,7 @@ kernel 文件必须放在算子目录的 `impls/<架构>/` 下，目录名里的
 
 一个 kernel 依次经过 7 个 task：`static_check`、`correctness`、`cudagraph`、`torch_compile`、`waitcheck`、`race`、`performance`。
 
-前 6 个给出通过或不通过，`performance` 只给出耗时。`static_check` 和 `race` 不需要 GPU。
+前 6 个给出通过或不通过，`performance` 只给出耗时。`static_check`、`waitcheck` 和 `race` 不需要 GPU。
 
 每个 task 检查什么，以及计划中的 task，见 [TASK_LIST.md](TASK_LIST.md)。
 
@@ -92,7 +92,7 @@ kernel 文件必须放在算子目录的 `impls/<架构>/` 下，目录名里的
    - 一条 workload 的 `ranks` 是它需要的 GPU 数量。评测在 `--devices` 的前 `ranks` 张 GPU 上各启动一个进程，这些进程组成一个 torch.distributed 进程组，其中每个进程称为一个 rank。
    - 每个进程开始时调用 Reference 和 Baseline 的 `setup()`，全部 task 通过后调用 `teardown()`。
    - 所有 rank 都通过，这条 workload 才算通过。耗时取最慢的 rank。
-7. 每个 kernel 按顺序经过各个 task。`static_check` 在主进程里运行，`race` 在模拟 GPU 的进程里运行，其余 task 在一个新的进程里运行，每个 kernel 一个进程。
+7. 每个 kernel 按顺序经过各个 task。`static_check` 和 `waitcheck` 在主进程里运行，`race` 在模拟 GPU 的进程里运行，其余 task 在一个新的进程里运行，每个 kernel 一个进程。
 8. 一个 kernel 在某个 task 上只要有一条 workload 没通过，就不再运行后面的 task。
 9. 一个 kernel 在一个 task 上最多运行 30 分钟。进程报错、意外退出或超时，在这个进程里评测的 workload 在这个 task 上都记为不通过，原因写进报告。`race` 不同：最多运行 5 分钟，报错或超时不算不通过，见 [TASK_LIST.md](TASK_LIST.md) 第 1.6 节。
 10. 报告和结果文件不等全部 kernel 结束才写：kernel 按顺序评测完一个，就写出一个。
