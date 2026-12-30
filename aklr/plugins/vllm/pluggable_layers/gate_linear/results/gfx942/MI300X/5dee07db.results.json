@@ -6,9 +6,9 @@
   "repeats": 3,
   "hashes": {
     "kernel": "a7486cf38bb4c41e5a19ad5a40d8e093b0dc61bab5803dfdaba30d1ccf585b42",
-    "operator": "e6f495b9902f12896e6c6f78ae5f5bf4151f4986efc90883da6a3f8210947fb7",
+    "operator": "8228da4dbcca3776b3175b73be89a1de65fce31751451bb6ccdf8822e990390c",
     "reference": "4e34218163dbc8f919f54185e70666c51627c717af02d29a4e66ddd12a4d8708",
-    "baseline": "85795479ff4637081882d582fa6825c37caea322790e80c57179f0bce78b7632",
+    "baseline": "aae5d7d926c554b162678394e35ae86c1c48d3d862199038963ee1af7741576a",
     "initializer": "c5fcd4c6a38271af9ce677f3286282b528eabe97583f41b45431dabda3383861",
     "traces": {"traces/m_33_64.json": "4707b9218359d0279572a0b0f03100ab8da37e1c9fdcb755619ed34019a9d09f"}
   },
@@ -36,7 +36,7 @@
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006658, "baseline_ms": 0.007495}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006645, "baseline_ms": 0.007495}}
       ]
     },
     {
@@ -63,7 +63,7 @@
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006447, "baseline_ms": 0.00746}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006453, "baseline_ms": 0.007456}}
       ]
     }
   ]

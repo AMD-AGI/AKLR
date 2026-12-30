@@ -1,0 +1,342 @@
+{
+  "operator": "vllm.minimax_m3_dspark_swiglu_mxfp8@1",
+  "description": "One launch: a program reads 64 rows of 32 columns of both halves, computes the activation in float32, and writes the group's MXFP8 scales and codes. No bf16 activation goes to memory.",
+  "authors": [
+    "kyle-256"
+  ],
+  "arch": "gfx950",
+  "workloads": [
+    {
+      "operator": "vllm.minimax_m3_dspark_swiglu_mxfp8@1",
+      "axes": {
+        "m": {
+          "fixed": 7
+        },
+        "gate_up": {
+          "fixed": 6144
+        }
+      },
+      "inputs": {
+        "gate_up": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "limit": {
+          "scalar": 7.0
+        },
+        "alpha": {
+          "scalar": 1.702
+        },
+        "beta": {
+          "scalar": 1.0
+        }
+      }
+    },
+    {
+      "operator": "vllm.minimax_m3_dspark_swiglu_mxfp8@1",
+      "axes": {
+        "m": {
+          "fixed": 14
+        },
+        "gate_up": {
+          "fixed": 6144
+        }
+      },
+      "inputs": {
+        "gate_up": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "limit": {
+          "scalar": 7.0
+        },
+        "alpha": {
+          "scalar": 1.702
+        },
+        "beta": {
+          "scalar": 1.0
+        }
+      }
+    },
+    {
+      "operator": "vllm.minimax_m3_dspark_swiglu_mxfp8@1",
+      "axes": {
+        "m": {
+          "fixed": 21
+        },
+        "gate_up": {
+          "fixed": 6144
+        }
+      },
+      "inputs": {
+        "gate_up": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "limit": {
+          "scalar": 7.0
+        },
+        "alpha": {
+          "scalar": 1.702
+        },
+        "beta": {
+          "scalar": 1.0
+        }
+      }
+    },
+    {
+      "operator": "vllm.minimax_m3_dspark_swiglu_mxfp8@1",
+      "axes": {
+        "m": {
+          "fixed": 28
+        },
+        "gate_up": {
+          "fixed": 6144
+        }
+      },
+      "inputs": {
+        "gate_up": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "limit": {
+          "scalar": 7.0
+        },
+        "alpha": {
+          "scalar": 1.702
+        },
+        "beta": {
+          "scalar": 1.0
+        }
+      }
+    },
+    {
+      "operator": "vllm.minimax_m3_dspark_swiglu_mxfp8@1",
+      "axes": {
+        "m": {
+          "fixed": 42
+        },
+        "gate_up": {
+          "fixed": 6144
+        }
+      },
+      "inputs": {
+        "gate_up": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "limit": {
+          "scalar": 7.0
+        },
+        "alpha": {
+          "scalar": 1.702
+        },
+        "beta": {
+          "scalar": 1.0
+        }
+      }
+    },
+    {
+      "operator": "vllm.minimax_m3_dspark_swiglu_mxfp8@1",
+      "axes": {
+        "m": {
+          "fixed": 56
+        },
+        "gate_up": {
+          "fixed": 6144
+        }
+      },
+      "inputs": {
+        "gate_up": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "limit": {
+          "scalar": 7.0
+        },
+        "alpha": {
+          "scalar": 1.702
+        },
+        "beta": {
+          "scalar": 1.0
+        }
+      }
+    },
+    {
+      "operator": "vllm.minimax_m3_dspark_swiglu_mxfp8@1",
+      "axes": {
+        "m": {
+          "fixed": 84
+        },
+        "gate_up": {
+          "fixed": 6144
+        }
+      },
+      "inputs": {
+        "gate_up": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "limit": {
+          "scalar": 7.0
+        },
+        "alpha": {
+          "scalar": 1.702
+        },
+        "beta": {
+          "scalar": 1.0
+        }
+      }
+    },
+    {
+      "operator": "vllm.minimax_m3_dspark_swiglu_mxfp8@1",
+      "axes": {
+        "m": {
+          "fixed": 112
+        },
+        "gate_up": {
+          "fixed": 6144
+        }
+      },
+      "inputs": {
+        "gate_up": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "limit": {
+          "scalar": 7.0
+        },
+        "alpha": {
+          "scalar": 1.702
+        },
+        "beta": {
+          "scalar": 1.0
+        }
+      }
+    },
+    {
+      "operator": "vllm.minimax_m3_dspark_swiglu_mxfp8@1",
+      "axes": {
+        "m": {
+          "fixed": 168
+        },
+        "gate_up": {
+          "fixed": 6144
+        }
+      },
+      "inputs": {
+        "gate_up": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "limit": {
+          "scalar": 7.0
+        },
+        "alpha": {
+          "scalar": 1.702
+        },
+        "beta": {
+          "scalar": 1.0
+        }
+      }
+    },
+    {
+      "operator": "vllm.minimax_m3_dspark_swiglu_mxfp8@1",
+      "axes": {
+        "m": {
+          "fixed": 224
+        },
+        "gate_up": {
+          "fixed": 6144
+        }
+      },
+      "inputs": {
+        "gate_up": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "limit": {
+          "scalar": 7.0
+        },
+        "alpha": {
+          "scalar": 1.702
+        },
+        "beta": {
+          "scalar": 1.0
+        }
+      }
+    },
+    {
+      "operator": "vllm.minimax_m3_dspark_swiglu_mxfp8@1",
+      "axes": {
+        "m": {
+          "fixed": 336
+        },
+        "gate_up": {
+          "fixed": 6144
+        }
+      },
+      "inputs": {
+        "gate_up": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "limit": {
+          "scalar": 7.0
+        },
+        "alpha": {
+          "scalar": 1.702
+        },
+        "beta": {
+          "scalar": 1.0
+        }
+      }
+    },
+    {
+      "operator": "vllm.minimax_m3_dspark_swiglu_mxfp8@1",
+      "axes": {
+        "m": {
+          "fixed": 672
+        },
+        "gate_up": {
+          "fixed": 6144
+        }
+      },
+      "inputs": {
+        "gate_up": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "limit": {
+          "scalar": 7.0
+        },
+        "alpha": {
+          "scalar": 1.702
+        },
+        "beta": {
+          "scalar": 1.0
+        }
+      }
+    }
+  ],
+  "language": "triton",
+  "requires": {
+    "triton": ">=3.8.0"
+  },
+  "entry": "kernel.py::run",
+  "sources": {
+    "kernel.py": "# Carried from vllm 0.35.0 (commit 4cc0dd4cb9): vllm/models/minimax_m3/amd/ops/swiglu_oai.py\n# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: Copyright contributors to the vLLM project\n# Changes from the source: M is not a specialization key (do_not_specialize), so a graph capture at a new row\n# count compiles nothing new.\n\"\"\"SwiGLU-OAI on a split [M, 2I] gate-up fused with the per-32-column MXFP8 quant (E4M3 values, E8M0 scales), one\nlaunch: a program reads [BLOCK_M, 32] of the gate and of the up half, computes the activation in float32, takes its\nrows' group maxima for the scales and writes the E4M3 values and the scales; no bf16 activation goes to memory.\nCarried from vLLM 0.35's ``swiglu_oai_quantize_mxfp8`` (``models/minimax_m3/amd/ops/swiglu_oai.py``), which vLLM runs\nfor the target model's MLP and not for the DSpark draft's.\"\"\"\n\nimport torch\nimport triton\nimport triton.language as tl\n\n\n@triton.jit(do_not_specialize=[\"M\"])\ndef _swiglu_oai_quant_kernel(\n    g_ptr,\n    aq_ptr,\n    as_ptr,\n    M,\n    n_inter,\n    stride_gm,\n    stride_gn,\n    stride_qm,\n    stride_qn,\n    stride_sm,\n    stride_sk,\n    alpha,\n    beta,\n    limit,\n    BLOCK_M: tl.constexpr,\n    FP8_MAX: tl.constexpr,\n    TINY: tl.constexpr,\n):\n    pid_m = tl.program_id(0)\n    pid_b = tl.program_id(1)  # the 32-column group along the activation\n    offs_m = pid_m * BLOCK_M + tl.arange(0, BLOCK_M)\n    offs_c = pid_b * 32 + tl.arange(0, 32)\n    m_mask = offs_m < M\n    gate = tl.load(\n        g_ptr + offs_m[:, None] * stride_gm + offs_c[None, :] * stride_gn, mask=m_mask[:, None], other=0.0\n    ).to(tl.float32)\n    up = tl.load(\n        g_ptr + offs_m[:, None] * stride_gm + (n_inter + offs_c)[None, :] * stride_gn, mask=m_mask[:, None], other=0.0\n    ).to(tl.float32)\n    gate = tl.minimum(gate, limit)\n    up = tl.minimum(tl.maximum(up, -limit), limit)\n    act = gate * tl.sigmoid(alpha * gate) * (up + beta)\n    amax = tl.maximum(tl.max(tl.abs(act), axis=1), TINY)\n    sb = tl.minimum(tl.maximum(tl.ceil(tl.log2(amax / FP8_MAX)) + 127.0, 0.0), 254.0)\n    # 2**(127 - e), the reciprocal of the scale: the scale of byte 0 (2**-127) flushes to zero on CDNA\n    rescale = tl.exp2(127.0 - sb)\n    aq = (act * rescale[:, None]).to(aq_ptr.dtype.element_ty)\n    tl.store(aq_ptr + offs_m[:, None] * stride_qm + offs_c[None, :] * stride_qn, aq, mask=m_mask[:, None])\n    tl.store(as_ptr + offs_m * stride_sm + pid_b * stride_sk, sb.to(tl.uint8), mask=m_mask)\n\n\ndef run(gate_up, limit, alpha, beta):\n    rows, inter = gate_up.shape[0], gate_up.shape[1] // 2\n    x_q = torch.empty((rows, inter), dtype=torch.float8_e4m3fn, device=gate_up.device)\n    x_scale = torch.empty((rows, inter // 32), dtype=torch.uint8, device=gate_up.device)\n    block_m = 64\n    grid = (triton.cdiv(rows, block_m), inter // 32)\n    _swiglu_oai_quant_kernel[grid](\n        gate_up,\n        x_q,\n        x_scale,\n        rows,\n        inter,\n        gate_up.stride(0),\n        gate_up.stride(1),\n        x_q.stride(0),\n        x_q.stride(1),\n        x_scale.stride(0),\n        x_scale.stride(1),\n        float(alpha),\n        float(beta),\n        float(limit),\n        BLOCK_M=block_m,\n        FP8_MAX=float(torch.finfo(torch.float8_e4m3fn).max),\n        TINY=float(torch.finfo(torch.float32).tiny),\n        num_warps=4,\n    )\n    return x_q, x_scale\n"
+  }
+}

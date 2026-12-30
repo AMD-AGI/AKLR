@@ -1,0 +1,85 @@
+{
+  "kernel": "21505899",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "b9ea768ccaf8b4d29ed93bc24dd5f210253b2d8cb10d3546ed71e810394550ed",
+    "operator": "8d7d8a641c01a46377edd24b98053cf265bfa1b16497c66d8e3fe2fca45d7e14",
+    "reference": "53d97f8fdb8461608aa0f0356708a75fbd7e5362bc2d697c775678197c66e21c",
+    "baseline": "36db7afe283da051043b5c29ed3bff34c624b488a136f0ec1784db50a5c67e6c",
+    "initializer": "043f670c32884a54b9e31f1508ce6d8e8f55c18e26a2fbabefcaa8e1fe8a830c",
+    "traces": {}
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_attention_tail@1",
+        "axes": {
+          "m": {"fixed": 8},
+          "heads": {"fixed": 16},
+          "head_dim": {"fixed": 64},
+          "width": {"fixed": 1024},
+          "h": {"fixed": 8192},
+          "ranks": {"fixed": 8}
+        },
+        "inputs": {
+          "attn": {"tensor": {"dtype": "bfloat16"}},
+          "gate": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "o_weight": {"tensor": {"dtype": "bfloat16"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "o_eps": {"scalar": 1e-05},
+          "post_eps": {"scalar": 1e-08},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 1.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01025, "baseline_ms": 0.01969}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_attention_tail@1",
+        "axes": {
+          "m": {"fixed": 16},
+          "heads": {"fixed": 16},
+          "head_dim": {"fixed": 64},
+          "width": {"fixed": 1024},
+          "h": {"fixed": 8192},
+          "ranks": {"fixed": 8}
+        },
+        "inputs": {
+          "attn": {"tensor": {"dtype": "bfloat16"}},
+          "gate": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "o_weight": {"tensor": {"dtype": "bfloat16"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "o_eps": {"scalar": 1e-05},
+          "post_eps": {"scalar": 1e-08},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 1.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01235, "baseline_ms": 0.02008}}
+      ]
+    }
+  ]
+}

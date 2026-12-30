@@ -56,7 +56,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02665, "baseline_ms": 0.04029}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02668, "baseline_ms": 0.04027}}
       ]
     },
     {
@@ -97,7 +97,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03153, "baseline_ms": 0.0474}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03166, "baseline_ms": 0.04746}}
       ]
     }
   ]

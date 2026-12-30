@@ -1,0 +1,37 @@
+{
+  "kernel": "03c9b7ac",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "a155d25714df58d2a76af7e78245448ce17e516b62580dfcd81b09da03bdfc1e",
+    "operator": "14ef83a42232483a63bf1244cc20180d29a11a0a5ace051a51dbf9d159f12937",
+    "reference": "4f1b9598428c123ca9ea102e75a9fdcc854cb3e0cfd63bb3933037712e18e633",
+    "baseline": "511d43d9d41b534f6f414c2d827dff81df15d46e72314a589e4a86df7a874f54",
+    "initializer": "19e351aef615dc04932aec1df0222e8dcd5e56769971f20b6b286a467de74c15",
+    "traces": {"traces/merge_m_1024_16384.jsonl": "5319c2fef22e41e8f99e5ba7b9c38d30d52756f275f0344eb19fd65380d7c80d"}
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "vllm.kimi_k3_dsa_topk_merge@1",
+        "axes": {"m": {"range": [1024, 16384]}, "topk": {"fixed": 2048}, "ranks": {"fixed": 8}},
+        "inputs": {
+          "logits": {"tensor": {"dtype": "float32"}},
+          "topk_indices": {"tensor": {"dtype": "int32"}},
+          "row_starts": {"tensor": {"dtype": "int32"}}
+        },
+        "traces": ["traces/merge_m_1024_16384.jsonl"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.8717, "baseline_ms": 3.706}}
+      ]
+    }
+  ]
+}

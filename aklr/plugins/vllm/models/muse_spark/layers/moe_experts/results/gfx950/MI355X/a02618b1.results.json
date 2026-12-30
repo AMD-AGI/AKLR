@@ -1,0 +1,54 @@
+{
+  "kernel": "a02618b1",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "bd233db73d18072284286aefb814efba6b171b4f461e48fde4306075bf16cb18",
+    "operator": "10a291cceffce1b8e2b1576c7d59f8c9d0eecab2c1264e76b5dee8c51e03ec7c",
+    "reference": "ed3aac20b5cae4c02d09f0dbdf145995d3bd76ca55fb42450675c32ce21e7a90",
+    "baseline": "e7ccac5451c02e3d80e1a0a235dce0eb4a5ec6ff212d8963bc7e074eea965fd3",
+    "initializer": "2ed7fc4350d454c527f8d9fe795ced97ac4232d545b0a9854cb3f6f31162f2e7",
+    "traces": {}
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_owned_experts@1",
+        "axes": {
+          "m": {"fixed": 8192},
+          "r": {"fixed": 8},
+          "d": {"fixed": 4096},
+          "e": {"fixed": 32},
+          "g": {"fixed": 8192},
+          "n": {"fixed": 257},
+          "d_bytes": {"fixed": 2048},
+          "i_bytes": {"fixed": 2048},
+          "d_groups": {"fixed": 128},
+          "i_groups": {"fixed": 128}
+        },
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "topk_ids": {"tensor": {"dtype": "int32"}},
+          "expert_mask": {"tensor": {"dtype": "int32"}},
+          "w1": {"tensor": {"dtype": "float4_e2m1fn_x2"}},
+          "w1_scale": {"tensor": {"dtype": "uint8"}},
+          "w2": {"tensor": {"dtype": "float4_e2m1fn_x2"}},
+          "w2_scale": {"tensor": {"dtype": "uint8"}},
+          "eps": {"scalar": 1e-05},
+          "gain_center": {"scalar": 1.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.4093, "baseline_ms": 0.7843}}
+      ]
+    }
+  ]
+}
