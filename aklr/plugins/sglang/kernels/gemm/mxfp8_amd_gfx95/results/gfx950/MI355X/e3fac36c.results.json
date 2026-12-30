@@ -1,0 +1,39 @@
+{
+  "kernel": "e3fac36c",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "7fd57c6ef35732146750cbae1ed52df616af773ee3862f621afd63af1d272183",
+    "operator": "77fd227a94d7dcd5c4c3b9b66ba702b6eb67c481912c82ed181a8eff00a43eb2",
+    "reference": "3c8e52547a4d0fd377b87dd4a12ccab47d9ee66394574c9b27d6684f4d90871d",
+    "baseline": "ccc037153b317f306d9754e61251c5d29beed9f255dee8a21311d725cc165dd5",
+    "initializer": "95a3b7de818c5a85a5597ff3722a5238b42267ed196afcec4e29aed02b5374de",
+    "traces": {}
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "sglang.dot_scaled_mxfp8_blockscaled_linear@1",
+        "axes": {"m": {"fixed": 1}, "n": {"fixed": 1536}, "k": {"fixed": 6144}, "k_blocks": {"fixed": 192}},
+        "inputs": {
+          "input": {"tensor": {"dtype": "bfloat16"}},
+          "weight": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "weight_scale": {"tensor": {"dtype": "uint8"}},
+          "input_scale": {"tensor": null},
+          "bias": {"tensor": null},
+          "output_dtype": {"scalar": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.003301, "baseline_ms": 0.04162}}
+      ]
+    }
+  ]
+}
