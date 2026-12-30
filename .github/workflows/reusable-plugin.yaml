@@ -92,9 +92,6 @@ jobs:
         if: inputs.plugin == 'aiter'
       - name: install the wheel
         run: python3 -m pip install --no-deps ci-wheel/*.whl  # keeps the image's versions
-      # the one library changed: an image's FlyDSL older than AKLR requires skips the kernels that need more
-      - name: install FlyDSL where the image's is too old
-        run: bash scripts/install_flydsl.sh
       # from /, as the checkout has an aklr too
       - name: check that the runner has the machine
         if: env.MACHINE

@@ -341,7 +341,6 @@ python3 -m pip wheel . --no-deps --wheel-dir <目录>
 ### 8.3 依赖
 
 - 在镜像里安装 AKLR 时加上 `--no-deps`，不改动镜像里的库。tests 例外，它要装上 pytest 等依赖。
-- flydsl 也例外：镜像自带的不满足 `pyproject.toml` 的要求时（SGLang 1.0.0 的是 0.4.2），评测之前用 `scripts/install_flydsl.sh` 装上 0.5.1，即 `stack.json` 的 aiter 固定的版本；满足时保留镜像的（vLLM 0.35.0 的是 0.5.3）。不换掉，评测会跳过要新版本的 kernel。benchmarks 的 `scripts/install_aklr.sh` 也这样装。
 - 升级 `stack.json` 里的 aiter 时，要在安装日志里确认镜像的 Triton 没有被换掉。保留它靠的是 aiter 的 `AITER_USE_SYSTEM_TRITON`，CI 不检查。
 - 用到的 action 都写明 commit，不写 `v4` 这样的 tag，因为 tag 可以被改到别的代码上。Dependabot 每月提一个 PR 来升级，配置是 `.github/dependabot.yml`，GitHub 只读默认分支上的这个文件。
 - GitHub 更推荐用 lockfile 锁定 action，并用 `$/` 引用本仓库的 action。现在没有用：actionlint 还不认识 `$/`，CI 自己的 runner 支不支持也没有验证过。
