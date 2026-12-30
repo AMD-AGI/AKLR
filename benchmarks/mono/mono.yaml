@@ -24,6 +24,8 @@ models:
       mi355x:
         frameworks:
           sglang:
+            # AKLR's GLM-5.3 mono kernels need flydsl>=0.5.1, which stack.json's AITER brings; SGLang 1.0.0's is 0.4.2
+            aiter: stack
             recipe_source:
               kind: inferencex
               repo: SemiAnalysisAI/InferenceX
