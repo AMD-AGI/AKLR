@@ -126,7 +126,9 @@ def _serve(
         try:
             if member is not None:
                 rank, size, port = member
-                store = torch.distributed.TCPStore("127.0.0.1", port, is_master=False)
+                # as init_process_group sets it on a store it makes itself: a store's own is half of it
+                timeout = torch.distributed.constants.default_pg_nccl_timeout
+                store = torch.distributed.TCPStore("127.0.0.1", port, is_master=False, timeout=timeout)
                 torch.distributed.init_process_group("nccl", store=store, rank=rank, world_size=size)
             if start is not None:
                 start()
