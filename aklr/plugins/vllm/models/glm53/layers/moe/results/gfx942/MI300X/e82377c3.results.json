@@ -6,6 +6,10 @@
   "repeats": 3,
   "hashes": {
     "kernel": "6b1a9632c0c861d9ccb9581d5c3064b44e48a1706a025d40d17c4f3ebe30fe98",
+    "operator": "a62cd4c7d24e66a107f317ad58b5a8f870e5985cf49205278cd4545faeb0768f",
+    "reference": "c9627472c4a03119ab02a46e167000dd553a6dc216eda4a1fa146a784aea102d",
+    "baseline": "74e7ec2a2f1a2f59f962729d5ce358db7e701b6329f171d82dcf07070c2f1219",
+    "initializer": "600f4e6f16bbc414cc9100c3fb819901ddda0c453774b9606fd1d1db5aa4c9ed",
     "traces": {"traces/m_1_16.json": "580db34f6ff9be254aa12a584ce498cdc77f198f644f5452d1f7e37962e2a727"}
   },
   "results": [
@@ -41,7 +45,8 @@
         {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01952, "baseline_ms": 0.08529}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01944, "baseline_ms": 0.08516}}
       ]
     },
     {
@@ -76,7 +81,8 @@
         {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02744, "baseline_ms": 0.0884}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02786, "baseline_ms": 0.08851}}
       ]
     },
     {
@@ -111,7 +117,8 @@
         {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.04547, "baseline_ms": 0.07142}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.04583, "baseline_ms": 0.07126}}
       ]
     },
     {
@@ -146,7 +153,8 @@
         {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0802, "baseline_ms": 0.09333}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.08244, "baseline_ms": 0.09505}}
       ]
     },
     {
@@ -183,11 +191,12 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's output: -15.93 against SNRCriterion(min_db=30); group 1: the baseline's output: -20.33 against SNRCriterion(min_db=30); group 2: the baseline's output: -17.6 against SNRCriterion(min_db=30)"
+          "reason": "group 0: the baseline's output: -15.9 against SNRCriterion(min_db=30); group 1: the baseline's output: -20.29 against SNRCriterion(min_db=30); group 2: the baseline's output: -17.62 against SNRCriterion(min_db=30)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.1443, "baseline_ms": 0.08436}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.1483, "baseline_ms": 0.08312}}
       ]
     },
     {
@@ -225,11 +234,12 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 1: the baseline's output: -22.78 against SNRCriterion(min_db=30); group 2: the baseline's output: -17.68 against SNRCriterion(min_db=30); group 4: the baseline's output: -22.03 against SNRCriterion(min_db=30); group 5: the baseline's output: -20.87 against SNRCriterion(min_db=30); group 7: the baseline's output: -26.26 against SNRCriterion(min_db=30); group 8: the baseline's output: -15.98 against SNRCriterion(min_db=30)"
+          "reason": "group 1: the baseline's output: -22.81 against SNRCriterion(min_db=30); group 2: the baseline's output: -17.66 against SNRCriterion(min_db=30); group 4: the baseline's output: -22.02 against SNRCriterion(min_db=30); group 5: the baseline's output: -20.87 against SNRCriterion(min_db=30); group 7: the baseline's output: -26.28 against SNRCriterion(min_db=30); group 8: the baseline's output: -16.01 against SNRCriterion(min_db=30)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.08688, "baseline_ms": 0.07982}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.08845, "baseline_ms": 0.07886}}
       ]
     }
   ]
