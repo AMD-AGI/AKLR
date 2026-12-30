@@ -1,6 +1,6 @@
 name: ci
 
-# The checks a pull request goes through, one after another: docs/ci.md.
+# See docs/ci.md
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
@@ -11,18 +11,17 @@ on:
       kernels:
         description: >-
           Kernel files, or directories to evaluate the kernels of that have no results or stale ones, under
-          aklr/plugins/aiter, separated by spaces
-        default: aklr/plugins/aiter
+          aklr/plugins/aiter, aklr/plugins/sglang or aklr/plugins/vllm, separated by spaces
+        default: aklr/plugins/aiter aklr/plugins/sglang aklr/plugins/vllm
 
 permissions:
   contents: read
 
 defaults:
   run:
-    shell: bash  # with pipefail, which the default has not
+    shell: bash  # for pipefail
 
-# A new commit of a pull request, or the label ci:eval, stops the run before. No other run stops one: a run for
-# another label is in a group of its own.
+# A label other than ci:eval runs in a group of its own, not to stop another run
 concurrency:
   group: >-
     ci-${{ github.event.pull_request.number || github.run_id }}${{
@@ -31,237 +30,224 @@ concurrency:
 
 jobs:
   lint:
+    if: &not_another_label github.event.action != 'labeled' || github.event.label.name == 'ci:eval'
     runs-on: ubuntu-latest
-    outputs:
-      # the image of tests, which a job's container has to know before the job starts
-      tests-image: ${{ steps.image.outputs.image }}
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - &setup_python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      # the mypy hook runs the mypy installed here
+          cache: pip
+          cache-dependency-path: requirements.txt
       - run: python -m pip install -r requirements.txt
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ env.pythonLocation }}-${{ hashFiles('.pre-commit-config.yaml') }}
       - run: pre-commit run --all-files --show-diff-on-failure
-      - name: choose the image of tests
-        id: image
-        run: echo "image=$(jq -r .aiter_image.gfx942 stack.json)" >> "$GITHUB_OUTPUT"
 
-  # docs/ci.md, section 4.2. On a GPU of CI's, where the tests that need a GPU, ROCm or aiter run too
   tests:
-    needs: lint
-    # not for a fork, whose code is not to run on CI's machines, nor for a label other than ci:eval
+    needs: plan
+    # no code of a fork on CI's own machines
     if: &on_ci_machines >-
       github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository &&
       (github.event.action != 'labeled' || github.event.label.name == 'ci:eval'))
-    # Fixed on aklr-gpu-mi300x machine
-    runs-on: aklr-gpu-mi300x
-    timeout-minutes: 120
-    container:
-      image: ${{ needs.lint.outputs.tests-image }}
-      # a runner in Kubernetes goes by its own settings instead
-      options: &gpu_options >-
-        --device=/dev/kfd --device=/dev/dri --ipc=host --security-opt=seccomp=unconfined --ulimit memlock=-1:-1
+    runs-on: aklr-cpu
+    timeout-minutes: 60
+    container: ${{ needs.plan.outputs.tests-image }}
+    env:
+      OMP_NUM_THREADS: 8  # nproc tells the node's CPUs, not the runner's
+      # git refuses a checkout of another user
+      GIT_CONFIG_COUNT: 1
+      GIT_CONFIG_KEY_0: safe.directory
+      GIT_CONFIG_VALUE_0: '*'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: run the tests with the aiter of stack.json
-        run: |
-          # GitHub's HOME is a directory of the machine, which would keep what is compiled for the next job
-          HOME=$(mktemp -d)
-          export HOME
-          echo '::group::Install aiter, AKLR and pytest'
-          bash scripts/install_aiter.sh
-          python3 -m pip install "$(grep '^pytest==' requirements.txt)"
-          echo '::endgroup::'
-          python3 -m pytest tests -rs
+      # GitHub's HOME outlives the job
+      - name: give the job a HOME of its own
+        run: echo "HOME=$(mktemp -d)" >> "$GITHUB_ENV"
+      # not stack.json's aiter: importing it takes a GPU
+      - name: install AKLR and pytest
+        run: python3 -m pip install -e . "$(grep '^pytest==' requirements.txt)"
+      - name: run the tests that need no GPU
+        run: python3 -m pytest tests -rs
 
-  # docs/ci.md, section 4.1
   static-check:
-    needs: [lint, tests]
-    # after tests, or after lint alone where tests is not to run
-    if: >-
-      !cancelled() && needs.lint.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.tests.result)
+    if: *not_another_label
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - *setup_python
-      # static_check runs no kernel and needs no GPU, so torch for CPUs will do
-      - &install_aklr
-        run: |
-          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-          python -m pip install -e .
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-torch-cpu
+      - name: install AKLR
+        run: python -m pip install -e .
       - name: static_check on every operator and kernel
         run: python -m aklr evaluate --tasks static_check --out "$RUNNER_TEMP/static_check"
-      # evaluate fails for an operator that is wrong, and exits 0 whatever the kernels' results are
+      # evaluate exits 0 whatever the kernels' results are
       - name: fail if a kernel failed it
-        run: python .github/scripts/failed_tasks.py "$RUNNER_TEMP/static_check" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          jq -r '.kernel as $kernel | .results[].tasks[] | select(.passed == false) | "- `\($kernel)`: \(.reason)"' \
+            "$RUNNER_TEMP"/static_check/*.results.json | sort -u | tee -a "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/failed"
+          [[ ! -s $RUNNER_TEMP/failed ]]
 
   # the benchmarks' own tests, of their configurations, recipes, plans and reports: no GPU, but AKLR with CPU
   # torch for the kernels_report tests
   benchmarks-test:
-    needs: lint
+    if: *not_another_label
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - *setup_python
-      - *install_aklr
-      - run: python -m pip install -r requirements.txt pyyaml==6.0.3 jsonschema==4.26.0
-      - run: python -m pytest benchmarks/tests
+      - uses: ./.github/actions/setup-torch-cpu
+      - name: install AKLR and what the benchmarks' tests need
+        run: python -m pip install -e . -r requirements.txt pyyaml==6.0.3 jsonschema==4.26.0
+      - name: run the benchmarks' tests
+        run: python -m pytest benchmarks/tests
 
-  # this job and those after it: docs/ci.md, section 5
-  plan-aiter:
-    needs: static-check
+  plan:
     if: *on_ci_machines
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
-      jobs: ${{ steps.plan.outputs.jobs }}
+      tests-image: ${{ steps.image.outputs.image }}
+      plugins: ${{ steps.plan.outputs.plugins }}
+      evaluated: ${{ steps.plan.outputs.evaluated }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - *setup_python
-      - *install_aklr
+      - name: choose the image of tests
+        id: image
+        run: echo "image=$(jq -r .aiter_image.gfx942 stack.json)" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/setup-torch-cpu
+      - name: install AKLR
+        run: python -m pip install -e .
       - name: choose the kernels and the machines
         id: plan
         env:
-          EVENT: ${{ github.event_name }}
-          BEFORE: ${{ github.event.before }}
-          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          # HEAD^1 is the base branch. Run by hand, it is empty
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
           KERNELS: ${{ inputs.kernels }}
         run: |
-          case $EVENT in
-            # HEAD merges the pull request into its base branch, which is the first parent
-            pull_request) given=(--base "$(git rev-parse HEAD^1)" --labels "$LABELS" aklr/plugins/aiter) ;;
-            push) given=(--base "$BEFORE" aklr/plugins/aiter) ;;
-            workflow_dispatch) read -ra given <<< "$KERNELS" ;;
-          esac
-          python .github/scripts/aiter_plugin_ci.py plan --out "$RUNNER_TEMP/plan" "${given[@]}" |
+          read -ra kernels <<< "$KERNELS"
+          python .github/scripts/plugin_ci.py plan --out "$RUNNER_TEMP/plan" ${BASE:+--base "$BASE"} "${kernels[@]}" |
             tee -a "$GITHUB_STEP_SUMMARY"
-          echo "jobs=$(< "$RUNNER_TEMP/plan/jobs.json")" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
+          cat "$RUNNER_TEMP/plan/outputs.txt" >> "$GITHUB_OUTPUT"
+      - name: tell that they are not evaluated
+        if: >-
+          github.event_name == 'pull_request' && steps.plan.outputs.evaluated != '[]' &&
+          !contains(github.event.pull_request.labels.*.name, 'ci:eval')
+        run: echo 'They are not evaluated. Add the label ci:eval to evaluate them.' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: aiter-plan
+          name: plan
           path: ${{ runner.temp }}/plan/
+          retention-days: 7
 
-  aiter-plugin-test:
-    name: aiter-plugin-test (${{ matrix.machine }})
-    needs: plan-aiter
-    if: needs.plan-aiter.outputs.jobs != '[]'
+  plugin:
+    name: ${{ matrix.plugin }}
+    needs: [lint, tests, static-check, plan]
+    if: needs.plan.outputs.plugins != '[]'
+    strategy:
+      fail-fast: ${{ github.event_name == 'pull_request' }}
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.plugins) }}
+    uses: ./.github/workflows/reusable-plugin.yaml
+    with:
+      plugin: ${{ matrix.plugin }}
+      image: ${{ matrix.image }}
+      machines: >-
+        ${{ (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:eval')) &&
+        matrix.machines || '[]' }}
+
+  publish:
+    name: publish (${{ matrix.plugin }})
+    needs: [plan, plugin]
+    if: >-
+      !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/refactor/main' &&
+      needs.plan.outputs.evaluated != '[]' && contains(fromJSON('["success", "failure"]'), needs.plugin.result)
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.plan-aiter.outputs.jobs) }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 1440
-    container:
-      image: ${{ matrix.image }}
-      options: *gpu_options
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      # into the checkout, which the next job on the machine cleans
-      - uses: actions/download-artifact@v4
-        with:
-          name: aiter-plan
-          path: ci-plan
-      - name: evaluate the kernels
-        env:
-          MACHINE: ${{ matrix.machine }}
-        run: bash .github/scripts/evaluate_aiter_plugin.sh "$MACHINE" ci-plan ci-reports
-      - name: show the summary
-        if: always()
-        env:
-          ARTIFACT: aiter-results-${{ matrix.machine }}
-        run: python3 .github/scripts/step_summary.py "$GITHUB_STEP_SUMMARY" ci-reports/summary.md "$ARTIFACT"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: aiter-results-${{ matrix.machine }}
-          path: ci-reports/
-          retention-days: 90
-
-  # A kernel has to be right on every machine, but fast enough on one alone: judged once every machine is done.
-  aiter-plugin-speed:
-    needs: aiter-plugin-test
-    if: >-
-      !cancelled() && contains(fromJSON('["success", "failure"]'), needs.aiter-plugin-test.result)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - *setup_python
-      - *install_aklr
-      - &download_plan
-        uses: actions/download-artifact@v4
-        with:
-          name: aiter-plan
-          path: ${{ runner.temp }}/plan
-      - &download_results
-        uses: actions/download-artifact@v4
-        with:
-          pattern: aiter-results-*
-          path: ${{ runner.temp }}/results
-      - name: fail if a kernel is fast enough on no machine
-        run: |
-          python .github/scripts/aiter_plugin_ci.py judge-speed "$RUNNER_TEMP/plan" "$RUNNER_TEMP/results" |
-            tee -a "$GITHUB_STEP_SUMMARY"
-
-  # Writes the results into the repository, by a pull request of the bot's: refactor/main takes no push.
-  publish-aiter:
-    needs: aiter-plugin-test
-    if: >-
-      !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/refactor/main' &&
-      contains(fromJSON('["success", "failure"]'), needs.aiter-plugin-test.result)
-    runs-on: ubuntu-latest
+        plugin: ${{ fromJSON(needs.plan.outputs.evaluated) }}
+    runs-on: ubuntu-latest  # not aklr-cpu, which runs pull requests' code: this has the bot's key
+    timeout-minutes: 15
     environment: kernel-perf-bot
+    env:
+      PLUGIN: ${{ matrix.plugin }}
     steps:
-      - uses: actions/create-github-app-token@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refactor/main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-torch-cpu
+      - name: install AKLR
+        run: python -m pip install -e .
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plan
+          path: ci-plan
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ${{ matrix.plugin }}-results-*
+          path: ci-results
+      - name: put the results in their directories
+        run: |
+          python .github/scripts/plugin_ci.py publish \
+            "$PLUGIN" "ci-plan/$PLUGIN" ci-results "$GITHUB_SHA" |
+            tee "$RUNNER_TEMP/published.md" | tee -a "$GITHUB_STEP_SUMMARY"
+          python scripts/lint/check_plugin_layout.py
+      # last, so that nothing installed or run before gets the token
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         id: bot
         with:
           app-id: ${{ secrets.AKLR_BOT_APP_ID }}
           private-key: ${{ secrets.AKLR_BOT_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
-      - uses: actions/checkout@v4
-        with:
-          ref: refactor/main  # as it is now, not as it was evaluated
-          fetch-depth: 0
-          token: ${{ steps.bot.outputs.token }}
-      - *setup_python
-      - *install_aklr
-      - *download_plan
-      - *download_results
-      - name: put the results in their directories
-        run: |
-          python .github/scripts/aiter_plugin_ci.py publish "$RUNNER_TEMP/plan" "$RUNNER_TEMP/results" "$GITHUB_SHA" |
-            tee "$RUNNER_TEMP/published.md" | tee -a "$GITHUB_STEP_SUMMARY"
-          python scripts/lint/check_plugin_layout.py
       - name: open the bot's pull request and merge it
         env:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
           BOT: ${{ steps.bot.outputs.app-slug }}[bot]
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          git add aklr/plugins/aiter
+          git add "aklr/plugins/$PLUGIN"
           if git diff --cached --quiet; then
             echo 'No result changed.' | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          branch=aklr-results/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT
-          title="perf(plugins/aiter): results of run $GITHUB_RUN_ID"
+          branch=aklr-results/$PLUGIN-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT
+          title="perf(plugins/$PLUGIN): results of run $GITHUB_RUN_ID"
           git config user.name "$BOT"
           git config user.email "$(gh api "users/$BOT" --jq .id)+$BOT@users.noreply.github.com"
           git commit --quiet --message "$title"
+          gh auth setup-git
           git push origin "HEAD:refs/heads/$branch"
           printf '\nMeasured at %s by %s.\n' "$GITHUB_SHA" "$RUN_URL" >> "$RUNNER_TEMP/published.md"
           gh pr create --base refactor/main --head "$branch" --title "$title" --body-file "$RUNNER_TEMP/published.md"
           gh pr merge "$branch" --admin --squash --delete-branch --match-head-commit "$(git rev-parse HEAD)" ||
             echo "::warning::$branch is not merged. Someone has to approve and merge it for its results to be used."
+
+  # The one check for a branch rule to require. A run that skips all of them must not pass for it
+  result:
+    name: >-
+      ${{ github.event.action == 'labeled' && github.event.label.name != 'ci:eval' && 'result (label)' || 'result' }}
+    needs: [lint, tests, static-check, plan, plugin]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: fail if a job failed or was cancelled
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1

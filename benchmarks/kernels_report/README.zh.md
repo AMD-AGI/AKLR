@@ -6,13 +6,13 @@
 
 ## 1. GitHub Pipeline 介绍
 
-报告本身不做任何测量。它读取仓库里各算子目录下的 kernel 文件和结果文件，按运行时选 kernel 的规则（`aklr/core/README.md` 第 4、5 节）算出每条 workload 用的是哪个 kernel。结果文件由 `ci` 的 `publish-aiter` 通过 bot PR 写回。整体流程如下：
+报告本身不做任何测量。它读取仓库里各算子目录下的 kernel 文件和结果文件，按运行时选 kernel 的规则（`aklr/core/README.md` 第 4、5 节）算出每条 workload 用的是哪个 kernel。结果文件由 `ci` 的 `publish (aiter)` 通过 bot PR 写回。整体流程如下：
 
 ```mermaid
 %%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "wrappingWidth": 400}}}%%
 flowchart TD
-    T["推送到 refactor/main<br>或手动触发"] --> G["aiter-plugin-test<br>在各型号 GPU 上<br>评测 kernel"]
-    G --> M["publish-aiter<br>bot PR<br>perf(plugins/aiter): results of run N<br>squash 合入"]
+    T["推送到 refactor/main<br>或手动触发"] --> G["aiter / gpu<br>在各型号 GPU 上<br>评测 kernel"]
+    G --> M["publish (aiter)<br>bot PR<br>perf(plugins/aiter): results of run N<br>squash 合入"]
     M -.->|"手动触发<br>AKLR-site-render<br>sections=kernels"| K["kernels job<br>push 数据到<br>site-data 分支"]
     K -.->|"workflow_run"| S["site.yaml<br>部署 site-data<br>到 Pages"]
 ```
@@ -44,7 +44,7 @@ PYTHONPATH=benchmarks python3 -m kernels_report --help
 ### 2.2 本地运行
 
 ```bash
-# 在仓库根目录、完整克隆中执行，历史中才有 publish-aiter 的结果 commit
+# 在仓库根目录、完整克隆中执行，历史中才有 publish 的结果 commit
 PYTHONPATH=benchmarks python3 -m kernels_report /tmp/site-data/kernels
 ```
 
@@ -67,7 +67,7 @@ PYTHONPATH=benchmarks python3 -m kernels_report /tmp/site-data/kernels
 | `aklr/plugins/**/operator.py` | 其中定义的算子，与 `aklr check` 找到的相同。baseline 摘要取 Baseline 类 docstring 的第一句，没有时取其 `run` 的，再没有时取类名 |
 | 算子目录下的 kernel 文件 `impls/<架构>/<编号>.json` | 该算子在该架构上的全部 kernel 及其 workload、`language`、`requires` |
 | 算子目录下的结果文件 `results/<架构>/<型号>/<编号>.results.json` | 每条 workload 上各 task 的结果和耗时。结果的 `hashes.kernel` 与 kernel 当前代码不符时视为没有结果 |
-| `HEAD` 的 `git log` | 每个结果文件最近一次被哪个 commit 写入。标题含 `results of run <id>`（`publish-aiter` 的 commit）时，记下运行 ID、commit 时间（UTC）和 commit；手工写入的结果没有运行记录，“测量时间”显示为 “—”。一个算子显示其各结果文件中最新的一次 |
+| `HEAD` 的 `git log` | 每个结果文件最近一次被哪个 commit 写入。标题含 `results of run <id>`（`publish (aiter)` 的 commit）时，记下运行 ID、commit 时间（UTC）和 commit；手工写入的结果没有运行记录，“测量时间”显示为 “—”。一个算子显示其各结果文件中最新的一次 |
 
 每条 workload 的状态：
 

@@ -22,8 +22,8 @@ mkdir -p "$cache"
 cache=$(cd "$cache" && pwd -P)
 export FLYDSL_RUNTIME_CACHE_DIR="$cache/flydsl-runtime" FLYDSL_AUTOTUNE_CACHE_DIR="$cache/flydsl-autotune" \
   TRITON_CACHE_DIR="$cache/triton" AKLR_KERNEL_CACHE_DIR="$cache/aklr-kernels" PIP_CACHE_DIR="$cache/pip"
-# stack: stack.json's AITER over the image's, as aiter-plugin-test installs it in
-# .github/scripts/evaluate_aiter_plugin.sh (its aiter.plugin, the FlyDSL it pins, the image's Triton kept), with its
+# stack: stack.json's AITER over the image's, as the aiter plugin's evaluation installs it in
+# .github/actions/setup-aiter (its aiter.plugin, the FlyDSL it pins, the image's Triton kept), with its
 # built modules under the cache; both modes of a run then serve on it and differ in AKLR alone.
 if [[ $aiter == stack ]]; then
   export AITER_JIT_DIR="$cache/aiter-jit"

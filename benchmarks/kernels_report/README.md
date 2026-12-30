@@ -6,13 +6,13 @@ This guide covers the Kernels section of the AKLR dashboard: the `kernels_report
 
 ## 1. GitHub Pipeline
 
-The report measures nothing itself. It reads the kernel and results files in the operators' directories, and works out the kernel used at each workload by the runtime's rules (`aklr/core/README.md`, sections 4 and 5). `publish-aiter` of `ci` writes the results files back through a bot PR. The flow is:
+The report measures nothing itself. It reads the kernel and results files in the operators' directories, and works out the kernel used at each workload by the runtime's rules (`aklr/core/README.md`, sections 4 and 5). `publish (aiter)` of `ci` writes the results files back through a bot PR. The flow is:
 
 ```mermaid
 %%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "wrappingWidth": 400}}}%%
 flowchart TD
-    T["Push to refactor/main<br>or dispatch"] --> G["aiter-plugin-test<br>evaluate the kernels<br>on each GPU model"]
-    G --> M["publish-aiter<br>bot PR<br>perf(plugins/aiter): results of run N<br>squash-merged"]
+    T["Push to refactor/main<br>or dispatch"] --> G["aiter / gpu<br>evaluate the kernels<br>on each GPU model"]
+    G --> M["publish (aiter)<br>bot PR<br>perf(plugins/aiter): results of run N<br>squash-merged"]
     M -.->|"dispatch<br>AKLR-site-render<br>sections=kernels"| K["kernels job<br>push the data to<br>the site-data branch"]
     K -.->|"workflow_run"| S["site.yaml<br>deploy site-data<br>to Pages"]
 ```
@@ -44,7 +44,7 @@ The serving threshold is `MIN_SPEEDUP` of `aklr/core/kernel/result.py` (1.05), a
 ### 2.2 Local Run
 
 ```bash
-# From the repository root, in a full clone so publish-aiter's results commits are in history
+# From the repository root, in a full clone so publish's results commits are in history
 PYTHONPATH=benchmarks python3 -m kernels_report /tmp/site-data/kernels
 ```
 
@@ -67,7 +67,7 @@ The pages keep their old words: a contract is an operator, a point a workload.
 | `aklr/plugins/**/operator.py` | The operators defined there, as `aklr check` finds them. The baseline summary is the first sentence of the Baseline class's docstring, else of its `run`'s, else its class name |
 | Kernel files `impls/<arch>/<id>.json` of each operator's directory | The operator's kernels for the arch, with their workloads, `language` and `requires` |
 | Results files `results/<arch>/<machine>/<id>.results.json` of each operator's directory | Each workload's task results and timing. Results whose `hashes.kernel` is not the kernel's code as it is now count as none |
-| `git log` of `HEAD` | The commit that last wrote each results file. If its subject has `results of run <id>` (`publish-aiter`'s commits), the run ID, the commit date in UTC and the commit; results written by hand have no run, and show "—" as measured. An operator shows the newest among its results files |
+| `git log` of `HEAD` | The commit that last wrote each results file. If its subject has `results of run <id>` (`publish (aiter)`'s commits), the run ID, the commit date in UTC and the commit; results written by hand have no run, and show "—" as measured. An operator shows the newest among its results files |
 
 A workload's status:
 

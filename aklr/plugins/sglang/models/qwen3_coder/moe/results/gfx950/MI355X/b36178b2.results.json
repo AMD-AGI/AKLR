@@ -1,0 +1,51 @@
+{
+  "kernel": "b36178b2",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "e6f45b9e4ccf138b507eccf19337edf6e1720ec3f7e25291c0366446c0b4fa6e",
+    "operator": "411248544c20df6f0e96816fd4bbd35888fcb5d6e645e4a1fc7b0e70f69032b7",
+    "reference": "dff89814998a12c5bed41a14fea4023c03d825b716e7636c1decc27d687b614e",
+    "baseline": "2e7485151172d5aebb0df9e2ed0b208e04742c8df54b613ec657da84a69531aa",
+    "initializer": "cc15f7ab67ac259167dc89e291d78384f84d6164907f09ef63040300a5084fcd",
+    "traces": {"traces/m_8193_16384.json": "48e2ff10aee8d2466c0acc3523b0e4f4466d26cbf1b6cb58d65d0a1afab93e7c"}
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "sglang.qwen3_moe_fp8@1",
+        "axes": {
+          "m": {"range": [8193, 16384]},
+          "k": {"fixed": 6144},
+          "n": {"fixed": 160},
+          "g": {"fixed": 1280},
+          "i": {"fixed": 640},
+          "g_blocks": {"fixed": 10},
+          "k_blocks": {"fixed": 48},
+          "i_blocks": {"fixed": 5}
+        },
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "gate_weight": {"tensor": {"dtype": "bfloat16"}},
+          "w13_weight": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "w13_weight_scale_inv": {"tensor": {"dtype": "float32"}},
+          "w2_weight": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "w2_weight_scale_inv": {"tensor": {"dtype": "float32"}},
+          "top_k": {"scalar": 8}
+        },
+        "traces": ["traces/m_8193_16384.json"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "race", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 2.19, "baseline_ms": 7.43}}
+      ]
+    }
+  ]
+}
