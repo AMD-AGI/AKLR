@@ -97,8 +97,7 @@ jobs:
             "$RUNNER_TEMP"/static_check/*.results.json | sort -u | tee -a "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/failed"
           [[ ! -s $RUNNER_TEMP/failed ]]
 
-  # the benchmarks' own tests, of their configurations, recipes, plans and reports: no GPU, but AKLR with CPU
-  # torch for the kernels_report tests
+  # benchmarks/tests: no GPU; CPU torch for the kernels_report tests
   benchmarks-test:
     if: *not_another_label
     runs-on: ubuntu-latest

@@ -90,7 +90,7 @@ def check_recipe(recipe: dict, path: Path, duration: int) -> None:
 
 
 def option(arg: str) -> str:
-    """A command-line option's name: --tp of --tp=8 as of --tp."""
+    """An option's name: --tp of both --tp 8 and --tp=8."""
     return arg.split("=", 1)[0]
 
 
@@ -110,7 +110,6 @@ def side_recipes(recipe: dict, path: Path, duration: int) -> dict[str, dict]:
         or not isinstance(launch.get("env"), dict)
     ):
         raise ConfigError(f"{path}: the point's launch needs a command list and an env mapping")
-    # an option by its name, whether its value follows it or is joined to it by "="
     shared_options = {option(arg) for arg in launch["command"] if arg.startswith("-")}
     recipes = {}
     for side in (side for side in SIDES if side in sides):

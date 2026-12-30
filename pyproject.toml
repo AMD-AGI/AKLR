@@ -17,8 +17,7 @@ classifiers = [
 # torch and triton come with the environment, as do aiter and sglang, which only the
 # baselines and the sglang plugin import.
 dependencies = [
-    # whatever version aiter and the image bring: the kernels' requires say which they need
-    "flydsl",
+    "flydsl",  # the version aiter and the image bring
     "ninja",
     "packaging",
     "pydantic>=2.12",

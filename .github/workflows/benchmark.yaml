@@ -164,7 +164,7 @@ jobs:
       matrix: ${{ steps.resolve.outputs.matrix }}
       count: ${{ steps.resolve.outputs.count }}
       skipped: ${{ steps.resolve.outputs.skipped }}
-      # "Re-run failed jobs" reuses this plan without its checks: sweep needs this attempt's, report fails without.
+      # "Re-run failed jobs" reuses this plan without its checks; later jobs need this attempt's plan.
       attempt: ${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -311,8 +311,7 @@ jobs:
 
   report:
     needs: [plan, sweep]
-    # Not on plan's attempt: "Re-run failed jobs" re-runs this, which then fails below instead of skipping, as
-    # skipped sweeps and a skipped report would pass the run.
+    # A re-run of failed jobs fails here, not skips, so that the run does not pass.
     if: >-
       ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.skipped != 'true' }}
     outputs:
@@ -325,7 +324,7 @@ jobs:
         env:
           ATTEMPT: ${{ needs.plan.outputs.attempt }}
         run: |
-          echo "::error::This is a re-run of failed jobs on attempt $ATTEMPT's plan, so no group was measured again. Use \"Re-run all jobs\"."
+          echo "::error::Re-run all jobs: this re-run of failed jobs reuses attempt $ATTEMPT's plan and measures nothing."
           exit 1
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
