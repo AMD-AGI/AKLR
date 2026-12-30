@@ -8,7 +8,7 @@
     "kernel": "c372142ae8e53bdaf1ead76089553b4e7163997f2c77672a86fa0c6b8ad20923",
     "operator": "a78c015d765fc6b3b71121a1d41d1dac58ff22cc8cd275947723e98c85257a6a",
     "reference": "5cf7359f1cb3ba3964d0140f500669082db7a19e598b496da1a10ebc4c312927",
-    "baseline": "bc934a269c750947ff4c9c3178a616ce63a3780548a7cc34a2485773aae3ce56",
+    "baseline": "7c396e8c152b276aeadd5d122e016434275b24dbe992114213f678dfac7a602c",
     "initializer": "29c92fa403d2223d8e6eb87579e150fce04dff32e78432e8a24a36ee5ffb9c7e",
     "traces": {"traces/rows_1_16.json": "755e18bb0780e31d9c4f9321dc2c2899620e2dc8d3bd17185925d396ada49eb5"}
   },
@@ -31,7 +31,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006076, "baseline_ms": 0.01798}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006093, "baseline_ms": 0.01613}}
       ]
     }
   ]

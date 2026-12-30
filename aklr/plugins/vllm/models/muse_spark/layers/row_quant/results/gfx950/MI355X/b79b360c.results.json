@@ -1,0 +1,37 @@
+{
+  "kernel": "b79b360c",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "b162ccf7a6a4b1a2011011e6853d7b1c25de01b1f42cd3207d69fef7d0a25140",
+    "operator": "d194fd81ac705299a3547eaf3a8c2a9824ba83e8ede082657a3a2633d2c64d6b",
+    "reference": "62f804d3e66d8b6490352b80a8c56292606d1a6994d03afdc7a7b02988631e5b",
+    "baseline": "39fb96155f52dc75f2cf699dc733d2f7b37a2f5ec0d219609fbe684d689de43f",
+    "initializer": "6a227d927bbee816ce74ac9488e2be6a8eb218c5d6cb13617b12a0a50ad929b8",
+    "traces": {}
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_row_quant@1",
+        "axes": {"m": {"fixed": 1024}, "d": {"fixed": 4096}},
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "eps": {"scalar": 1e-05},
+          "gain_center": {"scalar": 1.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.005723, "baseline_ms": 0.01001}}
+      ]
+    }
+  ]
+}

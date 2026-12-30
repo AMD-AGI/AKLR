@@ -1,0 +1,2513 @@
+{
+  "kernel": "b2936eb7",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "838d47da1986225a5b9556e3cc4b1c1f1a2e86b8d7688ca754e4b54d2b6ba32c",
+    "operator": "33c0a89b19dea6efa1c454e4473074d0f174f543bfc07b4d5f6998dfe2e2bcb4",
+    "reference": "8e0ce6e2298d6ba48d933282c130a544cef40d286068d6aef1615cb6e1002719",
+    "baseline": "2ef437522690fd5b0b84098544e5595e74e0aae9060343e7ff476b5fd6f8fb9f",
+    "initializer": "6a227d927bbee816ce74ac9488e2be6a8eb218c5d6cb13617b12a0a50ad929b8",
+    "traces": {}
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 7}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0058, "baseline_ms": 0.01157}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 14}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.005842, "baseline_ms": 0.01174}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 21}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.005872, "baseline_ms": 0.01192}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 28}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00592, "baseline_ms": 0.01207}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 35}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.005984, "baseline_ms": 0.01222}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 42}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006033, "baseline_ms": 0.01237}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 49}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006095, "baseline_ms": 0.01252}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 56}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006153, "baseline_ms": 0.01266}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 63}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006212, "baseline_ms": 0.0128}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 70}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006227, "baseline_ms": 0.01292}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 77}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006292, "baseline_ms": 0.01305}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 84}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006347, "baseline_ms": 0.01323}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 91}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006431, "baseline_ms": 0.01339}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 98}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006505, "baseline_ms": 0.01359}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 105}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006566, "baseline_ms": 0.01377}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 112}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006642, "baseline_ms": 0.01396}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 119}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006726, "baseline_ms": 0.01414}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 126}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006793, "baseline_ms": 0.01432}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 133}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006867, "baseline_ms": 0.01445}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 140}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006945, "baseline_ms": 0.01463}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 147}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007024, "baseline_ms": 0.01484}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 154}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007124, "baseline_ms": 0.01505}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 161}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007186, "baseline_ms": 0.01515}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 168}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007274, "baseline_ms": 0.01534}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 175}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007356, "baseline_ms": 0.01552}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 182}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00744, "baseline_ms": 0.01567}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 189}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007561, "baseline_ms": 0.01577}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 196}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007646, "baseline_ms": 0.01585}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 203}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007748, "baseline_ms": 0.01606}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 210}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007844, "baseline_ms": 0.01625}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 217}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007893, "baseline_ms": 0.01634}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 224}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.008009, "baseline_ms": 0.01648}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 238}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.008233, "baseline_ms": 0.01677}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 252}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.008377, "baseline_ms": 0.01711}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 266}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01051, "baseline_ms": 0.02171}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 280}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01075, "baseline_ms": 0.02215}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 294}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0109, "baseline_ms": 0.02279}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 308}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01106, "baseline_ms": 0.0233}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 322}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01077, "baseline_ms": 0.02397}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 336}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01061, "baseline_ms": 0.0243}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 350}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01101, "baseline_ms": 0.02473}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 364}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01148, "baseline_ms": 0.02497}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 378}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01165, "baseline_ms": 0.02526}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 392}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01177, "baseline_ms": 0.02557}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 406}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.012, "baseline_ms": 0.02564}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 420}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01221, "baseline_ms": 0.02585}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 434}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01233, "baseline_ms": 0.02588}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 448}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": {"dtype": "bfloat16"}}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01248, "baseline_ms": 0.02604}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 7}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.005856, "baseline_ms": 0.01115}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 14}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00582, "baseline_ms": 0.01137}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 21}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.005834, "baseline_ms": 0.01154}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 28}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00587, "baseline_ms": 0.0117}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 35}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.005949, "baseline_ms": 0.01178}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 42}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.005982, "baseline_ms": 0.01194}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 49}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006052, "baseline_ms": 0.01211}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 56}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006097, "baseline_ms": 0.01223}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 63}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006179, "baseline_ms": 0.01236}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 70}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006275, "baseline_ms": 0.01249}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 77}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006348, "baseline_ms": 0.01264}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 84}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006422, "baseline_ms": 0.01281}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 91}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006492, "baseline_ms": 0.01297}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 98}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006574, "baseline_ms": 0.01317}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 105}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006656, "baseline_ms": 0.01335}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 112}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00674, "baseline_ms": 0.01352}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 119}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006833, "baseline_ms": 0.01372}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 126}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006893, "baseline_ms": 0.0139}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 133}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006997, "baseline_ms": 0.01404}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 140}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007086, "baseline_ms": 0.01423}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 147}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007174, "baseline_ms": 0.01442}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 154}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007268, "baseline_ms": 0.01463}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 161}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007342, "baseline_ms": 0.01474}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 168}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007423, "baseline_ms": 0.01494}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 175}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007531, "baseline_ms": 0.01513}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 182}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007601, "baseline_ms": 0.01527}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 189}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007731, "baseline_ms": 0.01538}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 196}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007834, "baseline_ms": 0.01547}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 203}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007926, "baseline_ms": 0.01569}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 210}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.008008, "baseline_ms": 0.01585}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 217}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.008046, "baseline_ms": 0.01596}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 224}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.008165, "baseline_ms": 0.0161}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 238}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.008358, "baseline_ms": 0.01639}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 252}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.008492, "baseline_ms": 0.01678}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 266}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01068, "baseline_ms": 0.02093}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 280}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01095, "baseline_ms": 0.02135}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 294}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01116, "baseline_ms": 0.02197}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 308}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01133, "baseline_ms": 0.02251}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 322}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01119, "baseline_ms": 0.02321}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 336}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01096, "baseline_ms": 0.02356}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 350}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01144, "baseline_ms": 0.02398}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 364}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01192, "baseline_ms": 0.02429}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 378}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01217, "baseline_ms": 0.02456}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 392}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01237, "baseline_ms": 0.0249}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 406}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01256, "baseline_ms": 0.02501}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 420}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01285, "baseline_ms": 0.0253}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 434}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01286, "baseline_ms": 0.02535}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.muse_spark_dspark_boundary@1",
+        "axes": {"t": {"fixed": 448}, "h": {"fixed": 8192}},
+        "inputs": {
+          "branch": {"tensor": {"dtype": "bfloat16"}},
+          "stream": {"tensor": {"dtype": "float32"}},
+          "alpha": {"tensor": {"dtype": "float32"}},
+          "beta": {"tensor": {"dtype": "float32"}},
+          "pre_weight": {"tensor": {"dtype": "bfloat16"}},
+          "post_eps": {"scalar": 1e-08},
+          "post_gain_center": {"scalar": 0.0},
+          "pre_eps": {"scalar": 1e-05},
+          "pre_gain_center": {"scalar": 0.0},
+          "post_weight": {"tensor": null}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01305, "baseline_ms": 0.02548}}
+      ]
+    }
+  ]
+}

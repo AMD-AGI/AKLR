@@ -1,0 +1,92 @@
+{
+  "kernel": "d53f10df",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "6b94f836777fee5b013906e7c3fe795cb1a268be39924ae57337ec2a5ff6ce09",
+    "operator": "05764bfacae61fd16efa336dbc94e6e145d1243c638515e3ab42941d4d141965",
+    "reference": "79595b1b0035893e376183f8b4a4d1796e52a96c173455f62c87cd487965138a",
+    "baseline": "34349d2ca02784ac6182fae00c6e539dbc3f472e653aafe4a02791100a9bb7d8",
+    "initializer": "adf608773717b20f66ba12655c5bc85a43f35e0467f6597ea8b857ca4b6a4fa5",
+    "traces": {
+      "traces/token_shard_m_1024_4096.jsonl": "b05a43705402043658235dba592875b595773a916f88271690d948e575f443af",
+      "traces/token_shard_m_4097_10240.jsonl": "42b4842cac2b675a7685b0477ce99c6e2ab72cc832d931ea7ebaf776a24fff60"
+    }
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "vllm.kimi_k3_dsa_token_shard@1",
+        "axes": {
+          "m": {"range": [1024, 4096]},
+          "owned": {"fixed": 12},
+          "heads": {"fixed": 96},
+          "latent": {"fixed": 512},
+          "value": {"fixed": 128},
+          "width": {"fixed": 576},
+          "topk": {"fixed": 2048},
+          "record": {"fixed": 656},
+          "ranks": {"fixed": 8}
+        },
+        "inputs": {
+          "q": {"tensor": {"dtype": "bfloat16"}},
+          "kv_cache": {"tensor": {"dtype": "uint8"}},
+          "topk_indices": {"tensor": {"dtype": "int32"}},
+          "req_id": {"tensor": {"dtype": "int32"}},
+          "seq_lens": {"tensor": {"dtype": "int32"}},
+          "block_table": {"tensor": {"dtype": "int32"}},
+          "w_uv": {"tensor": {"dtype": "bfloat16"}},
+          "block_size": {"scalar": 1024},
+          "out": {"tensor": {"dtype": "bfloat16"}}
+        },
+        "traces": ["traces/token_shard_m_1024_4096.jsonl"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.7154, "baseline_ms": 4.458}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.kimi_k3_dsa_token_shard@1",
+        "axes": {
+          "m": {"range": [4097, 10240]},
+          "owned": {"fixed": 12},
+          "heads": {"fixed": 96},
+          "latent": {"fixed": 512},
+          "value": {"fixed": 128},
+          "width": {"fixed": 576},
+          "topk": {"fixed": 2048},
+          "record": {"fixed": 656},
+          "ranks": {"fixed": 8}
+        },
+        "inputs": {
+          "q": {"tensor": {"dtype": "bfloat16"}},
+          "kv_cache": {"tensor": {"dtype": "uint8"}},
+          "topk_indices": {"tensor": {"dtype": "int32"}},
+          "req_id": {"tensor": {"dtype": "int32"}},
+          "seq_lens": {"tensor": {"dtype": "int32"}},
+          "block_table": {"tensor": {"dtype": "int32"}},
+          "w_uv": {"tensor": {"dtype": "bfloat16"}},
+          "block_size": {"scalar": 1024},
+          "out": {"tensor": {"dtype": "bfloat16"}}
+        },
+        "traces": ["traces/token_shard_m_4097_10240.jsonl"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 1.885, "baseline_ms": 18.98}}
+      ]
+    }
+  ]
+}
