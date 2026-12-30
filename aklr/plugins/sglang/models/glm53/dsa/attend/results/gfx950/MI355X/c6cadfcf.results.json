@@ -45,7 +45,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.06231, "baseline_ms": 0.07226}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.06215, "baseline_ms": 0.07216}}
       ]
     },
     {
@@ -73,7 +73,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.143, "baseline_ms": 0.1943}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.1445, "baseline_ms": 0.1944}}
       ]
     },
     {
@@ -101,7 +101,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.3536, "baseline_ms": 0.5215}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.3674, "baseline_ms": 0.5623}}
       ]
     },
     {
@@ -129,7 +129,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 1.788, "baseline_ms": 3.193}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 1.889, "baseline_ms": 3.312}}
       ]
     },
     {
@@ -157,7 +157,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.07093, "baseline_ms": 0.0825}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.07075, "baseline_ms": 0.08239}}
       ]
     },
     {
@@ -185,7 +185,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.1658, "baseline_ms": 0.2242}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.169, "baseline_ms": 0.2246}}
       ]
     },
     {
@@ -213,7 +213,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.4516, "baseline_ms": 0.5909}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.467, "baseline_ms": 0.6319}}
       ]
     },
     {
@@ -241,7 +241,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 2.744, "baseline_ms": 3.674}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 2.786, "baseline_ms": 3.751}}
       ]
     },
     {
@@ -269,7 +269,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.1333, "baseline_ms": 0.3674}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.1312, "baseline_ms": 0.3666}}
       ]
     },
     {
@@ -297,7 +297,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.3263, "baseline_ms": 1.068}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.3161, "baseline_ms": 1.066}}
       ]
     },
     {
@@ -325,7 +325,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.9302, "baseline_ms": 3.241}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.9016, "baseline_ms": 3.226}}
       ]
     },
     {
@@ -353,7 +353,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 1.001, "baseline_ms": 3.468}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.9775, "baseline_ms": 3.452}}
       ]
     },
     {
@@ -381,7 +381,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 5.972, "baseline_ms": 20.99}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 5.917, "baseline_ms": 20.86}}
       ]
     },
     {
@@ -409,7 +409,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.2517, "baseline_ms": 1.15}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.2477, "baseline_ms": 1.147}}
       ]
     }
   ]
