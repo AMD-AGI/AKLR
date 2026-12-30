@@ -10,7 +10,6 @@
 - ``qwen38_verify_last_layers``: the last: three GDN layers, a QSA layer and the model-level hyper-connection
   mixer.
 - ``qwen38_mtp_draft``: an MTP (NEXTN) draft step: the draft's input fusion, its QSA layer and its mixer.
-- ``qwen38_draft_head``: the draft's lm_head on an FP8 copy of the vocabulary rows.
 
 A verify of R requests x 4 tokens runs the 13 launches in order: each reads the residual streams (and their
 sums of squares) the one before it wrote. Every decoder layer is SGLang's Qwen4-Exp layer: the attention side's
@@ -53,7 +52,6 @@ from aklr.core.contract.spec import (
     derived_axis,
 )
 from aklr.plugins.sglang.monokernels.qwen38_flash_next.baseline import (
-    DraftHeadBaseline,
     MtpDraftBaseline,
     VerifyEntryBaseline,
     VerifyLastLayersBaseline,
@@ -61,7 +59,6 @@ from aklr.plugins.sglang.monokernels.qwen38_flash_next.baseline import (
     VerifyPleLayersBaseline,
 )
 from aklr.plugins.sglang.monokernels.qwen38_flash_next.reference import (
-    DraftHeadReference,
     MtpDraftReference,
     VerifyEntryReference,
     VerifyLastLayersReference,
@@ -72,7 +69,6 @@ from aklr.plugins.sglang.monokernels.qwen38_flash_next.reference import (
 __all__ = [
     "CONTRACTS",
     "LAYER_KINDS",
-    "QWEN38_DRAFT_HEAD",
     "QWEN38_MTP_DRAFT",
     "QWEN38_VERIFY_ENTRY",
     "QWEN38_VERIFY_LAST_LAYERS",
@@ -856,43 +852,10 @@ QWEN38_MTP_DRAFT = _contract(
     ),
 )
 
-QWEN38_DRAFT_HEAD = OpContract(
-    contract_id="qwen38_draft_head@1.0",
-    description=(
-        "The MTP draft's lm_head on an FP8 copy of the vocabulary: logits[m, v] = sum_k hidden[m, k] * "
-        "weight[v, k] * scale[v], in float32, hidden in bf16 and each vocabulary row in FP8 E4M3 at its own "
-        "scale (|row|max / 448 of the bf16 lm_head)."
-    ),
-    op_type="qwen38_flash_next",
-    axes={
-        "n_tokens": axis("Rows: the draft step's.", 1, 8, is_var=True),
-        "model_dim": axis("Hidden size.", 256, 8192, multiple_of=256),
-        "vocab": axis("Vocabulary rows.", 16, 1 << 20, multiple_of=16),
-    },
-    inputs={
-        "hidden": _t("The draft mixer's output rows.", ("n_tokens", "model_dim"), _BF16),
-        "weight": _w("The lm_head rows, FP8 E4M3.", ("vocab", "model_dim"), _FP8),
-        "scale": _w("Each row's float32 scale.", ("vocab",), _F32, _fp8_scale("model_dim")),
-    },
-    outputs={
-        "logits": TensorSpec(
-            description="The draft's logits.",
-            shape=("n_tokens", "vocab"),
-            dtype=_F32,
-            error_bounds=SqnrBound(min_sqnr_db=60.0),
-        )
-    },
-    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
-    compare=_COMPARE,
-    reference=DraftHeadReference(),
-    baseline=DraftHeadBaseline(),
-)
-
 CONTRACTS = (
     QWEN38_VERIFY_ENTRY,
     QWEN38_VERIFY_PLE_LAYERS,
     QWEN38_VERIFY_LAYERS,
     QWEN38_VERIFY_LAST_LAYERS,
     QWEN38_MTP_DRAFT,
-    QWEN38_DRAFT_HEAD,
 )

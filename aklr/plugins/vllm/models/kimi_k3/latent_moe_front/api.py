@@ -52,7 +52,7 @@ from aklr.plugins.vllm.models.kimi_k3.latent_moe_front.contract import KIMI_K3_L
 __all__ = ["kimi_k3_latent_moe_front"]
 
 _LOGGER = logging.getLogger(__name__)
-_K3 = "0.35.0"
+_K3 = ("0.35.0", "0.36.0")
 _GROUP = "kimi_k3.latent_moe_front"
 _KIMI = "vllm.models.kimi_k3.amd"
 _KIMI_MOE = f"{_KIMI}.linear.KimiMoE"
@@ -100,7 +100,7 @@ _SAID: set[str] = set()
 _RAISED: set[tuple[torch.device, int]] = set()
 
 
-@vllm_route(f"{_KIMI}.linear.KimiDecoderLayer.forward", f"{_KIMI_MOE}.forward", versions=(_K3,), group=_GROUP)
+@vllm_route(f"{_KIMI}.linear.KimiDecoderLayer.forward", f"{_KIMI_MOE}.forward", versions=_K3, group=_GROUP)
 def _moe(self, hidden_states):
     """vLLM's own ``KimiMoE.forward``, with the op's outputs for the layer's rows kept for the routes below where
     the op serves them; else vLLM's forward untouched. The decoder layer calls it from ``forward`` and from
@@ -119,7 +119,7 @@ def _moe(self, hidden_states):
 @vllm_route(
     f"{_KIMI_MOE}.forward",
     f"{_FUSED_MOE}.router.gate_linear.GateLinear.forward",
-    versions=(_K3,),
+    versions=_K3,
     group=_GROUP,
 )
 def _gate(self, x):
@@ -136,7 +136,7 @@ def _gate(self, x):
 @vllm_route(
     f"{_RUNNER}._fused_forward",
     f"{_FUSED_MOE}.runner.moe_runner.MoERunner.apply_routed_input_transform",
-    versions=(_K3,),
+    versions=_K3,
     group=_GROUP,
 )
 def _routed_input(self, hidden_states):
@@ -151,7 +151,7 @@ def _routed_input(self, hidden_states):
 @vllm_route(
     f"{_FUSED_MOE}.runner.moe_runner.MoERunner._apply_quant_method",
     f"{_FUSED_MOE}.router.fused_moe_router.FusedMoERouter.select_experts",
-    versions=(_K3,),
+    versions=_K3,
     group=_GROUP,
 )
 def _select_experts(self, hidden_states, router_logits, topk_indices_dtype=None, *, input_ids=None):

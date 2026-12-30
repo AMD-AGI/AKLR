@@ -97,7 +97,7 @@ def takes(inp: torch.Tensor, world: int) -> bool:
 @vllm_route(
     "vllm.distributed.parallel_state.GroupCoordinator._all_reduce_out_place",
     "vllm.distributed.device_communicators.cuda_communicator.CudaCommunicator.all_reduce",
-    versions=("0.35.0",),
+    versions=("0.35.0", "0.36.0"),
 )
 def _all_reduce(self, input_):
     """The TP group's all-reduce of a MiniMax-M3 prefill step's rows through ``kimi_k3_all_reduce`` at ``CODEC``,

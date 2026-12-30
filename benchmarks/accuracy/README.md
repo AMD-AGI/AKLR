@@ -252,9 +252,10 @@ python3 -m accuracy report \
 
 ### 4.1 accuracy.yaml Fields
 
+GSM8K's task and chat-completions patch (`infx/evals`) come from the InferenceX commit [`benchmarks/inferencex.yaml`](../inferencex.yaml) pins for every benchmark.
+
 | Field | Description |
 | --- | --- |
-| `client.inferencex.repo` / `sha` | InferenceX repository and pinned commit: GSM8K's task and chat-completions patch (`infx/evals`) |
 | `client.lm_eval.repo` / `sha` | lm-evaluation-harness and the commit InferenceX pins; RULER's NIAH tasks come from it |
 | `client.packages` | `name==version` pins installed with lm-eval: `wonderwords` and `nltk`, which NIAH's generator uses and lm-eval leaves unpinned |
 | `client.nltk_data.repo` / `sha` / `punkt_tab_sha256` | nltk_data commit and checksum of `punkt_tab`, the sentence splitter NIAH's essay haystack uses |

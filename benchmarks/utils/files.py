@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""JSON files, hashes and timestamps, a run's results before setup, and the weight snapshot."""
+"""JSON files, hashes and timestamps, a run's results before setup, the weight snapshot and the servers' hub."""
 
 from __future__ import annotations
 
@@ -44,6 +44,11 @@ def begin_attempt(out: Path, results: dict) -> str:
     return attempt
 
 
+def snapshot_revisions(repo: Path) -> list[str]:
+    """The revisions a hub repository holds a snapshot of."""
+    return sorted(path.name for path in (repo / "snapshots").glob("*") if path.is_dir())
+
+
 def snapshot(weights: dict, hub: Path) -> Path:
     """The snapshot directory the server loads and the client tokenizes with: the pinned revision's, or without
     one, the one the hub's refs/main names, else the repository's only snapshot."""
@@ -51,7 +56,7 @@ def snapshot(weights: dict, hub: Path) -> Path:
     revision = weights.get("revision")
     if revision is None:
         main = repo / "refs" / "main"
-        found = sorted(path.name for path in (repo / "snapshots").glob("*") if path.is_dir())
+        found = snapshot_revisions(repo)
         if main.is_file():
             revision = main.read_text().strip()
         elif len(found) == 1:
@@ -64,6 +69,35 @@ def snapshot(weights: dict, hub: Path) -> Path:
     if not path.is_dir():
         raise RuntimeError(f"model snapshot {path} not found; prefill the HF hub cache")
     return path
+
+
+def hub_view(hub: Path, into: Path) -> Path:
+    """``hub`` as the servers read it, built again in ``into``: links to its entries, except that a model
+    repository with no refs/main and a single snapshot gets a refs/main that names the snapshot. Offline,
+    huggingface_hub resolves a repository named without a revision only through refs/main: the frameworks name
+    draft models that way (SGLang checks a draft's config without its pinned revision), and Crusoe's shared
+    cache /mnt/hf_cache writes no refs."""
+    hub = hub.resolve()
+    if into.is_symlink() or into.is_file():
+        into.unlink()
+    elif into.is_dir():
+        shutil.rmtree(into)
+    into.mkdir(parents=True)
+    for entry in sorted(hub.iterdir()):
+        found = snapshot_revisions(entry) if entry.name.startswith("models--") else []
+        if len(found) != 1 or (entry / "refs" / "main").is_file():
+            (into / entry.name).symlink_to(entry)
+            continue
+        repo = into / entry.name
+        repo.mkdir()
+        for part in entry.iterdir():
+            if part.name != "refs":
+                (repo / part.name).symlink_to(part)
+        if (entry / "refs").is_dir():
+            shutil.copytree(entry / "refs", repo / "refs")
+        (repo / "refs").mkdir(exist_ok=True)
+        (repo / "refs" / "main").write_text(found[0])
+    return into
 
 
 def cleanup_run_dirs(root: Path, args: argparse.Namespace) -> bool:

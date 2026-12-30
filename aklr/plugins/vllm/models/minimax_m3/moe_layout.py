@@ -23,9 +23,10 @@ def moe_sorted_layout(
     rows, topk = topk_ids.shape
     ids, weights = topk_ids.to(torch.int64).cpu(), topk_weights.float().cpu()
     pad = (topk << 24) | rows
-    sorted_ids = torch.full((length,), pad, dtype=torch.int64)
-    sorted_weights = torch.zeros(length, dtype=torch.float32)
-    sorted_expert_ids = torch.zeros(length // block_m, dtype=torch.int64)
+    cpu = torch.device("cpu")
+    sorted_ids = torch.full((length,), pad, dtype=torch.int64, device=cpu)
+    sorted_weights = torch.zeros(length, dtype=torch.float32, device=cpu)
+    sorted_expert_ids = torch.zeros(length // block_m, dtype=torch.int64, device=cpu)
     at = 0
     for expert in range(experts):
         row, slot = (ids == expert).nonzero(as_tuple=True)  # row-major: in row order
@@ -43,5 +44,5 @@ def moe_sorted_layout(
         "sorted_ids": sorted_ids.to(torch.int32).to(device),
         "sorted_weights": sorted_weights.to(device),
         "sorted_expert_ids": sorted_expert_ids.to(torch.int32).to(device),
-        "num_valid_ids": torch.tensor([at, rows], dtype=torch.int32).to(device),
+        "num_valid_ids": torch.tensor([at, rows], dtype=torch.int32, device=cpu).to(device),
     }

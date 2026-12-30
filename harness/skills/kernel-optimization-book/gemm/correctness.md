@@ -133,6 +133,12 @@ counts.
   bits, and the volatile aux bit (bit 31) only adds a `vmcnt(0)` per load (+45–56% on a split-K reducer at small M)
   *(field, E45)*. An `s_sleep` or `s_waitcnt` in the body, or a monotonic agent-scope atomic load, keeps it in
   *(field, E45)*; confirm a load sits inside the loop in the final ISA.
+- When each wave reads a shared sequence word itself, every wave waits `vmcnt(0)` for its load and passes a barrier
+  before thread 0 publishes the start word: with a barrier alone the compiler may move the `readfirstlane` below it.
+- LDS that one phase reads and the next reuses needs a barrier after the last read: a faster wave overwrites values
+  another has not read, accuracy can still pass, and a race detector shows it.
+- A fold that clears its flags after use needs a barrier before the clear, or a wave that arrives late polls a cleared
+  flag and takes the timeout branch.
 
 In FlyDSL: `../flydsl/gemm.md` § correctness §4.
 
@@ -147,6 +153,8 @@ In FlyDSL: `../flydsl/gemm.md` § correctness §4.
   the kernel stops using is removed and the others move *(field, E47)*. Read `group_segment_fixed_size` and the
   buffers' addresses before interpreting an LDS-placement result; a pool addressed as one base plus immediates must
   be one allocation.
+- Concurrent LDS stores of the same value to one address leave that value, so clamped prologue groups may repeat a store
+  while every reader runs after the barrier that follows; stores that differ need a guard.
 
 In FlyDSL: `../flydsl/gemm.md` § correctness §5.
 
@@ -167,6 +175,10 @@ In FlyDSL: `../flydsl/gemm.md` § correctness §5.
   lost *(field, E52)*.
 - Prove a grid or index decode is an in-bounds permutation offline before timing it: an out-of-bounds write can look
   like a speedup.
+- MFMA loads of LDS rows the launch did not fill are harmless when those rows reach only the output columns of tokens
+  past M, which are not stored; unfilled positions along K enter every sum.
+- Padded workgroups clamped to the last unit store the same bytes as its real workgroup, whichever lands last, while the
+  computation is deterministic with no atomics or read-modify-write on the output.
 
 In FlyDSL: `../flydsl/gemm.md` § correctness §6.
 
@@ -201,6 +213,8 @@ In FlyDSL: `../flydsl/gemm.md` § correctness §6.
 - Timed autotuning that picks configurations per run changes summation order across runs; pin the configuration for
   determinism checks.
 - Compare only the region the kernel is specified to write, using the harness's own input tensors.
+- A split count that follows the batch size changes a request's rounding when another request joins: under a framework's
+  batch-invariant mode leave the call to the framework.
 
 In FlyDSL: `../flydsl/gemm.md` § correctness §8.
 
@@ -213,6 +227,13 @@ almost right.
    - A tail phase reusing stale scales read about 6 dB more leniently with `randn` scales on an exact MXFP4 model, and less
      broken the longer K is (`randn` scales, tail of 128: 12.9 dB at K 1024, 24.9 at 16384) *(field, E58)*: a fixed dB gate tuned at short K passes a broken tail at
      long K. Use random exponents and gate on the right kernel's own SNR against the dequantized reference.
+- Applying the row scale after the fp32 dot is safe for a normed activation, since a partial sum past fp32's range needs
+  |hidden| near 1e38; an op whose input is not normed has no such bound.
+- For unscaled FP8 codes the bound to check is K · max|x| · max|w|, w dequantized, against float32's limit times the
+  smallest scale: the sum overflows before the reference only when the true output is within the scale factor of that limit.
+- A correct E4M3 group quantizer with power-of-two scales (MXFP8) can read only 24.6 dB (20·log10 17), on a group of equal
+  values just above a binade start: an SNR bound above that fails valid inputs. A scale of amax / 448 puts such a group on
+  the code 448.
 
 ## Related
 `../flydsl/debug-flydsl-kernel.md` · `mainloop.md` · `datapath.md` ·

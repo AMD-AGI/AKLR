@@ -713,6 +713,35 @@ def test_a_model_with_a_lora_wrapped_projection_is_vllms_forward(world, wrapped)
     assert world.calls == NONE
 
 
+class Fp8PtpcOnlineLinearMethod:
+    """vLLM 0.36.0's online fp8_per_channel method of a linear layer: its weight is FP8 with a scale a row. Here it
+    applies the layer's own method, so that vLLM's forward computes what it did."""
+
+    def __init__(self, method):
+        self.method = method
+
+    def apply(self, *args, **kwargs):
+        return self.method.apply(*args, **kwargs)
+
+
+@pytest.mark.parametrize("quantized", ["pooler", "unpooler", "qkv_proj", "o_proj"])
+def test_a_model_with_an_fp8_projection_is_vllms_forward(world, quantized):
+    """vLLM 0.36.0's online FP8 of the QKV projection, the pooler and the unpooler: their weights are not the bf16
+    matrices the row-kept layer multiplies by and gathers, and vLLM's layer has the norms before them quantize the
+    rows."""
+
+    def quantize(rank):
+        for layer in world.model(rank).layers:
+            holder = layer.self_attn if quantized in ("qkv_proj", "o_proj") else layer.feed_forward
+            projection = getattr(holder, quantized)
+            projection.quant_method = Fp8PtpcOnlineLinearMethod(projection.quant_method)
+
+    world.run(quantize)
+    assert profile(world) == NONE
+    step(world, 32, served=False)
+    assert world.calls == NONE
+
+
 @pytest.mark.parametrize(
     "case", ["attention_takes_qkv", "no_pre_expert_norm", "norm_without_expand", "embeddings", "no_drafter"]
 )

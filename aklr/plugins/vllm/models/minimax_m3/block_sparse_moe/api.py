@@ -38,7 +38,7 @@ from aklr.plugins.vllm.models.minimax_m3.block_sparse_moe.contract import MINIMA
 __all__ = ["minimax_m3_mxfp4_moe"]
 
 _LOGGER = logging.getLogger(__name__)
-_M3 = "0.35.0"
+_M3 = ("0.35.0", "0.36.0")
 _MODEL = "vllm.models.minimax_m3.amd.model"
 # the activation, the backend and the SwiGLU the op computes, as vLLM names them
 _ACTIVATION = "swigluoai_uninterleave"
@@ -64,7 +64,7 @@ def minimax_m3_mxfp4_moe(
 ): ...
 
 
-@vllm_route(f"{_MODEL}.MiniMaxM3DecoderLayer.forward", f"{_MODEL}.MiniMaxM3MoE.forward", versions=(_M3,))
+@vllm_route(f"{_MODEL}.MiniMaxM3DecoderLayer.forward", f"{_MODEL}.MiniMaxM3MoE.forward", versions=_M3)
 def _moe_forward(self, hidden_states, shared_prequant=None):
     """The layer's gate, routing and experts on this rank as one op call, then vLLM's all-reduce of the rank's
     share. The decoder layer calls it as ``ffn(hidden_states)``: the hook's check of the caller passes on

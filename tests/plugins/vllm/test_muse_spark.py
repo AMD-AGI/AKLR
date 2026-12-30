@@ -22,9 +22,9 @@ from aklr.plugins.vllm.models.muse_spark.moe_owned.contract import MUSE_SPARK_MO
 
 DECLARED = {declared.callee: declared.route for declared in hook.routes()}
 DEFER_NORM = DECLARED["vllm.models.muse_spark.amd.model.fused_rmsnorm_expand"]
-EXPERTS_APPLY = DECLARED["vllm.models.muse_spark.amd.muse_moe_runner.MuseSparkAiterExperts.apply"]
+EXPERTS_APPLY = DECLARED["vllm.models.muse_spark.amd.muse_moe_runner.MuseSparkAiterRouteExperts.apply"]
 FINALIZE_IMPL = DECLARED[
-    "vllm.models.muse_spark.amd.muse_moe_runner.MuseSparkAiterExperts.finalize_weight_and_reduce_impl"
+    "vllm.models.muse_spark.amd.muse_moe_runner.MuseSparkAiterRouteExperts.finalize_weight_and_reduce_impl"
 ]
 # the routes remember a layer by its norm weight's id: every weight made here stays alive, so that no id comes back
 WEIGHTS = []
@@ -36,7 +36,7 @@ def layer_weight():
 
 
 class Experts(SimpleNamespace):
-    """vLLM's MuseSparkAiterExperts as the route reads it; ``parked``: the op's output it was handed to return, and
+    """vLLM's MuseSparkAiterRouteExperts as the route reads it; ``parked``: the op's output it was handed to return, and
     ``parked_mask``: the expert mask parked beside it."""
 
     def _park_route_output(self, output, expert_map=None):
@@ -61,7 +61,7 @@ class Op:
 
 
 class ParallelExperts(Experts):
-    """MuseSparkAiterExperts under expert parallelism: its parked output may come with the expert map vLLM's finalize
+    """MuseSparkAiterRouteExperts under expert parallelism: its parked output may come with the expert map vLLM's finalize
     takes (``_RouteOutputHandoff``)."""
 
     _route_output = _route_expert_map = None

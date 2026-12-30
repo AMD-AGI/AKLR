@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from aklr.core.runtime.dispatch import api
 from aklr.plugins.sglang.monokernels.qwen38_flash_next.contract import (
-    QWEN38_DRAFT_HEAD,
     QWEN38_MTP_DRAFT,
     QWEN38_VERIFY_ENTRY,
     QWEN38_VERIFY_LAST_LAYERS,
@@ -17,7 +16,6 @@ from aklr.plugins.sglang.monokernels.qwen38_flash_next.contract import (
 )
 
 __all__ = [
-    "qwen38_draft_head",
     "qwen38_mtp_draft",
     "qwen38_verify_entry",
     "qwen38_verify_last_layers",
@@ -451,13 +449,4 @@ def qwen38_mtp_draft(
     ring=4,
     h_out=None,
     hidden=None,
-): ...
-
-
-@api(QWEN38_DRAFT_HEAD)
-def qwen38_draft_head(
-    hidden,
-    weight,
-    scale,
-    logits=None,
 ): ...

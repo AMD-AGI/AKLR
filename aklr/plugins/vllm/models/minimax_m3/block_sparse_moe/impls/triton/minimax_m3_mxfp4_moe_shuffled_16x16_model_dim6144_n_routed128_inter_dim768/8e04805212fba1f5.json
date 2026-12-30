@@ -164,7 +164,10 @@
       "scalars": {
         "routed_scaling_factor": 2.0,
         "swiglu_limit": 7.0
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.16,
+      "microseconds": 27.3
     }
   ],
   "layout_variants": {

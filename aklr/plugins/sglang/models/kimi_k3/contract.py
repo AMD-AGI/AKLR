@@ -292,6 +292,18 @@ KIMI_K3_MLA_VC_OUTPUT_GATE = OpContract(
         "flattened"
     ),
     op_type="kimi_k3",
+    # the description above is committed schemas' text: the attr says what its True value changes
+    attrs={
+        "fp32_sigmoid": attr(
+            "Whether the sigmoid stays in float32 into the product (aiter's fused_sigmoid_mul, vLLM's output gate "
+            "with its AITER ops); else it is rounded to bf16 first (sglang's gate, torch's two ops).",
+            False,
+            True,
+            default=False,
+            param_name="fp32_sigmoid",
+            optional=True,
+        ),
+    },
     axes={
         "n_tokens": axis("Tokens in this call.", 1, 65536, is_var=True),
         "n_heads": axis("Query heads on this rank.", 1, 128),
@@ -578,12 +590,14 @@ KIMI_K3_MOE_FRONT_SHARED = OpContract(
     description=(
         "What Kimi-K3's MoE does with its float32 front output between the front GEMM and the experts on sglang "
         "1.0.0's ROCm decode path, in one call where sglang makes three (situ_and_mul with the routed input's cast "
-        "riding it, route_radix4, and the bf16 GEMM of the SiTU product): front's row is [gate | up | router "
+        "riding it, its router, and the bf16 GEMM of the SiTU product): front's row is [gate | up | router "
         "logits | latent], gate and up shared_inter_dim wide. shared_out = bf16(act @ shared_w2.T), act = "
         "bf16(beta tanh(g / beta) sigmoid(g) * linear_beta tanh(u / linear_beta)) summed in float32; "
         "routed_input = bf16(latent); topk_ids the 16 experts of highest sigmoid(logit) + correction_bias, "
         "highest first (equal values in aiter's wave64 traversal order, a NaN below every number), topk_weights "
-        "their sigmoids times routed_scaling_factor, divided by their sum when renormalize."
+        "their sigmoids times routed_scaling_factor, divided by their sum when renormalize. The router is "
+        "aiter's biased_grouped_topk at 64 and 128 rows (Kimi-K3's decode steps, "
+        "SGLANG_K3_RADIX4_TOPK off) and route_radix4 at every other row count (Kimi-K3.1's)."
     ),
     op_type="kimi_k3",
     axes={
@@ -630,6 +644,10 @@ KIMI_K3_MOE_FUSED_FRONT = OpContract(
         "front in its own order, which is all it may differ from sglang's two launches by: the outputs are held to "
         "a GEMM's bounds, and the reference's check holds a token's routing to the ranking values within its "
         "slack."
+        " Premise: a launch runs on a stream that is not limited to a subset of the GPU's compute units, with "
+        "no other launch holding compute units for long beside it. Its workgroups wait on one another; where "
+        "they do not all get to run, it can stop, about 250 to 270 s in, with a write to the null page that "
+        "ends the process. It does not complete, so it returns no wrong values."
     ),
     op_type="kimi_k3",
     axes={
@@ -716,6 +734,10 @@ KIMI_K3_MOE_FUSED_FRONT_SORTED = OpContract(
         "topk + slot, num_valid_ids the rows in use and n_tokens. The order of an expert's routes among its rows "
         "is the kernel's (aiter's own sort leaves it to a race), and what lies past the rows in use is not read: "
         "the reference's check accepts any such sort."
+        " Premise: a launch runs on a stream that is not limited to a subset of the GPU's compute units, with "
+        "no other launch holding compute units for long beside it. Its workgroups wait on one another; where "
+        "they do not all get to run, it can stop, about 250 to 270 s in, with a write to the null page that "
+        "ends the process. It does not complete, so it returns no wrong values."
     ),
     op_type="kimi_k3",
     axes={
@@ -796,7 +818,13 @@ KIMI_K3_DCP_VERIFY_EXCHANGE = OpContract(
         "where all are -inf; w_s = exp(l_s - m) (exp2 where base_e is false); v = (the sum over s, in rank "
         "order, of w_s * part_s[t, h]) / max(the sum over s of w_s, 1), in float32. out[t, h - r * "
         "heads_per_rank] = bf16(v); with a gate, bf16(bf16(v) * bf16(sigmoid(gate[t, h - r * "
-        "heads_per_rank]))), as the o_proj wrapper's output gate rounds."
+        "heads_per_rank]))), as the o_proj wrapper's output gate rounds. Premise: this op's launches on one GPU run one "
+        "after another, replays of captured graphs included (a later launch starts after the earlier one has finished, "
+        "on the same stream or behind an event of it), and every rank of the DCP group makes the calls in the same "
+        "order. The launch's epoch and peer mailboxes are one per device and group size, so two launches that run at "
+        "once take the same mailbox tag and can read each other's partials. The kernels check this: of two launches in "
+        "flight at once on one GPU, at least one fails the wait guard at its workgroups' exit and stops, though a "
+        "launch that finished first may already have handed its output on."
     ),
     op_type="kimi_k3",
     axes={
@@ -831,19 +859,31 @@ KIMI_K3_DCP_VERIFY_EXCHANGE = OpContract(
     constraints=("n_heads % tp_size == 0",),
     inputs={
         "part": TensorSpec(
-            description="This rank's partial output of every head over its shard of the KV cache.",
+            description=(
+                "This rank's partial output of every head over its shard of the KV cache. A row's heads are dense, "
+                "the rows apart: sglang's verify at a padded head count hands a slice. Premise: the rows are an even "
+                "number of elements apart, and (n_tokens - 1) * that number + n_heads * head_dim is at most 2**30; "
+                "the launch raises on operands outside it."
+            ),
             shape=("n_tokens", "n_heads", "head_dim"),
             dtype=_BF16,
             distribution=FiniteDistribution(),
         ),
         "lse": TensorSpec(
-            description="This rank's log-sum-exp of every head's partial over its shard.",
+            description=(
+                "This rank's log-sum-exp of every head's partial over its shard, dense rows apart. Premise: "
+                "(n_tokens - 1) * their distance in elements + n_heads is at most 2**29; the launch raises on "
+                "operands outside it."
+            ),
             shape=("n_tokens", "n_heads"),
             dtype=DTypeSpec(any_of=(DType.FLOAT32,)),
             distribution=FiniteDistribution(),
         ),
         "empty": TensorSpec(
-            description="The rows whose shard of the KV cache on this rank is empty (the backend's cprr_empty_rows).",
+            description=(
+                "The rows whose shard of the KV cache on this rank is empty (the backend's cprr_empty_rows). "
+                "4-byte aligned: a launch may read whole words, at most 3 bytes past the last row, which it does not use."
+            ),
             shape=("n_tokens",),
             dtype=DTypeSpec(any_of=(DType.BOOL,)),
             distribution=IntRangeDistribution(lo=0, hi=1),
@@ -867,7 +907,18 @@ KIMI_K3_DCP_VERIFY_EXCHANGE = OpContract(
             error_bounds=tolerance(DType.BFLOAT16),
         ),
     },
-    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    layout_variants=LayoutVariantsSpec(
+        by_name={
+            # a registered contract's first variant; the routes name strided_rows, dense rows too
+            "row_major": LayoutVariant(
+                detect_facts=(LayoutFact(location="arg", name="storage", expected_value="row_major"),)
+            ),
+            "strided_rows": LayoutVariant(
+                layouts={"part": StridedRows(), "lse": StridedRows()},
+                detect_facts=(LayoutFact(location="arg", name="storage", expected_value="strided_rows"),),
+            ),
+        }
+    ),
     compare=CompareSpec(determinism=DeterminismLevel.BITWISE),
     ranks="tp_size",
     reference=KimiK3DcpVerifyExchangeReference(),

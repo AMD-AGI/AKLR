@@ -35,7 +35,9 @@ eager launch has set up is not launched in a graph capture. Each distinct thing 
 After the front, at a step whose latent vLLM 0.34.0 merges before it projects it (``dcp_a2a_v_up_proj_lse_reduce``
 below 8 rows: one request's 5), the value projection by this rank's heads of W_UV (vLLM's bmm) and the output gate
 (aiter's fused_sigmoid_mul) are one launch: ``kimi_k3_mla_vc_output_gate``, the op of SGLang's Kimi-K3 route for the
-same two steps (its contract is vLLM's arithmetic too; AKLR loads every op package's schemas in either framework).
+same two steps, with vLLM's rounding: ``fp32_sigmoid`` where vLLM gates with fused_sigmoid_mul (which leaves the
+sigmoid in float32), not where it multiplies by torch's bf16 sigmoid (AKLR loads every op package's schemas in either
+framework).
 For the length of vLLM's attention call the layer's DCP combine is ``_Merge``: vLLM's merge as it is
 (``dcp_a2a_lse_reduce``) into the first rows of a latent of the op's rows, the projection left out. The front writes
 the gate's rows into as many rows, and o_proj's input is the op's first rows: the op's committed schemas have
@@ -45,7 +47,17 @@ first eager call of the front sets it up: this rank's heads of W_UV as the op ta
 against vLLM's projection and gate at each count of rows it runs at for the front, on fresh operands, which also
 warms those Points for the captures (vLLM makes no eager call at a capture's rows). A layer it does not take, or
 ``AKLR_DISABLE=kimi_k3_mla_vc_output_gate@1.0``, keeps vLLM's projection and gate (logged once: ``aklr MLA front
-value projection + gate ...``)."""
+value projection + gate ...``).
+
+At a step vLLM projects before it merges (from ``_V_UP_PROJ_FIRST_MIN_TOKENS`` rows on) and whose rows the schemas of
+``kimi_k3_dsa_dcp_combine_vup_gate`` hold, vLLM's projection, its merge of the values and the output gate are that
+op's one launch a rank (the op of the DSA layers' combine past 21 rows: the same roundings in the same places), into
+vLLM's ``out``: for the length of the attention call the layer's DCP combine is ``_OneLaunch``. It is a collective.
+vLLM runs an eager call's attention itself, so the route never holds such a step's partials: the front's eager call at
+a count of rows and of requests (vLLM's warm-up pass in front of a capture) checks the op on fresh operands of those
+shapes against vLLM's combine and gate (``dsa_attention``'s check of the DSA layers' combine, which also sets the op's
+group up and watches it), the TP group agreeing; a capture hands the op only shapes so checked. Every other step is
+vLLM's. ``AKLR_DISABLE=kimi_k3_dsa_dcp_combine_vup_gate@1.0`` keeps vLLM's."""
 
 from __future__ import annotations
 
@@ -63,10 +75,13 @@ from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.models.kimi_k3.api import kimi_k3_mla_vc_output_gate
 from aklr.plugins.sglang.models.kimi_k3.contract import KIMI_K3_MLA_VC_OUTPUT_GATE
+from aklr.plugins.vllm import ranks
+from aklr.plugins.vllm.models.kimi_k3.dsa_combine.api import kimi_k3_dsa_dcp_combine_vup_gate
+from aklr.plugins.vllm.models.kimi_k3.dsa_combine.contract import KIMI_K3_DSA_DCP_COMBINE_VUP_GATE
 from aklr.plugins.vllm.models.kimi_k3.mla_front import failstop
 from aklr.plugins.vllm.models.kimi_k3.mla_front.contract import KIMI_K3_MLA_FRONT
 
-__all__ = ["front", "kimi_k3_mla_front"]
+__all__ = ["check_combine", "combined_core", "forget_combines", "front", "kimi_k3_mla_front", "kv_lengths"]
 
 _LOGGER = logging.getLogger(__name__)
 _SEEN: set[str] = set()
@@ -79,6 +94,10 @@ _GROUP_HEADS = _HEADS * _TP  # 96
 _LAYERS: dict[int, Any] = {}
 # every layer's value projection + gate on kimi_k3_mla_vc_output_gate, or why it is vLLM's, by id(layer)
 _VALUE_GATES: dict[int, Any] = {}
+# every layer's operands of kimi_k3_dsa_dcp_combine_vup_gate, or why its combine is vLLM's, by id(layer)
+_COMBINE_LAYERS: dict[int, Any] = {}
+# the agreed verdict of each layer's check of that op, by (id(layer), rows, requests)
+_COMBINE_CHECKS: dict[tuple[int, int, int], bool] = {}
 # the agreed verdict of each layer's check, by (id(layer), rows): False also where the dispatcher declined it there
 _CHECKED: dict[tuple[int, int], bool] = {}
 # the kernel runtimes set up, with their deadline and fail-stop: by (device, kernel package)
@@ -275,6 +294,16 @@ class _Step(NamedTuple):
     kv_cache: torch.Tensor
     slots: torch.Tensor
     kernel_heads: int
+    # the step's KV lengths and query offsets, as vLLM's attention hands them to its DCP combine
+    seq_lens: torch.Tensor | None = None
+    query_start_loc: torch.Tensor | None = None
+
+
+def kv_lengths(metadata) -> tuple[torch.Tensor, torch.Tensor]:
+    """A decode step's KV lengths and query offsets, the two operands vLLM's MLA attention hands its DCP combine for
+    a model that is not sparse: the lengths live on the decode metadata, the offsets are the step's, cut to the decode
+    requests. Read outright, so a vLLM whose metadata has neither raises ``AttributeError``."""
+    return metadata.decode.seq_lens, metadata.query_start_loc[: metadata.num_decodes + 1]
 
 
 def _step(layer, prefix, bank, delta) -> tuple[str | None, _Step | None]:
@@ -286,14 +315,21 @@ def _step(layer, prefix, bank, delta) -> tuple[str | None, _Step | None]:
     if rows not in _committed_rows():
         return f"rows {rows}", None
     metadata, _, kv_cache, slots = get_attention_context(attn.layer_name)
-    decode = getattr(metadata, "decode", None)
-    if metadata is None or decode is None:
+    if metadata is None:
         return "no decode metadata", None
-    if (metadata.num_prefills, metadata.num_decode_tokens, metadata.num_actual_tokens) != (0, rows, rows):
-        return f"not a decode step of {rows} rows", None
-    if decode.varlen_q_rows is not None or getattr(metadata, "shardq", None) is not None:
-        return "varlen or sharded query rows", None
-    heads = max(_GROUP_HEADS, int(getattr(decode, "asm_decode_num_heads", 0) or 0))
+    # vLLM's fields are read outright: a missing one declines the step and says which, never a silent None
+    try:
+        decode = metadata.decode
+        if decode is None:
+            return "no decode metadata", None
+        if (metadata.num_prefills, metadata.num_decode_tokens, metadata.num_actual_tokens) != (0, rows, rows):
+            return f"not a decode step of {rows} rows", None
+        if decode.varlen_q_rows is not None or metadata.shardq is not None:
+            return "varlen or sharded query rows", None
+        heads = max(_GROUP_HEADS, int(decode.asm_decode_num_heads or 0))
+        lens, starts = kv_lengths(metadata)
+    except AttributeError as error:
+        return f"the step's metadata lacks a field ({error})", None
     if heads > 128:
         return f"{heads} kernel heads", None
     if slots is None or slots.numel() != rows or kv_cache is None or kv_cache.numel() == 0:
@@ -308,7 +344,7 @@ def _step(layer, prefix, bank, delta) -> tuple[str | None, _Step | None]:
         return f"bank strides {bank.stride()}", None
     if layer.prev_valid_blocks != _LAYERS[id(layer)].n_blocks:
         return "the layer's bank blocks moved", None
-    return None, _Step(kv_cache, slots, heads)
+    return None, _Step(kv_cache, slots, heads, lens, starts)
 
 
 def _call(st: _Layer, prefix, delta, bank, kernel_heads, gate=None) -> dict:
@@ -386,6 +422,12 @@ def front(model, i: int, positions, prefix, bank, delta):
     None where the layer's front is vLLM's own (its check runs here, at an eager call)."""
     layer = model.layers[i]
     if not hasattr(getattr(layer, "self_attn", None), "mla_attn"):
+        _once("declines a layer with no MLA attention")
+        return None
+    if ranks.micro_batched():
+        _once(
+            "declines: the step runs as micro-batches, two launches in flight at once on one card's buffers"
+        )
         return None
     capturing = torch.cuda.is_current_stream_capturing()
     st = _LAYERS.get(id(layer))
@@ -407,6 +449,10 @@ def front(model, i: int, positions, prefix, bank, delta):
             _check(layer, i, st, prefix, bank, delta, step)
         if id(layer) not in _VALUE_GATES:
             _VALUE_GATES[id(layer)] = _value_gate(layer, i)
+        if step.seq_lens is None or step.query_start_loc is None:
+            _once(f"combine not checked at {rows} rows: the step has no KV lengths or query offsets")
+        else:
+            check_combine(layer, rows, step.seq_lens, step.query_start_loc, step.kernel_heads)
         return None
     if not _CHECKED.get((id(layer), rows), False):
         state = "its check failed or was declined" if (id(layer), rows) in _CHECKED else "unchecked"
@@ -449,7 +495,7 @@ def _attend(layer, call: dict, step: _Step, gate: torch.Tensor):
     )
     vg = _VALUE_GATES.get(id(layer))
     if not isinstance(vg, _ValueGate) or gate.shape[0] != vg.padded.get(rows):
-        return _gated(attention(), call["gate"])
+        return combined_core(layer, attention, call["gate"], step.seq_lens)
     # vLLM's attention with the layer's combine merging the latent into the op's rows, for the length of the call
     manager = attn.dcp_manager
     merge = _Merge(manager.v_up_proj_combine, vg, rows, gate.shape[0])
@@ -463,7 +509,9 @@ def _attend(layer, call: dict, step: _Step, gate: torch.Tensor):
             f"value projection + gate: vLLM's attention of {rows} rows projected its latent itself; its gate after"
         )
         return _gated(core, call["gate"])
-    out = kimi_k3_mla_vc_output_gate(latent=merge.latent, vc_weight=vg.vc_weight, gate=gate)
+    out = kimi_k3_mla_vc_output_gate(
+        latent=merge.latent, vc_weight=vg.vc_weight, gate=gate, fp32_sigmoid=vg.fp32_sigmoid
+    )
     if isinstance(out, FallbackReason):
         _once(f"value projection + gate declines {rows} rows ({out.value}): vLLM's projection and gate")
         torch.bmm(
@@ -474,11 +522,199 @@ def _attend(layer, call: dict, step: _Step, gate: torch.Tensor):
     return out[:rows]
 
 
-def _gated(core, gate):
-    """vLLM's output gate of o_proj's input, as its MLA wrapper applies it."""
+def _dsa():
+    """``dsa_attention``, whose combine check and layer operands the K3 layers share: imported at the call, as it
+    imports this module."""
+    from aklr.plugins.vllm.models.kimi_k3 import dsa_attention
+
+    return dsa_attention
+
+
+def forget_combines() -> None:
+    """Forget every layer's operands and checks of kimi_k3_dsa_dcp_combine_vup_gate (``dsa_attention.forget``
+    forgets the agreed verdicts and the group): the next step checks anew. For a model reloaded in the process and
+    for tests, never under a running step."""
+    _COMBINE_LAYERS.clear()
+    _COMBINE_CHECKS.clear()
+
+
+def _why_not_combines(rows: int) -> str | None:
+    """Why a step of ``rows`` rows keeps vLLM's combine and gate, or None: the op takes rows vLLM projects before it
+    merges, as the op does, that the op's committed schemas hold, one call in flight."""
+    from vllm.v1.attention.ops import dcp
+
+    first = getattr(dcp, "_V_UP_PROJ_FIRST_MIN_TOKENS", None)
+    if first is None:
+        return "this vLLM has no _V_UP_PROJ_FIRST_MIN_TOKENS"
+    if rows < first:
+        return f"vLLM merges the latent before it projects below {first} rows"
+    if rows not in _dsa()._combine_rows():
+        return "no committed schema of the op at these rows"
+    if ranks.micro_batched():
+        return "the step runs as micro-batches"
+    return None
+
+
+def _combine_operands(vg, part, lse, gate, seq_lens, query_start_loc) -> tuple[tuple, dict]:
+    """kimi_k3_dsa_dcp_combine_vup_gate's (args, kwargs) without ``out``: the operands vLLM's combine takes and the
+    gate, every rank's alike."""
+    part, lse, gate, lens, starts = ranks.aligned(part, lse, gate, seq_lens, query_start_loc)
+    # vLLM's partials are the group's heads of its decode's buffer of 128: the op takes them as rows that far apart
+    # (a dense tensor's rows are such too), marked on a view of them
+    part = part.view(part.shape)
+    part.is_strided_rows = True
+    return (part, lse, vg.w_uv, gate), {
+        "seq_lens": lens,
+        "query_start_loc": starts,
+        "tp_size": _TP,
+        "base_e": vg.combine.keywords["is_lse_base_on_e"],
+    }
+
+
+def check_combine(
+    layer, rows: int, seq_lens: torch.Tensor, query_start_loc: torch.Tensor, kernel_heads: int = _GROUP_HEADS
+) -> bool:
+    """Whether a capture may hand a step of ``rows`` rows and ``seq_lens``' requests of ``layer`` to
+    kimi_k3_dsa_dcp_combine_vup_gate: at the first eager call of such a shape, the op against vLLM's combine and output
+    gate, both on fresh operands, the verdict agreed over the TP group and the op's group set up (``dsa_attention``'s
+    check). Every rank calls it at the same point. False, and vLLM's combine and gate for the shape, wherever it does
+    not pass: a layer whose operands are not the op's, a call the dispatcher declines on any rank, a group that cannot
+    be set up, or an out further from vLLM's than the check's floor on any rank (each logged once); none of these
+    stops the server."""
+    key = (id(layer), rows, seq_lens.shape[0])
+    if key in _COMBINE_CHECKS:
+        return _COMBINE_CHECKS[key]
+    why = _why_not_combines(rows)
+    if why is not None:
+        _once(f"combine stays vLLM's at {rows} rows: {why}")
+        return False
+    dsa = _dsa()
+    vg = _COMBINE_LAYERS.get(id(layer))
+    if vg is None:
+        try:
+            vg = dsa._layer(layer.self_attn.mla_attn)
+        except Exception as error:  # noqa: BLE001 (a layer that cannot say keeps vLLM's)
+            vg = f"{type(error).__name__}: {error}"
+        _COMBINE_LAYERS[id(layer)] = vg
+        if isinstance(vg, str):
+            _once(f"combine stays vLLM's: {vg}")
+    if isinstance(vg, str):
+        return False
+    device = vg.w_uv.device
+    generator = torch.Generator(device=device).manual_seed(rows)
+    # laid out as vLLM's decode returns them: the group's heads of a buffer of ``kernel_heads``' rows
+    part = torch.randn((rows, kernel_heads, _KV), generator=generator, device=device).to(torch.bfloat16)
+    lse = torch.randn((rows, kernel_heads), generator=generator, device=device)
+    part, lse = part[:, :_GROUP_HEADS], lse[:, :_GROUP_HEADS]
+    gate = torch.randn((rows, _GATE), generator=generator, device=device).to(torch.bfloat16)
+    lens = torch.ones_like(seq_lens)
+    theirs = part.new_empty(rows, _GATE)
+    vg.combine(part, lse, vg.w_uv, theirs, seq_lens=lens, query_start_loc=query_start_loc)
+    args, kwargs = _combine_operands(vg, part, lse, gate, lens, query_start_loc)
+    _COMBINE_CHECKS[key] = dsa._check_combine(vg, args, kwargs, key, _gated(theirs, gate))
+    return _COMBINE_CHECKS[key]
+
+
+class _OneLaunch:
+    """A layer's DCP combine for one call of vLLM's attention at a checked step of ``gate``'s rows and ``requests``:
+    kimi_k3_dsa_dcp_combine_vup_gate with the step's gate, into vLLM's ``out`` (``served``). Any other call is the
+    combine's own."""
+
+    def __init__(self, combine, vg, gate: torch.Tensor, requests: int):
+        self.combine, self.vg, self.gate, self.requests, self.served = combine, vg, gate, requests, False
+
+    def __call__(self, cp_attn_out, cp_attn_lse, w_uv, out, seq_lens=None, query_start_loc=None):
+        rows = self.gate.shape[0]
+        lengths = seq_lens is not None and query_start_loc is not None
+        # an LSE with a trailing dim of 1 as its view, which vLLM's merge takes too
+        lse = cp_attn_lse.squeeze(-1) if cp_attn_lse.dim() == 3 else cp_attn_lse
+        differs = [
+            what
+            for ok, what in (
+                (not self.served, "a second call"),
+                (w_uv.data_ptr() == self.vg.w_uv.data_ptr(), "W_UV"),
+                (
+                    tuple(cp_attn_out.shape) == (rows, _GROUP_HEADS, _KV),
+                    f"partials {tuple(cp_attn_out.shape)}",
+                ),
+                (
+                    cp_attn_out.dtype == torch.bfloat16
+                    and cp_attn_out.stride()[1:] == (_KV, 1)
+                    and cp_attn_out.stride(0) >= _GROUP_HEADS * _KV,
+                    f"partials' dtype or strides {cp_attn_out.stride()}",
+                ),
+                (tuple(lse.shape) == (rows, _GROUP_HEADS), f"lse {tuple(cp_attn_lse.shape)}"),
+                (
+                    lse.dtype == torch.float32 and lse.stride(-1) == 1 and lse.stride(0) >= _GROUP_HEADS,
+                    f"lse's dtype or strides {lse.dtype} {lse.stride()}",
+                ),
+                (tuple(out.shape) == (rows, _GATE) and out.is_contiguous(), f"out {tuple(out.shape)}"),
+                (lengths, "no KV lengths or query offsets"),
+                (
+                    lengths
+                    and (seq_lens.shape[0], query_start_loc.shape[0]) == (self.requests, self.requests + 1),
+                    f"lengths of {None if not lengths else (seq_lens.shape[0], query_start_loc.shape[0])} for "
+                    f"{self.requests} requests",
+                ),
+            )
+            if not ok
+        ]
+        if differs:
+            _once(f"combine stays vLLM's at {rows} rows: the call differs in {', '.join(differs)}")
+            return self.combine(
+                cp_attn_out, cp_attn_lse, w_uv, out, seq_lens=seq_lens, query_start_loc=query_start_loc
+            )
+        args, kwargs = _combine_operands(
+            self.vg, cp_attn_out, lse, self.gate.contiguous(), seq_lens, query_start_loc
+        )
+        ranks.served(
+            kimi_k3_dsa_dcp_combine_vup_gate,
+            args,
+            {**kwargs, "out": out},
+            "MLA combine + value projection + gate (kimi_k3_dsa_dcp_combine_vup_gate)",
+            KIMI_K3_DSA_DCP_COMBINE_VUP_GATE.contract_id,
+        )
+        self.served = True
+        return None
+
+
+def combined_core(layer, attention, gate: torch.Tensor, seq_lens: torch.Tensor | None) -> torch.Tensor:
+    """o_proj's input of ``layer``'s step of ``gate``'s rows from vLLM's ``attention`` and the gate logits: where
+    ``check_combine`` passed the step's shape, with the layer's DCP combine the one-launch op (``_OneLaunch``) for the
+    length of the call, whose out is gated already; else vLLM's attention and its gate."""
+    rows = gate.shape[0]
+    if seq_lens is None or not _COMBINE_CHECKS.get((id(layer), rows, seq_lens.shape[0])):
+        why = (
+            "no KV lengths" if seq_lens is None else f"no eager check passed for {seq_lens.shape[0]} requests"
+        )
+        _once(f"combine stays vLLM's at {rows} rows in a graph capture: {why}")
+        return _gated(attention(), gate)
+    manager = layer.self_attn.mla_attn.mla_attn.dcp_manager
+    combine = manager.v_up_proj_combine
+    swap = _OneLaunch(combine, _COMBINE_LAYERS[id(layer)], gate, seq_lens.shape[0])
+    manager.v_up_proj_combine = swap
+    try:
+        core = attention()
+    finally:
+        manager.v_up_proj_combine = combine
+    if swap.served:
+        _once(f"combine + value projection + gate serves {rows} rows in a graph capture")
+        return core
+    _once(f"vLLM's attention of {rows} rows did not hand its combine to the op: vLLM's gate after it")
+    return _gated(core, gate)
+
+
+def _sigmoid_in_float32() -> bool:
+    """Whether vLLM's output gate leaves its sigmoid in float32 (``_gated``): with its AITER ops, fused_sigmoid_mul
+    does; torch's ``core * gate.sigmoid()`` rounds it to bf16 first."""
     from vllm._aiter_ops import rocm_aiter_ops
 
-    if rocm_aiter_ops.is_enabled():
+    return rocm_aiter_ops.is_enabled()
+
+
+def _gated(core, gate):
+    """vLLM's output gate of o_proj's input, as its MLA wrapper applies it."""
+    if _sigmoid_in_float32():
         from aiter.ops.triton.fusions.fused_sigmoid_mul import fused_sigmoid_mul
 
         return fused_sigmoid_mul(core, gate)
@@ -496,6 +732,8 @@ class _ValueGate(NamedTuple):
     vc_weight: torch.Tensor
     # the op's rows a step's are padded to, by the step's rows
     padded: dict[int, int]
+    # whether vLLM's output gate leaves its sigmoid in float32, as the op then does
+    fp32_sigmoid: bool = False
 
 
 class _Merge:
@@ -535,14 +773,17 @@ class _Merge:
 
 
 @functools.cache
-def _value_gate_rows() -> tuple[int, ...]:
-    """The rows kimi_k3_mla_vc_output_gate's committed schemas serve at this rank's 12 heads of 128 values."""
+def _value_gate_rows(fp32_sigmoid: bool) -> tuple[int, ...]:
+    """The rows kimi_k3_mla_vc_output_gate's committed schemas serve at this rank's 12 heads of 128 values with
+    that ``fp32_sigmoid``."""
     rows = set()
     for path in committed_schema_paths(op_dir(KIMI_K3_MLA_VC_OUTPUT_GATE.op_package)):
         data = json.loads(path.read_text())
         if data["contract_id"] != KIMI_K3_MLA_VC_OUTPUT_GATE.contract_id:
             continue
         axes = data["axes"]
+        if data.get("attrs", {}).get("fp32_sigmoid", False) != fp32_sigmoid:
+            continue
         if (axes["n_heads"]["value"], axes["v_head_dim"]["value"]) == (_HEADS, _VALUE):
             rows.update(w["axes"]["n_tokens"] for w in data["workloads"])
     return tuple(sorted(rows))
@@ -601,15 +842,16 @@ def _value_gate(layer, i: int) -> _ValueGate | str:
     w_uv = attn.W_UV_dcp
     heads = w_uv[rank * _HEADS : (rank + 1) * _HEADS]
     first = dcp._V_UP_PROJ_FIRST_MIN_TOKENS
+    fp32 = _sigmoid_in_float32()
     padded = {
-        r: next((p for p in _value_gate_rows() if p >= r), None) for r in _committed_rows() if r < first
+        r: next((p for p in _value_gate_rows(fp32) if p >= r), None) for r in _committed_rows() if r < first
     }
-    vg = _ValueGate(w_uv, heads, heads.transpose(1, 2).contiguous(), {})
+    vg = _ValueGate(w_uv, heads, heads.transpose(1, 2).contiguous(), {}, fp32)
     generator = torch.Generator(device=w_uv.device).manual_seed(i)
     for p in sorted({p for p in padded.values() if p is not None}):
         latent = torch.randn((p, _HEADS, _KV), generator=generator, device=w_uv.device).to(torch.bfloat16)
         gate = torch.randn((p, _GATE), generator=generator, device=w_uv.device).to(torch.bfloat16)
-        ours = kimi_k3_mla_vc_output_gate(latent=latent, vc_weight=vg.vc_weight, gate=gate)
+        ours = kimi_k3_mla_vc_output_gate(latent=latent, vc_weight=vg.vc_weight, gate=gate, fp32_sigmoid=fp32)
         if isinstance(ours, FallbackReason):
             _once(f"value projection + gate stays vLLM's at {p} rows: the dispatcher's verdict {ours.value}")
             continue

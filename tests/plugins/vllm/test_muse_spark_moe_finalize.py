@@ -25,9 +25,9 @@ FINALIZE = DECLARED[
 ]
 # the experts' routes (muse_spark.api), for the steps that go through both
 DEFER_NORM = DECLARED["vllm.models.muse_spark.amd.model.fused_rmsnorm_expand"]
-EXPERTS_APPLY = DECLARED["vllm.models.muse_spark.amd.muse_moe_runner.MuseSparkAiterExperts.apply"]
+EXPERTS_APPLY = DECLARED["vllm.models.muse_spark.amd.muse_moe_runner.MuseSparkAiterRouteExperts.apply"]
 FINALIZE_IMPL = DECLARED[
-    "vllm.models.muse_spark.amd.muse_moe_runner.MuseSparkAiterExperts.finalize_weight_and_reduce_impl"
+    "vllm.models.muse_spark.amd.muse_moe_runner.MuseSparkAiterRouteExperts.finalize_weight_and_reduce_impl"
 ]
 N, TOPK, POOLED, EXPERTS = 32, 8, 64, 17
 BF16 = torch.bfloat16
@@ -45,7 +45,7 @@ class Op:
 
 
 class Experts:
-    """vLLM's MuseSparkAiterExperts after the experts' route: its route output and the experts' mask parked;
+    """vLLM's MuseSparkAiterRouteExperts after the experts' route: its route output and the experts' mask parked;
     ``taken``: what was taken of them."""
 
     def __init__(self, routed, mask):
@@ -133,7 +133,7 @@ def test_an_eager_finalize_is_the_op_on_the_ranks_routes(step):
 
 
 class ServedExperts(Experts):
-    """vLLM's MuseSparkAiterExperts of an expert-parallel MoE without tensor parallelism, MXFP4, as the experts'
+    """vLLM's MuseSparkAiterRouteExperts of an expert-parallel MoE without tensor parallelism, MXFP4, as the experts'
     route reads it, parking and handing over its route output as vLLM's does (``_RouteOutputHandoff``)."""
 
     def __init__(self):

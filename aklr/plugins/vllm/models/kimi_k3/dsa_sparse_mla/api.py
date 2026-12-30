@@ -3,11 +3,12 @@
 
 """The DSA sparse MLA's api and its vLLM route.
 
-vLLM 0.35.0's sparse MLA under decode context parallelism (``ROCMAiterMLASparseImpl.forward_mqa``) takes a step with
-prefills (Kimi-K3.1's mixed steps: a prefill chunk beside the decode rows) as two launches over every row of the
-step: ``triton_filter_and_convert_dcp_index``, then aiter's sparse MLA over all topk entries of every row, the ones
-another rank holds masked. The route takes the stretch to the op, which reads only this rank's KV rows. Decode-only
-steps (the merged scores' path), steps without DCP and every call the contract does not state stay vLLM's."""
+vLLM's sparse MLA under decode context parallelism over fp8_ds_mla records (``ROCMAiterMLASparseImpl.forward_mqa``,
+vLLM 0.36.0) takes a step with prefills (Kimi-K3.1's mixed steps: a prefill chunk beside the decode rows) as two
+launches over every row of the step: ``triton_filter_and_convert_dcp_index``, then aiter's sparse MLA over all topk
+entries of every row, the ones another rank holds masked. The route takes the stretch to the op, which reads only this rank's KV rows. Decode-only
+steps (the merged scores' path), steps without DCP, 0.36.0's plain-row DCP path, sinks and HiSparse, and every call
+the contract does not state stay vLLM's."""
 
 from __future__ import annotations
 
@@ -62,11 +63,15 @@ def _once(message: str) -> None:
 
 
 def _is_k31(self, q, kv_cache, attn_metadata) -> bool:
-    """Whether the call is Kimi-K3.1's DSA under DCP in a step with prefills: DCP (under which vLLM builds this
-    impl only over fp8_ds_mla without sinks, and ROCm's has no ShardQ), the latent 512 and the rope 64, a bf16
-    query of the 96 gathered heads, a step with prefills. Reads attributes and shapes only."""
+    """Whether the call is Kimi-K3.1's DSA under DCP in a step with prefills: DCP (ROCm's has no ShardQ) without
+    attention sinks and without HiSparse (vLLM 0.35.0 built this impl under DCP only over fp8_ds_mla without
+    sinks; 0.36.0 also with sinks, over plain 576-wide rows, whose records ``_unserved`` declines, and with HiSparse,
+    whose top-k the backend's common path resolves into a hot buffer), the latent 512 and the rope 64, a bf16 query
+    of the 96 gathered heads, a step with prefills. Reads attributes and shapes only."""
     return (
         getattr(self, "dcp_world_size", 1) > 1
+        and getattr(self, "sinks", None) is None
+        and not getattr(self, "use_hisparse", False)
         and getattr(self, "kv_lora_rank", None) == KV_LORA_RANK
         and getattr(self, "qk_rope_head_dim", None) == QK_ROPE_HEAD_DIM
         and torch.is_tensor(q)
@@ -112,7 +117,7 @@ def _record_parts(kv_cache, block_size):
 @vllm_route(
     "vllm.model_executor.layers.attention.mla_attention.MLAAttention.forward_impl",
     f"{_SPARSE}.ROCMAiterMLASparseImpl.forward_mqa",
-    versions=("0.35.0",),
+    versions=("0.36.0",),
 )
 def _forward_mqa(self, q, kv_c_and_k_pe_cache, attn_metadata, layer):
     """vLLM's sparse MLA of Kimi-K3.1's steps with prefills under DCP: the op in place of the DCP index filter and

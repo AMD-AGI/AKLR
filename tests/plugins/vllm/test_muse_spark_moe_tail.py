@@ -235,7 +235,8 @@ class _Unpooler:
 
 
 def test_the_routes_take_vllms_parameters():
-    assert list(inspect.signature(FORWARD).parameters) == ["self", "hidden_states", "shard"]
+    # vLLM 0.36.0's MuseSparkMoE.forward takes the pre-FFN norm's FP8 rows and scales (fp8_act)
+    assert list(inspect.signature(FORWARD).parameters) == ["self", "hidden_states", "shard", "fp8_act"]
     assert list(inspect.signature(FINALIZE).parameters) == [
         "self",
         "output",
@@ -415,10 +416,21 @@ def test_each_kernel_of_the_op_has_a_group_and_a_watch_of_its_own(op, committed,
         ranks.after_step()()
 
 
-@pytest.mark.parametrize("case", ["sequence_parallel", "bf16_experts", "scaled", "no_unpooler", "lora"])
+class Fp8PtpcOnlineLinearMethod:
+    """vLLM 0.36.0's online fp8_per_channel method of a linear layer: its weight is FP8, not the bf16 matrix."""
+
+
+@pytest.mark.parametrize(
+    "case",
+    ["sequence_parallel", "bf16_experts", "scaled", "no_unpooler", "lora", "fp8_pooler", "fp8_unpooler"],
+)
 def test_what_no_contract_states_goes_back_to_vllm_before_anything_runs(op, case):
     layer = moe()
-    if case == "lora":
+    if case == "fp8_pooler":
+        layer.pooler = SimpleNamespace(quant_method=Fp8PtpcOnlineLinearMethod())
+    elif case == "fp8_unpooler":
+        layer.unpooler.quant_method = Fp8PtpcOnlineLinearMethod()
+    elif case == "lora":
         layer.unpooler.base_layer = SimpleNamespace(weight=layer.unpooler.weight)
     elif case == "sequence_parallel":
         layer.is_sequence_parallel = True
@@ -429,6 +441,15 @@ def test_what_no_contract_states_goes_back_to_vllm_before_anything_runs(op, case
     else:
         layer.unpooler = None
     assert FORWARD(layer, torch.zeros(8, HIDDEN, dtype=BF16)) is FallbackReason.OUT_OF_CONTRACT
+    assert layer.ran == [] and op.asked == []
+
+
+def test_rows_the_pre_ffn_norm_quantized_go_back_to_vllm_before_anything_runs(op):
+    """vLLM 0.36.0 hands an FP8 pooler the pre-FFN norm's per-token FP8 rows and scales (``fp8_act``)."""
+    layer = moe()
+    x = torch.zeros(8, HIDDEN, dtype=BF16)
+    fp8_act = (x.to(torch.float8_e4m3fn), torch.ones(8))
+    assert FORWARD(layer, x, None, fp8_act) is FallbackReason.OUT_OF_CONTRACT
     assert layer.ran == [] and op.asked == []
 
 

@@ -248,7 +248,16 @@ def changed(vllm, case):
         decoder.pre_ffn_norm.applies_weight_before_norm = True
     elif case == "pipeline":
         vllm.stages = 2
+    elif case == "fp8_qkv":
+        decoder.self_attn.qkv_proj.quant_method = Fp8PtpcOnlineLinearMethod()
+    elif case == "fp8_pooler":
+        decoder.feed_forward.pooler = SimpleNamespace(quant_method=Fp8PtpcOnlineLinearMethod())
     return decoder
+
+
+class Fp8PtpcOnlineLinearMethod:
+    """vLLM 0.36.0's online fp8_per_channel method of a linear layer: the layer's forward takes the preceding norm's
+    FP8 rows (``forward_fp8``, ``after_attention``'s FP8 pooler), not the path the route mirrors."""
 
 
 @pytest.mark.parametrize(
@@ -265,6 +274,8 @@ def changed(vllm, case):
         "no_pre_norm_weight",
         "weight_first",
         "pipeline",
+        "fp8_qkv",
+        "fp8_pooler",
     ],
 )
 def test_a_layer_whose_tail_is_not_the_ops_goes_back_to_vllm_untouched(vllm, op, case):

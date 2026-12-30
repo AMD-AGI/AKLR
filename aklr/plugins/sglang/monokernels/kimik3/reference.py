@@ -106,7 +106,7 @@ def _partials(call, x, logits, latent_in):
     """The rank's (latent, shared) partial sums, rounded to bf16: its experts' slice on the group's
     logits and latent input by its own correction_bias (aiter's fused_moe, SiTUv2, gate and up rows
     apart), its shared experts' on its own x."""
-    gate, up = rounded_to_bfloat16(x @ call["shared_gate_up_weight"].float().T).chunk(2, dim=-1)
+    gate, up = (x @ call["shared_gate_up_weight"].float().T).chunk(2, dim=-1)
     shared = rounded_to_bfloat16(_situ(gate, up)) @ call["shared_down_weight"].float().T
     scores = logits.sigmoid()
     ids = (scores + call["correction_bias"].float()).topk(call["topk"], dim=-1, sorted=True).indices
@@ -141,10 +141,21 @@ class Kimik3PostAttnReference(DistOpReference):
         partials = [_partials(c, x, logits, latent_in) for c, x in zip(calls, xs)]
         latent = rounded_to_bfloat16(sum(latent for latent, _ in partials))
         shared = rounded_to_bfloat16(sum(shared for _, shared in partials))
+        # as sglang's latent tail (the rounding points of K3's latent tail kernel): the
+        # latent times its norm weight, rounded to bf16, into latent_up; the product rescaled by the latent's
+        # inverse RMS and rounded on its own, each rank on its rows
+        z = latent.float()
         up = torch.cat(
             [
-                rounded_to_bfloat16(_rms_norm(latent, c["latent_norm_weight"], c["eps"]))
-                @ c["latent_up_weight"].float()[share(q, len(calls), c["latent_up_weight"].shape[0])].T
+                rounded_to_bfloat16(
+                    (
+                        rounded_to_bfloat16(z * c["latent_norm_weight"].float())
+                        @ c["latent_up_weight"]
+                        .float()[share(q, len(calls), c["latent_up_weight"].shape[0])]
+                        .T
+                    )
+                    * (z.square().mean(dim=-1, keepdim=True) + c["eps"]).rsqrt()
+                )
                 for q, c in enumerate(calls)
             ],
             dim=-1,

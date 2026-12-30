@@ -97,6 +97,7 @@
         "KV_OFFLOADING": "dram",
         "KV_OFFLOAD_BACKEND": "hicache",
         "KV_OFFLOAD_BACKEND_METADATA": "{\"name\": \"hicache\"}",
+        "KV_OFFLOAD_DRAM_SIZE": "1860GB",
         "MODEL": "zai-org/GLM-5.2-FP8",
         "MODEL_PREFIX": "glm5.2",
         "PCP_SIZE": "1",
@@ -105,7 +106,6 @@
         "REQUIRE_POWER": "0",
         "SPEC_ALGORITHM": "mtp",
         "SPEC_DRAFT_MODEL": "native",
-        "TOTAL_CPU_DRAM_GB": "2399",
         "TP": "8"
       },
       "runtime": {
@@ -204,7 +204,6 @@
         "REQUIRE_POWER": "0",
         "SPEC_ALGORITHM": "mtp",
         "SPEC_DRAFT_MODEL": "native",
-        "TOTAL_CPU_DRAM_GB": "0",
         "TP": "8"
       },
       "runtime": {
@@ -303,7 +302,6 @@
         "REQUIRE_POWER": "0",
         "SPEC_ALGORITHM": "mtp",
         "SPEC_DRAFT_MODEL": "native",
-        "TOTAL_CPU_DRAM_GB": "0",
         "TP": "8"
       },
       "runtime": {
@@ -402,7 +400,6 @@
         "REQUIRE_POWER": "0",
         "SPEC_ALGORITHM": "mtp",
         "SPEC_DRAFT_MODEL": "native",
-        "TOTAL_CPU_DRAM_GB": "0",
         "TP": "8"
       },
       "runtime": {
@@ -501,7 +498,6 @@
         "REQUIRE_POWER": "0",
         "SPEC_ALGORITHM": "mtp",
         "SPEC_DRAFT_MODEL": "native",
-        "TOTAL_CPU_DRAM_GB": "0",
         "TP": "8"
       },
       "runtime": {
@@ -600,7 +596,6 @@
         "REQUIRE_POWER": "0",
         "SPEC_ALGORITHM": "mtp",
         "SPEC_DRAFT_MODEL": "native",
-        "TOTAL_CPU_DRAM_GB": "0",
         "TP": "8"
       },
       "runtime": {
@@ -699,7 +694,6 @@
         "REQUIRE_POWER": "0",
         "SPEC_ALGORITHM": "mtp",
         "SPEC_DRAFT_MODEL": "native",
-        "TOTAL_CPU_DRAM_GB": "0",
         "TP": "8"
       },
       "runtime": {
@@ -709,5 +703,6 @@
         "point_timeout_s": 30000
       }
     }
-  ]
+  ],
+  "notes": "HiCache KV_OFFLOAD_DRAM_SIZE=1860GB is an estimate: this point uses --hicache-ratio 1.5 (relative to the startup GPU KV pool) and InferenceX declares no fixed size. Basis: an earlier run held 4,805,312 host tokens/rank; at FP4's 45.5 KB/token (180 GB / 3,955,712 tokens, same KV dtype) that is 1,749 GB across 8 ranks, plus ~6% for the DSA indexer host pool (matching FP4's 766/720 ratio). Replace this once the recipe adopts an explicit --hicache-size."
 }

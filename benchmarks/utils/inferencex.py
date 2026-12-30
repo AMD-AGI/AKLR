@@ -1,13 +1,35 @@
 # SPDX-License-Identifier: MIT
-"""Fetch a clean sparse InferenceX checkout at a pinned commit."""
+"""The InferenceX checkout every benchmark's client comes from (benchmarks/inferencex.yaml), and a clean sparse
+checkout of it."""
 
 from __future__ import annotations
 
+import re
 import shlex
 import shutil
 import subprocess
 import time
 from pathlib import Path
+
+import yaml
+
+PIN = Path(__file__).resolve().parents[1] / "inferencex.yaml"
+
+
+def client(path: Path = PIN) -> dict[str, str]:
+    """The pinned InferenceX checkout, {repo, sha}, that e2e_perf, AgentX, mono and accuracy all run their client
+    from."""
+    pin = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    if not (
+        isinstance(pin, dict)
+        and set(pin) == {"repo", "sha"}
+        and isinstance(pin["repo"], str)
+        and re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", pin["repo"])
+        and isinstance(pin["sha"], str)
+        and re.fullmatch(r"[0-9a-f]{40}", pin["sha"])
+    ):
+        raise ValueError(f"{path} needs exactly repo (owner/name) and sha (a 40-hex commit)")
+    return {"repo": pin["repo"], "sha": pin["sha"]}
 
 
 class FetchError(Exception):
