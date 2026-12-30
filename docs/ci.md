@@ -2,7 +2,7 @@
 
 CI 检查每个 PR，并在合入之后评测 kernel、写回结果文件。
 
-已经实现的有 lint、改动检查、静态检查、tests，以及 aiter、SGLang 和 vLLM 的评测。端到端和巡检还没有实现。
+已经实现的有 lint、改动检查、静态检查、tests、benchmarks 的单测，以及 aiter、SGLang 和 vLLM 的评测。端到端和巡检还没有实现。
 
 ## 1 总览
 
@@ -74,7 +74,7 @@ flowchart LR
 
 ## 2 lint（已实现）
 
-每个 PR 和每次推送到 main 时运行。它是 `.github/workflows/ci.yaml` 里的 `lint`，运行 `pre-commit run --all-files`。
+每个 PR 和每次推送到 main、refactor/main 时运行。它是 `.github/workflows/ci.yaml` 里的 `lint`，运行 `pre-commit run --all-files`。
 
 本地怎么运行同样的检查，见 [code_style.md](code_style.md) 第 1 节。检查哪些内容，见它的第 2 节。
 
@@ -124,6 +124,18 @@ tests 测框架，见 [../tests/README.md](../tests/README.md)。它在没有 GP
 
 - 需要 GPU 的测试，其中有框架怎么选择 kernel 的全部测试（`tests/core/test_runtime.py`）。
 - aiter plugin 的测试。镜像自带的 aiter 不够新，而 `stack.json` 指定的 aiter 要有 GPU 才能 import。
+
+### 4.3 benchmarks 的单测（已实现）
+
+`benchmarks/tests/` 测 `benchmarks/` 下的配置、recipe、计划和报告。它是 `.github/workflows/ci.yaml` 里的 `benchmarks-test`，每个 PR 都运行，在 GitHub 提供的机器上运行，不需要 GPU。它安装 CPU 版的 torch 和 AKLR，供 `kernels_report` 的单测使用。
+
+recipe 的布局由 lint 里的 `recipe-layout` 检查（`benchmarks/utils/recipes.py`）：每个 recipe 都在 `recipes/<family>/<target>/<framework>/` 下，target 是 `benchmarks/targets.yaml` 里的机器；配置里写到的 recipe 都要有，没有被任何配置写到的 recipe 文件报错。
+
+在本地运行：
+
+```bash
+python3 -m pytest benchmarks/tests
+```
 
 ## 5 评测（已实现）
 
@@ -206,6 +218,8 @@ flowchart TB
 - SGLang 和 vLLM 也会用到 aiter 的 kernel，所以它们的 wheel 里有。但这些 kernel 只在 aiter 的环境里评测，在另外两个镜像里快多少，现在测不到，见第 9 节。
 - 镜像里的库不满足 kernel 或算子的 `requires` 时，跳过这个 kernel，页面上会列出来。全部都跳过时，不算失败。
 
+benchmarks 也用 `sglang_image` 和 `vllm_image`，按 target 在 `benchmarks/targets.yaml` 里的架构取。
+
 ### 5.4 build wheel
 
 `build wheel` 提前编译 kernel，打成一个 wheel，后面的 job 安装它再评测，这样测到的就是用户安装之后运行的代码。它做的事相当于：
@@ -286,7 +300,6 @@ python3 -m pip wheel . --no-deps --wheel-dir <目录>
 
 | 模型 | HF 名字 |
 |---|---|
-| GLM-5.2 | `zai-org/GLM-5.2` |
 | GLM-5.3 | `zai-org/GLM-5.3` |
 | DeepSeek-V4 Flash | `deepseek-ai/DeepSeek-V4-Flash` |
 | DeepSeek-V4.1 Flash | `deepseek-ai/DeepSeek-V4.1-Flash` |

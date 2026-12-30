@@ -56,6 +56,12 @@ repos:
         language: system
         pass_filenames: false
         always_run: true  # a file deleted or renamed away changes the layout too
+      - id: recipe-layout
+        name: every benchmark recipe is where its configuration names it, and named there
+        entry: env PYTHONPATH=benchmarks python3 -m utils.recipes
+        language: system
+        pass_filenames: false
+        always_run: true
       - id: plugin-sources
         name: plugin declarations, catalogs, references and lazy engine imports
         entry: python3 scripts/lint/check_plugin_sources.py

@@ -97,6 +97,21 @@ jobs:
             "$RUNNER_TEMP"/static_check/*.results.json | sort -u | tee -a "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/failed"
           [[ ! -s $RUNNER_TEMP/failed ]]
 
+  # benchmarks/tests: no GPU; CPU torch for the kernels_report tests
+  benchmarks-test:
+    if: *not_another_label
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-torch-cpu
+      - name: install AKLR and what the benchmarks' tests need
+        run: python -m pip install -e . -r requirements.txt pyyaml==6.0.3 jsonschema==4.26.0
+      - name: run the benchmarks' tests
+        run: python -m pytest benchmarks/tests
+
   plan:
     if: *on_ci_machines
     runs-on: ubuntu-latest
@@ -227,7 +242,7 @@ jobs:
   result:
     name: >-
       ${{ github.event.action == 'labeled' && github.event.label.name != 'ci:eval' && 'result (label)' || 'result' }}
-    needs: [lint, tests, static-check, plan, plugin]
+    needs: [lint, tests, static-check, benchmarks-test, plan, plugin]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

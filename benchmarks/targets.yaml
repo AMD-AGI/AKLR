@@ -1,0 +1,18 @@
+# The machines the benchmarks measure on. A model's target in e2e.yaml, accuracy.yaml or mono.yaml
+# is one of these ids, the machine's name in lower case (a Machine of
+# aklr/core/platform/device.py, and of the arch it gives), and its recipes are under recipes/<family>/<target>/.
+# Every benchmark measures a target on its runner, a self-hosted runner of the machine's GPUs
+# (scripts/setup_ci_runner.sh sets one up), and checks the GPUs it gets against the rest.
+targets:
+  mi355x:
+    machine: MI355X
+    arch: gfx950
+    gpu_name_pattern: '\bMI355X\b'
+    gpu_count: 8
+    runner: aklr-gpu-mi355x
+  mi300x:
+    machine: MI300X
+    arch: gfx942
+    gpu_name_pattern: '\bMI300X\b'
+    gpu_count: 8
+    runner: aklr-gpu-mi300x

@@ -1,0 +1,31 @@
+name: Whether this schedule tick is due
+description: >-
+  GitHub cannot read a repository variable from on.schedule, so a benchmark wakes hourly and asks
+  .github/scripts/schedule_due.py whether its cron matches the hour ending at this tick. The job needs
+  actions: read and a checkout.
+inputs:
+  cron:
+    description: The cron set in the benchmark's repository variable; empty for the default
+    required: false
+    default: ''
+  default:
+    description: The cron when none is set; its minute is the hourly tick's
+    required: true
+outputs:
+  due:
+    description: true or false
+    value: ${{ steps.cron.outputs.due }}
+runs:
+  using: composite
+  steps:
+    - id: cron
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        SCHEDULE_CRON: ${{ inputs.cron }}
+        SCHEDULE_DEFAULT: ${{ inputs.default }}
+      run: |
+        SCHEDULE_AT=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
+        SCHEDULE_TICK_MINUTE=${SCHEDULE_DEFAULT%% *}
+        export SCHEDULE_AT SCHEDULE_TICK_MINUTE
+        python3 .github/scripts/schedule_due.py

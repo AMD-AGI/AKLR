@@ -1,0 +1,93 @@
+name: AKLR-e2e-perf-ci
+
+# Scheduled end-to-end performance: AKLR on / off at random 8K/1K input, c1, c2, c8, c16, c48, per model × target ×
+# framework group (benchmarks/e2e_perf). A scheduled run measures only the groups whose
+# run key changed since site-data's e2e/latest.json; a manual run measures every selected group unless
+# force is off; a PR run (the ci:e2e-perf label) measures the models an allowlisted reviewer's /e2e-perf comment
+# names on the machines of the PR's machine labels (ci:mi355x, ci:mi300x) and never publishes.
+on:
+  pull_request:
+    branches: [main, refactor/main]
+    types: [opened, synchronize, reopened, labeled]
+  schedule:
+    # GitHub cannot read a repository variable here. This hourly tick asks AKLR_E2E_PERF_SCHEDULE_CRON,
+    # default 02:23 UTC daily, whether this hour should run.
+    - cron: '23 * * * *'
+  workflow_dispatch:
+    inputs:
+      models:
+        description: Model ids in e2e.yaml, comma-separated, or all
+        type: string
+        default: all
+      frameworks:
+        description: Serving frameworks (sglang, vllm), comma-separated, or all
+        type: string
+        default: all
+      targets:
+        description: Targets of benchmarks/targets.yaml (mi355x, mi300x), comma-separated, or all
+        type: string
+        default: all
+      force:
+        description: Measure every selected group, even if unchanged since its published result
+        type: boolean
+        default: true
+      publish:
+        description: Publish the measured groups to the site (scheduled runs always do)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  # Its own group: a group holds one pending run, so sharing it would let a scheduled run replace a queued run
+  # of another CI. Ignored PR events and manual runs off main and refactor/main must not replace a requested
+  # run either. Hourly schedule ticks have a group of their own, so a tick never replaces a queued manual run.
+  # A group cannot read files, so who may run is left to the plan job, which authorizes against main's
+  # benchmarks/allowlist.yaml.
+  group: >-
+    ${{ github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        contains(github.event.pull_request.labels.*.name, 'ci:e2e-perf') &&
+        (github.event.action != 'labeled' || github.event.label.name == 'ci:e2e-perf' ||
+         startsWith(github.event.label.name, 'ci:mi')) &&
+        format('e2e-perf-pr-{0}', github.event.pull_request.number) ||
+        github.event_name == 'pull_request' && format('e2e-perf-ignored-{0}', github.run_id) ||
+        github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' &&
+        github.ref != 'refs/heads/refactor/main' && format('e2e-perf-refused-{0}', github.run_id) ||
+        github.event_name == 'schedule' && 'e2e-perf-schedule' ||
+        'e2e-perf' }}
+  # A new commit on a labeled PR supersedes its running e2e
+  # run; ignored PR events have a group of their own, and scheduled and manual runs still queue.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  e2e:
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/benchmark.yaml
+    with:
+      section: e2e
+      package: e2e_perf
+      label: ci:e2e-perf
+      schedule_enabled: ${{ vars.AKLR_E2E_PERF_SCHEDULE_ENABLED == 'true' }}
+      schedule_cron: ${{ vars.AKLR_E2E_PERF_SCHEDULE_CRON }}
+      schedule_default: '23 2 * * *'
+      models: ${{ inputs.models }}
+      frameworks: ${{ inputs.frameworks }}
+      targets: ${{ inputs.targets }}
+      force: ${{ inputs.force == true }}
+      publish: ${{ inputs.publish == true }}
+      sweep_args: --in-container
+      max_parallel: 4
+      sweep_timeout: 1020
+      measure_timeout: 960
+      # A PR run needs every group's every point measured with AKLR on and off; a scheduled or manual run passes
+      # unless no group has a matched pair, and its other groups only get a warning.
+      group_line: '"\(.key): \(.status), \(.matched)/\(.expected // "—") matched"'
+      warn_if: .status != "ok"
+      pass_pr: all(.groups[]; .report and .status == "ok")
+      pass: (.groups | length) == 0 or any(.groups[]; .report and .matched > 0)
+      bot: e2e-perf

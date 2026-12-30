@@ -1,0 +1,97 @@
+name: AKLR-mono-ci
+
+# Mono kernel CI: each model/target/framework group's mono kernel, the framework's own (AKLR off) against AKLR's
+# (AKLR on), one AgentX point at concurrency 1 per side (benchmarks/mono). A scheduled run measures only the
+# groups whose run key changed since site-data's mono/latest.json; a manual run measures every selected group
+# unless force is off; a PR run (the ci:mono label) measures the models an allowlisted reviewer's /mono comment
+# names on the machines of the PR's machine labels (ci:mi355x, ci:mi300x) and never publishes.
+on:
+  pull_request:
+    branches: [main, refactor/main]
+    types: [opened, synchronize, reopened, labeled]
+  schedule:
+    # GitHub cannot read a repository variable here. This hourly tick asks AKLR_MONO_SCHEDULE_CRON,
+    # default 14:41 UTC daily, whether this hour should run.
+    - cron: '41 * * * *'
+  workflow_dispatch:
+    inputs:
+      models:
+        description: Model ids in mono.yaml, comma-separated, or all
+        type: string
+        default: all
+      frameworks:
+        description: Serving frameworks (sglang, vllm), comma-separated, or all
+        type: string
+        default: all
+      targets:
+        description: Targets of benchmarks/targets.yaml (mi355x, mi300x), comma-separated, or all
+        type: string
+        default: all
+      force:
+        description: Measure every selected group, even if unchanged since its published result
+        type: boolean
+        default: true
+      publish:
+        description: Publish the measured groups to the site (scheduled runs always do)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  # Its own group, as e2e's: a group holds one pending run, so sharing one would let a run replace another CI's.
+  # Ignored PR events and manual runs off main and refactor/main must not replace a requested run either. Hourly
+  # schedule ticks have a group of their own, so a tick never replaces a queued manual run. A group cannot read
+  # files, so who may run is left to the plan job, which authorizes against main's benchmarks/allowlist.yaml.
+  group: >-
+    ${{ github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        contains(github.event.pull_request.labels.*.name, 'ci:mono') &&
+        (github.event.action != 'labeled' || github.event.label.name == 'ci:mono' ||
+         startsWith(github.event.label.name, 'ci:mi')) &&
+        format('mono-pr-{0}', github.event.pull_request.number) ||
+        github.event_name == 'pull_request' && format('mono-ignored-{0}', github.run_id) ||
+        github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' &&
+        github.ref != 'refs/heads/refactor/main' && format('mono-refused-{0}', github.run_id) ||
+        github.event_name == 'schedule' && 'mono-schedule' ||
+        'mono' }}
+  # A new commit on a labeled PR supersedes its running mono run; ignored PR
+  # events have a group of their own, and scheduled and manual runs still queue.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  mono:
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/benchmark.yaml
+    with:
+      section: mono
+      package: mono
+      label: ci:mono
+      schedule_enabled: ${{ vars.AKLR_MONO_SCHEDULE_ENABLED == 'true' }}
+      schedule_cron: ${{ vars.AKLR_MONO_SCHEDULE_CRON }}
+      schedule_default: '41 14 * * *'
+      models: ${{ inputs.models }}
+      frameworks: ${{ inputs.frameworks }}
+      targets: ${{ inputs.targets }}
+      force: ${{ inputs.force == true }}
+      publish: ${{ inputs.publish == true }}
+      # The framework side's AITER; the sweep runs the weights' read (up to a server's ready timeout) and each
+      # side's point (its ready timeout, then an hour).
+      aiter_from: framework
+      prune_aiperf_exports: true
+      max_parallel: 4
+      sweep_timeout: 600
+      measure_timeout: 540
+      # A PR run needs every planned side of every group measured (an AKLR-only group's status is partial: no
+      # comparison); a scheduled or manual run passes unless no group measured a side, and its other groups only
+      # get a warning.
+      group_line: '"\(.key): \(.status)"'
+      warn_if: .complete | not
+      pass_pr: all(.groups[]; .report and .complete)
+      pass: (.groups | length) == 0 or any(.groups[]; .report and .status != "failed")
+      # The e2e perf bot publishes mono's section too.
+      bot: e2e-perf

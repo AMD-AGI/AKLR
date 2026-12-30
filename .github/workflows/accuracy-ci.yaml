@@ -1,0 +1,106 @@
+name: AKLR-accuracy-ci
+
+# Daily accuracy: does each model × target × framework group still meet its bar with AKLR on
+# (benchmarks/accuracy). GSM8K and RULER NIAH are judged against the group's reference run (AKLR off,
+# repeated), built only where none holds for its reference key (mode auto), always (reference) or never
+# (daily). A scheduled run (mode auto) evaluates only the groups whose run key changed since site-data's
+# accuracy/latest.json; a manual run evaluates every selected group unless force is off; a PR run (the
+# ci:accuracy label) evaluates the models an allowlisted reviewer's /accuracy comment names on the machines of
+# the PR's machine labels (ci:mi355x, ci:mi300x) and never publishes.
+on:
+  pull_request:
+    branches: [main, refactor/main]
+    types: [opened, synchronize, reopened, labeled]
+  schedule:
+    # GitHub cannot read a repository variable here. This hourly tick asks AKLR_ACCURACY_SCHEDULE_CRON,
+    # default 04:47 UTC daily, whether this hour should run.
+    - cron: '47 * * * *'
+  workflow_dispatch:
+    inputs:
+      models:
+        description: Model ids in accuracy.yaml, comma-separated, or all
+        type: string
+        default: all
+      frameworks:
+        description: Serving frameworks (sglang, vllm), comma-separated, or all
+        type: string
+        default: all
+      targets:
+        description: Targets of benchmarks/targets.yaml (mi355x, mi300x), comma-separated, or all
+        type: string
+        default: all
+      mode:
+        description: auto builds a reference only where none holds; reference rebuilds it; daily never does
+        type: choice
+        options:
+          - auto
+          - daily
+          - reference
+        default: auto
+      force:
+        description: Evaluate every selected group, even if unchanged since its published result
+        type: boolean
+        default: true
+      publish:
+        description: Publish the evaluated groups to the site (scheduled runs always do)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  # Not e2e's or mono's group: a group holds one pending run, so sharing it would let a daily run replace
+  # a queued run of theirs. Ignored PR events and manual runs off main and refactor/main must not replace a
+  # requested run either. Hourly schedule ticks have a group of their own, so a tick never replaces a queued manual run.
+  # A group cannot read files, so who may run is left to the plan job, which authorizes against main's
+  # benchmarks/allowlist.yaml.
+  group: >-
+    ${{ github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        contains(github.event.pull_request.labels.*.name, 'ci:accuracy') &&
+        (github.event.action != 'labeled' || github.event.label.name == 'ci:accuracy' ||
+         startsWith(github.event.label.name, 'ci:mi')) &&
+        format('accuracy-pr-{0}', github.event.pull_request.number) ||
+        github.event_name == 'pull_request' && format('accuracy-ignored-{0}', github.run_id) ||
+        github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' &&
+        github.ref != 'refs/heads/refactor/main' && format('accuracy-refused-{0}', github.run_id) ||
+        github.event_name == 'schedule' && 'accuracy-schedule' ||
+        'accuracy' }}
+  # A new commit on a labeled PR supersedes its running accuracy
+  # run; ignored PR events have a group of their own, and scheduled and manual runs still queue.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  accuracy:
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/benchmark.yaml
+    with:
+      section: accuracy
+      package: accuracy
+      label: ci:accuracy
+      schedule_enabled: ${{ vars.AKLR_ACCURACY_SCHEDULE_ENABLED == 'true' }}
+      schedule_cron: ${{ vars.AKLR_ACCURACY_SCHEDULE_CRON }}
+      schedule_default: '47 4 * * *'
+      models: ${{ inputs.models }}
+      frameworks: ${{ inputs.frameworks }}
+      targets: ${{ inputs.targets }}
+      force: ${{ inputs.force == true }}
+      publish: ${{ inputs.publish == true }}
+      # Scheduled and PR runs build a reference only where none holds.
+      plan_args: --mode ${{ inputs.mode || 'auto' }}
+      # The sweep needs the network: it installs lm-eval into a venv under a temporary work directory and downloads
+      # the pinned datasets there, afresh each run, then evaluates offline. A reference run evaluates every suite
+      # three times, AKLR off, before the AKLR-on one.
+      sweep_args: --in-container
+      report_args: --event ${{ github.event_name }} --ref ${{ github.ref }}
+      max_parallel: 1
+      sweep_timeout: 1440
+      measure_timeout: 1380
+      # A fail verdict or a group whose run failed fails the run; a pending reference does not.
+      group_line: '"\(.key): \(.status)"'
+      pass: all(.groups[]; .report and (.status | IN("error", "fail") | not))
+      bot: accuracy

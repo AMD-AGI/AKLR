@@ -17,7 +17,7 @@ classifiers = [
 # torch and triton come with the environment, as do aiter and sglang, which only the
 # baselines and the sglang plugin import.
 dependencies = [
-    "flydsl>=0.3.2",
+    "flydsl",  # the version aiter and the image bring
     "ninja",
     "packaging",
     "pydantic>=2.12",
@@ -89,6 +89,11 @@ max-complexity = 15
 "__init__.py" = ["F401"]
 # a test's helpers and fakes are read with the test, not called by others
 "tests/**" = ["ANN"]
+# benchmarks/ and the site's scripts came from main as they were, linted by main's rules (B, F, I, W): the
+# other groups are left out
+"{benchmarks/**,.github/scripts/build_site.py,.github/scripts/schedule_due.py}" = [
+    "E", "N", "A", "UP", "SIM", "C4", "RUF", "BLE", "T20", "ANN", "C90", "D209", "TID252", "B905",
+]
 
 [tool.mypy]
 files = ["aklr"]
