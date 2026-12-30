@@ -243,7 +243,7 @@ jobs:
   result:
     name: >-
       ${{ github.event.action == 'labeled' && github.event.label.name != 'ci:eval' && 'result (label)' || 'result' }}
-    needs: [lint, tests, static-check, plan, plugin]
+    needs: [lint, tests, static-check, benchmarks-test, plan, plugin]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

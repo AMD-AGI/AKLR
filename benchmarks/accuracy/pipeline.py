@@ -119,6 +119,7 @@ def main(argv: list[str] | None = None) -> int:
             config=args.config,
             models=args.model,
             frameworks=framework,
+            targets=target,
             commit=args.commit,
             mode=args.mode,
             latest=args.latest,

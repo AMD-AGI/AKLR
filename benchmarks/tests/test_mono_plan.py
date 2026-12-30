@@ -124,6 +124,7 @@ def test_each_side_adds_to_the_shared_server_and_never_changes_it():
         ({"aklr": {}, "other": {}}, "no other side"),
         ({"aklr": {"env": {"A": "2"}}}, r"sets \['A'\]"),
         ({"aklr": {"args": ["--tp", "4"]}}, r"sets \['--tp'\]"),
+        ({"aklr": {"args": ["--tp=4"]}}, r"sets \['--tp=4'\]"),
         ({"aklr": {"command": []}}, "only env"),
     ):
         with pytest.raises(ConfigError, match=message):

@@ -136,7 +136,7 @@ jobs:
     outputs:
       due: ${{ steps.cron.outputs.due }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - id: cron
@@ -164,10 +164,10 @@ jobs:
       matrix: ${{ steps.resolve.outputs.matrix }}
       count: ${{ steps.resolve.outputs.count }}
       skipped: ${{ steps.resolve.outputs.skipped }}
-      # "Re-run failed jobs" reuses this plan without its checks; later jobs need this attempt's plan.
+      # "Re-run failed jobs" reuses this plan without its checks: sweep needs this attempt's, report fails without.
       attempt: ${{ github.run_attempt }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-benchmarks
@@ -213,7 +213,7 @@ jobs:
         # A sweep runs in a container of the pinned image, with no Docker to inspect it with.
         if: steps.resolve.outputs.count != '0'
         run: python3 -m "$PACKAGE" inspect-images --plan "$RUNNER_TEMP/plan"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: steps.resolve.outputs.skipped != 'true'
         with:
           name: ${{ inputs.section }}-plan
@@ -252,10 +252,10 @@ jobs:
           echo "::error::Set the repository variable AKLR_HF_CACHE_MI300X to the MI300X runner's HF hub cache"
           exit 1
       - name: Checkout source
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: ${{ inputs.section }}-plan
           path: ${{ runner.temp }}/plan
@@ -302,7 +302,7 @@ jobs:
         env:
           CODE: ${{ steps.sweep.outcome == 'success' && '0' || '1' }}
         run: python3 -m "$PACKAGE" sweep --summarize "$CODE" --out "$RUNNER_TEMP/results/$GROUP"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: ${{ inputs.section }}-results-${{ matrix.job_index }}
@@ -311,23 +311,31 @@ jobs:
 
   report:
     needs: [plan, sweep]
+    # Not on plan's attempt: "Re-run failed jobs" re-runs this, which then fails below instead of skipping, as
+    # skipped sweeps and a skipped report would pass the run.
     if: >-
-      ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.skipped != 'true' &&
-          needs.plan.outputs.attempt == github.run_attempt }}
+      ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.skipped != 'true' }}
     outputs:
       site_ready: ${{ steps.site_artifact.outcome == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - name: Refuse a re-run of failed jobs
+        if: needs.plan.outputs.attempt != github.run_attempt
+        env:
+          ATTEMPT: ${{ needs.plan.outputs.attempt }}
+        run: |
+          echo "::error::This is a re-run of failed jobs on attempt $ATTEMPT's plan, so no group was measured again. Use \"Re-run all jobs\"."
+          exit 1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-benchmarks
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: ${{ inputs.section }}-plan
           path: ${{ runner.temp }}/plan
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         if: needs.plan.outputs.count != '0'
         # No matching artifact is not an error; a failed download must not publish its groups as failed.
         with:
@@ -343,7 +351,7 @@ jobs:
           python3 -m "$PACKAGE" report --plan "$RUNNER_TEMP/plan/manifest.json" \
             --results "$RUNNER_TEMP/results" --out "$RUNNER_TEMP/site" --run-url "$RUN_URL" "${report_args[@]}"
       # Uploaded before the check, so publish still runs when the check fails.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         id: site_artifact
         with:
           name: ${{ inputs.section }}-site
@@ -383,7 +391,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # Detached at this run's commit, so checkout leaves origin/main at main's tip for the check below.
           ref: ${{ github.sha }}
@@ -391,7 +399,7 @@ jobs:
           persist-credentials: false
       - name: Check that this run measured a commit on main
         run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: ${{ inputs.section }}-site
           path: ${{ runner.temp }}/site

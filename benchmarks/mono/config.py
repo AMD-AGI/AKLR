@@ -89,6 +89,11 @@ def check_recipe(recipe: dict, path: Path, duration: int) -> None:
         )
 
 
+def option(arg: str) -> str:
+    """A command-line option's name: --tp of --tp=8 as of --tp."""
+    return arg.split("=", 1)[0]
+
+
 def side_recipes(recipe: dict, path: Path, duration: int) -> dict[str, dict]:
     """Each side's recipe, in SIDES order: the shared one with what the side adds. A side adds environment the
     shared server does not set and arguments it does not pass, so a side never changes what the other reads as
@@ -105,6 +110,8 @@ def side_recipes(recipe: dict, path: Path, duration: int) -> dict[str, dict]:
         or not isinstance(launch.get("env"), dict)
     ):
         raise ConfigError(f"{path}: the point's launch needs a command list and an env mapping")
+    # an option by its name, whether its value follows it or is joined to it by "="
+    shared_options = {option(arg) for arg in launch["command"] if arg.startswith("-")}
     recipes = {}
     for side in (side for side in SIDES if side in sides):
         adds = sides[side]
@@ -120,7 +127,7 @@ def side_recipes(recipe: dict, path: Path, duration: int) -> dict[str, dict]:
         ):
             raise ConfigError(f"{path}: sides.{side} holds only env (strings) and args (a list of strings)")
         clash = sorted(set(env) & set(launch["env"])) + [
-            arg for arg in args if arg.startswith("-") and arg in launch["command"]
+            arg for arg in args if arg.startswith("-") and option(arg) in shared_options
         ]
         if clash:
             raise ConfigError(
