@@ -26,7 +26,7 @@ import torch
 from aklr.core.kernel.code_object import CodeObject
 from aklr.core.kernel.kernel import Kernel
 from aklr.core.logger import logger
-from aklr.core.platform.env import env_flag
+from aklr.core.platform import env
 from aklr.core.platform.versions import rocm_llvm_bin, toolchain
 
 AOT_DIR = Path(__file__).parents[2] / "data" / "aot"  # the kernels compiled ahead, at artifact_path in it
@@ -305,7 +305,7 @@ def build(kernel: Kernel) -> Callable[..., Any]:
     with AKLR_DISABLE_JIT this raises instead, as does a call that needs a version not compiled ahead.
     """
     builder = BUILDERS[kernel.language]
-    disable_jit = env_flag("AKLR_DISABLE_JIT", default=False)
+    disable_jit = env.AKLR_DISABLE_JIT
     try:
         directory = aot_directory(kernel)
         if directory is not None:

@@ -11,6 +11,7 @@ from types import SimpleNamespace
 import pytest
 import torch
 
+from aklr.core.platform import env
 from aklr.core.platform.device import Arch, Machine, arch, machine
 from aklr.core.platform.env import env_flag
 from aklr.core.platform.versions import unsatisfied_requirements, version
@@ -33,6 +34,15 @@ def test_a_switch_set_to_anything_but_0_or_1_raises(monkeypatch):
     monkeypatch.setenv(SWITCH, "yes")
     with pytest.raises(ValueError, match=f"{SWITCH}='yes': a switch is 0 or 1"):
         env_flag(SWITCH)
+
+
+def test_a_declared_variable_is_read_as_it_is_set_now_and_another_is_no_attribute(monkeypatch):
+    monkeypatch.delenv("AKLR_DISABLE_JIT", raising=False)
+    assert env.AKLR_DISABLE_JIT is False
+    monkeypatch.setenv("AKLR_DISABLE_JIT", "1")
+    assert env.AKLR_DISABLE_JIT is True
+    with pytest.raises(AttributeError, match="AKLR_NOT_DECLARED"):
+        _ = env.AKLR_NOT_DECLARED
 
 
 def test_what_the_installed_libraries_miss_of_a_requires_is_told():
