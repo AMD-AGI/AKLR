@@ -24,7 +24,8 @@ models:
       mi355x:
         frameworks:
           sglang:
-            # AKLR's GLM-5.3 mono kernels need the FlyDSL of stack.json's AITER
+            # AKLR's GLM-5.3 mono kernels need the FlyDSL of stack.json's AITER, and SGLang's fused DSA indexer off,
+            # which the framework's mono kernel needs on: the recipe turns it off on the aklr side alone
             aiter: stack
             recipe_source:
               kind: inferencex
