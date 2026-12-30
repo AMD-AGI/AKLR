@@ -39,7 +39,7 @@
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.003698, "baseline_ms": 0.004959}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.003677, "baseline_ms": 0.004958}}
       ]
     },
     {
@@ -59,7 +59,13 @@
       },
       "tasks": [
         {"task": "static_check", "passed": true, "metrics": {}},
-        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "group 1: the baseline's out: 1 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+        },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
           "task": "torch_compile",
@@ -68,7 +74,7 @@
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.003952, "baseline_ms": 0.005131}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.003939, "baseline_ms": 0.005144}}
       ]
     },
     {
@@ -93,7 +99,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 1 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 1 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -103,7 +109,7 @@
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01112, "baseline_ms": 0.005114}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01114, "baseline_ms": 0.005119}}
       ]
     },
     {
@@ -128,7 +134,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 2 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 1 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 3 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 3 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 3 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -138,7 +144,7 @@
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.005961, "baseline_ms": 0.005177}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.005942, "baseline_ms": 0.005176}}
       ]
     },
     {
@@ -163,7 +169,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 1: the baseline's out: 3 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 2 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 3 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -173,7 +179,7 @@
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006732, "baseline_ms": 0.005325}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00671, "baseline_ms": 0.005314}}
       ]
     },
     {
@@ -198,7 +204,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 6 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 6 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 3 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 5 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 4 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 3 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -208,7 +214,7 @@
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006596, "baseline_ms": 0.006007}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006606, "baseline_ms": 0.006012}}
       ]
     },
     {
@@ -233,7 +239,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 7 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 15 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 8 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 8 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 13 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 7 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -243,7 +249,7 @@
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006586, "baseline_ms": 0.005796}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00653, "baseline_ms": 0.005793}}
       ]
     },
     {
@@ -278,7 +284,7 @@
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.008215, "baseline_ms": 0.007919}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00816, "baseline_ms": 0.007874}}
       ]
     },
     {
@@ -313,7 +319,7 @@
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02145, "baseline_ms": 0.01493}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02142, "baseline_ms": 0.01489}}
       ]
     }
   ]

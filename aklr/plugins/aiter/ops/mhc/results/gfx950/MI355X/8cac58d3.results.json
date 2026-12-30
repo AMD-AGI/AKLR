@@ -38,7 +38,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00207, "baseline_ms": 0.002318}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002064, "baseline_ms": 0.002305}}
       ]
     },
     {
@@ -66,7 +66,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002153, "baseline_ms": 0.002368}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002147, "baseline_ms": 0.002363}}
       ]
     },
     {
@@ -94,7 +94,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002196, "baseline_ms": 0.002426}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002194, "baseline_ms": 0.002427}}
       ]
     },
     {
@@ -122,7 +122,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002284, "baseline_ms": 0.002451}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002283, "baseline_ms": 0.002451}}
       ]
     },
     {
@@ -150,7 +150,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002276, "baseline_ms": 0.002457}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002273, "baseline_ms": 0.002451}}
       ]
     },
     {
@@ -178,7 +178,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00242, "baseline_ms": 0.002541}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002425, "baseline_ms": 0.002544}}
       ]
     },
     {
@@ -206,7 +206,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002313, "baseline_ms": 0.002548}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002389, "baseline_ms": 0.002552}}
       ]
     },
     {
@@ -234,7 +234,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002452, "baseline_ms": 0.002608}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002454, "baseline_ms": 0.002609}}
       ]
     },
     {
@@ -262,7 +262,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002538, "baseline_ms": 0.002751}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002561, "baseline_ms": 0.002752}}
       ]
     }
   ]

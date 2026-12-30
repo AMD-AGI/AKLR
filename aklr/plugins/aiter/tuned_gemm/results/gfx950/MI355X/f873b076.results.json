@@ -35,7 +35,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 320 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 351 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 340 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 320 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 337 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 335 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -45,7 +45,7 @@
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01889, "baseline_ms": 0.02107}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01872, "baseline_ms": 0.02083}}
       ]
     }
   ]

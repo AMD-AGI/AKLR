@@ -35,7 +35,7 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 860 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 840 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 806 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 869 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 848 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 833 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {
@@ -45,7 +45,7 @@
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01284, "baseline_ms": 0.01245}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0128, "baseline_ms": 0.01251}}
       ]
     },
     {
@@ -74,7 +74,7 @@
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01833, "baseline_ms": 0.02}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01836, "baseline_ms": 0.02006}}
       ]
     },
     {
@@ -103,7 +103,7 @@
           "reason": "not checked: the runtime makes no custom op of this operator, so compiled code runs the engine's own function"
         },
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02679, "baseline_ms": 0.02748}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02635, "baseline_ms": 0.02743}}
       ]
     }
   ]
