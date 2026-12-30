@@ -1,0 +1,200 @@
+name: reusable-plugin
+
+# A workflow per plugin: `needs` would wait for every plugin of a matrix
+on:
+  workflow_call:
+    inputs:
+      plugin:
+        description: One of PLUGINS in .github/scripts/plugin_ci.py
+        type: string
+        required: true
+      image:
+        description: The image to build the wheel in
+        type: string
+        required: true
+      machines:
+        description: Those to evaluate on, a JSON list as `plugin_ci.py plan` writes it. With none, only the wheel is built
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash  # for pipefail
+
+env:
+  PLUGIN: ${{ inputs.plugin }}
+  ALL_SKIPPED: '^ValueError: no kernel can be tested here$'  # evaluate's error where no kernel's requires are met
+
+jobs:
+  # Lacks this run's results: not to be released
+  wheel:
+    uses: ./.github/workflows/reusable-build-wheel.yaml
+    with:
+      plugin: ${{ inputs.plugin }}
+      image: ${{ inputs.image }}
+
+  # Every task is to be here or in gpu: speed judges no kernel that lacks one
+  cpu:
+    name: ${{ matrix.task }}
+    needs: wheel
+    if: inputs.machines != '[]'
+    strategy:
+      fail-fast: ${{ github.event_name == 'pull_request' }}
+      matrix:
+        task: [static_check, race]
+    runs-on: aklr-cpu
+    timeout-minutes: 1440
+    container: ${{ inputs.image }}
+    env:
+      NAME: ${{ matrix.task }}
+      IMAGE: ${{ inputs.image }}
+      OMP_NUM_THREADS: 8  # nproc tells the node's CPUs, not the runner's
+      ARGUMENTS: --tasks ${{ matrix.task }}
+    steps: &evaluation_steps
+      # people use this machine too
+      - name: check that no one is on the GPUs
+        if: env.MACHINE
+        run: |
+          shopt -s nullglob
+          for file in /sys/class/drm/card*/device/mem_info_vram_used; do
+            used=$(($(< "$file") / 1024 ** 2))
+            if ((used > 2048)); then
+              echo "::error::$file: $used MiB are in use, so someone is on this GPU. Run the job again later."
+              exit 1
+            fi
+          done
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: download the plan
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plan
+          path: ci-plan
+      - name: download the wheel
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.plugin }}-wheel
+          path: ci-wheel
+      - name: install the tool of race and waitcheck
+        uses: ./.github/actions/setup-rocjitsu
+        if: env.NAME == 'race' || env.MACHINE
+        with:
+          image: ${{ env.IMAGE }}
+      # GitHub's HOME outlives the job
+      - name: give the job a HOME of its own
+        run: echo "HOME=$(mktemp -d)" >> "$GITHUB_ENV"
+      - name: install aiter
+        uses: ./.github/actions/setup-aiter
+        if: inputs.plugin == 'aiter'
+      - name: install the wheel
+        run: python3 -m pip install --no-deps ci-wheel/*.whl  # keeps the image's versions
+      # from /, as the checkout has an aklr too
+      - name: check that the runner has the machine
+        if: env.MACHINE
+        working-directory: /
+        run: |
+          found=$(python3 -c 'from aklr.core.platform.device import machine; print(machine(0))')
+          [[ $found == "$MACHINE" ]] || { echo "::error::the runner is to have $MACHINE, it has $found"; exit 1; }
+      # race takes a kernel compiled ahead for a library's code, and passes it: from the checkout, none is
+      - name: evaluate the kernels
+        id: evaluate
+        working-directory: ${{ env.NAME == 'race' && '.' || '/' }}
+        env:
+          AKLR_LOG_LEVEL: INFO  # summarize reads the log
+        run: |
+          reports=$GITHUB_WORKSPACE/ci-reports
+          mkdir -p "$reports/results"
+          read -ra arguments <<< "$ARGUMENTS"
+          mapfile -t kernels < "$GITHUB_WORKSPACE/ci-plan/$PLUGIN/kernels-${MACHINE:-cpu}.txt"
+          installed=$(python3 -c 'import aklr, os; print(os.path.dirname(os.path.realpath(next(iter(aklr.__path__)))))')
+          python3 -m aklr evaluate "${arguments[@]}" --out "$reports/results" --kernels "${kernels[@]/#/$installed/}" \
+            2>&1 | tee "$reports/evaluate.log" || grep -q "$ALL_SKIPPED" "$reports/evaluate.log"
+      # from the checkout: waitcheck finds no instructions of a kernel compiled ahead
+      - name: evaluate the kernels by waitcheck
+        id: waitcheck
+        if: env.MACHINE
+        run: |
+          mkdir -p ci-reports/waitcheck/results
+          mapfile -t kernels < "ci-plan/$PLUGIN/kernels-$MACHINE.txt"
+          python3 -m aklr evaluate --tasks waitcheck --repeats 3 --out ci-reports/waitcheck/results \
+            --kernels "${kernels[@]}" 2>&1 | tee ci-reports/waitcheck/evaluate.log ||
+            grep -q "$ALL_SKIPPED" ci-reports/waitcheck/evaluate.log
+      - name: fail if a kernel failed
+        if: ${{ !cancelled() && steps.evaluate.outcome != 'skipped' }}
+        run: |
+          [[ -f ci-reports/evaluate.log ]] || exit 1
+          python3 .github/scripts/plugin_ci.py summarize \
+            "$PLUGIN" "$NAME" "ci-plan/$PLUGIN/kernels-${MACHINE:-cpu}.txt" ci-reports | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: fail if a kernel failed waitcheck
+        if: ${{ !cancelled() && steps.waitcheck.outcome == 'success' }}
+        env:
+          PYTHONPATH: .  # the checkout's aklr, which evaluated them
+        run: |
+          python3 .github/scripts/plugin_ci.py summarize \
+            "$PLUGIN" "waitcheck-$MACHINE" "ci-plan/$PLUGIN/kernels-$MACHINE.txt" ci-reports/waitcheck |
+            tee -a "$GITHUB_STEP_SUMMARY"
+      # after the summaries, which mark the kernels that did not load from the wheel
+      - name: upload the results
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: results
+        if: always()
+        with:
+          name: ${{ inputs.plugin }}-results-${{ env.NAME }}
+          path: ci-reports/
+          retention-days: 45
+      - name: link to the results
+        if: always() && steps.results.outputs.artifact-url
+        env:
+          URL: ${{ steps.results.outputs.artifact-url }}
+        run: printf '\n[All the results, an artifact](%s)\n' "$URL" >> "$GITHUB_STEP_SUMMARY"
+
+  gpu:
+    name: GPU tasks (${{ matrix.machine }})
+    needs: cpu
+    if: &once_done >-
+      !cancelled() && inputs.machines != '[]' && (contains(needs.*.result, 'success') ||
+      (contains(needs.*.result, 'failure') && github.event_name != 'pull_request'))
+    strategy:
+      fail-fast: ${{ github.event_name == 'pull_request' }}
+      matrix:
+        include: ${{ fromJSON(inputs.machines) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 1440
+    container:
+      image: ${{ matrix.image }}
+      options: --device=/dev/kfd --device=/dev/dri --ipc=host --security-opt=seccomp=unconfined --ulimit memlock=-1:-1
+    env:
+      NAME: gpu-${{ matrix.machine }}
+      MACHINE: ${{ matrix.machine }}
+      IMAGE: ${{ matrix.image }}
+      ARGUMENTS: --tasks correctness,cudagraph,torch_compile,performance --repeats 3
+    steps: *evaluation_steps
+
+  speed:
+    needs: gpu
+    if: *once_done
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-torch-cpu
+      - name: install AKLR
+        run: python -m pip install -e .
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plan
+          path: ci-plan
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ${{ inputs.plugin }}-results-*
+          path: ci-results
+      - name: fail if a kernel is fast enough on no machine
+        run: |
+          python .github/scripts/plugin_ci.py judge-speed "$PLUGIN" "ci-plan/$PLUGIN" ci-results |
+            tee -a "$GITHUB_STEP_SUMMARY"

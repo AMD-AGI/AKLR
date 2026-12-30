@@ -1,0 +1,89 @@
+name: reusable-build-wheel
+
+on:
+  workflow_call:
+    inputs:
+      plugin:
+        description: One of PLUGINS in .github/scripts/plugin_ci.py
+        type: string
+        required: true
+      image:
+        description: The image to compile in, which is to have the versions that the wheel is used with
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash  # for pipefail
+
+env:
+  PLUGIN: ${{ inputs.plugin }}
+
+jobs:
+  build:
+    name: build wheel
+    runs-on: aklr-cpu
+    timeout-minutes: 350
+    container: ${{ inputs.image }}
+    env:
+      OMP_NUM_THREADS: 8  # nproc tells the node's CPUs, not the runner's
+      # git refuses a checkout of another user
+      GIT_CONFIG_COUNT: 1
+      GIT_CONFIG_KEY_0: safe.directory
+      GIT_CONFIG_VALUE_0: '*'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # the kernels' own keys do not cover the image and build.py
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ci-kernel-cache
+          key: &kernel_cache >-
+            ${{ inputs.plugin }}-kernels-${{ hashFiles('stack.json', 'aklr/core/kernel/build.py') }}-${{
+            github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ inputs.plugin }}-kernels-${{ hashFiles('stack.json', 'aklr/core/kernel/build.py') }}-
+      # GitHub's HOME outlives the job
+      - name: give the job a HOME of its own
+        run: echo "HOME=$(mktemp -d)" >> "$GITHUB_ENV"
+      - name: install aiter
+        uses: ./.github/actions/setup-aiter
+        if: inputs.plugin == 'aiter'
+      - name: install AKLR
+        run: python3 -m pip install --no-deps -e .  # keeps the image's versions
+      - name: compile the kernels ahead, those that can be
+        run: |
+          export AKLR_KERNEL_CACHE_DIR=$PWD/ci-kernel-cache AKLR_LOG_LEVEL=INFO
+          # aiter's kernels are used in SGLang and vLLM too
+          plugins=("aklr/plugins/$PLUGIN")
+          [[ $PLUGIN == aiter ]] || plugins+=(aklr/plugins/aiter)
+          archs=$(find "${plugins[@]}" -path '*/impls/*/*.json' -printf '%h\n' | xargs -n1 basename | sort -u)
+          rm -rf aklr/data/aot
+          for arch in $archs; do
+            echo "::group::$arch"
+            python3 -m aklr build --arch "$arch" --workers "$(nproc)" --kernels "${plugins[@]}"
+            cat "aklr/data/aot/$arch/manifest.json"
+            echo '::endgroup::'
+          done
+          echo "$(find aklr/data/aot -mindepth 2 -maxdepth 2 -type d | wc -l) kernels are compiled ahead, by their code"
+      # also after a failure: the others need not be compiled again
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/refactor/main' }}
+        with:
+          path: ci-kernel-cache
+          key: *kernel_cache
+      - name: build the wheel
+        run: python3 -m pip wheel . --no-deps --wheel-dir ci-wheel
+      # a kernel it lacks would be compiled as it runs, and pass
+      - name: check that the wheel has every kernel compiled ahead
+        run: |
+          diff <(find aklr/data/aot -mindepth 2 -maxdepth 2 -type d | sort) \
+            <(python3 -m zipfile -l ci-wheel/*.whl | grep -o '^aklr/data/aot/[^/]*/[^/ ]*/' | sed 's|/$||' | sort -u)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.plugin }}-wheel
+          path: ci-wheel/
+          retention-days: 7

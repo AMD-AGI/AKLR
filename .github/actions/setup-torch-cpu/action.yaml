@@ -1,0 +1,16 @@
+name: setup-torch-cpu
+description: Installs Python and torch for CPUs, on a runner of GitHub's
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: '3.12'
+        cache: pip
+        cache-dependency-path: |
+          pyproject.toml
+          .github/actions/setup-torch-cpu/action.yaml
+    - name: install torch for CPUs
+      shell: bash
+      run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu

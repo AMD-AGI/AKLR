@@ -144,8 +144,6 @@ export PATH=~/.aklr-tools/bin:$PATH
 
 冲突出在 kernel 调用的库里，而不是 kernel 自己的代码里时，kernel 通过，报告里会注明。
 
-CI 不运行这个 task，写完 kernel 后在本地运行。
-
 两个线程写同一个位置，以及测试输入没有执行到的代码，它查不出来。
 
 ### 1.7 performance
