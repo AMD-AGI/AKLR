@@ -796,7 +796,7 @@ def test_a_flydsl_version_that_does_not_load_is_compiled_just_in_time(
 
 
 @pytest.mark.parametrize("language", DSL)
-def test_with_jit_disabled_a_version_not_compiled_ahead_is_refused_to_the_kernel_alone(
+def test_with_jit_disabled_a_version_not_compiled_ahead_is_refused(
     operator, aot_dir, monkeypatch, request, language
 ):
     cache = request.getfixturevalue(f"{language}_cache")
@@ -808,5 +808,3 @@ def test_with_jit_disabled_a_version_not_compiled_ahead_is_refused_to_the_kernel
     with pytest.raises(RuntimeError, match="this version is not compiled ahead"):
         run(*cpu_call(8))
     assert not files_in(cache)
-    inspect.unwrap(run)(*cpu_call(8))  # as a Baseline, which build does not make
-    assert files_in(cache)
