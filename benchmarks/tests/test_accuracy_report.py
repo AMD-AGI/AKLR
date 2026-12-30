@@ -10,15 +10,13 @@ import json
 import pytest
 from accuracy import judge, publish, report
 from accuracy.model_config import DEFAULT_CONFIG, group_path
-from accuracy_results import GROUP, REFERENCE, make_plan, make_results, results_with
+from accuracy_results import GROUP, REFERENCE, make_plan, results_with
 from utils.files import read_json, write_json
 from utils.gh import ConfigError
 
 PASSING = (96.0, [99.0, 97.0, 93.0])
 KEY = "/".join(GROUP)
 RELATIVE = group_path(*GROUP)
-
-
 MAIN_RUN = {"event": "schedule", "ref": "refs/heads/main"}
 
 
@@ -46,9 +44,8 @@ def run(
         mode=mode,
     )
     phases = len(manifest["groups"][0]["phases"])
-    make_results(
-        root / "plan",
-        root / "results",
+    results_with(
+        root,
         reference=reference if phases == 2 else None,
         daily=daily,
         finished_at=f"2026-11-{day:02d}T08:00:00Z",
@@ -97,10 +94,11 @@ def test_the_threshold_is_mean_less_three_sigma_or_the_minimum_tolerance(planned
 
 def test_a_reference_with_a_failed_repeat_is_incomplete(planned):
     runs = [*REFERENCE[:2], (None, [99.0, 97.0, 93.0])]
-    reference = judge.build_reference(results_with(planned, reference=runs))
+    results = results_with(planned, reference=runs)
+    reference = judge.build_reference(results)
     assert not reference["complete"] and reference["gsm8k"]["status"] == "failed"
     assert reference["niah"]["8192"]["status"] == "ok"
-    assert judge.verdict(results_with(planned, reference=runs), reference)["status"] == "pending"
+    assert judge.verdict(results, reference)["status"] == "pending"
 
 
 def test_daily_scores_pass_at_or_above_their_threshold(planned):
@@ -176,7 +174,7 @@ def test_a_reference_judges_only_runs_on_the_weights_revision_it_served(tmp_path
 def test_results_from_another_run_are_an_error(tmp_path):
     root = tmp_path / "1"
     make_plan(root / "plan", run_id="1", force=True)
-    make_results(root / "plan", root / "results", reference=REFERENCE, daily=PASSING)
+    results_with(root, reference=REFERENCE, daily=PASSING)
     manifest = root / "plan/manifest.json"
     data = read_json(manifest)
     data["run_id"] = "2"
@@ -247,17 +245,22 @@ def test_only_mains_non_pr_runs_are_published(tmp_path, trigger, source, reason)
     assert not (tmp_path / "section").exists()
 
 
-def test_a_site_is_published_only_as_its_own_run(tmp_path):
+@pytest.mark.parametrize(
+    ("run_id", "error"),
+    [("2", "the site is of run '1', not '2'"), ("../x", "invalid run id")],
+    ids=["other-run", "unsafe"],
+)
+def test_a_site_is_published_only_as_its_own_safe_run_id(tmp_path, run_id, error):
     site = run(tmp_path, "1")
-    source = {"run_id": "2", "run_url": "u", "commit": "c" * 40, **MAIN_RUN}
-    with pytest.raises(ConfigError, match="the site is of run '1', not '2'"):
+    source = {"run_id": run_id, "run_url": "u", "commit": "c" * 40, **MAIN_RUN}
+    with pytest.raises(ConfigError, match=error):
         publish.merge(site, tmp_path / "section", source)
 
 
 def test_the_report_records_the_trigger_from_the_actions_environment(tmp_path, monkeypatch):
     root = tmp_path / "1"
     make_plan(root / "plan", run_id="1", force=True)
-    make_results(root / "plan", root / "results", reference=REFERENCE, daily=PASSING)
+    results_with(root, reference=REFERENCE, daily=PASSING)
     monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
     monkeypatch.setenv("GITHUB_REF", "refs/pull/7/merge")
     argv = [
@@ -273,13 +276,6 @@ def test_the_report_records_the_trigger_from_the_actions_environment(tmp_path, m
         "event": "pull_request",
         "ref": "refs/pull/7/merge",
     }
-
-
-def test_an_unsafe_run_id_is_refused(tmp_path):
-    site = run(tmp_path, "1")
-    source = {"run_id": "../x", "run_url": "u", "commit": "c" * 40, **MAIN_RUN}
-    with pytest.raises(ConfigError, match="invalid run id"):
-        publish.merge(site, tmp_path / "section", source)
 
 
 def test_rerender_rebuilds_pages_from_the_published_results(tmp_path):

@@ -50,7 +50,11 @@ def measure(planned: Path, out: Path, tput: dict[str, dict[str, float | None]], 
         group = json.loads((planned / group_dir(key) / "plan.json").read_text())
         results = runtime.pending_results(group, {"id": run_id, "aklr_sha": "c" * 40})
         for side, value in sides.items():
-            point = {"status": "failed", "error": "server not ready"}
+            point = {
+                "status": "failed",
+                "error": "server not ready",
+                "server_log_tail": ["Traceback (most recent call last):", "ValueError: no mono kernel"],
+            }
             if value is not None:
                 point = {
                     "status": "ok",
@@ -58,11 +62,6 @@ def measure(planned: Path, out: Path, tput: dict[str, dict[str, float | None]], 
                     "tput_per_gpu": value,
                     "p90_full_response_intvty": value / 2,
                 }
-            if value is None:
-                point["server_log_tail"] = [
-                    "Traceback (most recent call last):",
-                    "ValueError: no mono kernel",
-                ]
             point["measurement"] = {"launch": runtime.side_point(group, side)["launch"]}
             results["sides"][side]["point"] = point
         results["run"]["completed"] = completed
@@ -193,7 +192,7 @@ def test_an_incomplete_attempt_keeps_the_measured_results_under_its_own_status(t
 def test_a_group_whose_framework_side_fails_shows_each_runs_aklr_side(tmp_path, planned):
     for run_id, sides in (("1", (None, 80.0)), ("2", (None, 90.0)), ("3", (100.0, None))):
         tput = {PRO: dict(zip(("baseline", "aklr"), sides))}
-        site(tmp_path, planned, tput, name=run_id, completed=True, run_id=run_id)
+        site(tmp_path, planned, tput, name=run_id, run_id=run_id)
         latest = publish_run(tmp_path, run_id, run_id, run_id * 40)
         if run_id == "2":
             assert latest["groups"][PRO]["aklr_tput_per_gpu"] == 90.0

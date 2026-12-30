@@ -15,7 +15,6 @@ import pytest
 import yaml
 from accuracy import model_config as accuracy_config
 from e2e_perf import client, launcher, plan
-from e2e_perf import model_config as e2e_config
 from e2e_perf.model_config import DEFAULT_CONFIG, groups, load_config, load_recipe, recipe_path
 from e2e_perf.runtime import switches
 from e2e_perf.utils import read_into_page_cache
@@ -24,9 +23,7 @@ from utils import image as ci_image
 from utils import inferencex, targets
 from utils.files import read_json
 from utils.gh import ConfigError
-from utils.image import ci_images
 from utils.launcher import container_command
-from utils.targets import load_targets
 
 COMMIT = "c" * 40
 
@@ -50,13 +47,6 @@ def published(manifest, complete=True):
         for g in manifest["groups"]
     }
     return {"schema": 1, "groups": groups}
-
-
-def test_muse_is_planned_on_vllm(tmp_path):
-    manifest = run_plan(tmp_path, "--models", "musespark-fp4", "--frameworks", "vllm")
-    (group,) = manifest["groups"]
-    assert group["status"] == "planned"
-    assert group["framework"]["id"] == "vllm" and group["gpus"] == 8
 
 
 def test_without_published_results_every_group_is_planned(tmp_path):
@@ -135,8 +125,7 @@ def test_a_missing_recipe_fails_only_its_group(tmp_path, monkeypatch):
 
 
 def test_kimi_k3_is_planned_on_the_stacks_aiter(tmp_path):
-    """The recipe names the AITER its two modes serve on; the CI sweep job passes it to install_aklr.sh itself, and
-    the local Docker launcher's container does the same."""
+    """The local Docker launcher installs the recipe's AITER, as the CI sweep job does."""
     run_plan(tmp_path)
     for framework in ("vllm", "sglang"):
         spec = read_json(tmp_path / f"plan/models/kimik3-fp4/targets/mi355x/frameworks/{framework}/plan.json")
@@ -148,11 +137,10 @@ def test_kimi_k3_is_planned_on_the_stacks_aiter(tmp_path):
 
 
 def test_kimi_k31_pro_is_planned_on_both_stack_images_at_tp8(tmp_path):
-    """Kimi-K3.1-Pro serves on stack.json's SGLang and vLLM images with stack.json's AITER, not on the Kimi-K3.1
-    image (on SGLang, its recipe's command links the AITER headers where SGLang 1.0.0's JIT builds look for them)."""
+    """Kimi-K3.1-Pro serves on stack.json's SGLang and vLLM images with stack.json's AITER."""
     manifest = run_plan(tmp_path, "--models", "kimik31pro-fp4")
     assert sorted(g["framework"]["id"] for g in manifest["groups"]) == ["sglang", "vllm"]
-    images = ci_images("gfx950")
+    images = ci_image.ci_images("gfx950")
     for group in manifest["groups"]:
         assert group["status"] == "planned" and group["gpus"] == 8
         framework = group["framework"]["id"]
@@ -237,10 +225,13 @@ def test_kimi_k31_pro_on_vllm_keeps_the_default_indexer_cache():
     assert all("indexer_kv_dtype" not in config for config in configs)
 
 
-def test_muse_spark_on_vllm_is_planned_on_the_stacks_aiter(tmp_path):
+def test_muse_spark_is_planned_on_vllm_at_tp8_on_the_stacks_aiter(tmp_path):
     """On vLLM, Muse's BF16 projections reach AKLR's kernels through aiter's provider, which the image's
     AITER lacks."""
-    run_plan(tmp_path, "--models", "musespark-fp4", "--frameworks", "vllm")
+    manifest = run_plan(tmp_path, "--models", "musespark-fp4", "--frameworks", "vllm")
+    (group,) = manifest["groups"]
+    assert group["status"] == "planned"
+    assert group["framework"]["id"] == "vllm" and group["gpus"] == 8
     spec = read_json(tmp_path / "plan/models/musespark-fp4/targets/mi355x/frameworks/vllm/plan.json")
     assert spec["recipe"]["aiter"] == "stack"
 
@@ -253,7 +244,7 @@ def test_muse_spark_is_planned_on_sglang_at_tp8_and_ep8_on_the_images_aiter(tmp_
     assert group["status"] == "planned" and group["gpus"] == 8
     spec = read_json(tmp_path / "plan/models/musespark-fp4/targets/mi355x/frameworks/sglang/plan.json")
     assert (
-        spec["image"]["run"] == ci_images("gfx950")["sglang"]
+        spec["image"]["run"] == ci_image.ci_images("gfx950")["sglang"]
         and spec["recipe"].get("aiter", "image") == "image"
     )
     assert spec["weights"] == {"repo": "amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4"}
@@ -402,7 +393,7 @@ def test_workloads_need_a_dry_run_prompt_count(tmp_path, value):
         load_config(path)
 
 
-def test_dry_run_sends_prompts_no_point_sends_and_no_warmups(tmp_path):
+def test_a_dry_run_sends_its_own_prompt_count_and_seeds_and_no_warmups(tmp_path):
     workload = {**load_config()["workloads"][0], "dry_run_prompts_per_conc": 5, "seed": 0}
 
     def flags(conc, dry_run):
@@ -512,10 +503,6 @@ def load_workflow(name):
     return yaml.safe_load((WORKFLOWS / name).read_text())
 
 
-def e2e_workflow():
-    return load_workflow("e2e-perf-ci.yaml")
-
-
 def action(name):
     return yaml.safe_load((ACTIONS / name / "action.yaml").read_text())
 
@@ -581,7 +568,7 @@ def test_a_skipped_schedule_gate_does_not_skip_the_sweep():
 
 
 def test_workflow_queue_leaves_the_allowlist_to_the_plan_job():
-    concurrency = e2e_workflow()["concurrency"]
+    concurrency = load_workflow("e2e-perf-ci.yaml")["concurrency"]
     assert "triggering_actor" not in concurrency["group"] and "fromJSON" not in concurrency["group"]
     assert "github.ref != 'refs/heads/main'" in concurrency["group"]
     assert "format('e2e-perf-pr-{0}', github.event.pull_request.number)" in concurrency["group"]
@@ -624,7 +611,7 @@ def test_an_image_not_pinned_by_digest_is_an_error(stack):
 
 
 def test_stack_json_pins_each_framework_for_every_target_arch():
-    for target in load_targets().values():
+    for target in targets.load_targets().values():
         images = ci_image.ci_images(target["arch"])
         assert all(ci_image.pinned_image(image) for image in images.values())
 
@@ -702,7 +689,7 @@ def test_each_group_runs_on_its_targets_machine_in_a_container_of_its_planned_im
 # One InferenceX client pin, benchmarks/inferencex.yaml, for every benchmark: none keeps its own.
 def test_every_benchmark_runs_the_pinned_client():
     pin = inferencex.client()
-    assert e2e_config.load_config()["client"] == pin
+    assert load_config()["client"] == pin
     assert accuracy_config.load_config()["client"]["inferencex"] == pin
     # mono's plan copies the template's client into every run
     assert sc.template()["client"] == pin
@@ -720,9 +707,7 @@ def test_a_pin_of_its_own_is_refused(tmp_path, benchmark):
     pin = inferencex.client()
     if benchmark == "e2e_perf":
         with pytest.raises(ConfigError, match="remove client"):
-            e2e_config.load_config(
-                own_pin(tmp_path / "e2e.yaml", e2e_config.DEFAULT_CONFIG, lambda c: c.update(client=pin))
-            )
+            load_config(own_pin(tmp_path / "e2e.yaml", DEFAULT_CONFIG, lambda c: c.update(client=pin)))
     elif benchmark == "accuracy":
         path = own_pin(
             tmp_path / "accuracy.yaml",

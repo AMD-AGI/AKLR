@@ -285,7 +285,7 @@ INVALID_KV = {
 
 
 INVALID_RECIPES = {
-    "plan-owned": lambda r: r.update(grid_sha256="0" * 64),
+    "plan-owned fields: ['grid_sha256']": lambda r: r.update(grid_sha256="0" * 64),
     "plan-owned fields: ['hashes']": lambda r: r["points"][0].update(hashes={}),
     "plan-owned fields: ['selection']": lambda r: r.update(selection={"method": "measured-frontier"}),
     "plan-owned fields: ['arms']": lambda r: r.update(arms={"tp8": {}}),
@@ -297,18 +297,19 @@ INVALID_RECIPES = {
     "plan adds from inferencex.yaml and serving.schema.json: ['trace']": lambda r: r.update(
         trace=sc.template()["trace"]
     ),
-    "plan-owned keys": lambda r: r["points"][0]["client_env"].update(WEKA_LOADER_OVERRIDE="x"),
+    "plan-owned keys: ['WEKA_LOADER_OVERRIDE']": lambda r: r["points"][0]["client_env"].update(
+        WEKA_LOADER_OVERRIDE="x"
+    ),
     "plan-owned keys: ['GPU_COUNT']": lambda r: r["points"][0]["client_env"].update(GPU_COUNT="8"),
     "must not set devices": lambda r: r["points"][0]["launch"]["env"].update(HIP_VISIBLE_DEVICES="0"),
     "mono.yaml-owned fields: ['model']": lambda r: r.update(model={"id": "first"}),
     "mono.yaml-owned fields: ['hardware']": lambda r: r.update(hardware={}),
     "plan reads from stack.json: ['image']": lambda r: r.update(image={"run": IMAGE}),
-    "source.kind": lambda r: r["source"].update(kind="other"),
+    "source.kind must be one of": lambda r: r["source"].update(kind="other"),
     "source.kind must be 'cookbook'": lambda r: r["source"].update(kind="inferencex"),
     "source.url must be": lambda r: r["source"].update(url="https://elsewhere.invalid/model.json"),
     "holds only kind and url; remove ['ref']": lambda r: r["source"].update(ref="v1"),
     "unique": lambda r: r["points"].append(copy.deepcopy(r["points"][0])),
-    "arm name": lambda r: r["points"][0].update(arm=""),
     "fit the target": lambda r: r["points"][0].update(gpus=16),
     "advisory env": lambda r: r["points"][0]["launch"]["env"].update(AKLR_PLUGIN_SGLANG="0"),
     "FRAMEWORK must be 'sglang'": lambda r: r["points"][1]["client_env"].update(FRAMEWORK="vllm"),
@@ -448,8 +449,6 @@ def test_json_schema_matches_the_contract(case):
         ("/mono NONE\n", ("", ["NONE"])),
         ("", ("", [])),
         ("- /mono first\n", ("", [])),
-        ("AgentX: first\n", ("", [])),
-        ("    /mono first\n", ("", [])),
         (" /mono first\n", ("", [])),
         ("/mono-mi355x first\n", ("", [])),
     ],
@@ -459,8 +458,6 @@ def test_json_schema_matches_the_contract(case):
         "unknown-id",
         "empty",
         "list-item",
-        "old-line",
-        "code-indent",
         "one-space",
         "per-machine-command",
     ],

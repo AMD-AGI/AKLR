@@ -106,6 +106,6 @@ def make_results(
     return results
 
 
-def results_with(root: Path, **kwargs) -> Path:
+def results_with(root: Path, **kwargs) -> dict:
     """make_results for the plan under root/plan, into root/results."""
     return make_results(root / "plan", root / "results", **kwargs)

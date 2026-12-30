@@ -34,9 +34,8 @@ def test_each_side_runs_its_own_point_in_its_aklr_mode(tmp_path, monkeypatch, ca
     def run_point(point, out, host):
         served.append((out.name, point["launch"]["env"]))
         hubs.append(os.environ["HF_HUB_CACHE"])
-        if (
-            out.name == "baseline"
-        ):  # its server dies loading, as SGLang's launcher ends itself when a rank fails
+        if out.name == "baseline":
+            # its server dies loading, as SGLang's launcher ends itself when a rank fails
             out.mkdir(parents=True)
             (out / "server.log").write_text("loading\nValueError: a rank failed\nReceived sigquit\n")
             return {"status": "failed", "error": "RuntimeError: server exited with code -9 before ready"}

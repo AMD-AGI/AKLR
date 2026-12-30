@@ -11,10 +11,10 @@ from pathlib import Path
 
 import pytest
 
-pytest.importorskip("torch")
+pytest.importorskip("torch")  # aklr needs it
 
-from kernels_report import report_render  # noqa: E402 - after the importorskip of torch, which aklr needs
-from kernels_report.data_collect import (  # noqa: E402 - after the importorskip of torch, which aklr needs
+from kernels_report import report_render
+from kernels_report.data_collect import (
     INACCURATE,
     NOT_MEASURED,
     NOT_QUALIFIED,
@@ -26,17 +26,10 @@ from kernels_report.data_collect import (  # noqa: E402 - after the importorskip
     read_entries,
     summarize,
 )
-from kernels_report.report_render import (
-    write_section,  # noqa: E402 - after the importorskip of torch, which aklr needs
-)
 
-from aklr.core.kernel import Kernel  # noqa: E402 - after the importorskip of torch, which aklr needs
-from aklr.core.kernel.result import (
-    REQUIRED_TASKS,  # noqa: E402 - after the importorskip of torch, which aklr needs
-)
-from aklr.core.platform.device import (
-    Machine,  # noqa: E402 - after the importorskip of torch, which aklr needs
-)
+from aklr.core.kernel import Kernel
+from aklr.core.kernel.result import REQUIRED_TASKS
+from aklr.core.platform.device import Machine
 
 MACHINE = Machine.MI355X
 ARCH = MACHINE.arch
@@ -236,7 +229,7 @@ def test_the_pages_render_the_reports_and_read_them_back(operator, tmp_path):
         "c" * 40, "2026-12-28T09:00:00Z", "45", "", "https://github.com/o/r", "refs/heads/main", "push"
     )
 
-    write_section(out, [report], context)
+    report_render.write_section(out, [report], context)
 
     section = json.loads((out / "section.json").read_text())
     assert section["status_counts"] == {"partial": 1}

@@ -271,17 +271,6 @@ def test_the_shipped_config_and_recipes_load():
         )
 
 
-def test_recipes_never_simulate_acceptance_or_load_dummy_weights():
-    group = glm_fp8()
-    recipe = load_recipe(group)
-    simulated = copy.deepcopy(recipe)
-    simulated["launch"]["env"]["SGLANG_SIMULATE_ACC_LEN"] = "2.3"
-    assert any("synthetic or simulated" in e for e in recipe_errors(simulated, group))
-    dummy = copy.deepcopy(recipe)
-    dummy["launch"]["command"] += ["--load-format", "dummy"]
-    assert any("synthetic or simulated" in e for e in recipe_errors(dummy, group))
-
-
 @pytest.mark.parametrize(
     "edit, error",
     [
@@ -290,6 +279,8 @@ def test_recipes_never_simulate_acceptance_or_load_dummy_weights():
         (lambda r: r["launch"]["command"].remove("--context-length"), "--context-length <tokens>"),
         (lambda r: r["runtime"].pop("suite_timeout_s"), "suite_timeout_s"),
         (lambda r: r["launch"]["command"].append("${E2E_PORT}"), "unknown placeholders"),
+        (lambda r: r["launch"]["env"].update(SGLANG_SIMULATE_ACC_LEN="2.3"), "synthetic or simulated"),
+        (lambda r: r["launch"]["command"].extend(["--load-format", "dummy"]), "synthetic or simulated"),
     ],
 )
 def test_recipe_rules(edit, error):

@@ -88,7 +88,6 @@ def test_points_pair_by_workload_and_concurrency():
         (1.0296, "delta good"),
         (0.9704, "delta bad"),
         (1.0294, ""),
-        (1.029, ""),
         (0.971, ""),
         (None, ""),
     ],

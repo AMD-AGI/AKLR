@@ -11,8 +11,9 @@ from pathlib import Path
 
 import pytest
 import yaml
+from accuracy import prefetch
 from accuracy.model_config import group_path, load_config
-from accuracy.runtime import pending_results, rebuild_stale_reference, switches
+from accuracy.runtime import keep_results, pending_results, rebuild_stale_reference, switches
 from accuracy.suites import gsm8k, niah
 from accuracy.sweep import summarize
 from accuracy_results import GROUP, REFERENCE, make_plan, results_with
@@ -45,6 +46,7 @@ def test_phases_switch_aklr_off_for_the_reference_and_on_for_daily(planned):
     results = pending_results(planned_group, {"id": "7"})
     assert list(results["phases"]) == ["reference", "daily"]
     assert results["phases"]["reference"]["switches"] == switches("sglang", "disabled")
+    assert results["phases"]["daily"]["switches"] == switches("sglang", "enabled")
     assert switches("sglang", "disabled") == {
         "AKLR_PLUGIN": "0",
         "AKLR_PLUGIN_SGLANG": "0",
@@ -184,11 +186,8 @@ def test_niah_score_is_the_mean_of_its_tasks(tmp_path):
 
 
 def test_the_client_keeps_its_data_in_a_work_directory_of_its_own_pins(tmp_path):
-    """The weights' hub cache is mounted read-only; datasets fetched by the client must not go there. Offline,
-    datasets loads the latest cached revision whatever revision it is asked for: another pin's data never
-    shares the directory."""
-    from accuracy import prefetch
-
+    """Not the read-only weights' hub cache; and offline, datasets loads the latest cached revision whatever
+    revision it is asked for, so another pin's data never shares the directory."""
     client = load_config()["client"]
     data = prefetch.data_dir(tmp_path, client, SUITES)
     env = prefetch.client_env(data)
@@ -206,10 +205,7 @@ def test_the_client_keeps_its_data_in_a_work_directory_of_its_own_pins(tmp_path)
 
 
 def test_the_reports_keep_lm_eval_results_but_not_its_samples(tmp_path):
-    """Per-sample logs hold every NIAH prompt, hundreds of MB, so they stay in the work directory; the reports
-    keep only lm-eval's results, which come back in the uploaded results artifact."""
-    from accuracy.runtime import keep_results
-
+    """Per-sample logs hold every NIAH prompt, hundreds of MB; they stay in the work directory."""
     raw, kept = tmp_path / "work", tmp_path / "reports"
     lm_eval_results(raw, {"niah_single_2": {"8192,none": 1.0}}, {"niah_single_2": 100})
     (raw / "served-model" / "samples_niah_single_2_2026-12-02T08-00-00.jsonl").write_text("{}\n")

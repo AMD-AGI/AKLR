@@ -10,18 +10,13 @@ WORKLOAD = "8k1k"
 
 def point(
     conc: int,
-    tput: float | None = 100.0,
+    tput: float = 100.0,
     intvty: float = 50.0,
     status: str = "ok",
     workload: str = WORKLOAD,
 ) -> dict:
-    if status != "ok" or tput is None:
-        return {
-            "workload": workload,
-            "conc": conc,
-            "status": status if status != "ok" else "failed",
-            "error": "boom",
-        }
+    if status != "ok":
+        return {"workload": workload, "conc": conc, "status": status, "error": "boom"}
     return {
         "workload": workload,
         "conc": conc,
@@ -38,7 +33,6 @@ def results(
     *,
     completed: bool = True,
     model: str = "glm53-fp4",
-    framework: str = "sglang",
     run_id: str = "101",
 ) -> dict:
     disabled = [point(conc) for conc in CONCS] if disabled is None else disabled
@@ -47,7 +41,7 @@ def results(
         "schema": 1,
         "model": {"id": model, "display_name": "GLM-5.3 MXFP4"},
         "target": {"id": "mi355x"},
-        "framework": {"id": framework},
+        "framework": {"id": "sglang"},
         "run": {
             "id": run_id,
             "run_key": "k" * 64,
