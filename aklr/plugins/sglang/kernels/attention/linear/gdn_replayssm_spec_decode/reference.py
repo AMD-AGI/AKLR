@@ -12,7 +12,7 @@ EXACT = EqualCriterion()  # cursors: integers
 
 
 class CommitGdnReplayssmCircularReference(Reference):
-    """Each request walks its records from its checkpoint in fp64, every layer and head at once: the fold
+    """Each request walks its records from its checkpoint in fp32, every layer and head at once: the fold
     and the track snapshot store the state after their numbers of records, rounded to bf16. Then the
     cursors of the rings that folded are reset.
     """
@@ -66,19 +66,18 @@ class CommitGdnReplayssmCircularReference(Reference):
             if not stores:
                 continue
             # read before any store of this request; no other request's store is in its slot
-            state = checkpoint_state[:, slot].double()
+            state = checkpoint_state[:, slot].float()
             for count in range(max(stores) + 1):
                 for target in stores.get(count, ()):
                     checkpoint_state[:, target] = state.to(checkpoint_state.dtype)
                 if count == max(stores):
                     break
                 at = (base + count) % length
-                # a cache and its residual are summed in fp32, as sglang sums them
                 update = d_cache[:, row, :, at].float() + d_residual_cache[:, row, :, at].float()
                 key = k_cache[:, row, :, at].float() + k_residual_cache[:, row, :, at].float()
-                key = key.double().repeat_interleave(group, 1)
-                decay = torch.exp(g_cache[:, row, :, at].double())
-                state = state * decay[..., None, None] + update.double()[..., :, None] * key[..., None, :]
+                key = key.repeat_interleave(group, 1)
+                decay = torch.exp(g_cache[:, row, :, at])
+                state = state * decay[..., None, None] + update[..., :, None] * key[..., None, :]
             if folds:
                 cache_base[row] = (base + written) % length
                 write_pos[row] = 0

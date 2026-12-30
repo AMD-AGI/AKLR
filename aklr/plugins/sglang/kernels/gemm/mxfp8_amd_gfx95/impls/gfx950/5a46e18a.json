@@ -1,0 +1,61 @@
+{
+  "operator": "sglang.dot_scaled_mxfp8_blockscaled_linear@1",
+  "description": "sglang's dense MXFP8 linear, (n, k) = (6144, 1024), at 32 rows: one launch. A workgroup computes 16 rows of 64 columns. The weight and the quantized rows go through LDS, and eight MFMA steps take the whole of K.",
+  "authors": [
+    "openai"
+  ],
+  "arch": "gfx950",
+  "workloads": [
+    {
+      "operator": "sglang.dot_scaled_mxfp8_blockscaled_linear@1",
+      "axes": {
+        "m": {
+          "fixed": 32
+        },
+        "n": {
+          "fixed": 6144
+        },
+        "k": {
+          "fixed": 1024
+        },
+        "k_blocks": {
+          "fixed": 32
+        }
+      },
+      "inputs": {
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "input_scale": {
+          "tensor": null
+        },
+        "bias": {
+          "tensor": null
+        },
+        "output_dtype": {
+          "scalar": null
+        }
+      }
+    }
+  ],
+  "language": "triton",
+  "requires": {
+    "triton": ">=3.8"
+  },
+  "entry": "kernel.py::run",
+  "sources": {
+    "kernel.py": "# Created by OpenAI\n\"\"\"sglang's dense MXFP8 linear, (n, k) = (6144, 1024), at 32 rows: one launch. A workgroup computes 16 rows of 64\ncolumns. The weight and the quantized rows go through LDS, and eight MFMA steps take the whole of K.\n\"\"\"\n\nimport torch\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd import AMDMFMALayout, cdna4\n\n\n@gluon.constexpr_function\ndef _word_layout(size, reg_mask, warp_mask):\n    bits = [1 << i for i in range(size.bit_length() - 1)]\n    return gl.DistributedLinearLayout(\n        [[bit] for bit in bits if bit & reg_mask],\n        [[bit] for bit in bits if not bit & (reg_mask | warp_mask)],\n        [[bit] for bit in bits if bit & warp_mask], [], [size])\n\n\n@gluon.jit\ndef _absmax3(a, b, c):\n    return gl.inline_asm_elementwise(\n        \"v_max3_f32 $0, |$1|, |$2|, |$3|\", \"=v,v,v,v\", [a, b, c],\n        gl.uint32, is_pure=True, pack=1)\n\n\n@gluon.jit\ndef _promote_low_halves(a, b):\n    pair = a.to(gl.uint64) | (b.to(gl.uint64) << 32)\n    shifted = gl.inline_asm_elementwise(\n        \"v_lshlrev_b64 $0, 16, $1\", \"=v,v\", [pair], gl.uint64, is_pure=True, pack=1)\n    return shifted.to(gl.uint32), (shifted >> 32).to(gl.uint32)\n\n\n@gluon.jit\ndef _block_exponent(words):\n    # For finite BF16 the high half of a dword orders magnitudes as FP32,\n    # regardless of the low bits. Promote the other two halves with one shift.\n    evens, odds = gl.split(words.reshape(256, 8, 2))\n    a, c = gl.split(evens.reshape(256, 4, 2))\n    b, d = gl.split(odds.reshape(256, 4, 2))\n    a0, b0 = _promote_low_halves(a, b)\n    c0, d0 = _promote_low_halves(c, d)\n    hi = _absmax3(a, b, c)\n    lo = _absmax3(a0, b0, c0)\n    tail = _absmax3(d, d0, 27 << 23)\n    peak8 = gl.inline_asm_elementwise(\n        \"v_max3_u32 $0, $1, $2, $3\", \"=v,v,v,v\", [hi, lo, tail],\n        gl.uint32, is_pure=True, pack=1)\n    # 448 = 1.75 * 2**8. The bias carries at BF16 mantissa > 96;\n    # the floor above gives the same minimum E8M0 code as max(amax, 1e-30).\n    return (gl.max(peak8, 1) - (993 << 16)) >> 23\n\n\n@gluon.jit\ndef _pack_fp8(words, exponent):\n    low, high = gl.split(words.reshape(256, 8, 2))\n    scale = gl.convert_layout(exponent << 23, gl.SliceLayout(1, low.type.layout))\n    # Independently schedulable low and high conversions.\n    first = gl.inline_asm_elementwise(\n        \"v_cvt_scalef32_pk_fp8_bf16 $0, $1, $2\", \"=v,v,v\", [low, scale[:, None]],\n        gl.uint32, is_pure=True, pack=1)\n    return gl.inline_asm_elementwise(\n        \"v_cvt_scalef32_pk_fp8_bf16 $0, $2, $3 op_sel:[0,0,1]\", \"=v,0,v,v\",\n        [first, high, scale[:, None]], gl.uint32, is_pure=True, pack=1)\n\n\n@gluon.jit\ndef _quantize(words):\n    \"\"\"Eight rows of 512 BF16 pairs: their FP8 dwords and their scales' exponents.\"\"\"\n    exp = _block_exponent(words)\n    packed = _pack_fp8(words, exp)\n    return packed.reshape(8, 256), exp.to(gl.uint8).reshape(8, 32)\n\n\n@gluon.jit\ndef _copy_weight(w):\n    # Each wave owns consecutive whole rows. Adjacent bands are handled\n    # by different waves while every lane copies 16 contiguous bytes.\n    ld: gl.constexpr = gl.BlockedLayout([1, 16], [1, 64], [4, 1], [1, 0])\n    c = gl.arange(0, 64, layout=gl.SliceLayout(1, ld))\n    k = gl.arange(0, 1024, layout=gl.SliceLayout(0, ld))\n    sh: gl.constexpr = gl.PaddedSharedLayout.with_identity_for([[1024, 32]], [64, 1024], [1, 0])\n    buf = gl.allocate_shared_memory(gl.float8e4nv, (64, 1024), sh)\n    cdna4.async_copy.buffer_load_to_shared(buf, w, c[:, None] * 1024 + k[None, :])\n    cdna4.async_copy.commit_group()\n    return buf\n\n\n@gluon.jit\ndef _panel_scales(ws, dest: gl.constexpr):\n    ld: gl.constexpr = gl.BlockedLayout([1, 8], [16, 4], [4, 1], [0, 1])\n    c = gl.arange(0, 64, layout=gl.SliceLayout(1, ld))\n    k = gl.arange(0, 32, layout=gl.SliceLayout(0, ld))\n    codes = cdna4.buffer_load(ws, c[:, None] * 32 + k[None, :])\n    return gl.convert_layout(codes.reshape(64, 4, 8).permute(0, 2, 1).reshape(64, 32), dest)\n\n\n@gluon.jit\ndef _decode(x, w, ws, y, N: gl.constexpr):\n    pid = gl.program_id(0).to(gl.uint32)\n    # Space the two consumers of a weight slab eight workgroups apart to reuse it.\n    n0 = (pid // 16 * 8 + pid % 8) * 64\n    m0 = pid // 8 % 2 * 16\n    mf: gl.constexpr = AMDMFMALayout(4, [16, 16, 128], False, [1, 4])\n    ad: gl.constexpr = gl.DotOperandLayout(0, mf, 16)\n    bd: gl.constexpr = gl.DotOperandLayout(1, mf, 16)\n    asc: gl.constexpr = cdna4.get_mfma_scale_layout(ad, [16, 32])\n    bsc: gl.constexpr = cdna4.get_mfma_scale_layout(bd, [64, 32])\n    xp = (x + m0 * 1024).to(gl.pointer_type(gl.uint32))\n    xl: gl.constexpr = _word_layout(4096, 0x207, 0xc00)\n    head = cdna4.buffer_load(xp, gl.arange(0, 4096, layout=xl))\n    rest = cdna4.buffer_load(xp + 4096, gl.arange(0, 4096, layout=xl))\n    bs = _panel_scales(ws + n0 * 32, bsc)\n    wb = _copy_weight(w + n0 * 1024)\n\n    packed_ld: gl.constexpr = gl.PaddedSharedLayout.with_identity_for([[256, 8]], [16, 256], [1, 0])\n    fp8_ld: gl.constexpr = gl.PaddedSharedLayout.with_identity_for([[1024, 32]], [16, 1024], [1, 0])\n    sq = gl.allocate_shared_memory(gl.uint32, (16, 256), packed_ld)\n    se = gl.allocate_shared_memory(gl.uint8, (16, 32), gl.SwizzledSharedLayout(1, 1, 1, [1, 0]))\n    q0, e0 = _quantize(head)\n    sq.slice(0, 8, 0).store(q0)\n    se.slice(0, 8, 0).store(e0)\n    qt, et = _quantize(rest)\n    sq.slice(8, 8, 0).store(qt)\n    se.slice(8, 8, 0).store(et)\n\n    raw = sq._reinterpret(dtype=gl.float8e4nv, shape=(16, 1024), layout=fp8_ld)\n    av = raw.reshape((16, 4, 8, 32)).permute((0, 2, 1, 3)).reshape((16, 1024))\n    ev = se.reshape((16, 4, 8)).permute((0, 2, 1)).reshape((16, 32))\n    bv = wb.reshape((64, 4, 8, 32)).permute((0, 2, 1, 3)).reshape((64, 1024))\n    cdna4.async_copy.wait_group(0)\n    gl.barrier()\n    result = cdna4.mfma_scaled(av.load(ad), ev.load(asc), \"e4m3\",\n                               bv.permute((1, 0)).load(bd), bs, \"e4m3\",\n                               gl.full((16, 64), 0, gl.float32, layout=mf))\n    st: gl.constexpr = result.type.layout\n    r = gl.arange(0, 16, layout=gl.SliceLayout(1, st))\n    c = gl.arange(0, 64, layout=gl.SliceLayout(0, st))\n    cdna4.buffer_store(result.to(gl.bfloat16), y + n0 + m0 * N, r[:, None] * N + c[None, :])\n\n\ndef run(input, weight, weight_scale, input_scale=None, bias=None, output_dtype=None):\n    m, n = input.shape[0], weight.shape[0]\n    out = torch.empty((m, n), dtype=torch.bfloat16, device=input.device)\n    _decode[(2 * (n // 64),)](input, weight, weight_scale, out, n, num_warps=4,\n                              llvm_fn_attrs=\"amdgpu-sched-strategy=iterative-ilp\")\n    return out\n"
+  }
+}
