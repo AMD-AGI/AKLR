@@ -13,10 +13,7 @@
   "aklr": {
    "env": {
     "SGLANG_PLUGINS": "aklr"
-   },
-   "args": [
-    "--no-enable-dsa-fused-indexer"
-   ]
+   }
   }
  },
  "points": [
