@@ -43,12 +43,12 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 104 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 106 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 84 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 71 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 85 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 78 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 102 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 107 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 80 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 78 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 92 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 88 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007334, "baseline_ms": 0.009708}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007375, "baseline_ms": 0.009712}}
       ]
     },
     {
@@ -78,12 +78,12 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 262 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 256 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 188 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 155 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 226 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 204 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 244 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 228 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 193 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 186 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 219 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 206 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00732, "baseline_ms": 0.009751}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007339, "baseline_ms": 0.00974}}
       ]
     },
     {
@@ -113,12 +113,12 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 472 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 471 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 382 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 374 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 410 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 428 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 505 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 464 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 388 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 416 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 421 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 408 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007617, "baseline_ms": 0.009933}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007602, "baseline_ms": 0.009931}}
       ]
     },
     {
@@ -148,12 +148,12 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 431 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 416 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 343 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 323 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 373 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 343 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 415 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 425 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 329 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 350 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 346 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 353 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.008131, "baseline_ms": 0.01005}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.008069, "baseline_ms": 0.01001}}
       ]
     },
     {
@@ -184,12 +184,12 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 492 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 464 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 355 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 414 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 968 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 984 against ToleranceCriterion(atol=0.01, rtol=0.01); group 6: the baseline's out: 358 against ToleranceCriterion(atol=0.01, rtol=0.01); group 7: the baseline's out: 365 against ToleranceCriterion(atol=0.01, rtol=0.01); group 8: the baseline's out: 514 against ToleranceCriterion(atol=0.01, rtol=0.01); group 9: the baseline's out: 526 against ToleranceCriterion(atol=0.01, rtol=0.01); group 10: the baseline's out: 728 against ToleranceCriterion(atol=0.01, rtol=0.01); group 11: the baseline's out: 757 against ToleranceCriterion(atol=0.01, rtol=0.01); group 12: the baseline's out: 381 against ToleranceCriterion(atol=0.01, rtol=0.01); group 13: the baseline's out: 440 against ToleranceCriterion(atol=0.01, rtol=0.01); group 14: the baseline's out: 428 against ToleranceCriterion(atol=0.01, rtol=0.01); group 15: the baseline's out: 431 against ToleranceCriterion(atol=0.01, rtol=0.01); group 16: the baseline's out: 825 against ToleranceCriterion(atol=0.01, rtol=0.01); group 17: the baseline's out: 793 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 481 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 475 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 400 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 403 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 966 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 949 against ToleranceCriterion(atol=0.01, rtol=0.01); group 6: the baseline's out: 377 against ToleranceCriterion(atol=0.01, rtol=0.01); group 7: the baseline's out: 391 against ToleranceCriterion(atol=0.01, rtol=0.01); group 8: the baseline's out: 526 against ToleranceCriterion(atol=0.01, rtol=0.01); group 9: the baseline's out: 514 against ToleranceCriterion(atol=0.01, rtol=0.01); group 10: the baseline's out: 736 against ToleranceCriterion(atol=0.01, rtol=0.01); group 11: the baseline's out: 735 against ToleranceCriterion(atol=0.01, rtol=0.01); group 12: the baseline's out: 413 against ToleranceCriterion(atol=0.01, rtol=0.01); group 13: the baseline's out: 374 against ToleranceCriterion(atol=0.01, rtol=0.01); group 14: the baseline's out: 435 against ToleranceCriterion(atol=0.01, rtol=0.01); group 15: the baseline's out: 422 against ToleranceCriterion(atol=0.01, rtol=0.01); group 16: the baseline's out: 808 against ToleranceCriterion(atol=0.01, rtol=0.01); group 17: the baseline's out: 838 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.008306, "baseline_ms": 0.01004}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.008338, "baseline_ms": 0.01005}}
       ]
     },
     {
@@ -220,12 +220,12 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 0: the baseline's out: 2305 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2279 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2603 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 2622 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 3728 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 3703 against ToleranceCriterion(atol=0.01, rtol=0.01); group 6: the baseline's out: 2114 against ToleranceCriterion(atol=0.01, rtol=0.01); group 7: the baseline's out: 2086 against ToleranceCriterion(atol=0.01, rtol=0.01); group 8: the baseline's out: 2968 against ToleranceCriterion(atol=0.01, rtol=0.01); group 9: the baseline's out: 2867 against ToleranceCriterion(atol=0.01, rtol=0.01); group 10: the baseline's out: 3371 against ToleranceCriterion(atol=0.01, rtol=0.01); group 11: the baseline's out: 3294 against ToleranceCriterion(atol=0.01, rtol=0.01); group 12: the baseline's out: 2192 against ToleranceCriterion(atol=0.01, rtol=0.01); group 13: the baseline's out: 2169 against ToleranceCriterion(atol=0.01, rtol=0.01); group 14: the baseline's out: 2678 against ToleranceCriterion(atol=0.01, rtol=0.01); group 15: the baseline's out: 2680 against ToleranceCriterion(atol=0.01, rtol=0.01); group 16: the baseline's out: 3273 against ToleranceCriterion(atol=0.01, rtol=0.01); group 17: the baseline's out: 3284 against ToleranceCriterion(atol=0.01, rtol=0.01)"
+          "reason": "group 0: the baseline's out: 2299 against ToleranceCriterion(atol=0.01, rtol=0.01); group 1: the baseline's out: 2311 against ToleranceCriterion(atol=0.01, rtol=0.01); group 2: the baseline's out: 2625 against ToleranceCriterion(atol=0.01, rtol=0.01); group 3: the baseline's out: 2606 against ToleranceCriterion(atol=0.01, rtol=0.01); group 4: the baseline's out: 3774 against ToleranceCriterion(atol=0.01, rtol=0.01); group 5: the baseline's out: 3767 against ToleranceCriterion(atol=0.01, rtol=0.01); group 6: the baseline's out: 2098 against ToleranceCriterion(atol=0.01, rtol=0.01); group 7: the baseline's out: 2102 against ToleranceCriterion(atol=0.01, rtol=0.01); group 8: the baseline's out: 2991 against ToleranceCriterion(atol=0.01, rtol=0.01); group 9: the baseline's out: 2957 against ToleranceCriterion(atol=0.01, rtol=0.01); group 10: the baseline's out: 3294 against ToleranceCriterion(atol=0.01, rtol=0.01); group 11: the baseline's out: 3280 against ToleranceCriterion(atol=0.01, rtol=0.01); group 12: the baseline's out: 2142 against ToleranceCriterion(atol=0.01, rtol=0.01); group 13: the baseline's out: 2147 against ToleranceCriterion(atol=0.01, rtol=0.01); group 14: the baseline's out: 2679 against ToleranceCriterion(atol=0.01, rtol=0.01); group 15: the baseline's out: 2675 against ToleranceCriterion(atol=0.01, rtol=0.01); group 16: the baseline's out: 3228 against ToleranceCriterion(atol=0.01, rtol=0.01); group 17: the baseline's out: 3334 against ToleranceCriterion(atol=0.01, rtol=0.01)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01049, "baseline_ms": 0.01167}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01049, "baseline_ms": 0.01169}}
       ]
     }
   ]
