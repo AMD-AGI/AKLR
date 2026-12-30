@@ -82,17 +82,7 @@ python3 -m aklr evaluate \
 
 ## 环境变量
 
-| 变量 | 作用 | 默认值 |
-|---|---|---|
-| `AKLR_PLUGIN` | 总开关。设为 `0` 关闭整个 AKLR；设为 `1` 时，各个 plugin 是否启用由它们自己的开关决定 | `1` |
-| `AKLR_PLUGIN_AITER` | 设为 `0` 关闭 aiter plugin | `1` |
-| `AKLR_PLUGIN_SGLANG` | 设为 `0` 关闭 SGLang plugin。aiter 的函数仍由 aiter plugin 接管 | `1` |
-| `AKLR_PLUGIN_VLLM` | 设为 `0` 关闭 vLLM plugin。aiter 的函数仍由 aiter plugin 接管 | `1` |
-| `AKLR_LOG_LEVEL` | 日志级别，例如 `INFO` | `WARNING` |
-| `AKLR_KERNEL_CACHE_DIR` | kernel 的缓存目录 | `~/.cache/aklr/kernels` |
-| `AKLR_DISABLE_JIT` | 设为 `1` 时，kernel 只用提前编译的产物，缺少时报错 | `0` |
-
-开发时使用的开关，见各个 plugin 的 README。
+AKLR 的开关、日志级别和编译目录由环境变量设置，见 [docs/env.md](docs/env.md)。
 
 ## 文档
 
@@ -102,6 +92,7 @@ python3 -m aklr evaluate \
 | 算子和 kernel 文件怎么写，合格的标准是什么，运行时怎么选 kernel | [aklr/core/README.md](aklr/core/README.md) |
 | 如何评测一个 kernel，报告怎么读 | [aklr/evaluation/README.md](aklr/evaluation/README.md) |
 | 框架的测试怎么运行、怎么写 | [tests/README.md](tests/README.md) |
+| 有哪些环境变量 | [docs/env.md](docs/env.md) |
 | CI 运行什么 | [docs/ci.md](docs/ci.md) |
 | AKLR 为什么这样设计 | [docs/design.md](docs/design.md) |
 | 代码规范 | [docs/code_style.md](docs/code_style.md) |

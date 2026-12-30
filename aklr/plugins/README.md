@@ -96,7 +96,7 @@ aklr/plugins/sglang/kernels/attention/dsa/triton_sparse_mla/impls/gfx950/832a714
 
 - SGLang 和 vLLM 启动时，在每个进程里调用 `register`。`register` 先启用 aiter 的 plugin，再依次登记这个引擎下的各个模块。
 - aiter 找到 AKLR 之后不会自动启用它，要由进程里的代码来启用。SGLang 和 vLLM 的 `register` 做的就是这件事。不经过这两个引擎、直接使用 aiter 时，要自己启用，见 [aiter/README.md](aiter/README.md)。
-- 开关是几个环境变量，见仓库根目录的 README 和各个 plugin 的 README。
+- 开关是几个环境变量，见 [../../docs/env.md](../../docs/env.md) 和各个 plugin 的 README。
 
 ## 4 各模块共用的写法
 
