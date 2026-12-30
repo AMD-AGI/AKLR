@@ -6,6 +6,10 @@
   "repeats": 3,
   "hashes": {
     "kernel": "4de82a0612ae86665a147441d9c1d1a97fcdb012e75985986e49684a01708ef5",
+    "operator": "0a69b6350a356c0ee383f283cf7fd332e41637e2843bf149a5e82be764a36b50",
+    "reference": "cf2f2296193a196cad5a3d1a89c25537a5bd29021861efdeb17c4d5067cf42a8",
+    "baseline": "661499d434412f4a0d40e83a81571006176d085c67903d32d09356a02fbe1aab",
+    "initializer": "89266f8dbaea4ee5461960935309de14d1c27e4d422fda3b6166a7dd81ab331d",
     "traces": {
       "traces/glm53.agentx.c1.mtp4.jsonl": "ff54d80925c1b683fdd909ee94de465956d40f8d22d1ff334b9d0a4b40ff8eb9",
       "traces/glm53.agentx.c2.mtp4.jsonl": "16195a72ccfde54140d2074639bce4a9347f291c08e02905093647de051f076d",
@@ -37,7 +41,14 @@
         {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006909, "baseline_ms": 0.01165}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: Rocjitsu call timed out; session was closed"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.006938, "baseline_ms": 0.01161}}
       ]
     },
     {
@@ -58,7 +69,14 @@
         {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007195, "baseline_ms": 0.01239}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: Rocjitsu call timed out; session was closed"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.007202, "baseline_ms": 0.01241}}
       ]
     },
     {
@@ -79,7 +97,14 @@
         {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.008622, "baseline_ms": 0.01288}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: Rocjitsu call timed out; session was closed"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.00863, "baseline_ms": 0.01289}}
       ]
     },
     {
@@ -100,7 +125,14 @@
         {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.009075, "baseline_ms": 0.0137}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: Rocjitsu call timed out; session was closed"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.009101, "baseline_ms": 0.01369}}
       ]
     },
     {
@@ -121,7 +153,14 @@
         {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01101, "baseline_ms": 0.01697}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: Rocjitsu call timed out; session was closed"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01102, "baseline_ms": 0.01696}}
       ]
     },
     {
@@ -142,7 +181,14 @@
         {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01125, "baseline_ms": 0.01739}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: Rocjitsu call timed out; session was closed"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01126, "baseline_ms": 0.01747}}
       ]
     },
     {
@@ -163,7 +209,14 @@
         {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01212, "baseline_ms": 0.0179}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: Rocjitsu call timed out; session was closed"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01213, "baseline_ms": 0.01792}}
       ]
     },
     {
@@ -184,7 +237,14 @@
         {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.013, "baseline_ms": 0.01857}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: Rocjitsu call timed out; session was closed"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01299, "baseline_ms": 0.01858}}
       ]
     },
     {
@@ -205,7 +265,14 @@
         {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01609, "baseline_ms": 0.02456}}
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: Rocjitsu call timed out; session was closed"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01608, "baseline_ms": 0.02459}}
       ]
     }
   ]

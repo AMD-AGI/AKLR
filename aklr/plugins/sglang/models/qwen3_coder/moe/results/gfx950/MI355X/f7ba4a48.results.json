@@ -1,0 +1,50 @@
+{
+  "kernel": "f7ba4a48",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "03c7350693fa8d50f35bae791efc496495ea6a11faa8067682198ee97f05fcd9",
+    "operator": "411248544c20df6f0e96816fd4bbd35888fcb5d6e645e4a1fc7b0e70f69032b7",
+    "reference": "dff89814998a12c5bed41a14fea4023c03d825b716e7636c1decc27d687b614e",
+    "baseline": "2e7485151172d5aebb0df9e2ed0b208e04742c8df54b613ec657da84a69531aa",
+    "initializer": "cc15f7ab67ac259167dc89e291d78384f84d6164907f09ef63040300a5084fcd",
+    "traces": {}
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "sglang.qwen3_moe_fp8@1",
+        "axes": {
+          "m": {"fixed": 256},
+          "k": {"fixed": 6144},
+          "n": {"fixed": 160},
+          "g": {"fixed": 1280},
+          "i": {"fixed": 640},
+          "g_blocks": {"fixed": 10},
+          "k_blocks": {"fixed": 48},
+          "i_blocks": {"fixed": 5}
+        },
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "gate_weight": {"tensor": {"dtype": "bfloat16"}},
+          "w13_weight": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "w13_weight_scale_inv": {"tensor": {"dtype": "float32"}},
+          "w2_weight": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "w2_weight_scale_inv": {"tensor": {"dtype": "float32"}},
+          "top_k": {"scalar": 8}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "race", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.3074, "baseline_ms": 0.4129}}
+      ]
+    }
+  ]
+}
