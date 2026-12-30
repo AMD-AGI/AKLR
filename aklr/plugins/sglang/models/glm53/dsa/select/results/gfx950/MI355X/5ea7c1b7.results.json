@@ -1,0 +1,228 @@
+{
+  "kernel": "5ea7c1b7",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "e844b027a810ece028365a7ed0e169fd4037357377a917bd19d204a765523706",
+    "operator": "78ea079361d7f71d99b47fcaf9879d615399d70a442eb215d6c52df8dd2bd186",
+    "reference": "17fb9bd29878aa4a67bf33bd83cf46af7a47dbe31ebb2d12dbb66dc105b6aea4",
+    "baseline": "d6be3e219d64afc377e67285d5c8cf65f71432ddc7db53eb759aca77c5399887",
+    "initializer": "c134f630cc287b6e70e540613ec8bdb8d1e2bfb63a7926aa5dc2cab9d98def99",
+    "traces": {
+      "traces/prefill_1537_2048.json": "bcb8eaaf1dac911451ef9d2f6d1cd7c16cbd70c0bd4cd30d3aede86a286c2fd7",
+      "traces/prefill_16385_32768.json": "c0f3fb9fa3fb0fbc9e27e2a10a9a7c68cdbcce6185ce99c63a30273be34f5fcd",
+      "traces/prefill_2049_4095.json": "b0be6aba0cde4646d933a2c36ed0ee4316c92eecd5c8e0ff06861179db9f66a2",
+      "traces/prefill_4096_8192.json": "33e52b977f60c0b988d1eaa30c8786e0f970155a42c2ce291f8469d539a5fc39",
+      "traces/prefill_769_1024.json": "60e9e3775707343eb7cbcad5c2ea84f6b0fd1d601b894b59baea6a538cf7ed6d",
+      "traces/prefill_8193_16384.json": "308d823305049ed028f55e0f5e0b19766dc1f886499155294875af04d0a65734"
+    }
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "sglang.glm53_dsa_select_prefill@1",
+        "axes": {
+          "rows": {"range": [769, 1024]},
+          "index_heads": {"fixed": 32},
+          "index_dim": {"fixed": 128},
+          "page_bytes": {"fixed": 8448}
+        },
+        "inputs": {
+          "index_query": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "index_gates": {"tensor": {"dtype": "float32"}},
+          "index_k_cache": {"tensor": {"dtype": "uint8"}},
+          "page_table": {"tensor": {"dtype": "int32"}},
+          "seq_lens": {"tensor": {"dtype": "int32"}},
+          "row_to_request": {"tensor": {"dtype": "int32"}}
+        },
+        "traces": ["traces/prefill_769_1024.json"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: Rocjitsu call timed out; session was closed"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.2156, "baseline_ms": 0.3541}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "sglang.glm53_dsa_select_prefill@1",
+        "axes": {
+          "rows": {"range": [1537, 2048]},
+          "index_heads": {"fixed": 32},
+          "index_dim": {"fixed": 128},
+          "page_bytes": {"fixed": 8448}
+        },
+        "inputs": {
+          "index_query": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "index_gates": {"tensor": {"dtype": "float32"}},
+          "index_k_cache": {"tensor": {"dtype": "uint8"}},
+          "page_table": {"tensor": {"dtype": "int32"}},
+          "seq_lens": {"tensor": {"dtype": "int32"}},
+          "row_to_request": {"tensor": {"dtype": "int32"}}
+        },
+        "traces": ["traces/prefill_1537_2048.json"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: Rocjitsu call timed out; session was closed"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.527, "baseline_ms": 0.8777}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "sglang.glm53_dsa_select_prefill@1",
+        "axes": {
+          "rows": {"range": [2049, 4095]},
+          "index_heads": {"fixed": 32},
+          "index_dim": {"fixed": 128},
+          "page_bytes": {"fixed": 8448}
+        },
+        "inputs": {
+          "index_query": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "index_gates": {"tensor": {"dtype": "float32"}},
+          "index_k_cache": {"tensor": {"dtype": "uint8"}},
+          "page_table": {"tensor": {"dtype": "int32"}},
+          "seq_lens": {"tensor": {"dtype": "int32"}},
+          "row_to_request": {"tensor": {"dtype": "int32"}}
+        },
+        "traces": ["traces/prefill_2049_4095.json"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: Rocjitsu call timed out; session was closed"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.993, "baseline_ms": 1.657}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "sglang.glm53_dsa_select_prefill@1",
+        "axes": {
+          "rows": {"range": [4096, 8192]},
+          "index_heads": {"fixed": 32},
+          "index_dim": {"fixed": 128},
+          "page_bytes": {"fixed": 8448}
+        },
+        "inputs": {
+          "index_query": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "index_gates": {"tensor": {"dtype": "float32"}},
+          "index_k_cache": {"tensor": {"dtype": "uint8"}},
+          "page_table": {"tensor": {"dtype": "int32"}},
+          "seq_lens": {"tensor": {"dtype": "int32"}},
+          "row_to_request": {"tensor": {"dtype": "int32"}}
+        },
+        "traces": ["traces/prefill_4096_8192.json"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: Rocjitsu call timed out; session was closed"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.9437, "baseline_ms": 1.7}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "sglang.glm53_dsa_select_prefill@1",
+        "axes": {
+          "rows": {"range": [8193, 16384]},
+          "index_heads": {"fixed": 32},
+          "index_dim": {"fixed": 128},
+          "page_bytes": {"fixed": 8448}
+        },
+        "inputs": {
+          "index_query": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "index_gates": {"tensor": {"dtype": "float32"}},
+          "index_k_cache": {"tensor": {"dtype": "uint8"}},
+          "page_table": {"tensor": {"dtype": "int32"}},
+          "seq_lens": {"tensor": {"dtype": "int32"}},
+          "row_to_request": {"tensor": {"dtype": "int32"}}
+        },
+        "traces": ["traces/prefill_8193_16384.json"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: Rocjitsu call timed out; session was closed"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 3.046, "baseline_ms": 5.861}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "sglang.glm53_dsa_select_prefill@1",
+        "axes": {
+          "rows": {"range": [16385, 32768]},
+          "index_heads": {"fixed": 32},
+          "index_dim": {"fixed": 128},
+          "page_bytes": {"fixed": 8448}
+        },
+        "inputs": {
+          "index_query": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "index_gates": {"tensor": {"dtype": "float32"}},
+          "index_k_cache": {"tensor": {"dtype": "uint8"}},
+          "page_table": {"tensor": {"dtype": "int32"}},
+          "seq_lens": {"tensor": {"dtype": "int32"}},
+          "row_to_request": {"tensor": {"dtype": "int32"}}
+        },
+        "traces": ["traces/prefill_16385_32768.json"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: Rocjitsu call timed out; session was closed"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 7.286, "baseline_ms": 13.01}}
+      ]
+    }
+  ]
+}

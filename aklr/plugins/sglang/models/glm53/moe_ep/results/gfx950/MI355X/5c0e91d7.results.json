@@ -1,0 +1,417 @@
+{
+  "kernel": "5c0e91d7",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "aa6378a2ed9fc29d476b481fbd1784874f6512018611b8cc71fefc773887cf93",
+    "operator": "b1ecd38ac791e2f5233cd0d2ab291cb2922b8202db0bdd3d2d27329d2bd0431b",
+    "reference": "0f64465be39e3042f59b79f187c8fd2e8f29a28f8e0a9e22f607fe393d82bc3e",
+    "baseline": "3dee6ab87ce998987938dc32de8f3892248b64d7965a76ddd80cf82255d70ec9",
+    "initializer": "2471f361592f5f819e87e7d090bbf790d5a9c038c74d9fabe9f0fe24980f3c36",
+    "traces": {
+      "traces/verify_12.json": "b206e8f727e4d13118761993aa29c125db4bc7ac8a06f8c06e5baf9682b3e6de",
+      "traces/verify_192.json": "c8204dbf408df39231e1853facf09032d9a7e00e8ea0a9d094c10b38ee218405",
+      "traces/verify_24.json": "9a43a36faa316eea005caaf48fe3c331fd805a486e29e900b0efdbbc40b3e198",
+      "traces/verify_48.json": "98f40e8a3171fb303bd696b62e35bc1eb84ca096b2f17639029be8099097564d",
+      "traces/verify_6.json": "ba784bb65ff10a2e4006c58b568e95d6e0fe464d63f991b798923c525ea4bfb1",
+      "traces/verify_96.json": "281fc69705cbef3091a69ea832584db80087b59106fd8e0c40511aec28dbef91",
+      "traces/verify_uneven.json": "41f215b5fcfff34b71be2e7534d6d47ff0ff55bdc7d3dda6471656ee79759db5"
+    }
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "sglang.glm53_moe_ep_verify@1",
+        "axes": {
+          "ranks": {"fixed": 8},
+          "m": {"fixed": 6},
+          "k": {"fixed": 6144},
+          "one": {"fixed": 1},
+          "n": {"fixed": 256},
+          "rank_experts": {"fixed": 32},
+          "g": {"fixed": 4096},
+          "k_bytes": {"fixed": 3072},
+          "k_groups": {"fixed": 192},
+          "i_bytes": {"fixed": 1024},
+          "i_groups": {"fixed": 64}
+        },
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "num_tokens": {"tensor": {"dtype": "int32"}},
+          "gate_weight": {"tensor": {"dtype": "bfloat16"}},
+          "e_score_correction_bias": {"tensor": {"dtype": "float32"}},
+          "w13_weight": {"tensor": {"dtype": "uint8"}},
+          "w13_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "w2_weight": {"tensor": {"dtype": "uint8"}},
+          "w2_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "shared_w13_weight": {"tensor": {"dtype": "uint8"}},
+          "shared_w13_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "shared_w2_weight": {"tensor": {"dtype": "uint8"}},
+          "shared_w2_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "top_k": {"scalar": 8},
+          "routed_scaling_factor": {"scalar": 2.5},
+          "windows": {"tensor": {"dtype": "int64"}}
+        },
+        "traces": ["traces/verify_6.json"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's output: 27.26 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.78 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 26.34 against RowSNRCriterion(min_db=30, min_row_db=18); rank 1: group 0: the baseline's output: 26.93 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 26.92 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 26.41 against RowSNRCriterion(min_db=30, min_row_db=18); rank 2: group 0: the baseline's output: 28.32 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 26.83 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 26.91 against RowSNRCriterion(min_db=30, min_row_db=18); rank 3: group 0: the baseline's output: 27.65 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 28.24 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.32 against RowSNRCriterion(min_db=30, min_row_db=18); rank 4: group 0: the baseline's output: 26.42 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 28 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 28.11 against RowSNRCriterion(min_db=30, min_row_db=18); rank 5: group 0: the baseline's output: 28.13 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.96 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.61 against RowSNRCriterion(min_db=30, min_row_db=18); rank 6: group 0: the baseline's output: 28.45 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 28.81 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.98 against RowSNRCriterion(min_db=30, min_row_db=18); rank 7: group 0: the baseline's output: 27.95 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 28.57 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.4 against RowSNRCriterion(min_db=30, min_row_db=18)"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: torch.multiprocessing.spawn.ProcessExitedException: process 2 terminated with signal SIGABRT"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.08775, "baseline_ms": 0.3314}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "sglang.glm53_moe_ep_verify@1",
+        "axes": {
+          "ranks": {"fixed": 8},
+          "m": {"fixed": 12},
+          "k": {"fixed": 6144},
+          "one": {"fixed": 1},
+          "n": {"fixed": 256},
+          "rank_experts": {"fixed": 32},
+          "g": {"fixed": 4096},
+          "k_bytes": {"fixed": 3072},
+          "k_groups": {"fixed": 192},
+          "i_bytes": {"fixed": 1024},
+          "i_groups": {"fixed": 64}
+        },
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "num_tokens": {"tensor": {"dtype": "int32"}},
+          "gate_weight": {"tensor": {"dtype": "bfloat16"}},
+          "e_score_correction_bias": {"tensor": {"dtype": "float32"}},
+          "w13_weight": {"tensor": {"dtype": "uint8"}},
+          "w13_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "w2_weight": {"tensor": {"dtype": "uint8"}},
+          "w2_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "shared_w13_weight": {"tensor": {"dtype": "uint8"}},
+          "shared_w13_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "shared_w2_weight": {"tensor": {"dtype": "uint8"}},
+          "shared_w2_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "top_k": {"scalar": 8},
+          "routed_scaling_factor": {"scalar": 2.5},
+          "windows": {"tensor": {"dtype": "int64"}}
+        },
+        "traces": ["traces/verify_12.json"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's output: 27.73 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.63 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.72 against RowSNRCriterion(min_db=30, min_row_db=18); rank 1: group 0: the baseline's output: 26.02 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 26.43 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.47 against RowSNRCriterion(min_db=30, min_row_db=18); rank 2: group 0: the baseline's output: 28.35 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.28 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 26.94 against RowSNRCriterion(min_db=30, min_row_db=18); rank 3: group 0: the baseline's output: 27.18 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.24 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.35 against RowSNRCriterion(min_db=30, min_row_db=18); rank 4: group 0: the baseline's output: 26.93 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.55 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.62 against RowSNRCriterion(min_db=30, min_row_db=18); rank 5: group 0: the baseline's output: 27.28 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 28.01 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 26.47 against RowSNRCriterion(min_db=30, min_row_db=18); rank 6: group 0: the baseline's output: 27.24 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 28.04 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.34 against RowSNRCriterion(min_db=30, min_row_db=18); rank 7: group 0: the baseline's output: 27.35 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.95 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.82 against RowSNRCriterion(min_db=30, min_row_db=18)"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: torch.multiprocessing.spawn.ProcessExitedException: process 2 terminated with signal SIGABRT"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.1023, "baseline_ms": 0.3445}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "sglang.glm53_moe_ep_verify@1",
+        "axes": {
+          "ranks": {"fixed": 8},
+          "m": {"fixed": 24},
+          "k": {"fixed": 6144},
+          "one": {"fixed": 1},
+          "n": {"fixed": 256},
+          "rank_experts": {"fixed": 32},
+          "g": {"fixed": 4096},
+          "k_bytes": {"fixed": 3072},
+          "k_groups": {"fixed": 192},
+          "i_bytes": {"fixed": 1024},
+          "i_groups": {"fixed": 64}
+        },
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "num_tokens": {"tensor": {"dtype": "int32"}},
+          "gate_weight": {"tensor": {"dtype": "bfloat16"}},
+          "e_score_correction_bias": {"tensor": {"dtype": "float32"}},
+          "w13_weight": {"tensor": {"dtype": "uint8"}},
+          "w13_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "w2_weight": {"tensor": {"dtype": "uint8"}},
+          "w2_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "shared_w13_weight": {"tensor": {"dtype": "uint8"}},
+          "shared_w13_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "shared_w2_weight": {"tensor": {"dtype": "uint8"}},
+          "shared_w2_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "top_k": {"scalar": 8},
+          "routed_scaling_factor": {"scalar": 2.5},
+          "windows": {"tensor": {"dtype": "int64"}}
+        },
+        "traces": ["traces/verify_24.json"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's output: 27.36 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.24 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.48 against RowSNRCriterion(min_db=30, min_row_db=18); rank 1: group 0: the baseline's output: 27.42 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.12 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.48 against RowSNRCriterion(min_db=30, min_row_db=18); rank 2: group 0: the baseline's output: 28.26 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.61 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.55 against RowSNRCriterion(min_db=30, min_row_db=18); rank 3: group 0: the baseline's output: 26.53 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.07 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.23 against RowSNRCriterion(min_db=30, min_row_db=18); rank 4: group 0: the baseline's output: 25.96 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.25 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 26.22 against RowSNRCriterion(min_db=30, min_row_db=18); rank 5: group 0: the baseline's output: 27.36 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.51 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 28.2 against RowSNRCriterion(min_db=30, min_row_db=18); rank 6: group 0: the baseline's output: 26.94 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.2 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.6 against RowSNRCriterion(min_db=30, min_row_db=18); rank 7: group 0: the baseline's output: 27.59 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.45 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 28.05 against RowSNRCriterion(min_db=30, min_row_db=18)"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: torch.multiprocessing.spawn.ProcessExitedException: process 2 terminated with signal SIGABRT"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.1244, "baseline_ms": 0.3547}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "sglang.glm53_moe_ep_verify@1",
+        "axes": {
+          "ranks": {"fixed": 8},
+          "m": {"fixed": 48},
+          "k": {"fixed": 6144},
+          "one": {"fixed": 1},
+          "n": {"fixed": 256},
+          "rank_experts": {"fixed": 32},
+          "g": {"fixed": 4096},
+          "k_bytes": {"fixed": 3072},
+          "k_groups": {"fixed": 192},
+          "i_bytes": {"fixed": 1024},
+          "i_groups": {"fixed": 64}
+        },
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "num_tokens": {"tensor": {"dtype": "int32"}},
+          "gate_weight": {"tensor": {"dtype": "bfloat16"}},
+          "e_score_correction_bias": {"tensor": {"dtype": "float32"}},
+          "w13_weight": {"tensor": {"dtype": "uint8"}},
+          "w13_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "w2_weight": {"tensor": {"dtype": "uint8"}},
+          "w2_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "shared_w13_weight": {"tensor": {"dtype": "uint8"}},
+          "shared_w13_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "shared_w2_weight": {"tensor": {"dtype": "uint8"}},
+          "shared_w2_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "top_k": {"scalar": 8},
+          "routed_scaling_factor": {"scalar": 2.5},
+          "windows": {"tensor": {"dtype": "int64"}}
+        },
+        "traces": ["traces/verify_48.json"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's output: 26.5 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.66 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.3 against RowSNRCriterion(min_db=30, min_row_db=18); rank 1: group 0: the baseline's output: 27.82 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.27 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.48 against RowSNRCriterion(min_db=30, min_row_db=18); rank 2: group 0: the baseline's output: 27.35 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.79 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.52 against RowSNRCriterion(min_db=30, min_row_db=18); rank 3: group 0: the baseline's output: 27.25 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.68 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.55 against RowSNRCriterion(min_db=30, min_row_db=18); rank 4: group 0: the baseline's output: 27.14 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.3 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 26.93 against RowSNRCriterion(min_db=30, min_row_db=18); rank 5: group 0: the baseline's output: 27.6 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.44 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.18 against RowSNRCriterion(min_db=30, min_row_db=18); rank 6: group 0: the baseline's output: 27.39 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.58 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.45 against RowSNRCriterion(min_db=30, min_row_db=18); rank 7: group 0: the baseline's output: 27.07 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.8 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 28.15 against RowSNRCriterion(min_db=30, min_row_db=18)"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: torch.multiprocessing.spawn.ProcessExitedException: process 2 terminated with signal SIGABRT"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.1459, "baseline_ms": 0.4127}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "sglang.glm53_moe_ep_verify@1",
+        "axes": {
+          "ranks": {"fixed": 8},
+          "m": {"fixed": 96},
+          "k": {"fixed": 6144},
+          "one": {"fixed": 1},
+          "n": {"fixed": 256},
+          "rank_experts": {"fixed": 32},
+          "g": {"fixed": 4096},
+          "k_bytes": {"fixed": 3072},
+          "k_groups": {"fixed": 192},
+          "i_bytes": {"fixed": 1024},
+          "i_groups": {"fixed": 64}
+        },
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "num_tokens": {"tensor": {"dtype": "int32"}},
+          "gate_weight": {"tensor": {"dtype": "bfloat16"}},
+          "e_score_correction_bias": {"tensor": {"dtype": "float32"}},
+          "w13_weight": {"tensor": {"dtype": "uint8"}},
+          "w13_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "w2_weight": {"tensor": {"dtype": "uint8"}},
+          "w2_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "shared_w13_weight": {"tensor": {"dtype": "uint8"}},
+          "shared_w13_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "shared_w2_weight": {"tensor": {"dtype": "uint8"}},
+          "shared_w2_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "top_k": {"scalar": 8},
+          "routed_scaling_factor": {"scalar": 2.5},
+          "windows": {"tensor": {"dtype": "int64"}}
+        },
+        "traces": ["traces/verify_96.json"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's output: 26.81 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.54 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.56 against RowSNRCriterion(min_db=30, min_row_db=18); rank 1: group 0: the baseline's output: 27.39 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.58 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.31 against RowSNRCriterion(min_db=30, min_row_db=18); rank 2: group 0: the baseline's output: 27.37 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.71 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.3 against RowSNRCriterion(min_db=30, min_row_db=18); rank 3: group 0: the baseline's output: 27.48 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.37 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.29 against RowSNRCriterion(min_db=30, min_row_db=18); rank 4: group 0: the baseline's output: 27.51 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.19 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.57 against RowSNRCriterion(min_db=30, min_row_db=18); rank 5: group 0: the baseline's output: 27.54 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.38 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.57 against RowSNRCriterion(min_db=30, min_row_db=18); rank 6: group 0: the baseline's output: 27.64 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.26 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.31 against RowSNRCriterion(min_db=30, min_row_db=18); rank 7: group 0: the baseline's output: 26.81 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.41 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.42 against RowSNRCriterion(min_db=30, min_row_db=18)"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: torch.multiprocessing.spawn.ProcessExitedException: process 2 terminated with signal SIGABRT"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.1967, "baseline_ms": 0.4244}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "sglang.glm53_moe_ep_verify@1",
+        "axes": {
+          "ranks": {"fixed": 8},
+          "m": {"fixed": 192},
+          "k": {"fixed": 6144},
+          "one": {"fixed": 1},
+          "n": {"fixed": 256},
+          "rank_experts": {"fixed": 32},
+          "g": {"fixed": 4096},
+          "k_bytes": {"fixed": 3072},
+          "k_groups": {"fixed": 192},
+          "i_bytes": {"fixed": 1024},
+          "i_groups": {"fixed": 64}
+        },
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "num_tokens": {"tensor": {"dtype": "int32"}},
+          "gate_weight": {"tensor": {"dtype": "bfloat16"}},
+          "e_score_correction_bias": {"tensor": {"dtype": "float32"}},
+          "w13_weight": {"tensor": {"dtype": "uint8"}},
+          "w13_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "w2_weight": {"tensor": {"dtype": "uint8"}},
+          "w2_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "shared_w13_weight": {"tensor": {"dtype": "uint8"}},
+          "shared_w13_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "shared_w2_weight": {"tensor": {"dtype": "uint8"}},
+          "shared_w2_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "top_k": {"scalar": 8},
+          "routed_scaling_factor": {"scalar": 2.5},
+          "windows": {"tensor": {"dtype": "int64"}}
+        },
+        "traces": ["traces/verify_192.json"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's output: 27.46 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.08 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.6 against RowSNRCriterion(min_db=30, min_row_db=18); rank 1: group 0: the baseline's output: 27.46 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.57 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.59 against RowSNRCriterion(min_db=30, min_row_db=18); rank 2: group 0: the baseline's output: 27.46 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.42 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.51 against RowSNRCriterion(min_db=30, min_row_db=18); rank 3: group 0: the baseline's output: 27.43 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.34 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.2 against RowSNRCriterion(min_db=30, min_row_db=18); rank 4: group 0: the baseline's output: 27.16 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.46 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.35 against RowSNRCriterion(min_db=30, min_row_db=18); rank 5: group 0: the baseline's output: 27.54 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.25 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.28 against RowSNRCriterion(min_db=30, min_row_db=18); rank 6: group 0: the baseline's output: 27.58 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.47 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.56 against RowSNRCriterion(min_db=30, min_row_db=18); rank 7: group 0: the baseline's output: 27.42 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.13 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.34 against RowSNRCriterion(min_db=30, min_row_db=18)"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: torch.multiprocessing.spawn.ProcessExitedException: process 2 terminated with signal SIGABRT"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.3112, "baseline_ms": 0.4796}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "sglang.glm53_moe_ep_verify@1",
+        "axes": {
+          "ranks": {"fixed": 8},
+          "m": {"range": [1, 192]},
+          "k": {"fixed": 6144},
+          "one": {"fixed": 1},
+          "n": {"fixed": 256},
+          "rank_experts": {"fixed": 32},
+          "g": {"fixed": 4096},
+          "k_bytes": {"fixed": 3072},
+          "k_groups": {"fixed": 192},
+          "i_bytes": {"fixed": 1024},
+          "i_groups": {"fixed": 64}
+        },
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "num_tokens": {"tensor": {"dtype": "int32"}},
+          "gate_weight": {"tensor": {"dtype": "bfloat16"}},
+          "e_score_correction_bias": {"tensor": {"dtype": "float32"}},
+          "w13_weight": {"tensor": {"dtype": "uint8"}},
+          "w13_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "w2_weight": {"tensor": {"dtype": "uint8"}},
+          "w2_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "shared_w13_weight": {"tensor": {"dtype": "uint8"}},
+          "shared_w13_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "shared_w2_weight": {"tensor": {"dtype": "uint8"}},
+          "shared_w2_weight_scale": {"tensor": {"dtype": "uint8"}},
+          "top_k": {"scalar": 8},
+          "routed_scaling_factor": {"scalar": 2.5},
+          "windows": {"tensor": {"dtype": "int64"}}
+        },
+        "traces": ["traces/verify_uneven.json"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's output: 25.29 against RowSNRCriterion(min_db=30, min_row_db=18); group 1: the baseline's output: 27.51 against RowSNRCriterion(min_db=30, min_row_db=18); group 2: the baseline's output: 27.41 against RowSNRCriterion(min_db=30, min_row_db=18); group 3: the baseline's output: 27.42 against RowSNRCriterion(min_db=30, min_row_db=18); group 4: the baseline's output: 27.65 against RowSNRCriterion(min_db=30, min_row_db=18); group 7: the baseline's output: 27.57 against RowSNRCriterion(min_db=30, min_row_db=18); group 8: the baseline's output: 24.73 against RowSNRCriterion(min_db=30, min_row_db=18); group 9: the baseline's output: 27.11 against RowSNRCriterion(min_db=30, min_row_db=18); group 10: the baseline's output: 27.34 against RowSNRCriterion(min_db=30, min_row_db=18); group 12: the baseline's output: 26.43 against RowSNRCriterion(min_db=30, min_row_db=18); group 13: the baseline's output: 28.86 against RowSNRCriterion(min_db=30, min_row_db=18); group 14: the baseline's output: 28.06 against RowSNRCriterion(min_db=30, min_row_db=18); group 15: the baseline's output: 27.64 against RowSNRCriterion(min_db=30, min_row_db=18); group 16: the baseline's output: 26.98 against RowSNRCriterion(min_db=30, min_row_db=18); rank 1: group 1: the baseline's output: 26.9 against RowSNRCriterion(min_db=30, min_row_db=18); group 3: the baseline's output: 28.08 against RowSNRCriterion(min_db=30, min_row_db=18); group 4: the baseline's output: 27.02 against RowSNRCriterion(min_db=30, min_row_db=18); group 5: the baseline's output: 27.07 against RowSNRCriterion(min_db=30, min_row_db=18); group 9: the baseline's output: 26.47 against RowSNRCriterion(min_db=30, min_row_db=18); group 10: the baseline's output: 27.04 against RowSNRCriterion(min_db=30, min_row_db=18); group 11: the baseline's output: 27.64 against RowSNRCriterion(min_db=30, min_row_db=18); group 13: the baseline's output: 26.57 against RowSNRCriterion(min_db=30, min_row_db=18); group 15: the baseline's output: 26.58 against RowSNRCriterion(min_db=30, min_row_db=18); group 16: the baseline's output: 27.45 against RowSNRCriterion(min_db=30, min_row_db=18); group 17: the baseline's output: 27.21 against RowSNRCriterion(min_db=30, min_row_db=18); rank 2: group 1: the baseline's output: 26.72 against RowSNRCriterion(min_db=30, min_row_db=18); group 3: the baseline's output: 27.88 against RowSNRCriterion(min_db=30, min_row_db=18); group 5: the baseline's output: 27.14 against RowSNRCriterion(min_db=30, min_row_db=18); group 7: the baseline's output: 29 against RowSNRCriterion(min_db=30, min_row_db=18); group 9: the baseline's output: 27.6 against RowSNRCriterion(min_db=30, min_row_db=18); group 11: the baseline's output: 27.73 against RowSNRCriterion(min_db=30, min_row_db=18); group 13: the baseline's output: 28.31 against RowSNRCriterion(min_db=30, min_row_db=18); group 15: the baseline's output: 27.33 against RowSNRCriterion(min_db=30, min_row_db=18); group 17: the baseline's output: 27.53 against RowSNRCriterion(min_db=30, min_row_db=18); rank 3: group 4: the baseline's output: 27.68 against RowSNRCriterion(min_db=30, min_row_db=18); group 10: the baseline's output: 27.61 against RowSNRCriterion(min_db=30, min_row_db=18); group 16: the baseline's output: 27.39 against RowSNRCriterion(min_db=30, min_row_db=18); rank 4: group 1: the baseline's output: 27.94 against RowSNRCriterion(min_db=30, min_row_db=18); group 3: the baseline's output: 27.32 against RowSNRCriterion(min_db=30, min_row_db=18); group 4: the baseline's output: 28.36 against RowSNRCriterion(min_db=30, min_row_db=18); group 5: the baseline's output: 27.25 against RowSNRCriterion(min_db=30, min_row_db=18); group 7: the baseline's output: 28.26 against RowSNRCriterion(min_db=30, min_row_db=18); group 9: the baseline's output: 27.42 against RowSNRCriterion(min_db=30, min_row_db=18); group 10: the baseline's output: 27.72 against RowSNRCriterion(min_db=30, min_row_db=18); group 11: the baseline's output: 27.51 against RowSNRCriterion(min_db=30, min_row_db=18); group 13: the baseline's output: 28.62 against RowSNRCriterion(min_db=30, min_row_db=18); group 15: the baseline's output: 27.64 against RowSNRCriterion(min_db=30, min_row_db=18); group 16: the baseline's output: 27.65 against RowSNRCriterion(min_db=30, min_row_db=18); group 17: the baseline's output: 27.47 against RowSNRCriterion(min_db=30, min_row_db=18); rank 5: group 1: the baseline's output: 27.12 against RowSNRCriterion(min_db=30, min_row_db=18); group 3: the baseline's output: 26.74 against RowSNRCriterion(min_db=30, min_row_db=18); group 4: the baseline's output: 27.29 against RowSNRCriterion(min_db=30, min_row_db=18); group 5: the baseline's output: 27.21 against RowSNRCriterion(min_db=30, min_row_db=18); group 7: the baseline's output: 28.08 against RowSNRCriterion(min_db=30, min_row_db=18); group 9: the baseline's output: 28.1 against RowSNRCriterion(min_db=30, min_row_db=18); group 10: the baseline's output: 27.49 against RowSNRCriterion(min_db=30, min_row_db=18); group 11: the baseline's output: 26.6 against RowSNRCriterion(min_db=30, min_row_db=18); group 13: the baseline's output: 28.97 against RowSNRCriterion(min_db=30, min_row_db=18); group 15: the baseline's output: 28.17 against RowSNRCriterion(min_db=30, min_row_db=18); group 16: the baseline's output: 27.26 against RowSNRCriterion(min_db=30, min_row_db=18); group 17: the baseline's output: 27.17 against RowSNRCriterion(min_db=30, min_row_db=18); rank 6: group 4: the baseline's output: 27.4 against RowSNRCriterion(min_db=30, min_row_db=18); group 5: the baseline's output: 27.75 against RowSNRCriterion(min_db=30, min_row_db=18); group 7: the baseline's output: 28.48 against RowSNRCriterion(min_db=30, min_row_db=18); group 10: the baseline's output: 26.99 against RowSNRCriterion(min_db=30, min_row_db=18); group 11: the baseline's output: 27.45 against RowSNRCriterion(min_db=30, min_row_db=18); group 13: the baseline's output: 29.64 against RowSNRCriterion(min_db=30, min_row_db=18); group 16: the baseline's output: 27.84 against RowSNRCriterion(min_db=30, min_row_db=18); group 17: the baseline's output: 27.63 against RowSNRCriterion(min_db=30, min_row_db=18); rank 7: group 1: the baseline's output: 28.17 against RowSNRCriterion(min_db=30, min_row_db=18); group 3: the baseline's output: 28.26 against RowSNRCriterion(min_db=30, min_row_db=18); group 4: the baseline's output: 27.07 against RowSNRCriterion(min_db=30, min_row_db=18); group 5: the baseline's output: 27.12 against RowSNRCriterion(min_db=30, min_row_db=18); group 7: the baseline's output: 28.1 against RowSNRCriterion(min_db=30, min_row_db=18); group 9: the baseline's output: 27.43 against RowSNRCriterion(min_db=30, min_row_db=18); group 10: the baseline's output: 26.61 against RowSNRCriterion(min_db=30, min_row_db=18); group 11: the baseline's output: 27.97 against RowSNRCriterion(min_db=30, min_row_db=18); group 13: the baseline's output: 27.21 against RowSNRCriterion(min_db=30, min_row_db=18); group 15: the baseline's output: 27.26 against RowSNRCriterion(min_db=30, min_row_db=18); group 16: the baseline's output: 27.33 against RowSNRCriterion(min_db=30, min_row_db=18); group 17: the baseline's output: 27.39 against RowSNRCriterion(min_db=30, min_row_db=18)"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {
+          "task": "race",
+          "passed": null,
+          "metrics": {},
+          "reason": "not checked: torch.multiprocessing.spawn.ProcessExitedException: process 2 terminated with signal SIGABRT"
+        },
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.07475, "baseline_ms": 0.3364}}
+      ]
+    }
+  ]
+}
