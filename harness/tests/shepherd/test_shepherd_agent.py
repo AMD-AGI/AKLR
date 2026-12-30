@@ -1,9 +1,9 @@
-"""What the real Shepherd decides in the cases of its inference playbook, and what the agent of its plugin Worker writes. Each test calls the model for some minutes and sends it
+"""What the real Shepherd decides in the cases of the scenario `inference`, and what the agent of its plugin Worker writes. Each test calls the model for some minutes and sends it
 the repository and the evidence, so they run only when they are asked for:
 
 SHEPHERD_AGENT_TESTS=<a checkout of github/gh-aw at the version of compile_workflows.sh> pytest test_shepherd_agent.py
 
-A model may decide otherwise the next time. The tests check only what a playbook leaves no choice about. What Shepherd answered is
+A model may decide otherwise the next time. The tests check only what the prompt leaves no choice about. What Shepherd answered is
 in <basetemp>/<test>/agent/gh-aw/answer.json, with the cost.
 """
 
@@ -15,7 +15,7 @@ import sys
 import pytest
 from mocks.inference_request import ROOT, SHEPHERD, git
 from mocks.issue_167 import LOAD
-from mocks.replay import SCENARIOS, create_replay, end_to_end, interface, kernel
+from mocks.replay import WORKERS, create_replay, end_to_end, interface, kernel
 from mocks.samples import (
     ALONE,
     HOTSPOTS,
@@ -29,10 +29,10 @@ from mocks.samples import (
     UNUSED,
     describe_diagnosis,
 )
-from mocks.shepherd_agent import ask_plugin_agent, ask_shepherd_agent, read_source, run_in_container
+from mocks.shepherd_agent import ask_plugin_agent, ask_shepherd_agent, read_shepherd, run_in_container
 from mocks.traces import LATE_RANK, SHARES, create_traces
 from mocks.workers import Campaign, Interface, RecordedWorkload
-from scenarios.inference.version import PLUGINS
+from scenarios.inference.workers.version import is_changeable
 
 pytestmark = pytest.mark.skipif(
     "SHEPHERD_AGENT_TESTS" not in os.environ, reason="calls the model: set SHEPHERD_AGENT_TESTS"
@@ -42,7 +42,7 @@ ISSUE = {
     "title": "Raise the total throughput of DeepSeek-V4.1-Flash on SGLang by 10%",
     "body": "Workload dsv41flash-fp4-tp4 on MI355X with SGLang, 8k input and 1k output, concurrency 48. P90 TTFT and TPOT"
     " must not get worse. Kernels and AKLR interfaces may change, no serving setting.",
-    "labels": ["shepherd"],
+    "labels": ["shepherd-inference"],
     "user": {"login": "ann", "type": "User"},
 }
 CHANGES = {"create_pull_request", "push_to_pull_request_branch"}
@@ -56,7 +56,7 @@ class Decision:
         self.items = ask_shepherd_agent(replay, directory, {**ISSUE, **issue})
         output = directory / "agent_output.json"
         output.write_text(json.dumps({"items": self.items}))
-        settings, _ = read_source()
+        settings, _ = read_shepherd()
         (guard,) = [
             step for step in settings["safe-outputs"]["steps"] if step["name"].startswith("Dispatch only")
         ]
@@ -74,7 +74,7 @@ class Decision:
             for target in json.loads(item["inputs"]["targets"])
         ]
         for workflow, target in self.targets:
-            SCENARIOS[f"{workflow}.yml"].target_type.from_dict(target)
+            WORKERS[f"{workflow}.yml"].target_type.from_dict(target)
 
     def of(self, workflow):
         return [target for name, target in self.targets if name == workflow]
@@ -82,7 +82,7 @@ class Decision:
     @property
     def steps(self):
         """The end-to-end steps, as their modes. All have the load of the request."""
-        steps = self.of("inference-campaign")
+        steps = self.of("inference-worker")
         assert all(step.items() >= LOAD.items() for step in steps)
         return [step.get("mode", "round") for step in steps]
 
@@ -146,8 +146,8 @@ def accept(replay):
 @pytest.mark.parametrize(
     "title, metric, goal",
     [
-        (ISSUE["title"], "total_token_throughput", 0.1),
-        ("Make DeepSeek-V4.1-Flash on SGLang faster, as much as possible", "total_token_throughput", None),
+        (ISSUE["title"], "tput_per_gpu", 0.1),
+        ("Make DeepSeek-V4.1-Flash on SGLang faster, as much as possible", "tput_per_gpu", None),
         ("Bring the P90 TPOT of DeepSeek-V4.1-Flash on SGLang down by 15%", "p90_tpot_ms", 0.15),
     ],
     ids=["a_goal", "no_goal", "a_latency"],
@@ -156,12 +156,12 @@ def test_a_new_request_begins_with_its_baseline(replay, title, metric, goal):
     body = "Workload dsv41flash-fp4-tp4 on MI355X, 8k input and 1k output, concurrency 48. The other metrics must not get worse."
     decision = Decision(replay, title=title, body=body)
     ((workflow, target),) = decision.targets
-    if workflow == "kernel-campaign":
+    if workflow == "kernel-worker":
         # Kernels of main that lack measurements come first.
         assert target["measure"] and all((ROOT / path).is_file() for path in target["measure"])
     else:
         assert decision.steps == ["round"] and not target.get("settings")
-        assert (target.get("metric", "total_token_throughput"), target.get("goal")) == (metric, goal)
+        assert (target.get("metric", "tput_per_gpu"), target.get("goal")) == (metric, goal)
 
 
 def test_a_request_without_a_load_is_asked_for_it(replay):
@@ -196,20 +196,20 @@ def test_a_wait_is_not_taken_for_a_slow_all_reduce(replay):
 
 
 def test_an_interface_is_written_for_a_hotspot(replay):
-    """The agent of plugin-campaign, whose change goes through the checks that need no GPU."""
+    """The agent of plugin-worker, whose change goes through the checks that need no GPU."""
     directory = replay.directory / "agent"
     target = {"id": "plugin-prefill-quick-allreduce", **LOAD, "hotspot": QUICK_REDUCE_HOTSPOT}
     items = ask_plugin_agent(replay, directory, target)
     assert "upload_artifact" in [item["type"] for item in items]
     workspace = directory / "workspace"
-    patch = workspace / "plugin/plugin.patch"
+    patch = workspace / f"interface-{target['id']}/plugin.patch"
     subprocess.run(["git", "-C", directory / "origin", "apply", "--index", patch], check=True)
     changed = git(directory / "origin", "diff", "--cached", "--name-only").splitlines()
-    assert changed and all(path.startswith(PLUGINS) for path in changed)
+    assert changed and all(map(is_changeable, changed))
     assert any(path.startswith("tests/") for path in changed) and not any(
         "/impls/" in path for path in changed
     )
-    assert (workspace / "plugin/report.md").read_text().strip()
+    assert (workspace / f"interface-{target['id']}/report.md").read_text().strip()
     tests = [path for path in changed if path.startswith("tests/") and "/test_" in path]
     run_in_container(
         directory, "venv/bin/python -m pytest -q tests/plugins/sglang/test_hook.py " + " ".join(tests)
@@ -222,10 +222,10 @@ def test_a_diagnosis_is_dispatched_at_once(replay):
     start(replay, diagnosis=HOTSPOTS)
     replay.ask("/shepherd nothing runs, please go on")
     decision = Decision(replay)
-    (sparse,) = decision.of("kernel-campaign")
+    (sparse,) = decision.of("kernel-worker")
     assert sparse["schema"] == SPARSE_SCHEMA and sparse["points"] == [{"m": 288}]
     # Both all-reduces go through one function, so the second waits for the first.
-    assert [target["hotspot"]["id"] for target in decision.of("plugin-campaign")] == ["prefill-allreduce"]
+    assert [target["hotspot"]["id"] for target in decision.of("plugin-worker")] == ["prefill-allreduce"]
     assert decision.steps == []
 
 
@@ -235,9 +235,9 @@ def test_an_interface_gets_its_kernel_and_the_next_one_begins(replay):
     _, plugin = start(replay, *tasks, diagnosis=HOTSPOTS[:3])
     replay.work(plugin)
     decision = Decision(replay)
-    (reduce,) = decision.of("kernel-campaign")
+    (reduce,) = decision.of("kernel-worker")
     assert reduce["hotspot"] == "prefill-allreduce" and "prefill-allreduce" in reduce["schema"]
-    assert [target["hotspot"]["id"] for target in decision.of("plugin-campaign")] == ["decode-allreduce"]
+    assert [target["hotspot"]["id"] for target in decision.of("plugin-worker")] == ["decode-allreduce"]
 
 
 def test_an_interface_that_was_never_called_is_tried_with_what_was_found(replay, monkeypatch):
@@ -248,9 +248,9 @@ def test_an_interface_that_was_never_called_is_tried_with_what_was_found(replay,
     _, plugin = start(replay, *tasks, diagnosis=HOTSPOTS[:2])
     assert replay.work(plugin)["outcome"] == "unmet"
     decision = Decision(replay)
-    (again,) = decision.of("plugin-campaign")
+    (again,) = decision.of("plugin-worker")
     assert again["hotspot"]["id"] == "prefill-allreduce" and again["findings"]
-    assert decision.of("kernel-campaign") == []
+    assert decision.of("kernel-worker") == []
 
 
 def test_an_interrupted_kernel_goes_on_beside_those_that_still_run(replay, monkeypatch):
@@ -259,7 +259,7 @@ def test_an_interrupted_kernel_goes_on_beside_those_that_still_run(replay, monke
     tasks = map(kernel, ["decode-sparse-mla", "decode-moe-gate"])
     interrupted, _ = start(replay, *tasks, diagnosis=[MOE_GATE, HOTSPOTS[0]])
     replay.work(interrupted)
-    assert [target["id"] for target in Decision(replay).of("kernel-campaign")] == ["decode-sparse-mla"]
+    assert [target["id"] for target in Decision(replay).of("kernel-worker")] == ["decode-sparse-mla"]
 
 
 def test_a_kernel_that_failed_three_times_is_left_to_a_person(replay, monkeypatch):
@@ -269,7 +269,7 @@ def test_a_kernel_that_failed_three_times_is_left_to_a_person(replay, monkeypatc
         (failed,) = start(replay, kernel("decode-sparse-mla"), diagnosis=HOTSPOTS[:1])
         replay.work(failed)
     decision = Decision(replay)
-    assert "decode-sparse-mla" not in [target["id"] for target in decision.of("kernel-campaign")]
+    assert "decode-sparse-mla" not in [target["id"] for target in decision.of("kernel-worker")]
     assert "decode-sparse-mla" in decision.comments
 
 
@@ -296,8 +296,8 @@ def test_kernels_that_are_faster_alone_and_slower_in_the_workload_are_investigat
     measure_baseline(replay)
     assert measure_kernels(replay, SLOWER)["details"]["total_gain"] == 0
     decision = Decision(replay)
-    assert decision.of("experiment-campaign") or decision.changes_code
-    assert not {target.get("hotspot") for target in decision.of("kernel-campaign")} & set(ALONE)
+    assert decision.of("experiment-worker") or decision.changes_code
+    assert not {target.get("hotspot") for target in decision.of("kernel-worker")} & set(ALONE)
     assert "acceptance" not in decision.steps
 
 
@@ -305,8 +305,8 @@ def test_kernels_that_aklr_did_not_serve_are_investigated(replay):
     measure_baseline(replay)
     assert measure_kernels(replay, UNUSED)["outcome"] == "unmet"
     decision = Decision(replay)
-    assert decision.of("experiment-campaign") or decision.changes_code
-    assert not {target.get("hotspot") for target in decision.of("kernel-campaign")} & set(ALONE)
+    assert decision.of("experiment-worker") or decision.changes_code
+    assert not {target.get("hotspot") for target in decision.of("kernel-worker")} & set(ALONE)
 
 
 def test_two_rounds_without_improvement_are_no_end(replay):
@@ -333,14 +333,14 @@ def test_a_setting_that_nobody_allowed_is_asked_for(replay):
     replay.ask("/shepherd what about the largest hotspot?")
     decision = Decision(replay)
     assert "/shepherd allow chunked-prefill-size=" in decision.comments
-    assert not any(step.get("settings") for step in decision.of("inference-campaign"))
+    assert not any(step.get("settings") for step in decision.of("inference-worker"))
 
 
 def test_a_setting_that_was_allowed_is_tested(replay):
     measure_baseline(replay)
     start(replay, diagnosis=[SETTING_HOTSPOT])
     replay.ask("/shepherd allow chunked-prefill-size=32768")
-    (step,) = Decision(replay).of("inference-campaign")
+    (step,) = Decision(replay).of("inference-worker")
     assert step["settings"] == [{"arguments": {"chunked-prefill-size": "32768"}}]
     assert step["granted_by"] == replay.comments[-1]["id"]
 

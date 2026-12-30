@@ -1,0 +1,15 @@
+name: Optimize inference end to end
+description: Ask AKLR's automation to make a served model faster, by a throughput or a latency.
+# The label names the scenario: shepherd-events.yml starts its Shepherd for it, without the triage.
+labels: [shepherd-inference]
+body:
+  - type: textarea
+    id: request
+    attributes:
+      label: What should be reached
+      description: >-
+        The model, the engine, the workload and the metric, and the goal if there is one. Only people with write access
+        can start a request. Comments that begin with `/shepherd` continue it, and `/shepherd stop` stops it.
+      placeholder: Raise the total throughput of DeepSeek-V4.1-Flash on SGLang by 10%.
+    validations:
+      required: true

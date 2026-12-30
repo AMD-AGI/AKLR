@@ -10,9 +10,9 @@ import subprocess
 from pathlib import Path
 
 import yaml
-from common.dispatch import Request
-from common.progress.dashboard import MARKER
-from common.progress.evidence import save_evidence
+from common.request.dashboard import MARKER
+from common.request.dispatch import Request
+from common.request.evidence import save_evidence
 from mocks.inference_request import BRANCH, ROOT, SHEPHERD, git
 from scenarios.inference.hotspot_status import save_status
 
@@ -21,7 +21,7 @@ IMAGE = os.environ.get("SHEPHERD_IMAGE", "aklr-shepherd-runner:latest")
 # `none` for a claude that calls no model.
 NETWORK = os.environ.get("SHEPHERD_AGENT_NETWORK", "bridge")
 MAX_DOLLARS = 15
-# As prepare_shepherd.sh, which also reads GitHub.
+# As scenarios/inference/prepare_round.sh, which also reads GitHub.
 SETUP_SHEPHERD = """
 newest=$(find /tmp/gh-aw/agent/evidence -path '*/traces/tracelens_commit' | sort -V | tail -n 1)
 [[ -z $newest ]] || harness/skills/diagnose-inference/scripts/install_tracelens.sh "$(< "$newest")"
@@ -35,7 +35,7 @@ EXPRESSIONS = {
 NOTE = """
 # This round
 
-The `github` and `agentic-workflows` tools are not available in this round, and `gh` has no login. The issue with its comments is
+The `github` and `agentic-workflows` tools, web search and web fetching are not available in this round, and `gh` has no login. The issue with its comments is
 in `/tmp/gh-aw/agent/evidence/issue.json`. The logs of the runs cannot be read. Kernels and interfaces below `aklr/plugins/replay/`
 have placeholders for their sources, and the hashes of versions in the evidence are not in this checkout. Everything else is as
 described. The ledgers are empty.
@@ -51,10 +51,17 @@ claude -p --model "$MODEL" --max-budget-usd "$MAX_DOLLARS" --permission-mode don
 """
 
 
-def read_source(path=SHEPHERD / "shepherd.md"):
+def read_source(path):
     """The settings and the prompt of an agentic workflow."""
     _, settings, prompt = path.read_text().split("---\n", 2)
     return yaml.safe_load(settings), prompt.split("## agent:")[0]
+
+
+def read_shepherd(scenario="inference"):
+    """The settings that the Shepherd of every scenario shares, and the prompt as gh-aw joins it: the shared part, then its own."""
+    settings, shared = read_source(SHEPHERD / "workflows/shared/shepherd-scenario.md")
+    _, own = read_source(SHEPHERD / f"workflows/{scenario}-orchestrator.md")
+    return settings, shared + own
 
 
 def ask_shepherd_agent(github, directory, issue):
@@ -66,16 +73,17 @@ def ask_shepherd_agent(github, directory, issue):
     comments = [comment for comment in github.comments if not comment["body"].startswith(MARKER)]
     (evidence / "issue.json").write_text(json.dumps({**issue, "number": 42, "comments": comments}, indent=2))
     create_checkout(directory, github.request)
-    return run_agent(directory, "shepherd", read_source(), EXPRESSIONS, SETUP_SHEPHERD, NOTE)
+    return run_agent(directory, "inference-orchestrator", read_shepherd(), EXPRESSIONS, SETUP_SHEPHERD, NOTE)
 
 
 def ask_plugin_agent(github, directory, target):
     """What add-aklr-plugin.md leaves in the workspace for the target, as gh-aw's items."""
     create_checkout(directory, github.request)
-    source = read_source(SHEPHERD / "scenarios/inference/add-aklr-plugin.md")
+    source = read_source(SHEPHERD / "workflows/add-aklr-plugin.md")
     (setup,) = [step["run"] for step in source[0]["steps"]]
     (directory / "gh-aw").mkdir()
-    return run_agent(directory, "add-aklr-plugin", source, {"inputs.target": json.dumps(target)}, setup)
+    inputs = {"inputs.target": json.dumps(target), "inputs.directory": f"interface-{target['id']}"}
+    return run_agent(directory, "add-aklr-plugin", source, inputs, setup)
 
 
 def run_agent(directory, name, source, expressions, setup, note=""):

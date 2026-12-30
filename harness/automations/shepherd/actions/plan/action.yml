@@ -1,0 +1,67 @@
+name: Shepherd plan
+description: >-
+  Start a Worker run before any resource is taken: ask common/request/dispatch.py whether it may start, then check and save
+  the plan and leave the SDK that publisher.cjs saves progress with in the artifact `worker-files`.
+  End the job when `refused` is true. A Worker runs its plan job in the concurrency
+  group `shepherd-plan-<issue>` with `queue: max`, so that each run sees the targets of those admitted before. Needs a
+  checkout and actions, contents, issues and pull-requests read.
+inputs:
+  worker:
+    description: The Worker's script, whose plan command writes plan.json
+    required: true
+  inputs:
+    description: The workflow's dispatch inputs as JSON
+    required: true
+outputs:
+  refused:
+    description: Whether the request was refused
+    value: ${{ steps.admit.outputs.refused }}
+  matrix:
+    description: The matrix of the worker job
+    value: ${{ steps.plan.outputs.matrix }}
+runs:
+  using: composite
+  steps:
+    - id: admit
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        INPUTS: ${{ inputs.inputs }}
+        PYTHONPATH: harness/automations/shepherd
+      run: python3 -m common.request.dispatch admit-worker
+    - if: steps.admit.outputs.refused == 'true'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      with:
+        name: refused
+        path: refused.txt
+        overwrite: true
+    # Apart from the steps that have a token.
+    - if: steps.admit.outputs.refused != 'true'
+      shell: bash
+      run: |
+        sdk=$RUNNER_TEMP/sdk
+        npm install --no-audit --no-fund --ignore-scripts --prefix "$sdk" @actions/artifact@6.3.1 esbuild@0.25.12
+        "$sdk/node_modules/.bin/esbuild" "$sdk/node_modules/@actions/artifact/lib/artifact.js" \
+          --bundle --platform=node --outfile=artifact-sdk.cjs
+    - if: steps.admit.outputs.refused != 'true'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      with:
+        name: worker-files
+        path: artifact-sdk.cjs
+        overwrite: true
+    - id: plan
+      if: steps.admit.outputs.refused != 'true'
+      shell: bash
+      env:
+        # For a check that reads the request.
+        GH_TOKEN: ${{ github.token }}
+        INPUTS: ${{ inputs.inputs }}
+        WORKER: ${{ inputs.worker }}
+      run: python3 "$WORKER" plan
+    # A plan that failed its check is saved with the reason.
+    - if: always() && steps.admit.outputs.refused != 'true'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      with:
+        name: plan
+        path: plan.json
+        overwrite: true

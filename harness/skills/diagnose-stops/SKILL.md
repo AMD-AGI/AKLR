@@ -18,16 +18,16 @@ The automation can be at fault without a failed run. These are signs, none is a 
 - Tasks succeed by their own measure, and the goal does not move.
 - A test, a baseline or an input of a Worker differs from the real use.
 - Evidence raises a question that no step of the automation can answer, or a result lacks what is needed to judge it.
-- A rule of a playbook, a limit or a check stops a direction that the evidence supports.
+- A rule of a scenario, a limit or a check stops a direction that the evidence supports.
 - The same thing is worked around in every round.
 
 ## 1. Find the cause
 
-1. After a failure start from the earliest failed step and its first meaningful error. Later ones are often its consequences. For a request
-   also read its issue, its dashboard and the `plan` and `report` artifacts of its Worker runs.
-2. Look for other recent failures of the same workflow with the same first error. Report one cause once.
-3. Read the code that step ran, and what changed in it since it last worked.
-4. Say how sure you are. When you are not, name the evidence that would settle it, and propose no fix.
+- The first meaningful error is in the earliest failed step. Later ones are often its consequences.
+- What a request did is in its issue, its dashboard and the `plan` and `report` artifacts of its Worker runs.
+- Other recent failures of the same workflow with the same first error have the same cause. Report one cause once.
+- The code that the step ran, and what changed in it since it last worked, shows more than the message.
+- Say how sure you are. When you are not, name the evidence that would settle it. A real run of a fix can be that evidence.
 
 ## 2. Decide
 
@@ -49,13 +49,15 @@ The automation can be at fault without a failed run. These are signs, none is a 
 3. Test a script first: a test that shows the fault, then the change. Run `python3 -m pytest harness/tests/shepherd` and
    `node --test harness/tests/shepherd/*.test.cjs`, and install `pytest` and `pyyaml` when they are missing. Say what you could
    not run.
-4. Propose it as one draft pull request, as `harness/skills/open-pr/SKILL.md` says. Name the fault, its evidence, the cause and
+4. Propose it as one draft pull request, as `harness/skills/open-pr/SKILL.md` says, or in Shepherd as its own prompt says. Name the fault, its evidence, the cause and
    the change. When you changed a workflow's source, run `harness/automations/shepherd/compile_workflows.sh`, or say that a
    person has to. Never loosen a check to get past it. A change that loosens one for another reason says so in its first line.
 5. When the fault is still there, the explanation was wrong or not complete: go back to the evidence before you change more.
 
-Judge a fix by what it saves. One that would take longer is only reported.
+Outside of a request, judge a fix by what it saves: one that would take longer is only reported. For Shepherd a repair that its request
+needs is part of the job.
 
 ## 4. Report
 
-At most three sentences: which step failed and why, the pull request that fixes it, and what a person has to do.
+At most three sentences: which step failed and why, the pull request that fixes it, and what a person has to do. Shepherd reports in its
+ledger, and comments as `harness/automations/shepherd/common/request/comment.md` says.

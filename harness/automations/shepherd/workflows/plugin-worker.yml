@@ -1,0 +1,170 @@
+name: plugin-worker
+# common/request/worker_run.py reads the issue from this title.
+run-name: "Plugin worker #${{ inputs.issue || '0' }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Issue or PR for progress (empty for run summary only)
+        type: string
+      targets:
+        description: 'JSON array of targets as the scenario defines them, e.g. [{"id":"plugin-moe","workload":"...","concurrency":48,"hotspot":{...}}]'
+        type: string
+        required: true
+      reason:
+        description: Why this run was delegated, kept in the report
+        type: string
+      aw_context:
+        description: The calling run, filled in by gh-aw when Shepherd dispatches
+        type: string
+
+permissions: {}
+env:
+  SCRIPTS: harness/automations/shepherd/scenarios/inference
+
+jobs:
+  plan:
+    # On main, or on the request's repair of the automation where the repository allows Shepherd to try one.
+    if: >-
+      github.ref == 'refs/heads/main' ||
+      github.ref == format('refs/heads/shepherd/fix-{0}', inputs.issue)
+    concurrency:
+      group: shepherd-plan-${{ inputs.issue || github.run_id }}
+      queue: max
+    uses: ./.github/workflows/prepare-inference-version.yml
+    with:
+      worker: harness/automations/shepherd/scenarios/inference/workers/plugin/worker.py
+      inputs: ${{ toJSON(inputs) }}
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+      pull-requests: read
+
+  # An agent for each target, all at once.
+  write:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    uses: ./.github/workflows/add-aklr-plugin.lock.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+      target: ${{ toJSON(matrix.targets[0]) }}
+      directory: interface-${{ matrix.targets[0].id }}
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+      pull-requests: read
+    secrets: inherit
+
+  # It runs kernels and interfaces that agents wrote, so it has no secrets and a token that can only read. Each target
+  # has a machine of its own, because the workload takes all of its GPUs.
+  worker:
+    needs: [plan, write]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ${{ needs.plan.outputs.runner }}
+    container: ${{ fromJSON(needs.plan.outputs.container) }}
+    timeout-minutes: 480
+    env:
+      GROUP_TARGETS: ${{ toJSON(matrix.targets) }}
+      VERSION: ${{ needs.plan.outputs.version }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: prepared
+          path: prepared
+      # The agent leaves none when an interface already covers the hotspot.
+      - id: interface
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: interface-${{ matrix.targets[0].id }}
+      # Nor does one that broke down, and which of the agents did is not known here. Its target gets no result.
+      - if: steps.interface.outcome == 'failure' && !contains(fromJSON('["success", "skipped"]'), needs.write.result)
+        run: bash -c 'echo "::error::The agent left nothing, and not every agent of the run ended well"; exit 1'
+      # These three steps are the same in every Worker. They are no local action, because the host of the GPU runner,
+      # which looks an action up, has no checkout.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: worker-files
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+        env:
+          COMMAND: bash "$SCRIPTS/workers/run_on_version.sh" "$SCRIPTS/workers/plugin/worker.py" "$VERSION"
+          GROUP: ${{ matrix.group }}
+          MINUTES: 420
+        with:
+          script: await require('./harness/automations/shepherd/common/worker/publisher.cjs')({github, context, core})
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: snapshot-${{ matrix.group }}-${{ github.run_attempt }}-final
+          path: results/
+          overwrite: true
+
+  commit:
+    needs: [plan, worker]
+    # Also when a target broke down: the others keep their interfaces.
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    # Every Worker that commits to the request's branch, one after the other.
+    concurrency:
+      group: shepherd-branch-${{ inputs.issue || github.run_id }}
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: prepared
+          path: prepared
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONPATH: harness/automations/shepherd
+          WORK_BRANCH: shepherd/inference-${{ inputs.issue || format('run-{0}', github.run_id) }}
+          TARGETS: ${{ needs.plan.outputs.targets }}
+        run: |
+          python3 -m common.request.snapshots results --run "$GITHUB_RUN_ID" --directory results
+          # Every target that ended by itself, one after the other: each is merged with what the one before pushed.
+          # One that conflicts with the branch does not keep the others from it.
+          conflicts=0
+          for target in $(jq -r '.[].id' <<< "$TARGETS"); do
+            outcome=$(jq -r .outcome "results/$target.json" 2> /dev/null || true)
+            [[ $outcome == success || $outcome == unmet ]] || continue
+            bash "$SCRIPTS/acceptance/commit_version.sh" "$WORK_BRANCH" "$target" || conflicts=1
+          done
+          exit "$conflicts"
+
+  finish:
+    needs: [plan, write, worker, commit]
+    # A stopped run reports too, and so does one whose plan failed.
+    if: always() && needs.plan.result != 'skipped' && needs.plan.outputs.refused != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - if: always()
+        uses: ./harness/automations/shepherd/actions/finish
+        with:
+          worker: harness/automations/shepherd/scenarios/inference/workers/plugin/worker.py

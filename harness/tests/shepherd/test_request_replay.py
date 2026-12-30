@@ -70,7 +70,7 @@ def test_the_request_of_issue_167_from_its_label_to_the_end(replay):
         assert {path for path in files if path.startswith("aklr/plugins/replay/impls")} == kept
         assert f"aklr/plugins/replay/{round.interface}/contract.py" in files
         body = replay.draw()
-        assert f"## Total throughput {details['total_gain']:+.1%}" in body
+        assert f"## Throughput per GPU {details['total_gain']:+.1%}" in body
         assert f"[Round {details['round']}]" in body and "short of the goal of +10.0%" in body
 
     # Shepherd asks, and the answer starts its next round.
@@ -86,7 +86,7 @@ def test_the_request_of_issue_167_from_its_label_to_the_end(replay):
     accepted = replay.work(step)
     assert accepted["outcome"] == "success" and accepted["details"]["accuracy"] == "pass"
     replay.decide()
-    replay.say("## Request finished: +10.9%, the goal was reached", "aklr-shepherd[bot]", "Bot")
+    replay.say("## Request finished: +11.1%, the goal was reached", "aklr-shepherd[bot]", "Bot")
     body = replay.draw()
     assert "goal of +10.0% reached" in body and "Request finished" in body and "Final acceptance" in body
     assert replay.running() == [] and not replay.wake()

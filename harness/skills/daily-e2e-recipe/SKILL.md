@@ -154,7 +154,7 @@ Check it before the PR on the CPU: `cd benchmarks && python3 -m agentx check-rec
 - **Tests.** The generic plan tests (`tests/benchmarks`) plan every row of e2e.yaml, so a row needs none of its own;
   add one, as the Kimi-K3.1-Pro and MiniMax-M3 rows have, only for something the row has to keep that they do not see
   (a pinned draft, the command's bash wrapper, the GPU count and AITER its plan names).
-- **Labels.** open-pr counts `benchmarks/` as code, which asks for `ci:gpu`; the kernel playbook gives `ci:gpu` to
+- **Labels.** open-pr counts `benchmarks/` as code, which asks for `ci:gpu`; the scenario `kernel` gives `ci:gpu` to
   a change under `aklr/**` or `tests/**`, so a PR of recipes and registry rows alone has none. What measures a row is
   its own CI: the `ci:e2e-perf-mi355x` and `ci:agentx-mi355x` labels, and an allowlisted reviewer's
   `/e2e-perf-mi355x <id>` or `/agentx-mi355x <id>` comment naming the model, which a PR run never publishes

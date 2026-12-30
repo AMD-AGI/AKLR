@@ -1,0 +1,276 @@
+name: kernel-worker
+# common/request/worker_run.py reads the issue from this title.
+run-name: "Kernel worker #${{ inputs.issue || '0' }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Issue or PR for progress (empty for run summary only)
+        type: string
+      targets:
+        description: 'JSON array as the scenario defines it, e.g. [{"id":"a","schema":"gemm_n256_k4096","speedup":1.1}]'
+        type: string
+        required: true
+      # Not `ref`: gh-aw's dispatch tool takes that name for the ref that the workflow itself runs on.
+      branch:
+        description: The work branch of an inference request, shepherd/inference-*, to work on (empty for main)
+        type: string
+      workload:
+        description: The workload of the inference request, <model>/<target>/<framework>/<workload>, required with a branch
+        type: string
+      machine_targets:
+        description: How many targets share the 8 GPUs of a machine, in their order (empty for 24)
+        type: string
+      deliver:
+        description: Authorize a draft PR with the validated kernels when every goal is met
+        type: string
+        default: 'false'
+      reason:
+        description: Why this run was delegated, kept in the report
+        type: string
+      aw_context:
+        description: The calling run, filled in by gh-aw when Shepherd dispatches
+        type: string
+
+permissions: {}
+env:
+  SCRIPTS: harness/automations/shepherd/scenarios/kernel/workers/kernel
+  # The checkout to optimize. It may hold what an agent wrote: the jobs here read it, and run it only in a sandbox.
+  CODE_UNDER_WORK: code-under-work
+
+jobs:
+  plan:
+    # On main, or on the request's repair of the automation where the repository allows Shepherd to try one.
+    if: >-
+      github.ref == 'refs/heads/main' ||
+      github.ref == format('refs/heads/shepherd/fix-{0}', inputs.issue)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: shepherd-plan-${{ inputs.issue || github.run_id }}
+      queue: max
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      refused: ${{ steps.plan.outputs.refused }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      agents: ${{ steps.agents.outputs.matrix }}
+      image: ${{ steps.image.outputs.image }}
+      commit: ${{ steps.code.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: code
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CODE_BRANCH: ${{ inputs.branch }}
+          DELIVER: ${{ inputs.deliver }}
+        run: |
+          commit=$(python3 "$SCRIPTS/code_under_work.py")
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ steps.code.outputs.commit }}
+          path: ${{ env.CODE_UNDER_WORK }}
+          persist-credentials: false
+      - id: plan
+        uses: ./harness/automations/shepherd/actions/plan
+        with:
+          worker: harness/automations/shepherd/scenarios/kernel/workers/kernel/worker.py
+          inputs: ${{ toJSON(inputs) }}
+      - if: steps.plan.outputs.refused == 'true'
+        run: exit 1
+      # What the earlier runs of the request left of its targets, for this one to continue from.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue }}
+        run: |
+          mkdir checkpoints
+          [[ -z $ISSUE ]] || python3 "$SCRIPTS/checkpoint.py" --issue "$ISSUE"
+          # Keeps the artifact when there are none.
+          touch checkpoints/.keep
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: checkpoints
+          path: checkpoints
+          include-hidden-files: true
+          overwrite: true
+      # The machines with kernels to optimize. The others only measure or simulate.
+      - id: agents
+        env:
+          MATRIX: ${{ steps.plan.outputs.matrix }}
+        run: |
+          matrix=$(jq -c '{include: [.include[] | select(any(.targets[]; .schema != "" and .simulate == null))]}' <<< "$MATRIX")
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+      - id: image
+        run: |
+          image=$(jq -er '.aiter_image | select(test("^[a-zA-Z0-9./_:-]+@sha256:[0-9a-f]{64}$"))' "$CODE_UNDER_WORK/stack.json")
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+
+  # One lead agent on each machine, which works by the skill kernel-campaign.
+  optimize:
+    needs: plan
+    if: needs.plan.outputs.agents != '{"include":[]}'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.agents) }}
+    uses: ./.github/workflows/optimize-kernels.lock.yml
+    with:
+      image: ${{ needs.plan.outputs.image }}
+      commit: ${{ needs.plan.outputs.commit }}
+      branch: ${{ inputs.branch }}
+      workload: ${{ inputs.workload }}
+      group: ${{ matrix.group }}
+      targets: ${{ toJSON(matrix.targets) }}
+    permissions:
+      actions: read
+      contents: read
+    secrets: inherit
+
+  # Judges what the agents left, where they never ran, and measures. It has no secrets.
+  worker:
+    needs: [plan, optimize]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    # All targets of a job share the 8 GPUs of its node.
+    runs-on: aklr-gpu-mi355x
+    container:
+      image: ${{ needs.plan.outputs.image }}
+    # A measurement takes up to 12 hours, and a cold image and the validations the rest.
+    timeout-minutes: 1420
+    env:
+      GROUP_TARGETS: ${{ toJSON(matrix.targets) }}
+    permissions:
+      # For the publisher to have the dashboard redrawn. It does not hand the token to the script.
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          path: ${{ env.CODE_UNDER_WORK }}
+          persist-credentials: false
+      # The agents left none where their job did not start. The worker says so for each target.
+      - continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: optimized-${{ matrix.group }}
+          path: optimized
+      # Where each target's earlier runs stopped.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: checkpoints
+          path: checkpoints
+      - name: Install the Worker's tools
+        # A target that is not simulated has `simulate: null`.
+        if: contains(toJSON(matrix.targets.*.simulate), 'null')
+        timeout-minutes: 60
+        env:
+          CODE_BRANCH: ${{ inputs.branch }}
+          WORKLOAD: ${{ inputs.workload }}
+        run: bash "$SCRIPTS/install_tools.sh"
+      # These three steps are the same in every Worker. They are no local action, because the host of the GPU runner,
+      # which looks an action up, has no checkout.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: worker-files
+      - name: Judge the kernels on shared GPUs
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+        env:
+          COMMAND: python3 "$SCRIPTS/worker.py" run
+          GROUP: ${{ matrix.group }}
+          ISSUE: ${{ inputs.issue }}
+          MINUTES: 1330
+          SHEPHERD_EARLIER_CHECKPOINTS: checkpoints
+        with:
+          script: await require('./harness/automations/shepherd/common/worker/publisher.cjs')({github, context, core})
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: snapshot-${{ matrix.group }}-${{ github.run_attempt }}-final
+          path: results/
+          overwrite: true
+
+  finish:
+    needs: [plan, worker]
+    # A stopped run reports too, with what finished before it stopped, and so does one whose plan failed.
+    if: always() && needs.plan.result != 'skipped' && needs.plan.outputs.refused != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      achieved: ${{ steps.finish.outputs.achieved }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: finish
+        uses: ./harness/automations/shepherd/actions/finish
+        env:
+          CODE_BRANCH: ${{ inputs.branch }}
+          CODE_COMMIT: ${{ needs.plan.outputs.commit }}
+        with:
+          worker: harness/automations/shepherd/scenarios/kernel/workers/kernel/worker.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: kernels
+          path: results/kernels
+          if-no-files-found: ignore
+          overwrite: true
+      # AKLR_MEASURED_DIR for a run of the model with these kernels.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: measured-schemas
+          path: results/measured
+          if-no-files-found: ignore
+          overwrite: true
+
+  # Only a person may authorize delivery.
+  deliver:
+    needs: finish
+    if: needs.finish.outputs.achieved == 'true' && inputs.deliver == 'true' && !endsWith(github.actor, '[bot]')
+    concurrency: kernel-report-${{ github.run_id }}
+    environment:
+      name: shepherd
+      deployment: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: report
+          path: evidence/report
+      # Absent when every target was simulated or only measured.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: kernels
+          path: evidence/kernels
+          merge-multiple: true
+      - id: app
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510
+        with:
+          client-id: ${{ vars.SHEPHERD_APP_ID }}
+          private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+        with:
+          github-token: ${{ steps.app.outputs.token }}
+          script: await require('./harness/automations/shepherd/scenarios/kernel/acceptance/kernel-draft.cjs')({github, context, core})

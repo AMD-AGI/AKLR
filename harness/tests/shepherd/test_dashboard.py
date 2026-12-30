@@ -10,11 +10,13 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "automations/shepherd"))
 
 from common.github import BOT, GitHubError
-from common.progress import facts, snapshots
-from common.progress.dashboard import MARKER, refresh_dashboard
-from common.progress.facts import read_run
-from common.progress.snapshots import download_checkpoints, download_results
-from common.worker_run import worker_runs
+from common.request import facts
+from common.request.dashboard import MARKER, refresh_dashboard
+from common.request.facts import read_run
+from common.request.snapshots import download_results
+from common.request.worker_run import worker_runs
+from scenarios.kernel.workers.kernel import checkpoint
+from scenarios.kernel.workers.kernel.checkpoint import download_checkpoints
 
 
 class Repository:
@@ -28,7 +30,7 @@ class Repository:
         self.downloads = []
         self.cache = Path(tempfile.mkdtemp())
 
-    def add_run(self, id, issue=42, attempt=1, conclusion=None, artifacts=None, workflow="kernel-campaign"):
+    def add_run(self, id, issue=42, attempt=1, conclusion=None, artifacts=None, workflow="kernel-worker"):
         self.artifacts[id] = artifacts or {}
         self.runs.append(
             {
@@ -284,7 +286,7 @@ def test_the_end_of_a_request_is_shown_until_a_person_goes_on():
 
 
 def test_the_form_of_a_comment_has_the_headings_that_the_dashboard_looks_for():
-    form = (Path(facts.__file__).parents[1] / "comment.md").read_text()
+    form = (Path(facts.__file__).parent / "comment.md").read_text()
     assert [heading for heading, _ in facts.NOTE_HEADING.findall(form)] == [facts.QUESTION, facts.ENDING]
 
 
@@ -304,7 +306,7 @@ KERNEL = "aklr/plugins/a/impls/flydsl/gate/1b.json"
 def round_details(number, gain, total, trials=(), candidates=(), goal=0.1):
     return {
         "round": number,
-        "metric": "total_token_throughput",
+        "metric": "tput_per_gpu",
         "goal": goal,
         "gain": gain,
         "total_gain": total,
@@ -326,27 +328,58 @@ def request_with_a_round():
     served = [{"axes": {"n": 2, "m": 1}, "microseconds": 40}]
     artifacts = {"plan": plan("gate", schema="gate", served=served), "snapshot-0-1-final": kernel}
     repository.add_run(7, conclusion="success", artifacts=artifacts)
-    trial = {"tested": ["flydsl/gate/1b", "flydsl/norm/2c"], "kept": False, "gains": {"total_token_throughput": -0.02},
-             "reason": "worse beyond the noise: total_token_throughput, p90_ttft_ms"}  # fmt: skip
+    trial = {"tested": ["flydsl/gate/1b", "flydsl/norm/2c"], "kept": False, "gains": {"tput_per_gpu": -0.02},
+             "reason": "worse beyond the noise: tput_per_gpu, p90_ttft_ms"}  # fmt: skip
     details = round_details(1, 0.03, 0.03, [trial], [{"run": 7, "path": KERNEL}])
     artifacts = {
         "plan": plan("e2e", why="does the gate help"),
         "snapshot-0-1-final": result("e2e", **details),
     }
-    repository.add_run(8, workflow="inference-campaign", conclusion="success", artifacts=artifacts)
+    repository.add_run(8, workflow="inference-worker", conclusion="success", artifacts=artifacts)
     return repository
 
 
 def test_an_inference_request_shows_its_gain_and_what_each_round_decided():
     body = request_with_a_round().draw()
-    assert "## Total throughput +3.0%, 7.0% short of the goal of +10.0%" in body
+    assert "## Throughput per GPU +3.0%, 7.0% short of the goal of +10.0%" in body
     assert (
         r"[Round 1](https://github.com/o/r/actions/runs/8) | does the gate help | +3.0% | **+3.0%** | 2 tested, 0 kept |"
         in body
     )
     # Faster alone, and slower than what the trace showed.
-    row = r"[gate](https://github.com/o/r/actions/runs/7) | 1.200x | 0.800x | -2.0% (2 together) | ❌ dropped: worse beyond the noise\: total\_token\_throughput\, p90\_ttft\_ms |"
+    row = r"[gate](https://github.com/o/r/actions/runs/7) | 1.200x | 0.800x | -2.0% (2 together) | ❌ dropped: worse beyond the noise\: tput\_per\_gpu\, p90\_ttft\_ms |"
     assert row in body and "| `flydsl/norm/2c` | - | - |" in body
+
+
+def test_an_inference_request_shows_what_the_baseline_measured_and_the_gain_over_it():
+    """The baseline of issue 193: a gain of 0% alone said nothing."""
+    repository = Repository()
+    values = {"tput_per_gpu": 3713.16, "p90_tpot_ms": 4.528, "p99_e2el_ms": 9000.0}
+    measured = {
+        "metric": "p90_tpot_ms",
+        "judged": ["p90_tpot_ms", "tput_per_gpu"],
+        "concurrency": 16,
+        "noise": {"tput_per_gpu": 0.0098, "p90_tpot_ms": 0.011, "p99_e2el_ms": 0.1},
+    }
+    first = {**round_details(1, 0.0, 0.0), **measured, "baseline": values, "metrics": values}
+    artifacts = {"plan": plan("e2e"), "snapshot-0-1-final": result("e2e", **first)}
+    repository.add_run(7, workflow="inference-worker", conclusion="success", artifacts=artifacts)
+    body = repository.draw()
+    assert r"## Baseline measured: p90\_tpot\_ms 4.53 ms, to improve by 10.0%" in body
+    assert "### Measured at concurrency 16" in body and "Gain so far" not in body
+    assert r"| **p90\_tpot\_ms** | 4.53 ms | 1.1% |" in body
+    assert "| Throughput per GPU | 3,713.16 | 1.0% |" in body and "e2el" not in body
+
+    repository.add_run(8, workflow="inference-worker", artifacts={"plan": plan("e2e")})
+    assert "waits for a machine or is being prepared" in repository.draw()
+    # As in issue 193, the second machine was a fifth faster than the first, with the same version.
+    second = {**round_details(2, 0.05, 0.05), **measured, "metrics": {**values, "p90_tpot_ms": 3.4}}
+    second["total_gains"] = {"p90_tpot_ms": 0.05, "tput_per_gpu": 0.02}
+    repository.runs[-1].update(status="completed", conclusion="success")
+    repository.artifacts[8]["snapshot-0-1-final"] = result("e2e", **second)
+    body = repository.draw()
+    assert r"| **p90\_tpot\_ms** | 4.53 ms | 1.1% | +5.0% |" in body and "3.40 ms" not in body
+    assert "| Throughput per GPU | 3,713.16 | 1.0% | +2.0% |" in body
 
 
 def test_a_finished_kernel_waits_for_a_round_and_a_rejected_one_does_not():
@@ -376,12 +409,12 @@ def test_a_finished_kernel_waits_for_a_round_and_a_rejected_one_does_not():
 def test_a_round_that_was_not_committed_and_a_delivery_do_not_change_the_gain():
     repository = request_with_a_round()
     lost = {"plan": plan("e2e"), "snapshot-0-1-final": result("e2e", **round_details(2, 0.5, 0.5))}
-    repository.add_run(9, workflow="inference-campaign", conclusion="failure", artifacts=lost)
+    repository.add_run(9, workflow="inference-worker", conclusion="failure", artifacts=lost)
     details = {**round_details(1, None, 0.4), "mode": "delivery", "accuracy": "pass"}
     delivery = {"plan": plan("e2e"), "snapshot-0-1-final": result("e2e", **details)}
-    repository.add_run(10, workflow="inference-campaign", conclusion="success", artifacts=delivery)
+    repository.add_run(10, workflow="inference-worker", conclusion="success", artifacts=delivery)
     body = repository.draw()
-    assert "## Total throughput +3.0%" in body and "+50.0%" not in body
+    assert "## Throughput per GPU +3.0%" in body and "+50.0%" not in body
     assert "[Delivery acceptance]" in body and "accuracy: pass" in body
 
 
@@ -421,9 +454,9 @@ def test_a_run_takes_the_checkpoints_of_the_runs_before_it(monkeypatch, tmp_path
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
     monkeypatch.setenv("GITHUB_RUN_ID", "11")
-    monkeypatch.setattr(snapshots, "Repository", lambda name: repository)
-    monkeypatch.setattr(sys, "argv", ["snapshots", "checkpoints", "--issue", "42"])
-    snapshots.main()
+    monkeypatch.setattr(checkpoint, "Repository", lambda name: repository)
+    monkeypatch.setattr(sys, "argv", ["checkpoint", "--issue", "42"])
+    checkpoint.main()
     assert read_files(tmp_path / "checkpoints") == {"a": "earlier"}
 
 

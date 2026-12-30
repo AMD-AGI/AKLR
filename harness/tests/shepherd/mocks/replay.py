@@ -4,29 +4,31 @@ import json
 import subprocess
 from pathlib import Path
 
-from common.dispatch import ask_shepherd
 from common.github import BOT
-from common.progress.dashboard import MARKER, refresh_dashboard
-from common.progress.snapshots import download_checkpoints
-from common.worker_run import worker_runs
+from common.request.dashboard import MARKER, refresh_dashboard
+from common.request.dispatch import ask_shepherd
+from common.request.worker_run import worker_runs
 from mocks.github import SHEPHERD, GitHub
 from mocks.inference_request import BRANCH, Request, git
-from mocks.issue_167 import ENDINGS, LOAD
+from mocks.issue_167 import ENDINGS, LIMITS, LOAD
 from mocks.samples import hotspot, tokens_of
 from mocks.workers import Campaign, Interface, RecordedWorkload, prepare_benchmark
-from scenarios.inference import inference_scenario, plugin_scenario, prepare
-from scenarios.inference.experiment_scenario import ExperimentScenario
-from scenarios.inference.inference_scenario import InferenceScenario
-from scenarios.inference.plugin_scenario import PluginScenario
-from scenarios.kernel import kernel_scenario
-from scenarios.kernel.kernel_scenario import KernelScenario
+from scenarios.inference.workers import prepare, workload
+from scenarios.inference.workers.experiment.worker import ExperimentWorker
+from scenarios.inference.workers.inference import worker as inference_worker
+from scenarios.inference.workers.inference.worker import InferenceWorker
+from scenarios.inference.workers.plugin import worker as plugin_worker
+from scenarios.inference.workers.plugin.worker import PluginWorker
+from scenarios.kernel.workers.kernel import worker as kernel_worker
+from scenarios.kernel.workers.kernel.checkpoint import download_checkpoints
+from scenarios.kernel.workers.kernel.worker import KernelWorker
 
-E2E = {"id": "e2e", **LOAD, "goal": 0.10}
-SCENARIOS = {
-    "kernel-campaign.yml": KernelScenario,
-    "plugin-campaign.yml": PluginScenario,
-    "inference-campaign.yml": InferenceScenario,
-    "experiment-campaign.yml": ExperimentScenario,
+E2E = {"id": "e2e", **LOAD, "goal": 0.10, "limits": LIMITS}
+WORKERS = {
+    "kernel-worker.yml": KernelWorker,
+    "plugin-worker.yml": PluginWorker,
+    "inference-worker.yml": InferenceWorker,
+    "experiment-worker.yml": ExperimentWorker,
 }
 
 
@@ -42,11 +44,8 @@ class Replay(GitHub):
     # What the workflows do.
 
     def label(self):
-        event = {
-            "issue": {"number": 42},
-            "label": {"name": "shepherd"},
-            "sender": {"login": "ann"},
-        }
+        (label,) = self.labels
+        event = {"issue": self._issue(), "label": {"name": label}, "sender": {"login": "ann"}}
         ask_shepherd(self, event)
 
     def decide(self, *work):
@@ -72,10 +71,11 @@ class Replay(GitHub):
         self.enter(id)
         inputs = {"issue": "42", "targets": json.dumps([target]), "reason": why}
         self.monkeypatch.setenv("INPUTS", json.dumps(inputs))
-        download_checkpoints([run for run in worker_runs(self, 42) if run.id < id], Path("checkpoints"))
-        SCENARIOS[workflow]().main(["plan"])
+        WORKERS[workflow]().main(["plan"])
         self.upload(id, "plan", "plan.json")
-        if workflow != "kernel-campaign.yml":
+        if workflow == "kernel-worker.yml":
+            download_checkpoints([run for run in worker_runs(self, 42) if run.id < id], Path("checkpoints"))
+        else:
             prepare.main()
         self.draw()
         return id
@@ -84,23 +84,23 @@ class Replay(GitHub):
         """The other jobs of the Worker, and what its end starts."""
         self.enter(id)
         workflow = self.runs[id]["path"]
-        scenario = SCENARIOS[workflow]()
+        worker = WORKERS[workflow]()
         (target,) = json.loads(Path("plan.json").read_text())["targets"]
         self.monkeypatch.setenv("GROUP_TARGETS", json.dumps([target]))
-        has_failed = scenario.main(["run"])
+        has_failed = worker.main(["run"])
         self.upload(id, "snapshot-0-1-final", "results")
-        if workflow == "kernel-campaign.yml":
+        if workflow == "kernel-worker.yml":
             for name, directory in (("kernels", "kernels"), ("measured-schemas", "measured")):
                 self.upload(id, name, f"results/{directory}")
         elif not has_failed and target.get("mode", "round") == "round":
-            script = Path(prepare.__file__).with_name("commit_version.sh")
+            script = Path(prepare.__file__).parents[1] / "acceptance/commit_version.sh"
             command = ["bash", script, BRANCH, target["id"]]
             Path("round.json").write_text(
                 subprocess.run(command, check=True, capture_output=True, text=True).stdout
             )
             if target["id"] == "e2e":
                 self.upload(id, "round", "round.json")
-        scenario.main(["report"])
+        worker.main(["report"])
         assert target["id"] in Path("report.md").read_text()
         self.end(id, "failure" if has_failed else "success")
         self.wake()
@@ -159,20 +159,20 @@ def create_replay(monkeypatch, directory):
     for name, value in {
         "GITHUB_REPOSITORY": replay.name,
         "INFERENCE_RUNNER": "gpu",
-        "MODEL_BASE_URL": "",
     }.items():
         monkeypatch.setenv(name, value)
     monkeypatch.setattr(prepare, "Repository", lambda name: replay)
     monkeypatch.setattr(prepare, "prepare_benchmark", prepare_benchmark)
-    monkeypatch.setattr(inference_scenario, "WorkloadCli", RecordedWorkload)
-    monkeypatch.setattr(plugin_scenario, "PluginCheck", Interface)
-    monkeypatch.setattr(kernel_scenario, "KernelCampaign", Campaign)
-    monkeypatch.setattr(kernel_scenario, "start_model_proxy", lambda *_: "")
+    monkeypatch.setattr(inference_worker, "WorkloadCli", RecordedWorkload)
+    monkeypatch.setattr(plugin_worker, "PluginCheck", Interface)
+    monkeypatch.setattr(kernel_worker, "accept_kernel", lambda target: Campaign(target).run())
     # These read AKLR's files, which the checkouts do not have.
-    monkeypatch.setattr(kernel_scenario, "check_files", lambda target: None)
-    monkeypatch.setattr(inference_scenario, "check_accuracy", lambda target: None)
-    for scenario in (inference_scenario, plugin_scenario):
-        monkeypatch.setattr(scenario, "check_workload", lambda target: None)
+    monkeypatch.setattr(kernel_worker, "check_files", lambda target: None)
+    monkeypatch.setattr(inference_worker, "check_accuracy", lambda target: None)
+    # The issue of the replay has no text.
+    monkeypatch.setattr(inference_worker, "check_limits", lambda target, inputs: None)
+    for module in (inference_worker, workload):
+        monkeypatch.setattr(module, "check_workload", lambda target: None)
     monkeypatch.setattr(Campaign, "endings", {id: list(endings) for id, endings in ENDINGS.items()})
     return replay
 
@@ -182,13 +182,13 @@ def kernel(id):
     schema = f"aklr/plugins/replay/impls/flydsl/{id}/0.json"
     served = [{"axes": points[0], "microseconds": 41.3}]
     target = {"id": id, "schema": schema, "points": points, "served": served, "hotspot": id}
-    return "kernel-campaign.yml", target, f"{id} is a hotspot"
+    return "kernel-worker.yml", target, f"{id} is a hotspot"
 
 
 def interface(id):
     target = {"id": id, **LOAD, "hotspot": hotspot(id.removeprefix("plugin-"))}
-    return "plugin-campaign.yml", target, f"{id} has no interface"
+    return "plugin-worker.yml", target, f"{id} has no interface"
 
 
 def end_to_end(**fields):
-    return "inference-campaign.yml", {**E2E, **fields}, "every step before it has ended"
+    return "inference-worker.yml", {**E2E, **fields}, "every step before it has ended"

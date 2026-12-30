@@ -14,11 +14,19 @@ SHEPHERD = ROOT / "harness/automations/shepherd"
 sys.path.insert(0, str(SHEPHERD))
 
 from mocks.inference_request import BRANCH, KERNEL, TARGET, Request, Run, git, schema
-from scenarios.inference import acceptance, inference_round, inference_scenario, prepare
-from scenarios.inference.inference_round import InferenceRound
-from scenarios.inference.inference_scenario import InferenceScenario
-from scenarios.inference.version import VERSION, Candidate, Version
-from scenarios.inference.workload_cli import NotMeasuredError, NotServedError, VersionError, WorkloadError
+from scenarios.inference.acceptance import eligibility
+from scenarios.inference.acceptance import final as acceptance
+from scenarios.inference.acceptance.metrics import OFFICIAL
+from scenarios.inference.workers import prepare
+from scenarios.inference.workers.inference import round as inference_round
+from scenarios.inference.workers.inference import worker as inference_worker
+from scenarios.inference.workers.inference.round import InferenceRound
+from scenarios.inference.workers.inference.worker import InferenceWorker
+from scenarios.inference.workers.version import VERSION, Candidate, Version
+from scenarios.inference.workers.workload import NotMeasuredError, NotServedError, VersionError, WorkloadError
+
+INTERACTIVITY = "p90_full_response_intvty"
+METRICS = ("tput_per_gpu", INTERACTIVITY, "p90_ttft_ms")
 
 
 @pytest.fixture
@@ -35,6 +43,7 @@ def test_a_simulated_request_runs_from_the_baseline_to_final_acceptance(request_
     base = git(request_.origin, "rev-parse", "main")
     assert git(request_.origin, "rev-parse", BRANCH) == base
     assert Path("traces/measured.json").is_file()
+    assert "| baseline | - | the noise of Throughput per GPU is " in request_.report()
 
     # The batch is worse, so each is tested on its own.
     second = request_.run(simulate={"fast": 0.06, "slow": -0.09})
@@ -80,7 +89,7 @@ def test_a_round_after_a_missed_acceptance_starts_from_the_gain_that_was_accepte
     request_.run(mode="acceptance", simulate={})
     results = request_.runs[-1].artifacts["results"]
     missed = json.loads(results["e2e.json"])
-    missed["details"]["total_gain"] = 0.08
+    missed["details"] |= {"total_gain": 0.08, "total_gains": {"tput_per_gpu": 0.08}}
     results["e2e.json"] = json.dumps(missed)
 
     again = request_.run(simulate={})
@@ -157,6 +166,44 @@ def test_a_kernel_that_is_taken_back_beats_no_new_one(request_):
     assert prepare.prepare_round({"remove": [fast]}, request_.runs, rounds) == ([candidate], [])
 
 
+def test_a_round_tests_only_the_kernels_that_it_names(request_):
+    request_.run(simulate={})
+    slow, fast = KERNEL.format("slow"), KERNEL.format("fast")
+    request_.finish_kernels(5, {slow: 1.2, fast: 1.3})
+    rounds = request_.prepare(simulate={})["rounds"]
+    # Without names the faster one at the same Point leaves nothing to test of the other.
+    assert prepare.prepare_round({}, request_.runs, rounds) == ([Candidate(5, fast)], [Candidate(5, slow)])
+    assert prepare.prepare_round({"kernels": [slow]}, request_.runs, rounds) == ([Candidate(5, slow)], [])
+    with pytest.raises(SystemExit, match="missing.json"):
+        prepare.prepare_round({"kernels": [KERNEL.format("missing")]}, request_.runs, rounds)
+    with pytest.raises(SystemExit, match="first round"):
+        prepare.prepare_round({"kernels": [slow]}, request_.runs, [])
+
+
+def test_an_experiment_gets_the_kernels_that_its_arms_name(request_):
+    request_.run(simulate={})
+    path = KERNEL.format("new")
+    request_.finish_kernels(5, {path: 1.2})
+    request_.finish_kernels(6, {path: 1.4})
+    request_.prepare(simulate={})
+    target = {"id": "ask", "simulate": "success", "arms": [{"name": "with", "kernels": [path]}]}
+
+    def prepare_experiment():
+        for directory in ("prepared", "version"):
+            shutil.rmtree(directory)
+        git(".", "worktree", "prune")
+        Path("plan.json").write_text(json.dumps({"issue": "1", "targets": [target]}))
+        prepare.main()
+        return json.loads(Path("prepared/state.json").read_text())
+
+    # The newest run that delivered it.
+    assert prepare_experiment()["candidates"] == [{"run": 6, "path": path}]
+    assert Candidate(6, path).file("kernels").is_file()
+    target["arms"][0]["kernels"] = [KERNEL.format("missing")]
+    with pytest.raises(SystemExit, match="missing.json"):
+        prepare_experiment()
+
+
 def test_a_request_keeps_its_load(request_):
     request_.run(simulate={})
     with pytest.raises(SystemExit, match="concurrency 48"):
@@ -164,9 +211,9 @@ def test_a_request_keeps_its_load(request_):
 
 
 def test_the_acceptance_names_the_other_concurrencies_that_are_worse():
-    def measured(gain, latency):
-        gains = {"total_token_throughput": gain, "p90_ttft_ms": latency, "p90_tpot_ms": 0.0}
-        return {metric: {"gain": value, "noise": 0.01} for metric, value in gains.items()}
+    def measured(gain, interactivity):
+        gains = dict(zip(METRICS, (gain, interactivity, 0.0)))
+        return {metric: {"gain": value, "noise": 0.01, "value": 1.0} for metric, value in gains.items()}
 
     class Workload:
         measure = staticmethod(lambda *_, **__: measured(0.12, 0.0))
@@ -175,13 +222,13 @@ def test_the_acceptance_names_the_other_concurrencies_that_are_worse():
         )
         accuracy = staticmethod(lambda version: "pass")
 
-    noise = dict.fromkeys(("total_token_throughput", "p90_ttft_ms", "p90_tpot_ms"), 0.01)
+    noise = dict.fromkeys(METRICS, 0.01)
     state = {"round": 3, "version": "1", "rounds": [{"commit": "0", "noise": noise}]}
-    target = InferenceScenario.target_type.from_dict({**TARGET, "mode": "acceptance"})
+    target = InferenceWorker.target_type.from_dict({**TARGET, "mode": "acceptance"})
     result = acceptance.Acceptance(target, state, Workload).run()
     # Only the goal's concurrency decides, by its repeated measurement.
     assert result.outcome == "success"
-    assert result.reason == "accepted; worse at concurrency 64: p90_ttft_ms"
+    assert result.reason == "accepted; worse at concurrency 64: p90_full_response_intvty"
 
 
 @pytest.fixture
@@ -202,6 +249,7 @@ def deliver(request_, remove="measured", **files):
     git(checkout, "merge", "-q", "--squash", f"origin/{BRANCH}")
     shutil.rmtree(checkout / remove)
     for path, text in files.items():
+        (checkout / path).parent.mkdir(parents=True, exist_ok=True)
         (checkout / path).write_text(text)
     git(checkout, "add", ".")
     git(checkout, "commit", "-qm", "deliver")
@@ -224,6 +272,15 @@ def test_a_delivery_of_the_accepted_code_needs_no_new_measurement(accepted_reque
     assert details["version"] == commit and details["total_gain"] == pytest.approx(0.11)
 
 
+def test_an_acceptance_under_other_limits_does_not_hold_for_a_delivery(accepted_request):
+    deliver(accepted_request)
+    limits = {INTERACTIVITY: {"loss": 0.05, "said": "5% less interactivity is fine"}}
+    assert accepted_request.prepare(mode="delivery", limits=limits, simulate={})["accepted"] is None
+    accepted_request.run(mode="acceptance", limits=limits, simulate={})
+    limits[INTERACTIVITY]["said"] = "5% less"
+    assert accepted_request.prepare(mode="delivery", limits=limits, simulate={})["accepted"]
+
+
 def test_a_delivery_is_measured_against_the_main_it_is_based_on(accepted_request):
     main = add_to_main(accepted_request)
     commit = deliver(accepted_request)
@@ -239,16 +296,19 @@ def test_the_accepted_code_is_not_delivered_on_an_older_main(accepted_request):
         accepted_request.prepare(mode="delivery", simulate={})
 
 
-def test_a_delivery_holds_only_plugins_and_their_tests(accepted_request):
+def test_a_delivery_holds_neither_workflows_nor_measurements(accepted_request):
     with pytest.raises(SystemExit, match="no branch"):
         accepted_request.prepare(mode="delivery", simulate={})
-    deliver(accepted_request, **{"stack.json": "{}"})
-    with pytest.raises(SystemExit, match="stack.json"):
+    deliver(accepted_request, **{".github/workflows/x.yml": "on: push"})
+    with pytest.raises(SystemExit, match=".github/workflows/x.yml"):
         accepted_request.prepare(mode="delivery", simulate={})
     # The measurements in main come from its CI alone.
     deliver(accepted_request, remove=".git/hooks")
     with pytest.raises(SystemExit, match="measured/"):
         accepted_request.prepare(mode="delivery", simulate={})
+    # Any other file of the repository may be part of it.
+    deliver(accepted_request, **{"aklr/core/x.py": "x = 1\n", "stack.json": "{}"})
+    assert accepted_request.prepare(mode="delivery", simulate={})["accepted"] is None
 
 
 def test_a_round_after_a_delivery_goes_on_from_the_gain_over_the_first_baseline(accepted_request):
@@ -263,8 +323,8 @@ def test_a_round_after_a_delivery_goes_on_from_the_gain_over_the_first_baseline(
 
 
 def test_a_delivery_needs_a_gain_but_not_the_goal():
-    target = InferenceScenario.target_type.from_dict({**TARGET, "mode": "delivery"})
-    noise = dict.fromkeys(("total_token_throughput", "p90_ttft_ms", "p90_tpot_ms"), 0.01)
+    target = InferenceWorker.target_type.from_dict({**TARGET, "mode": "delivery"})
+    noise = dict.fromkeys(METRICS, 0.01)
     state = {"round": 3, "rounds": [{"commit": "0", "noise": noise}], "accepted": None}
     state |= {"version": "2", "baseline": "1", "measured_from": "3"}
     for gain, outcome in ((0.05, "success"), (0.005, "unmet")):
@@ -328,7 +388,7 @@ def test_a_run_takes_every_kernel_that_was_never_tested(request_):
     every = [(1, KERNEL.format("0")), (20, fast), (20, slow), (21, new)]
 
     def untested(rounds):
-        found = prepare.collect_candidates(request_.runs, rounds)
+        found = prepare.collect_candidates(request_.runs, rounds, {})
         return [(candidate.run, candidate.path) for candidate in found]
 
     assert untested([]) == every
@@ -362,13 +422,20 @@ def test_the_baseline_takes_no_measurement_of_another_kernel_than_its_own(reques
     request_.prepare(simulate={})
     assert prepare.prepare_round({}, request_.runs, []) == ([], [Candidate(1, committed)])
 
-    state = {"round": 1, "version": "0" * 40, "rounds": [], "total_gain": 0.0, "acceptance": None}
+    state = {
+        "round": 1,
+        "version": "0" * 40,
+        "rounds": [],
+        "total_gain": 0.0,
+        "total_gains": {},
+        "acceptance": None,
+    }
     state |= {"candidates": [], "skipped": [{"run": 1, "path": committed}]}
     profiled = []
 
     class Workload:
         measure = staticmethod(
-            lambda *_, **__: dict.fromkeys(inference_round.METRICS, {"gain": None, "noise": 0.01, "value": 1})
+            lambda *_, **__: dict.fromkeys(METRICS, {"gain": None, "noise": 0.01, "value": 1})
         )
         export_schemas = staticmethod(lambda *_: {})
         profile = staticmethod(profiled.append)
@@ -376,7 +443,7 @@ def test_the_baseline_takes_no_measurement_of_another_kernel_than_its_own(reques
     # Nothing is checked out here.
     request_.monkeypatch.setattr(Version, "create", lambda *_: None)
     request_.monkeypatch.setattr(inference_round, "save_patch", lambda *_, **__: None)
-    result = InferenceRound(InferenceScenario.target_type.from_dict(TARGET), state, Workload).run()
+    result = InferenceRound(InferenceWorker.target_type.from_dict(TARGET), state, Workload).run()
     assert "differs" in result.details["trials"][0]["reason"]
     assert result.details["candidates"] == state["skipped"]
     assert result.outcome == "success" and profiled
@@ -393,7 +460,7 @@ def test_the_first_round_adds_the_schemas_that_the_workload_lacks(request_):
         file.write_text("{}")
         return {path: [{"m": 768}]}
 
-    request_.monkeypatch.setattr(inference_scenario.SimulatedWorkload, "export_schemas", export_schemas)
+    request_.monkeypatch.setattr(inference_worker.SimulatedWorkload, "export_schemas", export_schemas)
     first = request_.run(simulate={})
     assert first["schemas"] == {path: [{"m": 768}]} and path in request_.files()
     assert request_.outcome == "success" and Path("traces/measured.json").is_file()
@@ -410,10 +477,10 @@ def test_no_baseline_is_measured_while_a_kernel_lacks_measurements(request_):
     def measure(*_, **__):
         raise AssertionError("measured")
 
-    request_.monkeypatch.setattr(inference_scenario.SimulatedWorkload, "export_schemas", export_schemas)
-    request_.monkeypatch.setattr(inference_scenario.SimulatedWorkload, "measure", measure)
+    request_.monkeypatch.setattr(inference_worker.SimulatedWorkload, "export_schemas", export_schemas)
+    request_.monkeypatch.setattr(inference_worker.SimulatedWorkload, "measure", measure)
     request_.prepare(simulate={})
-    assert InferenceScenario().main(["run"]) == 1
+    assert InferenceWorker().main(["run"]) == 1
     result = json.loads(Path("results/e2e.json").read_text())
     assert result["reason"] == "kernels without measurements: moe@1.0"
 
@@ -422,7 +489,7 @@ def test_a_failed_export_keeps_the_baseline(request_):
     def export_schemas(self, version, language):
         raise WorkloadError("the server died")
 
-    request_.monkeypatch.setattr(inference_scenario.SimulatedWorkload, "export_schemas", export_schemas)
+    request_.monkeypatch.setattr(inference_worker.SimulatedWorkload, "export_schemas", export_schemas)
     details = request_.run(simulate={})
     assert details["schemas"] == {} and details["export_failure"] == "the server died"
     assert details["baseline"] and request_.outcome == "success"
@@ -436,19 +503,19 @@ def test_every_diagnosis_gets_what_the_baseline_measured(request_):
 
 
 def test_every_diagnosis_gets_what_its_version_measured(request_):
-    measure = inference_scenario.SimulatedWorkload.measure
+    measure = inference_worker.SimulatedWorkload.measure
 
     def measure_values(self, previous, new=None, **options):
         measured = measure(self, previous, new, **options)
-        gain = measured["total_token_throughput"]["gain"] or 0
+        gain = measured["tput_per_gpu"]["gain"] or 0
         return {metric: {**result, "value": 100 * (1 + gain)} for metric, result in measured.items()}
 
-    request_.monkeypatch.setattr(inference_scenario.SimulatedWorkload, "measure", measure_values)
+    request_.monkeypatch.setattr(inference_worker.SimulatedWorkload, "measure", measure_values)
     request_.run(simulate={})
     # The dropped kernel is measured last, and what it measured is not the version's.
     request_.run(simulate={"fast": 0.06, "slow": -0.09})
     metrics = json.loads(Path("traces/measured.json").read_text())["metrics"]
-    assert metrics == dict.fromkeys(inference_round.METRICS, pytest.approx(106))
+    assert metrics == dict.fromkeys(OFFICIAL, pytest.approx(106))
     # Nothing is measured without new kernels.
     request_.run(simulate={})
     assert json.loads(Path("traces/measured.json").read_text())["metrics"] == metrics
@@ -464,15 +531,15 @@ def test_the_dashboard_has_the_gain_of_a_round_that_reaches_the_goal(request_):
 
 def interface_costs(request_, cost):
     """Every version with another commit than the one before it is slower by the cost."""
-    measure = inference_scenario.SimulatedWorkload.measure
+    measure = inference_worker.SimulatedWorkload.measure
 
     def measure_interface(self, previous, new=None, **options):
         measured = measure(self, previous, new, **options)
         if new and new.commit != previous.commit:
-            measured["total_token_throughput"]["gain"] -= cost
+            measured["tput_per_gpu"]["gain"] -= cost
         return measured
 
-    request_.monkeypatch.setattr(inference_scenario.SimulatedWorkload, "measure", measure_interface)
+    request_.monkeypatch.setattr(inference_worker.SimulatedWorkload, "measure", measure_interface)
 
 
 def decided(details):
@@ -521,11 +588,11 @@ def test_a_kernel_that_another_one_beats_at_every_point_is_not_tested():
         candidates[1]: json.loads(schema(1.5)),
         candidates[2]: json.loads(schema(1.1, m=8)),
     }
-    assert prepare.find_beaten(schemas, []) == [candidates[0]]
-    assert prepare.find_beaten(schemas, [json.loads(schema(2.0))]) == candidates[:2]
+    assert eligibility.find_beaten(schemas, []) == [candidates[0]]
+    assert eligibility.find_beaten(schemas, [json.loads(schema(2.0))]) == candidates[:2]
     # Of two equal ones the later is kept.
     schemas[candidates[0]] = schemas[candidates[1]]
-    assert prepare.find_beaten(schemas, []) == [candidates[0]]
+    assert eligibility.find_beaten(schemas, []) == [candidates[0]]
 
 
 class Measurements:
@@ -539,14 +606,14 @@ class Measurements:
         answer = self.answers.pop(0)
         if isinstance(answer, Exception):
             raise answer
-        gains = {"total_token_throughput": answer, "p90_ttft_ms": 0.0, "p90_tpot_ms": 0.0}
+        gains = dict(zip(METRICS, (answer, 0.0, 0.0)))
         if isinstance(answer, dict):
-            gains = {**gains, "total_token_throughput": 0.05, **answer}
+            gains = {**gains, "tput_per_gpu": 0.05, **answer}
         return {metric: {"gain": gain, "noise": None, "value": 1.0} for metric, gain in gains.items()}
 
 
-def run_round(answers, *candidates):
-    noise = dict.fromkeys(("total_token_throughput", "p90_ttft_ms", "p90_tpot_ms"), 0.01)
+def run_round(answers, *candidates, **fields):
+    noise = dict.fromkeys(METRICS, 0.01)
     state = {
         "round": 2,
         "version": "0" * 40,
@@ -560,11 +627,12 @@ def run_round(answers, *candidates):
             }
         ],
         "total_gain": 0.0,
+        "total_gains": {},
         "acceptance": None,
         "candidates": [],
         "skipped": [],
     }
-    target = InferenceScenario.target_type.from_dict(TARGET)
+    target = InferenceWorker.target_type.from_dict({**TARGET, **fields})
     tested = InferenceRound(target, state, Measurements(*answers))
     tested.test_kernels([Candidate(1, path) for path in candidates])
     return tested
@@ -582,7 +650,7 @@ def run_round(answers, *candidates):
 def test_a_setting_is_kept_only_when_it_is_better_twice(answers, kept, gain):
     setting = {"env": {"A": "1"}}
     tested = run_round(answers)
-    tested.target = InferenceScenario.target_type.from_dict({**TARGET, "settings": [setting]})
+    tested.target = InferenceWorker.target_type.from_dict({**TARGET, "settings": [setting]})
     tested.test_settings()
     assert decisions(tested) == [(["A=1"], kept)] and tested.gain == pytest.approx(gain)
     assert tested.current.settings == (setting if kept else {}) and len(tested.workload.calls) == len(answers)
@@ -596,7 +664,7 @@ def decisions(tested):
 def test_what_is_taken_back_does_not_say_whether_the_new_kernels_helped(taken_back, new, improved):
     tested = run_round([taken_back, new])
     path = KERNEL.format("old")
-    tested.target = InferenceScenario.target_type.from_dict({**TARGET, "remove": [path]})
+    tested.target = InferenceWorker.target_type.from_dict({**TARGET, "remove": [path]})
     tested.take_back()
     tested.test_kernels([Candidate(1, "new")])
     details = tested._summarize()
@@ -615,9 +683,75 @@ def test_one_pair_decides_unless_it_is_close_to_the_noise():
     assert close.workload.calls == [(["a"], 1), ([], 2)] and close.gain == pytest.approx(0.03)
 
 
-def test_a_faster_version_with_a_worse_constraint_is_dropped():
-    tested = run_round([{"p90_ttft_ms": -0.05}], "a")
-    assert decisions(tested) == [(["a"], False)] and "p90_ttft_ms" in tested.trials[0]["reason"]
+def limited(**limits):
+    return {"limits": {name: {**limit, "said": "ann"} for name, limit in limits.items()}}
+
+
+def test_a_better_version_that_costs_an_official_metric_waits_for_the_user():
+    tested = run_round([{INTERACTIVITY: -0.05}], "a")
+    (trial,) = tested.trials
+    assert not trial["kept"] and trial["trade_offs"] == [INTERACTIVITY] and "for the user" in trial["reason"]
+    # One that gains nothing for it is no choice.
+    (trial,) = run_round([{"tput_per_gpu": 0.0, INTERACTIVITY: -0.05}] * 2, "a").trials
+    assert not trial["kept"] and trial["trade_offs"] == [] and "worse beyond the noise" in trial["reason"]
+
+
+def test_another_metric_is_reported_and_does_not_decide():
+    (trial,) = run_round([{"p90_ttft_ms": -0.05}], "a").trials
+    assert trial["kept"] and trial["also_worse"] == {"p90_ttft_ms": -0.05}
+
+
+@pytest.mark.parametrize(
+    "limits, kept",
+    [
+        ({INTERACTIVITY: {"loss": 0.1}}, True),
+        ({INTERACTIVITY: {"loss": 0.02}}, False),
+        ({INTERACTIVITY: {"loss": 0.1}, "p90_ttft_ms": {"loss": 0}}, False),
+        # Every measurement has the value 1.
+        ({INTERACTIVITY: {"value": 0.9}, "p90_ttft_ms": {"value": 2}}, True),
+        ({INTERACTIVITY: {"value": 1.1}}, False),
+        ({INTERACTIVITY: {"loss": 0.1}, "p90_ttft_ms": {"value": 0.5}}, False),
+    ],
+)
+def test_a_limit_of_the_user_decides_a_trade_off(limits, kept):
+    answer = {INTERACTIVITY: -0.05, "p90_ttft_ms": -0.03}
+    (trial,) = run_round([answer], "a", **limited(**limits)).trials
+    assert trial["kept"] is kept and trial["trade_offs"] == []
+    assert kept or "breaks the limit" in trial["reason"]
+
+
+def test_a_limit_counts_every_loss_since_the_baseline():
+    limits = limited(**{INTERACTIVITY: {"loss": 0.05}})
+    tested = run_round([{INTERACTIVITY: -0.04}] * 2, "a", **limits)
+    tested.test_kernels([Candidate(1, "b")])
+    assert decisions(tested) == [(["a"], True), (["b"], False)]
+
+
+def test_a_trade_off_is_tested_again_once_the_user_set_a_limit(request_):
+    candidate = Candidate(1, KERNEL.format("0"))
+    trial = {"tested": [candidate.name], "kept": False, "trade_offs": [INTERACTIVITY]}
+    rounds = [{"candidates": [vars(candidate)], "trials": [trial]}]
+    assert eligibility.find_decided(rounds, {}) == [candidate]
+    assert eligibility.find_decided(rounds, {"p90_ttft_ms": {}}) == [candidate]
+    assert eligibility.find_decided(rounds, {INTERACTIVITY: {}}) == []
+    # A later round has decided.
+    rounds.append({"candidates": [vars(candidate)], "trials": [{**trial, "trade_offs": []}]})
+    assert eligibility.find_decided(rounds, {INTERACTIVITY: {}}) == [candidate]
+
+
+def test_a_request_keeps_its_goal_and_what_its_baseline_measured(request_):
+    request_.run(simulate={})
+    with pytest.raises(SystemExit, match="metric tput_per_gpu"):
+        request_.prepare(metric="p90_ttft_ms", simulate={})
+    with pytest.raises(SystemExit, match="did not measure p99_ttft_ms"):
+        request_.prepare(simulate={}, **limited(p99_ttft_ms={"loss": 0}))
+
+
+def test_a_latency_that_falls_twice_falls_by_less_than_the_sum(request_):
+    request_.run(simulate={}, metric="p90_ttft_ms")
+    request_.run(simulate={"a": 0.1}, metric="p90_ttft_ms", goal=0.5)
+    total = request_.run(simulate={"b": 0.1}, metric="p90_ttft_ms", goal=0.5)["total_gain"]
+    assert total == pytest.approx(0.19)
 
 
 def test_kernels_that_are_only_worse_together_keep_the_ones_that_fit():
@@ -666,7 +800,7 @@ def test_the_commit_changes_nothing_when_it_is_repeated_and_never_forces(request
 def test_the_commit_keeps_what_another_worker_added_meanwhile(request_):
     request_.run(simulate={})
     request_.prepare(simulate={"a": 0.05})
-    assert InferenceScenario().main(["run"]) == 0
+    assert InferenceWorker().main(["run"]) == 0
     request_.add_interface("aklr/plugins/new/contract.py")
     assert request_.commit().returncode == 0
     files = request_.files()
@@ -689,9 +823,9 @@ def test_ops_that_were_added_at_once_keep_their_points_in_the_shared_list(reques
     request_.run(simulate={})
     request_.add_interface(cases, list_points("old"))
     request_.prepare(simulate={"a": 0.05})
-    assert InferenceScenario().main(["run"]) == 0
+    assert InferenceWorker().main(["run"]) == 0
     (VERSION / cases).write_text(list_points("old", "mine"))
-    with open("results/commit.patch", "a") as patch:
+    with open("results/files/e2e/commit.patch", "a") as patch:
         patch.write(git(VERSION, "diff", "--", cases) + "\n")
     request_.add_interface(cases, list_points("old", "theirs"))
     done = request_.commit()
@@ -703,7 +837,7 @@ def test_ops_that_were_added_at_once_keep_their_points_in_the_shared_list(reques
 def test_a_change_that_conflicts_with_another_worker_is_not_committed(request_):
     request_.run(simulate={})
     request_.prepare(simulate={"a": 0.05})
-    assert InferenceScenario().main(["run"]) == 0
+    assert InferenceWorker().main(["run"]) == 0
     kernel = next(Path("prepared/candidates").rglob("kernels/**/a.json"))
     request_.add_interface(str(kernel).split("/kernels/")[1])
     tip = git(request_.origin, "rev-parse", BRANCH)
@@ -715,23 +849,34 @@ def test_a_version_is_checked_out_again_after_its_directory_was_removed(request_
     request_.prepare(simulate={})
     Path("noop.py").touch()
     request_.monkeypatch.setenv("HOME", str(request_.directory))
-    script = SHEPHERD / "scenarios/inference/run_on_version.sh"
+    script = SHEPHERD / "scenarios/inference/workers/run_on_version.sh"
     shutil.rmtree("version")
     done = subprocess.run(["bash", script, "noop.py", "HEAD"], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
     assert Path("version/.git").exists()
 
 
-@pytest.mark.parametrize(
-    "path", ["aklr/core/runtime/x.py", ".github/workflows/x.yml", "tests/plugins/../../x"]
-)
-def test_the_commit_refuses_changes_outside_the_plugins(request_, path):
-    request_.run(simulate={})
-    request_.prepare(simulate={"a": 0.05})
-    assert InferenceScenario().main(["run"]) == 0
-    Path("results/commit.patch").write_text(
+def write_change(path):
+    Path("results/files/e2e/commit.patch").write_text(
         f"diff --git a/{path} b/{path}\nnew file mode 100644\n--- /dev/null\n+++ b/{path}\n@@ -0,0 +1 @@\n+x\n"
     )
+
+
+@pytest.mark.parametrize("path", [".github/workflows/x.yml", "tests/plugins/../../x"])
+def test_the_commit_refuses_changes_of_the_workflows(request_, path):
+    request_.run(simulate={})
+    request_.prepare(simulate={"a": 0.05})
+    assert InferenceWorker().main(["run"]) == 0
+    write_change(path)
     tip = git(request_.origin, "rev-parse", BRANCH)
     assert request_.commit().returncode != 0
     assert git(request_.origin, "rev-parse", BRANCH) == tip
+
+
+def test_the_commit_takes_a_change_anywhere_else_in_the_repository(request_):
+    request_.run(simulate={})
+    request_.prepare(simulate={"a": 0.05})
+    assert InferenceWorker().main(["run"]) == 0
+    write_change("aklr/core/x.py")
+    assert request_.commit().returncode == 0
+    assert git(request_.origin, "show", f"{BRANCH}:aklr/core/x.py") == "x"

@@ -136,7 +136,7 @@ With a diagnosis of the round before, check first that the time which was to shr
   "hotspots": [
     {
       "id": "moe-gate",
-      "metric": "total_token_throughput",
+      "metric": "tput_per_gpu",
       "where": "decode, GPU computation: the gate of every expert layer",
       "why": "three launches for each layer, each limited by its launch",
       "call_site": "sglang/srt/models/example.py:120 MoEGate.forward",

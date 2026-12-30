@@ -61,6 +61,10 @@ def parser() -> argparse.ArgumentParser:
             command.add_argument(
                 "--tracelens", type=Path, help="TraceLens checkout, for Triton kernels' shapes"
             )
+            for phase, steps in profile.WINDOWS.items():
+                command.add_argument(
+                    f"--{phase}-steps", type=positive_int, default=steps, help=f"{phase} steps to capture"
+                )
     return root
 
 
@@ -105,7 +109,11 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_CODES["refused"]
     bodies = {
         "measure": lambda session: measure.run(session, args.repeats),
-        "profile": lambda session: profile.run(session, args.tracelens and args.tracelens.resolve()),
+        "profile": lambda session: profile.run(
+            session,
+            args.tracelens and args.tracelens.resolve(),
+            {"prefill": args.prefill_steps, "decode": args.decode_steps},
+        ),
         "served": served.run,
     }
     return EXIT_CODES[session.execute(args.hub, bodies[args.command])]

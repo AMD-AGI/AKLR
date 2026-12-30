@@ -4,14 +4,13 @@ import json
 import subprocess
 from pathlib import Path
 
-from common.reporter import ProgressReporter
-from common.result import Outcome, Result
+from common.worker.result import Outcome, Result
 from mocks.inference_request import schema
-from mocks.issue_167 import ENDINGS, NOISE, SAME_POINTS
+from mocks.issue_167 import ENDINGS, METRICS, NOISE, SAME_POINTS
 from mocks.samples import tokens_of
-from scenarios.inference.decision import METRICS
-from scenarios.inference.version import PREPARED, VERSION, StepError
-from scenarios.inference.workload_cli import NotServedError, group_directory
+from scenarios.inference.workers.version import PREPARED, VERSION, StepError, target_files
+from scenarios.inference.workers.workload import NotServedError, group_directory
+from scenarios.kernel.workers.kernel.checkpoint import read_checkpoint, write_checkpoint
 
 KERNEL = "aklr/plugins/replay/impls/flydsl/{}/0.json"
 
@@ -88,25 +87,25 @@ def target_of(path):
 
 
 class Campaign:
-    """Stands in for KernelCampaign: the agent's kernel is ready at once, or the target ends as `endings` says."""
+    """Stands in for the agents and for accept_kernel: the kernel is ready at once, or the target ends as `endings` says."""
 
     speedups = {}
     # How the next runs of a target end, before it succeeds.
     endings = {}
 
-    def __init__(self, target, devices, model_url):
+    def __init__(self, target):
         self.target = target
 
     def run(self):
-        id, progress = self.target.id, ProgressReporter()
+        id = self.target.id
         ending = self.endings[id].pop(0) if self.endings.get(id) else "success"
         if ending == "failure":
             raise RuntimeError("the kernel is still wrong after the agent's repair")
         if ending == "interrupted":
-            progress.save_checkpoint(id, {"rounds": 3})
+            write_checkpoint(id, {"rounds": 3})
             return Result(target=self.target, outcome=Outcome.INTERRUPTED, reason="the machine's time is up")
         if id in self.endings and "interrupted" in ENDINGS[id]:
-            assert progress.load_checkpoint(id)[0] == {"rounds": 3}
+            assert read_checkpoint(id)[0] == {"rounds": 3}
         speedup, path = self.speedups[id], KERNEL.format(id)
         tokens = tokens_of(id)
         contract = f"{SAME_POINTS.get(id, id)}@1.0"
@@ -131,14 +130,16 @@ class Interface:
     refusals = []
 
     def __init__(self, target, directory):
+        self.target = target
         self.op = f"aklr/plugins/replay/{target.id}"
         self.points = [{"m": tokens_of(target.id)}]
 
     def run(self):
         if self.refusals:
             calls = [{"contract": "moe_gate@1.0", "reason": "no_kernel"}]
-            Path("results").mkdir()
-            Path("results/calls.json").write_text(json.dumps({"served": [], "fallbacks": calls}))
+            files = target_files(self.target)
+            files.mkdir(parents=True)
+            (files / "calls.json").write_text(json.dumps({"served": [], "fallbacks": calls}))
             raise StepError(self.refusals.pop())
         schema = f"{self.op}/impls/flydsl/{Path(self.op).name}/0.json"
         for path, text in {

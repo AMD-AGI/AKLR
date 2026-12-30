@@ -4,10 +4,12 @@ import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from common.dispatch import admit_worker, ask_shepherd, stop_request, wake_shepherd
 from common.github import GitHubError
+from common.request.dispatch import admit_worker, ask_shepherd, stop_request, wake_shepherd
 
-SHEPHERD = "shepherd.lock.yml"
+# The Shepherd of the scenario that the issue names, and the triage.
+SHEPHERD = "inference-orchestrator.lock.yml"
+TRIAGE = "shepherd.lock.yml"
 
 
 class GitHub:
@@ -22,6 +24,7 @@ class GitHub:
         self.artifacts = {}
         self.comments = []
         self.state = "open"
+        self.labels = ["shepherd-inference"]
         self.now = datetime.now(timezone.utc) - timedelta(hours=1)
         self.stubborn_runs = set()
         # What Shepherd was last dispatched with.
@@ -48,10 +51,18 @@ class GitHub:
         self.end(id, conclusion)
         return id
 
+    def label(self, label, sender="ann", type="User"):
+        """A person, or the triage as the App, sets a label, and the request job runs. Returns the workflow it started."""
+        self.labels.append(label)
+        event = {"issue": self._issue(), "label": {"name": label}, "sender": {"login": sender, "type": type}}
+        before = set(self.runs)
+        ask_shepherd(self, event)
+        return [self.runs[id]["path"] for id in set(self.runs) - before]
+
     def ask(self, body="/shepherd go on"):
         """A person writes a comment, and the request job runs. Returns whether it started a round."""
         self.say(body)
-        event = {"issue": {"number": 42}, "comment": self.comments[-1], "sender": {"login": "ann"}}
+        event = {"issue": self._issue(), "comment": self.comments[-1], "sender": {"login": "ann"}}
         before = len(self.runs)
         ask_shepherd(self, event)
         return len(self.runs) > before
@@ -62,7 +73,7 @@ class GitHub:
 
     def dispatch(self, *targets, by_person=False, issue="42", branch="main", commit="0"):
         """Start a Worker. Returns its id, or why its plan job refused it."""
-        id = self._add_run(f"Example #{issue or 0}", "kernel-campaign.yml", branch, commit)
+        id = self._add_run(f"Example #{issue or 0}", "kernel-worker.yml", branch, commit)
         targets = json.dumps([{"id": target} for target in targets])
         context = "" if by_person else json.dumps({"run_id": "1"})
         self.monkeypatch.chdir(self.directory)
@@ -144,7 +155,10 @@ class GitHub:
             return {"permission": "write" if login == "ann" else "read"}
         if path != "issues/42":
             return {"state": "closed"}
-        return {"number": 42, "state": self.state}
+        return self._issue()
+
+    def _issue(self):
+        return {"number": 42, "state": self.state, "labels": [{"name": label} for label in self.labels]}
 
     def list(self, path, key=None):
         if key == "jobs":
@@ -174,7 +188,7 @@ class GitHub:
         if path.endswith("/dispatches"):
             assert body["ref"] == "main" and body["inputs"]["issue"] == "42"
             self.inputs = body["inputs"]
-            self._add_run("Shepherd #42", SHEPHERD)
+            self._add_run("Shepherd #42", path.split("/")[2])
         elif path.endswith("/cancel"):
             id = int(path.split("/")[2])
             if id in self.stubborn_runs:

@@ -7,6 +7,7 @@ import re
 import shlex
 import subprocess
 import sys
+from fnmatch import fnmatch
 from pathlib import Path
 
 import pytest
@@ -16,39 +17,99 @@ ROOT = Path(__file__).resolve().parents[3]
 SHEPHERD = ROOT / "harness/automations/shepherd"
 sys.path.insert(0, str(SHEPHERD))
 
-from common.progress.evidence import HANDOFF
-from common.worker_run import worker_workflows
+from common.request.evidence import HANDOFF
+from common.request.facts import QUESTION
+from common.request.worker_run import scenario_shepherds, shepherd_workflows, worker_workflows
+from scenarios.inference.workers.plugin.check import AGENT_PATCH, agent_files
+from scenarios.inference.workers.plugin.target import PluginTarget
 
-_, FRONTMATTER, BODY = (SHEPHERD / "shepherd.md").read_text().split("---\n", 2)
-FRONTMATTER = yaml.safe_load(FRONTMATTER)
-EVENTS = yaml.safe_load((SHEPHERD / "shepherd-events.yml").read_text())
+
+def read_workflow(path):
+    """The settings and the prompt of an agentic workflow's source."""
+    _, settings, body = (SHEPHERD / path).read_text().split("---\n", 2)
+    return yaml.safe_load(settings), body
+
+
+# The triage, whose table has every scenario.
+TRIAGE, TRIAGE_BODY = read_workflow("workflows/shepherd.md")
+# What the Shepherd of every scenario imports.
+FRONTMATTER, BODY = read_workflow("workflows/shared/shepherd-scenario.md")
+EVENTS = yaml.safe_load((SHEPHERD / "workflows/shepherd-events.yml").read_text())
 ROWS = [
     [cell.strip().strip("`") for cell in line.strip("|").split("|")]
-    for line in BODY.splitlines()
+    for line in TRIAGE_BODY.splitlines()
     if line.startswith("| `")
 ]
 SCENARIOS = [row[0] for row in ROWS]
-WORKERS = FRONTMATTER["safe-outputs"]["dispatch-workflow"]["workflows"]
+SHEPHERDS = {name: read_workflow(f"workflows/{name}-orchestrator.md") for name in SCENARIOS}
+WORKERS = [name.removesuffix(".yml") for name in worker_workflows()]
 COMMON_INPUTS = {"issue", "targets", "reason", "aw_context"}
 
 
 def source(name):
     """The source of a workflow, wherever it lies."""
-    (path,) = [
-        *SHEPHERD.glob(name),
-        *SHEPHERD.glob(f"scenarios/*/{name}"),
-    ]
+    (path,) = SHEPHERD.rglob(name)
     return path.read_text()
 
 
-def test_every_scenario_has_a_row_a_playbook_and_a_worker_that_wakes_shepherd():
-    # A playbook may use more Workers than the one its row names.
-    assert SCENARIOS and {row[3] for row in ROWS} <= set(WORKERS)
-    for scenario, asks, not_this, _, playbook in ROWS:
+def test_every_scenario_has_a_row_a_label_and_a_shepherd():
+    labels = [f"shepherd-{scenario}" for scenario in SCENARIOS]
+    assert SCENARIOS and [row[1] for row in ROWS] == labels
+    # The triage can set the label of every scenario, and the program starts the workflow of that scenario.
+    assert TRIAGE["safe-outputs"]["add-labels"]["allowed"] == labels
+    shepherds = [f"{scenario}-orchestrator" for scenario in SCENARIOS]
+    assert scenario_shepherds() == dict(sorted(zip(labels, shepherds)))
+    assert shepherd_workflows() == [TRIAGE["name"], *sorted(shepherds)]
+    dispatched = set()
+    for scenario, label, asks, not_this in ROWS:
         assert asks and not_this
-        assert (ROOT / playbook).parent == SHEPHERD / "scenarios" / scenario and (ROOT / playbook).is_file()
+        settings, body = SHEPHERDS[scenario]
+        assert settings["name"] == scenario_shepherds()[label] and settings["imports"] == [
+            "shared/shepherd-scenario.md"
+        ]
+        # After the shared part comes that of the scenario.
+        assert body.lstrip().startswith(f"# The scenario `{scenario}`: ")
+        dispatched |= set(settings["safe-outputs"]["dispatch-workflow"]["workflows"])
+    assert dispatched == set(WORKERS)
     # YAML 1.1 reads the key `on` as True.
-    assert EVENTS[True]["workflow_run"]["workflows"] == ["shepherd", *WORKERS]
+    assert EVENTS[True]["workflow_run"]["workflows"] == [TRIAGE["name"], *shepherds, *WORKERS]
+
+
+def test_the_triage_only_labels_or_asks_and_an_issue_template_names_each_scenario():
+    outputs = TRIAGE["safe-outputs"]
+    assert outputs.keys() - {"report-failure-as-issue", "github-app", "threat-detection"} == {
+        "add-labels",
+        "add-comment",
+    }
+    assert (
+        outputs["add-labels"]["max"]
+        == outputs["add-labels"]["max-labels"]
+        == outputs["add-comment"]["max"]
+        == 1
+    )
+    assert "bash" not in TRIAGE["tools"]
+    # The dashboard points a person to the question by this heading.
+    assert f"## {QUESTION}: " in TRIAGE_BODY
+    for scenario in SCENARIOS:
+        template = yaml.safe_load((ROOT / f".github/ISSUE_TEMPLATE/shepherd-{scenario}.yml").read_text())
+        assert template["labels"] == [f"shepherd-{scenario}"]
+
+
+def test_the_shepherds_differ_only_in_what_is_their_scenarios():
+    """gh-aw takes some settings only from the importing workflow, so every Shepherd repeats them."""
+
+    def repeated(scenario):
+        settings = dict(SHEPHERDS[scenario][0])
+        outputs = settings.pop("safe-outputs")
+        assert outputs.keys() == {"dispatch-workflow"}
+        for own in ("name", "description", "network"):
+            settings.pop(own, None)
+        return settings, {**outputs["dispatch-workflow"], "workflows": None}
+
+    first, *others = SCENARIOS
+    assert all(repeated(scenario) == repeated(first) for scenario in others)
+    # What gh-aw would take from only one of two sources is in the shared part alone.
+    assert "dispatch-workflow" not in FRONTMATTER["safe-outputs"] and "steps" in FRONTMATTER["safe-outputs"]
 
 
 @pytest.mark.parametrize("name", WORKERS)
@@ -65,14 +126,14 @@ def test_a_worker_takes_the_common_inputs_and_uses_the_common_steps(name):
     if shared := worker["jobs"]["plan"].get("uses"):
         jobs += yaml.safe_load(source(Path(shared).name))["jobs"].values()
     used = {step.get("uses") for job in jobs for step in job.get("steps", [])}
-    assert {
-        f"./harness/automations/shepherd/common/actions/{action}" for action in ("plan", "finish")
-    } <= used
+    assert {f"./harness/automations/shepherd/actions/{action}" for action in ("plan", "finish")} <= used
     *_, files, script, results = [
-        step for step in worker["jobs"]["worker"]["steps"] if step.get("with", {}).get("name") != "traces"
+        step
+        for step in worker["jobs"]["worker"]["steps"]
+        if not step.get("with", {}).get("name", "").startswith("traces")
     ]
     assert files["with"] == {"name": "worker-files"}
-    assert "common/progress/publisher.cjs" in script["with"]["script"]
+    assert "common/worker/publisher.cjs" in script["with"]["script"]
     assert {"COMMAND", "GROUP", "MINUTES"} <= set(script["env"])
     assert results["if"] == "always()" and results["with"]["path"] == "results/"
     assert "!endsWith(github.actor, '[bot]')" in worker["jobs"].get("deliver", {}).get(
@@ -90,6 +151,16 @@ def test_a_step_in_a_container_needs_neither_bash_nor_a_local_action(name):
             assert not step.get("uses", "").startswith("./"), step
 
 
+def test_shepherd_is_started_by_the_app():
+    """GitHub sends no event for the end of a run that a workflow's own token started: three failed rounds of issue 193
+    were never repeated."""
+    for job, command in (("request", "ask"), ("wake", "wake")):
+        (step,) = [
+            step for step in EVENTS["jobs"][job]["steps"] if f"dispatch {command}" in step.get("run", "")
+        ]
+        assert step["env"] == {"GH_TOKEN": "${{ steps.app.outputs.token }}"}
+
+
 def test_a_published_job_uses_only_steps_that_it_has():
     """gh-aw v1.4.8 lets a job use the App token of `on.github-app` without the step that creates it."""
     for path in sorted((ROOT / ".github/workflows").glob("*.lock.yml")):
@@ -105,6 +176,83 @@ def test_the_common_code_names_no_scenario():
     for path in common:
         for name in SCENARIOS:
             assert name not in path.read_text().lower(), f"{path} names the scenario {name}"
+
+
+def test_shepherd_uses_the_code_of_no_scenario_by_its_name():
+    """What a scenario runs before and after a round of Shepherd is its prepare_round.sh and check_round.sh."""
+    shared = [*(SHEPHERD / "workflows/shared").iterdir(), *(SHEPHERD / "actions").rglob("*.yml")]
+    for path in (*shared, SHEPHERD / "common/request/prepare_shepherd.sh"):
+        used = set(re.findall(r"scenarios[./][a-z_]+[./][\w./-]+", path.read_text()))
+        assert not used, f"{path} uses {used}"
+    hooks = sorted(path.name for path in SHEPHERD.glob("scenarios/*/*_round.sh"))
+    assert hooks == ["check_round.sh", "prepare_round.sh"]
+
+
+def test_every_scenario_has_the_same_layout():
+    for scenario in (path for path in (SHEPHERD / "scenarios").iterdir() if path.is_dir()):
+        directories = {path.name for path in scenario.iterdir() if path.is_dir()} - {"__pycache__"}
+        assert directories <= {"workers", "acceptance"}, scenario
+        workers = [
+            path for path in scenario.glob("workers/*") if path.is_dir() and path.name != "__pycache__"
+        ]
+        for worker in workers:
+            workflow = f"{worker.name}-worker"
+            assert workflow in WORKERS and (SHEPHERD / f"workflows/{workflow}.yml").is_file(), worker
+            assert all((worker / name).is_file() for name in ("worker.py", "target.py")), worker
+        # Only a scenario that a Shepherd drives has Workers.
+        assert bool(workers) == (scenario.name in SCENARIOS), scenario
+        files = {path.name for path in scenario.iterdir() if path.is_file()}
+        hooks = {"prepare_round.sh", "check_round.sh"}
+        assert files <= {"AGENTS.md", "dashboard.py", "hotspot_status.py"} | hooks, scenario
+    assert len(list(SHEPHERD.glob("scenarios/*/workers/*/worker.py"))) == len(WORKERS)
+
+
+def test_every_workflow_lies_in_workflows_as_github_has_them():
+    """workflows/ has the layout of .github/workflows: the workflows at the top, and in shared/ what several import."""
+    workflows = SHEPHERD / "workflows"
+    assert [path.name for path in workflows.iterdir() if path.is_dir()] == ["shared"]
+    for path in (path for path in SHEPHERD.rglob("*") if path.suffix in {".md", ".yml"}):
+        if path.name.endswith(".zh.md"):
+            assert path.with_name(path.name.replace(".zh.md", ".md")).is_file(), path
+        elif path.name != "action.yml":
+            is_workflow = path.suffix == ".yml" or path.read_text().startswith("---\n")
+            assert is_workflow == (workflows in path.parents), path
+
+
+def test_no_scenario_uses_the_code_of_another():
+    for path in (SHEPHERD / "scenarios").rglob("*.py"):
+        scenario = path.relative_to(SHEPHERD / "scenarios").parts[0]
+        used = set(re.findall(r"^\s*(?:from|import) scenarios\.(\w+)", path.read_text(), re.MULTILINE))
+        assert used <= {scenario}, path
+
+
+def test_the_code_of_a_worker_does_not_use_that_of_the_request():
+    for path in (SHEPHERD / "common/worker").glob("*.py"):
+        assert "common.request" not in path.read_text(), path
+
+
+@pytest.mark.parametrize("workflow", ["shared/shepherd-scenario.md", "diagnose-stops.md"])
+def test_a_repair_may_change_any_file_in_a_draft_but_of_github_only_the_workflows(workflow):
+    settings = yaml.safe_load((SHEPHERD / "workflows" / workflow).read_text().split("---\n", 2)[1])
+    outputs = settings["safe-outputs"]
+    assert outputs["create-pull-request"]["draft"] is True and "merge-pull-request" not in outputs
+    for name in {"create-pull-request", "push-to-pull-request-branch"} & outputs.keys():
+        output = outputs[name]
+        assert "allowed-files" not in output and output["allow-workflows"] is True
+        protected = output["protected-files"]
+        assert protected["policy"] == "blocked"
+        assert [path for path in protected["exclude"] if ".github" in path] == ["/.github/workflows/*.yml"]
+
+
+def test_every_output_that_changes_files_protects_the_same_ones():
+    """gh-aw has no place to say it once: an output that was forgotten would allow what the others refuse."""
+    protections = [
+        output["protected-files"]
+        for workflow in ("shared/shepherd-scenario.md", "diagnose-stops.md")
+        for output in read_workflow(f"workflows/{workflow}")[0]["safe-outputs"].values()
+        if isinstance(output, dict) and "protected-files" in output
+    ]
+    assert len(protections) == 3 and all(protection == protections[0] for protection in protections)
 
 
 def bash(script, directory, answers=None, **environment):
@@ -133,10 +281,6 @@ def bash(script, directory, answers=None, **environment):
     return done.returncode, calls
 
 
-def test_the_shared_code_knows_every_worker():
-    assert worker_workflows() == [f"{name}.yml" for name in WORKERS]
-
-
 @pytest.mark.parametrize("title, issue", [("Example #42", "42"), ("Comment #42", "42"), ("Example #0", None)])
 def test_a_changed_run_redraws_the_dashboard_of_its_thread(tmp_path, title, issue):
     script = EVENTS["jobs"]["dashboard"]["steps"][0]["run"]
@@ -148,7 +292,7 @@ def test_a_changed_run_redraws_the_dashboard_of_its_thread(tmp_path, title, issu
 
 
 def test_only_shepherd_writes_the_comments_of_a_request():
-    finish = (SHEPHERD / "common/actions/finish/action.yml").read_text()
+    finish = (SHEPHERD / "actions/finish/action.yml").read_text()
     assert "comment" not in finish
     for name in WORKERS:
         job = yaml.safe_load(source(f"{name}.yml"))["jobs"]["finish"]
@@ -160,10 +304,10 @@ def test_requests_and_wakes_start_rounds_one_after_the_other():
     assert jobs["request"]["concurrency"] == jobs["wake"]["concurrency"]
     # A request that waits must not be dropped for a newer one, which may be of another issue.
     assert jobs["wake"]["concurrency"]["queue"] == "max"
-    assert jobs["request"]["steps"][-1]["run"] == "python3 -m common.dispatch ask"
+    assert jobs["request"]["steps"][-1]["run"] == "python3 -m common.request.dispatch ask"
 
 
-PLAN = yaml.safe_load((SHEPHERD / "common/actions/plan/action.yml").read_text())["runs"]["steps"]
+PLAN = yaml.safe_load((SHEPHERD / "actions/plan/action.yml").read_text())["runs"]["steps"]
 
 
 @pytest.mark.parametrize(
@@ -261,34 +405,25 @@ def test_a_worker_runs_a_repair_only_of_its_own_request(tmp_path, ref, allowed):
 
 
 PULL_REQUEST_GUARD = FRONTMATTER["safe-outputs"]["steps"][1]["run"]
-KERNEL = "aklr/plugins/a/impls/a.json"
-SCRIPT = "harness/automations/shepherd/common/target.py"
 
 
 @pytest.mark.parametrize(
-    "branch, file, allowed",
+    "branch, allowed",
     [
-        ("shepherd/fix-42", SCRIPT, True),
-        ("shepherd/deliver-42", KERNEL, True),
-        ("shepherd/deliver-42", "tests/plugins/a/cases.py", True),
-        ("shepherd/fix-42", KERNEL, False),
-        # A delivery may have merged main. Its acceptance checks what it changes, by the versions themselves.
-        ("shepherd/deliver-42", SCRIPT, True),
-        ("shepherd/fix-43", SCRIPT, False),
-        ("shepherd/deliver-43", KERNEL, False),
-        # The change is not where it is expected.
-        ("shepherd/fix-42", None, False),
+        ("shepherd/fix-42", True),
+        ("shepherd/deliver-42", True),
+        ("shepherd/fix-43", False),
+        ("shepherd/deliver-43", False),
+        ("main", False),
+        (None, False),
     ],
 )
 @pytest.mark.parametrize("type", ["create_pull_request", "push_to_pull_request_branch"])
-def test_a_branch_of_the_request_gets_only_the_files_it_is_for(tmp_path, type, branch, file, allowed):
+def test_shepherd_changes_only_the_branches_of_its_request(tmp_path, type, branch, allowed):
     output = tmp_path / "output.json"
     output.write_text(json.dumps({"items": [{"type": type, "branch": branch, "pull_request_number": 9}]}))
-    if file:
-        patch = tmp_path / f"aw-{branch.replace('/', '-')}.patch"
-        patch.write_text(f"diff --git a/{file} b/{file}\n+x\n")
-    environment = {"GITHUB_REPOSITORY": "o/r", "PATCHES": str(tmp_path), **TRUSTED}
     answers = {"api repos/o/r/pulls/9": f"{branch}\n"}
+    environment = {"GITHUB_REPOSITORY": "o/r", **TRUSTED}
     code, _ = bash(PULL_REQUEST_GUARD, tmp_path, answers, GH_AW_AGENT_OUTPUT=str(output), **environment)
     assert (code == 0) == allowed
 
@@ -308,8 +443,7 @@ def test_shepherd_changes_only_the_pull_requests_of_its_request(tmp_path, type, 
     output = tmp_path / "output.json"
     item = {"type": type, "pull_request_number": 9, "branch": "shepherd/fix-42"}
     output.write_text(json.dumps({"items": [item]}))
-    (tmp_path / "aw-shepherd-fix-42.patch").write_text("diff --git a/harness/a b/harness/a\n")
-    environment = {"GITHUB_REPOSITORY": "o/r", "PATCHES": str(tmp_path), **TRUSTED}
+    environment = {"GITHUB_REPOSITORY": "o/r", **TRUSTED}
     answers = {"api repos/o/r/pulls/9": f"{head}\n"}
     code, _ = bash(PULL_REQUEST_GUARD, tmp_path, answers, GH_AW_AGENT_OUTPUT=str(output), **environment)
     assert (code == 0) == allowed
@@ -317,30 +451,34 @@ def test_shepherd_changes_only_the_pull_requests_of_its_request(tmp_path, type, 
 
 @pytest.mark.parametrize("head, is_ready", [("a1", True), ("b2", False)])
 def test_a_delivery_is_ready_only_as_it_was_accepted(tmp_path, head, is_ready):
-    job = yaml.safe_load(source("inference-campaign.yml"))["jobs"]["ready"]
+    job = yaml.safe_load(source("inference-worker.yml"))["jobs"]["ready"]
     environment = {"GITHUB_REPOSITORY": "o/r", "BRANCH": "shepherd/deliver-42", "VERSION": "a1"}
     code, calls = bash(job["steps"][-1]["run"], tmp_path, {"pr list": f"9 {head}\n"}, **environment)
     assert (code == 0) == is_ready and any(call.startswith("pr ready 9") for call in calls) == is_ready
 
 
-def test_a_repair_cannot_change_a_published_workflow_or_what_only_a_person_may():
-    outputs = FRONTMATTER["safe-outputs"]
-    patterns = outputs["create-pull-request"]["allowed-files"]
-    assert patterns == outputs["push-to-pull-request-branch"]["allowed-files"]
-    # A workflow's source has no effect until a person compiled it. An action has one at once.
-    sources = [pattern for pattern in patterns if pattern.endswith((".yml", "*.md"))]
-    scenarios = (
-        "harness/automations/shepherd/scenarios/kernel/*.",
-        "harness/automations/shepherd/scenarios/inference/*.",
-    )
-    assert sources and all(pattern.startswith(scenarios) for pattern in sources)
-    assert not [pattern for pattern in patterns if ".github" in pattern or "diagnose-stops" in pattern]
-    assert not [pattern for pattern in patterns if pattern.startswith("measured")]
-    # These lie among the files a repair may change, so every run on a repair compares them with main.
+@pytest.mark.parametrize("is_changed", [True, False])
+def test_a_run_says_when_a_repair_changed_the_acceptance_that_judges_it(tmp_path, is_changed):
     steps = yaml.safe_load(source("prepare-inference-version.yml"))["jobs"]["prepare"]["steps"]
     (check,) = [step for step in steps if step.get("if") == "github.ref != 'refs/heads/main'"]
-    assert "git diff --exit-code origin/main HEAD -- decision.py acceptance.py" in check["run"]
-    assert steps.index(check) == 1
+    repository = tmp_path / "repository"
+    file = repository / "harness/automations/shepherd/scenarios/inference/acceptance/decision.py"
+    file.parent.mkdir(parents=True)
+
+    def git(*arguments):
+        identity = ("-c", "user.name=t", "-c", "user.email=t")
+        subprocess.run(["git", *identity, *arguments], cwd=repository, check=True, capture_output=True)
+
+    file.write_text("old")
+    git("init", "-q")
+    git("add", ".")
+    git("commit", "-qm", "main")
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
+    (file if is_changed else repository / "other.py").write_text("new")
+    git("add", ".")
+    git("commit", "-qm", "repair")
+    run = subprocess.run(["bash", "-e", "-c", check["run"]], cwd=repository, capture_output=True, text=True)
+    assert run.returncode == 0 and ("::warning::" in run.stdout) == is_changed
 
 
 @pytest.mark.parametrize("name", WORKERS)
@@ -353,10 +491,20 @@ def test_a_worker_starts_from_main_or_a_repair_of_its_issue(name):
     assert "needs.plan.result != 'skipped'" in jobs["finish"]["if"]
 
 
-def test_every_issue_has_a_session_and_a_group_of_its_own():
-    lock = yaml.safe_load((ROOT / ".github/workflows/shepherd.lock.yml").read_text())
+@pytest.mark.parametrize(
+    "name", ["shepherd", "diagnose-stops", *(f"{scenario}-orchestrator" for scenario in SCENARIOS)]
+)
+def test_every_agent_sends_the_key_as_the_models_gateway_expects_it(name):
+    """gh-aw v1.4.8 ignores `sandbox` in an imported file without a warning, and the gateway then refuses every call."""
+    lock = (ROOT / f".github/workflows/{name}.lock.yml").read_text()
+    assert "Ocp-Apim-Subscription-Key" in lock
+
+
+@pytest.mark.parametrize("scenario", SCENARIOS)
+def test_every_issue_has_a_session_and_a_group_of_its_own(scenario):
+    lock = yaml.safe_load((ROOT / f".github/workflows/{scenario}-orchestrator.lock.yml").read_text())
     assert FRONTMATTER["engine"]["durable"]["retention-days"] == 65
-    assert lock["concurrency"]["group"] == "gh-aw-durable-shepherd-${{ inputs.issue }}"
+    assert lock["concurrency"]["group"] == f"gh-aw-durable-{scenario}-orchestrator-${{{{ inputs.issue }}}}"
 
 
 def test_a_comment_on_a_stack_upgrade_is_handed_over_with_the_person_who_asked(tmp_path):
@@ -412,27 +560,30 @@ def test_only_a_stack_upgrade_of_shepherd_is_maintained_as_an_unedited_comment_a
     assert not accepted or (tmp_path / "state/request.md").read_text() == "fix it\n"
 
 
-@pytest.mark.parametrize("name", ["inference-campaign", "plugin-campaign", "experiment-campaign"])
+@pytest.mark.parametrize("name", ["inference-worker", "plugin-worker", "experiment-worker"])
 def test_code_that_an_agent_wrote_runs_without_secrets_and_with_a_token_that_only_reads(name):
     worker = yaml.safe_load(source(f"{name}.yml"))["jobs"]["worker"]
     assert worker["permissions"] == {"contents": "read"} and "environment" not in worker
     assert "secrets." not in json.dumps(worker) and "github.token" not in json.dumps(worker)
 
 
-@pytest.mark.parametrize(
-    "agent, worker, job, file",
-    [
-        ("add-aklr-plugin", "plugin-campaign", "worker", "plugin/plugin.patch"),
-    ],
-)
-def test_a_file_that_an_agent_uploads_is_downloaded_to_where_it_is_read(agent, worker, job, file):
-    text = source(f"{agent}.md")
+def test_a_file_that_an_agent_uploads_is_downloaded_to_where_it_is_read():
+    text = source("add-aklr-plugin.md")
     allowed = yaml.safe_load(text.split("---")[1])["safe-outputs"]["upload-artifact"]["allowed-paths"]
-    steps = yaml.safe_load(source(f"{worker}.yml"))["jobs"][job]["steps"]
-    folder = allowed[0].removesuffix("/**")
+    jobs = yaml.safe_load(source("plugin-worker.yml"))["jobs"]
+    hotspot = {"id": "moe", "call_site": "moe.py:120 forward"}
+    target = PluginTarget.from_dict(
+        {"id": "plugin-moe", "workload": "m/t/f/w", "concurrency": 1, "hotspot": hotspot}
+    )
+    # A run has an agent for each target, which leaves its files in a directory of that target's name.
+    folder = jobs["write"]["with"]["directory"]
+    assert folder.replace("${{ matrix.targets[0].id }}", target.id) == str(agent_files(target))
+    assert f"${{{{ inputs.directory }}}}/{AGENT_PATCH}" in text
+    assert fnmatch(f"{agent_files(target)}/{AGENT_PATCH}", allowed[0])
+    steps = jobs["worker"]["steps"]
     (download,) = (step["with"] for step in steps if step.get("with", {}).get("name") == folder)
     # The artifact keeps the path of the file in the agent's workspace.
-    assert Path(download.get("path", "."), folder, Path(file).name) == Path(file)
+    assert "path" not in download
 
 
 def test_a_round_leaves_files_for_the_later_ones_only_when_it_was_not_cut_off():
@@ -453,9 +604,11 @@ def test_plugin_agents_of_different_runs_work_at_the_same_time():
     [(["gate", "norm"], {}, True), (["gate"], {}, False), (["gate"], {"norm": "follows gate"}, True)],
 )
 def test_nothing_is_dispatched_while_a_hotspot_is_forgotten(tmp_path, dispatched, deferred, allowed):
-    job = yaml.safe_load((ROOT / ".github/workflows/shepherd.lock.yml").read_text())["jobs"]["safe_outputs"]
+    job = yaml.safe_load((ROOT / ".github/workflows/inference-orchestrator.lock.yml").read_text())["jobs"][
+        "safe_outputs"
+    ]
     names = [step.get("name") for step in job["steps"]]
-    (check,) = [step for step in job["steps"] if step.get("name", "").startswith("Refuse a round")]
+    (check,) = [step for step in job["steps"] if step.get("name", "").startswith("Let the scenario check")]
     fetch = "Download the handoff of this round"
     assert names.index(fetch) < names.index(check["name"]) < names.index("Process Safe Outputs")
 
@@ -477,7 +630,18 @@ def test_nothing_is_dispatched_while_a_hotspot_is_forgotten(tmp_path, dispatched
         "api --paginate --slurp repos/o/r/actions": '[{"workflow_runs": []}]',
         "api repos/o/r/actions/runs/20": '{"run_started_at": "2026-12-26T00:00:00Z"}',
     }
-    environment = {"GITHUB_REPOSITORY": "o/r", "GITHUB_SHA": "a1", "GITHUB_RUN_ID": "20", **TRUSTED}
-    script = f'gh() {{ case "$2" in */tarball/*) cat {tmp_path}/archive ;; *) command gh "$@" ;; esac; }}\n'
-    code, _ = bash(script + check["run"], tmp_path, answers, GH_AW_AGENT_OUTPUT=str(output), **environment)
+    environment = {"GITHUB_REPOSITORY": "o/r", "GITHUB_SHA": "a1", "GITHUB_RUN_ID": "20", "ISSUE": "42"}
+    environment["HANDOFF"] = str(handoff)
+    script = f'gh() {{ case "$2" in */tarball/*) cat {tmp_path}/archive ;; *) command gh "$@" ;; esac; }}\nexport -f gh\n'
+    environment["GH_AW_AGENT_OUTPUT"] = str(output)
+    code, _ = bash(
+        script + check["run"], tmp_path, answers, GITHUB_WORKFLOW="inference-orchestrator", **environment
+    )
     assert (code == 0) == allowed
+    # Only the scenario of the request checks: the Shepherd of one that has no check passes.
+    other = tmp_path / "kernel"
+    other.mkdir()
+    code, _ = bash(
+        script + check["run"], other, answers, GITHUB_WORKFLOW="kernel-orchestrator", **environment
+    )
+    assert code == 0

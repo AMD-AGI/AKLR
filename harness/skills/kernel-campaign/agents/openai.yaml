@@ -1,0 +1,4 @@
+interface:
+  display_name: "Kernel Campaign"
+  short_description: "Optimize many AKLR kernels in parallel on one machine"
+  default_prompt: "Use $kernel-campaign to make these AKLR kernels faster."

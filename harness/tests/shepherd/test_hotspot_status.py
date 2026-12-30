@@ -10,7 +10,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "automations/shepherd"))
 
-from common.progress import evidence
+from common.request import evidence
 from scenarios.inference import hotspot_status
 from scenarios.inference.hotspot_status import find_handled_hotspots, save_status
 
@@ -62,9 +62,14 @@ def test_a_hotspot_is_handled_by_a_kernel_run_or_a_running_interface_run(runs, h
     assert find_handled_hotspots(runs, START).get("gate") == handled
 
 
-def check(directory, *arguments, diagnosed=("gate", "norm"), handled=()):
+def check(directory, *arguments, diagnosed=("gate", "norm"), handled=(), deferred=()):
     status = directory / "status.json"
-    status.write_text(json.dumps({"diagnosed": diagnosed, "handled": dict.fromkeys(handled, "run 1")}))
+    saved = {
+        "diagnosed": diagnosed,
+        "handled": dict.fromkeys(handled, "run 1"),
+        "deferred": dict.fromkeys(deferred, "waits"),
+    }
+    status.write_text(json.dumps(saved))
     handoff = str(directory / "handoff")
     hotspot_status.main(["check", "--status", str(status), "--handoff", handoff, *arguments])
 
@@ -84,6 +89,16 @@ def test_every_hotspot_is_handled_dispatched_or_deferred_with_a_reason(tmp_path)
         check(tmp_path)
 
 
+def test_a_round_that_only_waits_need_not_repeat_the_reasons(tmp_path):
+    """Round 52267867353 of issue 193 was refused for that, with six kernel runs at work."""
+    check(tmp_path, handled=["norm"], deferred=["gate"])
+    with pytest.raises(SystemExit, match=": gate$"):
+        check(tmp_path, "--targets", json.dumps([{"id": "n", "hotspot": "norm"}]), deferred=["gate"])
+    write_handoff(tmp_path, "hotspots.json", {"hotspots": [{"id": "gate"}]})
+    with pytest.raises(SystemExit, match=": gate$"):
+        check(tmp_path, deferred=["gate"])
+
+
 def test_the_diagnosis_of_this_round_replaces_the_one_before(tmp_path):
     write_handoff(tmp_path, "hotspots.json", {"hotspots": [{"id": "router"}]})
     with pytest.raises(SystemExit, match=": router$"):
@@ -94,11 +109,24 @@ def test_a_request_without_a_diagnosis_forgets_nothing(tmp_path):
     check(tmp_path, diagnosed=())
 
 
-@pytest.mark.parametrize("issue, diagnosed", [(7, ["gate"]), (8, [])])
-def test_the_newest_diagnosis_of_the_request_counts(monkeypatch, tmp_path, issue, diagnosed):
+@pytest.mark.parametrize(
+    "issue, runs, diagnosed, deferred",
+    [
+        (7, [worker_run(1, {"id": "k"})], ["gate"], {"gate": "x"}),
+        # What the hotspot waited for has ended.
+        (7, [worker_run(1, {"id": "k"}, -5)], ["gate"], {}),
+        (8, [], [], {}),
+    ],
+)
+def test_the_newest_diagnosis_and_reasons_of_the_request_count(
+    monkeypatch, tmp_path, issue, runs, diagnosed, deferred
+):
     handoffs = {
         9: {"handoff/hotspots.json": {"hotspots": [{"id": "old"}]}},
-        10: {"handoff/hotspots.json": {"hotspots": [{"id": "gate"}]}},
+        10: {
+            "handoff/hotspots.json": {"hotspots": [{"id": "gate"}]},
+            "handoff/deferred_hotspots.json": {"gate": "old"},
+        },
         11: {"handoff/deferred_hotspots.json": {"gate": "x"}},
     }
 
@@ -109,11 +137,12 @@ def test_the_newest_diagnosis_of_the_request_counts(monkeypatch, tmp_path, issue
         def download_artifact(self, artifact, directory):
             for name, content in artifact["files"].items():
                 file = Path(directory, name)
-                file.parent.mkdir(parents=True)
+                file.parent.mkdir(parents=True, exist_ok=True)
                 file.write_text(json.dumps(content))
 
     shepherd_runs = {7: [{"id": id} for id in handoffs], 8: []}
     monkeypatch.setattr(evidence, "rounds_by_issue", lambda _: shepherd_runs)
-    monkeypatch.setattr(hotspot_status, "worker_runs", lambda *_: [])
+    monkeypatch.setattr(hotspot_status, "worker_runs", lambda *_: runs)
     save_status(Repository(), issue, tmp_path / "status.json")
-    assert json.loads((tmp_path / "status.json").read_text()) == {"diagnosed": diagnosed, "handled": {}}
+    status = json.loads((tmp_path / "status.json").read_text())
+    assert status == {"diagnosed": diagnosed, "handled": {}, "deferred": deferred}

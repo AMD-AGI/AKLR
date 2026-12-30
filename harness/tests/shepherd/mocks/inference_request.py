@@ -8,8 +8,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
 SHEPHERD = ROOT / "harness/automations/shepherd"
-from scenarios.inference import prepare
-from scenarios.inference.inference_scenario import InferenceScenario
+from scenarios.inference.workers import prepare
+from scenarios.inference.workers.inference.worker import InferenceWorker
 
 BRANCH = "shepherd/inference-7"
 KERNEL = "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a/{}.json"
@@ -93,12 +93,12 @@ class Request:
         self.monkeypatch.chdir(self.job)
         self.monkeypatch.setenv("GITHUB_RUN_ID", str(run_id))
         self.monkeypatch.setenv("GITHUB_SHA", git(self.origin, "rev-parse", "main"))
-        self.monkeypatch.setenv("GITHUB_WORKFLOW", "inference-campaign")
+        self.monkeypatch.setenv("GITHUB_WORKFLOW", "inference-worker")
         self.monkeypatch.setenv("GITHUB_OUTPUT", str(self.job / "output"))
         self.monkeypatch.setenv("SHEPHERD_RESULTS", str(self.job / "results"))
         targets = json.dumps([{**TARGET, **fields}])
         self.monkeypatch.setenv("INPUTS", json.dumps({"targets": targets, "issue": "1"}))
-        InferenceScenario().main(["plan"])
+        InferenceWorker().main(["plan"])
         prepare.main()
         self.monkeypatch.setenv(
             "GROUP_TARGETS", json.dumps(json.loads(Path("plan.json").read_text())["targets"])
@@ -108,7 +108,7 @@ class Request:
     def run(self, **fields):
         """All jobs of one run. Returns the details of its result."""
         self.prepare(**fields)
-        assert InferenceScenario().main(["run"]) == 0
+        assert InferenceWorker().main(["run"]) == 0
         result = json.loads(Path("results/e2e.json").read_text())
         artifacts = {"results": {}}
         for file in Path("results").rglob("*.json"):
@@ -132,13 +132,13 @@ class Request:
         shutil.rmtree(checkout)
 
     def commit(self):
-        script = SHEPHERD / "scenarios/inference/commit_version.sh"
+        script = SHEPHERD / "scenarios/inference/acceptance/commit_version.sh"
         done = subprocess.run(["bash", script, BRANCH, "e2e"], capture_output=True, text=True)
         Path("round.json").write_text(done.stdout)
         return done
 
     def report(self):
-        InferenceScenario().main(["report"])
+        InferenceWorker().main(["report"])
         return Path("report.md").read_text()
 
     def files(self):

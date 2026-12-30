@@ -22,7 +22,14 @@ from mocks.inference_request import ROOT, git
 
 MOCKS = Path(__file__).parent
 # What the jobs read of the repository.
-SOURCES = ("harness/automations", "harness/scripts", ".github/workflows", "aklr", "stack.json")
+SOURCES = (
+    "harness/automations",
+    "harness/scripts",
+    "harness/skills/gpu-lock",
+    ".github/workflows",
+    "aklr",
+    "stack.json",
+)
 # What act does not know, or would do with a container. A simulated target needs none.
 UNSUPPORTED = (
     r"^ +deployment: false\n",
@@ -33,17 +40,19 @@ UNSUPPORTED = (
 # In the copy of the scripts: what a GPU, a model or an image is needed for.
 SCRIPTS = "harness/automations/shepherd/scenarios/inference"
 MAIN = r"(?<=if __name__ == \"__main__\":\n)"
+# The benchmarks are not in the copy.
+ANY_WORKLOAD = "    from scenarios.inference.workers import workload\n    workload.check_workload = lambda target: None\n"
 STAND_INS = {
-    f"{SCRIPTS}/experiment_scenario.py": (
+    f"{SCRIPTS}/workers/experiment/worker.py": (
         MAIN,
-        "    from mocks.workers import RecordedWorkload as WorkloadCli\n    def check_workload(target): pass\n",
+        f"    from mocks.workers import RecordedWorkload as WorkloadCli\n{ANY_WORKLOAD}",
     ),
-    f"{SCRIPTS}/plugin_scenario.py": (
+    f"{SCRIPTS}/workers/plugin/worker.py": (
         MAIN,
-        "    from mocks.workers import Interface as PluginCheck\n    def check_workload(target): pass\n",
+        f"    from mocks.workers import Interface as PluginCheck\n{ANY_WORKLOAD}",
     ),
-    f"{SCRIPTS}/prepare.py": (MAIN, "    from mocks.workers import prepare_benchmark\n"),
-    f"{SCRIPTS}/run_on_version.sh": (r"-f prepared/install.env", "-f no-image"),
+    f"{SCRIPTS}/workers/prepare.py": (MAIN, "    from mocks.workers import prepare_benchmark\n"),
+    f"{SCRIPTS}/workers/run_on_version.sh": (r"-f prepared/install.env", "-f no-image"),
     # The agent answers that it wrote an interface.
     ".github/workflows/add-aklr-plugin.lock.yml": (
         r"(?s)\A.*",
@@ -53,11 +62,14 @@ on:
     inputs:
       version: {type: string}
       target: {type: string}
+      directory: {type: string}
 jobs:
   agent:
     runs-on: ubuntu-latest
     steps:
-      - run: test -n '${{ inputs.version }}' && jq -e .hotspot.call_site <<< '${{ inputs.target }}'
+      - run: |
+          test -n '${{ inputs.version }}' && jq -e .hotspot.call_site <<< '${{ inputs.target }}'
+          test '${{ inputs.directory }}' = "interface-$(jq -r .id <<< '${{ inputs.target }}')"
 """,
     ),
 }
@@ -149,6 +161,8 @@ class ActionsHost(GitHub):
             text = file.read_text()
             for pattern in UNSUPPORTED:
                 text = re.sub(pattern, "", text, flags=re.M)
+            # On GitHub every job has a machine of its own. Here the jobs of a matrix share the home directory.
+            text = re.sub(r"^( +)fail-fast: false\n", r"\g<0>\1max-parallel: 1\n", text, flags=re.M)
             file.write_text(text)
         for name, (pattern, text) in STAND_INS.items():
             file = self.origin / name

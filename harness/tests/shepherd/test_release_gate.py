@@ -10,7 +10,9 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "automations/shepherd"))
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "automations/shepherd/scenarios/release"))
+sys.path.insert(
+    0, str(Path(__file__).resolve().parents[2] / "automations/shepherd/scenarios/release/acceptance")
+)
 Repository = importlib.import_module("common.github").Repository
 release_gate = importlib.import_module("release_gate")
 

@@ -1,6 +1,7 @@
 """What a command in the sandbox can reach, with the real namespaces and Landlock of the machine that runs the tests."""
 
 import os
+import socket
 import subprocess
 import sys
 import time
@@ -10,8 +11,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "automations/shepherd"))
 
-from scenarios.kernel import landlock, sandbox
-from scenarios.kernel.sandbox import Sandbox
+from scenarios.kernel.workers.kernel import landlock, sandbox
+from scenarios.kernel.workers.kernel.sandbox import Sandbox
 
 
 @pytest.fixture
@@ -23,7 +24,7 @@ def agent(monkeypatch, tmp_path):
     )
     monkeypatch.setattr(sandbox, "CODE", code)
     monkeypatch.setattr(sandbox, "READABLE", [*sandbox.READABLE, sys.prefix, sys.base_prefix])
-    agent = Sandbox(tmp_path / "agent", {})
+    agent = Sandbox(tmp_path / "agent")
     try:
         agent.prepare()
     except OSError as error:
@@ -71,6 +72,56 @@ def test_the_environment_of_other_processes_is_unreadable(agent):
         assert shell(agent, f"cat /proc/{other.pid}/mem || kill {other.pid}")[0]
         assert other.poll() is None
         other.kill()
+
+
+def test_the_gpus_are_open_only_to_a_command_that_asks_for_them(agent, monkeypatch, tmp_path):
+    # No machine of the tests has a GPU, so /dev/shm stands in for one.
+    source = Path(landlock.__file__).read_text().replace('("kfd", "dri")', '("shm",)')
+    (tmp_path / "launcher.py").write_text(source)
+    monkeypatch.setattr(sandbox, "LAUNCHER", tmp_path / "launcher.py")
+    script = ["sh", "-c", "echo > /dev/null && head -c1 /dev/urandom > /dev/null && ls /dev/shm > /dev/null"]
+    codes = [
+        subprocess.run(
+            agent.command(script, can_use_gpu=can_use_gpu), cwd=agent.clone, env=agent.env
+        ).returncode
+        for can_use_gpu in (False, True)
+    ]
+    assert codes[0] != 0 and codes[1] == 0
+
+
+def test_it_cannot_reach_docker(agent, monkeypatch):
+    # A container of the job's Docker would be outside of the sandbox.
+    monkeypatch.setenv("DOCKER_HOST", "unix:///docker.sock")
+    assert "DOCKER_HOST" not in Sandbox(agent.directory).env
+    path = agent.directory / "docker.sock"
+    with socket.socket(socket.AF_UNIX) as docker:
+        docker.bind(str(path))
+        docker.listen()
+        connect = f"import socket; socket.socket(socket.AF_UNIX).connect({str(path)!r})"
+        subprocess.run([sys.executable, "-c", connect], check=True)
+        code, output = shell(agent, f'python3 -c "{connect}" 2>&1')
+        assert code and "PermissionError" in output
+    # What the processes of one kernel talk over stays open.
+    pair = "import socket; socket.socketpair(); socket.create_server(('127.0.0.1', 0))"
+    assert shell(agent, f'python3 -c "{pair}"') == (0, "")
+
+
+def test_a_kernel_of_several_gpus_has_unix_sockets_but_not_docker_s(agent, monkeypatch, tmp_path):
+    path = agent.directory / "docker.sock"
+    monkeypatch.setenv("DOCKER_HOST", f"unix://{path}")
+    several = Sandbox(agent.directory, ranks=2)
+    if several.run(["true"])[0]:
+        pytest.skip("this machine allows no mount")
+    with socket.socket(socket.AF_UNIX) as docker:
+        docker.bind(str(path))
+        docker.listen()
+        connect = f"import socket; socket.socket(socket.AF_UNIX).connect({str(path)!r})"
+        code, output = shell(several, f'python3 -c "{connect}" 2>&1')
+        assert code and "ConnectionRefusedError" in output
+        assert shell(several, f"umount {path} || umount -l {path}")[0]
+        subprocess.run([sys.executable, "-c", connect], check=True)
+    own = "import socket; s = socket.socket(socket.AF_UNIX); s.bind('own'); s.listen(); socket.socket(socket.AF_UNIX).connect('own')"
+    assert shell(several, f'python3 -c "{own}"') == (0, "")
 
 
 def test_what_it_detached_ends_with_the_command(agent):

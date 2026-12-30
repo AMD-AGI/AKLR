@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const PROGRESS = path.resolve(__dirname, '../../automations/shepherd/common/progress');
+const PROGRESS = path.resolve(__dirname, '../../automations/shepherd/common/worker');
 const {ProgressPublisher} = require(path.join(PROGRESS, 'publisher.cjs'));
 const SHEPHERD = path.join(PROGRESS, '../..');
 
@@ -70,14 +70,17 @@ test('a long job publishes less often, to stay below the number of artifacts a j
   assert.equal(interval('1440'), 216_000);
 });
 
-test('a script reports, and a checkpoint survives the loss of the script', async t => {
+test('a script reports, and what it saved survives the loss of the script', async t => {
   const {saved} = await run(t,
     `PYTHONPATH="${SHEPHERD}" python3 -c "
-from common.reporter import ProgressReporter
+import os
+from pathlib import Path
+from common.worker.reporter import ProgressReporter, replace_file
 ProgressReporter().stage('gemm-a', 'benchmarking')
-ProgressReporter().save_checkpoint('gemm-a', {'round': 7})"; kill -9 $$`);
+replace_file(Path(os.environ['SHEPHERD_RESULTS'], 'kept/gemm-a.json'), 'round 7')
+ProgressReporter().publish('gemm-a')"; kill -9 $$`);
   const snapshot = Object.values(saved).at(-1);
-  assert.equal(snapshot['checkpoints/gemm-a.json'], '{"round": 7}');
+  assert.equal(snapshot['kept/gemm-a.json'], 'round 7');
   const [stage] = snapshot['progress.jsonl'].trim().split('\n').map(JSON.parse);
   assert.ok(stage.at);
   assert.deepEqual([stage.target, stage.stage], ['gemm-a', 'benchmarking']);

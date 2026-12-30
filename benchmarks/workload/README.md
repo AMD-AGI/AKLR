@@ -15,6 +15,7 @@ python3 -m workload measure --workload $workload --concurrency 48 \
   --version old.json --version new.json --repeats 2 --out /tmp/measure
 
 # Some prefill and some decode steps of every rank in the engine's profiler, for TraceLens. Measures nothing.
+# --prefill-steps and --decode-steps change how many, 4 and 16 by default.
 python3 -m workload profile --workload $workload --concurrency 48 \
   --version new.json --tracelens /path/to/TraceLens --out /tmp/profile
 
@@ -33,13 +34,15 @@ A version file names a checkout, and optionally the measured schemas its new ker
   "checkout": "/work/new",
   "measured": "/work/measured",
   "new_kernels": ["aklr/plugins/<...>/impls/<language>/<name>/<uuid>.json"],
-  "overrides": {"mem-fraction-static": "0.88"}
+  "overrides": {"mem-fraction-static": "0.88"},
+  "packages": {"sglang": "/work/packages/sglang"}
 }
 ```
 
 - `measured` is laid out like the checkout, as the `schemas/` directory `aklr validate` writes. The server reads it through `AKLR_MEASURED_DIR`.
 - `new_kernels` must be served. AKLR falls back silently from a kernel without measurements, so the run is refused when one has none. `measure` first checks on a separate server, with `AKLR_TRACE=all`, that each of them serves a call.
 - `overrides` changes a serving argument (named without dashes, `on` or `off` when it takes no value) or an environment variable. Each needs `--grant`, a file from the workload's owner with the permitted values: `{"arguments": {"mem-fraction-static": ["0.88", "0.9"]}, "env": {}}`. Without a grant, nothing can be changed.
+- `packages` names copies of packages that the image has installed, the engine for instance, to load in their place: for an experiment that changes one. The server's `PYTHONPATH` directory links each, and the run fails unless the server would load the package from its copy.
 
 Versions switch without a reinstall: each server gets a `PYTHONPATH` directory that links the checkout's `aklr` and declares its entry points, which come before those of the AKLR installed in the image. `results.json` records the files AKLR and its plugins were loaded from.
 

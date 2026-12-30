@@ -20,7 +20,7 @@ from workload.definition import Refused
 
 LOADED_VERSION = Path(__file__).with_name("loaded_version.py")
 PLUGIN_GROUPS = {"sglang": "sglang.srt.plugins", "vllm": "vllm.general_plugins"}
-FIELDS = {"checkout", "measured", "new_kernels", "overrides"}
+FIELDS = {"checkout", "measured", "new_kernels", "overrides", "packages"}
 
 
 def kernel_hash(kernel: dict) -> str:
@@ -46,6 +46,8 @@ class Version:
     measured: Path | None = None
     kernels: list[dict] = field(default_factory=list)  # the new kernels: path, contract and kernel hash
     overrides: dict[str, str] = field(default_factory=dict)
+    # Copies of installed packages, the engine for instance, to load in place of the image's: for an experiment.
+    packages: dict[str, Path] = field(default_factory=dict)
 
     def env(self, work: str | Path) -> dict[str, str]:
         """What makes a process load this version, once ``link(work)`` has made its import path."""
@@ -58,6 +60,8 @@ class Version:
         path = work / "versions" / self.label
         path.mkdir(parents=True)
         (path / "aklr").symlink_to(self.checkout / "aklr")
+        for name, directory in self.packages.items():
+            (path / name).symlink_to(directory)
         project = tomllib.loads((self.checkout / "pyproject.toml").read_text())["project"]
         metadata = path / "aklr-0.dist-info"
         metadata.mkdir()
@@ -80,12 +84,23 @@ class Version:
             "measured_digest": tree_digest(self.measured) if self.measured else None,
             "new_kernels": self.kernels,
             "overrides": self.overrides,
+            "packages": {name: changed_digest(directory) for name, directory in self.packages.items()},
         }
 
 
+def changed_digest(directory: Path) -> str:
+    """sha256 of the files of a package's copy that are its own. The others are links to the image's."""
+    digest = hashlib.sha256()
+    for path in sorted(directory.rglob("*")):
+        if path.is_file() and not path.is_symlink() and "__pycache__" not in path.parts:
+            content = hashlib.sha256(path.read_bytes()).hexdigest()
+            digest.update(f"{path.relative_to(directory)}\0{content}\n".encode())
+    return digest.hexdigest()
+
+
 def load(path: Path, label: str) -> Version:
-    """Read a version file: {"checkout": dir, "measured": dir, "new_kernels": [paths], "overrides": {name: value}},
-    all but the checkout optional, directories relative to the file."""
+    """Read a version file: {"checkout": dir, "measured": dir, "new_kernels": [paths], "overrides": {name: value},
+    "packages": {name: dir}}, all but the checkout optional, directories relative to the file."""
     data = read_json(path)
     if not isinstance(data, dict) or "checkout" not in data or (set(data) - FIELDS):
         raise Refused(f"{path}: a version holds checkout and optionally {sorted(FIELDS - {'checkout'})}")
@@ -97,7 +112,11 @@ def load(path: Path, label: str) -> Version:
     if measured is not None:
         _check_measured(checkout, measured)
     kernels = [_new_kernel(checkout, measured, name) for name in data.get("new_kernels", [])]
-    return Version(label, checkout, measured, kernels, data.get("overrides", {}))
+    packages = {name: (path.parent / copy).resolve() for name, copy in data.get("packages", {}).items()}
+    for name, copy in packages.items():
+        if not name.isidentifier() or name == "aklr" or not copy.is_dir():
+            raise Refused(f"{path}: {name} is no package to replace, or {copy} is no directory")
+    return Version(label, checkout, measured, kernels, data.get("overrides", {}), packages)
 
 
 def _check_measured(checkout: Path, measured: Path) -> None:
@@ -139,7 +158,15 @@ def loaded(version: Version, framework: str, env: dict[str, str]) -> dict:
     """The files a process with the server's environment loads AKLR and its plugins from, all in the checkout."""
     done = subprocess.run(
         # -P: as in the server, this directory's modules are not on the import path
-        [sys.executable, "-P", str(LOADED_VERSION), PLUGIN_GROUPS[framework], "aiter.plugins"],
+        [
+            sys.executable,
+            "-P",
+            str(LOADED_VERSION),
+            PLUGIN_GROUPS[framework],
+            "aiter.plugins",
+            "--",
+            *version.packages,
+        ],
         env={**execution_env(), **env},
         capture_output=True,
         text=True,
@@ -152,4 +179,9 @@ def loaded(version: Version, framework: str, env: dict[str, str]) -> dict:
     for file in (files["aklr"], *files["entry_points"].values()):
         if not Path(file).is_relative_to(version.checkout):
             raise RuntimeError(f"version {version.label} loads AKLR from {file}, not from {version.checkout}")
+    for name, copy in version.packages.items():
+        if Path(files["packages"][name]).resolve() != copy:
+            raise RuntimeError(
+                f"version {version.label} loads {name} from {files['packages'][name]}, not from {copy}"
+            )
     return files

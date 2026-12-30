@@ -14,7 +14,7 @@ def hotspot(id, max_gain=0.04, **fields):
     phase = "prefill" if "prefill" in id else "decode"
     return {
         "id": id,
-        "metric": "total_token_throughput",
+        "metric": "tput_per_gpu",
         "where": f"{phase}, GPU computation: {id} in all 40 layers",
         "why": "the kernel reaches a third of the memory bandwidth",
         "call_site": DECODE,

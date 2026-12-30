@@ -1,4 +1,4 @@
-"""Which commit a campaign works on, and that an agent's branch cannot choose what runs with the job's rights."""
+"""Which commit a run works on, and that an agent's branch cannot choose what runs with the job's rights."""
 
 import sys
 from pathlib import Path
@@ -7,7 +7,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "automations/shepherd"))
 
-from scenarios.kernel.code_under_work import resolve_commit
+from scenarios.kernel.workers.kernel.code_under_work import resolve_commit
 
 BRANCH = "shepherd/inference-1"
 
@@ -44,7 +44,7 @@ def test_a_branch_that_changes_the_stack_is_refused():
 
 @pytest.mark.parametrize(
     "branch",
-    ["main", "shepherd/kernel-campaign-1", "shepherd/inference-", "shepherd/inference-a/../../main",
+    ["main", "shepherd/kernel-worker-1", "shepherd/inference-", "shepherd/inference-a/../../main",
      "fork:shepherd/inference-1", "refs/heads/shepherd/inference-1", "shepherd/inference-1\n"],
 )  # fmt: skip
 def test_only_the_work_branches_of_inference_requests_are_accepted(branch):

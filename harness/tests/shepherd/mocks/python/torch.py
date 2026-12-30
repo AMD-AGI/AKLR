@@ -1,4 +1,4 @@
-"""As much of torch as the simulated kernel campaign asks of its GPUs."""
+"""As much of torch as the simulated kernel Worker asks of its GPUs."""
 
 import os
 from types import SimpleNamespace

@@ -9,11 +9,11 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "automations/shepherd"))
 
-from common import dispatch
-from common.dispatch import Request, ask_shepherd
-from common.progress.evidence import save_evidence
-from common.worker_run import read_target_ids
-from mocks.github import SHEPHERD, GitHub
+from common.request import dispatch
+from common.request.dispatch import Request, ask_shepherd
+from common.request.evidence import save_evidence
+from common.request.worker_run import read_target_ids
+from mocks.github import SHEPHERD, TRIAGE, GitHub
 
 
 @pytest.fixture
@@ -101,7 +101,7 @@ def test_a_person_may_start_what_shepherd_may_not(github):
 
 def test_a_run_that_failed_before_it_had_a_plan_counts_for_every_target(github):
     for _ in range(3):
-        github.end(github._add_run("Example #42", "kernel-campaign.yml"), "failure")
+        github.end(github._add_run("Example #42", "kernel-worker.yml"), "failure")
     assert github.wake()
     assert "failed 3 times" in github.dispatch("a")
 
@@ -204,7 +204,7 @@ def test_a_round_that_failed_is_repeated_three_times_at_most(github):
 
 def test_runs_that_belong_to_no_request_of_shepherd_start_no_round(github):
     github.end(github.dispatch("a", issue="", by_person=True))
-    github.end(github._add_run("Example #43", "kernel-campaign.yml"))
+    github.end(github._add_run("Example #43", "kernel-worker.yml"))
     assert not github.wake()
 
 
@@ -312,13 +312,24 @@ def save_traces(github, directory, *runs):
 
 
 def test_shepherd_gets_the_newest_traces_of_every_worker(github, tmp_path):
-    rounds, experiment = ("inference-campaign.yml", 1), ("experiment-campaign.yml", 1)
+    rounds, experiment = ("inference-worker.yml", 1), ("experiment-worker.yml", 1)
     saved, runs = save_traces(github, tmp_path, rounds, rounds, experiment)
     assert saved == [False, True, True] and "traces" not in runs
 
 
+def test_the_traces_of_each_target_of_a_run_are_kept_apart(github, tmp_path):
+    id = github._add_run("Example #42", "experiment-worker.yml")
+    github.artifacts[id] |= {
+        "traces-warm": {"manifest.json": "warm"},
+        "traces-cold": {"manifest.json": "cold"},
+    }
+    save_evidence(Request(github, 42), tmp_path)
+    assert (tmp_path / f"{id}/traces/warm/manifest.json").read_text() == "warm"
+    assert (tmp_path / f"{id}/traces/cold/manifest.json").read_text() == "cold"
+
+
 def test_older_traces_do_not_stand_for_the_newest_that_are_too_large(github, tmp_path):
-    workflow = "inference-campaign.yml"
+    workflow = "inference-worker.yml"
     saved, runs = save_traces(github, tmp_path, (workflow, 1), (workflow, 5 * 2**30))
     assert saved == [False, False]
     assert "The traces of run 12 were not fetched: they have 5.0 GB." in runs
@@ -336,3 +347,53 @@ def test_shepherd_gets_what_every_round_of_its_own_issue_left(github, tmp_path):
 @pytest.mark.parametrize("targets", ["", "not json", "{}", '["a"]', '[{"id": ["a"]}]', "3"])
 def test_targets_that_the_plan_will_refuse_name_nothing(targets):
     assert read_target_ids(targets) == set()
+
+
+def test_a_request_that_names_no_scenario_goes_to_the_triage_whose_label_starts_the_scenarios_shepherd(
+    github,
+):
+    github.labels = []
+    assert github.ask("/shepherd make it faster")
+    (triage,) = github.running()
+    assert github.runs[triage]["path"] == TRIAGE
+    # The triage sets the label as the App, while its own run still goes on.
+    assert github.label("shepherd-kernel", "aklr-shepherd[bot]", "Bot") == ["kernel-orchestrator.lock.yml"]
+    # The round answers the person who asked, whose permission gh-aw checks.
+    assert json.loads(github.inputs["aw_context"])["actor"] == "ann"
+    github.end(triage)
+    assert not github.wake()
+
+
+def test_a_label_of_a_scenario_starts_its_shepherd_without_the_triage(github):
+    github.labels = []
+    assert github.label("shepherd-kernel") == ["kernel-orchestrator.lock.yml"]
+    assert json.loads(github.inputs["aw_context"])["trigger_label"] == "shepherd-kernel"
+
+
+def test_the_label_of_the_triage_starts_it(github):
+    github.labels = []
+    assert github.label("shepherd") == [TRIAGE]
+
+
+def test_the_labels_of_two_scenarios_go_to_the_triage(github):
+    assert github.label("shepherd-kernel") == [TRIAGE]
+
+
+def test_a_label_of_no_scenario_starts_nothing(github):
+    assert github.label("shepherd-nothing") == []
+
+
+def test_a_label_of_another_bot_starts_nothing(github):
+    github.labels = []
+    assert github.label("shepherd-kernel", "other[bot]", "Bot") == []
+
+
+def test_news_goes_to_the_shepherd_of_the_label_that_the_issue_has_now(github):
+    a = github.dispatch("a")
+    github.labels = ["shepherd-kernel"]
+    github.end(a)
+    assert github.wake()
+    (waiting,) = [run for run in github.runs.values() if run["status"] == "queued"]
+    assert waiting["path"] == "kernel-orchestrator.lock.yml"
+    # It begins a session of its own: that of the other scenario's Shepherd is not continued.
+    assert github.continued() is None

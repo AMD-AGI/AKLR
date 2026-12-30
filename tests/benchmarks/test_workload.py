@@ -205,6 +205,25 @@ def test_a_version_replaces_the_installed_aklr_and_its_entry_points(tmp_path, ve
         version.loaded(selected, "sglang", {"PYTHONPATH": f"{installed}:{path}"})
 
 
+def test_a_version_loads_its_copies_of_installed_packages(tmp_path, versions):
+    for directory, text in (("site/engine", "x = 1\n"), ("packages/engine", "x = 2\n")):
+        (tmp_path / directory).mkdir(parents=True)
+        (tmp_path / directory / "__init__.py").write_text(text)
+    data = json.loads(versions["old"].read_text())
+    write_json(versions["old"], {**data, "packages": {"engine": "packages/engine"}})
+    selected = version.load(versions["old"], "A")
+    path, site = selected.link(tmp_path / "links"), tmp_path / "site"
+    loaded = version.loaded(selected, "sglang", {"PYTHONPATH": f"{path}:{site}"})
+    assert loaded["packages"] == {"engine": str(path / "engine")}
+    assert len(selected.identity()["packages"]["engine"]) == 64
+    with pytest.raises(RuntimeError, match="loads engine from"):
+        version.loaded(selected, "sglang", {"PYTHONPATH": f"{site}:{path}"})
+    for packages in ({"aklr": "packages/engine"}, {"engine": "packages/missing"}):
+        write_json(versions["old"], {**data, "packages": packages})
+        with pytest.raises(definition.Refused, match="no package to replace"):
+            version.load(versions["old"], "A")
+
+
 def test_a_version_whose_dependencies_the_image_lacks_is_refused(tmp_path, versions):
     project = tmp_path / "new" / "pyproject.toml"
     project.write_text(project.read_text().replace("pytest>=1", "pytest>=9999"))
@@ -441,6 +460,16 @@ def test_a_profile_captures_both_phases_of_every_rank_under_load(tmp_path, versi
     ] == 48
     assert [Path(trace["file"]).parts[0] for trace in manifest["graph_captures"]] == ["traces"]
     assert "repetitions" not in results
+
+
+def test_a_profile_captures_the_steps_it_is_asked_for(tmp_path, versions, host):
+    host.set_client(point_s=30)
+    code, results = run(tmp_path, "profile", "--version", versions["old"], "--decode-steps", 64)
+    assert (code, results["outcome"]) == (0, "captured")
+    prefill, _, decode, _ = host.posts
+    assert (prefill["body"]["num_steps"], decode["body"]["num_steps"]) == (4, 64)
+    manifest = json.loads((tmp_path / "out/manifest.json").read_text())
+    assert [window["steps"] for window in manifest["windows"]] == [4, 64]
 
 
 @pytest.mark.parametrize(

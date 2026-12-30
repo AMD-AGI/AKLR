@@ -63,16 +63,17 @@ def create_traces():
     }
     windows = [{"phase": phase, "steps": steps} for phase, steps in STEPS.items()]
     metrics = {
-        "total_token_throughput": REQUESTS * (INPUT + OUTPUT) / TOTAL * 1e6,
+        "tput_per_gpu": REQUESTS * (INPUT + OUTPUT) / TOTAL * 1e6 / RANKS,
+        "p90_full_response_intvty": 1e6 / step_time("decode"),
         "p90_ttft_ms": REQUESTS / 2 * step_time("prefill") / 1000,
         "p90_tpot_ms": step_time("decode") / 1000,
     }
-    measured = {"metric": "total_token_throughput", "goal": 0.1, "gain": 0, "total_gain": 0}
+    measured = {"metric": "tput_per_gpu", "goal": 0.1, "gain": 0, "total_gain": 0}
     measured |= {"noise": dict.fromkeys(metrics, 0.002), "baseline": metrics, "metrics": metrics}
     return files | {
         "manifest.json": json.dumps({"requests_in_flight": REQUESTS, "windows": windows}),
         "measured.json": json.dumps(measured, indent=2),
-        # As inference-campaign.yml has it.
+        # As inference-worker.yml has it.
         "tracelens_commit": "5b44f45f4d83a9ff7650a98e26f320075a88e9b3",
         "server.log": f"Decode batch, #running-req: {REQUESTS}, #queue-req: 0, cuda graph: False\n" * 20,
     }

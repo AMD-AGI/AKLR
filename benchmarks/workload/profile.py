@@ -32,7 +32,8 @@ from utils.server import start_server, stop
 from workload.definition import Refused
 from workload.session import Session
 
-# The steps of each window. A prefill step runs without a CUDA graph, so its trace is far larger.
+# The steps of each window, unless the caller asks for others. A prefill step runs without a CUDA graph, so its trace
+# is far larger.
 WINDOWS = {"prefill": 4, "decode": 16}
 # SGLang's name of a step of the phase. With speculative decoding a decode verifies.
 STEPS = {"prefill": {"EXTEND"}, "decode": {"DECODE", "VERIFY"}}
@@ -127,7 +128,7 @@ def _file_entry(file: Path, out: Path) -> dict:
     return {"file": str(file.relative_to(out)), "bytes": file.stat().st_size}
 
 
-def _capture(phase: str, server: Server, conc: int, ranks: range, capture: dict) -> dict:
+def _capture(phase: str, steps: int, server: Server, conc: int, ranks: range, capture: dict) -> dict:
     """Capture the steps of a phase, and return once the traces of all ranks are complete."""
     _wait(
         lambda: _is_in(phase, server, conc),
@@ -136,9 +137,9 @@ def _capture(phase: str, server: Server, conc: int, ranks: range, capture: dict)
         f"{phase} at concurrency {conc}",
         PHASE_POLL_S,
     )
-    window = {"phase": phase, "steps": WINDOWS[phase], "started_at": utc_now()}
-    print(f"[{utc_now()}] capturing {WINDOWS[phase]} steps of {phase} at concurrency {conc}", flush=True)
-    request = {**capture, "profile_id": phase, "num_steps": WINDOWS[phase]}
+    window = {"phase": phase, "steps": steps, "started_at": utc_now()}
+    print(f"[{utc_now()}] capturing {steps} steps of {phase} at concurrency {conc}", flush=True)
+    request = {**capture, "profile_id": phase, "num_steps": steps}
     _request(server, "/start_profile", request, timeout=EXPORT_TIMEOUT_S)
     traces = Path(capture["output_dir"])
     _wait(
@@ -156,7 +157,8 @@ def _capture(phase: str, server: Server, conc: int, ranks: range, capture: dict)
     return {**window, "exported_at": utc_now()}
 
 
-def run(session: Session, tracelens: Path | None) -> str:
+def run(session: Session, tracelens: Path | None, steps: dict[str, int] | None = None) -> str:
+    steps = {**WINDOWS, **(steps or {})}
     (version,), plan, host, out = session.versions, session.plan, session.host, session.out
     (workload,) = plan["workloads"]
     (conc,) = workload["concurrency"]
@@ -192,7 +194,7 @@ def run(session: Session, tracelens: Path | None) -> str:
             )
             time.sleep(timing["dry_run_s"] / waves * WAVES_BEFORE_WINDOW)
             ranks = range(plan["recipe"]["gpus"])
-            windows = [_capture(phase, server, conc, ranks, capture) for phase in WINDOWS]
+            windows = [_capture(phase, steps[phase], server, conc, ranks, capture) for phase in WINDOWS]
             is_load_held = load.poll() is None
     manifest = {
         "workload": session.results["workload"],
