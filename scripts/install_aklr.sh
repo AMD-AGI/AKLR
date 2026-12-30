@@ -24,29 +24,51 @@ export FLYDSL_RUNTIME_CACHE_DIR="$cache/flydsl-runtime" FLYDSL_AUTOTUNE_CACHE_DI
   TRITON_CACHE_DIR="$cache/triton" AKLR_KERNEL_CACHE_DIR="$cache/aklr-kernels" PIP_CACHE_DIR="$cache/pip"
 # stack: stack.json's AITER over the image's, as the aiter plugin's evaluation installs it in
 # .github/actions/setup-aiter (its aiter.plugin, the FlyDSL it pins, the image's Triton kept), with its
-# built modules under the cache; both modes of a run then serve on it and differ in AKLR alone.
+# built modules under the cache; both modes of a run then serve on it and differ in AKLR alone. Where the image's
+# is an editable checkout (SGLang's), stack.json's is one too: SGLang's JIT kernels include aiter's headers from
+# the csrc/include beside the aiter package, which a wheel has under aiter_meta.
 if [[ $aiter == stack ]]; then
   export AITER_JIT_DIR="$cache/aiter-jit"
   stack_aiter=$(python3 -c 'import json; print(json.load(open("stack.json"))["aiter"])')
   image_triton=$(python3 -c 'import torch, triton; print(triton.__version__)')
   # pip keeps an installed amd-aiter of stack.json's version, whatever it was built from (vLLM 0.35.0's wheel is
   # 0.1.30.post2, as stack.json's commit): the image's goes first.
+  image_checkout=$(python3 -c '
+import json
+from importlib.metadata import distribution
+url = json.loads(distribution("amd-aiter").read_text("direct_url.json") or "{}")
+print("yes" if url.get("dir_info", {}).get("editable") else "")')
   python3 -m pip uninstall -y amd-aiter
-  AITER_USE_SYSTEM_TRITON=1 python3 -m pip install "amd-aiter @ git+https://github.com/ROCm/aiter.git@$stack_aiter"
+  if [[ -n $image_checkout ]]; then
+    rm -rf "$cache/aiter"
+    git clone --quiet --filter=blob:none https://github.com/ROCm/aiter.git "$cache/aiter"
+    git -C "$cache/aiter" checkout --quiet "$stack_aiter"
+    git -C "$cache/aiter" submodule update --quiet --init --recursive
+    AITER_USE_SYSTEM_TRITON=1 python3 -m pip install -e "$cache/aiter"
+  else
+    AITER_USE_SYSTEM_TRITON=1 python3 -m pip install "amd-aiter @ git+https://github.com/ROCm/aiter.git@$stack_aiter"
+  fi
   triton=$(python3 -c 'import torch, triton; print(triton.__version__)')
   [[ $triton == "$image_triton" ]] || { echo "The image's Triton $image_triton became $triton" >&2; exit 1; }
   STACK_AITER=$stack_aiter python3 - <<'PY'
 import json
 import os
+import subprocess
 from importlib.metadata import distribution, version
 from pathlib import Path
 
 import aiter
 
 dist = distribution("amd-aiter")
-installed = Path(dist.locate_file("aiter/__init__.py")).resolve()
+url = json.loads(dist.read_text("direct_url.json"))
+if url.get("dir_info", {}).get("editable"):
+    checkout = Path(url["url"].removeprefix("file://"))
+    installed = (checkout / "aiter/__init__.py").resolve()
+    commit = subprocess.check_output(["git", "-C", checkout, "rev-parse", "HEAD"], text=True).strip()
+else:
+    installed = Path(dist.locate_file("aiter/__init__.py")).resolve()
+    commit = url["vcs_info"]["commit_id"]
 assert Path(aiter.__file__).resolve() == installed, aiter.__file__
-commit = json.loads(dist.read_text("direct_url.json"))["vcs_info"]["commit_id"]
 assert commit == os.environ["STACK_AITER"], commit
 print("amd-aiter", version("amd-aiter"), "at", installed, "; flydsl", version("flydsl"))
 PY
