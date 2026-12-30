@@ -90,6 +90,8 @@ for name in ("module_deepgemm_opus",):
         print(f"AITER's {name} is built ({time.monotonic() - start:.0f} s)")
 PY
 fi
+# an image's FlyDSL older than AKLR requires gives way to the one the kernels are evaluated on, not to the newest
+bash scripts/install_flydsl.sh
 python3 -m pip install -e .
 python3 - "$group" <<'PY'
 import sys
