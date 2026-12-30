@@ -20,34 +20,31 @@ flowchart LR
     subgraph aiter["aiter"]
         aiter_wheel["build wheel"]
         aiter_static["static_check"]
-        aiter_race["race"]
         aiter_mi300x["GPU tasks (MI300X)"]
         aiter_mi355x["GPU tasks (MI355X)"]
         aiter_speed["speed"]
-        aiter_wheel --> aiter_static & aiter_race
-        aiter_static & aiter_race --> aiter_mi300x & aiter_mi355x
+        aiter_wheel --> aiter_static
+        aiter_static --> aiter_mi300x & aiter_mi355x
         aiter_mi300x & aiter_mi355x --> aiter_speed
     end
     subgraph sglang["sglang"]
         sglang_wheel["build wheel"]
         sglang_static["static_check"]
-        sglang_race["race"]
         sglang_mi300x["GPU tasks (MI300X)"]
         sglang_mi355x["GPU tasks (MI355X)"]
         sglang_speed["speed"]
-        sglang_wheel --> sglang_static & sglang_race
-        sglang_static & sglang_race --> sglang_mi300x & sglang_mi355x
+        sglang_wheel --> sglang_static
+        sglang_static --> sglang_mi300x & sglang_mi355x
         sglang_mi300x & sglang_mi355x --> sglang_speed
     end
     subgraph vllm["vllm"]
         vllm_wheel["build wheel"]
         vllm_static["static_check"]
-        vllm_race["race"]
         vllm_mi300x["GPU tasks (MI300X)"]
         vllm_mi355x["GPU tasks (MI355X)"]
         vllm_speed["speed"]
-        vllm_wheel --> vllm_static & vllm_race
-        vllm_static & vllm_race --> vllm_mi300x & vllm_mi355x
+        vllm_wheel --> vllm_static
+        vllm_static --> vllm_mi300x & vllm_mi355x
         vllm_mi300x & vllm_mi355x --> vllm_speed
     end
     publish["publish：每个 plugin 一个"]
@@ -142,7 +139,6 @@ flowchart TB
     wheel["build wheel<br/>提前编译 kernel，打成 wheel"]
     subgraph cpu["cpu：没有 GPU，每个 task 一个 job"]
         static["static_check<br/>从 wheel 运行"]
-        race["race<br/>从源码运行"]
     end
     subgraph gpu["gpu：每种型号一个 job，占用一整台机器"]
         direction TB
@@ -162,7 +158,7 @@ flowchart TB
 |---|---|---|
 | `plan` | `plan` | GitHub 的机器 |
 | `build wheel` | `vllm / wheel / build wheel` | `aklr-cpu` |
-| `cpu` | `vllm / static_check`、`vllm / race` | `aklr-cpu` |
+| `cpu` | `vllm / static_check` | `aklr-cpu` |
 | `gpu` | `vllm / GPU tasks (MI300X)`、`vllm / GPU tasks (MI355X)` | `aklr-gpu-mi300x`、`aklr-gpu-mi355x` |
 | `speed` | `vllm / speed` | GitHub 的机器 |
 | `publish` | `publish (vllm)` | GitHub 的机器 |
@@ -245,13 +241,14 @@ python3 -m pip wheel . --no-deps --wheel-dir <目录>
 | task | job | 运行哪里的代码 |
 |---|---|---|
 | `static_check` | `cpu`，单独一个 | wheel |
-| `race` | `cpu`，单独一个 | 源码 |
+| `race` | 暂时不运行 | |
 | `correctness`、`cudagraph`、`torch_compile`、`performance` | `gpu`，同一步里依次运行 | wheel |
 | `waitcheck` | `gpu`，单独一步，结论也单独列出 | 源码 |
 
-- `race` 和 `waitcheck` 要用运行时编译出的代码，所以从源码运行。从 wheel 里加载的 kernel，`race` 会当成库的代码而放过，`waitcheck` 取不到指令。
-- 这两个 task 用到镜像里没有的工具 rocjitsu，先用 `.github/actions/setup-rocjitsu` 安装。漏了这一步，它们会被跳过，CI 不会报错，所以不能省。编译 rocjitsu 要十几分钟，结果存在 Actions cache 里，每个镜像一份。
-- 它们没能检查某个 kernel 时，例如 `race` 5 分钟没有跑完，这个 kernel 不算失败，页面上会列出来。
+- `race` 暂时不在 CI 运行，写完 kernel 后在本地运行：它在 CPU 上模拟 GPU，评测 SGLang 的 71 个 kernel 用了近两个半小时，GPU 评测要等它。不运行的 task 写在 `.github/scripts/plugin_ci.py` 的 `LEFT_OUT` 里。恢复时把它从那里去掉，再加回 `cpu` 的 matrix。
+- `waitcheck` 要用运行时编译出的代码，所以从源码运行：从 wheel 里加载的 kernel，它取不到指令。
+- `waitcheck` 用到镜像里没有的工具 rocjitsu，先用 `.github/actions/setup-rocjitsu` 安装。漏了这一步，它会被跳过，CI 不会报错，所以不能省。编译 rocjitsu 要十几分钟，结果存在 Actions cache 里，每个镜像一份。
+- `waitcheck` 没能检查某个 kernel 时，例如取不到编译出的指令，这个 kernel 不算失败，页面上会列出来。
 - 一个 kernel 没有通过某个 task，同一步里后面的 task 就不再运行，但不影响其他 kernel。
 
 ### 5.6 判断和写回
