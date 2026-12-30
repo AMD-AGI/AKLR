@@ -200,9 +200,10 @@ flowchart TB
 | plugin | 镜像，取自 `stack.json` | aiter | 评测哪些 kernel | wheel 里有哪些 kernel |
 |---|---|---|---|---|
 | aiter | `aiter_image` | `stack.json` 里 `aiter` 指定的版本 | `aklr/plugins/aiter` 下的 | 同左 |
-| sglang | `sglang_image` | 镜像自带的 | `aklr/plugins/sglang` 下的 | 再加上 `aklr/plugins/aiter` 下的 |
+| sglang | `sglang_image` | `stack.json` 里 `aiter` 指定的版本 | `aklr/plugins/sglang` 下的 | 再加上 `aklr/plugins/aiter` 下的 |
 | vllm | `vllm_image` | 镜像自带的 | `aklr/plugins/vllm` 下的 | 再加上 `aklr/plugins/aiter` 下的 |
 
+- 当前的 `sglang_image` 是 SGLang 1.0.0 的镜像，自带的 aiter 是 0.1.29，而 AKLR 需要 0.1.30 及以上，所以 CI 要额外安装一次 aiter。TODO：以后 `sglang_image` 升级到新的 SGLang 镜像，自带的 aiter 达到 0.1.30 及以上时，去掉这次额外的安装。
 - SGLang 和 vLLM 也会用到 aiter 的 kernel，所以它们的 wheel 里有。但这些 kernel 只在 aiter 的环境里评测，在另外两个镜像里快多少，现在测不到，见第 9 节。
 - 镜像里的库不满足 kernel 或算子的 `requires` 时，跳过这个 kernel，页面上会列出来。全部都跳过时，不算失败。
 
