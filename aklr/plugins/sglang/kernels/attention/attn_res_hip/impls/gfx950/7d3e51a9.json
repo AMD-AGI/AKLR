@@ -1,0 +1,1248 @@
+{
+  "operator": "sglang.attn_res_hip@1",
+  "description": "Kimi-K3's attention residual (hidden size 7168, a bank of 8 rows, bf16) for many tokens and any count of valid rows, with an addend, without, and with the prefix written into the bank. A workgroup of four waves a token, each wave with a quarter of every row: the rows are loaded once, stay in registers as bf16 while they are scored against cw, and are then mixed and normalized; what the waves add up goes through LDS. The count of tokens is an argument of the launch",
+  "authors": [
+    "xiaobochen-amd"
+  ],
+  "arch": "gfx950",
+  "workloads": [
+    {
+      "operator": "sglang.attn_res_hip@1",
+      "axes": {
+        "tokens": {
+          "range": [
+            257,
+            512
+          ]
+        },
+        "bank_rows": {
+          "fixed": 8
+        },
+        "hidden_size": {
+          "fixed": 7168
+        }
+      },
+      "inputs": {
+        "prefix_sum": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "bank": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cw": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "ow": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "score_eps": {
+          "scalar": 1e-05
+        },
+        "out_eps": {
+          "scalar": 1e-05
+        },
+        "addend": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prefix_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "write_prefix": {
+          "scalar": false
+        }
+      },
+      "traces": [
+        "traces/tokens_257_512.json"
+      ]
+    },
+    {
+      "operator": "sglang.attn_res_hip@1",
+      "axes": {
+        "tokens": {
+          "range": [
+            513,
+            1024
+          ]
+        },
+        "bank_rows": {
+          "fixed": 8
+        },
+        "hidden_size": {
+          "fixed": 7168
+        }
+      },
+      "inputs": {
+        "prefix_sum": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "bank": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cw": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "ow": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "score_eps": {
+          "scalar": 1e-05
+        },
+        "out_eps": {
+          "scalar": 1e-05
+        },
+        "addend": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prefix_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "write_prefix": {
+          "scalar": false
+        }
+      },
+      "traces": [
+        "traces/tokens_513_1024.json"
+      ]
+    },
+    {
+      "operator": "sglang.attn_res_hip@1",
+      "axes": {
+        "tokens": {
+          "range": [
+            1025,
+            2048
+          ]
+        },
+        "bank_rows": {
+          "fixed": 8
+        },
+        "hidden_size": {
+          "fixed": 7168
+        }
+      },
+      "inputs": {
+        "prefix_sum": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "bank": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cw": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "ow": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "score_eps": {
+          "scalar": 1e-05
+        },
+        "out_eps": {
+          "scalar": 1e-05
+        },
+        "addend": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prefix_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "write_prefix": {
+          "scalar": false
+        }
+      },
+      "traces": [
+        "traces/tokens_1025_2048.json"
+      ]
+    },
+    {
+      "operator": "sglang.attn_res_hip@1",
+      "axes": {
+        "tokens": {
+          "range": [
+            2049,
+            4096
+          ]
+        },
+        "bank_rows": {
+          "fixed": 8
+        },
+        "hidden_size": {
+          "fixed": 7168
+        }
+      },
+      "inputs": {
+        "prefix_sum": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "bank": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cw": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "ow": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "score_eps": {
+          "scalar": 1e-05
+        },
+        "out_eps": {
+          "scalar": 1e-05
+        },
+        "addend": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prefix_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "write_prefix": {
+          "scalar": false
+        }
+      },
+      "traces": [
+        "traces/tokens_2049_4096.json"
+      ]
+    },
+    {
+      "operator": "sglang.attn_res_hip@1",
+      "axes": {
+        "tokens": {
+          "range": [
+            4097,
+            8192
+          ]
+        },
+        "bank_rows": {
+          "fixed": 8
+        },
+        "hidden_size": {
+          "fixed": 7168
+        }
+      },
+      "inputs": {
+        "prefix_sum": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "bank": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cw": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "ow": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "score_eps": {
+          "scalar": 1e-05
+        },
+        "out_eps": {
+          "scalar": 1e-05
+        },
+        "addend": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prefix_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "write_prefix": {
+          "scalar": false
+        }
+      },
+      "traces": [
+        "traces/tokens_4097_8192.json"
+      ]
+    },
+    {
+      "operator": "sglang.attn_res_hip@1",
+      "axes": {
+        "tokens": {
+          "range": [
+            8193,
+            16384
+          ]
+        },
+        "bank_rows": {
+          "fixed": 8
+        },
+        "hidden_size": {
+          "fixed": 7168
+        }
+      },
+      "inputs": {
+        "prefix_sum": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "bank": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cw": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "ow": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "score_eps": {
+          "scalar": 1e-05
+        },
+        "out_eps": {
+          "scalar": 1e-05
+        },
+        "addend": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prefix_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "write_prefix": {
+          "scalar": false
+        }
+      },
+      "traces": [
+        "traces/tokens_8193_16384.json"
+      ]
+    },
+    {
+      "operator": "sglang.attn_res_hip@1",
+      "axes": {
+        "tokens": {
+          "range": [
+            16385,
+            32768
+          ]
+        },
+        "bank_rows": {
+          "fixed": 8
+        },
+        "hidden_size": {
+          "fixed": 7168
+        }
+      },
+      "inputs": {
+        "prefix_sum": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "bank": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cw": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "ow": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "score_eps": {
+          "scalar": 1e-05
+        },
+        "out_eps": {
+          "scalar": 1e-05
+        },
+        "addend": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "prefix_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "write_prefix": {
+          "scalar": false
+        }
+      },
+      "traces": [
+        "traces/tokens_16385_32768.json"
+      ]
+    },
+    {
+      "operator": "sglang.attn_res_hip@1",
+      "axes": {
+        "tokens": {
+          "range": [
+            513,
+            1024
+          ]
+        },
+        "bank_rows": {
+          "fixed": 8
+        },
+        "hidden_size": {
+          "fixed": 7168
+        }
+      },
+      "inputs": {
+        "prefix_sum": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "bank": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cw": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "ow": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "score_eps": {
+          "scalar": 1e-05
+        },
+        "out_eps": {
+          "scalar": 1e-05
+        },
+        "addend": {
+          "tensor": null
+        },
+        "prefix_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "write_prefix": {
+          "scalar": false
+        }
+      },
+      "traces": [
+        "traces/tokens_513_1024.json"
+      ]
+    },
+    {
+      "operator": "sglang.attn_res_hip@1",
+      "axes": {
+        "tokens": {
+          "range": [
+            1025,
+            2048
+          ]
+        },
+        "bank_rows": {
+          "fixed": 8
+        },
+        "hidden_size": {
+          "fixed": 7168
+        }
+      },
+      "inputs": {
+        "prefix_sum": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "bank": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cw": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "ow": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "score_eps": {
+          "scalar": 1e-05
+        },
+        "out_eps": {
+          "scalar": 1e-05
+        },
+        "addend": {
+          "tensor": null
+        },
+        "prefix_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "write_prefix": {
+          "scalar": false
+        }
+      },
+      "traces": [
+        "traces/tokens_1025_2048.json"
+      ]
+    },
+    {
+      "operator": "sglang.attn_res_hip@1",
+      "axes": {
+        "tokens": {
+          "range": [
+            2049,
+            4096
+          ]
+        },
+        "bank_rows": {
+          "fixed": 8
+        },
+        "hidden_size": {
+          "fixed": 7168
+        }
+      },
+      "inputs": {
+        "prefix_sum": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "bank": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cw": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "ow": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "score_eps": {
+          "scalar": 1e-05
+        },
+        "out_eps": {
+          "scalar": 1e-05
+        },
+        "addend": {
+          "tensor": null
+        },
+        "prefix_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "write_prefix": {
+          "scalar": false
+        }
+      },
+      "traces": [
+        "traces/tokens_2049_4096.json"
+      ]
+    },
+    {
+      "operator": "sglang.attn_res_hip@1",
+      "axes": {
+        "tokens": {
+          "range": [
+            4097,
+            8192
+          ]
+        },
+        "bank_rows": {
+          "fixed": 8
+        },
+        "hidden_size": {
+          "fixed": 7168
+        }
+      },
+      "inputs": {
+        "prefix_sum": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "bank": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cw": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "ow": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "score_eps": {
+          "scalar": 1e-05
+        },
+        "out_eps": {
+          "scalar": 1e-05
+        },
+        "addend": {
+          "tensor": null
+        },
+        "prefix_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "write_prefix": {
+          "scalar": false
+        }
+      },
+      "traces": [
+        "traces/tokens_4097_8192.json"
+      ]
+    },
+    {
+      "operator": "sglang.attn_res_hip@1",
+      "axes": {
+        "tokens": {
+          "range": [
+            8193,
+            16384
+          ]
+        },
+        "bank_rows": {
+          "fixed": 8
+        },
+        "hidden_size": {
+          "fixed": 7168
+        }
+      },
+      "inputs": {
+        "prefix_sum": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "bank": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cw": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "ow": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "score_eps": {
+          "scalar": 1e-05
+        },
+        "out_eps": {
+          "scalar": 1e-05
+        },
+        "addend": {
+          "tensor": null
+        },
+        "prefix_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "write_prefix": {
+          "scalar": false
+        }
+      },
+      "traces": [
+        "traces/tokens_8193_16384.json"
+      ]
+    },
+    {
+      "operator": "sglang.attn_res_hip@1",
+      "axes": {
+        "tokens": {
+          "range": [
+            16385,
+            32768
+          ]
+        },
+        "bank_rows": {
+          "fixed": 8
+        },
+        "hidden_size": {
+          "fixed": 7168
+        }
+      },
+      "inputs": {
+        "prefix_sum": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "bank": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cw": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "ow": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "score_eps": {
+          "scalar": 1e-05
+        },
+        "out_eps": {
+          "scalar": 1e-05
+        },
+        "addend": {
+          "tensor": null
+        },
+        "prefix_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "write_prefix": {
+          "scalar": false
+        }
+      },
+      "traces": [
+        "traces/tokens_16385_32768.json"
+      ]
+    },
+    {
+      "operator": "sglang.attn_res_hip@1",
+      "axes": {
+        "tokens": {
+          "range": [
+            513,
+            1024
+          ]
+        },
+        "bank_rows": {
+          "fixed": 8
+        },
+        "hidden_size": {
+          "fixed": 7168
+        }
+      },
+      "inputs": {
+        "prefix_sum": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "bank": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cw": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "ow": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "score_eps": {
+          "scalar": 1e-05
+        },
+        "out_eps": {
+          "scalar": 1e-05
+        },
+        "addend": {
+          "tensor": null
+        },
+        "prefix_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "write_prefix": {
+          "scalar": true
+        }
+      },
+      "traces": [
+        "traces/tokens_513_1024.json"
+      ]
+    },
+    {
+      "operator": "sglang.attn_res_hip@1",
+      "axes": {
+        "tokens": {
+          "range": [
+            1025,
+            2048
+          ]
+        },
+        "bank_rows": {
+          "fixed": 8
+        },
+        "hidden_size": {
+          "fixed": 7168
+        }
+      },
+      "inputs": {
+        "prefix_sum": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "bank": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cw": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "ow": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "score_eps": {
+          "scalar": 1e-05
+        },
+        "out_eps": {
+          "scalar": 1e-05
+        },
+        "addend": {
+          "tensor": null
+        },
+        "prefix_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "write_prefix": {
+          "scalar": true
+        }
+      },
+      "traces": [
+        "traces/tokens_1025_2048.json"
+      ]
+    },
+    {
+      "operator": "sglang.attn_res_hip@1",
+      "axes": {
+        "tokens": {
+          "range": [
+            2049,
+            4096
+          ]
+        },
+        "bank_rows": {
+          "fixed": 8
+        },
+        "hidden_size": {
+          "fixed": 7168
+        }
+      },
+      "inputs": {
+        "prefix_sum": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "bank": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cw": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "ow": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "score_eps": {
+          "scalar": 1e-05
+        },
+        "out_eps": {
+          "scalar": 1e-05
+        },
+        "addend": {
+          "tensor": null
+        },
+        "prefix_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "write_prefix": {
+          "scalar": true
+        }
+      },
+      "traces": [
+        "traces/tokens_2049_4096.json"
+      ]
+    },
+    {
+      "operator": "sglang.attn_res_hip@1",
+      "axes": {
+        "tokens": {
+          "range": [
+            4097,
+            8192
+          ]
+        },
+        "bank_rows": {
+          "fixed": 8
+        },
+        "hidden_size": {
+          "fixed": 7168
+        }
+      },
+      "inputs": {
+        "prefix_sum": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "bank": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cw": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "ow": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "score_eps": {
+          "scalar": 1e-05
+        },
+        "out_eps": {
+          "scalar": 1e-05
+        },
+        "addend": {
+          "tensor": null
+        },
+        "prefix_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "write_prefix": {
+          "scalar": true
+        }
+      },
+      "traces": [
+        "traces/tokens_4097_8192.json"
+      ]
+    },
+    {
+      "operator": "sglang.attn_res_hip@1",
+      "axes": {
+        "tokens": {
+          "range": [
+            8193,
+            16384
+          ]
+        },
+        "bank_rows": {
+          "fixed": 8
+        },
+        "hidden_size": {
+          "fixed": 7168
+        }
+      },
+      "inputs": {
+        "prefix_sum": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "bank": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cw": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "ow": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "score_eps": {
+          "scalar": 1e-05
+        },
+        "out_eps": {
+          "scalar": 1e-05
+        },
+        "addend": {
+          "tensor": null
+        },
+        "prefix_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "write_prefix": {
+          "scalar": true
+        }
+      },
+      "traces": [
+        "traces/tokens_8193_16384.json"
+      ]
+    },
+    {
+      "operator": "sglang.attn_res_hip@1",
+      "axes": {
+        "tokens": {
+          "range": [
+            16385,
+            32768
+          ]
+        },
+        "bank_rows": {
+          "fixed": 8
+        },
+        "hidden_size": {
+          "fixed": 7168
+        }
+      },
+      "inputs": {
+        "prefix_sum": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "bank": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "cw": {
+          "tensor": {
+            "dtype": "float32"
+          }
+        },
+        "ow": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "score_eps": {
+          "scalar": 1e-05
+        },
+        "out_eps": {
+          "scalar": 1e-05
+        },
+        "addend": {
+          "tensor": null
+        },
+        "prefix_out": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "write_prefix": {
+          "scalar": true
+        }
+      },
+      "traces": [
+        "traces/tokens_16385_32768.json"
+      ]
+    }
+  ],
+  "language": "flydsl",
+  "requires": {
+    "flydsl": ">=0.5.1"
+  },
+  "entry": "kernel.py::run",
+  "sources": {
+    "kernel.py": "\"\"\"Kimi-K3's attention residual (hidden size 7168, a bank of 8 rows) for many tokens, where the memory sets the time.\n\nA workgroup of four waves a token, each wave with a quarter of every row. The rows are loaded once, all at the start, and\nstay in registers as bf16 while they are scored and then mixed.\n\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl._mlir import ir\nfrom flydsl._mlir.dialects import llvm\nfrom flydsl.expr import gpu, rocdl\nfrom flydsl.expr import math as fmath\nfrom flydsl.expr.typing import T\n\nHIDDEN, BANK_ROWS = 7168, 8\nROW = 2 * HIDDEN  # bytes\nWAVES, LANES = 4, 64\n# a wave's quarter of a row: the byte from which on its lanes load, and how many words of 4 bytes each\nPIECES = ((0, 4), (1024, 4), (2048, 4), (3072, 2))\nBUFFER_FLAGS = (7 << 12) | (4 << 15)\nLOG2E = 1.4426950408889634\n# cache bits: nt (2) does not keep the bytes in L2, sc0 and sc1 (1 and 16) write them through\nSTREAM, WRITE_THROUGH = 2, 19\n\n\ndef buffer(address):\n    pointer = fx.to_llvm_ptr(fx.inttoptr(fx.PointerType.get(T.i8, fx.AddressSpace.Generic, 1), address))\n    size, flags = fx.Int64(0xFFFFFFFF).ir_value(), fx.Int32(BUFFER_FLAGS).ir_value()\n    return rocdl.make_buffer_rsrc(ir.Type.parse(\"!llvm.ptr<8>\"), pointer, fx.Int16(0).ir_value(), size, flags)\n\n\ndef load(source, at, words, base=0, cache=0):\n    \"\"\"Words of 4 bytes, from byte at + base on: at a lane's, base the same for all.\"\"\"\n    kind, aux = T.vec(words, T.i32), ir.IntegerAttr.get(T.i32, cache)\n    return fx.Vector(rocdl.raw_ptr_buffer_load(kind, source, at.ir_value(), fx.Int32(base).ir_value(), aux=aux))\n\n\ndef store(target, at, value, base=0):\n    aux = ir.IntegerAttr.get(T.i32, WRITE_THROUGH)\n    rocdl.raw_ptr_buffer_store(value.ir_value(), target, at.ir_value(), fx.Int32(base).ir_value(), aux=aux)\n\n\ndef vector(values, dtype=fx.Float32):\n    return fx.Vector.from_elements(values, dtype)\n\n\ndef unpack(pieces):\n    \"\"\"The pairs of bf16 in a row's words, in fp32.\"\"\"\n    words = [piece[i] for piece in pieces for i in range(piece.shape[0])]\n    return [vector([(word << 16).bitcast(fx.Float32), (word & -65536).bitcast(fx.Float32)]) for word in words]\n\n\ndef pack(pairs):\n    \"\"\"Pairs of fp32 rounded to bf16, as a row's pieces.\"\"\"\n    words = iter([pair.to(fx.BFloat16).bitcast(fx.Int32)[0] for pair in pairs])\n    return [vector([next(words) for _ in range(count)], fx.Int32) for _, count in PIECES]\n\n\ndef again(pieces, after):\n    \"\"\"The same words, once the scalar is known. The compiler, not told that they are the same, unpacks them again: their\n    fp32 kept from the first time would fill the registers.\"\"\"\n    values = [piece.ir_value() for piece in pieces]\n    return [\n        fx.Vector(llvm.inline_asm(v.type, [v, after.ir_value()], \"\", \"=v,0,s\", has_side_effects=False)) for v in values\n    ]\n\n\ndef fma(a, b, c):\n    return fx.Vector(fmath.fma(a, b, c))\n\n\ndef dot(a, b):\n    pair = a[0] * b[0]\n    for x, y in zip(a[1:], b[1:], strict=True):\n        pair = fma(x, y, pair)\n    return pair[0] + pair[1]\n\n\ndef total(values):\n    return functools.reduce(lambda a, b: a + b, values)\n\n\ndef scalar(value, lane):\n    \"\"\"One lane's value in a scalar register. As the factor of a packed instruction it has to be there: gfx950 may take\n    the wrong half of a vector register while another wave multiplies matrices.\"\"\"\n    return fx.Float32(rocdl.readlane(T.f32, value.ir_value(), lane))\n\n\ndef meet(a, b, bit):\n    \"\"\"A lane's value and that of the lane whose number differs in the bit: of a where the bit is 0, of b where it is 1.\n    From bit 4 on the lane with 0 comes first.\"\"\"\n    if bit >= 4:\n        swap = rocdl.permlane16_swap if bit == 4 else rocdl.permlane32_swap\n        words = [value.bitcast(fx.Int32).ir_value() for value in (a, b)]\n        both = swap(ir.Type.parse(\"!llvm.struct<(i32, i32)>\"), *words, False, True)\n        return [fx.Int32(llvm.extractvalue(T.i32, both, [i])).bitcast(fx.Float32) for i in range(2)]\n    one = (fx.Int32(gpu.thread_id(\"x\")) & (1 << bit)) != 0\n    sent = one.select(a, b).ir_value()\n    # quad_perm twice, row_half_mirror, row_ror:8. The mirror changes bits 0 and 1 too: all sums here go over these as well\n    control = (0xB1, 0x4E, 0x141, 0x128)[bit]\n    return [one.select(b, a), fx.Float32(rocdl.update_dpp(T.f32, sent, sent, control, 0xF, 0xF, True))]\n\n\ndef over_lanes(value, bits, combine=lambda a, b: a + b):\n    \"\"\"value combined over the lanes whose numbers differ in the lowest bits only.\"\"\"\n    for bit in range(bits):\n        value = combine(*meet(value, value, bit))\n    return value\n\n\n@functools.cache\ndef build(nvb, has_addend, write_prefix, bank_cache):\n    rows = nvb + 1\n    row_bits = 3 if rows <= 8 else 4  # the bits below bit 5 of a lane's number that say whose row's score it works out\n    lanes_a_row = 32 >> row_bits\n\n    @fx.struct\n    class Shared:\n        scores: fx.Array[fx.Float32, WAVES * LANES, 16]\n        mix: fx.Array[fx.Float32, WAVES * LANES, 16]\n\n    @flyc.kernel\n    def attn_res(\n        prefix_sum: fx.Int64,\n        addend: fx.Int64,\n        bank: fx.Int64,\n        cw: fx.Int64,\n        ow: fx.Int64,\n        prefix_out: fx.Int64,\n        out: fx.Int64,\n        score_eps: fx.Float32,\n        out_eps: fx.Float32,\n    ):\n        token, thread = fx.Int64(gpu.block_id(\"x\")), fx.Int32(gpu.thread_id(\"x\"))\n        lane, wave = thread % LANES, thread // LANES\n        shared = fx.SharedAllocator().allocate(Shared).peek()\n        places = [(wave * (ROW // WAVES) + at + lane * 4 * words, words) for at, words in PIECES]\n\n        def load_row(source, base=0, cache=0):\n            return [load(source, at, words, base, cache) for at, words in places]\n\n        def store_row(target, pieces, base=0):\n            for (at, _), piece in zip(places, pieces, strict=True):\n                store(target, at, piece, base)\n\n        def over_waves(value, slots):\n            slots = slots.view(fx.make_layout(WAVES * LANES, 1))\n            slots[thread] = value\n            gpu.barrier()\n            return total([slots[w * LANES + lane] for w in range(WAVES)])\n\n        rows_of_token = buffer(bank + token * (BANK_ROWS * ROW))\n        prefix = load_row(buffer(prefix_sum + token * ROW))\n        more = load_row(buffer(addend + token * ROW)) if has_addend else None\n        mixed = [load_row(rows_of_token, r * ROW, bank_cache) for r in range(nvb)]\n        weight = [load(buffer(cw), 2 * at + byte, 4) for at, words in places for byte in range(0, 8 * words, 16)]\n        weight = [vector([piece[i], piece[i + 1]], fx.Int32).bitcast(fx.Float32) for piece in weight for i in (0, 2)]\n        norm = load_row(buffer(ow))\n        rocdl.sched_barrier(0)  # else some loads would wait for the first ones' results\n\n        if fx.const_expr(has_addend):\n            prefix = pack([a + b for a, b in zip(unpack(prefix), unpack(more), strict=True)])\n            store_row(buffer(prefix_out + token * ROW), prefix)\n        if fx.const_expr(write_prefix):\n            store_row(rows_of_token, prefix, nvb * ROW)\n        mixed.append(prefix)\n\n        products, squares = [], []\n        for pieces in mixed:\n            pairs = unpack(pieces)\n            products.append(dot(pairs, weight))\n            squares.append(dot(pairs, pairs))\n            rocdl.sched_barrier(0)  # else all rows' fp32 would be there at once\n        zeros = [fx.Float32(0.0)] * ((1 << row_bits) - rows)\n        sums = products + zeros + squares + zeros\n        # each step sums over one bit of the lanes' numbers and leaves the lanes with 0 there the first half of the sums,\n        # the others the second\n        for bit in fx.range_constexpr(5, 4 - row_bits, -1):\n            half = len(sums) // 2\n            sums = [total(meet(a, b, bit)) for a, b in zip(sums[:half], sums[half:], strict=True)]\n        both = over_waves(over_lanes(sums[0], 5 - row_bits), shared.scores)\n        product, square = meet(both, both, 5)\n        score = product * fmath.rsqrt(fmath.fma(square, fx.Float32(1 / HIDDEN), score_eps), fastmath=\"fast\")\n        score = (lane % 32 < rows * lanes_a_row).select(score, fx.Float32(float(\"-inf\")))\n        top = over_lanes(score, 5, lambda a, b: a.maximumf(b))\n        share = fx.Float32(rocdl.exp2(T.f32, ((score - top) * LOG2E).ir_value()))\n        whole = over_lanes(share, 5)  # lanes_a_row times the shares' sum\n        share = share * fx.Float32(rocdl.rcp(T.f32, whole.ir_value())) * lanes_a_row\n        shares = [scalar(share, r * lanes_a_row) for r in range(rows)]\n\n        mix = [pair * shares[0] for pair in unpack(again(mixed[0], shares[0]))]\n        for pieces, part in zip(mixed[1:], shares[1:], strict=True):\n            mix = [fma(pair, vector([part, part]), m) for pair, m in zip(unpack(again(pieces, part)), mix, strict=True)]\n        square = over_lanes(over_waves(dot(mix, mix), shared.mix), 6)\n        scale = scalar(fmath.rsqrt(fmath.fma(square, fx.Float32(1 / HIDDEN), out_eps), fastmath=\"fast\"), 0)\n        store_row(buffer(out + token * ROW), pack([m * scale * w for m, w in zip(mix, unpack(norm), strict=True)]))\n\n    @flyc.jit\n    def launch(\n        prefix_sum: fx.Int64,\n        addend: fx.Int64,\n        bank: fx.Int64,\n        cw: fx.Int64,\n        ow: fx.Int64,\n        prefix_out: fx.Int64,\n        out: fx.Int64,\n        score_eps: fx.Float32,\n        out_eps: fx.Float32,\n        tokens: fx.Int32,\n        stream: fx.Stream,\n    ):\n        attn_res(prefix_sum, addend, bank, cw, ow, prefix_out, out, score_eps, out_eps).launch(\n            grid=(tokens, 1, 1), block=(WAVES * LANES, 1, 1), stream=stream\n        )\n\n    # the addresses come in registers, so that the first loads wait for nothing\n    options = {\"amdgpu-kernarg-preload-count\": 14, \"vectorize-slp\": False}\n    # compiled here, with any arguments: the function by itself would be traced again at every call\n    return flyc.compile[{\"llvm_options\": options}](launch, *[0] * 11, compile_only=True)\n\n\ndef run(prefix_sum, bank, cw, ow, out, nvb, score_eps, out_eps, addend=None, prefix_out=None, write_prefix=False):\n    tokens = prefix_sum.shape[0]\n    # without an addend it is the attention's read: the MLP's comes soon and finds in the cache what fits there\n    bank_cache = 0 if addend is None and tokens <= 2048 else STREAM\n    tensors = (prefix_sum, addend, bank, cw, ow, prefix_out, out)\n    addresses = [0 if tensor is None else tensor.data_ptr() for tensor in tensors]\n    launch = build(nvb, addend is not None, write_prefix, bank_cache)\n    launch(*addresses, score_eps, out_eps, tokens, torch.cuda.current_stream())\n"
+  }
+}

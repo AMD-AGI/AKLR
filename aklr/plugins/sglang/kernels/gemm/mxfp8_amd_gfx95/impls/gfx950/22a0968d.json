@@ -1,0 +1,61 @@
+{
+  "operator": "sglang.dot_scaled_mxfp8_blockscaled_linear@1",
+  "description": "sglang's dense MXFP8 linear, (n, k) = (1536, 6144), at 24 rows: one launch. A workgroup computes 8 rows of 24 columns, in tiles of 16 and 8. K is split over its eight waves, and folded four times onto both axes of the MFMA, where only the products on the diagonal of the folds count.",
+  "authors": [
+    "openai"
+  ],
+  "arch": "gfx950",
+  "workloads": [
+    {
+      "operator": "sglang.dot_scaled_mxfp8_blockscaled_linear@1",
+      "axes": {
+        "m": {
+          "fixed": 24
+        },
+        "n": {
+          "fixed": 1536
+        },
+        "k": {
+          "fixed": 6144
+        },
+        "k_blocks": {
+          "fixed": 192
+        }
+      },
+      "inputs": {
+        "input": {
+          "tensor": {
+            "dtype": "bfloat16"
+          }
+        },
+        "weight": {
+          "tensor": {
+            "dtype": "float8_e4m3fn"
+          }
+        },
+        "weight_scale": {
+          "tensor": {
+            "dtype": "uint8"
+          }
+        },
+        "input_scale": {
+          "tensor": null
+        },
+        "bias": {
+          "tensor": null
+        },
+        "output_dtype": {
+          "scalar": null
+        }
+      }
+    }
+  ],
+  "language": "triton",
+  "requires": {
+    "triton": ">=3.8"
+  },
+  "entry": "kernel.py::run",
+  "sources": {
+    "kernel.py": "# Created by OpenAI\n\"\"\"sglang's dense MXFP8 linear, (n, k) = (1536, 6144), at 24 rows: one launch. A workgroup computes 8 rows of 24\ncolumns, in tiles of 16 and 8. K is split over its eight waves, and folded four times onto both axes of the MFMA, where\nonly the products on the diagonal of the folds count.\n\"\"\"\n\nimport torch\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd import AMDMFMALayout, cdna4\n\n\n@gluon.jit\ndef _pkmax(a, b):\n    return gl.inline_asm_elementwise(\"v_pk_max_u16 $0, $1, $2\", \"=v,v,v\",\n                                     [a, b], dtype=gl.uint32, is_pure=True, pack=1)\n\n\n@gluon.jit\ndef _quant(x):\n    w: gl.constexpr = x.shape[0]\n    d: gl.constexpr = x.shape[1]\n    g: gl.constexpr = x.shape[2] // 32\n    lo, hi = gl.split(x.to(gl.uint16, bitcast=True).reshape((w, d, g, 16, 2)))\n    pair = lo.to(gl.uint32) | (hi.to(gl.uint32) << 16)\n    mag = (pair & 0x7fff7fff).reshape((w, d, g, 2, 8))\n    pk = gl.reduce(mag, 4, _pkmax)\n    mx = gl.max(gl.maximum(pk >> 16, pk & 65535), 3).to(gl.int32)\n    # Only exponent bits [30:23] are consumed by the conversion.\n    biased = gl.maximum(mx, 3425) - 993\n    scale_bits = biased << 16\n    code = biased >> 7\n    first, last = gl.split(pair.reshape((w, d, g, 8, 2)))\n    scale = gl.convert_layout(scale_bits.to(gl.float32, bitcast=True)[:, :, :, None], first.type.layout)\n    partial = gl.inline_asm_elementwise(\"v_cvt_scalef32_pk_fp8_bf16 $0, $1, $2\",\n                                       \"=v,v,v\", [first, scale], gl.uint32, True, 1)\n    packed = gl.inline_asm_elementwise(\"v_cvt_scalef32_pk_fp8_bf16 $0, $2, $3 op_sel:[0,0,1]\",\n                                       \"=v,0,v,v\", [partial, last, scale], gl.uint32, True, 1)\n    even = gl.join(packed.to(gl.uint8), (packed >> 16).to(gl.uint8))\n    odd = gl.join((packed >> 8).to(gl.uint8), (packed >> 24).to(gl.uint8))\n    return gl.join(even, odd).reshape((w, d, g * 32)).to(gl.float8e4nv, bitcast=True), code.to(gl.uint8)\n\n\n@gluon.jit\ndef _diagonal(acc):\n    w: gl.constexpr = acc.shape[0]\n    d: gl.constexpr = acc.shape[1]\n    width: gl.constexpr = acc.shape[2]\n    # Each real product is on the matching K diagonal of the folded tile.\n    v = gl.convert_layout(acc, gl.to_linear_layout(acc.type.layout, [w, d, width]))\n    for bit in gl.static_range(2):\n        lo, hi = gl.split(v.reshape((w, d, width // (2 << bit), 2)))\n        r = gl.arange(0, d, layout=gl.SliceLayout(0, gl.SliceLayout(2, lo.type.layout)))\n        v = gl.where(((r & (1 << bit)) != 0)[None, :, None], hi, lo)\n    return v.reshape((w, d // 4, 4, width // 4))\n\n\n@gluon.jit\ndef _fold(acc):\n    return gl.sum(_diagonal(acc), 2)\n\n\n@gluon.constexpr_function\ndef _scale_layout(rounds, height):\n    reg = [[0, 0, 2]] if rounds == 2 else []\n    if height == 2:\n        reg += [[0, 32, 0]]\n    lanes = [[0, 1 << i, 0] for i in range(5)] + [[0, 0, 1]]\n    return gl.DistributedLinearLayout(reg, lanes, [[1, 0, 0], [2, 0, 0], [4, 0, 0]],\n                                      [], [8, 32 * height, 2 * rounds])\n\n\n@gluon.jit\ndef _stripe_load(P, start, base_group, tile, L: gl.constexpr,\n                 K: gl.constexpr, R: gl.constexpr, UNIT: gl.constexpr, H: gl.constexpr,\n                 BUFFER: gl.constexpr = False):\n    plane: gl.constexpr = gl.SliceLayout(0, L)\n    r = gl.arange(0, 32 * H, layout=gl.SliceLayout(1, plane))\n    k = gl.arange(0, 2 * R * UNIT, layout=gl.SliceLayout(0, plane))\n    wave = gl.arange(0, 8, layout=gl.SliceLayout(1, gl.SliceLayout(2, L)))\n    wave = wave ^ (tile % 8)\n    stride: gl.constexpr = K // 32 * UNIT\n    # Consecutive MFMA instructions use scale bytes packed into a VGPR.\n    instr = k // (2 * UNIT)\n    lane_group = k // UNIT % 2\n    row = r // 4 * stride + r % 4 * UNIT\n    # Neighboring waves cover four-group slices. The second instruction\n    # advances over all eight waves before their next slices are read.\n    col = (lane_group * R + instr) * (8 * 4 * UNIT) + k % UNIT\n    wave_stride: gl.constexpr = 4 * UNIT\n    base = P + start * stride + base_group * UNIT\n    offset = (wave * wave_stride)[:, None, None] + (row[:, None] + col[None, :])[None, :, :]\n    if BUFFER:\n        return cdna4.buffer_load(base, offset)\n    return gl.load(base + offset, cache_modifier=\".ca\")\n\n\n@gluon.jit\ndef _quantize32(x, DA: gl.constexpr, R: gl.constexpr):\n    q, code = _quant(x)\n    return gl.convert_layout(q, DA), gl.convert_layout(code, _scale_layout(R, 1))\n\n\n@gluon.jit\ndef _decode24(X, W, S, O, N: gl.constexpr, K: gl.constexpr):\n    nt: gl.constexpr = N // 24\n    pid = gl.program_id(0).to(gl.uint32)\n    mi = pid // 8\n    tile = pid % 8 * (nt // 8) + gl.program_id(1).to(gl.uint32)\n    first, tail = 64, 0\n    m0, n0 = mi * 8, tile * 24\n    mf: gl.constexpr = AMDMFMALayout(4, [32, 32, 64], True, [8, 1, 1])\n    da: gl.constexpr = gl.DotOperandLayout(0, mf, 16)\n    db: gl.constexpr = gl.DotOperandLayout(1, mf, 16)\n    xl: gl.constexpr = gl.BlockedLayout([1, 1, 16], [1, 32, 2], [8, 1, 1], [2, 1, 0])\n    wl: gl.constexpr = gl.BlockedLayout([1, 1, 16], [1, 32, 2], [8, 1, 1], [1, 2, 0])\n    x2 = _stripe_load(X, m0, first, tile, xl, K, 2, 32, 1)\n    x1 = _stripe_load(X, m0, tail, tile, xl, K, 1, 32, 1)\n    heights: gl.constexpr = (2, 1)\n    scale_pairs = ()\n    for j in gl.static_range(2):\n        col = n0 + j * 16\n        scale_pairs += ((\n            _stripe_load(S, col, first, tile, _scale_layout(2, heights[j]), K, 2, 1, heights[j]),\n            _stripe_load(S, col, tail, tile, _scale_layout(1, heights[j]), K, 1, 1, heights[j]),\n        ),)\n    a2, as2 = _quantize32(x2, da, 2)\n    a1, as1 = _quantize32(x1, da, 1)\n    # Compute exactly 16 + 8 columns. Only pad after diagonal extraction.\n    parts = ()\n    for j in gl.static_range(2):\n        n = n0 + j * 16\n        w2 = _stripe_load(W, n, first, tile, wl, K, 2, 32, heights[j], True)\n        w1 = _stripe_load(W, n, tail, tile, wl, K, 1, 32, heights[j])\n        bs2, bs1 = scale_pairs[j]\n        b2 = gl.convert_layout(w2.permute(0, 2, 1), db)\n        b1 = gl.convert_layout(w1.permute(0, 2, 1), db)\n        acc = gl.full((8, 32, 32 * heights[j]), 0., gl.float32, layout=mf)\n        acc = cdna4.mfma_scaled(a2, as2, \"e4m3\", b2, bs2, \"e4m3\", acc)\n        acc = cdna4.mfma_scaled(a1, as1, \"e4m3\", b1, bs1, \"e4m3\", acc)\n        parts += (_fold(acc),)\n    last = parts[1]\n    padded = gl.join(last, gl.full_like(last, 0.)).permute(0, 1, 3, 2).reshape((8, 8, 16))\n    left = parts[0]\n    partial = gl.join(left, gl.convert_layout(padded, left.type.layout)).permute(0, 1, 3, 2).reshape((8, 8, 32))\n    red: gl.constexpr = gl.BlockedLayout([4, 1, 1], [2, 1, 32], [1, 8, 1], [2, 0, 1])\n    out = gl.sum(gl.convert_layout(partial, red), 0).to(gl.bfloat16)\n    r = gl.arange(0, 8, layout=gl.SliceLayout(1, out.type.layout))\n    c = gl.arange(0, 32, layout=gl.SliceLayout(0, out.type.layout))\n    cdna4.buffer_store(out, O, (m0 + r)[:, None] * N + n0 + c[None, :], mask=c[None, :] < 24)\n\n\ndef run(input, weight, weight_scale, input_scale=None, bias=None, output_dtype=None):\n    (m, k), n = input.shape, weight.shape[0]\n    out = torch.empty((m, n), dtype=torch.bfloat16, device=input.device)\n    _decode24[(m, n // 192)](input, weight, weight_scale, out, n, k, num_warps=8)\n    return out\n"
+  }
+}

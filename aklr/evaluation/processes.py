@@ -3,7 +3,6 @@
 
 import multiprocessing
 import queue
-import socket
 import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -48,17 +47,18 @@ class Processes:
         self, devices: list[int], distributed: bool, start: Callable[[], None] | None = None
     ) -> None:
         context = multiprocessing.get_context("spawn")
-        port = None
+        self._store = None
         if distributed:
-            with socket.socket() as probe:
-                probe.bind(("127.0.0.1", 0))
-                port = probe.getsockname()[1]  # a free one, for the group to meet at
+            from torch.distributed import TCPStore
+
+            # where the group meets. It listens from here on: a port only found free may be taken before use
+            self._store = TCPStore("127.0.0.1", 0, is_master=True, wait_for_workers=False)
         self._devices = devices
         self._distributed = distributed
         self._processes = []  # (process, the connection to it), by rank
         for rank, device in enumerate(devices):
             ours, theirs = context.Pipe()
-            member = (rank, len(devices), port) if port is not None else None
+            member = (rank, len(devices), self._store.port) if self._store is not None else None
             process = context.Process(target=_serve, args=(device, member, start, theirs))
             process.start()
             theirs.close()
@@ -99,11 +99,12 @@ class Processes:
         return [values[rank] for rank in range(len(self._processes))]
 
     def close(self) -> None:
-        """Kills them, rank 0 last: the others of a group meet at it, and complain when it is gone."""
-        for process, connection in reversed(self._processes):
+        """Kills them, then closes the store: a group meets at it, and complains when it is gone."""
+        for process, connection in self._processes:
             connection.close()
             process.kill()
             process.join()
+        self._store = None
 
     def _name(self, rank: int) -> str:
         if self._distributed:
@@ -125,9 +126,10 @@ def _serve(
         try:
             if member is not None:
                 rank, size, port = member
-                torch.distributed.init_process_group(
-                    "nccl", init_method=f"tcp://127.0.0.1:{port}", rank=rank, world_size=size
-                )
+                # as init_process_group sets it on a store it makes itself: a store's own is half of it
+                timeout = torch.distributed.constants.default_pg_nccl_timeout
+                store = torch.distributed.TCPStore("127.0.0.1", port, is_master=False, timeout=timeout)
+                torch.distributed.init_process_group("nccl", store=store, rank=rank, world_size=size)
             if start is not None:
                 start()
         except Exception as e:  # noqa: BLE001 - sent on as the outcome of the first call

@@ -14,9 +14,12 @@
 
 | SGLang 的函数 | 重点模型 | 算子 | 算子目录 |
 |---|---|---|---|
+| `sglang.kernels.ops.attention.attn_res_hip.attn_res_hip` | Kimi-K3 | `sglang.attn_res_hip@1` | `kernels/attention/attn_res_hip/` |
 | `sglang.kernels.ops.attention.dsa.triton_sparse_mla.triton_sparse_mla_fwd` | GLM-5.3 | `sglang.triton_sparse_mla_fwd@1` | `kernels/attention/dsa/triton_sparse_mla/` |
 | `sglang.kernels.ops.attention.dsv4.metadata_kernel.init_compression_metadata` | | `sglang.init_compression_metadata@1` | `kernels/attention/dsv4/metadata_kernel/` |
 | `sglang.kernels.ops.attention.linear.gdn_replayssm_spec_decode.commit_gdn_replayssm_circular` | | `sglang.commit_gdn_replayssm_circular@1` | `kernels/attention/linear/gdn_replayssm_spec_decode/` |
+| `sglang.kernels.ops.gemm.mxfp8_amd_gfx95.dot_scaled_mxfp8_blockscaled_linear` | MiniMax-M3 | `sglang.dot_scaled_mxfp8_blockscaled_linear@1` | `kernels/gemm/mxfp8_amd_gfx95/` |
+| `sglang.kernels.ops.moe.mxfp8_moe_amd_gfx95.fused_moe_mxfp8_native` | MiniMax-M3 | `sglang.fused_moe_mxfp8_native@1` | `kernels/moe/mxfp8_moe_amd_gfx95/` |
 
 ## 2 `layers/`
 
