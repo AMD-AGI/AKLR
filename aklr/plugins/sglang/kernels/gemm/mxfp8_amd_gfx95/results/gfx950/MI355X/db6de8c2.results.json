@@ -35,7 +35,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002885, "baseline_ms": 0.01174}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.002883, "baseline_ms": 0.01172}}
       ]
     },
     {
@@ -57,7 +57,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.003369, "baseline_ms": 0.01215}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.003371, "baseline_ms": 0.01212}}
       ]
     },
     {
@@ -79,7 +79,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.003791, "baseline_ms": 0.01286}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.003798, "baseline_ms": 0.0129}}
       ]
     },
     {
@@ -102,7 +102,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.003115, "baseline_ms": 0.01184}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.003116, "baseline_ms": 0.01184}}
       ]
     },
     {
@@ -125,7 +125,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.003814, "baseline_ms": 0.0129}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.003818, "baseline_ms": 0.01289}}
       ]
     }
   ]

@@ -33,8 +33,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "race", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.003885, "baseline_ms": 0.0569}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.003886, "baseline_ms": 0.05746}}
       ]
     }
   ]

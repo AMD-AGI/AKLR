@@ -62,13 +62,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: Rocjitsu call timed out; session was closed"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.1346, "baseline_ms": 0.1792}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.1344, "baseline_ms": 0.1754}}
       ]
     },
     {
@@ -122,13 +116,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: Rocjitsu call timed out; session was closed"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.6986, "baseline_ms": 1.134}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.6918, "baseline_ms": 1.101}}
       ]
     },
     {
@@ -176,13 +164,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: Rocjitsu call timed out; session was closed"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.1529, "baseline_ms": 0.2315}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.151, "baseline_ms": 0.2251}}
       ]
     },
     {
@@ -231,18 +213,12 @@
           "passed": true,
           "baseline_passed": false,
           "metrics": {},
-          "reason": "group 2: the baseline's query: a row's 12.49 against RowSNRCriterion(min_db=22, min_row_db=22); group 3: the baseline's query: a row's 13.17 against RowSNRCriterion(min_db=22, min_row_db=22); group 4: the baseline's query: a row's 12.58 against RowSNRCriterion(min_db=22, min_row_db=22); group 7: the baseline's query: a row's 13.34 against RowSNRCriterion(min_db=22, min_row_db=22); group 8: the baseline's query: a row's 13.3 against RowSNRCriterion(min_db=22, min_row_db=22); group 9: the baseline's query: a row's 13.1 against RowSNRCriterion(min_db=22, min_row_db=22); group 12: the baseline's query: a row's 12.03 against RowSNRCriterion(min_db=22, min_row_db=22); group 13: the baseline's query: a row's 12.73 against RowSNRCriterion(min_db=22, min_row_db=22); group 14: the baseline's query: a row's 12.8 against RowSNRCriterion(min_db=22, min_row_db=22)"
+          "reason": "group 2: the baseline's query: a row's 12.49 against RowSNRCriterion(min_db=22, min_row_db=22); group 3: the baseline's query: a row's 13.17 against RowSNRCriterion(min_db=22, min_row_db=22); group 4: the baseline's query: a row's 12.58 against RowSNRCriterion(min_db=22, min_row_db=22); group 7: the baseline's query: a row's 13.34 against RowSNRCriterion(min_db=22, min_row_db=22); group 8: the baseline's query: a row's 13.3 against RowSNRCriterion(min_db=22, min_row_db=22); group 9: the baseline's query: a row's 13.1 against RowSNRCriterion(min_db=22, min_row_db=22); group 12: the baseline's query: a row's 11.75 against RowSNRCriterion(min_db=22, min_row_db=22); group 13: the baseline's query: a row's 12.73 against RowSNRCriterion(min_db=22, min_row_db=22); group 14: the baseline's query: a row's 12.86 against RowSNRCriterion(min_db=22, min_row_db=22)"
         },
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: Rocjitsu call timed out; session was closed"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.8475, "baseline_ms": 1.47}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.8377, "baseline_ms": 1.432}}
       ]
     },
     {
@@ -296,13 +272,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: Rocjitsu call timed out; session was closed"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.1398, "baseline_ms": 0.2442}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.1384, "baseline_ms": 0.2419}}
       ]
     },
     {
@@ -350,13 +320,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: Rocjitsu call timed out; session was closed"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.2848, "baseline_ms": 0.6669}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.2807, "baseline_ms": 0.6482}}
       ]
     },
     {
@@ -404,13 +368,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {
-          "task": "race",
-          "passed": null,
-          "metrics": {},
-          "reason": "not checked: Rocjitsu call timed out; session was closed"
-        },
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 1.758, "baseline_ms": 4.161}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 1.736, "baseline_ms": 4.112}}
       ]
     }
   ]

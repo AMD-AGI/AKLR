@@ -51,7 +51,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03358, "baseline_ms": 0.07095}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03373, "baseline_ms": 0.07135}}
       ]
     },
     {
@@ -89,7 +89,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.05534, "baseline_ms": 0.08617}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.05556, "baseline_ms": 0.08618}}
       ]
     },
     {
@@ -127,7 +127,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.07964, "baseline_ms": 0.1235}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.08102, "baseline_ms": 0.1235}}
       ]
     },
     {
@@ -166,7 +166,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.04848, "baseline_ms": 0.08808}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.04879, "baseline_ms": 0.08809}}
       ]
     },
     {
@@ -205,7 +205,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.104, "baseline_ms": 0.1429}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.1048, "baseline_ms": 0.1432}}
       ]
     },
     {
@@ -243,7 +243,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0323, "baseline_ms": 0.06967}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03238, "baseline_ms": 0.06973}}
       ]
     },
     {
@@ -281,7 +281,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0378, "baseline_ms": 0.07192}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03797, "baseline_ms": 0.07226}}
       ]
     },
     {
@@ -319,7 +319,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.04605, "baseline_ms": 0.07793}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.04594, "baseline_ms": 0.07787}}
       ]
     },
     {
@@ -357,7 +357,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.06108, "baseline_ms": 0.09473}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.06107, "baseline_ms": 0.09472}}
       ]
     },
     {
@@ -395,7 +395,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.08978, "baseline_ms": 0.1276}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.09005, "baseline_ms": 0.1274}}
       ]
     },
     {
@@ -434,7 +434,7 @@
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
         {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.05289, "baseline_ms": 0.09071}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.05304, "baseline_ms": 0.09076}}
       ]
     }
   ]
