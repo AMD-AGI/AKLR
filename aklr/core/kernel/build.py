@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-import functools
 import hashlib
 import importlib
 import inspect
@@ -15,7 +14,8 @@ import sys
 import tempfile
 import types
 from abc import ABC, abstractmethod
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -30,8 +30,7 @@ from aklr.core.platform.env import env_flag
 from aklr.core.platform.versions import rocm_llvm_bin, toolchain
 
 AOT_DIR = Path(__file__).parents[2] / "data" / "aot"  # the kernels compiled ahead, at artifact_path in it
-# the id of the kernel being called that is to compile nothing, None where compiling is allowed
-_without_jit: ContextVar[str | None] = ContextVar("_without_jit", default=None)
+_jit_disabled = ContextVar("_jit_disabled", default=False)  # while a kernel runs, with AKLR_DISABLE_JIT
 
 
 class Builder(ABC):
@@ -78,7 +77,7 @@ class DslBuilder(PythonBuilder):
 
     def load(self, kernel: Kernel, directory: Path) -> Callable[..., Any]:
         cache = directory / "cache"
-        if cache.is_dir() or directory.is_relative_to(AOT_DIR):  # compiled ahead
+        if cache.is_dir():  # compiled ahead
             if not self._artifacts:
                 self._wrap_cache_manager()
             self._artifacts[directory.name] = cache
@@ -86,16 +85,17 @@ class DslBuilder(PythonBuilder):
 
     def _find(self, path: str) -> Path | None:
         """What was compiled ahead at path, which has a key of all it was compiled from, so any kernel's is
-        right.
+        right. Raises where there is none and JIT is disabled.
         """
         caches = list(self._artifacts.values())  # a copy: another thread may be loading a kernel
-        return next((found for cache in caches if (found := cache / path).exists()), None)
+        found = next((found for cache in caches if (found := cache / path).exists()), None)
+        if found is None and _jit_disabled.get():
+            raise RuntimeError(f"AKLR_DISABLE_JIT is set, and this version is not compiled ahead: {path}")
+        return found
 
     @abstractmethod
     def _wrap_cache_manager(self) -> None:
-        """Has the language's cache manager look in the artifacts first, by _find, from now on, and
-        _refuse_jit where they do not have a version.
-        """
+        """Has the language's cache manager look in the artifacts first, by _find, from now on."""
 
 
 class TritonBuilder(DslBuilder):
@@ -118,8 +118,6 @@ class TritonBuilder(DslBuilder):
                     return types.SimpleNamespace(get_group=lambda _: files)
                 except Exception as error:  # noqa: BLE001 - as in build, compiling does without it
                     logger.warning("%s is compiled ahead, but does not load: %s", directory, error)
-            if not kwargs:
-                _refuse_jit()
             return manager_class(key, **kwargs)
 
         knobs.cache.manager_class = manager
@@ -143,8 +141,6 @@ class FlydslBuilder(DslBuilder):
                         manager.memory_cache[key] = pickle.loads(version.read_bytes())
                     except Exception as error:  # noqa: BLE001 - as in build, compiling does without it
                         logger.warning("%s is compiled ahead, but does not load: %s", version, error)
-                if key not in manager.memory_cache:
-                    _refuse_jit()
             return original_get(manager, key)
 
         JitCacheManager.get = get
@@ -305,26 +301,21 @@ BUILDERS: dict[str, Builder] = {
 def build(kernel: Kernel) -> Callable[..., Any]:
     """The kernel's entry, ready to call, loaded by its language's Builder: from aot_directory where it was
     compiled ahead and loads. Else its sources are written once to a directory named after its code_hash,
-    under $AKLR_KERNEL_CACHE_DIR (~/.cache/aklr/kernels by default), and compiled there. With
-    AKLR_DISABLE_JIT it is only loaded, and raises RuntimeError where it would be compiled, here or as it is
-    called.
+    under $AKLR_KERNEL_CACHE_DIR (~/.cache/aklr/kernels by default), and compiled there;
+    with AKLR_DISABLE_JIT this raises instead, as does a call that needs a version not compiled ahead.
     """
     builder = BUILDERS[kernel.language]
     disable_jit = env_flag("AKLR_DISABLE_JIT", default=False)
-    failure = None
     try:
         directory = aot_directory(kernel)
         if directory is not None:
             entry = builder.load(kernel, directory)
             logger.info("kernel %s is compiled ahead", kernel.id)
-            return _call_without_jit(kernel, entry) if disable_jit else entry
+            return _without_jit()(entry) if disable_jit else entry
     except Exception as error:  # noqa: BLE001 - whatever is wrong with an artifact, compiling does without it
         logger.warning("kernel %s is compiled ahead, but does not load: %s", kernel.id, error)
-        failure = error
     if disable_jit:
-        raise RuntimeError(
-            f"kernel {kernel.id} is not compiled ahead, and AKLR_DISABLE_JIT is 1"
-        ) from failure
+        raise RuntimeError(f"AKLR_DISABLE_JIT is set, and kernel {kernel.id} is not compiled ahead")
     directory = cache_directory(kernel)
     builder.compile(kernel, directory)
     return builder.load(kernel, directory)
@@ -346,29 +337,14 @@ def artifact_path(kernel: Kernel) -> Path:
     return Path(kernel.arch, kernel.code_hash()[:16])
 
 
-def _call_without_jit(kernel: Kernel, entry: Callable[..., Any]) -> Callable[..., Any]:
-    """entry, but _refuse_jit raises during a call: only then, as other code of the process, such as a
-    Baseline, may compile.
-    """
-
-    @functools.wraps(entry)
-    def call(*args: Any, **kwargs: Any) -> Any:
-        token = _without_jit.set(kernel.id)
-        try:
-            return entry(*args, **kwargs)
-        finally:
-            _without_jit.reset(token)
-
-    return call
-
-
-def _refuse_jit() -> None:
-    """Raises where the kernel being called is to compile nothing. For when a version is to be compiled."""
-    kernel_id = _without_jit.get()
-    if kernel_id is not None:
-        raise RuntimeError(
-            f"kernel {kernel_id} needs a version that is not compiled ahead, and AKLR_DISABLE_JIT is 1"
-        )
+@contextmanager
+def _without_jit() -> Iterator[None]:
+    """Disables JIT for the kernel alone that runs in it: a Baseline in the same process may need it."""
+    token = _jit_disabled.set(True)
+    try:
+        yield
+    finally:
+        _jit_disabled.reset(token)
 
 
 def aot_directory(kernel: Kernel) -> Path | None:

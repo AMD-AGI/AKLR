@@ -22,10 +22,7 @@ from aklr.core.platform.versions import toolchain, unsatisfied_requirements
 
 
 def build_artifacts(
-    kernels: list[tuple[Kernel, type[Operator]]],
-    arch: Arch,
-    out: Path,
-    workers: int = 8,
+    kernels: list[tuple[Kernel, type[Operator]]], arch: Arch, out: Path, workers: int = 8
 ) -> int:
     """Compiles the kernels, each with its operator, that are for the arch and can be compiled ahead into out,
     in place of what it holds for the arch once all are compiled. Returns how many codes. Raises where one
@@ -35,10 +32,9 @@ def build_artifacts(
     for kernel, operator in kernels:
         if kernel.arch != arch:
             continue
-        needs_precompile = isinstance(BUILDERS[kernel.language], DslBuilder)
-        missed = unsatisfied_requirements(operator.requires) + unsatisfied_requirements(kernel.requires)
-        if needs_precompile and not kernel.precompile:
+        if isinstance(BUILDERS[kernel.language], DslBuilder) and not kernel.precompile:
             continue
+        missed = unsatisfied_requirements(operator.requires) + unsatisfied_requirements(kernel.requires)
         if missed:
             logger.warning("kernel %s is not compiled ahead: %s", kernel.id, "; ".join(missed))
         else:
