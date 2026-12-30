@@ -51,6 +51,7 @@ PLUGINS = {
 }
 RUNNERS = {Machine.MI300X: "aklr-gpu-mi300x", Machine.MI355X: "aklr-gpu-mi355x"}
 DEFINITION = ("operator.py", "reference.py", "baseline.py", "initializer.py")
+LEFT_OUT = {"race"}  # the tasks that CI does not run for now: docs/ci.md, section 5.5
 SOFT_MIN_SPEEDUP = 1.03  # for an existing workload, less than MIN_SPEEDUP because timings vary
 # messages of aklr/evaluation/runner.py and aklr/core/kernel/build.py
 SKIPPED = re.compile(r"(\w+) is not tested: (.+)")
@@ -487,8 +488,9 @@ def _read_evaluated(plan_directory: Path, directory: Path) -> Iterator[tuple[dic
 
 
 def _is_complete(results: dict[str, Any]) -> bool:
-    """Tell whether a kernel's results are of every task: the job of one may have ended before them."""
-    return all(TASKS.keys() <= {task["task"] for task in result["tasks"]} for result in results["results"])
+    """Tell whether a kernel's results are of every task of CI: the job of one may have ended before them."""
+    tasks = TASKS.keys() - LEFT_OUT
+    return all(tasks <= {task["task"] for task in result["tasks"]} for result in results["results"])
 
 
 def judge_speed(plugin: Plugin, plan_directory: Path, directory: Path) -> int:
