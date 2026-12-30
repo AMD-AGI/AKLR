@@ -111,9 +111,6 @@ def _add_build_arguments(parser: argparse.ArgumentParser) -> None:
         nargs="+",
         help="kernel files or directories; by default every kernel of the arch",
     )
-    parser.add_argument(
-        "--disable-jit", action="store_true", help="raise where a kernel cannot be compiled ahead"
-    )
 
 
 def _build(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
@@ -122,7 +119,7 @@ def _build(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     if not paths:
         parser.error("no kernel file to compile")
     kernels = [read_kernel(path) for path in paths]
-    count = build_artifacts(kernels, args.arch, AOT_DIR, args.workers, args.disable_jit)
+    count = build_artifacts(kernels, args.arch, AOT_DIR, args.workers)
     print(f"{count} codes compiled into {AOT_DIR / args.arch}")  # noqa: T201 - what the command did
     return 0
 

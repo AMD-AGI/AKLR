@@ -407,7 +407,6 @@ python3 -m aklr build --arch gfx950
 | `--arch` | GPU 架构，`gfx942`、`gfx950` 或 `gfx1250` | 必填 |
 | `--kernels` | 要编译的 kernel 文件或目录，可以给多个 | `aklr/plugins` 下这种架构的所有 kernel |
 | `--workers` | 同时编译几份代码。内存不够时调小 | `8` |
-| `--disable-jit` | 有 kernel 不能提前编译就报错，不留到运行时编译 | 关闭 |
 
 规则：
 
@@ -443,6 +442,12 @@ aklr/data/aot/gfx950/
 | 本机的 torch、HIP、triton 或 flydsl 的版本与 `manifest.json` 不同 | 日志里有警告 |
 | 产物加载时报错 | 日志里有警告 |
 | `triton` 或 `flydsl` 的产物里没有这次调用要用的版本 | 只编译缺少的版本，日志里没有提示 |
+
+设 `AKLR_DISABLE_JIT=1` 可以在运行时禁止编译，用来检查产物是否齐全。上面这些情况都会报 `RuntimeError`，写明是哪个 kernel：前三种在加载 kernel 时报错，最后一种在调用时报错。
+
+- 只使用产物。编译目录，以及 `triton` 和 `flydsl` 自己的缓存里以前编译的，都不算。
+- 只管 AKLR 的 kernel。同一个进程里的其他代码，例如 Baseline，仍然可以编译。
+- 不要在线上服务里打开：产物不齐时，请求会失败，而不只是第一次调用慢。
 
 ## 4 合格的标准
 

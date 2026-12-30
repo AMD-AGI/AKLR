@@ -26,28 +26,23 @@ def build_artifacts(
     arch: Arch,
     out: Path,
     workers: int = 8,
-    disable_jit: bool = False,
 ) -> int:
     """Compiles the kernels, each with its operator, that are for the arch and can be compiled ahead into out,
     in place of what it holds for the arch once all are compiled. Returns how many codes. Raises where one
-    fails, or where disable_jit and a kernel would be left to JIT: out is then as it was.
+    fails: out is then as it was.
     """
     codes: dict[Path, list[tuple[Kernel, type[Operator]]]] = {}  # the kernels of each code, by artifact_path
-    skipped = []  # the ids of the kernels not compiled ahead
     for kernel, operator in kernels:
         if kernel.arch != arch:
             continue
         needs_precompile = isinstance(BUILDERS[kernel.language], DslBuilder)
         missed = unsatisfied_requirements(operator.requires) + unsatisfied_requirements(kernel.requires)
         if needs_precompile and not kernel.precompile:
-            skipped.append(kernel.id)
-        elif missed:
+            continue
+        if missed:
             logger.warning("kernel %s is not compiled ahead: %s", kernel.id, "; ".join(missed))
-            skipped.append(kernel.id)
         else:
             codes.setdefault(artifact_path(kernel), []).append((kernel, operator))
-    if disable_jit and skipped:
-        raise ValueError(f"kernels that cannot be compiled ahead: {', '.join(skipped)}")
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out) as temporary:
         built = Path(temporary)

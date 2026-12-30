@@ -395,31 +395,28 @@ def test_kernels_that_cannot_be_compiled_ahead_are_left_out(operator, aot_dir, f
     assert warning.startswith("kernel 000000b3 is not compiled ahead: ") and "is not >=99" in warning
 
 
-def test_with_jit_disabled_a_kernel_that_cannot_be_compiled_ahead_is_refused(operator, aot_dir, fake_hip):
-    file = put_kernel(operator, "000000b1", hip())
-    assert build_ahead([file], here(), aot_dir, disable_jit=True) == 1
-    left = put_kernel(operator, "000000b2", kernel_file([workload(4)]))  # triton, without precompile
-    built = files_in(aot_dir)
-    with pytest.raises(ValueError, match=r"cannot be compiled ahead: 000000b2$"):
-        build_ahead([file, left], here(), aot_dir, disable_jit=True)
-    assert files_in(aot_dir) == built
-
-
-@needs_triton
-def test_with_jit_disabled_a_kernel_is_refused_where_only_another_of_its_code_has_precompile(
-    operator, aot_dir
+def test_with_jit_disabled_a_kernel_compiled_ahead_is_built_and_one_that_is_not_is_refused(
+    operator, aot_dir, kernel_cache, compiles, monkeypatch
 ):
-    file = put_kernel(operator, "000000b1", triton_file([4]))
-    left = put_kernel(operator, "000000b2", triton_file([8]) | {"precompile": None})
-    with pytest.raises(ValueError, match=r"cannot be compiled ahead: 000000b2$"):
-        build_ahead([file, left], here(), aot_dir, disable_jit=True)
+    monkeypatch.setenv("AKLR_DISABLE_JIT", "1")
+    kernel = Kernel.from_json("000000b1", operator, kernel_file([workload(4)]))
+    with pytest.raises(RuntimeError, match="000000b1 is not compiled ahead, and AKLR_DISABLE_JIT is 1"):
+        build(kernel)
+    artifact = put_artifact(aot_dir, kernel)
+    assert inspect.unwrap(build(kernel)) == artifact
+    assert not compiles
 
 
-def test_with_jit_disabled_the_kernels_of_other_archs_are_not_refused(operator, aot_dir, fake_hip):
-    files = [
-        put_kernel(operator, f"000000b{i}", hip(arch=arch)) for i, arch in enumerate((here(), another_arch()))
-    ]
-    assert build_ahead(files, here(), aot_dir, disable_jit=True) == 1
+def test_with_jit_disabled_a_kernel_whose_artifact_does_not_load_is_refused_with_the_reason(
+    operator, aot_dir, kernel_cache, monkeypatch
+):
+    monkeypatch.setenv("AKLR_DISABLE_JIT", "1")
+    kernel = Kernel.from_json("000000b1", operator, hip())
+    put_artifact(aot_dir, kernel)  # its sources, and no library
+    with pytest.raises(RuntimeError, match="000000b1 is not compiled ahead") as refused:
+        build(kernel)
+    assert "Could not load this library" in str(refused.value.__cause__)
+    assert not files_in(kernel_cache)
 
 
 def test_a_build_replaces_artifacts_it_cannot_delete_file_by_file(operator, aot_dir, fake_hip):
@@ -443,7 +440,7 @@ def test_the_command_tells_what_was_built_and_raises_where_a_kernel_fails(
     operator, aot_dir, fake_hip, monkeypatch, capsys
 ):
     file = put_kernel(operator, "000000b1", hip())
-    options = ["--kernels", str(file), "--disable-jit"]
+    options = ["--kernels", str(file)]
     monkeypatch.setattr(sys, "argv", ["aklr", "build", "--arch", here(), *options])
     assert main() == 0
     assert f"1 codes compiled into {aot_dir / here()}" in capsys.readouterr().out
@@ -630,6 +627,39 @@ def test_a_triton_version_not_compiled_ahead_is_compiled_just_in_time(
 
 
 @needs_triton
+def test_with_jit_disabled_a_triton_version_not_compiled_ahead_is_refused(
+    operator, aot_dir, triton_cache, monkeypatch
+):
+    kernel = compiled_ahead(operator, aot_dir, [4])
+    run = build(kernel)
+    run(*cpu_call(8))  # Triton's own cache has it now
+    _unload(f"_aklr_{artifact_path(kernel).name}")
+    hits = listen(monkeypatch)
+    monkeypatch.setenv("AKLR_DISABLE_JIT", "1")
+    run = build(kernel)
+    a, b = cpu_call(4)
+    assert torch.equal(run(a, b), a + b)
+    with pytest.raises(RuntimeError, match="kernel 000000b1 needs a version that is not compiled ahead"):
+        run(*cpu_call(8))
+    assert hits == [True]
+    assert str(inspect.signature(run)) == "(a, b, negate=False)"
+
+
+@needs_triton
+def test_with_jit_disabled_what_is_no_kernel_is_still_compiled_just_in_time(
+    operator, aot_dir, triton_cache, monkeypatch
+):
+    monkeypatch.setenv("AKLR_DISABLE_JIT", "1")
+    kernel = compiled_ahead(operator, aot_dir, [4])
+    run = build(kernel)
+    with pytest.raises(RuntimeError, match="not compiled ahead"):
+        run(*cpu_call(8))
+    hits = listen(monkeypatch)
+    inspect.unwrap(run)(*cpu_call(8))  # as a Baseline calls a function of its own in the same process
+    assert hits == [False]
+
+
+@needs_triton
 def test_a_triton_version_whose_code_object_is_missing_is_compiled_just_in_time_once(
     operator, aot_dir, triton_cache, monkeypatch
 ):
@@ -784,6 +814,34 @@ def test_a_flydsl_version_not_compiled_ahead_is_compiled_just_in_time(
     assert not flydsl_compiles
     run(*cpu_call(8))
     assert flydsl_compiles == ["add"]
+
+
+@needs_flydsl
+def test_with_jit_disabled_a_flydsl_version_not_compiled_ahead_is_refused(
+    operator, aot_dir, flydsl_cache, flydsl_compiles, monkeypatch
+):
+    monkeypatch.setenv("AKLR_DISABLE_JIT", "1")
+    run = build(flydsl_ahead(operator, aot_dir, [4]))
+    a, b = cpu_call(4)
+    assert torch.equal(run(a, b), a + b)
+    with pytest.raises(RuntimeError, match="kernel 000000b1 needs a version that is not compiled ahead"):
+        run(*cpu_call(8))
+    assert not flydsl_compiles
+    inspect.unwrap(run)(*cpu_call(8))  # as a Baseline calls a function of its own in the same process
+    assert flydsl_compiles == ["add"]
+
+
+@pytest.mark.parametrize("language", DSL)
+def test_with_jit_disabled_a_kernel_whose_artifact_has_no_version_is_refused(
+    operator, aot_dir, monkeypatch, request, language
+):
+    request.getfixturevalue(f"{language}_cache")
+    monkeypatch.setenv("AKLR_DISABLE_JIT", "1")
+    kernel = {"triton": compiled_ahead, "flydsl": flydsl_ahead}[language](operator, aot_dir, [4])
+    shutil.rmtree(aot_dir / artifact_path(kernel) / "cache")
+    monkeypatch.setattr(BUILDERS[language], "_artifacts", {})
+    with pytest.raises(RuntimeError, match="not compiled ahead"):
+        build(kernel)(*cpu_call(4))
 
 
 @needs_flydsl
