@@ -6,10 +6,6 @@
   "repeats": 3,
   "hashes": {
     "kernel": "0d97d38962f3615423778a278e628a19cb473c6db394283f13a3787138d66482",
-    "operator": "56e383d042abfc26d954799aad6106b4577124a5241d602e57874ffc11af1315",
-    "reference": "0fe298e168d34ec9723018334f0d37ec52421530e0af1e46b40dd27db28aa1f5",
-    "baseline": "34cf3237407c0e70f783914ba24e1f1ecea0c0082d6fd761a7011044d8a98f87",
-    "initializer": "7409aad73a5f137d82103a94791973b4264c02dbe3ef02efc529fcade4b7a13b",
     "traces": {"traces/rows_1_16.json": "ca881adb0f43f6063c796004765d2d0800d6ee6909c1ae8bbdb0033c0df0b050"}
   },
   "results": [
@@ -33,8 +29,7 @@
         {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
         {"task": "cudagraph", "passed": true, "metrics": {}},
         {"task": "torch_compile", "passed": true, "metrics": {}},
-        {"task": "waitcheck", "passed": true, "metrics": {}},
-        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0583, "baseline_ms": 0.07979}}
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.058, "baseline_ms": 0.07924}}
       ]
     }
   ]
