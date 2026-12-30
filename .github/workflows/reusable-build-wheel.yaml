@@ -43,9 +43,9 @@ jobs:
         with:
           path: ci-kernel-cache
           key: &kernel_cache >-
-            ${{ inputs.plugin }}-kernels-${{ hashFiles('stack.json', 'aklr/core/kernel/build.py') }}-${{
+            ${{ inputs.plugin }}-kernels-${{ hashFiles('stack.json', 'pyproject.toml', 'aklr/core/kernel/build.py') }}-${{
             github.run_id }}-${{ github.run_attempt }}
-          restore-keys: ${{ inputs.plugin }}-kernels-${{ hashFiles('stack.json', 'aklr/core/kernel/build.py') }}-
+          restore-keys: ${{ inputs.plugin }}-kernels-${{ hashFiles('stack.json', 'pyproject.toml', 'aklr/core/kernel/build.py') }}-
       # GitHub's HOME outlives the job
       - name: give the job a HOME of its own
         run: echo "HOME=$(mktemp -d)" >> "$GITHUB_ENV"
@@ -54,6 +54,12 @@ jobs:
         if: inputs.plugin == 'aiter'
       - name: install AKLR
         run: python3 -m pip install --no-deps -e .  # keeps the image's versions
+      # the one library AKLR's own install changes: a user's pip install takes the FlyDSL pyproject.toml pins,
+      # which the kernels' requires are written for, and an image's may be older
+      - name: install the FlyDSL that AKLR pins
+        run: >-
+          python3 -m pip install "$(python3 -c 'from importlib.metadata import requires;
+          print(next(r for r in requires("aklr") if r.startswith("flydsl")))')"
       - name: compile the kernels ahead, those that can be
         run: |
           export AKLR_KERNEL_CACHE_DIR=$PWD/ci-kernel-cache AKLR_LOG_LEVEL=INFO

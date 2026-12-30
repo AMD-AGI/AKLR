@@ -92,6 +92,12 @@ jobs:
         if: inputs.plugin == 'aiter'
       - name: install the wheel
         run: python3 -m pip install --no-deps ci-wheel/*.whl  # keeps the image's versions
+      # the one library AKLR's own install changes: a user's pip install takes the FlyDSL pyproject.toml pins,
+      # which the kernels' requires are written for, and an image's may be older
+      - name: install the FlyDSL that AKLR pins
+        run: >-
+          python3 -m pip install "$(python3 -c 'from importlib.metadata import requires;
+          print(next(r for r in requires("aklr") if r.startswith("flydsl")))')"
       # from /, as the checkout has an aklr too
       - name: check that the runner has the machine
         if: env.MACHINE
