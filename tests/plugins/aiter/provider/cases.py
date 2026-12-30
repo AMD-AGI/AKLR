@@ -439,6 +439,28 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"ep_size": 1},
         layout_variant_name="gate_up_interleaved",
     ),
+    PointSpec(  # one rank's group: the baseline is aiter's fused_moe, at a Qwen3-30B-A3B layer's dims
+        contract_id="mega_moe_a8w8_blockwise@1.0",
+        axes={
+            "n_tokens": 64,
+            "model_dim": 2048,
+            "n_experts": 8,
+            "topk": 8,
+            "inter_dim": 768,
+        },
+        dtypes={
+            "hidden_states": "bfloat16",
+            "w1": "float8_e4m3fnuz",
+            "w2": "float8_e4m3fnuz",
+            "topk_weights": "float32",
+            "topk_ids": "int32",
+            "w1_scale": "float32",
+            "w2_scale": "float32",
+            "out": "bfloat16",
+        },
+        attrs={"ep_size": 1},
+        layout_variant_name="shuffled_16x16",
+    ),
     PointSpec(
         contract_id="gemm@1.0",
         axes={"m": 4, "n": 16, "k": 128},

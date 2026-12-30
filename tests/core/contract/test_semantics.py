@@ -197,3 +197,19 @@ def test_ranks_draw_shared_inputs_alike() -> None:
             continue
         same = torch.equal(first[name].view(torch.uint8), second[name].view(torch.uint8))
         assert same == bool(declaration.get("shared")), name
+
+
+class TestFloat8E4m3fnuz:
+    """gfx942's fp8 (MI300X): e4m3 with no negative zero and one NaN code, largest 240."""
+
+    def test_traits(self) -> None:
+        traits = semantics.DTYPE_TRAITS[semantics.DType.FLOAT8_E4M3FNUZ]
+        assert (traits.largest_finite_value, traits.unit_roundoff, traits.bits) == (240.0, 2.0**-4, 8)
+        assert semantics.torch_dtypes(semantics.DType.FLOAT8_E4M3FNUZ)[0] is torch.float8_e4m3fnuz
+
+    def test_finite_draws_are_finite_values_of_the_dtype(self) -> None:
+        dtype = semantics.DType.FLOAT8_E4M3FNUZ
+        draw = semantics.FiniteDistribution().sample((1 << 16,), dtype, torch.Generator().manual_seed(0))
+        assert draw.dtype is torch.float8_e4m3fnuz
+        assert semantics.FiniteDistribution().contains(draw, dtype)
+        assert draw.float().abs().max() <= 240.0

@@ -3,8 +3,10 @@
 
 from aklr.plugins.aiter.provider.mega_moe.api import (
     mega_moe,
+    mega_moe_a8w8_blockwise,
 )
 
 __all__ = [
     "mega_moe",
+    "mega_moe_a8w8_blockwise",
 ]
