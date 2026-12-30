@@ -1,0 +1,206 @@
+{
+  "kernel": "7a41197e",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "931f74e3ae025ac6bb628198ac96c47ae30caf04b6f687573241cb8d062da036",
+    "operator": "fcf56611486921d79e65e3b5ad1dcf0db9bfb1741978bf618b1d63f0b8e723c5",
+    "reference": "7da67eb3c20430d54c85012a04aca079e1bd4f4cda545a2523eb8bd13a19ac71",
+    "baseline": "734b641e35b5b2611481131f15e2c305ec97918cce6b668a0af7ef7f157be1db",
+    "initializer": "821afb4282a2bcf7b4e4c607e0660bef850415c878bb61fe9469b01ce2e3774f",
+    "traces": {}
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "vllm.kimi_k3_latent_moe_tail@1",
+        "axes": {
+          "m": {"fixed": 2},
+          "h": {"fixed": 7168},
+          "latent": {"fixed": 3584},
+          "columns": {"fixed": 896},
+          "ranks": {"fixed": 8}
+        },
+        "inputs": {
+          "fused_output": {"tensor": {"dtype": "bfloat16"}},
+          "shared_output": {"tensor": {"dtype": "bfloat16"}},
+          "up_weight": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "eps": {"scalar": 1e-05}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01051, "baseline_ms": 0.01756}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.kimi_k3_latent_moe_tail@1",
+        "axes": {
+          "m": {"fixed": 5},
+          "h": {"fixed": 7168},
+          "latent": {"fixed": 3584},
+          "columns": {"fixed": 896},
+          "ranks": {"fixed": 8}
+        },
+        "inputs": {
+          "fused_output": {"tensor": {"dtype": "bfloat16"}},
+          "shared_output": {"tensor": {"dtype": "bfloat16"}},
+          "up_weight": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "eps": {"scalar": 1e-05}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01248, "baseline_ms": 0.02078}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.kimi_k3_latent_moe_tail@1",
+        "axes": {
+          "m": {"fixed": 6},
+          "h": {"fixed": 7168},
+          "latent": {"fixed": 3584},
+          "columns": {"fixed": 896},
+          "ranks": {"fixed": 8}
+        },
+        "inputs": {
+          "fused_output": {"tensor": {"dtype": "bfloat16"}},
+          "shared_output": {"tensor": {"dtype": "bfloat16"}},
+          "up_weight": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "eps": {"scalar": 1e-05}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01311, "baseline_ms": 0.02101}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.kimi_k3_latent_moe_tail@1",
+        "axes": {
+          "m": {"fixed": 8},
+          "h": {"fixed": 7168},
+          "latent": {"fixed": 3584},
+          "columns": {"fixed": 896},
+          "ranks": {"fixed": 8}
+        },
+        "inputs": {
+          "fused_output": {"tensor": {"dtype": "bfloat16"}},
+          "shared_output": {"tensor": {"dtype": "bfloat16"}},
+          "up_weight": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "eps": {"scalar": 1e-05}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01446, "baseline_ms": 0.02147}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.kimi_k3_latent_moe_tail@1",
+        "axes": {
+          "m": {"fixed": 10},
+          "h": {"fixed": 7168},
+          "latent": {"fixed": 3584},
+          "columns": {"fixed": 896},
+          "ranks": {"fixed": 8}
+        },
+        "inputs": {
+          "fused_output": {"tensor": {"dtype": "bfloat16"}},
+          "shared_output": {"tensor": {"dtype": "bfloat16"}},
+          "up_weight": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "eps": {"scalar": 1e-05}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01588, "baseline_ms": 0.02247}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.kimi_k3_latent_moe_tail@1",
+        "axes": {
+          "m": {"fixed": 12},
+          "h": {"fixed": 7168},
+          "latent": {"fixed": 3584},
+          "columns": {"fixed": 896},
+          "ranks": {"fixed": 8}
+        },
+        "inputs": {
+          "fused_output": {"tensor": {"dtype": "bfloat16"}},
+          "shared_output": {"tensor": {"dtype": "bfloat16"}},
+          "up_weight": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "eps": {"scalar": 1e-05}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01727, "baseline_ms": 0.02262}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.kimi_k3_latent_moe_tail@1",
+        "axes": {
+          "m": {"fixed": 14},
+          "h": {"fixed": 7168},
+          "latent": {"fixed": 3584},
+          "columns": {"fixed": 896},
+          "ranks": {"fixed": 8}
+        },
+        "inputs": {
+          "fused_output": {"tensor": {"dtype": "bfloat16"}},
+          "shared_output": {"tensor": {"dtype": "bfloat16"}},
+          "up_weight": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "eps": {"scalar": 1e-05}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01847, "baseline_ms": 0.02283}}
+      ]
+    }
+  ]
+}

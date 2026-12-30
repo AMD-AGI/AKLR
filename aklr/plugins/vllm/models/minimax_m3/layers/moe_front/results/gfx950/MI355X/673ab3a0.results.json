@@ -1,0 +1,977 @@
+{
+  "kernel": "673ab3a0",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "860657860e3f925c06a5aa7584bf7d8086ddd73c752fe309db5f10a018c72f28",
+    "operator": "ec957554b9e8948cd53349de061121d80f12ccbedd321164c14484eb283ed133",
+    "reference": "25c714bd9378681e5b903379d1a09f291eca5a604ec72c7512c05175c7507b23",
+    "baseline": "ea92b338790c404103ec3ba2e099486d545d6eb6932960ba0a65ee821a97d719",
+    "initializer": "bda66be71369e5d0b61482ec932a96e40080852e32dbab1c7e53151d8cbe4c09",
+    "traces": {}
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_moe_front@1",
+        "axes": {"m": {"fixed": 8}, "h": {"fixed": 6144}, "ranks": {"fixed": 4}, "n": {"fixed": 128}},
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "router_weight": {"tensor": {"dtype": "float32"}},
+          "expert_bias": {"tensor": {"dtype": "float32"}},
+          "eps": {"scalar": 1e-06},
+          "top_k": {"scalar": 4},
+          "route_scale": {"scalar": 2.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's x_scale: 7 against EqualCriterion(); group 1: the baseline's x_scale: 11 against EqualCriterion(); group 2: the baseline's x_scale: 6 against EqualCriterion(); rank 1: group 0: the baseline's x_scale: 7 against EqualCriterion(); group 1: the baseline's x_scale: 11 against EqualCriterion(); group 2: the baseline's x_scale: 6 against EqualCriterion(); rank 2: group 0: the baseline's x_scale: 7 against EqualCriterion(); group 1: the baseline's x_scale: 11 against EqualCriterion(); group 2: the baseline's x_scale: 6 against EqualCriterion(); rank 3: group 0: the baseline's x_scale: 7 against EqualCriterion(); group 1: the baseline's x_scale: 11 against EqualCriterion(); group 2: the baseline's x_scale: 6 against EqualCriterion()"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01208, "baseline_ms": 0.02883}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_moe_front@1",
+        "axes": {"m": {"fixed": 16}, "h": {"fixed": 6144}, "ranks": {"fixed": 4}, "n": {"fixed": 128}},
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "router_weight": {"tensor": {"dtype": "float32"}},
+          "expert_bias": {"tensor": {"dtype": "float32"}},
+          "eps": {"scalar": 1e-06},
+          "top_k": {"scalar": 4},
+          "route_scale": {"scalar": 2.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's x_scale: 18 against EqualCriterion(); group 1: the baseline's x_scale: 16 against EqualCriterion(); group 2: the baseline's x_scale: 18 against EqualCriterion(); rank 1: group 0: the baseline's x_scale: 18 against EqualCriterion(); group 1: the baseline's x_scale: 16 against EqualCriterion(); group 2: the baseline's x_scale: 18 against EqualCriterion(); rank 2: group 0: the baseline's x_scale: 18 against EqualCriterion(); group 1: the baseline's x_scale: 16 against EqualCriterion(); group 2: the baseline's x_scale: 18 against EqualCriterion(); rank 3: group 0: the baseline's x_scale: 18 against EqualCriterion(); group 1: the baseline's x_scale: 16 against EqualCriterion(); group 2: the baseline's x_scale: 18 against EqualCriterion()"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01284, "baseline_ms": 0.03211}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_moe_front@1",
+        "axes": {"m": {"fixed": 24}, "h": {"fixed": 6144}, "ranks": {"fixed": 4}, "n": {"fixed": 128}},
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "router_weight": {"tensor": {"dtype": "float32"}},
+          "expert_bias": {"tensor": {"dtype": "float32"}},
+          "eps": {"scalar": 1e-06},
+          "top_k": {"scalar": 4},
+          "route_scale": {"scalar": 2.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's x_scale: 26 against EqualCriterion(); group 0: the baseline's sorted_ids: 29 against EqualCriterion(); group 0: the baseline's sorted_weights: 29 against EqualCriterion(); group 1: the baseline's x_scale: 20 against EqualCriterion(); group 1: the baseline's sorted_ids: 28 against EqualCriterion(); group 1: the baseline's sorted_weights: 28 against EqualCriterion(); group 2: the baseline's x_scale: 27 against EqualCriterion(); rank 1: group 0: the baseline's x_scale: 26 against EqualCriterion(); group 1: the baseline's x_scale: 20 against EqualCriterion(); group 2: the baseline's x_scale: 27 against EqualCriterion(); group 2: the baseline's sorted_ids: 23 against EqualCriterion(); group 2: the baseline's sorted_weights: 23 against EqualCriterion(); rank 2: group 0: the baseline's x_scale: 26 against EqualCriterion(); group 1: the baseline's x_scale: 20 against EqualCriterion(); group 2: the baseline's x_scale: 27 against EqualCriterion(); rank 3: group 0: the baseline's x_scale: 26 against EqualCriterion(); group 1: the baseline's x_scale: 20 against EqualCriterion(); group 1: the baseline's sorted_ids: 28 against EqualCriterion(); group 1: the baseline's sorted_weights: 28 against EqualCriterion(); group 2: the baseline's x_scale: 27 against EqualCriterion()"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01354, "baseline_ms": 0.0161}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_moe_front@1",
+        "axes": {"m": {"fixed": 32}, "h": {"fixed": 6144}, "ranks": {"fixed": 4}, "n": {"fixed": 128}},
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "router_weight": {"tensor": {"dtype": "float32"}},
+          "expert_bias": {"tensor": {"dtype": "float32"}},
+          "eps": {"scalar": 1e-06},
+          "top_k": {"scalar": 4},
+          "route_scale": {"scalar": 2.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's x_scale: 30 against EqualCriterion(); group 1: the baseline's x_scale: 22 against EqualCriterion(); group 1: the baseline's sorted_ids: 47 against EqualCriterion(); group 1: the baseline's sorted_weights: 47 against EqualCriterion(); group 2: the baseline's x_scale: 32 against EqualCriterion(); group 2: the baseline's sorted_ids: 49 against EqualCriterion(); group 2: the baseline's sorted_weights: 49 against EqualCriterion(); rank 1: group 0: the baseline's x_scale: 30 against EqualCriterion(); group 1: the baseline's x_scale: 22 against EqualCriterion(); group 1: the baseline's sorted_ids: 47 against EqualCriterion(); group 1: the baseline's sorted_weights: 47 against EqualCriterion(); group 2: the baseline's x_scale: 32 against EqualCriterion(); rank 2: group 0: the baseline's x_scale: 30 against EqualCriterion(); group 0: the baseline's sorted_ids: 50 against EqualCriterion(); group 0: the baseline's sorted_weights: 50 against EqualCriterion(); group 1: the baseline's x_scale: 22 against EqualCriterion(); group 2: the baseline's x_scale: 32 against EqualCriterion(); rank 3: group 0: the baseline's x_scale: 30 against EqualCriterion(); group 0: the baseline's sorted_ids: 50 against EqualCriterion(); group 0: the baseline's sorted_weights: 50 against EqualCriterion(); group 1: the baseline's x_scale: 22 against EqualCriterion(); group 1: the baseline's sorted_ids: 47 against EqualCriterion(); group 1: the baseline's sorted_weights: 47 against EqualCriterion(); group 2: the baseline's x_scale: 32 against EqualCriterion(); group 2: the baseline's sorted_ids: 49 against EqualCriterion(); group 2: the baseline's sorted_weights: 49 against EqualCriterion()"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01422, "baseline_ms": 0.01711}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_moe_front@1",
+        "axes": {"m": {"fixed": 40}, "h": {"fixed": 6144}, "ranks": {"fixed": 4}, "n": {"fixed": 128}},
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "router_weight": {"tensor": {"dtype": "float32"}},
+          "expert_bias": {"tensor": {"dtype": "float32"}},
+          "eps": {"scalar": 1e-06},
+          "top_k": {"scalar": 4},
+          "route_scale": {"scalar": 2.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's x_scale: 38 against EqualCriterion(); group 0: the baseline's sorted_ids: 48 against EqualCriterion(); group 0: the baseline's sorted_weights: 48 against EqualCriterion(); group 1: the baseline's x_scale: 31 against EqualCriterion(); group 1: the baseline's sorted_ids: 38 against EqualCriterion(); group 1: the baseline's sorted_weights: 38 against EqualCriterion(); group 2: the baseline's x_scale: 42 against EqualCriterion(); group 2: the baseline's sorted_ids: 91 against EqualCriterion(); group 2: the baseline's sorted_weights: 91 against EqualCriterion(); rank 1: group 0: the baseline's x_scale: 38 against EqualCriterion(); group 0: the baseline's sorted_ids: 19 against EqualCriterion(); group 0: the baseline's sorted_weights: 19 against EqualCriterion(); group 1: the baseline's x_scale: 31 against EqualCriterion(); group 1: the baseline's sorted_ids: 47 against EqualCriterion(); group 1: the baseline's sorted_weights: 47 against EqualCriterion(); group 2: the baseline's x_scale: 42 against EqualCriterion(); group 2: the baseline's sorted_ids: 32 against EqualCriterion(); group 2: the baseline's sorted_weights: 32 against EqualCriterion(); rank 2: group 0: the baseline's x_scale: 38 against EqualCriterion(); group 0: the baseline's sorted_ids: 80 against EqualCriterion(); group 0: the baseline's sorted_weights: 80 against EqualCriterion(); group 1: the baseline's x_scale: 31 against EqualCriterion(); group 1: the baseline's sorted_ids: 38 against EqualCriterion(); group 1: the baseline's sorted_weights: 38 against EqualCriterion(); group 2: the baseline's x_scale: 42 against EqualCriterion(); group 2: the baseline's sorted_ids: 32 against EqualCriterion(); group 2: the baseline's sorted_weights: 32 against EqualCriterion(); rank 3: group 0: the baseline's x_scale: 38 against EqualCriterion(); group 1: the baseline's x_scale: 31 against EqualCriterion(); group 1: the baseline's sorted_ids: 74 against EqualCriterion(); group 1: the baseline's sorted_weights: 74 against EqualCriterion(); group 2: the baseline's x_scale: 42 against EqualCriterion(); group 2: the baseline's sorted_ids: 73 against EqualCriterion(); group 2: the baseline's sorted_weights: 73 against EqualCriterion()"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01512, "baseline_ms": 0.01772}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_moe_front@1",
+        "axes": {"m": {"fixed": 48}, "h": {"fixed": 6144}, "ranks": {"fixed": 4}, "n": {"fixed": 128}},
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "router_weight": {"tensor": {"dtype": "float32"}},
+          "expert_bias": {"tensor": {"dtype": "float32"}},
+          "eps": {"scalar": 1e-06},
+          "top_k": {"scalar": 4},
+          "route_scale": {"scalar": 2.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's x_scale: 46 against EqualCriterion(); group 0: the baseline's sorted_ids: 132 against EqualCriterion(); group 0: the baseline's sorted_weights: 132 against EqualCriterion(); group 1: the baseline's x_scale: 38 against EqualCriterion(); group 1: the baseline's sorted_ids: 99 against EqualCriterion(); group 1: the baseline's sorted_weights: 99 against EqualCriterion(); group 2: the baseline's x_scale: 46 against EqualCriterion(); rank 1: group 0: the baseline's x_scale: 46 against EqualCriterion(); group 0: the baseline's sorted_ids: 132 against EqualCriterion(); group 0: the baseline's sorted_weights: 132 against EqualCriterion(); group 1: the baseline's x_scale: 38 against EqualCriterion(); group 1: the baseline's sorted_ids: 47 against EqualCriterion(); group 1: the baseline's sorted_weights: 47 against EqualCriterion(); group 2: the baseline's x_scale: 46 against EqualCriterion(); group 2: the baseline's sorted_ids: 92 against EqualCriterion(); group 2: the baseline's sorted_weights: 92 against EqualCriterion(); rank 2: group 0: the baseline's x_scale: 46 against EqualCriterion(); group 0: the baseline's sorted_ids: 132 against EqualCriterion(); group 0: the baseline's sorted_weights: 132 against EqualCriterion(); group 1: the baseline's x_scale: 38 against EqualCriterion(); group 2: the baseline's x_scale: 46 against EqualCriterion(); group 2: the baseline's sorted_ids: 120 against EqualCriterion(); group 2: the baseline's sorted_weights: 120 against EqualCriterion(); rank 3: group 0: the baseline's x_scale: 46 against EqualCriterion(); group 0: the baseline's sorted_ids: 99 against EqualCriterion(); group 0: the baseline's sorted_weights: 99 against EqualCriterion(); group 1: the baseline's x_scale: 38 against EqualCriterion(); group 1: the baseline's sorted_ids: 99 against EqualCriterion(); group 1: the baseline's sorted_weights: 99 against EqualCriterion(); group 2: the baseline's x_scale: 46 against EqualCriterion(); group 2: the baseline's sorted_ids: 92 against EqualCriterion(); group 2: the baseline's sorted_weights: 92 against EqualCriterion()"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01582, "baseline_ms": 0.01907}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_moe_front@1",
+        "axes": {"m": {"fixed": 56}, "h": {"fixed": 6144}, "ranks": {"fixed": 4}, "n": {"fixed": 128}},
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "router_weight": {"tensor": {"dtype": "float32"}},
+          "expert_bias": {"tensor": {"dtype": "float32"}},
+          "eps": {"scalar": 1e-06},
+          "top_k": {"scalar": 4},
+          "route_scale": {"scalar": 2.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's x_scale: 53 against EqualCriterion(); group 0: the baseline's sorted_ids: 99 against EqualCriterion(); group 0: the baseline's sorted_weights: 99 against EqualCriterion(); group 1: the baseline's x_scale: 47 against EqualCriterion(); group 1: the baseline's sorted_ids: 75 against EqualCriterion(); group 1: the baseline's sorted_weights: 75 against EqualCriterion(); group 2: the baseline's x_scale: 53 against EqualCriterion(); group 2: the baseline's sorted_ids: 75 against EqualCriterion(); group 2: the baseline's sorted_weights: 75 against EqualCriterion(); rank 1: group 0: the baseline's x_scale: 53 against EqualCriterion(); group 0: the baseline's sorted_ids: 134 against EqualCriterion(); group 0: the baseline's sorted_weights: 134 against EqualCriterion(); group 1: the baseline's x_scale: 47 against EqualCriterion(); group 1: the baseline's sorted_ids: 158 against EqualCriterion(); group 1: the baseline's sorted_weights: 158 against EqualCriterion(); group 2: the baseline's x_scale: 53 against EqualCriterion(); group 2: the baseline's sorted_ids: 75 against EqualCriterion(); group 2: the baseline's sorted_weights: 75 against EqualCriterion(); rank 2: group 0: the baseline's x_scale: 53 against EqualCriterion(); group 0: the baseline's sorted_ids: 48 against EqualCriterion(); group 0: the baseline's sorted_weights: 48 against EqualCriterion(); group 1: the baseline's x_scale: 47 against EqualCriterion(); group 1: the baseline's sorted_ids: 158 against EqualCriterion(); group 1: the baseline's sorted_weights: 158 against EqualCriterion(); group 2: the baseline's x_scale: 53 against EqualCriterion(); group 2: the baseline's sorted_ids: 97 against EqualCriterion(); group 2: the baseline's sorted_weights: 97 against EqualCriterion(); rank 3: group 0: the baseline's x_scale: 53 against EqualCriterion(); group 0: the baseline's sorted_ids: 159 against EqualCriterion(); group 0: the baseline's sorted_weights: 159 against EqualCriterion(); group 1: the baseline's x_scale: 47 against EqualCriterion(); group 1: the baseline's sorted_ids: 143 against EqualCriterion(); group 1: the baseline's sorted_weights: 143 against EqualCriterion(); group 2: the baseline's x_scale: 53 against EqualCriterion(); group 2: the baseline's sorted_ids: 129 against EqualCriterion(); group 2: the baseline's sorted_weights: 129 against EqualCriterion()"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01641, "baseline_ms": 0.01989}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_moe_front@1",
+        "axes": {"m": {"fixed": 64}, "h": {"fixed": 6144}, "ranks": {"fixed": 4}, "n": {"fixed": 128}},
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "router_weight": {"tensor": {"dtype": "float32"}},
+          "expert_bias": {"tensor": {"dtype": "float32"}},
+          "eps": {"scalar": 1e-06},
+          "top_k": {"scalar": 4},
+          "route_scale": {"scalar": 2.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's x_scale: 62 against EqualCriterion(); group 0: the baseline's sorted_ids: 164 against EqualCriterion(); group 0: the baseline's sorted_weights: 164 against EqualCriterion(); group 1: the baseline's x_scale: 57 against EqualCriterion(); group 1: the baseline's sorted_ids: 164 against EqualCriterion(); group 1: the baseline's sorted_weights: 164 against EqualCriterion(); group 2: the baseline's x_scale: 59 against EqualCriterion(); group 2: the baseline's sorted_ids: 144 against EqualCriterion(); group 2: the baseline's sorted_weights: 144 against EqualCriterion(); rank 1: group 0: the baseline's x_scale: 62 against EqualCriterion(); group 0: the baseline's sorted_ids: 50 against EqualCriterion(); group 0: the baseline's sorted_weights: 50 against EqualCriterion(); group 1: the baseline's x_scale: 57 against EqualCriterion(); group 1: the baseline's sorted_ids: 193 against EqualCriterion(); group 1: the baseline's sorted_weights: 193 against EqualCriterion(); group 2: the baseline's x_scale: 59 against EqualCriterion(); group 2: the baseline's sorted_ids: 141 against EqualCriterion(); group 2: the baseline's sorted_weights: 141 against EqualCriterion(); rank 2: group 0: the baseline's x_scale: 62 against EqualCriterion(); group 0: the baseline's sorted_ids: 154 against EqualCriterion(); group 0: the baseline's sorted_weights: 154 against EqualCriterion(); group 1: the baseline's x_scale: 57 against EqualCriterion(); group 1: the baseline's sorted_ids: 157 against EqualCriterion(); group 1: the baseline's sorted_weights: 157 against EqualCriterion(); group 2: the baseline's x_scale: 59 against EqualCriterion(); group 2: the baseline's sorted_ids: 161 against EqualCriterion(); group 2: the baseline's sorted_weights: 161 against EqualCriterion(); rank 3: group 0: the baseline's x_scale: 62 against EqualCriterion(); group 0: the baseline's sorted_ids: 183 against EqualCriterion(); group 0: the baseline's sorted_weights: 183 against EqualCriterion(); group 1: the baseline's x_scale: 57 against EqualCriterion(); group 1: the baseline's sorted_ids: 134 against EqualCriterion(); group 1: the baseline's sorted_weights: 134 against EqualCriterion(); group 2: the baseline's x_scale: 59 against EqualCriterion(); group 2: the baseline's sorted_ids: 92 against EqualCriterion(); group 2: the baseline's sorted_weights: 92 against EqualCriterion()"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01707, "baseline_ms": 0.02063}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_moe_front@1",
+        "axes": {"m": {"fixed": 72}, "h": {"fixed": 6144}, "ranks": {"fixed": 4}, "n": {"fixed": 128}},
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "router_weight": {"tensor": {"dtype": "float32"}},
+          "expert_bias": {"tensor": {"dtype": "float32"}},
+          "eps": {"scalar": 1e-06},
+          "top_k": {"scalar": 4},
+          "route_scale": {"scalar": 2.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's x_scale: 71 against EqualCriterion(); group 0: the baseline's sorted_ids: 178 against EqualCriterion(); group 0: the baseline's sorted_weights: 178 against EqualCriterion(); group 1: the baseline's x_scale: 64 against EqualCriterion(); group 1: the baseline's sorted_ids: 91 against EqualCriterion(); group 1: the baseline's sorted_weights: 91 against EqualCriterion(); group 2: the baseline's x_scale: 65 against EqualCriterion(); group 2: the baseline's sorted_ids: 153 against EqualCriterion(); group 2: the baseline's sorted_weights: 153 against EqualCriterion(); rank 1: group 0: the baseline's x_scale: 71 against EqualCriterion(); group 0: the baseline's sorted_ids: 183 against EqualCriterion(); group 0: the baseline's sorted_weights: 183 against EqualCriterion(); group 1: the baseline's x_scale: 64 against EqualCriterion(); group 1: the baseline's sorted_ids: 53 against EqualCriterion(); group 1: the baseline's sorted_weights: 53 against EqualCriterion(); group 2: the baseline's x_scale: 65 against EqualCriterion(); group 2: the baseline's sorted_ids: 114 against EqualCriterion(); group 2: the baseline's sorted_weights: 114 against EqualCriterion(); rank 2: group 0: the baseline's x_scale: 71 against EqualCriterion(); group 0: the baseline's sorted_ids: 162 against EqualCriterion(); group 0: the baseline's sorted_weights: 162 against EqualCriterion(); group 1: the baseline's x_scale: 64 against EqualCriterion(); group 1: the baseline's sorted_ids: 75 against EqualCriterion(); group 1: the baseline's sorted_weights: 75 against EqualCriterion(); group 2: the baseline's x_scale: 65 against EqualCriterion(); group 2: the baseline's sorted_ids: 130 against EqualCriterion(); group 2: the baseline's sorted_weights: 130 against EqualCriterion(); rank 3: group 0: the baseline's x_scale: 71 against EqualCriterion(); group 0: the baseline's sorted_ids: 141 against EqualCriterion(); group 0: the baseline's sorted_weights: 141 against EqualCriterion(); group 1: the baseline's x_scale: 64 against EqualCriterion(); group 1: the baseline's sorted_ids: 179 against EqualCriterion(); group 1: the baseline's sorted_weights: 179 against EqualCriterion(); group 2: the baseline's x_scale: 65 against EqualCriterion(); group 2: the baseline's sorted_ids: 138 against EqualCriterion(); group 2: the baseline's sorted_weights: 138 against EqualCriterion()"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01867, "baseline_ms": 0.02163}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_moe_front@1",
+        "axes": {"m": {"fixed": 80}, "h": {"fixed": 6144}, "ranks": {"fixed": 4}, "n": {"fixed": 128}},
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "router_weight": {"tensor": {"dtype": "float32"}},
+          "expert_bias": {"tensor": {"dtype": "float32"}},
+          "eps": {"scalar": 1e-06},
+          "top_k": {"scalar": 4},
+          "route_scale": {"scalar": 2.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's x_scale: 76 against EqualCriterion(); group 0: the baseline's sorted_ids: 162 against EqualCriterion(); group 0: the baseline's sorted_weights: 162 against EqualCriterion(); group 1: the baseline's x_scale: 76 against EqualCriterion(); group 1: the baseline's sorted_ids: 201 against EqualCriterion(); group 1: the baseline's sorted_weights: 201 against EqualCriterion(); group 2: the baseline's x_scale: 74 against EqualCriterion(); group 2: the baseline's sorted_ids: 100 against EqualCriterion(); group 2: the baseline's sorted_weights: 100 against EqualCriterion(); rank 1: group 0: the baseline's x_scale: 76 against EqualCriterion(); group 0: the baseline's sorted_ids: 146 against EqualCriterion(); group 0: the baseline's sorted_weights: 146 against EqualCriterion(); group 1: the baseline's x_scale: 76 against EqualCriterion(); group 1: the baseline's sorted_ids: 157 against EqualCriterion(); group 1: the baseline's sorted_weights: 157 against EqualCriterion(); group 2: the baseline's x_scale: 74 against EqualCriterion(); group 2: the baseline's sorted_ids: 166 against EqualCriterion(); group 2: the baseline's sorted_weights: 166 against EqualCriterion(); rank 2: group 0: the baseline's x_scale: 76 against EqualCriterion(); group 0: the baseline's sorted_ids: 178 against EqualCriterion(); group 0: the baseline's sorted_weights: 178 against EqualCriterion(); group 1: the baseline's x_scale: 76 against EqualCriterion(); group 1: the baseline's sorted_ids: 53 against EqualCriterion(); group 1: the baseline's sorted_weights: 53 against EqualCriterion(); group 2: the baseline's x_scale: 74 against EqualCriterion(); group 2: the baseline's sorted_ids: 59 against EqualCriterion(); group 2: the baseline's sorted_weights: 59 against EqualCriterion(); rank 3: group 0: the baseline's x_scale: 76 against EqualCriterion(); group 1: the baseline's x_scale: 76 against EqualCriterion(); group 1: the baseline's sorted_ids: 193 against EqualCriterion(); group 1: the baseline's sorted_weights: 193 against EqualCriterion(); group 2: the baseline's x_scale: 74 against EqualCriterion(); group 2: the baseline's sorted_ids: 154 against EqualCriterion(); group 2: the baseline's sorted_weights: 154 against EqualCriterion()"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.01945, "baseline_ms": 0.0228}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_moe_front@1",
+        "axes": {"m": {"fixed": 88}, "h": {"fixed": 6144}, "ranks": {"fixed": 4}, "n": {"fixed": 128}},
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "router_weight": {"tensor": {"dtype": "float32"}},
+          "expert_bias": {"tensor": {"dtype": "float32"}},
+          "eps": {"scalar": 1e-06},
+          "top_k": {"scalar": 4},
+          "route_scale": {"scalar": 2.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's x_scale: 85 against EqualCriterion(); group 0: the baseline's sorted_ids: 187 against EqualCriterion(); group 0: the baseline's sorted_weights: 187 against EqualCriterion(); group 1: the baseline's x_scale: 85 against EqualCriterion(); group 1: the baseline's sorted_ids: 175 against EqualCriterion(); group 1: the baseline's sorted_weights: 175 against EqualCriterion(); group 2: the baseline's x_scale: 80 against EqualCriterion(); group 2: the baseline's sorted_ids: 200 against EqualCriterion(); group 2: the baseline's sorted_weights: 200 against EqualCriterion(); rank 1: group 0: the baseline's x_scale: 85 against EqualCriterion(); group 0: the baseline's sorted_ids: 224 against EqualCriterion(); group 0: the baseline's sorted_weights: 224 against EqualCriterion(); group 1: the baseline's x_scale: 85 against EqualCriterion(); group 1: the baseline's sorted_ids: 177 against EqualCriterion(); group 1: the baseline's sorted_weights: 177 against EqualCriterion(); group 2: the baseline's x_scale: 80 against EqualCriterion(); group 2: the baseline's sorted_ids: 204 against EqualCriterion(); group 2: the baseline's sorted_weights: 204 against EqualCriterion(); rank 2: group 0: the baseline's x_scale: 85 against EqualCriterion(); group 0: the baseline's sorted_ids: 180 against EqualCriterion(); group 0: the baseline's sorted_weights: 180 against EqualCriterion(); group 1: the baseline's x_scale: 85 against EqualCriterion(); group 1: the baseline's sorted_ids: 153 against EqualCriterion(); group 1: the baseline's sorted_weights: 153 against EqualCriterion(); group 2: the baseline's x_scale: 80 against EqualCriterion(); group 2: the baseline's sorted_ids: 209 against EqualCriterion(); group 2: the baseline's sorted_weights: 209 against EqualCriterion(); rank 3: group 0: the baseline's x_scale: 85 against EqualCriterion(); group 0: the baseline's sorted_ids: 140 against EqualCriterion(); group 0: the baseline's sorted_weights: 140 against EqualCriterion(); group 1: the baseline's x_scale: 85 against EqualCriterion(); group 1: the baseline's sorted_ids: 214 against EqualCriterion(); group 1: the baseline's sorted_weights: 214 against EqualCriterion(); group 2: the baseline's x_scale: 80 against EqualCriterion(); group 2: the baseline's sorted_ids: 146 against EqualCriterion(); group 2: the baseline's sorted_weights: 146 against EqualCriterion()"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02009, "baseline_ms": 0.02489}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_moe_front@1",
+        "axes": {"m": {"fixed": 96}, "h": {"fixed": 6144}, "ranks": {"fixed": 4}, "n": {"fixed": 128}},
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "router_weight": {"tensor": {"dtype": "float32"}},
+          "expert_bias": {"tensor": {"dtype": "float32"}},
+          "eps": {"scalar": 1e-06},
+          "top_k": {"scalar": 4},
+          "route_scale": {"scalar": 2.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's x_scale: 88 against EqualCriterion(); group 0: the baseline's sorted_ids: 211 against EqualCriterion(); group 0: the baseline's sorted_weights: 211 against EqualCriterion(); group 1: the baseline's x_scale: 90 against EqualCriterion(); group 1: the baseline's sorted_ids: 220 against EqualCriterion(); group 1: the baseline's sorted_weights: 220 against EqualCriterion(); group 2: the baseline's x_scale: 84 against EqualCriterion(); group 2: the baseline's sorted_ids: 163 against EqualCriterion(); group 2: the baseline's sorted_weights: 163 against EqualCriterion(); rank 1: group 0: the baseline's x_scale: 88 against EqualCriterion(); group 0: the baseline's sorted_ids: 242 against EqualCriterion(); group 0: the baseline's sorted_weights: 242 against EqualCriterion(); group 1: the baseline's x_scale: 90 against EqualCriterion(); group 1: the baseline's sorted_ids: 124 against EqualCriterion(); group 1: the baseline's sorted_weights: 124 against EqualCriterion(); group 2: the baseline's x_scale: 84 against EqualCriterion(); group 2: the baseline's sorted_ids: 257 against EqualCriterion(); group 2: the baseline's sorted_weights: 257 against EqualCriterion(); rank 2: group 0: the baseline's x_scale: 88 against EqualCriterion(); group 0: the baseline's sorted_ids: 166 against EqualCriterion(); group 0: the baseline's sorted_weights: 166 against EqualCriterion(); group 1: the baseline's x_scale: 90 against EqualCriterion(); group 1: the baseline's sorted_ids: 124 against EqualCriterion(); group 1: the baseline's sorted_weights: 124 against EqualCriterion(); group 2: the baseline's x_scale: 84 against EqualCriterion(); group 2: the baseline's sorted_ids: 194 against EqualCriterion(); group 2: the baseline's sorted_weights: 194 against EqualCriterion(); rank 3: group 0: the baseline's x_scale: 88 against EqualCriterion(); group 0: the baseline's sorted_ids: 204 against EqualCriterion(); group 0: the baseline's sorted_weights: 204 against EqualCriterion(); group 1: the baseline's x_scale: 90 against EqualCriterion(); group 1: the baseline's sorted_ids: 195 against EqualCriterion(); group 1: the baseline's sorted_weights: 195 against EqualCriterion(); group 2: the baseline's x_scale: 84 against EqualCriterion(); group 2: the baseline's sorted_ids: 238 against EqualCriterion(); group 2: the baseline's sorted_weights: 238 against EqualCriterion()"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02073, "baseline_ms": 0.02578}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_moe_front@1",
+        "axes": {"m": {"fixed": 104}, "h": {"fixed": 6144}, "ranks": {"fixed": 4}, "n": {"fixed": 128}},
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "router_weight": {"tensor": {"dtype": "float32"}},
+          "expert_bias": {"tensor": {"dtype": "float32"}},
+          "eps": {"scalar": 1e-06},
+          "top_k": {"scalar": 4},
+          "route_scale": {"scalar": 2.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's x_scale: 92 against EqualCriterion(); group 0: the baseline's sorted_ids: 220 against EqualCriterion(); group 0: the baseline's sorted_weights: 220 against EqualCriterion(); group 1: the baseline's x_scale: 95 against EqualCriterion(); group 1: the baseline's sorted_ids: 237 against EqualCriterion(); group 1: the baseline's sorted_weights: 237 against EqualCriterion(); group 2: the baseline's x_scale: 92 against EqualCriterion(); group 2: the baseline's sorted_ids: 266 against EqualCriterion(); group 2: the baseline's sorted_weights: 266 against EqualCriterion(); rank 1: group 0: the baseline's x_scale: 92 against EqualCriterion(); group 0: the baseline's sorted_ids: 178 against EqualCriterion(); group 0: the baseline's sorted_weights: 178 against EqualCriterion(); group 1: the baseline's x_scale: 95 against EqualCriterion(); group 1: the baseline's sorted_ids: 166 against EqualCriterion(); group 1: the baseline's sorted_weights: 166 against EqualCriterion(); group 2: the baseline's x_scale: 92 against EqualCriterion(); group 2: the baseline's sorted_ids: 232 against EqualCriterion(); group 2: the baseline's sorted_weights: 232 against EqualCriterion(); rank 2: group 0: the baseline's x_scale: 92 against EqualCriterion(); group 0: the baseline's sorted_ids: 140 against EqualCriterion(); group 0: the baseline's sorted_weights: 140 against EqualCriterion(); group 1: the baseline's x_scale: 95 against EqualCriterion(); group 1: the baseline's sorted_ids: 251 against EqualCriterion(); group 1: the baseline's sorted_weights: 251 against EqualCriterion(); group 2: the baseline's x_scale: 92 against EqualCriterion(); group 2: the baseline's sorted_ids: 283 against EqualCriterion(); group 2: the baseline's sorted_weights: 283 against EqualCriterion(); rank 3: group 0: the baseline's x_scale: 92 against EqualCriterion(); group 0: the baseline's sorted_ids: 273 against EqualCriterion(); group 0: the baseline's sorted_weights: 273 against EqualCriterion(); group 1: the baseline's x_scale: 95 against EqualCriterion(); group 1: the baseline's sorted_ids: 197 against EqualCriterion(); group 1: the baseline's sorted_weights: 197 against EqualCriterion(); group 2: the baseline's x_scale: 92 against EqualCriterion(); group 2: the baseline's sorted_ids: 222 against EqualCriterion(); group 2: the baseline's sorted_weights: 222 against EqualCriterion()"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02143, "baseline_ms": 0.02738}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_moe_front@1",
+        "axes": {"m": {"fixed": 112}, "h": {"fixed": 6144}, "ranks": {"fixed": 4}, "n": {"fixed": 128}},
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "router_weight": {"tensor": {"dtype": "float32"}},
+          "expert_bias": {"tensor": {"dtype": "float32"}},
+          "eps": {"scalar": 1e-06},
+          "top_k": {"scalar": 4},
+          "route_scale": {"scalar": 2.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's x_scale: 97 against EqualCriterion(); group 0: the baseline's sorted_ids: 182 against EqualCriterion(); group 0: the baseline's sorted_weights: 182 against EqualCriterion(); group 1: the baseline's x_scale: 104 against EqualCriterion(); group 1: the baseline's sorted_ids: 304 against EqualCriterion(); group 1: the baseline's sorted_weights: 304 against EqualCriterion(); group 2: the baseline's x_scale: 101 against EqualCriterion(); group 2: the baseline's sorted_ids: 296 against EqualCriterion(); group 2: the baseline's sorted_weights: 296 against EqualCriterion(); rank 1: group 0: the baseline's x_scale: 97 against EqualCriterion(); group 0: the baseline's sorted_ids: 212 against EqualCriterion(); group 0: the baseline's sorted_weights: 212 against EqualCriterion(); group 1: the baseline's x_scale: 104 against EqualCriterion(); group 1: the baseline's sorted_ids: 258 against EqualCriterion(); group 1: the baseline's sorted_weights: 258 against EqualCriterion(); group 2: the baseline's x_scale: 101 against EqualCriterion(); group 2: the baseline's sorted_ids: 251 against EqualCriterion(); group 2: the baseline's sorted_weights: 251 against EqualCriterion(); rank 2: group 0: the baseline's x_scale: 97 against EqualCriterion(); group 0: the baseline's sorted_ids: 341 against EqualCriterion(); group 0: the baseline's sorted_weights: 341 against EqualCriterion(); group 1: the baseline's x_scale: 104 against EqualCriterion(); group 1: the baseline's sorted_ids: 291 against EqualCriterion(); group 1: the baseline's sorted_weights: 291 against EqualCriterion(); group 2: the baseline's x_scale: 101 against EqualCriterion(); group 2: the baseline's sorted_ids: 318 against EqualCriterion(); group 2: the baseline's sorted_weights: 318 against EqualCriterion(); rank 3: group 0: the baseline's x_scale: 97 against EqualCriterion(); group 0: the baseline's sorted_ids: 304 against EqualCriterion(); group 0: the baseline's sorted_weights: 304 against EqualCriterion(); group 1: the baseline's x_scale: 104 against EqualCriterion(); group 1: the baseline's sorted_ids: 254 against EqualCriterion(); group 1: the baseline's sorted_weights: 254 against EqualCriterion(); group 2: the baseline's x_scale: 101 against EqualCriterion(); group 2: the baseline's sorted_ids: 332 against EqualCriterion(); group 2: the baseline's sorted_weights: 332 against EqualCriterion()"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02214, "baseline_ms": 0.02865}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_moe_front@1",
+        "axes": {"m": {"fixed": 120}, "h": {"fixed": 6144}, "ranks": {"fixed": 4}, "n": {"fixed": 128}},
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "router_weight": {"tensor": {"dtype": "float32"}},
+          "expert_bias": {"tensor": {"dtype": "float32"}},
+          "eps": {"scalar": 1e-06},
+          "top_k": {"scalar": 4},
+          "route_scale": {"scalar": 2.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's x_scale: 105 against EqualCriterion(); group 0: the baseline's sorted_ids: 132 against EqualCriterion(); group 0: the baseline's sorted_weights: 132 against EqualCriterion(); group 1: the baseline's x_scale: 109 against EqualCriterion(); group 1: the baseline's sorted_ids: 304 against EqualCriterion(); group 1: the baseline's sorted_weights: 304 against EqualCriterion(); group 2: the baseline's x_scale: 104 against EqualCriterion(); group 2: the baseline's sorted_ids: 167 against EqualCriterion(); group 2: the baseline's sorted_weights: 167 against EqualCriterion(); rank 1: group 0: the baseline's x_scale: 105 against EqualCriterion(); group 0: the baseline's sorted_ids: 311 against EqualCriterion(); group 0: the baseline's sorted_weights: 311 against EqualCriterion(); group 1: the baseline's x_scale: 109 against EqualCriterion(); group 1: the baseline's sorted_ids: 203 against EqualCriterion(); group 1: the baseline's sorted_weights: 203 against EqualCriterion(); group 2: the baseline's x_scale: 104 against EqualCriterion(); group 2: the baseline's sorted_ids: 346 against EqualCriterion(); group 2: the baseline's sorted_weights: 346 against EqualCriterion(); rank 2: group 0: the baseline's x_scale: 105 against EqualCriterion(); group 0: the baseline's sorted_ids: 140 against EqualCriterion(); group 0: the baseline's sorted_weights: 140 against EqualCriterion(); group 1: the baseline's x_scale: 109 against EqualCriterion(); group 1: the baseline's sorted_ids: 280 against EqualCriterion(); group 1: the baseline's sorted_weights: 280 against EqualCriterion(); group 2: the baseline's x_scale: 104 against EqualCriterion(); group 2: the baseline's sorted_ids: 351 against EqualCriterion(); group 2: the baseline's sorted_weights: 351 against EqualCriterion(); rank 3: group 0: the baseline's x_scale: 105 against EqualCriterion(); group 0: the baseline's sorted_ids: 304 against EqualCriterion(); group 0: the baseline's sorted_weights: 304 against EqualCriterion(); group 1: the baseline's x_scale: 109 against EqualCriterion(); group 1: the baseline's sorted_ids: 301 against EqualCriterion(); group 1: the baseline's sorted_weights: 301 against EqualCriterion(); group 2: the baseline's x_scale: 104 against EqualCriterion(); group 2: the baseline's sorted_ids: 230 against EqualCriterion(); group 2: the baseline's sorted_weights: 230 against EqualCriterion()"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02285, "baseline_ms": 0.02974}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_moe_front@1",
+        "axes": {"m": {"fixed": 128}, "h": {"fixed": 6144}, "ranks": {"fixed": 4}, "n": {"fixed": 128}},
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "router_weight": {"tensor": {"dtype": "float32"}},
+          "expert_bias": {"tensor": {"dtype": "float32"}},
+          "eps": {"scalar": 1e-06},
+          "top_k": {"scalar": 4},
+          "route_scale": {"scalar": 2.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's x_scale: 114 against EqualCriterion(); group 0: the baseline's sorted_ids: 338 against EqualCriterion(); group 0: the baseline's sorted_weights: 338 against EqualCriterion(); group 1: the baseline's x_scale: 117 against EqualCriterion(); group 1: the baseline's sorted_ids: 320 against EqualCriterion(); group 1: the baseline's sorted_weights: 320 against EqualCriterion(); group 2: the baseline's x_scale: 112 against EqualCriterion(); group 2: the baseline's sorted_ids: 375 against EqualCriterion(); group 2: the baseline's sorted_weights: 375 against EqualCriterion(); rank 1: group 0: the baseline's x_scale: 114 against EqualCriterion(); group 0: the baseline's sorted_ids: 380 against EqualCriterion(); group 0: the baseline's sorted_weights: 380 against EqualCriterion(); group 1: the baseline's x_scale: 117 against EqualCriterion(); group 1: the baseline's sorted_ids: 400 against EqualCriterion(); group 1: the baseline's sorted_weights: 400 against EqualCriterion(); group 2: the baseline's x_scale: 112 against EqualCriterion(); group 2: the baseline's sorted_ids: 396 against EqualCriterion(); group 2: the baseline's sorted_weights: 396 against EqualCriterion(); rank 2: group 0: the baseline's x_scale: 114 against EqualCriterion(); group 0: the baseline's sorted_ids: 375 against EqualCriterion(); group 0: the baseline's sorted_weights: 375 against EqualCriterion(); group 1: the baseline's x_scale: 117 against EqualCriterion(); group 1: the baseline's sorted_ids: 338 against EqualCriterion(); group 1: the baseline's sorted_weights: 338 against EqualCriterion(); group 2: the baseline's x_scale: 112 against EqualCriterion(); group 2: the baseline's sorted_ids: 310 against EqualCriterion(); group 2: the baseline's sorted_weights: 310 against EqualCriterion(); rank 3: group 0: the baseline's x_scale: 114 against EqualCriterion(); group 0: the baseline's sorted_ids: 380 against EqualCriterion(); group 0: the baseline's sorted_weights: 380 against EqualCriterion(); group 1: the baseline's x_scale: 117 against EqualCriterion(); group 1: the baseline's sorted_ids: 427 against EqualCriterion(); group 1: the baseline's sorted_weights: 427 against EqualCriterion(); group 2: the baseline's x_scale: 112 against EqualCriterion(); group 2: the baseline's sorted_ids: 384 against EqualCriterion(); group 2: the baseline's sorted_weights: 384 against EqualCriterion()"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02367, "baseline_ms": 0.0316}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_moe_front@1",
+        "axes": {"m": {"fixed": 136}, "h": {"fixed": 6144}, "ranks": {"fixed": 4}, "n": {"fixed": 128}},
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "router_weight": {"tensor": {"dtype": "float32"}},
+          "expert_bias": {"tensor": {"dtype": "float32"}},
+          "eps": {"scalar": 1e-06},
+          "top_k": {"scalar": 4},
+          "route_scale": {"scalar": 2.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's x_scale: 118 against EqualCriterion(); group 0: the baseline's sorted_ids: 336 against EqualCriterion(); group 0: the baseline's sorted_weights: 336 against EqualCriterion(); group 1: the baseline's x_scale: 125 against EqualCriterion(); group 1: the baseline's sorted_ids: 400 against EqualCriterion(); group 1: the baseline's sorted_weights: 400 against EqualCriterion(); group 2: the baseline's x_scale: 120 against EqualCriterion(); group 2: the baseline's sorted_ids: 298 against EqualCriterion(); group 2: the baseline's sorted_weights: 298 against EqualCriterion(); rank 1: group 0: the baseline's x_scale: 118 against EqualCriterion(); group 0: the baseline's sorted_ids: 349 against EqualCriterion(); group 0: the baseline's sorted_weights: 349 against EqualCriterion(); group 1: the baseline's x_scale: 125 against EqualCriterion(); group 1: the baseline's sorted_ids: 340 against EqualCriterion(); group 1: the baseline's sorted_weights: 340 against EqualCriterion(); group 2: the baseline's x_scale: 120 against EqualCriterion(); group 2: the baseline's sorted_ids: 323 against EqualCriterion(); group 2: the baseline's sorted_weights: 323 against EqualCriterion(); rank 2: group 0: the baseline's x_scale: 118 against EqualCriterion(); group 0: the baseline's sorted_ids: 377 against EqualCriterion(); group 0: the baseline's sorted_weights: 377 against EqualCriterion(); group 1: the baseline's x_scale: 125 against EqualCriterion(); group 1: the baseline's sorted_ids: 373 against EqualCriterion(); group 1: the baseline's sorted_weights: 373 against EqualCriterion(); group 2: the baseline's x_scale: 120 against EqualCriterion(); group 2: the baseline's sorted_ids: 253 against EqualCriterion(); group 2: the baseline's sorted_weights: 253 against EqualCriterion(); rank 3: group 0: the baseline's x_scale: 118 against EqualCriterion(); group 0: the baseline's sorted_ids: 371 against EqualCriterion(); group 0: the baseline's sorted_weights: 371 against EqualCriterion(); group 1: the baseline's x_scale: 125 against EqualCriterion(); group 1: the baseline's sorted_ids: 427 against EqualCriterion(); group 1: the baseline's sorted_weights: 427 against EqualCriterion(); group 2: the baseline's x_scale: 120 against EqualCriterion(); group 2: the baseline's sorted_ids: 402 against EqualCriterion(); group 2: the baseline's sorted_weights: 402 against EqualCriterion()"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02582, "baseline_ms": 0.03314}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_moe_front@1",
+        "axes": {"m": {"fixed": 144}, "h": {"fixed": 6144}, "ranks": {"fixed": 4}, "n": {"fixed": 128}},
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "router_weight": {"tensor": {"dtype": "float32"}},
+          "expert_bias": {"tensor": {"dtype": "float32"}},
+          "eps": {"scalar": 1e-06},
+          "top_k": {"scalar": 4},
+          "route_scale": {"scalar": 2.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's x_scale: 124 against EqualCriterion(); group 0: the baseline's sorted_ids: 226 against EqualCriterion(); group 0: the baseline's sorted_weights: 226 against EqualCriterion(); group 1: the baseline's x_scale: 131 against EqualCriterion(); group 1: the baseline's sorted_ids: 391 against EqualCriterion(); group 1: the baseline's sorted_weights: 391 against EqualCriterion(); group 2: the baseline's x_scale: 124 against EqualCriterion(); group 2: the baseline's sorted_ids: 298 against EqualCriterion(); group 2: the baseline's sorted_weights: 298 against EqualCriterion(); rank 1: group 0: the baseline's x_scale: 124 against EqualCriterion(); group 0: the baseline's sorted_ids: 320 against EqualCriterion(); group 0: the baseline's sorted_weights: 320 against EqualCriterion(); group 1: the baseline's x_scale: 131 against EqualCriterion(); group 1: the baseline's sorted_ids: 393 against EqualCriterion(); group 1: the baseline's sorted_weights: 393 against EqualCriterion(); group 2: the baseline's x_scale: 124 against EqualCriterion(); group 2: the baseline's sorted_ids: 402 against EqualCriterion(); group 2: the baseline's sorted_weights: 402 against EqualCriterion(); rank 2: group 0: the baseline's x_scale: 124 against EqualCriterion(); group 0: the baseline's sorted_ids: 335 against EqualCriterion(); group 0: the baseline's sorted_weights: 335 against EqualCriterion(); group 1: the baseline's x_scale: 131 against EqualCriterion(); group 1: the baseline's sorted_ids: 326 against EqualCriterion(); group 1: the baseline's sorted_weights: 326 against EqualCriterion(); group 2: the baseline's x_scale: 124 against EqualCriterion(); group 2: the baseline's sorted_ids: 309 against EqualCriterion(); group 2: the baseline's sorted_weights: 309 against EqualCriterion(); rank 3: group 0: the baseline's x_scale: 124 against EqualCriterion(); group 0: the baseline's sorted_ids: 379 against EqualCriterion(); group 0: the baseline's sorted_weights: 379 against EqualCriterion(); group 1: the baseline's x_scale: 131 against EqualCriterion(); group 1: the baseline's sorted_ids: 427 against EqualCriterion(); group 1: the baseline's sorted_weights: 427 against EqualCriterion(); group 2: the baseline's x_scale: 124 against EqualCriterion(); group 2: the baseline's sorted_ids: 306 against EqualCriterion(); group 2: the baseline's sorted_weights: 306 against EqualCriterion()"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02652, "baseline_ms": 0.03395}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_moe_front@1",
+        "axes": {"m": {"fixed": 152}, "h": {"fixed": 6144}, "ranks": {"fixed": 4}, "n": {"fixed": 128}},
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "router_weight": {"tensor": {"dtype": "float32"}},
+          "expert_bias": {"tensor": {"dtype": "float32"}},
+          "eps": {"scalar": 1e-06},
+          "top_k": {"scalar": 4},
+          "route_scale": {"scalar": 2.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's x_scale: 130 against EqualCriterion(); group 0: the baseline's sorted_ids: 406 against EqualCriterion(); group 0: the baseline's sorted_weights: 406 against EqualCriterion(); group 1: the baseline's x_scale: 138 against EqualCriterion(); group 1: the baseline's sorted_ids: 264 against EqualCriterion(); group 1: the baseline's sorted_weights: 264 against EqualCriterion(); group 2: the baseline's x_scale: 128 against EqualCriterion(); group 2: the baseline's sorted_ids: 374 against EqualCriterion(); group 2: the baseline's sorted_weights: 374 against EqualCriterion(); rank 1: group 0: the baseline's x_scale: 130 against EqualCriterion(); group 0: the baseline's sorted_ids: 272 against EqualCriterion(); group 0: the baseline's sorted_weights: 272 against EqualCriterion(); group 1: the baseline's x_scale: 138 against EqualCriterion(); group 1: the baseline's sorted_ids: 332 against EqualCriterion(); group 1: the baseline's sorted_weights: 332 against EqualCriterion(); group 2: the baseline's x_scale: 128 against EqualCriterion(); group 2: the baseline's sorted_ids: 343 against EqualCriterion(); group 2: the baseline's sorted_weights: 343 against EqualCriterion(); rank 2: group 0: the baseline's x_scale: 130 against EqualCriterion(); group 0: the baseline's sorted_ids: 322 against EqualCriterion(); group 0: the baseline's sorted_weights: 322 against EqualCriterion(); group 1: the baseline's x_scale: 138 against EqualCriterion(); group 1: the baseline's sorted_ids: 253 against EqualCriterion(); group 1: the baseline's sorted_weights: 253 against EqualCriterion(); group 2: the baseline's x_scale: 128 against EqualCriterion(); group 2: the baseline's sorted_ids: 458 against EqualCriterion(); group 2: the baseline's sorted_weights: 458 against EqualCriterion(); rank 3: group 0: the baseline's x_scale: 130 against EqualCriterion(); group 0: the baseline's sorted_ids: 308 against EqualCriterion(); group 0: the baseline's sorted_weights: 308 against EqualCriterion(); group 1: the baseline's x_scale: 138 against EqualCriterion(); group 1: the baseline's sorted_ids: 364 against EqualCriterion(); group 1: the baseline's sorted_weights: 364 against EqualCriterion(); group 2: the baseline's x_scale: 128 against EqualCriterion(); group 2: the baseline's sorted_ids: 430 against EqualCriterion(); group 2: the baseline's sorted_weights: 430 against EqualCriterion()"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02811, "baseline_ms": 0.03524}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_moe_front@1",
+        "axes": {"m": {"fixed": 160}, "h": {"fixed": 6144}, "ranks": {"fixed": 4}, "n": {"fixed": 128}},
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "router_weight": {"tensor": {"dtype": "float32"}},
+          "expert_bias": {"tensor": {"dtype": "float32"}},
+          "eps": {"scalar": 1e-06},
+          "top_k": {"scalar": 4},
+          "route_scale": {"scalar": 2.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's x_scale: 133 against EqualCriterion(); group 0: the baseline's sorted_ids: 294 against EqualCriterion(); group 0: the baseline's sorted_weights: 294 against EqualCriterion(); group 1: the baseline's x_scale: 149 against EqualCriterion(); group 1: the baseline's sorted_ids: 405 against EqualCriterion(); group 1: the baseline's sorted_weights: 405 against EqualCriterion(); group 2: the baseline's x_scale: 140 against EqualCriterion(); group 2: the baseline's sorted_ids: 354 against EqualCriterion(); group 2: the baseline's sorted_weights: 354 against EqualCriterion(); rank 1: group 0: the baseline's x_scale: 133 against EqualCriterion(); group 0: the baseline's sorted_ids: 356 against EqualCriterion(); group 0: the baseline's sorted_weights: 356 against EqualCriterion(); group 1: the baseline's x_scale: 149 against EqualCriterion(); group 1: the baseline's sorted_ids: 340 against EqualCriterion(); group 1: the baseline's sorted_weights: 340 against EqualCriterion(); group 2: the baseline's x_scale: 140 against EqualCriterion(); group 2: the baseline's sorted_ids: 431 against EqualCriterion(); group 2: the baseline's sorted_weights: 431 against EqualCriterion(); rank 2: group 0: the baseline's x_scale: 133 against EqualCriterion(); group 0: the baseline's sorted_ids: 362 against EqualCriterion(); group 0: the baseline's sorted_weights: 362 against EqualCriterion(); group 1: the baseline's x_scale: 149 against EqualCriterion(); group 1: the baseline's sorted_ids: 340 against EqualCriterion(); group 1: the baseline's sorted_weights: 340 against EqualCriterion(); group 2: the baseline's x_scale: 140 against EqualCriterion(); group 2: the baseline's sorted_ids: 256 against EqualCriterion(); group 2: the baseline's sorted_weights: 256 against EqualCriterion(); rank 3: group 0: the baseline's x_scale: 133 against EqualCriterion(); group 0: the baseline's sorted_ids: 280 against EqualCriterion(); group 0: the baseline's sorted_weights: 280 against EqualCriterion(); group 1: the baseline's x_scale: 149 against EqualCriterion(); group 1: the baseline's sorted_ids: 293 against EqualCriterion(); group 1: the baseline's sorted_weights: 293 against EqualCriterion(); group 2: the baseline's x_scale: 140 against EqualCriterion(); group 2: the baseline's sorted_ids: 416 against EqualCriterion(); group 2: the baseline's sorted_weights: 416 against EqualCriterion()"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02925, "baseline_ms": 0.03609}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_moe_front@1",
+        "axes": {"m": {"fixed": 168}, "h": {"fixed": 6144}, "ranks": {"fixed": 4}, "n": {"fixed": 128}},
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "router_weight": {"tensor": {"dtype": "float32"}},
+          "expert_bias": {"tensor": {"dtype": "float32"}},
+          "eps": {"scalar": 1e-06},
+          "top_k": {"scalar": 4},
+          "route_scale": {"scalar": 2.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's x_scale: 139 against EqualCriterion(); group 0: the baseline's sorted_ids: 397 against EqualCriterion(); group 0: the baseline's sorted_weights: 397 against EqualCriterion(); group 1: the baseline's x_scale: 153 against EqualCriterion(); group 1: the baseline's sorted_ids: 478 against EqualCriterion(); group 1: the baseline's sorted_weights: 478 against EqualCriterion(); group 2: the baseline's x_scale: 152 against EqualCriterion(); group 2: the baseline's sorted_ids: 478 against EqualCriterion(); group 2: the baseline's sorted_weights: 478 against EqualCriterion(); rank 1: group 0: the baseline's x_scale: 139 against EqualCriterion(); group 0: the baseline's sorted_ids: 461 against EqualCriterion(); group 0: the baseline's sorted_weights: 461 against EqualCriterion(); group 1: the baseline's x_scale: 153 against EqualCriterion(); group 1: the baseline's sorted_ids: 457 against EqualCriterion(); group 1: the baseline's sorted_weights: 457 against EqualCriterion(); group 2: the baseline's x_scale: 152 against EqualCriterion(); group 2: the baseline's sorted_ids: 447 against EqualCriterion(); group 2: the baseline's sorted_weights: 447 against EqualCriterion(); rank 2: group 0: the baseline's x_scale: 139 against EqualCriterion(); group 0: the baseline's sorted_ids: 406 against EqualCriterion(); group 0: the baseline's sorted_weights: 406 against EqualCriterion(); group 1: the baseline's x_scale: 153 against EqualCriterion(); group 1: the baseline's sorted_ids: 468 against EqualCriterion(); group 1: the baseline's sorted_weights: 468 against EqualCriterion(); group 2: the baseline's x_scale: 152 against EqualCriterion(); group 2: the baseline's sorted_ids: 409 against EqualCriterion(); group 2: the baseline's sorted_weights: 409 against EqualCriterion(); rank 3: group 0: the baseline's x_scale: 139 against EqualCriterion(); group 0: the baseline's sorted_ids: 459 against EqualCriterion(); group 0: the baseline's sorted_weights: 459 against EqualCriterion(); group 1: the baseline's x_scale: 153 against EqualCriterion(); group 1: the baseline's sorted_ids: 343 against EqualCriterion(); group 1: the baseline's sorted_weights: 343 against EqualCriterion(); group 2: the baseline's x_scale: 152 against EqualCriterion(); group 2: the baseline's sorted_ids: 456 against EqualCriterion(); group 2: the baseline's sorted_weights: 456 against EqualCriterion()"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03013, "baseline_ms": 0.03724}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_moe_front@1",
+        "axes": {"m": {"fixed": 176}, "h": {"fixed": 6144}, "ranks": {"fixed": 4}, "n": {"fixed": 128}},
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "router_weight": {"tensor": {"dtype": "float32"}},
+          "expert_bias": {"tensor": {"dtype": "float32"}},
+          "eps": {"scalar": 1e-06},
+          "top_k": {"scalar": 4},
+          "route_scale": {"scalar": 2.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's x_scale: 143 against EqualCriterion(); group 0: the baseline's sorted_ids: 450 against EqualCriterion(); group 0: the baseline's sorted_weights: 450 against EqualCriterion(); group 1: the baseline's x_scale: 157 against EqualCriterion(); group 1: the baseline's sorted_ids: 452 against EqualCriterion(); group 1: the baseline's sorted_weights: 452 against EqualCriterion(); group 2: the baseline's x_scale: 158 against EqualCriterion(); group 2: the baseline's sorted_ids: 308 against EqualCriterion(); group 2: the baseline's sorted_weights: 308 against EqualCriterion(); rank 1: group 0: the baseline's x_scale: 143 against EqualCriterion(); group 0: the baseline's sorted_ids: 314 against EqualCriterion(); group 0: the baseline's sorted_weights: 314 against EqualCriterion(); group 1: the baseline's x_scale: 157 against EqualCriterion(); group 1: the baseline's sorted_ids: 493 against EqualCriterion(); group 1: the baseline's sorted_weights: 493 against EqualCriterion(); group 2: the baseline's x_scale: 158 against EqualCriterion(); group 2: the baseline's sorted_ids: 397 against EqualCriterion(); group 2: the baseline's sorted_weights: 397 against EqualCriterion(); rank 2: group 0: the baseline's x_scale: 143 against EqualCriterion(); group 0: the baseline's sorted_ids: 369 against EqualCriterion(); group 0: the baseline's sorted_weights: 369 against EqualCriterion(); group 1: the baseline's x_scale: 157 against EqualCriterion(); group 1: the baseline's sorted_ids: 325 against EqualCriterion(); group 1: the baseline's sorted_weights: 325 against EqualCriterion(); group 2: the baseline's x_scale: 158 against EqualCriterion(); group 2: the baseline's sorted_ids: 406 against EqualCriterion(); group 2: the baseline's sorted_weights: 406 against EqualCriterion(); rank 3: group 0: the baseline's x_scale: 143 against EqualCriterion(); group 0: the baseline's sorted_ids: 448 against EqualCriterion(); group 0: the baseline's sorted_weights: 448 against EqualCriterion(); group 1: the baseline's x_scale: 157 against EqualCriterion(); group 1: the baseline's sorted_ids: 444 against EqualCriterion(); group 1: the baseline's sorted_weights: 444 against EqualCriterion(); group 2: the baseline's x_scale: 158 against EqualCriterion(); group 2: the baseline's sorted_ids: 393 against EqualCriterion(); group 2: the baseline's sorted_weights: 393 against EqualCriterion()"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0312, "baseline_ms": 0.03824}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_moe_front@1",
+        "axes": {"m": {"fixed": 184}, "h": {"fixed": 6144}, "ranks": {"fixed": 4}, "n": {"fixed": 128}},
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "router_weight": {"tensor": {"dtype": "float32"}},
+          "expert_bias": {"tensor": {"dtype": "float32"}},
+          "eps": {"scalar": 1e-06},
+          "top_k": {"scalar": 4},
+          "route_scale": {"scalar": 2.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's x_scale: 153 against EqualCriterion(); group 0: the baseline's sorted_ids: 509 against EqualCriterion(); group 0: the baseline's sorted_weights: 509 against EqualCriterion(); group 1: the baseline's x_scale: 164 against EqualCriterion(); group 1: the baseline's sorted_ids: 467 against EqualCriterion(); group 1: the baseline's sorted_weights: 467 against EqualCriterion(); group 2: the baseline's x_scale: 163 against EqualCriterion(); group 2: the baseline's sorted_ids: 513 against EqualCriterion(); group 2: the baseline's sorted_weights: 513 against EqualCriterion(); rank 1: group 0: the baseline's x_scale: 153 against EqualCriterion(); group 0: the baseline's sorted_ids: 304 against EqualCriterion(); group 0: the baseline's sorted_weights: 304 against EqualCriterion(); group 1: the baseline's x_scale: 164 against EqualCriterion(); group 1: the baseline's sorted_ids: 563 against EqualCriterion(); group 1: the baseline's sorted_weights: 563 against EqualCriterion(); group 2: the baseline's x_scale: 163 against EqualCriterion(); group 2: the baseline's sorted_ids: 541 against EqualCriterion(); group 2: the baseline's sorted_weights: 541 against EqualCriterion(); rank 2: group 0: the baseline's x_scale: 153 against EqualCriterion(); group 0: the baseline's sorted_ids: 459 against EqualCriterion(); group 0: the baseline's sorted_weights: 459 against EqualCriterion(); group 1: the baseline's x_scale: 164 against EqualCriterion(); group 1: the baseline's sorted_ids: 324 against EqualCriterion(); group 1: the baseline's sorted_weights: 324 against EqualCriterion(); group 2: the baseline's x_scale: 163 against EqualCriterion(); group 2: the baseline's sorted_ids: 394 against EqualCriterion(); group 2: the baseline's sorted_weights: 394 against EqualCriterion(); rank 3: group 0: the baseline's x_scale: 153 against EqualCriterion(); group 0: the baseline's sorted_ids: 251 against EqualCriterion(); group 0: the baseline's sorted_weights: 251 against EqualCriterion(); group 1: the baseline's x_scale: 164 against EqualCriterion(); group 1: the baseline's sorted_ids: 424 against EqualCriterion(); group 1: the baseline's sorted_weights: 424 against EqualCriterion(); group 2: the baseline's x_scale: 163 against EqualCriterion(); group 2: the baseline's sorted_ids: 456 against EqualCriterion(); group 2: the baseline's sorted_weights: 456 against EqualCriterion()"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03301, "baseline_ms": 0.03925}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_moe_front@1",
+        "axes": {"m": {"fixed": 192}, "h": {"fixed": 6144}, "ranks": {"fixed": 4}, "n": {"fixed": 128}},
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "router_weight": {"tensor": {"dtype": "float32"}},
+          "expert_bias": {"tensor": {"dtype": "float32"}},
+          "eps": {"scalar": 1e-06},
+          "top_k": {"scalar": 4},
+          "route_scale": {"scalar": 2.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's x_scale: 157 against EqualCriterion(); group 0: the baseline's sorted_ids: 484 against EqualCriterion(); group 0: the baseline's sorted_weights: 484 against EqualCriterion(); group 1: the baseline's x_scale: 171 against EqualCriterion(); group 1: the baseline's sorted_ids: 490 against EqualCriterion(); group 1: the baseline's sorted_weights: 490 against EqualCriterion(); group 2: the baseline's x_scale: 169 against EqualCriterion(); group 2: the baseline's sorted_ids: 511 against EqualCriterion(); group 2: the baseline's sorted_weights: 511 against EqualCriterion(); rank 1: group 0: the baseline's x_scale: 157 against EqualCriterion(); group 0: the baseline's sorted_ids: 484 against EqualCriterion(); group 0: the baseline's sorted_weights: 484 against EqualCriterion(); group 1: the baseline's x_scale: 171 against EqualCriterion(); group 1: the baseline's sorted_ids: 540 against EqualCriterion(); group 1: the baseline's sorted_weights: 540 against EqualCriterion(); group 2: the baseline's x_scale: 169 against EqualCriterion(); group 2: the baseline's sorted_ids: 540 against EqualCriterion(); group 2: the baseline's sorted_weights: 540 against EqualCriterion(); rank 2: group 0: the baseline's x_scale: 157 against EqualCriterion(); group 0: the baseline's sorted_ids: 569 against EqualCriterion(); group 0: the baseline's sorted_weights: 569 against EqualCriterion(); group 1: the baseline's x_scale: 171 against EqualCriterion(); group 1: the baseline's sorted_ids: 562 against EqualCriterion(); group 1: the baseline's sorted_weights: 562 against EqualCriterion(); group 2: the baseline's x_scale: 169 against EqualCriterion(); group 2: the baseline's sorted_ids: 477 against EqualCriterion(); group 2: the baseline's sorted_weights: 477 against EqualCriterion(); rank 3: group 0: the baseline's x_scale: 157 against EqualCriterion(); group 0: the baseline's sorted_ids: 537 against EqualCriterion(); group 0: the baseline's sorted_weights: 537 against EqualCriterion(); group 1: the baseline's x_scale: 171 against EqualCriterion(); group 1: the baseline's sorted_ids: 608 against EqualCriterion(); group 1: the baseline's sorted_weights: 608 against EqualCriterion(); group 2: the baseline's x_scale: 169 against EqualCriterion(); group 2: the baseline's sorted_ids: 512 against EqualCriterion(); group 2: the baseline's sorted_weights: 512 against EqualCriterion()"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03407, "baseline_ms": 0.0404}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_moe_front@1",
+        "axes": {"m": {"fixed": 200}, "h": {"fixed": 6144}, "ranks": {"fixed": 4}, "n": {"fixed": 128}},
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "router_weight": {"tensor": {"dtype": "float32"}},
+          "expert_bias": {"tensor": {"dtype": "float32"}},
+          "eps": {"scalar": 1e-06},
+          "top_k": {"scalar": 4},
+          "route_scale": {"scalar": 2.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's x_scale: 165 against EqualCriterion(); group 1: the baseline's x_scale: 180 against EqualCriterion(); group 2: the baseline's x_scale: 178 against EqualCriterion(); rank 1: group 0: the baseline's x_scale: 165 against EqualCriterion(); group 1: the baseline's x_scale: 180 against EqualCriterion(); group 2: the baseline's x_scale: 178 against EqualCriterion(); rank 2: group 0: the baseline's x_scale: 165 against EqualCriterion(); group 1: the baseline's x_scale: 180 against EqualCriterion(); group 2: the baseline's x_scale: 178 against EqualCriterion(); rank 3: group 0: the baseline's x_scale: 165 against EqualCriterion(); group 1: the baseline's x_scale: 180 against EqualCriterion(); group 2: the baseline's x_scale: 178 against EqualCriterion()"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03536, "baseline_ms": 0.06193}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_moe_front@1",
+        "axes": {"m": {"fixed": 208}, "h": {"fixed": 6144}, "ranks": {"fixed": 4}, "n": {"fixed": 128}},
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "router_weight": {"tensor": {"dtype": "float32"}},
+          "expert_bias": {"tensor": {"dtype": "float32"}},
+          "eps": {"scalar": 1e-06},
+          "top_k": {"scalar": 4},
+          "route_scale": {"scalar": 2.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's x_scale: 172 against EqualCriterion(); group 1: the baseline's x_scale: 189 against EqualCriterion(); group 2: the baseline's x_scale: 185 against EqualCriterion(); rank 1: group 0: the baseline's x_scale: 172 against EqualCriterion(); group 1: the baseline's x_scale: 189 against EqualCriterion(); group 2: the baseline's x_scale: 185 against EqualCriterion(); rank 2: group 0: the baseline's x_scale: 172 against EqualCriterion(); group 1: the baseline's x_scale: 189 against EqualCriterion(); group 2: the baseline's x_scale: 185 against EqualCriterion(); rank 3: group 0: the baseline's x_scale: 172 against EqualCriterion(); group 1: the baseline's x_scale: 189 against EqualCriterion(); group 2: the baseline's x_scale: 185 against EqualCriterion()"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03617, "baseline_ms": 0.06348}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_moe_front@1",
+        "axes": {"m": {"fixed": 216}, "h": {"fixed": 6144}, "ranks": {"fixed": 4}, "n": {"fixed": 128}},
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "router_weight": {"tensor": {"dtype": "float32"}},
+          "expert_bias": {"tensor": {"dtype": "float32"}},
+          "eps": {"scalar": 1e-06},
+          "top_k": {"scalar": 4},
+          "route_scale": {"scalar": 2.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's x_scale: 179 against EqualCriterion(); group 1: the baseline's x_scale: 191 against EqualCriterion(); group 2: the baseline's x_scale: 193 against EqualCriterion(); rank 1: group 0: the baseline's x_scale: 179 against EqualCriterion(); group 1: the baseline's x_scale: 191 against EqualCriterion(); group 2: the baseline's x_scale: 193 against EqualCriterion(); rank 2: group 0: the baseline's x_scale: 179 against EqualCriterion(); group 1: the baseline's x_scale: 191 against EqualCriterion(); group 2: the baseline's x_scale: 193 against EqualCriterion(); rank 3: group 0: the baseline's x_scale: 179 against EqualCriterion(); group 1: the baseline's x_scale: 191 against EqualCriterion(); group 2: the baseline's x_scale: 193 against EqualCriterion()"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03745, "baseline_ms": 0.06692}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_moe_front@1",
+        "axes": {"m": {"fixed": 224}, "h": {"fixed": 6144}, "ranks": {"fixed": 4}, "n": {"fixed": 128}},
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "router_weight": {"tensor": {"dtype": "float32"}},
+          "expert_bias": {"tensor": {"dtype": "float32"}},
+          "eps": {"scalar": 1e-06},
+          "top_k": {"scalar": 4},
+          "route_scale": {"scalar": 2.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's x_scale: 189 against EqualCriterion(); group 1: the baseline's x_scale: 196 against EqualCriterion(); group 2: the baseline's x_scale: 201 against EqualCriterion(); rank 1: group 0: the baseline's x_scale: 189 against EqualCriterion(); group 1: the baseline's x_scale: 196 against EqualCriterion(); group 2: the baseline's x_scale: 201 against EqualCriterion(); rank 2: group 0: the baseline's x_scale: 189 against EqualCriterion(); group 1: the baseline's x_scale: 196 against EqualCriterion(); group 2: the baseline's x_scale: 201 against EqualCriterion(); rank 3: group 0: the baseline's x_scale: 189 against EqualCriterion(); group 1: the baseline's x_scale: 196 against EqualCriterion(); group 2: the baseline's x_scale: 201 against EqualCriterion()"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03917, "baseline_ms": 0.06773}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_moe_front@1",
+        "axes": {"m": {"fixed": 232}, "h": {"fixed": 6144}, "ranks": {"fixed": 4}, "n": {"fixed": 128}},
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "router_weight": {"tensor": {"dtype": "float32"}},
+          "expert_bias": {"tensor": {"dtype": "float32"}},
+          "eps": {"scalar": 1e-06},
+          "top_k": {"scalar": 4},
+          "route_scale": {"scalar": 2.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's x_scale: 195 against EqualCriterion(); group 1: the baseline's x_scale: 201 against EqualCriterion(); group 2: the baseline's x_scale: 207 against EqualCriterion(); rank 1: group 0: the baseline's x_scale: 195 against EqualCriterion(); group 1: the baseline's x_scale: 201 against EqualCriterion(); group 2: the baseline's x_scale: 207 against EqualCriterion(); rank 2: group 0: the baseline's x_scale: 195 against EqualCriterion(); group 1: the baseline's x_scale: 201 against EqualCriterion(); group 2: the baseline's x_scale: 207 against EqualCriterion(); rank 3: group 0: the baseline's x_scale: 195 against EqualCriterion(); group 1: the baseline's x_scale: 201 against EqualCriterion(); group 2: the baseline's x_scale: 207 against EqualCriterion()"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03942, "baseline_ms": 0.06707}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_moe_front@1",
+        "axes": {"m": {"fixed": 240}, "h": {"fixed": 6144}, "ranks": {"fixed": 4}, "n": {"fixed": 128}},
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "router_weight": {"tensor": {"dtype": "float32"}},
+          "expert_bias": {"tensor": {"dtype": "float32"}},
+          "eps": {"scalar": 1e-06},
+          "top_k": {"scalar": 4},
+          "route_scale": {"scalar": 2.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's x_scale: 202 against EqualCriterion(); group 1: the baseline's x_scale: 208 against EqualCriterion(); group 2: the baseline's x_scale: 213 against EqualCriterion(); rank 1: group 0: the baseline's x_scale: 202 against EqualCriterion(); group 1: the baseline's x_scale: 208 against EqualCriterion(); group 2: the baseline's x_scale: 213 against EqualCriterion(); rank 2: group 0: the baseline's x_scale: 202 against EqualCriterion(); group 1: the baseline's x_scale: 208 against EqualCriterion(); group 2: the baseline's x_scale: 213 against EqualCriterion(); rank 3: group 0: the baseline's x_scale: 202 against EqualCriterion(); group 1: the baseline's x_scale: 208 against EqualCriterion(); group 2: the baseline's x_scale: 213 against EqualCriterion()"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.0402, "baseline_ms": 0.06828}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_moe_front@1",
+        "axes": {"m": {"fixed": 248}, "h": {"fixed": 6144}, "ranks": {"fixed": 4}, "n": {"fixed": 128}},
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "router_weight": {"tensor": {"dtype": "float32"}},
+          "expert_bias": {"tensor": {"dtype": "float32"}},
+          "eps": {"scalar": 1e-06},
+          "top_k": {"scalar": 4},
+          "route_scale": {"scalar": 2.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's x_scale: 210 against EqualCriterion(); group 1: the baseline's x_scale: 215 against EqualCriterion(); group 2: the baseline's x_scale: 217 against EqualCriterion(); rank 1: group 0: the baseline's x_scale: 210 against EqualCriterion(); group 1: the baseline's x_scale: 215 against EqualCriterion(); group 2: the baseline's x_scale: 217 against EqualCriterion(); rank 2: group 0: the baseline's x_scale: 210 against EqualCriterion(); group 1: the baseline's x_scale: 215 against EqualCriterion(); group 2: the baseline's x_scale: 217 against EqualCriterion(); rank 3: group 0: the baseline's x_scale: 210 against EqualCriterion(); group 1: the baseline's x_scale: 215 against EqualCriterion(); group 2: the baseline's x_scale: 217 against EqualCriterion()"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.04206, "baseline_ms": 0.06761}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_moe_front@1",
+        "axes": {"m": {"fixed": 256}, "h": {"fixed": 6144}, "ranks": {"fixed": 4}, "n": {"fixed": 128}},
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "router_weight": {"tensor": {"dtype": "float32"}},
+          "expert_bias": {"tensor": {"dtype": "float32"}},
+          "eps": {"scalar": 1e-06},
+          "top_k": {"scalar": 4},
+          "route_scale": {"scalar": 2.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {
+          "task": "correctness",
+          "passed": true,
+          "baseline_passed": false,
+          "metrics": {},
+          "reason": "rank 0: group 0: the baseline's x_scale: 213 against EqualCriterion(); group 1: the baseline's x_scale: 223 against EqualCriterion(); group 2: the baseline's x_scale: 223 against EqualCriterion(); rank 1: group 0: the baseline's x_scale: 213 against EqualCriterion(); group 1: the baseline's x_scale: 223 against EqualCriterion(); group 2: the baseline's x_scale: 223 against EqualCriterion(); rank 2: group 0: the baseline's x_scale: 213 against EqualCriterion(); group 1: the baseline's x_scale: 223 against EqualCriterion(); group 2: the baseline's x_scale: 223 against EqualCriterion(); rank 3: group 0: the baseline's x_scale: 213 against EqualCriterion(); group 1: the baseline's x_scale: 223 against EqualCriterion(); group 2: the baseline's x_scale: 223 against EqualCriterion()"
+        },
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.04224, "baseline_ms": 0.06859}}
+      ]
+    }
+  ]
+}

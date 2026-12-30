@@ -1,0 +1,68 @@
+{
+  "kernel": "7312a270",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "5c4e7564fa2bf5360f74e7faf14d95586081156230d56a5d81f8976f33398390",
+    "operator": "7ec295b6eecaa5646b14d091def975f45815196e0e9dd06b5a0e062e752f1eaf",
+    "reference": "bae2dd464e1da88206ebf9172678298465609360109d774523f88202b640056c",
+    "baseline": "d46fc6fda5abbeb856e2af6eb9b8fb73bab2f17f2f4ad5957bdf9561181bedaf",
+    "initializer": "4687484aad1cdb6b45c584d8f218c0c439287f87fedddd18bea2da550e719631",
+    "traces": {"traces/whole_rows.jsonl": "2e0b3a5ad1dfad3ca2544515d0c37a56bc79f30b99823f527965bc64f7757944"}
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "vllm.kimi_k3_kda_pre_fp8@1",
+        "axes": {
+          "m": {"fixed": 5},
+          "requests": {"fixed": 1},
+          "heads": {"fixed": 12},
+          "slot_rows": {"fixed": 3324},
+          "qkv": {"fixed": 4608},
+          "d": {"fixed": 128},
+          "projection": {"fixed": 1536},
+          "columns": {"fixed": 6288},
+          "taps": {"fixed": 4},
+          "h": {"fixed": 7168},
+          "b": {"fixed": 8},
+          "unit": {"fixed": 1}
+        },
+        "inputs": {
+          "prefix": {"tensor": {"dtype": "bfloat16"}},
+          "delta": {"tensor": {"dtype": "bfloat16"}},
+          "blocks": {"tensor": {"dtype": "bfloat16"}},
+          "res_norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "res_qk_weight": {"tensor": {"dtype": "bfloat16"}},
+          "input_norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "in_weight": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "in_scale": {"tensor": {"dtype": "float32"}},
+          "f_b_weight": {"tensor": {"dtype": "bfloat16"}},
+          "states": {"tensor": {"dtype": "bfloat16"}},
+          "conv_weight": {"tensor": {"dtype": "float32"}},
+          "a_log": {"tensor": {"dtype": "float32"}},
+          "dt_bias": {"tensor": {"dtype": "float32"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "state_indices": {"tensor": {"dtype": "int32"}},
+          "num_accepted_tokens": {"tensor": {"dtype": "int32"}},
+          "lower_bound": {"scalar": -5.0},
+          "norm_eps": {"scalar": 1e-05},
+          "num_blocks": {"scalar": 8},
+          "write_block": {"scalar": false},
+          "eps": {"scalar": 1e-05}
+        },
+        "traces": ["traces/whole_rows.jsonl"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.02463, "baseline_ms": 0.04527}}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,97 @@
+{
+  "kernel": "fdde46a0",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "7339be75556b5afce402ecfeeb4bb3d249645114c0fc54fe36d83f96363f8296",
+    "operator": "a2af9f245b58f24e64898e54e051f8dd50d91d419f08835f2f277df5cf5323ab",
+    "reference": "3cc7dbfc09d44a971b2a585a981aef8cb6f34218bd8d7f2d3e45df744cb10a8b",
+    "baseline": "ea9bd9d0b9f1f9400acdaa0cf77dbfbb7cb35e0a8b9ab38a2e6f7f173f534841",
+    "initializer": "e547c3f2cef67b9f49a688579ed8a0386eedc4afe8f8aeeba8dd1148992fe082",
+    "traces": {}
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_moe_tail@1",
+        "axes": {"m": {"fixed": 264}, "h": {"fixed": 6144}, "ranks": {"fixed": 4}},
+        "inputs": {
+          "moe_out": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "eps": {"scalar": 1e-06}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.03695, "baseline_ms": 0.04043}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_moe_tail@1",
+        "axes": {"m": {"fixed": 320}, "h": {"fixed": 6144}, "ranks": {"fixed": 4}},
+        "inputs": {
+          "moe_out": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "eps": {"scalar": 1e-06}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.04367, "baseline_ms": 0.04733}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_moe_tail@1",
+        "axes": {"m": {"fixed": 384}, "h": {"fixed": 6144}, "ranks": {"fixed": 4}},
+        "inputs": {
+          "moe_out": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "eps": {"scalar": 1e-06}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.05084, "baseline_ms": 0.05542}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_moe_tail@1",
+        "axes": {"m": {"fixed": 512}, "h": {"fixed": 6144}, "ranks": {"fixed": 4}},
+        "inputs": {
+          "moe_out": {"tensor": {"dtype": "bfloat16"}},
+          "residual": {"tensor": {"dtype": "bfloat16"}},
+          "norm_weight": {"tensor": {"dtype": "bfloat16"}},
+          "eps": {"scalar": 1e-06}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.06637, "baseline_ms": 0.0701}}
+      ]
+    }
+  ]
+}

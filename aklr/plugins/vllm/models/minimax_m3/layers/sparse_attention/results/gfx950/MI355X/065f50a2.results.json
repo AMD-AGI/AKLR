@@ -1,0 +1,58 @@
+{
+  "kernel": "065f50a2",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "e5a6a70e91a7b875ecc45d9609fcce3bb12ecf0899986d3d023439651d527b6d",
+    "operator": "3b1eac680f7cf002765dbeaf12371d465d285b858b62c4d25be5c70c33e61fc7",
+    "reference": "de421c16c2acccb62674db3b078caa058661c4459f8b625c92ec0ad349600755",
+    "baseline": "44c2801fb7234061853a9a2e17051ef500b9262ce09a2edf72d2909f92627b29",
+    "initializer": "d5e1ded3d4e53f60635f102e57b49e1abc05db65327f49b0d9a72f337d381192",
+    "traces": {
+      "traces/minimax_m3.daily.c256.mtp1.jsonl": "c63268d8cf124974e1bafb90af6c21fd482eab7bd5996ba40a1b96cad8da29de"
+    }
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_sparse_decode@1",
+        "axes": {
+          "m": {"fixed": 256},
+          "b": {"fixed": 256},
+          "heads": {"fixed": 16},
+          "d": {"fixed": 128},
+          "max_blocks": {"fixed": 8192},
+          "tokens": {"fixed": 128},
+          "one": {"fixed": 1},
+          "d_16ths": {"fixed": 8},
+          "page": {"fixed": 16}
+        },
+        "inputs": {
+          "q": {"tensor": {"dtype": "bfloat16"}},
+          "index_q": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "index_k_cache": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "k_cache": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "v_cache": {"tensor": {"dtype": "float8_e4m3fn"}},
+          "index_block_table": {"tensor": {"dtype": "int32"}},
+          "block_table": {"tensor": {"dtype": "int32"}},
+          "k_scale": {"tensor": {"dtype": "float32"}},
+          "v_scale": {"tensor": {"dtype": "float32"}},
+          "sm_scale": {"scalar": 0.08838834764831845},
+          "seq_lens": {"tensor": {"dtype": "int32"}},
+          "query_len": {"scalar": 1}
+        },
+        "traces": ["traces/minimax_m3.daily.c256.mtp1.jsonl"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.08322, "baseline_ms": 0.09978}}
+      ]
+    }
+  ]
+}

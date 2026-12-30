@@ -1,0 +1,94 @@
+{
+  "kernel": "6e924489",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "7c3d6415b6ba651b20b56fb65af80913019ba71196818530fbd6dbc36c52e9b0",
+    "operator": "7ec295b6eecaa5646b14d091def975f45815196e0e9dd06b5a0e062e752f1eaf",
+    "reference": "bae2dd464e1da88206ebf9172678298465609360109d774523f88202b640056c",
+    "baseline": "d46fc6fda5abbeb856e2af6eb9b8fb73bab2f17f2f4ad5957bdf9561181bedaf",
+    "initializer": "4687484aad1cdb6b45c584d8f218c0c439287f87fedddd18bea2da550e719631",
+    "traces": {
+      "traces/prefill_m_1000_4096.jsonl": "c4959b75c139bd2366151f1b57ab594c73e1dd1c528ede83b6fe69910c7281a9",
+      "traces/prefill_m_4097_6144.jsonl": "cfb2cc5904c936275508a039064737c7b65eafae6cc31328eca41d326b5ac364"
+    }
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "vllm.kimi_k3_kda_prefill@1",
+        "axes": {
+          "m": {"range": [1000, 4096]},
+          "heads": {"fixed": 12},
+          "projection": {"fixed": 1536},
+          "d": {"fixed": 128}
+        },
+        "inputs": {
+          "q": {"tensor": {"dtype": "bfloat16"}},
+          "k": {"tensor": {"dtype": "bfloat16"}},
+          "v": {"tensor": {"dtype": "bfloat16"}},
+          "g": {"tensor": {"dtype": "bfloat16"}},
+          "beta": {"tensor": {"dtype": "bfloat16"}},
+          "recurrent": {"tensor": {"dtype": "float32"}},
+          "a_log": {"tensor": {"dtype": "float32"}},
+          "dt_bias": {"tensor": {"dtype": "float32"}},
+          "state_indices": {"tensor": {"dtype": "int32"}},
+          "has_initial_state": {"tensor": {"dtype": "bool"}},
+          "starts": {"tensor": {"dtype": "int32"}},
+          "lower_bound": {"scalar": -5.0},
+          "out": {"tensor": {"dtype": "bfloat16"}},
+          "checkpoint_offsets": {"tensor": null},
+          "checkpoint_indices": {"tensor": null}
+        },
+        "traces": ["traces/prefill_m_1000_4096.jsonl"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.06509, "baseline_ms": 0.06619}}
+      ]
+    },
+    {
+      "workload": {
+        "operator": "vllm.kimi_k3_kda_prefill@1",
+        "axes": {
+          "m": {"range": [4097, 6144]},
+          "heads": {"fixed": 12},
+          "projection": {"fixed": 1536},
+          "d": {"fixed": 128}
+        },
+        "inputs": {
+          "q": {"tensor": {"dtype": "bfloat16"}},
+          "k": {"tensor": {"dtype": "bfloat16"}},
+          "v": {"tensor": {"dtype": "bfloat16"}},
+          "g": {"tensor": {"dtype": "bfloat16"}},
+          "beta": {"tensor": {"dtype": "bfloat16"}},
+          "recurrent": {"tensor": {"dtype": "float32"}},
+          "a_log": {"tensor": {"dtype": "float32"}},
+          "dt_bias": {"tensor": {"dtype": "float32"}},
+          "state_indices": {"tensor": {"dtype": "int32"}},
+          "has_initial_state": {"tensor": {"dtype": "bool"}},
+          "starts": {"tensor": {"dtype": "int32"}},
+          "lower_bound": {"scalar": -5.0},
+          "out": {"tensor": {"dtype": "bfloat16"}},
+          "checkpoint_offsets": {"tensor": null},
+          "checkpoint_indices": {"tensor": null}
+        },
+        "traces": ["traces/prefill_m_4097_6144.jsonl"]
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.1012, "baseline_ms": 0.1112}}
+      ]
+    }
+  ]
+}

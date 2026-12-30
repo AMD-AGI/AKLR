@@ -1,0 +1,53 @@
+{
+  "kernel": "d7dd558c",
+  "arch": "gfx950",
+  "machine": "MI355X",
+  "seed": 0,
+  "repeats": 3,
+  "hashes": {
+    "kernel": "88f66f0e06a202401f18741cb4dae7ffa833f06b9c96144229ffaadaaf399448",
+    "operator": "06a6a31fbda39fe044da36cc30c1b1678cf3738c5295d264623d34e412478404",
+    "reference": "6b955e9bca3bc518545b849e9049064945be0727a61606032605f8a3910c0b68",
+    "baseline": "63d8ad586cd3c16e87b1e6b032893bccfe0b5dac65ff7feb4fb9345422c34412",
+    "initializer": "d364faaac46093e26e3be8b58752529e1a2cf72425795599fb18983f7f7f0cd5",
+    "traces": {}
+  },
+  "results": [
+    {
+      "workload": {
+        "operator": "vllm.minimax_m3_fused_moe@1",
+        "axes": {
+          "m": {"fixed": 16},
+          "h": {"fixed": 6144},
+          "n": {"fixed": 128},
+          "e": {"fixed": 129},
+          "g": {"fixed": 1536},
+          "h_bytes": {"fixed": 3072},
+          "i_bytes": {"fixed": 384},
+          "h_groups": {"fixed": 192},
+          "i_groups": {"fixed": 24}
+        },
+        "inputs": {
+          "hidden_states": {"tensor": {"dtype": "bfloat16"}},
+          "router_weight": {"tensor": {"dtype": "float32"}},
+          "expert_bias": {"tensor": {"dtype": "float32"}},
+          "w1": {"tensor": {"dtype": "float4_e2m1fn_x2"}},
+          "w1_scale": {"tensor": {"dtype": "uint8"}},
+          "w2": {"tensor": {"dtype": "float4_e2m1fn_x2"}},
+          "w2_scale": {"tensor": {"dtype": "uint8"}},
+          "top_k": {"scalar": 4},
+          "route_scale": {"scalar": 2.0},
+          "swiglu_limit": {"scalar": 7.0}
+        }
+      },
+      "tasks": [
+        {"task": "static_check", "passed": true, "metrics": {}},
+        {"task": "correctness", "passed": true, "baseline_passed": true, "metrics": {}},
+        {"task": "cudagraph", "passed": true, "metrics": {}},
+        {"task": "torch_compile", "passed": true, "metrics": {}},
+        {"task": "waitcheck", "passed": true, "metrics": {}},
+        {"task": "performance", "passed": null, "metrics": {"kernel_ms": 0.05272, "baseline_ms": 0.06375}}
+      ]
+    }
+  ]
+}
