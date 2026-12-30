@@ -51,8 +51,8 @@ number's conditions.
   a capture failed a captured check: warm every key eagerly *(field, E16)*.
 - No kernel of the library used `triton.autotune` or `heuristics`; autotune re-times its configs at each new key
   *(field, E16)*. No plain JIT globals ([authoring](authoring.md) §4).
-- All 154 `run`s (a kernel's host entry) are keyword-only, return nothing and call no `synchronize()`, `.item()`, `.cpu()` or
-  `.tolist()` *(field, E8)*; implicit syncs untested. `.item()` and `torch.cuda.synchronize()` fail in a global
+- None of the 154 `run`s (a kernel's host entry; [authoring](authoring.md) §4) calls `synchronize()`, `.item()`,
+  `.cpu()` or `.tolist()` *(field, E8)*; implicit syncs untested. `.item()` and `torch.cuda.synchronize()` fail in a global
   capture (`authoring.md` E10).
 - Reset counters, sentinels and padding every call: a pointer-cached output went stale in a CPU test; whether a
   check on replays catches it in general is untested *(field, E8)* ([authoring](authoring.md) §6, §8).

@@ -29,7 +29,8 @@ FlyDSL, Triton, Gluon and HIP kernels): a page that needs code points to an entr
 
 Paths below are relative to this folder, except those starting with `aiter/` or `csrc/`, relative to aiter's.
 File and line citations are to ROCm/FlyDSL `v0.3.2`, AMD-AGI/Primus-Turbo `7615a5a2` (`ca1fdd67` in `moe/`) and
-ROCm/aiter `dbd8bf5`. On aiter 0.1.30, find a cited aiter name with grep, not by its line.
+ROCm/aiter `dbd8bf5`. On aiter 0.1.30, find a cited aiter name with grep, not by its line; at aiter `77ba72b` the
+bf16 FlyDSL GEMM files `splitk_hgemm.py`, `small_m_hgemm.py` and `hgemm_dispatch.py` are gone.
 
 ## Start with the task's numbers
 
@@ -51,7 +52,7 @@ FlyDSL rewrite of a Gluon kernel timed slower (`cases/fp8_moe_gluon_dim3072.md`)
 
 **While rounds still gain a lot:** read the op's other cases (when a structure applies, why it is fast, what
 lost), port the kernels they describe and aiter's own, time them side by side; each round rereads the page's
-`## Counter-signals` (its `KB:` line: § How to look things up).
+`## Counter-signals`.
 
 **The largest structural change comes first, in either phase.** When the analysis or the plan names a structure
 as the largest remaining gain, the next round builds it as its first and main step, not as a note. Its first build
@@ -72,9 +73,7 @@ chooses the route. Design the structure from your own evidence (trace, final ISA
 
 - Before opening a page, write down the diagnosis so far (the regime and the trace or counter that shows it), the
   plan, and the one question whose answer would change the plan. Then read one page and one section, not a folder,
-  note what changed in the plan, and, when the run you are in asks for them, leave the round's lines: `KB: matched <page> §<n>` or
-  `KB: no-match <question>`; while rounds gain a lot, write one as `KB: matched <case page> § Counter-signals — next:
-  <size>, <what to try>`, from the page read that round. The no-match lines are what this skill is missing.
+  and note what changed in the plan.
 - Confirm a change by what its page says to check (final ISA, kernel descriptor, a counter), not by time alone.
 - Every case is listed in [cases/INDEX.md](cases/INDEX.md), the traps by op in [pitfalls/INDEX.md](pitfalls/INDEX.md).
 

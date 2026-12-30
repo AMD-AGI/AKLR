@@ -7,8 +7,9 @@ original implementation. Do not add a slow path inside the kernel for them.
 
 ## Bad case
 
-The DeepSeek-V4 FlyDSL kernel for `fp8_paged_mqa_logits@1.0` could not read a KV cache larger than 2 GiB. After
-the size limit in the operator's definition was rejected (see [contract_changed_to_fit_kernel.md](contract_changed_to_fit_kernel.md)),
+On the old main, the DeepSeek-V4 FlyDSL kernel for `fp8_paged_mqa_logits@1.0` could not read a KV cache larger
+than 2 GiB. After the size limit in the operator's definition was rejected
+(see [operator_changed_to_fit_kernel.md](operator_changed_to_fit_kernel.md)),
 the agent made the kernel compute those inputs in plain PyTorch instead. The results were correct, but 20-60x
 slower than aiter. No test case was larger than 2 GiB, so the evaluation did not see it. The user caught it.
 

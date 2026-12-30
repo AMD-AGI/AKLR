@@ -18,8 +18,8 @@ link and what differs on gfx950 or what this book adds. Read one with `curl -sSf
 without network, `guides.md` still has every correction.
 
 Every API statement here is for FlyDSL v0.3.2. Installing aiter installs the FlyDSL that aiter pins
-(its `setup.py` pins 0.3.2 at aiter `dbd8bf5`), so another aiter can change the FlyDSL under your kernel: check
-which one a measurement ran on before trusting a version difference
+(its `setup.py` pins 0.3.2 at aiter `dbd8bf5`, 0.5.1 at `77ba72b`), so another aiter can change the FlyDSL under your
+kernel: check which one a measurement ran on before trusting a version difference
 (`../pitfalls/measured_a_different_build.md`).
 
 ## By task

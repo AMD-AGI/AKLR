@@ -159,13 +159,14 @@ def _a8w8_m16(X, XS, W, WS, Y, N: gl.constexpr, K: gl.constexpr, PREFETCH: gl.co
     gl.amd.cdna4.buffer_store(acc.to(gl.bfloat16), Y, rows[:, None] * N + cols[None, :])
 
 
-# host entry: the caller passes the op's arguments by keyword; this kernel reads the operands, their scales and `out`,
+# host entry, the op's arguments in order; it reads the operands, their scales and `out`,
 # and is written for row-major scales, `out = a @ b.T`, e4m3 operands, no bias and bf16 `out` (the other arguments)
-def run(*, a, b, a_scale, b_scale, scale_major_mode, trans_b, operand_format, bias, out_dtype, out):
+def run(a, b, a_scale, b_scale, scale_major_mode, trans_b, operand_format, bias, out_dtype, out):
     (m, k), n = a.shape, b.shape[0]
     assert m == 16  # one size
     _a8w8_m16[(n // 16,)](a, a_scale, b, b_scale, out, N=n, K=k, PREFETCH=5, SLOTS=min(k // 128, 8),
                           num_warps=1, waves_per_eu=3)
+    return out
 ```
 Compiled at N = 3072, K = 1536 (`PREFETCH` 5, one warp, `waves_per_eu` 3): 12 MFMAs, 48 direct-to-LDS copies, 100 VGPRs, no spill, no `s_barrier`, 32 KiB of LDS at SLOTS 8; not run. The n3072 m = 16 kernel adds `READ_AHEAD` 2, `REFILL_BEFORE` and `EARLY_MFMA`, so its wait is `min(PREFETCH - READ_AHEAD - (0 if REFILL_BEFORE else 1), …)`.
 - **Depth is measured per loop and size, not a universal PREFETCH or byte threshold.** In the n3072 M16 kernel `PREFETCH` 3 against 5 took 1.115–1.150× the time and 4 or 7 were close *(field, E10, E18)*; in the skeleton at N = 4096 P4 took 1.434–1.651× and P7 1.186–1.218× P5, and P8 0.847–0.881× *(field, E25)*. Across N 1024–14336 and PREFETCH 1–11 the knee (smallest depth within 3% of the minimum) ran from 3 to 8, and configurations with below 0.8 MB estimated in flight took 1.68–4.49× their shape's minimum *(field, E25)*: sweep depth at your shape; depth also changes scheduling and registers, so no byte count is shown to be the cause.

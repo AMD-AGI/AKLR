@@ -133,7 +133,7 @@ _launch = flyc.compile[
     {"llvm_options": {"amdgpu-kernarg-preload-count": 6, "slp-vectorize-hor": False}}
 ](_launch)
 
-def run(*, router_logits, correction_bias, topk_weights, topk_ids, num_expert_group, topk_group, renormalize, routed_scaling_factor):
+def run(router_logits, correction_bias, topk_weights, topk_ids, num_expert_group, topk_group, renormalize, routed_scaling_factor):
     n_tokens = router_logits.shape[0]
     wpb, prune, n_blocks, top2, ts, tiered = _config(n_tokens)
     _launch(  # every eager call re-checks globals, binds the signature and rebuilds the cache key
