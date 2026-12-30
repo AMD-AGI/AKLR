@@ -15,14 +15,7 @@ from multiprocessing import get_context
 from pathlib import Path
 
 from aklr.core.kernel import Kernel
-from aklr.core.kernel.build import (
-    BUILDERS,
-    DslBuilder,
-    _package,
-    _unload,
-    artifact_path,
-    cache_directory,
-)
+from aklr.core.kernel.build import BUILDERS, DslBuilder, artifact_path, cache_directory
 from aklr.core.logger import logger
 from aklr.core.operator import Operator
 from aklr.core.platform.device import Arch
@@ -80,30 +73,28 @@ def _compile(kernels: list[tuple[Kernel, type[Operator]]], directory: Path) -> f
     started = time.monotonic()
     kernel, _ = kernels[0]
     cache = cache_directory(kernel)
+    precompiles = sorted({str(kernel.precompile) for kernel, _ in kernels})  # not in the code_hash
+    key = hashlib.sha256(json.dumps(precompiles).encode()).hexdigest()[:16]
+    compiled = cache / "compiled" / kernel.arch / key  # the language's own cache
+    _set_target(kernel, compiled)
     builder = BUILDERS[kernel.language]
     builder.compile(kernel, cache)
-    # not read by what loads the artifact
-    unread = shutil.ignore_patterns("compiled", "__pycache__", "*.lock", "*.source", "__grp__*")
-    # copyfile leaves the modes behind: FlyDSL's cache is its owner's alone, an artifact is for all users
-    shutil.copytree(cache, directory, ignore=unread, copy_function=shutil.copyfile)
     for kernel, operator in kernels:
         if kernel.precompile is None:
             builder.load(kernel, cache)  # raises here, not in serving, where it cannot be loaded
             continue
-        # the language's own cache, one per precompile: what another compiled does not count as this one's
-        key = hashlib.sha256(kernel.precompile.encode()).hexdigest()[:16]
-        compiled = cache / "compiled" / kernel.arch / key
-        _set_target(kernel, compiled)
-        _unload(_package(cache))  # with the versions it has in memory, which are not written again
         precompile = builder.load(replace(kernel, entry=kernel.precompile), cache)
         for workload in kernel.workloads:
             for inputs in operator.inputs_from_workload(workload, seed=0):
                 precompile(**inputs)
         if not any(compiled.glob("*/*")):
             raise RuntimeError(f"{kernel.precompile} compiles nothing")
-        shutil.copytree(
-            compiled, directory / "cache", ignore=unread, copy_function=shutil.copyfile, dirs_exist_ok=True
-        )
+    # not read by what loads the artifact
+    unread = shutil.ignore_patterns("compiled", "__pycache__", "*.lock", "*.source", "__grp__*")
+    # copyfile leaves the modes behind: FlyDSL's cache is its owner's alone, an artifact is for all users
+    shutil.copytree(cache, directory, ignore=unread, copy_function=shutil.copyfile)
+    if compiled.exists():
+        shutil.copytree(compiled, directory / "cache", ignore=unread, copy_function=shutil.copyfile)
     return time.monotonic() - started
 
 
