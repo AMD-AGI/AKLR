@@ -443,7 +443,7 @@ aklr/data/aot/gfx950/
 | 产物加载时报错 | 日志里有警告 |
 | `triton` 或 `flydsl` 的产物里没有这次调用要用的版本 | 只编译缺少的版本，日志里没有提示 |
 
-要检查产物是否齐全，设 `AKLR_DISABLE_JIT=1`：上面的情况会报错，不再当场编译。用法和注意事项见 [../../docs/env.md](../../docs/env.md) 第 2 节。
+设 `AKLR_DISABLE_JIT=1` 时，上面的情况会报错，不再编译。它对整个进程生效，Baseline 用到 `triton` 或 `flydsl` 时也可能因此报错。
 
 ## 4 合格的标准
 
