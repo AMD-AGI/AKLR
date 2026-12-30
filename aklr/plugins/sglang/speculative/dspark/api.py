@@ -10,6 +10,7 @@ import functools
 import logging
 import os
 import sys
+import time
 
 import torch
 
@@ -654,6 +655,10 @@ def _run_static(orig, self, io, *, accept, gate, kv_projected=False):
 # - ``_publish_read_done`` records an event for the scheduler's write-after-read barrier after every replay. The
 #   barrier is off unless the device is CUDA, the memory pool is unified or ``SGLANG_ENABLE_WAR_BARRIER`` is set
 #   (``is_war_barrier_enabled``), and with it off the scheduler never reads the event: the step records none.
+# - ``Scheduler.run_batch`` makes the forward stream wait for the scheduler's stream: a packet of about 5 us, though the
+#   scheduler's small copies are done some 17 us after they are issued. The host, a step ahead by then, waits for them
+#   first, then asks for the same wait: the order rests on HIP's guarantee of it, whatever the event's state. On an
+#   event that is complete it costs the stream nothing measurable, as if HIP issued no packet for it.
 # - ``FutureMap.publish`` records ``publish_ready`` right before ``copy_to_cpu`` records ``copy_done`` on the same
 #   stream, with only those copies between. The record waits for whoever asks: ``copy_done`` stands in for it where
 #   it comes first, else it is recorded then (later in the stream: a wait covers more, never less).
@@ -770,6 +775,7 @@ def _records_no_read_done(runner) -> bool:
                 "read_done",
                 "aklr: the WAR barrier is off, DSpark graph replays record no shared-read-done event",
             )
+            _settle_waits(runner.model_runner.forward_stream)
     return off
 
 
@@ -779,6 +785,38 @@ def _publish_read_done(orig, self, in_graph):
         self.model_runner.shared_read_done_event = None
         return None
     return orig(self, in_graph)
+
+
+# --- step boundary: the forward stream's wait for the scheduler's ---------------------------------------------
+
+# how long the host waits before it leaves the wait to the device: the copies take about 17 us, 24 us at P99
+_HOST_WAIT_S = 100e-6
+
+
+def _recording(stream) -> bool:
+    """Whether ``stream``, the current one or not, records a graph."""
+    with torch.cuda.stream(stream):
+        return torch.cuda.is_current_stream_capturing()
+
+
+def _wait_stream(stream, other) -> None:
+    """``stream.wait_stream(other)``, torch's own record and wait, the host first waiting up to ``_HOST_WAIT_S`` for
+    the event to complete: the wait then costs ``stream`` nothing. An event still pending is waited for on the
+    device, as torch does it; one recorded into a graph may not be queried, and is not."""
+    event = other.record_event()
+    if other != stream and not _recording(other):
+        end = time.perf_counter() + _HOST_WAIT_S
+        while not event.query() and time.perf_counter() < end:
+            pass
+    stream.wait_event(event)
+
+
+def _settle_waits(stream) -> None:
+    """``stream``, the forward stream of a runner whose replays record no shared-read-done event (the scheduler's
+    stream then never waits for this one, so what it holds is short), waits for others by ``_wait_stream``."""
+    if stream is not None and "wait_stream" not in vars(stream):
+        stream.wait_stream = functools.partial(_wait_stream, stream)
+        _log_once("wait", "aklr: the host waits for the scheduler's copies before the forward stream does")
 
 
 # --- step boundary: publish_ready, recorded when waited on ----------------------------------------------------

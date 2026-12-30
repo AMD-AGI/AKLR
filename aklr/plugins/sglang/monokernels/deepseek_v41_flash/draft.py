@@ -127,8 +127,15 @@ class _Draft:
                     "DeepseekV4ForCausalLMDSpark requires the target embed_tokens "
                     "(call attach_shared_modules first)."
                 )
-            x = target.embed(lm.embed_tokens, input_ids).unsqueeze(1)
-            x = x.repeat(1, lm.hc_mult, 1)
+            table = lm.embed_tokens.__dict__.get(target.FULL_EMBEDDING)
+            if table is not None and self.launches.tp == 4 and input_ids.shape == (5,):
+                # Copy from a broadcast view of each embedding directly into
+                # the four dense residual streams, in one launch.
+                rows = table.unsqueeze(1).expand(-1, lm.hc_mult, -1)
+                x = torch.index_select(rows, 0, input_ids)
+            else:
+                x = target.embed(lm.embed_tokens, input_ids).unsqueeze(1)
+                x = x.repeat(1, lm.hc_mult, 1)
         elif x.dim() == 2:  # SGLang 1.0.0's ``_forward_impl`` widens [T, hidden] embeds too
             x = x.unsqueeze(1).repeat(1, lm.hc_mult, 1)
         # a stage's post folds into the next stage's launch, the last stage's into the head's
@@ -139,9 +146,17 @@ class _Draft:
         for j, L in enumerate(self.stages):
             # the next stage as one launch sums this stage's MoE partials itself
             red = j + 1 < len(self.stages) and self.launches.fused_served(self.stages[j + 1], M, True)
-            out = target._launch(
-                self.launches, L, plan, positions, forward_batch, pending, pre, hand={"out_partial": red}
+            # The internal full-table embedding starts every rank from the same streams.
+            # Only then leave intermediate residual columns with their owners.
+            shard = (
+                red
+                and M == 5
+                and self.launches.tp == 4
+                and input_embeds is None
+                and lm.embed_tokens.__dict__.get(target.FULL_EMBEDDING) is not None
             )
+            hand = {"out_partial": red, "shard_out": shard}
+            out = target._launch(self.launches, L, plan, positions, forward_batch, pending, pre, hand=hand)
             # the owed post rides in the next stage's launch where it folds one, else SGLang's hc_post settles it
             last = j + 1 == len(self.stages)
             defer = last or red or self.launches.fold_ok(self.stages[j + 1], M, False)
