@@ -71,7 +71,7 @@ class CrystalSiteTests(unittest.TestCase):
     @patch("crystal.report.require_main_commit")
     def test_replays_are_stable_and_late_arrivals_preserve_history(self, verify_sha):
         with tempfile.TemporaryDirectory() as tmp:
-            section = Path(tmp) / "accuracy"
+            section = Path(tmp) / "crystal"
             current = run("b" * 32, "2026-12-10T12:01:00Z")
             older = run(conclusion="failure")
             render_section(section, [current], SHA)
@@ -91,7 +91,7 @@ class CrystalSiteTests(unittest.TestCase):
     @patch("crystal.report.require_main_commit")
     def test_resume_replaces_only_superseded_results_and_survives_replay(self, _verify_sha):
         with tempfile.TemporaryDirectory() as tmp:
-            section = Path(tmp) / "accuracy"
+            section = Path(tmp) / "crystal"
             old = run(conclusion="failure")
             resumed = run("b" * 32, "2026-12-10T12:01:00Z")
             other = run("c" * 32, conclusion="success")
@@ -131,7 +131,7 @@ class CrystalSiteTests(unittest.TestCase):
                 check=True,
             )
             sha = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
-            section = root / "site-data" / "accuracy"
+            section = root / "site-data" / "crystal"
             exported = root / "export.json"
             render = [
                 sys.executable,
@@ -163,4 +163,4 @@ class CrystalSiteTests(unittest.TestCase):
                 stdout=subprocess.DEVNULL,
             )
             self.assertIn("Crystal correctness", (root / "pages/index.html").read_text())
-            self.assertIn(sha, (root / "pages/accuracy/index.html").read_text())
+            self.assertIn(sha, (root / "pages/crystal/index.html").read_text())

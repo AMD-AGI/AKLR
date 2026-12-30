@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
-"""Fetch an approved Crystal export and render the AKLR accuracy section."""
+"""Fetch an approved Crystal export and render its section of the site, crystal/."""
 
 from __future__ import annotations
 
@@ -198,7 +198,7 @@ def render_section(
         section / "section.json",
         {
             "schema": 1,
-            "id": "accuracy",
+            "id": "crystal",
             "title": {"en": "Crystal correctness", "zh": "Crystal 正确性"},
             "path": "index.html",
             "updated_at": runs[0]["completed_at"] if runs else None,

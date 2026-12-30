@@ -88,7 +88,7 @@ jobs:
           app-id: ${{ secrets.AKLR_BOT_APP_ID }}
           private-key: ${{ secrets.AKLR_BOT_PRIVATE_KEY }}
           permission-contents: write
-      - name: Publish site-data/accuracy
+      - name: Publish site-data/crystal
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
           BOT_LOGIN: ${{ vars.AKLR_BOT_LOGIN }}
@@ -96,6 +96,6 @@ jobs:
           main=$(git rev-parse HEAD)
           git cat-file -e "$GITHUB_SHA:benchmarks/crystal/report.py"
           git show "$GITHUB_SHA:benchmarks/crystal/report.py" > "$RUNNER_TEMP/crystal-report.py"
-          bash .github/scripts/commit_site_data.sh accuracy \
-            "accuracy: update Crystal results (run $GITHUB_RUN_ID)" \
+          bash .github/scripts/commit_site_data.sh crystal \
+            "crystal: update Crystal results (run $GITHUB_RUN_ID)" \
             python3 "$RUNNER_TEMP/crystal-report.py" render "$RUNNER_TEMP/crystal-export/crystal-results.json" "$main"

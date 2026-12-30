@@ -49,8 +49,9 @@ in the history.
    runner must reach the endpoint and have Python 3. The fetch job passes only
    validated public JSON to the publish job.
 2. Grant the existing protected `bot` environment access to write `site-data`.
-   AKLR verifies every incoming SHA is on `main`, renders the `accuracy` section
-   and writes it with the same helper as the other dashboard publishers.
+   AKLR verifies every incoming SHA is on `main`, renders the `crystal` section
+   (apart from the accuracy CI's `accuracy`, so neither replaces the other) and
+   writes it with the same helper as the other dashboard publishers.
    [AKLR #319](https://github.com/AMD-AGI/AKLR/pull/319)
 3. Dispatch **AKLR-crystal-site-data** on `main` after an approved Crystal run
    finishes. Check its SHA and conclusion against the Crystal Check and verify

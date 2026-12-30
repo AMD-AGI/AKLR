@@ -30,7 +30,7 @@ SECTION_SCHEMA = 1
 TARGETS = Path(__file__).resolve().parents[2] / "benchmarks" / "targets.yaml"
 MACHINE_SCRIPT = Path(__file__).with_name("machine.js")
 # Sections whose results are not of one machine: their pages get no machine switch, and every machine their row.
-MACHINE_FREE = {"kernels"}
+MACHINE_FREE = {"kernels", "crystal"}
 SECTION_ID = re.compile(r"[a-z][a-z0-9-]*")
 HISTORY = "history"
 HISTORY_KEY = re.compile(r"[A-Za-z0-9_-]+")
